@@ -6,8 +6,8 @@
 </p>
 
 <p align="center">
-  <b>Self-hosted personal finance for people with more than one bank.</b><br>
-  Your accounts, cards, investments and property in one place, on your own server.
+  <b>Your whole financial life, on your own server.</b><br>
+  Bank accounts, cards, investments, crypto and property, all in one place.
 </p>
 
 <p align="center">
