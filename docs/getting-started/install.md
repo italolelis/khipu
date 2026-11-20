@@ -41,8 +41,9 @@ Three things about this file are worth knowing before you rely on it:
   reach the port can read everything, because there is no login. To reach it from
   another machine, put an authenticating reverse proxy in front, or
   [configure sign-in](../self-hosting/oidc.md).
-- **It pins nothing by default.** The image tag follows `main`. Once you depend on
-  it, set `KHIPU_VERSION` to a release tag, for both images at once.
+- **It follows the current minor release** (for example `0.9`), so `docker compose
+  pull` brings patch fixes. Set `KHIPU_VERSION` to an exact version to hold still,
+  or to `main` for the tip of the repository. It sets both images at once.
 - **The data lives in two named volumes**, the database and the encryption key
   with it. Back both up: [Backups](../self-hosting/backups.md).
 

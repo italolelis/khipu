@@ -102,6 +102,9 @@ reappears as income or spending until it is flagged again.
 ```bash
 # the version is part of the release commit, not of the tag
 npm version <major|minor|patch> --no-git-tag-version
+# on a MINOR or MAJOR bump, also move the default tag in deploy/compose.yaml
+# (`${KHIPU_VERSION:-0.9}`): new installs copy that file, so a stale default
+# quietly starts everyone on the previous minor
 git commit -am "chore(release): v0.2.0"
 
 # verify before tagging: the tag is the thing people pull

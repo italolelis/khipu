@@ -27,8 +27,9 @@
 # built from one commit and the schema belongs to the application that expects
 # it; mixing tags is a class of mistake that /ready refuses loudly (503, naming
 # both schema versions) rather than one that quietly works. One variable below
-# names both. `main` is the tip of the repository; pin a release tag (for
-# example KHIPU_VERSION=1.2.3, or 1.2 to follow a minor) once you rely on it.
+# names both. The default follows the current minor release, so `docker compose
+# pull` brings patch fixes; pin an exact version (KHIPU_VERSION=0.9.0) to hold
+# still, or use `main` for the tip of the repository.
 #
 # THE PASSWORD COMES FROM A FILE, never from an environment variable. A file
 # keeps it out of `docker inspect` and out of the process environment, and it is
@@ -75,7 +76,7 @@ services:
     # a Postgres published to the host is a Postgres reachable from the network.
 
   migrate:
-    image: ghcr.io/italolelis/khipu-migrations:${KHIPU_VERSION:-main}
+    image: ghcr.io/italolelis/khipu-migrations:${KHIPU_VERSION:-0.9}
     # A job, not a service: run to completion, and do not restart it on success.
     restart: "no"
     depends_on:
@@ -98,7 +99,7 @@ services:
         up
 
   khipu:
-    image: ghcr.io/italolelis/khipu:${KHIPU_VERSION:-main}
+    image: ghcr.io/italolelis/khipu:${KHIPU_VERSION:-0.9}
     restart: unless-stopped
     depends_on:
       postgres:
