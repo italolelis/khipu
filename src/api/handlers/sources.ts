@@ -1,0 +1,96 @@
+/* ---------------------------------------------------------------------------
+   SOURCES AND SYNCS OVER HTTP (khipu-private#248). Every handler calls the Operation the
+   Settings screen and the app bar call (`src/services/sources.ts`) and only maps
+   the wire shape: snake_case, `state` and `range` as UPPER_SNAKE_CASE enums (the
+   Zalando ruleset's spelling), times as ISO strings.
+
+   STORING CREDENTIALS IS NOT HERE, AND THAT IS THE POINT. `connectSource` is
+   `sessionOnly` (ADR-0010) and has no operation in the spec;
+   `operation-parity.test.ts` names it, with its reason, as one of the Operations
+   no token can call. A `GET /connections` shows what is connected and the answer
+   to "is it working" and nothing a stolen token could replay: no secret and no
+   fingerprint of one.
+
+   THE VERBS. A test is `POST /connections/{source_id}/tests`, which the ruleset
+   asks for in place of a `/test` verb: it creates an event and answers `200` with
+   the verdict, as `/rule-applications` does. A sync is `POST /syncs`, `202` with
+   the job(s), the shape `POST /price-refreshes` set (see `./jobs.ts`).
+
+   ONE ENDPOINT FOR ONE OR ALL, AND EXPLICIT. `{ "source_id": "bunq" }` or
+   `{ "all": true }`, never `{}`: an empty body that means "every bank" is a
+   request nobody meant to make. The body schema cannot say "exactly one of" in a
+   way the generated types keep, so the handler does, as a 400.
+
+   A SECOND SYNC OF A SOURCE THAT IS RUNNING is `409 already-running` for one
+   Source, the same answer as a second price refresh. For `all` it is data, not an
+   error (`skipped`), because the other Sources should still start; only when
+   EVERY one was already running is it the 409.
+--------------------------------------------------------------------------- */
+import {
+  disconnectSource as disconnectSourceOp, listConnections as listConnectionsOp,
+  requestSync, requestSyncAll, testConnection, type ConnectionView, type SyncRange,
+} from "@/services/sources";
+import { ApiProblem } from "../problem";
+import { need, type Handler } from "../handler-types";
+import { acceptedJob, toWire as jobToWire } from "./jobs";
+import { writeCall, deleted } from "./writes";
+import type { components } from "../generated/openapi";
+
+type WireConnection = components["schemas"]["Connection"];
+type WireRange = NonNullable<components["schemas"]["SyncRequest"]["range"]>;
+
+const iso = (seconds: number | null): string | null =>
+  seconds === null ? null : new Date(seconds * 1000).toISOString();
+
+const STATE = { configured: "CONFIGURED", connected: "CONNECTED", error: "ERROR" } as const;
+
+export function toWire(c: ConnectionView): WireConnection {
+  return {
+    source_id: c.sourceId, source_name: c.sourceName, state: STATE[c.state], state_detail: c.stateDetail,
+    last_tested_at: iso(c.lastTestedAt), last_synced_at: iso(c.lastSyncedAt),
+  };
+}
+
+const RANGE: Record<WireRange, SyncRange> = { RECENT: "recent", YTD: "ytd", YEAR: "year", ALL: "all" };
+
+export const listConnections: Handler<"listConnections"> = async ({ ctx }) => {
+  const items = await listConnectionsOp(need(ctx), undefined);
+  return { status: 200, body: { items: items.map(toWire) } };
+};
+
+export const disconnectSource: Handler<"disconnectSource"> = async ({ ctx, path, query, headers }) => {
+  const w = writeCall({ query, headers });
+  const out = await disconnectSourceOp(need(ctx), { sourceId: path.source_id }, w.options);
+  return deleted(w, path.source_id, out);
+};
+
+export const createConnectionTest: Handler<"createConnectionTest"> = async ({ ctx, path, query }) => {
+  const w = writeCall({ query, headers: {} });
+  const out = await testConnection(need(ctx), { sourceId: path.source_id }, w.options);
+  return {
+    status: 200,
+    body: { source_id: out.sourceId, ok: out.ok, detail: out.detail, connection: toWire(out.connection), ...w.marker() },
+    headers: w.headers(),
+  };
+};
+
+export const createSync: Handler<"createSync"> = async ({ request, ctx, query, headers, body }) => {
+  const w = writeCall({ query, headers });
+  const named = body.source_id !== undefined;
+  if (named === (body.all === true)) {
+    throw new ApiProblem("invalid-request", "Send exactly one of `source_id` and `all: true`.");
+  }
+  /* An EXTENSIBLE enum is not enforced by the validator (a later server may add
+     a value), so an unknown one is this handler's to refuse. */
+  if (body.range !== undefined && !Object.hasOwn(RANGE, body.range)) {
+    throw new ApiProblem("invalid-request", `range must be one of ${Object.keys(RANGE).join(", ")}.`);
+  }
+  const range = body.range === undefined ? undefined : RANGE[body.range];
+
+  const out = body.source_id !== undefined
+    ? { jobs: [await requestSync(need(ctx), { sourceId: body.source_id, range }, w.options)], skipped: [] as string[] }
+    : await requestSyncAll(need(ctx), { range }, w.options);
+  return acceptedJob(request, w, out.jobs, {
+    items: out.jobs.map((j) => jobToWire(j, request)), skipped: out.skipped,
+  });
+};

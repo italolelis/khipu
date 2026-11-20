@@ -1,0 +1,151 @@
+# Khipu in production: the published app image, a Postgres, and the migration job.
+#
+#   mkdir -p deploy/secrets
+#   openssl rand -hex 24 > deploy/secrets/db_password
+#   chmod 0644 deploy/secrets/db_password
+#   docker compose -f deploy/compose.yaml up -d
+#   open http://localhost:3000
+#
+# This file starts Khipu in SINGLE-USER MODE: no sign-in provider is configured,
+# so there is no login page and whoever can reach port 3000 is the reader
+# (ADR-0018). That is the right default for a first run and for a machine or
+# network you already trust, and the wrong one on the open internet. The port is
+# published on loopback only, for that reason. To expose it, put a reverse proxy
+# that authenticates in front of it, or configure a sign-in provider instead:
+# docs/self-hosting/oidc.md and docs/self-hosting/auth0.md.
+#
+# WHY THREE SERVICES AND NOT ONE. The app image does not migrate (ADR-0004): it
+# reports through /ready whether somebody else did, and stays out of the traffic
+# until they have. `migrate` is that somebody. It runs once, to completion, and
+# the app waits for it to succeed (`service_completed_successfully`), so an
+# upgrade is "pull both images, up -d", never "remember to migrate".
+#
+# THE TWO IMAGES MUST CARRY THE SAME TAG. `khipu` and `khipu-migrations` are
+# built from one commit and the schema belongs to the application that expects
+# it; mixing tags is a class of mistake that /ready refuses loudly (503, naming
+# both schema versions) rather than one that quietly works. One variable below
+# names both. `main` is the tip of the repository; pin a release tag (for
+# example KHIPU_VERSION=1.2.3, or 1.2 to follow a minor) once you rely on it.
+#
+# THE PASSWORD COMES FROM A FILE, never from an environment variable. A file
+# keeps it out of `docker inspect` and out of the process environment, and it is
+# the path Docker Swarm and Kubernetes secrets arrive by too (DATABASE_PASSWORD_FILE
+# in src/db/config.ts). Use a URL-safe value (`openssl rand -hex 24`): the
+# migration job puts it inside a connection URL, and a `@` or `/` in it would
+# end the userinfo early. The app runs as uid 65532 (nonroot), so the file must
+# be readable by that user; file-based Compose secrets keep the host's mode.
+#
+# STATE LIVES IN TWO NAMED VOLUMES. `khipu-postgres` is the database. `khipu-data`
+# is /app/data, which holds the credential encryption keyfile (generated on the
+# first run, mode 0600) and the bunq session context. LOSE THE KEYFILE AND THE
+# HISTORY SURVIVES BUT EVERY STORED CONNECTION MUST BE ENTERED AGAIN, so back
+# both up together: docs/self-hosting/backups.md. Alternatively inject the key
+# yourself as KHIPU_KEY (64 hex characters) from your secret store.
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: khipu
+      POSTGRES_USER: khipu
+      POSTGRES_PASSWORD_FILE: /run/secrets/khipu_db_password
+    secrets:
+      - khipu_db_password
+    volumes:
+      # `/var/lib/postgresql`, not `/var/lib/postgresql/data`: Postgres 18's
+      # image keeps PGDATA in a versioned directory below this one and declares
+      # the parent as its volume. Mounting the old path attaches an empty
+      # directory initdb ignores, and every restart comes up as a fresh database.
+      - khipu-postgres:/var/lib/postgresql
+    healthcheck:
+      # `-U`/`-d` are not decoration: pg_isready with no user reports the server
+      # as up while it rejects the only account the app has.
+      test: ["CMD-SHELL", "pg_isready -U khipu -d khipu"]
+      interval: 5s
+      timeout: 3s
+      # initdb on a cold volume takes a few seconds; an unhealthy mark in that
+      # window is one `depends_on` below refuses to wait through.
+      start_period: 30s
+      retries: 5
+    # No `ports:`. Only the other two services need to reach the database, and
+    # a Postgres published to the host is a Postgres reachable from the network.
+
+  migrate:
+    image: ghcr.io/italolelis/khipu-migrations:${KHIPU_VERSION:-main}
+    # A job, not a service: run to completion, and do not restart it on success.
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    secrets:
+      - khipu_db_password
+    # The image's entrypoint is `migrate` and it sets no default command, so the
+    # job supplies every argument (Dockerfile.migrations). The entrypoint is
+    # replaced by a shell only so the password can be read from its file; `exec`
+    # hands the process to `migrate`, so its exit code is the job's. `-verbose`
+    # logs each migration as it is applied, which is what makes a failed upgrade
+    # legible from `docker compose logs migrate`. Re-running with nothing to do
+    # exits 0, so the job is safe to run on every `up`.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        exec migrate -path=/migrations -verbose
+        -database "postgres://khipu:$$(cat /run/secrets/khipu_db_password)@postgres:5432/khipu?sslmode=disable"
+        up
+
+  khipu:
+    image: ghcr.io/italolelis/khipu:${KHIPU_VERSION:-main}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      # The image has no SQLite driver, so the adapter must be named: the
+      # default, `sqlite`, fails to load rather than opening a file in a
+      # container that is about to be replaced.
+      DATABASE_ADAPTER: postgres
+      # The decomposed connection form. Setting DATABASE_DSN as well is a
+      # startup error, on purpose (.env.example).
+      DATABASE_HOST: postgres
+      DATABASE_PORT: "5432"
+      DATABASE_NAME: khipu
+      DATABASE_USERNAME: khipu
+      DATABASE_PASSWORD_FILE: /run/secrets/khipu_db_password
+      # Sign-in is deliberately absent: no AUTH0_* and no OIDC_* variables
+      # means single-user mode. Add the OIDC_* block from .env.example to
+      # require a login.
+    secrets:
+      - khipu_db_password
+    volumes:
+      - khipu-data:/app/data
+    ports:
+      # Loopback only (see the top of this file). Change the left-hand side to
+      # move it, or drop `127.0.0.1:` only behind something that authenticates.
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      # NOT `CMD-SHELL`: the image is distroless, with no shell and no curl, so
+      # a shell-form probe fails always and looks like an app that will not
+      # start. Node is the one interpreter guaranteed to be there. The script
+      # probes /ready, which is 200 only when the applied schema matches this
+      # image, and prints the reason into `docker inspect` when it is not.
+      test: ["CMD", "/nodejs/bin/node", "healthcheck.mjs"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # The app binds a port and answers one query; below this a cold start
+      # reports unhealthy and a deploy that was going to work is rolled back.
+      start_period: 30s
+    # ONE INSTANCE, and it is a correctness constraint rather than a capacity
+    # choice: background syncs run as promises inside the process
+    # (src/lib/jobs.ts), so two replicas would both accept the same sync.
+
+secrets:
+  khipu_db_password:
+    file: ./secrets/db_password
+
+volumes:
+  khipu-postgres:
+  khipu-data:

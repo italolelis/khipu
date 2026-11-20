@@ -1,0 +1,53 @@
+/* ---------------------------------------------------------------------------
+   When a Budget is a cap, and when it is a cap inside another cap.
+
+   ONE PREDICATE, BECAUSE TWO COPIES OF IT DECIDE THE SAME FIGURE FROM OPPOSITE
+   SIDES. The server partitions `totalBudgeted` with it — and that partition is
+   the fix for a real double-count, where a €600 cap on a parent and a €100
+   sub-limit inside it reported €700 committed, under-reporting what was left by
+   exactly the sub-limit. The client indents rows and labels them "sub-limit"
+   with it. They were written separately, in two worktrees, and they agree
+   today; the moment they stop, the headline and the rows beneath it disagree
+   again and nothing on screen could show a reader which was wrong.
+
+   PURE, so the client view can import it. That is the only reason it is not in
+   `categories.ts` beside the summary that uses it.
+
+   NOT IN `category-tree.ts` either, which owns what a tree may BE. Whether a
+   budget is a sub-limit is a question about budgets that happens to read a
+   parent id; putting it there would make the tree module the place any question
+   goes as long as it mentions a parent.
+--------------------------------------------------------------------------- */
+
+/** What this needs of a Category: its place in the tree, and its cap. */
+export type Limited = {
+  id: string;
+  parentId: string | null;
+  budget: number | null;
+};
+
+/** A budget that actually caps something. Zero and null are both "no cap". */
+export const isCapped = (c: Limited): boolean => c.budget != null && c.budget > 0;
+
+/**
+ * Is this Category's cap already contained by its parent's?
+ *
+ * A PARENT MISSING FROM THE LIST CAPS NOTHING, the same reading the tree module
+ * takes of a child whose parent was filtered out. Falling back to the row
+ * itself would make every budgeted top-level Category report as capped from
+ * above, and empty the total.
+ */
+export const isSubLimit = (rows: Limited[], c: Limited): boolean =>
+  c.parentId != null && rows.some((r) => r.id === c.parentId && isCapped(r));
+
+/**
+ * What a set of Budgets commits in total: every cap, minus the sub-limits that
+ * are spent inside a parent's cap. The server's `totalBudgeted` is this over the
+ * saved budgets; the Budget screen calls it over saved budgets PLUS the figures
+ * the reader is considering, so the bar moves as they adjust, by the same
+ * partition and not a second definition of it.
+ */
+export const plannedTotal = (rows: Limited[]): number =>
+  Math.round(
+    rows.filter((c) => isCapped(c) && !isSubLimit(rows, c)).reduce((n, c) => n + (c.budget ?? 0), 0) * 100,
+  ) / 100;

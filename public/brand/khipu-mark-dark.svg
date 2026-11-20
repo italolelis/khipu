@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Khipu">
+  <g fill="#ffffff">
+    <rect x="3.5" y="4.5" width="25" height="3" rx="1.5"/>
+    <rect x="7.2" y="6" width="3" height="16" rx="1.5"/>
+    <rect x="14.5" y="6" width="3" height="21.5" rx="1.5"/>
+    <rect x="21.8" y="6" width="3" height="19" rx="1.5"/>
+  </g>
+  <g fill="#2dd4bf">
+    <rect x="5.2" y="15" width="7" height="3.6" rx="1.2"/>
+    <rect x="12.5" y="20.5" width="7" height="3.6" rx="1.2"/>
+    <rect x="19.8" y="10.5" width="7" height="3.6" rx="1.2"/>
+  </g>
+</svg>

@@ -1,0 +1,188 @@
+-- Income per month, broken down by who paid. Postgres.
+--
+-- The SQLite copy carries the argument: this is the same money as
+-- `./monthly-income.sql` on a different axis, every filter must stay identical
+-- to that query's, and the label is an income-bucket category where one is set
+-- and the counterparty otherwise.
+--
+-- `./monthly-spend.sql` carries the dialect differences, and they are the same
+-- three: numbered placeholders, `t.is_internal = false` because the column is a
+-- real `boolean`, and `::int` on the unconvertible count.
+--
+-- ONE THING IS THIS FILE'S OWN AND IT IS A GROUPING QUESTION RATHER THAN A
+-- SYNTAX ONE. Three of the five grouping keys are nullable — `payer`,
+-- `category`, and `institution` through its `coalesce` — and a NULL group key
+-- behaves the same way in both dialects: `group by` treats all NULLs as one
+-- group, unlike a unique index. That was worth confirming rather than assuming,
+-- because if Postgres had split them the payer breakdown would have one line per
+-- unnamed payer here and one line for all of them on SQLite, and both would look
+-- like plausible screens.
+--
+-- `nullif(trim(coalesce(…)))` IS IDENTICAL IN BOTH, and `trim` with no
+-- arguments strips spaces on both. It is not decoration: a statement carrying a
+-- blank counterparty column would otherwise produce a payer line labelled with
+-- nothing.
+-- ---------------------------------------------------------------------------
+-- DIVIDENDS ARE NETTED PER PAYER-DAY AND ENTER SIGNED, INDEPENDENT OF THE FLOOR.
+--
+-- A dividend-typed row (`./dividend-payments.sql` holds the predicate and the
+-- argument; `src/storage/__tests__/dividend-predicate.test.ts` holds the copies
+-- identical) is not a credit that might be a refund — it is income by its own
+-- description, and counting it row by row got three things wrong. A reversal was
+-- ignored because `amount > 0` dropped it while the credit it reversed stayed, so
+-- twenty read on ten. The "Dividend tax withheld" line was ignored or, when it was
+-- a positive refund, counted as earnings. And a €30 dividend fell under a floor
+-- meant to catch a salary. So the `dividend_days` CTE sums the dividend rows and
+-- their tax rows per (day, institution, currency, payer) — SIGNED, so a negative
+-- day (reversals exceeded payments) is a negative contribution rather than a
+-- missing one — and the outer filter exempts them from the floor, the way a stated
+-- income category is. Reversals and withheld tax are therefore counted exactly
+-- once, here: the spend queries leave the same rows out of every bucket.
+--
+-- A SHARE SALE IS NOT INCOME. `t.movement is null` keeps every row that moved
+-- shares (a SELL's proceeds are the depot changing shape, not earnings) out of
+-- the ordinary path. Nothing seeds a rule that did this for Trading 212; the
+-- comment in `trading212.ts` that said so was false.
+--
+-- A BROKER DEPOSIT OR WITHDRAWAL IS THE OWNER MOVING OWN MONEY, NOT EARNING IT. A
+-- row described as a Deposit or Withdrawal on an account of an investment
+-- institution (the adapters registered as a broker or pension, bound as an array
+-- the way `./security-moves.sql` binds its accounts) is left out. Where the bank's
+-- other leg was imported the transfer matcher already marked both internal; this is
+-- the leg with no partner, which would otherwise read as a salary the day it
+-- cleared the floor. Performance contributions are unaffected: they come from trades.
+--
+with ordinary as (
+  select
+    substr(t.date, 1, 7)             as month,
+    coalesce(a.institution, 'other') as institution,
+    /* EMPTY IS NOT A PAYER. A statement that carries a blank counterparty
+       column would otherwise produce a payer line labelled with nothing, which
+       reads as a payment from somebody the app declined to name. */
+    nullif(trim(coalesce(t.counterparty, '')), '') as payer,
+    t.description                    as description,
+    -- Only an INCOME-bucket category is a label. Any other category on a credit
+    -- is a filing decision about a refund and says nothing about who paid.
+    case when c.bucket = 'income' then c.name end  as category,
+    t.amount                         as raw_amount,
+    c.bucket                         as category_bucket,
+    0                                as is_dividend,
+    case t.currency
+      when 'GBp' then 'GBP'
+      when 'GBX' then 'GBP'
+      when 'USDT' then 'USD'
+      when 'USDC' then 'USD'
+      else t.currency
+    end                              as quote,
+    t.date                           as on_date
+  from transactions t
+  join accounts a        on a.id = t.account_id  and a.user_id = t.user_id
+  left join categories c on c.id = t.category_id and c.user_id = t.user_id
+ where t.user_id = $1
+   and t.is_internal = false
+   and a.kind <> 'credit'
+   and t.amount > 0
+   and t.movement is null
+   and not (
+     lower(t.description) like 'dividend%'
+        and lower(t.description) not like 'dividend tax%'
+        and lower(t.description) not like 'dividend reinvest%'
+        and t.movement is null
+   )
+   and not (lower(t.description) like 'dividend tax%' and t.movement is null)
+   and not exists (
+     select 1 from liquidations lq
+      where lq.user_id = t.user_id
+        and lq.transaction_id = t.id
+   )
+   and not (coalesce(a.institution, '') = any($4)
+          and (lower(t.description) like 'deposit%' or lower(t.description) like 'withdrawal%'))
+),
+dividend_days as (
+  select
+    substr(t.date, 1, 7)             as month,
+    coalesce(a.institution, 'other') as institution,
+    min(nullif(trim(coalesce(t.counterparty, '')), '')) as payer,
+    /* THE DIVIDEND'S OWN WORDING where there is one, so a payer-day is not labelled by
+       its tax line; the tax line's only when it stands alone (a refund). */
+    coalesce(min(case when lower(t.description) like 'dividend tax%' then null else t.description end),
+             min(t.description)) as description,
+    null::text                  as category,
+    sum(t.amount)                    as raw_amount,
+    null::text                  as category_bucket,
+    1                                as is_dividend,
+    case t.currency
+      when 'GBp' then 'GBP'
+      when 'GBX' then 'GBP'
+      when 'USDT' then 'USD'
+      when 'USDC' then 'USD'
+      else t.currency
+    end                              as quote,
+    t.date                           as on_date
+  from transactions t
+  join accounts a on a.id = t.account_id and a.user_id = t.user_id
+ where t.user_id = $1
+   and t.is_internal = false
+   and a.kind <> 'credit'
+   and (
+     (
+       lower(t.description) like 'dividend%'
+        and lower(t.description) not like 'dividend tax%'
+        and lower(t.description) not like 'dividend reinvest%'
+        and t.movement is null
+     )
+     or (lower(t.description) like 'dividend tax%' and t.movement is null)
+   )
+ group by t.date, t.currency, a.institution, coalesce(t.counterparty, t.description)
+),
+earned as (
+  select * from ordinary
+  union all
+  select * from dividend_days
+),
+converted as (
+  select
+    earned.*,
+    case
+      when earned.quote = $2 then earned.raw_amount
+      else earned.raw_amount
+           / (case when earned.quote = 'EUR' then 1.0 else (
+                select fx.rate from fx_rates fx
+                 where fx.quote = earned.quote
+                   and fx.date <= earned.on_date
+                 order by fx.date desc
+                 limit 1
+             ) end)
+           * (case when $2 = 'EUR' then 1.0 else (
+                select fx.rate from fx_rates fx
+                 where fx.quote = $2
+                   and fx.date <= earned.on_date
+                 order by fx.date desc
+                 limit 1
+             ) end)
+    end as base_amount
+  from earned
+)
+select
+  month,
+  institution,
+  payer,
+  description,
+  category,
+  /* NULLABLE, AND THE OLD DECLARATION DENIED IT. Every row in a group can be in
+     a currency with no rate. Added in, it makes this payer NaN — which the
+     filter downstream drops, quietly — and takes the "payer not recorded"
+     remainder for the whole month with it. No error, one line missing, nothing
+     to trace it to. */
+  sum(base_amount) as "total",
+  sum(case when raw_amount is not null and base_amount is null then 1 else 0 end)::int
+    as "unconverted"
+from converted
+where base_amount >= $3
+   or category_bucket = 'income'
+   or is_dividend = 1
+group by month, institution, payer, description, category
+/* `coalesce` ON EVERY NULLABLE KEY, so the two adapters agree on the sequence:
+   NULLs sort first here and last on Postgres, and three of these five keys are
+   nullable. See `./monthly-spend.sql` for why the ordering exists at all. */
+order by month, institution, coalesce(payer, ''), description, coalesce(category, '')

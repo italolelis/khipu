@@ -1,0 +1,57 @@
+#!/bin/sh
+# Refuse a commit subject that is not a Conventional Commit.
+#
+# WHY A HOOK AND NOT A SENTENCE IN AGENTS.md. The release notes are generated
+# by GitHub from merged pull requests, and a pull request's title is usually
+# its first commit's subject — so the shape of a subject line decides what a
+# reader of the next release sees. A convention that is only written down
+# drifts within a week, and the drift is invisible until a release is cut.
+#
+# THE BODY IS WHERE THE REASONING GOES AND THIS DOES NOT TOUCH IT. AGENTS.md
+# § Conventions is explicit that a commit explains what was wrong, why it was
+# hard to see, and what invariant the fix protects. The type and scope are a
+# machine-readable prefix on that, not a replacement for it.
+#
+# Installed with `npm run hooks` (git config core.hooksPath .githooks), so it
+# lives in the repo and survives a fresh clone, unlike .git/hooks.
+# `git commit --no-verify` is the escape hatch; a merge or a fixup is skipped
+# below because neither subject is anybody's to write.
+set -e
+
+subject=$(head -n 1 "$1")
+
+# A merge, a revert, a fixup or a squash: git wrote the subject, not a person.
+case "$subject" in
+  "Merge "*|"Revert "*|"fixup!"*|"squash!"*|"#"*) exit 0 ;;
+esac
+
+# type(optional scope)!: description  — https://www.conventionalcommits.org/en/v1.0.0/
+# The types are the Angular set plus `perf`, which this repo uses often enough
+# that leaving it out would train people to lie about what a commit is.
+types="feat|fix|perf|refactor|docs|test|build|ci|chore|style|revert"
+
+if ! printf '%s' "$subject" | grep -Eq "^($types)(\([a-z0-9._/-]+\))?!?: .+"; then
+  echo "commit-msg: BLOCKED — the subject is not a Conventional Commit."
+  echo
+  echo "  got:      $subject"
+  echo "  expected: <type>(<optional scope>): <description>"
+  echo "  types:    $types"
+  echo
+  echo "  A breaking change adds '!' before the colon and explains itself in a"
+  echo "  'BREAKING CHANGE:' footer — that footer is what decides the next"
+  echo "  MAJOR. See AGENTS.md § Commits, releases and versions."
+  echo
+  echo "  Examples:"
+  echo "    perf(settings): pay for the panel the reader opened, not for all five"
+  echo "    fix(prices): a corrected listing was priced on the one it replaced"
+  echo "    feat(budget)!: a category's cap is monthly, never annual"
+  exit 1
+fi
+
+# 72 is where GitHub truncates a subject in a list, and a truncated subject in
+# generated release notes is a sentence a reader cannot finish.
+if [ "${#subject}" -gt 72 ]; then
+  echo "commit-msg: BLOCKED — the subject is ${#subject} characters; 72 is the limit."
+  echo "  GitHub truncates past that, and these subjects become release notes."
+  exit 1
+fi

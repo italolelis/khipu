@@ -1,0 +1,30 @@
+#!/bin/sh
+# Refuse to push a secret.
+#
+# This repo is a financial app: API keys, an encryption key and bank
+# credentials all pass through it, and a credential pushed once is pushed for
+# ever — rotating it is the only remedy, and only if you notice.
+#
+# Installed with `npm run hooks` (git config core.hooksPath .githooks), so it
+# lives in the repo and survives a fresh clone, unlike .git/hooks.
+set -e
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-push: gitleaks is not installed — cannot check for secrets."
+  echo "  brew install gitleaks"
+  echo "  or, to push anyway once you are sure: git push --no-verify"
+  exit 1
+fi
+
+echo "pre-push: scanning for secrets…"
+# The whole history, not just what is being pushed. A secret introduced in an
+# earlier commit is still in the history that arrives at the remote.
+if ! gitleaks git --no-banner --redact; then
+  echo
+  echo "pre-push: BLOCKED — something in this history looks like a credential."
+  echo "  A false positive can be silenced in .gitleaks.toml."
+  echo "  If it is real, rotate it first: the fix is not to delete the line."
+  exit 1
+fi
+
+echo "pre-push: clean."

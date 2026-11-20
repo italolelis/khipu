@@ -1,0 +1,480 @@
+name: CI
+
+# Every push and every pull request. A check that only runs on one branch is a
+# check that stops being true on the others.
+on:
+  push:
+    branches: [main]
+    # Tags publish a versioned image. `docker/metadata-action` turns `v1.2.3`
+    # into 1.2.3, 1.2 and 1, which is what lets a stack pin a minor and still
+    # get patches.
+    tags: ["v*"]
+  pull_request:
+
+# A second push supersedes the first: nobody needs the results of a commit that
+# has already been replaced.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The shell here has no NODE_ENV set, unlike the machine this was written on,
+  # where `NODE_ENV=development` leaked into builds and broke them.
+  #
+  # THIS LINE WAS NOT THE FIX, THOUGH IT CLAIMED TO BE. It made CI green and
+  # left the laptop broken — the build there still died prerendering
+  # `/_global-error` on "Cannot read properties of null (reading 'useContext')",
+  # which meant the Playwright suite could not run locally at all, because it
+  # builds first. Two tickets shipped with their browser assertions unverified.
+  # The pin now lives on the build itself, in `package.json` and
+  # `playwright.config.ts`, and is asserted by `build-env.test.ts`. Kept here so
+  # the rest of the job runs under the same clean environment.
+  NODE_ENV: ""
+
+jobs:
+  check:
+    name: Types, lint and unit tests
+    # A hang fails in minutes rather than holding a runner for Actions' default
+    # six hours. A normal run takes well under ten.
+    timeout-minutes: 20
+    # GitHub-hosted: ubuntu-latest ships the C toolchain, so `better-sqlite3`
+    # can fall back to node-gyp when no prebuild matches this Node version.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      # The MCP package under its own config (NodeNext, strict, `types: ["node"]`),
+      # which is what `npm run mcp` compiles. The root typecheck above covers it
+      # too, under the app's looser resolution; this is the one that ships.
+      - name: MCP package build
+        run: npm run mcp:build
+
+      - name: Lint
+        run: npx oxlint src scripts tests packages --ignore-pattern '**/generated/**'
+
+      # The API contract: the Zalando ruleset (warnings fail) and the generated
+      # types being what the spec produces. Offline; both tools are devDependencies.
+      - name: API spec lint and types
+        run: npm run api:check
+
+      # Creates .tmp/test.db from the schema and runs against that — never
+      # against a real database. src/db refuses to open one under the test
+      # runner anyway, which is the belt to this braces.
+      - name: Unit tests
+        run: npm run test:unit
+
+  browser:
+    name: Browser tests
+    # A hang fails in minutes rather than holding a runner for Actions' default
+    # six hours. A normal run takes well under ten.
+    timeout-minutes: 20
+    # NOT IN A CONTAINER. `container: mcr.microsoft.com/playwright:<version>`
+    # would carry Chromium and its libraries, but it ties the job to an image tag
+    # that must track the `@playwright/test` version. Installing the browser on
+    # the hosted runner costs about a minute and has nothing to keep in sync.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      # `--with-deps` installs the system libraries Chromium needs through apt
+      # (hosted runners have passwordless sudo). Chromium alone: the suite pins
+      # one browser, and pulling all three would triple a download for engines
+      # nothing runs.
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      # There is no real database here, so build one from the schema. It comes
+      # up EMPTY, which is a state worth testing in its own right: it is what
+      # every new install looks like, and the getting-started flow only exists
+      # on that path.
+      - name: Create an empty database
+        run: npx tsx scripts/test-db.ts
+
+      - name: Playwright
+        run: npx playwright test
+        env:
+          KHIPU_DB: .tmp/test.db
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # The image. Built on every pull request to prove the Dockerfile still works,
+  # published only from main and from tags.
+  # ---------------------------------------------------------------------------
+  image:
+    name: Image (${{ matrix.name }}, ${{ matrix.platform }})
+    needs: [check]
+    # BUILT ON PUSHES TO MAIN AND ON TAGS, NEVER ON A PULL REQUEST. Native
+    # builds for two architectures were the most expensive minutes in every PR
+    # run, for an image nothing deploys until it is on main. The cost of the
+    # trade: a broken Dockerfile now fails main's push instead of the PR, so it
+    # is caught one merge later and still before any tag publishes.
+    if: github.event_name == 'push'
+    # BUILT NATIVELY ON EACH ARCH RATHER THAN EMULATED. The obvious single-job
+    # alternative is buildx with QEMU, and it is the wrong trade here: `npm ci`
+    # plus `next build` under emulation is minutes rather than seconds. A
+    # single-arch image is the other alternative and is worse than slow: it
+    # fails to start on whichever half of a mixed x86_64/aarch64 fleet it was not
+    # built for. GitHub provides both: `ubuntu-latest` (x64) and `ubuntu-24.04-arm`.
+    runs-on: ${{ matrix.labels }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      # One arch failing should not hide whether the other builds.
+      fail-fast: false
+      # TWO IMAGES, ONE SET OF RULES. `app` is khipu itself; `mcp` is the MCP server
+      # (packages/mcp, its own Dockerfile and context, ADR-0012). They share this job
+      # rather than a copy of it because the rules ARE the point: both architectures,
+      # native, built on every PR, published only from main and `v*` tags with the same
+      # tags -- so one release publishes khipu, khipu-migrations and khipu-mcp from one
+      # commit. A sibling job would be a second copy of the digest lore below, and
+      # the two would drift the first time one was fixed.
+      #
+      # `name` is the short key (digest artifacts, cache scope): NOT `khipu` and
+      # `khipu-mcp`, because the publish job matches artifacts with the pattern
+      # `digest-<name>-*` and `digest-khipu-*` would also catch `khipu-mcp`'s.
+      matrix:
+        include:
+          - { name: app, image: "ghcr.io/${{ github.repository }}", context: ".", arch: x64, platform: linux/amd64, labels: ubuntu-latest }
+          - { name: app, image: "ghcr.io/${{ github.repository }}", context: ".", arch: arm64, platform: linux/arm64, labels: ubuntu-24.04-arm }
+          - { name: mcp, image: "ghcr.io/${{ github.repository }}-mcp", context: packages/mcp, arch: x64, platform: linux/amd64, labels: ubuntu-latest }
+          - { name: mcp, image: "ghcr.io/${{ github.repository }}-mcp", context: packages/mcp, arch: arm64, platform: linux/arm64, labels: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ matrix.image }}
+
+      # BY DIGEST, NOT BY TAG, and that is what makes the merge below possible.
+      # Two jobs pushing the same tag would race and the winner would be
+      # whichever finished last — a "multi-arch" tag that is quietly one arch.
+      # So each job pushes an untagged manifest, exports its digest, and the
+      # merge job assembles the tags from both.
+      - name: Build and push by digest
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          platforms: ${{ matrix.platform }}
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: >-
+            type=image,name=${{ matrix.image }},push-by-digest=true,name-canonical=true,push=${{ github.event_name == 'push' }}
+          # Keyed per platform: one shared key would have each arch evicting the
+          # other's layers on every run, which is a cache that costs time.
+          cache-from: type=gha,scope=${{ matrix.name }}-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}-${{ matrix.arch }}
+
+      # THE FILENAME IS THE DIGEST AND NOTHING ELSE. An earlier version prefixed
+      # the arch and stripped it off again with `sed`, which is a needless way to
+      # be wrong: the two arches produce different digests, so the names cannot
+      # collide when the artifacts are merged.
+      # `runner.temp`, NOT `/tmp`, AND EMPTIED FIRST. A manifest list assembled
+      # from a directory holding more than one digest per architecture is valid
+      # and wrong: an amd64 pull can resolve to a stale image. `RUNNER_TEMP` is
+      # per job and the `rm -rf` costs nothing, so the directory can only ever
+      # hold this job's digest.
+      - name: Record the digest
+        if: github.event_name == 'push'
+        run: |
+          rm -rf "$RUNNER_TEMP/digests"
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${digest#sha256:}"
+          ls -l "$RUNNER_TEMP/digests"
+        env:
+          digest: ${{ steps.build.outputs.digest }}
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: digest-${{ matrix.name }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish the multi-arch tag (${{ matrix.name }})
+    needs: [image]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: app, image: "ghcr.io/${{ github.repository }}" }
+          - { name: mcp, image: "ghcr.io/${{ github.repository }}-mcp" }
+    # Only a push produces a package; a pull request has proved the Dockerfile
+    # builds on both arches and that is all it is entitled to do.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digest-${{ matrix.name }}-*
+          merge-multiple: true
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ matrix.image }}
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+
+      # One manifest list per tag, over both digests. `imagetools create` is the
+      # only step that writes a tag, so there is no window in which a tag points
+      # at a single architecture.
+      # EXACTLY ONE DIGEST PER ARCHITECTURE, ASSERTED BEFORE ANYTHING IS TAGGED.
+      # Two is what the stale-/tmp bug produced, and `imagetools create` accepts
+      # it without complaint — so the count is checked here, where the fix is
+      # cheap, as well as in the manifest afterwards.
+      - name: Create the manifest list
+        working-directory: ${{ runner.temp }}/digests
+        run: |
+          ls -l
+          n=$(ls | wc -l)
+          [ "$n" -eq 2 ] || { echo "::error::expected 2 digests, one per arch, got $n"; exit 1; }
+
+          docker buildx imagetools create \
+            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf '${{ matrix.image }}@sha256:%s ' *)
+
+      # PROVED, NOT ASSUMED. A manifest list with one architecture in it is a
+      # perfectly valid manifest list, and the failure it causes is a task that
+      # will not schedule on one of the two architectures weeks later.
+      # PARSED WITH `jq`, NOT GREPPED. The first version matched the string
+      # "architecture":"amd64" and `imagetools` pretty-prints its JSON, so the
+      # pattern never matched anything and the guard failed on every run — a
+      # check that cannot pass is no better than one that cannot fail, and it
+      # reported "has no linux/amd64" about a tag that had two of them.
+      #
+      # The attestation manifests carry architecture "unknown" and are filtered
+      # out rather than tripping the duplicate check.
+      - name: Assert exactly one manifest per architecture
+        run: |
+          tag=$(jq -cr '.tags[0]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          echo "inspecting $tag"
+          docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' \
+            > "$RUNNER_TEMP/manifest.json"
+
+          # The attestation manifests carry architecture "unknown"; only real
+          # platforms are counted.
+          arches=$(jq -r '
+            [.manifests[].platform
+             | select(.architecture != "unknown")
+             | "\(.os)/\(.architecture)"]
+            | sort | join(" ")
+          ' "$RUNNER_TEMP/manifest.json")
+          echo "platforms: $arches"
+
+          if [ "$arches" != "linux/amd64 linux/arm64" ]; then
+            echo "::error::$tag should carry exactly linux/amd64 and linux/arm64, got: $arches"
+            cat "$RUNNER_TEMP/manifest.json"
+            exit 1
+          fi
+          echo "both architectures present, exactly once each"
+
+  # ---------------------------------------------------------------------------
+  # The migration job's image: golang-migrate with this commit's chain baked in.
+  # ---------------------------------------------------------------------------
+  migrations-image:
+    name: Migrations image
+    needs: [check]
+    # BUILT ON PUSHES TO MAIN AND ON TAGS, NEVER ON A PULL REQUEST. Native
+    # builds for two architectures were the most expensive minutes in every PR
+    # run, for an image nothing deploys until it is on main. The cost of the
+    # trade: a broken Dockerfile now fails main's push instead of the PR, so it
+    # is caught one merge later and still before any tag publishes.
+    if: github.event_name == 'push'
+    # ONE JOB AND ONE BUILD FOR BOTH ARCHITECTURES, which the app image cannot
+    # do and this one can. `Dockerfile.migrations` has no `RUN` instruction in
+    # it — it is a `FROM` over an already-multi-arch base and a `COPY` of some
+    # `.sql` files — so nothing is EXECUTED during the build and there is no
+    # foreign-architecture code to run. buildx pulls each platform's base layer
+    # and appends the same file layer to both. No QEMU, no native matrix, no
+    # push-by-digest-then-imagetools dance: `--platform` does it directly, in
+    # seconds, on whichever runner picks it up.
+    #
+    # That is why this does not copy the app image's shape below. The matrix
+    # there exists because `npm ci` and `next build` RUN, and running amd64
+    # binaries on an arm64 host means emulation. Neither applies here, and reproducing
+    # the ceremony anyway would be cargo cult.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # THE SAME TAG STRINGS AS THE APP IMAGE, DELIBERATELY. The whole argument
+      # for baking the chain is that the schema and the application that expects
+      # it ship as the pair CI tested, and identical tags are what make that
+      # checkable: `khipu:main` and `khipu-migrations:main` are the same commit,
+      # and both carry it in `org.opencontainers.image.revision`.
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}-migrations
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.migrations
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+
+      # PROVED, LIKE THE APP TAG IS. A single-architecture migration image fails
+      # at deploy time on whichever architecture it was not built for, and
+      # a migration job that will not schedule is a deploy that appears to hang.
+      - name: Assert exactly one manifest per architecture
+        if: github.event_name == 'push'
+        run: |
+          tag=$(jq -cr '.tags[0]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          echo "inspecting $tag"
+          docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' \
+            > "$RUNNER_TEMP/migrations-manifest.json"
+          arches=$(jq -r '
+            [.manifests[].platform
+             | select(.architecture != "unknown")
+             | "\(.os)/\(.architecture)"]
+            | sort | join(" ")
+          ' "$RUNNER_TEMP/migrations-manifest.json")
+          echo "platforms: $arches"
+          if [ "$arches" != "linux/amd64 linux/arm64" ]; then
+            echo "::error::$tag should carry exactly linux/amd64 and linux/arm64, got: $arches"
+            cat "$RUNNER_TEMP/migrations-manifest.json"
+            exit 1
+          fi
+
+      # THE CHAIN IS IN THERE. A broken `COPY` — a renamed directory, a
+      # .dockerignore rule that grows a `migrations` entry — produces an image
+      # that builds, pushes and passes every check above it, because none of them
+      # opens the layer.
+      #
+      # AND THE FIRST VERSION OF THIS COMMENT CLAIMED IT WOULD FAIL SILENTLY,
+      # WHICH IS NOT TRUE. Measured rather than assumed: golang-migrate given an
+      # empty `-path` exits 1, with "error: first .: file does not exist" on a
+      # fresh database and "no migration found for version 1" on a migrated one.
+      # So the deploy would fail loudly on its own.
+      #
+      # This step is kept anyway, for the ordinary reason rather than the
+      # dramatic one: an empty image failing here costs a CI job, and failing in
+      # a deployment costs a deploy window and a person reading the migration
+      # job's logs to find out that a `COPY` moved. Checked on the native platform
+      # only — it asks what is in the layer, not whether it runs.
+      - name: Assert the chain is baked in
+        run: |
+          docker buildx build -f Dockerfile.migrations --load -t khipu-migrations:ci .
+          files=$(docker run --rm --entrypoint ls khipu-migrations:ci /migrations | wc -l)
+          echo "/migrations holds $files files"
+          [ "$files" -gt 0 ] || { echo "::error::/migrations is empty"; exit 1; }
+          docker run --rm --entrypoint ls khipu-migrations:ci /migrations
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    # THE TOKEN NEEDS TO READ A PULL REQUEST, and this job had never been asked
+    # to. On a `push` the action scans the checked-out history and touches no
+    # API; on a `pull_request` it lists the PR's commits over REST first — which
+    # returned `403 Resource not accessible by integration`, crashed the action,
+    # and reported the whole scan as failed.
+    #
+    # NOTHING WAS EVER LEAKING. The scan passed on every push to `main` for
+    # months, so the red check said "no secrets found" nowhere and "this action
+    # cannot read a PR" instead. The first pull request this repo has had since
+    # the workflow was written is what surfaced it — which is the failure this
+    # file's own header warns about, one event type instead of one branch: a
+    # check that only runs on one trigger is a check that stops being true on
+    # the others.
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # gitleaks needs history to scan it. This repo holds a financial
+          # app: a credential committed once is committed for ever, so the
+          # whole log is checked rather than just the diff.
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The SARIF upload is not wanted: the exit code is the gate, and the
+          # upload needs a licence on some repository types.
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: 'false'
+          # PINNED, because the action's default (8.24.3) silently drops every
+          # [[allowlists]] entry in .gitleaks.toml once the config extends the
+          # defaults — so a documented false positive passed the pre-push hook
+          # (whatever `brew install gitleaks` gives, 8.30.1 when this was found)
+          # and failed here, with nothing in the log saying the allowlist was
+          # never read. Keep this at or above the hook's version.
+          GITLEAKS_VERSION: '8.30.1'

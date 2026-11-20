@@ -1,0 +1,40 @@
+# The Zalando RESTful API Guidelines, as a Spectral ruleset, offline.
+#
+# `@baloise/spectral-rules` ships the `zalando.yml` flavour (Apache-2.0), which
+# sticks to Zalando's text and keeps `spectral:oas` off. It is a devDependency, so
+# `npm run api:lint` needs no network and CI needs no Docker. Zally, Zalando's own
+# linter, is a JVM service; that is a heavier thing to stand up for one YAML file.
+#
+# `npm run api:lint` fails on warnings as well as errors. Zalando's SHOULD rules
+# are warnings in this ruleset, and ADR-0009 adopts the guidelines "without
+# exceptions"; a lint that lets a SHOULD through is a lint that gets ignored.
+extends:
+  - ./node_modules/@baloise/spectral-rules/zalando.yml
+
+rules:
+  # THE ONE DEVIATION, AND IT IS NOT AN EXCEPTION TO RULE 136. The rule forbids
+  # `/accounts/`; as shipped it also rejects the path `/`, which here is the API
+  # root and has to exist (`GET /api`, ADR-0009). Paths are relative to
+  # `servers[0].url`, so `/` is the server URL itself and has no trailing slash on
+  # the wire. Everything longer than `/` is still held to the rule.
+  must-use-normalized-paths-without-trailing-slash:
+    message: Path with trailing slash is not allowed
+    description: MUST use normalized paths without empty path segments and trailing slashes [136]
+    documentationUrl: https://opensource.zalando.com/restful-api-guidelines/#136
+    severity: error
+    given: $.paths.*~
+    then:
+      function: pattern
+      functionOptions:
+        notMatch: .+/$
+
+  # Zalando 146 sizes an API to one bounded context; Khipu exposes one API for the
+  # whole app by design (ADR-0009 § Deviations). Every other rule, warnings
+  # included, still fails the lint.
+  should-limit-number-of-resource-types: off
+
+  # Zalando 218 wants a contact e-mail. Khipu is self-hosted software with no
+  # operator to mail: a spec that named one would send every deployment's
+  # questions to the maintainer's inbox, and an invented address would be a
+  # contact that does not answer. The contact is the project's repository URL.
+  must-have-info-contact-email: off

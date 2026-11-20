@@ -1,0 +1,68 @@
+import { BUCKETS, SPEND_BUCKETS, type Bucket, type SpendBucket } from "@/lib/schema";
+
+/* ---------------------------------------------------------------------------
+   Everything the app needs to know about a bucket, in one place.
+
+   The list lived in six: a dropdown in the categories table, another in the
+   rule dialog, colour maps in the cashflow view and the transaction table, the
+   bar chart's series, and an enum in the AI schema. Adding `income` fixed four
+   of them and silently missed the other two — the rule dialog went on offering
+   exactly three hardcoded options, so a rule could never assign an income
+   category no matter how many existed.
+
+   That is the ordinary way a fourth case gets half-added: nothing errors, one
+   screen simply keeps offering yesterday's choices. A list that must be
+   extended in six places will be extended in five.
+
+   `SPEND_BUCKETS` and `BUCKETS` stay in schema.ts because the Zod schemas need
+   them and this module must not be imported there. This file adds only what is
+   needed to DISPLAY them, so it stays free of any server import and can be
+   used from a client component.
+--------------------------------------------------------------------------- */
+
+export type BucketMeta = {
+  value: Bucket;
+  label: string;
+  /** Chart colour, as a CSS custom property reference. */
+  color: string;
+  /** One line, for a tooltip or a help string. */
+  hint: string;
+};
+
+const META: Record<Bucket, BucketMeta> = {
+  fixed: {
+    value: "fixed", label: "Fixed", color: "var(--chart-1)",
+    hint: "Contractual, cannot stop next month — rent, insurance, a lease.",
+  },
+  invest: {
+    value: "invest", label: "Investment", color: "var(--chart-2)",
+    hint: "Builds net worth — savings plans, pension contributions, money into a broker.",
+  },
+  variable: {
+    value: "variable", label: "Variable", color: "var(--chart-3)",
+    hint: "Discretionary — groceries, dining, travel, shopping.",
+  },
+  income: {
+    value: "income", label: "Income", color: "var(--pos)",
+    hint: "Money coming IN — salary, dividends, rent received. Never counted as spending.",
+  },
+};
+
+/** Every bucket, in the order they should be offered. */
+export const BUCKET_OPTIONS: BucketMeta[] = BUCKETS.map((b) => META[b]);
+
+/** Spending only — for anything that charts or totals outgoings. */
+export const SPEND_BUCKET_OPTIONS: BucketMeta[] =
+  SPEND_BUCKETS.map((b) => META[b] as BucketMeta & { value: SpendBucket });
+
+export const bucketMeta = (b: string): BucketMeta =>
+  META[b as Bucket] ?? { value: "variable", label: b, color: "var(--muted-foreground)", hint: "" };
+
+export const bucketLabel = (b: string) => bucketMeta(b).label;
+export const bucketColor = (b: string) => bucketMeta(b).color;
+
+/** Does this bucket represent money going out? */
+export const isSpend = (b: string): b is SpendBucket => b !== "income";
+
+/** The vocabulary handed to a model, derived rather than restated. */
+export const BUCKET_ENUM = [...BUCKETS];

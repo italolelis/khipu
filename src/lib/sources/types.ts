@@ -1,0 +1,291 @@
+/* ---------------------------------------------------------------------------
+   The port.
+
+   Everything that can put data into this app implements `SourceAdapter`. The
+   importer, the settings UI and the credential store all speak only to this
+   interface — no bank-specific code exists outside an adapter. Adding an
+   institution means writing one file and registering it; nothing else changes.
+
+   Three transport kinds are supported because that is what the real world
+   offers, and the difference is genuine:
+
+     api  — credentials, incremental fetch, no file handling
+     csv  — a file the user exports; structured, stable, cheap to parse
+     pdf  — last resort; brittle, layout-dependent, only when nothing else exists
+
+   An adapter declares its capabilities rather than the caller guessing, so the
+   UI can render honestly (a source that cannot do holdings should not offer to).
+--------------------------------------------------------------------------- */
+
+import type { AccountKind } from "@/lib/schema";
+
+export type SourceKind = "api" | "csv" | "pdf";
+
+export type Capabilities = {
+  accounts: boolean;
+  transactions: boolean;
+  /**
+   * WHETHER THIS SOURCE STATES A BALANCE, AND IF NOT, WHETHER ITS ROWS IMPLY ONE.
+   *
+   * A boolean, and the two things `false` conflated left an account holding
+   * a cash balance reporting nothing — `db/queries.ts` reads a missing snapshot
+   * as `0`, so it was absent from net worth and looked like an empty account.
+   *
+   *   "reports"         the source states a balance. What comes back IS the
+   *                     figure, and it is what a reader can reconcile against, so
+   *                     nothing is ever computed beside it.
+   *   "derives"         the export carries no balance column, but its rows are a
+   *                     complete ledger of one cash pot — so the balance is their
+   *                     sum. Trade Republic's Transaction Export is this, and so
+   *                     is a card statement.
+   *   false             there is no cash here to sum. A custody export lists
+   *                     coins and no money.
+   *
+   * `false | "reports" | "derives"` AND NOT `boolean | …`, which the first version
+   * was. Leaving `true` in kept a second, undistinguished spelling of "reports":
+   * every adapter was migrated, so it was already dead, and the compiler would
+   * still have accepted a new adapter written `balances: true` — never forcing its
+   * author to make the one decision this field exists for. Narrowing costs nothing
+   * and turns that omission into a type error.
+   *
+   * THE SAME THREE-WAY SHAPE AS `holdings` BELOW, deliberately, and for the same
+   * reason: this is a statement about what the EXPORT means, not a decision about
+   * what to do with it. `lib/balances.ts` decides that, and refuses in three more
+   * places than this type can express — a credit card opens on a purchase rather
+   * than a deposit, a source needs exactly one cash account to attribute a figure
+   * to, and a stored history that starts mid-life sums to the movement over a
+   * window rather than to a balance.
+   */
+  balances: false | "reports" | "derives";
+  /**
+   * WHERE THE POSITIONS COME FROM, WHICH IS NOT THE SAME QUESTION AS WHETHER
+   * THERE ARE ANY. This was a boolean, and the two kinds it conflated
+   * silently discarded most of a real portfolio.
+   *
+   *   "reports"  the source states its current positions. What comes back IS
+   *              the truth as of now, so replacing the stored set wholesale is
+   *              right — anything missing has genuinely gone.
+   *   "derives"  the adapter reconstructs positions from whatever rows it was
+   *              handed. What comes back is the truth about THAT FILE, which
+   *              for a CSV means whatever date range the user happened to
+   *              export. Replacing the stored set wholesale then redefines the
+   *              depot as "the last two months", silently, and reports success.
+   *
+   * A short export over a long history was found in testing to have cut the
+   * depot down to the handful of positions that export happened to mention.
+   * The importer now rebuilds a derived source from stored history instead of
+   * from the file, so a partial export can only ever add.
+   */
+  holdings: false | "reports" | "derives";
+  /** Can fetch only what changed since a date, rather than everything. */
+  incremental: boolean;
+};
+
+/**
+ * Roughly what pulling the FULL history costs.
+ *
+ * Declared by the adapter rather than guessed by the UI, because the reason
+ * differs per source and only the adapter knows it: bunq filters server-side
+ * and a deep pull is barely slower than a shallow one, while Trading 212 caps
+ * dividend history at six requests a minute and cannot filter at all, so the
+ * same button is seconds in one place and minutes in another. A control that
+ * silently hangs for four minutes is worse than no control.
+ */
+export type BackfillCost = {
+  speed: "quick" | "slow";
+  /** Shown before a long run starts. Say why, not just that it is slow. */
+  note?: string;
+};
+
+/** A field the settings UI renders when configuring this source. */
+export type CredentialField = {
+  key: string;
+  label: string;
+  /** `secret` is write-only: never rendered back, only a masked fingerprint. */
+  type: "secret" | "text";
+  placeholder?: string;
+  help?: string;
+  required: boolean;
+};
+
+/* ------------------------- what adapters return -------------------------- */
+
+export type RawAccount = {
+  /** Stable identifier at the source. Namespaced by the adapter into an app id. */
+  externalId: string;
+  name: string;
+  /**
+   * THE SCHEMA'S LIST, not a copy of it. This union was written out here and
+   * drifted: it allowed `credit`, which the zod enum did not, so an adapter
+   * could declare a kind no account was allowed to have and nothing complained.
+   */
+  kind: AccountKind;
+  currency: string;
+  balance?: number;
+  /**
+   * WHEN `balance` WAS TRUE, as YYYY-MM-DD. Absent means now.
+   *
+   * The importer stamped every imported balance with today's date, which is right
+   * for an API adapter — it asked the bank a moment ago — and wrong for a
+   * Statement, whose figure is the balance at the END OF THE WINDOW THE READER
+   * CHOSE. Import July's export in August and a month-old figure enters the read
+   * model indistinguishable from a fresh one.
+   *
+   * Nothing else needed building: the `balances` table is keyed
+   * `(accountId, date)`, `lib/accounts.ts` already selects `balanceAsOf`, and
+   * `AccountsTable` already prints it under the figure. The date simply had
+   * nowhere to travel.
+   */
+  balanceAsOf?: string;
+  /** IBAN or similar, used to detect transfers between the user's own accounts. */
+  iban?: string | null;
+};
+
+export type RawTransaction = {
+  externalId: string;
+  accountExternalId: string;
+  /** YYYY-MM-DD */
+  date: string;
+  /** Signed. Negative is money out. */
+  amount: number;
+  currency: string;
+  description: string;
+  counterparty?: string | null;
+  counterpartyIban?: string | null;
+  /**
+   * The adapter KNOWS this is a movement between the user's own accounts.
+   *
+   * Until now "internal" was inferred two ways: a counterparty IBAN the user
+   * owns, or a rule the user wrote. Neither reaches a credit-card settlement —
+   * "ZAHLUNG/ÜBERWEISUNG ERHALTEN" carries no IBAN, and leaving it to a rule
+   * means the same money counts as income on the card and as spending on the
+   * current account until somebody notices. An adapter that can tell the
+   * difference structurally should say so rather than hope.
+   *
+   * Only ever set it to `true` for something that genuinely is a transfer.
+   * A false positive silently erases real spending.
+   */
+  isInternal?: boolean;
+  /**
+   * Securities detail, for trades only. Supplying these turns a transaction
+   * into something a return calculation can use: without a signed quantity the
+   * historical position size is unknowable, and every performance figure
+   * collapses to a backtest of today's holdings.
+   */
+  securityIsin?: string;
+  /** Signed: positive on a buy, negative on a sell. */
+  quantity?: number;
+  pricePerShare?: number;
+  /**
+   * What KIND of share movement this is, where the adapter knows. Leave it
+   * unset rather than guess: unset is read as unknown, and unknown keeps the
+   * conservative reading (`db/schema.ts` § movement). Never infer it from the
+   * amount or the price — those are how a feed fills its columns, not what
+   * happened.
+   */
+  movement?: "trade" | "transfer";
+};
+
+export type RawHolding = {
+  accountExternalId?: string;
+  name: string;
+  isin?: string;
+  /** Cost base, by convention — see `marketValue`. */
+  value: number;
+  shares?: number;
+  costBasis?: number;
+  /**
+   * Current market value, and only when the source genuinely knows it. Most
+   * broker exports carry no prices, so this stays undefined and the app says
+   * so rather than passing cost off as value. An API that returns live prices
+   * fills it, and performance analysis becomes available for that source.
+   */
+  marketValue?: number;
+  /** YYYY-MM-DD the market value was observed. */
+  marketValueAsOf?: string;
+  /**
+   * The broker's own ticker, verbatim. Not a price symbol — a hint towards one.
+   * It usually encodes the exchange, which an ISIN does not.
+   */
+  symbolHint?: string;
+  assetClass?: string;
+};
+
+export type FetchResult = {
+  accounts: RawAccount[];
+  transactions: RawTransaction[];
+  holdings: RawHolding[];
+  /** Anything the user should know: skipped rows, ambiguous values, caveats. */
+  warnings: string[];
+  /**
+   * `holdings` is the COMPLETE current set, even when it is empty.
+   *
+   * The importer skips replacing holdings when none arrive, and for a file
+   * that is right: most statements carry no positions at all, and reading an
+   * empty one as "everything has been sold" would wipe the depot. For an API
+   * that has just been asked what is held, an empty answer IS that statement —
+   * without a way to say so, selling the last coin left it in net worth for
+   * ever. Set it only after the source has actually answered; a failed call
+   * must throw rather than return an empty list with this set.
+   */
+  holdingsComplete?: boolean;
+};
+
+export type TestResult =
+  | { ok: true; detail: string }
+  | { ok: false; error: string };
+
+export type Credentials = Record<string, string>;
+
+/* ------------------------------ the port --------------------------------- */
+
+export interface SourceAdapter {
+  id: string;
+  name: string;
+  kind: SourceKind;
+  /** Institution type, for grouping in the UI. */
+  category: "bank" | "broker" | "card" | "pension";
+  capabilities: Capabilities;
+  /** Shown in settings so the user knows what they are signing up for. */
+  description: string;
+  /** How to obtain credentials or the export file. Rendered as help text. */
+  setupHint: string;
+  /** What a full-history pull costs. Absent means quick. */
+  backfill?: BackfillCost;
+  /** A blank file to fill in, for a format Khipu defines itself. A static asset under `public/`. */
+  template?: { href: string; fileName: string; label: string };
+
+  /* --- api adapters --- */
+  credentialFields?: CredentialField[];
+  test?(creds: Credentials): Promise<TestResult>;
+  fetch?(creds: Credentials, opts: { since?: string }): Promise<FetchResult>;
+
+  /**
+   * Would this adapter have flagged the STORED row internal from its own structure?
+   * Answered from what a stored row keeps — its description and counterparty, not the
+   * statement it came from — so it is an under-count by design: a fact the row does not
+   * keep (a counterparty IBAN, a vendor's detail type) cannot be asked. Used only by the
+   * upgrade rebuild of rows that predate `internal_reason` (ADR-0026), which attributes
+   * what it can prove to `adapter` and leaves the rest to be re-flagged by the next import.
+   */
+  flagsInternal?(row: { description: string; counterparty: string | null }): boolean;
+
+  /* --- file adapters (csv / pdf) --- */
+  /** Cheap check so an upload can be routed without asking the user. */
+  detect?(fileName: string, head: string): boolean;
+  parse?(content: Buffer, fileName: string): Promise<FetchResult>;
+}
+
+/** Adapters that can run unattended, given stored credentials. */
+export function isApiAdapter(
+  a: SourceAdapter,
+): a is SourceAdapter & Required<Pick<SourceAdapter, "credentialFields" | "test" | "fetch">> {
+  return a.kind === "api" && !!a.fetch && !!a.test && !!a.credentialFields;
+}
+
+/** Adapters that consume a file the user supplies. */
+export function isFileAdapter(
+  a: SourceAdapter,
+): a is SourceAdapter & Required<Pick<SourceAdapter, "parse">> {
+  return (a.kind === "csv" || a.kind === "pdf") && !!a.parse;
+}

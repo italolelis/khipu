@@ -1,0 +1,63 @@
+node_modules
+dist
+.DS_Store
+*.local
+
+# ---- financial data never enters git ----
+/data/*
+!/data/.gitkeep
+!/data/README.md
+
+# sqlite
+/data/*.db
+/data/*.db-*
+.next
+next-env.d.ts
+
+# secrets
+.env
+.env.local
+.env*.local
+/data/bunq-context.json
+
+# build artifacts
+tsconfig.tsbuildinfo
+*.tsbuildinfo
+
+# Some global gitignores carry an unanchored `lib/` rule from Python templates,
+# which matches src/lib in any JS project and silently drops it from commits.
+!src/lib/
+
+# AND `public/` IS THE THIRD, which is the point at which this stops being a
+# coincidence. The same global gitignore carries a bare `public` rule — sensible
+# in a Python or Rails tree, ruinous in a Next one, where `public/` is the
+# directory the framework serves static assets from. `public/favicon.svg` had
+# therefore never been committed: the app has always served it locally from an
+# untracked file, and CI found out only when the Dockerfile's `COPY /app/public`
+# failed with "not found" on a checkout that had no such directory. A deployed
+# image would have had no favicon and nobody would have connected it to this.
+!public/
+
+# AND `.dockerignore` IS THE SAME TRAP WITH A WORSE PAYLOAD. A global gitignore
+# here carries a `.dockerignore` rule, so the file was silently absent from
+# `git status` while sitting on disk — and that file is the only thing stopping
+# `COPY . .` from baking `data/` into an image layer: the SQLite database and
+# the keyfile that decrypts the stored bank credentials, pushed to a registry
+# and readable from `docker history`. A multi-stage build is no protection,
+# because the layer exists in the build stage regardless. Found by noticing it
+# missing from a diff, which is not a mechanism to rely on twice.
+!.dockerignore
+tests/__screens__/
+test-results/
+playwright-report/
+
+# Auth0 credentials
+.auth0-mcp-state.json
+
+.auth0-mcp-writes.log
+
+# throwaway test database
+.tmp/
+
+# Agent worktrees. Live inside the repo, are not part of it.
+.claude/worktrees/

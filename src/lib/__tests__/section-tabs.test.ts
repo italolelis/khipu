@@ -1,0 +1,174 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { leadsWithTitle } from "@/lib/page-contract";
+import {
+  ACCOUNT_NAV, EQUITY_NAV, GOALS_NAV, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SUB_NAVS, legacyTabTarget,
+  recordPath, subHref, tabActive, tabsFor,
+  type SubNav,
+} from "@/lib/navigation";
+
+/* ---------------------------------------------------------------------------
+   The path carrier: a section's readings as tabs at their own routes (ADR-0030).
+
+   ASSERTED ON THE DATA, because the claims are about addresses: where a tab
+   lives, which one a URL marks, where a legacy link lands. Equity is the first
+   section on it and the tests read it back out of `EQUITY_NAV`, so the next
+   section to move adds a line to a list and gets these for free.
+--------------------------------------------------------------------------- */
+
+test("EQUITY IS CARRIED IN THE PATH, and its first tab is the bare section route", () => {
+  assert.equal(subHref(EQUITY_NAV, "grants"), "/equity");
+  assert.equal(subHref(EQUITY_NAV, "employers"), "/equity/employers");
+});
+
+test("a tab link carries only the filters its section names", () => {
+  const nav: SubNav = { ...EQUITY_NAV, carry: ["employer"] };
+  const href = subHref(nav, "employers", new URLSearchParams("employer=3&view=grants&junk=1"));
+  assert.equal(href, "/equity/employers?employer=3",
+    "a filter the section names was dropped, or one it does not name was carried");
+  assert.equal(subHref(EQUITY_NAV, "employers", new URLSearchParams("employer=3")), "/equity/employers");
+});
+
+test("a record's tabs are built on the record, not on the section path", () => {
+  assert.equal(subHref(EQUITY_NAV, "employers", undefined, "/equity/12"), "/equity/12/employers");
+  assert.equal(subHref(EQUITY_NAV, "grants", undefined, "/equity/12"), "/equity/12");
+});
+
+test("tabsFor marks the section's own routes and nothing else", () => {
+  assert.equal(tabsFor("/equity"), EQUITY_NAV);
+  assert.equal(tabsFor("/equity/employers"), EQUITY_NAV);
+  // A grant's own page is a record inside Equity, not one of its readings.
+  assert.equal(tabsFor("/equity/12"), undefined);
+  assert.equal(tabsFor("/property"), undefined);
+});
+
+test("EVERY SECTION'S READINGS ARE TABS: tabsFor answers for each nav's own path", () => {
+  for (const nav of SUB_NAVS.filter((n) => !n.dynamic)) {
+    assert.equal(tabsFor(nav.path), nav, `${nav.label} has no tab strip at its own route`);
+  }
+});
+
+test("tabActive reads the tab out of the pathname and falls back to the first", () => {
+  assert.equal(tabActive(EQUITY_NAV, "/equity"), "grants");
+  assert.equal(tabActive(EQUITY_NAV, "/equity/employers"), "employers");
+  assert.equal(tabActive(EQUITY_NAV, "/equity/nonsense"), "grants");
+});
+
+test("LEGACY ?view= AND #hash LINKS LAND ON THE MATCHING ROUTE", () => {
+  assert.equal(legacyTabTarget(EQUITY_NAV, new URLSearchParams("view=employers")), "/equity/employers");
+  assert.equal(legacyTabTarget(EQUITY_NAV, new URLSearchParams("view=grants")), "/equity");
+  assert.equal(legacyTabTarget(EQUITY_NAV, new URLSearchParams(""), "#employers"), "/equity/employers");
+  // Other parameters survive, so a bookmark keeps its filter.
+  assert.equal(
+    legacyTabTarget(EQUITY_NAV, new URLSearchParams("view=employers&employer=3")),
+    "/equity/employers?employer=3");
+  // Nothing legacy, or a key the section never had: no redirect.
+  assert.equal(legacyTabTarget(EQUITY_NAV, new URLSearchParams("employer=3")), null);
+  assert.equal(legacyTabTarget(EQUITY_NAV, new URLSearchParams("view=vesting")), null);
+  assert.equal(legacyTabTarget(EQUITY_NAV, new URLSearchParams(""), "#nonsense"), null);
+});
+
+test("SETTINGS' FIVE PANELS AND ACCOUNT'S THREE READINGS ARE TABS AT ROUTES (khipu-private#413)", () => {
+  assert.deepEqual(SETTINGS_NAV.items.map((i) => subHref(SETTINGS_NAV, i.key)), [
+    "/settings", "/settings/rules", "/settings/providers",
+    "/settings/financial-profile", "/settings/preferences",
+  ]);
+  assert.deepEqual(ACCOUNT_NAV.items.map((i) => subHref(ACCOUNT_NAV, i.key)), [
+    "/account", "/account/security", "/account/tokens",
+  ]);
+  assert.equal(tabsFor("/settings/rules"), SETTINGS_NAV);
+  assert.equal(tabsFor("/account/tokens"), ACCOUNT_NAV);
+});
+
+test("A SETTINGS #HASH LINK LANDS ON ITS ROUTE, and each hash has one", () => {
+  for (const item of SETTINGS_NAV.items) {
+    assert.equal(
+      legacyTabTarget(SETTINGS_NAV, new URLSearchParams(), `#${item.key}`),
+      subHref(SETTINGS_NAV, item.key), item.key);
+  }
+  assert.equal(legacyTabTarget(SETTINGS_NAV, new URLSearchParams(), "#rules"), "/settings/rules");
+});
+
+test("EVERY SETTINGS AND ACCOUNT TAB LEADS WITH A TITLE, so each is on the exemption list", () => {
+  for (const nav of [SETTINGS_NAV, ACCOUNT_NAV]) {
+    for (const item of nav.items) {
+      const href = subHref(nav, item.key);
+      assert.ok(leadsWithTitle(href), `${href} is a ${nav.label} tab and is not on TITLE_ROUTES`);
+    }
+  }
+});
+
+test("GOALS IS TABBED: Goals at the bare route, Retirement under it, and no reading called Targets", () => {
+  assert.equal(subHref(GOALS_NAV, "goals"), "/goals");
+  assert.equal(subHref(GOALS_NAV, "retirement"), "/goals/retirement");
+  assert.equal(tabsFor("/goals/retirement"), GOALS_NAV);
+  // The glossary lists Target as a word to avoid for Budget.
+  assert.deepEqual(GOALS_NAV.items.map((i) => i.label), ["Goals", "Retirement"]);
+});
+
+test("an old Goals ?view= link lands on its route", () => {
+  assert.equal(legacyTabTarget(GOALS_NAV, new URLSearchParams("view=retirement")), "/goals/retirement");
+  assert.equal(legacyTabTarget(GOALS_NAV, new URLSearchParams("view=goals")), "/goals");
+  assert.equal(legacyTabTarget(GOALS_NAV, new URLSearchParams(""), "#retirement"), "/goals/retirement");
+});
+
+/* Portfolio's eight readings are tabs (khipu-private#410), asserted on the data like Equity's. */
+
+test("PORTFOLIO IS CARRIED IN THE PATH: the bare route is Allocation, the rest are /portfolio/<key>", () => {
+  assert.equal(subHref(PORTFOLIO_NAV, "allocation"), "/portfolio");
+  for (const v of PORTFOLIO_NAV.items.slice(1)) {
+    assert.equal(subHref(PORTFOLIO_NAV, v.key), `/portfolio/${v.key}`);
+    assert.equal(tabActive(PORTFOLIO_NAV, `/portfolio/${v.key}`), v.key);
+  }
+  assert.equal(tabsFor("/portfolio/realised"), PORTFOLIO_NAV);
+});
+
+test("a legacy Portfolio ?view= link lands on its route and keeps its other parameters", () => {
+  assert.equal(legacyTabTarget(PORTFOLIO_NAV, new URLSearchParams("view=crypto")), "/portfolio/crypto");
+  assert.equal(legacyTabTarget(PORTFOLIO_NAV, new URLSearchParams("view=allocation")), "/portfolio");
+  assert.equal(legacyTabTarget(PORTFOLIO_NAV, new URLSearchParams("view=realised&year=2024")),
+    "/portfolio/realised?year=2024");
+  assert.equal(legacyTabTarget(PORTFOLIO_NAV, new URLSearchParams("view=holdings")), null);
+});
+
+/* ---------------------------------------------------------------------------
+   A RECORD'S READINGS (khipu-private#412): Property is the first `dynamic` section on the path
+   carrier. Its tabs nest under the record's own segment, so a reading is never
+   chosen before the record it is a reading of.
+--------------------------------------------------------------------------- */
+
+test("PROPERTY IS TABBED UNDER ITS RECORD: the first tab is the record's bare URL", () => {
+  assert.equal(subHref(PROPERTY_NAV, "purchase", undefined, "/property/12"), "/property/12");
+  assert.equal(subHref(PROPERTY_NAV, "costs", undefined, "/property/12"), "/property/12/costs");
+  assert.equal(subHref(PROPERTY_NAV, "valuations", undefined, "/property/12"), "/property/12/valuations");
+});
+
+test("tabsFor finds a record's tabs on its bare URL and on each reading, never on the list", () => {
+  assert.equal(tabsFor("/property/12"), PROPERTY_NAV);
+  assert.equal(tabsFor("/property/12/costs"), PROPERTY_NAV);
+  assert.equal(tabsFor("/property/12/instalments"), PROPERTY_NAV);
+  // The list is not a record and has no readings.
+  assert.equal(tabsFor("/property"), undefined);
+  // A segment that is not a reading is no tab, and neither is anything deeper.
+  assert.equal(tabsFor("/property/12/nonsense"), undefined);
+  assert.equal(tabsFor("/property/12/costs/extra"), undefined);
+});
+
+test("tabActive reads a record's reading from its last segment, falling back to the first", () => {
+  assert.equal(tabActive(PROPERTY_NAV, "/property/12"), "purchase");
+  assert.equal(tabActive(PROPERTY_NAV, "/property/12/loans"), "loans");
+  assert.equal(tabActive(PROPERTY_NAV, "/property/12/nonsense"), "purchase");
+});
+
+test("recordPath names the record a pathname is inside", () => {
+  assert.equal(recordPath(PROPERTY_NAV, "/property/12"), "/property/12");
+  assert.equal(recordPath(PROPERTY_NAV, "/property/12/costs"), "/property/12");
+  assert.equal(recordPath(EQUITY_NAV, "/equity/employers"), "/equity");
+});
+
+test("A LEGACY property ?view= LANDS ON THE READING BENEATH THE RECORD", () => {
+  const on = "/property/12";
+  assert.equal(legacyTabTarget(PROPERTY_NAV, new URLSearchParams("view=costs"), undefined, on), "/property/12/costs");
+  assert.equal(legacyTabTarget(PROPERTY_NAV, new URLSearchParams("view=purchase"), undefined, on), "/property/12");
+  assert.equal(legacyTabTarget(PROPERTY_NAV, new URLSearchParams(""), "#loans", on), "/property/12/loans");
+});

@@ -1,0 +1,112 @@
+"use client";
+
+import { cn } from "@/lib/utils";
+import { inputClass } from "./field";
+
+/* ---------------------------------------------------------------------------
+   A number, typed.
+
+   `inputMode="decimal"` IS A HINT TO A PHONE KEYBOARD AND NOTHING ELSE. Thirty-four
+   fields across thirteen files carried it and every one of them accepted letters
+   from a hardware keyboard — which would be merely untidy if the value were then
+   rejected. It is not: `parseAmount` strips anything that is not a digit or a
+   separator, deliberately, so that pasting "€ 1.234,56" works. Together those two
+   reasonable decisions meant "ddd6.72" was accepted in a strike field and quietly
+   read as 6.72, with the echo underneath confirming the number as though nothing
+   had happened.
+
+   SO THE REFUSAL BELONGS HERE, AT THE KEYSTROKE. The parser must keep stripping —
+   a pasted amount with a currency symbol is a real thing a reader does — but a
+   field that silently discards half of what was typed is a field that will one
+   day discard the half that mattered.
+
+   `type="number"` IS NOT THE ANSWER, AND THIS IS THE INTERESTING PART. It looks
+   like exactly this component and is wrong three ways for this app: it rejects
+   "1.234,56" outright in a locale that writes money that way, it attaches a
+   spinner nobody wants on a share price, and — the one that matters — its
+   `value` reads back as the empty string when the contents are invalid, so the
+   app cannot tell "nothing typed" from "typed something odd" and cannot echo
+   what it made of it. A text field that refuses the wrong characters keeps the
+   string, which is what `AmountEcho` needs to show its working.
+
+   Knows nothing about this application, as everything in `ui/` must not.
+--------------------------------------------------------------------------- */
+
+/**
+ * Digits and separators. Nothing else.
+ *
+ * BOTH SEPARATORS, ALWAYS. `parseAmount` resolves "1.500" and "1,500" by rule
+ * rather than by locale, so the input cannot decide that one of them is a typo —
+ * a German reader writes the first and an American the second, and both are
+ * meant. Spaces stay for the same reason: "1 234,56" is how a French statement
+ * prints, and the parser reads it.
+ *
+ * NO MINUS, AND THAT IS CHECKED RATHER THAN ASSUMED. An `allowNegative` prop was
+ * written first and had no call sites: every one of the thirty-five fields is a
+ * count, a price, an area, a rate or a span of months, and the two that looked
+ * arguable are refused downstream anyway — `property/index.ts` throws on a
+ * negative interest rate and `portfolio/actions.ts` rejects a negative value. An
+ * option nothing selects is an option that will be wrong when something finally
+ * does, so it is gone until a field needs it.
+ */
+const ALLOWED = /[^\d.,\s]/g;
+/** A count has no decimal part and no thousands separator to get wrong. */
+const ALLOWED_INTEGER = /[^\d]/g;
+
+export function NumberInput({ value, onValueChange, integer = false, className, ...props }: {
+  value: string;
+  /** The sanitised string, not an event — there is nothing else to want here. */
+  onValueChange: (v: string) => void;
+  /**
+   * A count or a number of months, so no separator and a plain numeric keypad.
+   *
+   * IT EXISTS BECAUSE THE SWEEP LOST SOMETHING. Six fields — a cliff in months, a
+   * vesting period, a loan term, how many instalments — carried
+   * `inputMode="numeric"`, and folding them into one component that hardcodes
+   * `decimal` gave a phone a decimal keypad for a whole number. Small, and
+   * exactly the kind of thing a mechanical rewrite of thirty-five call sites
+   * takes away without anybody noticing.
+   */
+  integer?: boolean;
+} & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type">) {
+  return (
+    <input
+      type="text"
+      inputMode={integer ? "numeric" : "decimal"}
+      data-slot="number-input"
+      /* AUTOCORRECT AND CAPITALISATION OFF. On iOS both act on a field like this
+         and can insert a character the reader did not type. */
+      autoComplete="off"
+      autoCorrect="off"
+      autoCapitalize="off"
+      spellCheck={false}
+      value={value}
+      onChange={(e) => {
+        const el = e.currentTarget;
+        const typed = el.value;
+        const next = typed.replace(integer ? ALLOWED_INTEGER : ALLOWED, "");
+        if (next !== value) { onValueChange(next); return; }
+
+        /* ---------------------------------------------------------------------
+           THE KEYSTROKE WAS REJECTED, AND THE CARET HAS TO BE PUT BACK.
+
+           An earlier comment here claimed that returning early avoided a caret
+           jump. IT DOES NOT, and the review that caught it was right: React
+           restores a controlled input's DOM value after an event that produced no
+           re-render, and the restore drops the caret at the END. So typing a
+           letter in the middle of "1234" left the caret after the 4, and the next
+           digit went somewhere the reader was not looking.
+
+           The correction is by how much the input shrank, which handles a pasted
+           "ab12" as well as one stray letter. Deferred, because it has to happen
+           after React's restore rather than before it.
+        --------------------------------------------------------------------- */
+        const caret = el.selectionStart ?? typed.length;
+        const back = Math.max(0, caret - (typed.length - next.length));
+        queueMicrotask(() => el.setSelectionRange(back, back));
+      }}
+      className={cn(inputClass, "text-right tnum", className)}
+      {...props}
+    />
+  );
+}

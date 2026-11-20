@@ -1,0 +1,24 @@
+{
+  "name": "@khipu/mcp",
+  "version": "0.5.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "description": "Khipu's MCP server: a thin client of the public API (ADR-0012).",
+  "engines": { "node": ">=20" },
+  "bin": { "khipu-mcp": "dist/main.js" },
+  "scripts": {
+    "build": "tsc -p .",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.3.1",
+    "openapi-fetch": "^0.17.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.3.1",
+    "@types/node": "^24.13.3",
+    "typescript": "~6.0.2"
+  }
+}

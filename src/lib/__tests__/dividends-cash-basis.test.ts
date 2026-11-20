@@ -1,0 +1,162 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { adapter } from "@/storage";
+import { scopeFor } from "@/lib/scope";
+import { analyseDividends, REVERSED_MONTH_NOTE } from "@/lib/dividends";
+
+/* ---------------------------------------------------------------------------
+   THE DIVIDEND FIGURES ARE CASH, NET PER PAYER-DAY, AND SIGNED.
+
+   WHAT WAS WRONG. Degiro reverses a payment by booking the negative and then
+   booking it again, so a bulk restatement is a credit, a reversal and a re-credit
+   at a DIFFERENT amount over two days. The analysis counted only `amount > 0`, so
+   it read both credits and ignored the reversal — twenty on ten — and a
+   "Dividend tax withheld" line was ignored too (or, when the broker refunded some
+   of it as a positive, counted as a dividend). It also summed raw amounts across
+   currencies, so a Danish-krone dividend entered a euro total at 1:1.
+
+   THE DESCRIPTIONS ARE THE REAL SHAPES, with invented names: Trading 212 writes
+   "Dividend <name>" with no dash and reports the amount already net; Degiro writes
+   "Dividend — <name>" and "Dividend tax withheld — <name>" as separate lines. A
+   SELL of a fund whose name begins "Dividend" is not a payment (it carries a
+   `movement`), and neither is a reinvestment or cash interest.
+
+   DKK, WHICH NO OTHER SUITE PLANTS: `fx_rates` is global to the shared test
+   database and a code two files both plant is a rate whichever ran first wins.
+   Eight to the euro, so every figure is checkable in one's head.
+--------------------------------------------------------------------------- */
+
+const USER = "d17d0000-0001-4001-8001-0000000000d1";
+const scope = scopeFor(USER);
+await scope.store.users.ensure({ email: "div-cash@example.invalid" });
+await scope.shared.fx.record([{ quote: "DKK", date: "2020-01-01", rate: 8 }]);
+
+const degiro = (await scope.store.accounts.create({
+  sourceKey: "div-degiro", name: "Degiro DKK", institution: "degiro", kind: "checking", currency: "DKK",
+})).id;
+const t212 = (await scope.store.accounts.create({
+  sourceKey: "div-t212", name: "T212", institution: "trading212", kind: "brokerage", currency: "EUR",
+})).id;
+
+let seq = 0;
+const row = (
+  accountId: string, date: string, amount: number, description: string, counterparty: string,
+  over: { currency?: string; movement?: "trade"; securityId?: string; quantity?: number } = {},
+) => scope.store.transactions.create({
+  accountId, date, amount, currency: over.currency ?? "DKK", description, counterparty,
+  externalId: `div-${seq++}`, ...over,
+});
+
+/* A bulk restatement: credit 10 EUR, then a reversal and a lower re-credit the next day. */
+await row(degiro, "2025-12-01", 80, "Dividend — Example Realty", "Example Realty");
+await row(degiro, "2025-12-02", -80, "Dividend — Example Realty", "Example Realty");
+await row(degiro, "2025-12-02", 64, "Dividend — Example Realty", "Example Realty");
+
+/* A dividend, the tax withheld on it, and a later positive tax refund on its own. */
+await row(degiro, "2026-01-10", 80, "Dividend — Example Foods", "Example Foods");
+await row(degiro, "2026-01-10", -12, "Dividend tax withheld — Example Foods", "Example Foods");
+await row(degiro, "2026-02-10", 4, "Dividend tax withheld — Example Foods", "Example Foods");
+
+/* Paid in March, taken back in April and never re-paid: a negative month. */
+await row(degiro, "2026-03-05", 40, "Dividend — Example Utility", "Example Utility");
+await row(degiro, "2026-04-06", -40, "Dividend — Example Utility", "Example Utility");
+
+/* Trading 212: no dash, already net, in euros. */
+await row(t212, "2026-05-04", 3, "Dividend Example Bank", "Example Bank", { currency: "EUR" });
+
+/* NOT PAYMENTS. A SELL of a fund called "Dividend Growth Fund" (movement), a
+   reinvestment (a purchase) and cash interest. */
+await row(t212, "2026-05-05", 100, "Dividend Growth Fund", "Dividend Growth Fund",
+  { currency: "EUR", movement: "trade", securityId: "XX0000000001", quantity: -1 });
+await row(degiro, "2026-05-06", -64, "Dividend reinvestment — Example Realty", "Example Realty");
+await row(t212, "2026-05-07", 2, "Interest — Example Savings", "Example Savings", { currency: "EUR" });
+
+const near = (actual: number, expected: number, why: string) =>
+  assert.ok(Math.abs(actual - expected) < 1e-9, `${why}: expected ${expected}, got ${actual}`);
+
+const summary = await analyseDividends(scope);
+const payer = (name: string) => {
+  const p = summary.payers.find((x) => x.name === name);
+  assert.ok(p, `no payer "${name}" in ${JSON.stringify(summary.payers.map((x) => x.name))}`);
+  return p!;
+};
+
+test(`the figures below are the ${adapter} adapter's`, () => {
+  assert.ok(["sqlite", "postgres"].includes(adapter), `unknown adapter: ${adapter}`);
+});
+
+test("only dividends are payers: a SELL of a dividend-named fund, a reinvestment and interest are not", () => {
+  assert.deepEqual(
+    summary.payers.map((p) => p.name).sort(),
+    ["Example Bank", "Example Foods", "Example Realty", "Example Utility"],
+  );
+});
+
+test("CREDIT, REVERSAL AND A LOWER RE-CREDIT NET TO WHAT WAS PAID, in euros at the day's rate", () => {
+  /* 80 DKK on the first day is 10 EUR; the second day nets -80 + 64 = -16 DKK, -2
+     EUR. Counting only the positive rows read 18; the cash is 8. */
+  near(payer("Example Realty").total, 8, "Realty total");
+});
+
+test("RHYTHM COMES FROM THE POSITIVE NET DAYS ONLY: the restated day is not a payment", () => {
+  const realty = payer("Example Realty");
+  assert.equal(realty.payments.length, 1);
+  assert.equal(realty.payments[0]!.date, "2025-12-01");
+  near(realty.payments[0]!.amount, 10, "the one payment");
+  assert.equal(realty.count, 1);
+});
+
+test("THE PAYER'S DAYS KEEP EVERY SIGNED DAY, SO A LIST OF THEM ADDS UP TO ITS TOTAL", () => {
+  /* The payment list reads `days`: listing `payments` alone (positive days)
+     summed to the un-reversed gross while the totals beside it were net. */
+  for (const p of summary.payers) {
+    near(p.days.reduce((s, d) => s + d.amount, 0), p.total, `${p.name}: days sum to the total`);
+  }
+  assert.ok(summary.payers.some((p) => p.days.some((d) => d.amount < 0)), "the fixture has a negative day");
+});
+
+test("THE TAX WITHHELD IS NETTED AGAINST ITS DIVIDEND, and a positive refund nets in too", () => {
+  /* 80 - 12 on the day is 68 DKK = 8.5 EUR; the refund alone is 4 DKK = 0.5. */
+  const foods = payer("Example Foods");
+  near(foods.total, 9, "Foods total");
+  assert.deepEqual(foods.payments.map((p) => p.date), ["2026-01-10", "2026-02-10"]);
+});
+
+test("A MONTH IN WHICH REVERSALS EXCEEDED PAYMENTS KEEPS ITS SIGN AND SAYS WHY", () => {
+  const april = summary.months.find((m) => m.month === "2026-04")!;
+  near(april.amount, -5, "April");
+  assert.equal(april.note, REVERSED_MONTH_NOTE);
+  const march = summary.months.find((m) => m.month === "2026-03")!;
+  near(march.amount, 5, "March");
+  assert.equal(march.note, undefined);
+  /* The payer has no payment left to establish a rhythm from, and its total is cash. */
+  near(payer("Example Utility").total, 0, "Utility total");
+});
+
+test("TRADING 212'S NO-DASH WORDING IS A DIVIDEND, in euros, with nothing to subtract", () => {
+  near(payer("Example Bank").total, 3, "Bank total");
+});
+
+test("the total is cash: signed, converted, and counted once", () => {
+  near(summary.totalReceived, 8 + 9 + 0 + 3, "totalReceived");
+  assert.equal(summary.unconverted, undefined, "every currency here has a rate");
+});
+
+test("the port's rows carry the currency each was paid in", async () => {
+  const rows = await scope.store.reports.dividendPayments();
+  assert.ok(rows.length > 0);
+  for (const r of rows) assert.match(r.currency, /^[A-Z]{3}$/);
+  assert.deepEqual([...new Set(rows.map((r) => r.currency))].sort(), ["DKK", "EUR"]);
+});
+
+test("THE RETURN'S INCOME READ IS SIGNED TOO, and keeps interest, which the Dividends page does not", async () => {
+  const income = new Map(
+    (await scope.store.reports.performanceIncome()).map((r) => [`${r.date}/${r.currency}`, r.amount]),
+  );
+  assert.equal(income.get("2025-12-02/DKK"), -16, "a restatement day nets negative");
+  assert.equal(income.get("2026-01-10/DKK"), 68, "dividend net of its tax");
+  assert.equal(income.get("2026-04-06/DKK"), -40, "a reversal is not dropped");
+  assert.equal(income.get("2026-05-07/EUR"), 2, "interest still counts toward the return");
+  assert.equal(income.has("2026-05-05/EUR"), false, "a SELL named 'Dividend …' is not income");
+  assert.equal(income.has("2026-05-06/DKK"), false, "a reinvestment is not income");
+});

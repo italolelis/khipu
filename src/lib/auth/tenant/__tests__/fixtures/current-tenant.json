@@ -1,0 +1,242 @@
+{
+  "tenants/settings": {
+    "status": 200,
+    "body": {}
+  },
+  "connections?strategy=email": {
+    "status": 200,
+    "body": []
+  },
+  "clients/web_client_id": {
+    "status": 200,
+    "body": {
+      "client_id": "web_client_id",
+      "grant_types": [
+        "authorization_code",
+        "refresh_token"
+      ],
+      "web_origins": [],
+      "allowed_origins": []
+    }
+  },
+  "clients/m2m_client_id": {
+    "status": 200,
+    "body": {
+      "client_id": "m2m_client_id",
+      "grant_types": [
+        "client_credentials"
+      ],
+      "web_origins": [],
+      "allowed_origins": []
+    }
+  },
+  "attack-protection/bot-detection": {
+    "status": 200,
+    "body": {
+      "challenge_password_policy": "never",
+      "challenge_passwordless_policy": "never"
+    }
+  },
+  "attack-protection/breached-password-detection": {
+    "status": 200,
+    "body": {
+      "enabled": false,
+      "method": "standard",
+      "shields": []
+    }
+  },
+  "guardian/policies": {
+    "status": 200,
+    "body": [
+      "all-applications"
+    ]
+  },
+  "actions/actions?triggerId=post-login": {
+    "status": 200,
+    "body": {
+      "actions": []
+    }
+  },
+  "actions/triggers/post-login/bindings": {
+    "status": 200,
+    "body": {
+      "bindings": [],
+      "per_page": 20
+    }
+  },
+  "branding/themes/default": {
+    "status": 200,
+    "body": {
+      "displayName": "Khipu",
+      "borders": {
+        "button_border_radius": 8,
+        "button_border_weight": 1,
+        "buttons_style": "rounded",
+        "input_border_radius": 8,
+        "input_border_weight": 1,
+        "inputs_style": "rounded",
+        "show_widget_shadow": false,
+        "widget_border_weight": 1,
+        "widget_corner_radius": 11
+      },
+      "colors": {
+        "base_focus_color": "#0b0b0b",
+        "base_hover_color": "#0b0b0b",
+        "body_text": "#0b0b0b",
+        "captcha_widget_theme": "auto",
+        "error": "#e34948",
+        "header": "#0b0b0b",
+        "icons": "#83817b",
+        "input_background": "#ffffff",
+        "input_border": "#e2e2dd",
+        "input_filled_text": "#0b0b0b",
+        "input_labels_placeholders": "#83817b",
+        "links_focused_components": "#0b0b0b",
+        "primary_button": "#0b0b0b",
+        "primary_button_label": "#fcfcfb",
+        "secondary_button_border": "#e2e2dd",
+        "secondary_button_label": "#0b0b0b",
+        "success": "#008300",
+        "widget_background": "#ffffff",
+        "widget_border": "#e2e2dd"
+      },
+      "fonts": {
+        "font_url": "",
+        "reference_text_size": 16,
+        "body_text": {
+          "bold": false,
+          "size": 100
+        },
+        "buttons_text": {
+          "bold": false,
+          "size": 100
+        },
+        "input_labels": {
+          "bold": false,
+          "size": 100
+        },
+        "links": {
+          "bold": true,
+          "size": 100
+        },
+        "links_style": "normal",
+        "subtitle": {
+          "bold": false,
+          "size": 87.5
+        },
+        "title": {
+          "bold": true,
+          "size": 150
+        }
+      },
+      "page_background": {
+        "background_color": "#fcfcfb",
+        "background_image_url": "",
+        "page_layout": "center"
+      },
+      "widget": {
+        "header_text_alignment": "center",
+        "logo_height": 44,
+        "logo_position": "center",
+        "logo_url": "",
+        "social_buttons_layout": "bottom"
+      },
+      "identifiers": {
+        "login_display": "unified",
+        "otp_autocomplete": true,
+        "phone_display": {
+          "masking": "mask_digits",
+          "formatting": "international"
+        }
+      },
+      "themeId": "theme-id"
+    }
+  },
+  "prompts/login/custom-text/en": {
+    "status": 200,
+    "body": {}
+  },
+  "prompts/signup/custom-text/en": {
+    "status": 200,
+    "body": {}
+  },
+  "emails/provider": {
+    "status": 404,
+    "body": {
+      "errorCode": "x"
+    }
+  },
+  "email-templates/verify_email": {
+    "status": 404,
+    "body": {
+      "errorCode": "x"
+    }
+  },
+  "email-templates/reset_email": {
+    "status": 404,
+    "body": {
+      "errorCode": "x"
+    }
+  },
+  "custom-domains": {
+    "status": 200,
+    "body": [
+      {
+        "custom_domain_id": "cd_placeholder",
+        "domain": "login.khipu.example.com",
+        "primary": true,
+        "is_default": false,
+        "status": "ready",
+        "type": "auth0_managed_certs",
+        "verification": {
+          "methods": [
+            {
+              "name": "CNAME",
+              "record": "<edge-record>",
+              "domain": "login.khipu.example.com"
+            }
+          ],
+          "status": "verified"
+        },
+        "tls_policy": "recommended",
+        "domain_metadata": {},
+        "certificate": {
+          "certificate_authority": "letsencrypt",
+          "status": "provisioned"
+        }
+      }
+    ]
+  },
+  "connections?strategy=auth0&name=Username-Password-Authentication": {
+    "status": 200,
+    "body": [
+      {
+        "id": "con_placeholder",
+        "name": "Username-Password-Authentication",
+        "strategy": "auth0",
+        "options": {
+          "mfa": {
+            "active": true,
+            "return_enroll_settings": true
+          },
+          "passwordPolicy": "good",
+          "passkey_options": {
+            "challenge_ui": "both",
+            "local_enrollment_enabled": true,
+            "progressive_enrollment_enabled": true
+          },
+          "strategy_version": 2,
+          "authentication_methods": {
+            "passkey": {
+              "enabled": false
+            },
+            "password": {
+              "enabled": true
+            }
+          },
+          "brute_force_protection": true
+        }
+      }
+    ]
+  }
+}

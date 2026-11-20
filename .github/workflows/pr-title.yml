@@ -1,0 +1,45 @@
+name: PR title
+
+# A SQUASH MERGE PUTS THE PR TITLE ON `main`, AND NO HOOK EVER SAW IT.
+#
+# `.githooks/commit-msg` checks every local commit, and the repository squashes
+# with `COMMIT_OR_PR_TITLE`, so the subject that lands on `main`, and in the
+# generated release notes, is often the PR title plus " (#NNN)". Four of five
+# subjects in a row went over 72 characters that way (khipu-private#221, khipu-private#222, khipu-private#223, khipu-private#225),
+# each passing every check there was.
+#
+# SO THIS RUNS THE HOOK ITSELF on the subject a squash would write: the title
+# with the number GitHub appends. One rule in one file; the hook explains a
+# refusal better than a second regex here would.
+#
+# ITS OWN WORKFLOW so `edited` can trigger it: renaming a PR should re-check the
+# title without rebuilding the app, which `ci.yml` would.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# `contents: read` and nothing more: checkout needs the token's contents permission,
+# and an empty `permissions: {}` block fails with "Repository not found".
+permissions:
+  contents: read
+
+jobs:
+  title:
+    name: PR title is a Conventional Commit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .githooks
+      # Through the environment, never `${{ }}` inside the script: a title is
+      # text anyone opening a PR controls, and interpolating it is shell injection.
+      - env:
+          TITLE: ${{ github.event.pull_request.title }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          printf '%s (#%s)\n' "$TITLE" "$NUMBER" > "$RUNNER_TEMP/subject"
+          sh .githooks/commit-msg "$RUNNER_TEMP/subject"

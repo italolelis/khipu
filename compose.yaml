@@ -1,0 +1,70 @@
+# A Postgres to develop against.
+#
+#   docker compose up -d
+#   npm run migrate:pg
+#   DATABASE_ADAPTER=postgres npm run dev
+#
+# WHY THERE IS A COMPOSE FILE AT ALL: Postgres is production and it is also the
+# store to develop against, so "works on my machine" has to mean the same
+# database as a production deployment rather than the SQLite file the test suite uses.
+# ADR-0004 is the long version. The unit suite still runs on SQLite and needs
+# none of this — nothing below is a prerequisite for `npm run test:unit`.
+#
+# THE PASSWORD COMES FROM A FILE, AND THAT IS THE POINT RATHER THAN A HABIT.
+# `DATABASE_PASSWORD_FILE` is how Swarm and Kubernetes hand out a secret, so it
+# is the path production takes — and a path production takes that no developer
+# ever exercises is a path that is broken until the day it matters. Setting
+# `POSTGRES_PASSWORD` here would have left the file branch of
+# `src/db/config.ts` running for the first time in production.
+#
+# `./docker/postgres-password.dev` IS COMMITTED, and it is not a leaked
+# credential: it guards a throwaway container on a loopback port, its contents
+# say so, and the alternative — a file the reader has to create first — makes
+# `docker compose up` fail on a fresh clone with a message about a missing
+# mount rather than starting a database.
+#
+# NOT MOUNTED FROM A HOST DIRECTORY. The data lives in a named volume, because
+# a bind mount of a Postgres data directory across the macOS virtiofs boundary
+# is both slow and prone to permission failures on initdb, and because
+# `docker compose down -v` should be able to genuinely reset the thing.
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    # The defaults `.env.example` documents. Change one and change it there.
+    environment:
+      POSTGRES_DB: khipu
+      POSTGRES_USER: khipu
+      POSTGRES_PASSWORD_FILE: /run/secrets/khipu_db_password
+    secrets:
+      - khipu_db_password
+    ports:
+      # Loopback only. Published on all interfaces this is a Postgres with a
+      # password that is written down in the repository, reachable from the
+      # coffee shop's network.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # `/var/lib/postgresql`, NOT `/var/lib/postgresql/data`. Postgres 18's
+      # image moved PGDATA to `/var/lib/postgresql/18/docker` and declares the
+      # parent as its volume; the old path mounts an empty directory that
+      # initdb ignores, so every restart comes up as a fresh database and the
+      # migrations appear never to have been applied.
+      - khipu-postgres:/var/lib/postgresql
+    healthcheck:
+      # `-U`/`-d` are not decoration: pg_isready with no user defaults to the
+      # container's root user, which does not exist here, and reports the
+      # server as up while rejecting the only account the app has.
+      test: ["CMD-SHELL", "pg_isready -U khipu -d khipu"]
+      interval: 2s
+      timeout: 3s
+      # initdb on a cold volume takes a few seconds, and a container marked
+      # unhealthy in that window is one `depends_on` will refuse to wait for.
+      start_period: 30s
+      retries: 5
+
+secrets:
+  khipu_db_password:
+    file: ./docker/postgres-password.dev
+
+volumes:
+  khipu-postgres:

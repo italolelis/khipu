@@ -1,0 +1,48 @@
+# The migration job's image: golang-migrate, with this commit's chain baked in.
+#
+# WHY THE CHAIN TRAVELS IN AN IMAGE AT ALL. ADR-0004 keeps migrations out of the
+# app and in a one-shot job, which leaves the job needing the `.sql` files from
+# somewhere. Three ways were considered and the other two both cost something
+# real:
+#
+#   - copy `migrations/postgres` into the deployment's own repository. No credential, but
+#     two sources of truth for one chain, and they drift silently: nothing fails
+#     when the copy is a version behind, it just applies the wrong schema.
+#   - have the job fetch `github://` at run time. One source of truth, but it
+#     needs a PAT on the node, golang-migrate prints the source URL on an error,
+#     and it puts the migration job behind egress.
+#   - bake them. No credential, one source of truth, no egress.
+#
+# AND THE THIRD BUYS SOMETHING THE OTHER TWO CANNOT. A baked image is tagged in
+# lockstep with the app image, so the schema and the application that expects it
+# ship as the pair CI tested. Fetched or vendored, the two are independently
+# mutable — which is a class of mistake rather than a single failure, and it is
+# the one `/ready` exists to shout about after the fact rather than prevent.
+#
+# THE ONLY SECRET LEFT IS THE DSN, AND golang-migrate REDACTS IT. Verified
+# empirically rather than read off a changelog: run against
+# `postgres://khipu:SUPERSECRET123@nosuchhost/...`, the connection error names
+# the host and not the password. The source is now a local path, so there is
+# nothing on the printable path to leak in the first place.
+#
+# PINNED BY DIGEST, WITH THE TAG KEPT FOR READABILITY. The tag says what this
+# is; the digest is what is actually resolved, so a re-tagged upstream cannot
+# change what a rebuilt job applies. Renovate understands this form and bumps
+# both halves together.
+FROM migrate/migrate:4@sha256:76cc2074cb6642631f34a898ced71e6aeaa6b1a4d78c4daa743275a22e0c5be7
+
+# POSTGRES ONLY, AND THE OMISSION IS THE POINT. `migrations/sqlite` is the test
+# store's chain — `scripts/test-db.ts` and `npm run test:unit` apply it to a
+# throwaway file. Shipping it here would put a second, differently-dialected
+# chain one `-path` typo away from a production database.
+COPY migrations/postgres /migrations
+
+# Inherited from the base and restated so a reader does not have to go and look:
+#   ENTRYPOINT ["migrate"]
+# so the job supplies only arguments:
+#   -path=/migrations -database=postgres://... -verbose up
+#
+# NO DEFAULT `CMD` IS SET. The base image's is `--help`, which exits zero — and a
+# job whose whole contract is "exit non-zero if the migration failed" must not
+# have a default that succeeds while doing nothing. A job started with no
+# arguments should print help and be obviously wrong, not silently green.

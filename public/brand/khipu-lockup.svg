@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 111 32" role="img" aria-label="Khipu">
+  <g fill="#0b0b0b">
+    <rect x="3.5" y="4.5" width="25" height="3" rx="1.5"/>
+    <rect x="7.2" y="6" width="3" height="16" rx="1.5"/>
+    <rect x="14.5" y="6" width="3" height="21.5" rx="1.5"/>
+    <rect x="21.8" y="6" width="3" height="19" rx="1.5"/>
+  </g>
+  <g fill="#134e4a">
+    <rect x="5.2" y="15" width="7" height="3.6" rx="1.2"/>
+    <rect x="12.5" y="20.5" width="7" height="3.6" rx="1.2"/>
+    <rect x="19.8" y="10.5" width="7" height="3.6" rx="1.2"/>
+  </g>
+  <g transform="translate(40 1.6) scale(1.1077)" fill="none" stroke="#0b0b0b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 2.5V19.5"/><path d="M10.8 10L4 15L11 19.5"/>
+    <path d="M15 2.5V19.5"/><path d="M15 14.75a4.75 4.75 0 0 1 9.5 0V19.5"/>
+    <path d="M29.5 10.2V19.5"/>
+    <path d="M34.5 10.2V24.6"/><circle cx="39.25" cy="14.75" r="4.75"/>
+    <path d="M49 10.2V14.75a4.75 4.75 0 0 0 9.5 0V10.2"/><path d="M58.5 10.2V19.5"/>
+    <rect x="27.1" y="2.4" width="4.8" height="4.8" rx="0.8" fill="#134e4a" stroke="none"/>
+  </g>
+</svg>

@@ -1,0 +1,29 @@
+# gitleaks configuration.
+#
+# The default rules, plus a narrow allowlist. Nothing here is silenced because
+# it was inconvenient — each entry says why the match is not a credential, and
+# anything genuinely secret gets rotated rather than allowlisted.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Placeholder text and lockfile hashes"
+regexes = [
+  # The UI's own placeholder for an OpenRouter key field, not a key.
+  '''sk-or-v1-…''',
+]
+paths = [
+  # Integrity hashes look like entropy and are not secrets.
+  '''package-lock\.json''',
+]
+
+[[allowlists]]
+description = "Binance's published signing example, used as the signer's test vector"
+# BOTH conditions: the one public string, in the one test file. The value is the
+# example secret in Binance's spot API docs ("SIGNED Endpoint Examples"), printed
+# there beside the signature it produces, so the test proves the signer against
+# Binance's answer rather than its own. It has never been a key to any account.
+matchCondition = "AND"
+paths = ['''^src/lib/sources/binance/__tests__/sign\.test\.ts$''']
+regexes = ['''NhqPtmdSJYdKjVHjA7PZj4Mge3R5YNiP1e3UZjInClVN65XAbvqqM6A7H5fATj0j''']

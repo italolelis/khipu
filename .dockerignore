@@ -1,0 +1,61 @@
+# What must never enter the build context.
+#
+# THE FIRST ENTRY IS THE WHOLE REASON THIS FILE EXISTS. `Dockerfile` does
+# `COPY . .` to build, and without this line that copies `data/` — one person's
+# entire financial history, plus the keyfile that decrypts their stored bank
+# credentials — into an image layer. AGENTS.md says of that directory: "All of
+# it is gitignored and none of it may ever be committed." An image layer is
+# worse than a commit: it is pushed to a registry, it survives being deleted
+# from a later stage, and `docker history` will hand it to anybody who can pull
+# the tag.
+#
+# A multi-stage build is NOT protection here. The layer exists in the build
+# stage whether or not the final stage copies it forward, and the build cache
+# keeps it on whatever machine built it.
+#
+# .gitignore IS NOT CONSULTED BY DOCKER, which is the trap. Every path below is
+# already gitignored, so nothing here looks missing when you inspect the repo —
+# the only way to notice is to build the image and read `docker history`.
+data/
+*.db
+*.db-wal
+*.db-shm
+*.keyfile
+.env
+.env.local
+.env.*.local
+
+# Build outputs and caches. Excluded for speed, and because a `.next` built on
+# a developer's machine has that machine's native modules in it — a macOS
+# `better-sqlite3` copied into a Linux image is a confusing runtime failure
+# rather than an obvious one.
+.next/
+node_modules/
+.tmp/
+
+# Test and review artifacts. `tests/__screens__` holds full-page captures of
+# the real dashboard, so it is real balances in PNG form.
+tests/__screens__/
+playwright-report/
+test-results/
+coverage/
+
+# Local tooling and version control.
+.git/
+.github/
+.githooks/
+.vscode/
+.idea/
+.DS_Store
+*.log
+
+# Documentation and agent instructions: not needed to build, and they change on
+# every commit, which would bust the layer cache for no reason.
+docs/
+*.md
+!README.md
+
+# The MCP server (ADR-0012) is a separate package run from the repository; the app image
+# never ships it, and keeping it out of the context means `next build` neither typechecks
+# nor copies it. CI builds and tests it.
+packages/

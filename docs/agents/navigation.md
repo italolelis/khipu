@@ -1,0 +1,199 @@
+# Navigation: a flat rail, and a section's readings as tabs at routes
+
+> **Built (ADR-0030, khipu-private#407).** The rail lists sections only; a section's readings are
+> a tab strip under its title, each tab its own route. The rules that survived the
+> move: no third navigation, measure each reading after a split, a long table is
+> fixed by page size, a long tree is paged by top-level entries, and what earns a
+> tab is a reader arriving wanting it. The two it reversed, readings as a rail
+> submenu and "neither carrier is a route", are replaced below, and their code
+> (`?view=` and `#hash` carriers, the submenu, `useReading`, `subNavFor`) is deleted.
+
+> Extracted verbatim from the repository root `AGENTS.md`, which keeps a short
+> stub and a pointer here. Moved because it applies only in a specific
+> situation, not on every change; keeping it out of the always-loaded
+> `AGENTS.md` trims context without losing the reasoning.
+
+### Navigation has exactly two levels, and both lists live in `lib/navigation.ts`
+
+`NAV_GROUPS` is the first level: which part of the reader's money, drawn by
+`chrome/sidebar.tsx` as group headings over flat rows, on every route, with no
+chevron and nothing that opens under a row. `SUB_NAVS` is the second: which READING
+of that part, drawn by the section's layout as `SectionTabs` under the page title.
+A reading is a route (`/portfolio`, `/portfolio/returns`; the first tab is the bare
+route); a filter that means the same on every tab is a query parameter named in the
+nav's `carry`. The sidebar test asserts no submenu on any route in `PAGES`.
+
+**One rail, and the arrangement it replaced is why that is a rule.** Sections were
+a dropdown menu across the top and readings a rail down the left — two navigations
+in two places in two shapes, and the rail rendered on two routes out of eleven, so
+the frame appeared and vanished as the reader moved and the home page had no
+navigation in it at all. A frame that is on two pages is not a frame.
+
+**A third implementation is the thing to refuse.** Portfolio had grown a segmented
+switcher inside its content column and Settings a nine-item list inside its own,
+in two visual languages, neither visible from the other's page. Both are tab strips
+now and both lists are data. When the next page gets long it gets a `SUB_NAVS`
+entry, not a control of its own.
+
+**Settings is a rail row AND an account-menu item, and that is a known cost.** It
+became a rail destination only when the rail became the only navigation — a route
+with no row has nowhere to list its own nine panels. The two doors are not the
+sixty pixels apart that made the old settings gear a duplication, but if one goes
+it is the menu item.
+
+**A DYNAMIC ROUTE HAS READINGS TOO, and `SUB_NAVS` marks it `dynamic`.** `/property/12`
+gets them; `/property` is a list of records and correctly gets none. Under ADR-0030
+they are tabs NESTED UNDER THE RECORD (`/property/12`, `/property/12/costs`, ...): a
+reading is never chosen before the property it is a reading of, which is the question
+the old rail submenu could not answer from anywhere else. Three things to know before
+adding another:
+
+- `subHref`'s `on` argument is the record path, and `recordPath(nav, pathname)` reads it
+  back out of the URL; `tabsFor` and `tabActive` accept only one segment past the record
+  and only when it is a tab key, so `/property/12/nonsense` is no reading.
+- The layout sits on the record's segment (`property/[id]/layout.tsx`) and renders
+  `<SectionTabs section="property" />`; each tab is a page that names its reading to
+  one shared server component, and the reading goes to the Service so the tab computes
+  only what it shows. A legacy `?view=` redirect is `redirectLegacyTab(section, search, on)`.
+- The tab pages are the first routes the page-contract loop walks that a static list
+  cannot name: `CONTRACT_WALK` in `tests/smoke.spec.ts` carries `/property/:first/<tab>`
+  and resolves the first record from the list route when it runs, skipping when none
+  exists.
+
+**MEASURE THE DYNAMIC ROUTES.** They used to escape the loop (it walked `PAGES`, static
+routes only), so a property detail sat at 6.4 screens, the longest surface in the app,
+with every guard green. Anything new that is a record with tabs joins `CONTRACT_WALK`.
+
+**A SPLIT FIXES THE LEVEL IT IS APPLIED AT AND SAYS NOTHING ABOUT THE LEVEL BELOW.**
+Portfolio was split into five readings, and two of the five — Holdings and Returns —
+were each still several questions on one scroll at 2.8 screens. Having split a route,
+measure its readings.
+
+**And a long TABLE is a different defect with a different fix.** Its length is its
+page size, not several questions, so `DEFAULT_PAGE_SIZE` is the lever and a split is
+not: Realised at 3.8 screens and Transactions at 3.6 were one question each rendered
+fifty rows at a time. Halving a record of sales into two records of sales would have
+been inventing a question to match a measurement. Both open on 25 rows now.
+
+**A long TREE is paged in top-level entries, never in rows** — `pageByTopLevel` in
+`lib/category-tree.ts`, shared by Settings → Categories and by Budget. A child
+without the parent above it says nothing about where it sits, which is what
+`flatten` and the `depth` indent exist to show, so a page cut at row ten splits a
+family and leaves the indent pointing at nothing. A page is therefore a range of
+rows only incidentally, and the pager has to say what it counted: "1–10 of 31
+top-level categories" beside thirteen drawn rows.
+
+**A surface with no page size has no length — it has your data's length.** Both of
+those trees crossed the 3.5-screen ceiling when the maintainer added FOUR categories,
+which is the tell: nothing about either had changed. Measured at 1440×900,
+Categories & rules went 3.58 → 2.51 screens and Budget 3.78 → 2.61. Expect the
+ceilings to catch this again; a route whose length grows with rows needs a bound,
+not a nudge.
+
+`tests/smoke.spec.ts` § `SCROLL_CEILING` is the guard that was missing while those
+two sat over three screens — 3.5 on desktop, 5.5 on a phone, because a screenful is
+per device. **Read what it actually covers before trusting it:** the page-contract
+loop is not `@responsive`, so on a phone only Portfolio's eight readings are
+measured. Every static route is measured on desktop.
+
+**What earns a tab is not length.** A reading earns an address when a reader would
+arrive wanting it and nothing else. Net worth's emergency fund and idle cash are two
+facts about one figure and stay on one page; Cashflow's Sankey, bars and table are
+three drawings of one month and stay inside their card (the audit below). A section
+with one reading has no strip, and a strip with one tab is furniture.
+
+**Collapsed below the breakpoint is a DEFAULT, which is why the preference has
+three values.** `auto` is the state of never having been asked and the only one the
+measured breakpoint moves; `open` and `icon` are the reader's own answer and hold at
+every width. A boolean cannot tell "never touched" from "deliberately opened on a
+1024px laptop", and the version that used one had to hide the toggle below the
+breakpoint to stop it looking broken.
+
+**Every reading is a route, and the cost that rule refused is paid per tab.** A
+reading used to be a `?view=` written with `history.pushState` or a `#hash` written
+with an anchor, so that a click never reached the server: Portfolio's
+`analysePerformance` is 331ms and every route is `force-dynamic`. The price was that
+every visit built every reading, a hash could not be redirected or measured, and the
+page-contract loop could not walk a reading that was not a route. A tab now reads
+only what it shows (see Portfolio below), which is the 331ms paid by the two tabs
+that need it. Old `?view=` links redirect on the server and old `#hash` links in the
+browser (`legacyTabTarget`); both survive as redirects only, never as a carrier.
+
+---
+
+## Portfolio's readings are tabs (khipu-private#410), and the audit that decided it
+
+**A tab is a reading someone arrives wanting, with its own figure; a switch
+redraws the same data.** Audited against Portfolio's eight readings and every
+control inside them:
+
+| Control | Outcome | Why |
+|---|---|---|
+| Allocation, Positions, Today, Returns, By month, Income, Crypto, Realised | **tabs**, `/portfolio` and `/portfolio/<key>` | each answers a question a reader arrives with and has its own empty state |
+| Returns chart range, Today's Day/Week/Month/Year | stay switches | same series, redrawn |
+| Dividends by-payer / by-month | stays a switch | the same payments, grouped two ways |
+| Positions column set | stays a switch | the same rows, other columns |
+| Realised's year and page | stay query parameters on the Realised tab | a filter of that tab alone, so nothing is carried between tabs |
+
+**The 331ms argument for `query` did not survive the split.** `getPortfolioPage`
+takes the reading and reads only what it draws: Allocation, Positions and Today
+need the holdings and nothing else; the performance walk is paid by Returns and
+By month alone; Income reads dividends, Crypto and Realised the lot ledgers.
+`services/__tests__/demo-fixture.test.ts` asserts the absence (a field never built
+is `undefined`), because absence is the only way a test sees the work not done.
+`performance: null` means "computed, no trades", so Realised's trade-history test
+is `hasTrades`, from the ledgers, rather than from a performance walk it no longer
+pays for.
+
+**Own figure per tab.** Income leads with trailing-12-month dividends, Realised
+with the net of the selection (labelled with the year when `?year=` is set,
+because the totals are the selection's), Crypto and Today as before. Allocation,
+Positions, Returns and By month keep the portfolio total, with its coverage
+notice; the concentration tiles are Allocation's and Positions' only.
+
+## Transactions is two tabs (khipu-private#414)
+
+`/transactions` is All, `/transactions/review` is Review. The ledger's filters
+(`view`, `q`, `category`, `account`, `from`, `to`, `direction`, `kind`, `page`,
+`size`) stay the All tab's query string, so an old `?view=uncategorised` link is
+already the ledger with that filter; nothing is carried to Review. The layout draws
+the strip with a count on Review (`SectionTabs`' `counts` prop), read through
+`getNeedsReview({ countOnly })`, the same number both heroes quote.
+
+### Settings and Account are tabs at routes (khipu-private#413)
+
+Settings' five panels are `/settings`, `/settings/rules`, `/settings/providers`,
+`/settings/financial-profile` and `/settings/preferences`; Account's three readings
+are `/account`, `/account/security` and `/account/tokens`. `SectionTabs` draws the
+strip and the rail draws nothing under either row.
+
+- **Every tab is a title-led route and is named on `TITLE_ROUTES`.** The exemption is
+  per route, so a new panel adds a line there beside its reason; the source guard in
+  `design-system.test.ts` fails if a tab leads with a title and is not listed, or is
+  listed and does not exist.
+- **A tab reads only its own panel.** `getSettings(ctx, { panel })` runs that panel's
+  reads and `expectPanel` narrows the result; the old single read built all five
+  because a hash never reaches the server. `settings-cost.test.ts` scans every panel
+  page for the expensive imports (`ruleDrift`, `listSecurities`, `previewSnapshot`).
+- **`/settings#rules` still lands.** A fragment cannot be redirected on the server, so
+  `SectionTabs` replaces it with the route in the browser.
+- **Security is a tab that may not apply.** Under OIDC or with no sign-in there is
+  nothing to secure, so `/account/security` redirects to `/account` and the strip does
+  not draw the tab (`hiddenAccountTabs`, passed to `SectionTabs` as `hide`): a tab that
+  bounces looks broken. The Google-link
+  return (`linkDestination`) lands on `/account/security?link=…`, where the methods are.
+
+## The audit that closed khipu-private#407: which switches stayed switches (khipu-private#415)
+
+One test decides it: **a tab is a reading someone arrives wanting, with its own
+figure; a switch redraws the same data and stays inside its card.** Outcomes:
+
+| Section | Control | Outcome | Why |
+|---|---|---|---|
+| Cashflow | Flow / Ranked / Figures | stays a switch | one month's rollup drawn three ways (Sankey, ranked bars, table); no reading has a figure the others lack, and the month picker is shared state, so three routes would repeat one read |
+| Portfolio | the eight readings | tabs (khipu-private#410) | each answers its own question and has its own empty state |
+| Portfolio | Allocation class / region / broker, chart ranges, Today and Crypto ranges, Positions columns | stay switches | the same holdings or series, regrouped or redrawn |
+| Equity | Grants / Employers | tabs (khipu-private#409) | two lists of different records, each with its own count |
+| Equity | Grants award / vesting / scenario columns | stays a switch | the same grants, other columns |
+
+Nothing in Cashflow became a tab, so Cashflow has no strip.

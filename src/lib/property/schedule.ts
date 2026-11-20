@@ -1,0 +1,342 @@
+/* ---------------------------------------------------------------------------
+   What a loan actually costs, month by month.
+
+   ONE ENGINE FOR EVERY COUNTRY, because the differences between national
+   mortgage products are smaller than their vocabulary suggests. Three methods
+   cover almost everything a reader will meet:
+
+     annuity            the payment is constant and the split moves.
+                        Germany's Annuitätendarlehen and Brazil's Tabela Price
+                        are THE SAME FORMULA under two names, which is worth
+                        knowing before writing the second one.
+     constant-principal the principal repaid is constant and the payment falls.
+                        Brazil's SAC, the default there. Runs the balance off
+                        faster and costs less interest than annuity.
+     bullet             nothing is repaid until the end.
+                        Germany's endfälliges Darlehen, and also the honest way
+                        to model an interest-only tranche.
+
+   Everything else that looks like a national quirk is a MODIFIER on those
+   three, and each is here because a real product needs it:
+
+     interestOnlyMonths  KfW's tilgungsfreie Anlaufzeit — up to five years of
+                         interest only. It is why a KfW tranche's balance at the
+                         end of its fixed period is so much higher than people
+                         expect.
+     disbursements       a new build is paid to the developer in stages, so the
+                         loan does not exist all at once. Interest accrues only
+                         on what has been drawn.
+     commitmentRate      the other half of that: a fee on what has NOT been
+                         drawn (Bereitstellungszinsen, typically ~3%/yr). Real,
+                         deductible, and almost never modelled.
+     monthlyFees         Brazil's MIP/DFI insurance and taxa de administração
+                         ride inside the instalment. A schedule with only
+                         principal and interest understates the payment.
+     indexation          an inflation-linked balance (TR, IPCA, INCC). The
+                         correction is applied to the balance BEFORE
+                         amortisation, so the balance can rise while you pay.
+
+   NOTHING HERE KNOWS WHAT COUNTRY IT IS IN. No rates, no tax, no eligibility.
+   Those live in jurisdiction packs; this is arithmetic.
+
+   Every figure is derived. A schedule is never stored — it is a pure function
+   of terms that are, and a stored balance is one that is wrong by next month.
+--------------------------------------------------------------------------- */
+
+import { addMonths } from "@/lib/holding-period";
+
+export type Method = "annuity" | "constant-principal" | "bullet";
+
+/** A payment the borrower has already made outside the schedule. */
+export type ExtraPayment = { date: string; amount: number };
+
+/** Money handed over on a date — a staged build draws in several of these. */
+export type Disbursement = { date: string; amount: number };
+
+export type LoanTerms = {
+  /**
+   * The facility. Always the AGREED limit and never, on its own, a debt: what is
+   * drawn comes from `drawdowns`, interest is charged on that, and
+   * `commitmentRate` on whatever is left of this.
+   */
+  principal: number;
+  /** Nominal annual rate, as a percentage. 3.85 means 3.85%. */
+  annualRate: number;
+  /** Total months from `firstPaymentOn` to the final payment. */
+  termMonths: number;
+  /** YYYY-MM-DD. The first instalment; also when amortisation starts counting. */
+  firstPaymentOn: string;
+  method: Method;
+
+  /**
+   * Months at the start where only interest is paid.
+   *
+   * KfW allows one to five years. The balance does not move during it, so the
+   * whole term's amortisation is compressed into what is left — and the balance
+   * at the end of the fixed-rate period is correspondingly higher.
+   */
+  interestOnlyMonths?: number;
+
+  /**
+   * Staged drawdown, as recorded. See `drawdowns` for what an empty one means —
+   * it is not the same answer for every loan, and getting it wrong invented a
+   * whole principal as debt once.
+   */
+  disbursements?: Disbursement[];
+  /**
+   * Annual percentage charged on the UNDRAWN balance, after the free period.
+   *
+   * Germany's Bereitstellungszinsen. It is a genuine cost of a slow build and
+   * it is invisible in every model that assumes the loan exists all at once.
+   */
+  commitmentRate?: number;
+  /** No commitment fee is charged on or before this date. */
+  commitmentFreeUntil?: string;
+
+  /** Insurance and admin riding inside the instalment. Brazil's MIP/DFI + taxa. */
+  monthlyFees?: number;
+
+  /**
+   * Balance correction, as a monthly factor lookup.
+   *
+   * Returns the multiplier for a given month, e.g. 1.0062 for +0.62%. Supplied
+   * by the caller because the series is external published data with a
+   * publication lag — this file must not know what INCC-M is.
+   */
+  indexFactor?: (month: string) => number;
+
+  extraPayments?: ExtraPayment[];
+};
+
+export type Instalment = {
+  /** YYYY-MM-DD of the payment. */
+  date: string;
+  /** Balance before anything is applied. */
+  opening: number;
+  /** Correction added to the balance before amortisation. Zero unless indexed. */
+  indexation: number;
+  interest: number;
+  /** Contractual repayment of capital. Excludes `extra`. */
+  principal: number;
+  /** Anything paid on top this month, reducing the balance further. */
+  extra: number;
+  /** Commitment fee on undrawn funds. Not a repayment; it buys nothing. */
+  commitmentFee: number;
+  /** Insurance and administration. Also buys nothing. */
+  fees: number;
+  /** What leaves the account: interest + principal + extra + fees + commitment. */
+  payment: number;
+  closing: number;
+};
+
+const month = (iso: string) => iso.slice(0, 7);
+const round = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * The constant payment of an annuity, per period.
+ *
+ * `p × i / (1 − (1+i)^−n)`, and the zero-rate case handled separately because
+ * the formula divides by zero there — an interest-free loan from a family
+ * member is a real thing and returning NaN for it is not acceptable.
+ */
+export function annuityPayment(principal: number, monthlyRate: number, n: number): number {
+  if (n <= 0) return 0;
+  if (monthlyRate === 0) return principal / n;
+  return (principal * monthlyRate) / (1 - Math.pow(1 + monthlyRate, -n));
+}
+
+/**
+ * Every drawdown, in date order. THE ONE PLACE THAT DECIDES WHAT "DRAWN" MEANS.
+ *
+ * There were three copies of this question — here, in `balanceAt` and in the
+ * view that reports `drawn` — and a rule answered in three places is a rule that
+ * will be answered three ways.
+ *
+ * WITH NOTHING RECORDED THE TERMS DECIDE, because the absence is genuinely
+ * ambiguous and the two readings are far apart:
+ *
+ *   no `commitmentRate` — an ordinary purchase, handed over once at completion.
+ *     Nobody records a tranche for it, and reading the silence as "undrawn"
+ *     would report zero debt on every plainly entered mortgage in the app.
+ *
+ *   a `commitmentRate` — a facility whose lender is CHARGING FOR MONEY IT HAS
+ *     NOT HANDED OVER. That is what Bereitstellungszinsen are, so the drawdown
+ *     of such a loan cannot be assumed; nothing has been drawn.
+ *
+ * THE BUG THIS FIXES ran one way only. The fallback used to be unconditional, so
+ * a facility signed and not yet called reported its entire principal as debt
+ * from `firstPaymentOn`, plus interest on money never advanced — and that is
+ * precisely the state a staged build is in when a reader first enters it, so the
+ * likeliest shape produced the largest possible error.
+ *
+ * `interestOnlyMonths` IS DELIBERATELY NOT READ AS INTENT. A promotional tranche
+ * drawn in one go at completion commonly opens with years of interest only;
+ * treating that as a staged drawdown would erase a debt that is real.
+ */
+export function drawdowns(terms: LoanTerms): Disbursement[] {
+  if (terms.disbursements?.length) {
+    return [...terms.disbursements].sort((a, b) => a.date.localeCompare(b.date));
+  }
+  return (terms.commitmentRate ?? 0) > 0
+    ? []
+    : [{ date: terms.firstPaymentOn, amount: terms.principal }];
+}
+
+/**
+ * The whole schedule, one row per month.
+ *
+ * Guaranteed: the closing balance of the last row is zero for `annuity` and
+ * `constant-principal`, and the sum of principal + extra equals everything ever
+ * drawn. `bullet` repays the lot in the final row. A test asserts each.
+ */
+export function schedule(terms: LoanTerms): Instalment[] {
+  const {
+    annualRate, termMonths, firstPaymentOn, method,
+    interestOnlyMonths = 0, monthlyFees = 0, commitmentRate = 0,
+  } = terms;
+
+  const rate = annualRate / 100 / 12;
+  const draws = drawdowns(terms);
+  const facility = terms.principal;
+
+  const extraByMonth = new Map<string, number>();
+  for (const e of terms.extraPayments ?? []) {
+    extraByMonth.set(month(e.date), (extraByMonth.get(month(e.date)) ?? 0) + e.amount);
+  }
+
+  const out: Instalment[] = [];
+  let balance = 0;
+  let drawn = 0;
+  let di = 0;
+
+  /* Anything disbursed before the first payment is already owed on day one. */
+  while (di < draws.length && draws[di]!.date <= firstPaymentOn) {
+    balance += draws[di]!.amount; drawn += draws[di]!.amount; di++;
+  }
+
+  const amortMonths = Math.max(termMonths - interestOnlyMonths, 0);
+  /* The annuity is fixed once, on the balance at the moment amortisation
+     begins. On a staged build that balance is not known until the last tranche
+     lands, which is exactly why a lender re-quotes the payment at completion —
+     so this is recomputed when a disbursement arrives during the
+     interest-only period. */
+  let payment = method === "annuity" ? annuityPayment(balance, rate, amortMonths) : 0;
+
+  for (let i = 0; i < termMonths; i++) {
+    const date = addMonths(firstPaymentOn, i);
+    const opening = balance;
+
+    /* Draws land at the START of the month they fall in, so interest is charged
+       on them from that month. Erring the other way would silently understate
+       the cost of a build that runs long. */
+    let drewThisMonth = false;
+    while (di < draws.length && draws[di]!.date <= date) {
+      balance += draws[di]!.amount; drawn += draws[di]!.amount; di++;
+      drewThisMonth = true;
+    }
+
+    /* INDEXATION FIRST. On a TR- or IPCA-linked loan the balance is corrected
+       before amortisation is applied, which is how a Brazilian borrower can pay
+       every month and watch the balance rise. Modelling it after amortisation
+       flatters the loan. */
+    const factor = terms.indexFactor?.(month(date)) ?? 1;
+    const indexation = round(balance * (factor - 1));
+    balance += indexation;
+
+    const interest = round(balance * rate);
+    const undrawn = Math.max(facility - drawn, 0);
+    const commitmentFee = commitmentRate > 0
+      && (!terms.commitmentFreeUntil || date > terms.commitmentFreeUntil)
+      ? round((undrawn * (commitmentRate / 100)) / 12)
+      : 0;
+
+    const amortising = i >= interestOnlyMonths;
+    const left = termMonths - i;
+
+    /* RE-QUOTE WHENEVER THE BALANCE MOVED UNDER THE PAYMENT.
+       Including the month amortisation begins, which is the one that caught a
+       real bug: on a staged build the payment was quoted at the start against
+       whatever had been drawn by then, a later tranche arrived during the
+       interest-only period, and nothing re-quoted — so the loan amortised as if
+       it were the size of its first tranche and finished tens of thousands short. A
+       lender re-quotes at completion for exactly this reason. */
+    if (method === "annuity"
+      && (i === interestOnlyMonths || (amortising && (drewThisMonth || indexation !== 0)))) {
+      payment = annuityPayment(balance, rate, left);
+    }
+
+    let principal = 0;
+    if (amortising) {
+      if (left === 1) {
+        /* THE FINAL INSTALMENT REPAYS WHATEVER IS LEFT, whatever the formula
+           says. Rounding each month to the cent leaves the sum a few cents off
+           the balance, and a schedule closing at €0.05 is not closed — a reader
+           who sees a residue on the last row has no reason to trust the rows
+           above it. Real lenders adjust the last payment for the same reason. */
+        principal = balance;
+      } else if (method === "annuity") {
+        principal = Math.min(round(payment - interest), balance);
+      } else if (method === "constant-principal") {
+        principal = Math.min(round(balance / left), balance);
+      }
+    }
+    principal = Math.max(principal, 0);
+
+    const extra = Math.min(extraByMonth.get(month(date)) ?? 0, balance - principal);
+    balance = round(balance - principal - extra);
+
+    /* Floating-point dust: a balance of €0.004 on the final row is not a debt,
+       and rendering "€0" beside a schedule that has not closed is the kind of
+       thing that makes a reader doubt every other figure. */
+    if (Math.abs(balance) < 0.01) balance = 0;
+
+    out.push({
+      date, opening: round(opening), indexation, interest, principal: round(principal),
+      extra: round(extra), commitmentFee, fees: monthlyFees,
+      payment: round(interest + principal + extra + monthlyFees + commitmentFee),
+      closing: balance,
+    });
+
+    /* REPAID EARLY — but only if there was anything to repay. A facility that
+       has not been drawn also sits at zero with no draws pending, and breaking
+       off here left it with a single row: no Bereitstellungszinsen at all where
+       the free period outlasts the first instalment, which is the usual case.
+       So the exit waits until there is nothing left to charge for either. */
+    if (balance === 0 && di >= draws.length && (commitmentRate === 0 || drawn >= facility)) break;
+  }
+
+  return out;
+}
+
+/**
+ * What is still owed on a date.
+ *
+ * THE NUMBER THE WHOLE SCREEN HANGS ON, because it is the balance that has to
+ * be refinanced when a fixed-rate period ends — and the rate for the next
+ * period is unknown. It is derived every time and never stored.
+ */
+export function balanceAt(terms: LoanTerms, on: string): number {
+  const rows = schedule(terms);
+  let last = 0;
+  for (const r of rows) {
+    if (r.date > on) break;
+    last = r.closing;
+  }
+  // Before the first instalment, whatever has been drawn is already owed.
+  if (!rows.length || on < rows[0]!.date) {
+    return round(drawdowns(terms)
+      .filter((d) => d.date <= on).reduce((s, d) => s + d.amount, 0));
+  }
+  return last;
+}
+
+/** Total interest over the life. The figure that makes two offers comparable. */
+export function totalInterest(terms: LoanTerms): number {
+  return round(schedule(terms).reduce((s, r) => s + r.interest, 0));
+}
+
+/** Everything paid that is not repayment of capital: interest, fees, commitment. */
+export function totalCostOfCredit(terms: LoanTerms): number {
+  return round(schedule(terms)
+    .reduce((s, r) => s + r.interest + r.fees + r.commitmentFee, 0));
+}

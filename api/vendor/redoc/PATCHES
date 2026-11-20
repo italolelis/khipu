@@ -1,0 +1,7 @@
+Edits made to redoc.standalone.js after `npm pack redoc@2.5.4`. Reapply on upgrade.
+
+1. The attribution component loads https://cdn.redoc.ly/redoc/logo-mini.svg. That is a
+   request to a third party every time the reference is opened, which the CSP refuses and
+   the point of vendoring forbids. The URL is replaced by an empty SVG data URI. The
+   "API docs by Redocly" link and text are untouched.
+2. The trailing `//# sourceMappingURL` comment is removed (the map is not shipped).

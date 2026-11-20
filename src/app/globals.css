@@ -1,0 +1,347 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ---------------------------------------------------------------------------
+   Design tokens.
+
+   The chart palette is the validated default from the dataviz method: hues are
+   assigned in FIXED SLOT ORDER (never cycled), and both light and dark columns
+   were checked with scripts/validate_palette.js — lightness band, chroma floor,
+   adjacent-pair CVD separation, normal-vision floor and surface contrast.
+   Do not reorder or hand-pick these; re-run the validator if you change them.
+--------------------------------------------------------------------------- */
+:root {
+  --radius: 0.7rem;
+
+  --background: #fcfcfb;
+  --foreground: #0b0b0b;
+  --card: #ffffff;
+  --card-foreground: #0b0b0b;
+  --popover: #ffffff;
+  --popover-foreground: #0b0b0b;
+  --primary: #0b0b0b;
+  --primary-foreground: #fcfcfb;
+  --secondary: #f3f3f1;
+  --secondary-foreground: #0b0b0b;
+  --muted: #f3f3f1;
+  --muted-foreground: #83817b;
+  --accent: #f3f3f1;
+  --accent-foreground: #0b0b0b;
+  --destructive: #e34948;
+  --border: #e2e2dd;
+  --input: #e2e2dd;
+  /* The focus ring is the brand, because it is the one mark that appears on
+     every control and carries no data meaning. It was a flat grey that read as
+     a disabled state. */
+  --ring: #134e4a;
+
+  --surface-2: #f3f3f1;
+
+  /* categorical slots 1-8, light */
+  --chart-1: #2a78d6;
+  --chart-2: #008300;
+  --chart-3: #e87ba4;
+  --chart-4: #eda100;
+  --chart-5: #1baf7a;
+  --chart-6: #eb6834;
+  --chart-7: #4a3aa7;
+  --chart-8: #e34948;
+
+  --pos: #008300;
+  --neg: #e34948;
+
+  /* ---------------------------------------------------------------------
+     VAULT GREEN. A ninth colour, not a borrowed chart slot.
+
+     Khipu is self-hosted: the database, the credentials and the parsing all
+     stay on one machine. The accent says that rather than saying "fintech" —
+     deep, quiet, closer to ink than to a highlighter. Restraint is the point;
+     this app spends its attention on figures.
+
+     DELIBERATELY BLUE OF THE GAIN GREEN. `--pos` and `--chart-2` are the same
+     green, so in this app green already means "up". A brand mark in that hue
+     would read as a positive number wherever it appeared — worst of all on the
+     focus ring, which lands on every control including the ones you are about
+     to type a loss into. Pushing to teal keeps the association off it.
+
+     CHOSEN BY MEASUREMENT. Every candidate went through the palette validator
+     against all eight chart slots, in both themes. The greens are crowded:
+     mid-teal is occupied by --chart-5 (ΔE 9–13, too close) and pure green by
+     --chart-2, which is why the light step is this deep and the dark step is
+     this far toward cyan.
+
+       light  #134e4a  nearest --chart-7  ΔE 18.8  contrast PASS
+       dark   #2dd4bf  nearest --chart-5  ΔE 16.9  contrast PASS
+
+     Both clear the ΔE 15 normal-vision floor. Stepped per theme because a
+     deep teal legible on the off-white disappears against the near-black —
+     a lighter step, not an automatic flip. No chart slot had to move.
+
+     Use it for identity, not for data. The wordmark, the focus ring, and the
+     handful of places the app speaks as itself. A brand colour that starts
+     appearing on figures is a brand colour that means something.
+  --------------------------------------------------------------------- */
+  --brand: #134e4a;
+}
+
+.dark {
+  --background: #1a1a19;
+  --foreground: #ffffff;
+  --card: #242423;
+  --card-foreground: #ffffff;
+  --popover: #242423;
+  --popover-foreground: #ffffff;
+  --primary: #ffffff;
+  --primary-foreground: #1a1a19;
+  --secondary: #242423;
+  --secondary-foreground: #ffffff;
+  --muted: #242423;
+  --muted-foreground: #8e8d85;
+  --accent: #2e2e2c;
+  --accent-foreground: #ffffff;
+  --destructive: #e66767;
+  --border: #383835;
+  --input: #383835;
+  --ring: #2dd4bf;
+
+  /* AN INNER BLOCK HAS TO BE VISIBLE AGAINST THE CARD IT SITS IN, and this was
+     `#242423` — the same value as `--card`. So every `bg-surface-2` block in the
+     dark theme was invisible: the committed-spend rows on Budget, the callouts
+     under every hero, the tax note on Financial profile, all of them drawn as a
+     surface and rendering as flat card. It reads as muddy rather than as broken,
+     which is why it survived — and it is why the dark screenshots look like one
+     grey expanse while the light ones have structure.
+
+     Stepped up rather than the card stepped down, because `--card` is measured
+     against `--background` for the lift a panel needs and that pair is right. */
+  --surface-2: #2e2e2c;
+
+  /* same eight hues, re-stepped for the dark surface — not an automatic flip */
+  --chart-1: #3987e5;
+  --chart-2: #008300;
+  --chart-3: #d55181;
+  --chart-4: #c98500;
+  --chart-5: #199e70;
+  --chart-6: #d95926;
+  --chart-7: #9085e9;
+  --chart-8: #e66767;
+
+  /* Lighter step: the light-mode brand disappears against this surface. */
+  --brand: #2dd4bf;
+
+  --pos: #3fa93f;
+  --neg: #e66767;
+}
+
+/* ---------------------------------------------------------------------------
+   THE DISPLAY FACE, AND WHY IT IS NOT A WEBFONT.
+
+   A figure this app exists to report should not be set in the same face as the
+   sentence qualifying it. So the hero gets a serif and the meta line under it gets
+   the monospace — the first says "this is the point", the second says "this was
+   measured" rather than written.
+
+   SYSTEM STACK, NOT `next/font`. `next/font/google` fetches at BUILD time and
+   self-hosts, which is fine at runtime and wrong for this project anyway: the app
+   is self-hosted, and a build that needs the network to succeed is a build somebody
+   cannot run on a plane or behind a firewall. `ui-serif` resolves to New York on
+   Apple platforms and to a real serif everywhere else, at zero bytes shipped and
+   zero requests made. If a specific face is ever wanted badly enough, the honest
+   way is to vendor the file into `public/` — not to add a fetch to `npm run build`.
+--------------------------------------------------------------------------- */
+@theme {
+  --font-display: ui-serif, "New York", Georgia, "Times New Roman", serif;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-surface-2: var(--surface-2);
+  --color-pos: var(--pos);
+  --color-neg: var(--neg);
+  --color-brand: var(--brand);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+/* ---------------------------------------------------------------------------
+   THE FRAME. Two rail widths and one breakpoint, and all three are measured.
+
+   `FRAME` in `src/lib/navigation.ts` carries the measurement and the arithmetic:
+   the returns matrix needs 814px of content, the content column costs 106px of
+   padding around it, and an open rail costs 240 more — so 1160px is the viewport
+   at which an open rail and the widest table in the app fit together exactly.
+
+   WHY THESE NUMBERS ARE HERE AS WELL AS IN TYPESCRIPT. A media query cannot read
+   a `var()` and cannot import a constant, so the breakpoint has to be a literal
+   in CSS. `frame.test.ts` greps this file for all three values against `FRAME`,
+   which is what stops the two copies drifting.
+
+   AND WHY THIS IS CSS RATHER THAN A `matchMedia` CALL IN THE SIDEBAR. The rail's
+   width is in the server-rendered HTML either way; measuring the viewport in an
+   effect means the first paint is whatever the preference said and the correction
+   arrives a frame later, which on a 1024px laptop is the whole rail jumping.
+--------------------------------------------------------------------------- */
+:root {
+  --rail-open: 240px;
+  --rail-icon: 56px;
+}
+
+/* The reader's own answer, and it holds at every width they can act on. */
+[data-rail="open"] { --rail: var(--rail-open); }
+[data-rail="icon"] { --rail: var(--rail-icon); }
+/* The labels are the rail: hide them and the icons are what is left. */
+[data-rail="icon"] .rail-label { display: none; }
+
+/* ---------------------------------------------------------------------------
+   THE COLLAPSED HEAD STACKS THE MARK OVER THE TOGGLE (khipu-private#312).
+
+   56px held the toggle and nothing beside it: padding, gap and a 28px button
+   left the logo's link a width of zero, so the collapsed rail had no mark at all
+   — true of the old square too, which a comment claimed fitted and never did,
+   and found by measuring the row rather than reading it. Side by side cannot
+   fit; one above the other can.
+--------------------------------------------------------------------------- */
+[data-rail="icon"] .rail-head { flex-direction: column; align-items: center; gap: 8px; padding-left: 0; }
+[data-rail="icon"] .rail-head .rail-toggle { margin-left: 0; }
+
+/* Never asked. Open where there is room, and the media query below decides. */
+[data-rail="auto"] { --rail: var(--rail-open); }
+
+/* ---------------------------------------------------------------------------
+   BELOW THE MEASURED BREAKPOINT, COLLAPSED IS THE DEFAULT — AND ONLY THE DEFAULT.
+
+   `auto` is the state of never having been asked, so it is the only one this
+   moves. A reader who pressed the toggle on a 1024px laptop asked for an open
+   rail at 1024px and gets one, with the returns matrix scrolling sideways inside
+   its own container exactly as it does on a phone. Forcing the collapse instead —
+   which is how this was written first — hid the toggle to stop it looking broken,
+   and a default nobody can override is a rule wearing a default's clothes.
+--------------------------------------------------------------------------- */
+@media (max-width: 1159px) {
+  [data-rail="auto"] { --rail: var(--rail-icon); }
+  [data-rail="auto"] .rail-label { display: none; }
+  [data-rail="auto"] .rail-head { flex-direction: column; align-items: center; gap: 8px; padding-left: 0; }
+  [data-rail="auto"] .rail-head .rail-toggle { margin-left: 0; }
+}
+
+/* ---------------------------------------------------------------------------
+   ON A PHONE THE RAIL COSTS HEIGHT INSTEAD OF WIDTH, and this was measured too.
+
+   A 56px rail against a 412px viewport is 14% of it, and the first attempt spent
+   it: the section menu in the bar above clipped "Money" to "M", a source card's
+   description wrapped to one word per line, and the document itself scrolled
+   sideways by 20px. None of that is the rail being too wide — it is that a phone
+   has no horizontal width to give at all.
+
+   So below `sm` the rail becomes a horizontal strip under the bar. It keeps its
+   LABELS, because a strip scrolls sideways and has room for them where a 56px
+   column does not, and there is nothing left to collapse — which is why the
+   toggle is absent here, and the only width at which it is.
+--------------------------------------------------------------------------- */
+@media (max-width: 639px) {
+  /* No column, so the frame reserves none: the strip is in the flow, under the
+     bar, above the page. */
+  [data-rail] { --rail: 0px; }
+  [data-rail] .rail-label { display: revert; }
+  [data-rail] .rail-toggle { display: none; }
+  /* THE GROUP HEADINGS GO, and they need saying separately because they carry
+     `rail-label` too — the rule above turned them back on and "MONEY" appeared as a
+     chip between Overview and Cashflow, reading as a destination. A heading is a
+     heading down a column; across a strip it is a word in a row of links. */
+  [data-rail] .rail-group { display: none; }
+}
+
+/* ---------------------------------------------------------------------------
+   PRIVACY MODE: a fixed mask instead of blurred digits (khipu-private#369).
+
+   `Frame` puts `data-privacy` on its root and `<Money>` marks each amount. Keep
+   the real text in place (layout and screen readers still get the exact figure),
+   but paint it transparent and draw the same four dots over every amount. The
+   dots are a background, NOT CSS-generated text: screen readers must not hear
+   dots alongside the real figure. The old blur made the reader dizzy and could
+   still suggest a digit's shape. A fixed mask avoids spelling out the digit
+   count in dots; the original text still determines spacing to avoid reflow.
+
+   ONE AT A TIME. Hover or keyboard focus removes the mask without an animation.
+   An inline-block supplies a real line box (an inline span misplaced the dots
+   vertically); its minimum width holds even a short amount's mask. The overlay
+   inherits text alignment: leading figures line up under their labels, table
+   columns stay right-aligned, and donut totals remain centred.
+--------------------------------------------------------------------------- */
+[data-privacy] [data-slot="money"] {
+  display: inline-block;
+  position: relative;
+  min-inline-size: 1.4em;
+  white-space: nowrap;
+  color: transparent;
+}
+[data-slot="money-mask"] {
+  display: none;
+}
+[data-privacy] [data-slot="money"] > [data-slot="money-mask"] {
+  display: block;
+  position: absolute;
+  inset: 0;
+  text-align: inherit;
+  pointer-events: none;
+}
+[data-privacy] [data-slot="money-mask"]::after {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  width: 1.4em;
+  height: 0.3em;
+  background: radial-gradient(circle closest-side, var(--foreground) 90%, transparent 100%)
+    0 0 / 0.35em 0.3em repeat-x;
+}
+[data-privacy] [data-slot="money"]:hover,
+[data-privacy] [data-slot="money"]:focus-visible {
+  color: inherit;
+}
+[data-privacy] [data-slot="money"]:hover [data-slot="money-mask"]::after,
+[data-privacy] [data-slot="money"]:focus-visible [data-slot="money-mask"]::after {
+  content: none;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html { color-scheme: light; }
+  html.dark { color-scheme: dark; }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  /* every number in this app is tabular — columns must line up */
+  .tnum { font-variant-numeric: tabular-nums; }
+
+  /* Horizontal scroll without the bar. The tab strip only overflows on narrow
+     screens, but macOS "always show scrollbars" renders the track regardless
+     and it reads as a stray artefact under the tabs. */
+  .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+}

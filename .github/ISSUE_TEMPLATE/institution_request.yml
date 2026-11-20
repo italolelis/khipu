@@ -1,0 +1,67 @@
+name: Request a bank or broker
+description: Ask for an institution Khipu does not read yet.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Never paste real data here
+        **Do not attach or paste a real statement, and do not include real account numbers, IBANs, names or amounts.** A sample is needed so the format can be read, not your finances. Anonymise it first: replace every name, account number and IBAN, and change every amount. Keep the structure, the column headers, the date and number formats and the kinds of rows, because those are what the adapter has to understand. If you are unsure whether something is anonymous enough, leave it out and describe it in words.
+  - type: input
+    id: institution
+    attributes:
+      label: Institution
+      description: The bank, broker or exchange.
+    validations:
+      required: true
+  - type: input
+    id: country
+    attributes:
+      label: Country
+      description: Where the account is held. Formats and languages differ per country.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of account
+      options:
+        - Bank account
+        - Credit card
+        - Broker or investments
+        - Crypto
+        - Pension
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: route
+    attributes:
+      label: How the data can leave the institution
+      options:
+        - A file export (CSV, XLSX, PDF)
+        - A read-only API
+        - Both
+        - I do not know
+    validations:
+      required: true
+  - type: textarea
+    id: format
+    attributes:
+      label: The export format
+      description: Where in the app or website the export is, its file type, the language and the encoding if you know it, the column headers, how dates and amounts are written, and anything surprising (sells already negative, a header block above the rows, one file per account or currency).
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: An anonymised sample
+      description: A handful of rows, with the header, in a code block. Anonymised as described above. Include one row of each kind you see (purchase, transfer, dividend, fee, refund).
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Can you test an adapter against your own account if someone writes it?

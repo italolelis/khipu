@@ -1,0 +1,64 @@
+name: Bug report
+description: Something is wrong, most of all a number that is wrong.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste real account numbers, IBANs, balances, credentials or screenshots of your real finances.** Reproduce the problem with the demo household (`npm run seed:demo`) or with invented data. For a vulnerability, use GitHub's private reporting (Security tab, "Report a vulnerability") instead of this form.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected. A wrong figure is the most serious kind of bug; say which figure and what it should have been.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce it
+      description: Steps from an empty or demo database, if you can. An invented sample file in the real format is ideal.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: A release tag, or the commit if you run from source or the `main` image.
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you run it
+      options:
+        - Docker (the published images)
+        - From source (npm run dev or preview)
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: database
+    attributes:
+      label: Database
+      options:
+        - Postgres
+        - SQLite
+    validations:
+      required: true
+  - type: dropdown
+    id: signin
+    attributes:
+      label: Sign-in mode
+      options:
+        - Single-user (no provider)
+        - OIDC
+        - Auth0
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or the Import page's report
+      description: Server log lines, or what the Import page said about skipped rows. Remove anything personal first.
+      render: text

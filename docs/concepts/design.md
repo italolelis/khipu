@@ -1,0 +1,1061 @@
+# Design
+
+Why the screens look the way they do, and what was read before deciding.
+
+Written after the overview was rebuilt in July 2026. The page was 3.2 screens
+long and carried 240 words above the fold before a single figure about the
+reader's own money. This file exists so the next person to add something to
+that page knows what it cost to take things off it.
+
+---
+
+## The measurements
+
+Two numbers decided most of the argument. Both were taken with Playwright
+against the real database, not estimated.
+
+| | before | after |
+|---|---|---|
+| Page height | 2,887px (3.2 screens) | 1,443px (1.6) |
+| Total words | 784 | ~150 |
+| Above the fold | 240 words, 7 figures | ~110 words, 20 figures |
+
+The test that guards this lives in `tests/smoke.spec.ts` and fails the build if
+above-fold prose exceeds 160 words or the page exceeds 2.5 screens. It is a
+budget, not a target — see the scroll data below.
+
+**And for a year it was tested on this page only**, which is how two paged tables
+came to sit at 3.6 and 3.8 screens with nothing saying so. Measured August 2026,
+at 1440×900 against the real database:
+
+| | before | after |
+|---|---|---|
+| Portfolio → Realised | 3.8 screens | 2.8 |
+| Transactions | 3.6 | 2.2 |
+| Portfolio → Holdings | 2.8 | 2.4 as Positions, 1.1 as Allocation |
+| Portfolio → Returns | 2.8 | 2.3 as Returns, 1.3 as By month |
+| One property | 6.1 and 6.4 | 1.8 purchase · 3.9 costs · 1.2 loans · 1.2 instalments · 1.2 valuations |
+| Settings → Categories & rules | 3.58 | 2.51 |
+| Budget | 3.78 | 2.61 |
+
+**A property was the worst of them** and had never been measured, because the route is
+dynamic and the page-contract loop only walks static ones. Six screens and fifteen
+components: costs, loans, instalments and valuations are four separate stores with four
+separate forms, stacked in one column in the order they were built. They are four
+readings now, with the purchase — its dates, its holding period, and the one
+destructive control on the route — as the fifth. Costs is still 3.9 screens and the
+only reading over the ceiling; that is one 15-row table plus two proposal panels, and
+it is the next thing to look at rather than something this pass fixed.
+
+Two different causes, and they take different fixes. **A reading answering several
+questions is split** — Holdings became Allocation and Positions, Returns became
+Returns and By month, the same treatment the route itself got when it became five
+readings. **A long table is its page size**, and nothing else: Realised and
+Transactions are one question each, so the default page went from fifty rows to
+twenty-five (both still offer 50 and 100 through the reader's own picker). Inventing
+a second question to split a record of sales in half would have been the wrong fix
+for the same measurement.
+
+### The word budget binds every route, and every reading of one
+
+Applied August 2026, and it is the same sentence as the paragraph above with
+*height* replaced by *words*. The 160-word budget was scoped to `/` for a year, so
+the Settings page reached **1,934 words, 1,045 of them visible on arrival**, and the
+reading its rail lands on by default put **236 words above the fold** — four short
+of the 240 this document opens by condemning. It broke no rule doing it, because
+every rule there was measured quantity on one path and none measured register or
+audience. The decisions are in `docs/adr/0001-settings-is-configuration-only.md`.
+
+**One number, every route.** `WORD_BUDGET` in `tests/smoke.spec.ts`, asserted by
+the page-contract loop from the same helper the overview uses.
+
+**And two routes that cannot meet it, named with their measurement.** Extending the
+rule was expected to cost one reading and cost three. `/budget` measures 219 words
+above the fold, of which **87 are copy other rules require or protect**: 23 are the
+`Assist` promise this document makes mandatory, and 64 are caveats qualifying
+figures. Cutting its 59-word section description outright lands it at exactly 160,
+which is not under — so it is two rules meeting rather than a careless page.
+`/equity` is over by one word, and 47 of its 161 name the two grants missing from
+its chart, which is the most protected kind of sentence in this codebase.
+
+`OVER_BUDGET` records both, with the count each measured at 1440×900 in August
+2026 plus the width of one more named record. It is a **ceiling, not a licence**: a
+listed route that grows past its own number fails, and the line is deleted the day
+the route reaches 160. The margin is small and stated, for the reason the scroll
+ceiling gives — pinned at the measurement exactly, `/equity` read 161 on one run and
+162 on the next, because the sentence that puts it over NAMES the grants missing
+from its chart and one more grant is six words. The line catches a route that grows
+by a paragraph and ignores one that grows by a name. A named list
+with the argument beside it, for the same reason `TITLE_ROUTES` is one and
+`pageContract` takes an argued `dashes` allowance — the alternative was a number
+loose enough to mean nothing on the twelve routes that comply. The keys are
+themselves asserted against the walked routes, so a renamed route cannot leave an
+exemption nothing can revoke.
+
+**A record is not prose, so it is not counted.** Anything marked `data-record`
+(today, each connection card) is skipped. Added October 2026 (khipu-private#226), because
+Connections measured 176 on a real database when about 40 of those words were its
+own copy: the rest was three connection cards, so a reader could break the budget by
+adding a bank. The reader's own findings on `/insights` are its content and stay
+counted. **And the count waits for anything marked `aria-busy` to finish**:
+Providers failed at random because its instrument table arrives after mount, and
+until it does the card below sits above the fold.
+
+**And per reading, not per route.** Settings is one route with five readings behind
+a client-side rail, so the loop only ever measured whichever one was mounted by
+default — eight of the nine it had then were invisible to every length check in the
+suite. The readings are enumerated from `SETTINGS_NAV`, never from a list in the
+test, so one added later is measured without a second edit; the failure names the
+reading, because "Settings is over budget" sent somebody to the wrong panel.
+
+**Not per device**, unlike the ceilings below. A screenful is per device and a word
+is not, and a phone showing fewer of them at once is an argument for the budget
+rather than an exemption from it.
+
+**Conditional copy is deliberately outside it** — setup hints, field helps, preview
+strings, 889 words of it. Explanation behind a click is where explanation belongs,
+and the per-institution export hint on `/import` is that pattern chosen as the
+answer to this very problem; budgeting it would penalise the fix.
+
+That also settled the Financial profile reading, which was 190 words. 54 of them
+were German tax explanation rendered inline by `ProfileForm`, which builds its
+jurisdiction fields by hand and so never went through `Field` — two renderers with
+one length rule between them and the second had never heard of it. They go behind
+the icon now, from the same `INLINE_HINT_CHARS` constant. Nothing was deleted:
+`Info` keeps the text in the DOM and points the control at it, so it is quieter,
+not shorter.
+
+**Who the reader is, is now a decision per surface.** Connections and Import are
+beginner-first: no assumed knowledge, explanation earned by asking. The five
+configuration readings are owner-first, where density beats approachability. One
+voice was never going to fit a first upload and a preferences form. The accepted
+risk is that two voices drift, and the mitigation is that the budget is one number
+for both — so drift surfaces as a failing test on whichever surface grew.
+
+The vocabulary those surfaces share is `GLOSSARY.md` § *How data gets in*: Source,
+Connection, Statement, Import. The word count was a consequence of that glossary
+being missing, not a coincidence beside it — with no agreed words, every card
+defined its own terms in place.
+
+---
+
+Every route now carries a **regression ceiling** as well as the budget: 3.5 screens
+at 1440×900, 5.5 on a Pixel 7. Three things about those numbers, because the second
+one looks wrong against the scroll data below.
+
+- **They are per device, because a screenful is.** The same page is more screenfuls
+  on a phone — that is a fact about the phone, not about the page. Measured, the
+  longest page is 2.8 screens on desktop and 4.5 on the phone.
+- **A surface with no page size has no length of its own — it has your data's.**
+  Two trees crossed the ceiling when the maintainer added FOUR categories, which is the
+  tell: nothing about either page had changed. A tree is paged in **top-level
+  entries**, never in rows, because a child without the parent above it says nothing
+  about where it sits — `pageByTopLevel`, shared by Settings → Categories and
+  Budget. Measured at 1440×900: Categories & rules 3.58 → 2.51 screens, Budget
+  3.78 → 2.61.
+- **A phone at 5.5 is well past the three screenfuls NN/g measured**, and that is not
+  a second opinion about the research. Nothing on this side of the budget has been
+  designed for the phone yet: `npm run screens` captures 412px precisely so someone
+  can look, and every figure in the table above was taken at 1440. The ceiling
+  records where the phone IS, so a regression is visible; the budget records where
+  every viewport should be.
+- **Both are loose on purpose.** A guard set at today's maximum goes red when an
+  instrument name wraps a table row, which teaches everyone to raise it. 3.5 is 40%
+  over the budget — far enough to survive that, near enough to have caught both
+  pages that were over it.
+
+And read what the guard covers before trusting it: the page-contract loop is not
+`@responsive`, so on a phone only Portfolio's seven readings are measured. Every
+static route is measured at 1440.
+
+### The frame, measured the same way
+
+Added in August 2026, when navigation became **one rail on every route** carrying
+both levels — sections as rows, and the current section's readings as a submenu
+under the row you are on. It replaced two navigations in two shapes: a dropdown
+menu across the top for sections, and a rail down the left that existed on two
+routes out of eleven for readings. The frame appeared and vanished as the reader
+moved, and the home page had no navigation in it at all.
+
+A rail is width taken off the widest table in the app, so "how wide may it be, and
+when must it give the width back?" is a question with a measured answer rather than
+a chosen one. Taken with
+Playwright against the real database, by squeezing each candidate into a viewport
+too narrow for it and reading what its scroll container had to hold:
+
+| | min-content | columns |
+|---|---|---|
+| Returns matrix | **814px** | 15, none droppable — twelve months plus the two totals that check them |
+| Transactions | 811px | 5, two of which drop below `sm` |
+
+So the returns matrix is the widest thing in the app, by three pixels, and it is
+the one that decides. The content column costs a fixed **106px** around it — 56px
+of `main` padding at `sm` and above, 50px of `Section` card padding — and an open
+rail costs **240px**. Which gives the breakpoint:
+
+    814 + 106 + 240 = 1160px
+
+At exactly 1160 an open rail and an intact matrix fit with nothing to spare, and
+below it the rail collapses to 56px of icons.
+
+**A default, and only a default.** The first version forced the collapse and then
+had to hide the toggle so it did not look broken — which is a rule wearing a
+default's clothes. The preference is therefore three-valued: `auto` is the state of
+never having been asked and is the only one the breakpoint moves; pressing the
+toggle spends it and records an answer that holds at every width. A reader who
+wants labels on a 1024px laptop gets them, and the matrix scrolls sideways inside
+its own container exactly as it does on a phone.
+
+**On a phone it is not a rail at all.** A 56px column against a 412px viewport
+clipped the section menu to "M", wrapped a source card to one word per line and
+pushed the document sideways by 20px. So below `sm` it becomes a horizontal strip
+under the bar: it costs height, keeps its labels, and has nothing to collapse —
+the one width where the toggle is genuinely absent.
+
+`FRAME` in `src/lib/navigation.ts` holds the numbers and derives the breakpoint
+from them; `frame.test.ts` holds the stylesheet to them — including that the media
+query names `auto` and nothing else — because a media query can read neither a
+constant nor a `var()`. Two tests in `smoke.spec.ts` re-measure rather than trust:
+one asserts an untouched rail still fits the matrix exactly at 1160, the other sets
+the rail both ways at one viewport to prove that **collapsing is what returns the
+width**, rather than that the width happens to be there.
+
+One thing this measurement exposed rather than caused: the benchmark badge on the
+Returns view is a 55-character clause in a `whitespace-nowrap` primitive, 346px
+wide, which had been clearing a 412px phone by 26px. It wraps now.
+
+---
+
+## What the research said
+
+Three agents read Apple's Human Interface Guidelines, the wealth apps closest
+to this one, and Plum specifically. Sources are listed at the end. The findings
+that changed the design, in order of how much they changed it:
+
+### 1. Nobody puts generated prose at the top. Not one app.
+
+Seven products examined, four of which ship an LLM. **None of them put its
+output on the home screen.**
+
+- **Parqet** ships *no AI panel at all* and exports portfolio context to the
+  user's own model, publishing the reason: a language model is *"schwach,
+  sobald präzise aktuelle Zahlen gefragt sind"* — weak the moment precise
+  current numbers are needed.
+- **getquin** makes its agent pull-based, on its own tab.
+- **Plum** has two LLM surfaces and puts neither on home. Spend Insights lives
+  in the Spend tab and **refuses to generate for the first 24 hours** after an
+  account is linked. Plum Plan is a full-screen builder entered deliberately.
+- **Copilot Money's** AI does categorisation and never writes. It was a 2024
+  Apple Design Award finalist for *removing work*, not narrating it.
+- **Stripe** does interrupt at the top of Home — but only with **things that
+  have a state that clears when you act**: an unresolved dispute, a failed
+  verification. Never an observation.
+- **YNAB** ships editorial content and puts it at the *bottom* of Home.
+
+NN/g's usability testing of AI output found people *"did not have the patience
+to read through everything"*, and that a response filling the viewport left
+them *"overwhelmed"*. Their rule is a truncated pyramid: the answer plus
+necessary caveats, everything else behind a follow-up.
+
+**Applied here:** the advice card moved below the figures and is shut by
+default, with a count on the header. The feature is intact; it no longer
+charges the reader 240 words for arriving.
+
+### 2. The hero is one number, and six tiles is not a hero
+
+Range: `$3,292,415.39` with `↑1.23% Past week` beside it. Vyzer: `Total net
+worth $5,690,815` with `▲14.34%`. Finanzfluss puts the absolute gain *"rechts
+daneben"* — literally to the right of the total.
+
+Linear's 2026 refresh gives the principle: **"Don't compete for attention you
+haven't earned."** Six equal tiles means no hierarchy, and the hero has to
+fight five siblings.
+
+**Applied here:** one hero, and the two surviving tiles answer what the hero
+cannot — is the month working, and how long could it stop working for. Return
+and dividends moved to the Portfolio tab where they have room to be explained.
+
+### 3. Scroll depth: three screens is a cliff, not a guideline
+
+NN/g eye-tracking:
+
+- **57%** of viewing time is above the fold
+- **74%** in the first two screenfuls, **81%** in the first three
+- **65%** of above-fold time is in the **top half of the first viewport**
+- *"People still don't scroll a lot — they rarely go beyond the third
+  screenful."*
+
+The old page put its AI card in the highest-attention region on the screen and
+its two ranked lists in the residual 19%.
+
+**Plum's home is roughly 1.5 screens and is the best-organised of the seven
+examined.** Two-to-three screens is a ceiling. It is not something to aim for.
+
+### 3b. The wordmark tops the navigation; where you are tops the content
+
+Applied August 2026, and it was the pair the wrong way round for a week. The rail's
+head carried the current section's name and the bar above the content column carried
+`Khipu•`. **The product is the fixed thing and belongs at the top of the fixed
+column; where you are changes as the reader moves and belongs over the content that
+moved with it.** Every comparable does it this way.
+
+It is not a page title returning to the chrome, and the distinction is structural
+rather than a promise: the bar derives the section from the URL itself. There is no
+prop, so no page can put anything there — which is exactly why the `title` and
+`center` props were deleted rather than left unused when page headings moved into the
+content column.
+
+**And a submenu opens without going there first.** getquin puts a disclosure chevron
+on any row that has children, drops the list open in place, and lets the reader click
+the thing they came for. Before that, reaching Portfolio's Realised from the overview
+was two navigations — one to discover the readings existed, one to choose. The
+current section's submenu starts open; the chevron flips any of them either way.
+
+A reading of a RECORD is the exception: `/property/12` has readings and `/property` is
+a list, so Property's chevron appears only once a reader is on a property. A submenu
+that needs an argument the rail does not have is a submenu that would guess.
+
+### 3c. The logo: knots before the name
+
+Applied October 2026 (khipu-private#312). **The logo is the cord mark followed by the drawn name**,
+and it lives in one component, `Wordmark` (with `CordMark` for the mark alone). The
+standalone files — light and dark, plus PNGs for places that cannot render the
+component, such as the README and Auth0's login screen — are in `public/brand/` and
+change with it.
+
+- **The mark is a khipu:** a top cord, three pendant cords of different lengths, and a
+  knot tied on each at a rising height. Read as the object, and as growth.
+- **Knots are bands across the cord.** Square knots centred on the cords read as mixer
+  sliders; round beads went soft against a grid-based interface. Both were tried.
+- **The i's dot is a knot.** The name is drawn as SVG strokes, not set in a font, and
+  its only colour is the square over the i.
+- **Colour is two tokens:** ink is `currentColor`, the knots are `--brand`. No hex in
+  the component; the theme decides.
+- **At 16px the mark is cut to two cords** (`public/favicon.svg`). The full mark is too
+  much detail for sixteen pixels; one knot on one cord read as a plus sign.
+- **The collapsed rail keeps the mark and drops the name**, through the component's
+  `wordClassName` hook — never a second hand-drawn copy.
+- **The accessible name is "Khipu"**, never the shapes.
+
+### 4. Account belongs behind one avatar, and the avatar opens a menu
+
+Apple's HIG: *"Use a tab bar to support navigation, not to provide actions"*,
+and *"put general, infrequently changed settings in your custom settings
+area"*. Health puts the whole profile behind an avatar top-right; Apple Card
+puts every account destination behind a single `⋯`.
+
+Both open a **menu**. An avatar whose entire behaviour is one hidden action —
+which is what this app shipped first, swapping the initials for a sign-out
+glyph on hover — is a control nobody trusts, because the only thing it does is
+the most destructive thing it could do.
+
+**Warning from Plum:** its trailing cluster has rotted into three items —
+`Earn £25`, a badged chat bubble, and the avatar — plus an `Upgrade` pill in
+the leading slot. Keep it to exactly one avatar. The moment a second thing
+lands there it becomes a growth surface.
+
+### 5. Truncate and delegate, rather than collapse
+
+**This one contradicted what was built first, and Plum is right.**
+
+Plum's home collapses nothing. It shows a hero number, a four-segment
+composition bar, and **exactly four rows — each with a chevron that navigates
+to its own tab.** No accordions anywhere on the dashboard.
+
+An accordion costs a tap, hides state, makes scroll position jump, and leaves
+the reader unsure whether they have seen everything. A chevron row gives the
+same density with an unambiguous destination.
+
+Where Plum *does* use progressive disclosure — the automations screen — it
+**segments by state**: active rules with their values first, then a `More
+rules` header, then the available ones. A section header, not a toggle.
+
+**Status:** partially applied. The overview still uses collapsed sections for
+the two ranked lists, because those lists have no detail screen to navigate
+to yet. Giving them one is the correct fix and is on the roadmap.
+
+### 6. A composition bar beats a pie chart, and the article that says otherwise is wrong
+
+The MyAssets article prescribes *"pie charts and bar graphs to break down
+wealth distribution"*. Treat that article as vendor content marketing — it is
+published by MyAssets and ranks MyAssets third in its own listicle.
+
+The two apps that follow its advice most literally have the two worst home
+screens of the seven: **Exirio** stacks two full-width donuts before any
+number appears, and **Vyzer** traps its hero inside a donut, forcing the type
+size down to fit the ring's inner diameter and then repeating the same
+composition in tiles below.
+
+NN/g on dashboards: quantities are read preattentively through **length and 2D
+position**; pie and donut charts are *"notoriously poor at most
+information-communication tasks"* and should be *"avoided most of the time"*.
+
+**Applied here:** "Where the money is" was a single horizontal stacked bar with
+a legend, not a donut, for as long as the overview led with net worth.
+
+**And where a donut is allowed — decided October 2026, after the app had one look
+for every part of a whole.** The overview's bar, Net worth's ranked bars and
+Portfolio's allocation bar were the same mark three times. A donut now draws the
+second and third, under three conditions `charts/Donut.tsx` enforces rather than
+trusts: the question is the *shape* of a total rather than which part is bigger;
+the legend beside it carries every exact figure, so nothing has to be read off
+an angle; and past six parts the smallest fold into a named "Other". It is never
+a page's hero figure. The overview kept its bar until October 2026, when the
+health score became its headline and the composition left with the net-worth
+hero it explained (ADR-0008's change; `views/Overview.tsx` says why). The bar
+remains the right mark wherever comparing the parts is the point.
+
+### 7. Apple's Wallet field model, as a forcing function
+
+The most transferable artefact in the HIG for a finance surface. Apple forces
+pass authors into six ranked tiers: logo, **header fields** ("critical
+information that remains visible when the pass is collapsed"), **primary
+field** ("the most important information people need"), secondary/auxiliary
+("useful, but less critical"), footer ("supplemental"), and back fields
+(settings and legal text).
+
+*"Keep the pass front uncluttered… Place details people don't need often on
+the additional pass information sheet."*
+
+**Use it as a test:** before adding anything to the overview, name which tier
+it is. Only tiers 2 and 3 are allowed at hero scale. Tier 6 is a different
+screen.
+
+### 8. Charts: when one earns its place
+
+Apple's disqualifying test: *"If you simply need to provide data — and you
+don't need to convey information about it or help people analyze it —
+consider offering the data in other ways, such as in a list or table."*
+
+Retrieval → a searchable list. Interpretation → a chart.
+
+Other rules worth keeping:
+- **~4 grid lines**, not seven. Seven "might be overwhelming."
+- **Bar charts of spend anchor at zero. Line charts of a value do not** — a
+  forced zero baseline flattens every signal worth seeing.
+- **Continuity:** *"a chart should retain its shape and any numbers apparent
+  in an earlier view should be preserved."* A detail view shows more of what
+  was already seen, never something different.
+- **Solid line = actual, dashed = projected, vertical rule at Today.** From
+  Quicken. Needs no legend.
+- Nicholas Felton's description ladder: label → self-contained → **interpreted**.
+  *"Sales for the past 30 days are up 12%, totaling 1,234 pancakes"* beats
+  *"Sales in the Past 30 Days"*. Use interpreted for the hero chart.
+
+---
+
+## The page contract
+
+**Read this before adding a screen.** Everything above is why the overview
+looks the way it does; this is the part that applies to every page, and it was
+written after a second redesign found that having good components had not
+produced a coherent product.
+
+### What went wrong the first time
+
+`Hero`, `Stat`, `Section` and `Callout` all existed, were all documented, and
+were all reasonable. Seven screens still looked like seven products, because
+nothing said what ORDER to put them in. Measured at 1440×900, the biggest
+figure on each page:
+
+| page | where its figure was | how big |
+|---|---|---|
+| Net worth | y=109 | 46px |
+| Budget | y=109 | 46px |
+| Overview | y=227 — behind an onboarding card | 46px |
+| Portfolio | y=232 — behind 70 words of caveat | 46px |
+| Cashflow | y=314 — behind a forecast card and a month picker | 46px |
+| Subscriptions | y=81 | **26px, and no label** |
+| Transactions | — | **none; its name was in the app bar** |
+| Goals / Insurance / Property | — | **none; a bare card** |
+
+Every one of those decisions was locally defensible. The incoherence existed
+only BETWEEN pages, which is why nothing caught it: no type, no lint rule and
+no per-page test can see it. A reader moving from Cashflow to Portfolio had to
+re-find the number each time.
+
+After: **46px on every page, at y=109±4**, with the two exceptions noted below.
+
+### The order
+
+Use `Page` (`components/ui/page.tsx`). The slots are named and the sequence is
+fixed, so a page cannot put its caveat above its figure — there is no prop that
+would let it.
+
+```tsx
+<Page
+  hero={<Hero label="Net worth" value={money(net, c)} note={…} />}
+  notices={<Callout variant="warn">…</Callout>}
+  stats={<><Stat … /><Stat … /></>}
+  assist={<Assist title="Propose budgets" promise="…" connected={aiOn} … />}
+>
+  <Section title="…">…</Section>
+</Page>
+```
+
+1. **Hero — the figure the page exists to answer.** First, always. Not a card,
+   not a warning, not a filter. This is the Wallet-tier test from §7 above: name
+   which tier a thing is before adding it, and only tiers 2–3 are allowed at
+   hero scale. A control that says WHICH figure this is — a month picker, a
+   scope chip — goes inside the hero as `children`, because it is part of
+   reading the number, not a thing that precedes it.
+
+   **A reading answers its own question, so it leads with its own figure.** When
+   a reading has a headline of its own — Portfolio → Crypto's coins at live
+   prices, Portfolio → Today's securities this session — that figure is the
+   hero, and the route's hero is not drawn above it. The route's figure belongs
+   to the readings that answer the route's question. Stacking both puts two
+   values with one label on one screen, and the reader has to work out which one
+   the page is about. It also pushes the reading's real content below the fold.
+   The maintainer had to point this out twice in one session, for Crypto and then
+   again for Today, because the rule was not written down anywhere: only the
+   per-view exceptions in `tests/smoke.spec.ts` recorded it.
+2. **Notices — the caveats that qualify that figure.** Directly under it. A
+   qualification separated from what it qualifies is not a qualification, and
+   one placed *above* just means the reader scrolls past prose to reach the
+   number they came for. Where the explanation is longer than the point, give
+   `Callout` a `title`: the claim stays visible, the reasoning folds. That is
+   NN/g's truncated pyramid, already cited in §1.
+3. **Stats — one row, at most four.** Not two here and three after a chart.
+   Columns are derived from the count, never passed. Five tiles cannot lay out
+   as one row: they draw three-then-two and read as two grids that failed to
+   line up. A fifth tile means the page has not decided what matters.
+   **The overview's row is the one outside the hero card**: it sits directly
+   under it with a timeframe in its header, because a control on the score card
+   would read as moving a score that does not move (§ The overview's top, after
+   MyCFO). One row, four tiles, still.
+4. **Assist — the one AI affordance.** One per page, one shape, always below
+   the figures. See below.
+5. **Sections — everything else**, in `Section`. Not a hand-rolled
+   `Card`+`CardHeader`+`CardTitle`: there were twenty of those, and they had
+   already drifted — the views' descriptions had lost `leading-relaxed`, so the
+   same paragraph set at a different line height depending on which file it was
+   written in.
+
+### The hero is one card, in a display face, over a monospace meta line
+
+Applied August 2026. Three changes, and the first is the only structural one.
+
+**One card for the claim and everything that qualifies it.** The figure, its caveats
+and its supporting tiles were three siblings with page-sized gaps between them,
+which meant the qualification could be scrolled away from the thing it qualifies —
+on a phone, Portfolio's *"1 of 24 positions have no market value"* and the figure
+it disclaims did not share a screen. The card is the structural version of rule 2
+above: there is no scroll position that shows one without the other. Denser inside
+than the page is outside, so the parts read as one statement.
+
+The contract is unchanged and one level deeper. "Nothing may render above the
+figure" used to mean *the hero is the shell's first child*; it now means *the hero
+card is the shell's first child and the hero is its*. Both are asserted, because the
+second alone would let a notice slide above the number inside the card — moving it
+there turns six tests red.
+
+**A serif for the figure, a monospace for the line under it.** The number this app
+exists to report should not be set in the same face as the sentence qualifying it.
+The meta line — as-of date, position count, currency, coverage — is monospace
+because it is machine-reported fact; the withheld *reason* stays in the body face,
+because that is the app explaining itself in a sentence. Setting a sentence in mono
+makes it look like output, and setting facts in prose makes them look like an
+opinion.
+
+**A system stack, not a webfont.** `next/font/google` fetches at build time and
+self-hosts, which is fine at runtime and wrong here: a self-hosted app whose build
+needs the network is one somebody cannot build on a plane. `ui-serif` resolves to
+New York on Apple platforms and a real serif elsewhere, at zero bytes and zero
+requests.
+
+**And the colour rule is now enforced rather than written down.**
+`react-hazards.test.ts` greps every component and view for a hex or `rgb()` literal.
+It was added because writing the rule down and then looking found `hero.tsx` naming
+a colour two different ways in one ternary — and a literal is invisible in the light
+theme and merely subtle in the dark one, which is separately stepped.
+
+### Silence means "not checked" nowhere
+
+Two additions, August 2026, and both close the same asymmetry: the app warned when
+something was wrong and said **nothing** when it was not, so "no warning" and "not
+checked" looked identical. A reader cannot tell those apart, which quietly costs
+every clean figure some of the trust it earned.
+
+**The coverage stamp** (`ui/stamp.tsx`) sits under the value chart, the monthly
+matrix and the overview's copy of the chart, and says what the figure was built from
+whether or not anything was missing: *"Built from 1,412 days to 03.06.2026 · 1,096
+days had a holding without a price, worst 7 of 19"* — or, when nothing was, *"every
+holding priced on every one of them"*. It is small print, not a `Callout`: nothing
+here is actionable, it is provenance, and the amber warning naming the accounts that
+cannot be rebuilt still appears above it. The stamp adds the constant case and
+removes nothing.
+
+Worth knowing for anyone testing it: **on a lived-in database the clean branch may never
+render** — every day and every year can carry at least one unpriced holding. So the
+browser assertion is a disjunction (one of the two sentences is always said) and the
+clean case is proved against literal arrays in `coverage.test.ts`.
+
+**The verdict** is the same idea one level up: a sentence stating what is true,
+directly under the figure, so a reader does not have to interpret a number before
+knowing whether anything needs attention. It is the top-ranked finding's own
+`detail`, with its own `basedOn` beneath it as provenance — `signals.ts` has written
+both since the overview was rebuilt, and the page rendered a number and a note. An
+empty report produces *"Nothing is on the table"* rather than nothing at all, because
+that is a claim the report supports and an absent verdict is a panel that looks
+broken.
+
+**The overview no longer draws it** (October 2026): its owner found the sentence and
+its line of workings too verbose beside card-shaped figures, and the same finding is
+the first card of the attention banner now — § The overview's top, after MyCFO. The
+slot stays for a page that wants it.
+
+It earns a slot of its own between the hero and the notices, and the ordering is the
+argument: the number is what the page opens with, the sentence says whether it needs
+attention, the caveats say what the number does not cover. Putting it in `notices`
+would make every reader who folds a caveat fold the claim with it.
+
+### The two exceptions, and why they are allowed
+
+- **A configuration route has no figure and draws no card**, because it reports
+  nothing — it changes configuration. It passes `Page` a `title` instead of a
+  `hero`, so it still has one `h1` in the same position as every other route's,
+  and the hero card is not rendered at all.
+
+  **The card, not merely the figure.** This exception licensed *no figure*, and
+  when the claim and its caveats moved into one card it was read as *an empty
+  card*: a bordered box most of a phone wide whose entire contents were the word
+  already printed in the sidebar and again in the app bar. Below it sat the 236
+  words the Settings default panel puts above the fold, so the first thing on the
+  route was the only thing on it the reader had already been told twice. The card
+  exists so a caveat cannot be scrolled away from the figure it qualifies (see
+  above); with no figure there is nothing to bind.
+
+  **Which routes these are is a named list, not a habit.** `TITLE_ROUTES` in
+  `src/lib/page-contract.ts` — `/settings` and `/account` today, both of them
+  configuration with no figure. A list because nothing in the markup separates a
+  route that reports nothing from a route whose figure was forgotten: both are a
+  heading and no number. "Settings is the only one" was true when it was written
+  and stopped being true the moment Account left the rail, which is the argument
+  for a register rather than a sentence.
+- **An unbuilt view** (`Stub`) leads with its record count, which is the honest
+  figure it can defend today. Not a €0 total.
+
+### AI: one shape, and what it must say
+
+The research in §1 is the whole argument — of seven products examined, four
+shipping an LLM, **none** put its output above the figures. That had been
+applied on the overview and nowhere else, so the app grew four shapes for one
+idea: a card, a bare button between two callouts, a collapsible section, and a
+dialog.
+
+`Assist` is that rule made structural. It requires a **`promise`**: what
+pressing it does and what it does NOT do — *"Nothing is saved until you accept
+it, row by row."* A suggestion whose consequences are unstated is one the reader
+has to press to find out about. With no credentials it degrades to one muted
+sentence pointing at Settings, never a dead button. Its `badges` slot carries
+which model answered and what it cost, because that provenance is not optional
+in this app.
+
+### And the rule said where, never how many
+
+Applied September 2026. The shape held on every screen and the app still grew
+**twenty AI-touching surfaces across eight of seventeen routes** — six `Assist`
+slots, three surfaces outside the slot, three rendering stored model output on
+load. Each one obeyed §1. The count was the defect, and it was already being
+paid for: `OVER_BUDGET` records that 23 of `/budget`'s 219 above-fold words are
+the `Assist` promise this document makes mandatory, on a route that is over.
+
+**An affordance that WRITES to the reader's data belongs to the page that owns
+that data. One that only OBSERVES belongs on `/insights`.** Drafting a rule,
+proposing budgets, filling in a notice period, researching a valuation — these
+remove work, which is the Copilot Money case §1 admires, and the object being
+edited is on the page. Narration has no such claim.
+
+The line is sharper than it looks, and `FinancingNews` is the case that sharpened
+it: it reads like an observer and writes `financing_events` rows, so it stays
+where the events it stores are read. `docs/adr/0006` carries the argument, the
+measurements, and the two guards this turned up — the advice path had no
+validation at all, and Settings was previewing a brief that was sent nowhere,
+both because the only surface using them had been dead code for months.
+
+**`/insights` is not a feed**, which § *Patterns to refuse* #5 rejects by name.
+It is ranked by euro value, every figure on it is computed in TypeScript, each
+row carries the provenance it rests on, and it can say *"Nothing is on the
+table"* and be one screen long. It carries no count badge in the rail, for the
+reason #3 gives.
+
+**A shut row states its claim; only the reasoning folds.** The first cut hid
+`detail` entirely to win the word budget, and the rows it left read *"Cash
+earning nothing"* — a label, not a finding. That threw away the one thing the
+comparable products all get right: every row is a complete claim **with its
+number in it**. The split is by sentence instead — `detail` is written as *what
+is true* then *why it matters*, the first carries the figure and stays, the
+second folds.
+
+**The page is one card, and the lists are not cards.** Four panels of
+near-identical weight stacked down the column said "these are peers" about a
+figure, a plan and two ranked lists. Rows already sit on `surface-2`, so
+wrapping them in a `Card` put a filled block inside a filled block and the two
+greys read as one muddy area. `Group` is the primitive the system was missing:
+a small-caps label, meta pushed right, rows directly on the page background.
+`Section` is for a thing whose body reads as a unit; `Group` is for a list whose
+ROWS are the units and whose heading is a label rather than a lid.
+
+**The one control sits beside the figure.** It lived in the plan's header for
+two rounds and read, correctly, as applying to the plan — which stopped being
+true when the portfolio review folded into the same call. `Hero`'s children slot
+is documented for controls that say *which figure this is*; this deviates, and
+deliberately. What that rule defends is that nothing PRECEDES the figure and
+that the hero card binds a claim to its caveats — a right-aligned action on the
+label row does neither. The `Assist` contract's substantive half is kept: the
+consequences are stated before it is pressed, and with no key configured the
+group says to connect one.
+
+**And this route is over the word budget, with the measurement recorded.** 172
+words at 1440×900, allowed 190. It is the first entry in `OVER_BUDGET` that is
+over because of the reader's own findings rather than because of copy another
+rule requires: about 130 of those words are five ranked claims. The budget was
+derived against the opposite case — the old overview carried 240 words *before a
+single figure about the reader's own money*. Here the figure is at y=106 and
+everything after it was asked for. Hiding the claims again measured 67 words and
+produced the labels described above, so the alternative was tried and is worse.
+
+---
+
+## What this app does that the comparables do not have to
+
+### There is no honest net-worth history
+
+Balances are snapshotted only when a source syncs, so the table holds a
+handful of dates covering different subsets of accounts. A curve through those
+points would be a shape invented by sync timing.
+
+Apple's answer to the same problem, from Fitness: **"It takes 180 days of
+activity to start your trends."** They would rather show nothing.
+
+So the hero carries net worth with **no delta**, and the delta that is real —
+the portfolio's, over four thousand days of daily prices — sits beside it
+**labelled as the portfolio's**. `signals.ts` carries a comment warning that
+showing it under a net-worth heading *"would be a real lie: the percentage is
+against the portfolio's own base, not the total"*. The layout is where that is
+honoured or broken.
+
+### Two right numbers for one word must be reconciled out loud
+
+The hero says what the brokers report holding: €160,000. The chart is rebuilt
+from imported trades: €130,000. Both are correct — positions bought before the
+earliest imported trade have no history to rebuild from, and broker cash is
+not a position.
+
+A 20% discrepancy between two figures labelled with the same word, on one
+screen, with no explanation, is what makes a reader stop trusting *every*
+figure. The gap is stated with its size and its cause, and the check is live:
+it renders whenever the two diverge by more than 2%.
+
+### No engagement KPI
+
+Plum's happiest reviewers are explicit about this: *"I like to mute the
+notifications so when I remember I have this app, I get a surprise."* *"I don't
+look regularly, when I do look I always get a lovely surprise."*
+
+The value of a wealth tracker is the background job. A self-hosted app has
+nobody to report daily-actives to, so it should lean all the way into that:
+nothing here should be designed to bring someone back.
+
+---
+
+## Patterns worth stealing
+
+From Plum, which has the best-organised home of the seven despite everything
+in the next section:
+
+1. **Composition bar plus N tappable rows.** One number, one stacked bar, four
+   rows that sum to it, each a chevron into its own tab. "How much" and "where
+   is it" in one glance, ~200px, no chart.
+2. **Exactly two actions under the hero** — one primary, one secondary. Not a
+   toolbar.
+3. **Every automation shows its own lifetime contribution** — `Rainy days £356
+   all time`. A rule that displays its result does not need a notification to
+   justify itself. This is the real answer to "surface automation without
+   nagging".
+4. **Named concrete primitives over a generic rule builder.** `Round-ups`,
+   `Paydays`, `Splitter`. A user can hold those in their head; a
+   `WHEN…THEN…` builder they cannot.
+5. **Decouple calculation from execution** so a rule can be previewed and
+   dry-run before money moves.
+6. **Document which features survive stale data.** Plum publishes the list:
+   fixed-amount rules keep running when a bank consent lapses, data-dependent
+   ones pause. For an app whose sources are CSV exports and expiring consents,
+   this is the difference between trustworthy and broken.
+7. **Make the model emit an object, not an essay.** Plum Plan's prose is
+   scaffolding; the durable artefact is `Summer Escape Plan · £500 of £1,200`
+   with a progress bar. Generate structured things with numbers, then render
+   them with the normal components.
+
+From the others:
+
+8. **A scope chip under the hero** — Range's `All Accounts ▾`. It states what
+   the big number counts, and it is also a filter. Better than a tooltip.
+9. **A selectable comparison period next to the delta** — Vyzer's `Since
+   previous month ▾`. Removes the "which delta is this?" ambiguity entirely.
+10. **Currency exposure as a first-class object** — Exirio. If assets are held
+    in more than one currency, FX is a real position.
+
+---
+
+## Patterns to refuse
+
+Plum is a freemium consumer product where **the interest rate itself is the
+paywall** — 3.05% on the free tier against 3.65% on the top one. Almost every
+questionable decision traces to that, and none of it applies here.
+
+1. **An `Upgrade` pill in the leading slot** — the most valuable position on
+   screen, sold to the billing system.
+2. **A referral CTA in the nav bar.**
+3. **A persistent red badge that means nothing.** Reviewers are specific:
+   *"I have to launch and close the app several times for the annoying red
+   number to disappear, only for it to come back next time."*
+4. **A "suggested actions" carousel** that ranks by the vendor's margin.
+
+**From getquin, read in August 2026.** A better product than Plum and refused on
+narrower grounds — three of these are good ideas for a different business.
+
+5. **A Feed.** getquin's third top-level tab is a social feed of other people's
+   portfolios. § No engagement KPI above refuses it by name: this app has no reason
+   to want a session to last longer, and a feed is the feature you build when it
+   does.
+6. **A Watchlist.** Instruments you do not own, priced on your dashboard. It is the
+   feed's argument in a single-player form — attention spent on money that is not
+   yours — and it would put unowned tickers beside owned positions on a screen
+   whose whole discipline is that every figure traces to something you hold.
+7. **"Request free consultation", beside a gap the app just found.** Their
+   Insurances screen computes a real finding — *missing one essential insurance* —
+   and monetises it in the same card. The finding is worth stealing (ROADMAP §2.11);
+   the button is the gap being sold.
+8. **Locked figures as teasers.** Their Cashflow shows Total Expenses and Savings
+   Rate as padlocks on the free tier. A figure the app has computed and will not
+   show you is worse than one it never mentions, because it names exactly what
+   withholding it is charging for.
+
+**And one of theirs is better than ours, which is worth writing down too:**
+breadcrumbs. `Net worth › Cash balance › Cashflow` tells a reader where they are
+in a hierarchy. We show a rail with the section marked and the section's name in
+the bar, which carries the same information for a two-level tree — but if a third
+level ever appears, this is the prior art.
+5. **🚩 Truncating the user's own data as a paywall.** Plum's free tier shows
+   *"your top 2 categories"*. **A wealth app must never hide the user's own
+   numbers from them.** This is the clearest line in the file.
+6. **A limbo state between buckets.** Plum's Primary Pocket generates a steady
+   stream of "my money disappeared" reports. If money can be in flight, render
+   the in-flight state as a visible row with an ETA.
+7. **180+ screens across 15 features** — their own 2021 figure, and their
+   number-one review complaint is navigation.
+8. **Changing a metric's definition with no escape hatch.** *"They've removed
+   any time-weighted performance measures… everything now displays the same
+   return figure."*
+9. **A mascot layer over the engine.** Plum is itself retreating from "Brain"
+   to the plain word "Automations". Skip the phase.
+10. **Weak type on money.** *"the figure totals aren't in bold… makes it look
+    too weak."* The figures carry the meaning.
+
+One more, from ProjectionLab: they **killed self-hosting** in March 2025
+because *"maintaining both versions has split efforts between two backend
+codebases"*, with 99.4% of users already on web. The lesson is not "don't
+self-host" — this app is single-tenant by design, which is the case they never
+had. The lesson is **never run two backends**.
+
+---
+
+## The overview's top, after MyCFO
+
+Applied October 2026. The maintainer shared a screenshot of MyCFO's dashboard — a
+product still on a waitlist ([mycfo.com.pt](https://www.mycfo.com.pt/) describes
+its own home as net worth, runway and savings rate, and alerts that arrive
+unasked) — and liked how quickly its top reads and how plainly it says what to
+do. The health score stayed the hero, by the maintainer's instruction. What changed is
+everything between it and the charts.
+
+**Taken, four things.**
+
+1. **Its cash-flow snapshot, promoted to the row under the figure.** MyCFO
+   subtracts its way to "cash left to allocate" halfway down the page. It is the
+   most digestible thing on it — a reader checks it by subtracting — so here it is
+   the row directly under the score: *Money in − Spent − Invested = Left over*, a
+   month, by default over the same twelve closed months the score's Monthly flow
+   checks read and against the same lines. It replaced the "Where each month's income goes"
+   meters, which printed the same figures a screen lower.
+2. **Its attention banner, across the page, directly under the figures.** "3
+   transactions need your attention · Review queue" is § 1's Stripe pattern —
+   things whose state clears when you act — so it earns the place. It replaced the
+   narrow "Also worth your attention" card, which sat last in its row. It counts
+   what it names, each finding is its own link, and when nothing is lit it says so
+   rather than vanishing.
+3. **The tile shape.** A glyph in a circle tinted with the tile's chart colour,
+   a small-caps label, the figure, one plain note — and the whole tile a way in:
+   money in opens Cashflow, spent Budget, invested Portfolio, left over Goals. The
+   glyph is `Stat`'s opt-in `icon`; tiles without one are unchanged. The tiles in
+   a row are one height whatever their notes, which the maintainer noticed before any
+   test did. **The note is a share of income on every tile after the first**, and
+   the three add to exactly 100 — left over takes the rounding (`asPrinted`), as
+   it takes the money's. **A line missed is money a month**: "day-to-day €120 a
+   month over 30%", "€300 a month short of 20%" — a sum to act on, where "33%,
+   over 30%" was a figure to interpret. A line kept is not mentioned.
+4. **A timeframe**, asked for by the maintainer once the rest was built, in the shape
+   of a picker they liked elsewhere: presets in groups beside a grid, a custom
+   range applied with a button (`ui/range-picker.tsx`, meant to become the one
+   way a span of time is chosen in this app). It moves **what looks back** — the
+   tiles, the month-by-month chart, where day-to-day money went — and nothing
+   about now or next. **The score does not follow it**: a number that changed
+   with a dropdown would be several scores wearing one name. That is also why the
+   tiles left the hero card for a section of their own, with the picker in its
+   header: a control on the score card would read as moving the score.
+
+   **Months, not days, and a grid of months, not a calendar.** Every figure here
+   is built from closed months, so the presets are calendar months, quarters and
+   years and the custom range is a range of months; a week's money flow is mostly
+   noise, since income lands once a month. And `date-input.tsx` records why this
+   app does not hand-build a day calendar — the keyboard model, the week start, the
+   screen-reader semantics. A twelve-button month grid has the smaller half of
+   that problem, and the picker handles it: arrow keys, the range announced. A page
+   that needs days needs a day panel written beside the grid.
+
+   **Closed months only, and a window that reaches past them says so**: "This
+   year" in October reads Jan–Aug with "Sep 2026 not closed yet" beside it, and a
+   window with nothing closed in it is one withheld tile with the reason.
+
+   **A window is queried when it is picked.** The first build shipped every closed
+   month with the page and summed in the browser; the maintainer asked for the window to
+   be fetched once chosen, which is this file's own rule for a panel the browser
+   picks. The page reads the window it opens on, and a pick asks
+   `/internal/overview/flow` for exactly that one — never the overview, whose
+   analyses are the slow part of the page — while the old figures stay, dimmed and
+   `aria-busy`, until the new ones land. The URL is written with `replaceState`.
+
+   **It also surfaced a gap the score already had**, which is worth knowing even
+   though the page no longer says it: a window from before an account's records
+   began reads as a trickle of income and an overspend — correct for what was
+   recorded, and false. A note naming such accounts shipped for one round and the
+   owner removed it ("not helpful… sometimes less is more"); the fix that matters
+   is importing the older history.
+
+**Refused, each for a rule this file already keeps.**
+
+| MyCFO has | Why not here |
+|---|---|
+| Five tiles | One row, at most four (§ The order) |
+| Net worth "+$8,430 vs last year" | There is no honest net-worth history (§ above); the portfolio's own year stays labelled as the portfolio's |
+| "Taxes set aside" | No defensible figure: a tax pack gives a marginal rate, not a liability, and silence is the answer for an unknown one |
+| Income by source, income outlook | Sections, not the top — and an income forecast needs recurring income detected, which the app does not do yet |
+
+**Then the maintainer looked at it, and three refusals became decisions.** The
+greeting came back ("I like the greetings thing"), with the timeframe beside it
+at the top — "the filter being on top makes it easier to resonate and identify" —
+and the verdict sentence and the sync notice left the score card as "way too
+verbose": "the cards are much nicer". So:
+
+- **The tiles sit beside the score, in its card.** Under it they left the right half
+  of the card empty, which the maintainer called "a waste"; `Page`'s `statsBeside` lays a
+  narrow figure and a two-by-two stat row side by side on a wide screen, with the
+  figure still the card's first child. The "Where the money went" heading went with
+  the old group: the greeting says it.
+- **The overview greets, above the score card.** "Welcome back, Ana", and under it
+  *Here's where your money went over the last 12 months* — what the timeframe moves,
+  not "your financial picture", because the score beside it does not follow the
+  picker. It is the one route allowed anything above its figure, and it is a named
+  register for the reason `TITLE_ROUTES` is one: `GREETING_ROUTES` in
+  `lib/page-contract.ts`, checked by the source guard, the render contract and the
+  browser loop. First name only; never the email the profile falls back to.
+- **The banner is cards, and it holds what the score card used to.** The top
+  finding is its first card — its title and the one figure that makes it worth a
+  look, "€570 a year" rather than a paragraph and a line of workings — and a bank
+  that stopped syncing is a card ahead of every finding, "a gap in the data since"
+  the day it stopped, opening Connections. The sentence and its provenance are on `/insights`,
+  a click away. The score card holds the score.
+
+**One reading to know about.** The tiles' "a month" is the average over the
+chosen window — the score's twelve closed months by default, because that is what
+its flow checks read and a saved bonus is real saving. The month-so-far card's "a
+typical month" is the three-month median the gauges use (`lib/baseline.ts`). They
+are labelled differently on purpose; they are not meant to agree.
+
+**Measured on a copy of the real database**, a bank out of sync, `main` against
+this change on the same copy: desktop 1.90 → 2.07 screens and 115 → 143 words above
+the fold — under the budget itself, as it already was, so the stale `/` line left
+`OVER_BUDGET`; phone 3.56 → 3.74 screens, against a line of 3.75. Four tiles stacked
+one per row measured 3.81 and failed it, which is why `StatRow` lays four out two by
+two on every page and a `Stat` label wraps rather than truncating; the timeframe's
+group then cost a header row, paid for by a small icon in the label row on a phone
+and a note whose account names fold. The margin is thin and the sync state moves
+it: with every bank synced the month-so-far card shows and the page is about a
+fifth of a screen longer — on `main` as here. With the greeting and the cards the page measured
+3.75 on the phone — at its line exactly — so the overview's phone line moved to
+4.0, with the reason recorded beside it in `tests/smoke.spec.ts`; with the tiles
+then moved beside the score it measures 1.86 screens and 111 words above the fold
+on the desktop and 3.62 on the phone. A window is one request of about 110ms, where
+the whole page is about 430ms. Every other route measured the same words and height as `main`.
+
+---
+
+## Typography and colour
+
+From the HIG, applied to a hero figure Apple has no named style for:
+
+- **Hero number:** ~46px semibold, neutral ink, proportional figures. Not
+  tabular — a lone number has no neighbour to align to and tabular spacing
+  reads as a typewriter at that size.
+- **Its label:** small caps above the number, so the number terminates the
+  reading.
+- **Everything in a column:** tabular figures (`.tnum`). Also anything that
+  ticks in place, and chart axis labels.
+- **Never Ultralight or Thin.** *"avoid Ultralight, Thin, and Light, which can
+  be difficult to see."* A hero in Ultralight reads as elegant in a mockup and
+  fails in sunlight.
+- **Colour is for direction and status, never for magnitude.** The Apple Card
+  balance is neutral ink; the delta chips in Stocks are coloured. `tone.ts` is
+  the only place that maps a semantic tone to a colour.
+- **Contrast:** 4.5:1 to 17pt, 3:1 above 18pt or bold. For custom colours in
+  dark mode Apple asks for **7:1** on small text.
+- **Locale trap:** green-up/red-down inverts in China. Not a problem today,
+  worth knowing before adding a locale.
+
+---
+
+## Sources
+
+**Apple** — [HIG: Typography](https://developer.apple.com/design/human-interface-guidelines/typography) ·
+[Layout](https://developer.apple.com/design/human-interface-guidelines/layout) ·
+[Charting data](https://developer.apple.com/design/human-interface-guidelines/charting-data) ·
+[Charts](https://developer.apple.com/design/human-interface-guidelines/charts) ·
+[Color](https://developer.apple.com/design/human-interface-guidelines/color) ·
+[Wallet](https://developer.apple.com/design/human-interface-guidelines/wallet) ·
+[Tab bars](https://developer.apple.com/design/human-interface-guidelines/tab-bars) ·
+[Disclosure controls](https://developer.apple.com/design/human-interface-guidelines/disclosure-controls) ·
+[Boxes](https://developer.apple.com/design/human-interface-guidelines/boxes) ·
+[Writing](https://developer.apple.com/design/human-interface-guidelines/writing) ·
+WWDC22 [110342](https://developer.apple.com/videos/play/wwdc2022/110342/),
+[110340](https://developer.apple.com/videos/play/wwdc2022/110340/),
+[10001](https://developer.apple.com/videos/play/wwdc2022/10001/) ·
+Apple Card, Health, Fitness, Stocks and Screen Time user guides
+
+**Nielsen Norman Group** —
+[Scrolling and attention](https://www.nngroup.com/articles/scrolling-and-attention/) ·
+[Progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/) ·
+[Less chat, more answer](https://www.nngroup.com/articles/less-chat-more-answer/) ·
+[AI chatbot guidelines](https://www.nngroup.com/articles/ai-chatbots-design-guidelines/) ·
+[Dashboards and preattentive attributes](https://www.nngroup.com/articles/dashboards-preattentive/)
+
+**Products** —
+[Finanzfluss Copilot](https://www.finanzfluss.de/copilot/hilfe/dashboard-app/) ·
+[Parqet on AI](https://parqet.com/de/blog/ki-aktienanalyse) ·
+[getquin AI](https://www.getquin.com/getquin-ai) ·
+[Copilot Money](https://www.copilot.money/) ·
+[YNAB remodel](https://www.ynab.com/blog/the-great-ynab-remodel) ·
+[Stripe Dashboard](https://docs.stripe.com/dashboard/basics) ·
+[Linear's 2026 refresh](https://linear.app/now/behind-the-latest-design-refresh) ·
+[Plum: Building a new Home](https://medium.com/plum-fintech/building-a-new-home-for-plum-841638fdf948) ·
+[Plum Spend Insights](https://help.withplum.com/en/articles/11984738-spend-insights-feature) ·
+[ProjectionLab on self-hosting](https://projectionlab.com/blog/update-on-self-hosting) ·
+[Shopify Polaris: empty states](https://polaris-react.shopify.com/components/layout-and-structure/empty-state)
+
+**Treat with caution** —
+[MyAssets: Best Wealth Tracking Apps](https://myassets.com/blog/finance/wealth-tracking-app/).
+Vendor content marketing; ranks its own product third in its own listicle. Its
+one sourced design claim (an 80s→60s analysis-time improvement) is from an
+obscure journal with an unstated sample size and is not about wealth apps. Its
+chart advice is contradicted by every shipped product examined.

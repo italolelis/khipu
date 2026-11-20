@@ -1,0 +1,11 @@
+# Blank issues are off on purpose: a bug without a version, a deployment mode or a
+# way to reproduce it costs more to triage than to write down, and a request for a
+# bank needs an anonymised sample the form asks for.
+blank_issues_enabled: false
+contact_links:
+  - name: Read the documentation
+    url: https://github.com/italolelis/khipu/blob/main/docs/README.md
+    about: Install, self-hosting, backups, the environment reference and the concepts. Most questions are answered there.
+  - name: Report a security vulnerability
+    url: https://github.com/italolelis/khipu/security/advisories/new
+    about: Privately, through GitHub. Never in a public issue. See SECURITY.md.

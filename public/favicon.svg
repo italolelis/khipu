@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- The cord mark cut to two cords: the full mark has too much detail to read at 16px. -->
+  <rect width="16" height="16" rx="3.5" fill="#0b0b0b"/>
+  <g transform="translate(1.44 1.44) scale(0.82)">
+    <g fill="#fcfcfb">
+      <rect x="2" y="2.5" width="12" height="2.2" rx="1.1"/>
+      <rect x="4.4" y="3.5" width="2.2" height="9.5" rx="1.1"/>
+      <rect x="9.4" y="3.5" width="2.2" height="11" rx="1.1"/>
+    </g>
+    <g fill="#2dd4bf">
+      <rect x="3" y="9" width="5" height="2.6" rx="0.8"/>
+      <rect x="8" y="5.8" width="5" height="2.6" rx="0.8"/>
+    </g>
+  </g>
+</svg>

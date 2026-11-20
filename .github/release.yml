@@ -1,0 +1,46 @@
+# What a release's notes say, and who decides.
+#
+# GITHUB WRITES THEM AND THIS FILE SHAPES THEM. "Generate release notes" walks
+# the pull requests merged since the previous tag and groups them by LABEL,
+# using the categories below — so the notes are a product of what was merged
+# rather than of what somebody remembered to write down at tagging time. A
+# hand-maintained changelog is a second source of truth beside `git log`, and it
+# goes stale in exactly the way this project refuses everywhere else.
+#
+# SO A PULL REQUEST'S LABEL IS PART OF THE PULL REQUEST. An unlabelled one lands
+# under "Other changes", which is where a reader looks last — that is the cost
+# of forgetting, and it is deliberately visible rather than silent.
+#
+# THE CATEGORIES ARE THE LABELS THIS REPO ACTUALLY USES. `docs/agents/triage-labels.md`
+# owns the triage roles, which are about who picks an issue up; these are about
+# what a change DID, and the two lists are separate on purpose — a
+# `ready-for-agent` issue says nothing about whether its fix was a feature or a
+# bug, and grouping notes by who implemented something helps no reader.
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+  categories:
+    - title: 🚀 Features
+      labels:
+        - enhancement
+    - title: 🐛 Fixes
+      labels:
+        - bug
+    # ITS OWN SECTION BECAUSE IT IS ITS OWN KIND OF CHANGE. A page that got
+    # fifteen times faster changed no behaviour and belongs under neither of
+    # the two above; filed as a feature it reads as something new to learn,
+    # filed as a fix it reads as something that had been broken.
+    - title: ⚡ Performance
+      labels:
+        - performance
+    - title: 📖 Documentation
+      labels:
+        - documentation
+    - title: 📦 Dependencies and security
+      labels:
+        - dependencies
+        - security
+    - title: Other changes
+      labels:
+        - "*"
