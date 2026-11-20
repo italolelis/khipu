@@ -11,7 +11,7 @@ import { sessionContext } from "@/services/operation";
    the idle-cash figure — and the settings page awaited all of it on every load
    so that a `<pre>` nobody had opened would have something in it. khipu-private#188 put the
    unexplained remainder of that page at about 70 ms locally, and this is most
-   of it; on the production host, which is 5.7× slower per thread (khipu-private#187), the
+   of it; on the production host, which is 5.7× slower per thread (#14), the
    read model is the most expensive thing the app does.
 
    A ROUTE HANDLER RATHER THAN THE ACTION IT WRAPS, for the reason AGENTS.md

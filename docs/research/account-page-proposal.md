@@ -233,4 +233,4 @@ as `SignInMethods` renders nothing without Auth0.
 6. **The public API still says "Auth0 access token"**, and `AUTH0_TOKEN` stays an
    enum value on the wire: an API client fetches that token from Auth0 itself, and
    renaming the value would break every client. Hiding Auth0 behind Khipu's own
-   endpoints is a possible future change, not part of this one: khipu-private#329.
+   endpoints is a possible future change, not part of this one: #20.

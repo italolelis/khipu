@@ -25,7 +25,7 @@ import type { SourceAdapter } from "./types";
  * below rather than in this array, and no adapter has ever carried that field. A
  * comment asserting a behaviour nobody built is the same defect as the
  * `AGENTS.md` non-negotiable corrected in khipu-private#95 and the `STARTER_PACKS` claim filed
- * as khipu-private#102 — and this one was two lines from the code that disproved it.
+ * as #2 — and this one was two lines from the code that disproved it.
  */
 export const ADAPTERS: SourceAdapter[] = [
   bunqAdapter, bunqCryptoAdapter, binanceAdapter, trading212Adapter, krakenAdapter, tradeRepublicAdapter, ingAdapter,

@@ -288,13 +288,13 @@ const NAMED_CALL_SITES: ExemptSite[] = [
     enclosing: "meta",
     // The `meta` field in RankedBars' and Sankey's row config is an HTML tooltip
     // string rendered by the chart on hover. It is not a DOM text node Khipu owns.
-    // A follow-up (khipu-private#378) will address chart tooltips; it is out of scope for khipu-private#369.
-    reason: "chart HTML tooltip — out of scope, see khipu-private#378",
+    // A follow-up (#30) will address chart tooltips; it is out of scope for khipu-private#369.
+    reason: "chart HTML tooltip — out of scope, see #30",
   },
   {
     file: "src/views/NetWorth.tsx",
     enclosing: "meta",
-    reason: "chart HTML tooltip — out of scope, see khipu-private#378",
+    reason: "chart HTML tooltip — out of scope, see #30",
   },
   {
     file: "src/components/equity/CurveBars.tsx",

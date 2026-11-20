@@ -315,7 +315,7 @@ function parseAccountStatement(rows: string[][], fileName: string): FetchResult 
      credits stored — cash doubled, and import no longer idempotent on
      (account_id, external_id). Kept as three rows the cash nets to what was paid.
      What this re-opened was the dividend analysis, which counted only positive rows
-     and so read twenty on ten (khipu-private#387); it now nets credit, reversal and re-credit per
+     and so read twenty on ten (#31); it now nets credit, reversal and re-credit per
      security and day where it counts (`dividend-payments.sql`), not here. Each
      dividend reversal is still counted and named in a warning. */
   const transactions: RawTransaction[] = [];

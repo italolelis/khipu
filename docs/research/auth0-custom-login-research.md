@@ -70,7 +70,7 @@ Read from the repo, not from Auth0:
   are set; otherwise self-hosted mode, one user, no login at all. **Any option
   below must leave that mode untouched**, and the Khipu-owned pages must not
   exist (or must redirect to `/`) when `authEnabled` is false.
-- Issue khipu-private#126 ("An invitation you can send, and accept once") scopes the invitation
+- Issue #6 ("An invitation you can send, and accept once") scopes the invitation
   to a Household Grant between existing Members and says plainly: "The invitee must
   already be a Member. Making an invitation survive a sign-up round-trip is real
   work for a flow used twice; if Khipu ever has strangers in it, revisit." That is
@@ -440,7 +440,7 @@ present depends on the application's scopes (`email`), not read here.
 | **Open signup** | Leave `signup_behavior` as `allow`; optionally a Pre-registration Action for domain/geo deny; require verified email | Today's behaviour, plus the ROADMAP § 3.5 gap: a new user lands on an empty dashboard. Open signup also exposes `/dbconnections/signup` to the internet, so breached-password and bot detection matter (2.5). |
 | **Invite-only** | `signup_behavior: block` (EA) or the Dashboard toggle, plus Management API user creation and a password-change ticket | The only mechanism that makes "no invite, no account" true at the identity provider rather than in Khipu. Needs two extra scopes on the M2M client. |
 | **Approval** | Allow signup but hold the Khipu user in a "pending" state until the owner approves; or a pre-registration Action reading an allowlist the owner edits | Cheapest first cut is Khipu-side: `userIdForAuth0Sub` creates the row as pending and `currentUserId` refuses until approved. Auth0 holds an account Khipu will not serve, which is harmless but it is a real account. |
-| **khipu-private#126 Household invitation** | None needed from Auth0 | khipu-private#126's invitee "must already be a Member". It is a Khipu-side one-time code between two existing accounts. Do not model it as an Auth0 invitation unless Khipu decides strangers may join through it; then it is the same mechanism as invite-only above, and khipu-private#126's own note ("if Khipu ever has strangers in it, revisit") applies. |
+| **#6 Household invitation** | None needed from Auth0 | #6's invitee "must already be a Member". It is a Khipu-side one-time code between two existing accounts. Do not model it as an Auth0 invitation unless Khipu decides strangers may join through it; then it is the same mechanism as invite-only above, and #6's own note ("if Khipu ever has strangers in it, revisit") applies. |
 
 ---
 
@@ -557,7 +557,7 @@ page named no plan.
    no support for it, MFA and CAPTCHA fall back to the hosted flow anyway, and it
    would put every user's password through Khipu's server. If an embedded form is
    ever wanted, F (passkeys or email OTP) gets the look without the password.
-6. **Keep khipu-private#126 as written.** It is between existing Members and needs nothing from
+6. **Keep #6 as written.** It is between existing Members and needs nothing from
    Auth0. Revisit only if strangers may join through an invitation.
 
 ## 7. Open questions only the owner can answer

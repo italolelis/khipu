@@ -92,7 +92,7 @@ the API, with the ranking asserted.
 **Out of scope, by the spec (khipu-private#360):** an annual value for any of these findings;
 property returns, IRR and the tax shield (§ 2.5's unbuilt half); thresholds as
 reader preferences; equity financing-round news as a finding, which has no
-persisted event to rank; insurance (§ 2.11) and household (khipu-private#122) findings; and a
+persisted event to rank; insurance (§ 2.11) and household (#3) findings; and a
 model producing any of them. Nor is `/insights` grouped by area — an area shows
 as its icon's accessible name, and as `data-domain` on an Attention card.
 
@@ -121,7 +121,7 @@ Five readings in `SUB_NAVS`, ordered by how often each is used: Connections,
 Categories & rules, Providers, Financial profile, Preferences. Settings holds
 configuration only (ADR-0001, khipu-private#103). Accounts became a route of its own (khipu-private#112),
 and each reading loads only its own panel. The 7,987px figure below was measured
-before the split. **Still open:** khipu-private#348, where Providers goes over the word
+before the split. **Still open:** #26, where Providers goes over the word
 budget once there are enough instruments.
 
 The original brief: a sectioned page or sub-navigation — Profile, Sources,
@@ -598,7 +598,7 @@ it, so an agent can query the portfolio, run the analyses and act without going
 through the UI. **Both are built:** the API and service layer (khipu-private#235), and the MCP
 server in `packages/mcp` (khipu-private#268). It runs over stdio and Streamable HTTP, lists
 only the tools a token may run, and confirms every write through a signed
-dry-run handle. Still open from the API: khipu-private#261–khipu-private#265 and khipu-private#329. The decisions are ADR-0009 (spec-first,
+dry-run handle. Still open from the API: #15–#18 and #20. The decisions are ADR-0009 (spec-first,
 Zalando's guidelines, one service layer under every caller, every figure a
 resource), ADR-0010 (bearer tokens only, Personal Access Tokens first, a token is
 always its owner) and ADR-0011 (an agent with the owner's token acts as the owner;
@@ -795,7 +795,7 @@ person could use one instance is the first bullet:
 - **Registration and onboarding — DONE.** Khipu's own sign-in and sign-up pages
   (khipu-private#303, ADR-0014), a first-run step that asks for currency and country before
   anything else (`views/FirstRun.tsx`), and a getting-started card on the
-  overview. khipu-private#311 (a real email sender) and khipu-private#333 are still open.
+  overview. khipu-private#311 (a real email sender) and #21 are still open.
 - **A fixture database — DONE** (khipu-private#358). `npm run seed:demo` fills an empty
   database with an invented household through the Operations, and refuses any
   database that already has a user.

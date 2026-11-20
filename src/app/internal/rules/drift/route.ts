@@ -15,7 +15,7 @@ import { getRuleDrift } from "@/services/rules";
    expression and `src/domain/rules.ts` records why the match cannot move into
    SQL. Measured on a real database, `/settings` cost within a few
    milliseconds of `/portfolio`, which analyses a decade of returns — and the
-   production host is 5.7× slower per thread (khipu-private#187), so it was seconds there.
+   production host is 5.7× slower per thread (#14), so it was seconds there.
 
    THE HASH NEVER LEAVES THE BROWSER, WHICH IS WHY THIS IS AN ENDPOINT. The
    server cannot know which panel is open, so "compute it only for the panel

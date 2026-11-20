@@ -589,7 +589,7 @@ export const binanceAdapter: SourceAdapter = {
 
       /* UNVERIFIED: Binance's SDK documents get-funding-asset as covering Pay,
          Card, Gift Card and Stock Token business assets. Whether this includes
-         the ordinary Funding wallet in khipu-private#388 must be settled by the live check.
+         the ordinary Funding wallet in #32 must be settled by the live check.
          Keep the response visible, and never claim this call alone proves coverage. */
       const funding = rows(await privatePost(creds, "/sapi/v1/asset/get-funding-asset", { needBtcValuation: "false" }), "Funding wallet");
       for (const r of funding) {

@@ -104,7 +104,7 @@ Concretely:
    `force-dynamic` and analyses are memoised per request only, so two thousand
    days are recomputed on every navigation for data that changes when a sync
    runs. That is language-independent: a Go backend that recomputed per request
-   would be about as slow. khipu-private#187 tracks the fix — a module-level cache keyed on a
+   would be about as slow. #14 tracks the fix — a module-level cache keyed on a
    data fingerprint, which `AGENTS.md` records as having made production twelve
    times faster, and which would more than cancel the 5.7× hardware gap.
 

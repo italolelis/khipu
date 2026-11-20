@@ -232,7 +232,7 @@ test("a coupon credited, reversed, credited and reversed again IMPORTS EVERY ROW
 
 test("A REVERSED DIVIDEND IS NAMED IN A WARNING, so a reader knows a credit was taken back", async () => {
   /* Cash nets once every row is kept, and the dividend figures now net the credit,
-     the reversal and the re-credit per security and day (khipu-private#387). The reader is still
+     the reversal and the re-credit per security and day (#31). The reader is still
      told it happened, because the Statement shows three rows where one was paid. */
   const result = await parseAccount([
     ledger({ date: "04-03-2026", time: "11:00", ...ALPHA, desc: "Dividende", ccy: "USD", change: "5,10", balance: "5,10" }),
@@ -746,7 +746,7 @@ test("A NUMBER IS DEGIRO'S OWN FORMAT OR NOTHING: a dot decimal or a comma thous
    overlap: a monthly export holds only the original credit, an all-time one holds credit + reversal +
    re-credit, and a pair cancelled in one file leaves the other file's copy of the credit stored beside
    the re-credit — cash doubled, and import no longer idempotent on (account_id, external_id). Every
-   row imports; the dividend analysis that over-reads the three rows is khipu-private#387. */
+   row imports; the dividend analysis that over-reads the three rows is #31. */
 const CREDIT = ledger({ date: "04-03-2026", time: "10:00", ...ALPHA, desc: "Dividende", ccy: "USD", change: "10,00", balance: "10,00" });
 const REVERSAL = ledger({ date: "04-03-2026", time: "11:00", ...ALPHA, desc: "Dividende", ccy: "USD", change: "-10,00", balance: "0,00" });
 const RECREDIT = ledger({ date: "04-03-2026", time: "12:00", ...ALPHA, desc: "Dividende", ccy: "USD", change: "10,00", balance: "10,00" });
