@@ -34,6 +34,12 @@ Khipu pulls in your bank, card, broker and crypto accounts, sorts the
 transactions, and shows you where your money goes and what you own. It runs on
 your machine, and your financial data stays in your own database.
 
+> [!NOTE]
+> Khipu supports **Germany and Brazil** for now. The bank integrations, tax
+> rules and property features are built for those two countries. Want yours?
+> [Open an issue](https://github.com/italolelis/khipu/issues/new/choose) or
+> [help add it](CONTRIBUTING.md).
+
 ## Features
 
 **Spending**
@@ -108,7 +114,8 @@ bunq, Trading 212, Kraken and Binance connect directly. Wise, ING, N26,
 American Express, Trade Republic, Degiro, Nubank and bunq crypto import from
 their statement files. Each has a [step-by-step guide](docs/guides/import/).
 
-Your bank isn't there? Adding one is a single file, and you can
+All of these are banks and brokers used in Germany and Brazil. Your bank isn't
+there? Adding one is a single file, and you can
 [ask for it](https://github.com/italolelis/khipu/issues/new/choose) with an
 anonymised sample export.
 
