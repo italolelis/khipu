@@ -1,10 +1,13 @@
 # Khipu in production: the published app image, a Postgres, and the migration job.
 #
-#   mkdir -p deploy/secrets
-#   openssl rand -hex 24 > deploy/secrets/db_password
-#   chmod 0644 deploy/secrets/db_password
-#   docker compose -f deploy/compose.yaml up -d
+#   mkdir khipu && cd khipu
+#   curl -o compose.yaml https://raw.githubusercontent.com/italolelis/khipu/main/deploy/compose.yaml
+#   mkdir secrets && openssl rand -hex 24 > secrets/db_password && chmod 644 secrets/db_password
+#   docker compose up -d
 #   open http://localhost:3000
+#
+# The secret path is relative to this file, so the same commands work from a
+# clone: run them inside deploy/.
 #
 # This file starts Khipu in SINGLE-USER MODE: no sign-in provider is configured,
 # so there is no login page and whoever can reach port 3000 is the reader

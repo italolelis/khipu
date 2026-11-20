@@ -15,10 +15,13 @@ import { test } from "node:test";
 const read = (path: string) => readFileSync(path, "utf8");
 
 test("THE README NO LONGER SAYS EVERYTHING IS ONE LOCAL FILE", () => {
-  const readme = read("README.md");
-  assert.doesNotMatch(readme, /Everything is in one SQLite file/i);
-  assert.match(readme, /DATABASE_ADAPTER/);
-  assert.match(readme, /docs\/adr\/0004-/);
+  assert.doesNotMatch(read("README.md"), /Everything is in one SQLite file/i);
+  // The README says only "your own database"; which database, and why there
+  // are two, moved to the deployment guide when the README was cut for a
+  // first-time reader. The claim is checked where it is now made.
+  const deploy = read("docs/self-hosting/deploy.md");
+  assert.match(deploy, /DATABASE_ADAPTER/);
+  assert.match(deploy, /adr\/0004-/);
 });
 
 test("data/README SCOPES 'COPY THE FOLDER' TO SQLITE AND NAMES WHAT MOVES POSTGRES", () => {
