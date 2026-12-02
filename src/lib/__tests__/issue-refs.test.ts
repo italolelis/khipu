@@ -10,8 +10,9 @@ import { test } from "node:test";
    `khipu-private#NNN` so it would not link to an unrelated issue in the new
    repository (ADR-0034). The rewrite was a regex, and a CSS colour such as
    `#111` looks exactly like an issue number: the OIDC fallback page shipped
-   with `color:khipu-private#111`, which a browser drops silently, so the page
-   rendered in default colours and no test noticed. A reference belongs in
+   with its colour `#111` rewritten to `khipu-private#111`, which a browser
+   drops silently, so the page rendered in default colours and no test
+   noticed. A reference belongs in
    prose; one glued to a CSS property's colon (`color:`), or a whole string
    literal on its own, is that rewrite misfiring.
 --------------------------------------------------------------------------- */
