@@ -117,6 +117,7 @@ import type {
 /* --- end khipu-private#145 --- */
 /* --- wip/147-subs --- */
 import type { NewSubscription, StoredSubscription, SubscriptionPatch } from "@/domain/store";
+import type { StoredTaxClassification } from "@/domain/store";
 /* --- end wip/147-subs --- */
 /* --- wip/147-ai-goals --- */
 import type {
@@ -227,6 +228,8 @@ function boundTo(tx: Tx): Runner {
  */
 const IMPORTER_OWNS = [
   "date", "amount", "currency", "description", "counterparty", "isInternal", "internalReason", "movement",
+  // #47: Tax at source and what a payment was paid on are facts the adapter read off the statement.
+  "taxOf", "taxCountry", "paidOn",
 ] as const satisfies readonly (keyof NewTransaction)[];
 
 function importerFacts(incoming: NewTransaction): Partial<NewTransaction> {
@@ -622,6 +625,9 @@ export function createStore(userId: UserId, held?: Held): Store {
               subscriptionLocked: schema.transactions.subscriptionLocked,
               note: schema.transactions.note,
               importedAt: schema.transactions.importedAt,
+              taxOf: schema.transactions.taxOf,
+              taxCountry: schema.transactions.taxCountry,
+              paidOn: schema.transactions.paidOn,
               inserted: sql<boolean>`xmax = 0`,
             });
 
@@ -2030,6 +2036,32 @@ export function createStore(userId: UserId, held?: Held): Store {
 
     /* --- #46 THE TAX PACK'S READER STATE: the SQLite adapter's copy carries the argument. --- */
     tax: {
+      /* --- #47 --- */
+      async classifications(jurisdiction) {
+        const rows = await onClient((tx) => tx.select({
+          securityId: schema.taxClassifications.securityId, jurisdiction: schema.taxClassifications.jurisdiction,
+          value: schema.taxClassifications.value, provenance: schema.taxClassifications.provenance,
+          confirmed: schema.taxClassifications.confirmed, citation: schema.taxClassifications.citation,
+          setAt: schema.taxClassifications.setAt,
+        }).from(schema.taxClassifications).where(and(
+          eq(schema.taxClassifications.userId, userId), eq(schema.taxClassifications.jurisdiction, jurisdiction),
+        )).orderBy(asc(schema.taxClassifications.securityId)));
+        return rows as StoredTaxClassification[];
+      },
+
+      async setClassification(row) {
+        await onClient((tx) => tx.insert(schema.taxClassifications).values({ ...row, userId })
+          .onConflictDoUpdate({
+            target: [schema.taxClassifications.userId, schema.taxClassifications.securityId,
+              schema.taxClassifications.jurisdiction],
+            set: {
+              value: row.value, provenance: row.provenance, confirmed: row.confirmed,
+              citation: row.citation, setAt: row.setAt,
+            },
+          }));
+      },
+      /* --- end #47 --- */
+
       async residences() {
         return onClient((tx) => tx.select({
           year: schema.taxResidences.year, country: schema.taxResidences.country,

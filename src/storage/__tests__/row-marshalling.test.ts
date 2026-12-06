@@ -102,6 +102,10 @@ const ACCOUNT: Expected = {
   externalId: ["string", "null"],
   active: "boolean",
   note: ["string", "null"],
+  /* --- #47 --- a boolean on both sides, and a share that is a float, never a string */
+  joint: "boolean",
+  ownershipShare: ["number", "null"],
+  /* --- end #47 --- */
 };
 
 /**
@@ -139,6 +143,11 @@ const TRANSACTION: Expected = {
   subscriptionLocked: "boolean",
   note: ["string", "null"],
   importedAt: "number",
+  /* --- #47 --- */
+  taxOf: ["string", "null"],
+  taxCountry: ["string", "null"],
+  paidOn: ["string", "null"],
+  /* --- end #47 --- */
 };
 
 /**

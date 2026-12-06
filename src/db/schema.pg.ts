@@ -197,6 +197,10 @@ export const accounts = pgTable("accounts", {
      there; a real `boolean` here, so both adapters return the same type. */
   active: boolean("active").notNull().default(true),
   note: text("note"),
+  /* --- #47 Ownership share: the Source's `joint`, the reader's share. The SQLite declaration carries the argument. --- */
+  joint: boolean("joint").notNull().default(false),
+  ownershipShare: doublePrecision("ownership_share"),
+  /* --- end #47 --- */
 }, (t) => [
   uniqueIndex("accounts_user_source").on(t.userId, t.sourceKey),
 ]);
@@ -269,6 +273,11 @@ export const transactions = pgTable("transactions", {
   subscriptionLocked: boolean("subscription_locked").notNull().default(false),
   note: text("note"),
   importedAt: integer("imported_at").notNull().default(now),
+  /* --- #47 Tax at source and the Security a payment was paid on. The SQLite declaration carries the argument. --- */
+  taxOf: text("tax_of"),
+  taxCountry: text("tax_country"),
+  paidOn: text("paid_on"),
+  /* --- end #47 --- */
 }, (t) => [
   /* The idempotency key. Re-importing a month cannot double-count. */
   uniqueIndex("tx_account_external").on(t.accountId, t.externalId),
@@ -956,6 +965,20 @@ export const taxDocumentMarks = pgTable("tax_document_marks", {
   gathered: boolean("gathered").notNull().default(false),
   note: text("note"),
 }, (t) => [uniqueIndex("tax_document_marks_user_pack_doc").on(t.userId, t.jurisdiction, t.year, t.documentKey)]);
+
+/* --- #47 Tax classification, per reader. The SQLite declaration carries the argument. --- */
+export const taxClassifications = pgTable("tax_classifications", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  securityId: text("security_id").notNull(),
+  jurisdiction: text("jurisdiction").notNull(),
+  value: text("value").notNull(),
+  provenance: text("provenance").notNull(),
+  confirmed: boolean("confirmed").notNull().default(false),
+  citation: text("citation"),
+  setAt: text("set_at").notNull(),
+}, (t) => [uniqueIndex("tax_classifications_user_security").on(t.userId, t.securityId, t.jurisdiction)]);
+/* --- end #47 --- */
 
 export const goals = pgTable("goals", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),

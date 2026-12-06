@@ -47,6 +47,12 @@ export type Account = {
   externalId: string | null;
   active: boolean;
   note: string | null;
+  /* --- #47 --- */
+  /** The Source says more than one person holds it. Refreshed on every import. */
+  joint: boolean;
+  /** The reader's part of it, a fraction in (0, 1]; null when they have not said. GLOSSARY § Ownership share. */
+  ownershipShare: number | null;
+  /* --- end #47 --- */
 };
 
 /**
@@ -67,6 +73,10 @@ export type NewAccount = {
   externalId?: string | null;
   active?: boolean;
   note?: string | null;
+  /* --- #47 --- */
+  joint?: boolean;
+  ownershipShare?: number | null;
+  /* --- end #47 --- */
 };
 
 /**

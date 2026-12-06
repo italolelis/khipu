@@ -168,6 +168,17 @@ export const accounts = sqliteTable(
   externalId: text("external_id"),
     active: integer("active", { mode: "boolean" }).notNull().default(true),
     note: text("note"),
+    /* --- #47 OWNERSHIP SHARE ---
+       `joint` is the SOURCE's word that more than one person holds the account,
+       refreshed on every import. `ownershipShare` is the READER's, a fraction in
+       (0, 1]; null means they have not said, and a Tax pack then applies its
+       default: all of it, or the pack's joint-account presumption when `joint`
+       (GLOSSARY § Ownership share). Two columns because the Source's fact and the
+       reader's answer change for different reasons, and an import must never
+       overwrite what the reader set. --- */
+    joint: integer("joint", { mode: "boolean" }).notNull().default(false),
+    ownershipShare: real("ownership_share"),
+    /* --- end #47 --- */
   },
   (t) => [uniqueIndex("accounts_user_source").on(t.userId, t.sourceKey)],
 );
@@ -380,6 +391,22 @@ export const transactions = sqliteTable(
     subscriptionLocked: integer("subscription_locked", { mode: "boolean" }).notNull().default(false),
     note: text("note"),
     importedAt: integer("imported_at").notNull().default(now),
+    /* --- #47 TAX AT SOURCE, AND WHAT A PAYMENT WAS PAID ON ---
+       `taxOf` makes this row Tax at source: the `externalId` of the payment, in
+       THE SAME ACCOUNT, that the tax was taken from. An external id and not the
+       row id because the adapter writes both rows in one pass and knows only the
+       ids it gave them, and `(account_id, external_id)` is already the unique,
+       re-import-stable key; a row id would be a second key to keep in step.
+       `taxCountry` is the country that levied it, ONLY WHEN THE SOURCE STATES IT;
+       null is "not stated", never "domestic".
+       `paidOn` is the Security a dividend or distribution was paid on. Not
+       `securityId`, which on a row means a share movement to half the SQL
+       reads (funding credits, spare charges): reusing it would move
+       a dividend out of Goal funding as a side effect of a tax feature. --- */
+    taxOf: text("tax_of"),
+    taxCountry: text("tax_country"),
+    paidOn: text("paid_on"),
+    /* --- end #47 --- */
   },
   (t) => [
     uniqueIndex("tx_account_external").on(t.accountId, t.externalId),
@@ -2176,6 +2203,30 @@ export const taxDocumentMarks = sqliteTable("tax_document_marks", {
   gathered: integer("gathered", { mode: "boolean" }).notNull().default(false),
   note: text("note"),
 }, (t) => [uniqueIndex("tax_document_marks_user_pack_doc").on(t.userId, t.jurisdiction, t.year, t.documentKey)]);
+
+/* --- #47 TAX CLASSIFICATION ---------------------------------------------------
+   What one jurisdiction treats a Security as for tax, per reader (GLOSSARY §
+   Tax classification). `securities` is shared and carries no `user_id`, and a
+   classification is someone's statement about it, so it lives here, scoped.
+
+   `provenance` says who said so: `SOURCE`, `READER` or `MODEL`. A `MODEL` row is
+   a proposal until `confirmed`, and a fund line reads only confirmed rows: an
+   unconfirmed proposal withholds exactly as an absent one does (ADR-0031's
+   pattern: a model's word reaches a figure only through the reader's hand).
+   `citation` is the document the model named, kept so the reader confirms
+   against something they can open. Never read off the Security's name. */
+export const taxClassifications = sqliteTable("tax_classifications", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  securityId: text("security_id").notNull(),
+  jurisdiction: text("jurisdiction").notNull(),
+  value: text("value").notNull(),
+  provenance: text("provenance").notNull(),
+  confirmed: integer("confirmed", { mode: "boolean" }).notNull().default(false),
+  citation: text("citation"),
+  setAt: text("set_at").notNull(),
+}, (t) => [uniqueIndex("tax_classifications_user_security").on(t.userId, t.securityId, t.jurisdiction)]);
+/* --- end #47 --- */
 
 /* ---------------------------------------------------------------------------
    What is being saved toward.

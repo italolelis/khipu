@@ -626,6 +626,9 @@ async function persist(
         name: a.name, institution: sourceId,
         kind: owned.has(key) ? undefined : a.kind,
         currency: a.currency, externalId: a.iban ?? a.externalId,
+        /* #47: the Source's word, refreshed every import. The reader's own
+           Ownership share is a separate column no import writes. */
+        joint: a.joint === true,
       });
       accountIds.set(a.externalId, row.id);
       owned.set(key, row.id);
@@ -704,6 +707,13 @@ async function persist(
         quantity: t.quantity, pricePerShare: t.pricePerShare,
         // A fact about the event the adapter read, so a re-import refreshes it.
         movement: t.movement,
+        /* --- #47 --- NULL WHEN THE ADAPTER SAYS NOTHING, not `undefined`: these
+           are the adapter's own reading of the row, so a re-import by an adapter
+           that no longer links a tax row clears the link rather than leaving it. */
+        taxOf: t.taxOf ?? null,
+        taxCountry: t.taxCountry ?? null,
+        paidOn: t.paidOnIsin ? normaliseSecurityId(t.paidOnIsin) : null,
+        /* --- end #47 --- */
       });
       if (upserted.inserted) summary.inserted++;
       else summary.existing++;

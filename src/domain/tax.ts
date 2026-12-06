@@ -44,7 +44,31 @@ export type StoredDocumentMark = {
   note: string | null;
 };
 
+/* --- #47 --- */
+/**
+ * What one jurisdiction treats a Security as for tax, as the reader's scope
+ * holds it (GLOSSARY § Tax classification). `MODEL` rows are proposals until
+ * `confirmed`; `citation` is the document the model named.
+ */
+export type StoredTaxClassification = {
+  securityId: string;
+  jurisdiction: string;
+  value: string;
+  provenance: "SOURCE" | "READER" | "MODEL";
+  confirmed: boolean;
+  citation: string | null;
+  /** `YYYY-MM-DD`. */
+  setAt: string;
+};
+/* --- end #47 --- */
+
 export interface TaxStore {
+  /* --- #47 --- */
+  /** Every Tax classification this scope holds under one jurisdiction, confirmed or proposed. */
+  classifications(jurisdiction: string): Promise<StoredTaxClassification[]>;
+  /** Write one whole, replacing this scope's row for that Security and jurisdiction. */
+  setClassification(row: StoredTaxClassification): Promise<void>;
+  /* --- end #47 --- */
   /** Every Tax year this scope has recorded a residence for. */
   residences(): Promise<StoredTaxResidence[]>;
   /** Record one year's residence, replacing this scope's row for that year. */

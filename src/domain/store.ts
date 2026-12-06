@@ -542,6 +542,7 @@ export type {
 } from "./state-provisions";
 /* --- #46 --- */
 export type { StoredDocumentMark, StoredLineMark, StoredTaxResidence, TaxStore } from "./tax";
+export type { StoredTaxClassification } from "./tax";
 /* --- end #46 --- */
 export type {
   AccountCounts,
@@ -563,6 +564,7 @@ export type { AiSpend, TransactionText, UncategorisedTransaction } from "./repor
 /* --- wip/147-portfolio --- */
 export type {
   DividendPaymentRow,
+  TaxIncomeRow,
   PerformanceIncome,
   SecurityTrade,
   UncategorisedSpend,
