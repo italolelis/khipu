@@ -116,6 +116,13 @@ export const tradeRepublicAdapter: SourceAdapter = {
        fact is known. Summed over a full history it reproduces the figure
        the broker's own statement reports. */
     accounts: true, transactions: true, balances: "derives", holdings: "derives", incremental: false,
+    /* #47. A dividend's `amount` is its gross and `tax` is taken from it, so the
+       two rows sum to the cash received (which is also why the derived balance
+       reconciles). A German bank, deducting German tax for a resident. And one
+       `tax` figure per event that the export does not break down, which the
+       evidence says includes tax abroad: a "lump", never split by Khipu
+       (docs/research/tax-germany-research.md § Sources). */
+    taxAtSource: { payments: "gross", deductsFor: [{ country: "DE" }], breakdown: "lump" },
   },
 
   detect(fileName, head) {
@@ -243,6 +250,11 @@ export const tradeRepublicAdapter: SourceAdapter = {
         : type || "transaction";
 
       const isinCol = col(r, "isin", "ISIN");
+      /* #47: a payment names the Security it was paid on, so a Tax pack can
+         classify it. Only income types, and only an identifier that is an ISIN. */
+      const isPayment = account === CASH && (TYPE.DIVIDEND.test(type) || TYPE.DISTRIBUTION.test(type)
+        || TYPE.INTEREST.test(type));
+      const paidOn = isPayment && ISIN.test(isinCol ?? symbol ?? "") ? (isinCol ?? symbol) : undefined;
       transactions.push({
         // Native id first — the only key stable across differing export ranges.
         externalId: nativeId ?? syntheticId([d, type, symbol, shares, amount], i),
@@ -267,6 +279,7 @@ export const tradeRepublicAdapter: SourceAdapter = {
            * from the amount or the price (khipu-private#99). */
           movement: isTrade ? "trade" as const : "transfer" as const,
         } : {}),
+        ...(paidOn ? { paidOnIsin: paidOn } : {}),
       });
 
       if (fee > 0) {
@@ -277,10 +290,20 @@ export const tradeRepublicAdapter: SourceAdapter = {
         });
       }
       if (tax > 0) {
+        const paymentId = nativeId ?? syntheticId([d, type, symbol, shares, amount], i);
         transactions.push({
           externalId: `${nativeId ?? syntheticId([d, type, symbol], i)}-tax`,
           accountExternalId: CASH, date: d, amount: -Math.abs(tax), currency,
           description: `Tax withheld — ${name ?? type}`, counterparty: "Trade Republic", counterpartyIban: null,
+          /* #47: TAX AT SOURCE OF THE PAYMENT ON THIS ROW, when that payment is in
+             the same (cash) account; a sale's tax names a depot row, and a link
+             is only ever within one account. ONE LUMP, NOT SPLIT: the export has a
+             single `tax` figure and Trade Republic does not say what it holds
+             (the evidence is that it mixes tax abroad with tax at home), so no
+             country is set and the adapter declares `breakdown: "lump"`. The
+             description is left as it was, so ADR-0021's dividend reading, which
+             does not net this row, is unchanged. */
+          ...(isPayment ? { taxOf: paymentId, ...(paidOn ? { paidOnIsin: paidOn } : {}) } : {}),
         });
       }
 
