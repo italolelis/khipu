@@ -21,6 +21,7 @@ import {
   type TaxDocumentChange, type TaxLineChange, type TaxPack,
 } from "@/services/tax";
 import type { PackLine } from "@/lib/tax/pack";
+import type { FormNeed } from "@/lib/tax/types"; // #47
 import type { components } from "../generated/openapi";
 import { money, moneyFigure } from "../figure";
 import { need, type Handler } from "../handler-types";
@@ -46,8 +47,26 @@ function lineToWire(l: PackLine, cur: string): Schemas["TaxLine"] {
     sources: l.derived.kind === "known"
       ? l.derived.sources.map((s) => ({ label: s.label, amount: money(s.amount, cur) })) : [],
     documents: l.documents,
+    /* --- #47 --- */
+    ...(l.derived.needs?.length ? { needs: l.derived.needs.map(needToWire) } : {}),
+    /* --- end #47 --- */
   };
 }
+
+/* --- #47 --- */
+function needToWire(n: FormNeed): Schemas["TaxLineNeed"] {
+  return n.kind === "ownership-share"
+    ? {
+      kind: "OWNERSHIP_SHARE", account_id: n.accountId, account: n.account, share: n.share, basis: n.basis,
+      ...(n.authority ? { authority: n.authority } : {}),
+    }
+    : {
+      kind: "TAX_CLASSIFICATION", security_id: n.securityId, name: n.name,
+      ...(n.isin ? { isin: n.isin } : {}),
+      ...(n.proposal ? { proposal: { value: n.proposal.value, ...(n.proposal.citation ? { citation: n.proposal.citation } : {}) } } : {}),
+    };
+}
+/* --- end #47 --- */
 
 /** The Service's pack on the wire. Exported so the MCP test can hand it a pack with lines. */
 export function packToWire(p: TaxPack): Schemas["TaxPack"] {

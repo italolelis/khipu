@@ -7055,6 +7055,162 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
   # --- end #46 ---
+  # --- #47 ---
+  /tax/classifications:
+    get:
+      operationId: getTaxClassifications
+      summary: List your securities with their Tax classification
+      description: |
+        Every security you hold or held, with what it is for your country's tax forms (for
+        Germany: which fund type, a share, or neither), who said so, and a model's proposal
+        waiting for you, if any. `values` are the classifications your country's pack
+        declares. A country whose pack classifies nothing is `422`. Needs `khipu.tax.read`
+        (or `khipu.read`).
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.tax.read]
+      responses:
+        "200":
+          description: The classifications.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaxClassifications"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /tax/classifications/{security_id}:
+    parameters:
+      - name: security_id
+        in: path
+        required: true
+        description: The security's id, as `GET /tax/classifications` lists it.
+        schema:
+          type: string
+    put:
+      operationId: setTaxClassification
+      summary: Set a security's Tax classification yourself
+      description: |
+        Your classification is final: no model proposal overwrites it. A value your
+        country's pack does not declare is `422`; a security that is not yours is `404`.
+        Needs `khipu.tax.write`.
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.tax.write]
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaxClassificationPut"
+      responses:
+        "200":
+          description: The classification as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaxClassificationWritten"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /tax/classifications/confirmations:
+    post:
+      operationId: confirmTaxClassifications
+      summary: Confirm a model's proposed classifications, many at once
+      description: |
+        A model's proposal counts for nothing until you confirm it. Name the securities
+        whose proposals you accept; a security with no proposal waiting is `422`, naming
+        it, and nothing is confirmed. Needs `khipu.tax.write`.
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.tax.write]
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaxClassificationConfirmation"
+      responses:
+        "200":
+          description: How many were confirmed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaxClassificationsConfirmed"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /tax/classifications/proposals:
+    post:
+      operationId: proposeTaxClassifications
+      summary: Ask a model, with web search, to propose classifications
+      description: |
+        For each security with an ISIN and no classification, a model reads the fund's own
+        documents and proposes a value, citing the https page it read. A proposal without
+        a citation, for an ISIN not asked about, or with a value your pack does not declare
+        is dropped. Proposals are stored unconfirmed and change no figure until you confirm
+        them with `POST /tax/classifications/confirmations`; your own classifications are
+        never overwritten. Answers `202 Accepted` with `Location` at the job. `422` when
+        OpenRouter is not connected or your country classifies nothing; `409` while one is
+        running. Needs `khipu.ai.write` and `khipu.tax.read`; follow the job with
+        `khipu.jobs.read`. `dry_run=true` claims and rolls back the job and calls no model.
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.ai.write]
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: The research was accepted and is running.
+          headers:
+            Location:
+              description: The job, to poll.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobStarted"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  # --- end #47 ---
 
 components:
   securitySchemes:
@@ -7286,7 +7442,9 @@ components:
     AccountPatch:
       type: object
       additionalProperties: false
-      description: A JSON Merge Patch. A member left out is unchanged; none may be `null`.
+      description: |
+        A JSON Merge Patch. A member left out is unchanged; only `ownership_share` may be
+        `null`, which clears it back to the default.
       properties:
         name:
           type: string
@@ -7297,6 +7455,16 @@ components:
         currency:
           type: string
           pattern: "^[A-Z]{3}$"
+        # --- #47 ---
+        ownership_share:
+          type: [number, "null"]
+          format: decimal
+          exclusiveMinimum: 0
+          maximum: 1
+          description: |
+            The fraction of this account that is yours, for tax forms. Absent or `null`
+            means the default: half of an account its Source calls joint, else all of it.
+        # --- end #47 ---
 
     AccountWritten:
       description: |
@@ -14834,6 +15002,13 @@ components:
           type: array
           items:
             type: string
+        # --- #47 ---
+        needs:
+          type: array
+          description: What the line asks of you; absent when nothing.
+          items:
+            $ref: "#/components/schemas/TaxLineNeed"
+        # --- end #47 ---
 
     TaxDocument:
       type: object
@@ -14913,6 +15088,151 @@ components:
           const: true
           description: Present and true when nothing was stored.
     # --- end #46 ---
+    # --- #47 ---
+    TaxLineNeed:
+      description: |
+        What a line asks of you, where its figure is: an Ownership share it applied, or a
+        security whose Tax classification would fill it.
+      oneOf:
+        - type: object
+          required: [kind, account_id, account, share, basis]
+          properties:
+            kind:
+              type: string
+              const: OWNERSHIP_SHARE
+            account_id:
+              type: string
+            account:
+              type: string
+            share:
+              type: number
+              format: decimal
+              description: The fraction of the account counted as yours.
+            basis:
+              type: string
+              x-extensible-enum: [READER, JOINT_DEFAULT, WHOLE]
+            authority:
+              type: string
+        - type: object
+          required: [kind, security_id, name]
+          properties:
+            kind:
+              type: string
+              const: TAX_CLASSIFICATION
+            security_id:
+              type: string
+            name:
+              type: string
+            isin:
+              type: string
+            proposal:
+              $ref: "#/components/schemas/TaxClassificationProposal"
+
+    TaxClassificationProposal:
+      type: object
+      required: [value]
+      properties:
+        value:
+          type: string
+        citation:
+          type: string
+          description: The https page the model read.
+
+    TaxClassificationValue:
+      type: object
+      required: [value, label, fund]
+      properties:
+        value:
+          type: string
+        label:
+          type: string
+        fund:
+          type: boolean
+
+    TaxClassifications:
+      type: object
+      required: [country, values, securities]
+      properties:
+        country:
+          $ref: "#/components/schemas/TaxCountry"
+        values:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaxClassificationValue"
+        securities:
+          type: array
+          items:
+            type: object
+            required: [security_id, name]
+            properties:
+              security_id:
+                type: string
+              name:
+                type: string
+              isin:
+                type: string
+              asset_class:
+                type: string
+                description: What the Source said it is, which is not a classification.
+              classification:
+                type: object
+                required: [value, provenance]
+                properties:
+                  value:
+                    type: string
+                  provenance:
+                    type: string
+                    x-extensible-enum: [SOURCE, READER, MODEL]
+              proposal:
+                $ref: "#/components/schemas/TaxClassificationProposal"
+
+    TaxClassificationPut:
+      type: object
+      additionalProperties: false
+      required: [value]
+      properties:
+        value:
+          type: string
+
+    TaxClassificationWritten:
+      type: object
+      required: [security_id, value, provenance]
+      properties:
+        security_id:
+          type: string
+        value:
+          type: string
+        provenance:
+          type: string
+          const: READER
+        dry_run:
+          type: boolean
+          const: true
+          description: Present and true when nothing was stored.
+
+    TaxClassificationConfirmation:
+      type: object
+      additionalProperties: false
+      required: [security_ids]
+      properties:
+        security_ids:
+          type: array
+          minItems: 1
+          items:
+            type: string
+
+    TaxClassificationsConfirmed:
+      type: object
+      required: [confirmed]
+      properties:
+        confirmed:
+          type: integer
+          format: int32
+        dry_run:
+          type: boolean
+          const: true
+          description: Present and true when nothing was stored.
+    # --- end #47 ---
 
   responses:
     Unauthenticated:

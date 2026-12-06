@@ -97,6 +97,11 @@ import { describeCaller } from "./token";
 // --- #46 tax pack ---
 import { getTaxPack, getTaxYears, setTaxResidence, updateTaxDocument, updateTaxLine } from "./tax";
 // --- end #46 ---
+// --- #47 tax classification ---
+import {
+  confirmTaxClassifications, getTaxClassifications, proposeTaxClassifications, setTaxClassification,
+} from "./tax-classification";
+// --- end #47 ---
 
 export const handlers = {
   getApiRoot,
@@ -107,6 +112,12 @@ export const handlers = {
   updateTaxLine,
   updateTaxDocument,
   // --- end #46 ---
+  // --- #47 tax classification ---
+  getTaxClassifications,
+  setTaxClassification,
+  confirmTaxClassifications,
+  proposeTaxClassifications,
+  // --- end #47 ---
   getAccounts,
   getAccount,
   createAccount,
