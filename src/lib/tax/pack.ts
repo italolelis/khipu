@@ -60,6 +60,8 @@ export type PackLine = {
   needsReader: boolean;
   /** Keys of the documents it rests on. */
   documents: string[];
+  /** How the figure differs from the one filed, when the pack is Filed and it does; else null. */
+  sinceFiling: SinceFiling | null;
 };
 
 export type PackForm = TaxForm & {
@@ -75,7 +77,45 @@ export type PackDocument = TaxDocument & {
   lines: string[];
 };
 
+/* --- #51 FILED SNAPSHOTS --------------------------------------------------- */
+
+/** What a Filed pack remembers of each line: what went on the form, and Khipu's own figure. Null is withheld. */
+export type FiledInputs = Record<string, { figure: number | null; derived: number | null }>;
+export type FiledSnapshot = { filedOn: string; inputs: FiledInputs };
+
+/** A line whose figure is not the one filed. `added` is a line the filing did not have at all. */
+export type SinceFiling = { was: number | null; added: boolean };
+
+/** A line the filing had and the pack no longer shows. */
+export type RemovedSinceFiling = { key: string; plain: string; was: number | null };
+
+export type PackFiling = {
+  filedOn: string;
+  /** Lines whose figure moved, plus the ones removed: what there is to tell the tax office. */
+  changed: number;
+  removed: RemovedSinceFiling[];
+};
+
+/**
+ * The inputs to store when a pack is marked Filed: every line the pack shows, as it
+ * stands. Withheld lines are kept as null so a figure that arrives later is a change.
+ */
+export function snapshotInputs(forms: PackForm[]): FiledInputs {
+  const out: FiledInputs = {};
+  for (const f of forms) {
+    for (const l of f.lines) {
+      out[l.key] = { figure: l.figure, derived: l.derived.kind === "known" ? l.derived.value : null };
+    }
+  }
+  return out;
+}
+
+/** Equal to the cent, because a form takes cents and a float sum differs in the last bit. */
+const sameFigure = (a: number | null, b: number | null): boolean =>
+  a === b || (a !== null && b !== null && Math.round(a * 100) === Math.round(b * 100));
+
 export type PackBody = {
+  filing: PackFiling | null;
   forms: PackForm[];
   documents: PackDocument[];
   /** Lines entered, lines in the pack, lines with a figure. */
@@ -108,7 +148,7 @@ export async function deriveLines(
 }
 
 function packLine(
-  forms: FormsPack, year: number, l: FormLine, derived: FormInput, marks: LineMarks,
+  forms: FormsPack, year: number, l: FormLine, derived: FormInput, marks: LineMarks, filed: FiledSnapshot | null,
 ): PackLine | null {
   if (derived.kind === "absent") return null;
   const mark = marks.get(l.key);
@@ -123,16 +163,24 @@ function packLine(
     entered: mark?.entered ?? false,
     needsReader: override === null && derived.kind === "withheld" && derived.fix !== undefined,
     documents: (forms.documents[l.kind] ?? []).map((d) => d.key),
+    sinceFiling: sinceFiling(filed, l.key, figure),
   };
+}
+
+function sinceFiling(filed: FiledSnapshot | null, key: string, figure: number | null): SinceFiling | null {
+  if (!filed) return null;
+  const then = filed.inputs[key];
+  if (!then) return { was: null, added: true };
+  return sameFigure(then.figure, figure) ? null : { was: then.figure, added: false };
 }
 
 /** The pack the reader sees: forms in declared order, their lines, and the document checklist. */
 export function assemblePack(
   forms: FormsPack, year: number, derived: Map<string, FormInput>,
-  lineMarks: LineMarks, documentMarks: DocumentMarks,
+  lineMarks: LineMarks, documentMarks: DocumentMarks, filed: FiledSnapshot | null = null,
 ): PackBody {
   const lines = forms.lines
-    .map((l) => packLine(forms, year, l, derived.get(l.key) ?? { kind: "absent" }, lineMarks))
+    .map((l) => packLine(forms, year, l, derived.get(l.key) ?? { kind: "absent" }, lineMarks, filed))
     .filter((l): l is PackLine => l !== null);
 
   const packForms: PackForm[] = forms.forms.map((f) => {
@@ -159,7 +207,19 @@ export function assemblePack(
     }
   }
 
+  /* A FILED LINE THAT HAS GONE IS A CHANGE TOO. A rule that now returns nothing
+     (a position closed, a payment reclassified) would otherwise drop out of the
+     pack with no trace, which is the silent version of what this exists to show. */
+  const removed: RemovedSinceFiling[] = filed
+    ? Object.entries(filed.inputs)
+      .filter(([key]) => !lines.some((l) => l.key === key))
+      .map(([key, v]) => ({ key, plain: forms.lines.find((l) => l.key === key)?.plain ?? key, was: v.figure }))
+    : [];
+
   return {
+    filing: filed
+      ? { filedOn: filed.filedOn, changed: lines.filter((l) => l.sinceFiling).length + removed.length, removed }
+      : null,
     forms: packForms,
     documents: [...byKey.values()],
     entered: lines.filter((l) => l.entered).length,

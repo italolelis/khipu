@@ -44,6 +44,22 @@ export type StoredDocumentMark = {
   note: string | null;
 };
 
+/**
+ * A pack's Form inputs as they stood the day it was marked Filed (#51, ADR-0008).
+ *
+ * THE ONE STORED DERIVED FIGURE IN THIS FILE, and it is stored because a re-import
+ * can move the figure and the transactions then cannot say what it was. `figure` is
+ * what went on the form (the reader's Line override, else Khipu's), `derived` is
+ * Khipu's own; null is withheld. Never refreshed by an import: it is the past.
+ */
+export type StoredFiledSnapshot = {
+  jurisdiction: string;
+  year: number;
+  /** ISO date the pack was marked Filed. */
+  filedOn: string;
+  inputs: Record<string, { figure: number | null; derived: number | null }>;
+};
+
 export interface TaxStore {
   /** Every Tax year this scope has recorded a residence for. */
   residences(): Promise<StoredTaxResidence[]>;
@@ -57,4 +73,10 @@ export interface TaxStore {
   documentMarks(jurisdiction: string, year: number): Promise<StoredDocumentMark[]>;
   /** Write one document's marks whole, replacing this scope's row for it. */
   markDocument(row: StoredDocumentMark): Promise<void>;
+  /** The snapshot taken when this pack was marked Filed, or null when it is not Filed. */
+  filedSnapshot(jurisdiction: string, year: number): Promise<StoredFiledSnapshot | null>;
+  /** Store a snapshot whole, replacing this scope's for the pack (filing again re-baselines). */
+  saveFiledSnapshot(row: StoredFiledSnapshot): Promise<void>;
+  /** Unfiling: discard the snapshot. Nothing to discard is not an error. */
+  discardFiledSnapshot(jurisdiction: string, year: number): Promise<void>;
 }

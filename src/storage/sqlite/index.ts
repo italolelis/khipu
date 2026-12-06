@@ -1758,6 +1758,34 @@ export function createStore(userId: UserId): Store {
             set: { gathered: row.gathered, note: row.note },
           }).run();
       },
+
+      /* --- #51 FILED SNAPSHOTS. `inputs` is stored as JSON text and parsed here, so
+         the port speaks in objects and the dialects cannot disagree about a JSON type. */
+      async filedSnapshot(jurisdiction, year) {
+        const row = db.select().from(schema.taxFiledSnapshots).where(and(
+          eq(schema.taxFiledSnapshots.userId, userId), eq(schema.taxFiledSnapshots.jurisdiction, jurisdiction),
+          eq(schema.taxFiledSnapshots.year, year),
+        )).get();
+        return row ? { jurisdiction, year, filedOn: row.filedOn, inputs: JSON.parse(row.inputs) } : null;
+      },
+
+      async saveFiledSnapshot(row) {
+        const inputs = JSON.stringify(row.inputs);
+        db.insert(schema.taxFiledSnapshots).values({
+          userId, jurisdiction: row.jurisdiction, year: row.year, filedOn: row.filedOn, inputs,
+        }).onConflictDoUpdate({
+          target: [schema.taxFiledSnapshots.userId, schema.taxFiledSnapshots.jurisdiction, schema.taxFiledSnapshots.year],
+          set: { filedOn: row.filedOn, inputs },
+        }).run();
+      },
+
+      async discardFiledSnapshot(jurisdiction, year) {
+        db.delete(schema.taxFiledSnapshots).where(and(
+          eq(schema.taxFiledSnapshots.userId, userId), eq(schema.taxFiledSnapshots.jurisdiction, jurisdiction),
+          eq(schema.taxFiledSnapshots.year, year),
+        )).run();
+      },
+      /* --- end #51 --- */
     },
     /* --- end #46 --- */
     /* --- end khipu-private#147 --- */
