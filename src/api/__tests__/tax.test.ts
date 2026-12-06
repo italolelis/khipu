@@ -15,7 +15,7 @@ const { scopeFor } = await import("@/lib/scope");
 const { saveProfile } = await import("@/lib/profile");
 const { createToken } = await import("@/services/tokens");
 const { sessionContext } = await import("@/services/operation");
-const { OPEN, withTestPack } = await import("@/services/__tests__/tax-test-pack");
+const { OPEN, LAST, withTestPack } = await import("@/services/__tests__/tax-test-pack");
 
 withTestPack();
 
@@ -111,6 +111,30 @@ test("RESIDENCE IS RECORDED PER YEAR, AND THE YEARS LIST READS IT", async () => 
   const body = y.body as { open_year: number; leading_year?: number; years: Array<{ year: number; state: string }> };
   assert.equal(body.open_year, OPEN);
   assert.equal(body.leading_year, OPEN);
+});
+
+test("THE CSV IS THE SAME PACK, IN THE FORM'S ORDER, A WITHHELD LINE WITH ITS REASON AND NO FIGURE", async () => {
+  /* US5: a document to hand an advisor. One row per line, forms in declared
+     order, the line number and the form's own wording where the year declares
+     them, and a withheld line empty where a figure would be, never a 0. */
+  const o = await owner("ZZ");
+  await callApi("PUT", `/api/tax/years/${LAST}/residence`, { headers: o.headers, json: { country: "ZZ" } });
+  const r = await callApi("GET", `/api/tax/years/${LAST}/export`, { headers: o.headers });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const file = r.body as { filename: string; media_type: string; csv: string };
+  assert.equal(file.filename, `khipu-tax-${LAST}-zz.csv`);
+  assert.equal(file.media_type, "text/csv");
+  assert.ok(file.csv.startsWith("\uFEFF"), "a byte order mark, so a spreadsheet reads it as UTF-8");
+  const rows = file.csv.slice(1).trimEnd().split("\r\n");
+  assert.equal(rows[0], "form,instance,line,official_label,label,figure,provenance,khipu_figure,override,entered,withheld_because,authority");
+  assert.equal(rows[1], "Form A,,7,Bekannte Zeile,Known line,120.00,DERIVED,120.00,,no,,§1 Test");
+  assert.equal(rows[2], "Form A,,,,Withheld line,,WITHHELD,,,no,the broker reports no tax,§2 Test");
+  assert.equal(rows.length, 4, "a-year-end is known in an ended year; b-absent is not a line");
+
+  const pt = await owner("PT");
+  assert.equal((await callApi("GET", `/api/tax/years/${OPEN}/export`, { headers: pt.headers })).status, 422);
+  const other = await owner("ZZ", ["khipu.portfolio.read"]);
+  assert.equal((await callApi("GET", `/api/tax/years/${OPEN}/export`, { headers: other.headers })).status, 403);
 });
 
 test("PERMISSIONS: READ-ONLY CANNOT TICK, AND ANOTHER PERMISSION FAMILY CANNOT READ", async () => {

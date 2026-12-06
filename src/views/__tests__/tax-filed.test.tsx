@@ -87,6 +87,7 @@ test("A FILED PACK SAYS HOW MANY LINES MOVED SINCE FILING, AND OFFERS FILING AGA
   assert.match(t, /File again/);
   assert.match(t, /Unfile/);
   assert.match(html, /href="\/tax\/2025\/print"/);
+  assert.match(html, /href="\/tax\/2025\/export"/, "the CSV for an advisor (US5)");
 });
 
 test("A PACK NOT YET FILED OFFERS TO MARK IT; THE OPEN YEAR OFFERS ONLY THE PRINTOUT", () => {

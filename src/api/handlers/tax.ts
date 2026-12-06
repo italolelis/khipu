@@ -16,7 +16,7 @@
    begun is the 404.
 --------------------------------------------------------------------------- */
 import {
-  getTaxPack as getTaxPackOp, getTaxYears as getTaxYearsOp, setTaxResidence as setTaxResidenceOp,
+  exportTaxPack as exportTaxPackOp, getTaxPack as getTaxPackOp, getTaxYears as getTaxYearsOp, setTaxResidence as setTaxResidenceOp,
   updateTaxDocument as updateTaxDocumentOp, updateTaxFiling as updateTaxFilingOp, updateTaxLine as updateTaxLineOp,
   type TaxDocumentChange, type TaxLineChange, type TaxPack,
 } from "@/services/tax";
@@ -136,6 +136,14 @@ export const getTaxYears: Handler<"getTaxYears"> = async ({ ctx }) => {
 
 export const getTaxPack: Handler<"getTaxPack"> = async ({ ctx, path }) => {
   return { status: 200, body: packToWire(await getTaxPackOp(need(ctx), { year: path.year })) };
+};
+
+export const exportTaxPack: Handler<"exportTaxPack"> = async ({ ctx, path }) => {
+  /* THE FILE INSIDE JSON, NOT text/csv. Zalando 172, which ADR-0009 adopts without
+     exceptions and `api:lint` enforces, holds responses to application/json; the
+     session's download at /tax/{year}/export serves the same text as a file. */
+  const { filename, csv } = await exportTaxPackOp(need(ctx), { year: path.year });
+  return { status: 200, body: { filename, media_type: "text/csv", csv } };
 };
 
 export const setTaxResidence: Handler<"setTaxResidence"> = async ({ ctx, path, query, headers, body }) => {

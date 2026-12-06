@@ -17,7 +17,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Printer } from "lucide-react";
+import { FileDown, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { callAction } from "@/lib/call-action";
 import { useRefresh } from "@/lib/use-refresh";
@@ -51,6 +51,10 @@ export function FilingControl({ year, filed, canFile }: { year: number; filed: b
         )}
         <Button size="sm" variant="outline" asChild>
           <Link href={`/tax/${year}/print`}><Printer className="size-3.5" aria-hidden />Printout</Link>
+        </Button>
+        {/* A plain link, not <Link>: the target is a file, and a client-side navigation would try to render it. */}
+        <Button size="sm" variant="outline" asChild>
+          <a href={`/tax/${year}/export`} download><FileDown className="size-3.5" aria-hidden />CSV</a>
         </Button>
       </div>
       {problem && <p role="alert" className="text-[12px] text-destructive">{problem}</p>}

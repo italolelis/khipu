@@ -26,6 +26,7 @@
 --------------------------------------------------------------------------- */
 
 import { getJurisdiction, JURISDICTIONS } from "@/lib/tax/registry";
+import { packCsv } from "@/lib/tax/csv";
 import {
   assemblePack, declaredDocuments, deriveLines, snapshotInputs, taxYearOf, taxYearWindow, unqualify,
   type DocumentMarks, type LineMarks, type PackBody,
@@ -297,6 +298,24 @@ export const getTaxPack = defineOperation({
     const openYear = openYearOf();
     checkYear(input.year, openYear);
     return buildPack(ctx.scope, input.year, openYear);
+  },
+});
+
+/**
+ * One Tax year's pack as CSV, for an advisor (#43 US5): `packCsv` over the same
+ * pack `getTaxPack` returns, so the two cannot disagree. A year with no pack is
+ * refused with its reason; an empty file would read as "nothing to declare".
+ */
+export const exportTaxPack = defineOperation({
+  name: "exportTaxPack",
+  permission: "khipu.tax.read",
+  kind: "read",
+  run: async (ctx: Ctx, input: { year: number }): Promise<{ filename: string; csv: string }> => {
+    const openYear = openYearOf();
+    checkYear(input.year, openYear);
+    const pack = await buildPack(ctx.scope, input.year, openYear);
+    if (pack.kind === "NONE") throw new OperationRefused(`${pack.reason}, so there is nothing to export for ${input.year}.`);
+    return { filename: `khipu-tax-${input.year}-${pack.country.code.toLowerCase()}.csv`, csv: packCsv(pack) };
   },
 });
 

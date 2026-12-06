@@ -3649,6 +3649,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tax/years/{year}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The Tax year, such as 2025. */
+                year: components["parameters"]["TaxYear"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Download one Tax year's pack as CSV
+         * @description The same pack as `getTaxPack`, one row per line in the form's own order, to hand
+         *     to an advisor: the form, the instance (a Property's name on a form filed per
+         *     Property), the line number and the form's own wording where the year declares
+         *     them, the figure that goes on the form, its provenance, Khipu's own figure, your
+         *     override, whether you ticked it entered, why a withheld line is withheld, and the
+         *     authority. A withheld line's figure is empty, never `0`. The file is RFC 4180 with
+         *     a UTF-8 byte order mark, returned as text inside JSON with the name to save it
+         *     under; figures use a decimal point, with cents only on a line that takes them.
+         *     A year with no pack is `422`; one that has not begun is `404`. Needs
+         *     `khipu.tax.read` (or `khipu.read`).
+         */
+        get: operations["exportTaxPack"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tax/years/{year}/residence": {
         parameters: {
             query?: never;
@@ -8674,6 +8706,14 @@ export interface components {
             /** Format: int32 */
             lines_needing_you: number;
             lines: components["schemas"]["TaxLine"][];
+        };
+        TaxPackExport: {
+            /** @description The name to save the file under, such as `khipu-tax-2025-de.csv`. */
+            filename: string;
+            /** @constant */
+            media_type: "text/csv";
+            /** @description The file's text, byte order mark included. */
+            csv: string;
         };
         /** @description Who a per-subject form instance is filed for. */
         TaxFormSubject: {
@@ -15863,6 +15903,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaxPack"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    exportTaxPack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The Tax year, such as 2025. */
+                year: components["parameters"]["TaxYear"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Tax pack as a CSV file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxPackExport"];
                 };
             };
             401: components["responses"]["Unauthenticated"];
