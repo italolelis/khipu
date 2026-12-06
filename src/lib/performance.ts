@@ -3,7 +3,7 @@ import type { Scope } from "@/lib/scope";
 import { securityKeyFor, toBase } from "@/lib/prices/sync";
 import { loadFxRates, type FxRates } from "@/lib/money/currency";
 import { buildLots, type LotLedger, type LotRefusal, type LotTrade } from "@/lib/lots";
-import { rewardBasis } from "@/lib/rewards";
+import { isReward, rewardBasis } from "@/lib/rewards";
 import { brokerSplitLegs, splitCalendar } from "@/lib/splits";
 import {
   annualisedVol, compareRisk, monthlyReturns,
@@ -148,6 +148,12 @@ export type Trade = {
   currency: string;
   /** A Reward's value on arrival, in `currency`; see `lib/rewards.ts`. */
   basis?: number;
+  /**
+   * The row is a Reward, whether or not it carries a value: a Reward with no
+   * price has no `basis`, and without this it is indistinguishable from a unit
+   * that arrived in kind.
+   */
+  reward?: true;
   /** What the source said the movement was; null when it did not. */
   movement?: "trade" | "transfer" | null;
 };
@@ -196,6 +202,7 @@ export async function loadTrades(scope: Scope): Promise<Trade[]> {
       /* FROM THE RAW QUANTITY, NOT THE RESTATED ONE: the basis is money, and a
          split no more changes what a reward was worth than what a buy cost. */
       basis: rewardBasis(r),
+      ...(isReward(r.description) ? { reward: true as const } : {}),
       movement: r.movement,
     };
   });

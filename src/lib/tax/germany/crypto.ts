@@ -29,8 +29,15 @@
    at or above it the WHOLE gain is taxed (§23 Abs. 3 Satz 5 EStG), so the line
    states the gain either way and says which side of the limit it is on.
 
-   NOT HERE: staking and lending income (§22 Nr. 3 EStG, Zeilen 14 to 20), which
-   is income at receipt and not a sale.
+   STAKING AND LENDING ARE INCOME, NOT A SALE (§22 Nr. 3 EStG; Anlage SO 2025
+   Zeilen 14 to 20, "Angaben zu Tätigkeiten im Zusammenhang mit Kryptowerten").
+   A Reward is income at its value on the day it arrived (GLOSSARY § Reward), the
+   same figure the ledger takes as that lot's cost, so a later sale and this
+   income never count the same euro twice or not at all. A Reward the Source gave
+   no value for, or whose currency has no rate that day, withholds the line and is
+   named: a total missing one Reward is a smaller figure, not a cautious one.
+   Its own exemption limit, 256 euros, is stated beside it the same way the
+   private-sales limit is: the input, the limit and its condition, no verdict.
 --------------------------------------------------------------------------- */
 
 import { round2 } from "@/lib/utils";
@@ -61,14 +68,26 @@ export function inPrivateSalePeriod(acquired: string, soldOn: string): boolean {
  * pack does not declare, so no earlier year has one, and a line for such a year
  * says so instead of comparing against today's.
  */
+/*
+ * AND THE LIMIT FOR OTHER SERVICES: §22 Nr. 3 Satz 2 EStG, read on
+ * gesetze-im-internet.de in December 2026 (no version date on the page): such
+ * income is "nicht einkommensteuerpflichtig, wenn sie weniger als 256 Euro im
+ * Kalenderjahr betragen haben". The years the figure has stood were not read, so
+ * it is declared for the same years as the private-sales limit and no earlier.
+ */
 export const GERMAN_LIMITS: DatedLimit[] = [
   { key: "private-sales-freigrenze", year: 2024, amount: 1000, authority: "§23 Abs. 3 Satz 5 EStG" },
   { key: "private-sales-freigrenze", year: 2025, amount: 1000, authority: "§23 Abs. 3 Satz 5 EStG" },
   { key: "private-sales-freigrenze", year: 2026, amount: 1000, authority: "§23 Abs. 3 Satz 5 EStG" },
+  { key: "other-services-freigrenze", year: 2024, amount: 256, authority: "§22 Nr. 3 Satz 2 EStG" },
+  { key: "other-services-freigrenze", year: 2025, amount: 256, authority: "§22 Nr. 3 Satz 2 EStG" },
+  { key: "other-services-freigrenze", year: 2026, amount: 256, authority: "§22 Nr. 3 Satz 2 EStG" },
 ];
 
-export function freigrenzeFor(year: number): { amount: number; authority: string } | null {
-  const l = GERMAN_LIMITS.find((x) => x.key === "private-sales-freigrenze" && x.year === year);
+export function freigrenzeFor(
+  year: number, key: "private-sales-freigrenze" | "other-services-freigrenze" = "private-sales-freigrenze",
+): { amount: number; authority: string } | null {
+  const l = GERMAN_LIMITS.find((x) => x.key === key && x.year === year);
   return l ? { amount: l.amount, authority: l.authority } : null;
 }
 
@@ -76,6 +95,7 @@ const KEYS = {
   proceeds: "so-crypto-proceeds",
   cost: "so-crypto-cost",
   gain: "so-crypto-gain",
+  rewards: "so-crypto-rewards",
 };
 
 const eur = (n: number) => round2(n).toFixed(2);
@@ -167,7 +187,41 @@ function analyse(inv: InvestmentFacts, facts: TaxFacts): Map<string, Bucket> {
         + "below it the total is not taxed, and at or above it the whole total is, not only the part above it");
     }
   }
+  rewardIncome(inv, facts, bucket(KEYS.rewards));
+  if (!buckets.get(KEYS.rewards)!.items.length && !buckets.get(KEYS.rewards)!.problems.size) buckets.delete(KEYS.rewards);
   return buckets;
+}
+
+/** Every Reward received in the year, at its value on arrival, or the Reward that could not be valued, named. */
+function rewardIncome(inv: InvestmentFacts, facts: TaxFacts, b: Bucket): void {
+  for (const r of inv.rewards) {
+    if (r.date < facts.from || r.date > facts.to) continue;
+    const a = inv.accounts.get(r.accountId);
+    if (!a) continue;
+    const coin = coinName(r.securityId);
+    if (r.value === null) {
+      b.problems.add(`${coin} reward of ${round2(r.quantity)} units on ${r.date} in ${a.name}: ${r.gap ?? "no value on record"}`);
+      continue;
+    }
+    b.items.push({ label: `${coin}, ${round2(r.quantity)} units received ${r.date}, ${a.name}`, amount: r.value, account: a });
+  }
+  if (!b.items.length || b.problems.size) return;
+  b.notes.add("Each reward counts at its market value on the day it arrived, which is also the cost of those coins when they are sold");
+  b.notes.add("Zeile 14 asks whether you had income from staking, lending or similar at all: with this line filled, the answer is 1 = Ja");
+  b.notes.add("A fee the platform took from the rewards is not separated here; if it was booked apart, it belongs in Zeile 19 (Werbungskosten)");
+  const total = b.items.reduce((s, i) => s + i.amount * i.account.share.share, 0);
+  const limit = freigrenzeFor(facts.year, "other-services-freigrenze");
+  if (!limit) {
+    b.notes.add(`No Freigrenze is declared for ${facts.year}, so Khipu compares this income with no limit`);
+    return;
+  }
+  /* THE INPUT, THE LIMIT AND ITS CONDITION (ADR-0036). The limit is on the year's
+     income from every service under §22 Nr. 3 less its costs, including any Khipu
+     does not see (letting out a car, a one-off service), so no verdict is drawn. */
+  b.notes.add(
+    `This total, ${eur(total)}, is ${total < limit.amount ? "below" : "at or above"} the Freigrenze of ${limit.amount} for ${facts.year} (${limit.authority}). `
+    + "The limit applies to your total income from every such service in the year, less its costs, including any Khipu does not see: "
+    + "below it the total is not taxed, and at or above it the whole total is");
 }
 
 function rule(authority: string, key: string): FormRule {
@@ -182,6 +236,9 @@ const so = (key: string, plain: string, explanation: string, rounding: "down" | 
   ({ key, form: "SO", plain, explanation, kind: "crypto-sales", rule: rule("§23 Abs. 1 Nr. 2, Abs. 3 EStG", key), rounding });
 
 export const CRYPTO_LINES: FormLine[] = [
+  { key: KEYS.rewards, form: "SO", plain: "Income from staking and lending crypto",
+    explanation: "The value of coins you received as staking or lending rewards, in euros on the day each arrived. The workings compare it with the exemption limit for such income.",
+    kind: "crypto-income", rule: rule("§22 Nr. 3 EStG", KEYS.rewards), rounding: "down" },
   so(KEYS.proceeds, "Proceeds from selling crypto held up to a year",
     "What you received for coins you sold within a year of buying them, in euros on the day of each sale."),
   so(KEYS.cost, "Cost of the crypto sold within a year",
@@ -197,6 +254,7 @@ export const CRYPTO_LINES: FormLine[] = [
    Aufstellung". 2024's layout is not read, so it declares none. */
 export const CRYPTO_LINE_MAPS: Record<number, Record<string, LinePlacement>> = {
   2025: {
+    [KEYS.rewards]: { line: 15, official: "Einnahmen im Zusammenhang mit Kryptowerten" },
     [KEYS.proceeds]: { line: 48, official: "Veräußerungspreis oder an dessen Stelle tretender Wert (z. B. gemeiner Wert)" },
     [KEYS.cost]: { line: 49, official: "Anschaffungskosten oder an deren Stelle tretender Wert (z. B. Teilwert, gemeiner Wert)" },
     [KEYS.gain]: { line: 58, official: "Zurechnung der Beträge aus den Zeilen 51 und 57" },
@@ -204,6 +262,10 @@ export const CRYPTO_LINE_MAPS: Record<number, Record<string, LinePlacement>> = {
 };
 
 export const CRYPTO_DOCUMENTS: Record<string, TaxDocument[]> = {
+  "crypto-income": [
+    { key: "crypto-rewards", label: "Your platform's record of every reward, with its value on the day it arrived",
+      why: "It shows each reward's date and value, which is both the income and the cost of those coins when they are sold." },
+  ],
   "crypto-sales": [
     { key: "crypto-history", label: "Your transaction history from every exchange and wallet you used",
       why: "It proves each sale's date, proceeds and cost; exchanges report proceeds to the tax office from 2026 and never your cost." },

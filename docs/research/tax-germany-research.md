@@ -167,7 +167,14 @@ and its Anleitung.
   year's total is tax-free if under €1,000 (a Freigrenze, not an allowance: at €1,000
   the whole gain is taxed).
 - Staking and lending income: §22 Nr. 3, Freigrenze under €256; does not extend the
-  holding period.
+  holding period. **Settled in the review of #49 (December 2026):** §22 Nr. 3 Satz 2 EStG
+  reads "weniger als 256 Euro im Kalenderjahr" on gesetze-im-internet.de (no version
+  date; the years the figure has stood were not read, so 2024 onward only). The official
+  Anlage SO 2025 (buhl.de copy, pdftotext) asks in Zeile 14 whether there was income from
+  "Mining, Forging, (passivem) Staking, Lending und / oder der Teilnahme an Airdrops oder
+  ähnlichen Vorgängen" (1 = Ja), takes "Einnahmen im Zusammenhang mit Kryptowerten" in
+  Zeile 15, totals Zeilen 15 to 17 in Zeile 18, Werbungskosten in 19 and Einkünfte in 20,
+  all whole euros. Built as one line, Zeile 15, from every Reward at its value on arrival.
 - **Settled in #49 (6 December 2026).** The official Anlage SO 2025 (form 2025AnlSO131NET,
   September 2025, buhl.de copy, pdftotext) has a Kryptowerte block in Zeilen 45 to 51, repeated
   per sale (46 Bezeichnung, 47 dates, 48 Veräußerungspreis, 49 Anschaffungskosten, 50

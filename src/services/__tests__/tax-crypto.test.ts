@@ -250,3 +250,54 @@ test("A REWARD IN A CURRENCY WITH NO RATE IS NOT A MOVE: its sale is refused nam
   assert.equal(gain?.provenance, "WITHHELD");
   assert.match(reason(gain), /no exchange rate for XQQ on 2025-03-01/);
 });
+
+/* ------------------- staking and lending: other income (§22 Nr. 3) ------------------- */
+
+const reward = (id: string, acct: string, date: string, quantity: number, price: number | null, currency = "EUR"): RawTransaction => ({
+  externalId: id, accountExternalId: acct, date, amount: 0, currency, description: "REWARD XTC staking",
+  securityIsin: coin, quantity, ...(price === null ? {} : { pricePerShare: price }),
+});
+
+test("REWARDS RECEIVED IN THE YEAR FILL ANLAGE SO ZEILE 15 AT THEIR VALUE ON RECEIPT, beside the limit of §22 Nr. 3", async () => {
+  const ctx = await reader();
+  await load(ctx, [wallet("a", "Wallet A")], [
+    reward("r0", "a", "2024-12-30", 1, 40),
+    reward("r1", "a", "2025-03-01", 2, 50),
+    reward("r2", "a", "2025-07-01", 1, 60.5),
+  ]);
+  const ls = await lines(ctx);
+  const income = ls.get("so-crypto-rewards");
+  assert.ok(income, "no staking line");
+  assert.equal(income.form, "SO");
+  assert.equal(income.line, 15);
+  assert.equal(figure(income), 160, "last year's reward is last year's, and an income rounds down to whole euros");
+  const w = workings(income).join(" | ");
+  assert.match(w, /160\.50 rounded down to whole euros/);
+  assert.match(w, /XTC, 2 units received 2025-03-01, Wallet A: 100\.00/);
+  assert.match(w, /below the Freigrenze of 256 for 2025 \(§22 Nr\. 3 Satz 2 EStG\)/);
+  assert.match(w, /Zeile 14/);
+  assert.doesNotMatch(w, /tax-free|taxable/);
+  assert.doesNotMatch(income.explanation, /tax-free|taxable/);
+  /* Income, not a sale: nothing was sold, so the sales lines stay empty. */
+  assert.equal(ls.get("so-crypto-gain"), undefined);
+});
+
+test("A REWARD THE SOURCE GAVE NO VALUE FOR WITHHOLDS THE LINE, naming it, and is never read as a move", async () => {
+  const ctx = await reader();
+  await load(ctx, [wallet("a", "Wallet A"), wallet("b", "Wallet B")], [
+    reward("r1", "a", "2025-03-01", 2, 50),
+    trade("b1", "b", "2025-01-10", 2, -200),
+    move("m1", "b", "2025-04-01", -2),
+    reward("r2", "a", "2025-04-01", 2, null),
+  ]);
+  const ls = await lines(ctx);
+  const income = ls.get("so-crypto-rewards");
+  assert.equal(income?.provenance, "WITHHELD");
+  assert.match(reason(income), /XTC reward of 2 units on 2025-04-01 in Wallet A: the Source gave no value for it on the day it arrived/);
+});
+
+test("a reward in a currency with no rate withholds the income line, naming the rate", async () => {
+  const ctx = await reader();
+  await load(ctx, [wallet("a", "Wallet A")], [reward("r1", "a", "2025-03-01", 2, 50, "XQQ")]);
+  assert.match(reason((await lines(ctx)).get("so-crypto-rewards")), /no exchange rate for XQQ on 2025-03-01/);
+});

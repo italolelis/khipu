@@ -45,6 +45,7 @@ function facts(over: {
     securities: new Map((over.securities ?? []).map((x) => [x.id, x])), payments: over.payments ?? [], strayTaxes: [],
     ledger: { disposals: over.disposals ?? [], heldAtYearEnd, heldOn: () => 0, moves: [], unpairedArrivals: [] },
     cryptoLedger: null,
+    rewards: [],
     yearCloses: async () => ({ first: null, last: null }),
   } as InvestmentFacts;
   return {

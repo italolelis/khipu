@@ -25,7 +25,7 @@ import { CRYPTO_ASSET_CLASS } from "@/lib/portfolio";
 import { isIsin } from "@/lib/security-id";
 import { buildTaxLedger, type LedgerTrade } from "./ledger";
 import { ownershipShare } from "./share";
-import type { FormsPack, InvestmentFacts, TaxPaymentFacts, TaxSecurityFacts } from "./types";
+import type { FormsPack, InvestmentFacts, TaxPaymentFacts, TaxRewardFacts, TaxSecurityFacts } from "./types";
 
 /**
  * Whether a security is a coin: BY WHAT THE SOURCE SAID IT IS, its asset class.
@@ -114,8 +114,13 @@ export async function investmentFacts(
      rate. A Reward's basis with no rate is NULL with the rate named, never dropped:
      dropped, it read as a unit that arrived in kind and was paired with another
      account's departure, inheriting a cost it never had. */
-  const ledgerMoney = (t: { amount: number; basis?: number; currency: string; date: string }) => {
+  const ledgerMoney = (t: { amount: number; basis?: number; reward?: true; currency: string; date: string }) => {
     const at = (n: number) => (n === 0 ? 0 : money(n, t.currency, t.date));
+    /* A REWARD THE SOURCE GAVE NO VALUE FOR is the same hole by another route: no
+       basis, and so read as an arrival in kind and paired with a departure. */
+    if (t.basis === undefined && t.reward) {
+      return { amount: at(t.amount), basis: null, basisGap: `the Source gave no value for it on the day it arrived` };
+    }
     if (t.basis === undefined) return { amount: at(t.amount) };
     const basis = at(t.basis);
     return {
@@ -160,6 +165,19 @@ export async function investmentFacts(
         movement: t.movement ?? null,
       })), cryptoMatching)
     : null;
+
+  /* REWARDS AS INCOME ON ARRIVAL (GLOSSARY § Reward): the value the ledger takes
+     as the lot's cost is the same figure Anlage SO takes as income, from the same
+     conversion, so the two cannot disagree. A unit leaving is never a Reward. */
+  const rewards: TaxRewardFacts[] = trades
+    .filter((t) => t.reward && t.quantity > 0 && securityFacts.get(t.securityId)?.coin)
+    .map((t) => {
+      const at = { accountId: t.accountId, securityId: t.securityId, date: t.date, quantity: t.quantity };
+      const m = ledgerMoney(t);
+      return "basis" in m && m.basis !== null && m.basis !== undefined
+        ? { ...at, value: m.basis }
+        : { ...at, value: null, gap: ("basisGap" in m && m.basisGap) || "no value on record" };
+    });
   /* --- end #49 --- */
 
   return {
@@ -169,6 +187,7 @@ export async function investmentFacts(
     strayTaxes,
     ledger,
     cryptoLedger, // #49
+    rewards,
     async yearCloses(securityId, year) {
       const symbol = symbolOf.get(securityId);
       if (!symbol) return { first: null, last: null };

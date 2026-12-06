@@ -479,6 +479,17 @@ export type TaxSecurityFacts = {
   proposal: { value: string; citation: string | null } | null;
 };
 
+/** One Reward: coins that arrived for nothing paid, income at their value on the day they arrived. */
+export type TaxRewardFacts = {
+  accountId: string;
+  securityId: string;
+  date: string;
+  quantity: number;
+  /** In the pack's currency at its own date; null when it could not be stated, with `gap` saying why. */
+  value: number | null;
+  gap?: string;
+};
+
 /** One payment and the Tax at source taken from it, in the pack's currency. */
 export type TaxPaymentFacts = {
   accountId: string;
@@ -503,6 +514,8 @@ export type InvestmentFacts = {
   /* --- #49 --- */
   /** The same, for coins (`TaxSecurityFacts.coin`), under the pack's declared crypto matching; null when it declares none. */
   cryptoLedger: import("./ledger").TaxLedger | null;
+  /** Coins that arrived as a Reward (`lib/rewards.ts`), every year, valued at receipt. */
+  rewards: TaxRewardFacts[];
   /* --- end #49 --- */
   /**
    * The first and last close of a calendar year, each converted at its own date
