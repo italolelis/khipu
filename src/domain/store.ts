@@ -76,6 +76,9 @@ import type { TokenWrites } from "./tokens";
 import type { IdempotencyWrites } from "./idempotency";
 import type { StagedImportWrites } from "./staged-imports";
 /* --- end khipu-private#147 --- */
+/* --- #46 --- */
+import type { TaxStore } from "./tax";
+/* --- end #46 --- */
 
 /**
  * The identity everything is keyed on, restated here so this layer imports
@@ -325,6 +328,11 @@ export interface Store {
   stateProvisions: StateProvisionStore;
   /* --- end khipu-private#147 --- */
 
+  /* --- #46 --- */
+  /** The Tax pack's reader state: residence by year, line and document marks. See `./tax.ts`. */
+  tax: TaxStore;
+  /* --- end #46 --- */
+
   /* --- wip/147-ai-goals ---------------------------------------------------
      GOALS, AND THE AI INFRASTRUCTURE TABLES.
 
@@ -532,6 +540,9 @@ export type { NewPension, PensionStore, StoredPension } from "./pensions";
 export type {
   NewStateProvision, StatePeriod, StateProvisionStore, StoredStateProvision,
 } from "./state-provisions";
+/* --- #46 --- */
+export type { StoredDocumentMark, StoredLineMark, StoredTaxResidence, TaxStore } from "./tax";
+/* --- end #46 --- */
 export type {
   AccountCounts,
   AccountOverviewRow,

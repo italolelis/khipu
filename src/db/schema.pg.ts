@@ -928,6 +928,35 @@ export const stateProvisions = pgTable("state_provisions", {
   note: text("note"),
 });
 
+/* THE TAX PACK'S READER STATE (#46): the SQLite schema's copy carries the argument. */
+export const taxResidences = pgTable("tax_residences", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  year: integer("year").notNull(),
+  country: text("country").notNull(),
+  changedResidence: boolean("changed_residence").notNull().default(false),
+}, (t) => [uniqueIndex("tax_residences_user_year").on(t.userId, t.year)]);
+
+export const taxLineMarks = pgTable("tax_line_marks", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  jurisdiction: text("jurisdiction").notNull(),
+  year: integer("year").notNull(),
+  lineKey: text("line_key").notNull(),
+  entered: boolean("entered").notNull().default(false),
+  override: doublePrecision("override"),
+}, (t) => [uniqueIndex("tax_line_marks_user_pack_line").on(t.userId, t.jurisdiction, t.year, t.lineKey)]);
+
+export const taxDocumentMarks = pgTable("tax_document_marks", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  jurisdiction: text("jurisdiction").notNull(),
+  year: integer("year").notNull(),
+  documentKey: text("document_key").notNull(),
+  gathered: boolean("gathered").notNull().default(false),
+  note: text("note"),
+}, (t) => [uniqueIndex("tax_document_marks_user_pack_doc").on(t.userId, t.jurisdiction, t.year, t.documentKey)]);
+
 export const goals = pgTable("goals", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
   userId: userId(),

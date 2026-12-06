@@ -2133,6 +2133,51 @@ export const stateProvisions = sqliteTable("state_provisions", {
 });
 
 /* ---------------------------------------------------------------------------
+   THE TAX PACK'S READER STATE (#46, ADR-0036). Three small tables, and not one
+   of them holds a figure Khipu derived: a Form input is recomputed from the
+   transactions on every read, so these keep only what the reader SAID.
+
+   `tax_residences`: where the reader lived for tax in one Tax year. A pack is
+   built under its year's residence; the open year falls back to the profile's
+   when no row exists, and an earlier year with no row has no pack. A year marked
+   `changed_residence` is unsupported and shows no figures.
+
+   `tax_line_marks` and `tax_document_marks` are keyed by PACK, the jurisdiction
+   and the year together, because a line key means something only within the
+   pack that declared it: the same key under another country's forms is another
+   line. `override` is a Line override, the reader's own figure, which outranks
+   the derived one and is shown beside it; null means none.
+--------------------------------------------------------------------------- */
+export const taxResidences = sqliteTable("tax_residences", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  year: integer("year").notNull(),
+  /** ISO 3166-1 alpha-2. */
+  country: text("country").notNull(),
+  changedResidence: integer("changed_residence", { mode: "boolean" }).notNull().default(false),
+}, (t) => [uniqueIndex("tax_residences_user_year").on(t.userId, t.year)]);
+
+export const taxLineMarks = sqliteTable("tax_line_marks", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  jurisdiction: text("jurisdiction").notNull(),
+  year: integer("year").notNull(),
+  lineKey: text("line_key").notNull(),
+  entered: integer("entered", { mode: "boolean" }).notNull().default(false),
+  override: real("override"),
+}, (t) => [uniqueIndex("tax_line_marks_user_pack_line").on(t.userId, t.jurisdiction, t.year, t.lineKey)]);
+
+export const taxDocumentMarks = sqliteTable("tax_document_marks", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  jurisdiction: text("jurisdiction").notNull(),
+  year: integer("year").notNull(),
+  documentKey: text("document_key").notNull(),
+  gathered: integer("gathered", { mode: "boolean" }).notNull().default(false),
+  note: text("note"),
+}, (t) => [uniqueIndex("tax_document_marks_user_pack_doc").on(t.userId, t.jurisdiction, t.year, t.documentKey)]);
+
+/* ---------------------------------------------------------------------------
    What is being saved toward.
 
    `current` USED TO BE A COLUMN HERE and it was a stored rollup — a number kept

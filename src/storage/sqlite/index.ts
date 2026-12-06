@@ -1697,6 +1697,69 @@ export function createStore(userId: UserId): Store {
         )).run();
       },
     },
+
+    /* --- #46 THE TAX PACK'S READER STATE (`../../domain/tax.ts`). Every write
+       is an upsert on the natural key, the owner included in the key, so one
+       reader's row can never be matched by another's. --- */
+    tax: {
+      async residences() {
+        return db.select({
+          year: schema.taxResidences.year, country: schema.taxResidences.country,
+          changedResidence: schema.taxResidences.changedResidence,
+        }).from(schema.taxResidences)
+          .where(eq(schema.taxResidences.userId, userId))
+          .orderBy(asc(schema.taxResidences.year)).all();
+      },
+
+      async setResidence(row) {
+        db.insert(schema.taxResidences).values({ ...row, userId })
+          .onConflictDoUpdate({
+            target: [schema.taxResidences.userId, schema.taxResidences.year],
+            set: { country: row.country, changedResidence: row.changedResidence },
+          }).run();
+      },
+
+      async lineMarks(jurisdiction, year) {
+        return db.select({
+          jurisdiction: schema.taxLineMarks.jurisdiction, year: schema.taxLineMarks.year,
+          lineKey: schema.taxLineMarks.lineKey, entered: schema.taxLineMarks.entered,
+          override: schema.taxLineMarks.override,
+        }).from(schema.taxLineMarks).where(and(
+          eq(schema.taxLineMarks.userId, userId), eq(schema.taxLineMarks.jurisdiction, jurisdiction),
+          eq(schema.taxLineMarks.year, year),
+        )).orderBy(asc(schema.taxLineMarks.lineKey)).all();
+      },
+
+      async markLine(row) {
+        db.insert(schema.taxLineMarks).values({ ...row, userId })
+          .onConflictDoUpdate({
+            target: [schema.taxLineMarks.userId, schema.taxLineMarks.jurisdiction,
+              schema.taxLineMarks.year, schema.taxLineMarks.lineKey],
+            set: { entered: row.entered, override: row.override },
+          }).run();
+      },
+
+      async documentMarks(jurisdiction, year) {
+        return db.select({
+          jurisdiction: schema.taxDocumentMarks.jurisdiction, year: schema.taxDocumentMarks.year,
+          documentKey: schema.taxDocumentMarks.documentKey, gathered: schema.taxDocumentMarks.gathered,
+          note: schema.taxDocumentMarks.note,
+        }).from(schema.taxDocumentMarks).where(and(
+          eq(schema.taxDocumentMarks.userId, userId), eq(schema.taxDocumentMarks.jurisdiction, jurisdiction),
+          eq(schema.taxDocumentMarks.year, year),
+        )).orderBy(asc(schema.taxDocumentMarks.documentKey)).all();
+      },
+
+      async markDocument(row) {
+        db.insert(schema.taxDocumentMarks).values({ ...row, userId })
+          .onConflictDoUpdate({
+            target: [schema.taxDocumentMarks.userId, schema.taxDocumentMarks.jurisdiction,
+              schema.taxDocumentMarks.year, schema.taxDocumentMarks.documentKey],
+            set: { gathered: row.gathered, note: row.note },
+          }).run();
+      },
+    },
+    /* --- end #46 --- */
     /* --- end khipu-private#147 --- */
 
     /* =======================================================================
