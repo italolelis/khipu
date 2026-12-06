@@ -21,13 +21,12 @@
    with no rate on its date) silences the finding instead of being left out.
 --------------------------------------------------------------------------- */
 
+import { round2 } from "@/lib/utils";
 import { daysUntil, periodPassesOn } from "@/lib/holding-period";
 import { coinUnits, money } from "@/lib/format";
 import { dayBefore, urgency } from "../year-end";
 import type { InvestmentFacts, TaxAccountFacts, YearEndFacts, YearEndFinding, YearEndRule } from "../types";
 import { deducts } from "./investments";
-
-const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** What one account's year to date amounts to, at the reader's share of it. */
 type AccountYear = {

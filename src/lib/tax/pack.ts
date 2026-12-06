@@ -167,7 +167,7 @@ export function snapshotInputs(forms: PackForm[]): FiledInputs {
 
 /** Equal to the cent, because a form takes cents and a float sum differs in the last bit. */
 const sameFigure = (a: number | null, b: number | null): boolean =>
-  a === b || (a !== null && b !== null && Math.round(a * 100) === Math.round(b * 100));
+  a === b || (a !== null && b !== null && round2(a) === round2(b));
 
 export type PackBody = {
   filing: PackFiling | null;

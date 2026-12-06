@@ -34,13 +34,13 @@
      every letting into one line and asked the reader to split it back by hand.
 --------------------------------------------------------------------------- */
 
+import { round2 } from "@/lib/utils";
 import { purposeOf } from "@/lib/property/kinds";
 import { countryNameOf, geographyOf, meetsCondition, treatyNoticeFor } from "./geography";
 import type {
   FormInput, FormLine, FormRule, GeographicCondition, LinePlacement, PropertyTaxFact, TaxDocument, TaxFacts,
 } from "./types";
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
 const yearOf = (d: string) => Number(d.slice(0, 4));
 const monthOf = (d: string) => Number(d.slice(5, 7));
 const pct = (fraction: number) => `${round2(fraction * 100)}%`;

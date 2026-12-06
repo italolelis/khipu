@@ -33,6 +33,7 @@
    is income at receipt and not a sale.
 --------------------------------------------------------------------------- */
 
+import { round2 } from "@/lib/utils";
 import { periodPassesOn } from "@/lib/holding-period";
 import type { ConsumedLot } from "../ledger";
 import type {
@@ -77,7 +78,6 @@ const KEYS = {
   gain: "so-crypto-gain",
 };
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
 const eur = (n: number) => round2(n).toFixed(2);
 const coinName = (id: string) => id.replace(/^coin:/, "");
 

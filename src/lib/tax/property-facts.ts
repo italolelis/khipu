@@ -21,6 +21,7 @@
 --------------------------------------------------------------------------- */
 
 import { convert, loadFxRates } from "@/lib/money/currency";
+import { round2 } from "@/lib/utils";
 import { loanSchedule } from "@/lib/property";
 import { costKind, purposeOf } from "@/lib/property/kinds";
 import type { Scope } from "@/lib/scope";
@@ -113,7 +114,7 @@ export async function readPropertyFacts(
       }
       schedule = stuck.length
         ? { withheld: stuck.join("; ") }
-        : { amount: Math.round(amount * 100) / 100, loans: ownLoans.map((l) => l.name) };
+        : { amount: round2(amount), loans: ownLoans.map((l) => l.name) };
     }
 
     return {
@@ -123,7 +124,7 @@ export async function readPropertyFacts(
       purchasePrice: p.purchasePrice === null
         ? null
         : to(p.purchasePrice, p.currency, p.contractDate ?? p.handoverDate ?? window.to, currency),
-      acquisitionCosts: Math.round(acquisitionCosts * 100) / 100,
+      acquisitionCosts: round2(acquisitionCosts),
       paidCosts, interest: { claimed, schedule }, fxGap,
     };
   }));

@@ -46,6 +46,7 @@
    line reads its own bucket.
 --------------------------------------------------------------------------- */
 
+import { round2 } from "@/lib/utils";
 import { lotsHeldAt, type TaxDisposal } from "../ledger";
 import { shareWorking } from "../share";
 import type {
@@ -55,7 +56,6 @@ import type {
 import { deemedReceived, monthFactor, vorabpauschalePerUnit } from "./vorabpauschale";
 
 const HOME = "DE";
-const round2 = (n: number) => Math.round(n * 100) / 100;
 const eur = (n: number) => round2(n).toFixed(2);
 
 /* -------------------------------- inputs -------------------------------- */
