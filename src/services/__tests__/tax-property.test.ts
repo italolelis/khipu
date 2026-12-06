@@ -5,7 +5,7 @@ import { scopeFor } from "@/lib/scope";
 import { saveProfile } from "@/lib/profile";
 import { sessionContext } from "@/services/operation";
 import { addCost, createLoan, createProperty, getPropertyPage, updateProperty } from "@/services/property";
-import { getTaxPack, setTaxResidence } from "@/services/tax";
+import { getTaxPack, setTaxResidence, updateTaxDocument, updateTaxFiling, updateTaxLine } from "@/services/tax";
 
 /* ---------------------------------------------------------------------------
    ANLAGE V THROUGH THE TAX SERVICE (#48, ADR-0036): the German pack's letting
@@ -33,13 +33,18 @@ const flat = (over: Record<string, unknown> = {}) => ({
   },
 });
 
-async function vForm(ctx: Awaited<ReturnType<typeof reader>>) {
+async function vForms(ctx: Awaited<ReturnType<typeof reader>>) {
   const p = await getTaxPack(ctx, { year: YEAR });
   assert.equal(p.kind, "PACK");
   if (p.kind !== "PACK") throw new Error("no pack");
-  const form = p.forms.find((f) => f.key === "V");
-  assert.ok(form);
-  return { pack: p, lines: new Map(form.lines.map((l) => [l.key, l])) };
+  return { pack: p, forms: p.forms.filter((f) => f.key === "V") };
+}
+
+/** The one Anlage V of a reader with at most one letting, its lines by their declared key. */
+async function vForm(ctx: Awaited<ReturnType<typeof reader>>) {
+  const { pack, forms } = await vForms(ctx);
+  assert.equal(forms.length, 1, "one Anlage V");
+  return { pack, form: forms[0]!, lines: new Map(forms[0]!.lines.map((l) => [l.lineKey, l])) };
 }
 
 const interest = (ctx: Awaited<ReturnType<typeof reader>>, propertyId: number, amount: number, paidOn: string) =>
@@ -121,9 +126,9 @@ test("PRE-LETTING COSTS APPEAR WITH NO RENT, WITH THE EVIDENCE OF INTENT ON THE 
   const { pack, lines } = await vForm(ctx);
   assert.equal(lines.get("v-prelet-costs")?.figure, 1200);
   assert.equal(lines.get("v-maintenance"), undefined, "a cost before the first letting is not also an ordinary repair");
-  const doc = pack.documents.find((d) => d.key === "intent-to-let");
+  const doc = pack.documents.find((d) => d.documentKey === "intent-to-let");
   assert.ok(doc, "the checklist names the evidence of intent to let");
-  assert.deepEqual(doc.lines, ["v-prelet-costs"]);
+  assert.deepEqual(doc.lines, [`v-prelet-costs@property:${id}`]);
 });
 
 test("after possession passed, a repair is an ordinary line", async () => {
@@ -223,17 +228,66 @@ test("the ownership share is set on the property's form and refused when it is n
   }
 });
 
-test("TWO LETTINGS: the line total is shown with a source per property, and the workings say to file each", async () => {
+test("ANLAGE V IS ONE FORM PER PROPERTY: each letting has its own form, its own lines and its own figures", async () => {
   const ctx = await reader();
   const a = await createProperty(ctx, flat({ name: "Flat A", handoverDate: `${YEAR}-02-01` }));
   const b = await createProperty(ctx, flat({ name: "Flat B", handoverDate: `${YEAR}-02-01` }));
   await interest(ctx, a.id, 100, `${YEAR}-05-01`);
   await interest(ctx, b.id, 40, `${YEAR}-05-01`);
-  const line = (await vForm(ctx)).lines.get("v-interest");
-  assert.ok(line && line.derived.kind === "known");
-  assert.equal(line.figure, 140);
-  assert.deepEqual(line.derived.sources.map((s) => s.amount), [100, 40]);
-  assert.match(line.derived.workings[0], /filed once per property/);
+  const { forms } = await vForms(ctx);
+  assert.deepEqual(forms.map((f) => f.subject?.name), ["Flat A", "Flat B"]);
+  assert.notEqual(forms[0]!.ref, forms[1]!.ref, "each form is addressed on its own");
+  const lineOf = (i: number) => forms[i]!.lines.find((l) => l.lineKey === "v-interest");
+  assert.equal(lineOf(0)?.figure, 100);
+  assert.equal(lineOf(1)?.figure, 40);
+  assert.notEqual(lineOf(0)?.key, lineOf(1)?.key);
+  const first = lineOf(0)!.derived;
+  const text = first.kind === "known" ? first.workings.join(" ") : "";
+  assert.doesNotMatch(text, /Flat B/, "one property's form says nothing of another's");
+});
+
+test("ONE PROPERTY WITHHELD DOES NOT WITHHOLD ANOTHER'S LINES", async () => {
+  const ctx = await reader();
+  const a = await createProperty(ctx, flat({ name: "Flat A", handoverDate: `${YEAR}-02-01` }));
+  const b = await createProperty(ctx, flat({ name: "Casa B", countryCode: "BR", currency: "BRL" }));
+  await interest(ctx, a.id, 100, `${YEAR}-05-01`);
+  await interest(ctx, b.id, 4000, `${YEAR}-05-01`);
+  const { forms } = await vForms(ctx);
+  const of = (name: string) => forms.find((f) => f.subject?.name === name)!.lines.find((l) => l.lineKey === "v-interest")!;
+  assert.equal(of("Flat A").figure, 100);
+  const casa = of("Casa B").derived;
+  assert.equal(casa.kind, "withheld");
+  assert.match(casa.kind === "withheld" ? casa.reason : "", /no exchange rate is stored for BRL/);
+});
+
+test("TICKS, OVERRIDES, DOCUMENTS AND THE FILED SNAPSHOT ARE EACH PROPERTY'S OWN", async () => {
+  const ctx = await reader();
+  const a = await createProperty(ctx, flat({ name: "Flat A", handoverDate: `${YEAR}-02-01` }));
+  const b = await createProperty(ctx, flat({ name: "Flat B", handoverDate: `${YEAR}-02-01` }));
+  await interest(ctx, a.id, 100, `${YEAR}-05-01`);
+  await interest(ctx, b.id, 40, `${YEAR}-05-01`);
+  const before = await vForms(ctx);
+  const keyOf = (i: number) => before.forms[i]!.lines.find((l) => l.lineKey === "v-interest")!.key;
+  await updateTaxLine(ctx, { year: YEAR, line: keyOf(0), change: { entered: true, override: 90 } });
+  await assert.rejects(updateTaxLine(ctx, { year: YEAR, line: "v-interest@property:999999", change: { entered: true } }), /no line/);
+  await assert.rejects(updateTaxLine(ctx, { year: YEAR, line: "v-interest", change: { entered: true } }), /no line/);
+
+  const statements = before.pack.documents.filter((d) => d.documentKey === "loan-interest-statement");
+  assert.equal(statements.length, 2, "each property's lender statement is its own document");
+  assert.deepEqual(statements.map((d) => d.lines), [[keyOf(0)], [keyOf(1)]]);
+  await updateTaxDocument(ctx, { year: YEAR, document: statements[1]!.key, change: { gathered: true } });
+
+  await updateTaxFiling(ctx, { year: YEAR, filed: true });
+  await interest(ctx, b.id, 5, `${YEAR}-06-01`);
+  const after = await vForms(ctx);
+  const [la, lb] = after.forms.map((f) => f.lines.find((l) => l.lineKey === "v-interest")!);
+  assert.equal(la!.entered, true);
+  assert.equal(la!.figure, 90, "the override is on Flat A's line only");
+  assert.equal(lb!.entered, false);
+  assert.equal(lb!.override, null);
+  assert.equal(la!.sinceFiling, null, "Flat A did not move");
+  assert.deepEqual(lb!.sinceFiling, { was: 40, added: false });
+  assert.deepEqual(after.pack.documents.filter((d) => d.documentKey === "loan-interest-statement").map((d) => d.gathered), [false, true]);
 });
 
 test("a home the reader lives in has no letting lines", async () => {
@@ -247,8 +301,11 @@ test("the property page carries one row to the lines, and a home carries none", 
   const ctx = await reader();
   const let_ = await createProperty(ctx, flat());
   const home = await createProperty(ctx, flat({ name: "Home", use: "home" }));
+  await interest(ctx, let_.id, 100, `${YEAR}-05-01`);
   const row = (await getPropertyPage(ctx, { id: let_.id })).taxRow;
-  assert.deepEqual(row, { href: `/tax/${YEAR}/property`, form: "Anlage V", year: YEAR });
+  const ref = (await vForm(ctx)).form.ref;
+  assert.deepEqual(row, { href: `/tax/${YEAR}/property?form=${encodeURIComponent(ref)}`, form: "Anlage V", year: YEAR },
+    "the row opens this property's own Anlage V");
   assert.equal((await getPropertyPage(ctx, { id: home.id })).taxRow, null);
 });
 

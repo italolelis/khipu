@@ -894,7 +894,9 @@ _Avoid_: Correction — it says Khipu was wrong, which it may not have been.
 **Tax pack**:
 Everything Khipu prepares for one person and one Tax year: the Form inputs, their
 workings, any Line overrides beside them, and the documents each line rests on.
-What the reader types into filing software or hands to an advisor.
+What the reader types into filing software or hands to an advisor. A form filed
+once per subject (Anlage V, once per let property) appears in the pack once per
+subject, and each instance has its own lines, ticks, overrides and documents.
 _Avoid_: Tax return — the return is what is filed, and "return" already means an
 investment return everywhere else in this app. Tax report — suggests a finished
 assessment.

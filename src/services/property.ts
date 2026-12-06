@@ -37,6 +37,7 @@ import {
 import { getProfile, profileBrief } from "@/lib/profile";
 import * as property from "@/lib/property";
 import { getJurisdiction } from "@/lib/tax/registry";
+import { qualify } from "@/lib/tax/pack";
 import type {
   CostInput, CostView, DismissedProposal, HoldingReading, InstalmentInput, InstalmentKind,
   InstalmentView, LoanEventInput, LoanInput, LoanScheduleView, LoanView, PropertyInput,
@@ -186,7 +187,7 @@ export type PropertyTaxRow = { href: string; form: string; year: number };
  * reader's residence has a pack for, else the open year, found WITHOUT building
  * a pack: this page must not pay for every year's lines to draw one link.
  */
-async function propertyTaxRow(scope: Scope, use: string, profileResidence: string | null): Promise<PropertyTaxRow | null> {
+async function propertyTaxRow(scope: Scope, id: number, use: string, profileResidence: string | null): Promise<PropertyTaxRow | null> {
   if (use === "home") return null;
   const openYear = new Date().getUTCFullYear();
   const recorded = new Map((await scope.store.tax.residences()).map((r) => [r.year, r]));
@@ -197,7 +198,11 @@ async function propertyTaxRow(scope: Scope, use: string, profileResidence: strin
     const forms = country ? getJurisdiction(country) : null;
     if (forms?.code === country && forms.forms) {
       const form = forms.forms.forms.find((f) => f.reading === "property");
-      if (form) return { href: `/tax/${year}/property`, form: form.name, year };
+      /* A FORM FILED PER PROPERTY OPENS ON THIS PROPERTY'S OWN INSTANCE (`?form=`),
+         the key the Tax pack gives it; a property with no line yet falls back to
+         the reading's first form there. */
+      const ref = form?.per === "property" ? qualify(form.key, { kind: "property", id: String(id) }) : form?.key;
+      if (form && ref) return { href: `/tax/${year}/property?form=${encodeURIComponent(ref)}`, form: form.name, year };
     }
   }
   return null;
@@ -237,7 +242,7 @@ export const getPropertyPage = defineOperation({
          property's country, declares the holding period (spec #43). */
       holding: property.holdingReading(found, new Date().toISOString().slice(0, 10), residence),
       /* --- #48 --- */
-      taxRow: await propertyTaxRow(ctx.scope, found.use, residence),
+      taxRow: await propertyTaxRow(ctx.scope, found.id, found.use, residence),
       /* --- end #48 --- */
     };
   },

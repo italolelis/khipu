@@ -9,9 +9,11 @@
    j and k) move between lines, c copies the figure, space ticks the line as
    entered. Ignored while typing in a field or inside the drawer.
 
-   THE FORM IS `?form=`, A FILTER ON THIS TAB. A form of another reading, or none
-   at all, falls back to the reading's first form (ADR-0030: a reading is never
-   nothing). The spotlight resets when the form changes, by keying the pane.
+   THE FORM IS `?form=`, A FILTER ON THIS TAB, naming one form instance by its
+   `ref` (`V@property:12` for one property's Anlage V). A bare form key opens that
+   form's first instance; a form of another reading, or none at all, falls back
+   to the reading's first form (ADR-0030: a reading is never nothing). The
+   spotlight resets when the form changes, by keying the pane.
 
    A FIGURE THAT IS NOT THERE SAYS WHY. A withheld line spotlights its reason and
    the one action that fills it; in the list it is marked "Needs you" or "No
@@ -30,6 +32,7 @@ import {
   ChangedSinceFiled, CopyButton, EnteredTick, LineDrawer, Progress, ProvenanceMark, type Pack,
 } from "@/components/tax/parts";
 import { lineLabel, useLineMark } from "@/components/tax/line";
+import { formTitle } from "@/lib/tax/pack";
 import { copyText } from "@/components/tax/copy";
 import { cn } from "@/lib/utils";
 import type { PackForm } from "@/lib/tax/pack";
@@ -39,7 +42,7 @@ export function TaxFiling({ pack, reading }: { pack: Pack; reading: FormReading 
   const params = useSearchParams();
   const forms = pack.forms.filter((f) => f.reading === reading);
   const wanted = params.get("form");
-  const form = forms.find((f) => f.key === wanted) ?? forms[0];
+  const form = forms.find((f) => f.ref === wanted) ?? forms.find((f) => f.key === wanted) ?? forms[0];
 
   if (!form) {
     return (
@@ -48,7 +51,7 @@ export function TaxFiling({ pack, reading }: { pack: Pack; reading: FormReading 
       </Page>
     );
   }
-  return <FilingPane key={form.key} pack={pack} forms={forms} form={form} reading={reading} />;
+  return <FilingPane key={form.ref} pack={pack} forms={forms} form={form} reading={reading} />;
 }
 
 function FilingPane({ pack, forms, form, reading }: {
@@ -78,19 +81,20 @@ function FilingPane({ pack, forms, form, reading }: {
 
   return (
     <Page
-      hero={<Hero label={form.name}
+      hero={<Hero label={formTitle(form)}
         value={<>{form.entered} <span className="text-muted-foreground">of {lines.length}</span></>}
         note={<span className="font-mono text-[12px]">entered · {form.plain} · {pack.year}</span>} />}
     >
       <div className="grid gap-5 lg:grid-cols-[200px_1fr]">
         <nav aria-label="Forms" className="flex flex-row gap-1 overflow-x-auto lg:sticky lg:top-4 lg:flex-col lg:self-start">
           {forms.map((f) => {
-            const on = f.key === form.key;
+            const on = f.ref === form.ref;
             return (
-              <Link key={f.key} href={`/tax/${pack.year}/${reading}?form=${encodeURIComponent(f.key)}`} scroll={false}
+              <Link key={f.ref} href={`/tax/${pack.year}/${reading}?form=${encodeURIComponent(f.ref)}`} scroll={false}
                 aria-current={on ? "page" : undefined}
                 className={cn("flex shrink-0 flex-col gap-1.5 rounded-lg px-3 py-2", on ? "bg-surface-2" : "hover:bg-surface-2/60")}>
                 <span className={cn("text-[13px]", on && "font-medium")}>{f.name}</span>
+                {f.subject && <span className="-mt-1 text-[11.5px] text-muted-foreground">{f.subject.name}</span>}
                 <Progress done={f.entered} total={f.lines.length} />
               </Link>
             );
@@ -157,7 +161,7 @@ function FilingPane({ pack, forms, form, reading }: {
           </div>
         )}
       </div>
-      {opened && <LineDrawer pack={pack} line={opened} formName={form.name} onClose={() => setOpen(null)} />}
+      {opened && <LineDrawer pack={pack} line={opened} formName={formTitle(form)} onClose={() => setOpen(null)} />}
     </Page>
   );
 }

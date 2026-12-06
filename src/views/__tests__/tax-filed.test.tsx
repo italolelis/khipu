@@ -27,6 +27,7 @@ const line = (over: Partial<PackLine> & Pick<PackLine, "key">): PackLine => ({
   authority: "Test Act §1",
   derived: { kind: "known", value: 80, workings: ["Summed the interest rows"], sources: [{ label: "Bank", amount: 80 }] },
   override: null, figure: 80, provenance: "DERIVED", entered: false, needsReader: false, documents: [], sinceFiling: null,
+  lineKey: over.key,
   ...over,
 });
 
@@ -47,8 +48,8 @@ const pack = (over: Partial<Extract<TaxPack, { kind: "PACK" }>> = {}): Extract<T
   residenceChoices: [{ code: "ZZ", name: "Testland" }],
   filing: { filedOn: "2026-05-31", changed: 2, removed: [{ key: "gone", plain: "Closed position", was: 12 }] },
   forms: [
-    { key: "A", name: "Form A", plain: "Capital income", reading: "investments", lines: LINES, entered: 0, needsReader: 1 },
-    { key: "B", name: "Form B", plain: "Letting", reading: "property", lines: [], entered: 0, needsReader: 0 },
+    { key: "A", ref: "A", subject: null, name: "Form A", plain: "Capital income", reading: "investments", lines: LINES, entered: 0, needsReader: 1 },
+    { key: "B", ref: "B", subject: null, name: "Form B", plain: "Letting", reading: "property", lines: [], entered: 0, needsReader: 0 },
   ],
   documents: [],
   entered: 0, total: 3, ready: 2,
@@ -152,4 +153,19 @@ test("A PROVISIONAL PACK IS PRINTED AS PROVISIONAL, AND NEVER AS FILED", () => {
 
 test("PRIVACY: every amount on the printout is behind <Money>, the footnotes included", (t) => {
   privacyContract(t, "/tax/2025/print", () => render(<TaxPrint pack={pack()} />));
+});
+
+test("A FORM FILED PER PROPERTY IS PRINTED ONCE PER PROPERTY, EACH UNDER ITS OWN NAME, AND OPENED BY ITS OWN REF", () => {
+  const v = (id: string, name: string, value: number) => ({
+    key: "B", ref: `B@property:${id}`, subject: { kind: "property" as const, id, name },
+    name: "Form B", plain: "Letting", reading: "property" as const, entered: 0, needsReader: 0,
+    lines: [line({ key: `b-interest@property:${id}`, lineKey: "b-interest", form: "B", plain: "Loan interest", figure: value })],
+  });
+  const p = pack({ forms: [pack().forms[0]!, v("1", "Flat One", 100), v("2", "Flat Two", 40)] });
+  const t = text(render(<TaxPrint pack={p} />));
+  assert.ok(t.indexOf("Form B: Flat One") >= 0 && t.indexOf("Form B: Flat Two") > t.indexOf("Form B: Flat One"), t);
+  atReading("form=B%40property%3A2");
+  const filing = text(render(<TaxFiling pack={p} reading="property" />));
+  atReading("");
+  assert.match(filing, /Form B: Flat Two/, "?form= opens the instance it names");
 });

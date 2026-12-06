@@ -229,7 +229,8 @@ const GERMANY_FORMS: FormsPack = {
     { key: "KAP", name: "Anlage KAP", plain: "Capital income", reading: "investments" },
     { key: "KAP-INV", name: "Anlage KAP-INV", plain: "Investment funds", reading: "investments" },
     { key: "SO", name: "Anlage SO", plain: "Private sales and other income", reading: "investments" },
-    { key: "V", name: "Anlage V", plain: "Letting", reading: "property" },
+    /* One per let property, as the form is filed: each has its own lines, ticks and documents. */
+    { key: "V", name: "Anlage V", plain: "Letting", reading: "property", per: "property" },
   ],
   lines: [
     /* --- #48 --- */

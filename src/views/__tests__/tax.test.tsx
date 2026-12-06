@@ -29,6 +29,7 @@ const line = (over: Partial<PackLine> & Pick<PackLine, "key">): PackLine => ({
   authority: "Test Act §1",
   derived: { kind: "known", value: 80, workings: ["Summed the interest rows"], sources: [{ label: "Bank", amount: 80 }] },
   override: null, figure: 80, provenance: "DERIVED", entered: false, needsReader: false, documents: [], sinceFiling: null,
+  lineKey: over.key,
   ...over,
 });
 
@@ -48,12 +49,12 @@ const pack = (over: Partial<Extract<TaxPack, { kind: "PACK" }>> = {}): Extract<T
   residence: { country: "ZZ", source: "RECORDED", changedResidence: false },
   residenceChoices: [{ code: "ZZ", name: "Testland" }, { code: "PT", name: "Portugal" }],
   forms: [
-    { key: "A", name: "Form A", plain: "Capital income", reading: "investments", lines: LINES, entered: 1, needsReader: 1 },
-    { key: "B", name: "Form B", plain: "Letting", reading: "property", lines: [], entered: 0, needsReader: 0 },
+    { key: "A", ref: "A", subject: null, name: "Form A", plain: "Capital income", reading: "investments", lines: LINES, entered: 1, needsReader: 1 },
+    { key: "B", ref: "B", subject: null, name: "Form B", plain: "Letting", reading: "property", lines: [], entered: 0, needsReader: 0 },
   ],
   documents: [
-    { key: "statement", label: "Annual tax statement", why: "Backs the interest line.", gathered: true, note: "Blue folder", lines: ["a-known"] },
-    { key: "lease", label: "Lease", why: "Backs the rent line.", gathered: false, note: null, lines: [] },
+    { key: "statement", documentKey: "statement", subject: null, label: "Annual tax statement", why: "Backs the interest line.", gathered: true, note: "Blue folder", lines: ["a-known"] },
+    { key: "lease", documentKey: "lease", subject: null, label: "Lease", why: "Backs the rent line.", gathered: false, note: null, lines: [] },
   ],
   entered: 1, total: 3, ready: 2, filing: null,
   ...over,

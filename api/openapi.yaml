@@ -14969,11 +14969,21 @@ components:
 
     TaxForm:
       type: object
-      required: [key, name, plain, reading, lines_entered, lines_total, lines_needing_you, lines]
+      description: >-
+        One instance of a form. A form filed once per subject (Anlage V, once per
+        property) appears once per subject, each with its own lines, ticks and
+        documents; `ref` tells the instances apart.
+      required: [key, ref, name, plain, reading, lines_entered, lines_total, lines_needing_you, lines]
       properties:
         key:
           type: string
           examples: [KAP]
+        ref:
+          type: string
+          description: This instance. The form key, qualified with its subject when the form is filed per subject.
+          examples: [KAP, "V@property:12"]
+        subject:
+          $ref: "#/components/schemas/TaxFormSubject"
         name:
           type: string
           examples: [Anlage KAP]
@@ -14997,12 +15007,32 @@ components:
           items:
             $ref: "#/components/schemas/TaxLine"
 
+    TaxFormSubject:
+      type: object
+      description: Who a per-subject form instance is filed for.
+      required: [kind, id, name]
+      properties:
+        kind:
+          type: string
+          x-extensible-enum: [PROPERTY]
+        id:
+          type: string
+        name:
+          type: string
+
     TaxLine:
       type: object
-      required: [key, form, plain_label, explanation, authority, figure, derived, provenance, entered, needs_you, workings, sources, documents]
+      required: [key, line_key, form, plain_label, explanation, authority, figure, derived, provenance, entered, needs_you, workings, sources, documents]
       properties:
         key:
           type: string
+          description: >-
+            This line in this pack, and the key its marks are written under: the
+            declared line key, qualified with its form's subject on a per-subject form.
+          examples: [kap-interest, "v-interest@property:12"]
+        line_key:
+          type: string
+          description: The declared line, the same on every instance of its form.
         form:
           type: string
         line_number:
@@ -15065,10 +15095,16 @@ components:
 
     TaxDocument:
       type: object
-      required: [key, label, why, gathered, lines]
+      required: [key, document_key, label, why, gathered, lines]
       properties:
         key:
           type: string
+          description: The key its marks are written under, qualified with a subject when the document is one instance's.
+        document_key:
+          type: string
+          description: The declared document, the same for every subject.
+        subject:
+          $ref: "#/components/schemas/TaxFormSubject"
         label:
           type: string
         why:

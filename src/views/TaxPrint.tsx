@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import type { PackLine } from "@/lib/tax/pack";
 import type { TaxPack } from "@/services/tax";
 import { PrintButton } from "@/components/tax/PrintButton";
+import { formTitle } from "@/lib/tax/pack";
 import { Dt } from "@/components/ui/date-text";
 import { Money } from "@/components/ui/money";
 
@@ -119,9 +120,9 @@ export function TaxPrint({ pack }: { pack: TaxPack & { kind: "PACK" } }): ReactN
           /* Footnote numbers run through the whole document, so one marker never names two notes. */
           const notes: Note[] = [];
           return (
-            <tbody key={form.key}>
+            <tbody key={form.ref}>
               <tr className="form-head">
-                <th colSpan={3}>{form.name}<small>{form.plain}</small></th>
+                <th colSpan={3}>{formTitle(form)}<small>{form.plain}</small></th>
               </tr>
               {form.lines.length === 0 && (
                 <tr><td colSpan={3} className="why">No line on this form is prepared yet.</td></tr>

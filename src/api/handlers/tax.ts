@@ -21,7 +21,7 @@ import {
   type TaxDocumentChange, type TaxLineChange, type TaxPack,
 } from "@/services/tax";
 import type { PackLine } from "@/lib/tax/pack";
-import type { FormNeed } from "@/lib/tax/types"; // #47
+import type { FormNeed, FormSubject } from "@/lib/tax/types"; // #47
 import type { components } from "../generated/openapi";
 import { money, moneyFigure } from "../figure";
 import { need, type Handler } from "../handler-types";
@@ -39,7 +39,7 @@ function lineToWire(l: PackLine, cur: string): Schemas["TaxLine"] {
     ? moneyFigure(l.derived.value, cur)
     : moneyFigure({ withheld: l.derived.reason }, cur);
   return {
-    key: l.key, form: l.form,
+    key: l.key, line_key: l.lineKey, form: l.form,
     ...(l.line !== null ? { line_number: l.line } : {}),
     ...(l.official !== null ? { official_label: l.official } : {}),
     plain_label: l.plain, explanation: l.explanation, authority: l.authority,
@@ -75,6 +75,10 @@ function needToWire(n: FormNeed): Schemas["TaxLineNeed"] {
 }
 /* --- end #47 --- */
 
+function subjectToWire(s: FormSubject): Schemas["TaxFormSubject"] {
+  return { kind: s.kind.toUpperCase(), id: s.id, name: s.name };
+}
+
 /** The Service's pack on the wire. Exported so the MCP test can hand it a pack with lines. */
 export function packToWire(p: TaxPack): Schemas["TaxPack"] {
   const residence = {
@@ -99,12 +103,14 @@ export function packToWire(p: TaxPack): Schemas["TaxPack"] {
       },
     } : {}),
     forms: p.forms.map((f) => ({
-      key: f.key, name: f.name, plain: f.plain, reading: f.reading.toUpperCase(),
+      key: f.key, ref: f.ref, ...(f.subject ? { subject: subjectToWire(f.subject) } : {}),
+      name: f.name, plain: f.plain, reading: f.reading.toUpperCase(),
       lines_entered: f.entered, lines_total: f.lines.length, lines_needing_you: f.needsReader,
       lines: f.lines.map((l) => lineToWire(l, p.currency)),
     })),
     documents: p.documents.map((d) => ({
-      key: d.key, label: d.label, why: d.why, gathered: d.gathered,
+      key: d.key, document_key: d.documentKey, ...(d.subject ? { subject: subjectToWire(d.subject) } : {}),
+      label: d.label, why: d.why, gathered: d.gathered,
       ...(d.note !== null ? { note: d.note } : {}), lines: d.lines,
     })),
   };

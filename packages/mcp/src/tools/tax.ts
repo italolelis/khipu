@@ -17,8 +17,11 @@ import { Money, MoneyFigure } from "../figures.js";
 import { dropNulls } from "../compact.js";
 import { defineTool, success } from "../tool.js";
 
+/* A form filed once per subject (Anlage V, per property) appears once per subject. */
+const Subject = z.object({ kind: z.string(), id: z.string(), name: z.string() });
+
 const Line = z.object({
-  key: z.string(), form: z.string(), line_number: z.number().optional(), official_label: z.string().optional(),
+  key: z.string(), line_key: z.string(), form: z.string(), line_number: z.number().optional(), official_label: z.string().optional(),
   plain_label: z.string(), explanation: z.string(), authority: z.string(),
   figure: MoneyFigure, derived: MoneyFigure, override: Money.optional(),
   provenance: z.enum(["DERIVED", "OVERRIDE", "WITHHELD"]),
@@ -43,11 +46,12 @@ export const TaxPack = z.object({
     removed: z.array(z.object({ key: z.string(), plain_label: z.string(), was: MoneyFigure })),
   }).optional(),
   forms: z.array(z.object({
-    key: z.string(), name: z.string(), plain: z.string(), reading: z.string(),
+    key: z.string(), ref: z.string(), subject: Subject.optional(), name: z.string(), plain: z.string(), reading: z.string(),
     lines_entered: z.number(), lines_total: z.number(), lines_needing_you: z.number(), lines: z.array(Line),
   })),
   documents: z.array(z.object({
-    key: z.string(), label: z.string(), why: z.string(), gathered: z.boolean(), note: z.string().optional(),
+    key: z.string(), document_key: z.string(), subject: Subject.optional(),
+    label: z.string(), why: z.string(), gathered: z.boolean(), note: z.string().optional(),
     lines: z.array(z.string()),
   })),
 });

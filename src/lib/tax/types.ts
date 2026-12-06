@@ -280,7 +280,26 @@ export type TaxForm = {
   /** What it is for, in plain words: "Capital income". */
   plain: string;
   reading: FormReading;
+  /**
+   * Filed once per subject of this kind (Anlage V: one per Property), rather
+   * than once per Tax year. Absent is the ordinary form, filed once.
+   *
+   * A DECLARATION, NOT A LOOP IN A RULE. The service finds the reader's
+   * subjects (`TaxFacts.subjects`), runs the form's rules once per subject with
+   * `TaxFacts.subject` set, and keeps each instance's lines, ticks, overrides,
+   * documents and Filed figures apart, so one property withheld never
+   * withholds another's lines and a tick on one flat's interest is not a tick
+   * on the other's. Before this, Anlage V summed every letting into one line
+   * and asked the reader to split it back by hand.
+   */
+  per?: FormSubjectKind;
 };
+
+/** What a form can be filed once per. A closed list: each kind needs the service to find its subjects. */
+export type FormSubjectKind = "property";
+
+/** One subject a per-subject form is filed for. `id` is the subject's own id, as text. */
+export type FormSubject = { kind: FormSubjectKind; id: string; name: string };
 
 /**
  * The figure a rule prepares for one Form line, or why it prepared none.
@@ -361,6 +380,13 @@ export interface TaxFacts {
   to: string;
   /** The pack's currency: every Form input is in it. */
   currency: string;
+  /**
+   * The subject a per-subject form's rules are run for (`TaxForm.per`), or null
+   * for an ordinary form. A rule of a per-subject form reads only this subject.
+   */
+  subject: FormSubject | null;
+  /** The reader's subjects of a kind, in a stable order: each gets its own instance of a per-subject form. */
+  subjects(kind: FormSubjectKind): Promise<FormSubject[]>;
   /* --- #48 --- */
   /** The country the pack was built under (the year's residence), ISO 3166-1 alpha-2. */
   residence: string;

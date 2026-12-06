@@ -101,12 +101,12 @@ export function TaxYear({ pack }: { pack: TaxPack }) {
       <Section title="Forms" description="Each form's lines, with the figure to type in. Never the tax owed.">
         <div className="grid gap-3 sm:grid-cols-2">
           {pack.forms.map((f) => (
-            <Link key={f.key} href={`/tax/${pack.year}/${f.reading}?form=${encodeURIComponent(f.key)}`}
+            <Link key={f.ref} href={`/tax/${pack.year}/${f.reading}?form=${encodeURIComponent(f.ref)}`}
               className="flex flex-col gap-3 rounded-2xl bg-card p-4 ring-1 ring-border transition-shadow hover:ring-foreground/25">
               <span className="flex items-start justify-between gap-3">
                 <span>
                   <span className="block text-[15px] font-semibold">{f.name}</span>
-                  <span className="block text-[12.5px] text-muted-foreground">{f.plain}</span>
+                  <span className="block text-[12.5px] text-muted-foreground">{f.subject ? `${f.plain}, ${f.subject.name}` : f.plain}</span>
                 </span>
                 <span className="font-mono text-[12px] text-muted-foreground">{f.entered}/{f.lines.length}</span>
               </span>

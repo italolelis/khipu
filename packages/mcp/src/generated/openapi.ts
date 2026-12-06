@@ -8644,9 +8644,17 @@ export interface components {
             forms: components["schemas"]["TaxForm"][];
             documents: components["schemas"]["TaxDocument"][];
         };
+        /** @description One instance of a form. A form filed once per subject (Anlage V, once per property) appears once per subject, each with its own lines, ticks and documents; `ref` tells the instances apart. */
         TaxForm: {
             /** @example KAP */
             key: string;
+            /**
+             * @description This instance. The form key, qualified with its subject when the form is filed per subject.
+             * @example KAP
+             * @example V@property:12
+             */
+            ref: string;
+            subject?: components["schemas"]["TaxFormSubject"];
             /** @example Anlage KAP */
             name: string;
             /** @example Capital income */
@@ -8660,8 +8668,21 @@ export interface components {
             lines_needing_you: number;
             lines: components["schemas"]["TaxLine"][];
         };
+        /** @description Who a per-subject form instance is filed for. */
+        TaxFormSubject: {
+            kind: string;
+            id: string;
+            name: string;
+        };
         TaxLine: {
+            /**
+             * @description This line in this pack, and the key its marks are written under: the declared line key, qualified with its form's subject on a per-subject form.
+             * @example kap-interest
+             * @example v-interest@property:12
+             */
             key: string;
+            /** @description The declared line, the same on every instance of its form. */
+            line_key: string;
             form: string;
             /**
              * Format: int32
@@ -8693,7 +8714,11 @@ export interface components {
             needs?: components["schemas"]["TaxLineNeed"][];
         };
         TaxDocument: {
+            /** @description The key its marks are written under, qualified with a subject when the document is one instance's. */
             key: string;
+            /** @description The declared document, the same for every subject. */
+            document_key: string;
+            subject?: components["schemas"]["TaxFormSubject"];
             label: string;
             why: string;
             gathered: boolean;

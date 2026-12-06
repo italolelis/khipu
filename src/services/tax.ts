@@ -27,10 +27,10 @@
 
 import { getJurisdiction, JURISDICTIONS } from "@/lib/tax/registry";
 import {
-  assemblePack, declaredDocuments, deriveLines, snapshotInputs, taxYearOf, taxYearWindow,
+  assemblePack, declaredDocuments, deriveLines, snapshotInputs, taxYearOf, taxYearWindow, unqualify,
   type DocumentMarks, type LineMarks, type PackBody,
 } from "@/lib/tax/pack";
-import type { FormsPack, Jurisdiction, PropertyTaxFact, TaxFacts } from "@/lib/tax/types";
+import type { FormSubject, FormSubjectKind, FormsPack, Jurisdiction, PropertyTaxFact, TaxFacts } from "@/lib/tax/types";
 /* --- #48 --- */
 import { readPropertyFacts } from "@/lib/tax/property-facts";
 /* --- end #48 --- */
@@ -178,11 +178,14 @@ function taxFacts(
      rules need no property (every line of a reader with none) costs nothing. */
   let properties: Promise<PropertyTaxFact[]> | undefined;
   /* --- end #48 --- */
+  const readProperties = () => (properties ??= readPropertyFacts(scope, window, jurisdiction.currency));
   return {
     year, ...window, currency: jurisdiction.currency,
+    subject: null,
+    subjects: (kind) => subjectsOf(kind, readProperties),
     /* --- #48 --- */
     residence,
-    properties: () => (properties ??= readPropertyFacts(scope, window, jurisdiction.currency)),
+    properties: readProperties,
     /* --- end #48 --- */
     /* --- #47 --- */
     investments: () => {
@@ -195,6 +198,18 @@ function taxFacts(
     },
     /* --- end #47 --- */
   };
+}
+
+/**
+ * The reader's subjects of one kind, for a form filed per subject. A property is
+ * a subject whatever its use: one with nothing to declare (a home) derives no
+ * line, and the pack drops an instance with none.
+ */
+async function subjectsOf(kind: FormSubjectKind, properties: () => Promise<PropertyTaxFact[]>): Promise<FormSubject[]> {
+  switch (kind) {
+    case "property":
+      return (await properties()).map((p) => ({ kind, id: String(p.id), name: p.name }));
+  }
 }
 
 /* -------------------------------- pack --------------------------------- */
@@ -244,12 +259,31 @@ function checkYear(year: number, openYear: number): void {
 }
 
 /** The pack a write applies to, or a refusal naming why that year takes no marks. */
-async function packForMarks(scope: Scope, year: number): Promise<{ code: string; forms: FormsPack }> {
+async function packForMarks(scope: Scope, year: number): Promise<{ code: string; forms: FormsPack; facts: TaxFacts }> {
   const openYear = openYearOf();
   checkYear(year, openYear);
   const r = await resolve(scope, year, openYear);
   if (!r.ok) throw new OperationRefused(`${r.reason}, so there is nothing to mark.`);
-  return { code: r.jurisdiction.code, forms: r.forms };
+  return { code: r.jurisdiction.code, forms: r.forms, facts: taxFacts(scope, year, r.jurisdiction, r.residence.country ?? r.jurisdiction.code) };
+}
+
+/**
+ * Whether a key a write names is one the year's pack can carry: a declared key
+ * on an ordinary form, or a declared key qualified with one of the reader's own
+ * subjects on a form filed per subject. A tick stored under a subject that is
+ * not the reader's, or under the bare key of a per-subject form, would be a mark
+ * on nothing that later reappears on something.
+ */
+async function instanceExists(
+  facts: TaxFacts, forms: FormsPack, key: string, declared: (k: string) => string[] | null,
+): Promise<boolean> {
+  const { key: base, subject } = unqualify(key);
+  const formKeys = declared(base);
+  if (!formKeys) return false;
+  const kinds = new Set(forms.forms.filter((f) => formKeys.includes(f.key)).map((f) => f.per ?? null));
+  if (!subject) return kinds.has(null);
+  if (!kinds.has(subject.kind as FormSubjectKind)) return false;
+  return (await facts.subjects(subject.kind as FormSubjectKind)).some((s) => s.id === subject.id);
 }
 
 /* ------------------------------ operations ----------------------------- */
@@ -342,8 +376,12 @@ export const updateTaxLine = defineOperation<
     if (change.override !== undefined && change.override !== null && !Number.isFinite(change.override)) {
       throw new OperationRefused("A Line override is a figure, or null to clear it.");
     }
-    const { code, forms } = await packForMarks(ctx.scope, year);
-    if (!forms.lines.some((l) => l.key === line)) {
+    const { code, forms, facts } = await packForMarks(ctx.scope, year);
+    const lineForms = (k: string) => {
+      const l = forms.lines.find((x) => x.key === k);
+      return l ? [l.form] : null;
+    };
+    if (!(await instanceExists(facts, forms, line, lineForms))) {
       throw new OperationNotFound(`The ${year} pack has no line ${line}.`);
     }
     const stored = (await ctx.scope.store.tax.lineMarks(code, year)).find((m) => m.lineKey === line);
@@ -372,8 +410,14 @@ export const updateTaxDocument = defineOperation<
     if (change.gathered === undefined && change.note === undefined) {
       throw new OperationRefused("Say what to change: gathered, note, or both.");
     }
-    const { code, forms } = await packForMarks(ctx.scope, year);
-    if (!declaredDocuments(forms).has(document)) {
+    const { code, forms, facts } = await packForMarks(ctx.scope, year);
+    /* The forms whose lines rest on the document: its instance is one of theirs. */
+    const documentForms = (k: string) => {
+      if (!declaredDocuments(forms).has(k)) return null;
+      const kinds = Object.entries(forms.documents).filter(([, ds]) => ds.some((d) => d.key === k)).map(([kind]) => kind);
+      return [...new Set(forms.lines.filter((l) => kinds.includes(l.kind)).map((l) => l.form))];
+    };
+    if (!(await instanceExists(facts, forms, document, documentForms))) {
       throw new OperationNotFound(`The ${year} pack has no document ${document}.`);
     }
     const stored = (await ctx.scope.store.tax.documentMarks(code, year)).find((m) => m.documentKey === document);

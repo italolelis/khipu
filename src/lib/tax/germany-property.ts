@@ -27,10 +27,11 @@
      date, an Effizienzhaus 40 certificate with QNG, the construction cost per
      square metre) are facts Khipu does not hold, so a figure would be a guess
      about eligibility. The line says what would fill it.
-   - ONE FIGURE PER LINE ACROSS PROPERTIES, WITH A SOURCE PER PROPERTY. Anlage V
-     is filed once per property and a Line has one figure, so a reader with two
-     lettings copies each property's source amount, not the line total. The
-     workings say so whenever there are two.
+   - ONE ANLAGE V PER PROPERTY (`per: "property"` on the form). Anlage V is filed
+     once per property, so every rule here reads the one property the instance is
+     for (`TaxFacts.subject`) and nothing else: one flat's missing exchange rate
+     withholds that flat's lines and never another's. An earlier version summed
+     every letting into one line and asked the reader to split it back by hand.
 --------------------------------------------------------------------------- */
 
 import { purposeOf } from "@/lib/property/kinds";
@@ -324,42 +325,30 @@ function treatySteps(p: PropertyTaxFact, residence: string): string[] {
   return steps;
 }
 
-function overProperties(
+/** The one property this Anlage V is for, run through a line's part. Absent with no property, or one out of the line's reach. */
+async function forProperty(
   facts: TaxFacts, where: GeographicCondition | undefined, part: (p: PropertyTaxFact) => Part,
 ): Promise<FormInput> {
-  return facts.properties().then((all): FormInput => {
-    const figures: Array<{ p: PropertyTaxFact; amount: number; steps: string[] }> = [];
-    for (const p of all) {
-      if (!inScope(p, facts) || !meetsCondition(where, p.countryCode)) continue;
-      let r: Part = part(p);
-      if (r.kind === "none") continue;
-      if (p.fxGap) r = withheld(p.fxGap);
-      else if (p.use === "mixed") {
-        r = withheld(`${p.name} is partly lived in, and Anlage V takes only the let part of its costs, which Khipu holds no split for`);
-      }
-      if (r.kind === "withheld") {
-        return { kind: "withheld", reason: `${p.name}: ${r.reason}`, ...(r.fix ? { fix: r.fix } : {}) };
-      }
-      if (r.kind === "figure") figures.push({ p, amount: r.amount, steps: r.steps });
-    }
-    if (!figures.length) return { kind: "absent" };
-    const value = round2(figures.reduce((n, f) => n + f.amount, 0));
-    const workings: string[] = [];
-    if (figures.length > 1) {
-      workings.push("Anlage V is filed once per property: enter each property's own amount from the sources below, not this total.");
-    }
-    for (const f of figures) {
-      workings.push(...(figures.length > 1 ? [`${f.p.name}:`] : []), ...f.steps, ...treatySteps(f.p, facts.residence));
-    }
-    return {
-      kind: "known", value, workings,
-      sources: figures.map((f) => ({ label: f.p.ownershipShare === 1 ? f.p.name : `${f.p.name} (${pct(f.p.ownershipShare)} share)`, amount: f.amount })),
-    };
-  });
+  const subject = facts.subject;
+  if (subject?.kind !== "property") return { kind: "absent" };
+  const p = (await facts.properties()).find((x) => String(x.id) === subject.id);
+  if (!p || !inScope(p, facts) || !meetsCondition(where, p.countryCode)) return { kind: "absent" };
+  let r: Part = part(p);
+  if (r.kind === "none") return { kind: "absent" };
+  if (p.fxGap) r = withheld(p.fxGap);
+  else if (p.use === "mixed") {
+    r = withheld(`${p.name} is partly lived in, and Anlage V takes only the let part of its costs, which Khipu holds no split for`);
+  }
+  if (r.kind === "withheld") return { kind: "withheld", reason: r.reason, ...(r.fix ? { fix: r.fix } : {}) };
+  if (r.kind !== "figure") return { kind: "absent" };
+  return {
+    kind: "known", value: r.amount, workings: [...r.steps, ...treatySteps(p, facts.residence)],
+    sources: [{ label: p.ownershipShare === 1 ? p.name : `${p.name} (${pct(p.ownershipShare)} share)`, amount: r.amount }],
+  };
 }
 
 function rule(authority: string, part: (p: PropertyTaxFact, facts: TaxFacts) => Part, where?: GeographicCondition): FormRule {
-  return { authority, ...(where ? { where } : {}), derive: (facts) => overProperties(facts, where, (p) => part(p, facts)) };
+  return { authority, ...(where ? { where } : {}), derive: (facts) => forProperty(facts, where, (p) => part(p, facts)) };
 }
 
 /* ================================= the pack ================================ */

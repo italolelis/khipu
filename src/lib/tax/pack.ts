@@ -13,10 +13,17 @@
    on 31 December guessed from a price in June is the confident wrong number the
    pack exists to refuse, and a flag one rule forgets is exactly how it would
    appear.
+
+   A FORM FILED PER SUBJECT IS ONE INSTANCE PER SUBJECT (`TaxForm.per`), and an
+   instance's lines are addressed by the declared line key qualified with the
+   subject: `v-interest@property:12`. That one key is what a tick, an override,
+   a Filed figure and a document mark are stored under, so every one of them is
+   per instance without a column of its own, and an ordinary form's keys are
+   exactly what they were.
 --------------------------------------------------------------------------- */
 
 import type {
-  FormInput, FormLine, FormsPack, LinePlacement, TaxDocument, TaxFacts, TaxForm,
+  FormInput, FormLine, FormSubject, FormsPack, LinePlacement, TaxDocument, TaxFacts, TaxForm,
 } from "./types";
 
 /** The Tax years a calendar-year jurisdiction runs, by date. */
@@ -34,13 +41,44 @@ export function placementOf(forms: FormsPack, year: number, lineKey: string): Li
   return forms.lineMaps[year]?.[lineKey] ?? null;
 }
 
+/* ------------------------------ instances ------------------------------ */
+
+/** A subject as it appears in a key: `property:12`. */
+export const subjectRef = (s: Pick<FormSubject, "kind" | "id">): string => `${s.kind}:${s.id}`;
+
+/** A declared key (a line, a document, a form) as one instance carries it. */
+export function qualify(key: string, subject: Pick<FormSubject, "kind" | "id"> | null): string {
+  return subject ? `${key}@${subjectRef(subject)}` : key;
+}
+
+/** The declared key and the subject a qualified key names; `subject` is null for an ordinary key. */
+export function unqualify(key: string): { key: string; subject: { kind: string; id: string } | null } {
+  const at = key.lastIndexOf("@");
+  if (at < 0) return { key, subject: null };
+  const ref = key.slice(at + 1);
+  const colon = ref.indexOf(":");
+  if (colon < 1 || colon === ref.length - 1) return { key, subject: null };
+  return { key: key.slice(0, at), subject: { kind: ref.slice(0, colon), id: ref.slice(colon + 1) } };
+}
+
+/** One form instance's derived lines: an ordinary form has one, with no subject. */
+export type DerivedForm = {
+  form: TaxForm;
+  subject: FormSubject | null;
+  /** By declared line key. */
+  inputs: Map<string, FormInput>;
+};
+
 /** The reader's marks, as the pack reads them. */
 export type LineMarks = Map<string, { entered: boolean; override: number | null }>;
 export type DocumentMarks = Map<string, { gathered: boolean; note: string | null }>;
 
 /** One line as the pack shows it. */
 export type PackLine = {
+  /** This line in this pack: the declared key, qualified with its form's subject when filed per subject. Marks are stored under it. */
   key: string;
+  /** The declared `FormLine.key`, the same on every instance. */
+  lineKey: string;
   form: string;
   /** Null when the year's layout is not declared: shown with no number rather than last year's. */
   line: number | null;
@@ -65,12 +103,20 @@ export type PackLine = {
 };
 
 export type PackForm = TaxForm & {
+  /** This instance, for `?form=`: the form key, qualified with its subject when filed per subject. */
+  ref: string;
+  /** Who this instance is filed for; null on an ordinary form, and on a per-subject form with no subject yet. */
+  subject: FormSubject | null;
   lines: PackLine[];
   entered: number;
   needsReader: number;
 };
 
 export type PackDocument = TaxDocument & {
+  /** The declared `TaxDocument.key`; `key` is qualified with the subject when the document is one instance's. */
+  documentKey: string;
+  /** Whose document it is, when it backs a per-subject form: each property's contract is its own to gather. */
+  subject: FormSubject | null;
   gathered: boolean;
   note: string | null;
   /** The keys of the lines in this pack that rest on it. */
@@ -79,14 +125,17 @@ export type PackDocument = TaxDocument & {
 
 /* --- #51 FILED SNAPSHOTS --------------------------------------------------- */
 
-/** What a Filed pack remembers of each line: what went on the form, and Khipu's own figure. Null is withheld. */
-export type FiledInputs = Record<string, { figure: number | null; derived: number | null }>;
+/**
+ * What a Filed pack remembers of each line: what went on the form, and Khipu's own figure. Null is withheld.
+ * `subject` names the instance's subject as it was, so a removed line can still say whose it was.
+ */
+export type FiledInputs = Record<string, { figure: number | null; derived: number | null; subject?: string }>;
 export type FiledSnapshot = { filedOn: string; inputs: FiledInputs };
 
 /** A line whose figure is not the one filed. `added` is a line the filing did not have at all. */
 export type SinceFiling = { was: number | null; added: boolean };
 
-/** A line the filing had and the pack no longer shows. */
+/** A line the filing had and the pack no longer shows. `plain` names the subject too, for an instance's line. */
 export type RemovedSinceFiling = { key: string; plain: string; was: number | null };
 
 export type PackFiling = {
@@ -104,7 +153,10 @@ export function snapshotInputs(forms: PackForm[]): FiledInputs {
   const out: FiledInputs = {};
   for (const f of forms) {
     for (const l of f.lines) {
-      out[l.key] = { figure: l.figure, derived: l.derived.kind === "known" ? l.derived.value : null };
+      out[l.key] = {
+        figure: l.figure, derived: l.derived.kind === "known" ? l.derived.value : null,
+        ...(f.subject ? { subject: f.subject.name } : {}),
+      };
     }
   }
   return out;
@@ -125,45 +177,65 @@ export type PackBody = {
 };
 
 /**
- * Every line's Form input for one Tax year.
+ * Every form instance's Form inputs for one Tax year, in declared form order.
  *
  * `open` is whether the year has not ended; a line whose rule needs the year to
  * end is withheld then, with the date that fills it, and its rule is not run.
+ *
+ * A per-subject form runs its rules once per subject, each with `facts.subject`
+ * set to it; with no subject it is one instance with nothing derived, so the
+ * reading still shows the form and says it has no line yet.
  */
 export async function deriveLines(
   forms: FormsPack, facts: TaxFacts, open: boolean,
-): Promise<Map<string, FormInput>> {
-  const out = new Map<string, FormInput>();
-  for (const l of forms.lines) {
-    if (open && l.rule.needsYearEnd) {
-      out.set(l.key, {
-        kind: "withheld",
-        reason: `Rests on prices at the end of ${facts.year}, so it is filled once the year has ended.`,
-      });
+): Promise<DerivedForm[]> {
+  const run = async (lines: FormLine[], f: TaxFacts): Promise<Map<string, FormInput>> => {
+    const out = new Map<string, FormInput>();
+    for (const l of lines) {
+      if (open && l.rule.needsYearEnd) {
+        out.set(l.key, {
+          kind: "withheld",
+          reason: `Rests on prices at the end of ${facts.year}, so it is filled once the year has ended.`,
+        });
+        continue;
+      }
+      out.set(l.key, await l.rule.derive(f));
+    }
+    return out;
+  };
+  const out: DerivedForm[] = [];
+  for (const form of forms.forms) {
+    const lines = forms.lines.filter((l) => l.form === form.key);
+    if (!form.per) {
+      out.push({ form, subject: null, inputs: await run(lines, { ...facts, subject: null }) });
       continue;
     }
-    out.set(l.key, await l.rule.derive(facts));
+    const subjects = await facts.subjects(form.per);
+    if (!subjects.length) out.push({ form, subject: null, inputs: new Map() });
+    for (const subject of subjects) out.push({ form, subject, inputs: await run(lines, { ...facts, subject }) });
   }
   return out;
 }
 
 function packLine(
-  forms: FormsPack, year: number, l: FormLine, derived: FormInput, marks: LineMarks, filed: FiledSnapshot | null,
+  forms: FormsPack, year: number, l: FormLine, subject: FormSubject | null, derived: FormInput,
+  marks: LineMarks, filed: FiledSnapshot | null,
 ): PackLine | null {
   if (derived.kind === "absent") return null;
-  const mark = marks.get(l.key);
+  const key = qualify(l.key, subject);
+  const mark = marks.get(key);
   const override = mark?.override ?? null;
   const at = placementOf(forms, year, l.key);
   const figure = override ?? (derived.kind === "known" ? derived.value : null);
   return {
-    key: l.key, form: l.form, line: at?.line ?? null, official: at?.official ?? null,
+    key, lineKey: l.key, form: l.form, line: at?.line ?? null, official: at?.official ?? null,
     plain: l.plain, explanation: l.explanation, authority: l.rule.authority,
     derived, override, figure,
     provenance: override !== null ? "OVERRIDE" : derived.kind === "known" ? "DERIVED" : "WITHHELD",
     entered: mark?.entered ?? false,
     needsReader: override === null && derived.kind === "withheld" && derived.fix !== undefined,
-    documents: (forms.documents[l.kind] ?? []).map((d) => d.key),
-    sinceFiling: sinceFiling(filed, l.key, figure),
+    documents: (forms.documents[l.kind] ?? []).map((d) => qualify(d.key, subject)),
+    sinceFiling: sinceFiling(filed, key, figure),
   };
 }
 
@@ -174,46 +246,70 @@ function sinceFiling(filed: FiledSnapshot | null, key: string, figure: number | 
   return sameFigure(then.figure, figure) ? null : { was: then.figure, added: false };
 }
 
-/** The pack the reader sees: forms in declared order, their lines, and the document checklist. */
+/** The pack the reader sees: form instances in declared order, their lines, and the document checklist. */
 export function assemblePack(
-  forms: FormsPack, year: number, derived: Map<string, FormInput>,
+  forms: FormsPack, year: number, derived: DerivedForm[],
   lineMarks: LineMarks, documentMarks: DocumentMarks, filed: FiledSnapshot | null = null,
 ): PackBody {
-  const lines = forms.lines
-    .map((l) => packLine(forms, year, l, derived.get(l.key) ?? { kind: "absent" }, lineMarks, filed))
-    .filter((l): l is PackLine => l !== null);
-
-  const packForms: PackForm[] = forms.forms.map((f) => {
-    const own = lines.filter((l) => l.form === f.key);
-    return {
-      ...f, lines: own,
+  const built = derived.map((d) => {
+    const own = forms.lines
+      .filter((l) => l.form === d.form.key)
+      .map((l) => packLine(forms, year, l, d.subject, d.inputs.get(l.key) ?? { kind: "absent" }, lineMarks, filed))
+      .filter((l): l is PackLine => l !== null);
+    const form: PackForm = {
+      ...d.form, ref: qualify(d.form.key, d.subject), subject: d.subject, lines: own,
       entered: own.filter((l) => l.entered).length,
       needsReader: own.filter((l) => l.needsReader).length,
     };
+    return form;
   });
+  /* A SUBJECT WITH NOTHING TO DECLARE HAS NO INSTANCE: a home the reader lives in
+     is a Property and no Anlage V. With none left, the form stays once and empty,
+     so the reading says it has no line rather than losing the form. */
+  const packForms: PackForm[] = [];
+  for (const f of built) {
+    if (f.subject && f.lines.length === 0) {
+      const any = built.some((g) => g.key === f.key && g.lines.length > 0);
+      if (any || packForms.some((g) => g.key === f.key)) continue;
+      packForms.push({ ...f, ref: f.key, subject: null });
+      continue;
+    }
+    packForms.push(f);
+  }
+  const lines = packForms.flatMap((f) => f.lines);
+  const declared = new Map(forms.lines.map((l) => [l.key, l]));
 
   /* THE CHECKLIST IS GENERATED FROM THE LINES THIS PACK HAS, so a reader with no
      letting is never asked for a rental contract. A line still withheld counts:
-     the document is what the reader will need once it is filled. */
+     the document is what the reader will need once it is filled. A per-subject
+     form's documents are its subject's own: two flats are two purchase contracts. */
   const byKey = new Map<string, PackDocument>();
-  for (const l of forms.lines) {
-    const shown = lines.find((x) => x.key === l.key);
-    if (!shown) continue;
-    for (const d of forms.documents[l.kind] ?? []) {
-      const have = byKey.get(d.key);
-      if (have) { have.lines.push(l.key); continue; }
-      const mark = documentMarks.get(d.key);
-      byKey.set(d.key, { ...d, gathered: mark?.gathered ?? false, note: mark?.note ?? null, lines: [l.key] });
+  for (const f of packForms) {
+    for (const l of f.lines) {
+      for (const d of forms.documents[declared.get(l.lineKey)!.kind] ?? []) {
+        const key = qualify(d.key, f.subject);
+        const have = byKey.get(key);
+        if (have) { have.lines.push(l.key); continue; }
+        const mark = documentMarks.get(key);
+        byKey.set(key, {
+          ...d, key, documentKey: d.key, subject: f.subject,
+          gathered: mark?.gathered ?? false, note: mark?.note ?? null, lines: [l.key],
+        });
+      }
     }
   }
 
   /* A FILED LINE THAT HAS GONE IS A CHANGE TOO. A rule that now returns nothing
-     (a position closed, a payment reclassified) would otherwise drop out of the
-     pack with no trace, which is the silent version of what this exists to show. */
+     (a position closed, a payment reclassified, a property sold) would otherwise
+     drop out of the pack with no trace, which is the silent version of what this
+     exists to show. */
   const removed: RemovedSinceFiling[] = filed
     ? Object.entries(filed.inputs)
       .filter(([key]) => !lines.some((l) => l.key === key))
-      .map(([key, v]) => ({ key, plain: forms.lines.find((l) => l.key === key)?.plain ?? key, was: v.figure }))
+      .map(([key, v]) => {
+        const plain = declared.get(unqualify(key).key)?.plain ?? key;
+        return { key, plain: v.subject ? `${plain} (${v.subject})` : plain, was: v.figure };
+      })
     : [];
 
   return {
@@ -228,7 +324,12 @@ export function assemblePack(
   };
 }
 
-/** Every document key a pack declares, whichever lines are present. */
+/** Every declared document key a pack declares, whichever lines are present. */
 export function declaredDocuments(forms: FormsPack): Set<string> {
   return new Set(Object.values(forms.documents).flat().map((d) => d.key));
+}
+
+/** A form instance's name as a heading: the form, and whose it is when filed per subject ("Anlage V: Flat A"). */
+export function formTitle(f: { name: string; subject: { name: string } | null }): string {
+  return f.subject ? `${f.name}: ${f.subject.name}` : f.name;
 }

@@ -24,6 +24,9 @@ const prop = (over: Partial<PropertyTaxFact> = {}): PropertyTaxFact => ({
 
 const factsOf = (props: PropertyTaxFact[], year = 2025): TaxFacts => ({
   year, from: `${year}-01-01`, to: `${year}-12-31`, currency: "EUR", residence: "DE",
+  /* Anlage V is one form per property: the rules read the first one given. */
+  subject: props[0] ? { kind: "property", id: String(props[0].id), name: props[0].name } : null,
+  subjects: async () => props.map((p) => ({ kind: "property" as const, id: String(p.id), name: p.name })),
   properties: async () => props,
   /* --- #47 --- no property line reads investments; one that did would fail here */
   investments: () => Promise.reject(new Error("a property line read investments")),
