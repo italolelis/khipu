@@ -254,10 +254,12 @@ test("THE VORABPAUSCHALE LANDS ON THE NEXT YEAR, and a later sale's gain is redu
 
   const ls = await lines(ctx);
   const vp = ls.get("kapinv-vorabpauschale-equity");
-  assert.equal(figure(vp), 16.03);
+  /* KAP-INV takes whole euros, and an income rounds down in the filer's favour; the cents stay in the workings. */
+  assert.equal(figure(vp), 16);
+  assert.ok(vp!.derived.kind === "known" && vp!.derived.workings.some((w) => /16\.03 rounded down to whole euros/.test(w)));
   assert.equal(vp!.line, 9);
   const gain = ls.get("kapinv-gains-equity");
-  assert.equal(figure(gain), 182.63);
+  assert.equal(figure(gain), 182);
   assert.equal(gain!.line, 14);
   assert.ok(gain!.derived.kind === "known" && gain!.derived.workings.some((w) => /Vorabpauschalen its units already bore, 17\.37/.test(w)));
 });
@@ -362,4 +364,24 @@ test("A FUND AT A GERMAN BANK COUNTS AFTER ITS PARTIAL EXEMPTION, and an unclass
   await setTaxClassification(ctx, { securityId: id, value: "EQUITY_FUND" });
   const after = (await lines(ctx)).get("kap-domestic-income");
   assert.equal(figure(after), 70, "100 less the 30% equity-fund exemption (§20 Abs. 1 InvStG)");
+});
+
+test("WHOLE EUROS WHERE THE FORM TAKES NO CENTS: an income rounds down, a loss up, and a tax line keeps its cents", async () => {
+  /* A share bought for 1,000 and sold for 799.60 is a loss of 200.40: Zeile 19 takes
+     it as -201 and Zeile 23 as 201, each the way that favours the filer. Foreign tax
+     of 15.37 on a dividend of 100 goes on Zeile 41, which the form prints with cents. */
+  const ctx = await reader();
+  const share = isin("US"), payer = isin("US");
+  await load(ctx, "degiro", [account("a", "Broker A")], [
+    trade("a0", "a", "2024-01-03", share, 10, -1000),
+    trade("a1", "a", `${YEAR}-05-03`, share, -10, 799.6),
+    trade("a2", "a", "2024-01-03", payer, 10, -1000),
+    dividend("d1", "a", `${YEAR}-03-03`, payer, 300), taxOn("t1", "a", `${YEAR}-03-03`, "d1", -15.37),
+  ], [holding("a", share, "stock"), holding("a", payer, "stock")]);
+  const ls = await lines(ctx);
+  assert.equal(figure(ls.get("kap-foreign-income")), 99, "300 - 200.40 = 99.60, rounded down");
+  assert.equal(figure(ls.get("kap-share-losses")), 201, "200.40, rounded up");
+  assert.equal(figure(ls.get("kap-foreign-tax")), 15.37);
+  assert.equal(ls.get("kap-foreign-tax")!.cents, true);
+  assert.equal(ls.get("kap-share-losses")!.cents, false);
 });

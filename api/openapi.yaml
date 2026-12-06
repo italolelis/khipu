@@ -15022,7 +15022,7 @@ components:
 
     TaxLine:
       type: object
-      required: [key, line_key, form, plain_label, explanation, authority, figure, derived, provenance, entered, needs_you, workings, sources, documents]
+      required: [key, line_key, form, plain_label, explanation, authority, figure, derived, provenance, entered, needs_you, takes_cents, workings, sources, documents]
       properties:
         key:
           type: string
@@ -15033,6 +15033,12 @@ components:
         line_key:
           type: string
           description: The declared line, the same on every instance of its form.
+        takes_cents:
+          type: boolean
+          description: >-
+            Whether the form takes cents on this line. When false the form takes whole
+            units, and Khipu's figure is already rounded in the filer's favour, with the
+            exact amount in the workings.
         form:
           type: string
         line_number:

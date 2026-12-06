@@ -28,7 +28,7 @@ const line = (over: Partial<PackLine> & Pick<PackLine, "key">): PackLine => ({
   form: "A", line: 7, official: "Bekannte Zeile", plain: "Interest received", explanation: "Interest the banks paid.",
   authority: "Test Act §1",
   derived: { kind: "known", value: 80, workings: ["Summed the interest rows"], sources: [{ label: "Bank", amount: 80 }] },
-  override: null, figure: 80, provenance: "DERIVED", entered: false, needsReader: false, documents: [], sinceFiling: null,
+  override: null, figure: 80, provenance: "DERIVED", entered: false, needsReader: false, documents: [], cents: true, sinceFiling: null,
   lineKey: over.key,
   ...over,
 });
@@ -220,6 +220,8 @@ test("A FIGURE IS COPIED IN THE PACK'S LOCALE, TWO DECIMALS AND NO GROUPING", ()
   assert.equal(copyText(1234.5, "de-DE"), "1234,50");
   assert.equal(copyText(1234.5, "en-GB"), "1234.50");
   assert.equal(copyText(-12, "de-DE"), "-12,00");
+  /* A form field that takes whole euros gets whole euros, so nothing is typed into the cents it does not have. */
+  assert.equal(copyText(1234, "de-DE", false), "1234");
 });
 
 /* ------------------------------- privacy ------------------------------- */

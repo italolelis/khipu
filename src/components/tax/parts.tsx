@@ -28,7 +28,7 @@ import { NumberInput } from "@/components/ui/number-input";
 import { AmountEcho } from "@/components/ui/amount-echo";
 import { parseAmount } from "@/lib/money/parse";
 import { cn } from "@/lib/utils";
-import type { PackLine } from "@/lib/tax/pack";
+import { showsCents, type PackLine } from "@/lib/tax/pack";
 import type { TaxPack } from "@/services/tax";
 import { copyText } from "./copy";
 import { lineLabel, useLineMark } from "./line";
@@ -46,16 +46,16 @@ export function Progress({ done, total, className }: { done: number; total: numb
   );
 }
 
-export function CopyButton({ value, locale }: { value: number; locale: string }) {
+export function CopyButton({ value, locale, cents = true }: { value: number; locale: string; cents?: boolean }) {
   const [done, setDone] = useState(false);
   return (
     <button
       type="button"
       aria-label="Copy figure"
-      title={`Copy ${copyText(value, locale)}`}
+      title={`Copy ${copyText(value, locale, cents)}`}
       onClick={(e) => {
         e.stopPropagation();
-        void navigator.clipboard?.writeText(copyText(value, locale));
+        void navigator.clipboard?.writeText(copyText(value, locale, cents));
         setDone(true);
         /* Armed in the handler, never inside a state updater (react-hazards). */
         setTimeout(() => setDone(false), 1200);
@@ -125,7 +125,7 @@ function SinceFilingSection({ pack, line }: { pack: Pack; line: PackLine }) {
         <dt className="text-muted-foreground">Now</dt>
         <dd>
           {line.figure !== null
-            ? <Money n={line.figure} currency={pack.currency} decimals />
+            ? <Money n={line.figure} currency={pack.currency} decimals={showsCents(line)} />
             : <span className="text-muted-foreground">No figure yet</span>}
         </dd>
       </dl>
@@ -156,9 +156,9 @@ export function LineDrawer({ pack, line, formName, onClose }: {
       <div className="flex flex-col gap-6 text-[13px]">
         <div className="flex items-baseline justify-between gap-3">
           {line.figure !== null
-            ? <span className="tnum font-display text-[32px] leading-none"><Money n={line.figure} currency={pack.currency} decimals /></span>
+            ? <span className="tnum font-display text-[32px] leading-none"><Money n={line.figure} currency={pack.currency} decimals={showsCents(line)} /></span>
             : <span className="text-muted-foreground">No figure yet</span>}
-          {line.figure !== null && <CopyButton value={line.figure} locale={pack.locale} />}
+          {line.figure !== null && <CopyButton value={line.figure} locale={pack.locale} cents={showsCents(line)} />}
         </div>
 
         <SinceFilingSection pack={pack} line={line} />

@@ -8683,6 +8683,8 @@ export interface components {
             key: string;
             /** @description The declared line, the same on every instance of its form. */
             line_key: string;
+            /** @description Whether the form takes cents on this line. When false the form takes whole units, and Khipu's figure is already rounded in the filer's favour, with the exact amount in the workings. */
+            takes_cents: boolean;
             form: string;
             /**
              * Format: int32

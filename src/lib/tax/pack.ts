@@ -22,6 +22,7 @@
    exactly what they were.
 --------------------------------------------------------------------------- */
 
+import { round2 } from "@/lib/utils";
 import type {
   FormInput, FormLine, FormSubject, FormsPack, LinePlacement, TaxDocument, TaxFacts, TaxForm,
 } from "./types";
@@ -98,6 +99,8 @@ export type PackLine = {
   needsReader: boolean;
   /** Keys of the documents it rests on. */
   documents: string[];
+  /** Whether the form takes cents on this line; a whole-unit line's derived figure is already rounded. */
+  cents: boolean;
   /** How the figure differs from the one filed, when the pack is Filed and it does; else null. */
   sinceFiling: SinceFiling | null;
 };
@@ -218,10 +221,11 @@ export async function deriveLines(
 }
 
 function packLine(
-  forms: FormsPack, year: number, l: FormLine, subject: FormSubject | null, derived: FormInput,
+  forms: FormsPack, year: number, l: FormLine, subject: FormSubject | null, input: FormInput,
   marks: LineMarks, filed: FiledSnapshot | null,
 ): PackLine | null {
-  if (derived.kind === "absent") return null;
+  if (input.kind === "absent") return null;
+  const derived = wholeUnits(forms, l, input);
   const key = qualify(l.key, subject);
   const mark = marks.get(key);
   const override = mark?.override ?? null;
@@ -235,8 +239,35 @@ function packLine(
     entered: mark?.entered ?? false,
     needsReader: override === null && derived.kind === "withheld" && derived.fix !== undefined,
     documents: (forms.documents[l.kind] ?? []).map((d) => qualify(d.key, subject)),
+    cents: !l.rounding,
     sinceFiling: sinceFiling(filed, key, figure),
   };
+}
+
+/**
+ * A known figure on a line the form takes in whole units, rounded the way the
+ * line declares, with the exact figure kept in the workings.
+ *
+ * HERE AND NOT IN EACH RULE, for the reason the year-end lines are withheld
+ * here: a rule that forgot would put cents into a field that has none, and the
+ * filing tool would round them its own way, not necessarily the filer's.
+ */
+function wholeUnits(forms: FormsPack, l: FormLine, derived: Exclude<FormInput, { kind: "absent" }>): Exclude<FormInput, { kind: "absent" }> {
+  if (!l.rounding || derived.kind !== "known") return derived;
+  const exact = round2(derived.value);
+  const value = l.rounding === "down" ? Math.floor(exact) : Math.ceil(exact);
+  if (value === exact) return { ...derived, value };
+  const how = l.rounding === "down" ? "rounded down to whole euros, as an income" : "rounded up to whole euros, as a cost or loss";
+  const cite = forms.rounding ? ` (${forms.rounding.authority})` : "";
+  return {
+    ...derived, value,
+    workings: [...derived.workings, `${exact.toFixed(2)} ${how}: the form takes no cents, and rounding is in your favour${cite}.`],
+  };
+}
+
+/** Whether a line's figure is shown with cents: when the form takes them, or when the reader typed some. */
+export function showsCents(l: Pick<PackLine, "cents" | "figure">): boolean {
+  return l.cents || (l.figure !== null && !Number.isInteger(l.figure));
 }
 
 function sinceFiling(filed: FiledSnapshot | null, key: string, figure: number | null): SinceFiling | null {

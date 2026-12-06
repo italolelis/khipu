@@ -27,7 +27,7 @@ const Line = z.object({
   provenance: z.enum(["DERIVED", "OVERRIDE", "WITHHELD"]),
   /* #51: present only on a filed pack's line whose figure is not the one filed. */
   changed_since_filing: z.object({ was: MoneyFigure, added: z.boolean() }).optional(),
-  entered: z.boolean(), needs_you: z.boolean(),
+  entered: z.boolean(), needs_you: z.boolean(), takes_cents: z.boolean(),
   fix: z.string().optional(), workings: z.array(z.string()),
   sources: z.array(z.object({ label: z.string(), amount: Money })), documents: z.array(z.string()),
 });

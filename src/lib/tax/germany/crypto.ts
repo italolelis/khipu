@@ -173,14 +173,15 @@ function rule(authority: string, key: string): FormRule {
   };
 }
 
-const so = (key: string, plain: string, explanation: string): FormLine =>
-  ({ key, form: "SO", plain, explanation, kind: "crypto-sales", rule: rule("§23 Abs. 1 Nr. 2, Abs. 3 EStG", key) });
+/* Whole euros on the 2025 form: proceeds and the gain round down, the cost up, in the filer's favour. */
+const so = (key: string, plain: string, explanation: string, rounding: "down" | "up" = "down"): FormLine =>
+  ({ key, form: "SO", plain, explanation, kind: "crypto-sales", rule: rule("§23 Abs. 1 Nr. 2, Abs. 3 EStG", key), rounding });
 
 export const CRYPTO_LINES: FormLine[] = [
   so(KEYS.proceeds, "Proceeds from selling crypto held up to a year",
     "What you received for coins you sold within a year of buying them, in euros on the day of each sale."),
   so(KEYS.cost, "Cost of the crypto sold within a year",
-    "What those coins cost you, fees included, in euros on the day of each purchase."),
+    "What those coins cost you, fees included, in euros on the day of each purchase.", "up"),
   so(KEYS.gain, "Gain or loss on crypto sold within a year",
     "Proceeds less cost for the coins in the lines above; a loss is negative. Under the year's exemption limit the gain is tax-free."),
 ];

@@ -32,7 +32,7 @@ import {
   ChangedSinceFiled, CopyButton, EnteredTick, LineDrawer, Progress, ProvenanceMark, type Pack,
 } from "@/components/tax/parts";
 import { lineLabel, useLineMark } from "@/components/tax/line";
-import { formTitle } from "@/lib/tax/pack";
+import { formTitle, showsCents } from "@/lib/tax/pack";
 import { copyText } from "@/components/tax/copy";
 import { cn } from "@/lib/utils";
 import type { PackForm } from "@/lib/tax/pack";
@@ -73,7 +73,7 @@ function FilingPane({ pack, forms, form, reading }: {
       if (e.key === "ArrowDown" || e.key === "j") { e.preventDefault(); setAt((i) => Math.min(lines.length - 1, i + 1)); }
       if (e.key === "ArrowUp" || e.key === "k") { e.preventDefault(); setAt((i) => Math.max(0, i - 1)); }
       if (e.key === " " && pending === null) { e.preventDefault(); void mark(line.key, { entered: !line.entered }); }
-      if (e.key === "c" && line.figure !== null) void navigator.clipboard?.writeText(copyText(line.figure, pack.locale));
+      if (e.key === "c" && line.figure !== null) void navigator.clipboard?.writeText(copyText(line.figure, pack.locale, showsCents(line)));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -120,8 +120,8 @@ function FilingPane({ pack, forms, form, reading }: {
               {cur.official && <p lang={pack.locale} className="-mt-2 text-[12.5px] text-muted-foreground italic">{cur.official}</p>}
               {cur.figure !== null ? (
                 <div className="flex items-center gap-2">
-                  <span className="tnum font-display text-[40px] leading-none"><Money n={cur.figure} currency={pack.currency} decimals /></span>
-                  <CopyButton value={cur.figure} locale={pack.locale} />
+                  <span className="tnum font-display text-[40px] leading-none"><Money n={cur.figure} currency={pack.currency} decimals={showsCents(cur)} /></span>
+                  <CopyButton value={cur.figure} locale={pack.locale} cents={showsCents(cur)} />
                 </div>
               ) : cur.derived.kind === "withheld" && (
                 <p className="text-[13px]">
@@ -151,7 +151,7 @@ function FilingPane({ pack, forms, form, reading }: {
                     {l.provenance === "OVERRIDE" && <ProvenanceMark line={l} />}
                     <ChangedSinceFiled line={l} />
                     {l.figure !== null
-                      ? <span className="tnum text-[13px]"><Money n={l.figure} currency={pack.currency} decimals /></span>
+                      ? <span className="tnum text-[13px]"><Money n={l.figure} currency={pack.currency} decimals={showsCents(l)} /></span>
                       : <ProvenanceMark line={l} />}
                     {l.entered ? <span className="w-4 text-[12px]" aria-label="Entered">✓</span> : <ChevronRight className="size-4 text-muted-foreground" aria-hidden />}
                   </button>

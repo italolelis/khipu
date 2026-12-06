@@ -548,6 +548,13 @@ export type FormLine = {
   /** Which documents back it: a key of `FormsPack.documents`. */
   kind: string;
   rule: FormRule;
+  /**
+   * The form takes whole units here, and which way a figure rounds: "down" for
+   * an income, "up" for a cost or a loss entered as a positive amount, so the
+   * rounding always favours the filer (`FormsPack.rounding` cites the rule).
+   * Absent: the form takes cents, and the figure is shown and copied with them.
+   */
+  rounding?: "down" | "up";
 };
 
 /** Where a line sits on one year's form. */
@@ -598,6 +605,8 @@ export type TaxDocument = {
 
 export type FormsPack = {
   forms: TaxForm[];
+  /** Where the rule for whole-unit lines (`FormLine.rounding`) comes from, cited in each rounded line's workings. */
+  rounding?: { authority: string };
   /** Every line the pack can prepare, in form order. */
   lines: FormLine[];
   /** Per Tax year, per line key, where it sits. A year absent here has no numbers. */

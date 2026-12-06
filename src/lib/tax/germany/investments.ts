@@ -665,10 +665,13 @@ function rule(authority: string, key: string): FormRule {
   };
 }
 
-const kap = (key: string, plain: string, explanation: string, kind: string, authority: string): FormLine =>
-  ({ key, form: "KAP", plain, explanation, kind, rule: rule(authority, key) });
+/* Every line here but the taxes (Zeilen 37 to 41, which the form prints with cents)
+   takes whole euros: an income or a net gain rounds down, a loss entered as a
+   positive amount rounds up, each in the filer's favour. */
+const kap = (key: string, plain: string, explanation: string, kind: string, authority: string, rounding: "down" | "up" = "down"): FormLine =>
+  ({ key, form: "KAP", plain, explanation, kind, rule: rule(authority, key), rounding });
 const inv = (key: string, plain: string, explanation: string, kind: string, authority: string): FormLine =>
-  ({ key, form: "KAP-INV", plain, explanation, kind, rule: rule(authority, key) });
+  ({ key, form: "KAP-INV", plain, explanation, kind, rule: rule(authority, key), rounding: "down" });
 
 /** The tax a German bank took, which the reader copies from its certificate while the Source's lump cannot be split. */
 function domesticTaxRule(authority: string, key: string): FormRule {
@@ -705,13 +708,13 @@ export const INVESTMENT_LINES: FormLine[] = [
     "capital-income-foreign", "§20 Abs. 2 Satz 1 Nr. 1 EStG; §20 Abs. 6 Satz 4 EStG"),
   kap(KEYS.otherLosses, "Of which: losses other than on shares",
     "Losses inside the total above that did not come from selling shares, entered as a positive amount.",
-    "capital-income-foreign", "§20 Abs. 6 EStG"),
+    "capital-income-foreign", "§20 Abs. 6 EStG", "up"),
   kap(KEYS.shareLosses, "Of which: losses on sales of shares",
     "Losses on selling shares inside the total above, entered as a positive amount; they offset only share gains.",
-    "capital-income-foreign", "§20 Abs. 6 Satz 4 EStG"),
-  kap(KEYS.foreignTax, "Foreign tax to credit",
+    "capital-income-foreign", "§20 Abs. 6 Satz 4 EStG", "up"),
+  { ...kap(KEYS.foreignTax, "Foreign tax to credit",
     "Tax a foreign country took from dividends paid to you, up to 25% of each payment, which your German tax is reduced by.",
-    "foreign-tax", "§32d Abs. 5 EStG"),
+    "foreign-tax", "§32d Abs. 5 EStG"), rounding: undefined },
   ...FUND_TYPES.map((f) => inv(KEYS.dist(f.type), `Distributions from ${f.plain}`,
     "What the funds paid out in the year, before the partial exemption and including any foreign tax taken from it.",
     "fund-income", "§2 Abs. 11, §16 Abs. 1 Nr. 1 InvStG")),

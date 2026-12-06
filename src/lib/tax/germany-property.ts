@@ -353,9 +353,10 @@ function rule(authority: string, part: (p: PropertyTaxFact, facts: TaxFacts) => 
 
 /* ================================= the pack ================================ */
 
+/* Every Anlage V line here is a cost the 2025 form takes in whole euros, so each rounds up, in the filer's favour. */
 const line = (
   key: string, plain: string, explanation: string, kind: string, r: FormRule,
-): FormLine => ({ key, form: "V", plain, explanation, kind, rule: r });
+): FormLine => ({ key, form: "V", plain, explanation, kind, rule: r, rounding: "up" });
 
 export const ANLAGE_V_LINES: FormLine[] = [
   line("v-interest", "Loan interest paid on the property",

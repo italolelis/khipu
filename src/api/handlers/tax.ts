@@ -48,7 +48,7 @@ function lineToWire(l: PackLine, cur: string): Schemas["TaxLine"] {
     ...(l.override !== null ? { override: money(l.override, cur) } : {}),
     provenance: l.provenance,
     ...(l.sinceFiling ? { changed_since_filing: { was: wasFigure(l.sinceFiling.was, cur), added: l.sinceFiling.added } } : {}),
-    entered: l.entered, needs_you: l.needsReader,
+    entered: l.entered, needs_you: l.needsReader, takes_cents: l.cents,
     ...(l.derived.kind === "withheld" && l.derived.fix ? { fix: l.derived.fix } : {}),
     workings: l.derived.kind === "known" ? l.derived.workings : [],
     sources: l.derived.kind === "known"

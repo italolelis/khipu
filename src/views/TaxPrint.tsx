@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { PackLine } from "@/lib/tax/pack";
 import type { TaxPack } from "@/services/tax";
 import { PrintButton } from "@/components/tax/PrintButton";
-import { formTitle } from "@/lib/tax/pack";
+import { formTitle, showsCents } from "@/lib/tax/pack";
 import { Dt } from "@/components/ui/date-text";
 import { Money } from "@/components/ui/money";
 
@@ -140,7 +140,7 @@ export function TaxPrint({ pack }: { pack: TaxPack & { kind: "PACK" } }): ReactN
                     </td>
                     <td className="fig">
                       {l.figure !== null
-                        ? <><Money n={l.figure} currency={pack.currency} decimals /><sup>{mark}</sup></>
+                        ? <><Money n={l.figure} currency={pack.currency} decimals={showsCents(l)} /><sup>{mark}</sup></>
                         : <span className="why">Not prepared<sup>{mark}</sup></span>}
                     </td>
                   </tr>

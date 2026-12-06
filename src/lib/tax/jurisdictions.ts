@@ -225,6 +225,11 @@ export const GENERIC: Jurisdiction = {
    Sources for everything here: docs/research/tax-germany-research.md. */
 const GERMANY_FORMS: FormsPack = {
   reviewedYear: 2026,
+  /* "Cent-Beträge runden Sie zu Ihren Gunsten auf volle Euro-Beträge auf oder ab, es
+     sei denn, die Vordrucke sehen ausdrücklich die Eintragung von Cent-Beträgen vor."
+     Each line says which way it rounds, read off the 2025 forms' fields (",–" is
+     whole euros, "EUR Ct" takes cents); docs/research/tax-germany-research.md. */
+  rounding: { authority: "Anleitung zur Einkommensteuererklärung 2025, So füllen Sie die Vordrucke aus" },
   forms: [
     { key: "KAP", name: "Anlage KAP", plain: "Capital income", reading: "investments" },
     { key: "KAP-INV", name: "Anlage KAP-INV", plain: "Investment funds", reading: "investments" },
