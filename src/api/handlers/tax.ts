@@ -129,6 +129,7 @@ export const getTaxYears: Handler<"getTaxYears"> = async ({ ctx }) => {
         ...(r.why && r.reason ? { unavailable: { why: r.why, reason: r.reason } } : {}),
         lines_entered: r.entered, lines_total: r.total,
         ...(r.filedOn ? { filed_on: r.filedOn } : {}),
+        ...(r.changedSinceFiling !== null ? { lines_changed_since_filing: r.changedSinceFiling } : {}),
       })),
     },
   };

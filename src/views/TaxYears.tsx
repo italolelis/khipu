@@ -6,6 +6,7 @@ import { Hero } from "@/components/ui/hero";
 import { Page } from "@/components/ui/page";
 import { Callout, Section } from "@/components/ui/section";
 import { Progress } from "@/components/tax/parts";
+import { TONE_TEXT } from "@/components/ui/tone";
 import { cn } from "@/lib/utils";
 import type { TaxYearRow, TaxYearState, TaxYears } from "@/services/tax";
 
@@ -45,6 +46,10 @@ function YearRow({ y }: { y: TaxYearRow }) {
           </Badge>
           <span className="mt-1 block text-[12px] text-muted-foreground">
             {y.reason ?? (y.filedOn ? <>{y.country?.name} · filed <Dt iso={y.filedOn} /></> : y.country?.name)}
+            {/* US61: a filed year whose figures moved says so here, where the reader looks for a year to correct. */}
+            {!!y.changedSinceFiling && (
+              <span className={TONE_TEXT.warn}> · {y.changedSinceFiling} {y.changedSinceFiling === 1 ? "line" : "lines"} changed since filing</span>
+            )}
           </span>
         </span>
         {!quiet && (

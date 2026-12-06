@@ -58,7 +58,7 @@ const pack = (over: Partial<Extract<TaxPack, { kind: "PACK" }>> = {}): Extract<T
 
 const row = (over: Partial<TaxYears["years"][number]>): TaxYears["years"][number] => ({
   year: 2025, state: "FILED", country: { code: "ZZ", name: "Testland" }, why: null, reason: null,
-  entered: 3, total: 3, filedOn: "2026-05-31", ...over,
+  entered: 3, total: 3, filedOn: "2026-05-31", changedSinceFiling: 0, ...over,
 });
 
 /* -------------------------------- years -------------------------------- */

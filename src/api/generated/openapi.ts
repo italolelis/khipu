@@ -8628,6 +8628,12 @@ export interface components {
              * @example 2026-05-31
              */
             filed_on?: string;
+            /**
+             * Format: int32
+             * @description Lines whose figure moved since the pack was filed, removed lines included, the
+             *     same count as the pack's `filing.lines_changed`. Absent until it is filed.
+             */
+            lines_changed_since_filing?: number;
         };
         TaxResidence: {
             /**

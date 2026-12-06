@@ -14924,6 +14924,12 @@ components:
           format: date
           example: "2026-05-31"
           description: When the pack was marked filed. Absent until it is.
+        lines_changed_since_filing:
+          type: integer
+          format: int32
+          description: |
+            Lines whose figure moved since the pack was filed, removed lines included, the
+            same count as the pack's `filing.lines_changed`. Absent until it is filed.
 
     TaxResidence:
       type: object

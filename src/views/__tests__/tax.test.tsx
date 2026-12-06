@@ -71,10 +71,10 @@ const none = (over: Partial<Extract<TaxPack, { kind: "NONE" }>> = {}): Extract<T
 const years = (over: Partial<TaxYears> = {}): TaxYears => ({
   openYear: 2026, leading: 2025,
   years: [
-    { year: 2026, state: "OPEN", country: { code: "ZZ", name: "Testland" }, why: null, reason: null, entered: 0, total: 3, filedOn: null },
-    { year: 2025, state: "PREPARING", country: { code: "ZZ", name: "Testland" }, why: null, reason: null, entered: 1, total: 3, filedOn: null },
+    { year: 2026, state: "OPEN", country: { code: "ZZ", name: "Testland" }, why: null, reason: null, entered: 0, total: 3, filedOn: null, changedSinceFiling: null },
+    { year: 2025, state: "PREPARING", country: { code: "ZZ", name: "Testland" }, why: null, reason: null, entered: 1, total: 3, filedOn: null, changedSinceFiling: null },
     { year: 2024, state: "NO_FORMS", country: null, why: "NO_RESIDENCE",
-      reason: "No residence is recorded for 2024, so Khipu cannot tell which forms applied", entered: 0, total: 0, filedOn: null },
+      reason: "No residence is recorded for 2024, so Khipu cannot tell which forms applied", entered: 0, total: 0, filedOn: null, changedSinceFiling: null },
   ],
   ...over,
 });
@@ -95,12 +95,21 @@ test("WITH NO PACK FOR ANY YEAR THE HERO SAYS WHY, AND POINTS AT THE SETTING THA
   const html = render(<TaxYearsView years={years({
     leading: null,
     years: [{ year: 2026, state: "NO_FORMS", country: null, why: "NO_RESIDENCE",
-      reason: "No country of residence is set, so Khipu cannot tell which forms apply", entered: 0, total: 0, filedOn: null }],
+      reason: "No country of residence is set, so Khipu cannot tell which forms apply", entered: 0, total: 0, filedOn: null, changedSinceFiling: null }],
   })} />);
   pageContract(html, "/tax, nothing to prepare");
   assert.match(html, /data-withheld/);
   assert.match(text(html), /No country of residence is set/);
   assert.match(html, /href="\/settings\/financial-profile"/);
+});
+
+test("A FILED YEAR WHOSE FIGURES MOVED SAYS HOW MANY LINES, IN THE LIST ITSELF (US61)", () => {
+  const filed = (n: number) => ({ year: 2024, state: "FILED" as const, country: { code: "ZZ", name: "Testland" }, why: null, reason: null,
+    entered: 3, total: 3, filedOn: "2025-05-31", changedSinceFiling: n });
+  const moved = text(render(<TaxYearsView years={years({ years: [...years().years.slice(0, 2), filed(2)] })} />));
+  assert.match(moved, /2 lines changed since filing/);
+  const still = text(render(<TaxYearsView years={years({ years: [...years().years.slice(0, 2), filed(0)] })} />));
+  assert.doesNotMatch(still, /changed since filing/);
 });
 
 /* ------------------------------- overview ------------------------------ */

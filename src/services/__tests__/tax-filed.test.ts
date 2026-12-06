@@ -83,6 +83,7 @@ test("marking Filed stores the inputs, shows no change, and the years list says 
   const row = years.years.find((r) => r.year === LAST)!;
   assert.equal(row.state, "FILED");
   assert.equal(row.filedOn, out.filedOn);
+  assert.equal(row.changedSinceFiling, 0);
   /* Nothing left to prepare: the open year does not take the lead, the list says "All filed". */
   assert.equal(years.leading, null);
 });
@@ -97,13 +98,17 @@ test("a correction that moves a figure after filing shows on that line only, and
   assert.equal(lineOf(p, "a-known").figure, 95.5);
   assert.equal(lineOf(p, "a-withheld").sinceFiling, null);
   assert.equal(p.filing?.changed, 1);
+  /* US61: the years list says so too, so a filed year that moved is visible without opening it. */
+  assert.equal((await getTaxYears(ctx, undefined)).years.find((r) => r.year === LAST)?.changedSinceFiling, 1);
 
   await updateTaxFiling(ctx, { year: LAST, filed: false });
   const after = await pack(ctx);
   assert.equal(after.state, "PREPARING");
   assert.equal(after.filing, null);
   assert.equal(lineOf(after, "a-known").sinceFiling, null);
-  assert.equal((await getTaxYears(ctx, undefined)).years.find((r) => r.year === LAST)?.filedOn, null);
+  const unfiled = (await getTaxYears(ctx, undefined)).years.find((r) => r.year === LAST);
+  assert.equal(unfiled?.filedOn, null);
+  assert.equal(unfiled?.changedSinceFiling, null);
 });
 
 test("a figure that moves back is not a change, and a float's last bit is not one either", async () => {

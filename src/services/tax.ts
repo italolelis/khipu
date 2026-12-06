@@ -98,6 +98,12 @@ export type TaxYearRow = {
   total: number;
   /** When it was marked Filed (ISO date); null while it is not. */
   filedOn: string | null;
+  /**
+   * Lines whose figure moved since the filing, removed ones included (US61); null while
+   * it is not Filed. On the list so a filed year that needs a correction is visible
+   * without opening every year to look.
+   */
+  changedSinceFiling: number | null;
 };
 
 export type TaxYears = {
@@ -340,8 +346,11 @@ export const getTaxYears = defineOperation({
     for (let y = openYear; y >= first; y--) {
       const p = await buildPack(ctx.scope, y, openYear, shared);
       years.push(p.kind === "PACK"
-        ? { year: y, state: p.state, country: p.country, why: null, reason: null, entered: p.entered, total: p.total, filedOn: p.filing?.filedOn ?? null }
-        : { year: y, state: "NO_FORMS", country: p.country, why: p.why, reason: p.reason, entered: 0, total: 0, filedOn: null });
+        ? {
+          year: y, state: p.state, country: p.country, why: null, reason: null, entered: p.entered, total: p.total,
+          filedOn: p.filing?.filedOn ?? null, changedSinceFiling: p.filing?.changed ?? null,
+        }
+        : { year: y, state: "NO_FORMS", country: p.country, why: p.why, reason: p.reason, entered: 0, total: 0, filedOn: null, changedSinceFiling: null });
     }
     /* WITH EVERY ENDED YEAR FILED THERE IS NOTHING LEFT TO PREPARE, and the open year
        does not take the lead then: the list says "All filed" (#51). The open year leads
