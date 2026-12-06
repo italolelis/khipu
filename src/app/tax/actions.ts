@@ -5,6 +5,12 @@ import {
   type TaxDocumentChange, type TaxLineChange,
 } from "@/services/tax";
 import { OperationNotFound, OperationRefused, sessionContext } from "@/services/operation";
+/* --- #47 --- */
+import { updateAccount } from "@/services/accounts";
+import {
+  confirmTaxClassifications, proposeTaxClassifications, setTaxClassification,
+} from "@/services/tax-classification";
+/* --- end #47 --- */
 
 /* ---------------------------------------------------------------------------
    The Tax section's writes, from the browser (#46). Thin, like every action
@@ -50,3 +56,42 @@ export async function recordTaxResidence(year: number, country: string, changedR
     return { ok: true };
   } catch (e) { return refusal(e); }
 }
+
+/* --- #47 ------------------------------------------------------------------- */
+
+/** The reader's own Tax classification of one security. */
+export async function classifyTaxSecurity(securityId: string, value: string): Promise<Reply> {
+  const scope = await currentScope();
+  try {
+    await setTaxClassification(sessionContext(scope), { securityId, value });
+    return { ok: true };
+  } catch (e) { return refusal(e); }
+}
+
+/** Confirm a model's proposals, all those named at once. */
+export async function confirmTaxProposals(securityIds: string[]): Promise<Reply> {
+  const scope = await currentScope();
+  try {
+    await confirmTaxClassifications(sessionContext(scope), { securityIds });
+    return { ok: true };
+  } catch (e) { return refusal(e); }
+}
+
+/** Start the model's research into what each unclassified security is. Proposals only. */
+export async function researchTaxClassifications(): Promise<Reply> {
+  const scope = await currentScope();
+  try {
+    await proposeTaxClassifications(sessionContext(scope), undefined);
+    return { ok: true };
+  } catch (e) { return refusal(e); }
+}
+
+/** The reader's Ownership share of an account, as a fraction; null returns it to the default. */
+export async function setAccountShare(accountId: string, share: number | null): Promise<Reply> {
+  const scope = await currentScope();
+  try {
+    await updateAccount(sessionContext(scope), { id: accountId, patch: { ownershipShare: share } });
+    return { ok: true };
+  } catch (e) { return refusal(e); }
+}
+/* --- end #47 --- */

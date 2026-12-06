@@ -31,6 +31,7 @@ import type { PackLine } from "@/lib/tax/pack";
 import type { TaxPack } from "@/services/tax";
 import { copyText } from "./copy";
 import { lineLabel, useLineMark } from "./line";
+import { LineNeeds } from "./needs"; // #47
 
 export type Pack = Extract<TaxPack, { kind: "PACK" }>;
 
@@ -162,6 +163,10 @@ export function LineDrawer({ pack, line, formName, onClose }: {
           </section>
         )}
 
+        {/* --- #47 --- */}
+        {d.needs && d.needs.length > 0 && <LineNeeds needs={d.needs} />}
+        {/* --- end #47 --- */}
+
         {documents.length > 0 && (
           <section className="flex flex-col gap-2">
             <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Backed by</h3>
@@ -178,7 +183,8 @@ export function LineDrawer({ pack, line, formName, onClose }: {
         <section className="flex flex-col gap-2">
           <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Use a different figure</h3>
           <div className="flex flex-wrap items-center gap-2">
-            <NumberInput value={text} onValueChange={setText} placeholder="Your figure" aria-label="Your figure" className="h-8 w-40" />
+            {/* SIGNED (#47): a net of gains and losses is negative in a year that lost. */}
+            <NumberInput signed value={text} onValueChange={setText} placeholder="Your figure" aria-label="Your figure" className="h-8 w-40" />
             <Button size="sm" variant="outline" disabled={parsed === null || pending !== null}
               onClick={() => { if (parsed !== null) void mark(line.key, { override: parsed }); }}>
               Save

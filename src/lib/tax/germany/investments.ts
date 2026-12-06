@@ -165,6 +165,7 @@ async function analyse(inv: InvestmentFacts, facts: TaxFacts): Promise<Map<strin
       b.problems.add(`${s?.name ?? id} is not classified, so Khipu cannot tell which line its income belongs on`);
       b.needs.set(`class:${id}`, {
         kind: "tax-classification", securityId: id, name: s?.name ?? id, isin: s?.isin ?? null, proposal: s?.proposal ?? null,
+        choices: GERMAN_CLASSIFICATIONS,
       });
     }
   };

@@ -337,6 +337,8 @@ export type FormNeed =
     isin: string | null;
     /** A model's proposal awaiting the reader, with the document it cited; null when none. */
     proposal: { value: string; citation: string | null } | null;
+    /** The values the reader picks from: the pack's, carried so the editor needs no second read. */
+    choices: ClassificationValue[];
   };
 
 /** One value a jurisdiction's Tax classification can take, with its plain label. */
