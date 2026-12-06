@@ -57,6 +57,7 @@ const property = (over: Partial<PropertyInBase> = {}): PropertyInBase => ({
   currency: "EUR", areaSqm: 78,
   contractDate: "2023-04-11", completionDate: "2024-09-30",
   handoverDate: "2024-10-15", soldDate: null, soldPrice: null, note: null,
+  landSharePct: null, landShareSource: null, ownershipShare: 1,
 
   atCost: 452_000, purchasePrice: 420_000,
   acquisitionCosts: 32_000, financingCosts: 4_100, runningCosts: 1_800,

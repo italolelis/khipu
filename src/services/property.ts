@@ -36,6 +36,7 @@ import {
 } from "@/lib/ai/validate";
 import { getProfile, profileBrief } from "@/lib/profile";
 import * as property from "@/lib/property";
+import { getJurisdiction } from "@/lib/tax/registry";
 import type {
   CostInput, CostView, DismissedProposal, HoldingReading, InstalmentInput, InstalmentKind,
   InstalmentView, LoanEventInput, LoanInput, LoanScheduleView, LoanView, PropertyInput,
@@ -165,7 +166,43 @@ export type PropertyPageData = CostProposals & {
   unlinked: UnlinkedInstalment[];
   aiConnected: boolean;
   holding: HoldingReading;
+  /* --- #48 --- */
+  /** The one door to this property's tax lines, or null. A link and a label, never a figure. */
+  taxRow: PropertyTaxRow | null;
+  /* --- end #48 --- */
 };
+
+/* --- #48 --- */
+export type PropertyTaxRow = { href: string; form: string; year: number };
+
+/**
+ * The row a property page carries to its lines in the Tax section, or null.
+ *
+ * A LINK AND NO FIGURE, BY RULE (spec #43, "Doors in, no tax figures
+ * elsewhere"): the page that explains what a flat cost must not also state what
+ * it saves in tax, because a figure here would be a second place for it to
+ * drift. A property the reader lives in has no letting lines, and a residence
+ * with no forms has nowhere to link. The year is the newest ended year the
+ * reader's residence has a pack for, else the open year, found WITHOUT building
+ * a pack: this page must not pay for every year's lines to draw one link.
+ */
+async function propertyTaxRow(scope: Scope, use: string, profileResidence: string | null): Promise<PropertyTaxRow | null> {
+  if (use === "home") return null;
+  const openYear = new Date().getUTCFullYear();
+  const recorded = new Map((await scope.store.tax.residences()).map((r) => [r.year, r]));
+  const candidates = [openYear - 1, openYear];
+  for (const year of candidates) {
+    const r = recorded.get(year);
+    const country = r ? (r.changedResidence ? null : r.country) : (year === openYear ? profileResidence : null);
+    const forms = country ? getJurisdiction(country) : null;
+    if (forms?.code === country && forms.forms) {
+      const form = forms.forms.forms.find((f) => f.reading === "property");
+      if (form) return { href: `/tax/${year}/property`, form: form.name, year };
+    }
+  }
+  return null;
+}
+/* --- end #48 --- */
 
 /**
  * Everything the detail page draws. The four reads are hoisted into one
@@ -199,6 +236,9 @@ export const getPropertyPage = defineOperation({
          itself across a midnight. THE RESIDENCE IS READ HERE TOO: it, not the
          property's country, declares the holding period (spec #43). */
       holding: property.holdingReading(found, new Date().toISOString().slice(0, 10), residence),
+      /* --- #48 --- */
+      taxRow: await propertyTaxRow(ctx.scope, found.use, residence),
+      /* --- end #48 --- */
     };
   },
 });

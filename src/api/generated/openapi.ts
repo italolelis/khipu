@@ -5666,6 +5666,18 @@ export interface components {
             sold_date?: string;
             sold_price?: components["schemas"]["Money"];
             note?: string;
+            /**
+             * Format: double
+             * @description The part of the price that is land, as a percentage. Only the building depreciates.
+             */
+            land_share_pct?: number;
+            /** @description Where the land share came from, one of `contract`, `authority`, `valuation` or `estimate`. */
+            land_share_source?: string;
+            /**
+             * Format: double
+             * @description The reader's part of the property as a fraction, 1 being all of it. A Tax pack applies it to the lines drawn from this property.
+             */
+            ownership_share?: number;
             purchase_price: components["schemas"]["Money"];
             /** @description Purchase price plus the acquisition costs paid. A fact, checkable against transactions. */
             at_cost: components["schemas"]["MoneyFigure"];
@@ -5763,6 +5775,18 @@ export interface components {
             /** Format: decimal */
             sold_price?: number;
             note?: string;
+            /**
+             * Format: double
+             * @description The part of the price that is land, as a percentage. Only the building depreciates.
+             */
+            land_share_pct?: number;
+            /** @description Where the land share came from, one of `contract`, `authority`, `valuation` or `estimate`. */
+            land_share_source?: string;
+            /**
+             * Format: double
+             * @description The reader's part of the property as a fraction, 1 being all of it. A Tax pack applies it to the lines drawn from this property.
+             */
+            ownership_share?: number;
         };
         /**
          * @description A JSON Merge Patch. A member left out is unchanged; optional members may be
@@ -5801,6 +5825,18 @@ export interface components {
             sold_date?: string | null;
             sold_price?: number | null;
             note?: string | null;
+            /**
+             * Format: double
+             * @description The part of the price that is land, as a percentage. Only the building depreciates.
+             */
+            land_share_pct?: number | null;
+            /** @description Where the land share came from, one of `contract`, `authority`, `valuation` or `estimate`. */
+            land_share_source?: string | null;
+            /**
+             * Format: double
+             * @description The reader's part of the property as a fraction, 1 being all of it. A Tax pack applies it to the lines drawn from this property.
+             */
+            ownership_share?: number;
         };
         Cost: {
             /** Format: int64 */

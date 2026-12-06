@@ -326,7 +326,56 @@ export interface TaxFacts {
   to: string;
   /** The pack's currency: every Form input is in it. */
   currency: string;
+  /* --- #48 --- */
+  /** The country the pack was built under (the year's residence), ISO 3166-1 alpha-2. */
+  residence: string;
+  /**
+   * The reader's properties as the Tax year sees them, read ONCE per pack and
+   * shared by every property line: a cost read per line would be a loop of
+   * queries inside `getTaxYears`, which builds every year's pack.
+   */
+  properties(): Promise<PropertyTaxFact[]>;
+  /* --- end #48 --- */
 }
+
+/* --- #48 --- */
+/**
+ * One property, as a Tax year's rules read it. Plain data in the pack's
+ * currency: the service converts each amount at its own date and records a gap
+ * instead of passing an unconverted figure, so no rule can add two currencies.
+ */
+export type PropertyTaxFact = {
+  id: number;
+  name: string;
+  /** Where the building is. Null means unknown, which the geography rules treat as a third state. */
+  countryCode: string | null;
+  /** investment | home | mixed. */
+  use: string;
+  /** The reader's part, a fraction 0..1. */
+  ownershipShare: number;
+  contractDate: string | null;
+  completionDate: string | null;
+  /** When possession passed, which is when depreciation starts and rent could first be charged. */
+  handoverDate: string | null;
+  soldDate: string | null;
+  landSharePct: number | null;
+  landShareSource: string | null;
+  /** Purchase price, null when none was recorded. */
+  purchasePrice: number | null;
+  /** Acquisition-purpose costs paid up to the end of the year, which are capitalised into the cost base. */
+  acquisitionCosts: number;
+  /** Costs paid inside the year, each with its Cost kind, which decides what it is. */
+  paidCosts: Array<{ kind: string; label: string; amount: number; paidOn: string }>;
+  /** Interest: what the reader claimed as paid, beside what the Loans' schedules say. */
+  interest: {
+    claimed: Array<{ amount: number; paidOn: string; linked: boolean }>;
+    /** Null when the property has no Loan; a reason when it has one and no schedule can say. */
+    schedule: { amount: number; loans: string[] } | { withheld: string } | null;
+  };
+  /** Set when an amount had no exchange rate on its date: every figure from this property is then withheld. */
+  fxGap: string | null;
+};
+/* --- end #48 --- */
 
 /** Where a rule applies, when the statute draws the line by geography. */
 export type GeographicCondition = "EU_EEA" | "NON_EU_EEA";

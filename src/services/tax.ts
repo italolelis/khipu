@@ -30,7 +30,10 @@ import {
   assemblePack, declaredDocuments, deriveLines, snapshotInputs, taxYearOf, taxYearWindow,
   type DocumentMarks, type LineMarks, type PackBody,
 } from "@/lib/tax/pack";
-import type { FormsPack, Jurisdiction, TaxFacts } from "@/lib/tax/types";
+import type { FormsPack, Jurisdiction, PropertyTaxFact, TaxFacts } from "@/lib/tax/types";
+/* --- #48 --- */
+import { readPropertyFacts } from "@/lib/tax/property-facts";
+/* --- end #48 --- */
 import type { Scope } from "@/lib/scope";
 import { today } from "@/lib/subscriptions/cadence";
 import { defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";
@@ -166,8 +169,20 @@ async function resolve(scope: Scope, year: number, openYear: number): Promise<Re
  * THE ONE PLACE A LATER SLICE ADDS A FACT: a method on `TaxFacts` and its read
  * here, so the rule that needs it stays pure.
  */
-function taxFacts(_scope: Scope, year: number, jurisdiction: Jurisdiction): TaxFacts {
-  return { year, ...taxYearWindow(year), currency: jurisdiction.currency };
+function taxFacts(scope: Scope, year: number, jurisdiction: Jurisdiction, residence: string): TaxFacts {
+  const window = taxYearWindow(year);
+  /* --- #48 --- */
+  /* LAZY AND MEMOISED: read once, and only when a rule asks, so a pack whose
+     rules need no property (every line of a reader with none) costs nothing. */
+  let properties: Promise<PropertyTaxFact[]> | undefined;
+  /* --- end #48 --- */
+  return {
+    year, ...window, currency: jurisdiction.currency,
+    /* --- #48 --- */
+    residence,
+    properties: () => (properties ??= readPropertyFacts(scope, window, jurisdiction.currency)),
+    /* --- end #48 --- */
+  };
 }
 
 /* -------------------------------- pack --------------------------------- */
@@ -193,7 +208,7 @@ async function buildPack(scope: Scope, year: number, openYear: number): Promise<
   const { jurisdiction, forms } = r;
   const open = year >= openYear;
   const [derived, lineRows, docRows, filed] = await Promise.all([
-    deriveLines(forms, taxFacts(scope, year, jurisdiction), open),
+    deriveLines(forms, taxFacts(scope, year, jurisdiction, r.residence.country ?? jurisdiction.code), open),
     scope.store.tax.lineMarks(jurisdiction.code, year),
     scope.store.tax.documentMarks(jurisdiction.code, year),
     scope.store.tax.filedSnapshot(jurisdiction.code, year),

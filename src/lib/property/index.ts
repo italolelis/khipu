@@ -16,6 +16,7 @@ import type { Scope } from "@/lib/scope";
 import { memo } from "@/lib/cache";
 import { daysBetween } from "@/lib/subscriptions/cadence";
 import { getJurisdiction } from "@/lib/tax/registry";
+import { countryNameOf, treatyNoticeFor } from "@/lib/tax/geography";
 import { balanceAt, drawdowns, schedule, type LoanTerms, type Method } from "./schedule";
 import { addMonths } from "@/lib/holding-period";
 import { COST_KINDS, costKind, purposeOf, type CostPurpose } from "./kinds";
@@ -246,6 +247,12 @@ export type PropertyView = {
   handoverDate: string | null;
   soldDate: string | null;
   soldPrice: number | null;
+  /* --- #48 --- */
+  landSharePct: number | null;
+  landShareSource: string | null;
+  /** The reader's part, a fraction 0..1. */
+  ownershipShare: number;
+  /* --- end #48 --- */
   note: string | null;
 
   /** Price plus every capitalised cost. A fact, checkable against transactions. */
@@ -698,6 +705,8 @@ async function build(scope: Scope): Promise<PropertyView[]> {
       areaSqm: p.areaSqm, contractDate: p.contractDate,
       completionDate: p.completionDate, handoverDate: p.handoverDate,
       soldDate: p.soldDate, soldPrice: p.soldPrice, note: p.note,
+      landSharePct: p.landSharePct, landShareSource: p.landShareSource,
+      ownershipShare: p.ownershipShare,
       atCost, purchasePrice, acquisitionCosts, financingCosts, runningCosts,
       committedCosts, committedExcluded, overdueCosts, costs, claimedTransactions: claimedByProperty.get(p.id) ?? 0,
       value: marked ? marked.value : atCost,
@@ -786,6 +795,14 @@ export type PropertyInput = {
   handoverDate?: string | null;
   soldDate?: string | null;
   soldPrice?: number | null;
+  /* --- #48 --- */
+  /** Share of the price that is land, a percentage. Only the building depreciates. */
+  landSharePct?: number | null;
+  /** contract | authority | valuation | estimate. */
+  landShareSource?: string | null;
+  /** The reader's part of the property, a fraction 0..1. Defaults to all of it. */
+  ownershipShare?: number;
+  /* --- end #48 --- */
   note?: string | null;
 };
 
@@ -846,7 +863,27 @@ function checkProperty(input: Partial<PropertyInput>, partial: boolean) {
       throw new Error("The sale price has to be a positive amount.");
     }
   }
+  /* --- #48 --- */
+  if (input.landSharePct != null) {
+    if (!Number.isFinite(input.landSharePct) || input.landSharePct < 0 || input.landSharePct >= 100) {
+      throw new Error("The land share is a percentage from 0 up to, but not including, 100.");
+    }
+  }
+  if (input.landShareSource != null && !LAND_SHARE_SOURCES.includes(input.landShareSource)) {
+    throw new Error(`"${input.landShareSource}" is not a land share source. Pick contract, authority, valuation or estimate.`);
+  }
+  if (input.ownershipShare !== undefined) {
+    /* Above zero and up to one: a share of nothing owns nothing and would zero
+       every figure of the property silently, and above one is more than all of it. */
+    if (!Number.isFinite(input.ownershipShare) || input.ownershipShare <= 0 || input.ownershipShare > 1) {
+      throw new Error("The ownership share is a fraction above 0 and up to 1 (0.5 is half).");
+    }
+  }
+  /* --- end #48 --- */
 }
+
+/** Where a land share came from, strongest first: the contract's allocation outranks an estimate. */
+export const LAND_SHARE_SOURCES = ["contract", "authority", "valuation", "estimate"];
 
 /** Create a property from the four fields that matter, and return its id. */
 export async function createProperty(scope: Scope, input: PropertyInput): Promise<number> {
@@ -869,6 +906,9 @@ export async function createProperty(scope: Scope, input: PropertyInput): Promis
     handoverDate: input.handoverDate ?? null,
     soldDate: input.soldDate ?? null,
     soldPrice: input.soldPrice ?? null,
+    landSharePct: input.landSharePct ?? null,
+    landShareSource: input.landShareSource ?? null,
+    ownershipShare: input.ownershipShare ?? 1,
     note: input.note ?? null,
   });
   return created.id;
@@ -919,6 +959,9 @@ export async function updateProperty(
   assign("handoverDate", patch.handoverDate ?? null);
   assign("soldDate", patch.soldDate ?? null);
   assign("soldPrice", patch.soldPrice ?? null);
+  assign("landSharePct", patch.landSharePct ?? null);
+  assign("landShareSource", patch.landShareSource ?? null);
+  assign("ownershipShare", patch.ownershipShare);
   assign("note", patch.note ?? null);
 
   if (!Object.keys(set).length) return;
@@ -2413,10 +2456,6 @@ export type HoldingReading = {
   treatyNotice?: string;
 };
 
-const REGION_NAMES = new Intl.DisplayNames(["en"], { type: "region" });
-const countryName = (code: string): string => {
-  try { return REGION_NAMES.of(code.toUpperCase()) ?? code; } catch { return code; }
-};
 
 /**
  * When a holding period is reached, for a property the reader's residence has a
@@ -2446,9 +2485,8 @@ export function holdingReading(p: {
   const home = residence?.toUpperCase() ?? null;
   const abroad = p.countryCode?.toUpperCase() ?? null;
   const treatyNotice = home && abroad && home !== abroad
-    ? `This property is in ${countryName(abroad)} and your tax residence is ${countryName(home)}. `
-      + "Khipu does not model tax treaties, so the date above follows your residence; "
-      + `a treaty may give ${countryName(abroad)} the right to tax a sale instead.`
+    ? `${treatyNoticeFor(home, abroad)}, so the date above follows your residence; `
+      + `a treaty may give ${countryNameOf(abroad)} the right to tax a sale instead.`
     : undefined;
 
   if (!home) {
@@ -2456,7 +2494,7 @@ export function holdingReading(p: {
   }
   const rule = getJurisdiction(home).property?.holdingPeriod;
   if (!rule) {
-    return { withheld: `${countryName(home)} has no holding period in Khipu's rules for it`, treatyNotice };
+    return { withheld: `${countryNameOf(home)} has no holding period in Khipu's rules for it`, treatyNotice };
   }
 
   const fromDate = rule.from === "contract" ? p.contractDate
