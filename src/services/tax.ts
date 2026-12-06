@@ -61,18 +61,31 @@ export type TaxPack =
     provisional: boolean;
     country: { code: string; name: string };
     currency: string;
+    /** The pack's own locale, so a figure is copied the way the filing tool reads it ("1234,56"). */
+    locale: string;
     residence: Residence;
+    residenceChoices: ResidenceChoice[];
   })
   | {
     kind: "NONE";
     year: number;
     state: "NO_FORMS";
+    /** The year has not ended: its residence is the profile's, changed in Settings. */
+    provisional: boolean;
     why: NoPackWhy;
     /** One sentence naming the condition, said the same on the page, the API and MCP. */
     reason: string;
     country: { code: string; name: string } | null;
     residence: Residence;
+    residenceChoices: ResidenceChoice[];
   };
+
+/**
+ * A country a year's residence may be recorded as: every country with a
+ * jurisdiction pack, forms or not. For the page's residence form; the API takes
+ * any two-letter code and does not carry this list.
+ */
+export type ResidenceChoice = { code: string; name: string };
 
 export type TaxYearRow = {
   year: number;
@@ -169,11 +182,12 @@ function stateOf(year: number, openYear: number): "OPEN" | "PREPARING" {
 
 async function buildPack(scope: Scope, year: number, openYear: number): Promise<TaxPack> {
   const r = await resolve(scope, year, openYear);
+  const residenceChoices = JURISDICTIONS.filter((j) => j.code !== "XX").map((j) => ({ code: j.code, name: j.name }));
   if (!r.ok) {
     const code = r.residence.country;
     return {
-      kind: "NONE", year, state: "NO_FORMS", why: r.why, reason: r.reason, residence: r.residence,
-      country: code ? { code, name: countryName(code) } : null,
+      kind: "NONE", year, state: "NO_FORMS", provisional: year >= openYear, why: r.why, reason: r.reason, residence: r.residence,
+      country: code ? { code, name: countryName(code) } : null, residenceChoices,
     };
   }
   const { jurisdiction, forms } = r;
@@ -188,7 +202,7 @@ async function buildPack(scope: Scope, year: number, openYear: number): Promise<
   return {
     kind: "PACK", year, state: stateOf(year, openYear), provisional: open,
     country: { code: jurisdiction.code, name: jurisdiction.name },
-    currency: jurisdiction.currency, residence: r.residence,
+    currency: jurisdiction.currency, locale: jurisdiction.locale, residence: r.residence, residenceChoices,
     ...assemblePack(forms, year, derived, lineMarks, documentMarks),
   };
 }

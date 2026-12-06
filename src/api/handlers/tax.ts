@@ -57,7 +57,7 @@ export function packToWire(p: TaxPack): Schemas["TaxPack"] {
   };
   if (p.kind === "NONE") {
     return {
-      year: p.year, state: p.state, provisional: false, residence,
+      year: p.year, state: p.state, provisional: p.provisional, residence,
       ...(p.country ? { country: p.country } : {}),
       unavailable: { why: p.why, reason: p.reason },
       lines_entered: 0, lines_total: 0, lines_ready: 0, forms: [], documents: [],

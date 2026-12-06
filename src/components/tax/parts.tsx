@@ -1,0 +1,200 @@
+"use client";
+
+/* ---------------------------------------------------------------------------
+   The pieces every Tax reading shares (#46): the progress bar, the entered tick,
+   the copy button, the provenance mark, and the right-side drawer that explains
+   one line.
+
+   THE DRAWER IS SHARED ON PURPOSE. The Overview, the filing view and a later
+   slice's "needs you" list all open the same line, and the explanation of a Form
+   input (how it was worked out, what it rests on, the reader's own figure beside
+   Khipu's) must read the same wherever it is opened from. Layout around it is the
+   reading's; the drawer is the line's.
+
+   EVERY WRITE IS AN ACTION, then `useRefresh()`, the pattern the rest of the app
+   uses: the server's pack is the truth, and the screen re-reads it rather than
+   patching a copy.
+--------------------------------------------------------------------------- */
+
+import { useState } from "react";
+import { Check, Copy, FileText } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Drawer } from "@/components/ui/drawer";
+import { Info } from "@/components/ui/info";
+import { Money } from "@/components/ui/money";
+import { NumberInput } from "@/components/ui/number-input";
+import { AmountEcho } from "@/components/ui/amount-echo";
+import { parseAmount } from "@/lib/money/parse";
+import { cn } from "@/lib/utils";
+import type { PackLine } from "@/lib/tax/pack";
+import type { TaxPack } from "@/services/tax";
+import { copyText } from "./copy";
+import { lineLabel, useLineMark } from "./line";
+
+export type Pack = Extract<TaxPack, { kind: "PACK" }>;
+
+export function Progress({ done, total, className }: { done: number; total: number; className?: string }) {
+  /* A FORM WITH NO LINES IS AN EMPTY BAR, not a division by zero reaching a style. */
+  const pct = total > 0 ? (done / total) * 100 : 0;
+  return (
+    <div className={cn("h-1.5 w-full overflow-hidden rounded-full bg-muted", className)} aria-hidden>
+      <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${pct}%` }} />
+    </div>
+  );
+}
+
+export function CopyButton({ value, locale }: { value: number; locale: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      aria-label="Copy figure"
+      title={`Copy ${copyText(value, locale)}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        void navigator.clipboard?.writeText(copyText(value, locale));
+        setDone(true);
+        /* Armed in the handler, never inside a state updater (react-hazards). */
+        setTimeout(() => setDone(false), 1200);
+      }}
+      className="inline-grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+    >
+      {done ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+    </button>
+  );
+}
+
+export function EnteredTick({ on, onToggle, disabled }: { on: boolean; onToggle: () => void; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={on}
+      aria-label={on ? "Entered" : "Mark as entered"}
+      disabled={disabled}
+      onClick={(e) => { e.stopPropagation(); onToggle(); }}
+      className={cn(
+        "inline-grid size-5 shrink-0 place-items-center rounded-full ring-1 transition-colors disabled:opacity-50",
+        on ? "bg-foreground text-background ring-foreground" : "ring-border hover:ring-foreground/40",
+      )}
+    >
+      {on && <Check className="size-3" />}
+    </button>
+  );
+}
+
+/**
+ * Which figure a line carries, in words. "Your figure" is the one that matters:
+ * a reader's override outranks Khipu's, and the page must never let the two be
+ * mistaken for each other.
+ */
+export function ProvenanceMark({ line }: { line: PackLine }) {
+  if (line.provenance === "OVERRIDE") return <Badge variant="outline" className="text-[10.5px]">Your figure</Badge>;
+  if (line.needsReader) return <Badge variant="outline" className="text-[10.5px] text-muted-foreground">Needs you</Badge>;
+  if (line.provenance === "WITHHELD") return <Badge variant="outline" className="text-[10.5px] text-muted-foreground">No figure yet</Badge>;
+  return <Badge variant="secondary" className="text-[10.5px]">Derived</Badge>;
+}
+
+
+export function LineDrawer({ pack, line, formName, onClose }: {
+  pack: Pack;
+  line: PackLine;
+  formName: string;
+  onClose: () => void;
+}) {
+  const { mark, pending, problem } = useLineMark(pack.year);
+  const [text, setText] = useState(line.override !== null ? String(line.override) : "");
+  const parsed = parseAmount(text).value;
+  const documents = pack.documents.filter((d) => line.documents.includes(d.key));
+  const d = line.derived;
+
+  return (
+    <Drawer
+      label={`${formName}, ${lineLabel(line)}`}
+      title={<span className="flex items-center gap-2">{line.plain}<Info label={line.plain}>{line.explanation}</Info></span>}
+      description={<span className="font-mono text-[11.5px]">{formName} · {lineLabel(line)}</span>}
+      onClose={onClose}
+    >
+      <div className="flex flex-col gap-6 text-[13px]">
+        <div className="flex items-baseline justify-between gap-3">
+          {line.figure !== null
+            ? <span className="tnum font-display text-[32px] leading-none"><Money n={line.figure} currency={pack.currency} decimals /></span>
+            : <span className="text-muted-foreground">No figure yet</span>}
+          {line.figure !== null && <CopyButton value={line.figure} locale={pack.locale} />}
+        </div>
+
+        {d.kind === "withheld" && (
+          <div className="flex flex-col gap-1.5 rounded-lg bg-surface-2 p-3">
+            <p>{d.reason}.</p>
+            {d.fix && <p className="text-muted-foreground">What fills it: {d.fix}.</p>}
+          </div>
+        )}
+
+        <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1.5">
+          {line.official && (<>
+            <dt className="text-muted-foreground">On the form</dt>
+            <dd lang={pack.locale} className="italic">{line.official}</dd>
+          </>)}
+          {line.override !== null && d.kind === "known" && (<>
+            <dt className="text-muted-foreground">Khipu derived</dt>
+            <dd><Money n={d.value} currency={pack.currency} decimals /></dd>
+          </>)}
+          <dt className="text-muted-foreground">Authority</dt>
+          <dd>{line.authority}</dd>
+        </dl>
+
+        {d.kind === "known" && d.workings.length > 0 && (
+          <section className="flex flex-col gap-2">
+            <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">How it was worked out</h3>
+            <ul className="flex flex-col gap-1">
+              {d.workings.map((w) => <li key={w} className="leading-snug">{w}</li>)}
+            </ul>
+            {d.sources.length > 0 && (
+              <ul className="mt-1 flex flex-col divide-y divide-border rounded-lg ring-1 ring-border">
+                {d.sources.map((s) => (
+                  <li key={s.label} className="flex items-center justify-between px-3 py-2">
+                    <span>{s.label}</span><span className="tnum"><Money n={s.amount} currency={pack.currency} decimals /></span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+
+        {documents.length > 0 && (
+          <section className="flex flex-col gap-2">
+            <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Backed by</h3>
+            {documents.map((doc) => (
+              <p key={doc.key} className="flex items-center gap-2"><FileText className="size-3.5 text-muted-foreground" />{doc.label}</p>
+            ))}
+          </section>
+        )}
+
+        {/* THE READER'S OWN FIGURE, KEPT BESIDE KHIPU'S. An override outranks the
+            derived figure on the form, and the derived one stays on file so the
+            disagreement is visible rather than overwritten (AGENTS.md: a manual
+            figure outranks a computed one). */}
+        <section className="flex flex-col gap-2">
+          <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Use a different figure</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <NumberInput value={text} onValueChange={setText} placeholder="Your figure" aria-label="Your figure" className="h-8 w-40" />
+            <Button size="sm" variant="outline" disabled={parsed === null || pending !== null}
+              onClick={() => { if (parsed !== null) void mark(line.key, { override: parsed }); }}>
+              Save
+            </Button>
+            {line.override !== null && (
+              <Button size="sm" variant="ghost" disabled={pending !== null}
+                onClick={() => { setText(""); void mark(line.key, { override: null }); }}>
+                Use Khipu&apos;s figure
+              </Button>
+            )}
+          </div>
+          <AmountEcho text={text} currency={pack.currency} />
+          <p className="text-[12px] text-muted-foreground">Khipu keeps its own figure beside yours.</p>
+          {problem && <p role="alert" className="text-[12px] text-destructive">{problem}</p>}
+        </section>
+      </div>
+    </Drawer>
+  );
+}

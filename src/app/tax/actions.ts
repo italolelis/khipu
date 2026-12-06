@@ -1,0 +1,52 @@
+"use server";
+import { currentScope } from "@/lib/auth/current";
+import {
+  setTaxResidence, updateTaxDocument, updateTaxLine,
+  type TaxDocumentChange, type TaxLineChange,
+} from "@/services/tax";
+import { OperationNotFound, OperationRefused, sessionContext } from "@/services/operation";
+
+/* ---------------------------------------------------------------------------
+   The Tax section's writes, from the browser (#46). Thin, like every action
+   since ADR-0009: resolve the session, call the Operation in
+   `src/services/tax.ts`, shape the reply for the screen. Every refusal (a line
+   the year's pack does not declare, a year with no pack, a figure that is not
+   one) is the Service's, where the API reaches it too.
+
+   NO `revalidatePath`: every route is `force-dynamic`, and the views pair each
+   write with `useRefresh()` so the reply is not held for a re-render.
+--------------------------------------------------------------------------- */
+
+type Reply = { ok: true } | { ok: false; message: string };
+
+const refusal = (e: unknown): Reply => {
+  if (e instanceof OperationRefused || e instanceof OperationNotFound) return { ok: false, message: e.message };
+  throw e;
+};
+
+/** A line ticked as entered, or the reader's own figure set or cleared. */
+export async function markTaxLine(year: number, line: string, change: TaxLineChange): Promise<Reply> {
+  const scope = await currentScope();
+  try {
+    await updateTaxLine(sessionContext(scope), { year, line, change });
+    return { ok: true };
+  } catch (e) { return refusal(e); }
+}
+
+/** A document ticked as gathered, or its note written. */
+export async function markTaxDocument(year: number, document: string, change: TaxDocumentChange): Promise<Reply> {
+  const scope = await currentScope();
+  try {
+    await updateTaxDocument(sessionContext(scope), { year, document, change });
+    return { ok: true };
+  } catch (e) { return refusal(e); }
+}
+
+/** Where the reader was resident for an ended Tax year. */
+export async function recordTaxResidence(year: number, country: string, changedResidence: boolean): Promise<Reply> {
+  const scope = await currentScope();
+  try {
+    await setTaxResidence(sessionContext(scope), { year, country, changedResidence });
+    return { ok: true };
+  } catch (e) { return refusal(e); }
+}
