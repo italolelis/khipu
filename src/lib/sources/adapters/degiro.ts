@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import {
-  accumulate, held, ISIN_CHANGE_IN, ISIN_CHANGE_OUT, toHolding, type PositionMove,
+  accumulate, held, ISIN, ISIN_CHANGE_IN, ISIN_CHANGE_OUT, toHolding, type PositionMove,
 } from "../positions";
 import type { FetchResult, RawAccount, RawTransaction, SourceAdapter } from "../types";
 
@@ -53,7 +53,6 @@ const DEPOT = "depot";
 
 const DAY = /^\d{2}-\d{2}-\d{4}$/;
 const CLOCK = /^\d{1,2}:\d{2}$/;
-const ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/;
 const CURRENCY = /^[A-Z]{3}$/;
 
 const ACCOUNT_COLUMNS = 12;

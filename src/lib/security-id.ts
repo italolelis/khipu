@@ -14,6 +14,18 @@
    adapter did that until Kraken, which is the only reason it had not shown.
 --------------------------------------------------------------------------- */
 
+/**
+ * An ISIN's shape (ISO 6166): two letters, nine letters or digits, and a check
+ * digit. THE ONE PATTERN: the adapters, the importer's positions and the tax
+ * pack each had their own, and they had already drifted (one took a letter as
+ * the check digit). The shape only; `goals/example-funds.ts` also verifies the
+ * check digit, which an id read off a broker's export is not asked to pass.
+ */
+export const ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/;
+
+/** Whether an id is ISIN-shaped. */
+export const isIsin = (id: string | null | undefined): id is string => !!id && ISIN.test(id);
+
 export function normaliseSecurityId(id: string): string {
   return id.includes(":") ? id : id.toUpperCase();
 }

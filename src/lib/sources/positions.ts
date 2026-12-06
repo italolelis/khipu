@@ -15,6 +15,8 @@
    line of arithmetic, and it lives here.
 --------------------------------------------------------------------------- */
 
+import { ISIN } from "@/lib/security-id";
+
 /**
  * One movement of shares, from a parsed row or a stored transaction.
  *
@@ -203,8 +205,8 @@ export const held = (positions: Map<string, Position>): Position[] =>
 export const closed = (positions: Map<string, Position>): Position[] =>
   [...positions.values()].filter((p) => Math.abs(p.shares) <= CLOSED);
 
-/** What the app calls a security it can price. Anything else is a local name. */
-export const ISIN = /^[A-Z]{2}[A-Z0-9]{10}$/;
+/** What the app calls a security it can price. Anything else is a local name. `lib/security-id.ts` owns the pattern. */
+export { ISIN };
 
 /**
  * A position as the importer stores one.

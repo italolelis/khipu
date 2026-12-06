@@ -22,6 +22,7 @@ import { loadTrades } from "@/lib/performance";
 import { convert, loadFxRates } from "@/lib/money/currency";
 import { getAdapter } from "@/lib/sources/registry";
 import { CRYPTO_ASSET_CLASS } from "@/lib/portfolio";
+import { isIsin } from "@/lib/security-id";
 import { buildTaxLedger, type LedgerTrade } from "./ledger";
 import { ownershipShare } from "./share";
 import type { FormsPack, InvestmentFacts, TaxPaymentFacts, TaxSecurityFacts } from "./types";
@@ -81,7 +82,7 @@ export async function investmentFacts(
     const c = byId.get(id);
     const assetClass = s?.assetClass ?? heldClass.get(id.toUpperCase()) ?? null;
     securityFacts.set(id, {
-      id, name: s?.name ?? id, isin: s?.isin ?? (/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(id) ? id : null),
+      id, name: s?.name ?? id, isin: s?.isin ?? (isIsin(id) ? id : null),
       assetClass, coin: isCoin({ id, assetClass }),
       classification: c && (c.provenance !== "MODEL" || c.confirmed) ? { value: c.value, provenance: c.provenance } : null,
       proposal: c && c.provenance === "MODEL" && !c.confirmed ? { value: c.value, citation: c.citation } : null,

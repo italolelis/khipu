@@ -31,6 +31,7 @@ import { investmentFacts } from "@/lib/tax/investment-facts";
 import { taxYearOf } from "@/lib/tax/pack";
 import { countryName, getJurisdiction } from "@/lib/tax/registry";
 import { residenceFor } from "@/lib/tax/residence";
+import { isIsin } from "@/lib/security-id";
 import type { ClassificationValue, FormsPack, Jurisdiction } from "@/lib/tax/types";
 import type { Scope } from "@/lib/scope";
 import { today } from "@/lib/subscriptions/cadence";
@@ -158,7 +159,6 @@ export const confirmTaxClassifications = defineOperation<
 
 /* ------------------------------ the proposal ------------------------------ */
 
-const ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/;
 
 /**
  * Ask a model, with web search, what type of fund each unclassified security is.
@@ -175,7 +175,7 @@ export const proposeTaxClassifications = guarded(
     work: async (scope, _beat, input) => {
       const { jurisdiction, forms } = await classifying(scope, input?.year);
       const asked = (await rows(scope, input?.year)).securities
-        .filter((s) => s.isin && ISIN.test(s.isin) && !s.classification);
+        .filter((s) => isIsin(s.isin) && !s.classification);
       if (!asked.length) return { message: "Every security is already classified.", result: { proposed: 0 } };
       const cfg = await getAiConfig(scope);
       const r = await researchFundTypes({
