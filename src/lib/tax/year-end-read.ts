@@ -7,11 +7,11 @@
 
 import type { Scope } from "@/lib/scope";
 import type { Signal } from "@/lib/signals";
-import { lotsFor } from "@/lib/performance";
 import { getJurisdiction } from "@/lib/tax/registry";
 import { residenceFor } from "@/lib/tax/residence";
 import { investmentFacts } from "@/lib/tax/investment-facts";
 import { taxYearOf } from "@/lib/tax/pack";
+import { lotsHeldAt } from "@/lib/tax/ledger";
 import type { InvestmentFacts, YearEndCryptoLot, YearEndFacts } from "@/lib/tax/types";
 import { runYearEnd, toSignal } from "./year-end";
 
@@ -36,26 +36,32 @@ export async function taxYearEndSignals(scope: Scope, asOf: string): Promise<Sig
     allowance: allowance?.amount ? { label: allowance.label, localName: allowance.localName, amount: allowance.amount } : null,
     cryptoHolding: jurisdiction.cryptoHoldingPeriod ?? null,
     investments: () => (investments ??= investmentFacts(scope, { code: jurisdiction.code, currency: jurisdiction.currency, forms })),
-    cryptoLots: () => (lots ??= coinLots(scope)),
+    cryptoLots: () => (lots ??= facts.investments().then((inv) => coinLots(inv, year))),
   };
   return (await runYearEnd(forms.yearEnd, facts)).map((f) => toSignal(f, year));
 }
 
 /**
- * Every coin lot still held, from the portfolio's ledger. THE PORTFOLIO'S
- * DISPOSAL ORDER, NOT THE PACK'S PER-WALLET ONE: which lots remain can differ
- * when one coin sits in two wallets, but each lot's acquisition date, and so the
- * date its period runs out, is a fact of the purchase either way. The finding
- * says what the lot is and when it passes, and nothing about a sale.
+ * Every coin lot still held, from THE PACK'S OWN CRYPTO LEDGER (#49): matched in
+ * the pack's order, per wallet, as the Crypto reading matches them.
+ *
+ * NOT THE PORTFOLIO'S `lotsFor`, which was read here first. It keeps one queue
+ * per coin across every wallet, so a sale from one wallet consumed another
+ * wallet's older lot, and the finding announced a holding period passing on a
+ * lot that had been sold while the lot still held went unmentioned. The date a
+ * period runs out is a fact of the purchase, but WHICH purchases are still held
+ * is a fact of the matching order, and the pack's order is the one the tax
+ * office applies (the BMF letter of 06.03.2025, as `germany/crypto.ts` cites it).
  */
-async function coinLots(scope: Scope): Promise<YearEndCryptoLot[]> {
-  const [ledgers, securities] = await Promise.all([lotsFor(scope), scope.shared.securities.list()]);
-  const names = new Map(securities.map((s) => [s.id, s.name]));
-  const out: YearEndCryptoLot[] = [];
-  for (const [securityId, ledger] of [...ledgers].sort(([a], [b]) => a.localeCompare(b))) {
-    if (!securityId.startsWith("coin:")) continue;
-    const name = names.get(securityId) ?? securityId.slice("coin:".length);
-    for (const l of ledger.lots) out.push({ securityId, name, acquired: l.date, quantity: l.quantity });
-  }
-  return out;
+function coinLots(inv: InvestmentFacts, year: number): YearEndCryptoLot[] {
+  if (!inv.cryptoLedger) return [];
+  /* A coin with no securities row is named by its key, which the facts fall back
+     to; the reader knows it as "BTC", not "coin:BTC". */
+  const nameOf = (id: string) => {
+    const n = inv.securities.get(id)?.name;
+    return n && n !== id ? n : id.replace(/^coin:/, "");
+  };
+  return lotsHeldAt(inv.cryptoLedger, year)
+    .map((l) => ({ securityId: l.securityId, name: nameOf(l.securityId), acquired: l.acquired, quantity: l.quantity }))
+    .sort((a, b) => a.securityId.localeCompare(b.securityId) || a.acquired.localeCompare(b.acquired));
 }

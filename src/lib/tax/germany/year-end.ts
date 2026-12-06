@@ -206,7 +206,7 @@ const ALLOWANCE_SPLIT: YearEndRule = {
  * A DATE, NOT A RECOMMENDATION. What a sale on either side of it costs depends
  * on the sale's price and the reader's whole return, and staking or lending can
  * change what applies at all (the pack's own note), so the finding says when and
- * stops. The lots are the portfolio's order across wallets (`coinLots`).
+ * stops. The lots are the pack's crypto ledger, matched per wallet (`coinLots`).
  */
 const CRYPTO_ONE_YEAR: YearEndRule = {
   key: "crypto-one-year",

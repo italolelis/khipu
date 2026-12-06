@@ -103,6 +103,26 @@ test("a coin lot's one-year mark is read from the lots through the store", async
   assert.deepEqual(await taxYearEndSignals(scope, `${YEAR}-12-21`), []);
 });
 
+test("A COIN IN TWO WALLETS: the lots left are the pack's per-wallet ones, not the portfolio's", async () => {
+  /* Wallet B bought on 10 December, wallet A on 20 December, and A sold its own.
+     Matched per wallet (the BMF letter's order, #49), B's lot is what is left and
+     its mark is 11 December. One queue across wallets would have sold B's older
+     lot and announced A's mark on the 21st, for a lot that is gone. */
+  const scope = await reader("DE");
+  await ingest(scope, "degiro", {
+    accounts: [account("wa", "Wallet A"), account("wb", "Wallet B")], holdings: [], warnings: [],
+    transactions: [
+      trade("b1", "wb", `${YEAR - 1}-12-10`, "coin:BTC", 0.5, -10_000),
+      trade("a1", "wa", `${YEAR - 1}-12-20`, "coin:BTC", 0.5, -10_000),
+      trade("a2", "wa", `${YEAR}-06-01`, "coin:BTC", -0.5, 12_000),
+    ],
+  });
+  const found = (await taxYearEndSignals(scope, ASOF)).filter((s) => s.id.startsWith("tax-crypto-one-year-"));
+  assert.equal(found.length, 1);
+  assert.match(found[0]!.title, new RegExp(`${YEAR}-12-11`));
+  assert.match(found[0]!.detail, new RegExp(`acquired ${YEAR - 1}-12-10 `));
+});
+
 test("A RESIDENCE WITHOUT FORMS PRODUCES NO TAX FINDINGS, and neither does none at all", async () => {
   for (const residence of ["GB", null]) {
     const scope = await reader(residence);
