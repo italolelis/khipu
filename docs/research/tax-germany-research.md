@@ -64,6 +64,61 @@ and its Anleitung.
 - **Basiszins:** 2.53% for 2025; 3.20% for 2026 (BMF 13.01.2026), whose Vorabpauschale
   is deemed received 04.01.2027. 2027's is published in January 2027.
 
+### Settled while building KAP and KAP-INV (#47, December 2026)
+
+- **Basiszins by year**, each from the BMF letter or the official Anleitung zur Anlage
+  KAP-INV of the following year (formulare-bfinv.de, form 035004_YY): 2018 0.87%
+  (BMF 04.01.2018); 2019 0.52% (BMF 09.01.2019, BStBl I S. 58); 2020 0.07% (BMF
+  29.01.2020, BStBl I S. 218); 2021 -0.45% (BMF 06.01.2021, BStBl I S. 56; the date is
+  confirmed, the figure is from secondary sources only, UNVERIFIED); 2022 -0.05% (BMF
+  07.01.2022); 2023 2.55% (BMF 04.01.2023, BStBl I S. 178); 2024 2.29% (BMF 05.01.2024,
+  BStBl I S. 154); 2025 2.53% (BMF 10.01.2025). A NEGATIVE BASISZINS MEANS NO
+  VORABPAUSCHALE: the 2022 letter, "Aufgrund des negativen Basiszins wird keine
+  Vorabpauschale für 2022 erhoben", and the Anleitungen for 2022 and 2023. So 2021's
+  exact figure changes nothing.
+- **The start price** is the first redemption price of the year ("erster
+  Rücknahmepreis"); a foreign-currency price converts at the ECB rate of its own date
+  (BMF 21.05.2019 Rz. 18.6), and rounding comes after multiplying by the units
+  (Rz. 18.4).
+- **Anlage KAP 2024 and 2025** (034024_24 and _25 with their Anleitungen): Z.19
+  "Ausländische Kapitalerträge" (2024: "ohne Beträge laut den Zeilen 24, 25, 26a und
+  52"; 2025: "ohne Beträge laut den Zeilen 26a und 52"), Z.20 share gains contained in
+  18/19, Z.22 losses other than on shares, Z.23 share losses, Z.41 "Anrechenbare noch
+  nicht angerechnete ausländische Steuern". Foreign tax on fund distributions also goes
+  in Z.41. Z.18 is for domestic income no German paying agent touched, the Anleitung's
+  example being a private loan; "Zu den ausländischen Erträgen in Zeile 19 gehören
+  insbesondere Erträge bei ausländischen Kreditinstituten", so income at a foreign
+  broker is Zeile 19's. Amounts are whole euros on both forms.
+- **Anlage KAP-INV 2024 and 2025** (identical numbering): Z.4-8 distributions, Z.9-13
+  Vorabpauschalen, Z.14/17/20/23/26 sale gains and losses, each by equity, mixed, real
+  estate, foreign real estate and other funds, "vor Teilfreistellung und einschließlich
+  des ausländischen Steuerabzugs". Z.15/16, 18/19, 21/22, 24/25 are the pre-2018 old
+  units (§56 InvStG), which Khipu does not prepare and refuses by name. 2026's forms are
+  not published, so no 2026 numbers are declared.
+- **Trading 212 API dividends carry no tax.** The v0 spec
+  (docs.trading212.com/_bundle/api.json) gives `amount`, `amountInEuro`,
+  `grossAmountPerShare`, `quantity` and no withholding field; it does not say `amount`
+  is net, and the help centre says tax is withheld before the credit. Settled as NET:
+  no tax row is written, and every line needing the gross or the foreign tax is
+  withheld naming the account. Deriving the tax as quantity x gross per share less
+  `amount` would be Khipu's arithmetic presented as the Source's fact.
+- **Trading 212 became a German paying agent on 5 January 2026**, for German tax
+  residents of Trading 212 EU, with a tax certificate the following year; it did not
+  withhold on stocks and ETFs for 2025 ("For 2025, Trading 212 did not act as a German
+  withholding agent for stock and ETF trades", helpcentre.trading212.com articles
+  25976246710813 and 24308101760029). The adapter declares that date.
+- **DEGIRO withholds no German tax** and issues no German tax certificate ("Als
+  niederländischer Broker zahlen wir keine Kapitalertragssteuer",
+  degiro.de/helpdesk/steuer/kann-degiro-eine-steuerbescheinigung-ausstellen; the page
+  carries no date). Its export itemises each withholding beside the dividend.
+- **What Trade Republic's tax lump contains is NOT SETTLED from Trade Republic.** Its
+  support pages now need a login. The only evidence is secondary (Portfolio
+  Performance's TradeRepublicCSVExtractor fixtures: the payment is gross and the tax
+  is one figure, about 37% on a Norwegian dividend, so it includes the foreign
+  withholding): UNVERIFIED. Khipu therefore never splits the lump; Trade Republic
+  deducts German tax and its income is on its own certificate, so no line here sums
+  it, and a lump at a Source that does not deduct withholds the foreign-tax line.
+
 ## Crypto (Anlage SO)
 
 - A private sale within one year of acquisition is taxable (§23 Abs. 1 Nr. 2 EStG); the
