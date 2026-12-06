@@ -34,23 +34,29 @@ import { Money } from "@/components/ui/money";
    element renders in a unit test.
 --------------------------------------------------------------------------- */
 
+/* INK FROM THE SYSTEM'S COLOURS, NOT THE THEME'S AND NOT A LITERAL. Paper is light
+   whatever the screen's theme: the theme's variables would print white ink for a
+   reader in dark mode, and a named colour here is the one place in the app a
+   component picked its own. `color-scheme: light` makes the CSS system colours
+   (CanvasText, Canvas, GrayText) resolve to the platform's ink on paper, on the
+   screen preview as on the page. */
 const PRINT_CSS = `
 @page { margin: 16mm 14mm; }
-.tax-print { font-family: var(--font-sans, system-ui, sans-serif); color: black; background: white; }
+.tax-print { font-family: var(--font-sans, system-ui, sans-serif); color-scheme: light; color: CanvasText; background: Canvas; }
 .tax-print table { width: 100%; border-collapse: collapse; }
 .tax-print thead { display: table-header-group; }
 .tax-print tfoot { display: table-footer-group; }
 .tax-print th, .tax-print td { text-align: left; vertical-align: top; padding: 4px 6px; }
-.tax-print .banner { border: 1.5px solid black; padding: 8px 10px; font-size: 11.5px; line-height: 1.4; }
+.tax-print .banner { border: 1.5px solid CanvasText; padding: 8px 10px; font-size: 11.5px; line-height: 1.4; }
 .tax-print .banner strong { text-transform: uppercase; letter-spacing: .04em; }
-.tax-print .form-head th { padding-top: 18px; font-size: 14px; border-bottom: 1px solid black; }
-.tax-print .form-head small { font-weight: 400; color: dimgray; margin-left: 8px; }
-.tax-print .lines td { border-bottom: 1px solid lightgray; font-size: 12px; }
+.tax-print .form-head th { padding-top: 18px; font-size: 14px; border-bottom: 1px solid CanvasText; }
+.tax-print .form-head small { font-weight: 400; color: GrayText; margin-left: 8px; }
+.tax-print .lines td { border-bottom: 1px solid color-mix(in srgb, GrayText 40%, Canvas); font-size: 12px; }
 .tax-print .lines tr, .tax-print .notes li { break-inside: avoid; }
 .tax-print .num { width: 4.5rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tax-print .fig { width: 8rem; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.tax-print .why { font-size: 11px; color: dimgray; }
-.tax-print .notes { font-size: 10.5px; color: black; padding-left: 1.4em; margin: 6px 0 0; }
+.tax-print .why { font-size: 11px; color: GrayText; }
+.tax-print .notes { font-size: 10.5px; color: CanvasText; padding-left: 1.4em; margin: 6px 0 0; }
 .tax-print .notes li { margin-bottom: 3px; }
 .tax-print sup { font-size: 9px; margin-left: 2px; }
 @media screen {

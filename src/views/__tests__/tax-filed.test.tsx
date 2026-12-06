@@ -123,6 +123,17 @@ test("THE PRINTOUT'S HEADING IS THE TABLE HEAD, SO IT IS ON EVERY PRINTED PAGE",
   assert.match(html, /display:\s*table-header-group/);
 });
 
+test("THE PRINTOUT PICKS NO COLOUR LITERAL: paper's ink comes from the system's colours", () => {
+  /* AGENTS.md: no component picks a colour literal. The paper is light whatever
+     the screen's theme, so the ink is the platform's CanvasText under a light
+     colour scheme, not a hex or a named colour chosen here. */
+  const css = render(<TaxPrint pack={pack()} />).match(/<style[^>]*>([\s\S]*?)<\/style>/)?.[1] ?? "";
+  assert.ok(css.length > 100, "the print style was not found");
+  assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b/i);
+  assert.doesNotMatch(css, /(?:color|background|border[\w-]*)\s*:[^;]*\b(?:black|white|dimgray|lightgray|gr[ae]y)\b/i);
+  assert.match(css, /color-scheme:\s*light/);
+});
+
 test("THE PRINTOUT LISTS EVERY FORM'S LINES IN ORDER, WITH NUMBER, OFFICIAL LABEL, FIGURE AND A FOOTNOTE EACH", () => {
   const html = render(<TaxPrint pack={pack()} />);
   const t = text(html);
