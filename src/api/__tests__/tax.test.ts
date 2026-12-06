@@ -1,0 +1,123 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { randomUUID } from "node:crypto";
+
+/* ---------------------------------------------------------------------------
+   THE TAX ENDPOINTS (#46): the pack and its marks on the wire, validated against
+   the spec by the harness. What is proved: a country with no forms answers 200
+   with `unavailable` in the page's own words; a line carries `figure` and
+   `derived`, and an override moves the first and keeps the second; a tick and a
+   document note round-trip; a dry run stores nothing; the Permissions hold.
+--------------------------------------------------------------------------- */
+
+const { callApi } = await import("./harness");
+const { scopeFor } = await import("@/lib/scope");
+const { saveProfile } = await import("@/lib/profile");
+const { createToken } = await import("@/services/tokens");
+const { sessionContext } = await import("@/services/operation");
+const { OPEN, withTestPack } = await import("@/services/__tests__/tax-test-pack");
+
+withTestPack();
+
+const MERGE = "application/merge-patch+json";
+const ALL = ["khipu.tax.read", "khipu.tax.write"];
+
+async function owner(residence: string, permissions: string[] = ALL) {
+  const scope = scopeFor(randomUUID());
+  await scope.store.users.ensure({ email: `tx-${scope.userId}@example.invalid` });
+  await saveProfile(scope, { residence });
+  const t = await createToken(sessionContext(scope), { signIn: { auth: "off" },
+    name: "agent", permissions: permissions as Parameters<typeof createToken>[1]["permissions"],
+  });
+  return { scope, headers: { authorization: `Bearer ${t.secret}` } };
+}
+
+const patch = (path: string, headers: Record<string, string>, body: unknown) =>
+  callApi("PATCH", path, { headers, raw: { body: JSON.stringify(body), contentType: MERGE } });
+
+type Fig = { status: string; value?: { amount: number }; reason?: string };
+type Line = { key: string; figure: Fig; derived: Fig; override?: { amount: number }; provenance: string; entered: boolean; needs_you: boolean };
+type Pack = {
+  state: string; unavailable?: { why: string; reason: string }; forms: Array<{ key: string; name: string; lines: Line[] }>;
+  documents: Array<{ key: string; gathered: boolean; note?: string }>; lines_entered: number;
+};
+
+test("A COUNTRY WITH NO FORMS ANSWERS 200 WITH THE PAGE'S OWN REASON, AND NO FORMS", async () => {
+  const o = await owner("PT");
+  const r = await callApi("GET", `/api/tax/years/${OPEN}`, { headers: o.headers });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const p = r.body as Pack;
+  assert.equal(p.state, "NO_FORMS");
+  assert.deepEqual(p.unavailable, { why: "NO_FORMS", reason: "No tax forms for Portugal yet" });
+  assert.deepEqual(p.forms, []);
+});
+
+test("GERMANY'S FOUR FORMS COME BACK BY NAME; A YEAR NOT BEGUN IS 404", async () => {
+  const o = await owner("DE");
+  const r = await callApi("GET", `/api/tax/years/${OPEN}`, { headers: o.headers });
+  assert.equal(r.status, 200);
+  assert.deepEqual((r.body as Pack).forms.map((f) => f.name), ["Anlage KAP", "Anlage KAP-INV", "Anlage SO", "Anlage V"]);
+  const later = await callApi("GET", `/api/tax/years/${OPEN + 1}`, { headers: o.headers });
+  assert.equal(later.status, 404);
+});
+
+test("AN OVERRIDE MOVES `figure` AND KEEPS KHIPU'S IN `derived`; A TICK AND A NOTE ROUND-TRIP", async () => {
+  const o = await owner("ZZ");
+  const w = await patch(`/api/tax/years/${OPEN}/lines/a-known`, o.headers, { entered: true, override: 95.5 });
+  assert.equal(w.status, 200, JSON.stringify(w.body));
+  assert.deepEqual(w.body, { year: OPEN, line_key: "a-known", entered: true, override: 95.5 });
+
+  const d = await patch(`/api/tax/years/${OPEN}/documents/statement`, o.headers, { gathered: true, note: "Blue folder" });
+  assert.equal(d.status, 200, JSON.stringify(d.body));
+
+  const p = (await callApi("GET", `/api/tax/years/${OPEN}`, { headers: o.headers })).body as Pack;
+  const l = p.forms[0]!.lines.find((x) => x.key === "a-known")!;
+  assert.equal(l.figure.value?.amount, 95.5);
+  assert.equal(l.derived.value?.amount, 80);
+  assert.equal(l.provenance, "OVERRIDE");
+  assert.equal(l.entered, true);
+  assert.equal(p.lines_entered, 1);
+  const withheldLine = p.forms[0]!.lines.find((x) => x.key === "a-withheld")!;
+  assert.equal(withheldLine.figure.status, "WITHHELD");
+  assert.equal(withheldLine.needs_you, true);
+  assert.deepEqual(p.documents.map((x) => [x.key, x.gathered, x.note]), [["statement", true, "Blue folder"]]);
+
+  const cleared = await patch(`/api/tax/years/${OPEN}/lines/a-known`, o.headers, { override: null });
+  assert.deepEqual(cleared.body, { year: OPEN, line_key: "a-known", entered: true });
+});
+
+test("A DRY RUN STORES NOTHING; AN UNKNOWN LINE IS 404; A YEAR WITH NO PACK IS 422", async () => {
+  const o = await owner("ZZ");
+  const dry = await patch(`/api/tax/years/${OPEN}/lines/a-known?dry_run=true`, o.headers, { entered: true });
+  assert.equal(dry.status, 200);
+  assert.equal((dry.body as { dry_run?: boolean }).dry_run, true);
+  const p = (await callApi("GET", `/api/tax/years/${OPEN}`, { headers: o.headers })).body as Pack;
+  assert.equal(p.lines_entered, 0);
+
+  assert.equal((await patch(`/api/tax/years/${OPEN}/lines/nope`, o.headers, { entered: true })).status, 404);
+  const pt = await owner("PT");
+  assert.equal((await patch(`/api/tax/years/${OPEN}/lines/a-known`, pt.headers, { entered: true })).status, 422);
+});
+
+test("RESIDENCE IS RECORDED PER YEAR, AND THE YEARS LIST READS IT", async () => {
+  const o = await owner("ZZ");
+  const put = await callApi("PUT", `/api/tax/years/${OPEN - 1}/residence`, {
+    headers: o.headers, json: { country: "PT" },
+  });
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  assert.deepEqual(put.body, { year: OPEN - 1, country: "PT", changed_residence: false });
+  const y = await callApi("GET", "/api/tax/years", { headers: o.headers });
+  assert.equal(y.status, 200, JSON.stringify(y.body));
+  const body = y.body as { open_year: number; leading_year?: number; years: Array<{ year: number; state: string }> };
+  assert.equal(body.open_year, OPEN);
+  assert.equal(body.leading_year, OPEN);
+});
+
+test("PERMISSIONS: READ-ONLY CANNOT TICK, AND ANOTHER PERMISSION FAMILY CANNOT READ", async () => {
+  const ro = await owner("ZZ", ["khipu.tax.read"]);
+  assert.equal((await patch(`/api/tax/years/${OPEN}/lines/a-known`, ro.headers, { entered: true })).status, 403);
+  const other = await owner("ZZ", ["khipu.portfolio.read"]);
+  assert.equal((await callApi("GET", `/api/tax/years/${OPEN}`, { headers: other.headers })).status, 403);
+  const all = await owner("ZZ", ["khipu.read"]);
+  assert.equal((await callApi("GET", `/api/tax/years/${OPEN}`, { headers: all.headers })).status, 200);
+});

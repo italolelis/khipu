@@ -28,6 +28,7 @@ and audit trail apply. Why it is built that way: `docs/adr/0012-the-mcp-server-i
 | `get_rule_drift` | How many transactions the rules would re-file now. | `khipu.rules.read` |
 | `list_properties` | Properties with their loans; figures known or withheld. | `khipu.property.read` |
 | `get_equity_summary` | Employer equity: scenario, realised and owed, kept apart. Optional `employer_id`. | `khipu.equity.read` |
+| `get_tax_pack` | One Tax year's Form inputs, keyed to form and line, each known or withheld, with any Line override beside Khipu's figure. Never the tax owed. Optional `year`. | `khipu.tax.read` |
 | `get_job` | A background job's state, phase, message and result link, by id. | `khipu.jobs.read` |
 | `update_transaction` | Mark one Transaction as an internal transfer, or not. Preview, then confirm. | `khipu.transactions.write` |
 | `split_transaction` | Divide a Transaction across Categories (empty removes the split). | `khipu.transactions.write` |

@@ -3595,6 +3595,141 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tax/years": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List your Tax years and the state of each
+         * @description Every Tax year from the first year Khipu holds transactions for up to the open
+         *     year, newest first. `state` is `OPEN` while the year has not ended (everything in
+         *     it is provisional), `PREPARING` once it has, `FILED` once marked filed, and
+         *     `NO_FORMS` when Khipu cannot build a pack for it; `unavailable` then says why:
+         *     no forms for that country yet, no residence recorded for the year, or a year of
+         *     moving country, which is not supported. `leading_year` is the year being
+         *     prepared. Khipu never states tax owed. Needs `khipu.tax.read` (or `khipu.read`).
+         */
+        get: operations["getTaxYears"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tax/years/{year}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The Tax year, such as 2025. */
+                year: components["parameters"]["TaxYear"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read one Tax year's pack
+         * @description The Form inputs Khipu prepared for the official Form lines of one Tax year, each
+         *     a figure or `WITHHELD` with the condition that would fill it, with its workings,
+         *     any Line override of yours beside Khipu's own figure, whether you ticked it
+         *     entered, and the documents it rests on. Built under the year's residence: a year
+         *     with no pack has `unavailable` with the reason and no forms. Never the tax owed.
+         *     A year that has not begun is `404`. Needs `khipu.tax.read` (or `khipu.read`).
+         */
+        get: operations["getTaxPack"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tax/years/{year}/residence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The Tax year, such as 2025. */
+                year: components["parameters"]["TaxYear"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Record where you lived for tax in one year
+         * @description Replaces the year's residence. A pack is built under it; the open year falls back
+         *     to your profile's country when none is recorded, and an earlier year with none has
+         *     no pack. `changed_residence: true` marks a year you moved country, which Khipu does
+         *     not prepare. A year that has not begun is `422`. Needs `khipu.tax.write`.
+         */
+        put: operations["setTaxResidence"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tax/years/{year}/lines/{line_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The Tax year, such as 2025. */
+                year: components["parameters"]["TaxYear"];
+                /** @description The line's `key` in the year's pack. */
+                line_key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Tick a Form line entered, or set or clear its Line override
+         * @description A JSON Merge Patch (RFC 7396): send only what changes. `entered` is your tick;
+         *     `override` is your own figure for the line, which outranks Khipu's while Khipu's
+         *     stays beside it, and `null` clears it. A line the year's pack does not declare is
+         *     `404`; a year with no pack is `422`. Needs `khipu.tax.write`.
+         */
+        patch: operations["updateTaxLine"];
+        trace?: never;
+    };
+    "/tax/years/{year}/documents/{document_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The Tax year, such as 2025. */
+                year: components["parameters"]["TaxYear"];
+                /** @description The document's `key` in the year's pack. */
+                document_key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Tick a document gathered, or set its note
+         * @description A JSON Merge Patch (RFC 7396): send only what changes. A blank or `null` note
+         *     clears it. A document the year's pack does not declare is `404`; a year with no
+         *     pack is `422`. Needs `khipu.tax.write`.
+         */
+        patch: operations["updateTaxDocument"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -8235,6 +8370,197 @@ export interface components {
              */
             expires_at: string;
         };
+        TaxCountry: {
+            /**
+             * @description ISO 3166-1 alpha-2.
+             * @example DE
+             */
+            code: string;
+            /** @example Germany */
+            name: string;
+        };
+        /**
+         * @description `OPEN`: the year has not ended and everything in it is provisional. `PREPARING`:
+         *     it has ended and is not marked filed. `FILED`: marked filed. `NO_FORMS`: Khipu
+         *     cannot build a pack for it, a gap in Khipu and not in your affairs.
+         */
+        TaxYearState: string;
+        /** @description Why a year has no pack. `reason` is the sentence the app shows. */
+        TaxUnavailable: {
+            why: string;
+            /** @example No tax forms for Portugal yet */
+            reason: string;
+        };
+        TaxYears: {
+            /** Format: int32 */
+            open_year: number;
+            /**
+             * Format: int32
+             * @description The year being prepared. Absent when no year has a pack.
+             */
+            leading_year?: number;
+            years: components["schemas"]["TaxYearRow"][];
+        };
+        TaxYearRow: {
+            /** Format: int32 */
+            year: number;
+            state: components["schemas"]["TaxYearState"];
+            country?: components["schemas"]["TaxCountry"];
+            unavailable?: components["schemas"]["TaxUnavailable"];
+            /** Format: int32 */
+            lines_entered: number;
+            /** Format: int32 */
+            lines_total: number;
+            /**
+             * Format: date
+             * @description When the pack was marked filed. Absent until it is.
+             * @example 2026-05-31
+             */
+            filed_on?: string;
+        };
+        TaxResidence: {
+            /**
+             * @description ISO 3166-1 alpha-2.
+             * @example DE
+             */
+            country: string;
+            /**
+             * @description You moved country this year. Such a year is not prepared.
+             * @default false
+             */
+            changed_residence: boolean;
+        };
+        TaxResidenceWritten: {
+            /** Format: int32 */
+            year: number;
+            country: string;
+            changed_residence: boolean;
+            /**
+             * @description Present and true when nothing was stored.
+             * @constant
+             */
+            dry_run?: true;
+        };
+        TaxResidenceRead: {
+            /** @description ISO 3166-1 alpha-2. Absent when none is known for the year. */
+            country?: string;
+            /** @description The year's own record, your profile (the open year only), or none. */
+            source: string;
+            changed_residence: boolean;
+        };
+        TaxPack: {
+            /** Format: int32 */
+            year: number;
+            state: components["schemas"]["TaxYearState"];
+            /** @description The year has not ended, so any figure may still move. */
+            provisional: boolean;
+            country?: components["schemas"]["TaxCountry"];
+            /** Format: iso-4217 */
+            currency?: string;
+            residence: components["schemas"]["TaxResidenceRead"];
+            unavailable?: components["schemas"]["TaxUnavailable"];
+            /** Format: int32 */
+            lines_entered: number;
+            /** Format: int32 */
+            lines_total: number;
+            /**
+             * Format: int32
+             * @description Lines with a figure, Khipu's or your own.
+             */
+            lines_ready: number;
+            forms: components["schemas"]["TaxForm"][];
+            documents: components["schemas"]["TaxDocument"][];
+        };
+        TaxForm: {
+            /** @example KAP */
+            key: string;
+            /** @example Anlage KAP */
+            name: string;
+            /** @example Capital income */
+            plain: string;
+            reading: string;
+            /** Format: int32 */
+            lines_entered: number;
+            /** Format: int32 */
+            lines_total: number;
+            /** Format: int32 */
+            lines_needing_you: number;
+            lines: components["schemas"]["TaxLine"][];
+        };
+        TaxLine: {
+            key: string;
+            form: string;
+            /**
+             * Format: int32
+             * @description The printed line number. Absent when the year's layout is not known, never last year's.
+             */
+            line_number?: number;
+            /** @description The form's own wording, untranslated. Absent with the number. */
+            official_label?: string;
+            plain_label: string;
+            explanation: string;
+            /** @description The legal section the figure rests on. */
+            authority: string;
+            figure: components["schemas"]["MoneyFigure"];
+            derived: components["schemas"]["MoneyFigure"];
+            override?: components["schemas"]["Money"];
+            provenance: string;
+            entered: boolean;
+            needs_you: boolean;
+            /** @description The one action that fills a withheld line, when you can take one. */
+            fix?: string;
+            workings: string[];
+            sources: {
+                label: string;
+                amount: components["schemas"]["Money"];
+            }[];
+            documents: string[];
+        };
+        TaxDocument: {
+            key: string;
+            label: string;
+            why: string;
+            gathered: boolean;
+            note?: string;
+            lines: string[];
+        };
+        TaxLinePatch: {
+            entered?: boolean;
+            /** Format: decimal */
+            override?: number | null;
+        };
+        TaxLineWritten: {
+            /** Format: int32 */
+            year: number;
+            line_key: string;
+            entered: boolean;
+            /**
+             * Format: decimal
+             * @description Your figure for the line. Absent when none is set.
+             */
+            override?: number;
+            /**
+             * @description Present and true when nothing was stored.
+             * @constant
+             */
+            dry_run?: true;
+        };
+        TaxDocumentPatch: {
+            gathered?: boolean;
+            note?: string | null;
+        };
+        TaxDocumentWritten: {
+            /** Format: int32 */
+            year: number;
+            document_key: string;
+            gathered: boolean;
+            note?: string;
+            /**
+             * @description Present and true when nothing was stored.
+             * @constant
+             */
+            dry_run?: true;
+        };
     };
     responses: {
         /**
@@ -8294,6 +8620,8 @@ export interface components {
          *     percent-encode it.
          */
         ProposalKey: string;
+        /** @description The Tax year, such as 2025. */
+        TaxYear: number;
     };
     requestBodies: never;
     headers: never;
@@ -15157,6 +15485,214 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getTaxYears: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Tax years. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxYears"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getTaxPack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The Tax year, such as 2025. */
+                year: components["parameters"]["TaxYear"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Tax pack. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxPack"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    setTaxResidence: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /**
+                 * @description Makes a retry safe. The same key with the same request replays the first
+                 *     response without repeating the effect, and says so with
+                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
+                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
+                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
+                 *     owner and to one operation, is kept 24 hours, and a refused request does not
+                 *     keep its key, so the corrected request may reuse it.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The Tax year, such as 2025. */
+                year: components["parameters"]["TaxYear"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaxResidence"];
+            };
+        };
+        responses: {
+            /** @description The residence as stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxResidenceWritten"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateTaxLine: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /**
+                 * @description Makes a retry safe. The same key with the same request replays the first
+                 *     response without repeating the effect, and says so with
+                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
+                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
+                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
+                 *     owner and to one operation, is kept 24 hours, and a refused request does not
+                 *     keep its key, so the corrected request may reuse it.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The Tax year, such as 2025. */
+                year: components["parameters"]["TaxYear"];
+                /** @description The line's `key` in the year's pack. */
+                line_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/merge-patch+json": components["schemas"]["TaxLinePatch"];
+            };
+        };
+        responses: {
+            /** @description The line's marks after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxLineWritten"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            415: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateTaxDocument: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /**
+                 * @description Makes a retry safe. The same key with the same request replays the first
+                 *     response without repeating the effect, and says so with
+                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
+                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
+                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
+                 *     owner and to one operation, is kept 24 hours, and a refused request does not
+                 *     keep its key, so the corrected request may reuse it.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The Tax year, such as 2025. */
+                year: components["parameters"]["TaxYear"];
+                /** @description The document's `key` in the year's pack. */
+                document_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/merge-patch+json": components["schemas"]["TaxDocumentPatch"];
+            };
+        };
+        responses: {
+            /** @description The document's marks after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxDocumentWritten"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            415: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

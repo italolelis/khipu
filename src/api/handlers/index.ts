@@ -94,9 +94,19 @@ import {
 // --- khipu-private#270 token ---
 import { describeCaller } from "./token";
 // --- end khipu-private#270 ---
+// --- #46 tax pack ---
+import { getTaxPack, getTaxYears, setTaxResidence, updateTaxDocument, updateTaxLine } from "./tax";
+// --- end #46 ---
 
 export const handlers = {
   getApiRoot,
+  // --- #46 tax pack ---
+  getTaxYears,
+  getTaxPack,
+  setTaxResidence,
+  updateTaxLine,
+  updateTaxDocument,
+  // --- end #46 ---
   getAccounts,
   getAccount,
   createAccount,
