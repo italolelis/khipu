@@ -64,6 +64,7 @@ export async function PropertyReading({ id, reading }: { id: string; reading: st
       /* COMPUTED WHERE THE CLOCK IS READ, once, from the reader's residence
          pack: a date, or the reason there is none. */
       holding={page.holding}
+      taxRow={page.taxRow}
       unlinked={page.unlinked}
       conflicts={property.conflicts}
     />

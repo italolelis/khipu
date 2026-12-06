@@ -4,6 +4,9 @@ import {
 import type { Jurisdiction, PropertyPack } from "./types";
 /* --- #46 --- */
 import type { FormsPack } from "./types";
+/* --- #48 --- */
+import { ANLAGE_V_2025, ANLAGE_V_DOCUMENTS, ANLAGE_V_LINES } from "./germany-property";
+/* --- end #48 --- */
 /* --- end #46 --- */
 
 /** Asked by every jurisdiction that estimates a rate. */
@@ -201,9 +204,11 @@ export const GENERIC: Jurisdiction = {
    else: Anlage KAP (capital income), KAP-INV (investment funds), SO (private
    sales and other income, which is where crypto goes) and V (letting).
 
-   NO LINES YET, ON PURPOSE. Each later slice adds its form's lines with their
-   rules, their per-year numbers and their documents; until then every form
-   says it has none, which is true, rather than carrying a line it cannot fill.
+   EACH SLICE ADDS ITS FORM'S LINES with their rules, their per-year numbers and
+   their documents, so a form with none yet says it has none, which is true,
+   rather than carrying a line it cannot fill. Anlage V's (#48) are in
+   `germany-property.ts`; only 2025's numbers are declared, because a year's
+   layout is read from that year's official form and last year's is never lent.
    Sources for everything here: docs/research/tax-germany-research.md. */
 const GERMANY_FORMS: FormsPack = {
   reviewedYear: 2026,
@@ -213,8 +218,16 @@ const GERMANY_FORMS: FormsPack = {
     { key: "SO", name: "Anlage SO", plain: "Private sales and other income", reading: "investments" },
     { key: "V", name: "Anlage V", plain: "Letting", reading: "property" },
   ],
-  lines: [],
-  lineMaps: {},
+  lines: [
+    /* --- #48 --- */
+    ...ANLAGE_V_LINES,
+    /* --- end #48 --- */
+  ],
+  lineMaps: {
+    /* --- #48 --- */
+    2025: { ...ANLAGE_V_2025 },
+    /* --- end #48 --- */
+  },
   matching: {
     /* Per depot, which is how the banks apply it and how the tax office reads it:
        one security at two brokers is two queues. */
@@ -228,7 +241,11 @@ const GERMANY_FORMS: FormsPack = {
     { key: "basiszins", year: 2025, pct: 2.53, authority: "§18 Abs. 4 InvStG" },
     { key: "basiszins", year: 2026, pct: 3.2, authority: "§18 Abs. 4 InvStG; BMF 13.01.2026" },
   ],
-  documents: {},
+  documents: {
+    /* --- #48 --- */
+    ...ANLAGE_V_DOCUMENTS,
+    /* --- end #48 --- */
+  },
   /* Joint creditors are entitled in equal shares unless something else is
      agreed, which is the presumption a joint account starts from. */
   jointAccountShare: { share: 0.5, authority: "§430 BGB" },
