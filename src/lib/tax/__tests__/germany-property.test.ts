@@ -1,0 +1,166 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  ANLAGE_V_LINES, decliningBalanceAmount, decliningBalanceOffered, depreciationMonths,
+  specialDepreciationPossible, straightLineRate,
+} from "../germany-property";
+import { geographyOf, meetsCondition } from "../geography";
+import type { FormInput, PropertyTaxFact, TaxFacts } from "../types";
+
+/* ---------------------------------------------------------------------------
+   ANLAGE V'S STATUTE ARITHMETIC, AS PURE FUNCTIONS (#48): facts in, Form inputs
+   out. Depreciation by month and by completion band, the windows of the
+   declining-balance and special depreciation and their geographic conditions,
+   and what each line does with a property it should not touch. Invented
+   figures only.
+--------------------------------------------------------------------------- */
+
+const prop = (over: Partial<PropertyTaxFact> = {}): PropertyTaxFact => ({
+  id: 1, name: "Flat", countryCode: "DE", use: "investment", ownershipShare: 1,
+  contractDate: "2024-01-10", completionDate: "2020-06-01", handoverDate: "2025-03-15", soldDate: null,
+  landSharePct: 25, landShareSource: "contract", purchasePrice: 400_000, acquisitionCosts: 0,
+  paidCosts: [], interest: { claimed: [], schedule: null }, fxGap: null, ...over,
+});
+
+const factsOf = (props: PropertyTaxFact[], year = 2025): TaxFacts => ({
+  year, from: `${year}-01-01`, to: `${year}-12-31`, currency: "EUR", residence: "DE",
+  properties: async () => props,
+});
+
+const derive = (key: string, props: PropertyTaxFact[], year = 2025): Promise<FormInput> => {
+  const line = ANLAGE_V_LINES.find((l) => l.key === key);
+  assert.ok(line, key);
+  return Promise.resolve(line.rule.derive(factsOf(props, year)));
+};
+
+const known = (i: FormInput) => {
+  assert.equal(i.kind, "known", JSON.stringify(i));
+  return i as Extract<FormInput, { kind: "known" }>;
+};
+
+test("the straight-line rate follows the completion date, at each band's edge", () => {
+  assert.equal(straightLineRate("2023-01-01").pct, 3);
+  assert.equal(straightLineRate("2022-12-31").pct, 2);
+  assert.equal(straightLineRate("1925-01-01").pct, 2);
+  assert.equal(straightLineRate("1924-12-31").pct, 2.5);
+});
+
+test("the first year counts the month of acquisition whole, and a year before counts none", () => {
+  assert.equal(depreciationMonths(2025, "2025-01-31"), 12);
+  assert.equal(depreciationMonths(2025, "2025-03-15"), 10);
+  assert.equal(depreciationMonths(2025, "2025-12-01"), 1);
+  assert.equal(depreciationMonths(2026, "2025-12-01"), 12);
+  assert.equal(depreciationMonths(2024, "2025-01-01"), 0);
+});
+
+test("depreciation is the building share x the band's rate x months / 12, in the first year", async () => {
+  // 400,000 less 25% land is 300,000; completed 2020 is the 2% band; March is 10 months.
+  const v = known(await derive("v-afa-linear", [prop()]));
+  assert.equal(v.value, 5000);
+  assert.match(v.workings.join(" "), /10 of 12 months/);
+  assert.match(v.workings.join(" "), /land is 25% of it \(source: the purchase contract\)/);
+});
+
+test("each completion band gives its own rate to the same building", async () => {
+  const at = async (completionDate: string) =>
+    known(await derive("v-afa-linear", [prop({ completionDate, handoverDate: "2025-01-01" })])).value;
+  assert.equal(await at("2023-06-01"), 9000);
+  assert.equal(await at("2000-06-01"), 6000);
+  assert.equal(await at("1900-06-01"), 7500);
+});
+
+test("acquisition costs join the cost base before the land share is taken off", async () => {
+  const v = known(await derive("v-afa-linear", [prop({ acquisitionCosts: 40_000, handoverDate: "2025-01-01" })]));
+  assert.equal(v.value, 6600);
+});
+
+test("a missing land share withholds depreciation and says to enter it", async () => {
+  const v = await derive("v-afa-linear", [prop({ landSharePct: null })]);
+  assert.equal(v.kind, "withheld");
+  assert.ok(v.kind === "withheld" && /land share/.test(v.reason) && /land share on the property/.test(v.fix ?? ""));
+});
+
+test("declining balance: 5% of the book value, the first year by months", () => {
+  assert.equal(decliningBalanceAmount(100_000, "2024-07-10", 2024), 2500);
+  assert.equal(decliningBalanceAmount(100_000, "2024-07-10", 2025), 4875);
+});
+
+test("declining balance is offered only inside its contract window, at its edges", () => {
+  const base = { countryCode: "DE", completionDate: "2025-01-01", acquiredOn: "2025-02-01" };
+  assert.equal(decliningBalanceOffered({ ...base, contractDate: "2023-09-30" }).offered, false);
+  assert.equal(decliningBalanceOffered({ ...base, contractDate: "2023-10-01" }).offered, true);
+  assert.equal(decliningBalanceOffered({ ...base, contractDate: "2029-09-30" }).offered, true);
+  assert.equal(decliningBalanceOffered({ ...base, contractDate: "2029-10-01" }).offered, false);
+});
+
+test("declining balance needs the EU or EEA, a building completed after 2022, and acquisition by the completion year", () => {
+  const ok = { countryCode: "DE", completionDate: "2025-01-01", contractDate: "2024-05-01", acquiredOn: "2025-02-01" };
+  assert.equal(decliningBalanceOffered(ok).offered, true);
+  assert.equal(decliningBalanceOffered({ ...ok, countryCode: "NO" }).offered, true, "the EEA counts");
+  assert.equal(decliningBalanceOffered({ ...ok, countryCode: "BR" }).offered, false);
+  assert.equal(decliningBalanceOffered({ ...ok, completionDate: "2022-12-31" }).offered, false);
+  assert.equal(decliningBalanceOffered({ ...ok, acquiredOn: "2026-01-02" }).offered, false);
+});
+
+test("special depreciation needs an EU member state, which the EEA is not", () => {
+  const ok = { countryCode: "DE", completionDate: "2024-06-01", acquiredOn: "2024-07-01" };
+  assert.equal(specialDepreciationPossible(ok, 2025).offered, true);
+  assert.equal(specialDepreciationPossible({ ...ok, countryCode: "NO" }, 2025).offered, false);
+  assert.equal(specialDepreciationPossible({ ...ok, countryCode: "BR" }, 2025).offered, false);
+});
+
+test("special depreciation runs for the acquisition year and the three after it", () => {
+  const ok = { countryCode: "DE", completionDate: "2024-06-01", acquiredOn: "2024-07-01" };
+  assert.equal(specialDepreciationPossible(ok, 2027).offered, true);
+  assert.equal(specialDepreciationPossible(ok, 2028).offered, false);
+  assert.equal(specialDepreciationPossible({ ...ok, completionDate: "2018-06-01" }, 2025).offered, false);
+});
+
+test("special depreciation is never a figure: it is withheld with what would fill it", async () => {
+  const v = await derive("v-afa-special", [prop({ completionDate: "2024-06-01", handoverDate: "2024-07-01" })]);
+  assert.equal(v.kind, "withheld");
+  assert.ok(v.kind === "withheld" && /Effizienzhaus 40/.test(v.reason) && /building permit/.test(v.reason));
+});
+
+test("a third state has no declining balance and no special depreciation line at all", async () => {
+  const br = prop({ countryCode: "BR", completionDate: "2025-01-01", contractDate: "2024-05-01", handoverDate: "2025-02-01" });
+  assert.equal((await derive("v-afa-declining", [br])).kind, "absent");
+  assert.equal((await derive("v-afa-special", [br])).kind, "absent");
+  assert.equal((await derive("v-afa-linear", [br])).kind, "known", "straight line is not geographic");
+});
+
+test("the geography rules: three-way, and an unknown country is a third state", () => {
+  assert.equal(geographyOf("de"), "EU");
+  assert.equal(geographyOf("IS"), "EEA");
+  assert.equal(geographyOf("BR"), "THIRD");
+  assert.equal(geographyOf(null), "THIRD");
+  assert.equal(meetsCondition("EU_EEA", "NO"), true);
+  assert.equal(meetsCondition("NON_EU_EEA", "NO"), false);
+  assert.equal(meetsCondition(undefined, null), true);
+});
+
+test("a home has no letting lines, and a mixed property withholds them", async () => {
+  const claimed = [{ amount: 100, paidOn: "2025-02-01", linked: false }];
+  assert.equal((await derive("v-interest", [prop({ use: "home", interest: { claimed, schedule: null } })])).kind, "absent");
+  const mixed = await derive("v-interest", [prop({ use: "mixed", interest: { claimed, schedule: null } })]);
+  assert.equal(mixed.kind, "withheld");
+});
+
+test("a property sold before the year, or bought after it, is not on the year's form", async () => {
+  const claimed = [{ amount: 100, paidOn: "2025-02-01", linked: false }];
+  const interest = { claimed, schedule: null };
+  assert.equal((await derive("v-interest", [prop({ soldDate: "2024-12-31", interest })])).kind, "absent");
+  assert.equal((await derive("v-interest", [prop({ contractDate: "2026-01-02", handoverDate: null, interest })])).kind, "absent");
+});
+
+test("a missing exchange rate withholds the property's figures and names the gap", async () => {
+  const claimed = [{ amount: 100, paidOn: "2025-02-01", linked: false }];
+  const v = await derive("v-interest", [prop({ interest: { claimed, schedule: null }, fxGap: "no exchange rate is stored for BRL on 2025-02-01" })]);
+  assert.equal(v.kind, "withheld");
+  assert.ok(v.kind === "withheld" && /BRL/.test(v.reason));
+});
+
+test("depreciation stops short in the year of a sale rather than guess the month rule", async () => {
+  const v = await derive("v-afa-linear", [prop({ handoverDate: "2024-01-01", soldDate: "2025-06-30" })]);
+  assert.equal(v.kind, "withheld");
+});

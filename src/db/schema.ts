@@ -1297,6 +1297,19 @@ export const properties = sqliteTable("properties", {
   landSharePct: real("land_share_pct"),
   /** contract | authority | valuation | estimate */
   landShareSource: text("land_share_source"),
+  /* --- #48 --- */
+  /**
+   * The part of the property that is the reader's, as a fraction 0..1.
+   *
+   * The forms of a Tax year are filed per person, so a flat owned half with a
+   * partner puts half of its interest and depreciation on each return. 1 means
+   * all of it, the default and what every property was until now. A fraction and
+   * not a percentage, to read alike with the Account's share (#47). Set on the
+   * property's own form, and every Form input drawn from a shared one says the
+   * share it applied (GLOSSARY: Ownership share).
+   */
+  ownershipShare: real("ownership_share").notNull().default(1),
+  /* --- end #48 --- */
   note: text("note"),
   createdAt: integer("created_at").notNull().default(now),
 });

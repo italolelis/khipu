@@ -85,9 +85,11 @@ and its Anleitung.
   with construction started, or purchase contracted, between 01.10.2023 and 30.09.2029
   (a purchase must complete by the end of the completion year).
 - **Special depreciation §7b:** 5% a year for four years; EH40 with QNG; construction
-  cost up to €5,200/m², basis capped at €4,000/m²; 10 years of letting. **UNVERIFIED:**
-  one secondary source suggests post-2022 applications are limited to business income;
-  check the statute before relying on it for a private landlord.
+  cost up to €5,200/m², basis capped at €4,000/m²; 10 years of letting.
+  **SETTLED in #48, see "Settled while building Anlage V" below:** a private landlord
+  can claim it. The secondary source's business-income limit was a misreading of
+  Abs. 5 Satz 2, which limits the de minimis proof and not the allowance. The
+  letting period is NOT settled (a fetch read nine years, this note says ten).
 - **Land and building split:** only the building depreciates. The BMF calculator is not
   binding (BFH IX R 26/19). A statutory rule (§6f EStG, JStG 2026) passed the
   Bundestag 12.11.2026 and awaits the Bundesrat (18.12.2026); per the draft it applies
@@ -108,14 +110,57 @@ and its Anleitung.
 - **Sale within 10 years** of the contract is taxable (§23 Abs. 1 Nr. 1), unless
   owner-occupied as the statute defines; depreciation taken raises the gain. This
   applies to a resident's property anywhere.
-- **Abroad:** losses from letting property in a non-EU/EEA country offset only income of
-  the same kind from that country (§2a Abs. 1 Nr. 6a, UNVERIFIED wording). A treaty may
-  give the property's country the right to tax; Germany and Brazil have had none since
-  2006. Which form carries foreign rental figures (Anlage V, Anlage AUS) is to be
-  checked per year.
+- **Abroad:** losses from letting property in a third state offset only positive rental
+  income from the same state (§2a Abs. 1 Satz 1 Nr. 6 Buchst. a, read in #48; the
+  earlier "Nr. 6a" was wrong). A treaty may give the property's country the right to
+  tax; Germany and Brazil have had none since 2006. Which form carries foreign rental
+  figures is settled below, in part.
 - **Owner-occupied:** §35a credits of 20% on household services (up to €4,000) and on
   tradesman labour (up to €1,200), paid by transfer. A proposed cut to 15% for tradesman
   labour from 2027 is in the Bundestag.
+
+### Settled while building Anlage V (#48, December 2026)
+
+Read on gesetze-im-internet.de on 6 December 2026 (the fetch carries no "Stand"
+date, so the statute version is not recorded) and from a copy of the official
+Anlage V (2025) (BFV form 080, as hosted by buhl.de, extracted with pdftotext).
+
+- **§7b availability: settled, open to a private landlord.** Abs. 1 covers new
+  flats in an EU member state (not the whole EEA). Abs. 5 Satz 1 requires the
+  de minimis conditions of Regulation (EU) 2023/2831; Satz 2 applies that
+  requirement to applications after 31.12.2022 and before 1.10.2029 only for
+  taxpayers with income under §§ 13, 15 and 18, so §21 rental income is not caught.
+  Windows: permit after 31.8.2018 and before 1.1.2022, or after 31.12.2022 and
+  before 1.10.2029; five percent in the year of acquisition and the three after it.
+  Khipu holds none of the conditions' facts (permit date, EH40 with QNG, cost per
+  m²), so the line is WITHHELD with what would fill it and never computed.
+  **Still open:** the minimum letting period (nine or ten years) and the 2025 line
+  36 wording against that year's Anleitung.
+- **§7 Abs. 5a declining balance: settled.** 5% of the book value, only as an
+  alternative to the 3% band (Abs. 4 Nr. 2 Buchst. a), for residential buildings in
+  the EU or EEA, construction begun or a purchase contract concluded after 30.9.2023
+  and before 1.10.2029, a bought building acquired by the end of its year of
+  completion. Khipu records the purchase contract and no permit date, so only the
+  purchase path is offered.
+- **§7 Abs. 1 Satz 4:** the year of acquisition loses one twelfth per FULL month
+  before the month of acquisition, so the acquisition month counts whole. The
+  month-of-sale rule is not read; the pack withholds depreciation in a sale year.
+- **Which form carries foreign rental income: settled in part.** The official
+  Anlage V (2025) heads its income section "Bei ausländischen Einkünften:
+  Anlage AUS beachten". Per secondary guides (haufe, steuertipps, smartsteuer):
+  income taxable in Germany goes on the form of its kind (Anlage V) and Anlage AUS
+  carries the foreign tax credit (§34c) and treaty-exempt income under the
+  Progressionsvorbehalt (§32b), which then appears on Anlage AUS only. Which of the
+  two applies is the treaty's, which Khipu does not model, so the pack prepares the
+  Anlage V figures for a property abroad, says so with the treaty notice, and does
+  NOT prepare Anlage AUS (its 2025 line numbers were not confirmed: two sources
+  disagreed).
+- **2025 Anlage V line numbers used** (direct allocation columns): AfA 33, §7b 36,
+  Schuldzinsen 46, Geldbeschaffungskosten 49, Erhaltungsaufwendungen 55, umgelegte
+  Kosten (Grundsteuer) 73, nicht umgelegte Kosten 76. Other years are not declared.
+- **Not modelled:** the apportioned ("verhältnismäßige") columns, Anlage V-FeWo,
+  holiday and below-market lettings, the 15% renovation test (a workings caveat
+  only), and the land and building split rule of §6f EStG pending the Bundesrat.
 
 ## Year-end (December)
 

@@ -1,0 +1,261 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { randomUUID } from "node:crypto";
+import { scopeFor } from "@/lib/scope";
+import { saveProfile } from "@/lib/profile";
+import { sessionContext } from "@/services/operation";
+import { addCost, createLoan, createProperty, getPropertyPage, updateProperty } from "@/services/property";
+import { getTaxPack, setTaxResidence } from "@/services/tax";
+
+/* ---------------------------------------------------------------------------
+   ANLAGE V THROUGH THE TAX SERVICE (#48, ADR-0036): the German pack's letting
+   lines read from properties, costs and loans written through their own
+   Operations. What is asserted is what a reader sees on the pack: a line's
+   figure and workings, a withheld reason, a line that is absent, the document
+   checklist. Invented figures only.
+--------------------------------------------------------------------------- */
+
+const YEAR = new Date().getUTCFullYear() - 1;
+
+async function reader() {
+  const scope = scopeFor(randomUUID());
+  await scope.store.users.ensure({ email: `tp-${scope.userId}@example.invalid` });
+  await saveProfile(scope, { residence: "DE" });
+  const ctx = sessionContext(scope);
+  await setTaxResidence(ctx, { year: YEAR, country: "DE", changedResidence: false });
+  return ctx;
+}
+
+const flat = (over: Record<string, unknown> = {}) => ({
+  input: {
+    name: "Flat", countryCode: "DE", currency: "EUR", purchasePrice: 400_000,
+    contractDate: `${YEAR}-01-10`, use: "investment", ...over,
+  },
+});
+
+async function vForm(ctx: Awaited<ReturnType<typeof reader>>) {
+  const p = await getTaxPack(ctx, { year: YEAR });
+  assert.equal(p.kind, "PACK");
+  if (p.kind !== "PACK") throw new Error("no pack");
+  const form = p.forms.find((f) => f.key === "V");
+  assert.ok(form);
+  return { pack: p, lines: new Map(form.lines.map((l) => [l.key, l])) };
+}
+
+const interest = (ctx: Awaited<ReturnType<typeof reader>>, propertyId: number, amount: number, paidOn: string) =>
+  addCost(ctx, { input: { propertyId, kind: "loan-interest", amount, paidOn } });
+
+test("a reader with no property has no Anlage V lines", async () => {
+  const ctx = await reader();
+  const { lines } = await vForm(ctx);
+  assert.equal(lines.size, 0);
+});
+
+test("INTEREST IS WHAT WAS PAID: the claimed debits in the year, not the schedule", async () => {
+  const ctx = await reader();
+  const { id } = await createProperty(ctx, flat());
+  await interest(ctx, id, 300, `${YEAR}-02-01`);
+  await interest(ctx, id, 250, `${YEAR}-03-01`);
+  await interest(ctx, id, 999, `${YEAR - 1}-12-30`);
+  const line = (await vForm(ctx)).lines.get("v-interest");
+  assert.ok(line);
+  assert.equal(line.figure, 550);
+  assert.equal(line.provenance, "DERIVED");
+  assert.equal(line.line, YEAR === 2025 ? 46 : null);
+  assert.match(line.derived.kind === "known" ? line.derived.workings.join(" ") : "", /2 interest debits claimed as paid/);
+});
+
+test("A SCHEDULE THAT DISAGREES WITH THE CLAIMED DEBITS IS SHOWN, AND THE DEBITS STAY", async () => {
+  const ctx = await reader();
+  const { id } = await createProperty(ctx, flat());
+  await createLoan(ctx, { input: {
+    propertyId: id, name: "Mortgage", principal: 200_000, annualRate: 3, method: "annuity",
+    termMonths: 300, firstPaymentOn: `${YEAR - 1}-02-01`,
+  } });
+  await interest(ctx, id, 300, `${YEAR}-02-01`);
+  const line = (await vForm(ctx)).lines.get("v-interest");
+  assert.ok(line && line.derived.kind === "known");
+  assert.equal(line.figure, 300);
+  assert.match(line.derived.workings.join(" "), /Disagreement: the schedule of Mortgage says/);
+});
+
+test("AN UNCLAIMED LOAN FALLS BACK TO THE SCHEDULE, MARKED DERIVED FROM THE LOAN TERMS", async () => {
+  const ctx = await reader();
+  const { id } = await createProperty(ctx, flat());
+  await createLoan(ctx, { input: {
+    propertyId: id, name: "Mortgage", principal: 200_000, annualRate: 3, method: "annuity",
+    termMonths: 300, firstPaymentOn: `${YEAR - 1}-02-01`,
+  } });
+  const line = (await vForm(ctx)).lines.get("v-interest");
+  assert.ok(line && line.derived.kind === "known");
+  assert.ok(line.figure !== null && line.figure > 5000 && line.figure < 6200, String(line.figure));
+  assert.match(line.derived.workings.join(" "), /DERIVED FROM THE LOAN TERMS/);
+});
+
+test("A LOAN WITH NO SCHEDULE AND NO DEBTS CLAIMED WITHHOLDS THE LINE AND SAYS WHAT FILLS IT", async () => {
+  const ctx = await reader();
+  const { id } = await createProperty(ctx, flat());
+  await createLoan(ctx, { input: { propertyId: id, name: "Mortgage", principal: 200_000, annualRate: 3, method: "annuity" } });
+  const line = (await vForm(ctx)).lines.get("v-interest");
+  assert.ok(line && line.derived.kind === "withheld");
+  assert.equal(line.figure, null);
+  assert.match(line.derived.reason, /no interest debit is claimed/);
+  assert.ok(line.derived.fix);
+});
+
+test("financing costs by Cost kind become their own line, apart from the interest", async () => {
+  const ctx = await reader();
+  const { id } = await createProperty(ctx, flat());
+  await addCost(ctx, { input: { propertyId: id, kind: "loan-security", amount: 800, paidOn: `${YEAR}-01-20` } });
+  await addCost(ctx, { input: { propertyId: id, kind: "loan-fee", amount: 200, paidOn: `${YEAR}-01-21` } });
+  await addCost(ctx, { input: { propertyId: id, kind: "notary", amount: 5000, paidOn: `${YEAR}-01-22` } });
+  const { lines } = await vForm(ctx);
+  assert.equal(lines.get("v-financing-costs")?.figure, 1000, "the purchase notary is capitalised, not a financing cost");
+  assert.equal(lines.get("v-interest"), undefined);
+});
+
+test("PRE-LETTING COSTS APPEAR WITH NO RENT, WITH THE EVIDENCE OF INTENT ON THE CHECKLIST", async () => {
+  const ctx = await reader();
+  const { id } = await createProperty(ctx, flat());
+  await addCost(ctx, { input: { propertyId: id, kind: "repair", amount: 1200, paidOn: `${YEAR}-04-10` } });
+  const { pack, lines } = await vForm(ctx);
+  assert.equal(lines.get("v-prelet-costs")?.figure, 1200);
+  assert.equal(lines.get("v-maintenance"), undefined, "a cost before the first letting is not also an ordinary repair");
+  const doc = pack.documents.find((d) => d.key === "intent-to-let");
+  assert.ok(doc, "the checklist names the evidence of intent to let");
+  assert.deepEqual(doc.lines, ["v-prelet-costs"]);
+});
+
+test("after possession passed, a repair is an ordinary line", async () => {
+  const ctx = await reader();
+  const { id } = await createProperty(ctx, flat({ handoverDate: `${YEAR}-02-01` }));
+  await addCost(ctx, { input: { propertyId: id, kind: "repair", amount: 700, paidOn: `${YEAR}-06-10` } });
+  const { lines } = await vForm(ctx);
+  assert.equal(lines.get("v-maintenance")?.figure, 700);
+  assert.equal(lines.get("v-prelet-costs"), undefined);
+});
+
+test("DEPRECIATION shows straight line, and the options are lines of their own with none chosen", async () => {
+  const ctx = await reader();
+  await createProperty(ctx, flat({
+    completionDate: `${YEAR}-01-05`, handoverDate: `${YEAR}-03-15`, landSharePct: 25, landShareSource: "contract",
+  }));
+  const { lines } = await vForm(ctx);
+  // 300,000 building x 3% (completed after 2022) x 10/12.
+  assert.equal(lines.get("v-afa-linear")?.figure, 7500);
+  assert.equal(lines.get("v-afa-declining")?.figure, 12500, "300,000 x 5% x 10/12");
+  const special = lines.get("v-afa-special");
+  assert.ok(special && special.derived.kind === "withheld", "available in the EU, but it rests on facts Khipu does not hold");
+  assert.equal(lines.get("v-afa-linear")?.provenance, "DERIVED");
+  assert.equal(lines.get("v-afa-declining")?.provenance, "DERIVED");
+});
+
+test("with no land share the depreciation lines are withheld, and entering it on the property fills them", async () => {
+  const ctx = await reader();
+  const { id } = await createProperty(ctx, flat({ completionDate: "2020-06-01", handoverDate: `${YEAR}-01-01` }));
+  const before = (await vForm(ctx)).lines.get("v-afa-linear");
+  assert.ok(before && before.derived.kind === "withheld" && /land share/.test(before.derived.reason));
+  await updateProperty(ctx, { id, patch: { landSharePct: 20, landShareSource: "estimate" } });
+  const after = (await vForm(ctx)).lines.get("v-afa-linear");
+  assert.equal(after?.figure, 6400, "320,000 x 2%");
+});
+
+test("A PROPERTY ABROAD IN THE EU GETS THE RESIDENCE'S RULES AND CARRIES THE TREATY NOTICE", async () => {
+  const ctx = await reader();
+  const { id } = await createProperty(ctx, flat({ countryCode: "PT", handoverDate: `${YEAR}-02-01` }));
+  await interest(ctx, id, 400, `${YEAR}-05-01`);
+  const line = (await vForm(ctx)).lines.get("v-interest");
+  assert.ok(line && line.derived.kind === "known");
+  const text = line.derived.workings.join(" ");
+  assert.match(text, /Portugal/);
+  assert.match(text, /Germany/);
+  assert.match(text, /does not model tax treaties/);
+  assert.match(text, /Anlage AUS/);
+  assert.doesNotMatch(text, /§2a/, "the loss restriction is for a third state");
+});
+
+test("A PROPERTY IN A THIRD STATE LOSES THE EU AND EEA ONLY LINES AND CARRIES THE LOSS RESTRICTION", async () => {
+  const ctx = await reader();
+  const { id } = await createProperty(ctx, flat({
+    countryCode: "BR", completionDate: `${YEAR}-01-05`, handoverDate: `${YEAR}-03-15`, landSharePct: 25, landShareSource: "contract",
+  }));
+  await interest(ctx, id, 400, `${YEAR}-05-01`);
+  const { lines } = await vForm(ctx);
+  assert.equal(lines.get("v-afa-declining"), undefined);
+  assert.equal(lines.get("v-afa-special"), undefined);
+  assert.equal(lines.get("v-afa-linear")?.figure, 7500, "straight line holds anywhere");
+  const interestLine = lines.get("v-interest");
+  assert.ok(interestLine && interestLine.derived.kind === "known");
+  const text = interestLine.derived.workings.join(" ");
+  assert.match(text, /Brazil/);
+  assert.match(text, /does not model tax treaties/);
+  assert.match(text, /§2a Abs\. 1 Nr\. 6/);
+});
+
+test("AN AMOUNT IN A CURRENCY WITH NO RATE IS WITHHELD AND NAMES THE GAP, NEVER ADDED AT PAR", async () => {
+  const ctx = await reader();
+  const { id } = await createProperty(ctx, flat({ countryCode: "BR", currency: "BRL" }));
+  await interest(ctx, id, 4000, `${YEAR}-05-01`);
+  const line = (await vForm(ctx)).lines.get("v-interest");
+  assert.ok(line && line.derived.kind === "withheld");
+  assert.match(line.derived.reason, /no exchange rate is stored for BRL/);
+});
+
+test("A CO-OWNED PROPERTY APPLIES ITS SHARE, AND SAYS SO", async () => {
+  const ctx = await reader();
+  const { id } = await createProperty(ctx, flat({ ownershipShare: 0.5, handoverDate: `${YEAR}-02-01` }));
+  await interest(ctx, id, 600, `${YEAR}-05-01`);
+  const line = (await vForm(ctx)).lines.get("v-interest");
+  assert.ok(line && line.derived.kind === "known");
+  assert.equal(line.figure, 300);
+  assert.match(line.derived.workings.join(" "), /Ownership share applied: 50%/);
+  assert.deepEqual(line.derived.sources, [{ label: "Flat (50% share)", amount: 300 }]);
+});
+
+test("the ownership share is set on the property's form and refused when it is not a fraction", async () => {
+  const ctx = await reader();
+  const { id } = await createProperty(ctx, flat());
+  assert.equal((await getPropertyPage(ctx, { id })).property.ownershipShare, 1, "defaults to all of it");
+  await updateProperty(ctx, { id, patch: { ownershipShare: 0.25 } });
+  assert.equal((await getPropertyPage(ctx, { id })).property.ownershipShare, 0.25);
+  for (const bad of [0, -0.5, 1.5, Number.NaN]) {
+    await assert.rejects(updateProperty(ctx, { id, patch: { ownershipShare: bad } }), /ownership share/);
+  }
+});
+
+test("TWO LETTINGS: the line total is shown with a source per property, and the workings say to file each", async () => {
+  const ctx = await reader();
+  const a = await createProperty(ctx, flat({ name: "Flat A", handoverDate: `${YEAR}-02-01` }));
+  const b = await createProperty(ctx, flat({ name: "Flat B", handoverDate: `${YEAR}-02-01` }));
+  await interest(ctx, a.id, 100, `${YEAR}-05-01`);
+  await interest(ctx, b.id, 40, `${YEAR}-05-01`);
+  const line = (await vForm(ctx)).lines.get("v-interest");
+  assert.ok(line && line.derived.kind === "known");
+  assert.equal(line.figure, 140);
+  assert.deepEqual(line.derived.sources.map((s) => s.amount), [100, 40]);
+  assert.match(line.derived.workings[0], /filed once per property/);
+});
+
+test("a home the reader lives in has no letting lines", async () => {
+  const ctx = await reader();
+  const { id } = await createProperty(ctx, flat({ use: "home" }));
+  await interest(ctx, id, 500, `${YEAR}-05-01`);
+  assert.equal((await vForm(ctx)).lines.size, 0);
+});
+
+test("the property page carries one row to the lines, and a home carries none", async () => {
+  const ctx = await reader();
+  const let_ = await createProperty(ctx, flat());
+  const home = await createProperty(ctx, flat({ name: "Home", use: "home" }));
+  const row = (await getPropertyPage(ctx, { id: let_.id })).taxRow;
+  assert.deepEqual(row, { href: `/tax/${YEAR}/property`, form: "Anlage V", year: YEAR });
+  assert.equal((await getPropertyPage(ctx, { id: home.id })).taxRow, null);
+});
+
+test("another reader's properties are not on this reader's form", async () => {
+  const other = await reader();
+  const { id } = await createProperty(other, flat());
+  await interest(other, id, 500, `${YEAR}-05-01`);
+  const mine = await reader();
+  assert.equal((await vForm(mine)).lines.size, 0);
+});

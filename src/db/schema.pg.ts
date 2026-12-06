@@ -625,6 +625,9 @@ export const properties = pgTable("properties", {
   purchasePrice: doublePrecision("purchase_price"),
   landSharePct: doublePrecision("land_share_pct"),
   landShareSource: text("land_share_source"),
+  /* --- #48 --- */
+  ownershipShare: doublePrecision("ownership_share").notNull().default(1),
+  /* --- end #48 --- */
   note: text("note"),
   createdAt: integer("created_at").notNull().default(now),
 });

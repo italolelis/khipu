@@ -1,0 +1,101 @@
+/* ---------------------------------------------------------------------------
+   THE PROPERTY FACTS A TAX YEAR READS (#48, ADR-0036).
+
+   ONE BATCHED READ PER PACK. `getTaxYears` builds every year's pack, so a rule
+   that queried per line would be a loop of queries inside a loop of years. The
+   tables read here are bounded by human effort (a row is a flat, an invoice, a
+   loan), the same argument `lib/property` makes for reading them whole, so this
+   is five reads for any number of properties and the rules fold what they are
+   handed.
+
+   EVERY AMOUNT IS CONVERTED HERE, AT ITS OWN DATE, AND A MISSING RATE IS A GAP
+   NAMED ON THE PROPERTY, NEVER AN UNCONVERTED NUMBER. A cost is converted at the
+   day it was paid and a loan's interest at the end of the year (its schedule is
+   by year, so the year-end rate is the one rate that exists for it, and the
+   workings of the figure do not claim more). Summing a real quote and a euro one
+   is the failure that looks fine; a rule never sees one.
+
+   WHAT THIS DOES NOT DECIDE. Which line a cost goes on, what is deductible and
+   what is capitalised are the German pack's (`germany-property.ts`) and the Cost
+   kind's (`lib/property/kinds`); this only reads and converts.
+--------------------------------------------------------------------------- */
+
+import { convert, loadFxRates } from "@/lib/money/currency";
+import { loanSchedule } from "@/lib/property";
+import { costKind, purposeOf } from "@/lib/property/kinds";
+import type { Scope } from "@/lib/scope";
+import type { PropertyTaxFact } from "./types";
+
+const WITHHELD_WHY: Record<string, string> = {
+  "no-terms": "it has no agreed term or first payment date",
+  "nothing-drawn": "nothing has been drawn on it yet",
+};
+
+export async function readPropertyFacts(
+  scope: Scope, window: { from: string; to: string }, currency: string,
+): Promise<PropertyTaxFact[]> {
+  const [props, costs, loans, rates] = await Promise.all([
+    scope.store.properties.list(),
+    scope.store.properties.costs(),
+    scope.store.loans.list(),
+    loadFxRates(scope),
+  ]);
+  /* `currency` is the PACK's, not the reader's reporting currency: the forms are
+     filled in the residence's currency whatever the reader reports in. */
+  return Promise.all(props.map(async (p): Promise<PropertyTaxFact> => {
+    let fxGap: string | null = null;
+    const to = (amount: number, from: string, date: string, currency: string): number => {
+      const v = convert(amount, from, currency, date, rates);
+      if (v === null) {
+        fxGap ??= `no exchange rate is stored for ${from} on ${date}, so its amounts cannot be stated in ${currency}`;
+        return 0;
+      }
+      return v;
+    };
+    const own = costs.filter((c) => c.propertyId === p.id && c.paidOn);
+    const inYear = own.filter((c) => c.paidOn! >= window.from && c.paidOn! <= window.to);
+
+    const acquisitionCosts = own
+      .filter((c) => purposeOf(c.kind) === "acquisition" && c.paidOn! <= window.to)
+      .reduce((n, c) => n + to(c.amount, c.currency, c.paidOn!, currency), 0);
+
+    const claimed = inYear
+      .filter((c) => c.kind === "loan-interest")
+      .map((c) => ({
+        amount: to(c.amount, c.currency, c.paidOn!, currency), paidOn: c.paidOn!,
+        linked: c.transactionId !== null || c.splitId !== null,
+      }));
+    const paidCosts = inYear
+      .filter((c) => c.kind !== "loan-interest")
+      .map((c) => ({
+        kind: c.kind, label: costKind(c.kind)?.label ?? c.kind,
+        amount: to(c.amount, c.currency, c.paidOn!, currency), paidOn: c.paidOn!,
+      }));
+
+    const ownLoans = loans.filter((l) => l.propertyId === p.id);
+    let schedule: PropertyTaxFact["interest"]["schedule"] = null;
+    if (ownLoans.length) {
+      let amount = 0;
+      const stuck: string[] = [];
+      for (const l of ownLoans) {
+        const s = await loanSchedule(scope, l.id);
+        if (s.withheld) { stuck.push(`${l.name} has no schedule because ${WITHHELD_WHY[s.withheld]}`); continue; }
+        amount += to(s.yearly.find((y) => y.year === Number(window.to.slice(0, 4)))?.interest ?? 0, l.currency, window.to, currency);
+      }
+      schedule = stuck.length
+        ? { withheld: stuck.join("; ") }
+        : { amount: Math.round(amount * 100) / 100, loans: ownLoans.map((l) => l.name) };
+    }
+
+    return {
+      id: p.id, name: p.name, countryCode: p.countryCode, use: p.use, ownershipShare: p.ownershipShare,
+      contractDate: p.contractDate, completionDate: p.completionDate, handoverDate: p.handoverDate,
+      soldDate: p.soldDate, landSharePct: p.landSharePct, landShareSource: p.landShareSource,
+      purchasePrice: p.purchasePrice === null
+        ? null
+        : to(p.purchasePrice, p.currency, p.contractDate ?? p.handoverDate ?? window.to, currency),
+      acquisitionCosts: Math.round(acquisitionCosts * 100) / 100,
+      paidCosts, interest: { claimed, schedule }, fxGap,
+    };
+  }));
+}

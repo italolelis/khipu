@@ -60,7 +60,7 @@ import { PROPERTY_VIEWS } from "@/lib/navigation";
 
 export function PropertyDetail({
   property, reading: readingKey, options, costOptions, proposals, dismissedProposals, seriesProposals,
-  aiConnected, holding, unlinked, currencies, conflicts = [],
+  aiConnected, holding, unlinked, currencies, conflicts = [], taxRow = null,
 }: {
   property: PropertyInBase;
   /** Which reading this route is, from the segment beneath the record (ADR-0030). */
@@ -82,6 +82,13 @@ export function PropertyDetail({
    * missing date is told apart from a rule that does not exist.
    */
   holding: HoldingReading;
+  /* --- #48 --- */
+  /**
+   * The one row linking to this property's lines in the Tax section. A link and
+   * nothing else: no tax figure appears on this page (spec #43).
+   */
+  taxRow?: { href: string; form: string; year: number } | null;
+  /* --- end #48 --- */
   /**
    * Paid instalments with no bank payment linked, each with its candidate.
    *
@@ -644,6 +651,20 @@ export function PropertyDetail({
           </Section>
         )}
 
+        {/* --- #48 --- ONE ROW, A LINK AND NO FIGURE. The tax lines of this property
+            live in the Tax section; a number here would be a second place for it
+            to drift, and spec #43 allows this page exactly this door. */}
+        {view === "purchase" && taxRow && (
+          <Link
+            href={taxRow.href} data-slot="tax-row"
+            className="flex items-center justify-between rounded-md border px-4 py-3 text-[12.5px] hover:bg-muted/50"
+          >
+            <span>{taxRow.form} lines for this property, {taxRow.year}</span>
+            <span className="text-muted-foreground">Open in Tax</span>
+          </Link>
+        )}
+        {/* --- end #48 --- */}
+
         {/* ON THE PURCHASE READING, because it removes the RECORD rather than any of
             the four lists — and filing the one destructive control on this route under
             whichever list a reader happened to open is how it ends up pressed by
@@ -700,6 +721,8 @@ export function PropertyDetail({
             contractDate: p.contractDate, completionDate: p.completionDate,
             handoverDate: p.handoverDate, address: p.address, areaSqm: p.areaSqm,
             use: p.use, note: p.note,
+            landSharePct: p.landSharePct, landShareSource: p.landShareSource,
+            ownershipShare: p.ownershipShare,
           }}
           options={options}
           currencies={currencies}
