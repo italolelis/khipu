@@ -469,6 +469,8 @@ export type TaxSecurityFacts = {
   isin: string | null;
   /** What the Source set at import (`securities.asset_class`). */
   assetClass: string | null;
+  /** A coin, by its asset class (`isCoin`), so it is matched on the crypto ledger and never as a share. */
+  coin: boolean;
   /** Confirmed only: a Source's, the reader's, or a model's the reader confirmed. */
   classification: { value: string; provenance: "SOURCE" | "READER" | "MODEL" } | null;
   /** A model's proposal awaiting the reader. */
@@ -497,7 +499,7 @@ export type InvestmentFacts = {
   /** The pack's own lots, under its declared matching for securities; null when it declares none. */
   ledger: import("./ledger").TaxLedger | null;
   /* --- #49 --- */
-  /** The same, for coins (`coin:` keys), under the pack's declared crypto matching; null when it declares none. */
+  /** The same, for coins (`TaxSecurityFacts.coin`), under the pack's declared crypto matching; null when it declares none. */
   cryptoLedger: import("./ledger").TaxLedger | null;
   /* --- end #49 --- */
   /**

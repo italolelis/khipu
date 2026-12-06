@@ -90,7 +90,7 @@ async function rows(scope: Scope, year?: number): Promise<TaxClassifications> {
   const { jurisdiction, forms } = await classifying(scope, year);
   const facts = await investmentFacts(scope, { code: jurisdiction.code, currency: jurisdiction.currency, forms });
   const securities = [...facts.securities.values()]
-    .filter((s) => !s.id.startsWith("coin:"))
+    .filter((s) => !s.coin)
     .map((s) => ({
       securityId: s.id, name: s.name, isin: s.isin, assetClass: s.assetClass,
       classification: s.classification, proposal: s.proposal,

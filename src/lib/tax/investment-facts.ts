@@ -21,9 +21,24 @@ import type { Scope } from "@/lib/scope";
 import { loadTrades } from "@/lib/performance";
 import { convert, loadFxRates } from "@/lib/money/currency";
 import { getAdapter } from "@/lib/sources/registry";
+import { CRYPTO_ASSET_CLASS } from "@/lib/portfolio";
 import { buildTaxLedger, type LedgerTrade } from "./ledger";
 import { ownershipShare } from "./share";
 import type { FormsPack, InvestmentFacts, TaxPaymentFacts, TaxSecurityFacts } from "./types";
+
+/**
+ * Whether a security is a coin: BY WHAT THE SOURCE SAID IT IS, its asset class.
+ *
+ * Not by the shape of its key. A `coin:` key is minted FROM the class at import
+ * (AGENTS.md § Price providers), so reading the class back out of the key closes
+ * a circle, and a coin a Source files under any other key was matched as a share
+ * and put on Anlage KAP. The key is read only when NO class is recorded at all,
+ * where it is the one trace of the class it was minted from: a coin bought and
+ * sold between two syncs leaves trades and no holding to carry a class.
+ */
+export function isCoin(s: { id: string; assetClass: string | null }): boolean {
+  return s.assetClass !== null ? s.assetClass === CRYPTO_ASSET_CLASS : s.id.startsWith("coin:");
+}
 
 export async function investmentFacts(
   scope: Scope, jurisdiction: { code: string; currency: string; forms: FormsPack },
@@ -64,9 +79,10 @@ export async function investmentFacts(
   for (const id of ids) {
     const s = known.get(id);
     const c = byId.get(id);
+    const assetClass = s?.assetClass ?? heldClass.get(id.toUpperCase()) ?? null;
     securityFacts.set(id, {
       id, name: s?.name ?? id, isin: s?.isin ?? (/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(id) ? id : null),
-      assetClass: s?.assetClass ?? heldClass.get(id.toUpperCase()) ?? null,
+      assetClass, coin: isCoin({ id, assetClass }),
       classification: c && (c.provenance !== "MODEL" || c.confirmed) ? { value: c.value, provenance: c.provenance } : null,
       proposal: c && c.provenance === "MODEL" && !c.confirmed ? { value: c.value, citation: c.citation } : null,
     });
@@ -95,7 +111,7 @@ export async function investmentFacts(
   const matching = jurisdiction.forms.matching.security;
   const ledger = matching
     ? buildTaxLedger(trades
-      .filter((t) => !t.securityId.startsWith("coin:"))
+      .filter((t) => !securityFacts.get(t.securityId)?.coin)
       .map((t): LedgerTrade => ({
         accountId: t.accountId, securityId: t.securityId, date: t.date, quantity: t.quantity,
         amount: money(t.amount, t.currency, t.date),
@@ -118,11 +134,11 @@ export async function investmentFacts(
 
   /* --- #49 --- COINS HAVE THEIR OWN LEDGER under the pack's crypto matching: a coin
      is a thing the BMF letter matches per wallet, which may differ from how the
-     pack matches shares, and `coin:` keys never reach the securities ledger. */
+     pack matches shares, and a coin never reaches the securities ledger. */
   const cryptoMatching = jurisdiction.forms.matching.crypto;
   const cryptoLedger = cryptoMatching
     ? buildTaxLedger(trades
-      .filter((t) => t.securityId.startsWith("coin:"))
+      .filter((t) => securityFacts.get(t.securityId)?.coin)
       .map((t): LedgerTrade => ({
         accountId: t.accountId, securityId: t.securityId, date: t.date, quantity: t.quantity,
         amount: money(t.amount, t.currency, t.date),

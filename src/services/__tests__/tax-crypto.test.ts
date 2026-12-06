@@ -211,3 +211,21 @@ test("THE FEE IS INSIDE THE FIGURES AS THE SOURCE BOOKS IT, and the workings say
   assert.equal(figure(gain), 780);
   assert.ok(workings(gain).some((w) => /Fees are inside/.test(w)));
 });
+
+test("A COIN IS A COIN BY ITS ASSET CLASS, whatever its key looks like", async () => {
+  /* The Source said what the thing is (assetClass "crypto"), and its key carries no
+     "coin:" prefix. Read by the key's shape it would have been matched as a share
+     and put on Anlage KAP; read by what the Source said, it is a coin on Anlage SO. */
+  const ctx = await reader();
+  const key = `XTC${randomUUID().slice(0, 6).toUpperCase()}`;
+  const of = (t: RawTransaction): RawTransaction => ({ ...t, securityIsin: key });
+  await ingest(ctx.scope, "binance", {
+    accounts: [wallet("a", "Wallet A")], warnings: [],
+    transactions: [of(trade("b1", "a", "2025-02-10", 2, -1000)), of(trade("s1", "a", "2025-09-01", -2, 1300))],
+    holdings: [{ accountExternalId: "a", name: "XTC", isin: key, value: 1, shares: 1, assetClass: "crypto" }],
+  });
+  const ls = await lines(ctx);
+  assert.equal(figure(ls.get("so-crypto-gain")), 300);
+  assert.equal([...ls.values()].filter((l) => l.form === "KAP" && l.figure !== null && l.figure !== 0).length, 0,
+    "nothing of it on Anlage KAP");
+});
