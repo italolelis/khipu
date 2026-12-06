@@ -229,3 +229,24 @@ test("A COIN IS A COIN BY ITS ASSET CLASS, whatever its key looks like", async (
   assert.equal([...ls.values()].filter((l) => l.form === "KAP" && l.figure !== null && l.figure !== 0).length, 0,
     "nothing of it on Anlage KAP");
 });
+
+test("A REWARD IN A CURRENCY WITH NO RATE IS NOT A MOVE: its sale is refused naming the missing rate", async () => {
+  /* Two units leave Wallet B the day a reward of two arrives in Wallet A, valued in
+     a currency no rate is stored for. Dropping the unconvertible value made the
+     reward read as an arrival in kind, paired with B's departure, and sold at B's
+     cost. It is a lot whose cost is unknown, and the reason names the rate. */
+  const ctx = await reader();
+  const reward: RawTransaction = {
+    externalId: "r1", accountExternalId: "a", date: "2025-03-01", amount: 0, currency: "XQQ", description: "REWARD XTC",
+    securityIsin: coin, quantity: 2, pricePerShare: 50,
+  };
+  await load(ctx, [wallet("a", "Wallet A"), wallet("b", "Wallet B")], [
+    trade("b1", "b", "2025-01-10", 2, -200),
+    { ...move("m1", "b", "2025-03-01", -2) },
+    reward,
+    trade("s1", "a", "2025-06-01", -2, 300),
+  ]);
+  const gain = (await lines(ctx)).get("so-crypto-gain");
+  assert.equal(gain?.provenance, "WITHHELD");
+  assert.match(reason(gain), /no exchange rate for XQQ on 2025-03-01/);
+});

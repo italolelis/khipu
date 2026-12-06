@@ -109,14 +109,28 @@ export async function investmentFacts(
     payment.taxes.push({ amount, country: r.taxCountry });
   }
 
+  /* A TRADE'S MONEY IN THE PACK'S CURRENCY, at its own date. Zero is zero in any
+     currency, so a movement for nothing is not made "unconvertible" by a missing
+     rate. A Reward's basis with no rate is NULL with the rate named, never dropped:
+     dropped, it read as a unit that arrived in kind and was paired with another
+     account's departure, inheriting a cost it never had. */
+  const ledgerMoney = (t: { amount: number; basis?: number; currency: string; date: string }) => {
+    const at = (n: number) => (n === 0 ? 0 : money(n, t.currency, t.date));
+    if (t.basis === undefined) return { amount: at(t.amount) };
+    const basis = at(t.basis);
+    return {
+      amount: at(t.amount), basis,
+      ...(basis === null ? { basisGap: `no exchange rate for ${t.currency} on ${t.date}` } : {}),
+    };
+  };
+
   const matching = jurisdiction.forms.matching.security;
   const ledger = matching
     ? buildTaxLedger(trades
       .filter((t) => !securityFacts.get(t.securityId)?.coin)
       .map((t): LedgerTrade => ({
         accountId: t.accountId, securityId: t.securityId, date: t.date, quantity: t.quantity,
-        amount: money(t.amount, t.currency, t.date),
-        ...(t.basis !== undefined ? { basis: money(t.basis, t.currency, t.date) ?? undefined } : {}),
+        ...ledgerMoney(t),
         movement: t.movement ?? null,
       })), matching)
     : null;
@@ -142,8 +156,7 @@ export async function investmentFacts(
       .filter((t) => securityFacts.get(t.securityId)?.coin)
       .map((t): LedgerTrade => ({
         accountId: t.accountId, securityId: t.securityId, date: t.date, quantity: t.quantity,
-        amount: money(t.amount, t.currency, t.date),
-        ...(t.basis !== undefined ? { basis: money(t.basis, t.currency, t.date) ?? undefined } : {}),
+        ...ledgerMoney(t),
         movement: t.movement ?? null,
       })), cryptoMatching)
     : null;

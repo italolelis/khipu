@@ -55,8 +55,15 @@ export type LedgerTrade = {
   quantity: number;
   /** In the pack's currency, signed (negative when money left); null when it could not be converted. */
   amount: number | null;
-  /** What a unit that arrived for nothing is recognised as having cost, in total: a Reward's value. */
-  basis?: number;
+  /**
+   * What a unit that arrived for nothing is recognised as having cost, in total: a
+   * Reward's value. NULL WHEN IT EXISTS AND COULD NOT BE CONVERTED, which is not the
+   * same as absent: absent reads as a unit that arrived in kind and may be paired
+   * with another account's departure, which would hand it a cost it never had.
+   */
+  basis?: number | null;
+  /** Why a null `basis` could not be stated, naming the rate: "no exchange rate for USD on 2025-03-01". */
+  basisGap?: string;
   movement: "trade" | "transfer" | null;
 };
 
@@ -249,7 +256,8 @@ export function buildTaxLedger(input: LedgerTrade[], matching: DisposalMatching)
       const basis = t.amount === 0 ? t.basis : undefined;
       let unitCost: number | null = null;
       let unknownCost: string | undefined;
-      if (basis !== undefined && basis > 0) unitCost = basis / t.quantity;
+      if (basis === null) unknownCost = t.basisGap ?? `the value received on ${t.date} could not be converted on its own date`;
+      else if (basis !== undefined && basis > 0) unitCost = basis / t.quantity;
       else if (t.amount === null) unknownCost = `the purchase on ${t.date} could not be converted on its own date`;
       else if (t.amount < 0) unitCost = -t.amount / t.quantity;
       else if (inKind(t)) {
