@@ -78,8 +78,10 @@ export type MarginalEstimate = {
    still gets a working form with recognisable lines.
 
    What a pack adds is LOCAL: the native name, the rate, the regions that price
-   differently, the words that identify the cost in a bank description, and any
-   holding period. Only those fall silent when it is absent, and that absence is
+   differently, and the words that identify the cost in a bank description. The
+   holding period is declared here too but READ FROM THE READER'S RESIDENCE pack,
+   whatever country the property is in (spec #43, ADR-0036). Only the local facts
+   fall silent when absent, and that absence is
    deliberate — a guessed transfer-duty rate is worse than an empty field the
    reader fills in from their own completion statement.
 --------------------------------------------------------------------------- */

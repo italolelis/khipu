@@ -37,7 +37,7 @@ import {
 import { getProfile, profileBrief } from "@/lib/profile";
 import * as property from "@/lib/property";
 import type {
-  CostInput, CostView, DismissedProposal, HoldingMilestone, InstalmentInput, InstalmentKind,
+  CostInput, CostView, DismissedProposal, HoldingReading, InstalmentInput, InstalmentKind,
   InstalmentView, LoanEventInput, LoanInput, LoanScheduleView, LoanView, PropertyInput,
   PropertyView, UnlinkedInstalment, ValuationInput, ValuationView,
 } from "@/lib/property";
@@ -164,7 +164,7 @@ export type PropertyPageData = CostProposals & {
   costOptions: CostOptions;
   unlinked: UnlinkedInstalment[];
   aiConnected: boolean;
-  milestone: HoldingMilestone | undefined;
+  holding: HoldingReading;
 };
 
 /**
@@ -177,7 +177,7 @@ export const getPropertyPage = defineOperation({
   permission: "khipu.property.read",
   kind: "read",
   run: async (ctx: Ctx, input: { id: number; reading?: string }): Promise<PropertyPageData> => {
-    const found = await findOne(ctx.scope, input.id);
+    const [found, { residence }] = await Promise.all([findOne(ctx.scope, input.id), getProfile(ctx.scope)]);
     /* EACH READING IS ITS OWN ROUTE (ADR-0030) AND PAYS ONLY FOR WHAT IT SHOWS.
        The suggestions belong to Costs and the unlinked payments to Instalments; the
        other tabs used to compute both on every render. No reading named is the whole
@@ -196,8 +196,9 @@ export const getPropertyPage = defineOperation({
       costOptions: costOptions(found.countryCode, found.region, found.purchasePrice),
       proposals, dismissed, series, unlinked, aiConnected,
       /* THE CLOCK IS READ HERE, once, so the countdown cannot disagree with
-         itself across a midnight. */
-      milestone: property.holdingMilestone(found, new Date().toISOString().slice(0, 10)),
+         itself across a midnight. THE RESIDENCE IS READ HERE TOO: it, not the
+         property's country, declares the holding period (spec #43). */
+      holding: property.holdingReading(found, new Date().toISOString().slice(0, 10), residence),
     };
   },
 });
