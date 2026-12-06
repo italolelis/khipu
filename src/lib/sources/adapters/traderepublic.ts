@@ -256,9 +256,14 @@ export const tradeRepublicAdapter: SourceAdapter = {
       const isPayment = account === CASH && (TYPE.DIVIDEND.test(type) || TYPE.DISTRIBUTION.test(type)
         || TYPE.INTEREST.test(type));
       const paidOn = isPayment && ISIN.test(isinCol ?? symbol ?? "") ? (isinCol ?? symbol) : undefined;
+      /* Native id first — the only key stable across differing export ranges. ONE
+         COMPUTATION, read again by the tax row's link below, so the link cannot
+         name a payment id the payment was not given. The fee and tax rows keep
+         their own, shorter synthetic inputs: changing them would re-key rows
+         already imported, and an import is idempotent only on unchanged ids. */
+      const externalId = nativeId ?? syntheticId([d, type, symbol, shares, amount], i);
       transactions.push({
-        // Native id first — the only key stable across differing export ranges.
-        externalId: nativeId ?? syntheticId([d, type, symbol, shares, amount], i),
+        externalId,
         accountExternalId: account,
         date: d, amount: signed, currency,
         description: label,
@@ -291,7 +296,6 @@ export const tradeRepublicAdapter: SourceAdapter = {
         });
       }
       if (tax > 0) {
-        const paymentId = nativeId ?? syntheticId([d, type, symbol, shares, amount], i);
         transactions.push({
           externalId: `${nativeId ?? syntheticId([d, type, symbol], i)}-tax`,
           accountExternalId: CASH, date: d, amount: -Math.abs(tax), currency,
@@ -304,7 +308,7 @@ export const tradeRepublicAdapter: SourceAdapter = {
              country is set and the adapter declares `breakdown: "lump"`. The
              description is left as it was, so ADR-0021's dividend reading, which
              does not net this row, is unchanged. */
-          ...(isPayment ? { taxOf: paymentId, ...(paidOn ? { paidOnIsin: paidOn } : {}) } : {}),
+          ...(isPayment ? { taxOf: externalId, ...(paidOn ? { paidOnIsin: paidOn } : {}) } : {}),
         });
       }
 
