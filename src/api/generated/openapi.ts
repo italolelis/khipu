@@ -3606,10 +3606,11 @@ export interface paths {
          * List your Tax years and the state of each
          * @description Every Tax year from the first year Khipu holds transactions for up to the open
          *     year, newest first. `state` is `OPEN` while the year has not ended (everything in
-         *     it is provisional), `PREPARING` once it has, `FILED` once marked filed, and
-         *     `NO_FORMS` when Khipu cannot build a pack for it; `unavailable` then says why:
-         *     no forms for that country yet, no residence recorded for the year, or a year of
-         *     moving country, which is not supported. `leading_year` is the year being
+         *     it is provisional), `PREPARING` once it has, `FILED` once marked filed. A year
+         *     with no pack is in the state that says why, with `unavailable` carrying the
+         *     sentence: `NO_RESIDENCE` (no residence recorded for the year, which you can
+         *     set), `CHANGED_RESIDENCE` (a year of moving country, which is not supported) or
+         *     `NO_FORMS` (no forms for that country yet). `leading_year` is the year being
          *     prepared. Khipu never states tax owed. Needs `khipu.tax.read` (or `khipu.read`).
          */
         get: operations["getTaxYears"];
@@ -8592,8 +8593,11 @@ export interface components {
         };
         /**
          * @description `OPEN`: the year has not ended and everything in it is provisional. `PREPARING`:
-         *     it has ended and is not marked filed. `FILED`: marked filed. `NO_FORMS`: Khipu
-         *     cannot build a pack for it, a gap in Khipu and not in your affairs.
+         *     it has ended and is not marked filed. `FILED`: marked filed. With no pack, the
+         *     state says why: `NO_RESIDENCE`, no residence is recorded for the year, which you
+         *     can set; `CHANGED_RESIDENCE`, you moved country that year, which Khipu does not
+         *     prepare; `NO_FORMS`, Khipu has no forms for the country, a gap in Khipu and not
+         *     in your affairs.
          */
         TaxYearState: string;
         /** @description Why a year has no pack. `reason` is the sentence the app shows. */

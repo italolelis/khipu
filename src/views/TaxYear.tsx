@@ -28,7 +28,9 @@ export const TAX_STATE: Record<TaxYearState, string> = {
   OPEN: "open, provisional",
   PREPARING: "preparing",
   FILED: "filed",
-  NO_FORMS: "no pack",
+  NO_RESIDENCE: "residence not recorded",
+  CHANGED_RESIDENCE: "moved country, not prepared",
+  NO_FORMS: "no forms for this country",
 };
 
 const CONTRIBUTING = "https://github.com/italolelis/khipu/blob/main/CONTRIBUTING.md#declaring-a-countrys-tax-forms";

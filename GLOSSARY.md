@@ -851,11 +851,14 @@ or to an advisor, and none of them is a liability. ADR-0036.
 
 **Tax year**:
 The period one jurisdiction assesses income over. The calendar year in most
-countries; April to April in the United Kingdom. A Tax year is in one of four
+countries; April to April in the United Kingdom. A Tax year is in one of six
 states, and the reader sees which: OPEN while it has not ended, and everything
 prepared for it is provisional; PREPARING once it has ended and its Tax pack is
-not yet Filed; FILED; and NO FORMS when the reader's residence that year has no
-forms in Khipu, which is a gap in Khipu and not in the reader's affairs.
+not yet Filed; FILED; and, for a year with no Tax pack, the state that says why.
+NO RESIDENCE when no residence is recorded for the year, which the reader can
+set; CHANGED RESIDENCE for a year of moving country, which Khipu does not
+prepare; and NO FORMS when the reader's residence that year has no forms in
+Khipu, which is a gap in Khipu and not in the reader's affairs.
 _Avoid_: Fiscal year (a company's), year — on its own it hides which of the two
 calendars is meant.
 

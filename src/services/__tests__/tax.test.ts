@@ -247,6 +247,18 @@ test("the Tax years run from the first year with transactions to the open year, 
   assert.equal(y.leading, LAST);
 });
 
+test("A YEAR WITH NO RESIDENCE, OR A MOVE, IS ITS OWN STATE, NOT 'NO FORMS' (US63)", async () => {
+  /* "No forms" says Khipu lacks the country; these two say the reader has a step
+     to take, or a year Khipu does not prepare. Each reads as what it is. */
+  const { ctx } = await fresh();
+  const acct = await createAccount(ctx, { name: "Current", kind: "cash", currency: "EUR" });
+  await createManualTransaction(ctx, { accountId: acct.id, date: `${OPEN - 2}-06-01`, amount: -10, description: "Bread" });
+  await setTaxResidence(ctx, { year: LAST, country: "ZZ", changedResidence: true });
+  const y = await getTaxYears(ctx, undefined);
+  assert.deepEqual(y.years.map((r) => r.state), ["OPEN", "CHANGED_RESIDENCE", "NO_RESIDENCE"]);
+  assert.equal((await getTaxPack(ctx, { year: OPEN - 2 })).state, "NO_RESIDENCE");
+});
+
 test("with nothing imported, the open year alone is listed", async () => {
   const { ctx } = await fresh();
   const y = await getTaxYears(ctx, undefined);

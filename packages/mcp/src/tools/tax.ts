@@ -34,7 +34,7 @@ const Line = z.object({
 
 export const TaxPack = z.object({
   year: z.number(),
-  state: z.enum(["OPEN", "PREPARING", "FILED", "NO_FORMS"]),
+  state: z.enum(["OPEN", "PREPARING", "FILED", "NO_RESIDENCE", "CHANGED_RESIDENCE", "NO_FORMS"]),
   provisional: z.boolean(),
   country: z.object({ code: z.string(), name: z.string() }).optional(),
   currency: z.string().optional(),

@@ -29,19 +29,25 @@ const STATE: Record<TaxYearState, string> = {
   OPEN: "Open, provisional",
   PREPARING: "Preparing",
   FILED: "Filed",
-  NO_FORMS: "No pack",
+  /* Three ways to have no pack, in words that say which (US63): the first is the
+     reader's step to take, the second a year Khipu does not prepare, the third
+     Khipu's own gap. */
+  NO_RESIDENCE: "Residence not recorded",
+  CHANGED_RESIDENCE: "Moved country, not prepared",
+  NO_FORMS: "No forms for this country",
 };
 
 const CONTRIBUTING = "https://github.com/italolelis/khipu/blob/main/CONTRIBUTING.md#declaring-a-countrys-tax-forms";
 
 function YearRow({ y }: { y: TaxYearRow }) {
-  const quiet = y.state === "NO_FORMS";
+  /* A year with no pack carries why; one with a pack carries none. */
+  const quiet = y.why !== null;
   return (
     <li>
       <Link href={`/tax/${y.year}`} className={cn("flex items-center gap-4 rounded-lg px-2 py-3 hover:bg-surface-2", quiet && "text-muted-foreground")}>
         <span className="w-14 shrink-0 font-display text-[22px] leading-none">{y.year}</span>
         <span className="min-w-0 flex-1">
-          <Badge variant={y.state === "PREPARING" ? "default" : y.state === "NO_FORMS" ? "outline" : "secondary"} className="text-[10.5px]">
+          <Badge variant={y.state === "PREPARING" ? "default" : quiet ? "outline" : "secondary"} className="text-[10.5px]">
             {STATE[y.state]}
           </Badge>
           <span className="mt-1 block text-[12px] text-muted-foreground">

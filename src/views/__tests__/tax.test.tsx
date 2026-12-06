@@ -73,7 +73,7 @@ const years = (over: Partial<TaxYears> = {}): TaxYears => ({
   years: [
     { year: 2026, state: "OPEN", country: { code: "ZZ", name: "Testland" }, why: null, reason: null, entered: 0, total: 3, filedOn: null, changedSinceFiling: null },
     { year: 2025, state: "PREPARING", country: { code: "ZZ", name: "Testland" }, why: null, reason: null, entered: 1, total: 3, filedOn: null, changedSinceFiling: null },
-    { year: 2024, state: "NO_FORMS", country: null, why: "NO_RESIDENCE",
+    { year: 2024, state: "NO_RESIDENCE", country: null, why: "NO_RESIDENCE",
       reason: "No residence is recorded for 2024, so Khipu cannot tell which forms applied", entered: 0, total: 0, filedOn: null, changedSinceFiling: null },
   ],
   ...over,
@@ -88,13 +88,16 @@ test("THE YEARS LIST LEADS WITH THE YEAR BEING PREPARED, AND EVERY YEAR OPENS IT
   assert.match(text(html), /1 of 3 lines entered/);
   for (const y of [2026, 2025, 2024]) assert.match(html, new RegExp(`href="/tax/${y}"`));
   assert.match(text(html), /No residence is recorded for 2024/);
+  /* US63: a year missing its residence is not a year Khipu has no forms for. */
+  assert.match(text(html), /2024\s*Residence not recorded/);
+  assert.doesNotMatch(text(html), /No pack|No forms/);
   assert.doesNotMatch(html, FORBIDDEN);
 });
 
 test("WITH NO PACK FOR ANY YEAR THE HERO SAYS WHY, AND POINTS AT THE SETTING THAT FIXES IT", () => {
   const html = render(<TaxYearsView years={years({
     leading: null,
-    years: [{ year: 2026, state: "NO_FORMS", country: null, why: "NO_RESIDENCE",
+    years: [{ year: 2026, state: "NO_RESIDENCE", country: null, why: "NO_RESIDENCE",
       reason: "No country of residence is set, so Khipu cannot tell which forms apply", entered: 0, total: 0, filedOn: null, changedSinceFiling: null }],
   })} />);
   pageContract(html, "/tax, nothing to prepare");

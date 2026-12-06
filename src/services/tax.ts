@@ -44,10 +44,16 @@ import { residenceFor, type Residence } from "@/lib/tax/residence";
 import { today } from "@/lib/subscriptions/cadence";
 import { defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";
 
-export type TaxYearState = "OPEN" | "PREPARING" | "FILED" | "NO_FORMS";
-
 /** Why a year has no pack. Each names a different thing to do, or nothing. */
 export type NoPackWhy = "NO_RESIDENCE" | "CHANGED_RESIDENCE" | "NO_FORMS";
+
+/**
+ * A year with a pack is OPEN, PREPARING or FILED; one without is in the state that
+ * says WHY (US63). They were one state, NO_FORMS, and the list read "No pack" for a
+ * year whose residence was simply not recorded yet: a step the reader can take,
+ * shown as a gap in Khipu. A move between countries is a third thing again.
+ */
+export type TaxYearState = "OPEN" | "PREPARING" | "FILED" | NoPackWhy;
 
 export type { Residence };
 
@@ -56,7 +62,7 @@ export type TaxPack =
     kind: "PACK";
     year: number;
     /** FILED while a snapshot exists (#51); otherwise an ended year is PREPARING. */
-    state: Exclude<TaxYearState, "NO_FORMS">;
+    state: "OPEN" | "PREPARING" | "FILED";
     /** The year has not ended, so every figure in it may still move. */
     provisional: boolean;
     country: { code: string; name: string };
@@ -69,7 +75,8 @@ export type TaxPack =
   | {
     kind: "NONE";
     year: number;
-    state: "NO_FORMS";
+    /** The same as `why`: a year with no pack is in the state that says why. */
+    state: NoPackWhy;
     /** The year has not ended: its residence is the profile's, changed in Settings. */
     provisional: boolean;
     why: NoPackWhy;
@@ -238,7 +245,7 @@ async function buildPack(
   if (!r.ok) {
     const code = r.residence.country;
     return {
-      kind: "NONE", year, state: "NO_FORMS", provisional: year >= openYear, why: r.why, reason: r.reason, residence: r.residence,
+      kind: "NONE", year, state: r.why, provisional: year >= openYear, why: r.why, reason: r.reason, residence: r.residence,
       country: code ? { code, name: countryName(code) } : null, residenceChoices,
     };
   }
@@ -350,7 +357,7 @@ export const getTaxYears = defineOperation({
           year: y, state: p.state, country: p.country, why: null, reason: null, entered: p.entered, total: p.total,
           filedOn: p.filing?.filedOn ?? null, changedSinceFiling: p.filing?.changed ?? null,
         }
-        : { year: y, state: "NO_FORMS", country: p.country, why: p.why, reason: p.reason, entered: 0, total: 0, filedOn: null, changedSinceFiling: null });
+        : { year: y, state: p.state, country: p.country, why: p.why, reason: p.reason, entered: 0, total: 0, filedOn: null, changedSinceFiling: null });
     }
     /* WITH EVERY ENDED YEAR FILED THERE IS NOTHING LEFT TO PREPARE, and the open year
        does not take the lead then: the list says "All filed" (#51). The open year leads
