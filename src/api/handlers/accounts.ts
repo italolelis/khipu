@@ -54,6 +54,7 @@ export function toWire(a: AccountOverview): WireAccount {
     balance_as_of: a.balanceAsOf,
     balance_source: a.balanceSource,
     derived_from: a.derivedFrom,
+    ownership_share: a.ownershipShare,
   };
 }
 

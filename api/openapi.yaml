@@ -7305,6 +7305,7 @@ components:
         - balance_as_of
         - balance_source
         - derived_from
+        - ownership_share
       properties:
         id:
           type: string
@@ -7363,6 +7364,13 @@ components:
                   type: string
                 across:
                   type: string
+        ownership_share:
+          type: [number, "null"]
+          format: decimal
+          description: |
+            The fraction of this account that is yours, for tax forms, as you set it
+            with `ownership_share` on the patch. `null` means you have not, and the
+            default applies: half of an account its Source calls joint, else all of it.
 
     ApiRoot:
       type: object

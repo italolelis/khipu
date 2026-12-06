@@ -1111,6 +1111,8 @@ export type AccountOverviewRow = {
   institution: string | null;
   externalId: string | null;
   sourceKey: string | null;
+  /** The reader's share of the account for tax forms (#47); null is the default. */
+  ownershipShare: number | null;
   /** `::int` on Postgres — see the header on `count(*)`. */
   transactions: number;
   /** The newest transaction's date, or null for an account with none. */

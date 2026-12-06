@@ -3906,6 +3906,13 @@ export interface components {
                 from: string;
                 across: string;
             };
+            /**
+             * Format: decimal
+             * @description The fraction of this account that is yours, for tax forms, as you set it
+             *     with `ownership_share` on the patch. `null` means you have not, and the
+             *     default applies: half of an account its Source calls joint, else all of it.
+             */
+            ownership_share: number | null;
         };
         ApiRoot: {
             /** @example Khipu API */

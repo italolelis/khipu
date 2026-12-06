@@ -18,6 +18,7 @@ type WireAccount = {
   origin: string; external_id: string | null; transaction_count: number; last_activity: string | null;
   balance: number | null; base_balance: number | null; convertible: boolean; balance_as_of: string | null;
   balance_source: string | null; derived_from: { rows: number; from: string; across: string } | null;
+  ownership_share: number | null;
 };
 
 const Account = z.object({
@@ -36,6 +37,8 @@ const Account = z.object({
   convertible: z.boolean(),
   balance_as_of: z.string().optional(),
   derived_from: z.object({ rows: z.number(), from: z.string(), across: z.string() }).optional(),
+  /** The reader's share for tax forms, as they set it; omitted when they have not and the default applies. */
+  ownership_share: z.number().optional(),
 });
 
 export const AccountList = z.object({ base_currency: z.string(), items: z.array(Account) });
