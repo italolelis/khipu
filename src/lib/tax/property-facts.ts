@@ -31,15 +31,44 @@ const WITHHELD_WHY: Record<string, string> = {
   "nothing-drawn": "nothing has been drawn on it yet",
 };
 
-export async function readPropertyFacts(
-  scope: Scope, window: { from: string; to: string }, currency: string,
-): Promise<PropertyTaxFact[]> {
-  const [props, costs, loans, rates] = await Promise.all([
+/**
+ * The reads every year's property facts share: the tables, the rates and each
+ * loan's schedule, which is by year already. Read once per Operation, so the
+ * years list does not repeat four reads and a schedule per loan for every year it
+ * lists. Memoised per caller, never at module level: it would outlive the import
+ * that changed it.
+ */
+export type PropertyReads = () => Promise<{
+  props: Awaited<ReturnType<Scope["store"]["properties"]["list"]>>;
+  costs: Awaited<ReturnType<Scope["store"]["properties"]["costs"]>>;
+  loans: Awaited<ReturnType<Scope["store"]["loans"]["list"]>>;
+  rates: Awaited<ReturnType<typeof loadFxRates>>;
+  schedule(loanId: number): ReturnType<typeof loanSchedule>;
+}>;
+
+export function propertyReads(scope: Scope): PropertyReads {
+  let base: ReturnType<PropertyReads> | undefined;
+  const schedules = new Map<number, ReturnType<typeof loanSchedule>>();
+  return () => (base ??= Promise.all([
     scope.store.properties.list(),
     scope.store.properties.costs(),
     scope.store.loans.list(),
     loadFxRates(scope),
-  ]);
+  ]).then(([props, costs, loans, rates]) => ({
+    props, costs, loans, rates,
+    schedule(loanId: number) {
+      let s = schedules.get(loanId);
+      if (!s) { s = loanSchedule(scope, loanId); schedules.set(loanId, s); }
+      return s;
+    },
+  })));
+}
+
+export async function readPropertyFacts(
+  scope: Scope, window: { from: string; to: string }, currency: string,
+  reads: PropertyReads = propertyReads(scope),
+): Promise<PropertyTaxFact[]> {
+  const { props, costs, loans, rates, schedule: scheduleOf } = await reads();
   /* `currency` is the PACK's, not the reader's reporting currency: the forms are
      filled in the residence's currency whatever the reader reports in. */
   return Promise.all(props.map(async (p): Promise<PropertyTaxFact> => {
@@ -78,7 +107,7 @@ export async function readPropertyFacts(
       let amount = 0;
       const stuck: string[] = [];
       for (const l of ownLoans) {
-        const s = await loanSchedule(scope, l.id);
+        const s = await scheduleOf(l.id);
         if (s.withheld) { stuck.push(`${l.name} has no schedule because ${WITHHELD_WHY[s.withheld]}`); continue; }
         amount += to(s.yearly.find((y) => y.year === Number(window.to.slice(0, 4)))?.interest ?? 0, l.currency, window.to, currency);
       }

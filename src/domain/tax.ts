@@ -88,16 +88,22 @@ export interface TaxStore {
   residences(): Promise<StoredTaxResidence[]>;
   /** Record one year's residence, replacing this scope's row for that year. */
   setResidence(row: StoredTaxResidence): Promise<void>;
-  /** This scope's marks on one pack's lines. A line never touched has no row. */
-  lineMarks(jurisdiction: string, year: number): Promise<StoredLineMark[]>;
+  /**
+   * This scope's marks on one pack's lines. A line never touched has no row. With no
+   * year, every year's under the jurisdiction: the years list reads them once, not
+   * once per year.
+   */
+  lineMarks(jurisdiction: string, year?: number): Promise<StoredLineMark[]>;
   /** Write one line's marks whole, replacing this scope's row for that line. */
   markLine(row: StoredLineMark): Promise<void>;
-  /** This scope's marks on one pack's documents. */
-  documentMarks(jurisdiction: string, year: number): Promise<StoredDocumentMark[]>;
+  /** This scope's marks on one pack's documents; with no year, every year's, as `lineMarks`. */
+  documentMarks(jurisdiction: string, year?: number): Promise<StoredDocumentMark[]>;
   /** Write one document's marks whole, replacing this scope's row for it. */
   markDocument(row: StoredDocumentMark): Promise<void>;
   /** The snapshot taken when this pack was marked Filed, or null when it is not Filed. */
   filedSnapshot(jurisdiction: string, year: number): Promise<StoredFiledSnapshot | null>;
+  /** Every Filed snapshot under one jurisdiction, for the years list's one read. */
+  filedSnapshots(jurisdiction: string): Promise<StoredFiledSnapshot[]>;
   /** Store a snapshot whole, replacing this scope's for the pack (filing again re-baselines). */
   saveFiledSnapshot(row: StoredFiledSnapshot): Promise<void>;
   /** Unfiling: discard the snapshot. Nothing to discard is not an error. */

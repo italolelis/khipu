@@ -2086,8 +2086,8 @@ export function createStore(userId: UserId, held?: Held): Store {
           override: schema.taxLineMarks.override,
         }).from(schema.taxLineMarks).where(and(
           eq(schema.taxLineMarks.userId, userId), eq(schema.taxLineMarks.jurisdiction, jurisdiction),
-          eq(schema.taxLineMarks.year, year),
-        )).orderBy(asc(schema.taxLineMarks.lineKey)));
+          year === undefined ? undefined : eq(schema.taxLineMarks.year, year),
+        )).orderBy(asc(schema.taxLineMarks.year), asc(schema.taxLineMarks.lineKey)));
       },
 
       async markLine(row) {
@@ -2106,8 +2106,8 @@ export function createStore(userId: UserId, held?: Held): Store {
           note: schema.taxDocumentMarks.note,
         }).from(schema.taxDocumentMarks).where(and(
           eq(schema.taxDocumentMarks.userId, userId), eq(schema.taxDocumentMarks.jurisdiction, jurisdiction),
-          eq(schema.taxDocumentMarks.year, year),
-        )).orderBy(asc(schema.taxDocumentMarks.documentKey)));
+          year === undefined ? undefined : eq(schema.taxDocumentMarks.year, year),
+        )).orderBy(asc(schema.taxDocumentMarks.year), asc(schema.taxDocumentMarks.documentKey)));
       },
 
       async markDocument(row) {
@@ -2127,6 +2127,13 @@ export function createStore(userId: UserId, held?: Held): Store {
         )));
         const row = rows[0];
         return row ? { jurisdiction, year, filedOn: row.filedOn, inputs: JSON.parse(row.inputs) } : null;
+      },
+
+      async filedSnapshots(jurisdiction) {
+        const rows = await onClient((tx) => tx.select().from(schema.taxFiledSnapshots).where(and(
+          eq(schema.taxFiledSnapshots.userId, userId), eq(schema.taxFiledSnapshots.jurisdiction, jurisdiction),
+        )).orderBy(asc(schema.taxFiledSnapshots.year)));
+        return rows.map((r) => ({ jurisdiction, year: r.year, filedOn: r.filedOn, inputs: JSON.parse(r.inputs) }));
       },
 
       async saveFiledSnapshot(row) {

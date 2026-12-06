@@ -33,14 +33,15 @@ import {
 } from "@/lib/tax/pack";
 import type { FormSubject, FormSubjectKind, FormsPack, Jurisdiction, PropertyTaxFact, TaxFacts } from "@/lib/tax/types";
 /* --- #48 --- */
-import { readPropertyFacts } from "@/lib/tax/property-facts";
+import { propertyReads, readPropertyFacts, type PropertyReads } from "@/lib/tax/property-facts";
 /* --- end #48 --- */
 /* --- #47 --- */
 import { investmentFacts } from "@/lib/tax/investment-facts";
 import type { InvestmentFacts } from "@/lib/tax/types";
 /* --- end #47 --- */
 import type { Scope } from "@/lib/scope";
-import { residenceFor, type Residence } from "@/lib/tax/residence";
+import { residenceFor, residenceReads, type Residence, type ResidenceReads } from "@/lib/tax/residence";
+import type { StoredDocumentMark, StoredFiledSnapshot, StoredLineMark } from "@/domain/tax";
 import { today } from "@/lib/subscriptions/cadence";
 import { defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";
 
@@ -141,8 +142,8 @@ type Resolved =
   | { ok: true; jurisdiction: Jurisdiction; forms: FormsPack; residence: Residence }
   | { ok: false; why: NoPackWhy; reason: string; residence: Residence };
 
-async function resolve(scope: Scope, year: number, openYear: number): Promise<Resolved> {
-  const residence = await residenceFor(scope, year, openYear);
+async function resolve(scope: Scope, year: number, openYear: number, reads: PackReads = packReads(scope)): Promise<Resolved> {
+  const residence = await residenceFor(scope, year, openYear, reads.residence);
   if (residence.country === null) {
     return {
       ok: false, why: "NO_RESIDENCE", residence,
@@ -182,17 +183,53 @@ async function resolve(scope: Scope, year: number, openYear: number): Promise<Re
 type SharedFacts = Map<string, Promise<InvestmentFacts>>;
 /* --- end #47 --- */
 
+/**
+ * EVERY READ A PACK MAKES THAT DOES NOT DEPEND ON ITS YEAR, read once per
+ * Operation and shared by every pack it builds. `getTaxYears` builds one pack per
+ * year listed, and read per year, residences, marks, snapshots, properties,
+ * costs, loans, rates and each loan's schedule were a query per table per year: a
+ * loop of queries inside a loop of years. Marks and snapshots are read for every
+ * year of a jurisdiction at once and filtered here.
+ *
+ * Built per Operation, never held at module level, for `SharedFacts`' reason.
+ */
+type PackReads = {
+  investments: SharedFacts;
+  residence: ResidenceReads;
+  properties: PropertyReads;
+  marks(code: string): Promise<{ lines: StoredLineMark[]; documents: StoredDocumentMark[]; filed: StoredFiledSnapshot[] }>;
+};
+
+function packReads(scope: Scope): PackReads {
+  const marks = new Map<string, ReturnType<PackReads["marks"]>>();
+  return {
+    investments: new Map(),
+    residence: residenceReads(scope),
+    properties: propertyReads(scope),
+    marks(code) {
+      let m = marks.get(code);
+      if (!m) {
+        m = Promise.all([
+          scope.store.tax.lineMarks(code), scope.store.tax.documentMarks(code), scope.store.tax.filedSnapshots(code),
+        ]).then(([lines, documents, filed]) => ({ lines, documents, filed }));
+        marks.set(code, m);
+      }
+      return m;
+    },
+  };
+}
+
 function taxFacts(
-  scope: Scope, year: number, jurisdiction: Jurisdiction, residence: string,
-  /* --- #47 --- */ shared: SharedFacts = new Map(), /* --- end #47 --- */
+  scope: Scope, year: number, jurisdiction: Jurisdiction, residence: string, reads: PackReads = packReads(scope),
 ): TaxFacts {
+  const shared = reads.investments;
   const window = taxYearWindow(year);
   /* --- #48 --- */
   /* LAZY AND MEMOISED: read once, and only when a rule asks, so a pack whose
      rules need no property (every line of a reader with none) costs nothing. */
   let properties: Promise<PropertyTaxFact[]> | undefined;
   /* --- end #48 --- */
-  const readProperties = () => (properties ??= readPropertyFacts(scope, window, jurisdiction.currency));
+  const readProperties = () => (properties ??= readPropertyFacts(scope, window, jurisdiction.currency, reads.properties));
   return {
     year, ...window, currency: jurisdiction.currency,
     subject: null,
@@ -237,10 +274,9 @@ function stateOf(year: number, openYear: number, filed: boolean): "OPEN" | "PREP
 }
 
 async function buildPack(
-  scope: Scope, year: number, openYear: number,
-  /* --- #47 --- */ shared: SharedFacts = new Map(), /* --- end #47 --- */
+  scope: Scope, year: number, openYear: number, reads: PackReads = packReads(scope),
 ): Promise<TaxPack> {
-  const r = await resolve(scope, year, openYear);
+  const r = await resolve(scope, year, openYear, reads);
   const residenceChoices = JURISDICTIONS.filter((j) => j.code !== "XX").map((j) => ({ code: j.code, name: j.name }));
   if (!r.ok) {
     const code = r.residence.country;
@@ -251,12 +287,13 @@ async function buildPack(
   }
   const { jurisdiction, forms } = r;
   const open = year >= openYear;
-  const [derived, lineRows, docRows, filed] = await Promise.all([
-    deriveLines(forms, taxFacts(scope, year, jurisdiction, r.residence.country ?? jurisdiction.code, shared), open),
-    scope.store.tax.lineMarks(jurisdiction.code, year),
-    scope.store.tax.documentMarks(jurisdiction.code, year),
-    scope.store.tax.filedSnapshot(jurisdiction.code, year),
+  const [derived, marks] = await Promise.all([
+    deriveLines(forms, taxFacts(scope, year, jurisdiction, r.residence.country ?? jurisdiction.code, reads), open),
+    reads.marks(jurisdiction.code),
   ]);
+  const lineRows = marks.lines.filter((m) => m.year === year);
+  const docRows = marks.documents.filter((m) => m.year === year);
+  const filed = marks.filed.find((s) => s.year === year) ?? null;
   const lineMarks: LineMarks = new Map(lineRows.map((m) => [m.lineKey, { entered: m.entered, override: m.override }]));
   const documentMarks: DocumentMarks = new Map(docRows.map((m) => [m.documentKey, { gathered: m.gathered, note: m.note }]));
   return {
@@ -349,9 +386,9 @@ export const getTaxYears = defineOperation({
     const span = await ctx.scope.store.reports.transactionSpan();
     const first = Math.min(span.first ? taxYearOf(span.first) : openYear, openYear);
     const years: TaxYearRow[] = [];
-    const shared: SharedFacts = new Map(); // #47: one ledger for every year listed
+    const reads = packReads(ctx.scope); // one read per table for every year listed
     for (let y = openYear; y >= first; y--) {
-      const p = await buildPack(ctx.scope, y, openYear, shared);
+      const p = await buildPack(ctx.scope, y, openYear, reads);
       years.push(p.kind === "PACK"
         ? {
           year: y, state: p.state, country: p.country, why: null, reason: null, entered: p.entered, total: p.total,

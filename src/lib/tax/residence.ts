@@ -11,6 +11,7 @@
 --------------------------------------------------------------------------- */
 
 import type { Scope } from "@/lib/scope";
+import type { StoredTaxResidence } from "@/domain/tax";
 
 export type Residence = {
   /** ISO 3166-1 alpha-2, or null when none is known for the year. */
@@ -20,11 +21,28 @@ export type Residence = {
   changedResidence: boolean;
 };
 
-export async function residenceFor(scope: Scope, year: number, openYear: number): Promise<Residence> {
-  const recorded = (await scope.store.tax.residences()).find((r) => r.year === year);
+/**
+ * The two reads a residence rests on. A caller resolving several years passes one
+ * memoised pair, so the years list reads each table once rather than once a year.
+ */
+export type ResidenceReads = { recorded(): Promise<StoredTaxResidence[]>; profile(): Promise<string | null> };
+
+export const residenceReads = (scope: Scope): ResidenceReads => {
+  let recorded: Promise<StoredTaxResidence[]> | undefined;
+  let profile: Promise<string | null> | undefined;
+  return {
+    recorded: () => (recorded ??= scope.store.tax.residences()),
+    profile: () => (profile ??= scope.store.meta.read().then((m) => m?.residence ?? null)),
+  };
+};
+
+export async function residenceFor(
+  scope: Scope, year: number, openYear: number, reads: ResidenceReads = residenceReads(scope),
+): Promise<Residence> {
+  const recorded = (await reads.recorded()).find((r) => r.year === year);
   if (recorded) return { country: recorded.country, source: "RECORDED", changedResidence: recorded.changedResidence };
   if (year === openYear) {
-    const profile = (await scope.store.meta.read())?.residence ?? null;
+    const profile = await reads.profile();
     if (profile) return { country: profile, source: "PROFILE", changedResidence: false };
   }
   return { country: null, source: "NONE", changedResidence: false };

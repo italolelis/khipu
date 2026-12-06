@@ -5,7 +5,10 @@ import { scopeFor } from "@/lib/scope";
 import { saveProfile } from "@/lib/profile";
 import { sessionContext } from "@/services/operation";
 import { addCost, createLoan, createProperty, getPropertyPage, updateProperty } from "@/services/property";
-import { getTaxPack, setTaxResidence, updateTaxDocument, updateTaxFiling, updateTaxLine } from "@/services/tax";
+import { getTaxPack, getTaxYears, setTaxResidence, updateTaxDocument, updateTaxFiling, updateTaxLine } from "@/services/tax";
+import type { Scope } from "@/lib/scope";
+import { createAccount } from "@/services/accounts";
+import { createManualTransaction } from "@/services/transactions";
 
 /* ---------------------------------------------------------------------------
    ANLAGE V THROUGH THE TAX SERVICE (#48, ADR-0036): the German pack's letting
@@ -315,4 +318,51 @@ test("another reader's properties are not on this reader's form", async () => {
   await interest(other, id, 500, `${YEAR}-05-01`);
   const mine = await reader();
   assert.equal((await vForm(mine)).lines.size, 0);
+});
+
+test("THE YEARS LIST READS EACH TABLE ONCE, HOWEVER MANY YEARS IT LISTS", async () => {
+  /* getTaxYears builds every year's pack. Read per year, residences, marks,
+     snapshots, properties, costs, loans and each loan's events were a query per
+     table per year: a loop of queries inside a loop of years. Counted on the
+     store the Operation is handed, over three years with a letting and a loan. */
+  const ctx = await reader();
+  for (const y of [YEAR - 1, YEAR + 1]) await setTaxResidence(ctx, { year: y, country: "DE", changedResidence: false });
+  const { id } = await createProperty(ctx, flat({ contractDate: `${YEAR - 1}-01-10` }));
+  await createLoan(ctx, { input: {
+    propertyId: id, name: "Mortgage", principal: 200_000, annualRate: 3, method: "annuity",
+    termMonths: 300, firstPaymentOn: `${YEAR - 1}-02-01`,
+  } });
+  await interest(ctx, id, 300, `${YEAR}-02-01`);
+  /* A transaction two years back, so three years are listed. */
+  const acct = await createAccount(ctx, { name: "Current", kind: "cash", currency: "EUR" });
+  await createManualTransaction(ctx, { accountId: acct.id, date: `${YEAR - 1}-03-01`, amount: -10, description: "Bread" });
+
+  const calls = new Map<string, number>();
+  const counted = <T extends object>(name: string, target: T): T => new Proxy(target, {
+    get(t, k, r) {
+      const v = Reflect.get(t, k, r);
+      if (typeof v !== "function") return v;
+      return (...args: unknown[]) => {
+        calls.set(`${name}.${String(k)}`, (calls.get(`${name}.${String(k)}`) ?? 0) + 1);
+        return (v as (...a: unknown[]) => unknown).apply(t, args);
+      };
+    },
+  });
+  const store = ctx.scope.store;
+  const wrapped = new Proxy(store, {
+    get(t, k, r) {
+      const v = Reflect.get(t, k, r);
+      return k === "tax" || k === "properties" || k === "loans" ? counted(String(k), v as object) : v;
+    },
+  });
+  const scope: Scope = { ...ctx.scope, store: wrapped };
+  const years = await getTaxYears({ ...ctx, scope }, undefined);
+  assert.ok(years.years.length >= 3, `${years.years.length} years listed`);
+  for (const read of [
+    "tax.residences", "tax.lineMarks", "tax.documentMarks", "tax.filedSnapshots",
+    "properties.list", "properties.costs", "loans.list", "loans.events",
+  ]) {
+    assert.ok((calls.get(read) ?? 0) <= 1, `${read} read ${calls.get(read)} times`);
+  }
+  assert.equal(calls.get("tax.filedSnapshot") ?? 0, 0, "no per-year snapshot read");
 });
