@@ -142,7 +142,7 @@ export type BenchmarkPoint = { date: string; index: number; carried?: true };
 const DAY = 86_400_000;
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
 
-type Trade = {
+export type Trade = {
   date: string; securityId: string; accountId: string; quantity: number; amount: number;
   /** The trade's own currency, which is not always the reporting one. */
   currency: string;
@@ -160,7 +160,7 @@ type Trade = {
  * a tenth of its real size — verified against Nvidia, whose June 2024 split
  * made the reconstruction read 14.9 shares against an actual 40.4.
  */
-async function loadTrades(scope: Scope): Promise<Trade[]> {
+export async function loadTrades(scope: Scope): Promise<Trade[]> {
   /* ONTO THE PORT: `Reporting.securityTrades()` for the transactions
      themselves, and no join to `securities` — that table carries no `user_id`
      and belongs on the shared store. `src/domain/reporting.ts` § SecurityTrade
