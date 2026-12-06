@@ -470,6 +470,10 @@ export type InvestmentFacts = {
   strayTaxes: Array<{ accountId: string; date: string; description: string }>;
   /** The pack's own lots, under its declared matching for securities; null when it declares none. */
   ledger: import("./ledger").TaxLedger | null;
+  /* --- #49 --- */
+  /** The same, for coins (`coin:` keys), under the pack's declared crypto matching; null when it declares none. */
+  cryptoLedger: import("./ledger").TaxLedger | null;
+  /* --- end #49 --- */
   /**
    * The first and last close of a calendar year, each converted at its own date
    * into the pack's currency; null for a close that is missing or unconvertible.
@@ -546,6 +550,17 @@ export type DatedRate = {
   authority: string;
 };
 
+/* --- #49 --- */
+/** A statutory money limit that changes by year, with where it comes from. */
+export type DatedLimit = {
+  key: string;
+  year: number;
+  /** In the pack's currency. */
+  amount: number;
+  authority: string;
+};
+/* --- end #49 --- */
+
 /** A document a line rests on, for the checklist. */
 export type TaxDocument = {
   /** Stable key, in stored ticks. */
@@ -574,6 +589,10 @@ export type FormsPack = {
   jointAccountShare: { share: number; authority: string };
   /** Year the declarations here were last checked. */
   reviewedYear: number;
+  /* --- #49 --- */
+  /** Dated money limits a statute sets (an exemption limit), by year; a year absent has none declared. */
+  limits?: DatedLimit[];
+  /* --- end #49 --- */
   /* --- #47 --- */
   /**
    * The values this jurisdiction's Tax classification takes, in the order a

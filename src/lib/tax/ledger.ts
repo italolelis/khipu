@@ -73,7 +73,11 @@ export type TaxLot = {
   unknownCost?: string;
 };
 
-export type ConsumedLot = { lotId: string; acquired: string; quantity: number; unitCost: number | null };
+export type ConsumedLot = {
+  lotId: string; acquired: string; quantity: number; unitCost: number | null;
+  /** Why the cost is unknown, naming the event (#49: a rule that only needs some lots' costs reads it). */
+  unknownCost?: string;
+};
 
 /** One sale, matched under the pack's order. */
 export type TaxDisposal = {
@@ -89,6 +93,8 @@ export type TaxDisposal = {
   consumed: ConsumedLot[];
   /** Set when no gain can be stated, naming why. */
   refused?: string;
+  /** Units sold beyond everything on record in the queue (#49), present only when there were some. */
+  short?: number;
 };
 
 /** A move between the reader's own accounts that carried its lots. */
@@ -267,7 +273,10 @@ export function buildTaxLedger(input: LedgerTrade[], matching: DisposalMatching)
       if (inKind(t)) continue;
       const matched = -t.quantity - short;
       if (matched <= EMPTY && short <= EMPTY) continue;
-      const consumed = taken.map((l) => ({ lotId: l.lotId, acquired: l.acquired, quantity: l.quantity, unitCost: l.unitCost }));
+      const consumed = taken.map((l) => ({
+        lotId: l.lotId, acquired: l.acquired, quantity: l.quantity, unitCost: l.unitCost,
+        ...(l.unknownCost ? { unknownCost: l.unknownCost } : {}),
+      }));
       const unknown = taken.find((l) => l.unitCost === null);
       const cost = unknown ? null : taken.reduce((s, l) => s + l.quantity * l.unitCost!, 0);
       const proceeds = t.amount === null ? null : t.amount * (matched / -t.quantity);
@@ -277,7 +286,7 @@ export function buildTaxLedger(input: LedgerTrade[], matching: DisposalMatching)
           : proceeds === null ? `the sale on ${t.date} could not be converted on its own date` : undefined;
       disposals.push({
         accountId: t.accountId, securityId: t.securityId, date: t.date, quantity: matched,
-        proceeds, cost, consumed, ...(refused ? { refused } : {}),
+        proceeds, cost, consumed, ...(refused ? { refused } : {}), ...(short > EMPTY ? { short } : {}),
       });
     }
   }
