@@ -7,6 +7,11 @@ import type { FormsPack } from "./types";
 /* --- #48 --- */
 import { ANLAGE_V_2025, ANLAGE_V_DOCUMENTS, ANLAGE_V_LINES } from "./germany-property";
 /* --- end #48 --- */
+/* --- #47 --- */
+import {
+  GERMAN_BASISZINS, GERMAN_CLASSIFICATIONS, INVESTMENT_DOCUMENTS, INVESTMENT_LINE_MAPS, INVESTMENT_LINES,
+} from "./germany/investments";
+/* --- end #47 --- */
 /* --- end #46 --- */
 
 /** Asked by every jurisdiction that estimates a rate. */
@@ -222,11 +227,17 @@ const GERMANY_FORMS: FormsPack = {
     /* --- #48 --- */
     ...ANLAGE_V_LINES,
     /* --- end #48 --- */
+    /* --- #47 --- */
+    ...INVESTMENT_LINES,
+    /* --- end #47 --- */
   ],
   lineMaps: {
     /* --- #48 --- */
-    2025: { ...ANLAGE_V_2025 },
+    2025: { ...ANLAGE_V_2025, /* #47 */ ...INVESTMENT_LINE_MAPS[2025] },
     /* --- end #48 --- */
+    /* --- #47 --- KAP and KAP-INV's 2024 numbers; Anlage V's 2024 are not declared */
+    2024: { ...INVESTMENT_LINE_MAPS[2024] },
+    /* --- end #47 --- */
   },
   matching: {
     /* Per depot, which is how the banks apply it and how the tax office reads it:
@@ -236,19 +247,23 @@ const GERMANY_FORMS: FormsPack = {
     crypto: { order: "FIFO", scope: "ACCOUNT", authority: "BMF 06.03.2025" },
   },
   /* The base rate the Vorabpauschale is computed from, published each January
-     for the year before. 2027's is not out yet, so there is no row for it. */
-  rates: [
-    { key: "basiszins", year: 2025, pct: 2.53, authority: "§18 Abs. 4 InvStG" },
-    { key: "basiszins", year: 2026, pct: 3.2, authority: "§18 Abs. 4 InvStG; BMF 13.01.2026" },
-  ],
+     for that year. 2027's is not out yet, so there is no row for it. #47: every
+     year since the 2018 regime, each with its BMF letter, in `germany/investments.ts`. */
+  rates: [...GERMAN_BASISZINS],
   documents: {
     /* --- #48 --- */
     ...ANLAGE_V_DOCUMENTS,
     /* --- end #48 --- */
+    /* --- #47 --- */
+    ...INVESTMENT_DOCUMENTS,
+    /* --- end #47 --- */
   },
   /* Joint creditors are entitled in equal shares unless something else is
      agreed, which is the presumption a joint account starts from. */
   jointAccountShare: { share: 0.5, authority: "§430 BGB" },
+  /* --- #47 --- */
+  classifications: GERMAN_CLASSIFICATIONS,
+  /* --- end #47 --- */
 };
 /* --- end #46 --- */
 
