@@ -34,7 +34,7 @@ import { residenceFor } from "@/lib/tax/residence";
 import { isIsin } from "@/lib/security-id";
 import type { ClassificationValue, FormsPack, Jurisdiction } from "@/lib/tax/types";
 import type { Scope } from "@/lib/scope";
-import { today } from "@/lib/subscriptions/cadence";
+import { today } from "@/lib/clock";
 import { apiKeyOf, guarded } from "./ai";
 import { defineJobOperation } from "./jobs";
 import { defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";

@@ -42,7 +42,7 @@ import type { InvestmentFacts } from "@/lib/tax/types";
 import type { Scope } from "@/lib/scope";
 import { residenceFor, residenceReads, type Residence, type ResidenceReads } from "@/lib/tax/residence";
 import type { StoredDocumentMark, StoredFiledSnapshot, StoredLineMark } from "@/domain/tax";
-import { today } from "@/lib/subscriptions/cadence";
+import { today } from "@/lib/clock";
 import { defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";
 
 /** Why a year has no pack. Each names a different thing to do, or nothing. */
