@@ -197,7 +197,7 @@ test("A PROPERTY IN A THIRD STATE LOSES THE EU AND EEA ONLY LINES AND CARRIES TH
   const text = interestLine.derived.workings.join(" ");
   assert.match(text, /Brazil/);
   assert.match(text, /does not model tax treaties/);
-  assert.match(text, /§2a Abs\. 1 Nr\. 6/);
+  assert.match(text, /§2a Abs\. 1 Satz 1 Nr\. 6 Buchst\. a EStG/);
 });
 
 test("AN AMOUNT IN A CURRENCY WITH NO RATE IS WITHHELD AND NAMES THE GAP, NEVER ADDED AT PAR", async () => {

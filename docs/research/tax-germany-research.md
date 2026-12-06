@@ -250,6 +250,15 @@ Anlage V (2025) (BFV form 080, as hosted by buhl.de, extracted with pdftotext).
 - **§7 Abs. 1 Satz 4:** the year of acquisition loses one twelfth per FULL month
   before the month of acquisition, so the acquisition month counts whole. The
   month-of-sale rule is not read; the pack withholds depreciation in a sale year.
+- **§2a third-state letting losses: settled for what Khipu states.** Read again in
+  the review of #48: Abs. 1 Satz 1 Nr. 6 Buchst. a covers letting of immovable
+  property "in einem Drittstaat"; the loss meets only positive income of the same
+  kind from the same state, and the rest reduces that state's income of the same
+  kind in later years (Satz 3, limited by Satz 4). A third state is outside the EU
+  (Abs. 2a Satz 1 Nr. 1); EEA states count as inside only under the
+  information-exchange condition of Abs. 2a Satz 2, which Khipu does not test.
+  Khipu states no rent and so no loss; each third-state property's Anlage V names
+  which other lettings a loss may meet (`lossSetOff` in `germany-property.ts`).
 - **Which form carries foreign rental income: settled in part.** The official
   Anlage V (2025) heads its income section "Bei ausländischen Einkünften:
   Anlage AUS beachten". Per secondary guides (haufe, steuertipps, smartsteuer):

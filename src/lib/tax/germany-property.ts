@@ -32,6 +32,12 @@
      for (`TaxFacts.subject`) and nothing else: one flat's missing exchange rate
      withholds that flat's lines and never another's. An earlier version summed
      every letting into one line and asked the reader to split it back by hand.
+   - A THIRD STATE'S LOSS STAYS IN ITS STATE (§2a Abs. 1 Satz 1 Nr. 6 Buchst. a
+     EStG). Khipu states no rent, so it states no loss either; what it can state
+     is which of the reader's other lettings such a loss may be set against, and
+     it does, on every line of that property's form (`lossSetOff`). It used to be
+     one generic sentence, which left the reader to work out that their flat in
+     the same country counts and their flat at home does not.
 --------------------------------------------------------------------------- */
 
 import { round2 } from "@/lib/utils";
@@ -310,17 +316,49 @@ function preLettingPart(p: PropertyTaxFact): Part {
   ]);
 }
 
+/**
+ * Which of the reader's other lettings a loss on this one may be set against.
+ *
+ * §2a Abs. 1 Satz 1 Nr. 6 Buchst. a EStG (read on gesetze-im-internet.de, December
+ * 2026): negative income from letting immovable property "in einem Drittstaat"
+ * may be set only against positive income "der jeweils selben Art ... aus
+ * demselben Staat"; what is left reduces that state's positive income of the
+ * same kind in later years (Satz 3). A third state is one outside the EU (Abs. 2a
+ * Satz 1 Nr. 1), and the EEA is treated as inside under an information-exchange
+ * condition (Abs. 2a Satz 2) that `geography.ts` does not test.
+ *
+ * A property with no country recorded is a third state (`geographyOf`), and two
+ * of them are never "the same state": relief is not granted on a guess. Any other
+ * property's loss meets every letting, the restriction being the third state's.
+ */
+export function lossSetOff(
+  p: Pick<PropertyTaxFact, "id" | "countryCode">,
+  lettings: Array<Pick<PropertyTaxFact, "id" | "name" | "countryCode">>,
+): { restricted: boolean; against: string[]; authority: string } {
+  const authority = "§2a Abs. 1 Satz 1 Nr. 6 Buchst. a EStG";
+  const others = lettings.filter((x) => x.id !== p.id);
+  if (geographyOf(p.countryCode) !== "THIRD") return { restricted: false, against: others.map((x) => x.name), authority };
+  const state = p.countryCode?.trim().toUpperCase() || null;
+  const same = state === null ? [] : others.filter((x) => x.countryCode?.trim().toUpperCase() === state);
+  return { restricted: true, against: same.map((x) => x.name), authority };
+}
+
 /* ============================ assembling a line ============================ */
 
-function treatySteps(p: PropertyTaxFact, residence: string): string[] {
+function treatySteps(p: PropertyTaxFact, residence: string, lettings: PropertyTaxFact[]): string[] {
   const abroad = p.countryCode?.toUpperCase() ?? null;
-  if (!abroad || abroad === residence.toUpperCase()) return [];
-  const steps = [
-    `${treatyNoticeFor(residence, abroad)}: the figure below is what Anlage V asks of a resident, `
-      + `and income from ${countryNameOf(abroad)} may instead belong on Anlage AUS (tax-free under a treaty, or with a credit for tax paid there), which Khipu does not prepare.`,
-  ];
-  if (geographyOf(abroad) === "THIRD") {
-    steps.push("A loss from a property in a third state offsets only positive rental income from that same state (§2a Abs. 1 Nr. 6 Buchst. a EStG).");
+  const steps: string[] = [];
+  if (abroad && abroad !== residence.toUpperCase()) {
+    steps.push(`${treatyNoticeFor(residence, abroad)}: the figure below is what Anlage V asks of a resident, `
+      + `and income from ${countryNameOf(abroad)} may instead belong on Anlage AUS (tax-free under a treaty, or with a credit for tax paid there), which Khipu does not prepare.`);
+  }
+  const set = lossSetOff(p, lettings);
+  if (set.restricted) {
+    const where = abroad ? countryNameOf(abroad) : "the state this property is in, which is not recorded";
+    steps.push(set.against.length
+      ? `A loss on this letting may be set only against rental income from ${where}: ${set.against.join(", ")} (${set.authority}).`
+      : `A loss on this letting may be set only against rental income from ${where}, and there is no other letting in ${where} this year: `
+        + `it reduces later years' rental income from there (${set.authority}, Satz 3).`);
   }
   return steps;
 }
@@ -331,7 +369,8 @@ async function forProperty(
 ): Promise<FormInput> {
   const subject = facts.subject;
   if (subject?.kind !== "property") return { kind: "absent" };
-  const p = (await facts.properties()).find((x) => String(x.id) === subject.id);
+  const all = await facts.properties();
+  const p = all.find((x) => String(x.id) === subject.id);
   if (!p || !inScope(p, facts) || !meetsCondition(where, p.countryCode)) return { kind: "absent" };
   let r: Part = part(p);
   if (r.kind === "none") return { kind: "absent" };
@@ -342,7 +381,7 @@ async function forProperty(
   if (r.kind === "withheld") return { kind: "withheld", reason: r.reason, ...(r.fix ? { fix: r.fix } : {}) };
   if (r.kind !== "figure") return { kind: "absent" };
   return {
-    kind: "known", value: r.amount, workings: [...r.steps, ...treatySteps(p, facts.residence)],
+    kind: "known", value: r.amount, workings: [...r.steps, ...treatySteps(p, facts.residence, all.filter((x) => inScope(x, facts)))],
     sources: [{ label: p.ownershipShare === 1 ? p.name : `${p.name} (${pct(p.ownershipShare)} share)`, amount: r.amount }],
   };
 }

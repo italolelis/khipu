@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  ANLAGE_V_LINES, decliningBalanceAmount, decliningBalanceOffered, depreciationMonths,
+  ANLAGE_V_LINES, decliningBalanceAmount, decliningBalanceOffered, depreciationMonths, lossSetOff,
   specialDepreciationPossible, straightLineRate,
 } from "../germany-property";
 import { geographyOf, meetsCondition } from "../geography";
@@ -169,4 +169,47 @@ test("a missing exchange rate withholds the property's figures and names the gap
 test("depreciation stops short in the year of a sale rather than guess the month rule", async () => {
   const v = await derive("v-afa-linear", [prop({ handoverDate: "2024-01-01", soldDate: "2025-06-30" })]);
   assert.equal(v.kind, "withheld");
+});
+
+/* ------------------- the non-EU/EEA loss restriction (§2a) ------------------- */
+
+test("A THIRD-STATE LETTING'S LOSS IS SET ONLY AGAINST LETTINGS IN THE SAME STATE; ANY OTHER'S AGAINST EVERY LETTING", () => {
+  const de = prop({ id: 1, name: "Berlin Flat", countryCode: "DE" });
+  const at = prop({ id: 2, name: "Vienna Flat", countryCode: "AT" });
+  const br1 = prop({ id: 3, name: "Rio Flat", countryCode: "BR" });
+  const br2 = prop({ id: 4, name: "Recife Flat", countryCode: "BR" });
+  const us = prop({ id: 5, name: "Austin Flat", countryCode: "US" });
+  const all = [de, at, br1, br2, us];
+
+  const rio = lossSetOff(br1, all);
+  assert.equal(rio.restricted, true);
+  assert.deepEqual(rio.against, ["Recife Flat"], "only the other letting in Brazil, never Germany, Austria or the US");
+  assert.match(rio.authority, /§2a Abs\. 1 Satz 1 Nr\. 6 Buchst\. a EStG/);
+
+  const austin = lossSetOff(us, all);
+  assert.equal(austin.restricted, true);
+  assert.deepEqual(austin.against, [], "nothing else is in the US: the loss waits for later US income");
+
+  const berlin = lossSetOff(de, all);
+  assert.equal(berlin.restricted, false, "§2a restricts only a loss from a third state");
+  assert.deepEqual(berlin.against, ["Vienna Flat", "Rio Flat", "Recife Flat", "Austin Flat"]);
+
+  const unknown = lossSetOff(prop({ id: 6, name: "Somewhere", countryCode: null }), [...all, prop({ id: 7, name: "Elsewhere", countryCode: null })]);
+  assert.equal(unknown.restricted, true, "a property with no country recorded gets no relief on a guess");
+  assert.deepEqual(unknown.against, [], "two unknown countries are not the same state");
+});
+
+test("the restriction is in a third-state Anlage V's workings, naming what its loss may meet, and absent from an EU one", async () => {
+  const br1 = prop({ id: 3, name: "Rio Flat", countryCode: "BR" });
+  const br2 = prop({ id: 4, name: "Recife Flat", countryCode: "BR" });
+  const de = prop({ id: 1, name: "Berlin Flat", countryCode: "DE" });
+  const rio = known(await derive("v-afa-linear", [br1, br2, de])).workings.join(" ");
+  assert.match(rio, /§2a Abs\. 1 Satz 1 Nr\. 6 Buchst\. a EStG/);
+  assert.match(rio, /only against rental income from Brazil: Recife Flat/);
+  assert.doesNotMatch(rio, /Berlin Flat/);
+  const alone = known(await derive("v-afa-linear", [br1, de])).workings.join(" ");
+  assert.match(alone, /no other letting in Brazil/);
+  assert.match(alone, /later years.*Satz 3/);
+  const berlin = known(await derive("v-afa-linear", [de, br1])).workings.join(" ");
+  assert.doesNotMatch(berlin, /§2a/);
 });
