@@ -313,8 +313,8 @@ export type FormInput =
  *
  * A PORT, AND THE SEAM A LATER SLICE EXTENDS. Rules are pure over what this
  * hands them; the Tax service builds it from the reader's scope. A rule needing
- * the year's dividends adds a method here and its implementation in
- * `src/services/tax-facts.ts`, never a query inside the rule, so the arithmetic
+ * the year's dividends adds a method here and its implementation in `taxFacts`
+ * (`src/services/tax.ts`), never a query inside the rule, so the arithmetic
  * stays testable as facts in, Form inputs out.
  */
 export interface TaxFacts {
