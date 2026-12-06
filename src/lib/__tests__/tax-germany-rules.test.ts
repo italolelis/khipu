@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { deemedReceived, monthFactor, vorabpauschalePerUnit } from "@/lib/tax/germany/vorabpauschale";
 import { ownershipShare, shareWorking } from "@/lib/tax/share";
 import { GERMANY } from "@/lib/tax/jurisdictions";
+import { freigrenzeFor, inPrivateSalePeriod } from "@/lib/tax/germany/crypto";
 
 /* ---------------------------------------------------------------------------
    THE GERMAN PACK'S FORM RULES, AS PURE FUNCTIONS (#47). Facts in, figures out,
@@ -60,3 +61,23 @@ test("THE JOINT-ACCOUNT DEFAULT: a joint account the reader has not set is half 
   assert.deepEqual(ownershipShare({ joint: false, ownershipShare: null }, forms), { share: 1, basis: "WHOLE", authority: null });
   assert.equal(shareWorking("Current account", ownershipShare({ joint: false, ownershipShare: null }, forms)), null);
 });
+
+/* --- #49 CRYPTO, ANLAGE SO ------------------------------------------------- */
+test("THE ONE-YEAR BOUNDARY IS THE END OF THE ANNIVERSARY DAY: a sale on it is inside, the day after is outside", () => {
+  /* Bought 10 March 2025: the period ends at the end of 10 March 2026 (§188 Abs. 2 BGB). */
+  assert.equal(inPrivateSalePeriod("2025-03-10", "2026-03-09"), true);
+  assert.equal(inPrivateSalePeriod("2025-03-10", "2026-03-10"), true);
+  assert.equal(inPrivateSalePeriod("2025-03-10", "2026-03-11"), false);
+  assert.equal(inPrivateSalePeriod("2025-03-10", "2025-03-10"), true);
+});
+
+test("a purchase on 29 February ends on the last day of February, as the statute counts a missing day", () => {
+  assert.equal(inPrivateSalePeriod("2024-02-29", "2025-02-28"), true);
+  assert.equal(inPrivateSalePeriod("2024-02-29", "2025-03-01"), false);
+});
+
+test("THE EXEMPTION LIMIT IS A DATED FIGURE, and a year with none declared has none", () => {
+  assert.deepEqual(freigrenzeFor(2025), { amount: 1000, authority: "§23 Abs. 3 Satz 5 EStG" });
+  assert.equal(freigrenzeFor(2018), null);
+});
+/* --- end #49 --- */

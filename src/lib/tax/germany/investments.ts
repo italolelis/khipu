@@ -117,8 +117,8 @@ export function germanKindOf(s: TaxSecurityFacts | undefined): What {
 
 /* ------------------------------- analysis ------------------------------- */
 
-type Item = { label: string; amount: number; account: TaxAccountFacts };
-type Bucket = { items: Item[]; problems: Set<string>; needs: Map<string, FormNeed>; notes: Set<string> };
+export type Item = { label: string; amount: number; account: TaxAccountFacts };
+export type Bucket = { items: Item[]; problems: Set<string>; needs: Map<string, FormNeed>; notes: Set<string> };
 
 const KEYS = {
   foreignIncome: "kap-foreign-income",

@@ -126,6 +126,14 @@ and its Anleitung.
   the whole gain is taxed).
 - Staking and lending income: §22 Nr. 3, Freigrenze under €256; does not extend the
   holding period.
+- **Settled in #49 (6 December 2026).** The official Anlage SO 2025 (form 2025AnlSO131NET,
+  September 2025, buhl.de copy, pdftotext) has a Kryptowerte block in Zeilen 45 to 51, repeated
+  per sale (46 Bezeichnung, 47 dates, 48 Veräußerungspreis, 49 Anschaffungskosten, 50
+  Werbungskosten, 51 Gewinn/Verlust), and Zeile 58 totals the sales (Zeilen 51 and 57); 59 is
+  further sales "laut gesonderter Aufstellung". Staking and lending income is Zeilen 14 to 20.
+  §23 Abs. 3 Satz 5 EStG reads "weniger als 1 000 Euro" on gesetze-im-internet.de; the year it
+  started applying (§52 Abs. 31) and the earlier figure were NOT read, so only 2024 onward
+  declares a Freigrenze. 2024's SO line numbers are not read and are not declared.
 - BMF 06.03.2025 (replacing 10.05.2022): FIFO per wallet as a simplification; market
   value at the moment of each transaction; full records of every disposal; extended
   duty to cooperate for foreign and decentralised platforms; binding from 2025.

@@ -116,12 +116,29 @@ export async function investmentFacts(
     return h;
   };
 
+  /* --- #49 --- COINS HAVE THEIR OWN LEDGER under the pack's crypto matching: a coin
+     is a thing the BMF letter matches per wallet, which may differ from how the
+     pack matches shares, and `coin:` keys never reach the securities ledger. */
+  const cryptoMatching = jurisdiction.forms.matching.crypto;
+  const cryptoLedger = cryptoMatching
+    ? buildTaxLedger(trades
+      .filter((t) => t.securityId.startsWith("coin:"))
+      .map((t): LedgerTrade => ({
+        accountId: t.accountId, securityId: t.securityId, date: t.date, quantity: t.quantity,
+        amount: money(t.amount, t.currency, t.date),
+        ...(t.basis !== undefined ? { basis: money(t.basis, t.currency, t.date) ?? undefined } : {}),
+        movement: t.movement ?? null,
+      })), cryptoMatching)
+    : null;
+  /* --- end #49 --- */
+
   return {
     accounts: accountFacts,
     securities: securityFacts,
     payments: [...payments.values()],
     strayTaxes,
     ledger,
+    cryptoLedger, // #49
     async yearCloses(securityId, year) {
       const symbol = symbolOf.get(securityId);
       if (!symbol) return { first: null, last: null };

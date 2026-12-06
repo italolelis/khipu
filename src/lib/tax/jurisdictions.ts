@@ -12,6 +12,11 @@ import {
   GERMAN_BASISZINS, GERMAN_CLASSIFICATIONS, INVESTMENT_DOCUMENTS, INVESTMENT_LINE_MAPS, INVESTMENT_LINES,
 } from "./germany/investments";
 /* --- end #47 --- */
+/* --- #49 --- */
+import {
+  CRYPTO_DOCUMENTS, CRYPTO_LINE_MAPS, CRYPTO_LINES, GERMAN_CRYPTO_PERIOD_YEARS, GERMAN_LIMITS,
+} from "./germany/crypto";
+/* --- end #49 --- */
 /* --- end #46 --- */
 
 /** Asked by every jurisdiction that estimates a rate. */
@@ -230,10 +235,13 @@ const GERMANY_FORMS: FormsPack = {
     /* --- #47 --- */
     ...INVESTMENT_LINES,
     /* --- end #47 --- */
+    /* --- #49 --- */
+    ...CRYPTO_LINES,
+    /* --- end #49 --- */
   ],
   lineMaps: {
     /* --- #48 --- */
-    2025: { ...ANLAGE_V_2025, /* #47 */ ...INVESTMENT_LINE_MAPS[2025] },
+    2025: { ...ANLAGE_V_2025, /* #47 */ ...INVESTMENT_LINE_MAPS[2025], /* #49 */ ...CRYPTO_LINE_MAPS[2025] },
     /* --- end #48 --- */
     /* --- #47 --- KAP and KAP-INV's 2024 numbers; Anlage V's 2024 are not declared */
     2024: { ...INVESTMENT_LINE_MAPS[2024] },
@@ -257,7 +265,13 @@ const GERMANY_FORMS: FormsPack = {
     /* --- #47 --- */
     ...INVESTMENT_DOCUMENTS,
     /* --- end #47 --- */
+    /* --- #49 --- */
+    ...CRYPTO_DOCUMENTS,
+    /* --- end #49 --- */
   },
+  /* --- #49 --- */
+  limits: GERMAN_LIMITS,
+  /* --- end #49 --- */
   /* Joint creditors are entitled in equal shares unless something else is
      agreed, which is the presumption a joint account starts from. */
   jointAccountShare: { share: 0.5, authority: "§430 BGB" },
@@ -303,7 +317,7 @@ export const GERMANY: Jurisdiction = {
      flat rate applies however long they were held. That asymmetry is why the
      field is crypto-specific rather than one period per jurisdiction. */
   cryptoHoldingPeriod: {
-    years: 1,
+    years: GERMAN_CRYPTO_PERIOD_YEARS, // #49: one figure, read by the SO rules too
     label: "Outside income tax on a private sale",
     localName: "Spekulationsfrist",
     authority: "§23 EStG",
