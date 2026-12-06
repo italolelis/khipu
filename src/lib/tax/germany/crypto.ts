@@ -155,12 +155,16 @@ function analyse(inv: InvestmentFacts, facts: TaxFacts): Map<string, Bucket> {
     const total = g.items.reduce((s, i) => s + i.amount * i.account.share.share, 0);
     const limit = freigrenzeFor(facts.year);
     if (!limit) {
-      g.notes.add(`No Freigrenze is declared for ${facts.year}, so Khipu does not say whether this gain is tax-free`);
+      g.notes.add(`No Freigrenze is declared for ${facts.year}, so Khipu compares this gain with no limit`);
     } else {
-      /* The limit is on the person's TOTAL gain from every private sale of the year, which includes sales Khipu does not see (a property). */
-      g.notes.add(total < limit.amount
-        ? `This total, ${eur(total)}, is below the Freigrenze of ${limit.amount} for ${facts.year} (${limit.authority}), so it is tax-free unless your other private sales of the year raise the total to it`
-        : `This total, ${eur(total)}, is at or above the Freigrenze of ${limit.amount} for ${facts.year} (${limit.authority}), so the whole gain is taxable, not only the part above it`);
+      /* THE INPUT, THE LIMIT AND ITS CONDITION, NEVER THE CONCLUSION (ADR-0036). The
+         limit is on the person's TOTAL gain from every private sale of the year,
+         including sales Khipu does not see (a property), so "tax-free" here was a
+         statement about a liability on a total Khipu does not have. */
+      g.notes.add(
+        `This total, ${eur(total)}, is ${total < limit.amount ? "below" : "at or above"} the Freigrenze of ${limit.amount} for ${facts.year} (${limit.authority}). `
+        + "The limit applies to your total gain from every private sale of the year, including any Khipu does not see: "
+        + "below it the total is not taxed, and at or above it the whole total is, not only the part above it");
     }
   }
   return buckets;
@@ -183,7 +187,7 @@ export const CRYPTO_LINES: FormLine[] = [
   so(KEYS.cost, "Cost of the crypto sold within a year",
     "What those coins cost you, fees included, in euros on the day of each purchase.", "up"),
   so(KEYS.gain, "Gain or loss on crypto sold within a year",
-    "Proceeds less cost for the coins in the lines above; a loss is negative. Under the year's exemption limit the gain is tax-free."),
+    "Proceeds less cost for the coins in the lines above; a loss is negative. The workings compare it with the year's exemption limit (Freigrenze)."),
 ];
 
 /* Read from the official 2025 Anlage SO (BFV form 2025AnlSO131NET, September 2025,

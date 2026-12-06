@@ -82,6 +82,10 @@ test("A COIN SOLD AT A LOSS INSIDE THE YEAR FILLS ITS LINE with a negative figur
   const gain = (await lines(ctx)).get("so-crypto-gain");
   assert.equal(figure(gain), -300);
   assert.ok(workings(gain).some((w) => /below the Freigrenze/.test(w)));
+  /* ADR-0036: the input, the limit's figure and its condition, never a conclusion
+     about tax. Whether a gain is taxed rests on sales Khipu does not see. */
+  assert.ok(!workings(gain).some((w) => /tax-free|taxable/.test(w)), workings(gain).join(" | "));
+  assert.doesNotMatch(gain!.explanation, /tax-free|taxable/);
 });
 
 test("TWO WALLETS HOLDING THE SAME COIN ARE TWO FIFO QUEUES", async () => {
