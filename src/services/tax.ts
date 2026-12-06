@@ -39,6 +39,7 @@ import { investmentFacts } from "@/lib/tax/investment-facts";
 import type { InvestmentFacts } from "@/lib/tax/types";
 /* --- end #47 --- */
 import type { Scope } from "@/lib/scope";
+import { residenceFor, type Residence } from "@/lib/tax/residence";
 import { today } from "@/lib/subscriptions/cadence";
 import { defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";
 
@@ -47,13 +48,7 @@ export type TaxYearState = "OPEN" | "PREPARING" | "FILED" | "NO_FORMS";
 /** Why a year has no pack. Each names a different thing to do, or nothing. */
 export type NoPackWhy = "NO_RESIDENCE" | "CHANGED_RESIDENCE" | "NO_FORMS";
 
-export type Residence = {
-  /** ISO 3166-1 alpha-2, or null when none is known for the year. */
-  country: string | null;
-  /** Where it came from: the year's own record, or the profile for the open year. */
-  source: "RECORDED" | "PROFILE" | "NONE";
-  changedResidence: boolean;
-};
+export type { Residence };
 
 export type TaxPack =
   | (PackBody & {
@@ -126,16 +121,6 @@ function countryName(code: string): string {
   } catch {
     return code;
   }
-}
-
-async function residenceFor(scope: Scope, year: number, openYear: number): Promise<Residence> {
-  const recorded = (await scope.store.tax.residences()).find((r) => r.year === year);
-  if (recorded) return { country: recorded.country, source: "RECORDED", changedResidence: recorded.changedResidence };
-  if (year === openYear) {
-    const profile = (await scope.store.meta.read())?.residence ?? null;
-    if (profile) return { country: profile, source: "PROFILE", changedResidence: false };
-  }
-  return { country: null, source: "NONE", changedResidence: false };
 }
 
 type Resolved =
