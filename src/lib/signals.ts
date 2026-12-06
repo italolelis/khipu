@@ -35,6 +35,7 @@ import { review as reviewCommitments } from "@/lib/subscriptions";
 import type { Insight, InsightKind } from "@/lib/subscriptions/insights";
 import { equitySignals } from "@/lib/equity-signal";
 import { listEmployers, listGrants } from "@/lib/equity-records";
+import { taxYearEndSignals } from "@/lib/tax/year-end-read";
 
 /* ---------------------------------------------------------------------------
    Signals: everything worth telling the user, computed and ranked.
@@ -610,6 +611,15 @@ async function buildSignals(scope: Scope): Promise<SignalReport> {
     const [employers, grants] = await Promise.all([listEmployers(scope), listGrants(scope)]);
     out.push(...equitySignals(grants, employers, todayIso()));
   }
+
+  /* ------------------------------ tax year-end ----------------------------- */
+
+  /* DATED THINGS TO DO BEFORE A DATE, from the residence's Tax pack: a loss
+     certificate request, next year's allowance split, a coin lot's one-year mark.
+     Each is gone the day after its date and none carries an annual value, so they
+     reach `worthAttention` and never the headline total. A residence with no forms
+     yields none: `lib/tax/year-end.ts`. */
+  out.push(...await taxYearEndSignals(scope, todayIso()));
 
   /* -------------------------------- ranking ------------------------------- */
 

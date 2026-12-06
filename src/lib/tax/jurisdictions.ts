@@ -5,6 +5,9 @@ import type { Jurisdiction, PropertyPack } from "./types";
 /* --- #46 --- */
 import type { FormsPack } from "./types";
 /* --- #48 --- */
+/* --- #50 --- */
+import { GERMAN_YEAR_END } from "./germany/year-end";
+/* --- end #50 --- */
 import { ANLAGE_V_2025, ANLAGE_V_DOCUMENTS, ANLAGE_V_LINES } from "./germany-property";
 /* --- end #48 --- */
 /* --- #47 --- */
@@ -264,6 +267,9 @@ const GERMANY_FORMS: FormsPack = {
   /* --- #47 --- */
   classifications: GERMAN_CLASSIFICATIONS,
   /* --- end #47 --- */
+  /* --- #50 --- */
+  yearEnd: GERMAN_YEAR_END,
+  /* --- end #50 --- */
 };
 /* --- end #46 --- */
 

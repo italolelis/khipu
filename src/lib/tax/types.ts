@@ -582,6 +582,81 @@ export type FormsPack = {
    */
   classifications?: ClassificationValue[];
   /* --- end #47 --- */
+  /* --- #50 --- */
+  /** Dated things worth doing before a date, on `/insights`. Absent means none are declared. */
+  yearEnd?: YearEndRule[];
+  /* --- end #50 --- */
 };
+
+/* --- #50 YEAR-END FINDINGS ----------------------------------------------------
+   WHAT A JURISDICTION SAYS IS WORTH DOING BEFORE A DATE, as pure rules over
+   facts: facts in, dated findings out. They surface as `domain: "tax"` findings
+   on `/insights` (ADR-0006: an observation belongs there), never on a Tax page,
+   and never state a liability or a refund (ADR-0036).
+
+   A FINDING IS DATED AND GONE AFTER ITS DATE, and the engine
+   (`lib/tax/year-end.ts`) enforces both so no rule has to: it runs a rule only
+   inside its window and drops any finding whose last day has passed. A rule that
+   forgot the second would leave "request it by 15 December" on the page in
+   January, which is a wrong statement and not merely a stale one.
+
+   AN ANNUAL VALUE IS NOT ON THE TYPE. Nothing a year-end rule can establish from
+   the data is money on the table: whether a certificate or a split saves
+   anything depends on the filer's whole return, which Khipu does not hold. A
+   rule that one day can name a computable figure adds it here deliberately. */
+
+/** One lot of a coin still held, as the findings read it. */
+export type YearEndCryptoLot = { securityId: string; name: string; acquired: string; quantity: number };
+
+export interface YearEndFacts {
+  /** Today, as the server read it once. No rule reads a clock. */
+  asOf: string;
+  /** The Tax year `asOf` falls in, which is the open year. */
+  year: number;
+  residence: string;
+  /** The pack's currency. */
+  currency: string;
+  /** The jurisdiction's first allowance, when it states an amount. */
+  allowance: { label: string; localName?: string; amount: number } | null;
+  /** The jurisdiction's crypto holding period, when the app has researched one. */
+  cryptoHolding: CryptoHoldingPeriod | null;
+  /** The reader's investments; LAZY, so a rule outside its window never pays for the ledger. */
+  investments(): Promise<InvestmentFacts>;
+  /** Coin lots still held; LAZY for the same reason. */
+  cryptoLots(): Promise<YearEndCryptoLot[]>;
+}
+
+export type YearEndFinding = {
+  /** Stable while the finding stands, so a dismissal or a diff can follow it. */
+  id: string;
+  title: string;
+  /** What is true and why it matters; no liability, no refund. */
+  detail: string;
+  action?: string;
+  severity: "critical" | "high" | "medium" | "low";
+  /** The figures it rests on, so any claim can be checked. */
+  basedOn: string[];
+  /** The date it is about, `YYYY-MM-DD`; defaults to the rule's `due` in this year. */
+  date?: string;
+  /** The last day it is shown, inclusive; defaults to `date`. */
+  until?: string;
+};
+
+export type YearEndRule = {
+  key: string;
+  /** The legal section, so a finding traces to the rule that produced it. */
+  authority: string;
+  /**
+   * The month and day (`MM-DD`) of this year the rule is about, when it has one
+   * fixed date. It bounds the window the engine runs the rule in, and is the
+   * default date of its findings. A rule whose dates come from the data (a lot's
+   * anniversary) has none and is bounded by `horizonDays` alone.
+   */
+  due?: string;
+  /** How many days before a finding's last day it starts to show. */
+  horizonDays: number;
+  derive(facts: YearEndFacts): Promise<YearEndFinding[]>;
+};
+/* --- end #50 --- */
 
 /* --- end #46 --- */

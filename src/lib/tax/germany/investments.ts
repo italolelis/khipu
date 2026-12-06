@@ -141,7 +141,7 @@ function analysis(inv: InvestmentFacts, facts: TaxFacts): Promise<Map<string, Bu
   return a;
 }
 
-function deducts(a: TaxAccountFacts, date: string): boolean {
+export function deducts(a: TaxAccountFacts, date: string): boolean {
   return a.taxAtSource?.deductsFor.some((d) => d.country === HOME && (!d.from || d.from <= date)) ?? false;
 }
 
