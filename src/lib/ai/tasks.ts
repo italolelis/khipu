@@ -927,41 +927,44 @@ export async function researchValuation(opts: {
 }
 
 /* --- #47 ---------------------------------------------------------------------
-   WHAT TYPE OF INVESTMENT FUND A SECURITY IS, researched rather than recalled
-   (ADR-0031, ADR-0036). The type decides a German fund's partial exemption, so a
+   WHAT A SECURITY IS FOR ONE COUNTRY'S TAX, researched rather than recalled
+   (ADR-0031, ADR-0036). A classification can decide a partial exemption, so a
    wrong one moves a tax figure; the model's answer is therefore only a PROPOSAL,
    stored unconfirmed with the document it cites, and counts for nothing until the
    reader confirms it. Search is appended, never configured, as `researchTerms`
    argues: a fund type from recall is a plausible guess shaped like a fact.
+
+   THIS TASK KNOWS NO COUNTRY. The values and what each means are the
+   jurisdiction pack's (`FormsPack.classifications`, `classificationBrief`); the
+   task carries only what holds for any of them: read a document, cite it, and
+   leave out what was not read. It used to carry Germany's statute and its own
+   copy of the values, so a value added to the pack was one no model could
+   propose.
 --------------------------------------------------------------------------- */
 
-const FUND_TYPE_SYSTEM = `You classify securities for the German Investment Tax Act (InvStG) by reading each one's own documents.
+const CLASSIFICATION_SYSTEM = (brief: string) => `You classify securities for a country's tax by reading each one's own documents.
 
-For each ISIN, return exactly one value:
-- EQUITY_FUND: an investment fund whose terms commit it to hold more than 50% of its assets in equities continuously (Aktienfonds, §2 Abs. 6 InvStG).
-- MIXED_FUND: an investment fund whose terms commit it to at least 25% in equities continuously (Mischfonds, §2 Abs. 7 InvStG).
-- REAL_ESTATE_FUND: more than 50% in real estate under its terms, investing mainly in Germany (Immobilienfonds, §2 Abs. 9 Satz 1).
-- FOREIGN_REAL_ESTATE_FUND: more than 50% in foreign real estate under its terms (Auslands-Immobilienfonds, §2 Abs. 9 Satz 2).
-- OTHER_FUND: an investment fund that is none of the above, such as a bond fund.
-- SHARE: a share in a company (an Aktie), including a REIT's share, that is not an investment fund.
-- NOT_A_FUND: a bond, or anything else that is neither an investment fund nor a share.
+${brief}
 
 Rules that matter more than completeness:
-- Decide from the fund's terms, prospectus, KID or factsheet, or the issuer's tax information. An index name alone is not evidence of an equity quota.
 - citation is an https link to the page or document you read. If you read nothing about an ISIN, leave it out of the answer. Leaving one out is a good outcome; a guess is not.
 - basis is one sentence naming what the document said.`;
 
-export type FundTypeProposal = { isin: string; value: string; citation: string; basis: string };
+export type ClassificationProposal = { isin: string; value: string; citation: string; basis: string };
 
-export async function researchFundTypes(opts: {
+export async function researchClassifications(opts: {
   apiKey: string;
   models?: string[];
+  /** What each value means, from the jurisdiction pack. */
+  brief: string;
+  /** The values the pack declares; the model may answer nothing else. */
+  values: string[];
   securities: Array<{ isin: string; name: string }>;
 }) {
   const base = opts.models?.length ? opts.models : DEFAULT_MODELS.categorise;
   const models = base.map((m) => (m.includes(":online") ? m : `${m}:online`));
   const schema = {
-    name: "fund_types",
+    name: "classifications",
     schema: {
       type: "object",
       additionalProperties: false,
@@ -975,10 +978,7 @@ export async function researchFundTypes(opts: {
             required: ["isin", "value", "citation", "basis"],
             properties: {
               isin: { type: "string", description: "Exactly as given in the input" },
-              value: {
-                type: "string",
-                enum: ["EQUITY_FUND", "MIXED_FUND", "REAL_ESTATE_FUND", "FOREIGN_REAL_ESTATE_FUND", "OTHER_FUND", "SHARE", "NOT_A_FUND"],
-              },
+              value: { type: "string", enum: opts.values },
               citation: { type: "string" },
               basis: { type: "string" },
             },
@@ -988,8 +988,8 @@ export async function researchFundTypes(opts: {
     },
   };
   const user = ["Securities to classify:", ...opts.securities.map((s) => `- ${s.isin} (${s.name})`)].join("\n");
-  const r = await chatJson<{ classifications: FundTypeProposal[] }>({
-    apiKey: opts.apiKey, models, system: FUND_TYPE_SYSTEM, user, schema, temperature: 0, maxTokens: 2500,
+  const r = await chatJson<{ classifications: ClassificationProposal[] }>({
+    apiKey: opts.apiKey, models, system: CLASSIFICATION_SYSTEM(opts.brief), user, schema, temperature: 0, maxTokens: 2500,
   });
   return {
     classifications: r.data.classifications ?? [],

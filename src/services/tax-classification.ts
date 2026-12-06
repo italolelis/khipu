@@ -25,7 +25,7 @@
    declares no classifications refuses every write here.
 --------------------------------------------------------------------------- */
 
-import { researchFundTypes } from "@/lib/ai/tasks";
+import { researchClassifications } from "@/lib/ai/tasks";
 import { getAiConfig, recordCall } from "@/lib/ai/config";
 import { investmentFacts } from "@/lib/tax/investment-facts";
 import { taxYearOf } from "@/lib/tax/pack";
@@ -159,6 +159,14 @@ export const confirmTaxClassifications = defineOperation<
 
 /* ------------------------------ the proposal ------------------------------ */
 
+/** What a model is told the values mean: the pack's own, or no proposals at all. */
+function briefOf(jurisdiction: Jurisdiction, forms: FormsPack): string {
+  if (!forms.classificationBrief) {
+    throw new OperationRefused(`The tax forms for ${jurisdiction.name} say nothing a model could classify by, so only you can classify.`);
+  }
+  return forms.classificationBrief;
+}
+
 
 /**
  * Ask a model, with web search, what type of fund each unclassified security is.
@@ -174,12 +182,14 @@ export const proposeTaxClassifications = guarded(
     phase: "Researching what type of fund each security is…",
     work: async (scope, _beat, input) => {
       const { jurisdiction, forms } = await classifying(scope, input?.year);
+      const brief = briefOf(jurisdiction, forms);
       const asked = (await rows(scope, input?.year)).securities
         .filter((s) => isIsin(s.isin) && !s.classification);
       if (!asked.length) return { message: "Every security is already classified.", result: { proposed: 0 } };
       const cfg = await getAiConfig(scope);
-      const r = await researchFundTypes({
+      const r = await researchClassifications({
         apiKey: await apiKeyOf(scope), models: cfg.categoriseModels,
+        brief, values: forms.classifications.map((c) => c.value),
         securities: asked.map((s) => ({ isin: s.isin!, name: s.name })),
       });
       await recordCall(scope, "tax-classification", r, asked.length);
@@ -203,5 +213,9 @@ export const proposeTaxClassifications = guarded(
     },
   }),
   ["khipu.tax.read"],
-  async (ctx, input) => { await classifying(ctx.scope, input?.year); await apiKeyOf(ctx.scope); },
+  async (ctx, input) => {
+    const { jurisdiction, forms } = await classifying(ctx.scope, input?.year);
+    briefOf(jurisdiction, forms);
+    await apiKeyOf(ctx.scope);
+  },
 );

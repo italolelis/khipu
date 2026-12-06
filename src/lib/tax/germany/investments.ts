@@ -98,6 +98,24 @@ export const GERMAN_CLASSIFICATIONS: ClassificationValue[] = [
   { value: "NOT_A_FUND", label: "Neither a fund nor a share, such as a bond", fund: false },
 ];
 
+/**
+ * The same values, as a model is told them before it reads a fund's documents
+ * (`researchClassifications`, ADR-0031). Each is defined by the statute's test,
+ * the equity or real-estate quota in the fund's own terms, because a fund's name
+ * or index is not evidence of either. Moved here from the AI task, which carried
+ * Germany's statute and its own copy of these values.
+ */
+export const GERMAN_CLASSIFICATION_BRIEF = `The classification is for the German Investment Tax Act (InvStG). Return exactly one value per ISIN:
+- EQUITY_FUND: an investment fund whose terms commit it to hold more than 50% of its assets in equities continuously (Aktienfonds, §2 Abs. 6 InvStG).
+- MIXED_FUND: an investment fund whose terms commit it to at least 25% in equities continuously (Mischfonds, §2 Abs. 7 InvStG).
+- REAL_ESTATE_FUND: more than 50% in real estate under its terms, investing mainly in Germany (Immobilienfonds, §2 Abs. 9 Satz 1).
+- FOREIGN_REAL_ESTATE_FUND: more than 50% in foreign real estate under its terms (Auslands-Immobilienfonds, §2 Abs. 9 Satz 2).
+- OTHER_FUND: an investment fund that is none of the above, such as a bond fund.
+- SHARE: a share in a company (an Aktie), including a REIT's share, that is not an investment fund.
+- NOT_A_FUND: a bond, or anything else that is neither an investment fund nor a share.
+
+Decide from the fund's terms, prospectus, KID or factsheet, or the issuer's tax information. An index name alone is not evidence of an equity quota.`;
+
 const FUND_TYPES: Array<{ type: FundType; slug: string; plain: string; offset: number; official: string }> = [
   { type: "EQUITY_FUND", slug: "equity", plain: "equity funds", offset: 0, official: "Aktienfonds i. S. d. § 2 Abs. 6 InvStG (vor Teilfreistellung)" },
   { type: "MIXED_FUND", slug: "mixed", plain: "mixed funds", offset: 1, official: "Mischfonds i. S. d. § 2 Abs. 7 InvStG (vor Teilfreistellung)" },

@@ -652,6 +652,13 @@ export type FormsPack = {
    * classification Operations refuse.
    */
   classifications?: ClassificationValue[];
+  /**
+   * What each of those values means, as prose a model reads before proposing one
+   * (`researchClassifications`). The pack's, because the statute is the pack's:
+   * the model task knows no country. Required in practice wherever
+   * `classifications` is declared, and a pack without one has no proposals.
+   */
+  classificationBrief?: string;
   /* --- end #47 --- */
   /* --- #50 --- */
   /** Dated things worth doing before a date, on `/insights`. Absent means none are declared. */
