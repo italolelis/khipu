@@ -7101,11 +7101,14 @@ paths:
         Every security you hold or held, with what it is for your country's tax forms (for
         Germany: which fund type, a share, or neither), who said so, and a model's proposal
         waiting for you, if any. `values` are the classifications your country's pack
-        declares. A country whose pack classifies nothing is `422`. Needs `khipu.tax.read`
-        (or `khipu.read`).
+        declares. The country is the one `year` was prepared under, the open year's when
+        `year` is absent. A country whose pack classifies nothing, or a year with no
+        residence recorded, is `422`. Needs `khipu.tax.read` (or `khipu.read`).
       tags: [Tax]
       security:
         - bearerAuth: [khipu.tax.read]
+      parameters:
+        - $ref: "#/components/parameters/ClassificationYear"
       responses:
         "200":
           description: The classifications.
@@ -7223,6 +7226,7 @@ paths:
       security:
         - bearerAuth: [khipu.ai.write]
       parameters:
+        - $ref: "#/components/parameters/ClassificationYear"
         - $ref: "#/components/parameters/DryRun"
         - $ref: "#/components/parameters/IdempotencyKey"
       responses:
@@ -15356,6 +15360,12 @@ components:
       properties:
         value:
           type: string
+        year:
+          type: integer
+          format: int32
+          description: |
+            The Tax year whose residence decides the country, as that year's pack is
+            prepared under it. Absent: the open year.
 
     TaxClassificationWritten:
       type: object
@@ -15383,6 +15393,12 @@ components:
           minItems: 1
           items:
             type: string
+        year:
+          type: integer
+          format: int32
+          description: |
+            The Tax year whose residence decides the country, as that year's pack is
+            prepared under it. Absent: the open year.
 
     TaxClassificationsConfirmed:
       type: object
@@ -15551,6 +15567,16 @@ components:
       in: path
       required: true
       description: The Tax year, such as 2025.
+      schema:
+        type: integer
+        format: int32
+    ClassificationYear:
+      name: year
+      in: query
+      required: false
+      description: |
+        The Tax year whose residence decides the country, as that year's pack is prepared
+        under it. Absent: the open year.
       schema:
         type: integer
         format: int32

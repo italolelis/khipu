@@ -60,28 +60,28 @@ export async function recordTaxResidence(year: number, country: string, changedR
 /* --- #47 ------------------------------------------------------------------- */
 
 /** The reader's own Tax classification of one security. */
-export async function classifyTaxSecurity(securityId: string, value: string): Promise<Reply> {
+export async function classifyTaxSecurity(year: number, securityId: string, value: string): Promise<Reply> {
   const scope = await currentScope();
   try {
-    await setTaxClassification(sessionContext(scope), { securityId, value });
+    await setTaxClassification(sessionContext(scope), { securityId, value, year });
     return { ok: true };
   } catch (e) { return refusal(e); }
 }
 
 /** Confirm a model's proposals, all those named at once. */
-export async function confirmTaxProposals(securityIds: string[]): Promise<Reply> {
+export async function confirmTaxProposals(year: number, securityIds: string[]): Promise<Reply> {
   const scope = await currentScope();
   try {
-    await confirmTaxClassifications(sessionContext(scope), { securityIds });
+    await confirmTaxClassifications(sessionContext(scope), { securityIds, year });
     return { ok: true };
   } catch (e) { return refusal(e); }
 }
 
 /** Start the model's research into what each unclassified security is. Proposals only. */
-export async function researchTaxClassifications(): Promise<Reply> {
+export async function researchTaxClassifications(year: number): Promise<Reply> {
   const scope = await currentScope();
   try {
-    await proposeTaxClassifications(sessionContext(scope), undefined);
+    await proposeTaxClassifications(sessionContext(scope), { year });
     return { ok: true };
   } catch (e) { return refusal(e); }
 }

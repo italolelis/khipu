@@ -137,6 +137,16 @@ test("THE CSV IS THE SAME PACK, IN THE FORM'S ORDER, A WITHHELD LINE WITH ITS RE
   assert.equal((await callApi("GET", `/api/tax/years/${OPEN}/export`, { headers: other.headers })).status, 403);
 });
 
+test("CLASSIFICATIONS ARE READ UNDER THE YEAR ASKED FOR: last year's Germany, though Portugal now", async () => {
+  const o = await owner("PT");
+  await callApi("PUT", `/api/tax/years/${LAST}/residence`, { headers: o.headers, json: { country: "DE" } });
+  const now = await callApi("GET", "/api/tax/classifications", { headers: o.headers });
+  assert.equal(now.status, 422, JSON.stringify(now.body));
+  const then = await callApi("GET", `/api/tax/classifications?year=${LAST}`, { headers: o.headers });
+  assert.equal(then.status, 200, JSON.stringify(then.body));
+  assert.equal((then.body as { country: { code: string } }).country.code, "DE");
+});
+
 test("PERMISSIONS: READ-ONLY CANNOT TICK, AND ANOTHER PERMISSION FAMILY CANNOT READ", async () => {
   const ro = await owner("ZZ", ["khipu.tax.read"]);
   assert.equal((await patch(`/api/tax/years/${OPEN}/lines/a-known`, ro.headers, { entered: true })).status, 403);

@@ -15,16 +15,22 @@
    proposals, because a portfolio of twenty funds is twenty identical clicks
    otherwise.
 
-   WHICH JURISDICTION. The open year's residence, else the latest recorded one:
-   the forms being prepared now are the reader's current country's. A country
-   whose pack declares no classifications refuses every write here.
+   WHICH JURISDICTION: THE ONE THE PACK YEAR WAS PREPARED UNDER, read through
+   `lib/tax/residence.ts` as the pack itself reads it, and the open year's when
+   no year is named. It used to be the open year's residence, else the latest one
+   recorded: a reader who had moved could not classify the funds on last year's
+   German forms because this year's country classifies nothing, and a reader
+   with no residence this year was handed whichever country was recorded last,
+   which is the guess `residence.ts` exists to refuse. A country whose pack
+   declares no classifications refuses every write here.
 --------------------------------------------------------------------------- */
 
 import { researchFundTypes } from "@/lib/ai/tasks";
 import { getAiConfig, recordCall } from "@/lib/ai/config";
 import { investmentFacts } from "@/lib/tax/investment-facts";
 import { taxYearOf } from "@/lib/tax/pack";
-import { getJurisdiction } from "@/lib/tax/registry";
+import { countryName, getJurisdiction } from "@/lib/tax/registry";
+import { residenceFor } from "@/lib/tax/residence";
 import type { ClassificationValue, FormsPack, Jurisdiction } from "@/lib/tax/types";
 import type { Scope } from "@/lib/scope";
 import { today } from "@/lib/subscriptions/cadence";
@@ -53,24 +59,35 @@ export type TaxClassifications = {
   securities: TaxClassificationRow[];
 };
 
-async function classifying(scope: Scope): Promise<{ jurisdiction: Jurisdiction; forms: FormsPack & { classifications: ClassificationValue[] } }> {
+/** Which Tax year's residence decides the jurisdiction; the open year's when absent. */
+export type ClassificationYear = { year?: number };
+
+async function classifying(
+  scope: Scope, year?: number,
+): Promise<{ jurisdiction: Jurisdiction; forms: FormsPack & { classifications: ClassificationValue[] } }> {
   const openYear = taxYearOf(today());
-  const recorded = (await scope.store.tax.residences()).sort((a, b) => b.year - a.year);
-  const code = recorded.find((r) => r.year === openYear)?.country
-    ?? (await scope.store.meta.read())?.residence
-    ?? recorded[0]?.country
-    ?? null;
-  if (!code) throw new OperationRefused("No country of residence is set, so Khipu cannot tell which tax classification applies.");
+  const asked = year ?? openYear;
+  if (!Number.isInteger(asked) || asked > openYear) throw new OperationNotFound(`${asked} is not a Tax year that has begun.`);
+  const residence = await residenceFor(scope, asked, openYear);
+  const code = residence.country;
+  if (!code) {
+    throw new OperationRefused(asked === openYear
+      ? "No country of residence is set, so Khipu cannot tell which tax classification applies."
+      : `No residence is recorded for ${asked}, so Khipu cannot tell which tax classification applies.`);
+  }
+  if (residence.changedResidence) {
+    throw new OperationRefused(`You moved country in ${asked}, and Khipu does not prepare a year split between two countries.`);
+  }
   const jurisdiction = getJurisdiction(code);
   const forms = jurisdiction.forms;
   if (jurisdiction.code !== code || !forms?.classifications?.length) {
-    throw new OperationRefused(`The tax forms for ${code} classify no securities.`);
+    throw new OperationRefused(`The tax forms for ${countryName(code)} classify no securities.`);
   }
   return { jurisdiction, forms: forms as FormsPack & { classifications: ClassificationValue[] } };
 }
 
-async function rows(scope: Scope): Promise<TaxClassifications> {
-  const { jurisdiction, forms } = await classifying(scope);
+async function rows(scope: Scope, year?: number): Promise<TaxClassifications> {
+  const { jurisdiction, forms } = await classifying(scope, year);
   const facts = await investmentFacts(scope, { code: jurisdiction.code, currency: jurisdiction.currency, forms });
   const securities = [...facts.securities.values()]
     .filter((s) => !s.id.startsWith("coin:"))
@@ -87,24 +104,24 @@ export const getTaxClassifications = defineOperation({
   name: "getTaxClassifications",
   permission: "khipu.tax.read",
   kind: "read",
-  run: async (ctx: Ctx, _input: undefined): Promise<TaxClassifications> => rows(ctx.scope),
+  run: async (ctx: Ctx, input: ClassificationYear | undefined): Promise<TaxClassifications> => rows(ctx.scope, input?.year),
 });
 
 /** The reader's own classification of one security. Final: no proposal overwrites it. */
 export const setTaxClassification = defineOperation<
-  { securityId: string; value: string },
+  { securityId: string; value: string } & ClassificationYear,
   { securityId: string; value: string; provenance: "READER" }
 >({
   name: "setTaxClassification",
   permission: "khipu.tax.write",
   kind: "write",
   target: (i) => `tax-classification:${i.securityId}`,
-  run: async (ctx, { securityId, value }) => {
-    const { jurisdiction, forms } = await classifying(ctx.scope);
+  run: async (ctx, { securityId, value, year }) => {
+    const { jurisdiction, forms } = await classifying(ctx.scope, year);
     if (!forms.classifications.some((c) => c.value === value)) {
       throw new OperationRefused(`${value} is not a ${jurisdiction.name} tax classification.`);
     }
-    const known = (await rows(ctx.scope)).securities.some((s) => s.securityId === securityId);
+    const known = (await rows(ctx.scope, year)).securities.some((s) => s.securityId === securityId);
     if (!known) throw new OperationNotFound("No such security among yours.");
     await ctx.scope.store.tax.setClassification({
       securityId, jurisdiction: jurisdiction.code, value, provenance: "READER", confirmed: true,
@@ -116,7 +133,7 @@ export const setTaxClassification = defineOperation<
 
 /** Confirm a model's proposals, many at once. A security with no waiting proposal is refused, naming it. */
 export const confirmTaxClassifications = defineOperation<
-  { securityIds: string[] },
+  { securityIds: string[] } & ClassificationYear,
   { confirmed: number }
 >({
   name: "confirmTaxClassifications",
@@ -124,9 +141,9 @@ export const confirmTaxClassifications = defineOperation<
   kind: "write",
   target: () => "tax-classifications",
   changed: (out) => out.confirmed > 0,
-  run: async (ctx, { securityIds }) => {
+  run: async (ctx, { securityIds, year }) => {
     if (!securityIds.length) throw new OperationRefused("Name the proposals to confirm.");
-    const { jurisdiction } = await classifying(ctx.scope);
+    const { jurisdiction } = await classifying(ctx.scope, year);
     const stored = new Map((await ctx.scope.store.tax.classifications(jurisdiction.code)).map((c) => [c.securityId, c]));
     const waiting = securityIds.map((id) => stored.get(id));
     const missing = securityIds.filter((_, i) => {
@@ -150,14 +167,14 @@ const ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/;
  * ISIN not asked about, or with a value the pack does not declare, is dropped.
  */
 export const proposeTaxClassifications = guarded(
-  defineJobOperation<void>({
+  defineJobOperation<ClassificationYear | undefined>({
     name: "proposeTaxClassifications",
     permission: "khipu.ai.write",
     jobKind: TAX_CLASSIFICATION_JOB_KIND,
     phase: "Researching what type of fund each security is…",
-    work: async (scope) => {
-      const { jurisdiction, forms } = await classifying(scope);
-      const asked = (await rows(scope)).securities
+    work: async (scope, _beat, input) => {
+      const { jurisdiction, forms } = await classifying(scope, input?.year);
+      const asked = (await rows(scope, input?.year)).securities
         .filter((s) => s.isin && ISIN.test(s.isin) && !s.classification);
       if (!asked.length) return { message: "Every security is already classified.", result: { proposed: 0 } };
       const cfg = await getAiConfig(scope);
@@ -186,5 +203,5 @@ export const proposeTaxClassifications = guarded(
     },
   }),
   ["khipu.tax.read"],
-  async (ctx) => { await classifying(ctx.scope); await apiKeyOf(ctx.scope); },
+  async (ctx, input) => { await classifying(ctx.scope, input?.year); await apiKeyOf(ctx.scope); },
 );

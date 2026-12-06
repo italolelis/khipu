@@ -12,8 +12,8 @@ import { need, type Handler } from "../handler-types";
 import { acceptedJob } from "./jobs";
 import { writeCall } from "./writes";
 
-export const getTaxClassifications: Handler<"getTaxClassifications"> = async ({ ctx }) => {
-  const c = await readOp(need(ctx), undefined);
+export const getTaxClassifications: Handler<"getTaxClassifications"> = async ({ ctx, query }) => {
+  const c = await readOp(need(ctx), query.year === undefined ? undefined : { year: query.year });
   return {
     status: 200,
     body: {
@@ -32,7 +32,9 @@ export const getTaxClassifications: Handler<"getTaxClassifications"> = async ({ 
 
 export const setTaxClassification: Handler<"setTaxClassification"> = async ({ ctx, path, query, headers, body }) => {
   const w = writeCall({ query, headers });
-  const out = await setOp(need(ctx), { securityId: path.security_id, value: body.value }, w.options);
+  const out = await setOp(need(ctx), {
+    securityId: path.security_id, value: body.value, ...(body.year !== undefined ? { year: body.year } : {}),
+  }, w.options);
   return {
     status: 200,
     body: { security_id: out.securityId, value: out.value, provenance: out.provenance, ...w.marker() },
@@ -42,11 +44,13 @@ export const setTaxClassification: Handler<"setTaxClassification"> = async ({ ct
 
 export const confirmTaxClassifications: Handler<"confirmTaxClassifications"> = async ({ ctx, query, headers, body }) => {
   const w = writeCall({ query, headers });
-  const out = await confirmOp(need(ctx), { securityIds: body.security_ids }, w.options);
+  const out = await confirmOp(need(ctx), {
+    securityIds: body.security_ids, ...(body.year !== undefined ? { year: body.year } : {}),
+  }, w.options);
   return { status: 200, body: { confirmed: out.confirmed, ...w.marker() }, headers: w.headers() };
 };
 
 export const proposeTaxClassifications: Handler<"proposeTaxClassifications"> = async ({ request, ctx, query, headers }) => {
   const w = writeCall({ query, headers });
-  return acceptedJob(request, w, await proposeOp(need(ctx), undefined, w.options));
+  return acceptedJob(request, w, await proposeOp(need(ctx), query.year === undefined ? undefined : { year: query.year }, w.options));
 };

@@ -3775,8 +3775,9 @@ export interface paths {
          * @description Every security you hold or held, with what it is for your country's tax forms (for
          *     Germany: which fund type, a share, or neither), who said so, and a model's proposal
          *     waiting for you, if any. `values` are the classifications your country's pack
-         *     declares. A country whose pack classifies nothing is `422`. Needs `khipu.tax.read`
-         *     (or `khipu.read`).
+         *     declares. The country is the one `year` was prepared under, the open year's when
+         *     `year` is absent. A country whose pack classifies nothing, or a year with no
+         *     residence recorded, is `422`. Needs `khipu.tax.read` (or `khipu.read`).
          */
         get: operations["getTaxClassifications"];
         put?: never;
@@ -8873,6 +8874,12 @@ export interface components {
         };
         TaxClassificationPut: {
             value: string;
+            /**
+             * Format: int32
+             * @description The Tax year whose residence decides the country, as that year's pack is
+             *     prepared under it. Absent: the open year.
+             */
+            year?: number;
         };
         TaxClassificationWritten: {
             security_id: string;
@@ -8887,6 +8894,12 @@ export interface components {
         };
         TaxClassificationConfirmation: {
             security_ids: string[];
+            /**
+             * Format: int32
+             * @description The Tax year whose residence decides the country, as that year's pack is
+             *     prepared under it. Absent: the open year.
+             */
+            year?: number;
         };
         TaxClassificationsConfirmed: {
             /** Format: int32 */
@@ -9005,6 +9018,11 @@ export interface components {
         ProposalKey: string;
         /** @description The Tax year, such as 2025. */
         TaxYear: number;
+        /**
+         * @description The Tax year whose residence decides the country, as that year's pack is prepared
+         *     under it. Absent: the open year.
+         */
+        ClassificationYear: number;
     };
     requestBodies: never;
     headers: never;
@@ -16108,7 +16126,13 @@ export interface operations {
     };
     getTaxClassifications: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description The Tax year whose residence decides the country, as that year's pack is prepared
+                 *     under it. Absent: the open year.
+                 */
+                year?: components["parameters"]["ClassificationYear"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -16230,6 +16254,11 @@ export interface operations {
     proposeTaxClassifications: {
         parameters: {
             query?: {
+                /**
+                 * @description The Tax year whose residence decides the country, as that year's pack is prepared
+                 *     under it. Absent: the open year.
+                 */
+                year?: components["parameters"]["ClassificationYear"];
                 /**
                  * @description `true` runs the write for real and rolls it back: you get the response the
                  *     real call would give, plus `dry_run: true`, and nothing is stored or logged.

@@ -47,35 +47,36 @@ function useWrite() {
 type Classification = Extract<FormNeed, { kind: "tax-classification" }>;
 type Share = Extract<FormNeed, { kind: "ownership-share" }>;
 
-export function LineNeeds({ needs }: { needs: FormNeed[] }) {
+/** `year` is the pack's: a classification is asked for under the country that year was prepared under. */
+export function LineNeeds({ year, needs }: { year: number; needs: FormNeed[] }) {
   const classes = needs.filter((n): n is Classification => n.kind === "tax-classification");
   const shares = needs.filter((n): n is Share => n.kind === "ownership-share");
   if (!classes.length && !shares.length) return null;
   return (
     <section className="flex flex-col gap-3">
       <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">What it needs from you</h3>
-      {classes.length > 0 && <Classifications needs={classes} />}
+      {classes.length > 0 && <Classifications year={year} needs={classes} />}
       {shares.map((s) => <ShareEditor key={s.accountId} need={s} />)}
     </section>
   );
 }
 
-function Classifications({ needs }: { needs: Classification[] }) {
+function Classifications({ year, needs }: { year: number; needs: Classification[] }) {
   const { run, pending, problem } = useWrite();
   const [asked, setAsked] = useState(false);
   const proposed = needs.filter((n) => n.proposal);
   return (
     <div className="flex flex-col gap-2">
-      {needs.map((n) => <ClassificationRow key={n.securityId} need={n} />)}
+      {needs.map((n) => <ClassificationRow key={n.securityId} year={year} need={n} />)}
       <div className="flex flex-wrap gap-2">
         {proposed.length > 0 && (
           <Button size="sm" variant="outline" disabled={pending}
-            onClick={() => void run(() => confirmTaxProposals(proposed.map((n) => n.securityId)))}>
+            onClick={() => void run(() => confirmTaxProposals(year, proposed.map((n) => n.securityId)))}>
             Confirm {proposed.length === 1 ? "the proposal" : `all ${proposed.length} proposals`}
           </Button>
         )}
         <Button size="sm" variant="ghost" disabled={pending || asked}
-          onClick={() => void run(() => researchTaxClassifications(), () => setAsked(true))}>
+          onClick={() => void run(() => researchTaxClassifications(year), () => setAsked(true))}>
           Ask a model to propose
         </Button>
       </div>
@@ -89,7 +90,7 @@ function Classifications({ needs }: { needs: Classification[] }) {
   );
 }
 
-function ClassificationRow({ need }: { need: Classification }) {
+function ClassificationRow({ year, need }: { year: number; need: Classification }) {
   const { run, pending, problem } = useWrite();
   const [value, setValue] = useState(need.proposal?.value ?? "");
   const label = (v: string) => need.choices.find((c) => c.value === v)?.label ?? v;
@@ -109,7 +110,7 @@ function ClassificationRow({ need }: { need: Classification }) {
           {need.choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
         </select>
         <Button size="sm" variant="outline" disabled={!value || pending}
-          onClick={() => void run(() => classifyTaxSecurity(need.securityId, value))}>
+          onClick={() => void run(() => classifyTaxSecurity(year, need.securityId, value))}>
           Save
         </Button>
       </div>

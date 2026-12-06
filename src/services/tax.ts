@@ -25,7 +25,7 @@
    that year later gets.
 --------------------------------------------------------------------------- */
 
-import { getJurisdiction, JURISDICTIONS } from "@/lib/tax/registry";
+import { countryName, getJurisdiction, JURISDICTIONS } from "@/lib/tax/registry";
 import { packCsv } from "@/lib/tax/csv";
 import {
   assemblePack, declaredDocuments, deriveLines, snapshotInputs, taxYearOf, taxYearWindow, unqualify,
@@ -126,17 +126,6 @@ export type TaxYears = {
 };
 
 /* ------------------------------ residence ------------------------------ */
-
-/** A country's English name, for a country no pack names. */
-function countryName(code: string): string {
-  const pack = JURISDICTIONS.find((j) => j.code === code);
-  if (pack) return pack.name;
-  try {
-    return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code;
-  } catch {
-    return code;
-  }
-}
 
 type Resolved =
   | { ok: true; jurisdiction: Jurisdiction; forms: FormsPack; residence: Residence }

@@ -230,6 +230,30 @@ test("the reader's own classification is final, and a value the pack does not de
   await assert.rejects(confirmTaxClassifications(ctx, { securityIds: [id] }), /No proposal waits/);
 });
 
+test("A CLASSIFICATION IS ASKED FOR UNDER THE PACK YEAR'S RESIDENCE, not the open year's", async () => {
+  /* The reader lived in Germany in YEAR and has since moved to Portugal, whose pack
+     classifies nothing. Preparing YEAR's German forms still needs German fund
+     types; the open year's country must not refuse them, and the open year's
+     own question is refused for its own country. */
+  const ctx = await reader();
+  await saveProfile(ctx.scope, { residence: "PT" });
+  const fund = isin("IE");
+  await load(ctx, "degiro", [account("a", "Broker A")], [
+    trade("a0", "a", "2024-01-03", fund, 10, -1000),
+    dividend("d1", "a", `${YEAR}-03-03`, fund, 50),
+  ], [holding("a", fund, "equity-etf")]);
+
+  const de = await getTaxClassifications(ctx, { year: YEAR });
+  assert.equal(de.jurisdiction.code, "DE");
+  const id = de.securities.find((s) => s.isin === fund)!.securityId;
+  await setTaxClassification(ctx, { securityId: id, value: "EQUITY_FUND", year: YEAR });
+  assert.equal(figure((await lines(ctx)).get("kapinv-distributions-equity")), 50);
+
+  await assert.rejects(getTaxClassifications(ctx, undefined), /Portugal classify no securities/);
+  /* A year with no residence recorded is not given the latest one recorded: that is the guess. */
+  await assert.rejects(getTaxClassifications(ctx, { year: YEAR - 3 }), /No residence is recorded for/);
+});
+
 test("THE VORABPAUSCHALE LANDS ON THE NEXT YEAR, and a later sale's gain is reduced by every one its units bore", async () => {
   /* Bought 1 December 2023, 10 units at 100.
      2023: first 90, last 100, Basiszins 2.55%: 90 x 0.7 x 2.55% = 1.6065 per unit,

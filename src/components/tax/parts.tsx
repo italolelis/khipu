@@ -202,7 +202,7 @@ export function LineDrawer({ pack, line, formName, onClose }: {
         )}
 
         {/* --- #47 --- */}
-        {d.needs && d.needs.length > 0 && <LineNeeds needs={d.needs} />}
+        {d.needs && d.needs.length > 0 && <LineNeeds year={pack.year} needs={d.needs} />}
         {/* --- end #47 --- */}
 
         {documents.length > 0 && (
