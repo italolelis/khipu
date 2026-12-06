@@ -34,6 +34,10 @@ import type { FormsPack, Jurisdiction, PropertyTaxFact, TaxFacts } from "@/lib/t
 /* --- #48 --- */
 import { readPropertyFacts } from "@/lib/tax/property-facts";
 /* --- end #48 --- */
+/* --- #47 --- */
+import { investmentFacts } from "@/lib/tax/investment-facts";
+import type { InvestmentFacts } from "@/lib/tax/types";
+/* --- end #47 --- */
 import type { Scope } from "@/lib/scope";
 import { today } from "@/lib/subscriptions/cadence";
 import { defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";
@@ -169,7 +173,20 @@ async function resolve(scope: Scope, year: number, openYear: number): Promise<Re
  * THE ONE PLACE A LATER SLICE ADDS A FACT: a method on `TaxFacts` and its read
  * here, so the rule that needs it stays pure.
  */
-function taxFacts(scope: Scope, year: number, jurisdiction: Jurisdiction, residence: string): TaxFacts {
+/* --- #47 --- */
+/**
+ * Facts that do not depend on the year, read once per Operation and shared by
+ * every pack it builds, keyed by the pack's country. Passed in, never held at
+ * module level: a cache that outlived the Operation would serve a ledger from
+ * before the import that changed it.
+ */
+type SharedFacts = Map<string, Promise<InvestmentFacts>>;
+/* --- end #47 --- */
+
+function taxFacts(
+  scope: Scope, year: number, jurisdiction: Jurisdiction, residence: string,
+  /* --- #47 --- */ shared: SharedFacts = new Map(), /* --- end #47 --- */
+): TaxFacts {
   const window = taxYearWindow(year);
   /* --- #48 --- */
   /* LAZY AND MEMOISED: read once, and only when a rule asks, so a pack whose
@@ -182,6 +199,16 @@ function taxFacts(scope: Scope, year: number, jurisdiction: Jurisdiction, reside
     residence,
     properties: () => (properties ??= readPropertyFacts(scope, window, jurisdiction.currency)),
     /* --- end #48 --- */
+    /* --- #47 --- */
+    investments: () => {
+      let facts = shared.get(jurisdiction.code);
+      if (!facts) {
+        facts = investmentFacts(scope, { code: jurisdiction.code, currency: jurisdiction.currency, forms: jurisdiction.forms! });
+        shared.set(jurisdiction.code, facts);
+      }
+      return facts;
+    },
+    /* --- end #47 --- */
   };
 }
 
@@ -195,7 +222,10 @@ function stateOf(year: number, openYear: number): "OPEN" | "PREPARING" {
   return year >= openYear ? "OPEN" : "PREPARING";
 }
 
-async function buildPack(scope: Scope, year: number, openYear: number): Promise<TaxPack> {
+async function buildPack(
+  scope: Scope, year: number, openYear: number,
+  /* --- #47 --- */ shared: SharedFacts = new Map(), /* --- end #47 --- */
+): Promise<TaxPack> {
   const r = await resolve(scope, year, openYear);
   const residenceChoices = JURISDICTIONS.filter((j) => j.code !== "XX").map((j) => ({ code: j.code, name: j.name }));
   if (!r.ok) {
@@ -208,7 +238,7 @@ async function buildPack(scope: Scope, year: number, openYear: number): Promise<
   const { jurisdiction, forms } = r;
   const open = year >= openYear;
   const [derived, lineRows, docRows] = await Promise.all([
-    deriveLines(forms, taxFacts(scope, year, jurisdiction, r.residence.country ?? jurisdiction.code), open),
+    deriveLines(forms, taxFacts(scope, year, jurisdiction, r.residence.country ?? jurisdiction.code, shared), open),
     scope.store.tax.lineMarks(jurisdiction.code, year),
     scope.store.tax.documentMarks(jurisdiction.code, year),
   ]);
@@ -267,8 +297,9 @@ export const getTaxYears = defineOperation({
     const span = await ctx.scope.store.reports.transactionSpan();
     const first = Math.min(span.first ? taxYearOf(span.first) : openYear, openYear);
     const years: TaxYearRow[] = [];
+    const shared: SharedFacts = new Map(); // #47: one ledger for every year listed
     for (let y = openYear; y >= first; y--) {
-      const p = await buildPack(ctx.scope, y, openYear);
+      const p = await buildPack(ctx.scope, y, openYear, shared);
       years.push(p.kind === "PACK"
         ? { year: y, state: p.state, country: p.country, why: null, reason: null, entered: p.entered, total: p.total, filedOn: null }
         : { year: y, state: "NO_FORMS", country: p.country, why: p.why, reason: p.reason, entered: 0, total: 0, filedOn: null });

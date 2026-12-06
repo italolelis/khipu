@@ -1,0 +1,137 @@
+/* ---------------------------------------------------------------------------
+   THE INVESTMENT FACTS A TAX PACK READS (#47), built from the reader's scope.
+
+   ONE BATCHED READ PER KIND OF FACT, FOR THE WHOLE HISTORY. The list of Tax
+   years builds every year's pack, and a ledger is a walk over every trade ever
+   made, so this is built once per pack country and shared across the years
+   (`TaxFacts.investments` is lazy; the Tax service holds the promise).
+
+   EVERYTHING IS CONVERTED HERE, AT EACH ROW'S OWN DATE, into the pack's
+   currency (AGENTS.md: FX at the date of the valuation, never today's). A row
+   with no rate on its date arrives as null and the rule that needs it withholds:
+   a figure in the wrong currency summed with the rest is the failure this
+   refuses.
+
+   THE TRADES ARE THE PORTFOLIO'S, restated for splits and stripped of a
+   broker's own split pair (`loadTrades`, ADR-0018), so the two ledgers start from
+   the same facts and differ only in how they match.
+--------------------------------------------------------------------------- */
+
+import type { Scope } from "@/lib/scope";
+import { loadTrades } from "@/lib/performance";
+import { convert, loadFxRates } from "@/lib/money/currency";
+import { getAdapter } from "@/lib/sources/registry";
+import { buildTaxLedger, type LedgerTrade } from "./ledger";
+import { ownershipShare } from "./share";
+import type { FormsPack, InvestmentFacts, TaxPaymentFacts, TaxSecurityFacts } from "./types";
+
+export async function investmentFacts(
+  scope: Scope, jurisdiction: { code: string; currency: string; forms: FormsPack },
+): Promise<InvestmentFacts> {
+  const to = jurisdiction.currency;
+  const [rates, accounts, securities, holdings, classifications, income, trades] = await Promise.all([
+    loadFxRates(scope),
+    scope.store.accounts.list(),
+    scope.shared.securities.list(),
+    scope.store.holdings.list(),
+    scope.store.tax.classifications(jurisdiction.code),
+    scope.store.reports.taxIncome(),
+    loadTrades(scope),
+  ]);
+  const money = (amount: number, currency: string, date: string) => convert(amount, currency, to, date, rates);
+
+  const accountFacts: InvestmentFacts["accounts"] = new Map(accounts.map((a) => {
+    const adapter = a.institution ? getAdapter(a.institution) : undefined;
+    return [a.id, {
+      id: a.id, name: a.name,
+      source: adapter?.id ?? null, sourceName: adapter?.name ?? null,
+      taxAtSource: adapter?.capabilities.taxAtSource ?? null,
+      share: ownershipShare(a, jurisdiction.forms),
+    }];
+  }));
+
+  /* THE ASSET CLASS A SOURCE SET, from the shared Security first and the reader's
+     own holding where the Security has none: it is the Source saying whether a
+     thing is a fund, and the only fact here that may be read as a classification. */
+  const heldClass = new Map(holdings.filter((h) => h.isin && h.assetClass).map((h) => [h.isin!.toUpperCase(), h.assetClass!]));
+  const byId = new Map(classifications.map((c) => [c.securityId, c]));
+  const securityFacts = new Map<string, TaxSecurityFacts>();
+  const known = new Map(securities.map((s) => [s.id, s]));
+  const ids = new Set([
+    ...securities.map((s) => s.id), ...trades.map((t) => t.securityId),
+    ...income.map((r) => r.paidOn).filter((x): x is string => x !== null),
+  ]);
+  for (const id of ids) {
+    const s = known.get(id);
+    const c = byId.get(id);
+    securityFacts.set(id, {
+      id, name: s?.name ?? id, isin: s?.isin ?? (/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(id) ? id : null),
+      assetClass: s?.assetClass ?? heldClass.get(id.toUpperCase()) ?? null,
+      classification: c && (c.provenance !== "MODEL" || c.confirmed) ? { value: c.value, provenance: c.provenance } : null,
+      proposal: c && c.provenance === "MODEL" && !c.confirmed ? { value: c.value, citation: c.citation } : null,
+    });
+  }
+
+  /* PAYMENTS AND THE TAX TAKEN FROM THEM, paired by the link the adapter wrote
+     and by nothing else. A tax row whose payment is not in the same account, or
+     that names none, is a stray: kept and named, never attached by a guess. */
+  const payments = new Map<string, TaxPaymentFacts>();
+  const strayTaxes: InvestmentFacts["strayTaxes"] = [];
+  for (const r of income) {
+    if (r.kind === "tax") continue;
+    payments.set(`${r.accountId}|${r.externalId}`, {
+      accountId: r.accountId, date: r.date, kind: r.kind, securityId: r.paidOn, description: r.description,
+      amount: money(r.amount, r.currency, r.date), taxes: [],
+    });
+  }
+  for (const r of income) {
+    if (r.kind !== "tax") continue;
+    const payment = r.taxOf ? payments.get(`${r.accountId}|${r.taxOf}`) : undefined;
+    if (!payment) { strayTaxes.push({ accountId: r.accountId, date: r.date, description: r.description }); continue; }
+    const amount = money(-r.amount, r.currency, r.date);
+    payment.taxes.push({ amount, country: r.taxCountry });
+  }
+
+  const matching = jurisdiction.forms.matching.security;
+  const ledger = matching
+    ? buildTaxLedger(trades
+      .filter((t) => !t.securityId.startsWith("coin:"))
+      .map((t): LedgerTrade => ({
+        accountId: t.accountId, securityId: t.securityId, date: t.date, quantity: t.quantity,
+        amount: money(t.amount, t.currency, t.date),
+        ...(t.basis !== undefined ? { basis: money(t.basis, t.currency, t.date) ?? undefined } : {}),
+        movement: t.movement ?? null,
+      })), matching)
+    : null;
+
+  /* CLOSES, READ ONCE PER SYMBOL WHEN FIRST ASKED FOR. */
+  const symbolOf = new Map(securities.map((s) => [s.id, s.symbol]));
+  const histories = new Map<string, Promise<Array<{ date: string; close: number; currency: string }>>>();
+  const history = (symbol: string) => {
+    let h = histories.get(symbol);
+    if (!h) {
+      h = scope.shared.prices.histories([symbol]).then((m) => m.get(symbol) ?? []);
+      histories.set(symbol, h);
+    }
+    return h;
+  };
+
+  return {
+    accounts: accountFacts,
+    securities: securityFacts,
+    payments: [...payments.values()],
+    strayTaxes,
+    ledger,
+    async yearCloses(securityId, year) {
+      const symbol = symbolOf.get(securityId);
+      if (!symbol) return { first: null, last: null };
+      const inYear = (await history(symbol)).filter((p) => p.date.startsWith(`${year}-`));
+      const at = (p: { date: string; close: number; currency: string } | undefined) => {
+        if (!p) return null;
+        const price = money(p.close, p.currency, p.date);
+        return price === null ? null : { date: p.date, price };
+      };
+      return { first: at(inYear[0]), last: at(inYear.at(-1)) };
+    },
+  };
+}

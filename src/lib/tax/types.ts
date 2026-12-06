@@ -300,6 +300,9 @@ export type FormInput =
     workings: string[];
     /** What it was summed from, so a surprising figure leads somewhere. */
     sources: Array<{ label: string; amount: number }>;
+    /* --- #47 --- */
+    needs?: FormNeed[];
+    /* --- end #47 --- */
   }
   | {
     kind: "withheld";
@@ -307,8 +310,38 @@ export type FormInput =
     reason: string;
     /** The one action that fills it, when the reader can take one. */
     fix?: string;
+    /* --- #47 --- */
+    needs?: FormNeed[];
+    /* --- end #47 --- */
   }
   | { kind: "absent" };
+
+/* --- #47 ---------------------------------------------------------------------
+   WHAT A LINE ASKS OF THE READER, as data the line's drawer turns into editors.
+   A known line carries the Ownership shares it applied, so each is shown and
+   changeable where it was used; a withheld one carries the Tax classifications
+   that would fill it. Generic: #48 adds a Property's share as another kind. */
+export type FormNeed =
+  | {
+    kind: "ownership-share";
+    accountId: string;
+    account: string;
+    share: number;
+    basis: "READER" | "JOINT_DEFAULT" | "WHOLE";
+    authority: string | null;
+  }
+  | {
+    kind: "tax-classification";
+    securityId: string;
+    name: string;
+    isin: string | null;
+    /** A model's proposal awaiting the reader, with the document it cited; null when none. */
+    proposal: { value: string; citation: string | null } | null;
+  };
+
+/** One value a jurisdiction's Tax classification can take, with its plain label. */
+export type ClassificationValue = { value: string; label: string; fund: boolean };
+/* --- end #47 --- */
 
 /**
  * The facts a rule may ask for, for one person and one Tax year.
@@ -336,6 +369,15 @@ export interface TaxFacts {
    */
   properties(): Promise<PropertyTaxFact[]>;
   /* --- end #48 --- */
+  /* --- #47 --- */
+  /**
+   * The reader's investments, across their whole history, for the pack's
+   * country. LAZY AND SHARED ACROSS YEARS: a ledger is built from every trade
+   * ever made, so a pack with no investment lines never pays for it and the
+   * list of Tax years builds it once, not once per year.
+   */
+  investments(): Promise<InvestmentFacts>;
+  /* --- end #47 --- */
 }
 
 /* --- #48 --- */
@@ -376,6 +418,66 @@ export type PropertyTaxFact = {
   fxGap: string | null;
 };
 /* --- end #48 --- */
+
+/* --- #47 THE INVESTMENT FACTS ------------------------------------------------
+   Jurisdiction-neutral: what Khipu holds, in the pack's currency, converted at
+   each row's own date. What a country does with it is its rules'. */
+
+/** One account, as the forms need it: whose it is, and what its Source says about tax. */
+export type TaxAccountFacts = {
+  id: string;
+  name: string;
+  /** The adapter id, or null for an account the reader typed in. */
+  source: string | null;
+  sourceName: string | null;
+  /** What the Source declared (`lib/sources/types.ts` § TaxAtSource); null when it has not said. */
+  taxAtSource: import("../sources/types").TaxAtSource | null;
+  share: { share: number; basis: "READER" | "JOINT_DEFAULT" | "WHOLE"; authority: string | null };
+};
+
+export type TaxSecurityFacts = {
+  id: string;
+  name: string;
+  isin: string | null;
+  /** What the Source set at import (`securities.asset_class`). */
+  assetClass: string | null;
+  /** Confirmed only: a Source's, the reader's, or a model's the reader confirmed. */
+  classification: { value: string; provenance: "SOURCE" | "READER" | "MODEL" } | null;
+  /** A model's proposal awaiting the reader. */
+  proposal: { value: string; citation: string | null } | null;
+};
+
+/** One payment and the Tax at source taken from it, in the pack's currency. */
+export type TaxPaymentFacts = {
+  accountId: string;
+  date: string;
+  kind: "dividend" | "interest";
+  securityId: string | null;
+  description: string;
+  /** The payment row as booked, converted at its date; null when it could not be. Signed: a reversal is negative. */
+  amount: number | null;
+  /** Tax at source linked to it, as positive amounts taken (a refund is negative). */
+  taxes: Array<{ amount: number | null; country: string | null }>;
+};
+
+export type InvestmentFacts = {
+  accounts: Map<string, TaxAccountFacts>;
+  securities: Map<string, TaxSecurityFacts>;
+  payments: TaxPaymentFacts[];
+  /** Tax rows whose payment could not be found: named by the lines they affect, never attached elsewhere. */
+  strayTaxes: Array<{ accountId: string; date: string; description: string }>;
+  /** The pack's own lots, under its declared matching for securities; null when it declares none. */
+  ledger: import("./ledger").TaxLedger | null;
+  /**
+   * The first and last close of a calendar year, each converted at its own date
+   * into the pack's currency; null for a close that is missing or unconvertible.
+   */
+  yearCloses(securityId: string, year: number): Promise<{
+    first: { date: string; price: number } | null;
+    last: { date: string; price: number } | null;
+  }>;
+};
+/* --- end #47 --- */
 
 /** Where a rule applies, when the statute draws the line by geography. */
 export type GeographicCondition = "EU_EEA" | "NON_EU_EEA";
@@ -470,6 +572,14 @@ export type FormsPack = {
   jointAccountShare: { share: number; authority: string };
   /** Year the declarations here were last checked. */
   reviewedYear: number;
+  /* --- #47 --- */
+  /**
+   * The values this jurisdiction's Tax classification takes, in the order a
+   * reader picks from. Absent means the pack classifies nothing, and the
+   * classification Operations refuse.
+   */
+  classifications?: ClassificationValue[];
+  /* --- end #47 --- */
 };
 
 /* --- end #46 --- */
