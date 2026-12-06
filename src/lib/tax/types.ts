@@ -24,6 +24,8 @@
 --------------------------------------------------------------------------- */
 
 export type Allowance = {
+  /** The stable name a rule asks for it by (`YearEndFacts.allowance`), so a rule never reads one by its place in the list. */
+  key?: string;
   label: string;
   /** Native name, so the user can search for it in their own paperwork. */
   localName?: string;
@@ -672,8 +674,8 @@ export interface YearEndFacts {
   residence: string;
   /** The pack's currency. */
   currency: string;
-  /** The jurisdiction's first allowance, when it states an amount. */
-  allowance: { label: string; localName?: string; amount: number } | null;
+  /** The allowance the pack declares under `key`, when it states an amount; null otherwise. */
+  allowance(key: string): { label: string; localName?: string; amount: number } | null;
   /** The jurisdiction's crypto holding period, when the app has researched one. */
   cryptoHolding: CryptoHoldingPeriod | null;
   /** The reader's investments; LAZY, so a rule outside its window never pays for the ledger. */

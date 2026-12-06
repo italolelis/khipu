@@ -12,7 +12,7 @@ import { residenceFor } from "@/lib/tax/residence";
 import { investmentFacts } from "@/lib/tax/investment-facts";
 import { taxYearOf } from "@/lib/tax/pack";
 import { lotsHeldAt } from "@/lib/tax/ledger";
-import type { InvestmentFacts, YearEndCryptoLot, YearEndFacts } from "@/lib/tax/types";
+import type { Allowance, InvestmentFacts, YearEndCryptoLot, YearEndFacts } from "@/lib/tax/types";
 import { runYearEnd, toSignal } from "./year-end";
 
 
@@ -30,15 +30,27 @@ export async function taxYearEndSignals(scope: Scope, asOf: string): Promise<Sig
 
   let investments: Promise<InvestmentFacts> | undefined;
   let lots: Promise<YearEndCryptoLot[]> | undefined;
-  const allowance = jurisdiction.allowances[0];
   const facts: YearEndFacts = {
     asOf, year, residence: residence.country, currency: jurisdiction.currency,
-    allowance: allowance?.amount ? { label: allowance.label, localName: allowance.localName, amount: allowance.amount } : null,
+    allowance: (key) => allowanceOf(jurisdiction, key),
     cryptoHolding: jurisdiction.cryptoHoldingPeriod ?? null,
     investments: () => (investments ??= investmentFacts(scope, { code: jurisdiction.code, currency: jurisdiction.currency, forms })),
     cryptoLots: () => (lots ??= facts.investments().then((inv) => coinLots(inv, year))),
   };
   return (await runYearEnd(forms.yearEnd, facts)).map((f) => toSignal(f, year));
+}
+
+/**
+ * The allowance a rule names, BY ITS KEY. It was the pack's first allowance,
+ * which is right only while the pack lists one: a pack that also declares a
+ * savings wrapper would have had the wrapper's amount quoted as the exemption.
+ * An allowance with no stated amount states none.
+ */
+export function allowanceOf(
+  j: { allowances: Allowance[] }, key: string,
+): { label: string; localName?: string; amount: number } | null {
+  const a = j.allowances.find((x) => x.key === key);
+  return a?.amount ? { label: a.label, localName: a.localName, amount: a.amount } : null;
 }
 
 /**

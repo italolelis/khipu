@@ -44,7 +44,8 @@ function facts(over: {
   } as InvestmentFacts;
   return {
     asOf: over.asOf, year: Number(over.asOf.slice(0, 4)), residence: "DE", currency: "EUR",
-    allowance: over.allowance === false ? null : { label: "Allowance", localName: "Sparerpauschbetrag", amount: 1000 },
+    allowance: (key) => over.allowance === false || key !== "sparer-pauschbetrag"
+      ? null : { label: "Allowance", localName: "Sparerpauschbetrag", amount: 1000 },
     cryptoHolding: over.cryptoYears === null ? null : {
       years: over.cryptoYears ?? 1, label: "x", authority: "§23 EStG", note: "x",
     },
@@ -228,4 +229,19 @@ test("THE ENGINE DROPS A FINDING PAST ITS LAST DAY WHATEVER THE RULE RETURNED, a
   };
   const got = await runYearEnd([rule], facts({ asOf: "2026-06-01" }));
   assert.deepEqual(got.map((x) => x.id), ["today", "soon"]);
+});
+
+test("THE ALLOWANCE A RULE READS IS THE ONE IT NAMES, not whichever the pack lists first", async () => {
+  /* A pack that lists a savings wrapper first must not have its wrapper's amount
+     quoted as the Sparerpauschbetrag. */
+  const { allowanceOf } = await import("@/lib/tax/year-end-read");
+  const j = {
+    allowances: [
+      { label: "Savings wrapper", amount: 20_000, wrapper: true, note: "" },
+      { key: "sparer-pauschbetrag", label: "Allowance", localName: "Sparerpauschbetrag", amount: 1000, note: "" },
+    ],
+  };
+  assert.deepEqual(allowanceOf(j, "sparer-pauschbetrag"), { label: "Allowance", localName: "Sparerpauschbetrag", amount: 1000 });
+  assert.equal(allowanceOf(j, "nothing-by-this-name"), null);
+  assert.equal(allowanceOf({ allowances: [{ key: "k", label: "No amount", note: "" }] }, "k"), null, "an allowance with no amount states none");
 });

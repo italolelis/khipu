@@ -315,6 +315,7 @@ export const GERMANY: Jurisdiction = {
     "equity (Aktien) losses can only offset equity gains.",
   allowances: [
     {
+      key: "sparer-pauschbetrag",
       label: "Annual investment income allowance", localName: "Sparerpauschbetrag",
       amount: 1000, currency: "EUR",
       note: "Per person and per year, 2,000 for a jointly assessed couple. Claimed by filing " +

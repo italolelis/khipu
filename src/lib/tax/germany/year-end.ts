@@ -143,13 +143,17 @@ const LOSS_CERTIFICATE: YearEndRule = {
  * IT DOES NOT KNOW WHAT ORDERS ARE ALREADY FILED, and does not guess: the action
  * is to compare them with this split.
  */
+/** The `Allowance.key` Germany's pack declares the Sparer-Pauschbetrag under (`jurisdictions.ts`). */
+const SPARER_PAUSCHBETRAG = "sparer-pauschbetrag";
+
 const ALLOWANCE_SPLIT: YearEndRule = {
   key: "allowance-split",
   authority: "§44a Abs. 1 Satz 1, Abs. 2 Satz 1 Nr. 1 EStG",
   due: "12-31",
   horizonDays: 45,
   async derive(f) {
-    if (!f.allowance) return [];
+    const allowance = f.allowance(SPARER_PAUSCHBETRAG);
+    if (!allowance) return [];
     const inv = await f.investments();
     const banks = yearToDate(inv, f).filter((a) => deducts(a.account, f.asOf));
     if (banks.length < 2 || banks.some((a) => a.unknown)) return [];
@@ -172,7 +176,7 @@ const ALLOWANCE_SPLIT: YearEndRule = {
       title: `Check next year's allowance split across ${banks.length} banks by ${f.year}-12-31`,
       detail:
         `Income this year arose at ${arising.filter((a) => a.amount > 0).map((a) => a.name).join(", ")}. ` +
-        `The ${f.allowance.localName ?? f.allowance.label} of ${money(f.allowance.amount, f.currency)} is one per ` +
+        `The ${allowance.localName ?? allowance.label} of ${money(allowance.amount, f.currency)} is one per ` +
         `person, shared by every bank's Freistellungsauftrag. Following where income arose this year, ` +
         `the split would be ${split.join(", ")}.`,
       action:
@@ -181,7 +185,7 @@ const ALLOWANCE_SPLIT: YearEndRule = {
       severity: urgency(left),
       basedOn: [
         ...arising.map((a) => `${a.name} income this year ${money(a.amount, f.currency)}`),
-        `allowance ${money(f.allowance.amount, f.currency)} per person`,
+        `allowance ${money(allowance.amount, f.currency)} per person`,
       ],
     }];
   },
