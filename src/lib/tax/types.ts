@@ -233,4 +233,192 @@ export type Jurisdiction = {
    * scaffolding rather than guessing at it.
    */
   property?: PropertyPack;
+
+  /* --- #46 --- */
+  /**
+   * The official forms this jurisdiction's Tax pack fills, and how.
+   *
+   * Optional, and absent on every pack but one: a country with no forms here
+   * has no Tax pack and says so (ADR-0036), never borrowing another's.
+   */
+  forms?: FormsPack;
+  /* --- end #46 --- */
 };
+
+/* ===========================================================================
+   --- #46 THE FORMS HALF OF A PACK (Tax pack, ADR-0036) ---
+
+   What a jurisdiction declares so Khipu can prepare a Tax pack for a reader
+   resident there: the official forms, their numbered Form lines per Tax year,
+   the rule that turns facts into each line's Form input, and the few dated
+   facts those rules rest on.
+
+   THE SHAPE IS CHOSEN SO A NEW LINE IS DATA, NOT CODE ELSEWHERE. The Tax
+   service and the views read only what is declared here: a later slice adds a
+   `FormLine` (with its `rule`), its numbers in `lineMaps`, and the documents its
+   `kind` rests on, and nothing in `src/services/tax.ts` or the views changes.
+   A rule that needs a fact Khipu does not gather yet asks for it through
+   `TaxFacts`, which is the one other place a slice extends.
+
+   THREE THINGS ARE DELIBERATELY ABSENT: the tax due, an allowance netted
+   against a total, and any choice the law leaves to the reader. ADR-0036 says
+   why for each; where the law offers a choice, each option is its own line and
+   none is picked.
+=========================================================================== */
+
+/** Which reading of a Tax year a form is filled on. Each is a route, so a closed list. */
+export type FormReading = "investments" | "property";
+
+/** One official form the pack declares. */
+export type TaxForm = {
+  /** Stable key, in URLs and in stored ticks: "KAP", "KAP-INV". */
+  key: string;
+  /** The form's own name, untranslated, because the filing tool uses it: "Anlage KAP". */
+  name: string;
+  /** What it is for, in plain words: "Capital income". */
+  plain: string;
+  reading: FormReading;
+};
+
+/**
+ * The figure a rule prepares for one Form line, or why it prepared none.
+ *
+ * THREE ANSWERS AND NOT TWO. `absent` is "nothing to declare here" (no rented
+ * property, no crypto), and the line is left off the pack rather than shown as
+ * a gap; `withheld` is a line that applies and cannot be filled, with the
+ * condition that would fill it. Conflating them would either list Anlage V for a
+ * reader who owns nothing or hide a gap in the data behind silence.
+ */
+export type FormInput =
+  | {
+    kind: "known";
+    /** In the pack's currency, as the form asks for it. */
+    value: number;
+    /** How it was worked out, one step per entry, in words a reader can check. */
+    workings: string[];
+    /** What it was summed from, so a surprising figure leads somewhere. */
+    sources: Array<{ label: string; amount: number }>;
+  }
+  | {
+    kind: "withheld";
+    /** Names the condition, not the absence: what would fill it. */
+    reason: string;
+    /** The one action that fills it, when the reader can take one. */
+    fix?: string;
+  }
+  | { kind: "absent" };
+
+/**
+ * The facts a rule may ask for, for one person and one Tax year.
+ *
+ * A PORT, AND THE SEAM A LATER SLICE EXTENDS. Rules are pure over what this
+ * hands them; the Tax service builds it from the reader's scope. A rule needing
+ * the year's dividends adds a method here and its implementation in
+ * `src/services/tax-facts.ts`, never a query inside the rule, so the arithmetic
+ * stays testable as facts in, Form inputs out.
+ */
+export interface TaxFacts {
+  /** The Tax year, and its first and last day, `YYYY-MM-DD`. */
+  year: number;
+  from: string;
+  to: string;
+  /** The pack's currency: every Form input is in it. */
+  currency: string;
+}
+
+/** Where a rule applies, when the statute draws the line by geography. */
+export type GeographicCondition = "EU_EEA" | "NON_EU_EEA";
+
+/** How one Form line's input is derived from facts. */
+export type FormRule = {
+  /** The legal section, so a figure traces to the rule that produced it: "§20 Abs. 1 Nr. 1 EStG". */
+  authority: string;
+  /** Absent means the rule applies wherever the fact arose. */
+  where?: GeographicCondition;
+  /**
+   * The figure depends on the year having ended (a 31 December price), so in
+   * the open year the line is withheld rather than guessed early. The service
+   * applies this, so no rule has to remember it.
+   */
+  needsYearEnd?: boolean;
+  derive(facts: TaxFacts): FormInput | Promise<FormInput>;
+};
+
+/**
+ * One Form line, independent of the year's numbering.
+ *
+ * THE NUMBER AND OFFICIAL LABEL ARE NOT HERE: they move between years, so they
+ * live in `FormsPack.lineMaps` keyed by year. A year with no map shows the
+ * figure without a number rather than under last year's (ADR-0036).
+ */
+export type FormLine = {
+  /** Stable across years, in URLs and in stored ticks: "kap-foreign-dividends". */
+  key: string;
+  /** `TaxForm.key`. */
+  form: string;
+  /** What the line holds, in plain words. */
+  plain: string;
+  /** One sentence for a reader who finds the term hard. */
+  explanation: string;
+  /** Which documents back it: a key of `FormsPack.documents`. */
+  kind: string;
+  rule: FormRule;
+};
+
+/** Where a line sits on one year's form. */
+export type LinePlacement = {
+  /** The printed line number ("Zeile"). */
+  line: number;
+  /** The form's own wording, untranslated. */
+  official: string;
+};
+
+/** The order lots leave a holding in, and how far one queue reaches. */
+export type DisposalMatching = {
+  order: "FIFO" | "POOL" | "AVERAGE";
+  /** One queue per account, or one across every account the person holds. */
+  scope: "ACCOUNT" | "PERSON";
+  authority: string;
+};
+
+/** A statutory rate that changes by year, with where it comes from. */
+export type DatedRate = {
+  /** Which rate: "basiszins". */
+  key: string;
+  year: number;
+  /** As a percentage. */
+  pct: number;
+  authority: string;
+};
+
+/** A document a line rests on, for the checklist. */
+export type TaxDocument = {
+  /** Stable key, in stored ticks. */
+  key: string;
+  label: string;
+  /** Why it is on the list, in one line. */
+  why: string;
+};
+
+export type FormsPack = {
+  forms: TaxForm[];
+  /** Every line the pack can prepare, in form order. */
+  lines: FormLine[];
+  /** Per Tax year, per line key, where it sits. A year absent here has no numbers. */
+  lineMaps: Record<number, Record<string, LinePlacement>>;
+  /** Per asset kind. An absent kind means the pack prepares no disposals of it. */
+  matching: Partial<Record<"security" | "crypto", DisposalMatching>>;
+  rates: DatedRate[];
+  /** Per line `kind`, the documents it rests on. */
+  documents: Record<string, TaxDocument[]>;
+  /**
+   * The share of a joint account's income one holder declares by default, as a
+   * fraction: the default the law presumes, shown where it is applied and
+   * changeable there, never a question asked up front (ADR-0036).
+   */
+  jointAccountShare: { share: number; authority: string };
+  /** Year the declarations here were last checked. */
+  reviewedYear: number;
+};
+
+/* --- end #46 --- */

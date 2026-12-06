@@ -2,6 +2,9 @@ import {
   brazilMarginal, germanMarginal, portugalMarginal, ukMarginal, usMarginal,
 } from "./marginal";
 import type { Jurisdiction, PropertyPack } from "./types";
+/* --- #46 --- */
+import type { FormsPack } from "./types";
+/* --- end #46 --- */
 
 /** Asked by every jurisdiction that estimates a rate. */
 const incomeField = (label: string, help: string) =>
@@ -193,10 +196,52 @@ export const GENERIC: Jurisdiction = {
   fields: [],
 };
 
+/* --- #46 GERMANY'S FORMS ---------------------------------------------------
+   The four forms a resident's investments and lettings reach, and nothing
+   else: Anlage KAP (capital income), KAP-INV (investment funds), SO (private
+   sales and other income, which is where crypto goes) and V (letting).
+
+   NO LINES YET, ON PURPOSE. Each later slice adds its form's lines with their
+   rules, their per-year numbers and their documents; until then every form
+   says it has none, which is true, rather than carrying a line it cannot fill.
+   Sources for everything here: docs/research/tax-germany-research.md. */
+const GERMANY_FORMS: FormsPack = {
+  reviewedYear: 2026,
+  forms: [
+    { key: "KAP", name: "Anlage KAP", plain: "Capital income", reading: "investments" },
+    { key: "KAP-INV", name: "Anlage KAP-INV", plain: "Investment funds", reading: "investments" },
+    { key: "SO", name: "Anlage SO", plain: "Private sales and other income", reading: "investments" },
+    { key: "V", name: "Anlage V", plain: "Letting", reading: "property" },
+  ],
+  lines: [],
+  lineMaps: {},
+  matching: {
+    /* Per depot, which is how the banks apply it and how the tax office reads it:
+       one security at two brokers is two queues. */
+    security: { order: "FIFO", scope: "ACCOUNT", authority: "§20 Abs. 4 Satz 7 EStG" },
+    /* Per wallet, the simplification the 2025 letter allows. */
+    crypto: { order: "FIFO", scope: "ACCOUNT", authority: "BMF 06.03.2025" },
+  },
+  /* The base rate the Vorabpauschale is computed from, published each January
+     for the year before. 2027's is not out yet, so there is no row for it. */
+  rates: [
+    { key: "basiszins", year: 2025, pct: 2.53, authority: "§18 Abs. 4 InvStG" },
+    { key: "basiszins", year: 2026, pct: 3.2, authority: "§18 Abs. 4 InvStG; BMF 13.01.2026" },
+  ],
+  documents: {},
+  /* Joint creditors are entitled in equal shares unless something else is
+     agreed, which is the presumption a joint account starts from. */
+  jointAccountShare: { share: 0.5, authority: "§430 BGB" },
+};
+/* --- end #46 --- */
+
 export const GERMANY: Jurisdiction = {
   code: "DE",
   name: "Germany",
   property: GERMANY_PROPERTY,
+  /* --- #46 --- */
+  forms: GERMANY_FORMS,
+  /* --- end #46 --- */
   currency: "EUR",
   locale: "de-DE",
   brief:
