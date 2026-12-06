@@ -28,7 +28,7 @@ const line = (over: Partial<PackLine> & Pick<PackLine, "key">): PackLine => ({
   form: "A", line: 7, official: "Bekannte Zeile", plain: "Interest received", explanation: "Interest the banks paid.",
   authority: "Test Act §1",
   derived: { kind: "known", value: 80, workings: ["Summed the interest rows"], sources: [{ label: "Bank", amount: 80 }] },
-  override: null, figure: 80, provenance: "DERIVED", entered: false, needsReader: false, documents: [],
+  override: null, figure: 80, provenance: "DERIVED", entered: false, needsReader: false, documents: [], sinceFiling: null,
   ...over,
 });
 
@@ -55,7 +55,7 @@ const pack = (over: Partial<Extract<TaxPack, { kind: "PACK" }>> = {}): Extract<T
     { key: "statement", label: "Annual tax statement", why: "Backs the interest line.", gathered: true, note: "Blue folder", lines: ["a-known"] },
     { key: "lease", label: "Lease", why: "Backs the rent line.", gathered: false, note: null, lines: [] },
   ],
-  entered: 1, total: 3, ready: 2,
+  entered: 1, total: 3, ready: 2, filing: null,
   ...over,
 });
 

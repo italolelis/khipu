@@ -20,6 +20,7 @@ import { useState } from "react";
 import { Check, Copy, FileText } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dt } from "@/components/ui/date-text";
 import { Drawer } from "@/components/ui/drawer";
 import { Info } from "@/components/ui/info";
 import { Money } from "@/components/ui/money";
@@ -97,6 +98,41 @@ export function ProvenanceMark({ line }: { line: PackLine }) {
 }
 
 
+/**
+ * A line's figure is not the one filed (#51). Said as a badge in lists and as the
+ * filed figure beside the current one in the drawer: something to tell the tax
+ * office, so it is named in those words and never left as a colour.
+ */
+export function ChangedSinceFiled({ line }: { line: PackLine }) {
+  if (!line.sinceFiling) return null;
+  return <Badge variant="outline" className="text-[10.5px]">Changed since filed</Badge>;
+}
+
+function SinceFilingSection({ pack, line }: { pack: Pack; line: PackLine }) {
+  const s = line.sinceFiling;
+  if (!s || !pack.filing) return null;
+  return (
+    <section className="flex flex-col gap-2 rounded-lg bg-surface-2 p-3">
+      <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Changed since you filed</h3>
+      <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1.5">
+        <dt className="text-muted-foreground">Filed <Dt iso={pack.filing.filedOn} /></dt>
+        <dd>
+          {s.was !== null
+            ? <Money n={s.was} currency={pack.currency} decimals />
+            : <span className="text-muted-foreground">{s.added ? "This line was not in the filing" : "No figure yet"}</span>}
+        </dd>
+        <dt className="text-muted-foreground">Now</dt>
+        <dd>
+          {line.figure !== null
+            ? <Money n={line.figure} currency={pack.currency} decimals />
+            : <span className="text-muted-foreground">No figure yet</span>}
+        </dd>
+      </dl>
+      <p className="text-muted-foreground">Tell the tax office if this matters to what you sent.</p>
+    </section>
+  );
+}
+
 export function LineDrawer({ pack, line, formName, onClose }: {
   pack: Pack;
   line: PackLine;
@@ -123,6 +159,8 @@ export function LineDrawer({ pack, line, formName, onClose }: {
             : <span className="text-muted-foreground">No figure yet</span>}
           {line.figure !== null && <CopyButton value={line.figure} locale={pack.locale} />}
         </div>
+
+        <SinceFilingSection pack={pack} line={line} />
 
         {d.kind === "withheld" && (
           <div className="flex flex-col gap-1.5 rounded-lg bg-surface-2 p-3">

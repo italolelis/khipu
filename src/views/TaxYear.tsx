@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { AlertCircle, ArrowLeft } from "lucide-react";
+import { Dt } from "@/components/ui/date-text";
 import { Hero } from "@/components/ui/hero";
 import { Page } from "@/components/ui/page";
 import { Callout, Section } from "@/components/ui/section";
 import { TONE_TEXT } from "@/components/ui/tone";
 import { Progress } from "@/components/tax/parts";
+import { FilingControl } from "@/components/tax/FilingControl";
 import { ResidenceForm } from "@/components/tax/ResidenceForm";
 import type { TaxPack, TaxYearState } from "@/services/tax";
 
@@ -82,6 +84,18 @@ export function TaxYear({ pack }: { pack: TaxPack }) {
         {pack.provisional && pack.total > 0 && (
           <Callout>{pack.year} has not ended, so any figure here may still move.</Callout>
         )}
+        {/* CHANGED SINCE FILED IS A NOTICE ON THE OVERVIEW, not only a mark on a line:
+            a late correction is something to tell the tax office, and the reader
+            should not have to open every form to learn there is one. */}
+        {pack.filing && pack.filing.changed > 0 && (
+          <Callout variant="warn">
+            {pack.filing.changed} line{pack.filing.changed === 1 ? "" : "s"} changed since you filed on <Dt iso={pack.filing.filedOn} />.
+            Each is marked on its form.
+            {pack.filing.removed.length > 0 && (
+              <> No longer on the forms: {pack.filing.removed.map((r) => r.plain).join(", ")}.</>
+            )}
+          </Callout>
+        )}
       </>}
     >
       <Section title="Forms" description="Each form's lines, with the figure to type in. Never the tax owed.">
@@ -114,6 +128,12 @@ export function TaxYear({ pack }: { pack: TaxPack }) {
             current={pack.residence.country} moved={pack.residence.changedResidence} />
         </Section>
       )}
+      <Section title="Filing"
+        description={pack.filing
+          ? <>Filed on <Dt iso={pack.filing.filedOn} />. Khipu keeps those figures and shows any line that moves afterwards.</>
+          : "Mark the pack filed to keep its figures, so a later correction shows as changed since filed."}>
+        <FilingControl year={pack.year} filed={pack.filing !== null} canFile={!pack.provisional} />
+      </Section>
       <AllYears />
     </Page>
   );
