@@ -280,3 +280,86 @@ test("A JOINT ACCOUNT COUNTS AT HALF BY DEFAULT, says why, and the reader's shar
   assert.equal(figure((await lines(ctx)).get("kap-foreign-income")), 100);
   await assert.rejects(updateAccount(ctx, { id: need.accountId, patch: { ownershipShare: 1.5 } }), /fraction above 0/);
 });
+
+/* ------------- income a German bank already taxed: Zeile 7 and friends ------------- */
+
+test("INCOME A GERMAN BANK ALREADY TAXED FILLS ZEILE 7 FROM THE LEDGER, with no certificate waited for", async () => {
+  /* At Trade Republic: a share bought for 1,000 and sold for 1,300 (a share gain of
+     300) and a dividend of 40 gross. Zeile 7 is 340, Zeile 8 the 300 inside it. The
+     tax it took is one lump, so Zeilen 37 to 39 stay withheld and say so. */
+  const ctx = await reader();
+  const share = isin("US");
+  await load(ctx, "traderepublic", [account("tr", "Depot TR")], [
+    trade("tr0", "tr", "2024-01-03", share, 10, -1000),
+    trade("tr1", "tr", `${YEAR}-06-03`, share, -10, 1300),
+    dividend("trd", "tr", `${YEAR}-03-03`, share, 40),
+    taxOn("trt", "tr", `${YEAR}-03-03`, "trd", -10.55),
+  ], [holding("tr", share, "stock")]);
+  const ls = await lines(ctx);
+  const z7 = ls.get("kap-domestic-income");
+  assert.equal(figure(z7), 340);
+  assert.equal(z7!.line, 7);
+  assert.equal(figure(ls.get("kap-domestic-share-gains")), 300);
+  assert.equal(ls.get("kap-domestic-share-gains")!.line, 8);
+  for (const key of ["kap-domestic-capital-gains-tax", "kap-domestic-solidarity", "kap-domestic-church-tax"]) {
+    const l = ls.get(key);
+    assert.equal(l?.provenance, "WITHHELD", key);
+    assert.match(reason(l), /one figure per payment/);
+  }
+  assert.equal(ls.get("kap-domestic-capital-gains-tax")!.line, 37);
+  assert.equal(ls.get("kap-foreign-income"), undefined, "nothing at a foreign broker");
+});
+
+test("THE BANK'S LOSS POTS: a share loss offsets only share gains, and is carried forward rather than lost", async () => {
+  /* A share sold at a 200 loss and a dividend of 100 at the same bank: the share loss
+     cannot touch the dividend, so Zeile 7 is 100 and no share gain is inside it. */
+  const ctx = await reader();
+  const share = isin("US"), other = isin("US");
+  await load(ctx, "traderepublic", [account("tr", "Depot TR")], [
+    trade("tr0", "tr", "2024-01-03", share, 10, -1000),
+    trade("tr1", "tr", `${YEAR}-06-03`, share, -10, 800),
+    trade("tr2", "tr", "2024-01-03", other, 10, -1000),
+    dividend("trd", "tr", `${YEAR}-03-03`, other, 100),
+  ], [holding("tr", share, "stock"), holding("tr", other, "stock")]);
+  const ls = await lines(ctx);
+  const z7 = ls.get("kap-domestic-income");
+  assert.equal(figure(z7), 100);
+  assert.equal(ls.get("kap-domestic-share-gains"), undefined);
+  assert.ok(z7!.derived.kind === "known" && z7!.derived.workings.some((w) => /share loss of 200\.00 .*carried/.test(w)), JSON.stringify(z7!.derived));
+});
+
+test("A LOSS LEFT AT THE SAME BANK LAST YEAR IS CARRIED IN BY DEFAULT, and the workings say what a loss certificate would change", async () => {
+  /* 2024: a share sold at a 200 loss, nothing to offset it. 2025: a share gain of 300.
+     The bank carries the loss forward unless a certificate was asked for
+     (§43a Abs. 3 EStG), so Zeile 7 is 100 and Zeile 8 is 100. */
+  const ctx = await reader();
+  const a = isin("US"), b = isin("US");
+  await load(ctx, "traderepublic", [account("tr", "Depot TR")], [
+    trade("tr0", "tr", "2023-01-03", a, 10, -1000),
+    trade("tr1", "tr", "2024-06-03", a, -10, 800),
+    trade("tr2", "tr", "2024-01-03", b, 10, -1000),
+    trade("tr3", "tr", `${YEAR}-06-03`, b, -10, 1300),
+  ], [holding("tr", a, "stock"), holding("tr", b, "stock")]);
+  const ls = await lines(ctx);
+  const z7 = ls.get("kap-domestic-income");
+  assert.equal(figure(z7), 100);
+  assert.equal(figure(ls.get("kap-domestic-share-gains")), 100);
+  assert.ok(z7!.derived.kind === "known" && z7!.derived.workings.some((w) => /loss certificate/.test(w) && /2024/.test(w)));
+});
+
+test("A FUND AT A GERMAN BANK COUNTS AFTER ITS PARTIAL EXEMPTION, and an unclassified one withholds Zeile 7", async () => {
+  const ctx = await reader();
+  const fund = isin("IE");
+  await load(ctx, "traderepublic", [account("tr", "Depot TR")], [
+    /* Bought this year, so no Vorabpauschale from last year's end is due on it. */
+    trade("tr0", "tr", `${YEAR}-01-03`, fund, 10, -1000),
+    dividend("trd", "tr", `${YEAR}-03-03`, fund, 100),
+  ], [holding("tr", fund, "equity-etf")]);
+  const before = (await lines(ctx)).get("kap-domestic-income");
+  assert.equal(before?.provenance, "WITHHELD");
+  assert.ok(before!.derived.kind === "withheld" && before!.derived.needs?.some((n) => n.kind === "tax-classification"));
+  const id = (await getTaxClassifications(ctx, undefined)).securities.find((s) => s.isin === fund)!.securityId;
+  await setTaxClassification(ctx, { securityId: id, value: "EQUITY_FUND" });
+  const after = (await lines(ctx)).get("kap-domestic-income");
+  assert.equal(figure(after), 70, "100 less the 30% equity-fund exemption (§20 Abs. 1 InvStG)");
+});

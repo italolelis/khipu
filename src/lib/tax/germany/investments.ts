@@ -1,13 +1,25 @@
 /* ---------------------------------------------------------------------------
    ANLAGE KAP AND KAP-INV, FROM THE READER'S INVESTMENTS (#47, ADR-0036).
 
-   WHAT THESE LINES ARE FOR. Both forms ask only for income that "nicht dem
-   inländischen Steuerabzug unterlegen" has, which is income at a broker that is
-   not a German paying agent. Income at one that is (a Source declaring it
-   deducts German tax, `TaxAtSource.deductsFor`) is already on that bank's Tax
-   certificate, and is left out of every line here and named in its workings,
-   never added twice. Sources for every line and number:
-   docs/research/tax-germany-research.md § Anlage KAP, § Anlage KAP-INV.
+   WHAT THESE LINES ARE FOR. Zeilen 18 to 23 and KAP-INV ask only for income that
+   "nicht dem inländischen Steuerabzug unterlegen" has, which is income at a
+   broker that is not a German paying agent. Income at one that is (a Source
+   declaring it deducts German tax, `TaxAtSource.deductsFor`) is left out of them
+   and named in their workings, never added twice: it is Zeile 7's.
+
+   ZEILE 7 AND 8 ARE BUILT FROM THE LEDGER, NOT WAITED FOR. A German bank's Tax
+   certificate states them, and arrives months into the year; Khipu holds the
+   same trades and payments from the first of January. The figure follows the
+   certificate's own definition (BMF 16.05.2025, Rn. 26, 29, 34): the income
+   after the bank's loss offsetting and before the allowance, a fund's income
+   after its partial exemption (§20 InvStG), a share loss offsetting only share
+   gains, and a loss nothing offset carried to the next year at the same bank
+   (§43a Abs. 3 Satz 3 EStG) unless a loss certificate was asked for, which is
+   the one fact Khipu does not hold and says so. The tax the bank took (Zeilen
+   37 to 39) stays withheld while the Source reports it as one lump per payment.
+
+   Sources for every line and number: docs/research/tax-germany-research.md
+   § Anlage KAP, § Anlage KAP-INV.
 
    WHICH KAP LINE. The official guidance puts income "bei ausländischen
    Kreditinstituten" in Zeile 19, and keeps Zeile 18 for domestic income no
@@ -121,6 +133,9 @@ export type Item = { label: string; amount: number; account: TaxAccountFacts };
 export type Bucket = { items: Item[]; problems: Set<string>; needs: Map<string, FormNeed>; notes: Set<string> };
 
 const KEYS = {
+  domesticIncome: "kap-domestic-income",
+  domesticShareGains: "kap-domestic-share-gains",
+  domesticTax: ["kap-domestic-capital-gains-tax", "kap-domestic-solidarity", "kap-domestic-church-tax"] as const,
   foreignIncome: "kap-foreign-income",
   shareGains: "kap-share-gains",
   otherLosses: "kap-other-losses",
@@ -137,7 +152,13 @@ function analysis(inv: InvestmentFacts, facts: TaxFacts): Promise<Map<string, Bu
   let byYear = memo.get(inv);
   if (!byYear) { byYear = new Map(); memo.set(inv, byYear); }
   let a = byYear.get(facts.year);
-  if (!a) { a = analyse(inv, facts); byYear.set(facts.year, a); }
+  if (!a) {
+    a = Promise.all([analyse(inv, facts), domesticBuckets(inv, facts.year)]).then(([foreign, domestic]) => {
+      for (const [k, b] of domestic) foreign.set(k, b);
+      return foreign;
+    });
+    byYear.set(facts.year, a);
+  }
   return a;
 }
 
@@ -315,7 +336,7 @@ async function analyse(inv: InvestmentFacts, facts: TaxFacts): Promise<Map<strin
 
   if (covered.size) {
     for (const key of allKeys()) {
-      bucket(key).notes.add(`Not included: income at ${[...covered].sort().join(", ")}, which deducts German tax itself and reports it on its own Tax certificate`);
+      bucket(key).notes.add(`Not included: income at ${[...covered].sort().join(", ")}, which deducts German tax itself; it is on Zeile 7 instead`);
     }
   }
   return buckets;
@@ -391,6 +412,209 @@ async function vorabpauschaleBorne(
   return { total };
 }
 
+/* ------------------- income a German paying agent taxed ------------------- */
+
+/** The partial exemption of a fund's income by its type (§20 Abs. 1 to 3 InvStG); other funds have none. */
+const PARTIAL_EXEMPTION: Record<FundType, { pct: number; authority: string }> = {
+  EQUITY_FUND: { pct: 30, authority: "§20 Abs. 1 Satz 1 InvStG" },
+  MIXED_FUND: { pct: 15, authority: "§20 Abs. 2 InvStG" },
+  REAL_ESTATE_FUND: { pct: 60, authority: "§20 Abs. 3 Satz 1 InvStG" },
+  FOREIGN_REAL_ESTATE_FUND: { pct: 80, authority: "§20 Abs. 3 Satz 2 InvStG" },
+  OTHER_FUND: { pct: 0, authority: "§20 InvStG" },
+};
+
+/** One account's year at a German paying agent: what went into each of its two loss pots, and what stops a figure. */
+type DomesticYear = {
+  /** Shares: gains and losses on selling them, which only offset each other. */
+  share: number;
+  /** Everything else: payments, other sales, Vorabpauschalen. A loss here offsets anything. */
+  other: number;
+  parts: string[];
+  problems: Set<string>;
+  needs: Map<string, FormNeed>;
+};
+
+const domesticMemo = new WeakMap<InvestmentFacts, Promise<Map<string, Map<number, DomesticYear>>>>();
+
+/**
+ * Every year's items at every account a German paying agent keeps, in one pass:
+ * Zeile 7 of one year depends on every year before it at the same bank, through
+ * the loss it carried, so the years are folded in order and never alone.
+ */
+function domesticYears(inv: InvestmentFacts): Promise<Map<string, Map<number, DomesticYear>>> {
+  let m = domesticMemo.get(inv);
+  if (!m) { m = collectDomestic(inv); domesticMemo.set(inv, m); }
+  return m;
+}
+
+async function collectDomestic(inv: InvestmentFacts): Promise<Map<string, Map<number, DomesticYear>>> {
+  const out = new Map<string, Map<number, DomesticYear>>();
+  const yearOf = (accountId: string, date: string): DomesticYear => {
+    let years = out.get(accountId);
+    if (!years) { years = new Map(); out.set(accountId, years); }
+    const y = Number(date.slice(0, 4));
+    let d = years.get(y);
+    if (!d) { d = { share: 0, other: 0, parts: [], problems: new Set(), needs: new Map() }; years.set(y, d); }
+    return d;
+  };
+  const unclassified = (d: DomesticYear, s: TaxSecurityFacts | undefined, id: string) => {
+    d.problems.add(`${s?.name ?? id} is not classified, so Khipu cannot tell whether its income is a fund's, which counts after a partial exemption`);
+    d.needs.set(`class:${id}`, {
+      kind: "tax-classification", securityId: id, name: s?.name ?? id, isin: s?.isin ?? null, proposal: s?.proposal ?? null,
+      choices: GERMAN_CLASSIFICATIONS,
+    });
+  };
+  /** A fund's amount after its partial exemption, with the step that says so. */
+  const exempted = (amount: number, type: FundType, label: string, d: DomesticYear): number => {
+    const tf = PARTIAL_EXEMPTION[type];
+    if (tf.pct === 0) return amount;
+    const after = amount * (1 - tf.pct / 100);
+    d.parts.push(`${label}: ${eur(amount)} less the ${tf.pct}% partial exemption (${tf.authority}) is ${eur(after)}`);
+    return after;
+  };
+
+  for (const p of inv.payments) {
+    const a = inv.accounts.get(p.accountId);
+    if (!a || !deducts(a, p.date)) continue;
+    const d = yearOf(a.id, p.date);
+    const s = p.securityId ? inv.securities.get(p.securityId) : undefined;
+    const label = p.kind === "interest" ? `Interest on ${p.date}` : `${s?.name ?? p.securityId ?? "a payment"} on ${p.date}`;
+    if (a.taxAtSource?.payments !== "gross") {
+      d.problems.add(`${a.name} records each payment as the cash received, so the gross the bank's figure counts is not known`);
+      continue;
+    }
+    if (p.amount === null) { d.problems.add(`A payment to ${a.name} on ${p.date} has no exchange rate on its date`); continue; }
+    const what: What = p.kind === "interest" ? { fund: false, share: false } : germanKindOf(s);
+    if (what.fund === null || (what.fund && !what.type)) { unclassified(d, s, p.securityId ?? "unknown"); continue; }
+    d.other += what.fund ? exempted(p.amount, what.type!, label, d) : p.amount;
+    if (!what.fund) d.parts.push(`${label}: ${eur(p.amount)}`);
+  }
+
+  const ledger = inv.ledger;
+  if (ledger) {
+    for (const x of ledger.disposals) {
+      const a = inv.accounts.get(x.accountId);
+      if (!a || !deducts(a, x.date)) continue;
+      const d = yearOf(a.id, x.date);
+      const s = inv.securities.get(x.securityId);
+      const what = germanKindOf(s);
+      const label = `${s?.name ?? x.securityId}, sold ${x.date}`;
+      if (what.fund === null || (what.fund && !what.type)) { unclassified(d, s, x.securityId); continue; }
+      const refused = refusalOf(x, what);
+      if (refused) { d.problems.add(`${s?.name ?? x.securityId} in ${a.name}: ${refused}`); continue; }
+      let gain = x.proceeds! - x.cost!;
+      if (what.fund) {
+        const vp = await vorabpauschaleBorne(inv, x);
+        if ("withheld" in vp) { d.problems.add(`${label}: ${vp.withheld}`); continue; }
+        gain -= vp.total;
+        d.other += exempted(gain, what.type!, `${label}, less ${eur(vp.total)} of Vorabpauschalen borne`, d);
+        continue;
+      }
+      if (what.share === null) { d.problems.add(`${s?.name ?? x.securityId} is not a fund, and Khipu does not know whether it is a share`); continue; }
+      if (what.share) d.share += gain; else d.other += gain;
+      d.parts.push(`${label}: ${gain >= 0 ? "gain" : "loss"} of ${eur(Math.abs(gain))}${what.share ? " (share)" : ""}`);
+    }
+
+    /* A VORABPAUSCHALE is the bank's to tax in the January it is deemed received. */
+    const years = [...new Set([...ledger.heldAtYearEnd.keys()])].filter((y) => y >= 2018);
+    for (const vpYear of years) {
+      const received = deemedReceived(vpYear);
+      for (const lot of lotsHeldAt(ledger, vpYear)) {
+        const a = inv.accounts.get(lot.accountId);
+        if (!a || !deducts(a, received)) continue;
+        const s = inv.securities.get(lot.securityId);
+        const what = germanKindOf(s);
+        if (what.fund === false) continue;
+        const d = yearOf(a.id, received);
+        if (what.fund === null || !what.type) { unclassified(d, s, lot.securityId); continue; }
+        const unit = await vpPerUnit(inv, lot.securityId, vpYear);
+        if ("withheld" in unit) { d.problems.add(`${s?.name ?? lot.securityId}: ${unit.withheld}`); continue; }
+        if (unit.perUnit === 0) continue;
+        const amount = lot.quantity * unit.perUnit * monthFactor(lot.acquired, vpYear);
+        d.other += exempted(amount, what.type, `${s?.name ?? lot.securityId}, Vorabpauschale ${vpYear}`, d);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Zeile 7 and 8 for one Tax year, account by account at every German paying
+ * agent, folding each account's years in order through its two loss pots.
+ */
+async function domesticBuckets(inv: InvestmentFacts, year: number): Promise<Map<string, Bucket>> {
+  const income: Bucket = { items: [], problems: new Set(), needs: new Map(), notes: new Set() };
+  const shares: Bucket = { items: [], problems: new Set(), needs: new Map(), notes: new Set() };
+  const taxes: Bucket = { items: [], problems: new Set(), needs: new Map(), notes: new Set() };
+  for (const [accountId, years] of await domesticYears(inv)) {
+    const a = inv.accounts.get(accountId)!;
+    const here = years.get(year);
+    if (!here) continue;
+    /* THE POTS, carried from the account's first year (§43a Abs. 3 Satz 2 and 3 EStG). */
+    let shareCarry = 0, otherCarry = 0;
+    const carried: string[] = [];
+    const earlier: string[] = [];
+    for (const y of [...years.keys()].sort((x, z) => x - z)) {
+      if (y > year) break;
+      const d = years.get(y)!;
+      if (y < year && d.problems.size) {
+        earlier.push(`${y}: ${[...d.problems][0]}`);
+        continue;
+      }
+      const share = d.share + shareCarry;
+      const sharePos = Math.max(share, 0);
+      const total = sharePos + d.other + otherCarry;
+      const result = { z7: Math.max(total, 0), z8: total >= 0 && d.other + otherCarry >= 0 ? sharePos : null, sharePos };
+      if (y < year) {
+        const sc = Math.min(share, 0), oc = Math.min(total, 0);
+        if (sc < 0 || oc < 0) {
+          carried.push(`${y}: ${[sc < 0 ? `a share loss of ${eur(-sc)}` : null, oc < 0 ? `another loss of ${eur(-oc)}` : null].filter(Boolean).join(" and ")}`);
+        }
+        shareCarry = sc;
+        otherCarry = oc;
+        continue;
+      }
+      /* THE YEAR ITSELF. */
+      if (earlier.length) {
+        income.problems.add(`${a.name}: a loss carried from an earlier year cannot be known, because ${earlier[0]}`);
+        shares.problems.add(`${a.name}: a loss carried from an earlier year cannot be known, because ${earlier[0]}`);
+        continue;
+      }
+      for (const p of d.problems) { income.problems.add(`${a.name}: ${p}`); shares.problems.add(`${a.name}: ${p}`); }
+      for (const [k, n] of d.needs) { income.needs.set(k, n); shares.needs.set(k, n); }
+      if (d.problems.size) continue;
+      const detail = `${a.name}: ${d.parts.join("; ")}`;
+      income.notes.add(detail);
+      if (carried.length) {
+        income.notes.add(`${a.name}: carried in from earlier years, as the bank does (§43a Abs. 3 Satz 3 EStG): ${carried.join("; ")}. `
+          + "If you asked for a loss certificate for that year, the loss left the bank then and this figure is higher");
+      }
+      if (share < 0) {
+        income.notes.add(`${a.name}: a share loss of ${eur(-share)} offsets only share gains, so it is not in this figure and is carried to the next year (§20 Abs. 6 Satz 4, §43a Abs. 3 Satz 3 EStG)`);
+      }
+      if (total < 0) {
+        income.notes.add(`${a.name}: a loss of ${eur(-total)} is left after offsetting, so the figure is 0 and the loss is carried to the next year (§43a Abs. 3 Satz 3 EStG)`);
+      }
+      income.items.push({ label: `${a.name}, after the bank's loss offsetting`, amount: result.z7, account: a });
+      if (result.z8 === null) {
+        if (sharePos > 0) shares.problems.add(`${a.name}: a loss other than on shares offset part of the year, and how much of the share gain survives it is not settled here`);
+      } else if (result.z8 > 0) {
+        shares.items.push({ label: `${a.name}, share gains after share losses`, amount: result.z8, account: a });
+      }
+      /* THE TAX THE BANK TOOK, which only the Source's breakdown could split by kind. */
+      const why = a.taxAtSource?.breakdown === "lump"
+        ? `${a.name} reports its tax as one figure per payment, which does not say how much was Kapitalertragsteuer, Solidaritätszuschlag or church tax`
+        : `${a.name}'s tax rows do not say which of them were Kapitalertragsteuer, Solidaritätszuschlag or church tax`;
+      taxes.problems.add(why);
+    }
+  }
+  const note = "Needed on the return only when you ask for the Günstigerprüfung or a review of the tax withheld (Zeilen 4 and 5), or declare church tax the bank did not take (Zeile 6)";
+  if (income.items.length) income.notes.add(note);
+  const out = new Map<string, Bucket>([[KEYS.domesticIncome, income], [KEYS.domesticShareGains, shares]]);
+  for (const k of KEYS.domesticTax) out.set(k, taxes);
+  return out;
+}
+
 /* --------------------------------- lines -------------------------------- */
 
 function allKeys(): string[] {
@@ -446,7 +670,33 @@ const kap = (key: string, plain: string, explanation: string, kind: string, auth
 const inv = (key: string, plain: string, explanation: string, kind: string, authority: string): FormLine =>
   ({ key, form: "KAP-INV", plain, explanation, kind, rule: rule(authority, key) });
 
+/** The tax a German bank took, which the reader copies from its certificate while the Source's lump cannot be split. */
+function domesticTaxRule(authority: string, key: string): FormRule {
+  return {
+    authority,
+    derive: async (facts) => {
+      const i = inputOf((await analysis(await facts.investments(), facts)).get(key));
+      return i.kind === "withheld" ? { ...i, fix: "Copy it from the bank's Tax certificate as your own figure" } : i;
+    },
+  };
+}
+
 export const INVESTMENT_LINES: FormLine[] = [
+  kap(KEYS.domesticIncome, "Capital income a German bank already taxed",
+    "Everything a German bank taxed for you in the year, after it offset your losses and before the allowance, as its Tax certificate states it.",
+    "capital-income-domestic", "§20 EStG; §43a Abs. 3 EStG; BMF 16.05.2025 Rn. 26"),
+  kap(KEYS.domesticShareGains, "Of which: gains on sales of shares, at a German bank",
+    "The share gains inside the figure above, after share losses at the same bank.",
+    "capital-income-domestic", "§20 Abs. 2 Satz 1 Nr. 1, Abs. 6 Satz 4 EStG"),
+  ...([
+    ["kap-domestic-capital-gains-tax", "Kapitalertragsteuer a German bank took", "§43 Abs. 1, §43a Abs. 1 EStG"],
+    ["kap-domestic-solidarity", "Solidarity surcharge a German bank took", "§3 Abs. 1 Nr. 5 SolZG"],
+    ["kap-domestic-church-tax", "Church tax a German bank took", "§51a Abs. 2b EStG"],
+  ] as const).map(([key, plain, authority]): FormLine => ({
+    key, form: "KAP", plain, kind: "capital-income-domestic",
+    explanation: "Tax the bank took from the income above, as its Tax certificate states it; it is credited against your tax.",
+    rule: domesticTaxRule(authority, key),
+  })),
   kap(KEYS.foreignIncome, "Capital income at foreign brokers",
     "Dividends, interest and the net gain or loss on sales, at brokers that took no German tax, other than funds.",
     "capital-income-foreign", "§20 Abs. 1, 2 EStG; §32d Abs. 3 EStG"),
@@ -488,18 +738,34 @@ const KAP_COMMON: Record<string, LinePlacement> = {
   [KEYS.foreignTax]: { line: 41, official: "Anrechenbare noch nicht angerechnete ausländische Steuern" },
 };
 
+/* Zeilen 7, 8 and 37 to 39 as the official Anlage KAP 2025 prints them
+   (2025AnlKAP051NET and 053NET, October 2025). 2024's numbering for them was not
+   read, so 2024 shows them without a number rather than under 2025's. */
+const KAP_DOMESTIC_2025: Record<string, LinePlacement> = {
+  [KEYS.domesticIncome]: { line: 7, official: "Kapitalerträge, die dem inländischen Steuerabzug unterlegen haben: Kapitalerträge" },
+  [KEYS.domesticShareGains]: { line: 8, official: "In Zeile 7 enthaltene Gewinne aus Aktienveräußerungen" },
+  "kap-domestic-capital-gains-tax": { line: 37, official: "Kapitalertragsteuer" },
+  "kap-domestic-solidarity": { line: 38, official: "Solidaritätszuschlag" },
+  "kap-domestic-church-tax": { line: 39, official: "Kirchensteuer zur Kapitalertragsteuer" },
+};
+
 export const INVESTMENT_LINE_MAPS: Record<number, Record<string, LinePlacement>> = {
   2024: {
     [KEYS.foreignIncome]: { line: 19, official: "Ausländische Kapitalerträge (ohne Beträge laut den Zeilen 24, 25, 26a und 52)" },
     ...KAP_COMMON, ...KAP_INV_PLACEMENTS,
   },
   2025: {
+    ...KAP_DOMESTIC_2025,
     [KEYS.foreignIncome]: { line: 19, official: "Ausländische Kapitalerträge (ohne Beträge laut den Zeilen 26a und 52)" },
     ...KAP_COMMON, ...KAP_INV_PLACEMENTS,
   },
 };
 
 export const INVESTMENT_DOCUMENTS: Record<string, TaxDocument[]> = {
+  "capital-income-domestic": [
+    { key: "bank-tax-certificates", label: "Each German bank's Tax certificate (Steuerbescheinigung)",
+      why: "Its Zeile 7 should agree with the figure here, and the tax the bank took is copied from it." },
+  ],
   "capital-income-foreign": [
     { key: "broker-annual-statements", label: "Each foreign broker's annual statement of income and sales",
       why: "The tax office may ask for it; it is what the figures here should agree with." },

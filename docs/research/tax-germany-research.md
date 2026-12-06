@@ -115,9 +115,51 @@ and its Anleitung.
   support pages now need a login. The only evidence is secondary (Portfolio
   Performance's TradeRepublicCSVExtractor fixtures: the payment is gross and the tax
   is one figure, about 37% on a Norwegian dividend, so it includes the foreign
-  withholding): UNVERIFIED. Khipu therefore never splits the lump; Trade Republic
-  deducts German tax and its income is on its own certificate, so no line here sums
-  it, and a lump at a Source that does not deduct withholds the foreign-tax line.
+  withholding): UNVERIFIED. Khipu therefore never splits the lump; a lump at a Source
+  that does not deduct withholds the foreign-tax line, and at one that does it
+  withholds Zeilen 37 to 39 (below).
+
+### Settled in the review of the Tax pack (December 2026)
+
+- **Anlage KAP 2025, domestic income** (2025AnlKAP051NET to 053NET, October 2025, read
+  from a steuern.de copy with pdftotext): heading "Kapitalerträge, die dem inländischen
+  Steuerabzug unterlegen haben", Z.7 "Kapitalerträge", Z.8 "In Zeile 7 enthaltene
+  Gewinne aus Aktienveräußerungen", Z.9 Stillhalterprämien and Termingeschäfte, Z.10
+  Alt-Anteile §56 Abs. 6 InvStG, Z.11 Ersatzbemessungsgrundlage, Z.12 "Nicht
+  ausgeglichene Verluste ohne Verluste aus der Veräußerung von Aktien", Z.13 the same
+  for shares, Z.14 Termingeschäfte losses, Z.15 bad-debt losses, Z.16/17 the allowance
+  used. Z.37 "Kapitalertragsteuer", Z.38 "Solidaritätszuschlag", Z.39 "Kirchensteuer
+  zur Kapitalertragsteuer" under "Steuerabzugsbeträge zu Erträgen in den Zeilen 7 bis 23
+  und zu Investmenterträgen laut Anlage KAP-INV". Z.4 and Z.5 are the requests
+  (Günstigerprüfung, review of the tax withheld), Z.6 church tax not withheld. Khipu
+  builds Z.7, Z.8 and Z.37 to 39; 2024's numbering for these was not read.
+- **What the certificate's Zeile 7 is** (BMF 16.05.2025, IV C 1 - S 2401/00008/014/051,
+  "Ausstellung von Steuerbescheinigungen", read from bundesfinanzministerium.de): Rn. 26
+  "die Höhe der Kapitalerträge nach Verlustverrechnung und vor Berücksichtigung des
+  Sparer-Pauschbetrags (nur positiver Saldo)"; a negative balance appears only in the
+  loss lines, and only when a loss certificate is asked for. Rn. 29: investment income
+  (distributions, Vorabpauschalen, sale gains) is in it, after the partial exemption of
+  §20 InvStG only ("Nur diese Teile ... auszuweisen"). Rn. 34: other losses offset any
+  capital income, share losses only share gains. The letter's own numbering already
+  moves Z.12 to Z.11 from 2026 ("bis einschließlich VZ 2025 in Zeile 12").
+- **The bank carries an unused loss forward** (§43a Abs. 3 Satz 3 EStG, gesetze-im-
+  internet.de: "Der nicht ausgeglichene Verlust ist auf das nächste Kalenderjahr zu
+  übertragen"), unless a certificate is asked for by 15 December (Satz 4 and 5), in
+  which case the carry-forward lapses. Khipu does not know whether one was asked for,
+  so Zeile 7 applies the statute's default and says what a certificate would change.
+- **Partial exemption** (§20 InvStG, gesetze-im-internet.de): equity funds 30% (Abs. 1
+  Satz 1), mixed funds half of that (Abs. 2), real estate funds 60% (Abs. 3 Satz 1),
+  foreign real estate funds 80% (Abs. 3 Satz 2).
+- **Whole euros, rounded in the filer's favour.** The Anleitung zur
+  Einkommensteuererklärung 2025 (ESt 1 A, September 2025), "So füllen Sie die Vordrucke
+  aus": "Tragen Sie bitte alle Beträge in Euro ein. Cent-Beträge runden Sie zu Ihren
+  Gunsten auf volle Euro-Beträge auf oder ab, es sei denn, die Vordrucke sehen
+  ausdrücklich die Eintragung von Cent-Beträgen vor." Which fields take cents is read
+  off the 2025 forms themselves (a field printed ",–" is whole euros, one headed "EUR Ct"
+  takes cents): Anlage KAP Z.7 to 23 whole euros, Z.37 to 45 cents; Anlage KAP-INV
+  whole euros; Anlage V Z.33, 36, 46, 49, 55 and the cost lines whole euros; Anlage SO
+  Z.15 to 20 and 48 to 58 whole euros (buhl.de "alle-formulare-2025" copy). So an income
+  rounds down and a cost or a loss rounds up; the workings keep the cents.
 
 ## Crypto (Anlage SO)
 

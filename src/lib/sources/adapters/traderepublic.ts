@@ -121,7 +121,8 @@ export const tradeRepublicAdapter: SourceAdapter = {
        reconciles). A German bank, deducting German tax for a resident. And one
        `tax` figure per event that the export does not break down, which the
        evidence says includes tax abroad: a "lump", never split by Khipu
-       (docs/research/tax-germany-research.md § Sources). */
+       (docs/research/tax-germany-research.md § Sources). Its income is Anlage
+       KAP Zeile 7's, built from these rows; only the tax lines stay withheld. */
     taxAtSource: { payments: "gross", deductsFor: [{ country: "DE" }], breakdown: "lump" },
   },
 
