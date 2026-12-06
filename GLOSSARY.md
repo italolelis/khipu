@@ -148,7 +148,9 @@ which is the time-weighted return's question.
 _Avoid_: Profit, P&L — both are used for the unrealised figure just as often, and
 this app needs the two words to stay apart. Also avoid presenting it by tax year
 as though that made it a tax figure: it is proceeds less cost, and the app
-computes no liability from it.
+computes no liability from it. The one place realised gains are grouped by Tax
+year is the Tax pack, where they are Form inputs under the jurisdiction's own
+disposal rule and currency conversion, labelled as such (ADR-0036).
 
 **Return of capital**:
 Cash a Security pays out that is the owner's own money coming back rather than
@@ -511,16 +513,22 @@ shapes even where the names and rates differ. Carries its own Acquisition,
 Financing or Running purpose, which no jurisdiction changes.
 
 **Jurisdiction pack**:
-What one country adds to the country-neutral model — local names for Cost
-kinds, named regions and their duty rates, keyword patterns that recognise a
-cost in a bank description, and any holding period. A country without one is
-not broken: it gets the neutral structure and no figures. Silence is about
-figures, never about structure.
+What one country adds to the country-neutral model. A pack plays two parts, and
+a Property can meet a different country in each. AS THE PROPERTY'S COUNTRY it
+supplies local names for Cost kinds, named regions and their duty rates, keyword
+patterns that recognise a cost in a bank description, and that country's own
+taxation of a sale, named as that country's. AS THE READER'S RESIDENCE it
+supplies the rules of the reader's own tax: the Holding period, depreciation and
+the forms. A country without one is not broken: it gets the neutral structure
+and no figures. Silence is about figures, never about structure.
 
 **Holding period**:
 A date after which selling is treated differently, counted from the binding
 contract rather than completion or handover — on an off-plan purchase those can
-be years apart.
+be years apart. Declared by the reader's residence and applied to every Property
+wherever it is: a resident's own tax follows the resident, so a flat abroad has
+the same date as one at home. Whether a treaty gives the Property's country the
+right to tax the sale instead is not modelled, and is said beside the date.
 _Avoid_: Speculation period, ownership period
 
 **Claimed transaction**:
@@ -834,6 +842,93 @@ read as a change in the finances when it is a gap in the data — so a window th
 reaches into one names it ("Sep 2026 not closed yet") rather than counting it.
 _Avoid_: Complete month, full month — "full" already means a month a hand-built
 aggregate sits behind, which is a different claim.
+
+### What a tax year asks for
+
+Khipu prepares what a tax return asks for and never states what is owed. These
+words keep that line visible: each names something the reader carries to a form
+or to an advisor, and none of them is a liability. ADR-0036.
+
+**Tax year**:
+The period one jurisdiction assesses income over. The calendar year in most
+countries; April to April in the United Kingdom. A Tax year that has not ended is
+open, and everything prepared for it is provisional.
+_Avoid_: Fiscal year (a company's), year — on its own it hides which of the two
+calendars is meant.
+
+**Form line**:
+One numbered field on one official form, for one Tax year. The unit everything
+here is keyed to, because every filing tool and every advisor ends at the same
+form. Line numbers move between years, so a Form line always carries its year,
+and a year whose layout is not yet known shows its figures without numbers rather
+than under last year's.
+_Avoid_: Box, field, entry — each is used by some tool for its own screen, and
+the official line is the one thing they all share.
+
+**Form input**:
+The figure Khipu prepares for a Form line: arithmetic over facts it holds, plus a
+rule the jurisdiction pack cites by its legal section, with the workings shown.
+Never the tax due on it, never an allowance netted against a total, and never a
+choice the law leaves to the reader: where there is one, each option's figure is
+shown beside the other.
+_Avoid_: Tax figure, tax amount — both suggest what is owed.
+
+**Tax certificate**:
+A bank's or broker's own statement of the figures for the Form lines it reports
+on. A document the reader keeps, and one the checklist may name; Khipu neither
+imports nor reads it, because its layout changes yearly and every issuer's
+differs. What Khipu derives from the ledger is what it offers instead.
+_Avoid_: Tax statement, annual statement — a Statement is already the file a
+Source exports.
+
+**Line override**:
+A figure the reader puts on a Form line in place of the one Khipu derived, for
+whatever reason they have. It outranks the Form input, as any figure the reader
+states outranks a computed one, and the derived figure stays beside it so a
+difference is visible rather than lost.
+_Avoid_: Correction — it says Khipu was wrong, which it may not have been.
+
+**Tax pack**:
+Everything Khipu prepares for one person and one Tax year: the Form inputs, their
+workings, any Line overrides beside them, and the documents each line rests on.
+What the reader types into filing software or hands to an advisor.
+_Avoid_: Tax return — the return is what is filed, and "return" already means an
+investment return everywhere else in this app. Tax report — suggests a finished
+assessment.
+
+**Filed**:
+A Tax pack the reader has marked as submitted. Its Form inputs are kept as they
+stood at that moment, so a later import that changes a figure shows as a change
+since filing, something to tell the tax authority, rather than silently
+rewriting what was sent.
+_Avoid_: Submitted, closed, final — Khipu submits nothing, and a filed year can
+still change underneath.
+
+**Tax at source**:
+Tax a payer kept back before the money arrived: a bank's tax on interest or
+gains, a country's tax on a dividend it paid abroad. Recorded as its own
+Transaction beside the payment it was taken from, so the payment's gross and the
+cash received both stay facts. A Source that does not report it leaves the lines
+that need it Withheld.
+_Avoid_: Withheld tax, withholding — **Withheld** is Khipu declining to state a
+figure, and the two would meet on every investment line.
+
+**Tax classification**:
+What one jurisdiction treats a Security as for tax: in Germany an equity, mixed
+or real-estate fund, another fund, or no fund at all; in the United Kingdom a
+reporting or non-reporting offshore fund. One per Security and jurisdiction,
+carried with who said so: a Source, the reader, or a model's proposal the
+reader confirmed. Never read off the Security's name.
+_Avoid_: Tax class — the German Steuerklasse already uses it. Asset class — what
+a fund holds, which is a different question with a different answer.
+
+**Ownership share**:
+The part of an Account or a Property that belongs to the reader, for the forms
+that are filed per person. A joint account held half each puts half of its
+interest on each person's form. Defaults to all of it, and every Form input
+drawn from a shared one says the share it applied.
+_Avoid_: Stake, split — a split already divides one Transaction between
+Categories.
 
 ### Whose money the figures cover
 
