@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GERMAN_YEAR_END } from "../germany/year-end";
 import { runYearEnd } from "../year-end";
-import type { InvestmentFacts, TaxAccountFacts, TaxPaymentFacts, YearEndCryptoLot, YearEndFacts } from "../types";
+import type { InvestmentFacts, TaxAccountFacts, TaxPaymentFacts, TaxSecurityFacts, YearEndCryptoLot, YearEndFacts } from "../types";
 import type { TaxDisposal as LedgerDisposal } from "../ledger";
 
 /* ---------------------------------------------------------------------------
@@ -34,11 +34,16 @@ const paid = (accountId: string, date: string, amount: number | null): TaxPaymen
 function facts(over: {
   asOf: string; banks?: Bank[]; disposals?: LedgerDisposal[]; payments?: TaxPaymentFacts[];
   lots?: YearEndCryptoLot[]; cryptoYears?: number | null; allowance?: boolean;
+  /** Securities the reader holds or held, and the ids of those still held at the end of each year. */
+  securities?: TaxSecurityFacts[]; held?: Record<number, string[]>;
 }): YearEndFacts {
+  const heldAtYearEnd = new Map(Object.entries(over.held ?? {}).map(([y, ids]) => [Number(y), ids.map((id, i) => ({
+    lotId: `${id}-${i}`, accountId: "a", securityId: id, acquired: `${Number(y)}-01-02`, quantity: 1, unitCost: 10,
+  }))]));
   const inv = {
     accounts: new Map((over.banks ?? []).map((b) => [b.id, account(b)])),
-    securities: new Map(), payments: over.payments ?? [], strayTaxes: [],
-    ledger: { disposals: over.disposals ?? [], heldAtYearEnd: new Map(), heldOn: () => 0, moves: [], unpairedArrivals: [] },
+    securities: new Map((over.securities ?? []).map((x) => [x.id, x])), payments: over.payments ?? [], strayTaxes: [],
+    ledger: { disposals: over.disposals ?? [], heldAtYearEnd, heldOn: () => 0, moves: [], unpairedArrivals: [] },
     cryptoLedger: null,
     yearCloses: async () => ({ first: null, last: null }),
   } as InvestmentFacts;
@@ -244,4 +249,53 @@ test("THE ALLOWANCE A RULE READS IS THE ONE IT NAMES, not whichever the pack lis
   assert.deepEqual(allowanceOf(j, "sparer-pauschbetrag"), { label: "Allowance", localName: "Sparerpauschbetrag", amount: 1000 });
   assert.equal(allowanceOf(j, "nothing-by-this-name"), null);
   assert.equal(allowanceOf({ allowances: [{ key: "k", label: "No amount", note: "" }] }, "k"), null, "an allowance with no amount states none");
+});
+
+/* ------------------------- funds with no classification ------------------------- */
+
+const security = (id: string, name: string, over: Partial<TaxSecurityFacts> = {}): TaxSecurityFacts => ({
+  id, name, isin: null, assetClass: "equity-etf", coin: false, classification: null, proposal: null, ...over,
+});
+
+test("A FUND WITH NO CLASSIFICATION IS NAMED BEFORE THE YEAR ENDS, DATED 31 DECEMBER, AND GONE ON 1 JANUARY", async () => {
+  const base = { securities: [security("F1", "World Fund")], held: { 2026: ["F1"] } };
+  assert.deepEqual(await ids(facts({ ...base, asOf: "2026-11-15" })), [], "46 days before");
+  const f = await find(facts({ ...base, asOf: "2026-11-16" }), "tax-fund-classification");
+  assert.ok(f);
+  assert.equal(f.date, "2026-12-31");
+  assert.equal(f.until, "2026-12-31");
+  assert.equal(f.severity, "low");
+  assert.match(f.title, /1 fund has no tax classification for 2026/);
+  assert.match(f.detail, /World Fund/);
+  assert.match(f.detail, /withheld/);
+  assert.doesNotMatch(`${f.title} ${f.detail} ${f.action ?? ""}`, /deadline|penalt|tax-free|you owe|refund/i);
+  assert.deepEqual(await ids(facts({ ...base, asOf: "2026-12-31" })), ["tax-fund-classification-2026"]);
+  assert.deepEqual(await ids(facts({ ...base, asOf: "2027-01-01" })), [], "the year's pack names it from here on");
+});
+
+test("only what the forms still need a type for: classified funds, shares, coins and others' securities stay silent", async () => {
+  const securities = [
+    security("F1", "Classified Fund", { classification: { value: "EQUITY_FUND", provenance: "READER" } }),
+    security("S1", "A Share", { assetClass: "stock" }),
+    security("C1", "Coin", { assetClass: "crypto", coin: true }),
+    security("U1", "Unknown Thing", { assetClass: null }),
+  ];
+  const f = await find(facts({ securities, held: { 2026: ["F1", "S1", "C1", "U1"] }, asOf: "2026-12-01" }), "tax-fund-classification");
+  assert.ok(f, "a security of no known kind needs a type too");
+  assert.match(f.detail, /Unknown Thing/);
+  assert.doesNotMatch(f.detail, /Classified Fund|A Share|Coin/);
+});
+
+test("a fund sold or paid out this year counts, though no longer held; one only held in an earlier year's past does not", async () => {
+  const securities = [security("F1", "Sold Fund"), security("F2", "Paying Fund"), security("F3", "Old Fund")];
+  const f = await find(facts({
+    securities, held: { 2024: ["F3"], 2026: [] },
+    disposals: [{ ...sale("a", "2026-05-02", 10, 8), securityId: "F1" }],
+    payments: [{ ...paid("a", "2026-06-01", 5), securityId: "F2" }, { ...paid("a", "2025-06-01", 5), securityId: "F3" }],
+    asOf: "2026-12-01",
+  }), "tax-fund-classification");
+  assert.ok(f);
+  assert.match(f.title, /2 funds/);
+  assert.match(f.detail, /Paying Fund, Sold Fund/);
+  assert.doesNotMatch(f.detail, /Old Fund/);
 });

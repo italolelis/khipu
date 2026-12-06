@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------------------------
-   GERMANY'S YEAR-END FINDINGS (#50, ADR-0036): three dated things worth doing
+   GERMANY'S YEAR-END FINDINGS (#50, ADR-0036): four dated things worth doing
    before a date, each a pure rule over `YearEndFacts`. Sources:
    docs/research/tax-germany-research.md § Year-end, and the statute's own text
    for the two sections cited below (read at gesetze-im-internet.de).
@@ -9,9 +9,14 @@
    for Rürup contributions and deductible costs meant to count this year, does
    not: Khipu holds no pension-contribution or payroll data, so a finding would
    be a reminder with no condition behind it, which is exactly the nagging
-   `lib/equity-signal.ts` refuses. A fund with no Tax classification before the
-   year ends is not here either: no statute makes the end of the year the date
-   for it (the lines simply stay withheld), so any date would be invented.
+   `lib/equity-signal.ts` refuses.
+
+   A FUND WITH NO TAX CLASSIFICATION (spec #43, #50) is the fourth rule, and its
+   date is the end of the Tax year, not a statutory deadline: it is the day the
+   year's pack stops being provisional and starts withholding that fund's lines.
+   No law makes classifying late cost anything, so the finding says when the
+   lines are withheld and stops, and it is low severity so it never reaches the
+   overview. It is gone on 1 January because the pack names the fund from then on.
 
    NO FINDING STATES WHAT ANYTHING SAVES, and none carries an annual value. What
    a loss certificate or a split of the allowance is worth depends on the filer's
@@ -26,7 +31,8 @@ import { daysUntil, periodPassesOn } from "@/lib/holding-period";
 import { coinUnits, money } from "@/lib/format";
 import { dayBefore, urgency } from "../year-end";
 import type { InvestmentFacts, TaxAccountFacts, YearEndFacts, YearEndFinding, YearEndRule } from "../types";
-import { deducts } from "./investments";
+import { lotsHeldAt } from "../ledger";
+import { deducts, germanKindOf } from "./investments";
 
 /** What one account's year to date amounts to, at the reader's share of it. */
 type AccountYear = {
@@ -251,4 +257,61 @@ const CRYPTO_ONE_YEAR: YearEndRule = {
   },
 };
 
-export const GERMAN_YEAR_END: YearEndRule[] = [LOSS_CERTIFICATE, ALLOWANCE_SPLIT, CRYPTO_ONE_YEAR];
+/* -------------------- a fund the forms still need a type for -------------------- */
+
+/**
+ * The year's Anlage KAP-INV lines split by fund type, which decides the partial
+ * exemption (§2 Abs. 6-9, §20 InvStG). A security the pack cannot place, a fund
+ * with no confirmed type or a thing whose kind nothing states, withholds every
+ * line it could belong on (`germany/investments.ts`). This names them before the
+ * year closes.
+ *
+ * WHICH SECURITIES: those the year's lines read, so the same set the pack would
+ * withhold for. Held at the end of the year as the ledger stands now (the units a
+ * Vorabpauschale is reckoned on), sold this year, or paying out this year. A fund
+ * held only in an earlier year is that year's pack's business, not this one's.
+ * A share or bond the Source says is one, a coin, and a confirmed type are all
+ * placed already and stay silent.
+ */
+const UNCLASSIFIED_FUNDS: YearEndRule = {
+  key: "fund-classification",
+  authority: "§2 Abs. 6-9, §20 InvStG",
+  due: "12-31",
+  horizonDays: 45,
+  async derive(f) {
+    const inv = await f.investments();
+    const from = `${f.year}-01-01`;
+    const inYear = (d: string) => d >= from && d <= f.asOf;
+    const read = new Set<string>();
+    if (inv.ledger) {
+      for (const l of lotsHeldAt(inv.ledger, f.year)) read.add(l.securityId);
+      for (const d of inv.ledger.disposals) if (inYear(d.date)) read.add(d.securityId);
+    }
+    for (const p of inv.payments) if (p.securityId && inYear(p.date)) read.add(p.securityId);
+
+    const missing = [...read]
+      .map((id) => inv.securities.get(id))
+      .filter((s): s is NonNullable<typeof s> => !!s && !s.coin)
+      .map((s) => ({ s, what: germanKindOf(s) }))
+      .filter(({ what }) => what.fund === null || (what.fund && !what.type))
+      .sort((a, b) => a.s.name.localeCompare(b.s.name));
+    if (missing.length === 0) return [];
+
+    const funds = missing.every(({ what }) => what.fund === true);
+    const noun = funds ? (missing.length === 1 ? "fund" : "funds") : (missing.length === 1 ? "security" : "securities");
+    const names = missing.map(({ s }) => s.name).join(", ");
+    return [{
+      id: `tax-fund-classification-${f.year}`,
+      title: `${missing.length} ${noun} ${missing.length === 1 ? "has" : "have"} no tax classification for ${f.year}`,
+      detail:
+        `${names} ${missing.length === 1 ? "has" : "have"} no confirmed fund type. Anlage KAP-INV splits ` +
+        `every figure by fund type, so from ${f.year}-12-31 the ${f.year} pack keeps their lines withheld ` +
+        `until each is classified.`,
+      action: "Classify them on the tax page, or confirm a proposal there, before the year closes.",
+      severity: "low",
+      basedOn: missing.map(({ s }) => `${s.name}: ${s.proposal ? `proposed ${s.proposal.value}, not confirmed` : "no classification"}`),
+    }];
+  },
+};
+
+export const GERMAN_YEAR_END: YearEndRule[] = [LOSS_CERTIFICATE, ALLOWANCE_SPLIT, CRYPTO_ONE_YEAR, UNCLASSIFIED_FUNDS];

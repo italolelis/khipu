@@ -274,6 +274,10 @@ Anlage V (2025) (BFV form 080, as hosted by buhl.de, extracted with pdftotext).
 - Crypto lots crossing their one-year mark.
 - 31 Dec: Rürup contributions (2026 cap €30,826 single / €61,652 joint) and any
   deductible cost meant to count this year.
+- 31 Dec: a fund held, sold or paying out this year with no confirmed Tax
+  classification. Not a statutory deadline: KAP-INV splits every figure by fund
+  type (§2 Abs. 6-9, §20 InvStG), so the date is the one on which the year's pack
+  starts withholding that fund's lines. Built in `germany/year-end.ts` at low severity.
 
 ## Peers
 
