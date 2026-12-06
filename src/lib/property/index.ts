@@ -2404,25 +2404,67 @@ export type HoldingMilestone = {
   note: string;
 };
 
+/** What the holding-period section of a Property draws: a date, or why there is none. */
+export type HoldingReading = {
+  milestone?: HoldingMilestone;
+  /** Present exactly when there is no milestone; names the condition, not the absence. */
+  withheld?: string;
+  /** Present on a Property outside the reader's residence, whatever the milestone. */
+  treatyNotice?: string;
+};
+
+const REGION_NAMES = new Intl.DisplayNames(["en"], { type: "region" });
+const countryName = (code: string): string => {
+  try { return REGION_NAMES.of(code.toUpperCase()) ?? code; } catch { return code; }
+};
+
 /**
- * When a holding period is reached, for a property that has one.
+ * When a holding period is reached, for a property the reader's residence has a
+ * rule for.
+ *
+ * THE RESIDENCE DECLARES THE PERIOD, NOT THE PROPERTY'S COUNTRY (spec #43,
+ * ADR-0036, GLOSSARY "Holding period"). A resident's own tax follows the
+ * resident, so a flat abroad has the same date as one at home. This used to
+ * read the property's own country pack, which gave a Portuguese resident the
+ * German ten years on a flat in Germany: a rule that is not theirs, shown as a
+ * date. The property's country pack keeps its local facts (costs, regions) and
+ * nothing here.
  *
  * Derived from the CONTRACT date where the pack says so, because on an off-plan
  * purchase the contract can precede handover by years and using the wrong one
- * moves this date by that much. Returns nothing when the pack has no such rule
- * or the date it needs has not been entered — silence rather than a guess.
+ * moves this date by that much. With no rule or no date the answer is a
+ * withheld reason, never a guess.
+ *
+ * A Property abroad also carries a notice that two countries are involved and
+ * that Khipu does not model treaties, because a treaty may give the Property's
+ * country the right to tax the sale instead.
  */
-export function holdingMilestone(p: {
+export function holdingReading(p: {
   countryCode: string | null; contractDate: string | null;
   completionDate?: string | null; handoverDate?: string | null;
-}, asOf: string): HoldingMilestone | undefined {
-  const rule = getJurisdiction(p.countryCode).property?.holdingPeriod;
-  if (!rule) return undefined;
+}, asOf: string, residence: string | null): HoldingReading {
+  const home = residence?.toUpperCase() ?? null;
+  const abroad = p.countryCode?.toUpperCase() ?? null;
+  const treatyNotice = home && abroad && home !== abroad
+    ? `This property is in ${countryName(abroad)} and your tax residence is ${countryName(home)}. `
+      + "Khipu does not model tax treaties, so the date above follows your residence; "
+      + `a treaty may give ${countryName(abroad)} the right to tax a sale instead.`
+    : undefined;
 
-  const from = rule.from === "contract" ? p.contractDate
+  if (!home) {
+    return { withheld: "needs your tax residence, which has not been set (Settings, Financial profile)", treatyNotice };
+  }
+  const rule = getJurisdiction(home).property?.holdingPeriod;
+  if (!rule) {
+    return { withheld: `${countryName(home)} has no holding period in Khipu's rules for it`, treatyNotice };
+  }
+
+  const fromDate = rule.from === "contract" ? p.contractDate
     : rule.from === "completion" ? p.completionDate
     : p.handoverDate;
-  if (!from) return undefined;
+  if (!fromDate) {
+    return { withheld: `needs the ${rule.from} date, which has not been entered`, treatyNotice };
+  }
 
   /* THE DATE WAS A YEAR-ADDITION AND IT WAS A DAY EARLY. `Date.UTC(y + years,
      …)` is the anniversary, and §188(2) BGB ends the period at the END of that
@@ -2433,12 +2475,19 @@ export function holdingMilestone(p: {
      Shared with the crypto rule now: `lib/holding-period` is the one place the
      statute is expressed, because two implementations of a legal rule had
      already produced two different dates for one reader. */
-  const on = periodPassesOn(from, rule.years);
-  if (!on) return undefined;
+  const on = periodPassesOn(fromDate, rule.years);
+  if (!on) return { withheld: `the ${rule.from} date is not a valid date`, treatyNotice };
   const daysAway = daysUntil(on, asOf);
 
   return {
-    label: rule.label, localName: rule.localName, on, daysAway,
-    reached: daysAway <= 0, note: rule.note,
+    milestone: {
+      label: rule.label, localName: rule.localName, on, daysAway,
+      reached: daysAway <= 0, note: rule.note,
+    },
+    treatyNotice,
   };
 }
+
+export const holdingMilestone = (
+  p: Parameters<typeof holdingReading>[0], asOf: string, residence: string | null,
+): HoldingMilestone | undefined => holdingReading(p, asOf, residence).milestone;
