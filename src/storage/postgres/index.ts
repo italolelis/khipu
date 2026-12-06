@@ -2118,6 +2118,34 @@ export function createStore(userId: UserId, held?: Held): Store {
             set: { gathered: row.gathered, note: row.note },
           }));
       },
+
+      /* --- #51 FILED SNAPSHOTS: the SQLite adapter's copy carries the argument. --- */
+      async filedSnapshot(jurisdiction, year) {
+        const rows = await onClient((tx) => tx.select().from(schema.taxFiledSnapshots).where(and(
+          eq(schema.taxFiledSnapshots.userId, userId), eq(schema.taxFiledSnapshots.jurisdiction, jurisdiction),
+          eq(schema.taxFiledSnapshots.year, year),
+        )));
+        const row = rows[0];
+        return row ? { jurisdiction, year, filedOn: row.filedOn, inputs: JSON.parse(row.inputs) } : null;
+      },
+
+      async saveFiledSnapshot(row) {
+        const inputs = JSON.stringify(row.inputs);
+        await onClient((tx) => tx.insert(schema.taxFiledSnapshots).values({
+          userId, jurisdiction: row.jurisdiction, year: row.year, filedOn: row.filedOn, inputs,
+        }).onConflictDoUpdate({
+          target: [schema.taxFiledSnapshots.userId, schema.taxFiledSnapshots.jurisdiction, schema.taxFiledSnapshots.year],
+          set: { filedOn: row.filedOn, inputs },
+        }));
+      },
+
+      async discardFiledSnapshot(jurisdiction, year) {
+        await onClient((tx) => tx.delete(schema.taxFiledSnapshots).where(and(
+          eq(schema.taxFiledSnapshots.userId, userId), eq(schema.taxFiledSnapshots.jurisdiction, jurisdiction),
+          eq(schema.taxFiledSnapshots.year, year),
+        )));
+      },
+      /* --- end #51 --- */
     },
     /* --- end #46 --- */
     /* --- end khipu-private#147 --- */

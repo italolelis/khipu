@@ -982,6 +982,16 @@ export const taxClassifications = pgTable("tax_classifications", {
   setAt: text("set_at").notNull(),
 }, (t) => [uniqueIndex("tax_classifications_user_security").on(t.userId, t.securityId, t.jurisdiction)]);
 /* --- end #47 --- */
+/* --- #51 FILED SNAPSHOTS: the SQLite schema's copy carries the argument. --- */
+export const taxFiledSnapshots = pgTable("tax_filed_snapshots", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  jurisdiction: text("jurisdiction").notNull(),
+  year: integer("year").notNull(),
+  filedOn: text("filed_on").notNull(),
+  inputs: text("inputs").notNull(),
+}, (t) => [uniqueIndex("tax_filed_snapshots_user_pack").on(t.userId, t.jurisdiction, t.year)]);
+/* --- end #51 --- */
 
 export const goals = pgTable("goals", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),

@@ -1,7 +1,7 @@
 "use server";
 import { currentScope } from "@/lib/auth/current";
 import {
-  setTaxResidence, updateTaxDocument, updateTaxLine,
+  setTaxResidence, updateTaxDocument, updateTaxFiling, updateTaxLine,
   type TaxDocumentChange, type TaxLineChange,
 } from "@/services/tax";
 import { OperationNotFound, OperationRefused, sessionContext } from "@/services/operation";
@@ -95,3 +95,13 @@ export async function setAccountShare(accountId: string, share: number | null): 
   } catch (e) { return refusal(e); }
 }
 /* --- end #47 --- */
+/* --- #51 --- */
+/** An ended year's pack marked Filed, or unfiled. Filing again takes a fresh snapshot. */
+export async function markTaxFiled(year: number, filed: boolean): Promise<Reply> {
+  const scope = await currentScope();
+  try {
+    await updateTaxFiling(sessionContext(scope), { year, filed });
+    return { ok: true };
+  } catch (e) { return refusal(e); }
+}
+/* --- end #51 --- */

@@ -17,7 +17,7 @@
 --------------------------------------------------------------------------- */
 import {
   getTaxPack as getTaxPackOp, getTaxYears as getTaxYearsOp, setTaxResidence as setTaxResidenceOp,
-  updateTaxDocument as updateTaxDocumentOp, updateTaxLine as updateTaxLineOp,
+  updateTaxDocument as updateTaxDocumentOp, updateTaxFiling as updateTaxFilingOp, updateTaxLine as updateTaxLineOp,
   type TaxDocumentChange, type TaxLineChange, type TaxPack,
 } from "@/services/tax";
 import type { PackLine } from "@/lib/tax/pack";
@@ -28,6 +28,11 @@ import { need, type Handler } from "../handler-types";
 import { writeCall } from "./writes";
 
 type Schemas = components["schemas"];
+
+/** What was filed, on the wire: a figure, or the withheld one that says there was none. */
+function wasFigure(was: number | null, cur: string): Schemas["MoneyFigure"] {
+  return was !== null ? moneyFigure(was, cur) : moneyFigure({ withheld: "No figure when the pack was filed" }, cur);
+}
 
 function lineToWire(l: PackLine, cur: string): Schemas["TaxLine"] {
   const derived = l.derived.kind === "known"
@@ -41,7 +46,9 @@ function lineToWire(l: PackLine, cur: string): Schemas["TaxLine"] {
     figure: l.override !== null ? moneyFigure(l.override, cur) : derived,
     derived,
     ...(l.override !== null ? { override: money(l.override, cur) } : {}),
-    provenance: l.provenance, entered: l.entered, needs_you: l.needsReader,
+    provenance: l.provenance,
+    ...(l.sinceFiling ? { changed_since_filing: { was: wasFigure(l.sinceFiling.was, cur), added: l.sinceFiling.added } } : {}),
+    entered: l.entered, needs_you: l.needsReader,
     ...(l.derived.kind === "withheld" && l.derived.fix ? { fix: l.derived.fix } : {}),
     workings: l.derived.kind === "known" ? l.derived.workings : [],
     sources: l.derived.kind === "known"
@@ -85,6 +92,12 @@ export function packToWire(p: TaxPack): Schemas["TaxPack"] {
   return {
     year: p.year, state: p.state, provisional: p.provisional, country: p.country, currency: p.currency, residence,
     lines_entered: p.entered, lines_total: p.total, lines_ready: p.ready,
+    ...(p.filing ? {
+      filing: {
+        filed_on: p.filing.filedOn, lines_changed: p.filing.changed,
+        removed: p.filing.removed.map((r) => ({ key: r.key, plain_label: r.plain, was: wasFigure(r.was, p.currency) })),
+      },
+    } : {}),
     forms: p.forms.map((f) => ({
       key: f.key, name: f.name, plain: f.plain, reading: f.reading.toUpperCase(),
       lines_entered: f.entered, lines_total: f.lines.length, lines_needing_you: f.needsReader,
@@ -162,3 +175,15 @@ export const updateTaxDocument: Handler<"updateTaxDocument"> = async ({ ctx, pat
     headers: w.headers(),
   };
 };
+
+/* --- #51 --- */
+export const updateTaxFiling: Handler<"updateTaxFiling"> = async ({ ctx, path, query, headers, body }) => {
+  const w = writeCall({ query, headers });
+  const out = await updateTaxFilingOp(need(ctx), { year: path.year, filed: body.filed }, w.options);
+  return {
+    status: 200,
+    body: { year: out.year, filed: out.filed, ...(out.filedOn ? { filed_on: out.filedOn } : {}), ...w.marker() },
+    headers: w.headers(),
+  };
+};
+/* --- end #51 --- */

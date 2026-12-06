@@ -21,7 +21,10 @@ const Line = z.object({
   key: z.string(), form: z.string(), line_number: z.number().optional(), official_label: z.string().optional(),
   plain_label: z.string(), explanation: z.string(), authority: z.string(),
   figure: MoneyFigure, derived: MoneyFigure, override: Money.optional(),
-  provenance: z.enum(["DERIVED", "OVERRIDE", "WITHHELD"]), entered: z.boolean(), needs_you: z.boolean(),
+  provenance: z.enum(["DERIVED", "OVERRIDE", "WITHHELD"]),
+  /* #51: present only on a filed pack's line whose figure is not the one filed. */
+  changed_since_filing: z.object({ was: MoneyFigure, added: z.boolean() }).optional(),
+  entered: z.boolean(), needs_you: z.boolean(),
   fix: z.string().optional(), workings: z.array(z.string()),
   sources: z.array(z.object({ label: z.string(), amount: Money })), documents: z.array(z.string()),
 });
@@ -35,6 +38,10 @@ export const TaxPack = z.object({
   residence: z.object({ country: z.string().optional(), source: z.string(), changed_residence: z.boolean() }),
   unavailable: z.object({ why: z.string(), reason: z.string() }).optional(),
   lines_entered: z.number(), lines_total: z.number(), lines_ready: z.number(),
+  filing: z.object({
+    filed_on: z.string(), lines_changed: z.number(),
+    removed: z.array(z.object({ key: z.string(), plain_label: z.string(), was: MoneyFigure })),
+  }).optional(),
   forms: z.array(z.object({
     key: z.string(), name: z.string(), plain: z.string(), reading: z.string(),
     lines_entered: z.number(), lines_total: z.number(), lines_needing_you: z.number(), lines: z.array(Line),
@@ -82,6 +89,10 @@ export const getTaxPack = defineTool({
       `${p.lines_ready} with a figure`,
     ];
     if (needs) parts.push(`${needs} need${needs === 1 ? "s" : ""} the owner`);
+    if (p.filing) {
+      parts.push(`filed ${p.filing.filed_on}`);
+      if (p.filing.lines_changed) parts.push(`${p.filing.lines_changed} changed since filed`);
+    }
     return success(p, `${parts.join("; ")}.`);
   },
 });

@@ -27,7 +27,7 @@ import { Page } from "@/components/ui/page";
 import { Empty } from "@/components/ui/section";
 import { Money } from "@/components/ui/money";
 import {
-  CopyButton, EnteredTick, LineDrawer, Progress, ProvenanceMark, type Pack,
+  ChangedSinceFiled, CopyButton, EnteredTick, LineDrawer, Progress, ProvenanceMark, type Pack,
 } from "@/components/tax/parts";
 import { lineLabel, useLineMark } from "@/components/tax/line";
 import { copyText } from "@/components/tax/copy";
@@ -107,6 +107,7 @@ function FilingPane({ pack, forms, form, reading }: {
                 <span className="flex items-center gap-2">
                   <span className="font-mono text-[12px] text-muted-foreground">{lineLabel(cur)}</span>
                   <ProvenanceMark line={cur} />
+                  <ChangedSinceFiled line={cur} />
                 </span>
                 <EnteredTick on={cur.entered} disabled={pending !== null}
                   onToggle={() => void mark(cur.key, { entered: !cur.entered })} />
@@ -144,6 +145,7 @@ function FilingPane({ pack, forms, form, reading }: {
                     <span className="min-w-0 flex-1 truncate text-[13px]">{l.plain}</span>
                     {/* The reader's own figure is marked in the list too, not only when spotlit. */}
                     {l.provenance === "OVERRIDE" && <ProvenanceMark line={l} />}
+                    <ChangedSinceFiled line={l} />
                     {l.figure !== null
                       ? <span className="tnum text-[13px]"><Money n={l.figure} currency={pack.currency} decimals /></span>
                       : <ProvenanceMark line={l} />}

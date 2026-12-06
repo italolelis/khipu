@@ -7212,6 +7212,55 @@ paths:
           $ref: "#/components/responses/Problem"
   # --- end #47 ---
 
+  # --- #51 tax filed snapshots ---
+  /tax/years/{year}/filing:
+    parameters:
+      - $ref: "#/components/parameters/TaxYear"
+    patch:
+      operationId: updateTaxFiling
+      summary: Mark a Tax year's pack filed, or unfile it
+      description: |
+        Marking a pack filed stores its Form inputs as they stand, so a later import
+        that moves a figure shows as `changed_since_filing` on that line. Marking it
+        filed again takes a fresh snapshot, which is how an amended return becomes the
+        new baseline. `filed: false` discards the snapshot. Only an ended year can be
+        filed, and a year with no pack cannot: both `422`. A year that has not begun is
+        `404`. Needs `khipu.tax.write`.
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.tax.write]
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/TaxFilingPatch"
+      responses:
+        "200":
+          description: The pack's filing after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaxFilingWritten"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "415":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  # --- end #51 ---
+
 components:
   securitySchemes:
     bearerAuth:
@@ -14801,7 +14850,7 @@ components:
         leading_year:
           type: integer
           format: int32
-          description: The year being prepared. Absent when no year has a pack.
+          description: The year being prepared. Absent when no year has a pack, or when every ended year is filed.
         years:
           type: array
           items:
@@ -14907,6 +14956,8 @@ components:
           type: integer
           format: int32
           description: Lines with a figure, Khipu's or your own.
+        filing:
+          $ref: "#/components/schemas/TaxPackFiling"
         forms:
           type: array
           items:
@@ -14977,6 +15028,8 @@ components:
         provenance:
           type: string
           x-extensible-enum: [DERIVED, OVERRIDE, WITHHELD]
+        changed_since_filing:
+          $ref: "#/components/schemas/TaxLineChangedSinceFiling"
         entered:
           type: boolean
         needs_you:
@@ -15233,6 +15286,75 @@ components:
           const: true
           description: Present and true when nothing was stored.
     # --- end #47 ---
+
+    # --- #51 tax filed snapshots ---
+    TaxFilingPatch:
+      type: object
+      additionalProperties: false
+      required: [filed]
+      properties:
+        filed:
+          type: boolean
+          description: "`true` marks the pack filed and stores its snapshot; `false` unfiles it."
+
+    TaxFilingWritten:
+      type: object
+      required: [year, filed]
+      properties:
+        year:
+          type: integer
+          format: int32
+        filed:
+          type: boolean
+        filed_on:
+          type: string
+          format: date
+          example: "2026-05-31"
+          description: When it was marked filed. Absent when it is not filed.
+        dry_run:
+          type: boolean
+          const: true
+          description: Present and true when nothing was stored.
+
+    TaxLineChangedSinceFiling:
+      type: object
+      description: |
+        A line whose figure is not the one filed. `was` is what was filed, known or
+        withheld; `added` is a line the filing did not have at all.
+      required: [was, added]
+      properties:
+        was:
+          $ref: "#/components/schemas/MoneyFigure"
+        added:
+          type: boolean
+
+    TaxPackFiling:
+      type: object
+      description: What a filed pack remembers, and what there is to tell the tax office.
+      required: [filed_on, lines_changed, removed]
+      properties:
+        filed_on:
+          type: string
+          format: date
+          example: "2026-05-31"
+        lines_changed:
+          type: integer
+          format: int32
+          description: Lines whose figure moved since filing, plus the removed ones.
+        removed:
+          type: array
+          description: Lines the filing had that the pack no longer shows.
+          items:
+            type: object
+            required: [key, plain_label, was]
+            properties:
+              key:
+                type: string
+              plain_label:
+                type: string
+              was:
+                $ref: "#/components/schemas/MoneyFigure"
+    # --- end #51 ---
 
   responses:
     Unauthenticated:

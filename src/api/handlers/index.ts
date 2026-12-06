@@ -95,7 +95,7 @@ import {
 import { describeCaller } from "./token";
 // --- end khipu-private#270 ---
 // --- #46 tax pack ---
-import { getTaxPack, getTaxYears, setTaxResidence, updateTaxDocument, updateTaxLine } from "./tax";
+import { getTaxPack, getTaxYears, setTaxResidence, updateTaxDocument, updateTaxFiling, updateTaxLine } from "./tax";
 // --- end #46 ---
 // --- #47 tax classification ---
 import {
@@ -111,6 +111,7 @@ export const handlers = {
   setTaxResidence,
   updateTaxLine,
   updateTaxDocument,
+  updateTaxFiling,
   // --- end #46 ---
   // --- #47 tax classification ---
   getTaxClassifications,

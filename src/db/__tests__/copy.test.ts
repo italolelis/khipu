@@ -499,8 +499,8 @@ test("AND THE SCHEMA'S TABLE AND VIEW COUNTS ARE WHAT THE COPIER WILL WALK", asy
      excluded, which is the case that only exists because a chain-built source
      HAS that table while the real database does not. */
   const tables = copyableTables(db);
-  // +1 for `staged_imports` (khipu-private#249), +1 for `state_provisions` (khipu-private#63), +1 for `user_identities` (khipu-private#304), +1 for `link_intents` (khipu-private#310), +3 for the Tax pack's state (#46), +1 for `tax_classifications` (#47).
-  assert.equal(tables.length, 54);
+  // +1 for `staged_imports` (khipu-private#249), +1 for `state_provisions` (khipu-private#63), +1 for `user_identities` (khipu-private#304), +1 for `link_intents` (khipu-private#310), +3 for the Tax pack's state (#46), +1 for `tax_classifications` (#47), +1 for its filed snapshots (#51).
+  assert.equal(tables.length, 55);
   assert.ok(!tables.includes("schema_migrations"));
   assert.ok(!tables.includes("transaction_allocations"), "the view is not copied");
   db.close();

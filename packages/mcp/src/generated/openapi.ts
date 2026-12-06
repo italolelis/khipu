@@ -3829,6 +3829,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tax/years/{year}/filing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The Tax year, such as 2025. */
+                year: components["parameters"]["TaxYear"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Mark a Tax year's pack filed, or unfile it
+         * @description Marking a pack filed stores its Form inputs as they stand, so a later import
+         *     that moves a figure shows as `changed_since_filing` on that line. Marking it
+         *     filed again takes a fresh snapshot, which is how an amended return becomes the
+         *     new baseline. `filed: false` discards the snapshot. Only an ended year can be
+         *     filed, and a year with no pack cannot: both `422`. A year that has not begun is
+         *     `404`. Needs `khipu.tax.write`.
+         */
+        patch: operations["updateTaxFiling"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -8540,7 +8568,7 @@ export interface components {
             open_year: number;
             /**
              * Format: int32
-             * @description The year being prepared. Absent when no year has a pack.
+             * @description The year being prepared. Absent when no year has a pack, or when every ended year is filed.
              */
             leading_year?: number;
             years: components["schemas"]["TaxYearRow"][];
@@ -8612,6 +8640,7 @@ export interface components {
              * @description Lines with a figure, Khipu's or your own.
              */
             lines_ready: number;
+            filing?: components["schemas"]["TaxPackFiling"];
             forms: components["schemas"]["TaxForm"][];
             documents: components["schemas"]["TaxDocument"][];
         };
@@ -8649,6 +8678,7 @@ export interface components {
             derived: components["schemas"]["MoneyFigure"];
             override?: components["schemas"]["Money"];
             provenance: string;
+            changed_since_filing?: components["schemas"]["TaxLineChangedSinceFiling"];
             entered: boolean;
             needs_you: boolean;
             /** @description The one action that fills a withheld line, when you can take one. */
@@ -8782,6 +8812,53 @@ export interface components {
              * @constant
              */
             dry_run?: true;
+        };
+        TaxFilingPatch: {
+            /** @description `true` marks the pack filed and stores its snapshot; `false` unfiles it. */
+            filed: boolean;
+        };
+        TaxFilingWritten: {
+            /** Format: int32 */
+            year: number;
+            filed: boolean;
+            /**
+             * Format: date
+             * @description When it was marked filed. Absent when it is not filed.
+             * @example 2026-05-31
+             */
+            filed_on?: string;
+            /**
+             * @description Present and true when nothing was stored.
+             * @constant
+             */
+            dry_run?: true;
+        };
+        /**
+         * @description A line whose figure is not the one filed. `was` is what was filed, known or
+         *     withheld; `added` is a line the filing did not have at all.
+         */
+        TaxLineChangedSinceFiling: {
+            was: components["schemas"]["MoneyFigure"];
+            added: boolean;
+        };
+        /** @description What a filed pack remembers, and what there is to tell the tax office. */
+        TaxPackFiling: {
+            /**
+             * Format: date
+             * @example 2026-05-31
+             */
+            filed_on: string;
+            /**
+             * Format: int32
+             * @description Lines whose figure moved since filing, plus the removed ones.
+             */
+            lines_changed: number;
+            /** @description Lines the filing had that the pack no longer shows. */
+            removed: {
+                key: string;
+                plain_label: string;
+                was: components["schemas"]["MoneyFigure"];
+            }[];
         };
     };
     responses: {
@@ -16081,6 +16158,58 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateTaxFiling: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /**
+                 * @description Makes a retry safe. The same key with the same request replays the first
+                 *     response without repeating the effect, and says so with
+                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
+                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
+                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
+                 *     owner and to one operation, is kept 24 hours, and a refused request does not
+                 *     keep its key, so the corrected request may reuse it.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The Tax year, such as 2025. */
+                year: components["parameters"]["TaxYear"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/merge-patch+json": components["schemas"]["TaxFilingPatch"];
+            };
+        };
+        responses: {
+            /** @description The pack's filing after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxFilingWritten"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            415: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

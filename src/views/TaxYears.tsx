@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Dt } from "@/components/ui/date-text";
 import { Hero } from "@/components/ui/hero";
 import { Page } from "@/components/ui/page";
 import { Callout, Section } from "@/components/ui/section";
@@ -43,7 +44,7 @@ function YearRow({ y }: { y: TaxYearRow }) {
             {STATE[y.state]}
           </Badge>
           <span className="mt-1 block text-[12px] text-muted-foreground">
-            {y.reason ?? y.country?.name}
+            {y.reason ?? (y.filedOn ? <>{y.country?.name} · filed <Dt iso={y.filedOn} /></> : y.country?.name)}
           </span>
         </span>
         {!quiet && (
@@ -62,13 +63,19 @@ export function TaxYearsView({ years }: { years: TaxYears }) {
   const leading = years.years.find((y) => y.year === years.leading);
   const open = years.years.find((y) => y.year === years.openYear);
   const why = open?.why ?? null;
+  /* "ALL FILED" IS THE FIGURE WHEN NOTHING IS LEFT TO PREPARE: every ended year that
+     has a pack is Filed. It is only said when there is a Filed year to say it of. */
+  const allFiled = !leading && years.years.some((y) => y.state === "FILED");
 
   return (
     <Page
       hero={leading
         ? <Hero label="Tax" value={leading.year}
           note={<span className="font-mono text-[12px]">being prepared · {leading.entered} of {leading.total} lines entered</span>} />
-        : <Hero label="Tax" withheld={open?.reason ?? "No Tax year has a pack yet"} />}
+        : allFiled
+          ? <Hero label="Tax" value="All filed"
+            note={<span className="font-mono text-[12px]">{years.years.filter((y) => y.state === "FILED").length} years filed</span>} />
+          : <Hero label="Tax" withheld={open?.reason ?? "No Tax year has a pack yet"} />}
       notices={!leading && why === "NO_RESIDENCE" ? (
         <Callout>
           Set your country of residence in <Link href="/settings/financial-profile" className="underline">Settings</Link>, and

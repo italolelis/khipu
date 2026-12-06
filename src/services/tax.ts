@@ -27,7 +27,7 @@
 
 import { getJurisdiction, JURISDICTIONS } from "@/lib/tax/registry";
 import {
-  assemblePack, declaredDocuments, deriveLines, taxYearOf, taxYearWindow,
+  assemblePack, declaredDocuments, deriveLines, snapshotInputs, taxYearOf, taxYearWindow,
   type DocumentMarks, type LineMarks, type PackBody,
 } from "@/lib/tax/pack";
 import type { FormsPack, Jurisdiction, PropertyTaxFact, TaxFacts } from "@/lib/tax/types";
@@ -59,10 +59,7 @@ export type TaxPack =
   | (PackBody & {
     kind: "PACK";
     year: number;
-    /**
-     * FILED is declared and never produced yet: marking a pack Filed, with its
-     * snapshot, is its own slice (#43). Until then an ended year is PREPARING.
-     */
+    /** FILED while a snapshot exists (#51); otherwise an ended year is PREPARING. */
     state: Exclude<TaxYearState, "NO_FORMS">;
     /** The year has not ended, so every figure in it may still move. */
     provisional: boolean;
@@ -103,7 +100,7 @@ export type TaxYearRow = {
   reason: string | null;
   entered: number;
   total: number;
-  /** When it was marked Filed. Always null until Filed is built (#43). */
+  /** When it was marked Filed (ISO date); null while it is not. */
   filedOn: string | null;
 };
 
@@ -111,7 +108,10 @@ export type TaxYears = {
   openYear: number;
   /** Newest first. */
   years: TaxYearRow[];
-  /** The year being prepared: the newest ended year with a pack, else the open year if it has one. */
+  /**
+   * The year being prepared: the newest ended year with a pack that is not Filed, else the open
+   * year if it has one and nothing has been filed. Null with every ended year filed.
+   */
   leading: number | null;
 };
 
@@ -218,8 +218,8 @@ function openYearOf(): number {
   return taxYearOf(today());
 }
 
-function stateOf(year: number, openYear: number): "OPEN" | "PREPARING" {
-  return year >= openYear ? "OPEN" : "PREPARING";
+function stateOf(year: number, openYear: number, filed: boolean): "OPEN" | "PREPARING" | "FILED" {
+  return year >= openYear ? "OPEN" : filed ? "FILED" : "PREPARING";
 }
 
 async function buildPack(
@@ -237,18 +237,19 @@ async function buildPack(
   }
   const { jurisdiction, forms } = r;
   const open = year >= openYear;
-  const [derived, lineRows, docRows] = await Promise.all([
+  const [derived, lineRows, docRows, filed] = await Promise.all([
     deriveLines(forms, taxFacts(scope, year, jurisdiction, r.residence.country ?? jurisdiction.code, shared), open),
     scope.store.tax.lineMarks(jurisdiction.code, year),
     scope.store.tax.documentMarks(jurisdiction.code, year),
+    scope.store.tax.filedSnapshot(jurisdiction.code, year),
   ]);
   const lineMarks: LineMarks = new Map(lineRows.map((m) => [m.lineKey, { entered: m.entered, override: m.override }]));
   const documentMarks: DocumentMarks = new Map(docRows.map((m) => [m.documentKey, { gathered: m.gathered, note: m.note }]));
   return {
-    kind: "PACK", year, state: stateOf(year, openYear), provisional: open,
+    kind: "PACK", year, state: stateOf(year, openYear, filed !== null), provisional: open,
     country: { code: jurisdiction.code, name: jurisdiction.name },
     currency: jurisdiction.currency, locale: jurisdiction.locale, residence: r.residence, residenceChoices,
-    ...assemblePack(forms, year, derived, lineMarks, documentMarks),
+    ...assemblePack(forms, year, derived, lineMarks, documentMarks, filed),
   };
 }
 
@@ -301,11 +302,15 @@ export const getTaxYears = defineOperation({
     for (let y = openYear; y >= first; y--) {
       const p = await buildPack(ctx.scope, y, openYear, shared);
       years.push(p.kind === "PACK"
-        ? { year: y, state: p.state, country: p.country, why: null, reason: null, entered: p.entered, total: p.total, filedOn: null }
+        ? { year: y, state: p.state, country: p.country, why: null, reason: null, entered: p.entered, total: p.total, filedOn: p.filing?.filedOn ?? null }
         : { year: y, state: "NO_FORMS", country: p.country, why: p.why, reason: p.reason, entered: 0, total: 0, filedOn: null });
     }
+    /* WITH EVERY ENDED YEAR FILED THERE IS NOTHING LEFT TO PREPARE, and the open year
+       does not take the lead then: the list says "All filed" (#51). The open year leads
+       only when no year has been filed, which is the reader still starting out. */
+    const anyFiled = years.some((r) => r.state === "FILED");
     const leading = years.find((r) => r.state === "PREPARING")?.year
-      ?? years.find((r) => r.state === "OPEN")?.year
+      ?? (anyFiled ? undefined : years.find((r) => r.state === "OPEN")?.year)
       ?? null;
     return { openYear, years, leading };
   },
@@ -396,3 +401,46 @@ export const updateTaxDocument = defineOperation<
     return { year, document, gathered: next.gathered, note: next.note };
   },
 });
+
+/* --- #51 FILED SNAPSHOTS ------------------------------------------------- */
+
+/**
+ * Mark an ended Tax year's pack Filed, or unfile it.
+ *
+ * FILING STORES THE FORM INPUTS AS THEY STAND (ADR-0008): the pack built now, line
+ * by line, is what the reader sent, and a later import that moves one is shown on
+ * that line as "changed since filed" (`PackLine.sinceFiling`), something to tell
+ * the tax office. FILING AGAIN REPLACES THE SNAPSHOT, which is how an amended
+ * return becomes the new baseline. Unfiling discards it: the state falls back to
+ * PREPARING, and nothing about the pack's figures was ever stored to lose.
+ *
+ * ONLY AN ENDED YEAR CAN BE FILED. The open year's figures are provisional by
+ * definition, so a snapshot of them would record a guess as what was sent.
+ */
+export const updateTaxFiling = defineOperation<
+  { year: number; filed: boolean },
+  { year: number; filed: boolean; filedOn: string | null }
+>({
+  name: "updateTaxFiling",
+  permission: "khipu.tax.write",
+  kind: "write",
+  target: (input) => `tax-filing:${input.year}`,
+  run: async (ctx, { year, filed }) => {
+    if (typeof filed !== "boolean") throw new OperationRefused("Say whether the pack is filed: true or false.");
+    const { code } = await packForMarks(ctx.scope, year);
+    if (!filed) {
+      await ctx.scope.store.tax.discardFiledSnapshot(code, year);
+      return { year, filed: false, filedOn: null };
+    }
+    const openYear = openYearOf();
+    if (year >= openYear) {
+      throw new OperationRefused(`${year} has not ended, so its figures are provisional and there is nothing to file yet.`);
+    }
+    const pack = await buildPack(ctx.scope, year, openYear);
+    if (pack.kind !== "PACK") throw new OperationRefused(`${pack.reason}, so there is nothing to file.`);
+    const filedOn = today();
+    await ctx.scope.store.tax.saveFiledSnapshot({ jurisdiction: code, year, filedOn, inputs: snapshotInputs(pack.forms) });
+    return { year, filed: true, filedOn };
+  },
+});
+/* --- end #51 --- */

@@ -2240,6 +2240,28 @@ export const taxClassifications = sqliteTable("tax_classifications", {
   setAt: text("set_at").notNull(),
 }, (t) => [uniqueIndex("tax_classifications_user_security").on(t.userId, t.securityId, t.jurisdiction)]);
 /* --- end #47 --- */
+/* --- #51 FILED SNAPSHOTS: the one tax table that HOLDS a derived figure --------
+   Marking a pack Filed stores the Form inputs as they stood that day, and this is
+   the exception to "a Form input is recomputed on every read" on purpose
+   (ADR-0008, a history the inputs cannot give back): once a re-import moves a
+   figure, the figure that was filed is gone from the transactions, and "changed
+   since filed" has nothing to compare against. The ADR's second condition holds
+   in a different shape here: an import must NOT refresh it, because refreshing it
+   would erase exactly the difference it exists to show. Deleting the row loses
+   only the past it recorded, never a figure the app cannot recompute; unfiling
+   does exactly that.
+
+   `inputs` is JSON, `{ [lineKey]: { figure, derived } }`, each a number or null
+   (withheld). One row per pack, keyed like the marks. `filed_on` is an ISO date. */
+export const taxFiledSnapshots = sqliteTable("tax_filed_snapshots", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  jurisdiction: text("jurisdiction").notNull(),
+  year: integer("year").notNull(),
+  filedOn: text("filed_on").notNull(),
+  inputs: text("inputs").notNull(),
+}, (t) => [uniqueIndex("tax_filed_snapshots_user_pack").on(t.userId, t.jurisdiction, t.year)]);
+/* --- end #51 --- */
 
 /* ---------------------------------------------------------------------------
    What is being saved toward.
