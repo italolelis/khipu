@@ -310,8 +310,8 @@ test("A CERTIFICATE LINE WITH NO ENTRY LEADS WITH ITS DOCUMENT AND THE INPUT, an
   const html = render(<TaxFiling pack={onlyLine(certified())} reading="investments" />);
   pageContract(html, "/tax/2025/investments, a certificate line");
   const t = text(html);
-  assert.match(t, /Copy from The bank's certificate/);
-  assert.match(html, /aria-label="Copy from The bank&#x27;s certificate"/);
+  assert.match(t, /Copy from: The bank's certificate/);
+  assert.match(html, /aria-label="Copy from: The bank&#x27;s certificate"/);
   assert.match(t, /Khipu's own sum: .*80/);
   assert.doesNotMatch(html, /aria-label="Copy figure"/, "Khipu's sum is never offered as the figure to copy");
   assert.doesNotMatch(html, FORBIDDEN);
@@ -323,7 +323,7 @@ test("THE DRAWER OF A CERTIFICATE LINE: the entry first, then Khipu's check with
     crossCheck: { kind: "known", khipu: 80, difference: 12 } });
   const html = render(<LineDrawer pack={onlyLine(l)} line={l} formName="Form A" onClose={() => {}} />);
   const t = text(html);
-  const at = ["Copy from The bank's certificate", "Khipu's check", "Khipu's own sum", "How Khipu's sum was worked out", "Authority"].map((s) => t.indexOf(s));
+  const at = ["Copy from: The bank's certificate", "Khipu's check", "Khipu's own sum", "How Khipu's sum was worked out", "Authority"].map((s) => t.indexOf(s));
   assert.ok(at.every((i) => i >= 0), JSON.stringify(at));
   assert.deepEqual([...at].sort((a, b) => a - b), at, "the drawer is out of order");
   assert.match(t, /Yours is .*12.* higher/);
@@ -342,7 +342,7 @@ test("A CERTIFICATE LINE KHIPU CANNOT CHECK SAYS SO IN ONE SENTENCE, with the ca
     crossCheck: { kind: "withheld", text: "Khipu can't check it: 2 causes.", causes } });
   const html = render(<LineDrawer pack={onlyLine(l)} line={l} formName="Form A" onClose={() => {}} />);
   const t = text(html);
-  assert.ok(t.indexOf("Copy from The bank's certificate") < t.indexOf("Khipu can't check it: 2 causes."));
+  assert.ok(t.indexOf("Copy from: The bank's certificate") < t.indexOf("Khipu can't check it: 2 causes."));
   assert.match(html, /<details[^>]*>.*An earlier year&#x27;s loss is not known/s);
 });
 

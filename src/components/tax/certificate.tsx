@@ -45,7 +45,8 @@ export function CopyFromEntry({ year, currency, line, id, heading = true }: {
   const [text, setText] = useState(line.override !== null ? String(line.override) : "");
   const parsed = parseAmount(text).value;
   if (!line.figureFrom) return null;
-  const title = `Copy from ${line.figureFrom.label}`;
+  /* A colon, because the label is a document title that starts with a capital. */
+  const title = `Copy from: ${line.figureFrom.label}`;
   return (
     <section id={id} className="flex min-w-0 flex-col gap-2">
       {heading
