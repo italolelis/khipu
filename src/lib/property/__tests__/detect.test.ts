@@ -205,6 +205,18 @@ test("interest that names no loan, a repayment, a payout, or another property's 
   assert.deepEqual(detectCosts(rows, "DE", LOANS).filter((p) => p.best.kind === "loan-interest"), []);
 });
 
+test("a reference that stores several numbers matches on any one of them", () => {
+  /* Found on real data: the reference field held "Konto <account> / IBAN <iban>",
+     and its digits run together named nothing a bank export ever prints. */
+  const loans = {
+    own: [{ name: "Main loan", lender: null, reference: "Konto 4711081522 / DE12 3456 7890 1234 5678 90" }],
+    others: [{ name: "Other flat's loan", lender: null, reference: "Konto 9988776655 / DE98 7654 3210 9876 5432 10" }],
+  };
+  const [p] = detectCosts([row({ amount: -450, description: "Rechnung Darl.-Leistung 4711081522 Zinsen 450,00" })], "DE", loans);
+  assert.equal(p?.best.kind, "loan-interest");
+  assert.deepEqual(detectCosts([row({ amount: -300, description: "Rechnung Darl.-Leistung 9988776655 Zinsen 300,00" })], "DE", loans), []);
+});
+
 test("the statute's own word for commitment interest needs no loan named, but never another's", () => {
   const [p] = detectCosts([row({ amount: -80, description: "Bereitstellungszinsen Q1" })], "DE", LOANS);
   assert.equal(p?.best.kind, "loan-interest");

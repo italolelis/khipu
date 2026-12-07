@@ -153,13 +153,24 @@ const MIN_REFERENCE_DIGITS = 5;
 const digits = (s: string) => s.replace(/\D/g, "");
 
 /**
- * Whether a text names a loan: its reference's digits inside the text's own
- * digits (a stored "4711-0815" is "47110815" in an export), or its lender's name.
- * Digits only, because the two are written with different separators.
+ * The numbers a stored reference holds. ONE FIELD OFTEN HOLDS SEVERAL: found on
+ * real data as "Konto <account> / IBAN <iban>", whose digits run together are a
+ * number no bank export prints, so a debit naming the account matched nothing.
+ * Split on the separators a person lists numbers with; WITHIN a part, digits
+ * only, since a stored "4711-0815" is "47110815" in an export.
+ */
+function referenceNumbers(reference: string | null): string[] {
+  if (!reference) return [];
+  return reference.split(/[/;,|\n]/).map(digits).filter((d) => d.length >= MIN_REFERENCE_DIGITS);
+}
+
+/**
+ * Whether a text names a loan: one of its reference's numbers inside the text's
+ * own digits, or its lender's name.
  */
 function names(text: string, loan: LoanRef): boolean {
-  const ref = loan.reference ? digits(loan.reference) : "";
-  if (ref.length >= MIN_REFERENCE_DIGITS && digits(text).includes(ref)) return true;
+  const own = digits(text);
+  if (referenceNumbers(loan.reference).some((ref) => own.includes(ref))) return true;
   const lender = loan.lender?.trim().toLowerCase() ?? "";
   return lender.length >= 4 && text.toLowerCase().includes(lender);
 }
