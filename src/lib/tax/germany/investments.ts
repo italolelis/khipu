@@ -730,16 +730,17 @@ async function domesticBuckets(inv: InvestmentFacts, year: number): Promise<Map<
         note(income, `${a.name}: a loss of ${eur(-total)} is left after offsetting. The figure is 0 and the loss is carried to next year.`, "§43a Abs. 3 Satz 3 EStG");
       }
       income.items.push({ label: `${a.name}, after the bank's loss offsetting`, amount: result.z7, account: a });
-      if (result.z8 === null) {
-        if (sharePos > 0) {
-          /* No fix of its own: copying the certificate is already the line's one ask. */
-          withhold(shares, {
-            about: asAccount(a),
-            text: `${a.name}: a loss other than on shares offset part of the year, and how much of the share gain survives it is not settled here.`,
-          });
-        }
-      } else if (result.z8 > 0) {
-        shares.items.push({ label: `${a.name}, share gains after share losses`, amount: result.z8, account: a });
+      /* ZEILE 8 IS SHOWN FOR EVERY YEAR AT A GERMAN BANK, a zero included. It is a
+         certificate line, so Khipu's sum only checks it; a line that vanished when
+         that sum found no share gain hid one the certificate itself may fill. */
+      if (result.z8 === null && sharePos > 0) {
+        /* No fix of its own: copying the certificate is already the line's one ask. */
+        withhold(shares, {
+          about: asAccount(a),
+          text: `${a.name}: a loss other than on shares offset part of the year, and how much of the share gain survives it is not settled here.`,
+        });
+      } else {
+        shares.items.push({ label: `${a.name}, share gains after share losses`, amount: result.z8 ?? 0, account: a });
       }
       /* THE TAX THE BANK TOOK, which only the Source's breakdown could split by kind. */
       withhold(taxes, {

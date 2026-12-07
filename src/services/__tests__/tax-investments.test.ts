@@ -398,7 +398,13 @@ test("THE BANK'S LOSS POTS: a share loss offsets only share gains, and is carrie
   const ls = await lines(ctx);
   const z7 = ls.get("kap-domestic-income");
   assert.equal(figure(z7), 100);
-  assert.equal(ls.get("kap-domestic-share-gains"), undefined);
+  /* Zeile 8 STILL ASKS FOR THE CERTIFICATE, with Khipu's sum of 0 as the check. It
+     used to vanish when Khipu counted no share gain, which hid a line the
+     certificate itself may fill. */
+  const z8 = ls.get("kap-domestic-share-gains");
+  assert.equal(figure(z8), 0);
+  assert.equal(z8!.needsReader, true);
+  assert.deepEqual(z8!.crossCheck, { kind: "known", khipu: 0, difference: null });
   assert.ok(z7!.derived.kind === "known" && z7!.derived.workings.some((w) => /share loss of €200\.00 .*carried/.test(w)), JSON.stringify(z7!.derived));
 });
 
