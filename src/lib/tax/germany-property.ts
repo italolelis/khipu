@@ -40,6 +40,7 @@
      the same country counts and their flat at home does not.
 --------------------------------------------------------------------------- */
 
+import { money } from "@/lib/format";
 import { round2 } from "@/lib/utils";
 import { purposeOf } from "@/lib/property/kinds";
 import { countryNameOf, geographyOf, meetsCondition, treatyNoticeFor } from "./geography";
@@ -51,7 +52,8 @@ import type {
 const yearOf = (d: string) => Number(d.slice(0, 4));
 const monthOf = (d: string) => Number(d.slice(5, 7));
 const pct = (fraction: number) => `${round2(fraction * 100)}%`;
-const eur = (n: number) => n.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/* EVERY AMOUNT WITH ITS CURRENCY, through the house formatter. */
+const eur = (n: number) => money(n, "EUR", { decimals: true });
 
 /* ============================== statute, pure ============================== */
 
@@ -149,7 +151,7 @@ export function specialDepreciationPossible(p: {
 /* ========================= per-property arithmetic ========================= */
 
 type Part =
-  | { kind: "figure"; amount: number; steps: string[]; needs?: FormNeed[] }
+  | { kind: "figure"; amount: number; steps: string[]; cites: string[]; needs?: FormNeed[] }
   | { kind: "withheld"; causes: WithheldCause[]; needs?: FormNeed[] }
   | { kind: "none" };
 
@@ -180,8 +182,19 @@ function shareStep(p: PropertyTaxFact, amount: number): string[] {
     : [`Ownership share applied: ${pct(p.ownershipShare)} of ${eur(amount)} is ${eur(round2(amount * p.ownershipShare))}.`];
 }
 
-function figure(p: PropertyTaxFact, whole: number, steps: string[]): Extract<Part, { kind: "figure" }> {
-  return { kind: "figure", amount: round2(whole * p.ownershipShare), steps: [...steps, ...shareStep(p, whole)] };
+/**
+ * One short step of the workings, and the statute it rests on kept apart: the
+ * drawer lists the statutes under Authority, so a step says one thing plainly.
+ */
+type Step = string | { text: string; cite: string };
+
+function figure(p: PropertyTaxFact, whole: number, steps: Step[]): Extract<Part, { kind: "figure" }> {
+  const all = [...steps, ...shareStep(p, whole)];
+  return {
+    kind: "figure", amount: round2(whole * p.ownershipShare),
+    steps: all.map((x) => (typeof x === "string" ? x : x.text)),
+    cites: [...new Set(all.flatMap((x) => (typeof x === "string" ? [] : [x.cite])))],
+  };
 }
 
 const KINDS_BEFORE = ["repair", "property-tax", "service-charge"];
@@ -190,11 +203,14 @@ function paidIn(p: PropertyTaxFact, kinds: string[], letting: "before" | "after"
   return p.paidCosts.filter((c) => kinds.includes(c.kind) && (beforeLetting(p, c.paidOn) === (letting === "before")));
 }
 
-function costLine(p: PropertyTaxFact, kind: string, caveat: string[] = []): Part {
+function costLine(p: PropertyTaxFact, kind: string, caveat: Step[] = []): Part {
   const rows = paidIn(p, [kind], "after");
   if (!rows.length) return none;
   const whole = round2(rows.reduce((n, c) => n + c.amount, 0));
-  return figure(p, whole, [`${rows.length} payment${rows.length === 1 ? "" : "s"} of ${rows[0].label.toLowerCase()} paid in the year, ${eur(whole)} in all (paid, per §11 Abs. 2 EStG).`, ...caveat]);
+  return figure(p, whole, [
+    { text: `${rows.length} ${rows.length === 1 ? "payment" : "payments"} of ${rows[0].label.toLowerCase()} paid in the year, ${eur(whole)} in all.`, cite: "§11 Abs. 2 EStG" },
+    ...caveat,
+  ]);
 }
 
 /** Confirming found debits records them as the property's loan interest, through the property Service. */
@@ -211,7 +227,7 @@ function foundInterest(p: PropertyTaxFact): { need: FormNeed; text: string } | n
       proposals: found.map((f) => ({ key: f.key, date: f.paidOn, amount: f.amount, description: f.description })),
       total, currency: "EUR",
     },
-    text: `Found ${found.length} interest debit${found.length === 1 ? "" : "s"} in your transactions, EUR ${eur(total)} in all, `
+    text: `Found ${found.length} interest debit${found.length === 1 ? "" : "s"} in your transactions, ${eur(total)} in all, `
       + `not yet recorded as costs of ${p.name}.`,
   };
 }
@@ -228,26 +244,27 @@ function interestPart(p: PropertyTaxFact): Part {
   if (claimed.length) {
     const whole = round2(claimed.reduce((n, c) => n + c.amount, 0));
     const linked = claimed.filter((c) => c.linked).length;
-    const steps = [
-      `${claimed.length} interest debit${claimed.length === 1 ? "" : "s"} claimed as paid in the year, ${eur(whole)} in all `
-        + `(${linked} of ${claimed.length} linked to a bank transaction; paid, per §11 Abs. 2 EStG).`,
+    const steps: Step[] = [
+      { text: `${claimed.length} interest ${claimed.length === 1 ? "debit" : "debits"} claimed as paid in the year, ${eur(whole)} in all.`, cite: "§11 Abs. 2 EStG" },
+      `${linked} of ${claimed.length} linked to a bank transaction.`,
     ];
     if (schedule && "amount" in schedule) {
       const diff = round2(whole - schedule.amount);
-      steps.push(Math.abs(diff) > 1
-        ? `Disagreement: the schedule of ${schedule.loans.join(", ")} says ${eur(schedule.amount)} fell due in the year, `
-          + `the claimed debits say ${eur(whole)} (a difference of ${eur(Math.abs(diff))}). `
-          + "A debit may be missing or the loan's terms may be wrong; Khipu keeps the debits."
-        : `Cross-check: the schedule of ${schedule.loans.join(", ")} says ${eur(schedule.amount)}, which agrees.`);
+      if (Math.abs(diff) > 1) {
+        steps.push(`Disagreement: the schedule of ${schedule.loans.join(", ")} says ${eur(schedule.amount)} fell due, ${eur(Math.abs(diff))} ${diff > 0 ? "less" : "more"} than the debits.`);
+        steps.push("A debit may be missing, or the loan's terms may be wrong. Khipu keeps the debits.");
+      } else {
+        steps.push(`Cross-check: the schedule of ${schedule.loans.join(", ")} says ${eur(schedule.amount)}, which agrees.`);
+      }
     } else if (schedule) {
-      steps.push(`Cross-check not possible: ${schedule.withheld}.`);
+      steps.push(`No cross-check: ${schedule.withheld}.`);
     }
     if (!offer) return figure(p, whole, steps);
     return { ...figure(p, whole, [...steps, `${offer.text} They are not counted until you confirm them.`]), needs: [offer.need] };
   }
   if (offer) {
     const due = schedule && "amount" in schedule && schedule.amount > 0
-      ? ` The loan's schedule says EUR ${eur(schedule.amount)} fell due in the year.` : "";
+      ? ` The loan's schedule says ${eur(schedule.amount)} fell due in the year.` : "";
     return { kind: "withheld", causes: [{ about: { kind: "property", id: String(p.id), name: p.name }, text: offer.text + due, fix: CONFIRM_FOUND }], needs: [offer.need] };
   }
   if (!schedule) return none;
@@ -259,8 +276,8 @@ function interestPart(p: PropertyTaxFact): Part {
   }
   if (schedule.amount === 0) return none;
   return figure(p, schedule.amount, [
-    `No interest debit is claimed for the year, so this is DERIVED FROM THE LOAN TERMS (${schedule.loans.join(", ")}), `
-      + "not from payments. The form asks for interest paid: record the debits to replace it.",
+    `DERIVED FROM THE LOAN TERMS of ${schedule.loans.join(", ")}, because no interest debit is claimed for the year.`,
+    "The form asks for interest paid. Record the debits to replace this.",
   ]);
 }
 
@@ -269,7 +286,10 @@ function financingPart(p: PropertyTaxFact): Part {
   if (!rows.length) return none;
   const whole = round2(rows.reduce((n, c) => n + c.amount, 0));
   const names = [...new Set(rows.map((c) => c.label))].join(", ");
-  return figure(p, whole, [`Costs of borrowing paid in the year (${names}), ${eur(whole)} in all, distinguished by Cost kind from what bought the property.`]);
+  return figure(p, whole, [
+    `Costs of borrowing paid in the year, ${eur(whole)} in all: ${names}.`,
+    "Told apart from purchase costs by their Cost kind.",
+  ]);
 }
 
 const LAND_SOURCE_LABEL: Record<string, string> = {
@@ -277,7 +297,7 @@ const LAND_SOURCE_LABEL: Record<string, string> = {
   valuation: "a valuation", estimate: "your own estimate",
 };
 
-type Base = { ok: true; building: number; acquiredOn: string; completionDate: string; steps: string[] } | { ok: false; part: Part };
+type Base = { ok: true; building: number; acquiredOn: string; completionDate: string; steps: Step[] } | { ok: false; part: Part };
 
 /** The depreciable building cost of a property, or what stops it being known. */
 function buildingBase(p: PropertyTaxFact, facts: TaxFacts): Base {
@@ -301,7 +321,7 @@ function buildingBase(p: PropertyTaxFact, facts: TaxFacts): Base {
   return {
     ok: true, building, acquiredOn: p.handoverDate, completionDate: p.completionDate,
     steps: [
-      `Cost base ${eur(cost)}: purchase price ${eur(p.purchasePrice)} plus ${eur(p.acquisitionCosts)} of acquisition costs paid to the end of ${facts.year}.`,
+      `Cost base ${eur(cost)}: purchase price ${eur(p.purchasePrice)} plus ${eur(p.acquisitionCosts)} of purchase costs paid by the end of ${facts.year}.`,
       `Building share ${eur(building)}: land is ${p.landSharePct}% of it${source}.`,
     ],
   };
@@ -315,7 +335,7 @@ function straightLinePart(p: PropertyTaxFact, facts: TaxFacts): Part {
   const whole = round2(b.building * (rate.pct / 100) * (months / 12));
   return figure(p, whole, [
     ...b.steps,
-    `Straight line at ${rate.pct}% for a building completed ${b.completionDate} (${rate.authority}).`,
+    { text: `Straight line at ${rate.pct}% a year, for a building completed ${b.completionDate}.`, cite: rate.authority },
     `${months} of 12 months from acquisition on ${b.acquiredOn}: ${eur(b.building)} x ${rate.pct}% x ${months}/12 = ${eur(whole)}.`,
   ]);
 }
@@ -330,9 +350,10 @@ function decliningPart(p: PropertyTaxFact, facts: TaxFacts): Part {
   const whole = decliningBalanceAmount(b.building, b.acquiredOn, facts.year);
   return figure(p, whole, [
     ...b.steps,
-    `Declining balance at ${DECLINING_RATE_PCT}% of the book value each year from acquisition on ${b.acquiredOn} (§7 Abs. 5a EStG), `
-      + `the first year at ${depreciationMonths(yearOf(b.acquiredOn), b.acquiredOn)}/12: ${eur(whole)} for ${facts.year}.`,
-    "It is an alternative to the straight-line line, never added to it. The cost base is taken as it stands today for every year.",
+    { text: `Declining balance: ${DECLINING_RATE_PCT}% of the remaining book value each year, from acquisition on ${b.acquiredOn}.`, cite: "§7 Abs. 5a EStG" },
+    `The first year counts ${depreciationMonths(yearOf(b.acquiredOn), b.acquiredOn)}/12. For ${facts.year}: ${eur(whole)}.`,
+    "An alternative to the straight-line line, never added to it.",
+    "The cost base is taken as it stands today, for every year.",
   ]);
 }
 
@@ -353,9 +374,9 @@ function preLettingPart(p: PropertyTaxFact): Part {
   const whole = round2(rows.reduce((n, c) => n + c.amount, 0));
   const when = p.handoverDate ? `before possession passed on ${p.handoverDate}` : "with no handover date recorded, so no letting has begun";
   return figure(p, whole, [
-    `${rows.length} cost${rows.length === 1 ? "" : "s"} paid ${when}, ${eur(whole)} in all, with no rent against them.`,
-    "Deductible only with proof you meant to let (BFH IX R 47/99): the checklist names the evidence. "
-      + "Enter each cost on the line of its kind; they are kept apart here so the evidence is gathered.",
+    `${rows.length} ${rows.length === 1 ? "cost" : "costs"} paid ${when}, ${eur(whole)} in all, with no rent against them.`,
+    { text: "They count only with proof you meant to let. The checklist names the evidence.", cite: "BFH IX R 47/99" },
+    "On the form, enter each cost on the line of its kind. They are kept apart here so the evidence is gathered.",
   ]);
 }
 
@@ -388,20 +409,25 @@ export function lossSetOff(
 
 /* ============================ assembling a line ============================ */
 
-function treatySteps(p: PropertyTaxFact, residence: string, lettings: PropertyTaxFact[]): string[] {
+function treatySteps(p: PropertyTaxFact, residence: string, lettings: PropertyTaxFact[]): Step[] {
   const abroad = p.countryCode?.toUpperCase() ?? null;
-  const steps: string[] = [];
+  const steps: Step[] = [];
   if (abroad && abroad !== residence.toUpperCase()) {
-    steps.push(`${treatyNoticeFor(residence, abroad)}: the figure below is what Anlage V asks of a resident, `
-      + `and income from ${countryNameOf(abroad)} may instead belong on Anlage AUS (tax-free under a treaty, or with a credit for tax paid there), which Khipu does not prepare.`);
+    steps.push(`${treatyNoticeFor(residence, abroad)}.`);
+    steps.push("This figure is what Anlage V asks of a resident.");
+    /* NEVER "TAX-FREE" (ADR-0036): exemption with progression is a treaty's
+       answer, and a liability is not Khipu's to state. */
+    steps.push(`Income from ${countryNameOf(abroad)} may belong on Anlage AUS instead, under the treaty. Khipu does not prepare it.`);
   }
   const set = lossSetOff(p, lettings);
   if (set.restricted) {
     const where = abroad ? countryNameOf(abroad) : "the state this property is in, which is not recorded";
-    steps.push(set.against.length
-      ? `A loss on this letting may be set only against rental income from ${where}: ${set.against.join(", ")} (${set.authority}).`
-      : `A loss on this letting may be set only against rental income from ${where}, and there is no other letting in ${where} this year: `
-        + `it reduces later years' rental income from there (${set.authority}, Satz 3).`);
+    if (set.against.length) {
+      steps.push({ text: `A loss on this letting may be set only against rental income from ${where}: ${set.against.join(", ")}.`, cite: set.authority });
+    } else {
+      steps.push({ text: `A loss on this letting may be set only against rental income from ${where}, and there is no other letting in ${where} this year.`, cite: set.authority });
+      steps.push({ text: `It reduces later years' rental income from ${where}.`, cite: `${set.authority}, Satz 3` });
+    }
   }
   return steps;
 }
@@ -424,8 +450,11 @@ async function forProperty(
   }
   if (r.kind === "withheld") return { kind: "withheld", causes: r.causes, ...(r.needs ? { needs: r.needs } : {}) };
   if (r.kind !== "figure") return { kind: "absent" };
+  const treaty = treatySteps(p, facts.residence, all.filter((x) => inScope(x, facts)));
+  const cites = [...new Set([...r.cites, ...treaty.flatMap((x) => (typeof x === "string" ? [] : [x.cite]))])];
   return {
-    kind: "known", value: r.amount, workings: [...r.steps, ...treatySteps(p, facts.residence, all.filter((x) => inScope(x, facts)))],
+    kind: "known", value: r.amount, workings: [...r.steps, ...treaty.map((x) => (typeof x === "string" ? x : x.text))],
+    ...(cites.length ? { authorities: cites } : {}),
     sources: [{ label: p.ownershipShare === 1 ? p.name : `${p.name} (${pct(p.ownershipShare)} share)`, amount: r.amount }],
     ...(r.needs ? { needs: r.needs } : {}),
   };
@@ -461,7 +490,8 @@ export const ANLAGE_V_LINES: FormLine[] = [
   line("v-maintenance", "Repairs and maintenance paid in the year",
     "Work that keeps the property as it was, deducted in the year it was paid.",
     "letting-costs", rule("§9 Abs. 1 Satz 1 EStG, §11 Abs. 2 EStG", (p) => costLine(p, "repair", [
-      "Work within three years of purchase that comes to more than 15% of the building cost is capitalised instead (§6 Abs. 1 Nr. 1a EStG); Khipu does not test it.",
+      { text: "Work within three years of purchase above 15% of the building cost is capitalised instead.", cite: "§6 Abs. 1 Nr. 1a EStG" },
+      "Khipu does not test that limit.",
     ]))),
   line("v-property-tax", "Property tax (Grundsteuer)",
     "The yearly public charge on owning the property.",
@@ -469,8 +499,9 @@ export const ANLAGE_V_LINES: FormLine[] = [
   line("v-service-charges", "Service charges and management costs",
     "What you pay the owners' association or a manager to run the building, other than the part you pass on to tenants.",
     "letting-costs", rule("§9 Abs. 1 Satz 1 EStG, §11 Abs. 2 EStG", (p) => costLine(p, "service-charge", [
-      "The share paid into the building's reserve counts only when it is spent (BFH IX R 19/24); Khipu cannot see the split, so remove it with a Line override.",
-      "A part you pass on to tenants belongs on the form's line for passed-on costs instead.",
+      { text: "The share paid into the building's reserve counts only when it is spent.", cite: "BFH IX R 19/24" },
+      "Khipu cannot see that share. Take it out with your own figure.",
+      "A part you pass on to tenants belongs on the line for passed-on costs.",
     ]))),
   line("v-prelet-costs", "Costs before the first letting",
     "Costs paid for a property you have not yet let, deductible when you can show you meant to let it.",

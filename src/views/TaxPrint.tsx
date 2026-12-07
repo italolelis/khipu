@@ -70,6 +70,9 @@ const PRINT_CSS = `
 
 type Note = { n: number; body: ReactNode };
 
+/** Source rows a footnote names before it sums the rest. */
+const PRINT_SOURCES = 5;
+
 /**
  * The footnote for one line: its authority, how it was worked out, what it rests on and what
  * changed. AMOUNTS GO THROUGH `<Money>` LIKE EVERY OTHER, so the same marker is on the screen
@@ -84,8 +87,16 @@ function noteFor(l: PackLine, currency: string): ReactNode {
       : "Your own figure; Khipu could not derive one.");
   }
   if (l.derived.kind === "known") {
-    parts.push(...l.derived.workings.map((w) => `${w}.`));
-    for (const s of l.derived.sources) parts.push(<>{s.label}: {m(s.amount)}.</>);
+    /* THE ROWS, THEN THE NOTES, as the drawer has them: the first few rows and a
+       count of the rest with the total, so a year of daily rewards is not a page
+       of footnote. A note ends in a full stop once, whoever wrote it. */
+    const sources = l.derived.sources;
+    for (const s of sources.slice(0, PRINT_SOURCES)) parts.push(<>{s.label}: {m(s.amount)}.</>);
+    if (sources.length > PRINT_SOURCES) {
+      const rest = sources.slice(PRINT_SOURCES);
+      parts.push(<>{rest.length} more: {m(rest.reduce((n, s) => n + s.amount, 0))}.</>);
+    }
+    parts.push(...l.derived.workings.map((w) => (/[.!?]$/.test(w) ? w : `${w}.`)));
   } else {
     /* EACH CAUSE ONCE, grouped as the drawer groups them, then the first thing the reader can do. */
     parts.push(...causeGroups(l.derived.causes).map(groupSentence));

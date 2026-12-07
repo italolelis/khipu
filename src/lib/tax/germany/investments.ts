@@ -46,6 +46,7 @@
    line reads its own bucket.
 --------------------------------------------------------------------------- */
 
+import { coinUnits, money } from "@/lib/format";
 import { round2 } from "@/lib/utils";
 import { lotsHeldAt, type TaxDisposal } from "../ledger";
 import { shareWorking } from "../share";
@@ -56,7 +57,9 @@ import type {
 import { deemedReceived, monthFactor, vorabpauschalePerUnit } from "./vorabpauschale";
 
 const HOME = "DE";
-const eur = (n: number) => round2(n).toFixed(2);
+/* EVERY AMOUNT WITH ITS CURRENCY, through the house formatter: "EUR: 0.04" and a
+   bare "256" were what the reader saw before. */
+const eur = (n: number) => money(n, "EUR", { decimals: true });
 
 /* -------------------------------- inputs -------------------------------- */
 
@@ -164,9 +167,24 @@ export function germanKindOf(s: TaxSecurityFacts | undefined): What {
 
 export type Item = { label: string; amount: number; account: TaxAccountFacts };
 /** What one line is summed from, what stops it (a cause per thing, keyed by its sentence so it is said once), and its notes. */
-export type Bucket = { items: Item[]; problems: Map<string, WithheldCause>; needs: Map<string, FormNeed>; notes: Set<string> };
+export type Bucket = {
+  items: Item[]; problems: Map<string, WithheldCause>; needs: Map<string, FormNeed>;
+  /** Short notes, one idea each, said once. Their statutes go in `cites`, shown under Authority. */
+  notes: Set<string>;
+  cites: Set<string>;
+};
 
-export const emptyBucket = (): Bucket => ({ items: [], problems: new Map(), needs: new Map(), notes: new Set() });
+export const emptyBucket = (): Bucket => ({ items: [], problems: new Map(), needs: new Map(), notes: new Set(), cites: new Set() });
+
+/**
+ * A note in the workings, and the statute it rests on kept apart from it. The
+ * owner read five paragraphs with a citation in each; a bullet says one thing and
+ * the line's Authority lists what it rests on.
+ */
+export const note = (b: Pick<Bucket, "notes" | "cites">, text: string, ...cites: string[]): void => {
+  b.notes.add(text);
+  for (const c of cites) b.cites.add(c);
+};
 
 /** Record a cause once. */
 export const withhold = (b: { problems: Map<string, WithheldCause> }, c: WithheldCause): void => { b.problems.set(c.text, c); };
@@ -276,9 +294,7 @@ async function analyse(inv: InvestmentFacts, facts: TaxFacts): Promise<Map<strin
     const what: What = p.kind === "interest" ? { fund: false, share: false } : germanKindOf(s);
 
     if (p.kind === "dividend" && !what.fund && issuerCountry(s) === HOME) {
-      bucket(KEYS.foreignIncome).notes.add(
-        "Dividends of German companies are left out: the German paying agent takes their tax at source whichever broker holds them, and its certificate is what the form wants",
-      );
+      note(bucket(KEYS.foreignIncome), "Dividends of German companies are left out. A German paying agent taxes them at source, whichever broker holds them.");
       continue;
     }
     if (what.fund === null) {
@@ -336,7 +352,8 @@ async function analyse(inv: InvestmentFacts, facts: TaxFacts): Promise<Map<strin
     const cap = 0.25 * p.amount;
     const creditable = Math.min(foreign, Math.max(cap, 0));
     if (creditable < foreign) {
-      bucket(KEYS.foreignTax).notes.add(`Tax above 25% of a payment is not credited here (§32d Abs. 5 EStG); the rest may be reclaimable in the paying country`);
+      note(bucket(KEYS.foreignTax), "Foreign tax above 25% of a payment is not credited.", "§32d Abs. 5 EStG");
+      note(bucket(KEYS.foreignTax), "The part above it may be reclaimable in the paying country.");
     }
     bucket(KEYS.foreignTax).items.push({ label, amount: creditable, account: a });
   }
@@ -373,7 +390,7 @@ async function analyse(inv: InvestmentFacts, facts: TaxFacts): Promise<Map<strin
       if (what.fund) {
         const vp = await vorabpauschaleBorne(inv, d);
         if ("withheld" in vp) { withhold(bucket(KEYS.gain(what.type!)), { about: asSecurity(s, d.securityId), text: `${label}: ${vp.withheld}.` }); continue; }
-        if (vp.total > 0) bucket(KEYS.gain(what.type!)).notes.add(`${label}: reduced by the Vorabpauschalen its units already bore, ${eur(vp.total)} (§19 Abs. 1 Satz 3 InvStG)`);
+        if (vp.total > 0) note(bucket(KEYS.gain(what.type!)), `${label}: less ${eur(vp.total)} of Vorabpauschalen its units already bore.`, "§19 Abs. 1 Satz 3 InvStG");
         gain -= vp.total;
         bucket(KEYS.gain(what.type!)).items.push({ label, amount: gain, account: a });
         continue;
@@ -408,16 +425,16 @@ async function analyse(inv: InvestmentFacts, facts: TaxFacts): Promise<Map<strin
         if (unit.perUnit === 0) continue;
         const factor = monthFactor(lot.acquired, vpYear);
         const amount = lot.quantity * unit.perUnit * factor;
-        bucket(key).items.push({ label: `${s?.name ?? lot.securityId}, ${round2(lot.quantity)} units, ${a.name}`, amount, account: a });
-        for (const w of unit.workings) bucket(key).notes.add(`${s?.name ?? lot.securityId} ${vpYear}: ${w}`);
-        if (factor < 1) bucket(key).notes.add(`${s?.name ?? lot.securityId}: units bought on ${lot.acquired} bear ${round2(factor * 12)}/12 of it (§18 Abs. 2 InvStG)`);
+        bucket(key).items.push({ label: `${s?.name ?? lot.securityId}, ${coinUnits(lot.quantity)} units, ${a.name}`, amount, account: a });
+        for (const w of unit.workings) note(bucket(key), `${s?.name ?? lot.securityId} ${vpYear}: ${w}.`, "§18 Abs. 1 InvStG");
+        if (factor < 1) note(bucket(key), `${s?.name ?? lot.securityId}: units bought ${lot.acquired} bear ${round2(factor * 12)}/12 of it.`, "§18 Abs. 2 InvStG");
       }
     }
   }
 
   if (covered.size) {
     for (const key of allKeys()) {
-      bucket(key).notes.add(`Not included: income at ${[...covered].sort().join(", ")}, which deducts German tax itself; it is on Zeile 7 instead`);
+      note(bucket(key), `Income at ${[...covered].sort().join(", ")} is not included. That bank deducts German tax itself, so it goes on Zeile 7.`);
     }
   }
   return buckets;
@@ -663,7 +680,7 @@ async function domesticBuckets(inv: InvestmentFacts, year: number): Promise<Map<
       if (y < year) {
         const sc = Math.min(share, 0), oc = Math.min(total, 0);
         if (sc < 0 || oc < 0) {
-          carried.push(`${y}: ${[sc < 0 ? `a share loss of ${eur(-sc)}` : null, oc < 0 ? `another loss of ${eur(-oc)}` : null].filter(Boolean).join(" and ")}`);
+          carried.push(`From ${y}: ${[sc < 0 ? `a share loss of ${eur(-sc)}` : null, oc < 0 ? `another loss of ${eur(-oc)}` : null].filter(Boolean).join(" and ")}`);
         }
         shareCarry = sc;
         otherCarry = oc;
@@ -688,17 +705,21 @@ async function domesticBuckets(inv: InvestmentFacts, year: number): Promise<Map<
       for (const c of d.problems.values()) { withhold(income, c); withhold(shares, c); }
       for (const [k, n] of d.needs) { income.needs.set(k, n); shares.needs.set(k, n); }
       if (d.problems.size) continue;
-      const detail = `${a.name}: ${d.parts.join("; ")}`;
-      income.notes.add(detail);
+      /* A COUNT AND TWO TOTALS, NOT EVERY ROW. One entry per payment and sale was a
+         paragraph a hundred clauses long; the rows are in the account's history. */
+      const n = d.parts.length;
+      note(income, `${a.name}: ${n} ${n === 1 ? "payment or sale" : "payments and sales"} in the year, `
+        + `${eur(d.other)} of other income and ${eur(d.share)} of share gains, funds after their partial exemption.`, "§20 InvStG");
       if (carried.length) {
-        income.notes.add(`${a.name}: carried in from earlier years, as the bank does (§43a Abs. 3 Satz 3 EStG): ${carried.join("; ")}. `
-          + "If you asked for a loss certificate for that year, the loss left the bank then and this figure is higher");
+        note(income, `${a.name}: losses carried in from earlier years, as the bank does. ${carried.join("; ")}.`, "§43a Abs. 3 Satz 3 EStG");
+        note(income, "If you asked the bank for a loss certificate, that loss left the bank then, and this figure is higher.");
       }
       if (share < 0) {
-        income.notes.add(`${a.name}: a share loss of ${eur(-share)} offsets only share gains, so it is not in this figure and is carried to the next year (§20 Abs. 6 Satz 4, §43a Abs. 3 Satz 3 EStG)`);
+        note(income, `${a.name}: a share loss of ${eur(-share)} offsets only share gains. It is carried to next year, not counted here.`,
+          "§20 Abs. 6 Satz 4 EStG", "§43a Abs. 3 Satz 3 EStG");
       }
       if (total < 0) {
-        income.notes.add(`${a.name}: a loss of ${eur(-total)} is left after offsetting, so the figure is 0 and the loss is carried to the next year (§43a Abs. 3 Satz 3 EStG)`);
+        note(income, `${a.name}: a loss of ${eur(-total)} is left after offsetting. The figure is 0 and the loss is carried to next year.`, "§43a Abs. 3 Satz 3 EStG");
       }
       income.items.push({ label: `${a.name}, after the bank's loss offsetting`, amount: result.z7, account: a });
       if (result.z8 === null) {
@@ -723,8 +744,9 @@ async function domesticBuckets(inv: InvestmentFacts, year: number): Promise<Map<
       });
     }
   }
-  const note = "Needed on the return only when you ask for the Günstigerprüfung or a review of the tax withheld (Zeilen 4 and 5), or declare church tax the bank did not take (Zeile 6)";
-  if (income.items.length) income.notes.add(note);
+  if (income.items.length) {
+    note(income, "Needed on the return only for the Günstigerprüfung, a review of the tax withheld (Zeilen 4 and 5), or church tax the bank did not take (Zeile 6).");
+  }
   const out = new Map<string, Bucket>([[KEYS.domesticIncome, income], [KEYS.domesticShareGains, shares]]);
   for (const k of KEYS.domesticTax) out.set(k, taxes);
   return out;
@@ -754,13 +776,16 @@ export function inputOf(b: Bucket | undefined): FormInput {
     return { kind: "withheld", causes: [...b.problems.values()], needs: [...b.needs.values(), ...shares.values()] };
   }
   const value = round2(b.items.reduce((s, i) => s + i.amount * i.account.share.share, 0));
+  /* ONE PRESENTATION. The rows are the sources, each after its account's share;
+     the workings are what applies to them. Listing every row as text as well was
+     the same table twice. */
   const workings = [
-    ...b.items.map((i) => `${i.label}: ${eur(i.amount)}${i.account.share.share === 1 ? "" : ` x ${round2(i.account.share.share * 100)}% = ${eur(i.amount * i.account.share.share)}`}`),
     ...[...new Set(b.items.map((i) => shareWorking(i.account.name, i.account.share)).filter((w): w is string => w !== null))],
     ...b.notes,
   ];
   return {
     kind: "known", value, workings,
+    ...(b.cites.size ? { authorities: [...b.cites] } : {}),
     sources: b.items.map((i) => ({ label: i.label, amount: round2(i.amount * i.account.share.share) })),
     ...(shares.size ? { needs: [...shares.values()] } : {}),
   };

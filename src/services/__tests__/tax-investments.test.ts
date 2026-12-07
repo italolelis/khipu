@@ -186,7 +186,7 @@ test("A BROKER THAT DEDUCTS GERMAN TAX IS LEFT OUT, and the workings say so", as
   ]);
   const income = (await lines(ctx)).get("kap-foreign-income");
   assert.equal(figure(income), 100);
-  assert.ok(income!.derived.kind === "known" && income!.derived.workings.some((w) => /Not included: .*Depot TR/.test(w)));
+  assert.ok(income!.derived.kind === "known" && income!.derived.workings.some((w) => /Income at .*Depot TR.* is not included/.test(w)));
 });
 
 test("AN UNCLASSIFIED FUND WITHHOLDS, and confirming the proposal fills the line", async () => {
@@ -323,7 +323,7 @@ test("THE VORABPAUSCHALE LANDS ON THE NEXT YEAR, and a later sale's gain is redu
   const gain = ls.get("kapinv-gains-equity");
   assert.equal(figure(gain), 182);
   assert.equal(gain!.line, 14);
-  assert.ok(gain!.derived.kind === "known" && gain!.derived.workings.some((w) => /Vorabpauschalen its units already bore, 17\.37/.test(w)));
+  assert.ok(gain!.derived.kind === "known" && gain!.derived.workings.some((w) => /less €17\.37 of Vorabpauschalen its units already bore/.test(w)));
 });
 
 test("A JOINT ACCOUNT COUNTS AT HALF BY DEFAULT, says why, and the reader's share replaces it", async () => {
@@ -389,7 +389,7 @@ test("THE BANK'S LOSS POTS: a share loss offsets only share gains, and is carrie
   const z7 = ls.get("kap-domestic-income");
   assert.equal(figure(z7), 100);
   assert.equal(ls.get("kap-domestic-share-gains"), undefined);
-  assert.ok(z7!.derived.kind === "known" && z7!.derived.workings.some((w) => /share loss of 200\.00 .*carried/.test(w)), JSON.stringify(z7!.derived));
+  assert.ok(z7!.derived.kind === "known" && z7!.derived.workings.some((w) => /share loss of €200\.00 .*carried/.test(w)), JSON.stringify(z7!.derived));
 });
 
 test("A LOSS LEFT AT THE SAME BANK LAST YEAR IS CARRIED IN BY DEFAULT, and the workings say what a loss certificate would change", async () => {
@@ -408,7 +408,8 @@ test("A LOSS LEFT AT THE SAME BANK LAST YEAR IS CARRIED IN BY DEFAULT, and the w
   const z7 = ls.get("kap-domestic-income");
   assert.equal(figure(z7), 100);
   assert.equal(figure(ls.get("kap-domestic-share-gains")), 100);
-  assert.ok(z7!.derived.kind === "known" && z7!.derived.workings.some((w) => /loss certificate/.test(w) && /2024/.test(w)));
+  assert.ok(z7!.derived.kind === "known" && z7!.derived.workings.some((w) => /loss certificate/.test(w))
+    && z7!.derived.workings.some((w) => /From 2024/.test(w)));
 });
 
 test("AN EARLIER YEAR'S PAYMENT WITH NO SECURITY IS NAMED AS A PAYMENT, never as a security called \"unknown\" to classify", async () => {

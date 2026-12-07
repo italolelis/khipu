@@ -203,13 +203,14 @@ test("the restriction is in a third-state Anlage V's workings, naming what its l
   const br1 = prop({ id: 3, name: "Rio Flat", countryCode: "BR" });
   const br2 = prop({ id: 4, name: "Recife Flat", countryCode: "BR" });
   const de = prop({ id: 1, name: "Berlin Flat", countryCode: "DE" });
-  const rio = known(await derive("v-afa-linear", [br1, br2, de])).workings.join(" ");
-  assert.match(rio, /§2a Abs\. 1 Satz 1 Nr\. 6 Buchst\. a EStG/);
+  const rioInput = known(await derive("v-afa-linear", [br1, br2, de]));
+  const rio = rioInput.workings.join(" ");
+  assert.ok(rioInput.authorities?.includes("§2a Abs. 1 Satz 1 Nr. 6 Buchst. a EStG"), "the statute is under Authority");
   assert.match(rio, /only against rental income from Brazil: Recife Flat/);
   assert.doesNotMatch(rio, /Berlin Flat/);
   const alone = known(await derive("v-afa-linear", [br1, de])).workings.join(" ");
   assert.match(alone, /no other letting in Brazil/);
-  assert.match(alone, /later years.*Satz 3/);
+  assert.match(alone, /later years/);
   const berlin = known(await derive("v-afa-linear", [de, br1])).workings.join(" ");
   assert.doesNotMatch(berlin, /§2a/);
 });

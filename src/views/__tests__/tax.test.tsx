@@ -251,6 +251,23 @@ test("WITH NO DOCUMENT ASKED FOR, THE READING SAYS WHERE ONE WOULD COME FROM", (
   assert.match(text(html), /when a line that rests on it/);
 });
 
+/* ------------------------------- workings ------------------------------- */
+
+test("WORKINGS ARE ONE PRESENTATION: the first rows, a count of the rest, a total, then the notes once", async () => {
+  /* The owner saw each staking reward as a sentence AND as a table row. Twelve
+     invented rows of 1.25 each: eight shown, four folded, one total. */
+  const { Workings } = await import("@/components/tax/parts");
+  const sources = Array.from({ length: 12 }, (_, i) => ({ label: `Coin, 2025-${String(i + 1).padStart(2, "0")}, Wallet`, amount: 1.25 }));
+  const t = text(render(<Workings workings={["Each reward counts at its value on the day it arrived."]} sources={sources} currency="EUR" />));
+  assert.match(t, /Coin, 2025-08, Wallet/);
+  assert.doesNotMatch(t, /Coin, 2025-09, Wallet/, "rows past the first eight fold");
+  assert.match(t, /4 more/);
+  assert.match(t, /Total, 12 rows/);
+  assert.match(t, /15\.00/);
+  assert.equal(t.split("Each reward counts").length - 1, 1, "a note is said once");
+  assert.doesNotMatch(t, FORBIDDEN);
+});
+
 /* -------------------------------- copy --------------------------------- */
 
 test("A FIGURE IS COPIED IN THE PACK'S LOCALE, TWO DECIMALS AND NO GROUPING", () => {

@@ -31,7 +31,8 @@ export type VorabpauschaleUnit = {
   workings: string[];
 };
 
-const round4 = (n: number) => Math.round(n * 10_000) / 10_000;
+/** A per-unit price: four decimals, because a Basisertrag is cents per unit, and always with its currency. */
+const round4 = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(n);
 
 /**
  * §18 Abs. 1 for one unit. Prices and distributions per unit, in one currency.
@@ -51,7 +52,7 @@ export function vorabpauschalePerUnit(input: {
     perUnit, basisertrag, cap,
     workings: [
       `Basisertrag: first price ${round4(firstPrice)} x 70% x Basiszins ${basiszinsPct}% = ${round4(raw)} per unit`,
-      ...(cap < raw ? [`capped at the year's change in price plus distributions, ${round4(cap)} per unit (§18 Abs. 1 Satz 3 InvStG)`] : []),
+      ...(cap < raw ? [`capped at the year's change in price plus distributions, ${round4(cap)} per unit`] : []),
       `less distributions of ${round4(d)} per unit: ${round4(perUnit)} per unit`,
     ],
   };

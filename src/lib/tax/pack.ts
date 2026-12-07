@@ -233,7 +233,11 @@ function packLine(
   const figure = override ?? (derived.kind === "known" ? derived.value : null);
   return {
     key, lineKey: l.key, form: l.form, line: at?.line ?? null, official: at?.official ?? null,
-    plain: l.plain, explanation: l.explanation, authority: l.rule.authority,
+    plain: l.plain, explanation: l.explanation,
+    /* THE LINE'S STATUTE, THEN WHAT ITS WORKINGS REST ON, so a note can say one
+       thing in plain words and every consumer (drawer, CSV, printout, API) still
+       carries the citations. */
+    authority: [...new Set([l.rule.authority, ...(derived.kind === "known" ? derived.authorities ?? [] : [])])].join("; "),
     derived, override, figure,
     provenance: override !== null ? "OVERRIDE" : derived.kind === "known" ? "DERIVED" : "WITHHELD",
     entered: mark?.entered ?? false,
@@ -258,10 +262,10 @@ function wholeUnits(forms: FormsPack, l: FormLine, derived: Exclude<FormInput, {
   const value = l.rounding === "down" ? Math.floor(exact) : Math.ceil(exact);
   if (value === exact) return { ...derived, value };
   const how = l.rounding === "down" ? "rounded down to whole euros, as an income" : "rounded up to whole euros, as a cost or loss";
-  const cite = forms.rounding ? ` (${forms.rounding.authority})` : "";
   return {
     ...derived, value,
-    workings: [...derived.workings, `${exact.toFixed(2)} ${how}: the form takes no cents, and rounding is in your favour${cite}.`],
+    workings: [...derived.workings, `${exact.toFixed(2)} ${how}. The form takes no cents, and rounding is in your favour.`],
+    ...(forms.rounding ? { authorities: [...(derived.authorities ?? []), forms.rounding.authority] } : {}),
   };
 }
 

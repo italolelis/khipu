@@ -70,7 +70,7 @@ test("A SALE INSIDE THE YEAR FILLS PROCEEDS, COST AND GAIN, with the form's own 
   assert.equal(ls.get("so-crypto-proceeds")!.line, 48);
   assert.equal(ls.get("so-crypto-cost")!.line, 49);
   assert.equal(ls.get("so-crypto-gain")!.line, 58);
-  assert.ok(workings(ls.get("so-crypto-gain")).some((w) => /Freigrenze.*1000/.test(w) && /at or above/.test(w)));
+  assert.ok(workings(ls.get("so-crypto-gain")).some((w) => /at or above.*Freigrenze.*1,000/.test(w)));
 });
 
 test("A COIN SOLD AT A LOSS INSIDE THE YEAR FILLS ITS LINE with a negative figure", async () => {
@@ -81,7 +81,7 @@ test("A COIN SOLD AT A LOSS INSIDE THE YEAR FILLS ITS LINE with a negative figur
   ]);
   const gain = (await lines(ctx)).get("so-crypto-gain");
   assert.equal(figure(gain), -300);
-  assert.ok(workings(gain).some((w) => /below the Freigrenze/.test(w)));
+  assert.ok(workings(gain).some((w) => /below the .* exemption limit \(Freigrenze\)/.test(w)));
   /* ADR-0036: the input, the limit's figure and its condition, never a conclusion
      about tax. Whether a gain is taxed rests on sales Khipu does not see. */
   assert.ok(!workings(gain).some((w) => /tax-free|taxable/.test(w)), workings(gain).join(" | "));
@@ -112,7 +112,7 @@ test("A LOT HELD PAST ITS ANNIVERSARY IS LEFT OUT, and a sale spanning two lots 
   assert.equal(figure(ls.get("so-crypto-proceeds")), 500);
   assert.equal(figure(ls.get("so-crypto-cost")), 300);
   assert.equal(figure(ls.get("so-crypto-gain")), 200);
-  assert.ok(workings(ls.get("so-crypto-gain")).some((w) => /held more than a year/.test(w)));
+  assert.ok(workings(ls.get("so-crypto-gain")).some((w) => /held over a year and are left out/.test(w)));
 });
 
 test("A SALE ON THE ANNIVERSARY IS INSIDE, the day after is outside", async () => {
@@ -209,7 +209,7 @@ test("THE FEE IS INSIDE THE FIGURES AS THE SOURCE BOOKS IT, and the workings say
   ]);
   const gain = (await lines(ctx)).get("so-crypto-gain");
   assert.equal(figure(gain), 780);
-  assert.ok(workings(gain).some((w) => /Fees are inside/.test(w)));
+  assert.ok(workings(gain).some((w) => /Fees are already inside/.test(w)));
 });
 
 test("A COIN IS A COIN BY ITS ASSET CLASS, whatever its key looks like", async () => {
@@ -273,8 +273,13 @@ test("REWARDS RECEIVED IN THE YEAR FILL ANLAGE SO ZEILE 15 AT THEIR VALUE ON REC
   assert.equal(figure(income), 160, "last year's reward is last year's, and an income rounds down to whole euros");
   const w = workings(income).join(" | ");
   assert.match(w, /160\.50 rounded down to whole euros/);
-  assert.match(w, /XTC, 2 units received 2025-03-01, Wallet A: 100\.00/);
-  assert.match(w, /below the Freigrenze of 256 for 2025 \(§22 Nr\. 3 Satz 2 EStG\)/);
+  /* ONE ROW PER COIN, MONTH AND WALLET, as a source, never also as a sentence. */
+  assert.ok(income.derived.kind === "known");
+  const rows = income.derived.sources.map((s) => `${s.label}: ${s.amount}`);
+  assert.ok(rows.includes("XTC, 2025-03, Wallet A: 1 reward, 2 units: 100"), rows.join(" | "));
+  assert.doesNotMatch(w, /XTC, 2025-03/, "a row is not repeated in the notes");
+  assert.match(w, /below the 2025 exemption limit \(Freigrenze\) of €256\.00/);
+  assert.match(income.authority, /§22 Nr\. 3 Satz 2 EStG/, "the statute is under Authority");
   assert.match(w, /Zeile 14/);
   assert.doesNotMatch(w, /tax-free|taxable/);
   assert.doesNotMatch(income.explanation, /tax-free|taxable/);

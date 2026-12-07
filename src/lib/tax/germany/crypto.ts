@@ -40,14 +40,13 @@
    private-sales limit is: the input, the limit and its condition, no verdict.
 --------------------------------------------------------------------------- */
 
-import { coinUnits } from "@/lib/format";
-import { round2 } from "@/lib/utils";
+import { coinUnits, money } from "@/lib/format";
 import { periodPassesOn } from "@/lib/holding-period";
 import type { ConsumedLot } from "../ledger";
 import type {
   DatedLimit, FormLine, FormRule, InvestmentFacts, LinePlacement, TaxDocument, TaxFacts,
 } from "../types";
-import { emptyBucket, inputOf, withhold, type Bucket } from "./investments";
+import { emptyBucket, inputOf, note, withhold, type Bucket } from "./investments";
 
 /** §23 Abs. 1 Nr. 2 EStG: "nicht mehr als ein Jahr". Read by `GERMANY.cryptoHoldingPeriod` too. */
 export const GERMAN_CRYPTO_PERIOD_YEARS = 1;
@@ -99,7 +98,7 @@ const KEYS = {
   rewards: "so-crypto-rewards",
 };
 
-const eur = (n: number) => round2(n).toFixed(2);
+const eur = (n: number) => money(n, "EUR", { decimals: true });
 const coinName = (id: string) => id.replace(/^coin:/, "");
 
 const memo = new WeakMap<InvestmentFacts, Map<number, Map<string, Bucket>>>();
@@ -161,11 +160,10 @@ function analyse(inv: InvestmentFacts, facts: TaxFacts): Map<string, Bucket> {
     if (refused) continue;
 
     for (const o of outside) {
-      bucket(KEYS.gain).notes.add(
-        `${where}, sold ${d.date}: ${round2(o.quantity)} units bought ${o.acquired} were held more than a year and are outside income tax (§23 Abs. 1 Nr. 2 EStG), so they are left out`);
+      note(bucket(KEYS.gain), `${where}, sold ${d.date}: ${coinUnits(o.quantity)} units bought ${o.acquired} were held over a year and are left out.`, "§23 Abs. 1 Nr. 2 EStG");
     }
     for (const s of segments) {
-      const label = `${coin}, ${round2(s.lot.quantity)} units bought ${s.lot.acquired}, sold ${d.date}, ${a.name}`;
+      const label = `${coin}, ${coinUnits(s.lot.quantity)} units bought ${s.lot.acquired}, sold ${d.date}, ${a.name}`;
       bucket(KEYS.proceeds).items.push({ label, amount: s.proceeds, account: a });
       bucket(KEYS.cost).items.push({ label, amount: s.cost, account: a });
       bucket(KEYS.gain).items.push({ label, amount: s.proceeds - s.cost, account: a });
@@ -175,24 +173,24 @@ function analyse(inv: InvestmentFacts, facts: TaxFacts): Map<string, Bucket> {
   for (const k of all) {
     const b = buckets.get(k);
     if (!b || !b.items.length) continue;
-    b.notes.add("Each wallet is matched first-in first-out on its own (BMF letter of 06.03.2025); coins moved between your own wallets keep their purchase date and cost");
+    note(b, "Each wallet is matched first in, first out, on its own.", "BMF letter of 06.03.2025");
+    note(b, "Coins moved between your own wallets keep their purchase date and cost.");
   }
   const g = buckets.get(KEYS.gain);
   if (g && g.items.length && !g.problems.size) {
-    g.notes.add("Fees are inside these figures as the Source books them: in the cost for a purchase and off the proceeds for a sale, so Zeile 50 (Werbungskosten) is left empty");
+    note(g, "Fees are already inside these figures: in the cost of a purchase and off the proceeds of a sale. Zeile 50 stays empty.");
     const total = g.items.reduce((s, i) => s + i.amount * i.account.share.share, 0);
     const limit = freigrenzeFor(facts.year);
     if (!limit) {
-      g.notes.add(`No Freigrenze is declared for ${facts.year}, so Khipu compares this gain with no limit`);
+      note(g, `No exemption limit (Freigrenze) is declared for ${facts.year}, so this gain is compared with none.`);
     } else {
       /* THE INPUT, THE LIMIT AND ITS CONDITION, NEVER THE CONCLUSION (ADR-0036). The
          limit is on the person's TOTAL gain from every private sale of the year,
          including sales Khipu does not see (a property), so "tax-free" here was a
          statement about a liability on a total Khipu does not have. */
-      g.notes.add(
-        `This total, ${eur(total)}, is ${total < limit.amount ? "below" : "at or above"} the Freigrenze of ${limit.amount} for ${facts.year} (${limit.authority}). `
-        + "The limit applies to your total gain from every private sale of the year, including any Khipu does not see: "
-        + "below it the total is not taxed, and at or above it the whole total is, not only the part above it");
+      note(g, `Total ${eur(total)}, ${total < limit.amount ? "below" : "at or above"} the ${facts.year} exemption limit (Freigrenze) of ${eur(limit.amount)}.`, limit.authority);
+      note(g, "The limit is on your gain from every private sale of the year, including any Khipu does not see.");
+      note(g, "It is a Freigrenze: once the total reaches it, the whole total counts, not only the part above it.");
     }
   }
   rewardIncome(inv, facts, bucket(KEYS.rewards));
@@ -202,6 +200,8 @@ function analyse(inv: InvestmentFacts, facts: TaxFacts): Map<string, Bucket> {
 
 /** Every Reward received in the year, at its value on arrival, or the Reward that could not be valued, named. */
 function rewardIncome(inv: InvestmentFacts, facts: TaxFacts, b: Bucket): void {
+  type Row = { coin: string; month: string; account: Bucket["items"][number]["account"]; quantity: number; value: number; count: number };
+  const rows = new Map<string, Row>();
   for (const r of inv.rewards) {
     if (r.date < facts.from || r.date > facts.to) continue;
     const a = inv.accounts.get(r.accountId);
@@ -215,25 +215,35 @@ function rewardIncome(inv: InvestmentFacts, facts: TaxFacts, b: Bucket): void {
       });
       continue;
     }
-    b.items.push({ label: `${coin}, ${round2(r.quantity)} units received ${r.date}, ${a.name}`, amount: r.value, account: a });
+    /* ONE ROW PER COIN, MONTH AND WALLET, with a count. Staking pays daily, and a
+       row per reward was hundreds of lines of a few cents each. */
+    const month = r.date.slice(0, 7);
+    const key = `${coin}|${month}|${a.id}`;
+    const row = rows.get(key);
+    if (row) { row.quantity += r.quantity; row.value += r.value; row.count += 1; }
+    else rows.set(key, { coin, month, account: a, quantity: r.quantity, value: r.value, count: 1 });
+  }
+  for (const r of [...rows.values()].sort((x, y) => x.month.localeCompare(y.month) || x.coin.localeCompare(y.coin))) {
+    const what = r.count === 1 ? "1 reward" : `${r.count} rewards`;
+    b.items.push({ label: `${r.coin}, ${r.month}, ${r.account.name}: ${what}, ${coinUnits(r.quantity)} units`, amount: r.value, account: r.account });
   }
   if (!b.items.length || b.problems.size) return;
-  b.notes.add("Each reward counts at its market value on the day it arrived, which is also the cost of those coins when they are sold");
-  b.notes.add("Zeile 14 asks whether you had income from staking, lending or similar at all: with this line filled, the answer is 1 = Ja");
-  b.notes.add("A fee the platform took from the rewards is not separated here; if it was booked apart, it belongs in Zeile 19 (Werbungskosten)");
+  note(b, "Each reward counts at its market value on the day it arrived.");
+  note(b, "That value is also the cost of those coins when they are sold.");
+  note(b, "With this line filled, Zeile 14 (any income from staking or lending) is 1 = Ja.");
+  note(b, "A platform fee is not separated here. If it was booked apart, it goes in Zeile 19.");
   const total = b.items.reduce((s, i) => s + i.amount * i.account.share.share, 0);
   const limit = freigrenzeFor(facts.year, "other-services-freigrenze");
   if (!limit) {
-    b.notes.add(`No Freigrenze is declared for ${facts.year}, so Khipu compares this income with no limit`);
+    note(b, `No exemption limit (Freigrenze) is declared for ${facts.year}, so this income is compared with none.`);
     return;
   }
   /* THE INPUT, THE LIMIT AND ITS CONDITION (ADR-0036). The limit is on the year's
      income from every service under §22 Nr. 3 less its costs, including any Khipu
      does not see (letting out a car, a one-off service), so no verdict is drawn. */
-  b.notes.add(
-    `This total, ${eur(total)}, is ${total < limit.amount ? "below" : "at or above"} the Freigrenze of ${limit.amount} for ${facts.year} (${limit.authority}). `
-    + "The limit applies to your total income from every such service in the year, less its costs, including any Khipu does not see: "
-    + "below it the total is not taxed, and at or above it the whole total is");
+  note(b, `Total ${eur(total)}, ${total < limit.amount ? "below" : "at or above"} the ${facts.year} exemption limit (Freigrenze) of ${eur(limit.amount)}.`, limit.authority);
+  note(b, "The limit is on your income from every such service in the year, less its costs, including any Khipu does not see.");
+  note(b, "It is a Freigrenze: once the total reaches it, the whole total counts.");
 }
 
 function rule(authority: string, key: string): FormRule {

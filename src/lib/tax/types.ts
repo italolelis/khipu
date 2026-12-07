@@ -341,6 +341,12 @@ export type FormInput =
     workings: string[];
     /** What it was summed from, so a surprising figure leads somewhere. */
     sources: Array<{ label: string; amount: number }>;
+    /**
+     * The statutes and rulings the workings rest on, beyond the line's own
+     * authority. Kept out of the workings so each note says one thing in plain
+     * words; the screen lists them under Authority.
+     */
+    authorities?: string[];
     /* --- #47 --- */
     needs?: FormNeed[];
     /* --- end #47 --- */

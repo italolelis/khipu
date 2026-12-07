@@ -140,6 +140,60 @@ function SinceFilingSection({ pack, line }: { pack: Pack; line: PackLine }) {
   );
 }
 
+/** Rows shown before the rest fold into "N more". A year of monthly rows fits; daily rewards do not. */
+const SOURCES_SHOWN = 8;
+
+/**
+ * HOW A FIGURE WAS WORKED OUT, AS ONE PRESENTATION: the rows it was summed from,
+ * the first few and a count of the rest, with a total; then short notes, one idea
+ * each. The owner saw every staking reward twice, once as a sentence and once as
+ * a table row, and five paragraphs of statute under them. The statutes are under
+ * Authority now, and a pack writes the rows once, as sources.
+ */
+export function Workings({ workings, sources, currency }: {
+  workings: string[];
+  sources: Array<{ label: string; amount: number }>;
+  currency: string;
+}) {
+  const [all, setAll] = useState(false);
+  const shown = all ? sources : sources.slice(0, SOURCES_SHOWN);
+  const hidden = sources.length - shown.length;
+  const total = sources.reduce((n, s) => n + s.amount, 0);
+  return (
+    <section className="flex flex-col gap-2">
+      <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">How it was worked out</h3>
+      {sources.length > 0 && (
+        <ul className="flex flex-col divide-y divide-border rounded-lg ring-1 ring-border">
+          {shown.map((s, i) => (
+            <li key={`${s.label}:${i}`} className="flex min-w-0 items-baseline justify-between gap-3 px-3 py-1.5">
+              <span className="min-w-0 break-words">{s.label}</span>
+              <span className="tnum shrink-0"><Money n={s.amount} currency={currency} decimals /></span>
+            </li>
+          ))}
+          {hidden > 0 && (
+            <li className="px-3 py-1.5">
+              <button type="button" className="text-muted-foreground underline underline-offset-2" onClick={() => setAll(true)}>
+                {hidden} more
+              </button>
+            </li>
+          )}
+          {sources.length > 1 && (
+            <li className="flex items-baseline justify-between gap-3 px-3 py-1.5 font-medium">
+              <span>Total, {sources.length} rows</span>
+              <span className="tnum shrink-0"><Money n={total} currency={currency} decimals /></span>
+            </li>
+          )}
+        </ul>
+      )}
+      {workings.length > 0 && (
+        <ul className="flex list-disc flex-col gap-1 pl-4 marker:text-muted-foreground">
+          {workings.map((w) => <li key={w} className="leading-snug">{w}</li>)}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function LineDrawer({ pack, line, formName, onClose }: {
   pack: Pack;
   line: PackLine;
@@ -199,22 +253,8 @@ export function LineDrawer({ pack, line, formName, onClose }: {
           <dd>{line.authority}</dd>
         </dl>
 
-        {d.kind === "known" && d.workings.length > 0 && (
-          <section className="flex flex-col gap-2">
-            <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">How it was worked out</h3>
-            <ul className="flex flex-col gap-1">
-              {d.workings.map((w) => <li key={w} className="leading-snug">{w}</li>)}
-            </ul>
-            {d.sources.length > 0 && (
-              <ul className="mt-1 flex flex-col divide-y divide-border rounded-lg ring-1 ring-border">
-                {d.sources.map((s) => (
-                  <li key={s.label} className="flex items-center justify-between px-3 py-2">
-                    <span>{s.label}</span><span className="tnum"><Money n={s.amount} currency={pack.currency} decimals /></span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+        {d.kind === "known" && (d.workings.length > 0 || d.sources.length > 0) && (
+          <Workings workings={d.workings} sources={d.sources} currency={pack.currency} />
         )}
 
         {/* --- #47 --- */}
