@@ -4,6 +4,7 @@ import type { Scope } from "@/lib/scope";
 import { isBrokerEvent } from "@/lib/text-match";
 import type { StoredRule } from "@/domain/store";
 import type { RuleAuthor } from "@/domain/rules";
+import type { Transaction } from "@/domain/transactions";
 
 /* ---------------------------------------------------------------------------
    Categorisation rules.
@@ -323,6 +324,42 @@ export function listRules(scope: Scope): Promise<StoredRule[]> {
 }
 
 /**
+ * What the sweep makes of one row. One function, so `ruleDrift` counts exactly
+ * what `reapplyRules` moves. Callers skip hand-categorised rows.
+ */
+function sweepRow(
+  t: Transaction, rules: readonly StoredRule[], categorising: readonly StoredRule[], guard: RuleGuard,
+) {
+  const paired = !!t.transferPeerAccountId;
+  const hit = applyRules(paired ? categorising : rules, {
+    description: t.description, counterparty: t.counterparty, accountId: t.accountId,
+    securityId: t.securityId, movement: t.movement,
+  }, guard);
+  const marks = hit?.marksInternal ?? false;
+  const categoryId = marks ? null : (hit?.categoryId ?? null);
+
+  /* THE FLAG FOLLOWS THE RULE IN BOTH DIRECTIONS (ADR-0008). Only the importer
+     used to set it, so a new marking rule counted rows as re-filed that stayed
+     in income until their account was imported again.
+
+     A `manual` or `adapter` flag has another author and is left alone. An
+     `own_name` flag is only netting's guess, which a Rule outranks. A paired row
+     was never asked about marking rules, so its `rule` flag is not withdrawn. */
+  let flag: { isInternal: boolean; internalReason?: "rule" } | null = null;
+  if (marks && (t.internalReason === "own_name" || (!t.isInternal && t.internalReason === null))) {
+    flag = { isInternal: true, internalReason: "rule" };
+  } else if (!marks && !paired && t.internalReason === "rule") {
+    flag = { isInternal: false };
+  }
+
+  return {
+    categoryId, ruleId: hit?.ruleId ?? null, flag,
+    /* A new `ruleId` or reason alone changes nothing the reader can see. */
+    moved: categoryId !== t.categoryId || (!!flag && flag.isInternal !== t.isInternal),
+  };
+}
+
+/**
  * How many transactions the ruleset would move if it were run right now.
  *
  * A READ, AND IT IS NOT USUALLY ZERO. The CLI's second step — `npm run rules --
@@ -351,14 +388,7 @@ export async function ruleDrift(scope: Scope): Promise<number> {
   let n = 0;
   const categorising = rules.filter((r) => r.categoryId);
   for (const t of transactions) {
-    if (t.manualCategory) continue;
-    // Same rule set the sweep consults, or drift would count rows it never moves.
-    const hit = applyRules(t.transferPeerAccountId ? categorising : rules, {
-      description: t.description, counterparty: t.counterparty, accountId: t.accountId,
-      securityId: t.securityId, movement: t.movement,
-    }, guard);
-    const next = hit?.marksInternal ? null : (hit?.categoryId ?? null);
-    if (next !== t.categoryId) n++;
+    if (!t.manualCategory && sweepRow(t, rules, categorising, guard).moved) n++;
   }
   return n;
 }
@@ -403,29 +433,28 @@ export async function reapplyRules(scope: Scope): Promise<number> {
      adapters, which is the one failure a port exists to prevent.
      `src/domain/rules.ts` carries the argument.
 
-     ONLY WHAT MOVED GOES DOWN, and `applyCategories` states that the caller is
+     ONLY WHAT CHANGED GOES DOWN, and `applyCategories` states that the caller is
      answerable for that. Handing over every transaction with its unchanged
      category would be twelve thousand no-op updates on the table the rollup
-     reads — and it would make `moved`, the figure this function exists to
-     report, impossible to derive from what was written. */
+     reads. */
   const categorising = rules.filter((r) => r.categoryId);
   const changes: Array<{ id: number; categoryId: string | null; ruleId: number | null }> = [];
+  const flags: Array<[number, { isInternal: boolean; internalReason?: "rule" }]> = [];
+  let moved = 0;
   for (const t of transactions) {
     if (t.manualCategory) continue;
-    const hit = applyRules(t.transferPeerAccountId ? categorising : rules, {
-      description: t.description, counterparty: t.counterparty, accountId: t.accountId,
-      securityId: t.securityId, movement: t.movement,
-    }, guard);
-    const next = hit?.marksInternal ? null : (hit?.categoryId ?? null);
-    const nextRule = hit?.ruleId ?? null;
-    if (next !== t.categoryId || nextRule !== t.ruleId) {
-      changes.push({ id: t.id, categoryId: next, ruleId: nextRule });
+    const next = sweepRow(t, rules, categorising, guard);
+    if (next.categoryId !== t.categoryId || next.ruleId !== t.ruleId) {
+      changes.push({ id: t.id, categoryId: next.categoryId, ruleId: next.ruleId });
     }
+    if (next.flag) flags.push([t.id, next.flag]);
+    if (next.moved) moved++;
   }
 
   await scope.store.transactions.applyCategories(changes);
+  for (const [id, flag] of flags) await scope.store.transactions.reclassify(id, flag);
   invalidate();
-  return changes.length;
+  return moved;
 }
 
 /** Create or update one rule, then re-file the history it now covers. */

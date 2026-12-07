@@ -196,3 +196,104 @@ test("UPDATING A RULE KEEPS ITS AUTHOR", async () => {
   assert.equal(moved.rule.author, "model");
   assert.equal(moved.rule.confirmed, false);
 });
+
+/* ---------------------------------------------------------------------------
+   A MARKING RULE REACHES HISTORY IN BOTH DIRECTIONS (#40). Only the importer set
+   a Rule's flag, so a new one reported rows "re-filed" that still counted as
+   income until their account was imported again.
+--------------------------------------------------------------------------- */
+
+const marking = { pattern: "payout", categoryId: null, priority: 10, marksInternal: true };
+
+async function receipts() {
+  const world = await fresh();
+  for (const n of [1, 2, 3]) {
+    await world.scope.store.transactions.create({
+      accountId: world.account.id, date: `2026-02-0${n}`, amount: 100 * n, description: `PAYOUT ${n}`,
+      externalId: `p${n}`,
+    });
+  }
+  const flags = async () => (await world.scope.store.transactions.list())
+    .filter((t) => t.description.startsWith("PAYOUT"))
+    .map((t) => [t.isInternal, t.internalReason]);
+  return { ...world, flags };
+}
+
+const unflagged = Array(3).fill([false, null]);
+const ruleFlagged = Array(3).fill([true, "rule"]);
+
+test("A NEW MARKING RULE FLAGS THE HISTORY IT MATCHES, AND ITS DRY RUN ONLY COUNTS", async () => {
+  const { ctx, account, flags } = await receipts();
+  const scoped = { ...marking, accountId: account.id };
+
+  assert.equal((await createRule(ctx, scoped, { dryRun: true })).recategorised, 3);
+  assert.deepEqual(await flags(), unflagged);
+
+  assert.equal((await createRule(ctx, scoped)).recategorised, 3);
+  assert.deepEqual(await flags(), ruleFlagged);
+});
+
+test("A MANUAL FLAG AND A HAND-SET CATEGORY ARE UNTOUCHED BY A MARKING RULE", async () => {
+  const { scope, ctx, flags } = await receipts();
+  const income = await category(scope, "Salary");
+  const [manual, hand] = (await scope.store.transactions.list()).filter((t) => t.amount > 0);
+  await scope.store.transactions.reclassify(manual.id, { isInternal: true, internalReason: "manual" });
+  await scope.store.transactions.reclassify(hand.id, { categoryId: income.id, manualCategory: true });
+
+  assert.equal((await createRule(ctx, marking)).recategorised, 1);
+  assert.deepEqual(await flags(), [[true, "manual"], [false, null], [true, "rule"]]);
+  assert.equal((await scope.store.transactions.find(hand.id))!.categoryId, income.id);
+});
+
+test("EDITING OR DELETING A MARKING RULE UNFLAGS WHAT IT NO LONGER WINS ON, AND COUNTS IT", async () => {
+  const { ctx, flags } = await receipts();
+  const { rule } = await createRule(ctx, marking);
+
+  assert.equal((await updateRule(ctx, { id: rule.id, patch: { pattern: "payout 1" } })).recategorised, 2);
+  assert.deepEqual((await flags()).map(([internal]) => internal), [false, false, true]);
+
+  assert.equal((await deleteRule(ctx, { id: rule.id })).recategorised, 1);
+  assert.deepEqual(await flags(), unflagged);
+});
+
+test("HISTORY A MARKING RULE NEVER FLAGGED IS DRIFT, AND RE-APPLYING SETTLES IT", async () => {
+  const { scope, ctx, flags } = await receipts();
+  await scope.store.rules.create(marking);
+
+  assert.equal((await getRuleDrift(ctx, undefined)).drift, 3);
+  assert.equal((await reapplyRules(ctx, undefined)).recategorised, 3);
+  assert.deepEqual(await flags(), ruleFlagged);
+  assert.equal((await getRuleDrift(ctx, undefined)).drift, 0);
+});
+
+/* The row was already internal, so nothing the reader sees moves; but left as
+   `own_name` the flag would go with the next change of name, Rule or not. */
+test("A MARKING RULE TAKES OVER AN OWN-NAME GUESS WITHOUT COUNTING IT", async () => {
+  const { scope, ctx, account } = await fresh();
+  const row = await scope.store.transactions.create({
+    accountId: account.id, date: "2026-02-01", amount: 100, description: "PAYOUT", externalId: "own",
+    isInternal: true, internalReason: "own_name",
+  });
+
+  assert.equal((await createRule(ctx, marking)).recategorised, 0);
+  assert.equal((await scope.store.transactions.find(row.id))!.internalReason, "rule");
+});
+
+test("THE NEW FLAG CORROBORATES A PAIR IN THE SAME SAVE", async () => {
+  const { scope, ctx, account, flags } = await receipts();
+  const other = await scope.store.accounts.create({
+    name: "Other", sourceKey: `manual-other-${scope.userId}`, institution: null, kind: "checking", currency: "EUR",
+  });
+  const out = await scope.store.transactions.create({
+    accountId: other.id, date: "2026-02-01", amount: -100, description: "Standing order", externalId: "out",
+  });
+
+  await createRule(ctx, { ...marking, accountId: account.id });
+  assert.deepEqual(await flags(), ruleFlagged);
+  const paired = (await scope.store.transactions.find(out.id))!;
+  assert.deepEqual([paired.isInternal, paired.internalReason, paired.transferPeerAccountId], [true, "netting", account.id]);
+
+  // A paired row is not asked about marking rules again; that must not read as "no longer wins".
+  assert.equal((await reapplyRules(ctx, undefined)).recategorised, 0);
+  assert.deepEqual(await flags(), ruleFlagged);
+});
