@@ -1,101 +1,184 @@
 {
-  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+
+  /*
+    Dependency updates, and the three things this repo needs them not to do.
+
+    JSON5 AND NOT JSON, for the reason every non-trivial file here carries a
+    block comment: a pin without its reason gets removed the first time it is
+    inconvenient, and the two pins below have already survived one round of
+    "why is this here" precisely because `package.json` argues for them. A
+    config that silently reverted them would be a supply-chain decision made by
+    a bot and reviewed by nobody.
+
+    IT MERGES ITS OWN PULL REQUESTS WHEN CI IS GREEN, and the exceptions are
+    named below rather than implied: a major, and anything touching storage.
+    What "green" means here is the whole of `ci.yml` — types, oxlint, the
+    unit tests against a migrated database, a production build and the
+    Playwright suite against it. A dependency that breaks a figure breaks a
+    test, because that is what those tests are for.
+
+    AND RENOVATE DOES THE MERGING, NOT GITHUB. `platformAutomerge` hands the
+    decision to GitHub's own auto-merge, which waits for the REQUIRED checks
+    named in branch protection. Where a repository has none (a fork, a fresh
+    copy, a plan that does not offer it) "required checks" is an empty list and
+    GitHub would merge the moment the PR was mergeable, before CI had started.
+    Renovate's own automerge waits for the branch to actually report success.
+    THIS LINE IS LOAD-BEARING FOR EXACTLY AS LONG AS THAT IS TRUE: where branch
+    protection with required checks exists, flip it and let the platform do it.
+  */
   extends: [
-    'config:recommended',
-    ':maintainLockFilesWeekly',
+    "config:recommended",
+    // A grouped lockfile refresh rather than one PR per transitive bump.
+    ":maintainLockFilesWeekly",
   ],
-  timezone: 'Etc/UTC',
-  schedule: [
-    'before 07:00 on monday',
-  ],
+
+  timezone: "Etc/UTC",
+  // Once a week, not continuously. A dependency dashboard issue carries
+  // everything that is waiting, so nothing is lost by the batching.
+  schedule: ["before 07:00 on monday"],
   prConcurrentLimit: 5,
+
   automerge: true,
+  // A merge Renovate performs after seeing the branch go green, rather than a
+  // request for GitHub to merge whenever it feels able. See the header.
   platformAutomerge: false,
-  automergeType: 'pr',
-  automergeStrategy: 'squash',
+  automergeType: "pr",
+  automergeStrategy: "squash",
+  // Never merge on an unknown status. The default, restated because it is the
+  // single setting that decides whether any of the above means anything.
   ignoreTests: false,
-  minimumReleaseAge: '3 days',
-  labels: [
-    'dependencies',
-  ],
-  semanticCommits: 'enabled',
-  semanticCommitType: 'chore',
-  semanticCommitScope: 'deps',
+
+  /*
+    THREE DAYS OLD BEFORE IT IS OFFERED. Compromised releases of popular npm
+    packages are typically yanked within hours, and a self-hosted deployment of
+    this app holds its operator's whole financial history, with credentials to
+    their banks. A delay costs nothing here — nothing about this project needs a version the
+    day it ships — and it is the cheapest available defence against installing
+    a package during the window in which it is malicious.
+
+    A vulnerability fix is exempt, below: then the delay is the risk.
+  */
+  minimumReleaseAge: "3 days",
+
+  /*
+    THE LABEL IS WHAT PUTS IT IN THE RELEASE NOTES. `.github/release.yml`
+    groups notes by pull-request label, so an unlabelled Renovate PR would land
+    under "Other changes" alongside features. See AGENTS.md § Commits,
+    releases and versions.
+  */
+  labels: ["dependencies"],
+
+  /*
+    `chore(deps): …`, which is what `.githooks/commit-msg` demands of a human
+    and has no reason to stop demanding of a bot. Squash-merged, the PR title
+    becomes the commit subject, so the history stays one shape.
+  */
+  semanticCommits: "enabled",
+  semanticCommitType: "chore",
+  semanticCommitScope: "deps",
+
+  /*
+    A LOCKFILE REFRESH IS THE ONE UPDATE WITH NO DIFF TO READ — hundreds of
+    transitive bumps in one file — so the suite is the only thing that could
+    ever have judged it, automerge or not.
+  */
   lockFileMaintenance: {
     automerge: true,
   },
+
   vulnerabilityAlerts: {
+    // A fix for a known vulnerability does not wait for Monday, and does not
+    // wait three days either.
     schedule: null,
     minimumReleaseAge: null,
-    labels: [
-      'dependencies',
-      'security',
-    ],
+    labels: ["dependencies", "security"],
+    // Green CI on a security patch is a merge, not a queue. A major still
+    // falls to the rule below, which is the right way round: an advisory is
+    // a reason to hurry, not a reason to skip reading a breaking change.
     automerge: true,
   },
+
   packageRules: [
     {
-      matchDepTypes: [
-        'devDependencies',
-      ],
-      matchUpdateTypes: [
-        'minor',
-        'patch',
-      ],
-      groupName: 'dev dependencies',
+      // Dev-only tooling moves constantly and cannot reach production. One PR
+      // a week for the lot of it, so the reviewable PRs stay reviewable.
+      matchDepTypes: ["devDependencies"],
+      matchUpdateTypes: ["minor", "patch"],
+      groupName: "dev dependencies",
     },
     {
-      matchUpdateTypes: [
-        'major',
-      ],
+      /*
+        A MAJOR IS READ BY A PERSON. SemVer says a major may break the caller,
+        so a green suite proves only that it did not break a caller anybody
+        wrote a test for — and this project's whole premise is that the
+        dangerous failure is a figure that is quietly different rather than a
+        build that goes red. AGENTS.md § Commits, releases and versions draws
+        the same line for this app's own version number.
+      */
+      matchUpdateTypes: ["major"],
       automerge: false,
-      addLabels: [
-        'needs-triage',
-      ],
+      addLabels: ["needs-triage"],
     },
     {
-      matchPackageNames: [
-        'next',
-        'react',
-        'react-dom',
-        '@types/react',
-        '@types/react-dom',
-      ],
-      groupName: 'next and react',
+      // Next, React and the type packages that must move with them. Bumping
+      // one without the others is how `useContext of null` arrives.
+      matchPackageNames: ["next", "react", "react-dom", "@types/react", "@types/react-dom"],
+      groupName: "next and react",
     },
     {
-      matchPackageNames: [
-        'postcss',
-        'sharp',
-      ],
+      /*
+        THE TWO `overrides` ENTRIES ARE SECURITY FLOORS, NOT PREFERENCES, and
+        `package.json` carries the argument: Next vendors its own `postcss`
+        (8.4.31, still, in the latest 16.2.x) which carries two high
+        advisories, and `sharp` is an optional dependency of Next that this
+        app never invokes because nothing here uses `next/image`. Renovate may
+        raise them and must never lower them — so they are visible on their
+        own PR rather than folded into a group somebody skims.
+      */
+      matchPackageNames: ["postcss", "sharp"],
       groupName: null,
-      addLabels: [
-        'security',
-      ],
-      description: 'Pinned through `overrides` — see package.json and AGENTS.md § Traps (Environment).',
+      addLabels: ["security"],
+      description: "Pinned through `overrides` — see package.json and AGENTS.md § Traps (Environment).",
     },
     {
-      matchPackageNames: [
-        'esbuild',
-        '@esbuild-kit/core-utils',
-      ],
+      /*
+        `esbuild` 0.18.20 IS DELIBERATELY OLD. It arrives under
+        `@esbuild-kit/core-utils`, a deprecated package that `drizzle-kit`
+        still depends on at its own latest version, so no upgrade removes it.
+        The advisory is about esbuild's DEV SERVER, which nothing here runs,
+        and forcing a seven-minor jump on a dev-only transitive to silence a
+        moderate alert is a worse trade than the alert. AGENTS.md § Traps
+        (Environment) is the full argument; this stops a bot re-opening the
+        decision every week.
+      */
+      matchPackageNames: ["esbuild", "@esbuild-kit/core-utils"],
       enabled: false,
-      description: 'Deliberately pinned — AGENTS.md § Traps (Environment).',
+      description: "Deliberately pinned — AGENTS.md § Traps (Environment).",
     },
     {
-      matchPackageNames: [
-        'better-sqlite3',
-        'pg',
-        'drizzle-orm',
-        'drizzle-kit',
-      ],
+      // `better-sqlite3` is a devDependency ON PURPOSE (ADR-0004), and it is a
+      // native module: a major is a rebuild against a new ABI and a rerun of
+      // the whole unit suite, never a skim.
+      /*
+        AND NEVER AUTOMERGED, AT ANY UPDATE SIZE, because CI cannot see half of
+        what they affect. ADR-0004 keeps Postgres out of CI deliberately —
+        `npm run test:unit` is SQLite-only and `npm run test:pg` is run by
+        hand — so a green tick on a `drizzle-orm` or `pg` bump says nothing
+        about the adapter that runs in production. A dialect difference is
+        exactly the failure this port exists to catch, and it is silent.
+      */
+      matchPackageNames: ["better-sqlite3", "pg", "drizzle-orm", "drizzle-kit"],
       groupName: null,
       automerge: false,
-      description: 'Storage. Both adapters must stay in parity — run `npm run test:pg` before merging.',
+      description: "Storage. Both adapters must stay in parity — run `npm run test:pg` before merging.",
     },
   ],
+
+  // The dashboard is the record of what is waiting and why it was not taken.
+  // One object since Renovate retired `dependencyDashboardTitle`.
   dependencyDashboard: {
     enabled: true,
-    title: 'Dependency dashboard',
+    title: "Dependency dashboard",
   },
 }
