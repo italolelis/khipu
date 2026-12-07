@@ -57,9 +57,12 @@ export function goalInputs(
     funding: g.fundedBy.flatMap((id) => {
       const a = byId.get(id);
       if (!a) return [];
+      /* NO `balanceSource` MEANS NOBODY HAS A BALANCE: the read model's 0 for such
+         an account is a placeholder, and summed it reads as "nothing saved". */
+      const known = a.balanceSource !== undefined;
       return [{
         id: a.id, name: a.name, currency: a.currency,
-        balance: a.balance, baseBalance: a.baseBalance,
+        balance: known ? a.balance : null, baseBalance: known ? a.baseBalance : null,
       }];
     }),
   }));

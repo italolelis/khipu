@@ -138,6 +138,21 @@ test("A PARTLY UNCONVERTIBLE GOAL IS NAMED ON THE TOTAL TOO, not only on its own
   assert.match(plan.excluded[0]!.reason, /Offshore/);
 });
 
+test("AN ACCOUNT WITH NO KNOWN BALANCE IS LEFT OUT AND NAMED, beside the figure that is known", () => {
+  const plan = planGoals([goal({
+    funding: [
+      eur("a1", "Savings", 2_500),
+      { id: "a2", name: "Depot cash", currency: "EUR", balance: null, baseBalance: null },
+    ],
+  })], TODAY);
+
+  assert.equal(plan.goals[0]!.progress, 2_500);
+  assert.deepEqual(plan.goals[0]!.unknownBalance, ["Depot cash"]);
+  assert.deepEqual(plan.goals[0]!.unconvertible, [], "a missing balance was blamed on a missing rate");
+  assert.equal(plan.excluded[0]!.partial, true);
+  assert.match(plan.excluded[0]!.reason, /Depot cash left out — no balance is known/);
+});
+
 test("a fully measured set names nothing as excluded", () => {
   const plan = planGoals([goal({ funding: [eur("a1", "Savings", 2_500)] })], TODAY);
 
