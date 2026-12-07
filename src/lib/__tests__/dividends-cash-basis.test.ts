@@ -29,7 +29,11 @@ import { analyseDividends, REVERSED_MONTH_NOTE } from "@/lib/dividends";
 const USER = "d17d0000-0001-4001-8001-0000000000d1";
 const scope = scopeFor(USER);
 await scope.store.users.ensure({ email: "div-cash@example.invalid" });
-await scope.shared.fx.record([{ quote: "DKK", date: "2020-01-01", rate: 8 }]);
+// The second rate is for the one reversal booked after the krone moved.
+await scope.shared.fx.record([
+  { quote: "DKK", date: "2020-01-01", rate: 8 },
+  { quote: "DKK", date: "2026-06-01", rate: 10 },
+]);
 
 const degiro = (await scope.store.accounts.create({
   sourceKey: "div-degiro", name: "Degiro DKK", institution: "degiro", kind: "checking", currency: "DKK",
@@ -64,6 +68,19 @@ await row(degiro, "2026-04-06", -40, "Dividend — Example Utility", "Example Ut
 /* Trading 212: no dash, already net, in euros. */
 await row(t212, "2026-05-04", 3, "Dividend Example Bank", "Example Bank", { currency: "EUR" });
 
+/* Credit, reversal and re-credit on three different days. */
+await row(t212, "2026-03-10", 10, "Dividend Example Rebook", "Example Rebook", { currency: "EUR" });
+await row(t212, "2026-03-11", -10, "Dividend Example Rebook", "Example Rebook", { currency: "EUR" });
+await row(t212, "2026-03-12", 10, "Dividend Example Rebook", "Example Rebook", { currency: "EUR" });
+
+/* Clawed back the same day: nothing was ever paid. */
+await row(t212, "2026-03-20", 10, "Dividend Example Void", "Example Void", { currency: "EUR" });
+await row(t212, "2026-03-20", -10, "Dividend Example Void", "Example Void", { currency: "EUR" });
+
+/* Taken back in full, after the rate moved. */
+await row(degiro, "2026-05-20", 80, "Dividend — Example Mover", "Example Mover");
+await row(degiro, "2026-06-02", -80, "Dividend — Example Mover", "Example Mover");
+
 /* NOT PAYMENTS. A SELL of a fund called "Dividend Growth Fund" (movement), a
    reinvestment (a purchase) and cash interest. */
 await row(t212, "2026-05-05", 100, "Dividend Growth Fund", "Dividend Growth Fund",
@@ -88,7 +105,7 @@ test(`the figures below are the ${adapter} adapter's`, () => {
 test("only dividends are payers: a SELL of a dividend-named fund, a reinvestment and interest are not", () => {
   assert.deepEqual(
     summary.payers.map((p) => p.name).sort(),
-    ["Example Bank", "Example Foods", "Example Realty", "Example Utility"],
+    ["Example Bank", "Example Foods", "Example Mover", "Example Realty", "Example Rebook", "Example Utility"],
   );
 });
 
@@ -98,12 +115,23 @@ test("CREDIT, REVERSAL AND A LOWER RE-CREDIT NET TO WHAT WAS PAID, in euros at t
   near(payer("Example Realty").total, 8, "Realty total");
 });
 
-test("RHYTHM COMES FROM THE POSITIVE NET DAYS ONLY: the restated day is not a payment", () => {
+test("A RESTATEMENT IS ONE PAYMENT, OF THE RE-CREDITED AMOUNT", () => {
   const realty = payer("Example Realty");
-  assert.equal(realty.payments.length, 1);
-  assert.equal(realty.payments[0]!.date, "2025-12-01");
-  near(realty.payments[0]!.amount, 10, "the one payment");
   assert.equal(realty.count, 1);
+  assert.equal(realty.payments[0]!.date, "2025-12-01");
+  near(realty.payments[0]!.amount, 8, "the one payment");
+});
+
+test("CREDIT 10, REVERSAL, RE-CREDIT 10 ON THREE DAYS IS ONE PAYMENT OF 10", () => {
+  const rebook = payer("Example Rebook");
+  assert.deepEqual(rebook.payments, [{ date: "2026-03-12", amount: 10, payer: "Example Rebook" }]);
+  assert.equal(rebook.count, 1);
+});
+
+test("CREDIT AND REVERSAL WITH NO RE-CREDIT IS NO PAYMENT, however the rate moved between", () => {
+  assert.deepEqual(payer("Example Utility").payments, []);
+  assert.deepEqual(payer("Example Mover").payments, []);
+  assert.equal(summary.payers.some((p) => p.name === "Example Void"), false, "same day: not in the history at all");
 });
 
 test("THE PAYER'S DAYS KEEP EVERY SIGNED DAY, SO A LIST OF THEM ADDS UP TO ITS TOTAL", () => {
@@ -127,7 +155,7 @@ test("A MONTH IN WHICH REVERSALS EXCEEDED PAYMENTS KEEPS ITS SIGN AND SAYS WHY",
   near(april.amount, -5, "April");
   assert.equal(april.note, REVERSED_MONTH_NOTE);
   const march = summary.months.find((m) => m.month === "2026-03")!;
-  near(march.amount, 5, "March");
+  near(march.amount, 15, "March");
   assert.equal(march.note, undefined);
   /* The payer has no payment left to establish a rhythm from, and its total is cash. */
   near(payer("Example Utility").total, 0, "Utility total");
@@ -138,7 +166,8 @@ test("TRADING 212'S NO-DASH WORDING IS A DIVIDEND, in euros, with nothing to sub
 });
 
 test("the total is cash: signed, converted, and counted once", () => {
-  near(summary.totalReceived, 8 + 9 + 0 + 3, "totalReceived");
+  // Mover's 2 is the currency movement: 10 EUR came in and 8 EUR went back out.
+  near(summary.totalReceived, 8 + 9 + 0 + 3 + 10 + 2, "totalReceived");
   assert.equal(summary.unconverted, undefined, "every currency here has a rate");
 });
 

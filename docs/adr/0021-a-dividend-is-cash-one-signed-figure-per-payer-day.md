@@ -33,8 +33,10 @@ payment's own date.**
   never a dividend of its own.
 - Conversion uses the rate on the payment date, never today's rate, as for any
   valuation.
-- Rhythm and the forecast read only the days whose net is positive. A reversal
-  is not a payment date.
+- Rhythm and the forecast read only the credits no reversal has taken back. A
+  reversal is not a payment date. One booked on a later day comes out of the
+  latest earlier credit in the same currency, while the cash totals keep both on
+  their own days.
 - A row with a share movement is never a dividend and never income.
 
 **One predicate decides what is a dividend**: `DIVIDEND_TYPED`. The description

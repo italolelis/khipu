@@ -315,9 +315,9 @@ function parseAccountStatement(rows: string[][], fileName: string): FetchResult 
      credits stored — cash doubled, and import no longer idempotent on
      (account_id, external_id). Kept as three rows the cash nets to what was paid.
      What this re-opened was the dividend analysis, which counted only positive rows
-     and so read twenty on ten (#31); it now nets credit, reversal and re-credit per
-     security and day where it counts (`dividend-payments.sql`), not here. Each
-     dividend reversal is still counted and named in a warning. */
+     and so read twenty on ten (#31); it now nets credit, reversal and re-credit
+     where it counts (`dividend-payments.sql` and `lib/dividends.ts`), not here.
+     Each dividend reversal is still counted and named in a warning. */
   const transactions: RawTransaction[] = [];
   const currencies = new Set<string>();
   const closing = new Map<string, { date: string; at: string; balance: number }>();
@@ -440,7 +440,7 @@ function parseAccountStatement(rows: string[][], fileName: string): FetchResult 
   if (reversals) {
     warnings.push(
       `${plural(reversals, "reversed dividend payment")} imported. Cash nets to what was paid, ` +
-      `and the dividend figures net each reversal against the payment it reverses per security and day.`,
+      `and the dividend figures net each reversal against the payment it reverses.`,
     );
   }
   if (unknown.size) {

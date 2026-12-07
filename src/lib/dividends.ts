@@ -22,7 +22,7 @@ export type Cadence = "monthly" | "quarterly" | "semiannual" | "annual" | "irreg
 
 export type Payer = {
   name: string;
-  /** Days with a positive net: what rhythm, median and the forecast read. */
+  /** Credits no reversal has taken back, per day: what rhythm, median and the forecast read. */
   payments: Payment[];
   /**
    * Every payer-day, SIGNED, reversals included. The payment list reads this, so
@@ -78,6 +78,12 @@ export type DividendSummary = {
 export const REVERSED_MONTH_NOTE = "reversals exceeded payments this month";
 
 const DAY = 86_400_000;
+/** A net smaller than this is nothing paid, or float residue from summing cents. */
+const HALF_CENT = 0.005;
+
+/** One payer-day-currency: `amount` in the reader's currency, `booked` in `currency`. */
+type Booked = { date: string; amount: number; currency: string; booked: number };
+
 const median = (xs: number[]) => {
   if (!xs.length) return 0;
   const s = [...xs].sort((a, b) => a - b);
@@ -97,6 +103,31 @@ function classifyCadence(gapDays: number, count: number): Cadence {
 const CADENCE_DAYS: Record<Cadence, number> = {
   monthly: 30, quarterly: 91, semiannual: 182, annual: 365, irregular: 0,
 };
+
+/**
+ * What is left of each credit once the reversals are taken out of it, given rows
+ * in date order. A reversal booked on a later day used to leave its credit
+ * standing as a payment, so a re-booked dividend was counted and forecast twice.
+ *
+ * The ledger does not name the payment a reversal reverses, so it comes out of
+ * the latest one. NETTED IN THE CURRENCY BOOKED: converted at two days' rates, a
+ * full claw-back leaves the rate movement behind as a payment.
+ */
+function standing(rows: Booked[]): Booked[] {
+  const credits: Booked[] = [];
+  for (const r of rows) {
+    if (r.booked > 0) { credits.push({ ...r }); continue; }
+    let owed = -r.booked;
+    for (const c of [...credits].reverse()) {
+      const taken = c.currency === r.currency ? Math.min(c.booked, owed) : 0;
+      if (taken <= 0) continue;
+      c.amount -= c.amount * (taken / c.booked);
+      c.booked -= taken;
+      owed -= taken;
+    }
+  }
+  return credits.filter((c) => c.booked >= HALF_CENT);
+}
 
 export function analyseDividends(scope: Scope, portfolioValue?: number): Promise<DividendSummary> {
   // Rounded: the value only scales the yield figure, and keying on a raw float
@@ -131,15 +162,17 @@ async function computeDividends(scope: Scope, portfolioValue?: number): Promise<
      payment-day with no rate is left out and counted, never added at 1:1 — which
      is what summing raw amounts did to a dollar dividend. */
   const rates = await loadFxRates(scope);
-  const rows: Array<{ date: string; amount: number; payer: string; description: string }> = [];
+  const rows: Array<Booked & { payer: string; description: string }> = [];
   let unconverted = 0;
   for (const r of stored) {
+    // Credited and taken back the same day: not part of the history at all.
+    if (Math.abs(r.amount) < HALF_CENT) continue;
     const amount = toBase(r.amount, r.currency, r.date, rates);
     if (amount === null) { unconverted++; continue; }
-    rows.push({ date: r.date, amount, payer: r.payer, description: r.description });
+    rows.push({ ...r, amount, booked: r.amount });
   }
 
-  const byPayer = new Map<string, Payment[]>();
+  const byPayer = new Map<string, Booked[]>();
   for (const r of rows) {
     // Strip the transaction-type prefix so "DIVIDEND Realty Income" groups with
     // any other spelling of the same payer.
@@ -154,26 +187,27 @@ async function computeDividends(scope: Scope, portfolioValue?: number): Promise<
       .replace(/\s*\((?:Class\s+)?[A-C]\)$/i, "")
       .trim() || "Dividend";
     if (!byPayer.has(name)) byPayer.set(name, []);
-    byPayer.get(name)!.push({ date: r.date, amount: r.amount, payer: name });
+    byPayer.get(name)!.push(r);
   }
 
   const today = Date.now();
   const payers: Payer[] = [...byPayer.entries()].map(([name, raw]) => {
-    raw.sort((a, b) => a.date.localeCompare(b.date));
+    // Credits before reversals within a day: two spellings of one payer are two rows.
+    raw.sort((a, b) => a.date.localeCompare(b.date) || b.booked - a.booked);
 
     // Brokers pay per lot, so one distribution can arrive as several rows on the
     // same date. Collapse by date before measuring rhythm — otherwise the median
     // gap is zero and every payer looks "monthly" regardless of its real cadence.
-    const perDate = new Map<string, number>();
-    for (const p of raw) perDate.set(p.date, (perDate.get(p.date) ?? 0) + p.amount);
-    const days: Payment[] = [...perDate.entries()]
-      .map(([date, amount]) => ({ date, amount, payer: name }))
-      .sort((a, b) => a.date.localeCompare(b.date));
-    // RHYTHM, MEDIAN AND FORECAST COME FROM THE POSITIVE NET DAYS ONLY. A day that
-    // netted to zero or below is a reversal (or a restatement's first leg), not a
-    // payment: as a "payment" it would pull the median to zero and the cadence to
-    // nonsense. It still counts in `total`, which is cash.
-    const payments: Payment[] = days.filter((p) => p.amount > 0);
+    const perDate = (list: Booked[]): Payment[] => {
+      const sums = new Map<string, number>();
+      for (const p of list) sums.set(p.date, (sums.get(p.date) ?? 0) + p.amount);
+      return [...sums].map(([date, amount]) => ({ date, amount, payer: name }));
+    };
+    const days = perDate(raw);
+    // RHYTHM, MEDIAN AND FORECAST COME FROM WHAT IS STILL STANDING. A reversal is
+    // not a payment: as one it would pull the median to zero and the cadence to
+    // nonsense. It still counts in `days` and `total`, which are cash.
+    const payments = perDate(standing(raw));
 
     const gaps: number[] = [];
     for (let i = 1; i < payments.length; i++) {
@@ -190,7 +224,7 @@ async function computeDividends(scope: Scope, portfolioValue?: number): Promise<
     // is exactly the behaviour you want from a forecast.
     const recent = payments.slice(-5).map((p) => p.amount);
     const recentAverage = median(recent);
-    // A payer whose every day netted to nothing has no payment to date; its last
+    // A payer whose every credit was taken back has no payment to date; its last
     // booked day stands in so the row can still say when it was last seen.
     const lastPaid = (payments.at(-1) ?? days.at(-1)!).date;
 
