@@ -241,3 +241,75 @@ test("A HAND-FLAGGED ROW IS NOT TOUCHED BY NETTING, AND KEEPS ITS AUTHOR", async
   const kept = (await scope.store.transactions.find(out))!;
   assert.deepEqual([kept.isInternal, kept.internalReason, kept.transferPeerAccountId], [true, "manual", null]);
 });
+
+/* --- several partners: the evidence picks, or nothing does --- */
+
+test("TWO SAME-AMOUNT TRANSFERS IN THE WINDOW ARE EACH NETTED BY THEIR OWN EVIDENCE", async () => {
+  const { scope, account, row } = await world();
+  const a = await account("Bank A", "bunq"), wise = await account("Wise", "wise");
+  const b = await account("Bank B", "ing"), brk = await account("Broker", "traderepublic");
+
+  const outA = await row(a, "2026-06-15", -500, "Ada Lovelace");
+  const inWise = await row(wise, "2026-06-15", 500, "Ada Lovelace");
+  const outB = await row(b, "2026-06-16", -500, "Trade Republic");
+  const inBrk = await row(brk, "2026-06-17", 500, "DE00 0000 0000");
+
+  const { netted } = await findTransfers(scope);
+  assert.deepEqual(
+    netted.map((p) => [p.outId, p.inId]).sort(),
+    [[outA, inWise], [outB, inBrk]].sort(),
+  );
+});
+
+test("EVIDENCE THAT FITS TWO PARTNERS IS STILL A REFUSAL, IN BOTH DIRECTIONS", async () => {
+  const { scope, account, row } = await world();
+  const a = await account("Bank A", "bunq"), b = await account("Bank B", "ing"), c = await account("Wise", "wise");
+
+  // One outflow, two inflows that both name the holder.
+  const out = await row(a, "2026-07-15", -600, "Ada Lovelace");
+  await row(b, "2026-07-15", 600, "Ada Lovelace");
+  await row(c, "2026-07-16", 600, "Ada Lovelace");
+  assert.equal(await seen(scope, out), false);
+
+  // One inflow, two outflows that both name the holder.
+  const inn = await row(c, "2026-08-15", 700, "Ada Lovelace");
+  await row(a, "2026-08-15", -700, "Ada Lovelace");
+  await row(b, "2026-08-16", -700, "Ada Lovelace");
+  assert.equal(await seen(scope, inn), false);
+});
+
+/* --- a transfer that converts currency --- */
+
+/* One EUR leg naming the holder and one BRL receipt naming the sender's company,
+   which names nobody. Dated 2041 because `fx_rates` is shared by the whole run. */
+async function converted(received: number, receipt = "Wise Brasil Corretora de Cambio Ltda") {
+  const w = await world();
+  await w.scope.shared.fx.record([{ quote: "BRL", date: "2041-02-04", rate: 6.2 }]);
+  const wise = await w.account("Wise", "wise"), nubank = await w.account("Nubank", "nubank");
+  const out = await w.row(wise, "2041-02-04", -1000, "Ada Lovelace");
+  const inn = await w.row(nubank, "2041-02-04", received, receipt, { currency: "BRL" });
+  return { ...w, out, inn, nubank };
+}
+
+test("AN FX TRANSFER WITH CORROBORATION NEAR THE ECB RATE IS NETTED", async () => {
+  const { scope, out, inn, nubank } = await converted(6170);
+  await netTransfers(scope);
+  assert.equal((await scope.store.transactions.find(inn))?.internalReason, "netting");
+  assert.equal((await scope.store.transactions.find(out))?.transferPeerAccountId, nubank);
+});
+
+test("OUTSIDE THE TOLERANCE IT IS REPORTED AS UNCONFIRMED AND NEVER NETTED", async () => {
+  const { scope, out, inn } = await converted(5800); // 6.5% short of 6,200
+  const result = await netTransfers(scope);
+  const pair = result.unconfirmed.find((p) => p.outId === out);
+  assert.equal(pair?.inId, inn);
+  assert.match(pair?.reason ?? "", /ECB/);
+  assert.equal((await scope.store.transactions.find(inn))?.isInternal, false);
+});
+
+test("TWO CURRENCIES WITH UNRELATED AMOUNTS, OR NOTHING TO CONFIRM THEM, ARE NOT A CANDIDATE", async () => {
+  for (const [received, receipt] of [[1000, "Wise Brasil"], [6200, "Example Client"]] as const) {
+    const { scope, inn } = await converted(received, receipt);
+    assert.equal(await seen(scope, inn), false, `${received} from ${receipt}`);
+  }
+});
