@@ -679,6 +679,21 @@ export type FormLine = {
    * Absent: the form takes cents, and the figure is shown and copied with them.
    */
   rounding?: "down" | "up";
+  /* --- #43 certificate lines --- */
+  /**
+   * The form's figure is what the reader copies from this document, a
+   * `TaxDocument.key` among the line's own (`FormsPack.documents[kind]`), and the
+   * rule's figure is only a cross-check. Absent: Khipu's figure is the form's.
+   *
+   * FOR A LINE THE ISSUER ALREADY STATES. A German bank's Tax certificate states
+   * Zeile 7 by definition, and the reader holds it; Khipu's own sum of the same
+   * ledger waits on every earlier year's loss pot, every payment that names no
+   * security and every unclassified fund, so on real data it rarely fills. Made
+   * the copied figure, the line asks for one number the reader has, and the sum
+   * still earns its place by checking it (`lib/tax/pack.ts`, `CrossCheck`).
+   */
+  figureFrom?: string;
+  /* --- end #43 certificate lines --- */
 };
 
 /** Where a line sits on one year's form. */

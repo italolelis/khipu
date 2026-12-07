@@ -15145,6 +15145,12 @@ components:
         fix:
           type: string
           description: The one action that fills a withheld line, when you can take one.
+        # --- #43 certificate lines ---
+        figure_from:
+          $ref: "#/components/schemas/TaxLineFigureFrom"
+        cross_check:
+          $ref: "#/components/schemas/TaxLineCrossCheck"
+        # --- end #43 certificate lines ---
         workings:
           type: array
           items:
@@ -15475,6 +15481,41 @@ components:
           type: boolean
           const: true
           description: Present and true when nothing was stored.
+
+    # --- #43 certificate lines ---
+    TaxLineFigureFrom:
+      type: object
+      description: |
+        Present on a certificate line: its figure is what you copy from this
+        document, and Khipu's own sum is only the check in `cross_check`. Until you
+        enter it, `figure` is withheld asking for the document, whatever Khipu summed.
+      required: [document_key, label]
+      properties:
+        document_key:
+          type: string
+          description: The declared document, as in the pack's `documents`.
+          examples: [bank-tax-certificates]
+        label:
+          type: string
+
+    TaxLineCrossCheck:
+      type: object
+      description: |
+        Khipu's own sum beside the figure you copied, on a certificate line. A
+        difference is reported, never resolved: neither figure is changed.
+      required: [khipu]
+      properties:
+        khipu:
+          $ref: "#/components/schemas/MoneyFigure"
+        difference:
+          $ref: "#/components/schemas/Money"
+        matches:
+          type: boolean
+          description: >-
+            Whether your figure and Khipu's agree once the line's rounding is applied
+            to yours. Present with `difference`, which is yours less Khipu's; both are
+            absent before you enter a figure or when Khipu has no sum.
+    # --- end #43 certificate lines ---
 
     TaxLineChangedSinceFiling:
       type: object

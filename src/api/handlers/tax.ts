@@ -10,6 +10,10 @@
    lost. Without an override the two are the same figure, said twice on purpose:
    a caller that reads `figure` is never told less than one that reads both.
 
+   EXCEPT ON A CERTIFICATE LINE (#43, `figure_from`), where `figure` is the
+   reader's copy of the document or withheld asking for it, and never `derived`:
+   Khipu's sum there is the check, said in `cross_check` with how the two compare.
+
    A YEAR WITH NO PACK IS A 200 WITH `unavailable`, never a 404. The year exists
    and the reader asked about it; "no tax forms for Portugal yet" is the answer,
    said in the same words as the page and the MCP tool. A year that has not
@@ -34,22 +38,40 @@ function wasFigure(was: number | null, cur: string): Schemas["MoneyFigure"] {
   return was !== null ? moneyFigure(was, cur) : moneyFigure({ withheld: "No figure when the pack was filed" }, cur);
 }
 
+/* --- #43 certificate lines --- */
+function crossCheckToWire(l: PackLine, cur: string): Schemas["TaxLineCrossCheck"] | null {
+  const c = l.crossCheck;
+  if (!c) return null;
+  if (c.kind === "withheld") return { khipu: moneyFigure({ withheld: c.text }, cur) };
+  return {
+    khipu: moneyFigure(c.khipu, cur),
+    ...(c.difference !== null ? { difference: money(c.difference, cur), matches: c.difference === 0 } : {}),
+  };
+}
+/* --- end #43 certificate lines --- */
+
 function lineToWire(l: PackLine, cur: string): Schemas["TaxLine"] {
   const derived = l.derived.kind === "known"
     ? moneyFigure(l.derived.value, cur)
     : moneyFigure({ withheld: causeSummary(l.derived.causes) }, cur);
+  const check = crossCheckToWire(l, cur);
+  const fix = firstFix(l.causes);
   return {
     key: l.key, line_key: l.lineKey, form: l.form,
     ...(l.line !== null ? { line_number: l.line } : {}),
     ...(l.official !== null ? { official_label: l.official } : {}),
     plain_label: l.plain, explanation: l.explanation, authority: l.authority,
-    figure: l.override !== null ? moneyFigure(l.override, cur) : derived,
+    figure: l.figure !== null ? moneyFigure(l.figure, cur) : moneyFigure({ withheld: causeSummary(l.causes) }, cur),
     derived,
     ...(l.override !== null ? { override: money(l.override, cur) } : {}),
     provenance: l.provenance,
     ...(l.sinceFiling ? { changed_since_filing: { was: wasFigure(l.sinceFiling.was, cur), added: l.sinceFiling.added } } : {}),
     entered: l.entered, needs_you: l.needsReader, takes_cents: l.cents,
-    ...(l.derived.kind === "withheld" && firstFix(l.derived.causes) ? { fix: firstFix(l.derived.causes)!.label } : {}),
+    ...(fix ? { fix: fix.label } : {}),
+    /* --- #43 --- */
+    ...(l.figureFrom ? { figure_from: { document_key: l.figureFrom.key, label: l.figureFrom.label } } : {}),
+    ...(check ? { cross_check: check } : {}),
+    /* --- end #43 --- */
     workings: l.derived.kind === "known" ? l.derived.workings : [],
     sources: l.derived.kind === "known"
       ? l.derived.sources.map((s) => ({ label: s.label, amount: money(s.amount, cur) })) : [],

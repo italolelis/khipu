@@ -28,7 +28,11 @@ const Line = z.object({
   /* #51: present only on a filed pack's line whose figure is not the one filed. */
   changed_since_filing: z.object({ was: MoneyFigure, added: z.boolean() }).optional(),
   entered: z.boolean(), needs_you: z.boolean(), takes_cents: z.boolean(),
-  fix: z.string().optional(), workings: z.array(z.string()),
+  fix: z.string().optional(),
+  /* #43: a certificate line's figure is copied from this document, and Khipu's sum only checks it. */
+  figure_from: z.object({ document_key: z.string(), label: z.string() }).optional(),
+  cross_check: z.object({ khipu: MoneyFigure, difference: Money.optional(), matches: z.boolean().optional() }).optional(),
+  workings: z.array(z.string()),
   sources: z.array(z.object({ label: z.string(), amount: Money })), documents: z.array(z.string()),
 });
 
@@ -65,7 +69,9 @@ export const getTaxPack = defineTool({
   description:
     "The Form inputs Khipu prepared for one Tax year's official tax forms, keyed to each form and line number, for typing into "
     + "filing software or handing to an advisor. Each line's `figure` is KNOWN or WITHHELD with the condition that would fill it; "
-    + "`derived` is Khipu's own figure, kept beside the owner's Line override when there is one. Khipu NEVER states the tax owed or a refund, "
+    + "`derived` is Khipu's own figure, kept beside the owner's Line override when there is one. A line with `figure_from` is copied by the owner "
+    + "from that document (a bank's Tax certificate): its `figure` is the owner's entry only, and `cross_check` says how Khipu's own sum compares. "
+    + "Khipu NEVER states the tax owed or a refund, "
     + "and nothing here is one. A year with no pack has `unavailable` with the reason (no forms for that country yet, no residence recorded, "
     + "or a year of moving country); never substitute another country's forms. `year` defaults to the year being prepared. "
     + "Needs the khipu.tax.read Permission.",

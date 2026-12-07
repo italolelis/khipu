@@ -20,11 +20,19 @@
    a Filed figure and a document mark are stored under, so every one of them is
    per instance without a column of its own, and an ordinary form's keys are
    exactly what they were.
+
+   A CERTIFICATE LINE TURNS THE ORDER ROUND (`FormLine.figureFrom`, #43). Its
+   figure is the one the reader copies from a document they hold, and only that:
+   Khipu's own sum is never the form's figure there, it is the cross-check beside
+   the reader's (`CrossCheck`). So the line asks for the document rather than
+   waiting on the sum's causes, and a difference between the two is said, never
+   resolved: AGENTS.md, "if two sources disagree, surface the conflict".
 --------------------------------------------------------------------------- */
 
 import { round2 } from "@/lib/utils";
+import { causeGroups } from "./causes";
 import type {
-  FormInput, FormLine, FormSubject, FormsPack, LinePlacement, TaxDocument, TaxFacts, TaxForm,
+  FormInput, FormLine, FormSubject, FormsPack, LinePlacement, TaxDocument, TaxFacts, TaxForm, WithheldCause,
 } from "./types";
 
 /** The Tax years a calendar-year jurisdiction runs, by date. */
@@ -114,11 +122,23 @@ export type PackLine = {
   derived: Exclude<FormInput, { kind: "absent" }>;
   /** The reader's own figure, which outranks `derived`. */
   override: number | null;
-  /** What goes on the form: the override, else the derived figure, else null. */
+  /** What goes on the form: the override, else the derived figure (never on a certificate line), else null. */
   figure: number | null;
   provenance: "DERIVED" | "OVERRIDE" | "WITHHELD";
+  /**
+   * Why `figure` is null, as the card, the CSV and the API say it; empty when
+   * there is a figure. The derivation's causes on an ordinary line; on a
+   * certificate line with no entry, the one ask to copy it.
+   */
+  causes: WithheldCause[];
+  /* --- #43 certificate lines --- */
+  /** The document the figure is copied from, on a certificate line; else null. */
+  figureFrom: { key: string; label: string } | null;
+  /** On a certificate line, how Khipu's own sum checks the reader's figure; else null. */
+  crossCheck: CrossCheck | null;
+  /* --- end #43 certificate lines --- */
   entered: boolean;
-  /** Withheld with an action the reader can take, and no figure of their own. */
+  /** No figure, and an action the reader can take that would give it one. */
   needsReader: boolean;
   /** Keys of the documents it rests on. */
   documents: string[];
@@ -148,6 +168,62 @@ export type PackDocument = TaxDocument & {
   /** The keys of the lines in this pack that rest on it. */
   lines: string[];
 };
+
+/* --- #43 CERTIFICATE LINES ------------------------------------------------ */
+
+/**
+ * Khipu's own sum beside the figure the reader copied, on a certificate line.
+ *
+ * `known`: Khipu's figure, and the reader's less it once both are on the form's
+ * terms (the line's rounding applied to the reader's): null before the reader
+ * enters one, 0 when they agree. A difference is reported and never resolved.
+ *
+ * `withheld`: Khipu has no sum, so it cannot check the reader's. One short
+ * sentence leads, and the sum's causes stay behind it: filling them improves
+ * the check, but they no longer stand between the reader and the line.
+ */
+export type CrossCheck =
+  | { kind: "known"; khipu: number; difference: number | null }
+  | { kind: "withheld"; text: string; causes: WithheldCause[] };
+
+/** The document a certificate line is copied from, among the line's own; null on an ordinary line. */
+function figureFromOf(forms: FormsPack, l: FormLine): { key: string; label: string } | null {
+  if (!l.figureFrom) return null;
+  const doc = (forms.documents[l.kind] ?? []).find((d) => d.key === l.figureFrom)
+    ?? Object.values(forms.documents).flat().find((d) => d.key === l.figureFrom);
+  return { key: l.figureFrom, label: doc?.label ?? l.figureFrom };
+}
+
+/**
+ * A document's title inside a sentence. A label is written to stand alone, so it
+ * opens with a capital; after "Copy it from" an English determiner is lowered
+ * ("each German bank's...") and anything else, a name or a German noun, is kept.
+ */
+function inSentence(label: string): string {
+  return /^(A|An|The|Each|Every|Your)\b/.test(label) ? label.charAt(0).toLowerCase() + label.slice(1) : label;
+}
+
+/** What a certificate line with no entry asks for: the one figure the reader holds. */
+function askFor(doc: { label: string }): WithheldCause {
+  const label = `Copy it from ${inSentence(doc.label)}`;
+  return { about: null, text: `${label}.`, fix: { kind: "override", label } };
+}
+
+/** The reader's figure less Khipu's, on the form's terms: the line's rounding applied to the reader's. */
+function differenceOf(l: FormLine, reader: number, khipu: number): number {
+  const exact = round2(reader);
+  const onForm = l.rounding === "down" ? Math.floor(exact) : l.rounding === "up" ? Math.ceil(exact) : exact;
+  return round2(onForm - khipu);
+}
+
+function crossCheckOf(l: FormLine, derived: Exclude<FormInput, { kind: "absent" }>, override: number | null): CrossCheck {
+  if (derived.kind === "known") {
+    return { kind: "known", khipu: derived.value, difference: override === null ? null : differenceOf(l, override, derived.value) };
+  }
+  const n = causeGroups(derived.causes).length;
+  return { kind: "withheld", text: `Khipu can't check it: ${n} cause${n === 1 ? "" : "s"}.`, causes: derived.causes };
+}
+/* --- end #43 certificate lines --- */
 
 /* --- #51 FILED SNAPSHOTS --------------------------------------------------- */
 
@@ -253,7 +329,10 @@ function packLine(
   const mark = marks.get(key);
   const override = mark?.override ?? null;
   const at = placementOf(forms, year, l.key);
-  const figure = override ?? (derived.kind === "known" ? derived.value : null);
+  const from = figureFromOf(forms, l);
+  /* ON A CERTIFICATE LINE THE READER'S ENTRY IS THE ONLY FIGURE: Khipu's sum checks it. */
+  const figure = override ?? (!from && derived.kind === "known" ? derived.value : null);
+  const causes = figure !== null ? [] : from ? [askFor(from)] : derived.kind === "withheld" ? derived.causes : [];
   return {
     key, lineKey: l.key, form: l.form, line: at?.line ?? null, official: at?.official ?? null,
     earlier: at ? null : earlierPlacementOf(forms, year, l.key),
@@ -263,9 +342,12 @@ function packLine(
        carries the citations. */
     authority: [...new Set([l.rule.authority, ...(derived.kind === "known" ? derived.authorities ?? [] : [])])].join("; "),
     derived, override, figure,
-    provenance: override !== null ? "OVERRIDE" : derived.kind === "known" ? "DERIVED" : "WITHHELD",
+    provenance: override !== null ? "OVERRIDE" : figure !== null ? "DERIVED" : "WITHHELD",
+    causes,
+    figureFrom: from,
+    crossCheck: from ? crossCheckOf(l, derived, override) : null,
     entered: mark?.entered ?? false,
-    needsReader: override === null && derived.kind === "withheld" && derived.causes.some((c) => c.fix),
+    needsReader: figure === null && causes.some((c) => c.fix),
     documents: (forms.documents[l.kind] ?? []).map((d) => qualify(d.key, subject)),
     cents: !l.rounding,
     sinceFiling: sinceFiling(filed, key, figure),

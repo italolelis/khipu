@@ -28,6 +28,9 @@ import { Money } from "@/components/ui/money";
    A FIGURE THAT IS NOT THERE SAYS WHY, in the figure's place and in words, as on
    the screen: a printed dash is a figure someone may read as zero.
 
+   A CERTIFICATE LINE (#43) prints the reader's copy, names the document it came
+   from, and footnotes Khipu's sum as the check, with any difference said.
+
    ONE PERSON'S PACK: it is built from the signed-in reader's records and carries
    no name, so nothing here can be mistaken for a joint return.
 
@@ -81,6 +84,20 @@ const PRINT_SOURCES = 5;
 function noteFor(l: PackLine, currency: string): ReactNode {
   const m = (n: number) => <Money n={n} currency={currency} decimals />;
   const parts: ReactNode[] = [l.authority + "."];
+  /* --- #43 certificate lines --- */
+  if (l.figureFrom) {
+    parts.push(l.figure !== null ? `Copied from ${l.figureFrom.label}.` : causeGroups(l.causes).map(groupSentence).join(" "));
+    const c = l.crossCheck;
+    if (c?.kind === "withheld") parts.push(c.text);
+    else if (c) {
+      parts.push(<>Khipu&apos;s own sum: {m(c.khipu)}.</>);
+      if (c.difference === 0) parts.push("It matches.");
+      else if (c.difference !== null) parts.push(<>Yours is {m(Math.abs(c.difference))} {c.difference > 0 ? "higher" : "lower"}.</>);
+    }
+    if (l.sinceFiling) parts.push(sinceFilingNote(l.sinceFiling, m));
+    return parts.map((p, i) => <span key={i}>{i > 0 ? " " : ""}{p}</span>);
+  }
+  /* --- end #43 certificate lines --- */
   if (l.provenance === "OVERRIDE") {
     parts.push(l.derived.kind === "known"
       ? <>Your own figure; Khipu derived {m(l.derived.value)}.</>
@@ -103,12 +120,14 @@ function noteFor(l: PackLine, currency: string): ReactNode {
     const fix = firstFix(l.derived.causes);
     if (fix) parts.push(`What fills it: ${fix.label}.`);
   }
-  if (l.sinceFiling) {
-    parts.push(l.sinceFiling.was !== null
-      ? <>Changed since filed: {m(l.sinceFiling.was)} when filed.</>
-      : l.sinceFiling.added ? "Changed since filed: this line was not in the filing." : "Changed since filed: it had no figure when filed.");
-  }
+  if (l.sinceFiling) parts.push(sinceFilingNote(l.sinceFiling, m));
   return parts.map((p, i) => <span key={i}>{i > 0 ? " " : ""}{p}</span>);
+}
+
+function sinceFilingNote(s: NonNullable<PackLine["sinceFiling"]>, m: (n: number) => ReactNode): ReactNode {
+  return s.was !== null
+    ? <>Changed since filed: {m(s.was)} when filed.</>
+    : s.added ? "Changed since filed: this line was not in the filing." : "Changed since filed: it had no figure when filed.";
 }
 
 export function TaxPrint({ pack }: { pack: TaxPack & { kind: "PACK" } }): ReactNode {

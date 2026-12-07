@@ -15,7 +15,7 @@ const { scopeFor } = await import("@/lib/scope");
 const { saveProfile } = await import("@/lib/profile");
 const { createToken } = await import("@/services/tokens");
 const { sessionContext } = await import("@/services/operation");
-const { OPEN, LAST, withTestPack } = await import("@/services/__tests__/tax-test-pack");
+const { OPEN, LAST, CERTIFIED, withTestPack } = await import("@/services/__tests__/tax-test-pack");
 
 withTestPack();
 
@@ -36,7 +36,11 @@ const patch = (path: string, headers: Record<string, string>, body: unknown) =>
   callApi("PATCH", path, { headers, raw: { body: JSON.stringify(body), contentType: MERGE } });
 
 type Fig = { status: string; value?: { amount: number }; reason?: string };
-type Line = { key: string; figure: Fig; derived: Fig; override?: { amount: number }; provenance: string; entered: boolean; needs_you: boolean };
+type Line = {
+  key: string; figure: Fig; derived: Fig; override?: { amount: number }; provenance: string; entered: boolean; needs_you: boolean;
+  fix?: string; figure_from?: { document_key: string; label: string };
+  cross_check?: { khipu: Fig; difference?: { amount: number }; matches?: boolean };
+};
 type Pack = {
   state: string; unavailable?: { why: string; reason: string }; forms: Array<{ key: string; name: string; lines: Line[] }>;
   documents: Array<{ key: string; gathered: boolean; note?: string }>; lines_entered: number;
@@ -126,9 +130,9 @@ test("THE CSV IS THE SAME PACK, IN THE FORM'S ORDER, A WITHHELD LINE WITH ITS RE
   assert.equal(file.media_type, "text/csv");
   assert.ok(file.csv.startsWith("\uFEFF"), "a byte order mark, so a spreadsheet reads it as UTF-8");
   const rows = file.csv.slice(1).trimEnd().split("\r\n");
-  assert.equal(rows[0], "form,instance,line,official_label,label,figure,provenance,khipu_figure,override,entered,withheld_because,authority");
-  assert.equal(rows[1], "Form A,,7,Bekannte Zeile,Known line,120.00,DERIVED,120.00,,no,,§1 Test");
-  assert.equal(rows[2], "Form A,,,,Withheld line,,WITHHELD,,,no,The broker reports no tax.,§2 Test");
+  assert.equal(rows[0], "form,instance,line,official_label,label,figure,provenance,khipu_figure,override,entered,withheld_because,authority,khipu_check");
+  assert.equal(rows[1], "Form A,,7,Bekannte Zeile,Known line,120.00,DERIVED,120.00,,no,,§1 Test,");
+  assert.equal(rows[2], "Form A,,,,Withheld line,,WITHHELD,,,no,The broker reports no tax.,§2 Test,");
   assert.equal(rows.length, 4, "a-year-end is known in an ended year; b-absent is not a line");
 
   const pt = await owner("PT");
@@ -136,6 +140,35 @@ test("THE CSV IS THE SAME PACK, IN THE FORM'S ORDER, A WITHHELD LINE WITH ITS RE
   const other = await owner("ZZ", ["khipu.portfolio.read"]);
   assert.equal((await callApi("GET", `/api/tax/years/${OPEN}/export`, { headers: other.headers })).status, 403);
 });
+
+/* --- #43 certificate lines --- */
+test("A CERTIFICATE LINE ON THE WIRE: `figure` asks for the document until entered, and `cross_check` compares Khipu's sum", async () => {
+  const o = await owner("ZZ");
+  await callApi("PUT", `/api/tax/years/${CERTIFIED}/residence`, { headers: o.headers, json: { country: "ZZ" } });
+  const read = async () => {
+    const r = await callApi("GET", `/api/tax/years/${CERTIFIED}`, { headers: o.headers });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    return (r.body as Pack).forms.flatMap((f) => f.lines);
+  };
+  let l = (await read()).find((x) => x.key === "c-certified")!;
+  assert.deepEqual(l.figure, { status: "WITHHELD", reason: "Copy it from the bank's certificate." });
+  assert.equal(l.derived.status, "KNOWN", "Khipu's sum is still on the wire, as `derived`");
+  assert.equal(l.fix, "Copy it from the bank's certificate");
+  assert.deepEqual(l.figure_from, { document_key: "certificate", label: "The bank's certificate" });
+  assert.equal(l.cross_check?.khipu.value?.amount, 100);
+  assert.equal(l.cross_check?.matches, undefined, "nothing to compare before an entry");
+
+  const put = await patch(`/api/tax/years/${CERTIFIED}/lines/c-certified`, o.headers, { override: 112 });
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  l = (await read()).find((x) => x.key === "c-certified")!;
+  assert.equal(l.figure.value?.amount, 112);
+  assert.equal(l.cross_check?.difference?.amount, 12);
+  assert.equal(l.cross_check?.matches, false);
+
+  const unchecked = (await read()).find((x) => x.key === "c-unchecked")!;
+  assert.deepEqual(unchecked.cross_check?.khipu, { status: "WITHHELD", reason: "Khipu can't check it: 2 causes." });
+});
+/* --- end #43 certificate lines --- */
 
 test("CLASSIFICATIONS ARE READ UNDER THE YEAR ASKED FOR: last year's Germany, though Portugal now", async () => {
   const o = await owner("PT");

@@ -8764,6 +8764,8 @@ export interface components {
             needs_you: boolean;
             /** @description The one action that fills a withheld line, when you can take one. */
             fix?: string;
+            figure_from?: components["schemas"]["TaxLineFigureFrom"];
+            cross_check?: components["schemas"]["TaxLineCrossCheck"];
             workings: string[];
             sources: {
                 label: string;
@@ -8947,6 +8949,29 @@ export interface components {
              * @constant
              */
             dry_run?: true;
+        };
+        /**
+         * @description Present on a certificate line: its figure is what you copy from this
+         *     document, and Khipu's own sum is only the check in `cross_check`. Until you
+         *     enter it, `figure` is withheld asking for the document, whatever Khipu summed.
+         */
+        TaxLineFigureFrom: {
+            /**
+             * @description The declared document, as in the pack's `documents`.
+             * @example bank-tax-certificates
+             */
+            document_key: string;
+            label: string;
+        };
+        /**
+         * @description Khipu's own sum beside the figure you copied, on a certificate line. A
+         *     difference is reported, never resolved: neither figure is changed.
+         */
+        TaxLineCrossCheck: {
+            khipu: components["schemas"]["MoneyFigure"];
+            difference?: components["schemas"]["Money"];
+            /** @description Whether your figure and Khipu's agree once the line's rounding is applied to yours. Present with `difference`, which is yours less Khipu's; both are absent before you enter a figure or when Khipu has no sum. */
+            matches?: boolean;
         };
         /**
          * @description A line whose figure is not the one filed. `was` is what was filed, known or

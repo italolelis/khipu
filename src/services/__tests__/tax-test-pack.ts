@@ -9,10 +9,17 @@ import type { FormsPack, Jurisdiction } from "@/lib/tax/types";
    time. Four lines on form A: one known, one withheld with a fix, one resting on
    31 December, and one absent so the letting document is never asked for.
    Invented figures only.
+
+   TWO CERTIFICATE LINES, ONLY IN `CERTIFIED` (`FormLine.figureFrom`): the figure
+   is the reader's copy of a document and Khipu's sum only checks it. One is a
+   sum Khipu knows, one a sum it cannot work out. Absent in every other year, so
+   the lines, counts and checklist the other tests assert are unchanged.
 --------------------------------------------------------------------------- */
 
 export const OPEN = new Date().getUTCFullYear();
 export const LAST = OPEN - 1;
+/** The one year the certificate lines apply in. */
+export const CERTIFIED = OPEN - 3;
 
 export const TEST_FORMS: FormsPack = {
   reviewedYear: 2026,
@@ -37,6 +44,27 @@ export const TEST_FORMS: FormsPack = {
       rule: { authority: "§3 Test", needsYearEnd: true, derive: () => ({ kind: "known", value: 7, workings: [], sources: [] }) },
     },
     {
+      key: "c-certified", form: "A", plain: "Certified income", explanation: "As the certificate states it.", kind: "certified",
+      figureFrom: "certificate", rounding: "down",
+      rule: {
+        authority: "§5 Test",
+        derive: (f) => f.year !== CERTIFIED ? { kind: "absent" } : { kind: "known", value: 100, workings: ["Summed from the ledger"], sources: [{ label: "Bank", amount: 100 }] },
+      },
+    },
+    {
+      key: "c-unchecked", form: "A", plain: "Certified tax", explanation: "As the certificate states it.", kind: "certified",
+      figureFrom: "certificate",
+      rule: {
+        authority: "§6 Test",
+        derive: (f) => f.year !== CERTIFIED ? { kind: "absent" } : {
+          kind: "withheld", causes: [
+            { about: null, text: "An earlier year's loss is not known.", fix: { kind: "text", label: "Import the earlier year" } },
+            { about: null, text: "The bank reports its tax as one figure." },
+          ],
+        },
+      },
+    },
+    {
       key: "b-absent", form: "B", plain: "Nothing to declare", explanation: "Absent.", kind: "letting",
       rule: { authority: "§4 Test", derive: () => ({ kind: "absent" }) },
     },
@@ -47,6 +75,7 @@ export const TEST_FORMS: FormsPack = {
   documents: {
     income: [{ key: "statement", label: "Annual statement", why: "Backs the income lines." }],
     letting: [{ key: "lease", label: "Lease", why: "Backs the letting lines." }],
+    certified: [{ key: "certificate", label: "The bank's certificate", why: "The certified lines are copied from it." }],
   },
   jointAccountShare: { share: 0.5, authority: "§0 Test" },
 };

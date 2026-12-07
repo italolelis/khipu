@@ -28,6 +28,9 @@ const line = (over: Partial<PackLine> & Pick<PackLine, "key">): PackLine => ({
   derived: { kind: "known", value: 80, workings: ["Summed the interest rows"], sources: [{ label: "Bank", amount: 80 }] },
   override: null, figure: 80, provenance: "DERIVED", entered: false, needsReader: false, documents: [], cents: true, sinceFiling: null,
   lineKey: over.key,
+  /* Why there is no figure: the derivation's causes, as the pack says them on an ordinary line. */
+  causes: over.derived?.kind === "withheld" && over.override == null ? over.derived.causes : [],
+  figureFrom: null, crossCheck: null,
   ...over,
 });
 
