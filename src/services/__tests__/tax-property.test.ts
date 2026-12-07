@@ -107,8 +107,8 @@ test("A LOAN WITH NO SCHEDULE AND NO DEBTS CLAIMED WITHHOLDS THE LINE AND SAYS W
   const line = (await vForm(ctx)).lines.get("v-interest");
   assert.ok(line && line.derived.kind === "withheld");
   assert.equal(line.figure, null);
-  assert.match(line.derived.reason, /no interest debit is claimed/);
-  assert.ok(line.derived.fix);
+  assert.match(line.derived.causes.map((c) => c.text).join(" "), /No interest debit is recorded/);
+  assert.ok(line.derived.causes.some((c) => c.fix));
 });
 
 test("financing costs by Cost kind become their own line, apart from the interest", async () => {
@@ -162,7 +162,7 @@ test("with no land share the depreciation lines are withheld, and entering it on
   const ctx = await reader();
   const { id } = await createProperty(ctx, flat({ completionDate: "2020-06-01", handoverDate: `${YEAR}-01-01` }));
   const before = (await vForm(ctx)).lines.get("v-afa-linear");
-  assert.ok(before && before.derived.kind === "withheld" && /land share/.test(before.derived.reason));
+  assert.ok(before && before.derived.kind === "withheld" && /land share/.test(before.derived.causes.map((c) => c.text).join(" ")));
   await updateProperty(ctx, { id, patch: { landSharePct: 20, landShareSource: "estimate" } });
   const after = (await vForm(ctx)).lines.get("v-afa-linear");
   assert.equal(after?.figure, 6400, "320,000 x 2%");
@@ -206,7 +206,7 @@ test("AN AMOUNT IN A CURRENCY WITH NO RATE IS WITHHELD AND NAMES THE GAP, NEVER 
   await interest(ctx, id, 4000, `${YEAR}-05-01`);
   const line = (await vForm(ctx)).lines.get("v-interest");
   assert.ok(line && line.derived.kind === "withheld");
-  assert.match(line.derived.reason, /no exchange rate is stored for BRL/);
+  assert.match(line.derived.causes.map((c) => c.text).join(" "), /no exchange rate is stored for BRL/i);
 });
 
 test("A CO-OWNED PROPERTY APPLIES ITS SHARE, AND SAYS SO", async () => {
@@ -260,7 +260,7 @@ test("ONE PROPERTY WITHHELD DOES NOT WITHHOLD ANOTHER'S LINES", async () => {
   assert.equal(of("Flat A").figure, 100);
   const casa = of("Casa B").derived;
   assert.equal(casa.kind, "withheld");
-  assert.match(casa.kind === "withheld" ? casa.reason : "", /no exchange rate is stored for BRL/);
+  assert.match(casa.kind === "withheld" ? casa.causes.map((c) => c.text).join(" ") : "", /no exchange rate is stored for BRL/i);
 });
 
 test("TICKS, OVERRIDES, DOCUMENTS AND THE FILED SNAPSHOT ARE EACH PROPERTY'S OWN", async () => {

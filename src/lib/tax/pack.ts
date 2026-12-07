@@ -198,7 +198,7 @@ export async function deriveLines(
       if (open && l.rule.needsYearEnd) {
         out.set(l.key, {
           kind: "withheld",
-          reason: `Rests on prices at the end of ${facts.year}, so it is filled once the year has ended.`,
+          causes: [{ about: null, text: `Rests on prices at the end of ${facts.year}, so it is filled once the year has ended.` }],
         });
         continue;
       }
@@ -237,7 +237,7 @@ function packLine(
     derived, override, figure,
     provenance: override !== null ? "OVERRIDE" : derived.kind === "known" ? "DERIVED" : "WITHHELD",
     entered: mark?.entered ?? false,
-    needsReader: override === null && derived.kind === "withheld" && derived.fix !== undefined,
+    needsReader: override === null && derived.kind === "withheld" && derived.causes.some((c) => c.fix),
     documents: (forms.documents[l.kind] ?? []).map((d) => qualify(d.key, subject)),
     cents: !l.rounding,
     sinceFiling: sinceFiling(filed, key, figure),

@@ -128,7 +128,7 @@ test("THE CSV IS THE SAME PACK, IN THE FORM'S ORDER, A WITHHELD LINE WITH ITS RE
   const rows = file.csv.slice(1).trimEnd().split("\r\n");
   assert.equal(rows[0], "form,instance,line,official_label,label,figure,provenance,khipu_figure,override,entered,withheld_because,authority");
   assert.equal(rows[1], "Form A,,7,Bekannte Zeile,Known line,120.00,DERIVED,120.00,,no,,§1 Test");
-  assert.equal(rows[2], "Form A,,,,Withheld line,,WITHHELD,,,no,the broker reports no tax,§2 Test");
+  assert.equal(rows[2], "Form A,,,,Withheld line,,WITHHELD,,,no,The broker reports no tax.,§2 Test");
   assert.equal(rows.length, 4, "a-year-end is known in an ended year; b-absent is not a line");
 
   const pt = await owner("PT");

@@ -37,7 +37,7 @@ const LINES: PackLine[] = [
   line({ key: "a-known", entered: true, documents: ["statement"] }),
   line({
     key: "a-withheld", line: 8, plain: "Foreign tax withheld", official: null,
-    derived: { kind: "withheld", reason: "The broker's export carries no withholding column", fix: "Import the CSV" },
+    derived: { kind: "withheld", causes: [{ about: null, text: "The broker's export carries no withholding column.", fix: { kind: "text", label: "Import the CSV" } }] },
     figure: null, provenance: "WITHHELD", needsReader: true,
   }),
   line({ key: "a-override", line: 9, plain: "Gains on disposals", override: 95.5, figure: 95.5, provenance: "OVERRIDE" }),

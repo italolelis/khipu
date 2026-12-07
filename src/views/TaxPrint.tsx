@@ -3,6 +3,7 @@ import type { PackLine } from "@/lib/tax/pack";
 import type { TaxPack } from "@/services/tax";
 import { PrintButton } from "@/components/tax/PrintButton";
 import { formTitle, showsCents } from "@/lib/tax/pack";
+import { causeGroups, firstFix, groupSentence } from "@/lib/tax/causes";
 import { Dt } from "@/components/ui/date-text";
 import { Money } from "@/components/ui/money";
 
@@ -86,7 +87,10 @@ function noteFor(l: PackLine, currency: string): ReactNode {
     parts.push(...l.derived.workings.map((w) => `${w}.`));
     for (const s of l.derived.sources) parts.push(<>{s.label}: {m(s.amount)}.</>);
   } else {
-    parts.push(`${l.derived.reason}${l.derived.fix ? `. What fills it: ${l.derived.fix}` : ""}.`);
+    /* EACH CAUSE ONCE, grouped as the drawer groups them, then the first thing the reader can do. */
+    parts.push(...causeGroups(l.derived.causes).map(groupSentence));
+    const fix = firstFix(l.derived.causes);
+    if (fix) parts.push(`What fills it: ${fix.label}.`);
   }
   if (l.sinceFiling) {
     parts.push(l.sinceFiling.was !== null

@@ -33,6 +33,11 @@ import type { TaxPack } from "@/services/tax";
 import { copyText } from "./copy";
 import { lineLabel, useLineMark } from "./line";
 import { LineNeeds } from "./needs"; // #47
+import { CauseList } from "./causes";
+
+/* Where a fix in the cause list scrolls to: the editors a line asks for, and the reader's own figure. */
+const NEEDS_ID = "line-needs";
+const OVERRIDE_ID = "line-override";
 
 export type Pack = Extract<TaxPack, { kind: "PACK" }>;
 
@@ -163,10 +168,14 @@ export function LineDrawer({ pack, line, formName, onClose }: {
 
         <SinceFilingSection pack={pack} line={line} />
 
+        {/* WHY, ONCE, AS A LIST: the card shows one line of it, the drawer the whole. */}
         {d.kind === "withheld" && (
-          <div className="flex flex-col gap-1.5 rounded-lg bg-surface-2 p-3">
-            <p>{d.reason}.</p>
-            {d.fix && <p className="text-muted-foreground">What fills it: {d.fix}.</p>}
+          <div className="rounded-lg bg-surface-2 p-3">
+            <CauseList causes={d.causes} onFix={(fix) => {
+              const target = document.getElementById(fix.kind === "override" ? OVERRIDE_ID : NEEDS_ID);
+              target?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+              if (fix.kind === "override") target?.querySelector("input")?.focus();
+            }} />
           </div>
         )}
 
@@ -202,7 +211,7 @@ export function LineDrawer({ pack, line, formName, onClose }: {
         )}
 
         {/* --- #47 --- */}
-        {d.needs && d.needs.length > 0 && <LineNeeds year={pack.year} needs={d.needs} />}
+        {d.needs && d.needs.length > 0 && <div id={NEEDS_ID}><LineNeeds year={pack.year} needs={d.needs} /></div>}
         {/* --- end #47 --- */}
 
         {documents.length > 0 && (
@@ -218,7 +227,7 @@ export function LineDrawer({ pack, line, formName, onClose }: {
             derived figure on the form, and the derived one stays on file so the
             disagreement is visible rather than overwritten (AGENTS.md: a manual
             figure outranks a computed one). */}
-        <section className="flex flex-col gap-2">
+        <section id={OVERRIDE_ID} className="flex flex-col gap-2">
           <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Use a different figure</h3>
           <div className="flex flex-wrap items-center gap-2">
             {/* SIGNED (#47): a net of gains and losses is negative in a year that lost. */}

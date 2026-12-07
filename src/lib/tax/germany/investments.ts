@@ -50,8 +50,8 @@ import { round2 } from "@/lib/utils";
 import { lotsHeldAt, type TaxDisposal } from "../ledger";
 import { shareWorking } from "../share";
 import type {
-  ClassificationValue, DatedRate, FormInput, FormLine, FormNeed, FormRule, InvestmentFacts,
-  LinePlacement, TaxAccountFacts, TaxDocument, TaxFacts, TaxSecurityFacts,
+  CauseFix, ClassificationValue, DatedRate, FormInput, FormLine, FormNeed, FormRule, InvestmentFacts,
+  LinePlacement, TaxAccountFacts, TaxDocument, TaxFacts, TaxSecurityFacts, WithheldCause,
 } from "../types";
 import { deemedReceived, monthFactor, vorabpauschalePerUnit } from "./vorabpauschale";
 
@@ -148,7 +148,39 @@ export function germanKindOf(s: TaxSecurityFacts | undefined): What {
 /* ------------------------------- analysis ------------------------------- */
 
 export type Item = { label: string; amount: number; account: TaxAccountFacts };
-export type Bucket = { items: Item[]; problems: Set<string>; needs: Map<string, FormNeed>; notes: Set<string> };
+/** What one line is summed from, what stops it (a cause per thing, keyed by its sentence so it is said once), and its notes. */
+export type Bucket = { items: Item[]; problems: Map<string, WithheldCause>; needs: Map<string, FormNeed>; notes: Set<string> };
+
+export const emptyBucket = (): Bucket => ({ items: [], problems: new Map(), needs: new Map(), notes: new Set() });
+
+/** Record a cause once. */
+export const withhold = (b: { problems: Map<string, WithheldCause> }, c: WithheldCause): void => { b.problems.set(c.text, c); };
+
+/* THE CAUSES THESE LINES SHARE, so the same thing to do reads the same on every line and collapses into one entry. */
+const CLASSIFY: CauseFix = { kind: "need", need: "tax-classification", label: "Choose what each security is" };
+const asAccount = (a: TaxAccountFacts) => ({ kind: "account" as const, id: a.id, name: a.name });
+const asSecurity = (s: TaxSecurityFacts | undefined, id: string) => ({ kind: "security" as const, id, name: s?.name ?? id });
+const noRate = (accountName: string, date: string): WithheldCause => ({
+  about: { kind: "payment", id: null, name: `${accountName}, ${date}` },
+  text: `A payment to ${accountName} on ${date} has no exchange rate for that day.`, group: "No exchange rate on the day",
+});
+/** A classification the reader can give, and the cause that asks for it. */
+function needsType(s: TaxSecurityFacts | undefined, id: string, why: string): { cause: WithheldCause; need: FormNeed } {
+  return {
+    cause: { about: asSecurity(s, id), text: `${s?.name ?? id} ${why}.`, group: "No confirmed type", fix: CLASSIFY },
+    need: {
+      kind: "tax-classification", securityId: id, name: s?.name ?? id, isin: s?.isin ?? null, proposal: s?.proposal ?? null,
+      choices: GERMAN_CLASSIFICATIONS,
+    },
+  };
+}
+/** A payment the Source recorded without its security: nothing to classify, so it is named as a payment. */
+const noSecurity = (accountName: string, date: string): WithheldCause => ({
+  about: { kind: "payment", id: null, name: `${accountName}, ${date}` },
+  text: `A dividend on ${date} in ${accountName} names no security, so whether it was a fund's is not known.`,
+  group: "Payments that name no security",
+  fix: { kind: "text", label: "Check the Source's export for that payment: it should name the security it was paid on" },
+});
 
 const KEYS = {
   domesticIncome: "kap-domestic-income",
@@ -190,7 +222,7 @@ async function analyse(inv: InvestmentFacts, facts: TaxFacts): Promise<Map<strin
   const buckets = new Map<string, Bucket>();
   const bucket = (key: string) => {
     let b = buckets.get(key);
-    if (!b) { b = { items: [], problems: new Set(), needs: new Map(), notes: new Set() }; buckets.set(key, b); }
+    if (!b) { b = emptyBucket(); buckets.set(key, b); }
     return b;
   };
   const inYear = (d: string) => d >= facts.from && d <= facts.to;
@@ -198,14 +230,12 @@ async function analyse(inv: InvestmentFacts, facts: TaxFacts): Promise<Map<strin
   const covered = new Set<string>();
 
   /** Mark every line a not-yet-classified security could belong to, and say what fills it. */
-  const unclassified = (keys: string[], s: TaxSecurityFacts | undefined, id: string) => {
+  const unclassified = (keys: string[], s: TaxSecurityFacts | undefined, id: string, why = "has no confirmed type, so the line its income belongs on is not known") => {
+    const { cause, need } = needsType(s, id, why);
     for (const k of keys) {
       const b = bucket(k);
-      b.problems.add(`${s?.name ?? id} is not classified, so Khipu cannot tell which line its income belongs on`);
-      b.needs.set(`class:${id}`, {
-        kind: "tax-classification", securityId: id, name: s?.name ?? id, isin: s?.isin ?? null, proposal: s?.proposal ?? null,
-        choices: GERMAN_CLASSIFICATIONS,
-      });
+      withhold(b, cause);
+      b.needs.set(`class:${id}`, need);
     }
   };
   const allOf = (kind: "dist" | "vp" | "gain") => FUND_TYPES.map((f) => KEYS[kind](f.type));
@@ -213,7 +243,10 @@ async function analyse(inv: InvestmentFacts, facts: TaxFacts): Promise<Map<strin
   const declared = (a: TaxAccountFacts, keys: string[]): boolean => {
     if (a.taxAtSource) return true;
     for (const k of keys) {
-      bucket(k).problems.add(`${a.name} comes from a Source that does not say whether it deducts German tax or reports payments gross`);
+      withhold(bucket(k), {
+        about: asAccount(a), text: `${a.name}'s Source does not say whether it deducts German tax or records payments gross.`,
+        group: "Source says nothing about tax",
+      });
     }
     return false;
   };
@@ -234,7 +267,11 @@ async function analyse(inv: InvestmentFacts, facts: TaxFacts): Promise<Map<strin
       continue;
     }
     if (what.fund === null) {
-      unclassified([KEYS.foreignIncome, ...allOf("dist")], s, p.securityId ?? "unknown");
+      if (p.securityId === null) {
+        for (const k of [KEYS.foreignIncome, ...allOf("dist")]) withhold(bucket(k), noSecurity(a.name, p.date));
+        continue;
+      }
+      unclassified([KEYS.foreignIncome, ...allOf("dist")], s, p.securityId);
       continue;
     }
     const target = what.fund
@@ -245,13 +282,13 @@ async function analyse(inv: InvestmentFacts, facts: TaxFacts): Promise<Map<strin
     const label = p.kind === "interest" ? `Interest, ${a.name}` : `${securityName(p.securityId)}, ${a.name}`;
 
     if (a.taxAtSource!.payments === "net") {
-      const why = `${a.name} records each payment as the cash received and says nothing of the tax taken, so the gross the form asks for is not known`;
-      bucket(target).problems.add(why);
-      if (p.kind === "dividend") bucket(KEYS.foreignTax).problems.add(why);
+      const why = netPayments(a);
+      withhold(bucket(target), why);
+      if (p.kind === "dividend") withhold(bucket(KEYS.foreignTax), why);
       continue;
     }
     if (p.amount === null) {
-      bucket(target).problems.add(`A payment to ${a.name} on ${p.date} has no exchange rate on its date`);
+      withhold(bucket(target), noRate(a.name, p.date));
       continue;
     }
     bucket(target).items.push({ label, amount: p.amount, account: a });
@@ -259,15 +296,25 @@ async function analyse(inv: InvestmentFacts, facts: TaxFacts): Promise<Map<strin
     /* FOREIGN TAX, credited at most 25% of the payment it was taken from (§32d Abs. 5 EStG). */
     if (!p.taxes.length) continue;
     if (a.taxAtSource!.breakdown === "lump") {
-      bucket(KEYS.foreignTax).problems.add(`${a.name} reports its tax as one figure per payment, which does not say how much of it was foreign`);
+      withhold(bucket(KEYS.foreignTax), {
+        about: asAccount(a), text: `${a.name} reports its tax as one figure per payment, so the foreign part is not known.`,
+        group: "Tax reported as one lump",
+        fix: { kind: "override", label: "Copy the foreign tax from the broker's annual statement as your own figure" },
+      });
       continue;
     }
     let foreign = 0;
     for (const t of p.taxes) {
       const country = t.country ?? issuerCountry(s);
       if (country === HOME) continue;
-      if (t.amount === null) { bucket(KEYS.foreignTax).problems.add(`Tax taken in ${a.name} on ${p.date} has no exchange rate on its date`); continue; }
-      if (country === null) { bucket(KEYS.foreignTax).problems.add(`Tax taken in ${a.name} on ${p.date} names no country`); continue; }
+      if (t.amount === null) { withhold(bucket(KEYS.foreignTax), noRate(a.name, p.date)); continue; }
+      if (country === null) {
+        withhold(bucket(KEYS.foreignTax), {
+          about: { kind: "payment", id: null, name: `${a.name}, ${p.date}` },
+          text: `Tax taken in ${a.name} on ${p.date} names no country.`, group: "Tax that names no country",
+        });
+        continue;
+      }
       foreign += t.amount;
     }
     if (foreign <= 0) continue;
@@ -283,7 +330,10 @@ async function analyse(inv: InvestmentFacts, facts: TaxFacts): Promise<Map<strin
     if (!inYear(t.date)) continue;
     const a = inv.accounts.get(t.accountId);
     if (!a || deducts(a, t.date)) continue;
-    bucket(KEYS.foreignTax).problems.add(`A tax in ${a.name} on ${t.date} ("${t.description}") is tied to no payment`);
+    withhold(bucket(KEYS.foreignTax), {
+      about: { kind: "payment", id: null, name: `${a.name}, ${t.date}` },
+      text: `A tax in ${a.name} on ${t.date} ("${t.description}") is tied to no payment.`, group: "Tax tied to no payment",
+    });
   }
 
   const ledger = inv.ledger;
@@ -302,12 +352,12 @@ async function analyse(inv: InvestmentFacts, facts: TaxFacts): Promise<Map<strin
       const keys = what.fund ? [KEYS.gain(what.type!)] : [KEYS.foreignIncome, KEYS.shareGains, KEYS.otherLosses, KEYS.shareLosses];
       if (!declared(a, keys)) continue;
       const refused = refusalOf(d, what);
-      if (refused) { for (const k of keys) bucket(k).problems.add(`${s?.name ?? d.securityId} in ${a.name}: ${refused}`); continue; }
+      if (refused) { for (const k of keys) withhold(bucket(k), saleRefused(s, d.securityId, a, refused)); continue; }
       let gain = d.proceeds! - d.cost!;
       const label = `${s?.name ?? d.securityId}, sold ${d.date}, ${a.name}`;
       if (what.fund) {
         const vp = await vorabpauschaleBorne(inv, d);
-        if ("withheld" in vp) { bucket(KEYS.gain(what.type!)).problems.add(`${label}: ${vp.withheld}`); continue; }
+        if ("withheld" in vp) { withhold(bucket(KEYS.gain(what.type!)), { about: asSecurity(s, d.securityId), text: `${label}: ${vp.withheld}.` }); continue; }
         if (vp.total > 0) bucket(KEYS.gain(what.type!)).notes.add(`${label}: reduced by the Vorabpauschalen its units already bore, ${eur(vp.total)} (§19 Abs. 1 Satz 3 InvStG)`);
         gain -= vp.total;
         bucket(KEYS.gain(what.type!)).items.push({ label, amount: gain, account: a });
@@ -315,9 +365,7 @@ async function analyse(inv: InvestmentFacts, facts: TaxFacts): Promise<Map<strin
       }
       bucket(KEYS.foreignIncome).items.push({ label, amount: gain, account: a });
       if (what.share === null) {
-        bucket(KEYS.shareGains).problems.add(`${s?.name ?? d.securityId} is not a fund, and Khipu does not know whether it is a share`);
-        bucket(KEYS.shareLosses).problems.add(`${s?.name ?? d.securityId} is not a fund, and Khipu does not know whether it is a share`);
-        bucket(KEYS.otherLosses).problems.add(`${s?.name ?? d.securityId} is not a fund, and Khipu does not know whether it is a share`);
+        unclassified([KEYS.shareGains, KEYS.shareLosses, KEYS.otherLosses], s, d.securityId, "is not a fund, and whether it is a share is not known");
         continue;
       }
       if (what.share && gain > 0) bucket(KEYS.shareGains).items.push({ label, amount: gain, account: a });
@@ -341,7 +389,7 @@ async function analyse(inv: InvestmentFacts, facts: TaxFacts): Promise<Map<strin
         const key = KEYS.vp(what.type);
         if (!declared(a, [key])) continue;
         const unit = await vpPerUnit(inv, lot.securityId, vpYear);
-        if ("withheld" in unit) { bucket(key).problems.add(`${s?.name ?? lot.securityId}: ${unit.withheld}`); continue; }
+        if ("withheld" in unit) { withhold(bucket(key), { about: asSecurity(s, lot.securityId), text: `${s?.name ?? lot.securityId}: ${unit.withheld}.` }); continue; }
         if (unit.perUnit === 0) continue;
         const factor = monthFactor(lot.acquired, vpYear);
         const amount = lot.quantity * unit.perUnit * factor;
@@ -359,6 +407,16 @@ async function analyse(inv: InvestmentFacts, facts: TaxFacts): Promise<Map<strin
   }
   return buckets;
 }
+
+/** A Source that books each payment net: the gross a form asks for is not in it. */
+const netPayments = (a: TaxAccountFacts): WithheldCause => ({
+  about: asAccount(a), text: `${a.name} records each payment as the cash received, so the gross the form asks for is not known.`,
+  group: "Payments recorded net",
+  fix: { kind: "override", label: "Copy the gross from the broker's annual statement as your own figure" },
+});
+
+const saleRefused = (s: TaxSecurityFacts | undefined, id: string, a: TaxAccountFacts, why: string): WithheldCause =>
+  ({ about: asSecurity(s, id), text: `${s?.name ?? id} in ${a.name}: ${why}.` });
 
 /** Why a disposal's gain cannot be stated, or null. */
 function refusalOf(d: TaxDisposal, what: What): string | null {
@@ -448,7 +506,7 @@ type DomesticYear = {
   /** Everything else: payments, other sales, Vorabpauschalen. A loss here offsets anything. */
   other: number;
   parts: string[];
-  problems: Set<string>;
+  problems: Map<string, WithheldCause>;
   needs: Map<string, FormNeed>;
 };
 
@@ -472,15 +530,13 @@ async function collectDomestic(inv: InvestmentFacts): Promise<Map<string, Map<nu
     if (!years) { years = new Map(); out.set(accountId, years); }
     const y = Number(date.slice(0, 4));
     let d = years.get(y);
-    if (!d) { d = { share: 0, other: 0, parts: [], problems: new Set(), needs: new Map() }; years.set(y, d); }
+    if (!d) { d = { share: 0, other: 0, parts: [], problems: new Map(), needs: new Map() }; years.set(y, d); }
     return d;
   };
-  const unclassified = (d: DomesticYear, s: TaxSecurityFacts | undefined, id: string) => {
-    d.problems.add(`${s?.name ?? id} is not classified, so Khipu cannot tell whether its income is a fund's, which counts after a partial exemption`);
-    d.needs.set(`class:${id}`, {
-      kind: "tax-classification", securityId: id, name: s?.name ?? id, isin: s?.isin ?? null, proposal: s?.proposal ?? null,
-      choices: GERMAN_CLASSIFICATIONS,
-    });
+  const unclassified = (d: DomesticYear, s: TaxSecurityFacts | undefined, id: string, why = "has no confirmed type, so whether its income counts after a fund's partial exemption is not known") => {
+    const { cause, need } = needsType(s, id, why);
+    withhold(d, cause);
+    d.needs.set(`class:${id}`, need);
   };
   /** A fund's amount after its partial exemption, with the step that says so. */
   const exempted = (amount: number, type: FundType, label: string, d: DomesticYear): number => {
@@ -498,12 +554,13 @@ async function collectDomestic(inv: InvestmentFacts): Promise<Map<string, Map<nu
     const s = p.securityId ? inv.securities.get(p.securityId) : undefined;
     const label = p.kind === "interest" ? `Interest on ${p.date}` : `${s?.name ?? p.securityId ?? "a payment"} on ${p.date}`;
     if (a.taxAtSource?.payments !== "gross") {
-      d.problems.add(`${a.name} records each payment as the cash received, so the gross the bank's figure counts is not known`);
+      withhold(d, netPayments(a));
       continue;
     }
-    if (p.amount === null) { d.problems.add(`A payment to ${a.name} on ${p.date} has no exchange rate on its date`); continue; }
+    if (p.amount === null) { withhold(d, noRate(a.name, p.date)); continue; }
     const what: What = p.kind === "interest" ? { fund: false, share: false } : germanKindOf(s);
-    if (what.fund === null || (what.fund && !what.type)) { unclassified(d, s, p.securityId ?? "unknown"); continue; }
+    if (what.fund === null && p.securityId === null) { withhold(d, noSecurity(a.name, p.date)); continue; }
+    if (what.fund === null || (what.fund && !what.type)) { unclassified(d, s, p.securityId!); continue; }
     d.other += what.fund ? exempted(p.amount, what.type!, label, d) : p.amount;
     if (!what.fund) d.parts.push(`${label}: ${eur(p.amount)}`);
   }
@@ -519,16 +576,16 @@ async function collectDomestic(inv: InvestmentFacts): Promise<Map<string, Map<nu
       const label = `${s?.name ?? x.securityId}, sold ${x.date}`;
       if (what.fund === null || (what.fund && !what.type)) { unclassified(d, s, x.securityId); continue; }
       const refused = refusalOf(x, what);
-      if (refused) { d.problems.add(`${s?.name ?? x.securityId} in ${a.name}: ${refused}`); continue; }
+      if (refused) { withhold(d, saleRefused(s, x.securityId, a, refused)); continue; }
       let gain = x.proceeds! - x.cost!;
       if (what.fund) {
         const vp = await vorabpauschaleBorne(inv, x);
-        if ("withheld" in vp) { d.problems.add(`${label}: ${vp.withheld}`); continue; }
+        if ("withheld" in vp) { withhold(d, { about: asSecurity(s, x.securityId), text: `${label}: ${vp.withheld}.` }); continue; }
         gain -= vp.total;
         d.other += exempted(gain, what.type!, `${label}, less ${eur(vp.total)} of Vorabpauschalen borne`, d);
         continue;
       }
-      if (what.share === null) { d.problems.add(`${s?.name ?? x.securityId} is not a fund, and Khipu does not know whether it is a share`); continue; }
+      if (what.share === null) { unclassified(d, s, x.securityId, "is not a fund, and whether it is a share is not known"); continue; }
       if (what.share) d.share += gain; else d.other += gain;
       d.parts.push(`${label}: ${gain >= 0 ? "gain" : "loss"} of ${eur(Math.abs(gain))}${what.share ? " (share)" : ""}`);
     }
@@ -546,7 +603,7 @@ async function collectDomestic(inv: InvestmentFacts): Promise<Map<string, Map<nu
         const d = yearOf(a.id, received);
         if (what.fund === null || !what.type) { unclassified(d, s, lot.securityId); continue; }
         const unit = await vpPerUnit(inv, lot.securityId, vpYear);
-        if ("withheld" in unit) { d.problems.add(`${s?.name ?? lot.securityId}: ${unit.withheld}`); continue; }
+        if ("withheld" in unit) { withhold(d, { about: asSecurity(s, lot.securityId), text: `${s?.name ?? lot.securityId}: ${unit.withheld}.` }); continue; }
         if (unit.perUnit === 0) continue;
         const amount = lot.quantity * unit.perUnit * monthFactor(lot.acquired, vpYear);
         d.other += exempted(amount, what.type, `${s?.name ?? lot.securityId}, Vorabpauschale ${vpYear}`, d);
@@ -561,9 +618,9 @@ async function collectDomestic(inv: InvestmentFacts): Promise<Map<string, Map<nu
  * agent, folding each account's years in order through its two loss pots.
  */
 async function domesticBuckets(inv: InvestmentFacts, year: number): Promise<Map<string, Bucket>> {
-  const income: Bucket = { items: [], problems: new Set(), needs: new Map(), notes: new Set() };
-  const shares: Bucket = { items: [], problems: new Set(), needs: new Map(), notes: new Set() };
-  const taxes: Bucket = { items: [], problems: new Set(), needs: new Map(), notes: new Set() };
+  const income = emptyBucket();
+  const shares = emptyBucket();
+  const taxes = emptyBucket();
   for (const [accountId, years] of await domesticYears(inv)) {
     const a = inv.accounts.get(accountId)!;
     const here = years.get(year);
@@ -571,12 +628,17 @@ async function domesticBuckets(inv: InvestmentFacts, year: number): Promise<Map<
     /* THE POTS, carried from the account's first year (§43a Abs. 3 Satz 2 and 3 EStG). */
     let shareCarry = 0, otherCarry = 0;
     const carried: string[] = [];
-    const earlier: string[] = [];
+    /* AN EARLIER YEAR WITH A GAP leaves an unknown loss pot, so this year waits on
+       that year's own causes. They are carried in whole, each said as that year's
+       and with its own fix and needs, so the reader can fill them from here. It
+       was the first problem's text behind "2020: ", which read as a security
+       named after a year. */
+    const earlier: Array<{ year: number; d: DomesticYear }> = [];
     for (const y of [...years.keys()].sort((x, z) => x - z)) {
       if (y > year) break;
       const d = years.get(y)!;
       if (y < year && d.problems.size) {
-        earlier.push(`${y}: ${[...d.problems][0]}`);
+        earlier.push({ year: y, d });
         continue;
       }
       const share = d.share + shareCarry;
@@ -594,11 +656,21 @@ async function domesticBuckets(inv: InvestmentFacts, year: number): Promise<Map<
       }
       /* THE YEAR ITSELF. */
       if (earlier.length) {
-        income.problems.add(`${a.name}: a loss carried from an earlier year cannot be known, because ${earlier[0]}`);
-        shares.problems.add(`${a.name}: a loss carried from an earlier year cannot be known, because ${earlier[0]}`);
+        const ys = earlier.map((e) => e.year).join(", ");
+        const carriedIn: WithheldCause = {
+          about: asAccount(a),
+          text: `${a.name}: the loss carried in from ${ys} is not known until ${earlier.length === 1 ? "that year's" : "those years'"} gaps are filled.`,
+        };
+        for (const b of [income, shares]) {
+          withhold(b, carriedIn);
+          for (const e of earlier) {
+            for (const c of e.d.problems.values()) withhold(b, { ...c, text: `In ${e.year}: ${c.text}` });
+            for (const [k, n] of e.d.needs) b.needs.set(k, n);
+          }
+        }
         continue;
       }
-      for (const p of d.problems) { income.problems.add(`${a.name}: ${p}`); shares.problems.add(`${a.name}: ${p}`); }
+      for (const c of d.problems.values()) { withhold(income, c); withhold(shares, c); }
       for (const [k, n] of d.needs) { income.needs.set(k, n); shares.needs.set(k, n); }
       if (d.problems.size) continue;
       const detail = `${a.name}: ${d.parts.join("; ")}`;
@@ -615,15 +687,25 @@ async function domesticBuckets(inv: InvestmentFacts, year: number): Promise<Map<
       }
       income.items.push({ label: `${a.name}, after the bank's loss offsetting`, amount: result.z7, account: a });
       if (result.z8 === null) {
-        if (sharePos > 0) shares.problems.add(`${a.name}: a loss other than on shares offset part of the year, and how much of the share gain survives it is not settled here`);
+        if (sharePos > 0) {
+          withhold(shares, {
+            about: asAccount(a),
+            text: `${a.name}: a loss other than on shares offset part of the year, and how much of the share gain survives it is not settled here.`,
+            fix: { kind: "override", label: "Copy Zeile 8 from the bank's Tax certificate as your own figure" },
+          });
+        }
       } else if (result.z8 > 0) {
         shares.items.push({ label: `${a.name}, share gains after share losses`, amount: result.z8, account: a });
       }
       /* THE TAX THE BANK TOOK, which only the Source's breakdown could split by kind. */
-      const why = a.taxAtSource?.breakdown === "lump"
-        ? `${a.name} reports its tax as one figure per payment, which does not say how much was Kapitalertragsteuer, Solidaritätszuschlag or church tax`
-        : `${a.name}'s tax rows do not say which of them were Kapitalertragsteuer, Solidaritätszuschlag or church tax`;
-      taxes.problems.add(why);
+      withhold(taxes, {
+        about: asAccount(a),
+        text: a.taxAtSource?.breakdown === "lump"
+          ? `${a.name} reports its tax as one figure per payment, so the Kapitalertragsteuer, Solidaritätszuschlag and church tax in it are not known.`
+          : `${a.name}'s tax rows do not say which were Kapitalertragsteuer, Solidaritätszuschlag or church tax.`,
+        group: "Tax the bank took, not split by kind",
+        fix: { kind: "override", label: "Copy it from the bank's Tax certificate as your own figure" },
+      });
     }
   }
   const note = "Needed on the return only when you ask for the Günstigerprüfung or a review of the tax withheld (Zeilen 4 and 5), or declare church tax the bank did not take (Zeile 6)";
@@ -654,14 +736,7 @@ export function inputOf(b: Bucket | undefined): FormInput {
     });
   }
   if (b.problems.size) {
-    const problems = [...b.problems];
-    const classify = [...b.needs.values()].some((n) => n.kind === "tax-classification");
-    return {
-      kind: "withheld",
-      reason: problems.length > 3 ? `${problems.slice(0, 3).join("; ")}; and ${problems.length - 3} more` : problems.join("; "),
-      ...(classify ? { fix: "Classify the securities named here; proposals can be confirmed for all of them at once." } : {}),
-      needs: [...b.needs.values(), ...shares.values()],
-    };
+    return { kind: "withheld", causes: [...b.problems.values()], needs: [...b.needs.values(), ...shares.values()] };
   }
   const value = round2(b.items.reduce((s, i) => s + i.amount * i.account.share.share, 0));
   const workings = [
@@ -691,16 +766,6 @@ const kap = (key: string, plain: string, explanation: string, kind: string, auth
 const inv = (key: string, plain: string, explanation: string, kind: string, authority: string): FormLine =>
   ({ key, form: "KAP-INV", plain, explanation, kind, rule: rule(authority, key), rounding: "down" });
 
-/** The tax a German bank took, which the reader copies from its certificate while the Source's lump cannot be split. */
-function domesticTaxRule(authority: string, key: string): FormRule {
-  return {
-    authority,
-    derive: async (facts) => {
-      const i = inputOf((await analysis(await facts.investments(), facts)).get(key));
-      return i.kind === "withheld" ? { ...i, fix: "Copy it from the bank's Tax certificate as your own figure" } : i;
-    },
-  };
-}
 
 export const INVESTMENT_LINES: FormLine[] = [
   kap(KEYS.domesticIncome, "Capital income a German bank already taxed",
@@ -716,7 +781,7 @@ export const INVESTMENT_LINES: FormLine[] = [
   ] as const).map(([key, plain, authority]): FormLine => ({
     key, form: "KAP", plain, kind: "capital-income-domestic",
     explanation: "Tax the bank took from the income above, as its Tax certificate states it; it is credited against your tax.",
-    rule: domesticTaxRule(authority, key),
+    rule: rule(authority, key),
   })),
   kap(KEYS.foreignIncome, "Capital income at foreign brokers",
     "Dividends, interest and the net gain or loss on sales, at brokers that took no German tax, other than funds.",

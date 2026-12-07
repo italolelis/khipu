@@ -25,6 +25,7 @@
 --------------------------------------------------------------------------- */
 
 import { showsCents, type PackBody, type PackLine } from "./pack";
+import { causeSummary } from "./causes";
 
 export const PACK_CSV_COLUMNS = [
   "form", "instance", "line", "official_label", "label", "figure", "provenance",
@@ -55,7 +56,7 @@ export function packCsv(pack: Pick<PackBody, "forms">): string {
         figure(l.figure, l), l.provenance,
         figure(l.derived.kind === "known" ? l.derived.value : null, l), figure(l.override, l),
         l.entered ? "yes" : "no",
-        text(l.derived.kind === "withheld" ? l.derived.reason : null), text(l.authority),
+        text(l.derived.kind === "withheld" ? causeSummary(l.derived.causes) : null), text(l.authority),
       ].join(","));
     }
   }

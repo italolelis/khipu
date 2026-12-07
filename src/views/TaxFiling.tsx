@@ -34,6 +34,7 @@ import {
 import { lineLabel, useLineMark } from "@/components/tax/line";
 import { formTitle, showsCents } from "@/lib/tax/pack";
 import { copyText } from "@/components/tax/copy";
+import { causeSummary } from "@/lib/tax/causes";
 import { cn } from "@/lib/utils";
 import type { PackForm } from "@/lib/tax/pack";
 import type { FormReading } from "@/lib/tax/types";
@@ -124,9 +125,8 @@ function FilingPane({ pack, forms, form, reading }: {
                   <CopyButton value={cur.figure} locale={pack.locale} cents={showsCents(cur)} />
                 </div>
               ) : cur.derived.kind === "withheld" && (
-                <p className="text-[13px]">
-                  {cur.derived.reason}.{cur.derived.fix && <span className="text-muted-foreground"> What fills it: {cur.derived.fix}.</span>}
-                </p>
+                /* ONE LINE HERE, the whole list in the drawer: the same paragraph twice was what the reader saw. */
+                <p className="text-[13px]">{causeSummary(cur.derived.causes)}</p>
               )}
               <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted-foreground">
                 <span className="hidden sm:inline">↑ ↓ move · c copy · space tick</span>

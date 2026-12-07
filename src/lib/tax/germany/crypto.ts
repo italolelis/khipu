@@ -40,13 +40,14 @@
    private-sales limit is: the input, the limit and its condition, no verdict.
 --------------------------------------------------------------------------- */
 
+import { coinUnits } from "@/lib/format";
 import { round2 } from "@/lib/utils";
 import { periodPassesOn } from "@/lib/holding-period";
 import type { ConsumedLot } from "../ledger";
 import type {
   DatedLimit, FormLine, FormRule, InvestmentFacts, LinePlacement, TaxDocument, TaxFacts,
 } from "../types";
-import { inputOf, type Bucket } from "./investments";
+import { emptyBucket, inputOf, withhold, type Bucket } from "./investments";
 
 /** §23 Abs. 1 Nr. 2 EStG: "nicht mehr als ein Jahr". Read by `GERMANY.cryptoHoldingPeriod` too. */
 export const GERMAN_CRYPTO_PERIOD_YEARS = 1;
@@ -115,11 +116,16 @@ function analyse(inv: InvestmentFacts, facts: TaxFacts): Map<string, Bucket> {
   const buckets = new Map<string, Bucket>();
   const bucket = (key: string) => {
     let b = buckets.get(key);
-    if (!b) { b = { items: [], problems: new Set(), needs: new Map(), notes: new Set() }; buckets.set(key, b); }
+    if (!b) { b = emptyBucket(); buckets.set(key, b); }
     return b;
   };
   const all = [KEYS.proceeds, KEYS.cost, KEYS.gain];
-  const refuse = (why: string) => { for (const k of all) bucket(k).problems.add(why); };
+  /** A sale that stops all three lines, about its coin. */
+  const refuse = (coin: string, text: string, fix?: string) => {
+    for (const k of all) {
+      withhold(bucket(k), { about: { kind: "coin", id: coin, name: coin }, text, ...(fix ? { fix: { kind: "text", label: fix } } : {}) });
+    }
+  };
   const ledger = inv.cryptoLedger;
   if (!ledger) return buckets;
 
@@ -133,10 +139,11 @@ function analyse(inv: InvestmentFacts, facts: TaxFacts): Map<string, Bucket> {
     /* UNITS NOTHING ON RECORD ACCOUNTS FOR have no acquisition date at all, so
        no one can say whether they were held a year. */
     if (d.short) {
-      refuse(`${where}: the sale on ${d.date} is of more units than the lots on record in this wallet, so when the rest were bought is not known; import the history that holds them`);
+      refuse(coin, `${where}: the sale on ${d.date} is of more units than the lots on record in this wallet, so when the rest were bought is not known.`,
+        "Import the history that holds the earlier purchases");
       continue;
     }
-    if (d.proceeds === null) { refuse(`${where}: the sale on ${d.date} could not be converted to euros on its own date`); continue; }
+    if (d.proceeds === null) { refuse(coin, `${where}: the sale on ${d.date} has no exchange rate to euros for that day.`); continue; }
 
     const outside: ConsumedLot[] = [];
     let refused = false;
@@ -144,7 +151,8 @@ function analyse(inv: InvestmentFacts, facts: TaxFacts): Map<string, Bucket> {
     for (const lot of d.consumed) {
       if (!inPrivateSalePeriod(lot.acquired, d.date)) { outside.push(lot); continue; }
       if (lot.unitCost === null) {
-        refuse(`${where}: the sale on ${d.date} consumed units whose cost is not known: ${lot.unknownCost ?? "no cost on record"}; import the account they came from`);
+        refuse(coin, `${where}: the sale on ${d.date} used units whose cost is not known (${lot.unknownCost ?? "no cost on record"}).`,
+          "Import the account the coins came from");
         refused = true;
         break;
       }
@@ -200,7 +208,11 @@ function rewardIncome(inv: InvestmentFacts, facts: TaxFacts, b: Bucket): void {
     if (!a) continue;
     const coin = coinName(r.securityId);
     if (r.value === null) {
-      b.problems.add(`${coin} reward of ${round2(r.quantity)} units on ${r.date} in ${a.name}: ${r.gap ?? "no value on record"}`);
+      withhold(b, {
+        about: { kind: "coin", id: coin, name: coin },
+        text: `${coin} reward of ${coinUnits(r.quantity)} units on ${r.date} in ${a.name}: ${r.gap ?? "no value on record"}.`,
+        group: "Rewards with no value on the day",
+      });
       continue;
     }
     b.items.push({ label: `${coin}, ${round2(r.quantity)} units received ${r.date}, ${a.name}`, amount: r.value, account: a });

@@ -58,6 +58,9 @@ export type TaxYearState = "OPEN" | "PREPARING" | "FILED" | NoPackWhy;
 
 export type { Residence };
 
+/* How a withheld line says why, in one line, for a caller that has no drawer (the API, the MCP tool). */
+export { causeSummary, firstFix } from "@/lib/tax/causes";
+
 export type TaxPack =
   | (PackBody & {
     kind: "PACK";

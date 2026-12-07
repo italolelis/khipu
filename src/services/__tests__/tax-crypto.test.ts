@@ -49,7 +49,7 @@ async function lines(ctx: Ctx): Promise<Map<string, PackLine>> {
   return new Map(p.forms.flatMap((f) => f.lines).map((l) => [l.key, l]));
 }
 const figure = (l: PackLine | undefined) => (l && l.derived.kind === "known" ? l.derived.value : null);
-const reason = (l: PackLine | undefined) => (l && l.derived.kind === "withheld" ? l.derived.reason : "");
+const reason = (l: PackLine | undefined) => (l && l.derived.kind === "withheld" ? l.derived.causes.map((c) => c.text).join(" ") : "");
 const workings = (l: PackLine | undefined) => (l && l.derived.kind === "known" ? l.derived.workings : []);
 
 test("a reader with no crypto has no SO lines", async () => {

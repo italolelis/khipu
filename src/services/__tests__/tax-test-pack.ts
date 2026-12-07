@@ -30,7 +30,7 @@ export const TEST_FORMS: FormsPack = {
     },
     {
       key: "a-withheld", form: "A", plain: "Withheld line", explanation: "Needs data.", kind: "income",
-      rule: { authority: "§2 Test", derive: () => ({ kind: "withheld", reason: "the broker reports no tax", fix: "Import the CSV" }) },
+      rule: { authority: "§2 Test", derive: () => ({ kind: "withheld", causes: [{ about: null, text: "The broker reports no tax.", fix: { kind: "text", label: "Import the CSV" } }] }) },
     },
     {
       key: "a-year-end", form: "A", plain: "Year-end line", explanation: "Needs 31 December.", kind: "levy",

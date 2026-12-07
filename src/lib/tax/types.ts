@@ -327,15 +327,65 @@ export type FormInput =
   }
   | {
     kind: "withheld";
-    /** Names the condition, not the absence: what would fill it. */
-    reason: string;
-    /** The one action that fills it, when the reader can take one. */
-    fix?: string;
+    /**
+     * Why, as data: one entry per thing that stops the figure, each naming the
+     * condition and not the absence. Never empty. The screen, the CSV and the API
+     * all read these through `lib/tax/causes.ts`, so a pack writes causes and
+     * never the sentence a reader sees.
+     */
+    causes: WithheldCause[];
     /* --- #47 --- */
     needs?: FormNeed[];
     /* --- end #47 --- */
   }
   | { kind: "absent" };
+
+/* --- WITHHELD CAUSES ----------------------------------------------------------
+   A WITHHELD LINE SAYS WHY AS A LIST, NOT A SENTENCE. It was one string per line,
+   each rule joining its problems with semicolons, and on real data a line read
+   "A; B; C; and 14 more" followed by the same paragraph again as the fix: one
+   cause per security, seventeen clauses for one thing to do.
+
+   So a rule hands back each cause with what it is about and what fills it, and
+   `lib/tax/causes.ts` collapses the causes that share a fix into one entry ("17
+   securities: no confirmed type", one action). Generic: every pack writes this
+   shape, and the drawer renders it without knowing a country. */
+
+/** What one cause is about, so causes about many things of a kind can be counted and named. */
+export type CauseSubject = {
+  kind: "account" | "security" | "loan" | "property" | "payment" | "coin" | "year";
+  /** The thing's own id, as text; null when there is none (a payment with no security on record). */
+  id: string | null;
+  name: string;
+};
+
+/**
+ * What fills a cause, when the reader can act on it. `label` is the action in
+ * the imperative ("Enter the land share on the property"); causes with the same
+ * fix are one task and are shown once.
+ */
+export type CauseFix =
+  /** Answer a question the line carries as a need (`FormNeed`): the drawer or the reading draws its editor. */
+  | { kind: "need"; need: FormNeed["kind"]; label: string }
+  /** Type the figure from a document, as the reader's own (a Line override). */
+  | { kind: "override"; label: string }
+  /** Change something elsewhere in Khipu. */
+  | { kind: "link"; href: string; label: string }
+  /** Something only the reader can do outside Khipu, said plainly. */
+  | { kind: "text"; label: string };
+
+export type WithheldCause = {
+  about: CauseSubject | null;
+  /** One short sentence, ending in a full stop, that names its subject. Shown when the cause stands alone. */
+  text: string;
+  /**
+   * The headline when several causes share it, without a subject: "No confirmed
+   * type". Causes are grouped by their fix, else by this, else by their text.
+   */
+  group?: string;
+  fix?: CauseFix;
+};
+/* --- end withheld causes --- */
 
 /* --- #47 ---------------------------------------------------------------------
    WHAT A LINE ASKS OF THE READER, as data the line's drawer turns into editors.

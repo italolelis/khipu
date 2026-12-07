@@ -106,7 +106,7 @@ test("each line carries its derived figure or its reason, and an absent line is 
   const w = lines.find((l) => l.key === "a-withheld")!;
   assert.equal(w.figure, null);
   assert.equal(w.provenance, "WITHHELD");
-  assert.equal(w.derived.kind === "withheld" && w.derived.reason, "the broker reports no tax");
+  assert.equal(w.derived.kind === "withheld" && w.derived.causes.map((c) => c.text).join(" "), "The broker reports no tax.");
   assert.equal(w.needsReader, true);
 
   assert.equal(p.forms.find((f) => f.key === "A")!.needsReader, 1);
@@ -129,7 +129,7 @@ test("in the open year a line resting on 31 December is withheld until the year 
   await setTaxResidence(ctx, { year: LAST, country: "ZZ", changedResidence: false });
   const open = (await known(ctx, OPEN)).forms[0]!.lines.find((l) => l.key === "a-year-end")!;
   assert.equal(open.provenance, "WITHHELD");
-  assert.match(open.derived.kind === "withheld" ? open.derived.reason : "", new RegExp(`end of ${OPEN}`));
+  assert.match(open.derived.kind === "withheld" ? open.derived.causes.map((c) => c.text).join(" ") : "", new RegExp(`end of ${OPEN}`));
   assert.equal(open.needsReader, false);
   const ended = (await known(ctx, LAST)).forms[0]!.lines.find((l) => l.key === "a-year-end")!;
   assert.equal(ended.figure, 7);

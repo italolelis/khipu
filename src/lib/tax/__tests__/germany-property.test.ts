@@ -83,7 +83,7 @@ test("acquisition costs join the cost base before the land share is taken off", 
 test("a missing land share withholds depreciation and says to enter it", async () => {
   const v = await derive("v-afa-linear", [prop({ landSharePct: null })]);
   assert.equal(v.kind, "withheld");
-  assert.ok(v.kind === "withheld" && /land share/.test(v.reason) && /land share on the property/.test(v.fix ?? ""));
+  assert.ok(v.kind === "withheld" && /land share/.test(v.causes.map((c) => c.text).join(" ")) && /land share on the property/.test(v.causes[0]?.fix?.label ?? ""));
 });
 
 test("declining balance: 5% of the book value, the first year by months", () => {
@@ -125,7 +125,7 @@ test("special depreciation runs for the acquisition year and the three after it"
 test("special depreciation is never a figure: it is withheld with what would fill it", async () => {
   const v = await derive("v-afa-special", [prop({ completionDate: "2024-06-01", handoverDate: "2024-07-01" })]);
   assert.equal(v.kind, "withheld");
-  assert.ok(v.kind === "withheld" && /Effizienzhaus 40/.test(v.reason) && /building permit/.test(v.reason));
+  assert.ok(v.kind === "withheld" && /Effizienzhaus 40/.test(v.causes.map((c) => c.text).join(" ")) && /building permit/.test(v.causes.map((c) => c.text).join(" ")));
 });
 
 test("a third state has no declining balance and no special depreciation line at all", async () => {
@@ -163,7 +163,7 @@ test("a missing exchange rate withholds the property's figures and names the gap
   const claimed = [{ amount: 100, paidOn: "2025-02-01", linked: false }];
   const v = await derive("v-interest", [prop({ interest: { claimed, schedule: null }, fxGap: "no exchange rate is stored for BRL on 2025-02-01" })]);
   assert.equal(v.kind, "withheld");
-  assert.ok(v.kind === "withheld" && /BRL/.test(v.reason));
+  assert.ok(v.kind === "withheld" && /BRL/.test(v.causes.map((c) => c.text).join(" ")));
 });
 
 test("depreciation stops short in the year of a sale rather than guess the month rule", async () => {

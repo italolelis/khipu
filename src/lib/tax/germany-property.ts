@@ -44,7 +44,8 @@ import { round2 } from "@/lib/utils";
 import { purposeOf } from "@/lib/property/kinds";
 import { countryNameOf, geographyOf, meetsCondition, treatyNoticeFor } from "./geography";
 import type {
-  FormInput, FormLine, FormRule, GeographicCondition, LinePlacement, PropertyTaxFact, TaxDocument, TaxFacts,
+  CauseFix, FormInput, FormLine, FormRule, GeographicCondition, LinePlacement, PropertyTaxFact, TaxDocument, TaxFacts,
+  WithheldCause,
 } from "./types";
 
 const yearOf = (d: string) => Number(d.slice(0, 4));
@@ -149,11 +150,15 @@ export function specialDepreciationPossible(p: {
 
 type Part =
   | { kind: "figure"; amount: number; steps: string[] }
-  | { kind: "withheld"; reason: string; fix?: string }
+  | { kind: "withheld"; causes: WithheldCause[] }
   | { kind: "none" };
 
 const none: Part = { kind: "none" };
-const withheld = (reason: string, fix?: string): Part => ({ kind: "withheld", reason, fix });
+/** One cause, about the property it is said of. A sentence ends in a full stop; the caller writes it whole. */
+const withheld = (p: Pick<PropertyTaxFact, "id" | "name">, text: string, fix?: CauseFix): Part =>
+  ({ kind: "withheld", causes: [{ about: { kind: "property", id: String(p.id), name: p.name }, text, ...(fix ? { fix } : {}) }] });
+/** Enter something on the property's own page, where its dates and price live. */
+const onProperty = (p: Pick<PropertyTaxFact, "id">, label: string): CauseFix => ({ kind: "link", href: `/property/${p.id}`, label });
 
 /** Whether a property takes part in Anlage V for a Tax year at all. */
 function inScope(p: PropertyTaxFact, facts: TaxFacts): boolean {
@@ -216,9 +221,9 @@ function interestPart(p: PropertyTaxFact): Part {
   }
   if (!schedule) return none;
   if ("withheld" in schedule) {
-    return withheld(
-      `no interest debit is claimed and the loan's schedule cannot stand in: ${schedule.withheld}`,
-      "Record the interest debits as a cost, or complete the loan's term and first payment date",
+    return withheld(p,
+      `No interest debit is recorded, and the loan's schedule cannot stand in: ${schedule.withheld}.`,
+      { kind: "link", href: `/property/${p.id}/costs`, label: "Record the interest debits as costs of the property" },
     );
   }
   if (schedule.amount === 0) return none;
@@ -245,13 +250,19 @@ type Base = { ok: true; building: number; acquiredOn: string; completionDate: st
 
 /** The depreciable building cost of a property, or what stops it being known. */
 function buildingBase(p: PropertyTaxFact, facts: TaxFacts): Base {
-  if (p.purchasePrice === null) return { ok: false, part: withheld("needs the purchase price", "Enter the purchase price on the property") };
-  if (p.landSharePct === null) return { ok: false, part: withheld("needs the land share, because only the building depreciates", "Enter the land share on the property") };
-  if (!p.completionDate) return { ok: false, part: withheld("needs the completion date, which decides the rate", "Enter the completion date on the property") };
-  if (!p.handoverDate) return { ok: false, part: withheld("needs the handover date, because depreciation starts when possession passed", "Enter the handover date on the property") };
+  if (p.purchasePrice === null) return { ok: false, part: withheld(p, `${p.name} has no purchase price.`, onProperty(p, "Enter the purchase price on the property")) };
+  if (p.landSharePct === null) {
+    return { ok: false, part: withheld(p, `${p.name} has no land share, and only the building depreciates.`, onProperty(p, "Enter the land share on the property")) };
+  }
+  if (!p.completionDate) {
+    return { ok: false, part: withheld(p, `${p.name} has no completion date, which decides the rate.`, onProperty(p, "Enter the completion date on the property")) };
+  }
+  if (!p.handoverDate) {
+    return { ok: false, part: withheld(p, `${p.name} has no handover date, and depreciation starts when possession passed.`, onProperty(p, "Enter the handover date on the property")) };
+  }
   if (yearOf(p.handoverDate) > facts.year) return { ok: false, part: none };
   if (p.soldDate && yearOf(p.soldDate) === facts.year) {
-    return { ok: false, part: withheld("the property was sold in the year, and the months it was depreciated in its last year are not decided here") };
+    return { ok: false, part: withheld(p, `${p.name} was sold in the year, and the months depreciated in its last year are not decided here.`, { kind: "override", label: "Enter the figure your adviser works out as your own" }) };
   }
   const cost = round2(p.purchasePrice + p.acquisitionCosts);
   const building = round2(cost * (1 - p.landSharePct / 100));
@@ -298,9 +309,10 @@ function specialPart(p: PropertyTaxFact, facts: TaxFacts): Part {
   if (!p.completionDate || !p.handoverDate) return none;
   const offered = specialDepreciationPossible({ countryCode: p.countryCode, completionDate: p.completionDate, acquiredOn: p.handoverDate }, facts.year);
   if (!offered.offered) return none;
-  return withheld(
-    "§7b EStG may apply to a new rental flat in an EU member state, but it rests on the building permit date, an efficiency-house certificate "
-      + "(Effizienzhaus 40 with the QNG seal), a construction cost per square metre under the statute's cap and a letting period the statute sets, and Khipu holds none of them",
+  return withheld(p,
+    "This allowance may apply. It rests on the building permit date, an Effizienzhaus 40 certificate with the QNG seal, "
+      + "the construction cost per square metre and the letting period, and Khipu holds none of them.",
+    { kind: "override", label: "If the conditions are met, enter the allowance as your own figure" },
   );
 }
 
@@ -374,11 +386,12 @@ async function forProperty(
   if (!p || !inScope(p, facts) || !meetsCondition(where, p.countryCode)) return { kind: "absent" };
   let r: Part = part(p);
   if (r.kind === "none") return { kind: "absent" };
-  if (p.fxGap) r = withheld(p.fxGap);
+  if (p.fxGap) r = withheld(p, `${p.fxGap.charAt(0).toUpperCase()}${p.fxGap.slice(1)}.`);
   else if (p.use === "mixed") {
-    r = withheld(`${p.name} is partly lived in, and Anlage V takes only the let part of its costs, which Khipu holds no split for`);
+    r = withheld(p, `${p.name} is partly lived in, and Anlage V takes only the let part of its costs, which Khipu holds no split for.`,
+      { kind: "override", label: "Enter the let part as your own figure" });
   }
-  if (r.kind === "withheld") return { kind: "withheld", reason: r.reason, ...(r.fix ? { fix: r.fix } : {}) };
+  if (r.kind === "withheld") return { kind: "withheld", causes: r.causes };
   if (r.kind !== "figure") return { kind: "absent" };
   return {
     kind: "known", value: r.amount, workings: [...r.steps, ...treatySteps(p, facts.residence, all.filter((x) => inScope(x, facts)))],

@@ -18,7 +18,7 @@
 import {
   exportTaxPack as exportTaxPackOp, getTaxPack as getTaxPackOp, getTaxYears as getTaxYearsOp, setTaxResidence as setTaxResidenceOp,
   updateTaxDocument as updateTaxDocumentOp, updateTaxFiling as updateTaxFilingOp, updateTaxLine as updateTaxLineOp,
-  type TaxDocumentChange, type TaxLineChange, type TaxPack,
+  causeSummary, firstFix, type TaxDocumentChange, type TaxLineChange, type TaxPack,
 } from "@/services/tax";
 import type { PackLine } from "@/lib/tax/pack";
 import type { FormNeed, FormSubject } from "@/lib/tax/types"; // #47
@@ -37,7 +37,7 @@ function wasFigure(was: number | null, cur: string): Schemas["MoneyFigure"] {
 function lineToWire(l: PackLine, cur: string): Schemas["TaxLine"] {
   const derived = l.derived.kind === "known"
     ? moneyFigure(l.derived.value, cur)
-    : moneyFigure({ withheld: l.derived.reason }, cur);
+    : moneyFigure({ withheld: causeSummary(l.derived.causes) }, cur);
   return {
     key: l.key, line_key: l.lineKey, form: l.form,
     ...(l.line !== null ? { line_number: l.line } : {}),
@@ -49,7 +49,7 @@ function lineToWire(l: PackLine, cur: string): Schemas["TaxLine"] {
     provenance: l.provenance,
     ...(l.sinceFiling ? { changed_since_filing: { was: wasFigure(l.sinceFiling.was, cur), added: l.sinceFiling.added } } : {}),
     entered: l.entered, needs_you: l.needsReader, takes_cents: l.cents,
-    ...(l.derived.kind === "withheld" && l.derived.fix ? { fix: l.derived.fix } : {}),
+    ...(l.derived.kind === "withheld" && firstFix(l.derived.causes) ? { fix: firstFix(l.derived.causes)!.label } : {}),
     workings: l.derived.kind === "known" ? l.derived.workings : [],
     sources: l.derived.kind === "known"
       ? l.derived.sources.map((s) => ({ label: s.label, amount: money(s.amount, cur) })) : [],

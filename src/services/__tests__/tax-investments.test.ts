@@ -76,7 +76,8 @@ async function lines(ctx: Ctx, year = YEAR): Promise<Map<string, PackLine>> {
 }
 
 const figure = (l: PackLine | undefined) => (l && l.derived.kind === "known" ? l.derived.value : null);
-const reason = (l: PackLine | undefined) => (l && l.derived.kind === "withheld" ? l.derived.reason : "");
+/** Every cause's sentence, so a test can ask what a withheld line says without caring how it is grouped. */
+const reason = (l: PackLine | undefined) => (l && l.derived.kind === "withheld" ? l.derived.causes.map((c) => c.text).join(" ") : "");
 
 test("a reader with no investments has no KAP or KAP-INV lines", async () => {
   const ctx = await reader();
@@ -371,6 +372,28 @@ test("A LOSS LEFT AT THE SAME BANK LAST YEAR IS CARRIED IN BY DEFAULT, and the w
   assert.equal(figure(z7), 100);
   assert.equal(figure(ls.get("kap-domestic-share-gains")), 100);
   assert.ok(z7!.derived.kind === "known" && z7!.derived.workings.some((w) => /loss certificate/.test(w) && /2024/.test(w)));
+});
+
+test("AN EARLIER YEAR'S PAYMENT WITH NO SECURITY IS NAMED AS A PAYMENT, never as a security called \"unknown\" to classify", async () => {
+  /* 2024: a dividend at the German bank that names no security, so whether it was a
+     fund's is not known, and nor is the loss pot it leaves. 2025's Zeile 7 rests on
+     that pot. The reader saw "2024: unknown is not classified" and a classification
+     asked for a security that does not exist. */
+  const ctx = await reader();
+  const share = isin("US");
+  await load(ctx, "traderepublic", [account("tr", "Depot TR")], [
+    { externalId: "trd", accountExternalId: "tr", date: "2024-03-03", amount: 40, currency: "EUR", description: "Dividend" },
+    trade("tr0", "tr", "2024-01-03", share, 10, -1000),
+    trade("tr1", "tr", `${YEAR}-06-03`, share, -10, 1300),
+  ], [holding("tr", share, "stock")]);
+  const z7 = (await lines(ctx)).get("kap-domestic-income");
+  assert.equal(z7?.provenance, "WITHHELD");
+  assert.ok(z7!.derived.kind === "withheld");
+  const text = reason(z7);
+  assert.doesNotMatch(text, /unknown/);
+  assert.match(text, /2024/);
+  assert.match(text, /names no security/);
+  assert.ok(!(z7!.derived.needs ?? []).some((n) => n.kind === "tax-classification" && n.securityId === "unknown"));
 });
 
 test("A FUND AT A GERMAN BANK COUNTS AFTER ITS PARTIAL EXEMPTION, and an unclassified one withholds Zeile 7", async () => {
