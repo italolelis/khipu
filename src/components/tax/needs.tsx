@@ -2,149 +2,88 @@
 
 /* ---------------------------------------------------------------------------
    WHAT A LINE ASKS OF THE READER, edited where the figure is (#47, ADR-0036
-   "ask last"). A line hands its needs as data (`FormNeed`): the Ownership
-   shares it applied, and the securities whose Tax classification would fill it.
-   This draws one editor per need and nothing else; what a value means and who
+   "ask last"). A line hands its needs as data (`FormNeed`); this draws the
+   editors that belong in its drawer and nothing else. What a value means and who
    may set it are the Service's.
 
-   PROPOSALS ARE CONFIRMED TOGETHER. A model's proposal is shown with the page it
-   cites, counts for nothing until confirmed, and confirming is one press for
-   every proposal the line lists, because a portfolio of funds is otherwise the
-   same click many times (ADR-0031).
+   NOT THE TAX CLASSIFICATIONS. The same securities withhold many lines, so they
+   are one task on the reading (`./classify.tsx`), and a line's cause points at
+   it. Drawn here they were one card and one Save per security, in every drawer.
+
+   ONE FORM, ONE SAVE. The Ownership shares a line applied are one small form:
+   change the ones that differ and save them together.
 --------------------------------------------------------------------------- */
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { inputClass } from "@/components/ui/field";
 import { NumberInput } from "@/components/ui/number-input";
 import { callAction } from "@/lib/call-action";
 import { parseAmount } from "@/lib/money/parse";
 import { useRefresh } from "@/lib/use-refresh";
-import { cn } from "@/lib/utils";
 import type { FormNeed } from "@/lib/tax/types";
-import {
-  classifyTaxSecurity, confirmTaxProposals, researchTaxClassifications, setAccountShare,
-} from "@/app/tax/actions";
+import { setAccountShare } from "@/app/tax/actions";
 
-type Reply = { ok: true } | { ok: false; message: string };
-
-function useWrite() {
-  const refresh = useRefresh();
-  const [pending, setPending] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  const run = async (call: () => Promise<Reply>, after?: () => void) => {
-    setPending(true);
-    setProblem(null);
-    const r = await callAction(call);
-    setPending(false);
-    if (r.kind !== "done") setProblem(r.message);
-    else if (!r.value.ok) setProblem(r.value.message);
-    else { after?.(); refresh(); }
-  };
-  return { run, pending, problem };
-}
-
-type Classification = Extract<FormNeed, { kind: "tax-classification" }>;
 type Share = Extract<FormNeed, { kind: "ownership-share" }>;
 
-/** `year` is the pack's: a classification is asked for under the country that year was prepared under. */
-export function LineNeeds({ year, needs }: { year: number; needs: FormNeed[] }) {
-  const classes = needs.filter((n): n is Classification => n.kind === "tax-classification");
+export function LineNeeds({ needs }: { needs: FormNeed[] }) {
   const shares = needs.filter((n): n is Share => n.kind === "ownership-share");
-  if (!classes.length && !shares.length) return null;
+  if (!shares.length) return null;
   return (
     <section className="flex flex-col gap-3">
-      <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">What it needs from you</h3>
-      {classes.length > 0 && <Classifications year={year} needs={classes} />}
-      {shares.map((s) => <ShareEditor key={s.accountId} need={s} />)}
+      <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Your share of each account</h3>
+      <Shares shares={shares} />
     </section>
   );
 }
 
-function Classifications({ year, needs }: { year: number; needs: Classification[] }) {
-  const { run, pending, problem } = useWrite();
-  const [asked, setAsked] = useState(false);
-  const proposed = needs.filter((n) => n.proposal);
+const pctOf = (share: number) => String(Math.round(share * 10_000) / 100);
+
+function Shares({ shares }: { shares: Share[] }) {
+  const refresh = useRefresh();
+  const [text, setText] = useState<Record<string, string>>(() => Object.fromEntries(shares.map((s) => [s.accountId, pctOf(s.share)])));
+  const [pending, setPending] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const parsed = (s: Share) => parseAmount(text[s.accountId] ?? "").value;
+  const valid = (s: Share) => { const p = parsed(s); return p !== null && p > 0 && p <= 100; };
+  const changed = shares.filter((s) => valid(s) && parsed(s) !== Number(pctOf(s.share)));
+  const invalid = shares.some((s) => !valid(s));
+
+  const write = async (calls: Array<() => ReturnType<typeof setAccountShare>>) => {
+    setPending(true);
+    setProblem(null);
+    for (const call of calls) {
+      const r = await callAction(call);
+      if (r.kind !== "done") { setProblem(r.message); break; }
+      if (!r.value.ok) { setProblem(r.value.message); break; }
+    }
+    setPending(false);
+    refresh();
+  };
+
   return (
     <div className="flex flex-col gap-2">
-      {needs.map((n) => <ClassificationRow key={n.securityId} year={year} need={n} />)}
-      <div className="flex flex-wrap gap-2">
-        {proposed.length > 0 && (
-          <Button size="sm" variant="outline" disabled={pending}
-            onClick={() => void run(() => confirmTaxProposals(year, proposed.map((n) => n.securityId)))}>
-            Confirm {proposed.length === 1 ? "the proposal" : `all ${proposed.length} proposals`}
-          </Button>
-        )}
-        <Button size="sm" variant="ghost" disabled={pending || asked}
-          onClick={() => void run(() => researchTaxClassifications(year), () => setAsked(true))}>
-          Ask a model to propose
-        </Button>
-      </div>
+      {shares.map((s) => (
+        <div key={s.accountId} className="flex min-w-0 flex-wrap items-center gap-2">
+          <span className="min-w-0 flex-1 truncate">{s.account}</span>
+          <NumberInput value={text[s.accountId] ?? ""} onValueChange={(v) => setText((t) => ({ ...t, [s.accountId]: v }))}
+            aria-label={`Your share of ${s.account}, in percent`} className="h-8 w-20" />
+          <span className="text-muted-foreground">%</span>
+          {s.basis === "READER" && (
+            <Button size="sm" variant="ghost" disabled={pending} onClick={() => void write([() => setAccountShare(s.accountId, null)])}>
+              Use the default
+            </Button>
+          )}
+        </div>
+      ))}
       <p className="text-[12px] text-muted-foreground">
-        {asked
-          ? "Researching. Proposals appear here when it finishes, and change no figure until you confirm them."
-          : "A model reads each fund's own documents and proposes a type with its source. Nothing changes until you confirm."}
-      </p>
-      {problem && <p role="alert" className="text-[12px] text-destructive">{problem}</p>}
-    </div>
-  );
-}
-
-function ClassificationRow({ year, need }: { year: number; need: Classification }) {
-  const { run, pending, problem } = useWrite();
-  const [value, setValue] = useState(need.proposal?.value ?? "");
-  const label = (v: string) => need.choices.find((c) => c.value === v)?.label ?? v;
-  return (
-    <div className="flex flex-col gap-1.5 rounded-lg p-3 ring-1 ring-border">
-      <p>{need.name}{need.isin && <span className="ml-2 font-mono text-[11.5px] text-muted-foreground">{need.isin}</span>}</p>
-      {need.proposal && (
-        <p className="text-[12px] text-muted-foreground">
-          Proposed: {label(need.proposal.value)}
-          {need.proposal.citation && <> · <a href={need.proposal.citation} target="_blank" rel="noreferrer" className="underline">source</a></>}
-        </p>
-      )}
-      <div className="flex flex-wrap items-center gap-2">
-        <select aria-label={`What ${need.name} is`} className={cn(inputClass, "h-8 w-auto")} value={value}
-          onChange={(e) => setValue(e.target.value)}>
-          <option value="" disabled>Choose what it is</option>
-          {need.choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
-        </select>
-        <Button size="sm" variant="outline" disabled={!value || pending}
-          onClick={() => void run(() => classifyTaxSecurity(year, need.securityId, value))}>
-          Save
-        </Button>
-      </div>
-      {problem && <p role="alert" className="text-[12px] text-destructive">{problem}</p>}
-    </div>
-  );
-}
-
-function ShareEditor({ need }: { need: Share }) {
-  const { run, pending, problem } = useWrite();
-  const [text, setText] = useState(String(Math.round(need.share * 10_000) / 100));
-  const pct = parseAmount(text).value;
-  const valid = pct !== null && pct > 0 && pct <= 100;
-  return (
-    <div className="flex flex-col gap-1.5 rounded-lg p-3 ring-1 ring-border">
-      <p>Your share of {need.account}</p>
-      <p className="text-[12px] text-muted-foreground">
-        {need.basis === "JOINT_DEFAULT"
-          ? `Joint, so half by default (${need.authority}). Change it if yours differs.`
+        {shares.some((s) => s.basis === "JOINT_DEFAULT")
+          ? `A joint account is half yours by default (${shares.find((s) => s.authority)?.authority ?? "the law's presumption"}). Change it if yours differs.`
           : "As you set it."}
       </p>
-      <div className="flex flex-wrap items-center gap-2">
-        <NumberInput value={text} onValueChange={setText} aria-label={`Your share of ${need.account}, in percent`} className="h-8 w-24" />
-        <span className="text-muted-foreground">%</span>
-        <Button size="sm" variant="outline" disabled={!valid || pending}
-          onClick={() => { if (valid) void run(() => setAccountShare(need.accountId, pct / 100)); }}>
-          Save
-        </Button>
-        {need.basis === "READER" && (
-          <Button size="sm" variant="ghost" disabled={pending} onClick={() => void run(() => setAccountShare(need.accountId, null))}>
-            Use the default
-          </Button>
-        )}
-      </div>
+      <Button size="sm" variant="outline" className="self-start" disabled={pending || invalid || changed.length === 0}
+        onClick={() => void write(changed.map((s) => () => setAccountShare(s.accountId, parsed(s)! / 100)))}>
+        Save {changed.length > 1 ? `${changed.length} shares` : "share"}
+      </Button>
       {problem && <p role="alert" className="text-[12px] text-destructive">{problem}</p>}
     </div>
   );

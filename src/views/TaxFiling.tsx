@@ -37,7 +37,8 @@ import { copyText } from "@/components/tax/copy";
 import { causeSummary } from "@/lib/tax/causes";
 import { cn } from "@/lib/utils";
 import type { PackForm } from "@/lib/tax/pack";
-import type { FormReading } from "@/lib/tax/types";
+import type { FormNeed, FormReading } from "@/lib/tax/types";
+import { ClassificationTask } from "@/components/tax/classify";
 
 export function TaxFiling({ pack, reading }: { pack: Pack; reading: FormReading }) {
   const params = useSearchParams();
@@ -64,6 +65,11 @@ function FilingPane({ pack, forms, form, reading }: {
   const { mark, pending, problem } = useLineMark(pack.year);
   const cur = lines[at];
   const opened = lines.find((l) => l.key === open);
+  /* EVERY SECURITY THIS READING'S LINES WAIT ON, ONCE: the same ones withhold
+     several lines on several forms, so the task is the reading's, not a line's. */
+  const toClassify = [...new Map(forms.flatMap((f) => f.lines).flatMap((l) => l.derived.needs ?? [])
+    .filter((n): n is Extract<FormNeed, { kind: "tax-classification" }> => n.kind === "tax-classification")
+    .map((n) => [n.securityId, n])).values()];
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -86,6 +92,7 @@ function FilingPane({ pack, forms, form, reading }: {
         value={<>{form.entered} <span className="text-muted-foreground">of {lines.length}</span></>}
         note={<span className="font-mono text-[12px]">entered · {form.plain} · {pack.year}</span>} />}
     >
+      {toClassify.length > 0 && <ClassificationTask year={pack.year} needs={toClassify} />}
       <div className="grid gap-5 lg:grid-cols-[200px_1fr]">
         <nav aria-label="Forms" className="flex flex-row gap-1 overflow-x-auto lg:sticky lg:top-4 lg:flex-col lg:self-start">
           {forms.map((f) => {

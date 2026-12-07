@@ -70,7 +70,7 @@ function needToWire(n: FormNeed): Schemas["TaxLineNeed"] {
     : {
       kind: "TAX_CLASSIFICATION", security_id: n.securityId, name: n.name,
       ...(n.isin ? { isin: n.isin } : {}),
-      ...(n.proposal ? { proposal: { value: n.proposal.value, ...(n.proposal.citation ? { citation: n.proposal.citation } : {}) } } : {}),
+      ...(n.proposal?.from === "MODEL" ? { proposal: { value: n.proposal.value, ...(n.proposal.citation ? { citation: n.proposal.citation } : {}) } } : {}),
     };
 }
 /* --- end #47 --- */

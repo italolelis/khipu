@@ -189,6 +189,31 @@ test("A WITHHELD LINE SAYS WHY AND WHAT FILLS IT; AN OVERRIDE IS MARKED AS THE R
   assert.match(t, /Your figure/);
 });
 
+test("SECURITIES WITH NO TYPE ARE ONE TASK ON THE READING: once, AI at the top, proposals pre-selected, one Save", () => {
+  /* Two lines on two forms wait on the same two securities. The reader met them as
+     one card and one Save each, in every line's drawer. Invented names. */
+  const CHOICES = [{ value: "EQ", label: "Equity fund", fund: true }, { value: "SH", label: "A share", fund: false }];
+  const needs = [
+    { kind: "tax-classification" as const, securityId: "s1", name: "Acme World", isin: "IE0000000001", proposal: { value: "EQ", citation: null, from: "SOURCE" as const }, choices: CHOICES },
+    { kind: "tax-classification" as const, securityId: "s2", name: "Globex Corp", isin: null, proposal: null, choices: CHOICES },
+  ];
+  const withheld = (key: string, form: string) => line({
+    key, form, figure: null, provenance: "WITHHELD", needsReader: true,
+    derived: { kind: "withheld", needs, causes: [{ about: { kind: "security", id: "s1", name: "Acme World" }, text: "Acme World has no confirmed type.", group: "No confirmed type", fix: { kind: "need", need: "tax-classification", label: "Choose what each security is" } }] },
+  });
+  atReading("");
+  const p = pack({ forms: [
+    { key: "A", ref: "A", subject: null, name: "Form A", plain: "Capital income", reading: "investments", lines: [withheld("a1", "A")], entered: 0, needsReader: 1 },
+    { key: "C", ref: "C", subject: null, name: "Form C", plain: "Funds", reading: "investments", lines: [withheld("c1", "C")], entered: 0, needsReader: 1 },
+  ] });
+  const t = text(render(<TaxFiling pack={p} reading="investments" />));
+  assert.equal(t.match(/2 securities need a type/g)?.length, 1, "the task is drawn once for the reading");
+  assert.equal(t.match(/Globex Corp/g)?.length, 1, "each security once");
+  assert.ok(t.indexOf("Propose with AI") < t.indexOf("Acme World"), "the AI action is above the list");
+  assert.match(t, /From your broker/);
+  assert.match(t, /Save 1 change/, "the broker's proposal is pre-selected and is the one change to save");
+});
+
 test("`?form=` CHOOSES THE FORM WITHIN ITS READING, AND AN UNKNOWN ONE FALLS BACK TO THE FIRST", () => {
   atReading("form=A");
   assert.match(text(render(<TaxFiling pack={pack()} reading="investments" />)), /Form A/);

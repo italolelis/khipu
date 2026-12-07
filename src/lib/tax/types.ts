@@ -406,11 +406,19 @@ export type FormNeed =
     securityId: string;
     name: string;
     isin: string | null;
-    /** A model's proposal awaiting the reader, with the document it cited; null when none. */
-    proposal: { value: string; citation: string | null } | null;
+    /** A proposal awaiting the reader, and whose it is; null when none. */
+    proposal: TaxProposal | null;
     /** The values the reader picks from: the pack's, carried so the editor needs no second read. */
     choices: ClassificationValue[];
   };
+
+/**
+ * A Tax classification proposed and not yet confirmed. `from` says whose: a
+ * model's, with the document it cited, or the Source's asset class read through
+ * the pack's own map (`FormsPack.classificationFromAssetClass`). Either counts
+ * for nothing until the reader saves it (ADR-0031).
+ */
+export type TaxProposal = { value: string; citation: string | null; from: "MODEL" | "SOURCE" };
 
 /** One value a jurisdiction's Tax classification can take, with its plain label. */
 export type ClassificationValue = { value: string; label: string; fund: boolean };
@@ -525,8 +533,8 @@ export type TaxSecurityFacts = {
   coin: boolean;
   /** Confirmed only: a Source's, the reader's, or a model's the reader confirmed. */
   classification: { value: string; provenance: "SOURCE" | "READER" | "MODEL" } | null;
-  /** A model's proposal awaiting the reader. */
-  proposal: { value: string; citation: string | null } | null;
+  /** A proposal awaiting the reader: a model's, or the Source's asset class through the pack's map. */
+  proposal: TaxProposal | null;
 };
 
 /** One Reward: coins that arrived for nothing paid, income at their value on the day they arrived. */
@@ -709,6 +717,15 @@ export type FormsPack = {
    * `classifications` is declared, and a pack without one has no proposals.
    */
   classificationBrief?: string;
+  /**
+   * What a Source's asset class (`securities.asset_class`) PROPOSES, as one of
+   * `classifications`. The pack's, because what a broker's "equity-etf" means for
+   * tax is the statute's: in Germany an equity fund is one whose terms hold more
+   * than half in equities, which a label does not prove. So a mapped class is a
+   * proposal the reader saves in one press, never a classification, and a class
+   * absent here proposes nothing.
+   */
+  classificationFromAssetClass?: Record<string, string>;
   /* --- end #47 --- */
   /* --- #50 --- */
   /** Dated things worth doing before a date, on `/insights`. Absent means none are declared. */

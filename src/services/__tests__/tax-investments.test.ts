@@ -217,6 +217,43 @@ test("AN UNCLASSIFIED FUND WITHHOLDS, and confirming the proposal fills the line
   assert.equal(after!.line, 4);
 });
 
+test("A BROKER'S LABEL ARRIVES AS A PROPOSAL, through the pack's own map, and counts for nothing until saved", async () => {
+  /* The Source says equity-etf. The German pack maps that to EQUITY_FUND as a
+     proposal, never a classification: the 51% equity quota is in the fund's terms,
+     not in a broker's label. A model's proposal says it is a model's. */
+  const ctx = await reader();
+  const fund = isin("IE"), other = isin("LU");
+  await load(ctx, "degiro", [account("a", "Broker A")], [
+    trade("a0", "a", "2024-01-03", fund, 10, -1000),
+    dividend("d1", "a", `${YEAR}-03-03`, fund, 50),
+    trade("a1", "a", "2024-01-03", other, 10, -1000),
+    dividend("d2", "a", `${YEAR}-03-04`, other, 20),
+  ], [holding("a", fund, "equity-etf"), holding("a", other, "fund")]);
+  const otherId = (await getTaxClassifications(ctx, undefined)).securities.find((s) => s.isin === other)!.securityId;
+  await ctx.scope.store.tax.setClassification({
+    securityId: otherId, jurisdiction: "DE", value: "OTHER_FUND", provenance: "MODEL", confirmed: false,
+    citation: "https://example.invalid/kid.pdf", setAt: new Date().toISOString(),
+  });
+
+  const line = (await lines(ctx)).get("kapinv-distributions-equity");
+  assert.equal(line?.provenance, "WITHHELD");
+  const needs = (await lines(ctx)).get("kapinv-distributions-other")!.derived.needs ?? [];
+  const proposalOf = (i: string) => {
+    const n = needs.find((x) => x.kind === "tax-classification" && x.isin === i);
+    return n?.kind === "tax-classification" ? n.proposal : undefined;
+  };
+  assert.deepEqual(proposalOf(fund), { value: "EQUITY_FUND", citation: null, from: "SOURCE" });
+  assert.deepEqual(proposalOf(other), { value: "OTHER_FUND", citation: "https://example.invalid/kid.pdf", from: "MODEL" });
+
+  const fundId = (await getTaxClassifications(ctx, undefined)).securities.find((s) => s.isin === fund)!.securityId;
+  /* Saving the one and confirming the other, as the task's one press does, fills both lines. */
+  await setTaxClassification(ctx, { securityId: fundId, value: "EQUITY_FUND" });
+  assert.equal((await lines(ctx)).get("kapinv-distributions-equity")?.provenance, "WITHHELD", "the other fund still withholds every distribution line");
+  await confirmTaxClassifications(ctx, { securityIds: [otherId] });
+  assert.equal(figure((await lines(ctx)).get("kapinv-distributions-equity")), 50);
+  assert.equal(figure((await lines(ctx)).get("kapinv-distributions-other")), 20);
+});
+
 test("the reader's own classification is final, and a value the pack does not declare is refused", async () => {
   const ctx = await reader();
   const fund = isin("LU");

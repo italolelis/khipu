@@ -34,6 +34,7 @@ import { copyText } from "./copy";
 import { lineLabel, useLineMark } from "./line";
 import { LineNeeds } from "./needs"; // #47
 import { CauseList } from "./causes";
+import { CLASSIFY_ID } from "./classify";
 
 /* Where a fix in the cause list scrolls to: the editors a line asks for, and the reader's own figure. */
 const NEEDS_ID = "line-needs";
@@ -172,6 +173,12 @@ export function LineDrawer({ pack, line, formName, onClose }: {
         {d.kind === "withheld" && (
           <div className="rounded-lg bg-surface-2 p-3">
             <CauseList causes={d.causes} onFix={(fix) => {
+              /* THE CLASSIFICATION TASK IS THE READING'S, not the drawer's: close and go to it. */
+              if (fix.kind === "need" && fix.need === "tax-classification") {
+                onClose();
+                requestAnimationFrame(() => document.getElementById(CLASSIFY_ID)?.scrollIntoView({ block: "start", behavior: "smooth" }));
+                return;
+              }
               const target = document.getElementById(fix.kind === "override" ? OVERRIDE_ID : NEEDS_ID);
               target?.scrollIntoView({ block: "nearest", behavior: "smooth" });
               if (fix.kind === "override") target?.querySelector("input")?.focus();
@@ -211,7 +218,7 @@ export function LineDrawer({ pack, line, formName, onClose }: {
         )}
 
         {/* --- #47 --- */}
-        {d.needs && d.needs.length > 0 && <div id={NEEDS_ID}><LineNeeds year={pack.year} needs={d.needs} /></div>}
+        {d.needs && d.needs.length > 0 && <div id={NEEDS_ID}><LineNeeds needs={d.needs} /></div>}
         {/* --- end #47 --- */}
 
         {documents.length > 0 && (

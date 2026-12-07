@@ -81,11 +81,17 @@ export async function investmentFacts(
     const s = known.get(id);
     const c = byId.get(id);
     const assetClass = s?.assetClass ?? heldClass.get(id.toUpperCase()) ?? null;
+    const classification = c && (c.provenance !== "MODEL" || c.confirmed) ? { value: c.value, provenance: c.provenance } : null;
+    /* A MODEL'S PROPOSAL FIRST, THEN THE SOURCE'S LABEL through the pack's map:
+       both are proposals, pre-selected for the reader and counting for nothing
+       until saved. A model read the fund's documents; a broker's label did not. */
+    const fromClass = assetClass ? jurisdiction.forms.classificationFromAssetClass?.[assetClass] : undefined;
+    const proposal: TaxSecurityFacts["proposal"] = c && c.provenance === "MODEL" && !c.confirmed
+      ? { value: c.value, citation: c.citation, from: "MODEL" }
+      : !classification && fromClass ? { value: fromClass, citation: null, from: "SOURCE" } : null;
     securityFacts.set(id, {
       id, name: s?.name ?? id, isin: s?.isin ?? (isIsin(id) ? id : null),
-      assetClass, coin: isCoin({ id, assetClass }),
-      classification: c && (c.provenance !== "MODEL" || c.confirmed) ? { value: c.value, provenance: c.provenance } : null,
-      proposal: c && c.provenance === "MODEL" && !c.confirmed ? { value: c.value, citation: c.citation } : null,
+      assetClass, coin: isCoin({ id, assetClass }), classification, proposal,
     });
   }
 

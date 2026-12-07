@@ -32,7 +32,7 @@ import { taxYearOf } from "@/lib/tax/pack";
 import { countryName, getJurisdiction } from "@/lib/tax/registry";
 import { residenceFor } from "@/lib/tax/residence";
 import { isIsin } from "@/lib/security-id";
-import type { ClassificationValue, FormsPack, Jurisdiction } from "@/lib/tax/types";
+import type { ClassificationValue, FormsPack, Jurisdiction, TaxProposal } from "@/lib/tax/types";
 import type { Scope } from "@/lib/scope";
 import { today } from "@/lib/clock";
 import { apiKeyOf, guarded } from "./ai";
@@ -50,8 +50,8 @@ export type TaxClassificationRow = {
   assetClass: string | null;
   /** What counts: the reader's, or a model's the reader confirmed. Null when nothing does. */
   classification: { value: string; provenance: "SOURCE" | "READER" | "MODEL" } | null;
-  /** A model's proposal awaiting the reader. */
-  proposal: { value: string; citation: string | null } | null;
+  /** A proposal awaiting the reader: a model's, or the Source's label through the pack's map. Only a model's is confirmed by `confirmTaxClassifications`. */
+  proposal: TaxProposal | null;
 };
 
 export type TaxClassifications = {

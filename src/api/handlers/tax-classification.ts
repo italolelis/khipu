@@ -24,7 +24,9 @@ export const getTaxClassifications: Handler<"getTaxClassifications"> = async ({ 
         ...(s.isin ? { isin: s.isin } : {}),
         ...(s.assetClass ? { asset_class: s.assetClass } : {}),
         ...(s.classification ? { classification: s.classification } : {}),
-        ...(s.proposal ? { proposal: { value: s.proposal.value, ...(s.proposal.citation ? { citation: s.proposal.citation } : {}) } } : {}),
+        /* ONLY A MODEL'S PROPOSAL ON THE WIRE: it is the one `confirmTaxClassifications`
+           accepts. A Source's label is the screen's pre-selection, saved as the reader's. */
+        ...(s.proposal?.from === "MODEL" ? { proposal: { value: s.proposal.value, ...(s.proposal.citation ? { citation: s.proposal.citation } : {}) } } : {}),
       })),
     },
   };

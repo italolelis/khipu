@@ -116,6 +116,21 @@ export const GERMAN_CLASSIFICATION_BRIEF = `The classification is for the German
 
 Decide from the fund's terms, prospectus, KID or factsheet, or the issuer's tax information. An index name alone is not evidence of an equity quota.`;
 
+/**
+ * What a Source's asset class proposes (`FormsPack.classificationFromAssetClass`).
+ * A PROPOSAL, NEVER A FACT: an equity fund under §2 Abs. 6 InvStG is one whose
+ * terms commit it to more than 50% in equities, which a broker's "equity-etf"
+ * suggests and does not prove, and a bond ETF is a fund with no equity quota at
+ * all. A REIT ETF, a mixed or a plain "fund" says nothing about the quota either
+ * way, so it proposes nothing and the reader or a model reads the documents.
+ */
+export const GERMAN_CLASSIFICATION_FROM_ASSET_CLASS: Record<string, string> = {
+  stock: "SHARE",
+  "equity-etf": "EQUITY_FUND",
+  "bond-etf": "OTHER_FUND",
+  bond: "NOT_A_FUND",
+};
+
 const FUND_TYPES: Array<{ type: FundType; slug: string; plain: string; offset: number; official: string }> = [
   { type: "EQUITY_FUND", slug: "equity", plain: "equity funds", offset: 0, official: "Aktienfonds i. S. d. § 2 Abs. 6 InvStG (vor Teilfreistellung)" },
   { type: "MIXED_FUND", slug: "mixed", plain: "mixed funds", offset: 1, official: "Mischfonds i. S. d. § 2 Abs. 7 InvStG (vor Teilfreistellung)" },
