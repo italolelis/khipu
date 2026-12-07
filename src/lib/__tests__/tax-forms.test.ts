@@ -54,3 +54,22 @@ test("every pack's forms half is consistent: lines under declared forms, maps ov
     for (const r of f.rates) assert.ok(r.authority.trim(), `${j.code}: rate ${r.key} ${r.year} cites nothing`);
   }
 });
+
+/* --- #43 certificate lines --- */
+test("Zeilen 7, 8 and 37 to 39 are copied from the bank's Tax certificate, and every certificate line names a document it rests on", () => {
+  const f = GERMANY.forms!;
+  assert.deepEqual(f.lines.filter((l) => l.figureFrom).map((l) => l.key), [
+    "kap-domestic-income", "kap-domestic-share-gains",
+    "kap-domestic-capital-gains-tax", "kap-domestic-solidarity", "kap-domestic-church-tax",
+  ]);
+  for (const j of JURISDICTIONS) {
+    for (const l of j.forms?.lines ?? []) {
+      if (!l.figureFrom) continue;
+      const own = (j.forms!.documents[l.kind] ?? []).map((d) => d.key);
+      assert.ok(own.includes(l.figureFrom), `${j.code}: ${l.key} is copied from ${l.figureFrom}, which is not among its documents`);
+    }
+  }
+  const doc = f.documents["capital-income-domestic"]!.find((d) => d.key === "bank-tax-certificates");
+  assert.match(doc?.label ?? "", /Tax certificate \(Steuerbescheinigung\)/);
+});
+/* --- end #43 certificate lines --- */

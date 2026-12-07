@@ -131,8 +131,9 @@ and its Anleitung.
   used. Z.37 "Kapitalertragsteuer", Z.38 "Solidaritätszuschlag", Z.39 "Kirchensteuer
   zur Kapitalertragsteuer" under "Steuerabzugsbeträge zu Erträgen in den Zeilen 7 bis 23
   und zu Investmenterträgen laut Anlage KAP-INV". Z.4 and Z.5 are the requests
-  (Günstigerprüfung, review of the tax withheld), Z.6 church tax not withheld. Khipu
-  builds Z.7, Z.8 and Z.37 to 39; 2024's numbering for these was not read.
+  (Günstigerprüfung, review of the tax withheld), Z.6 church tax not withheld. Z.7,
+  Z.8 and Z.37 to 39 are certificate lines: the reader copies them from the bank's
+  certificate and Khipu's sum checks them; 2024's numbering for these was not read.
 - **What the certificate's Zeile 7 is** (BMF 16.05.2025, IV C 1 - S 2401/00008/014/051,
   "Ausstellung von Steuerbescheinigungen", read from bundesfinanzministerium.de): Rn. 26
   "die Höhe der Kapitalerträge nach Verlustverrechnung und vor Berücksichtigung des

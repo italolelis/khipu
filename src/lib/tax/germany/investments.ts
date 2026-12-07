@@ -7,16 +7,21 @@
    declaring it deducts German tax, `TaxAtSource.deductsFor`) is left out of them
    and named in their workings, never added twice: it is Zeile 7's.
 
-   ZEILE 7 AND 8 ARE BUILT FROM THE LEDGER, NOT WAITED FOR. A German bank's Tax
-   certificate states them, and arrives months into the year; Khipu holds the
-   same trades and payments from the first of January. The figure follows the
-   certificate's own definition (BMF 16.05.2025, Rn. 26, 29, 34): the income
-   after the bank's loss offsetting and before the allowance, a fund's income
-   after its partial exemption (§20 InvStG), a share loss offsetting only share
-   gains, and a loss nothing offset carried to the next year at the same bank
-   (§43a Abs. 3 Satz 3 EStG) unless a loss certificate was asked for, which is
-   the one fact Khipu does not hold and says so. The tax the bank took (Zeilen
-   37 to 39) stays withheld while the Source reports it as one lump per payment.
+   ZEILEN 7, 8 AND 37 TO 39 ARE COPIED FROM THE BANK'S TAX CERTIFICATE, AND
+   KHIPU'S SUM CHECKS THEM (`FormLine.figureFrom`, #43). The certificate states
+   each of them by definition and the reader holds it. They were built from the
+   ledger instead, and on real data never filled: the sum waits on the loss pot
+   of every earlier year with a gap, on old payments that name no security, and
+   on every unclassified fund. So the reader's copy is the figure, and the sum
+   below is the cross-check beside it, with its causes behind it rather than in
+   front of the line. The sum follows the certificate's own definition (BMF
+   16.05.2025, Rn. 26, 29, 34): the income after the bank's loss offsetting and
+   before the allowance, a fund's income after its partial exemption (§20
+   InvStG), a share loss offsetting only share gains, and a loss nothing offset
+   carried to the next year at the same bank (§43a Abs. 3 Satz 3 EStG) unless a
+   loss certificate was asked for, which is the one fact Khipu does not hold and
+   says so. The tax the bank took (Zeilen 37 to 39) has no sum while the Source
+   reports it as one lump per payment.
 
    Sources for every line and number: docs/research/tax-germany-research.md
    § Anlage KAP, § Anlage KAP-INV.
@@ -214,6 +219,9 @@ const noSecurity = (accountName: string, date: string): WithheldCause => ({
   group: "Payments that name no security",
   fix: { kind: "text", label: "Check the Source's export for that payment: it should name the security it was paid on" },
 });
+
+/** The document Zeilen 7, 8 and 37 to 39 are copied from: a key in `INVESTMENT_DOCUMENTS["capital-income-domestic"]`. */
+const BANK_CERTIFICATE = "bank-tax-certificates";
 
 const KEYS = {
   domesticIncome: "kap-domestic-income",
@@ -724,10 +732,10 @@ async function domesticBuckets(inv: InvestmentFacts, year: number): Promise<Map<
       income.items.push({ label: `${a.name}, after the bank's loss offsetting`, amount: result.z7, account: a });
       if (result.z8 === null) {
         if (sharePos > 0) {
+          /* No fix of its own: copying the certificate is already the line's one ask. */
           withhold(shares, {
             about: asAccount(a),
             text: `${a.name}: a loss other than on shares offset part of the year, and how much of the share gain survives it is not settled here.`,
-            fix: { kind: "override", label: "Copy Zeile 8 from the bank's Tax certificate as your own figure" },
           });
         }
       } else if (result.z8 > 0) {
@@ -740,7 +748,6 @@ async function domesticBuckets(inv: InvestmentFacts, year: number): Promise<Map<
           ? `${a.name} reports its tax as one figure per payment, so the Kapitalertragsteuer, Solidaritätszuschlag and church tax in it are not known.`
           : `${a.name}'s tax rows do not say which were Kapitalertragsteuer, Solidaritätszuschlag or church tax.`,
         group: "Tax the bank took, not split by kind",
-        fix: { kind: "override", label: "Copy it from the bank's Tax certificate as your own figure" },
       });
     }
   }
@@ -808,21 +815,23 @@ const inv = (key: string, plain: string, explanation: string, kind: string, auth
 
 
 export const INVESTMENT_LINES: FormLine[] = [
-  kap(KEYS.domesticIncome, "Capital income a German bank already taxed",
-    "Everything a German bank taxed for you in the year, after it offset your losses and before the allowance, as its Tax certificate states it.",
-    "capital-income-domestic", "§20 EStG; §43a Abs. 3 EStG; BMF 16.05.2025 Rn. 26"),
-  kap(KEYS.domesticShareGains, "Of which: gains on sales of shares, at a German bank",
-    "The share gains inside the figure above, after share losses at the same bank.",
-    "capital-income-domestic", "§20 Abs. 2 Satz 1 Nr. 1, Abs. 6 Satz 4 EStG"),
+  /* --- #43 certificate lines: copied from the bank's Tax certificate, checked by Khipu's sum --- */
+  { ...kap(KEYS.domesticIncome, "Capital income a German bank already taxed",
+    "Everything a German bank taxed for you in the year, after it offset your losses and before the allowance. Copy it from the bank's Tax certificate; Khipu's own sum checks it.",
+    "capital-income-domestic", "§20 EStG; §43a Abs. 3 EStG; BMF 16.05.2025 Rn. 26"), figureFrom: BANK_CERTIFICATE },
+  { ...kap(KEYS.domesticShareGains, "Of which: gains on sales of shares, at a German bank",
+    "The share gains inside the figure above, after share losses at the same bank. Copy it from the bank's Tax certificate; Khipu's own sum checks it.",
+    "capital-income-domestic", "§20 Abs. 2 Satz 1 Nr. 1, Abs. 6 Satz 4 EStG"), figureFrom: BANK_CERTIFICATE },
   ...([
     ["kap-domestic-capital-gains-tax", "Kapitalertragsteuer a German bank took", "§43 Abs. 1, §43a Abs. 1 EStG"],
     ["kap-domestic-solidarity", "Solidarity surcharge a German bank took", "§3 Abs. 1 Nr. 5 SolZG"],
     ["kap-domestic-church-tax", "Church tax a German bank took", "§51a Abs. 2b EStG"],
   ] as const).map(([key, plain, authority]): FormLine => ({
     key, form: "KAP", plain, kind: "capital-income-domestic",
-    explanation: "Tax the bank took from the income above, as its Tax certificate states it; it is credited against your tax.",
-    rule: rule(authority, key),
+    explanation: "Tax the bank took from the income above, which is credited against your tax. Copy it from the bank's Tax certificate.",
+    rule: rule(authority, key), figureFrom: BANK_CERTIFICATE,
   })),
+  /* --- end #43 certificate lines --- */
   kap(KEYS.foreignIncome, "Capital income at foreign brokers",
     "Dividends, interest and the net gain or loss on sales, at brokers that took no German tax, other than funds.",
     "capital-income-foreign", "§20 Abs. 1, 2 EStG; §32d Abs. 3 EStG"),
@@ -889,8 +898,8 @@ export const INVESTMENT_LINE_MAPS: Record<number, Record<string, LinePlacement>>
 
 export const INVESTMENT_DOCUMENTS: Record<string, TaxDocument[]> = {
   "capital-income-domestic": [
-    { key: "bank-tax-certificates", label: "Each German bank's Tax certificate (Steuerbescheinigung)",
-      why: "Its Zeile 7 should agree with the figure here, and the tax the bank took is copied from it." },
+    { key: BANK_CERTIFICATE, label: "Each German bank's Tax certificate (Steuerbescheinigung)",
+      why: "Zeilen 7, 8 and 37 to 39 are copied from it, and Khipu's own sum checks them." },
   ],
   "capital-income-foreign": [
     { key: "broker-annual-statements", label: "Each foreign broker's annual statement of income and sales",

@@ -883,7 +883,10 @@ _Avoid_: Tax figure, tax amount — both suggest what is owed.
 A bank's or broker's own statement of the figures for the Form lines it reports
 on. A document the reader keeps, and one the checklist may name; Khipu neither
 imports nor reads it, because its layout changes yearly and every issuer's
-differs. What Khipu derives from the ledger is what it offers instead.
+differs. A Form line the certificate states by definition (Anlage KAP Zeilen 7,
+8 and 37 to 39) is a certificate line: the reader copies its figure from the
+certificate, and what Khipu derives from the ledger is kept beside it as a
+cross-check, any difference shown and never resolved.
 _Avoid_: Tax statement, annual statement — a Statement is already the file a
 Source exports.
 

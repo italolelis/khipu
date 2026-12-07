@@ -347,10 +347,11 @@ test("A JOINT ACCOUNT COUNTS AT HALF BY DEFAULT, says why, and the reader's shar
 
 /* ------------- income a German bank already taxed: Zeile 7 and friends ------------- */
 
-test("INCOME A GERMAN BANK ALREADY TAXED FILLS ZEILE 7 FROM THE LEDGER, with no certificate waited for", async () => {
+test("ZEILE 7 IS COPIED FROM THE BANK'S CERTIFICATE, and Khipu's sum of the ledger checks it", async () => {
   /* At Trade Republic: a share bought for 1,000 and sold for 1,300 (a share gain of
-     300) and a dividend of 40 gross. Zeile 7 is 340, Zeile 8 the 300 inside it. The
-     tax it took is one lump, so Zeilen 37 to 39 stay withheld and say so. */
+     300) and a dividend of 40 gross. Khipu's Zeile 7 is 340, Zeile 8 the 300 inside
+     it. The tax it took is one lump, so Zeilen 37 to 39 have no sum and say so. Each
+     of the five asks for the certificate, and none takes Khipu's sum as its figure. */
   const ctx = await reader();
   const share = isin("US");
   await load(ctx, "traderepublic", [account("tr", "Depot TR")], [
@@ -372,6 +373,15 @@ test("INCOME A GERMAN BANK ALREADY TAXED FILLS ZEILE 7 FROM THE LEDGER, with no 
   }
   assert.equal(ls.get("kap-domestic-capital-gains-tax")!.line, 37);
   assert.equal(ls.get("kap-foreign-income"), undefined, "nothing at a foreign broker");
+
+  for (const key of ["kap-domestic-income", "kap-domestic-share-gains", "kap-domestic-capital-gains-tax", "kap-domestic-solidarity", "kap-domestic-church-tax"]) {
+    const l = ls.get(key)!;
+    assert.equal(l.figure, null, key);
+    assert.equal(l.needsReader, true, key);
+    assert.deepEqual(l.causes.map((c) => c.fix?.label), ["Copy it from each German bank's Tax certificate (Steuerbescheinigung)"], key);
+  }
+  assert.deepEqual(z7!.crossCheck, { kind: "known", khipu: 340, difference: null });
+  assert.equal(ls.get("kap-domestic-solidarity")!.crossCheck?.kind, "withheld");
 });
 
 test("THE BANK'S LOSS POTS: a share loss offsets only share gains, and is carried forward rather than lost", async () => {
