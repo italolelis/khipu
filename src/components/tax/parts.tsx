@@ -36,6 +36,7 @@ import { LineNeeds } from "./needs"; // #47
 import { CauseList } from "./causes";
 import type { CauseFix } from "@/lib/tax/types";
 import { CLASSIFY_ID } from "./classify";
+import { CopyFromEntry, CrossCheckNote } from "./certificate"; // #43
 
 /* Where a fix in the cause list scrolls to: the editors a line asks for, and the reader's own figure. */
 const NEEDS_ID = "line-needs";
@@ -213,10 +214,33 @@ export function LineDrawer({ pack, line, formName, onClose }: {
   const editors = new Set((d.needs ?? []).map((n) => n.kind));
   const answeredBelow = (fix: CauseFix) => fix.kind === "need" && fix.need !== "tax-classification" && editors.has(fix.need);
   const authorities = line.authority.split("; ").filter(Boolean);
+  /* #43: A CERTIFICATE LINE's figure is copied from a document, so the entry leads
+     and Khipu's sum, with everything that fills it, is the check folded under it. */
+  const certified = line.figureFrom !== null;
+  const onFix = (fix: CauseFix) => {
+    /* THE CLASSIFICATION TASK IS THE READING'S, not the drawer's: close and go to it. */
+    if (fix.kind === "need" && fix.need === "tax-classification") {
+      onClose();
+      requestAnimationFrame(() => document.getElementById(CLASSIFY_ID)?.scrollIntoView({ block: "start", behavior: "smooth" }));
+      return;
+    }
+    const target = document.getElementById(fix.kind === "override" ? OVERRIDE_ID : NEEDS_ID);
+    target?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (fix.kind === "override") target?.querySelector("input")?.focus();
+  };
+  const why = d.kind === "withheld" && (
+    <CauseList causes={d.causes} answeredBelow={answeredBelow} onFix={onFix} />
+  );
+  const needs = d.needs && d.needs.length > 0 && <div id={NEEDS_ID} className="min-w-0"><LineNeeds needs={d.needs} /></div>;
+  const workings = d.kind === "known" && (d.workings.length > 0 || d.sources.length > 0) && (
+    <Workings workings={d.workings} sources={d.sources} currency={pack.currency} />
+  );
 
   /* THE ORDER IS THE READER'S QUESTIONS, in turn: what is the figure (or why is
      there none), what do I do, how was it worked out, what does it rest on. The
-     reader's own figure is last: it is the way out, not the way through. */
+     reader's own figure is last: it is the way out, not the way through. On a
+     certificate line it is the way through, so it comes second, and Khipu's
+     working moves under the check. */
   return (
     <Drawer
       label={[formName, lineLabel(line)].filter(Boolean).join(", ")}
@@ -232,7 +256,7 @@ export function LineDrawer({ pack, line, formName, onClose }: {
               : <span className="text-muted-foreground">No figure yet</span>}
             {line.figure !== null && <CopyButton value={line.figure} locale={pack.locale} cents={showsCents(line)} />}
           </div>
-          {line.override !== null && (
+          {line.override !== null && !certified && (
             <p className="text-[12px] text-muted-foreground">
               Your own figure.{" "}
               {d.kind === "known" ? <>Khipu derived <Money n={d.value} currency={pack.currency} decimals />.</> : "Khipu could not derive one."}
@@ -242,28 +266,33 @@ export function LineDrawer({ pack, line, formName, onClose }: {
 
         <SinceFilingSection pack={pack} line={line} />
 
-        {/* WHY, ONCE, AS A LIST: the card shows one line of it, the drawer the whole. */}
-        {d.kind === "withheld" && (
-          <div className="rounded-lg bg-surface-2 p-3">
-            <CauseList causes={d.causes} answeredBelow={answeredBelow} onFix={(fix) => {
-              /* THE CLASSIFICATION TASK IS THE READING'S, not the drawer's: close and go to it. */
-              if (fix.kind === "need" && fix.need === "tax-classification") {
-                onClose();
-                requestAnimationFrame(() => document.getElementById(CLASSIFY_ID)?.scrollIntoView({ block: "start", behavior: "smooth" }));
-                return;
-              }
-              const target = document.getElementById(fix.kind === "override" ? OVERRIDE_ID : NEEDS_ID);
-              target?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-              if (fix.kind === "override") target?.querySelector("input")?.focus();
-            }} />
-          </div>
-        )}
+        {certified ? (
+          <>
+            {/* #43: THE DOCUMENT'S FIGURE IS THE PRIMARY ACTION, then Khipu's check of it. */}
+            <CopyFromEntry year={pack.year} currency={pack.currency} line={line} id={OVERRIDE_ID} />
+            <section className="flex min-w-0 flex-col gap-2 rounded-lg bg-surface-2 p-3">
+              <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Khipu&apos;s check</h3>
+              <CrossCheckNote line={line} currency={pack.currency} className="text-[13px] text-foreground" />
+              {(why || needs || workings) && (
+                <details className="min-w-0">
+                  <summary className="cursor-pointer text-[12.5px] text-muted-foreground">
+                    {d.kind === "withheld" ? "What Khipu's sum is waiting on" : "How Khipu's sum was worked out"}
+                  </summary>
+                  <div className="flex min-w-0 flex-col gap-4 pt-3">{why}{needs}{workings}</div>
+                </details>
+              )}
+            </section>
+          </>
+        ) : (
+          <>
+            {/* WHY, ONCE, AS A LIST: the card shows one line of it, the drawer the whole. */}
+            {why && <div className="rounded-lg bg-surface-2 p-3">{why}</div>}
 
-        {/* THE PRIMARY ACTION, right under the cause it answers: one form, one Save (#47). */}
-        {d.needs && d.needs.length > 0 && <div id={NEEDS_ID} className="min-w-0"><LineNeeds needs={d.needs} /></div>}
+            {/* THE PRIMARY ACTION, right under the cause it answers: one form, one Save (#47). */}
+            {needs}
 
-        {d.kind === "known" && (d.workings.length > 0 || d.sources.length > 0) && (
-          <Workings workings={d.workings} sources={d.sources} currency={pack.currency} />
+            {workings}
+          </>
         )}
 
         <section className="flex flex-col gap-2">
@@ -285,7 +314,7 @@ export function LineDrawer({ pack, line, formName, onClose }: {
             derived figure on the form, and the derived one stays on file so the
             disagreement is visible rather than overwritten (AGENTS.md: a manual
             figure outranks a computed one). */}
-        <section id={OVERRIDE_ID} className="flex flex-col gap-2">
+        {!certified && <section id={OVERRIDE_ID} className="flex flex-col gap-2">
           <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Use a different figure</h3>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             {/* SIGNED (#47): a net of gains and losses is negative in a year that lost. */}
@@ -304,7 +333,7 @@ export function LineDrawer({ pack, line, formName, onClose }: {
           <AmountEcho text={text} currency={pack.currency} />
           <p className="text-[12px] text-muted-foreground">Khipu keeps its own figure beside yours.</p>
           {problem && <p role="alert" className="text-[12px] text-destructive">{problem}</p>}
-        </section>
+        </section>}
       </div>
     </Drawer>
   );

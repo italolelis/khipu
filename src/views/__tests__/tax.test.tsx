@@ -30,6 +30,9 @@ const line = (over: Partial<PackLine> & Pick<PackLine, "key">): PackLine => ({
   derived: { kind: "known", value: 80, workings: ["Summed the interest rows"], sources: [{ label: "Bank", amount: 80 }] },
   override: null, figure: 80, provenance: "DERIVED", entered: false, needsReader: false, documents: [], cents: true, sinceFiling: null,
   lineKey: over.key,
+  /* Why there is no figure: the derivation's causes, as the pack says them on an ordinary line. */
+  causes: over.derived?.kind === "withheld" && over.override == null ? over.derived.causes : [],
+  figureFrom: null, crossCheck: null,
   ...over,
 });
 
@@ -288,6 +291,59 @@ test("THE DRAWER READS IN ORDER: state, why, the one action, then how and on wha
   assert.equal(t.split("Confirm all 2 as loan interest").length - 1, 1);
   assert.match(t, /Test Ruling 1/);
   assert.match(t, /Total, 2 debits/);
+});
+
+/* --------------------------- certificate lines --------------------------- */
+
+const CERTIFICATE = { key: "certificate", label: "The bank's certificate" };
+const ASK = { about: null, text: "Copy it from the bank's certificate.", fix: { kind: "override" as const, label: "Copy it from the bank's certificate" } };
+const certified = (over: Partial<PackLine> = {}) => line({
+  key: "c-income", plain: "Income the bank taxed", figure: null, provenance: "WITHHELD", needsReader: true,
+  causes: [ASK], figureFrom: CERTIFICATE, crossCheck: { kind: "known", khipu: 80, difference: null }, ...over,
+});
+const onlyLine = (l: PackLine) => pack({ forms: [
+  { key: "A", ref: "A", subject: null, name: "Form A", plain: "Capital income", reading: "investments", lines: [l], entered: 0, needsReader: 1 },
+] });
+
+test("A CERTIFICATE LINE WITH NO ENTRY LEADS WITH ITS DOCUMENT AND THE INPUT, and Khipu's sum is the check, not the figure", () => {
+  atReading("");
+  const html = render(<TaxFiling pack={onlyLine(certified())} reading="investments" />);
+  pageContract(html, "/tax/2025/investments, a certificate line");
+  const t = text(html);
+  assert.match(t, /Copy from The bank's certificate/);
+  assert.match(html, /aria-label="Copy from The bank&#x27;s certificate"/);
+  assert.match(t, /Khipu's own sum: .*80/);
+  assert.doesNotMatch(html, /aria-label="Copy figure"/, "Khipu's sum is never offered as the figure to copy");
+  assert.doesNotMatch(html, FORBIDDEN);
+});
+
+test("THE DRAWER OF A CERTIFICATE LINE: the entry first, then Khipu's check with its workings folded, and no 'Use a different figure'", async () => {
+  const { LineDrawer } = await import("@/components/tax/parts");
+  const l = certified({ override: 92, figure: 92, provenance: "OVERRIDE", needsReader: false, causes: [],
+    crossCheck: { kind: "known", khipu: 80, difference: 12 } });
+  const html = render(<LineDrawer pack={onlyLine(l)} line={l} formName="Form A" onClose={() => {}} />);
+  const t = text(html);
+  const at = ["Copy from The bank's certificate", "Khipu's check", "Khipu's own sum", "How Khipu's sum was worked out", "Authority"].map((s) => t.indexOf(s));
+  assert.ok(at.every((i) => i >= 0), JSON.stringify(at));
+  assert.deepEqual([...at].sort((a, b) => a - b), at, "the drawer is out of order");
+  assert.match(t, /Yours is .*12.* higher/);
+  assert.match(html, /var\(--chart-4\)/, "a difference is in the warning tone");
+  assert.match(html, /<details[^>]*>.*Summed the interest rows/s, "the workings are folded under the check");
+  assert.doesNotMatch(t, /Use a different figure/);
+});
+
+test("A CERTIFICATE LINE KHIPU CANNOT CHECK SAYS SO IN ONE SENTENCE, with the causes folded behind it", async () => {
+  const { LineDrawer } = await import("@/components/tax/parts");
+  const causes = [
+    { about: null, text: "An earlier year's loss is not known." },
+    { about: null, text: "The bank reports its tax as one figure." },
+  ];
+  const l = certified({ derived: { kind: "withheld", causes }, causes: [ASK],
+    crossCheck: { kind: "withheld", text: "Khipu can't check it: 2 causes.", causes } });
+  const html = render(<LineDrawer pack={onlyLine(l)} line={l} formName="Form A" onClose={() => {}} />);
+  const t = text(html);
+  assert.ok(t.indexOf("Copy from The bank's certificate") < t.indexOf("Khipu can't check it: 2 causes."));
+  assert.match(html, /<details[^>]*>.*An earlier year&#x27;s loss is not known/s);
 });
 
 /* ------------------------------- workings ------------------------------- */

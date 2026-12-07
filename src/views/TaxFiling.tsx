@@ -18,6 +18,10 @@
    A FIGURE THAT IS NOT THERE SAYS WHY. A withheld line spotlights its reason and
    the one action that fills it; in the list it is marked "Needs you" or "No
    figure yet", never a dash standing in for a number.
+
+   A CERTIFICATE LINE ASKS FOR ITS DOCUMENT (#43, `PackLine.figureFrom`). With no
+   entry the spotlight offers "Copy from <document>" and the input where the figure
+   would be; with one it shows it, and Khipu's own sum checks it underneath.
 --------------------------------------------------------------------------- */
 
 import Link from "next/link";
@@ -39,6 +43,7 @@ import { cn } from "@/lib/utils";
 import type { PackForm } from "@/lib/tax/pack";
 import type { FormNeed, FormReading } from "@/lib/tax/types";
 import { ClassificationTask } from "@/components/tax/classify";
+import { CopyFromEntry, CrossCheckNote, DiffersMark } from "@/components/tax/certificate"; // #43
 
 export function TaxFiling({ pack, reading }: { pack: Pack; reading: FormReading }) {
   const params = useSearchParams();
@@ -134,10 +139,14 @@ function FilingPane({ pack, forms, form, reading }: {
                   <span className="tnum font-display text-[40px] leading-none"><Money n={cur.figure} currency={pack.currency} decimals={showsCents(cur)} /></span>
                   <CopyButton value={cur.figure} locale={pack.locale} cents={showsCents(cur)} />
                 </div>
-              ) : cur.derived.kind === "withheld" && (
+              ) : cur.figureFrom ? (
+                /* Keyed by the line, so moving the spotlight starts a fresh entry. */
+                <CopyFromEntry key={cur.key} year={pack.year} currency={pack.currency} line={cur} heading={false} />
+              ) : cur.causes.length > 0 && (
                 /* ONE LINE HERE, the whole list in the drawer: the same paragraph twice was what the reader saw. */
-                <p className="text-[13px]">{causeSummary(cur.derived.causes)}</p>
+                <p className="text-[13px]">{causeSummary(cur.causes)}</p>
               )}
+              <CrossCheckNote line={cur} currency={pack.currency} />
               <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted-foreground">
                 <span className="hidden sm:inline">↑ ↓ move · c copy · space tick</span>
                 <button type="button" onClick={() => setOpen(cur.key)} className="hover:text-foreground">How it was worked out →</button>
@@ -162,6 +171,7 @@ function FilingPane({ pack, forms, form, reading }: {
                     {/* The reader's own figure is marked in the list too, not only when spotlit. */}
                     {l.provenance === "OVERRIDE" && <ProvenanceMark line={l} />}
                     <ChangedSinceFiled line={l} />
+                    <DiffersMark line={l} />
                     {l.figure !== null
                       ? <span className="tnum text-[13px]"><Money n={l.figure} currency={pack.currency} decimals={showsCents(l)} /></span>
                       : <ProvenanceMark line={l} />}
