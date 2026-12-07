@@ -245,6 +245,10 @@ test("THE DOCUMENTS READING COUNTS WHAT IS GATHERED AND SHOWS EACH NOTE", () => 
   assert.match(t, /Annual tax statement/);
   assert.match(t, /Blue folder/);
   assert.doesNotMatch(html, FORBIDDEN);
+  /* Each document is a record, so the word budget does not count it: the list
+     grows with the pack (two properties are two sets of papers), and a real year
+     measured 230 words above the fold on a page whose own copy is about 20. */
+  assert.equal((html.match(/<li[^>]*data-record/g) ?? []).length, 2);
 });
 
 test("WITH NO DOCUMENT ASKED FOR, THE READING SAYS WHERE ONE WOULD COME FROM", () => {
