@@ -36,6 +36,8 @@ export type CryptoImportReport = {
   enriched: number;
   /** Rows that had no debit to attach to, so became one. */
   created: number;
+  /** Rows an earlier import had already turned into a debit. */
+  existing: number;
   /** Rows refused, each with the reason and the line it came from. */
   refused: Array<{ row: number; reason: string }>;
   /** The positions this leaves behind, at cost. */
@@ -97,7 +99,7 @@ export async function importCryptoTrades(
   opts: { dryRun?: boolean } = {},
 ): Promise<CryptoImportReport> {
   const report: CryptoImportReport = {
-    read: trades.length, enriched: 0, created: 0, refused: [], coins: [],
+    read: trades.length, enriched: 0, created: 0, existing: 0, refused: [], coins: [],
   };
 
   const run = async (tx: Scope) => {
@@ -168,12 +170,14 @@ export async function importCryptoTrades(
            asset — the same shape as any other purchase of a security. */
         isInternal, internalReason: isInternal ? "rule" : null,
       });
-      if (!upserted.inserted) {
+      if (upserted.inserted) {
+        report.created++;
+      } else {
         await tx.store.transactions.enrich(upserted.transaction.id, {
           securityId, quantity, pricePerShare,
         });
+        report.existing++;
       }
-      report.created++;
     }
 
     /* THE POSITION IS DERIVED, NEVER ACCUMULATED. Summed from every crypto

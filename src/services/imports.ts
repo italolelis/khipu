@@ -375,12 +375,13 @@ async function recordCryptoImport(scope: Scope, fileName: string, plan: ImportPl
   });
 }
 
-/** Read, enriched, created, refused — the four numbers, and never a silence. */
+/** Read, enriched, created, already present, refused — and never a silence. */
 function cryptoMessage(r: NonNullable<ImportPlan["crypto"]>): string {
   const parts = [
     `${r.read} ${r.read === 1 ? "row" : "rows"} read`,
     `${r.enriched} attached to a payment already recorded`,
     `${r.created} added`,
+    `${r.existing} already present`,
   ];
   if (r.refused.length) parts.push(`${r.refused.length} refused`);
   return `bunq crypto: ${parts.join(", ")}.`;

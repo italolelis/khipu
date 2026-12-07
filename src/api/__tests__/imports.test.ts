@@ -114,6 +114,25 @@ test("RE-UPLOADING AN OVERLAPPING STATEMENT ADDS ONLY WHAT IS NEW", async () => 
   assert.deepEqual([none.inserted, none.existing], [0, 3], "re-committing an overlapping Statement adds nothing");
 });
 
+test("RE-IMPORTING THE SAME CRYPTO EXPORT REPORTS NOTHING ADDED", async () => {
+  const { headers } = await owner();
+  const trade = Buffer.from([
+    '"Date";"Kind";"Source Amount";"Source Unit";"Target Amount";"Target Unit";"Target Price";"Target Price Unit";"Fee Paid";"Fee Unit"',
+    '"2024-03-04";"BUY";"500";"EUR";"0.005";"BTC";"99000";"EUR";"5";"EUR"',
+  ].join("\n"));
+  const run = async () => {
+    const staged = (await callApi("POST", "/api/imports", { headers, form: upload(trade, "crypto.csv") })).body as Staged;
+    const done = await callApi("POST", `/api/imports/${staged.id}/commit`, { headers });
+    return { preview: staged.preview.summary, out: done.body as Committed & { message: string } };
+  };
+
+  assert.match((await run()).out.message, /1 added, 0 already present/);
+  const second = await run();
+  assert.equal(second.preview.inserted, 0, "the preview already knows");
+  assert.equal(second.out.inserted, 0);
+  assert.match(second.out.message, /0 added, 1 already present/);
+});
+
 test("DRY RUN: STAGE KEEPS NOTHING, COMMIT LEAVES THE STAGED IMPORT AND THE STORE AS THEY WERE", async () => {
   const { scope, headers } = await owner();
   const dry = await callApi("POST", "/api/imports?dry_run=true", { headers, form: upload(csv(ROW_A, ROW_B, ROW_C)) });
