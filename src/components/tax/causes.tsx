@@ -46,8 +46,17 @@ function FixAction({ fix, primary, onFix }: { fix: CauseFix; primary: boolean; o
     : <button type="button" onClick={() => onFix(fix)} className="self-start text-[12.5px] underline underline-offset-2">{fix.label}</button>;
 }
 
-export function CauseList({ causes, onFix }: { causes: WithheldCause[]; onFix?: (fix: CauseFix) => void }) {
-  const groups = causeGroups(causes);
+/**
+ * `answeredBelow` names the fixes an editor right under the list carries out
+ * (the caller draws it): those causes say their sentence and draw no action, so
+ * the editor's own button is the one primary action.
+ */
+export function CauseList({ causes, onFix, answeredBelow }: {
+  causes: WithheldCause[];
+  onFix?: (fix: CauseFix) => void;
+  answeredBelow?: (fix: CauseFix) => boolean;
+}) {
+  const groups = causeGroups(causes).map((g) => (g.fix && answeredBelow?.(g.fix) ? { ...g, fix: null } : g));
   const primary = groups.findIndex((g) => g.fix && g.fix.kind !== "text");
   return (
     <ul className="flex flex-col gap-3">

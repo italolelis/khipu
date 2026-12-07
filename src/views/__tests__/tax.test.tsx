@@ -261,6 +261,35 @@ test("A YEAR WHOSE FORMS ARE NOT OUT SHOWS LAST YEAR'S NUMBER WITH ITS YEAR, OR 
   assert.doesNotMatch(t, /not declared/);
 });
 
+test("THE DRAWER READS IN ORDER: state, why, the one action, then how and on what authority, the reader's own figure last", async () => {
+  /* A withheld line whose fix is an editor drawn under it: the cause says its
+     sentence and the editor carries the one button. Invented debits. */
+  const { LineDrawer } = await import("@/components/tax/parts");
+  const withheld = line({
+    key: "a-interest", figure: null, provenance: "WITHHELD", needsReader: true, authority: "Test Act §2; Test Ruling 1",
+    derived: {
+      kind: "withheld",
+      causes: [{ about: null, text: "Found 2 interest debits in your transactions.", fix: { kind: "need", need: "cost-proposals", label: "Confirm them as loan interest" } }],
+      needs: [{
+        kind: "cost-proposals", propertyId: 1, costKind: "loan-interest", label: "loan interest", currency: "EUR", total: 900,
+        proposals: [
+          { key: "tx:1", date: "2025-02-01", amount: 450, description: "Darl.-Leistung Zinsen" },
+          { key: "tx:2", date: "2025-03-01", amount: 450, description: "Darl.-Leistung Zinsen" },
+        ],
+      }],
+    },
+  });
+  const html = render(<LineDrawer pack={pack()} line={withheld} formName="Form A" onClose={() => {}} />);
+  const t = text(html);
+  const at = ["No figure yet", "Found 2 interest debits", "Found in your transactions", "Authority", "Use a different figure"].map((s) => t.indexOf(s));
+  assert.ok(at.every((i) => i >= 0), JSON.stringify(at));
+  assert.deepEqual([...at].sort((a, b) => a - b), at, "the drawer is out of order");
+  assert.doesNotMatch(t, /Confirm them as loan interest/, "the cause does not repeat the editor's button");
+  assert.equal(t.split("Confirm all 2 as loan interest").length - 1, 1);
+  assert.match(t, /Test Ruling 1/);
+  assert.match(t, /Total, 2 debits/);
+});
+
 /* ------------------------------- workings ------------------------------- */
 
 test("WORKINGS ARE ONE PRESENTATION: the first rows, a count of the rest, a total, then the notes once", async () => {

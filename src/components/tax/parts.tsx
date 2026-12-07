@@ -34,6 +34,7 @@ import { copyText } from "./copy";
 import { lineLabel, useLineMark } from "./line";
 import { LineNeeds } from "./needs"; // #47
 import { CauseList } from "./causes";
+import type { CauseFix } from "@/lib/tax/types";
 import { CLASSIFY_ID } from "./classify";
 
 /* Where a fix in the cause list scrolls to: the editors a line asks for, and the reader's own figure. */
@@ -206,6 +207,16 @@ export function LineDrawer({ pack, line, formName, onClose }: {
   const documents = pack.documents.filter((d) => line.documents.includes(d.key));
   const d = line.derived;
 
+  /* The editors drawn in this drawer. A cause whose fix is one of them says its
+     sentence and leaves the action to the editor below it, so there is one
+     button for one job rather than a button that scrolls to a button. */
+  const editors = new Set((d.needs ?? []).map((n) => n.kind));
+  const answeredBelow = (fix: CauseFix) => fix.kind === "need" && fix.need !== "tax-classification" && editors.has(fix.need);
+  const authorities = line.authority.split("; ").filter(Boolean);
+
+  /* THE ORDER IS THE READER'S QUESTIONS, in turn: what is the figure (or why is
+     there none), what do I do, how was it worked out, what does it rest on. The
+     reader's own figure is last: it is the way out, not the way through. */
   return (
     <Drawer
       label={[formName, lineLabel(line)].filter(Boolean).join(", ")}
@@ -213,12 +224,20 @@ export function LineDrawer({ pack, line, formName, onClose }: {
       description={<span className="text-[11.5px] text-muted-foreground">{[formName, lineLabel(line)].filter(Boolean).join(" · ")}</span>}
       onClose={onClose}
     >
-      <div className="flex flex-col gap-6 text-[13px]">
-        <div className="flex items-baseline justify-between gap-3">
-          {line.figure !== null
-            ? <span className="tnum font-display text-[32px] leading-none"><Money n={line.figure} currency={pack.currency} decimals={showsCents(line)} /></span>
-            : <span className="text-muted-foreground">No figure yet</span>}
-          {line.figure !== null && <CopyButton value={line.figure} locale={pack.locale} cents={showsCents(line)} />}
+      <div className="flex min-w-0 flex-col gap-6 overflow-x-hidden text-[13px]">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-baseline justify-between gap-3">
+            {line.figure !== null
+              ? <span className="tnum font-display text-[32px] leading-none"><Money n={line.figure} currency={pack.currency} decimals={showsCents(line)} /></span>
+              : <span className="text-muted-foreground">No figure yet</span>}
+            {line.figure !== null && <CopyButton value={line.figure} locale={pack.locale} cents={showsCents(line)} />}
+          </div>
+          {line.override !== null && (
+            <p className="text-[12px] text-muted-foreground">
+              Your own figure.{" "}
+              {d.kind === "known" ? <>Khipu derived <Money n={d.value} currency={pack.currency} decimals />.</> : "Khipu could not derive one."}
+            </p>
+          )}
         </div>
 
         <SinceFilingSection pack={pack} line={line} />
@@ -226,7 +245,7 @@ export function LineDrawer({ pack, line, formName, onClose }: {
         {/* WHY, ONCE, AS A LIST: the card shows one line of it, the drawer the whole. */}
         {d.kind === "withheld" && (
           <div className="rounded-lg bg-surface-2 p-3">
-            <CauseList causes={d.causes} onFix={(fix) => {
+            <CauseList causes={d.causes} answeredBelow={answeredBelow} onFix={(fix) => {
               /* THE CLASSIFICATION TASK IS THE READING'S, not the drawer's: close and go to it. */
               if (fix.kind === "need" && fix.need === "tax-classification") {
                 onClose();
@@ -240,35 +259,27 @@ export function LineDrawer({ pack, line, formName, onClose }: {
           </div>
         )}
 
-        <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1.5">
-          {line.official && (<>
-            <dt className="text-muted-foreground">On the form</dt>
-            <dd lang={pack.locale} className="italic">{line.official}</dd>
-          </>)}
-          {line.override !== null && d.kind === "known" && (<>
-            <dt className="text-muted-foreground">Khipu derived</dt>
-            <dd><Money n={d.value} currency={pack.currency} decimals /></dd>
-          </>)}
-          <dt className="text-muted-foreground">Authority</dt>
-          <dd>{line.authority}</dd>
-        </dl>
+        {/* THE PRIMARY ACTION, right under the cause it answers: one form, one Save (#47). */}
+        {d.needs && d.needs.length > 0 && <div id={NEEDS_ID} className="min-w-0"><LineNeeds needs={d.needs} /></div>}
 
         {d.kind === "known" && (d.workings.length > 0 || d.sources.length > 0) && (
           <Workings workings={d.workings} sources={d.sources} currency={pack.currency} />
         )}
 
-        {/* --- #47 --- */}
-        {d.needs && d.needs.length > 0 && <div id={NEEDS_ID}><LineNeeds needs={d.needs} /></div>}
-        {/* --- end #47 --- */}
-
-        {documents.length > 0 && (
-          <section className="flex flex-col gap-2">
-            <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Backed by</h3>
-            {documents.map((doc) => (
-              <p key={doc.key} className="flex items-center gap-2"><FileText className="size-3.5 text-muted-foreground" />{doc.label}</p>
-            ))}
-          </section>
-        )}
+        <section className="flex flex-col gap-2">
+          <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Authority</h3>
+          <ul className="flex flex-col gap-0.5 text-[12.5px]">
+            {authorities.map((a) => <li key={a}>{a}</li>)}
+          </ul>
+          {line.official && <p lang={pack.locale} className="text-[12.5px] text-muted-foreground italic">On the form: {line.official}</p>}
+          {documents.length > 0 && (
+            <ul className="flex flex-col gap-1 pt-1">
+              {documents.map((doc) => (
+                <li key={doc.key} className="flex items-center gap-2"><FileText className="size-3.5 shrink-0 text-muted-foreground" />{doc.label}</li>
+              ))}
+            </ul>
+          )}
+        </section>
 
         {/* THE READER'S OWN FIGURE, KEPT BESIDE KHIPU'S. An override outranks the
             derived figure on the form, and the derived one stays on file so the
@@ -276,9 +287,9 @@ export function LineDrawer({ pack, line, formName, onClose }: {
             figure outranks a computed one). */}
         <section id={OVERRIDE_ID} className="flex flex-col gap-2">
           <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Use a different figure</h3>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {/* SIGNED (#47): a net of gains and losses is negative in a year that lost. */}
-            <NumberInput signed value={text} onValueChange={setText} placeholder="Your figure" aria-label="Your figure" className="h-8 w-40" />
+            <NumberInput signed value={text} onValueChange={setText} placeholder="Your figure" aria-label="Your figure" className="h-8 w-40 max-w-full" />
             <Button size="sm" variant="outline" disabled={parsed === null || pending !== null}
               onClick={() => { if (parsed !== null) void mark(line.key, { override: parsed }); }}>
               Save
