@@ -988,8 +988,12 @@ export async function researchClassifications(opts: {
     },
   };
   const user = ["Securities to classify:", ...opts.securities.map((s) => `- ${s.isin} (${s.name})`)].join("\n");
+  /* ONE BATCH PER CALL, and the caller batches (`CLASSIFICATION_BATCH` in
+     src/services/tax-classification.ts). 2,500 tokens for every security at once
+     went entirely on a reasoning model's thinking and returned no answer; 8,000
+     is what the other batched tasks here give a batch. */
   const r = await chatJson<{ classifications: ClassificationProposal[] }>({
-    apiKey: opts.apiKey, models, system: CLASSIFICATION_SYSTEM(opts.brief), user, schema, temperature: 0, maxTokens: 2500,
+    apiKey: opts.apiKey, models, system: CLASSIFICATION_SYSTEM(opts.brief), user, schema, temperature: 0, maxTokens: 8000,
   });
   return {
     classifications: r.data.classifications ?? [],

@@ -169,10 +169,40 @@ function briefOf(jurisdiction: Jurisdiction, forms: FormsPack): string {
 
 
 /**
- * Ask a model, with web search, what type of fund each unclassified security is.
- * Writes PROPOSALS only (unconfirmed, with their citation), never over the
- * reader's choice or a confirmed one. A proposal citing no https document, for an
- * ISIN not asked about, or with a value the pack does not declare, is dropped.
+ * How many securities one call asks about. THE FIRST VERSION ASKED EVERY ONE IN A
+ * SINGLE CALL with a 2,500-token budget: a reasoning model reading thirty-odd
+ * funds spent the whole budget thinking, answered nothing, and the job failed
+ * with no proposal at all. Eight per call is small enough to answer inside the
+ * budget the other batched tasks use (`researchClassifications`), and a batch
+ * that fails costs only its own eight.
+ */
+export const CLASSIFICATION_BATCH = 8;
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+/** What the job says when it ends: proposals, the securities left to the reader, and any batch that failed. */
+function outcomeOf(proposed: number, uncited: number, unanswered: number, reason: string | null): string {
+  const parts = [proposed > 0
+    ? `${proposed} proposed. Review them below and save.`
+    : "Nothing proposed."];
+  if (uncited > 0) {
+    parts.push(`${uncited} had no document the model could cite, so ${plural(uncited, "it is", "they are")} yours to choose.`);
+  }
+  if (unanswered > 0) {
+    parts.push(`${unanswered} ${plural(unanswered, "was", "were")} not answered (${reason}); ask again for those.`);
+  }
+  return parts.join(" ");
+}
+
+/**
+ * Ask a model, with web search, what type of fund each unclassified security is,
+ * `CLASSIFICATION_BATCH` at a time, beating "batch i of n" so the screen can say
+ * how far it is. Writes PROPOSALS only (unconfirmed, with their citation), never
+ * over the reader's choice or a confirmed one. A proposal citing no https
+ * document, for an ISIN not asked about, or with a value the pack does not
+ * declare, is dropped. A failed batch is counted and named in the message; only
+ * when EVERY batch fails does the job fail, with the model's own reason, because
+ * a "done" with nothing in it is the silence this replaced.
  */
 export const proposeTaxClassifications = guarded(
   defineJobOperation<ClassificationYear | undefined>({
@@ -180,35 +210,53 @@ export const proposeTaxClassifications = guarded(
     permission: "khipu.ai.write",
     jobKind: TAX_CLASSIFICATION_JOB_KIND,
     phase: "Researching what type of fund each security is…",
-    work: async (scope, _beat, input) => {
+    work: async (scope, beat, input) => {
       const { jurisdiction, forms } = await classifying(scope, input?.year);
       const brief = briefOf(jurisdiction, forms);
       const asked = (await rows(scope, input?.year)).securities
         .filter((s) => isIsin(s.isin) && !s.classification);
       if (!asked.length) return { message: "Every security is already classified.", result: { proposed: 0 } };
       const cfg = await getAiConfig(scope);
-      const r = await researchClassifications({
-        apiKey: await apiKeyOf(scope), models: cfg.categoriseModels,
-        brief, values: forms.classifications.map((c) => c.value),
-        securities: asked.map((s) => ({ isin: s.isin!, name: s.name })),
-      });
-      await recordCall(scope, "tax-classification", r, asked.length);
-      const byIsin = new Map(asked.map((s) => [s.isin!, s]));
+      const apiKey = await apiKeyOf(scope);
       const values = new Set(forms.classifications.map((c) => c.value));
-      let proposed = 0;
-      for (const p of r.classifications) {
-        const s = byIsin.get(p.isin);
-        if (!s || !values.has(p.value) || !/^https:\/\/\S+$/.test(p.citation)) continue;
-        await scope.store.tax.setClassification({
-          securityId: s.securityId, jurisdiction: jurisdiction.code, value: p.value, provenance: "MODEL",
-          confirmed: false, citation: p.citation, setAt: new Date().toISOString(),
-        });
-        byIsin.delete(p.isin);
-        proposed++;
+      const batches: Array<typeof asked> = [];
+      for (let i = 0; i < asked.length; i += CLASSIFICATION_BATCH) batches.push(asked.slice(i, i + CLASSIFICATION_BATCH));
+
+      let proposed = 0, uncited = 0, unanswered = 0;
+      const failures: string[] = [];
+      for (const [i, batch] of batches.entries()) {
+        await beat({ phase: `Researching batch ${i + 1} of ${batches.length}`, done: i, total: batches.length });
+        let r;
+        try {
+          r = await researchClassifications({
+            apiKey, models: cfg.categoriseModels,
+            brief, values: [...values],
+            securities: batch.map((s) => ({ isin: s.isin!, name: s.name })),
+          });
+        } catch (e) {
+          failures.push(e instanceof Error ? e.message : String(e));
+          unanswered += batch.length;
+          continue;
+        }
+        await recordCall(scope, "tax-classification", r, batch.length);
+        const byIsin = new Map(batch.map((s) => [s.isin!, s]));
+        for (const p of r.classifications) {
+          const s = byIsin.get(p.isin);
+          if (!s || !values.has(p.value) || !/^https:\/\/\S+$/.test(p.citation)) continue;
+          await scope.store.tax.setClassification({
+            securityId: s.securityId, jurisdiction: jurisdiction.code, value: p.value, provenance: "MODEL",
+            confirmed: false, citation: p.citation, setAt: new Date().toISOString(),
+          });
+          byIsin.delete(p.isin);
+          proposed++;
+        }
+        uncited += byIsin.size;
       }
+      if (failures.length === batches.length) throw new Error(failures[0]);
+      await beat({ done: batches.length, total: batches.length });
       return {
-        message: `${proposed} classification${proposed === 1 ? "" : "s"} proposed, to confirm.`,
-        result: { proposed },
+        message: outcomeOf(proposed, uncited, unanswered, failures[0] ?? null),
+        result: { proposed, uncited, unanswered },
       };
     },
   }),
