@@ -34,7 +34,7 @@ import { OperationRefused, type Ctx } from "@/services/operation";
 import { updateProfile } from "@/services/profile";
 import { seedFromDashboardFile, stageImport, commitStagedImport } from "@/services/imports";
 import { createCategory, getCategories } from "@/services/categories";
-import { createRule, reapplyRules, seedStarterRules } from "@/services/rules";
+import { createRule, seedStarterRules } from "@/services/rules";
 import { getAccountsOverview } from "@/services/accounts";
 import {
   applyTransferNetting, createManualTransaction, listTransactions, replaceTransactionSplits, updateTransaction,
@@ -233,11 +233,6 @@ export async function loadDemo(ctx: Ctx, opts: LoadOptions): Promise<DemoSummary
       summary.imported.push({ file: f.fileName, message: out.message });
     });
   }
-  /* RE-APPLIED BECAUSE THE CRYPTO IMPORT NEVER REACHES THE RULES: its debits are
-     created by the reconciler, not `ingest`, so "Purchase of 0.001 BTC" lands with
-     no category whatever rule already names it. A reader meets this as rows that
-     file themselves only after the next rule edit. Remove with #23. */
-  await step("re-apply the rules to every imported row", () => reapplyRules(ctx));
   await step("pair transfers between the household's own accounts", () => applyTransferNetting(ctx));
 
   const accounts = (await getAccountsOverview(ctx)).accounts;

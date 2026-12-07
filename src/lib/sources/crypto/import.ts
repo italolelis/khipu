@@ -1,4 +1,5 @@
 import type { Holding, NewHolding } from "@/domain/store";
+import { applyRules, listRules, readRuleGuard } from "@/lib/rules";
 import { transact, type Scope } from "@/lib/scope";
 import { carryEnrichment, enrichmentKey, priorEnrichment } from "../enrichment";
 import { reconcileCrypto, type CryptoTrade } from "./reconcile";
@@ -102,6 +103,8 @@ export async function importCryptoTrades(
   const run = async (tx: Scope) => {
     const accountId = await custodyAccountId(tx);
     const decisions = reconcileCrypto(trades, await candidates(tx));
+    const rules = await listRules(tx);
+    const guard = await readRuleGuard(tx);
 
     /* A `for…of` RATHER THAN `forEach`, AND THE CHANGE IS NOT COSMETIC. Every
        write below is a promise now; `forEach` would fire them all and return
@@ -147,14 +150,23 @@ export async function importCryptoTrades(
          `enrich` below closes that: the same three columns, going the same way,
          for the same reason, and only when the upsert reports that it updated
          rather than inserted. */
+      /* THE RULES ARE APPLIED HERE BECAUSE THIS PATH NEVER REACHES `ingest`.
+         Without it a rule that already named these debits left them
+         uncategorised until somebody next edited a rule. */
+      const hit = applyRules(rules, {
+        description: d.facts.description, counterparty: d.facts.coin, accountId, securityId,
+      }, guard);
+      const isInternal = hit?.marksInternal ?? false;
       const upserted = await tx.store.transactions.upsert({
         accountId,
         date: d.facts.date, amount: d.facts.amount, currency: d.facts.currency,
         description: d.facts.description, counterparty: d.facts.coin,
         externalId: d.externalId, securityId, quantity, pricePerShare,
-        /* NOT INTERNAL, and not a transfer. Money genuinely left to buy an
+        categoryId: isInternal ? null : (hit?.categoryId ?? null),
+        ruleId: hit?.ruleId ?? null,
+        /* INTERNAL ONLY IF A RULE SAYS SO. Money genuinely left to buy an
            asset — the same shape as any other purchase of a security. */
-        isInternal: false, internalReason: null,
+        isInternal, internalReason: isInternal ? "rule" : null,
       });
       if (!upserted.inserted) {
         await tx.store.transactions.enrich(upserted.transaction.id, {
