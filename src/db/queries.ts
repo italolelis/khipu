@@ -130,9 +130,13 @@ async function buildFinanceData(scope: Scope, periodCount: number): Promise<Fina
      `accounts.list()` ABOVE — no join, nothing derived, so each is a
      repository read rather than a report. `src/domain/oneoffs.ts` and
      `src/domain/pensions.ts` argue why neither takes writes yet. */
-  const [oneOffs, holdings, pensions] = await Promise.all([
+  const [oneOffs, holdings, pensions, storedPeriods] = await Promise.all([
     scope.store.oneOffs.list(), scope.store.holdings.list(), scope.store.pensions.list(),
+    scope.store.periods.list(),
   ]);
+  /* A one-off is stored against `periods.id`, and every screen names a month by
+     its key. Passed through unmapped, it would match no month at all. */
+  const monthOf = new Map(storedPeriods.map((p) => [p.id, p.key]));
 
   return {
     meta: {
@@ -147,7 +151,8 @@ async function buildFinanceData(scope: Scope, periodCount: number): Promise<Fina
     periods: allPeriods,
     oneOffs: oneOffs.map((o) => ({
       label: o.label, amount: o.amount,
-      periodId: o.periodId ?? undefined, date: o.date ?? undefined, note: o.note ?? undefined,
+      periodId: o.periodId ? monthOf.get(o.periodId) : undefined,
+      date: o.date ?? undefined, note: o.note ?? undefined,
     })),
     /* Joined for the display name; the id is what a period line matches on. The
        join is in `sql/budget-lines.sql`, one file per dialect — this was the
