@@ -25,7 +25,7 @@ const { copyText } = await import("@/components/tax/copy");
 --------------------------------------------------------------------------- */
 
 const line = (over: Partial<PackLine> & Pick<PackLine, "key">): PackLine => ({
-  form: "A", line: 7, official: "Bekannte Zeile", plain: "Interest received", explanation: "Interest the banks paid.",
+  form: "A", line: 7, earlier: null, official: "Bekannte Zeile", plain: "Interest received", explanation: "Interest the banks paid.",
   authority: "Test Act §1",
   derived: { kind: "known", value: 80, workings: ["Summed the interest rows"], sources: [{ label: "Bank", amount: 80 }] },
   override: null, figure: 80, provenance: "DERIVED", entered: false, needsReader: false, documents: [], cents: true, sinceFiling: null,
@@ -249,6 +249,16 @@ test("WITH NO DOCUMENT ASKED FOR, THE READING SAYS WHERE ONE WOULD COME FROM", (
   pageContract(html, "/tax/2025/documents, none");
   assert.match(text(html), /0\s*of 0/);
   assert.match(text(html), /when a line that rests on it/);
+});
+
+test("A YEAR WHOSE FORMS ARE NOT OUT SHOWS LAST YEAR'S NUMBER WITH ITS YEAR, OR NONE, NEVER AN ADMISSION AS A HEADLINE", () => {
+  atReading("");
+  const unnumbered = pack({ forms: pack().forms.map((f) => ({
+    ...f, lines: f.lines.map((l, i) => ({ ...l, line: null, official: null, earlier: i === 0 ? { year: 2024, line: 7 } : null })),
+  })) });
+  const t = text(render(<TaxFiling pack={unnumbered} reading="investments" />));
+  assert.match(t, /Line 7 on the 2024 form/);
+  assert.doesNotMatch(t, /not declared/);
 });
 
 /* ------------------------------- workings ------------------------------- */

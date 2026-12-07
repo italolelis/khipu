@@ -42,6 +42,27 @@ export function placementOf(forms: FormsPack, year: number, lineKey: string): Li
   return forms.lineMaps[year]?.[lineKey] ?? null;
 }
 
+/**
+ * The latest earlier year that numbers this line, for a year whose forms are not
+ * published yet. A HINT, NEVER THE NUMBER: the screen says which year's form it
+ * is from, because a line moves between years and typing last year's number into
+ * this year's field is the mistake it would invite if shown bare.
+ */
+export function earlierPlacementOf(forms: FormsPack, year: number, lineKey: string): { year: number; line: number } | null {
+  const years = Object.keys(forms.lineMaps).map(Number).filter((y) => y < year).sort((a, b) => b - a);
+  for (const y of years) {
+    const at = forms.lineMaps[y]?.[lineKey];
+    if (at) return { year: y, line: at.line };
+  }
+  return null;
+}
+
+/** "Line 7", "Line 7 on the 2025 form" when only an earlier year numbers it, or "" when none does. */
+export function lineNumberText(l: Pick<PackLine, "line" | "earlier">): string {
+  if (l.line !== null) return `Line ${l.line}`;
+  return l.earlier ? `Line ${l.earlier.line} on the ${l.earlier.year} form` : "";
+}
+
 /* ------------------------------ instances ------------------------------ */
 
 /** A subject as it appears in a key: `property:12`. */
@@ -81,8 +102,10 @@ export type PackLine = {
   /** The declared `FormLine.key`, the same on every instance. */
   lineKey: string;
   form: string;
-  /** Null when the year's layout is not declared: shown with no number rather than last year's. */
+  /** Null when the year's layout is not declared: never filled with another year's number. */
   line: number | null;
+  /** When `line` is null: the latest earlier year that numbers it, shown labelled with that year. */
+  earlier: { year: number; line: number } | null;
   official: string | null;
   plain: string;
   explanation: string;
@@ -233,6 +256,7 @@ function packLine(
   const figure = override ?? (derived.kind === "known" ? derived.value : null);
   return {
     key, lineKey: l.key, form: l.form, line: at?.line ?? null, official: at?.official ?? null,
+    earlier: at ? null : earlierPlacementOf(forms, year, l.key),
     plain: l.plain, explanation: l.explanation,
     /* THE LINE'S STATUTE, THEN WHAT ITS WORKINGS REST ON, so a note can say one
        thing in plain words and every consumer (drawer, CSV, printout, API) still

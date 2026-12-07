@@ -23,7 +23,7 @@ const { TaxPrint } = await import("@/views/TaxPrint");
 --------------------------------------------------------------------------- */
 
 const line = (over: Partial<PackLine> & Pick<PackLine, "key">): PackLine => ({
-  form: "A", line: 7, official: "Bekannte Zeile", plain: "Interest received", explanation: "Interest the banks paid.",
+  form: "A", line: 7, earlier: null, official: "Bekannte Zeile", plain: "Interest received", explanation: "Interest the banks paid.",
   authority: "Test Act §1",
   derived: { kind: "known", value: 80, workings: ["Summed the interest rows"], sources: [{ label: "Bank", amount: 80 }] },
   override: null, figure: 80, provenance: "DERIVED", entered: false, needsReader: false, documents: [], cents: true, sinceFiling: null,
@@ -145,8 +145,8 @@ test("THE PRINTOUT LISTS EVERY FORM'S LINES IN ORDER, WITH NUMBER, OFFICIAL LABE
   /* A withheld line says so and why, in place of the figure. */
   assert.match(t, /Not prepared/);
   assert.match(t, /The broker's export carries no withholding column/);
-  /* An undeclared line number is said, not borrowed. */
-  assert.match(t, /no number/);
+  /* An undeclared line number is blank, never borrowed bare and never a headline admission. */
+  assert.doesNotMatch(t, /no number|not declared/);
   /* The workings are footnoted, one note per line, numbered through the document. */
   assert.equal((html.match(/<li value=/g) ?? []).length, 3);
   assert.match(t, /Summed the interest rows/);

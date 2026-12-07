@@ -117,7 +117,10 @@ function FilingPane({ pack, forms, form, reading }: {
             <div className="flex flex-col gap-3 rounded-2xl bg-card p-5 ring-1 ring-border">
               <div className="flex items-center justify-between gap-3">
                 <span className="flex items-center gap-2">
-                  <span className="font-mono text-[12px] text-muted-foreground">{lineLabel(cur)}</span>
+                  {/* An earlier year's number is a hint, so it is smaller and quieter than this year's. */}
+                  {lineLabel(cur) && (
+                    <span className={cn("font-mono text-muted-foreground", cur.line !== null ? "text-[12px]" : "text-[11px] opacity-80")}>{lineLabel(cur)}</span>
+                  )}
                   <ProvenanceMark line={cur} />
                   <ChangedSinceFiled line={cur} />
                 </span>
@@ -152,7 +155,9 @@ function FilingPane({ pack, forms, form, reading }: {
                       i === at ? "bg-surface-2" : "hover:bg-surface-2/60",
                       l.entered && "text-muted-foreground",
                     )}>
-                    <span className="w-8 shrink-0 font-mono text-[11.5px] text-muted-foreground">{l.line ?? ""}</span>
+                    <span className="w-8 shrink-0 font-mono text-[11.5px] text-muted-foreground">
+                      {l.line ?? (l.earlier ? <span className="opacity-70" title={lineLabel(l)} aria-label={lineLabel(l)}>{l.earlier.line}*</span> : "")}
+                    </span>
                     <span className="min-w-0 flex-1 truncate text-[13px]">{l.plain}</span>
                     {/* The reader's own figure is marked in the list too, not only when spotlit. */}
                     {l.provenance === "OVERRIDE" && <ProvenanceMark line={l} />}

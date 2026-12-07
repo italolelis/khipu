@@ -153,7 +153,7 @@ export function TaxPrint({ pack }: { pack: TaxPack & { kind: "PACK" } }): ReactN
                 notes.push({ n: mark, body: noteFor(l, pack.currency) });
                 return (
                   <tr key={l.key} className="lines">
-                    <td className="num">{l.line !== null ? l.line : "no number"}</td>
+                    <td className="num">{l.line !== null ? l.line : l.earlier ? <small>{l.earlier.line} ({l.earlier.year} form)</small> : ""}</td>
                     <td>
                       {l.official ?? l.plain}
                       {l.official && <div className="why">{l.plain}</div>}

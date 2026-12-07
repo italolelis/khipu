@@ -10,6 +10,7 @@ import {
   getTaxPack, getTaxYears, setTaxResidence, updateTaxDocument, updateTaxLine,
 } from "@/services/tax";
 import { LAST, OPEN, withTestPack } from "./tax-test-pack";
+import { lineNumberText } from "@/lib/tax/pack";
 
 /* ---------------------------------------------------------------------------
    THE TAX SERVICE, THROUGH ITS OPERATIONS (#46, ADR-0036).
@@ -115,13 +116,22 @@ test("each line carries its derived figure or its reason, and an absent line is 
   assert.equal(p.ready, 2);
 });
 
-test("a year whose layout is not declared shows its lines with no number, never last year's", async () => {
+test("a year whose layout is not declared has no number of its own, and carries last year's apart, labelled with its year", async () => {
   const { ctx } = await fresh();
   const p = await known(ctx, OPEN);
   const k = p.forms[0]!.lines.find((l) => l.key === "a-known")!;
   assert.equal(k.figure, 80);
-  assert.equal(k.line, null);
+  assert.equal(k.line, null, "never last year's number as this year's");
   assert.equal(k.official, null);
+  assert.deepEqual(k.earlier, { year: LAST, line: 7 }, "the latest earlier form's number, as a hint");
+  assert.equal(lineNumberText(k), `Line 7 on the ${LAST} form`);
+  const none = p.forms[0]!.lines.find((l) => l.key === "a-withheld")!;
+  assert.equal(none.earlier, null);
+  assert.equal(lineNumberText(none), "", "no earlier number: nothing, not an admission as a headline");
+  await setTaxResidence(ctx, { year: LAST, country: "ZZ", changedResidence: false });
+  const last = (await known(ctx, LAST)).forms[0]!.lines.find((l) => l.key === "a-known")!;
+  assert.equal(last.line, 7);
+  assert.equal(last.earlier, null);
 });
 
 test("in the open year a line resting on 31 December is withheld until the year ends", async () => {

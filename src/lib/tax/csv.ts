@@ -52,7 +52,7 @@ export function packCsv(pack: Pick<PackBody, "forms">): string {
   for (const f of pack.forms) {
     for (const l of f.lines) {
       rows.push([
-        text(f.name), text(f.subject?.name), l.line === null ? "" : String(l.line), text(l.official), text(l.plain),
+        text(f.name), text(f.subject?.name), l.line !== null ? String(l.line) : l.earlier ? `${l.earlier.line} (${l.earlier.year} form)` : "", text(l.official), text(l.plain),
         figure(l.figure, l), l.provenance,
         figure(l.derived.kind === "known" ? l.derived.value : null, l), figure(l.override, l),
         l.entered ? "yes" : "no",

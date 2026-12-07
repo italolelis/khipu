@@ -208,9 +208,9 @@ export function LineDrawer({ pack, line, formName, onClose }: {
 
   return (
     <Drawer
-      label={`${formName}, ${lineLabel(line)}`}
+      label={[formName, lineLabel(line)].filter(Boolean).join(", ")}
       title={<span className="flex items-center gap-2">{line.plain}<Info label={line.plain}>{line.explanation}</Info></span>}
-      description={<span className="font-mono text-[11.5px]">{formName} · {lineLabel(line)}</span>}
+      description={<span className="text-[11.5px] text-muted-foreground">{[formName, lineLabel(line)].filter(Boolean).join(" · ")}</span>}
       onClose={onClose}
     >
       <div className="flex flex-col gap-6 text-[13px]">

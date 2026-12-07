@@ -7,11 +7,15 @@ import { useState } from "react";
 import { callAction } from "@/lib/call-action";
 import { useRefresh } from "@/lib/use-refresh";
 import { markTaxLine } from "@/app/tax/actions";
-import type { PackLine } from "@/lib/tax/pack";
+import { lineNumberText, type PackLine } from "@/lib/tax/pack";
 
-/** "Line 7", or a plain admission when this year's numbering is not declared. */
-export function lineLabel(line: PackLine): string {
-  return line.line !== null ? `Line ${line.line}` : "Line number not declared for this year";
+/**
+ * "Line 7"; "Line 7 on the 2025 form" when this year's forms are not published;
+ * else nothing. It was "Line number not declared for this year", in monospace, as
+ * the loudest text on every drawer of a year whose forms were not out yet.
+ */
+export function lineLabel(line: Pick<PackLine, "line" | "earlier">): string {
+  return lineNumberText(line);
 }
 
 /** One mark on a line, written, then the pack re-read. `problem` is the refusal, if any. */
