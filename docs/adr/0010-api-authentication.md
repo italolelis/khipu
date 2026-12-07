@@ -77,7 +77,7 @@ khipu.categories.*        khipu.rules.*         khipu.accounts.*
 khipu.portfolio.*         khipu.property.*      khipu.equity.*
 khipu.subscriptions.*     khipu.goals.*         khipu.budgets.*
 khipu.imports.*           khipu.sources.*       khipu.jobs.*
-khipu.ai.*                khipu.profile.*
+khipu.ai.*                khipu.profile.*       khipu.tax.*  (#46)
 khipu.read                — every .read above
 ```
 

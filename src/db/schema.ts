@@ -168,6 +168,17 @@ export const accounts = sqliteTable(
   externalId: text("external_id"),
     active: integer("active", { mode: "boolean" }).notNull().default(true),
     note: text("note"),
+    /* --- #47 OWNERSHIP SHARE ---
+       `joint` is the SOURCE's word that more than one person holds the account,
+       refreshed on every import. `ownershipShare` is the READER's, a fraction in
+       (0, 1]; null means they have not said, and a Tax pack then applies its
+       default: all of it, or the pack's joint-account presumption when `joint`
+       (GLOSSARY § Ownership share). Two columns because the Source's fact and the
+       reader's answer change for different reasons, and an import must never
+       overwrite what the reader set. --- */
+    joint: integer("joint", { mode: "boolean" }).notNull().default(false),
+    ownershipShare: real("ownership_share"),
+    /* --- end #47 --- */
   },
   (t) => [uniqueIndex("accounts_user_source").on(t.userId, t.sourceKey)],
 );
@@ -380,6 +391,22 @@ export const transactions = sqliteTable(
     subscriptionLocked: integer("subscription_locked", { mode: "boolean" }).notNull().default(false),
     note: text("note"),
     importedAt: integer("imported_at").notNull().default(now),
+    /* --- #47 TAX AT SOURCE, AND WHAT A PAYMENT WAS PAID ON ---
+       `taxOf` makes this row Tax at source: the `externalId` of the payment, in
+       THE SAME ACCOUNT, that the tax was taken from. An external id and not the
+       row id because the adapter writes both rows in one pass and knows only the
+       ids it gave them, and `(account_id, external_id)` is already the unique,
+       re-import-stable key; a row id would be a second key to keep in step.
+       `taxCountry` is the country that levied it, ONLY WHEN THE SOURCE STATES IT;
+       null is "not stated", never "domestic".
+       `paidOn` is the Security a dividend or distribution was paid on. Not
+       `securityId`, which on a row means a share movement to half the SQL
+       reads (funding credits, spare charges): reusing it would move
+       a dividend out of Goal funding as a side effect of a tax feature. --- */
+    taxOf: text("tax_of"),
+    taxCountry: text("tax_country"),
+    paidOn: text("paid_on"),
+    /* --- end #47 --- */
   },
   (t) => [
     uniqueIndex("tx_account_external").on(t.accountId, t.externalId),
@@ -1270,6 +1297,19 @@ export const properties = sqliteTable("properties", {
   landSharePct: real("land_share_pct"),
   /** contract | authority | valuation | estimate */
   landShareSource: text("land_share_source"),
+  /* --- #48 --- */
+  /**
+   * The part of the property that is the reader's, as a fraction 0..1.
+   *
+   * The forms of a Tax year are filed per person, so a flat owned half with a
+   * partner puts half of its interest and depreciation on each return. 1 means
+   * all of it, the default and what every property was until now. A fraction and
+   * not a percentage, to read alike with the Account's share (#47). Set on the
+   * property's own form, and every Form input drawn from a shared one says the
+   * share it applied (GLOSSARY: Ownership share).
+   */
+  ownershipShare: real("ownership_share").notNull().default(1),
+  /* --- end #48 --- */
   note: text("note"),
   createdAt: integer("created_at").notNull().default(now),
 });
@@ -2131,6 +2171,97 @@ export const stateProvisions = sqliteTable("state_provisions", {
   currency: text("currency").notNull(),
   note: text("note"),
 });
+
+/* ---------------------------------------------------------------------------
+   THE TAX PACK'S READER STATE (#46, ADR-0036). Three small tables, and not one
+   of them holds a figure Khipu derived: a Form input is recomputed from the
+   transactions on every read, so these keep only what the reader SAID.
+
+   `tax_residences`: where the reader lived for tax in one Tax year. A pack is
+   built under its year's residence; the open year falls back to the profile's
+   when no row exists, and an earlier year with no row has no pack. A year marked
+   `changed_residence` is unsupported and shows no figures.
+
+   `tax_line_marks` and `tax_document_marks` are keyed by PACK, the jurisdiction
+   and the year together, because a line key means something only within the
+   pack that declared it: the same key under another country's forms is another
+   line. `override` is a Line override, the reader's own figure, which outranks
+   the derived one and is shown beside it; null means none.
+--------------------------------------------------------------------------- */
+export const taxResidences = sqliteTable("tax_residences", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  year: integer("year").notNull(),
+  /** ISO 3166-1 alpha-2. */
+  country: text("country").notNull(),
+  changedResidence: integer("changed_residence", { mode: "boolean" }).notNull().default(false),
+}, (t) => [uniqueIndex("tax_residences_user_year").on(t.userId, t.year)]);
+
+export const taxLineMarks = sqliteTable("tax_line_marks", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  jurisdiction: text("jurisdiction").notNull(),
+  year: integer("year").notNull(),
+  lineKey: text("line_key").notNull(),
+  entered: integer("entered", { mode: "boolean" }).notNull().default(false),
+  override: real("override"),
+}, (t) => [uniqueIndex("tax_line_marks_user_pack_line").on(t.userId, t.jurisdiction, t.year, t.lineKey)]);
+
+export const taxDocumentMarks = sqliteTable("tax_document_marks", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  jurisdiction: text("jurisdiction").notNull(),
+  year: integer("year").notNull(),
+  documentKey: text("document_key").notNull(),
+  gathered: integer("gathered", { mode: "boolean" }).notNull().default(false),
+  note: text("note"),
+}, (t) => [uniqueIndex("tax_document_marks_user_pack_doc").on(t.userId, t.jurisdiction, t.year, t.documentKey)]);
+
+/* --- #47 TAX CLASSIFICATION ---------------------------------------------------
+   What one jurisdiction treats a Security as for tax, per reader (GLOSSARY §
+   Tax classification). `securities` is shared and carries no `user_id`, and a
+   classification is someone's statement about it, so it lives here, scoped.
+
+   `provenance` says who said so: `SOURCE`, `READER` or `MODEL`. A `MODEL` row is
+   a proposal until `confirmed`, and a fund line reads only confirmed rows: an
+   unconfirmed proposal withholds exactly as an absent one does (ADR-0031's
+   pattern: a model's word reaches a figure only through the reader's hand).
+   `citation` is the document the model named, kept so the reader confirms
+   against something they can open. Never read off the Security's name. */
+export const taxClassifications = sqliteTable("tax_classifications", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  securityId: text("security_id").notNull(),
+  jurisdiction: text("jurisdiction").notNull(),
+  value: text("value").notNull(),
+  provenance: text("provenance").notNull(),
+  confirmed: integer("confirmed", { mode: "boolean" }).notNull().default(false),
+  citation: text("citation"),
+  setAt: text("set_at").notNull(),
+}, (t) => [uniqueIndex("tax_classifications_user_security").on(t.userId, t.securityId, t.jurisdiction)]);
+/* --- end #47 --- */
+/* --- #51 FILED SNAPSHOTS: the one tax table that HOLDS a derived figure --------
+   Marking a pack Filed stores the Form inputs as they stood that day, and this is
+   the exception to "a Form input is recomputed on every read" on purpose
+   (ADR-0008, a history the inputs cannot give back): once a re-import moves a
+   figure, the figure that was filed is gone from the transactions, and "changed
+   since filed" has nothing to compare against. The ADR's second condition holds
+   in a different shape here: an import must NOT refresh it, because refreshing it
+   would erase exactly the difference it exists to show. Deleting the row loses
+   only the past it recorded, never a figure the app cannot recompute; unfiling
+   does exactly that.
+
+   `inputs` is JSON, `{ [lineKey]: { figure, derived } }`, each a number or null
+   (withheld). One row per pack, keyed like the marks. `filed_on` is an ISO date. */
+export const taxFiledSnapshots = sqliteTable("tax_filed_snapshots", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  jurisdiction: text("jurisdiction").notNull(),
+  year: integer("year").notNull(),
+  filedOn: text("filed_on").notNull(),
+  inputs: text("inputs").notNull(),
+}, (t) => [uniqueIndex("tax_filed_snapshots_user_pack").on(t.userId, t.jurisdiction, t.year)]);
+/* --- end #51 --- */
 
 /* ---------------------------------------------------------------------------
    What is being saved toward.

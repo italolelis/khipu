@@ -925,3 +925,82 @@ export async function researchValuation(opts: {
     costUsd: r.costUsd,
   };
 }
+
+/* --- #47 ---------------------------------------------------------------------
+   WHAT A SECURITY IS FOR ONE COUNTRY'S TAX, researched rather than recalled
+   (ADR-0031, ADR-0036). A classification can decide a partial exemption, so a
+   wrong one moves a tax figure; the model's answer is therefore only a PROPOSAL,
+   stored unconfirmed with the document it cites, and counts for nothing until the
+   reader confirms it. Search is appended, never configured, as `researchTerms`
+   argues: a fund type from recall is a plausible guess shaped like a fact.
+
+   THIS TASK KNOWS NO COUNTRY. The values and what each means are the
+   jurisdiction pack's (`FormsPack.classifications`, `classificationBrief`); the
+   task carries only what holds for any of them: read a document, cite it, and
+   leave out what was not read. It used to carry Germany's statute and its own
+   copy of the values, so a value added to the pack was one no model could
+   propose.
+--------------------------------------------------------------------------- */
+
+const CLASSIFICATION_SYSTEM = (brief: string) => `You classify securities for a country's tax by reading each one's own documents.
+
+${brief}
+
+Rules that matter more than completeness:
+- citation is an https link to the page or document you read. If you read nothing about an ISIN, leave it out of the answer. Leaving one out is a good outcome; a guess is not.
+- basis is one sentence naming what the document said.`;
+
+export type ClassificationProposal = { isin: string; value: string; citation: string; basis: string };
+
+export async function researchClassifications(opts: {
+  apiKey: string;
+  models?: string[];
+  /** What each value means, from the jurisdiction pack. */
+  brief: string;
+  /** The values the pack declares; the model may answer nothing else. */
+  values: string[];
+  securities: Array<{ isin: string; name: string }>;
+}) {
+  const base = opts.models?.length ? opts.models : DEFAULT_MODELS.categorise;
+  const models = base.map((m) => (m.includes(":online") ? m : `${m}:online`));
+  const schema = {
+    name: "classifications",
+    schema: {
+      type: "object",
+      additionalProperties: false,
+      required: ["classifications"],
+      properties: {
+        classifications: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            required: ["isin", "value", "citation", "basis"],
+            properties: {
+              isin: { type: "string", description: "Exactly as given in the input" },
+              value: { type: "string", enum: opts.values },
+              citation: { type: "string" },
+              basis: { type: "string" },
+            },
+          },
+        },
+      },
+    },
+  };
+  const user = ["Securities to classify:", ...opts.securities.map((s) => `- ${s.isin} (${s.name})`)].join("\n");
+  /* ONE BATCH PER CALL, and the caller batches (`CLASSIFICATION_BATCH` in
+     src/services/tax-classification.ts). 2,500 tokens for every security at once
+     went entirely on a reasoning model's thinking and returned no answer; 8,000
+     is what the other batched tasks here give a batch. */
+  const r = await chatJson<{ classifications: ClassificationProposal[] }>({
+    apiKey: opts.apiKey, models, system: CLASSIFICATION_SYSTEM(opts.brief), user, schema, temperature: 0, maxTokens: 8000,
+  });
+  return {
+    classifications: r.data.classifications ?? [],
+    model: r.model,
+    promptTokens: r.promptTokens,
+    completionTokens: r.completionTokens,
+    costUsd: r.costUsd,
+  };
+}
+/* --- end #47 --- */

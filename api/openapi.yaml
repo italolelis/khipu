@@ -85,6 +85,10 @@ tags:
   - name: Retirement
     description: Pensions and state provision, what they are worth today, the pot they are projected to grow to and the income it would fall short of. State provision is income from a date, never a balance, and is in no net worth.
   # --- end khipu-private#284 ---
+  # --- #46 tax pack ---
+  - name: Tax
+    description: The Form inputs Khipu prepares for a Tax year's official forms, keyed to their numbered lines, with your ticks and overrides beside them. Never the tax owed, never a refund, never filed.
+  # --- end #46 ---
   # --- khipu-private#253 subscriptions ---
   - name: Subscriptions
     description: What you have signed up to, the recurring charges Khipu detected but you have not confirmed, and what each contract says about leaving.
@@ -6847,6 +6851,457 @@ paths:
           $ref: "#/components/responses/Problem"
   # --- end khipu-private#270 ---
 
+  # --- #46 tax pack ---
+  /tax/years:
+    get:
+      operationId: getTaxYears
+      summary: List your Tax years and the state of each
+      description: |
+        Every Tax year from the first year Khipu holds transactions for up to the open
+        year, newest first. `state` is `OPEN` while the year has not ended (everything in
+        it is provisional), `PREPARING` once it has, `FILED` once marked filed. A year
+        with no pack is in the state that says why, with `unavailable` carrying the
+        sentence: `NO_RESIDENCE` (no residence recorded for the year, which you can
+        set), `CHANGED_RESIDENCE` (a year of moving country, which is not supported) or
+        `NO_FORMS` (no forms for that country yet). `leading_year` is the year being
+        prepared. Khipu never states tax owed. Needs `khipu.tax.read` (or `khipu.read`).
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.tax.read]
+      responses:
+        "200":
+          description: The Tax years.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaxYears"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /tax/years/{year}:
+    parameters:
+      - $ref: "#/components/parameters/TaxYear"
+    get:
+      operationId: getTaxPack
+      summary: Read one Tax year's pack
+      description: |
+        The Form inputs Khipu prepared for the official Form lines of one Tax year, each
+        a figure or `WITHHELD` with the condition that would fill it, with its workings,
+        any Line override of yours beside Khipu's own figure, whether you ticked it
+        entered, and the documents it rests on. Built under the year's residence: a year
+        with no pack has `unavailable` with the reason and no forms. Never the tax owed.
+        A year that has not begun is `404`. Needs `khipu.tax.read` (or `khipu.read`).
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.tax.read]
+      responses:
+        "200":
+          description: The Tax pack.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaxPack"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /tax/years/{year}/export:
+    parameters:
+      - $ref: "#/components/parameters/TaxYear"
+    get:
+      operationId: exportTaxPack
+      summary: Download one Tax year's pack as CSV
+      description: |
+        The same pack as `getTaxPack`, one row per line in the form's own order, to hand
+        to an advisor: the form, the instance (a Property's name on a form filed per
+        Property), the line number and the form's own wording where the year declares
+        them, the figure that goes on the form, its provenance, Khipu's own figure, your
+        override, whether you ticked it entered, why a withheld line is withheld, and the
+        authority. A withheld line's figure is empty, never `0`. The file is RFC 4180 with
+        a UTF-8 byte order mark, returned as text inside JSON with the name to save it
+        under; figures use a decimal point, with cents only on a line that takes them.
+        A year with no pack is `422`; one that has not begun is `404`. Needs
+        `khipu.tax.read` (or `khipu.read`).
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.tax.read]
+      responses:
+        "200":
+          description: The Tax pack as a CSV file.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaxPackExport"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /tax/years/{year}/residence:
+    parameters:
+      - $ref: "#/components/parameters/TaxYear"
+    put:
+      operationId: setTaxResidence
+      summary: Record where you lived for tax in one year
+      description: |
+        Replaces the year's residence. A pack is built under it; the open year falls back
+        to your profile's country when none is recorded, and an earlier year with none has
+        no pack. `changed_residence: true` marks a year you moved country, which Khipu does
+        not prepare. A year that has not begun is `422`. Needs `khipu.tax.write`.
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.tax.write]
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaxResidence"
+      responses:
+        "200":
+          description: The residence as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaxResidenceWritten"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /tax/years/{year}/lines/{line_key}:
+    parameters:
+      - $ref: "#/components/parameters/TaxYear"
+      - name: line_key
+        in: path
+        required: true
+        description: The line's `key` in the year's pack.
+        schema:
+          type: string
+    patch:
+      operationId: updateTaxLine
+      summary: Tick a Form line entered, or set or clear its Line override
+      description: |
+        A JSON Merge Patch (RFC 7396): send only what changes. `entered` is your tick;
+        `override` is your own figure for the line, which outranks Khipu's while Khipu's
+        stays beside it, and `null` clears it. A line the year's pack does not declare is
+        `404`; a year with no pack is `422`. Needs `khipu.tax.write`.
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.tax.write]
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/TaxLinePatch"
+      responses:
+        "200":
+          description: The line's marks after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaxLineWritten"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "415":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /tax/years/{year}/documents/{document_key}:
+    parameters:
+      - $ref: "#/components/parameters/TaxYear"
+      - name: document_key
+        in: path
+        required: true
+        description: The document's `key` in the year's pack.
+        schema:
+          type: string
+    patch:
+      operationId: updateTaxDocument
+      summary: Tick a document gathered, or set its note
+      description: |
+        A JSON Merge Patch (RFC 7396): send only what changes. A blank or `null` note
+        clears it. A document the year's pack does not declare is `404`; a year with no
+        pack is `422`. Needs `khipu.tax.write`.
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.tax.write]
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/TaxDocumentPatch"
+      responses:
+        "200":
+          description: The document's marks after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaxDocumentWritten"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "415":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  # --- end #46 ---
+  # --- #47 ---
+  /tax/classifications:
+    get:
+      operationId: getTaxClassifications
+      summary: List your securities with their Tax classification
+      description: |
+        Every security you hold or held, with what it is for your country's tax forms (for
+        Germany: which fund type, a share, or neither), who said so, and a model's proposal
+        waiting for you, if any. `values` are the classifications your country's pack
+        declares. The country is the one `year` was prepared under, the open year's when
+        `year` is absent. A country whose pack classifies nothing, or a year with no
+        residence recorded, is `422`. Needs `khipu.tax.read` (or `khipu.read`).
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.tax.read]
+      parameters:
+        - $ref: "#/components/parameters/ClassificationYear"
+      responses:
+        "200":
+          description: The classifications.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaxClassifications"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /tax/classifications/{security_id}:
+    parameters:
+      - name: security_id
+        in: path
+        required: true
+        description: The security's id, as `GET /tax/classifications` lists it.
+        schema:
+          type: string
+    put:
+      operationId: setTaxClassification
+      summary: Set a security's Tax classification yourself
+      description: |
+        Your classification is final: no model proposal overwrites it. A value your
+        country's pack does not declare is `422`; a security that is not yours is `404`.
+        Needs `khipu.tax.write`.
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.tax.write]
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaxClassificationPut"
+      responses:
+        "200":
+          description: The classification as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaxClassificationWritten"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /tax/classifications/confirmations:
+    post:
+      operationId: confirmTaxClassifications
+      summary: Confirm a model's proposed classifications, many at once
+      description: |
+        A model's proposal counts for nothing until you confirm it. Name the securities
+        whose proposals you accept; a security with no proposal waiting is `422`, naming
+        it, and nothing is confirmed. Needs `khipu.tax.write`.
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.tax.write]
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaxClassificationConfirmation"
+      responses:
+        "200":
+          description: How many were confirmed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaxClassificationsConfirmed"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /tax/classifications/proposals:
+    post:
+      operationId: proposeTaxClassifications
+      summary: Ask a model, with web search, to propose classifications
+      description: |
+        For each security with an ISIN and no classification, a model reads the fund's own
+        documents and proposes a value, citing the https page it read. A proposal without
+        a citation, for an ISIN not asked about, or with a value your pack does not declare
+        is dropped. Proposals are stored unconfirmed and change no figure until you confirm
+        them with `POST /tax/classifications/confirmations`; your own classifications are
+        never overwritten. Answers `202 Accepted` with `Location` at the job. `422` when
+        OpenRouter is not connected or your country classifies nothing; `409` while one is
+        running. Needs `khipu.ai.write` and `khipu.tax.read`; follow the job with
+        `khipu.jobs.read`. `dry_run=true` claims and rolls back the job and calls no model.
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.ai.write]
+      parameters:
+        - $ref: "#/components/parameters/ClassificationYear"
+        - $ref: "#/components/parameters/DryRun"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: The research was accepted and is running.
+          headers:
+            Location:
+              description: The job, to poll.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobStarted"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  # --- end #47 ---
+
+  # --- #51 tax filed snapshots ---
+  /tax/years/{year}/filing:
+    parameters:
+      - $ref: "#/components/parameters/TaxYear"
+    patch:
+      operationId: updateTaxFiling
+      summary: Mark a Tax year's pack filed, or unfile it
+      description: |
+        Marking a pack filed stores its Form inputs as they stand, so a later import
+        that moves a figure shows as `changed_since_filing` on that line. Marking it
+        filed again takes a fresh snapshot, which is how an amended return becomes the
+        new baseline. `filed: false` discards the snapshot. Only an ended year can be
+        filed, and a year with no pack cannot: both `422`. A year that has not begun is
+        `404`. Needs `khipu.tax.write`.
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.tax.write]
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/TaxFilingPatch"
+      responses:
+        "200":
+          description: The pack's filing after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaxFilingWritten"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "415":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  # --- end #51 ---
+
 components:
   securitySchemes:
     bearerAuth:
@@ -6891,6 +7346,7 @@ components:
         - balance_as_of
         - balance_source
         - derived_from
+        - ownership_share
       properties:
         id:
           type: string
@@ -6949,6 +7405,13 @@ components:
                   type: string
                 across:
                   type: string
+        ownership_share:
+          type: [number, "null"]
+          format: decimal
+          description: |
+            The fraction of this account that is yours, for tax forms, as you set it
+            with `ownership_share` on the patch. `null` means you have not, and the
+            default applies: half of an account its Source calls joint, else all of it.
 
     ApiRoot:
       type: object
@@ -7077,7 +7540,9 @@ components:
     AccountPatch:
       type: object
       additionalProperties: false
-      description: A JSON Merge Patch. A member left out is unchanged; none may be `null`.
+      description: |
+        A JSON Merge Patch. A member left out is unchanged; only `ownership_share` may be
+        `null`, which clears it back to the default.
       properties:
         name:
           type: string
@@ -7088,6 +7553,16 @@ components:
         currency:
           type: string
           pattern: "^[A-Z]{3}$"
+        # --- #47 ---
+        ownership_share:
+          type: [number, "null"]
+          format: decimal
+          exclusiveMinimum: 0
+          maximum: 1
+          description: |
+            The fraction of this account that is yours, for tax forms. Absent or `null`
+            means the default: half of an account its Source calls joint, else all of it.
+        # --- end #47 ---
 
     AccountWritten:
       description: |
@@ -10026,6 +10501,23 @@ components:
           $ref: "#/components/schemas/Money"
         note:
           type: string
+        # --- #48 ---
+        land_share_pct:
+          type: number
+          format: double
+          minimum: 0
+          exclusiveMaximum: 100
+          description: The part of the price that is land, as a percentage. Only the building depreciates.
+        land_share_source:
+          type: string
+          description: Where the land share came from, one of `contract`, `authority`, `valuation` or `estimate`.
+        ownership_share:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+          maximum: 1
+          description: The reader's part of the property as a fraction, 1 being all of it. A Tax pack applies it to the lines drawn from this property.
+        # --- end #48 ---
         purchase_price:
           $ref: "#/components/schemas/Money"
         at_cost:
@@ -10162,6 +10654,23 @@ components:
           exclusiveMinimum: 0
         note:
           type: string
+        # --- #48 ---
+        land_share_pct:
+          type: number
+          format: double
+          minimum: 0
+          exclusiveMaximum: 100
+          description: The part of the price that is land, as a percentage. Only the building depreciates.
+        land_share_source:
+          type: string
+          description: Where the land share came from, one of `contract`, `authority`, `valuation` or `estimate`.
+        ownership_share:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+          maximum: 1
+          description: The reader's part of the property as a fraction, 1 being all of it. A Tax pack applies it to the lines drawn from this property.
+        # --- end #48 ---
 
     PropertyPatch:
       type: object
@@ -10213,6 +10722,23 @@ components:
           exclusiveMinimum: 0
         note:
           type: [string, "null"]
+        # --- #48 ---
+        land_share_pct:
+          type: [number, "null"]
+          format: double
+          minimum: 0
+          exclusiveMaximum: 100
+          description: The part of the price that is land, as a percentage. Only the building depreciates.
+        land_share_source:
+          type: [string, "null"]
+          description: Where the land share came from, one of `contract`, `authority`, `valuation` or `estimate`.
+        ownership_share:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+          maximum: 1
+          description: The reader's part of the property as a fraction, 1 being all of it. A Tax pack applies it to the lines drawn from this property.
+        # --- end #48 ---
 
     Cost:
       type: object
@@ -14329,6 +14855,708 @@ components:
           description: When the token stops working.
     # --- end khipu-private#270 ---
 
+    # --- #46 tax pack ---
+    TaxCountry:
+      type: object
+      required: [code, name]
+      properties:
+        code:
+          type: string
+          description: ISO 3166-1 alpha-2.
+          examples: [DE]
+        name:
+          type: string
+          examples: [Germany]
+
+    TaxYearState:
+      type: string
+      description: |
+        `OPEN`: the year has not ended and everything in it is provisional. `PREPARING`:
+        it has ended and is not marked filed. `FILED`: marked filed. With no pack, the
+        state says why: `NO_RESIDENCE`, no residence is recorded for the year, which you
+        can set; `CHANGED_RESIDENCE`, you moved country that year, which Khipu does not
+        prepare; `NO_FORMS`, Khipu has no forms for the country, a gap in Khipu and not
+        in your affairs.
+      x-extensible-enum: [OPEN, PREPARING, FILED, NO_RESIDENCE, CHANGED_RESIDENCE, NO_FORMS]
+
+    TaxUnavailable:
+      type: object
+      description: Why a year has no pack. `reason` is the sentence the app shows.
+      required: [why, reason]
+      properties:
+        why:
+          type: string
+          x-extensible-enum: [NO_RESIDENCE, CHANGED_RESIDENCE, NO_FORMS]
+        reason:
+          type: string
+          minLength: 1
+          examples: [No tax forms for Portugal yet]
+
+    TaxYears:
+      type: object
+      required: [open_year, years]
+      properties:
+        open_year:
+          type: integer
+          format: int32
+        leading_year:
+          type: integer
+          format: int32
+          description: The year being prepared. Absent when no year has a pack, or when every ended year is filed.
+        years:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaxYearRow"
+
+    TaxYearRow:
+      type: object
+      required: [year, state, lines_entered, lines_total]
+      properties:
+        year:
+          type: integer
+          format: int32
+        state:
+          $ref: "#/components/schemas/TaxYearState"
+        country:
+          $ref: "#/components/schemas/TaxCountry"
+        unavailable:
+          $ref: "#/components/schemas/TaxUnavailable"
+        lines_entered:
+          type: integer
+          format: int32
+        lines_total:
+          type: integer
+          format: int32
+        filed_on:
+          type: string
+          format: date
+          example: "2026-05-31"
+          description: When the pack was marked filed. Absent until it is.
+        lines_changed_since_filing:
+          type: integer
+          format: int32
+          description: |
+            Lines whose figure moved since the pack was filed, removed lines included, the
+            same count as the pack's `filing.lines_changed`. Absent until it is filed.
+
+    TaxResidence:
+      type: object
+      additionalProperties: false
+      required: [country]
+      properties:
+        country:
+          type: string
+          description: ISO 3166-1 alpha-2.
+          examples: [DE]
+        changed_residence:
+          type: boolean
+          default: false
+          description: You moved country this year. Such a year is not prepared.
+
+    TaxResidenceWritten:
+      type: object
+      required: [year, country, changed_residence]
+      properties:
+        year:
+          type: integer
+          format: int32
+        country:
+          type: string
+        changed_residence:
+          type: boolean
+        dry_run:
+          type: boolean
+          const: true
+          description: Present and true when nothing was stored.
+
+    TaxResidenceRead:
+      type: object
+      required: [source, changed_residence]
+      properties:
+        country:
+          type: string
+          description: ISO 3166-1 alpha-2. Absent when none is known for the year.
+        source:
+          type: string
+          description: The year's own record, your profile (the open year only), or none.
+          x-extensible-enum: [RECORDED, PROFILE, NONE]
+        changed_residence:
+          type: boolean
+
+    TaxPack:
+      type: object
+      required: [year, state, provisional, residence, forms, documents, lines_entered, lines_total, lines_ready]
+      properties:
+        year:
+          type: integer
+          format: int32
+        state:
+          $ref: "#/components/schemas/TaxYearState"
+        provisional:
+          type: boolean
+          description: The year has not ended, so any figure may still move.
+        country:
+          $ref: "#/components/schemas/TaxCountry"
+        currency:
+          type: string
+          format: iso-4217
+        residence:
+          $ref: "#/components/schemas/TaxResidenceRead"
+        unavailable:
+          $ref: "#/components/schemas/TaxUnavailable"
+        lines_entered:
+          type: integer
+          format: int32
+        lines_total:
+          type: integer
+          format: int32
+        lines_ready:
+          type: integer
+          format: int32
+          description: Lines with a figure, Khipu's or your own.
+        filing:
+          $ref: "#/components/schemas/TaxPackFiling"
+        forms:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaxForm"
+        documents:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaxDocument"
+
+    TaxForm:
+      type: object
+      description: >-
+        One instance of a form. A form filed once per subject (Anlage V, once per
+        property) appears once per subject, each with its own lines, ticks and
+        documents; `ref` tells the instances apart.
+      required: [key, ref, name, plain, reading, lines_entered, lines_total, lines_needing_you, lines]
+      properties:
+        key:
+          type: string
+          examples: [KAP]
+        ref:
+          type: string
+          description: This instance. The form key, qualified with its subject when the form is filed per subject.
+          examples: [KAP, "V@property:12"]
+        subject:
+          $ref: "#/components/schemas/TaxFormSubject"
+        name:
+          type: string
+          examples: [Anlage KAP]
+        plain:
+          type: string
+          examples: [Capital income]
+        reading:
+          type: string
+          x-extensible-enum: [INVESTMENTS, PROPERTY]
+        lines_entered:
+          type: integer
+          format: int32
+        lines_total:
+          type: integer
+          format: int32
+        lines_needing_you:
+          type: integer
+          format: int32
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaxLine"
+
+    TaxPackExport:
+      type: object
+      required: [filename, media_type, csv]
+      properties:
+        filename:
+          type: string
+          description: The name to save the file under, such as `khipu-tax-2025-de.csv`.
+        media_type:
+          type: string
+          const: text/csv
+        csv:
+          type: string
+          description: The file's text, byte order mark included.
+
+    TaxFormSubject:
+      type: object
+      description: Who a per-subject form instance is filed for.
+      required: [kind, id, name]
+      properties:
+        kind:
+          type: string
+          x-extensible-enum: [PROPERTY]
+        id:
+          type: string
+        name:
+          type: string
+
+    TaxLine:
+      type: object
+      required: [key, line_key, form, plain_label, explanation, authority, figure, derived, provenance, entered, needs_you, takes_cents, workings, sources, documents]
+      properties:
+        key:
+          type: string
+          description: >-
+            This line in this pack, and the key its marks are written under: the
+            declared line key, qualified with its form's subject on a per-subject form.
+          examples: [kap-interest, "v-interest@property:12"]
+        line_key:
+          type: string
+          description: The declared line, the same on every instance of its form.
+        takes_cents:
+          type: boolean
+          description: >-
+            Whether the form takes cents on this line. When false the form takes whole
+            units, and Khipu's figure is already rounded in the filer's favour, with the
+            exact amount in the workings.
+        form:
+          type: string
+        line_number:
+          type: integer
+          format: int32
+          description: The printed line number. Absent when the year's layout is not known, never last year's.
+        official_label:
+          type: string
+          description: The form's own wording, untranslated. Absent with the number.
+        plain_label:
+          type: string
+        explanation:
+          type: string
+        authority:
+          type: string
+          description: The legal section the figure rests on.
+        figure:
+          $ref: "#/components/schemas/MoneyFigure"
+        derived:
+          $ref: "#/components/schemas/MoneyFigure"
+        override:
+          $ref: "#/components/schemas/Money"
+        provenance:
+          type: string
+          x-extensible-enum: [DERIVED, OVERRIDE, WITHHELD]
+        changed_since_filing:
+          $ref: "#/components/schemas/TaxLineChangedSinceFiling"
+        entered:
+          type: boolean
+        needs_you:
+          type: boolean
+        fix:
+          type: string
+          description: The one action that fills a withheld line, when you can take one.
+        # --- #43 certificate lines ---
+        figure_from:
+          $ref: "#/components/schemas/TaxLineFigureFrom"
+        cross_check:
+          $ref: "#/components/schemas/TaxLineCrossCheck"
+        # --- end #43 certificate lines ---
+        workings:
+          type: array
+          items:
+            type: string
+        sources:
+          type: array
+          items:
+            type: object
+            required: [label, amount]
+            properties:
+              label:
+                type: string
+              amount:
+                $ref: "#/components/schemas/Money"
+        documents:
+          type: array
+          items:
+            type: string
+        # --- #47 ---
+        needs:
+          type: array
+          description: What the line asks of you; absent when nothing.
+          items:
+            $ref: "#/components/schemas/TaxLineNeed"
+        # --- end #47 ---
+
+    TaxDocument:
+      type: object
+      required: [key, document_key, label, why, gathered, lines]
+      properties:
+        key:
+          type: string
+          description: The key its marks are written under, qualified with a subject when the document is one instance's.
+        document_key:
+          type: string
+          description: The declared document, the same for every subject.
+        subject:
+          $ref: "#/components/schemas/TaxFormSubject"
+        label:
+          type: string
+        why:
+          type: string
+        gathered:
+          type: boolean
+        note:
+          type: string
+        lines:
+          type: array
+          items:
+            type: string
+
+    TaxLinePatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        entered:
+          type: boolean
+        override:
+          type: [number, "null"]
+          format: decimal
+
+    TaxLineWritten:
+      type: object
+      required: [year, line_key, entered]
+      properties:
+        year:
+          type: integer
+          format: int32
+        line_key:
+          type: string
+        entered:
+          type: boolean
+        override:
+          type: number
+          format: decimal
+          description: Your figure for the line. Absent when none is set.
+        dry_run:
+          type: boolean
+          const: true
+          description: Present and true when nothing was stored.
+
+    TaxDocumentPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        gathered:
+          type: boolean
+        note:
+          type: [string, "null"]
+
+    TaxDocumentWritten:
+      type: object
+      required: [year, document_key, gathered]
+      properties:
+        year:
+          type: integer
+          format: int32
+        document_key:
+          type: string
+        gathered:
+          type: boolean
+        note:
+          type: string
+        dry_run:
+          type: boolean
+          const: true
+          description: Present and true when nothing was stored.
+    # --- end #46 ---
+    # --- #47 ---
+    TaxLineNeed:
+      description: |
+        What a line asks of you, where its figure is: an Ownership share it applied, or a
+        security whose Tax classification would fill it.
+      oneOf:
+        - type: object
+          required: [kind, account_id, account, share, basis]
+          properties:
+            kind:
+              type: string
+              const: OWNERSHIP_SHARE
+            account_id:
+              type: string
+            account:
+              type: string
+            share:
+              type: number
+              format: decimal
+              description: The fraction of the account counted as yours.
+            basis:
+              type: string
+              x-extensible-enum: [READER, JOINT_DEFAULT, WHOLE]
+            authority:
+              type: string
+        - type: object
+          required: [kind, security_id, name]
+          properties:
+            kind:
+              type: string
+              const: TAX_CLASSIFICATION
+            security_id:
+              type: string
+            name:
+              type: string
+            isin:
+              type: string
+            proposal:
+              $ref: "#/components/schemas/TaxClassificationProposal"
+        - type: object
+          description: |
+            Charges found in your transactions that would fill the line once confirmed as
+            Costs of a property. They count for nothing until then; confirm each with
+            `acceptCostProposal`, passing `cost_kind`.
+          required: [kind, property_id, cost_kind, proposals, total]
+          properties:
+            kind:
+              type: string
+              const: COST_PROPOSALS
+            property_id:
+              type: string
+            cost_kind:
+              type: string
+            proposals:
+              type: array
+              items:
+                type: object
+                required: [key, date, amount, description]
+                properties:
+                  key:
+                    type: string
+                  date:
+                    type: string
+                    format: date
+                    example: "2024-03-01"
+                  amount:
+                    type: number
+                    format: decimal
+                  description:
+                    type: string
+            total:
+              type: number
+              format: decimal
+
+    TaxClassificationProposal:
+      type: object
+      required: [value]
+      properties:
+        value:
+          type: string
+        citation:
+          type: string
+          description: The https page the model read.
+
+    TaxClassificationValue:
+      type: object
+      required: [value, label, fund]
+      properties:
+        value:
+          type: string
+        label:
+          type: string
+        fund:
+          type: boolean
+
+    TaxClassifications:
+      type: object
+      required: [country, values, securities]
+      properties:
+        country:
+          $ref: "#/components/schemas/TaxCountry"
+        values:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaxClassificationValue"
+        securities:
+          type: array
+          items:
+            type: object
+            required: [security_id, name]
+            properties:
+              security_id:
+                type: string
+              name:
+                type: string
+              isin:
+                type: string
+              asset_class:
+                type: string
+                description: What the Source said it is, which is not a classification.
+              classification:
+                type: object
+                required: [value, provenance]
+                properties:
+                  value:
+                    type: string
+                  provenance:
+                    type: string
+                    x-extensible-enum: [SOURCE, READER, MODEL]
+              proposal:
+                $ref: "#/components/schemas/TaxClassificationProposal"
+
+    TaxClassificationPut:
+      type: object
+      additionalProperties: false
+      required: [value]
+      properties:
+        value:
+          type: string
+        year:
+          type: integer
+          format: int32
+          description: |
+            The Tax year whose residence decides the country, as that year's pack is
+            prepared under it. Absent: the open year.
+
+    TaxClassificationWritten:
+      type: object
+      required: [security_id, value, provenance]
+      properties:
+        security_id:
+          type: string
+        value:
+          type: string
+        provenance:
+          type: string
+          const: READER
+        dry_run:
+          type: boolean
+          const: true
+          description: Present and true when nothing was stored.
+
+    TaxClassificationConfirmation:
+      type: object
+      additionalProperties: false
+      required: [security_ids]
+      properties:
+        security_ids:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        year:
+          type: integer
+          format: int32
+          description: |
+            The Tax year whose residence decides the country, as that year's pack is
+            prepared under it. Absent: the open year.
+
+    TaxClassificationsConfirmed:
+      type: object
+      required: [confirmed]
+      properties:
+        confirmed:
+          type: integer
+          format: int32
+        dry_run:
+          type: boolean
+          const: true
+          description: Present and true when nothing was stored.
+    # --- end #47 ---
+
+    # --- #51 tax filed snapshots ---
+    TaxFilingPatch:
+      type: object
+      additionalProperties: false
+      required: [filed]
+      properties:
+        filed:
+          type: boolean
+          description: "`true` marks the pack filed and stores its snapshot; `false` unfiles it."
+
+    TaxFilingWritten:
+      type: object
+      required: [year, filed]
+      properties:
+        year:
+          type: integer
+          format: int32
+        filed:
+          type: boolean
+        filed_on:
+          type: string
+          format: date
+          example: "2026-05-31"
+          description: When it was marked filed. Absent when it is not filed.
+        dry_run:
+          type: boolean
+          const: true
+          description: Present and true when nothing was stored.
+
+    # --- #43 certificate lines ---
+    TaxLineFigureFrom:
+      type: object
+      description: |
+        Present on a certificate line: its figure is what you copy from this
+        document, and Khipu's own sum is only the check in `cross_check`. Until you
+        enter it, `figure` is withheld asking for the document, whatever Khipu summed.
+      required: [document_key, label]
+      properties:
+        document_key:
+          type: string
+          description: The declared document, as in the pack's `documents`.
+          examples: [bank-tax-certificates]
+        label:
+          type: string
+
+    TaxLineCrossCheck:
+      type: object
+      description: |
+        Khipu's own sum beside the figure you copied, on a certificate line. A
+        difference is reported, never resolved: neither figure is changed.
+      required: [khipu]
+      properties:
+        khipu:
+          $ref: "#/components/schemas/MoneyFigure"
+        difference:
+          $ref: "#/components/schemas/Money"
+        matches:
+          type: boolean
+          description: >-
+            Whether your figure and Khipu's agree once the line's rounding is applied
+            to yours. Present with `difference`, which is yours less Khipu's; both are
+            absent before you enter a figure or when Khipu has no sum.
+    # --- end #43 certificate lines ---
+
+    TaxLineChangedSinceFiling:
+      type: object
+      description: |
+        A line whose figure is not the one filed. `was` is what was filed, known or
+        withheld; `added` is a line the filing did not have at all.
+      required: [was, added]
+      properties:
+        was:
+          $ref: "#/components/schemas/MoneyFigure"
+        added:
+          type: boolean
+
+    TaxPackFiling:
+      type: object
+      description: What a filed pack remembers, and what there is to tell the tax office.
+      required: [filed_on, lines_changed, removed]
+      properties:
+        filed_on:
+          type: string
+          format: date
+          example: "2026-05-31"
+        lines_changed:
+          type: integer
+          format: int32
+          description: Lines whose figure moved since filing, plus the removed ones.
+        removed:
+          type: array
+          description: Lines the filing had that the pack no longer shows.
+          items:
+            type: object
+            required: [key, plain_label, was]
+            properties:
+              key:
+                type: string
+              plain_label:
+                type: string
+              was:
+                $ref: "#/components/schemas/MoneyFigure"
+    # --- end #51 ---
+
   responses:
     Unauthenticated:
       description: |
@@ -14408,3 +15636,23 @@ components:
       schema:
         type: string
   # --- end khipu-private#254 property parameters ---
+  # --- #46 tax parameters ---
+    TaxYear:
+      name: year
+      in: path
+      required: true
+      description: The Tax year, such as 2025.
+      schema:
+        type: integer
+        format: int32
+    ClassificationYear:
+      name: year
+      in: query
+      required: false
+      description: |
+        The Tax year whose residence decides the country, as that year's pack is prepared
+        under it. Absent: the open year.
+      schema:
+        type: integer
+        format: int32
+  # --- end #46 tax parameters ---

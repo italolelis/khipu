@@ -2,6 +2,25 @@ import {
   brazilMarginal, germanMarginal, portugalMarginal, ukMarginal, usMarginal,
 } from "./marginal";
 import type { Jurisdiction, PropertyPack } from "./types";
+/* --- #46 --- */
+import type { FormsPack } from "./types";
+/* --- #48 --- */
+/* --- #50 --- */
+import { GERMAN_YEAR_END } from "./germany/year-end";
+/* --- end #50 --- */
+import { ANLAGE_V_2025, ANLAGE_V_DOCUMENTS, ANLAGE_V_LINES } from "./germany-property";
+/* --- end #48 --- */
+/* --- #47 --- */
+import {
+  GERMAN_BASISZINS, GERMAN_CLASSIFICATION_BRIEF, GERMAN_CLASSIFICATION_FROM_ASSET_CLASS, GERMAN_CLASSIFICATIONS, INVESTMENT_DOCUMENTS, INVESTMENT_LINE_MAPS, INVESTMENT_LINES,
+} from "./germany/investments";
+/* --- end #47 --- */
+/* --- #49 --- */
+import {
+  CRYPTO_DOCUMENTS, CRYPTO_LINE_MAPS, CRYPTO_LINES, GERMAN_CRYPTO_PERIOD_YEARS, GERMAN_LIMITS,
+} from "./germany/crypto";
+/* --- end #49 --- */
+/* --- end #46 --- */
 
 /** Asked by every jurisdiction that estimates a rate. */
 const incomeField = (label: string, help: string) =>
@@ -92,6 +111,25 @@ const GERMANY_PROPERTY: PropertyPack = {
         + "invoice: this registers the lender's security, so it is a cost of "
         + "borrowing rather than part of what the property cost. TWO LENDERS "
         + "usually means two charges and two sets of fees.",
+    },
+    {
+      kind: "loan-interest", localName: "Schuldzinsen",
+      /* THE STATUTE'S WORDS MATCH ALONE: "Schuldzinsen" (§9 Abs. 1 Satz 3 Nr. 1
+         EStG), and the interest a lender charges on an undrawn loan,
+         "Bereitstellungszinsen". "Zinsen" alone is far too common (an overdraft's
+         "Sollzinsen", a savings account's), so it counts only beside one of the
+         property's own loans: a German lender books interest alone as
+         "Darl.-Leistung <account> Zinsen <amount>". "Darlehen" is NOT a pattern:
+         a payout ("Auszahlung Darlehen") and a repayment are the loan itself, so
+         they veto the match rather than make it. */
+      patterns: ["schuldzinsen", "darlehenszinsen", "bereitstellungszinsen"],
+      loanPatterns: ["zinsen"],
+      excludes: ["tilgung", "auszahlung"],
+      boundToLoan: true,
+      recurring: true,
+      note: "Interest paid on a loan that bought or improved the property, including "
+        + "commitment interest on an amount not yet drawn. Never the repayment of the "
+        + "loan itself, which is why a debit that also names Tilgung is left for you.",
     },
     {
       kind: "service-charge", localName: "Hausgeld / Nebenkosten",
@@ -193,10 +231,96 @@ export const GENERIC: Jurisdiction = {
   fields: [],
 };
 
+/* --- #46 GERMANY'S FORMS ---------------------------------------------------
+   The four forms a resident's investments and lettings reach, and nothing
+   else: Anlage KAP (capital income), KAP-INV (investment funds), SO (private
+   sales and other income, which is where crypto goes) and V (letting).
+
+   EACH SLICE ADDS ITS FORM'S LINES with their rules, their per-year numbers and
+   their documents, so a form with none yet says it has none, which is true,
+   rather than carrying a line it cannot fill. Anlage V's (#48) are in
+   `germany-property.ts`; only 2025's numbers are declared, because a year's
+   layout is read from that year's official form and last year's is never lent.
+   Sources for everything here: docs/research/tax-germany-research.md. */
+const GERMANY_FORMS: FormsPack = {
+  reviewedYear: 2026,
+  /* "Cent-Beträge runden Sie zu Ihren Gunsten auf volle Euro-Beträge auf oder ab, es
+     sei denn, die Vordrucke sehen ausdrücklich die Eintragung von Cent-Beträgen vor."
+     Each line says which way it rounds, read off the 2025 forms' fields (",–" is
+     whole euros, "EUR Ct" takes cents); docs/research/tax-germany-research.md. */
+  rounding: { authority: "Anleitung zur Einkommensteuererklärung 2025, So füllen Sie die Vordrucke aus" },
+  forms: [
+    { key: "KAP", name: "Anlage KAP", plain: "Capital income", reading: "investments" },
+    { key: "KAP-INV", name: "Anlage KAP-INV", plain: "Investment funds", reading: "investments" },
+    { key: "SO", name: "Anlage SO", plain: "Private sales and other income", reading: "investments" },
+    /* One per let property, as the form is filed: each has its own lines, ticks and documents. */
+    { key: "V", name: "Anlage V", plain: "Letting", reading: "property", per: "property" },
+  ],
+  lines: [
+    /* --- #48 --- */
+    ...ANLAGE_V_LINES,
+    /* --- end #48 --- */
+    /* --- #47 --- */
+    ...INVESTMENT_LINES,
+    /* --- end #47 --- */
+    /* --- #49 --- */
+    ...CRYPTO_LINES,
+    /* --- end #49 --- */
+  ],
+  lineMaps: {
+    /* --- #48 --- */
+    2025: { ...ANLAGE_V_2025, /* #47 */ ...INVESTMENT_LINE_MAPS[2025], /* #49 */ ...CRYPTO_LINE_MAPS[2025] },
+    /* --- end #48 --- */
+    /* --- #47 --- KAP and KAP-INV's 2024 numbers; Anlage V's 2024 are not declared */
+    2024: { ...INVESTMENT_LINE_MAPS[2024] },
+    /* --- end #47 --- */
+  },
+  matching: {
+    /* Per depot, which is how the banks apply it and how the tax office reads it:
+       one security at two brokers is two queues. */
+    security: { order: "FIFO", scope: "ACCOUNT", authority: "§20 Abs. 4 Satz 7 EStG" },
+    /* Per wallet, the simplification the 2025 letter allows. */
+    crypto: { order: "FIFO", scope: "ACCOUNT", authority: "BMF 06.03.2025" },
+  },
+  /* The base rate the Vorabpauschale is computed from, published each January
+     for that year. 2027's is not out yet, so there is no row for it. #47: every
+     year since the 2018 regime, each with its BMF letter, in `germany/investments.ts`. */
+  rates: [...GERMAN_BASISZINS],
+  documents: {
+    /* --- #48 --- */
+    ...ANLAGE_V_DOCUMENTS,
+    /* --- end #48 --- */
+    /* --- #47 --- */
+    ...INVESTMENT_DOCUMENTS,
+    /* --- end #47 --- */
+    /* --- #49 --- */
+    ...CRYPTO_DOCUMENTS,
+    /* --- end #49 --- */
+  },
+  /* --- #49 --- */
+  limits: GERMAN_LIMITS,
+  /* --- end #49 --- */
+  /* Joint creditors are entitled in equal shares unless something else is
+     agreed, which is the presumption a joint account starts from. */
+  jointAccountShare: { share: 0.5, authority: "§430 BGB" },
+  /* --- #47 --- */
+  classifications: GERMAN_CLASSIFICATIONS,
+  classificationBrief: GERMAN_CLASSIFICATION_BRIEF,
+  classificationFromAssetClass: GERMAN_CLASSIFICATION_FROM_ASSET_CLASS,
+  /* --- end #47 --- */
+  /* --- #50 --- */
+  yearEnd: GERMAN_YEAR_END,
+  /* --- end #50 --- */
+};
+/* --- end #46 --- */
+
 export const GERMANY: Jurisdiction = {
   code: "DE",
   name: "Germany",
   property: GERMANY_PROPERTY,
+  /* --- #46 --- */
+  forms: GERMANY_FORMS,
+  /* --- end #46 --- */
   currency: "EUR",
   locale: "de-DE",
   brief:
@@ -212,6 +336,7 @@ export const GERMANY: Jurisdiction = {
     "equity (Aktien) losses can only offset equity gains.",
   allowances: [
     {
+      key: "sparer-pauschbetrag",
       label: "Annual investment income allowance", localName: "Sparerpauschbetrag",
       amount: 1000, currency: "EUR",
       note: "Per person and per year, 2,000 for a jointly assessed couple. Claimed by filing " +
@@ -226,7 +351,7 @@ export const GERMANY: Jurisdiction = {
      flat rate applies however long they were held. That asymmetry is why the
      field is crypto-specific rather than one period per jurisdiction. */
   cryptoHoldingPeriod: {
-    years: 1,
+    years: GERMAN_CRYPTO_PERIOD_YEARS, // #49: one figure, read by the SO rules too
     label: "Outside income tax on a private sale",
     localName: "Spekulationsfrist",
     authority: "§23 EStG",

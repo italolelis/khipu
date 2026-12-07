@@ -65,6 +65,11 @@ const Property = z.object({
   sold_date: z.string().optional(),
   sold_price: Money.optional(),
   note: z.string().optional(),
+  /* --- #48 --- */
+  land_share_pct: z.number().optional(),
+  land_share_source: z.string().optional(),
+  ownership_share: z.number().optional(),
+  /* --- end #48 --- */
   purchase_price: Money,
   at_cost: MoneyFigure,
   acquisition_costs: MoneyFigure,

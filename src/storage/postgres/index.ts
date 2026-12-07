@@ -117,6 +117,7 @@ import type {
 /* --- end khipu-private#145 --- */
 /* --- wip/147-subs --- */
 import type { NewSubscription, StoredSubscription, SubscriptionPatch } from "@/domain/store";
+import type { StoredTaxClassification } from "@/domain/store";
 /* --- end wip/147-subs --- */
 /* --- wip/147-ai-goals --- */
 import type {
@@ -227,6 +228,8 @@ function boundTo(tx: Tx): Runner {
  */
 const IMPORTER_OWNS = [
   "date", "amount", "currency", "description", "counterparty", "isInternal", "internalReason", "movement",
+  // #47: Tax at source and what a payment was paid on are facts the adapter read off the statement.
+  "taxOf", "taxCountry", "paidOn",
 ] as const satisfies readonly (keyof NewTransaction)[];
 
 function importerFacts(incoming: NewTransaction): Partial<NewTransaction> {
@@ -622,6 +625,9 @@ export function createStore(userId: UserId, held?: Held): Store {
               subscriptionLocked: schema.transactions.subscriptionLocked,
               note: schema.transactions.note,
               importedAt: schema.transactions.importedAt,
+              taxOf: schema.transactions.taxOf,
+              taxCountry: schema.transactions.taxCountry,
+              paidOn: schema.transactions.paidOn,
               inserted: sql<boolean>`xmax = 0`,
             });
 
@@ -2027,6 +2033,128 @@ export function createStore(userId: UserId, held?: Held): Store {
         )));
       },
     },
+
+    /* --- #46 THE TAX PACK'S READER STATE: the SQLite adapter's copy carries the argument. --- */
+    tax: {
+      /* --- #47 --- */
+      async classifications(jurisdiction) {
+        const rows = await onClient((tx) => tx.select({
+          securityId: schema.taxClassifications.securityId, jurisdiction: schema.taxClassifications.jurisdiction,
+          value: schema.taxClassifications.value, provenance: schema.taxClassifications.provenance,
+          confirmed: schema.taxClassifications.confirmed, citation: schema.taxClassifications.citation,
+          setAt: schema.taxClassifications.setAt,
+        }).from(schema.taxClassifications).where(and(
+          eq(schema.taxClassifications.userId, userId), eq(schema.taxClassifications.jurisdiction, jurisdiction),
+        )).orderBy(asc(schema.taxClassifications.securityId)));
+        return rows as StoredTaxClassification[];
+      },
+
+      async setClassification(row) {
+        await onClient((tx) => tx.insert(schema.taxClassifications).values({ ...row, userId })
+          .onConflictDoUpdate({
+            target: [schema.taxClassifications.userId, schema.taxClassifications.securityId,
+              schema.taxClassifications.jurisdiction],
+            set: {
+              value: row.value, provenance: row.provenance, confirmed: row.confirmed,
+              citation: row.citation, setAt: row.setAt,
+            },
+          }));
+      },
+      /* --- end #47 --- */
+
+      async residences() {
+        return onClient((tx) => tx.select({
+          year: schema.taxResidences.year, country: schema.taxResidences.country,
+          changedResidence: schema.taxResidences.changedResidence,
+        }).from(schema.taxResidences)
+          .where(eq(schema.taxResidences.userId, userId))
+          .orderBy(asc(schema.taxResidences.year)));
+      },
+
+      async setResidence(row) {
+        await onClient((tx) => tx.insert(schema.taxResidences).values({ ...row, userId })
+          .onConflictDoUpdate({
+            target: [schema.taxResidences.userId, schema.taxResidences.year],
+            set: { country: row.country, changedResidence: row.changedResidence },
+          }));
+      },
+
+      async lineMarks(jurisdiction, year) {
+        return onClient((tx) => tx.select({
+          jurisdiction: schema.taxLineMarks.jurisdiction, year: schema.taxLineMarks.year,
+          lineKey: schema.taxLineMarks.lineKey, entered: schema.taxLineMarks.entered,
+          override: schema.taxLineMarks.override,
+        }).from(schema.taxLineMarks).where(and(
+          eq(schema.taxLineMarks.userId, userId), eq(schema.taxLineMarks.jurisdiction, jurisdiction),
+          year === undefined ? undefined : eq(schema.taxLineMarks.year, year),
+        )).orderBy(asc(schema.taxLineMarks.year), asc(schema.taxLineMarks.lineKey)));
+      },
+
+      async markLine(row) {
+        await onClient((tx) => tx.insert(schema.taxLineMarks).values({ ...row, userId })
+          .onConflictDoUpdate({
+            target: [schema.taxLineMarks.userId, schema.taxLineMarks.jurisdiction,
+              schema.taxLineMarks.year, schema.taxLineMarks.lineKey],
+            set: { entered: row.entered, override: row.override },
+          }));
+      },
+
+      async documentMarks(jurisdiction, year) {
+        return onClient((tx) => tx.select({
+          jurisdiction: schema.taxDocumentMarks.jurisdiction, year: schema.taxDocumentMarks.year,
+          documentKey: schema.taxDocumentMarks.documentKey, gathered: schema.taxDocumentMarks.gathered,
+          note: schema.taxDocumentMarks.note,
+        }).from(schema.taxDocumentMarks).where(and(
+          eq(schema.taxDocumentMarks.userId, userId), eq(schema.taxDocumentMarks.jurisdiction, jurisdiction),
+          year === undefined ? undefined : eq(schema.taxDocumentMarks.year, year),
+        )).orderBy(asc(schema.taxDocumentMarks.year), asc(schema.taxDocumentMarks.documentKey)));
+      },
+
+      async markDocument(row) {
+        await onClient((tx) => tx.insert(schema.taxDocumentMarks).values({ ...row, userId })
+          .onConflictDoUpdate({
+            target: [schema.taxDocumentMarks.userId, schema.taxDocumentMarks.jurisdiction,
+              schema.taxDocumentMarks.year, schema.taxDocumentMarks.documentKey],
+            set: { gathered: row.gathered, note: row.note },
+          }));
+      },
+
+      /* --- #51 FILED SNAPSHOTS: the SQLite adapter's copy carries the argument. --- */
+      async filedSnapshot(jurisdiction, year) {
+        const rows = await onClient((tx) => tx.select().from(schema.taxFiledSnapshots).where(and(
+          eq(schema.taxFiledSnapshots.userId, userId), eq(schema.taxFiledSnapshots.jurisdiction, jurisdiction),
+          eq(schema.taxFiledSnapshots.year, year),
+        )));
+        const row = rows[0];
+        return row ? { jurisdiction, year, filedOn: row.filedOn, inputs: JSON.parse(row.inputs) } : null;
+      },
+
+      async filedSnapshots(jurisdiction) {
+        const rows = await onClient((tx) => tx.select().from(schema.taxFiledSnapshots).where(and(
+          eq(schema.taxFiledSnapshots.userId, userId), eq(schema.taxFiledSnapshots.jurisdiction, jurisdiction),
+        )).orderBy(asc(schema.taxFiledSnapshots.year)));
+        return rows.map((r) => ({ jurisdiction, year: r.year, filedOn: r.filedOn, inputs: JSON.parse(r.inputs) }));
+      },
+
+      async saveFiledSnapshot(row) {
+        const inputs = JSON.stringify(row.inputs);
+        await onClient((tx) => tx.insert(schema.taxFiledSnapshots).values({
+          userId, jurisdiction: row.jurisdiction, year: row.year, filedOn: row.filedOn, inputs,
+        }).onConflictDoUpdate({
+          target: [schema.taxFiledSnapshots.userId, schema.taxFiledSnapshots.jurisdiction, schema.taxFiledSnapshots.year],
+          set: { filedOn: row.filedOn, inputs },
+        }));
+      },
+
+      async discardFiledSnapshot(jurisdiction, year) {
+        await onClient((tx) => tx.delete(schema.taxFiledSnapshots).where(and(
+          eq(schema.taxFiledSnapshots.userId, userId), eq(schema.taxFiledSnapshots.jurisdiction, jurisdiction),
+          eq(schema.taxFiledSnapshots.year, year),
+        )));
+      },
+      /* --- end #51 --- */
+    },
+    /* --- end #46 --- */
     /* --- end khipu-private#147 --- */
 
     /* =======================================================================

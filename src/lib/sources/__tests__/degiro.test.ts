@@ -131,7 +131,61 @@ test("the adapter is registered, and says what it derives and what it reports", 
   assert.equal(registered.category, "broker");
   assert.deepEqual(registered.capabilities, {
     accounts: true, transactions: true, balances: "reports", holdings: "derives", incremental: false,
+    taxAtSource: { payments: "gross", deductsFor: [], breakdown: "itemised" },
   });
+});
+
+/* --- #47 Tax at source ---------------------------------------------------- */
+
+test("THE TAX LINE IS TAX AT SOURCE OF ITS DIVIDEND: linked, summing with it to the cash received", async () => {
+  const scope = await freshScope();
+  await ingest(scope, "degiro", await parseAccount([
+    ledger({ date: "03-03-2026", ...ALPHA, desc: "Dividendensteuer", ccy: "USD", change: "-1,50", balance: "8,50" }),
+    ledger({ date: "03-03-2026", ...ALPHA, desc: "Dividende", ccy: "USD", change: "10,00", balance: "10,00" }),
+  ]), { fileName: ACCOUNT_FILE });
+
+  const rows = await scope.store.transactions.list();
+  const payment = rows.find((r) => r.amount === 10)!;
+  const tax = rows.find((r) => r.amount === -1.5)!;
+  assert.equal(tax.taxOf, payment.externalId, "the tax row names the payment it was taken from");
+  assert.equal(payment.taxOf, null, "the payment is not itself tax");
+  assert.equal(payment.amount + tax.amount, 8.5, "gross and tax sum to the cash received");
+  assert.equal(tax.taxCountry, null, "Degiro's line states no country, so none is recorded");
+  assert.equal(payment.paidOn, ALPHA.isin);
+  assert.equal(tax.paidOn, ALPHA.isin);
+
+  /* ADR-0021's net reading is unchanged: one payer-day, net of the tax. */
+  const payments = await scope.store.reports.dividendPayments();
+  assert.deepEqual(payments.map((p) => p.amount), [8.5]);
+});
+
+test("a dividend with no tax line writes no tax row", async () => {
+  const scope = await freshScope();
+  await ingest(scope, "degiro", await parseAccount([
+    ledger({ date: "03-03-2026", ...BETA, desc: "Dividende", ccy: "EUR", change: "4,00", balance: "4,00" }),
+  ]), { fileName: ACCOUNT_FILE });
+  const rows = await scope.store.transactions.list();
+  assert.equal(rows.length, 1);
+  assert.equal(rows.filter((r) => r.taxOf !== null).length, 0);
+});
+
+test("a restated dividend links each tax line to its own leg, minutes apart", async () => {
+  const scope = await freshScope();
+  await ingest(scope, "degiro", await parseAccount([
+    ledger({ date: "04-03-2026", time: "11:00", ...ALPHA, desc: "Dividendensteuer", ccy: "USD", change: "-0,90", balance: "5,10" }),
+    ledger({ date: "04-03-2026", time: "11:00", ...ALPHA, desc: "Dividende", ccy: "USD", change: "6,00", balance: "6,00" }),
+    ledger({ date: "04-03-2026", time: "10:30", ...ALPHA, desc: "Dividendensteuer", ccy: "USD", change: "1,50", balance: "0,00" }),
+    ledger({ date: "04-03-2026", time: "10:30", ...ALPHA, desc: "Dividende", ccy: "USD", change: "-10,00", balance: "-1,50" }),
+    ledger({ date: "04-03-2026", time: "10:00", ...ALPHA, desc: "Dividendensteuer", ccy: "USD", change: "-1,50", balance: "8,50" }),
+    ledger({ date: "04-03-2026", time: "10:00", ...ALPHA, desc: "Dividende", ccy: "USD", change: "10,00", balance: "10,00" }),
+  ]), { fileName: ACCOUNT_FILE });
+  const rows = await scope.store.transactions.list();
+  const byId = new Map(rows.map((r) => [r.externalId, r]));
+  for (const tax of rows.filter((r) => /tax/i.test(r.description))) {
+    const payment = byId.get(tax.taxOf ?? "");
+    assert.ok(payment, `tax ${tax.amount} is not linked`);
+    assert.equal(Math.sign(payment.amount), -Math.sign(tax.amount), "a tax pairs with the leg of the opposite sign");
+  }
 });
 
 test("EACH CURRENCY IS ITS OWN CASH ACCOUNT, WITH DEGIRO'S OWN BALANCE AND THE DAY IT WAS TRUE", async () => {

@@ -77,6 +77,11 @@ export type AccountOverview = {
    */
   derivedFrom: { rows: number; from: string; across: string } | null;
   /**
+   * The fraction of the account that is the reader's, for tax forms (#47), as
+   * they set it; null when they have not, and the pack's default applies.
+   */
+  ownershipShare: number | null;
+  /**
    * What the account holds besides its cash, in the reporting currency.
    *
    * THE BALANCE IS CASH, AND ON AN INVESTMENT ACCOUNT CASH IS THE LEAST OF IT.

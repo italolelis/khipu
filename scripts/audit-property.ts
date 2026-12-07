@@ -149,14 +149,14 @@ check("14   status is derived, not chosen", typeof p1.status === "string" && p1.
    interesting case in a holding period is a boundary, and a function that reads
    the date cannot be tested at one. */
 const AUDIT_ASOF = new Date().toISOString().slice(0, 10);
-const dm = holdingMilestone({ countryCode: "DE", contractDate: "2026-01-10" }, AUDIT_ASOF);
+const dm = holdingMilestone({ countryCode: "DE", contractDate: "2026-01-10" }, AUDIT_ASOF, "DE");
 check("31a  the milestone is computable", dm != null && typeof dm.daysAway === "number",
   dm ? `${dm.label} in ${dm.daysAway}d` : "");
 const rendered = readFileSync("src/views/PropertyDetail.tsx", "utf8").includes("holdingMilestone")
   || readFileSync("src/lib/property/present.ts", "utf8").includes("holdingMilestone");
 check("31b  and a screen shows it", rendered, rendered ? "" : "GAP — no view calls holdingMilestone");
-check("32   GB says nothing about one",
-  holdingMilestone({ countryCode: "GB", contractDate: "2026-01-10" }, AUDIT_ASOF) == null);
+check("32   a GB residence says nothing about one",
+  holdingMilestone({ countryCode: "DE", contractDate: "2026-01-10" }, AUDIT_ASOF, "GB") == null);
 
 // 37,38,40 — detection by statutory word
 check("37   statutory word matches", matchCostPattern("DE","FINANZAMT GRUNDERWERBSTEUER")[0]?.kind === "transfer-tax");

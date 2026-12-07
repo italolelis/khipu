@@ -48,12 +48,20 @@ import { inputClass } from "./field";
  * negative interest rate and `portfolio/actions.ts` rejects a negative value. An
  * option nothing selects is an option that will be wrong when something finally
  * does, so it is gone until a field needs it.
+ *
+ * ONE FIELD NOW DOES (#47): a tax form line that is a net of gains and losses
+ * (Anlage KAP Zeile 19, KAP-INV's sale lines) is negative in a year that lost,
+ * and the reader's own figure for it has to be able to say so. `signed` keeps
+ * one leading minus and nothing else.
  */
 const ALLOWED = /[^\d.,\s]/g;
+const ALLOWED_SIGNED = /[^\d.,\s-]/g;
+/** Only a leading minus is a sign; one anywhere else is a typo. */
+const oneLeadingMinus = (s: string) => (s.startsWith("-") ? "-" : "") + s.replace(/-/g, "");
 /** A count has no decimal part and no thousands separator to get wrong. */
 const ALLOWED_INTEGER = /[^\d]/g;
 
-export function NumberInput({ value, onValueChange, integer = false, className, ...props }: {
+export function NumberInput({ value, onValueChange, integer = false, signed = false, className, ...props }: {
   value: string;
   /** The sanitised string, not an event — there is nothing else to want here. */
   onValueChange: (v: string) => void;
@@ -68,6 +76,8 @@ export function NumberInput({ value, onValueChange, integer = false, className, 
    * takes away without anybody noticing.
    */
   integer?: boolean;
+  /** A figure that may be negative: one leading minus is kept. Ignored with `integer`. */
+  signed?: boolean;
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type">) {
   return (
     <input
@@ -84,7 +94,9 @@ export function NumberInput({ value, onValueChange, integer = false, className, 
       onChange={(e) => {
         const el = e.currentTarget;
         const typed = el.value;
-        const next = typed.replace(integer ? ALLOWED_INTEGER : ALLOWED, "");
+        const next = integer ? typed.replace(ALLOWED_INTEGER, "")
+          : signed ? oneLeadingMinus(typed.replace(ALLOWED_SIGNED, ""))
+            : typed.replace(ALLOWED, "");
         if (next !== value) { onValueChange(next); return; }
 
         /* ---------------------------------------------------------------------

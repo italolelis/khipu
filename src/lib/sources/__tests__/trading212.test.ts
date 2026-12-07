@@ -78,3 +78,35 @@ for (const stalled of ["/equity/account/cash", "/equity/history/dividends", "/eq
     }
   });
 }
+
+/* --- #47 Tax at source ---------------------------------------------------------
+   Trading 212's API states a dividend net and no tax: no tax row is written, the
+   payment is the cash received (ADR-0021's reading, unchanged), it names the
+   Security it was paid on, and the adapter declares its payments net so a Tax
+   pack withholds the lines that need the gross. Invented figures. */
+test("A TRADING 212 DIVIDEND IS THE CASH RECEIVED, WITH NO TAX ROW, and names what it was paid on", { timeout: 5_000 }, async () => {
+  const realSetTimeout = globalThis.setTimeout;
+  mock.method(globalThis, "setTimeout", ((fn: () => void) => realSetTimeout(fn, 0)) as unknown as typeof setTimeout);
+  mock.method(globalThis, "fetch", (input: string | URL) => {
+    const path = new URL(String(input)).pathname;
+    const body = path.endsWith("/equity/positions") ? []
+      : path.endsWith("/cash") ? { free: 0 }
+      : path.endsWith("/equity/history/dividends") ? {
+        items: [{
+          ticker: "EXMPL_US_EQ", instrument: { ticker: "EXMPL_US_EQ", name: "Example Corp", isin: "US0000000009" },
+          reference: "div-1", quantity: 10, amount: 4.25, amountInEuro: 4.25, grossAmountPerShare: 0.5,
+          paidOn: "2026-03-02T10:00:00Z",
+        }],
+        nextPagePath: null,
+      }
+      : { items: [], nextPagePath: null };
+    return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+  });
+  const result = await trading212Adapter.fetch!(CREDS, {});
+  const dividends = result.transactions.filter((t) => /^Dividend/.test(t.description));
+  assert.equal(dividends.length, 1);
+  assert.equal(dividends[0]!.amount, 4.25, "the cash received, unchanged");
+  assert.equal(dividends[0]!.paidOnIsin, "US0000000009");
+  assert.equal(result.transactions.filter((t) => t.taxOf !== undefined).length, 0, "a Source reporting no tax writes no tax row");
+  assert.equal(trading212Adapter.capabilities.taxAtSource?.payments, "net");
+});

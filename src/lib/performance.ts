@@ -3,7 +3,7 @@ import type { Scope } from "@/lib/scope";
 import { securityKeyFor, toBase } from "@/lib/prices/sync";
 import { loadFxRates, type FxRates } from "@/lib/money/currency";
 import { buildLots, type LotLedger, type LotRefusal, type LotTrade } from "@/lib/lots";
-import { rewardBasis } from "@/lib/rewards";
+import { isReward, rewardBasis } from "@/lib/rewards";
 import { brokerSplitLegs, splitCalendar } from "@/lib/splits";
 import {
   annualisedVol, compareRisk, monthlyReturns,
@@ -142,12 +142,18 @@ export type BenchmarkPoint = { date: string; index: number; carried?: true };
 const DAY = 86_400_000;
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
 
-type Trade = {
+export type Trade = {
   date: string; securityId: string; accountId: string; quantity: number; amount: number;
   /** The trade's own currency, which is not always the reporting one. */
   currency: string;
   /** A Reward's value on arrival, in `currency`; see `lib/rewards.ts`. */
   basis?: number;
+  /**
+   * The row is a Reward, whether or not it carries a value: a Reward with no
+   * price has no `basis`, and without this it is indistinguishable from a unit
+   * that arrived in kind.
+   */
+  reward?: true;
   /** What the source said the movement was; null when it did not. */
   movement?: "trade" | "transfer" | null;
 };
@@ -160,7 +166,7 @@ type Trade = {
  * a tenth of its real size — verified against Nvidia, whose June 2024 split
  * made the reconstruction read 14.9 shares against an actual 40.4.
  */
-async function loadTrades(scope: Scope): Promise<Trade[]> {
+export async function loadTrades(scope: Scope): Promise<Trade[]> {
   /* ONTO THE PORT: `Reporting.securityTrades()` for the transactions
      themselves, and no join to `securities` — that table carries no `user_id`
      and belongs on the shared store. `src/domain/reporting.ts` § SecurityTrade
@@ -196,6 +202,7 @@ async function loadTrades(scope: Scope): Promise<Trade[]> {
       /* FROM THE RAW QUANTITY, NOT THE RESTATED ONE: the basis is money, and a
          split no more changes what a reward was worth than what a buy cost. */
       basis: rewardBasis(r),
+      ...(isReward(r.description) ? { reward: true as const } : {}),
       movement: r.movement,
     };
   });

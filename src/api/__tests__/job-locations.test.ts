@@ -124,6 +124,12 @@ const CASES: Record<string, Case> = {
     await callApi("PUT", `/api/employers/${employer}/news-watch`, { headers: c.headers, json: { watching: true } });
     return { reply: await callApi("POST", `/api/employers/${employer}/news-checks?dry_run=true`, { headers: c.headers }) };
   },
+  /* --- #47 --- a country whose pack classifies securities, which the research needs */
+  proposeTaxClassifications: async (c) => {
+    await saveProfile(c.scope, { residence: "DE" });
+    return post("/api/tax/classifications/proposals")(c);
+  },
+  /* --- end #47 --- */
   // Two start together, so the reply is a list and `Location` is the collection.
   createSync: async (c) => {
     await connected(c);

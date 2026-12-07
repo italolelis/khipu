@@ -1,0 +1,118 @@
+"use server";
+import { currentScope } from "@/lib/auth/current";
+import {
+  setTaxResidence, updateTaxDocument, updateTaxFiling, updateTaxLine,
+  type TaxDocumentChange, type TaxLineChange,
+} from "@/services/tax";
+import { OperationNotFound, OperationRefused, sessionContext } from "@/services/operation";
+/* --- #47 --- */
+import { updateAccount } from "@/services/accounts";
+import {
+  confirmTaxClassifications, proposeTaxClassifications, setTaxClassification,
+} from "@/services/tax-classification";
+import { JobBusy } from "@/services/jobs";
+/* --- end #47 --- */
+
+/* ---------------------------------------------------------------------------
+   The Tax section's writes, from the browser (#46). Thin, like every action
+   since ADR-0009: resolve the session, call the Operation in
+   `src/services/tax.ts`, shape the reply for the screen. Every refusal (a line
+   the year's pack does not declare, a year with no pack, a figure that is not
+   one) is the Service's, where the API reaches it too.
+
+   NO `revalidatePath`: every route is `force-dynamic`, and the views pair each
+   write with `useRefresh()` so the reply is not held for a re-render.
+--------------------------------------------------------------------------- */
+
+type Reply = { ok: true } | { ok: false; message: string };
+
+const refusal = (e: unknown): { ok: false; message: string } => {
+  if (e instanceof OperationRefused || e instanceof OperationNotFound) return { ok: false, message: e.message };
+  throw e;
+};
+
+/** A line ticked as entered, or the reader's own figure set or cleared. */
+export async function markTaxLine(year: number, line: string, change: TaxLineChange): Promise<Reply> {
+  const scope = await currentScope();
+  try {
+    await updateTaxLine(sessionContext(scope), { year, line, change });
+    return { ok: true };
+  } catch (e) { return refusal(e); }
+}
+
+/** A document ticked as gathered, or its note written. */
+export async function markTaxDocument(year: number, document: string, change: TaxDocumentChange): Promise<Reply> {
+  const scope = await currentScope();
+  try {
+    await updateTaxDocument(sessionContext(scope), { year, document, change });
+    return { ok: true };
+  } catch (e) { return refusal(e); }
+}
+
+/** Where the reader was resident for an ended Tax year. */
+export async function recordTaxResidence(year: number, country: string, changedResidence: boolean): Promise<Reply> {
+  const scope = await currentScope();
+  try {
+    await setTaxResidence(sessionContext(scope), { year, country, changedResidence });
+    return { ok: true };
+  } catch (e) { return refusal(e); }
+}
+
+/* --- #47 ------------------------------------------------------------------- */
+
+/** The reader's own Tax classification of one security. */
+export async function classifyTaxSecurity(year: number, securityId: string, value: string): Promise<Reply> {
+  const scope = await currentScope();
+  try {
+    await setTaxClassification(sessionContext(scope), { securityId, value, year });
+    return { ok: true };
+  } catch (e) { return refusal(e); }
+}
+
+/** Confirm a model's proposals, all those named at once. */
+export async function confirmTaxProposals(year: number, securityIds: string[]): Promise<Reply> {
+  const scope = await currentScope();
+  try {
+    await confirmTaxClassifications(sessionContext(scope), { securityIds, year });
+    return { ok: true };
+  } catch (e) { return refusal(e); }
+}
+
+export type ClassificationResearch = { ok: true; jobId: string } | { ok: false; message: string };
+
+/**
+ * Start the model's research into what each unclassified security is. Proposals
+ * only. ANSWERS WITH THE JOB'S ID, which the screen polls: it used to answer a
+ * bare `ok`, so the screen could not tell running from finished from failed, and
+ * a job that failed looked exactly like a press that did nothing.
+ */
+export async function researchTaxClassifications(year: number): Promise<ClassificationResearch> {
+  const scope = await currentScope();
+  try {
+    const job = await proposeTaxClassifications(sessionContext(scope), { year });
+    return { ok: true, jobId: job.id };
+  } catch (e) {
+    if (e instanceof JobBusy) return { ok: false, message: "Classifications are already being proposed." };
+    return refusal(e);
+  }
+}
+
+/** The reader's Ownership share of an account, as a fraction; null returns it to the default. */
+export async function setAccountShare(accountId: string, share: number | null): Promise<Reply> {
+  const scope = await currentScope();
+  try {
+    await updateAccount(sessionContext(scope), { id: accountId, patch: { ownershipShare: share } });
+    return { ok: true };
+  } catch (e) { return refusal(e); }
+}
+/* --- end #47 --- */
+/* --- #51 --- */
+/** An ended year's pack marked Filed, or unfiled. Filing again takes a fresh snapshot. */
+export async function markTaxFiled(year: number, filed: boolean): Promise<Reply> {
+  const scope = await currentScope();
+  try {
+    await updateTaxFiling(sessionContext(scope), { year, filed });
+    return { ok: true };
+  } catch (e) { return refusal(e); }
+}
+/* --- end #51 --- */

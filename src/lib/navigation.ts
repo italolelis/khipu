@@ -30,7 +30,7 @@
 
 import {
   Activity, ArrowLeftRight, Award, Bitcoin, Briefcase, Building2, CalendarDays, ChartPie,
-  Coins, Cog, FileUp, HandCoins, KeyRound, Landmark, LayoutDashboard, Lightbulb, LineChart,
+  ClipboardList, Coins, Cog, FileText, FileUp, FolderOpen, HandCoins, KeyRound, Landmark, LayoutDashboard, Lightbulb, LineChart,
   Plug, Receipt, Repeat, Ruler, Scale, ScrollText, SlidersHorizontal, Table2,
   Tags, Target, Umbrella, UserRound, Wallet, ListChecks,
   type LucideIcon,
@@ -205,6 +205,12 @@ export const NAV_GROUPS: NavGroup[] = [
          can click is the same overclaim as a figure the app cannot defend. */
       { key: "equity", href: "/equity", label: "Equity", status: "ready", icon: Award,
         blurb: "Grants an employer gave you, and how many units they come to. Never part of net worth." },
+      /* TAX (#46), LAST IN WEALTH: a Tax pack is what the reader owns and earned, read
+         back as the lines of the official forms. The blurb says what it never does,
+         because "tax" in a finance app invites the one figure this section refuses
+         to state (ADR-0036). */
+      { key: "tax", href: "/tax", label: "Tax", status: "ready", icon: FileText,
+        blurb: "Each year's official forms, line by line, with the figure to type in. Never the tax owed." },
     ],
   },
   {
@@ -694,8 +700,38 @@ export const TRANSACTIONS_NAV: SubNav = {
   carry: [], items: TRANSACTIONS_VIEWS,
 };
 
+/**
+ * One Tax year's readings (#46): its Overview, a tab per reading of its forms, and
+ * the documents it rests on.
+ *
+ * ON THE RECORD, LIKE PROPERTY. `/tax` lists the Tax years and has no strip; the
+ * year is the record, so `/tax/2025` is its Overview and `/tax/2025/investments` its
+ * investment forms. A form within a reading is `?form=`, a filter on that tab
+ * alone, so nothing is carried.
+ *
+ * A TAB PER READING, NOT PER FORM. The forms are the pack's (Germany declares four,
+ * another country a different number), while the readings are the two kinds of
+ * money a pack reads. A tab per form would make this list a function of the
+ * reader's residence; it is a constant, and a form is chosen inside its reading.
+ */
+export const TAX_VIEWS: SubSection[] = [
+  { key: "overview", label: "Overview", icon: ClipboardList,
+    blurb: "The year's forms, how many lines of each are entered, and what still needs you." },
+  { key: "investments", label: "Investments", icon: LineChart,
+    blurb: "The forms for capital income and disposals, a line at a time, with the figure to copy." },
+  { key: "property", label: "Property", icon: Building2,
+    blurb: "The forms for letting, a line at a time, with the figure to copy." },
+  { key: "documents", label: "Documents", icon: FolderOpen,
+    blurb: "The statements and papers the year's lines rest on, to gather or hand to an advisor." },
+];
+
+export const TAX_NAV: SubNav = {
+  section: "tax", label: "Tax", path: "/tax", dynamic: true,
+  carry: [], items: TAX_VIEWS,
+};
+
 export const SUB_NAVS: SubNav[] = [
-  PORTFOLIO_NAV, PROPERTY_NAV, EQUITY_NAV, GOALS_NAV, SETTINGS_NAV, ACCOUNT_NAV, TRANSACTIONS_NAV,
+  PORTFOLIO_NAV, PROPERTY_NAV, EQUITY_NAV, GOALS_NAV, SETTINGS_NAV, ACCOUNT_NAV, TRANSACTIONS_NAV, TAX_NAV,
 ];
 
 /**

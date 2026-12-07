@@ -92,6 +92,14 @@ export type Transaction = {
   note: string | null;
   /** Seconds since the epoch, as an integer. Not milliseconds. */
   importedAt: number;
+  /* --- #47 --- */
+  /** Tax at source: the `externalId` of the payment in this account it was taken from. `db/schema.ts` § tax_of. */
+  taxOf: string | null;
+  /** The country that levied it, only when the Source stated it. */
+  taxCountry: string | null;
+  /** The Security a dividend or distribution was paid on. Never a share movement. */
+  paidOn: string | null;
+  /* --- end #47 --- */
 };
 
 /**
@@ -124,6 +132,11 @@ export type NewTransaction = {
   subscriptionLocked?: boolean;
   note?: string | null;
   importedAt?: number;
+  /* --- #47 --- */
+  taxOf?: string | null;
+  taxCountry?: string | null;
+  paidOn?: string | null;
+  /* --- end #47 --- */
 };
 
 /**

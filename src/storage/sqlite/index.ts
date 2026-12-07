@@ -130,6 +130,7 @@ import type {
 /* --- end khipu-private#145 --- */
 /* --- wip/147-subs --- */
 import type { NewSubscription, StoredSubscription, SubscriptionPatch } from "@/domain/store";
+import type { StoredTaxClassification } from "@/domain/store";
 /* --- end wip/147-subs --- */
 /* --- wip/147-ai-goals --- */
 import type {
@@ -181,6 +182,8 @@ import { jobRepository } from "./jobs";
  */
 const IMPORTER_OWNS = [
   "date", "amount", "currency", "description", "counterparty", "isInternal", "internalReason", "movement",
+  // #47: Tax at source and what a payment was paid on are facts the adapter read off the statement.
+  "taxOf", "taxCountry", "paidOn",
 ] as const satisfies readonly (keyof NewTransaction)[];
 
 function importerFacts(incoming: NewTransaction): Partial<NewTransaction> {
@@ -1697,6 +1700,129 @@ export function createStore(userId: UserId): Store {
         )).run();
       },
     },
+
+    /* --- #46 THE TAX PACK'S READER STATE (`../../domain/tax.ts`). Every write
+       is an upsert on the natural key, the owner included in the key, so one
+       reader's row can never be matched by another's. --- */
+    tax: {
+      /* --- #47 --- */
+      async classifications(jurisdiction) {
+        return db.select({
+          securityId: schema.taxClassifications.securityId, jurisdiction: schema.taxClassifications.jurisdiction,
+          value: schema.taxClassifications.value, provenance: schema.taxClassifications.provenance,
+          confirmed: schema.taxClassifications.confirmed, citation: schema.taxClassifications.citation,
+          setAt: schema.taxClassifications.setAt,
+        }).from(schema.taxClassifications).where(and(
+          eq(schema.taxClassifications.userId, userId), eq(schema.taxClassifications.jurisdiction, jurisdiction),
+        )).orderBy(asc(schema.taxClassifications.securityId)).all() as StoredTaxClassification[];
+      },
+
+      async setClassification(row) {
+        db.insert(schema.taxClassifications).values({ ...row, userId })
+          .onConflictDoUpdate({
+            target: [schema.taxClassifications.userId, schema.taxClassifications.securityId,
+              schema.taxClassifications.jurisdiction],
+            set: {
+              value: row.value, provenance: row.provenance, confirmed: row.confirmed,
+              citation: row.citation, setAt: row.setAt,
+            },
+          }).run();
+      },
+      /* --- end #47 --- */
+
+      async residences() {
+        return db.select({
+          year: schema.taxResidences.year, country: schema.taxResidences.country,
+          changedResidence: schema.taxResidences.changedResidence,
+        }).from(schema.taxResidences)
+          .where(eq(schema.taxResidences.userId, userId))
+          .orderBy(asc(schema.taxResidences.year)).all();
+      },
+
+      async setResidence(row) {
+        db.insert(schema.taxResidences).values({ ...row, userId })
+          .onConflictDoUpdate({
+            target: [schema.taxResidences.userId, schema.taxResidences.year],
+            set: { country: row.country, changedResidence: row.changedResidence },
+          }).run();
+      },
+
+      async lineMarks(jurisdiction, year) {
+        return db.select({
+          jurisdiction: schema.taxLineMarks.jurisdiction, year: schema.taxLineMarks.year,
+          lineKey: schema.taxLineMarks.lineKey, entered: schema.taxLineMarks.entered,
+          override: schema.taxLineMarks.override,
+        }).from(schema.taxLineMarks).where(and(
+          eq(schema.taxLineMarks.userId, userId), eq(schema.taxLineMarks.jurisdiction, jurisdiction),
+          year === undefined ? undefined : eq(schema.taxLineMarks.year, year),
+        )).orderBy(asc(schema.taxLineMarks.year), asc(schema.taxLineMarks.lineKey)).all();
+      },
+
+      async markLine(row) {
+        db.insert(schema.taxLineMarks).values({ ...row, userId })
+          .onConflictDoUpdate({
+            target: [schema.taxLineMarks.userId, schema.taxLineMarks.jurisdiction,
+              schema.taxLineMarks.year, schema.taxLineMarks.lineKey],
+            set: { entered: row.entered, override: row.override },
+          }).run();
+      },
+
+      async documentMarks(jurisdiction, year) {
+        return db.select({
+          jurisdiction: schema.taxDocumentMarks.jurisdiction, year: schema.taxDocumentMarks.year,
+          documentKey: schema.taxDocumentMarks.documentKey, gathered: schema.taxDocumentMarks.gathered,
+          note: schema.taxDocumentMarks.note,
+        }).from(schema.taxDocumentMarks).where(and(
+          eq(schema.taxDocumentMarks.userId, userId), eq(schema.taxDocumentMarks.jurisdiction, jurisdiction),
+          year === undefined ? undefined : eq(schema.taxDocumentMarks.year, year),
+        )).orderBy(asc(schema.taxDocumentMarks.year), asc(schema.taxDocumentMarks.documentKey)).all();
+      },
+
+      async markDocument(row) {
+        db.insert(schema.taxDocumentMarks).values({ ...row, userId })
+          .onConflictDoUpdate({
+            target: [schema.taxDocumentMarks.userId, schema.taxDocumentMarks.jurisdiction,
+              schema.taxDocumentMarks.year, schema.taxDocumentMarks.documentKey],
+            set: { gathered: row.gathered, note: row.note },
+          }).run();
+      },
+
+      /* --- #51 FILED SNAPSHOTS. `inputs` is stored as JSON text and parsed here, so
+         the port speaks in objects and the dialects cannot disagree about a JSON type. */
+      async filedSnapshot(jurisdiction, year) {
+        const row = db.select().from(schema.taxFiledSnapshots).where(and(
+          eq(schema.taxFiledSnapshots.userId, userId), eq(schema.taxFiledSnapshots.jurisdiction, jurisdiction),
+          eq(schema.taxFiledSnapshots.year, year),
+        )).get();
+        return row ? { jurisdiction, year, filedOn: row.filedOn, inputs: JSON.parse(row.inputs) } : null;
+      },
+
+      async filedSnapshots(jurisdiction) {
+        return db.select().from(schema.taxFiledSnapshots).where(and(
+          eq(schema.taxFiledSnapshots.userId, userId), eq(schema.taxFiledSnapshots.jurisdiction, jurisdiction),
+        )).orderBy(asc(schema.taxFiledSnapshots.year)).all()
+          .map((r) => ({ jurisdiction, year: r.year, filedOn: r.filedOn, inputs: JSON.parse(r.inputs) }));
+      },
+
+      async saveFiledSnapshot(row) {
+        const inputs = JSON.stringify(row.inputs);
+        db.insert(schema.taxFiledSnapshots).values({
+          userId, jurisdiction: row.jurisdiction, year: row.year, filedOn: row.filedOn, inputs,
+        }).onConflictDoUpdate({
+          target: [schema.taxFiledSnapshots.userId, schema.taxFiledSnapshots.jurisdiction, schema.taxFiledSnapshots.year],
+          set: { filedOn: row.filedOn, inputs },
+        }).run();
+      },
+
+      async discardFiledSnapshot(jurisdiction, year) {
+        db.delete(schema.taxFiledSnapshots).where(and(
+          eq(schema.taxFiledSnapshots.userId, userId), eq(schema.taxFiledSnapshots.jurisdiction, jurisdiction),
+          eq(schema.taxFiledSnapshots.year, year),
+        )).run();
+      },
+      /* --- end #51 --- */
+    },
+    /* --- end #46 --- */
     /* --- end khipu-private#147 --- */
 
     /* =======================================================================

@@ -83,16 +83,16 @@ test("THE TWO SCHEMA DEFINITIONS AGREE, table for table and column for column", 
     + formatDifferences(differences));
 });
 
-test("and the pair being compared is the real one — 50 tables, not an empty namespace", () => {
+test("and the pair being compared is the real one — 55 tables, not an empty namespace", () => {
   /* THE FAILURE THIS GUARDS IS THE QUIET ONE. `compareSchemas({}, {})` returns
      no differences and is indistinguishable from a green run, so a typo'd
      import, a renamed export or a module that threw on load would leave the
      test above passing for ever while checking nothing. The count comes from
      ADR-0004. */
-  assert.equal(sqliteTablesOf(sqliteSchema).size, 50,
-    "ADR-0004 says 42 tables ADR-0008 added `health_scores` ADR-0009 `api_audit` and ADR-0010 `personal_access_tokens` and `idempotency_keys` (khipu-private#241) `staged_imports` (khipu-private#249) `state_provisions` (khipu-private#63) and `link_intents` (khipu-private#310); a different number means a table was added "
+  assert.equal(sqliteTablesOf(sqliteSchema).size, 55,
+    "ADR-0004 says 42 tables ADR-0008 added `health_scores` ADR-0009 `api_audit` and ADR-0010 `personal_access_tokens` and `idempotency_keys` (khipu-private#241) `staged_imports` (khipu-private#249) `state_provisions` (khipu-private#63) `link_intents` (khipu-private#310) and the Tax pack's three (#46) and `tax_classifications` (#47) and its filed snapshots (#51); a different number means a table was added "
     + "without the ADR being reconciled, or this import is wrong");
-  assert.equal(pgTablesOf(pgSchema).size, 50);
+  assert.equal(pgTablesOf(pgSchema).size, 55);
 });
 
 /* ------------------------------- the control ----------------------------- */

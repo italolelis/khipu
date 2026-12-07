@@ -15,7 +15,7 @@ import { PropertyDialog } from "@/components/property/PropertyDialog";
 import { CostProposals } from "@/components/property/CostProposals";
 import type { CostProposal } from "@/lib/property/detect";
 import type { ValuationConflict } from "@/lib/property/conflicts";
-import type { DismissedProposal, HoldingMilestone, UnlinkedInstalment } from "@/lib/property";
+import type { DismissedProposal, HoldingReading, UnlinkedInstalment } from "@/lib/property";
 import type { InstalmentProposal } from "@/lib/property/series";
 import { SeriesProposals } from "@/components/property/SeriesProposals";
 import { ValuationAssist } from "@/components/property/ValuationAssist";
@@ -60,7 +60,7 @@ import { PROPERTY_VIEWS } from "@/lib/navigation";
 
 export function PropertyDetail({
   property, reading: readingKey, options, costOptions, proposals, dismissedProposals, seriesProposals,
-  aiConnected, milestone, unlinked, currencies, conflicts = [],
+  aiConnected, holding, unlinked, currencies, conflicts = [], taxRow = null,
 }: {
   property: PropertyInBase;
   /** Which reading this route is, from the segment beneath the record (ADR-0030). */
@@ -74,14 +74,21 @@ export function PropertyDetail({
   seriesProposals: InstalmentProposal[];
   aiConnected: boolean;
   /**
-   * When this property's holding period is reached, where one is declared.
+   * The holding period of the READER'S RESIDENCE applied to this property: a date,
+   * or the reason there is none, plus the treaty notice on a property abroad.
    *
-   * ABSENT IS THE COMMON CASE and it must render as nothing. Only Germany
-   * declares a rule today, and a country without one gets silence rather than
-   * another country's — story 32 of the property spec, and the same discipline
-   * the crypto lots follow.
+   * THE RESIDENCE DECLARES IT, NOT THE PROPERTY'S COUNTRY (spec #43, ADR-0036).
+   * Neither half set draws nothing; a withheld reason draws the reason, so a
+   * missing date is told apart from a rule that does not exist.
    */
-  milestone?: HoldingMilestone;
+  holding: HoldingReading;
+  /* --- #48 --- */
+  /**
+   * The one row linking to this property's lines in the Tax section. A link and
+   * nothing else: no tax figure appears on this page (spec #43).
+   */
+  taxRow?: { href: string; form: string; year: number } | null;
+  /* --- end #48 --- */
   /**
    * Paid instalments with no bank payment linked, each with its candidate.
    *
@@ -609,27 +616,54 @@ export function PropertyDetail({
             sell, not a figure net of anything. Same rule as the coin lots, which
             is not a coincidence: both read the statute through
             `lib/holding-period`, so the two screens cannot disagree about it. */}
-        {view === "purchase" && milestone && (
+        {view === "purchase" && (holding.milestone || holding.withheld) && (
           <Section
-            title={milestone.localName ?? "Holding period"}
-            description={milestone.label}
+            title={holding.milestone?.localName ?? "Holding period"}
+            description={holding.milestone?.label ?? "Follows your tax residence"}
           >
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span className="text-[15px] font-semibold tnum">
-                <Dt iso={milestone.on} />
-              </span>
-              <span className="text-[12.5px] text-muted-foreground">
-                {milestone.reached
-                  ? `reached ${countdown(-milestone.daysAway)} ago`
-                  : `in ${countdown(milestone.daysAway)}`}
-              </span>
-            </div>
-            <p className="mt-2 text-[11.5px] leading-relaxed text-muted-foreground">
-              {milestone.note} This app states the date; it computes no tax figure,
-              and none of this is advice.
-            </p>
+            {holding.milestone ? (
+              <>
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span className="text-[15px] font-semibold tnum">
+                    <Dt iso={holding.milestone.on} />
+                  </span>
+                  <span className="text-[12.5px] text-muted-foreground">
+                    {holding.milestone.reached
+                      ? `reached ${countdown(-holding.milestone.daysAway)} ago`
+                      : `in ${countdown(holding.milestone.daysAway)}`}
+                  </span>
+                </div>
+                <p className="mt-2 text-[11.5px] leading-relaxed text-muted-foreground">
+                  {holding.milestone.note} This app states the date; it computes no tax figure,
+                  and none of this is advice.
+                </p>
+              </>
+            ) : (
+              <p className="text-[12.5px] text-muted-foreground">
+                <span className="tnum">&mdash;</span> No date: {holding.withheld}.
+              </p>
+            )}
+            {/* A PROPERTY ABROAD IS TWO COUNTRIES' BUSINESS and Khipu models one
+                of them. Said beside the date it qualifies, not on a page of its own. */}
+            {holding.treatyNotice && (
+              <Callout className="mt-3">{holding.treatyNotice}</Callout>
+            )}
           </Section>
         )}
+
+        {/* --- #48 --- ONE ROW, A LINK AND NO FIGURE. The tax lines of this property
+            live in the Tax section; a number here would be a second place for it
+            to drift, and spec #43 allows this page exactly this door. */}
+        {view === "purchase" && taxRow && (
+          <Link
+            href={taxRow.href} data-slot="tax-row"
+            className="flex items-center justify-between rounded-md border px-4 py-3 text-[12.5px] hover:bg-muted/50"
+          >
+            <span>{taxRow.form} lines for this property, {taxRow.year}</span>
+            <span className="text-muted-foreground">Open in Tax</span>
+          </Link>
+        )}
+        {/* --- end #48 --- */}
 
         {/* ON THE PURCHASE READING, because it removes the RECORD rather than any of
             the four lists — and filing the one destructive control on this route under
@@ -687,6 +721,8 @@ export function PropertyDetail({
             contractDate: p.contractDate, completionDate: p.completionDate,
             handoverDate: p.handoverDate, address: p.address, areaSqm: p.areaSqm,
             use: p.use, note: p.note,
+            landSharePct: p.landSharePct, landShareSource: p.landShareSource,
+            ownershipShare: p.ownershipShare,
           }}
           options={options}
           currencies={currencies}

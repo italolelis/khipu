@@ -454,6 +454,28 @@ export type TradedSecurity = {
    already answers is the drift ADR-0004 exists to stop.
 =========================================================================== */
 
+/* --- #47 ---
+ * One row of capital income or of the Tax at source taken from it, for a Tax
+ * pack (`../storage/sqlite/sql/tax-income.sql`). Unconverted and unsummed: the
+ * pack pairs each tax with the payment it names and converts at the row's date.
+ */
+export type TaxIncomeRow = {
+  id: number;
+  accountId: string;
+  externalId: string;
+  date: string;
+  amount: number;
+  currency: string;
+  description: string;
+  /** The Security it was paid on, when the Source named one. */
+  paidOn: string | null;
+  /** For a tax row, the payment it was taken from (its external id, same account). */
+  taxOf: string | null;
+  taxCountry: string | null;
+  kind: "dividend" | "interest" | "tax";
+};
+/* --- end #47 --- */
+
 /**
  * One trade: a transaction that moved a security. `src/lib/performance.ts`
  * restates the quantity for splits and resolves the traded symbol itself, from
@@ -1089,6 +1111,8 @@ export type AccountOverviewRow = {
   institution: string | null;
   externalId: string | null;
   sourceKey: string | null;
+  /** The reader's share of the account for tax forms (#47); null is the default. */
+  ownershipShare: number | null;
   /** `::int` on Postgres — see the header on `count(*)`. */
   transactions: number;
   /** The newest transaction's date, or null for an account with none. */
@@ -1874,6 +1898,11 @@ export interface Reporting {
 
   /** Every dividend, net per payer-day and currency, oldest first. */
   dividendPayments(): Promise<DividendPaymentRow[]>;
+
+  /* --- #47 --- */
+  /** Every dividend, interest payment and Tax at source row, oldest first, unsummed. */
+  taxIncome(): Promise<TaxIncomeRow[]>;
+  /* --- end #47 --- */
 
   /** Spend rows against categorised ones, for onboarding and the signals rail. */
   uncategorisedSpend(brokers: readonly string[]): Promise<UncategorisedSpend>;
