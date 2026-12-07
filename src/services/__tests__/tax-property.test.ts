@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { scopeFor } from "@/lib/scope";
 import { saveProfile } from "@/lib/profile";
 import { sessionContext } from "@/services/operation";
-import { addCost, createLoan, createProperty, getPropertyPage, updateProperty } from "@/services/property";
+import { acceptCostProposal, addCost, createLoan, createProperty, getPropertyPage, updateProperty } from "@/services/property";
 import { getTaxPack, getTaxYears, setTaxResidence, updateTaxDocument, updateTaxFiling, updateTaxLine } from "@/services/tax";
 import type { Scope } from "@/lib/scope";
 import { createAccount } from "@/services/accounts";
@@ -109,6 +109,34 @@ test("A LOAN WITH NO SCHEDULE AND NO DEBTS CLAIMED WITHHOLDS THE LINE AND SAYS W
   assert.equal(line.figure, null);
   assert.match(line.derived.causes.map((c) => c.text).join(" "), /No interest debit is recorded/);
   assert.ok(line.derived.causes.some((c) => c.fix));
+});
+
+test("INTEREST DEBITS FOUND IN THE TRANSACTIONS ARE A PROPOSAL ON THE LINE, confirmed in one press as the property's costs", async () => {
+  /* A loan with nothing drawn has no schedule, and its interest debits sat in the
+     current account unrecorded, so the line said "record the debits" about debits
+     Khipu had in hand. Invented account numbers. */
+  const ctx = await reader();
+  const { id } = await createProperty(ctx, flat());
+  await createLoan(ctx, { input: {
+    propertyId: id, name: "Mortgage", lender: "Testbank", reference: "4711-0815-22", principal: 200_000, annualRate: 3, method: "annuity",
+  } });
+  const acct = await createAccount(ctx, { name: "Current", kind: "cash", currency: "EUR" });
+  for (const month of ["02", "03"]) {
+    await createManualTransaction(ctx, { accountId: acct.id, date: `${YEAR}-${month}-01`, amount: -450, description: "Rechnung Darl.-Leistung 4711081522 Zinsen 450,00" });
+  }
+  await createManualTransaction(ctx, { accountId: acct.id, date: `${YEAR}-04-01`, amount: -950, description: "Darl.-Leistung 4711081522 Zinsen 450,00 Tilgung 500,00" });
+
+  const line = (await vForm(ctx)).lines.get("v-interest");
+  assert.ok(line && line.derived.kind === "withheld");
+  assert.match(line.derived.causes.map((c) => c.text).join(" "), /Found 2 interest debits/);
+  const need = line.derived.needs?.find((n) => n.kind === "cost-proposals");
+  assert.ok(need && need.kind === "cost-proposals");
+  assert.equal(need.proposals.length, 2, "the debit that also repays principal is not proposed");
+  assert.equal(need.total, 900);
+
+  for (const p of need.proposals) await acceptCostProposal(ctx, { propertyId: need.propertyId, key: p.key, kind: need.costKind });
+  const after = (await vForm(ctx)).lines.get("v-interest");
+  assert.equal(after?.figure, 900);
 });
 
 test("financing costs by Cost kind become their own line, apart from the interest", async () => {

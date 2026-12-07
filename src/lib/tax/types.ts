@@ -125,6 +125,26 @@ export type PropertyCostTemplate = {
    * silence working correctly rather than a gap.
    */
   patterns?: string[];
+  /**
+   * Words that identify this cost ONLY beside one of the property's own loans,
+   * named by its reference's digits or its lender. For a word too common alone:
+   * "Zinsen" is a loan's interest in "Darl.-Leistung 123 Zinsen" and an
+   * overdraft's in "Sollzinsen".
+   */
+  loanPatterns?: string[];
+  /** Words that veto a match: a debit that also repays principal, or a loan's payout, is not this cost alone. */
+  excludes?: string[];
+  /**
+   * The cost belongs to a loan, so a charge naming ANOTHER property's loan (and
+   * none of this one's) is that property's and is never proposed here.
+   */
+  boundToLoan?: boolean;
+  /**
+   * Paid over the property's life, not at purchase, though its kind is not a
+   * running one: loan interest is a financing cost. Recognised in a bank export
+   * and never offered as a purchase cost, so it carries no rate or range.
+   */
+  recurring?: boolean;
   note: string;
 };
 
@@ -410,6 +430,24 @@ export type FormNeed =
     proposal: TaxProposal | null;
     /** The values the reader picks from: the pack's, carried so the editor needs no second read. */
     choices: ClassificationValue[];
+  }
+  /**
+   * Charges the property's pack recognised in the reader's transactions and
+   * nobody has claimed, offered as Costs of one kind (`lib/property/detect.ts`).
+   * A proposal: the line counts them only once the reader confirms, which records
+   * each through the property Service's own accept Operation.
+   */
+  | {
+    kind: "cost-proposals";
+    propertyId: number;
+    /** The Cost kind confirming records them as: "loan-interest". */
+    costKind: string;
+    /** What confirming records them as, in words: "loan interest". */
+    label: string;
+    /** In the pack's currency, each at its own date. */
+    proposals: Array<{ key: string; date: string; amount: number; description: string }>;
+    total: number;
+    currency: string;
   };
 
 /**
@@ -501,6 +539,11 @@ export type PropertyTaxFact = {
     claimed: Array<{ amount: number; paidOn: string; linked: boolean }>;
     /** Null when the property has no Loan; a reason when it has one and no schedule can say. */
     schedule: { amount: number; loans: string[] } | { withheld: string } | null;
+    /**
+     * Interest debits the pack recognised in the year's transactions that are not
+     * yet Costs of any property: a proposal, never counted until confirmed.
+     */
+    found: Array<{ key: string; amount: number; paidOn: string; description: string }>;
   };
   /** Set when an amount had no exchange rate on its date: every figure from this property is then withheld. */
   fxGap: string | null;

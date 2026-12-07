@@ -137,6 +137,47 @@ export function matchCostPattern(
   return out;
 }
 
+/** A loan as a description might name it: by its account reference or its lender. */
+export type LoanRef = { name: string; lender: string | null; reference: string | null };
+
+/** The property's own loans, and every other property's, so a charge naming one is attached to the right property. */
+export type LoansNamed = { own: LoanRef[]; others: LoanRef[] };
+const NO_LOANS: LoansNamed = { own: [], others: [] };
+
+/**
+ * Fewer digits than this is not a reference worth matching: a year or a day
+ * number would name every loan. A German loan account number is ten digits.
+ */
+const MIN_REFERENCE_DIGITS = 5;
+
+const digits = (s: string) => s.replace(/\D/g, "");
+
+/**
+ * Whether a text names a loan: its reference's digits inside the text's own
+ * digits (a stored "4711-0815" is "47110815" in an export), or its lender's name.
+ * Digits only, because the two are written with different separators.
+ */
+function names(text: string, loan: LoanRef): boolean {
+  const ref = loan.reference ? digits(loan.reference) : "";
+  if (ref.length >= MIN_REFERENCE_DIGITS && digits(text).includes(ref)) return true;
+  const lender = loan.lender?.trim().toLowerCase() ?? "";
+  return lender.length >= 4 && text.toLowerCase().includes(lender);
+}
+
+/** The pack's words that count only beside one of the property's own loans (`loanPatterns`). */
+function matchLoanPattern(countryCode: string | null, text: string, matchedIn: CostMatch["matchedIn"]): CostMatch[] {
+  const pack = getJurisdiction(countryCode).property;
+  if (!pack) return [];
+  const haystack = text.toLowerCase();
+  const out: CostMatch[] = [];
+  for (const cost of pack.costs) {
+    const hit = cost.loanPatterns?.find((pattern) => haystack.includes(pattern));
+    if (hit === undefined) continue;
+    out.push({ kind: cost.kind, label: costKind(cost.kind)?.label ?? cost.kind, localName: cost.localName, matched: hit, matchedIn });
+  }
+  return out;
+}
+
 /**
  * Every charge the pack recognises, as a proposal.
  *
@@ -145,8 +186,10 @@ export function matchCostPattern(
  * may be quoting an invoice number or a reference the payer typed. When both
  * match, the payee wins, so the reason shown is the better of the two.
  */
-export function detectCosts(rows: CostRow[], countryCode: string | null): CostProposal[] {
-  if (!getJurisdiction(countryCode).property) return [];
+export function detectCosts(rows: CostRow[], countryCode: string | null, loans: LoansNamed = NO_LOANS): CostProposal[] {
+  const pack = getJurisdiction(countryCode).property;
+  if (!pack) return [];
+  const byKind = new Map(pack.costs.map((c) => [c.kind, c]));
 
   const out: CostProposal[] = [];
   for (const row of rows) {
@@ -160,13 +203,23 @@ export function detectCosts(rows: CostRow[], countryCode: string | null): CostPr
        manufacture doubt the evidence does not support. */
     const matches: CostMatch[] = [];
     const seen = new Set<string>();
+    const whole = `${row.counterparty ?? ""} ${row.description}`;
+    const ours = loans.own.some((l) => names(whole, l));
+    const theirs = !ours && loans.others.some((l) => names(whole, l));
     for (const [where, text] of [
       ["counterparty", row.counterparty] as const,
       ["description", row.description] as const,
     ]) {
       if (!text) continue;
-      for (const match of matchCostPattern(countryCode, text, where)) {
+      const found = [...matchCostPattern(countryCode, text, where), ...(ours ? matchLoanPattern(countryCode, text, where) : [])];
+      for (const match of found) {
         if (seen.has(match.kind)) continue;
+        const t = byKind.get(match.kind);
+        /* A VETO OR ANOTHER PROPERTY'S LOAN rules the kind out for this row entirely,
+           whichever field it was seen in: a repayment named in the memo is not made
+           interest by a payee that says "Zinsen". */
+        if (t?.excludes?.some((w) => whole.toLowerCase().includes(w))) { seen.add(match.kind); continue; }
+        if (t?.boundToLoan && theirs) { seen.add(match.kind); continue; }
         seen.add(match.kind);
         matches.push(match);
       }

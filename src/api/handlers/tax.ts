@@ -62,16 +62,23 @@ function lineToWire(l: PackLine, cur: string): Schemas["TaxLine"] {
 
 /* --- #47 --- */
 function needToWire(n: FormNeed): Schemas["TaxLineNeed"] {
-  return n.kind === "ownership-share"
-    ? {
+  if (n.kind === "ownership-share") {
+    return {
       kind: "OWNERSHIP_SHARE", account_id: n.accountId, account: n.account, share: n.share, basis: n.basis,
       ...(n.authority ? { authority: n.authority } : {}),
-    }
-    : {
-      kind: "TAX_CLASSIFICATION", security_id: n.securityId, name: n.name,
-      ...(n.isin ? { isin: n.isin } : {}),
-      ...(n.proposal?.from === "MODEL" ? { proposal: { value: n.proposal.value, ...(n.proposal.citation ? { citation: n.proposal.citation } : {}) } } : {}),
     };
+  }
+  if (n.kind === "cost-proposals") {
+    return {
+      kind: "COST_PROPOSALS", property_id: String(n.propertyId), cost_kind: n.costKind, total: n.total,
+      proposals: n.proposals.map((p) => ({ key: p.key, date: p.date, amount: p.amount, description: p.description })),
+    };
+  }
+  return {
+    kind: "TAX_CLASSIFICATION", security_id: n.securityId, name: n.name,
+    ...(n.isin ? { isin: n.isin } : {}),
+    ...(n.proposal?.from === "MODEL" ? { proposal: { value: n.proposal.value, ...(n.proposal.citation ? { citation: n.proposal.citation } : {}) } } : {}),
+  };
 }
 /* --- end #47 --- */
 

@@ -22,7 +22,8 @@
 
 import { convert, loadFxRates } from "@/lib/money/currency";
 import { round2 } from "@/lib/utils";
-import { loanSchedule } from "@/lib/property";
+import { loanSchedule, proposalsAmong, unclaimedCharges, type UnclaimedRows } from "@/lib/property";
+import type { CostProposal } from "@/lib/property/detect";
 import { costKind, purposeOf } from "@/lib/property/kinds";
 import type { Scope } from "@/lib/scope";
 import type { PropertyTaxFact } from "./types";
@@ -45,11 +46,15 @@ export type PropertyReads = () => Promise<{
   loans: Awaited<ReturnType<Scope["store"]["loans"]["list"]>>;
   rates: Awaited<ReturnType<typeof loadFxRates>>;
   schedule(loanId: number): ReturnType<typeof loanSchedule>;
+  /** What the property's pack recognises in the unclaimed transactions: once per property, whatever the years. */
+  proposals(propertyId: number): Promise<CostProposal[]>;
 }>;
 
 export function propertyReads(scope: Scope): PropertyReads {
   let base: ReturnType<PropertyReads> | undefined;
   const schedules = new Map<number, ReturnType<typeof loanSchedule>>();
+  const proposals = new Map<number, Promise<CostProposal[]>>();
+  let charges: Promise<UnclaimedRows> | undefined;
   return () => (base ??= Promise.all([
     scope.store.properties.list(),
     scope.store.properties.costs(),
@@ -62,6 +67,17 @@ export function propertyReads(scope: Scope): PropertyReads {
       if (!s) { s = loanSchedule(scope, loanId); schedules.set(loanId, s); }
       return s;
     },
+    proposals(propertyId: number) {
+      let found = proposals.get(propertyId);
+      if (!found) {
+        const property = props.find((x) => x.id === propertyId);
+        found = property
+          ? (charges ??= unclaimedCharges(scope)).then((rows) => proposalsAmong(scope, property, rows, loans))
+          : Promise.resolve([]);
+        proposals.set(propertyId, found);
+      }
+      return found;
+    },
   })));
 }
 
@@ -69,7 +85,7 @@ export async function readPropertyFacts(
   scope: Scope, window: { from: string; to: string }, currency: string,
   reads: PropertyReads = propertyReads(scope),
 ): Promise<PropertyTaxFact[]> {
-  const { props, costs, loans, rates, schedule: scheduleOf } = await reads();
+  const { props, costs, loans, rates, schedule: scheduleOf, proposals } = await reads();
   /* `currency` is the PACK's, not the reader's reporting currency: the forms are
      filled in the residence's currency whatever the reader reports in. */
   return Promise.all(props.map(async (p): Promise<PropertyTaxFact> => {
@@ -117,6 +133,14 @@ export async function readPropertyFacts(
         : { amount: round2(amount), loans: ownLoans.map((l) => l.name) };
     }
 
+    /* INTEREST DEBITS SITTING IN THE TRANSACTIONS, UNCLAIMED. The pack's words
+       found them (`lib/property/detect`); they count for nothing until the reader
+       confirms them, which records them as Costs and moves them into `claimed`. */
+    const found = (await proposals(p.id))
+      .filter((x) => x.best.kind === "loan-interest" && x.date >= window.from && x.date <= window.to)
+      .map((x) => ({ key: x.key, amount: to(x.amount, x.currency, x.date, currency), paidOn: x.date, description: x.description }))
+      .sort((a, b) => a.paidOn.localeCompare(b.paidOn));
+
     return {
       id: p.id, name: p.name, countryCode: p.countryCode, use: p.use, ownershipShare: p.ownershipShare,
       contractDate: p.contractDate, completionDate: p.completionDate, handoverDate: p.handoverDate,
@@ -125,7 +149,7 @@ export async function readPropertyFacts(
         ? null
         : to(p.purchasePrice, p.currency, p.contractDate ?? p.handoverDate ?? window.to, currency),
       acquisitionCosts: round2(acquisitionCosts),
-      paidCosts, interest: { claimed, schedule }, fxGap,
+      paidCosts, interest: { claimed, schedule, found }, fxGap,
     };
   }));
 }

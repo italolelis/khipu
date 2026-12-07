@@ -183,7 +183,7 @@ test("every pack that exists is internally coherent", () => {
          own valuation — and it is deliberately kept out of the suggestions for
          exactly that reason. Requiring a percentage of the price from it would
          be requiring a number that does not exist. */
-      if (purposeOf(c.kind) !== "running") {
+      if (purposeOf(c.kind) !== "running" && !c.recurring) {
         assert.ok(
           c.byRegion || c.ratePct != null || c.typicalPctRange,
           `${j.code}/${c.kind}: neither a rate, a range nor regional — nothing to show`,
@@ -250,7 +250,7 @@ test("whether a cost is capitalised is core, and no jurisdiction may vary it", (
     const suggested = suggestedCosts(j.code, null, 100_000);
     for (const c of j.property?.costs ?? []) {
       const shown = suggested.find((x) => x.kind === c.kind);
-      if (purposeOf(c.kind) === "running") {
+      if (purposeOf(c.kind) === "running" || c.recurring) {
         assert.equal(shown, undefined, `${j.code}/${c.kind}: a recurring charge was suggested`);
         continue;
       }

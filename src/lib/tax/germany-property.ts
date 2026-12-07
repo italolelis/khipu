@@ -44,7 +44,7 @@ import { round2 } from "@/lib/utils";
 import { purposeOf } from "@/lib/property/kinds";
 import { countryNameOf, geographyOf, meetsCondition, treatyNoticeFor } from "./geography";
 import type {
-  CauseFix, FormInput, FormLine, FormRule, GeographicCondition, LinePlacement, PropertyTaxFact, TaxDocument, TaxFacts,
+  CauseFix, FormInput, FormLine, FormNeed, FormRule, GeographicCondition, LinePlacement, PropertyTaxFact, TaxDocument, TaxFacts,
   WithheldCause,
 } from "./types";
 
@@ -149,8 +149,8 @@ export function specialDepreciationPossible(p: {
 /* ========================= per-property arithmetic ========================= */
 
 type Part =
-  | { kind: "figure"; amount: number; steps: string[] }
-  | { kind: "withheld"; causes: WithheldCause[] }
+  | { kind: "figure"; amount: number; steps: string[]; needs?: FormNeed[] }
+  | { kind: "withheld"; causes: WithheldCause[]; needs?: FormNeed[] }
   | { kind: "none" };
 
 const none: Part = { kind: "none" };
@@ -180,7 +180,7 @@ function shareStep(p: PropertyTaxFact, amount: number): string[] {
     : [`Ownership share applied: ${pct(p.ownershipShare)} of ${eur(amount)} is ${eur(round2(amount * p.ownershipShare))}.`];
 }
 
-function figure(p: PropertyTaxFact, whole: number, steps: string[]): Part {
+function figure(p: PropertyTaxFact, whole: number, steps: string[]): Extract<Part, { kind: "figure" }> {
   return { kind: "figure", amount: round2(whole * p.ownershipShare), steps: [...steps, ...shareStep(p, whole)] };
 }
 
@@ -197,9 +197,34 @@ function costLine(p: PropertyTaxFact, kind: string, caveat: string[] = []): Part
   return figure(p, whole, [`${rows.length} payment${rows.length === 1 ? "" : "s"} of ${rows[0].label.toLowerCase()} paid in the year, ${eur(whole)} in all (paid, per §11 Abs. 2 EStG).`, ...caveat]);
 }
 
+/** Confirming found debits records them as the property's loan interest, through the property Service. */
+const CONFIRM_FOUND: CauseFix = { kind: "need", need: "cost-proposals", label: "Confirm them as loan interest" };
+
+/** The found debits as the one need that confirms them, or null when there are none. */
+function foundInterest(p: PropertyTaxFact): { need: FormNeed; text: string } | null {
+  const found = p.interest.found;
+  if (!found.length) return null;
+  const total = round2(found.reduce((n, f) => n + f.amount, 0));
+  return {
+    need: {
+      kind: "cost-proposals", propertyId: p.id, costKind: "loan-interest", label: "loan interest",
+      proposals: found.map((f) => ({ key: f.key, date: f.paidOn, amount: f.amount, description: f.description })),
+      total, currency: "EUR",
+    },
+    text: `Found ${found.length} interest debit${found.length === 1 ? "" : "s"} in your transactions, EUR ${eur(total)} in all, `
+      + `not yet recorded as costs of ${p.name}.`,
+  };
+}
+
 function interestPart(p: PropertyTaxFact): Part {
   const claimed = p.interest.claimed;
   const schedule = p.interest.schedule;
+  /* DEBITS FOUND IN THE TRANSACTIONS ARE OFFERED WHATEVER THE SCHEDULE SAYS. A
+     loan with nothing drawn has no schedule, and the line used to answer "record
+     the debits" about debits Khipu already had in hand. They count only once
+     confirmed (ADR-0031): until then the line waits on them rather than on the
+     loan's terms, because the form asks for interest paid. */
+  const offer = foundInterest(p);
   if (claimed.length) {
     const whole = round2(claimed.reduce((n, c) => n + c.amount, 0));
     const linked = claimed.filter((c) => c.linked).length;
@@ -217,7 +242,13 @@ function interestPart(p: PropertyTaxFact): Part {
     } else if (schedule) {
       steps.push(`Cross-check not possible: ${schedule.withheld}.`);
     }
-    return figure(p, whole, steps);
+    if (!offer) return figure(p, whole, steps);
+    return { ...figure(p, whole, [...steps, `${offer.text} They are not counted until you confirm them.`]), needs: [offer.need] };
+  }
+  if (offer) {
+    const due = schedule && "amount" in schedule && schedule.amount > 0
+      ? ` The loan's schedule says EUR ${eur(schedule.amount)} fell due in the year.` : "";
+    return { kind: "withheld", causes: [{ about: { kind: "property", id: String(p.id), name: p.name }, text: offer.text + due, fix: CONFIRM_FOUND }], needs: [offer.need] };
   }
   if (!schedule) return none;
   if ("withheld" in schedule) {
@@ -391,11 +422,12 @@ async function forProperty(
     r = withheld(p, `${p.name} is partly lived in, and Anlage V takes only the let part of its costs, which Khipu holds no split for.`,
       { kind: "override", label: "Enter the let part as your own figure" });
   }
-  if (r.kind === "withheld") return { kind: "withheld", causes: r.causes };
+  if (r.kind === "withheld") return { kind: "withheld", causes: r.causes, ...(r.needs ? { needs: r.needs } : {}) };
   if (r.kind !== "figure") return { kind: "absent" };
   return {
     kind: "known", value: r.amount, workings: [...r.steps, ...treatySteps(p, facts.residence, all.filter((x) => inScope(x, facts)))],
     sources: [{ label: p.ownershipShare === 1 ? p.name : `${p.name} (${pct(p.ownershipShare)} share)`, amount: r.amount }],
+    ...(r.needs ? { needs: r.needs } : {}),
   };
 }
 

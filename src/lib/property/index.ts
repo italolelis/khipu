@@ -1819,13 +1819,11 @@ export async function costProposals(
 ): Promise<CostProposal[]> {
   const property = await owned(scope, propertyId);
   /* PERFORMANCE ONLY, AND MUTATION SAID SO. `detectCosts` already returns
-     nothing without a pack, so deleting this line changes no answer — it only
+     nothing without a pack, so deleting this line changes no answer: it only
      stops the scan reading two thousand rows to match none of them. Kept for
      that, not for correctness, and labelled so nobody adds a test that pretends
      otherwise. */
   if (!getJurisdiction(property.countryCode).property) return [];
-
-  const dismissed = await dismissedKeys(scope, propertyId);
 
   /* THROUGH THE REPORTING PORT, BECAUSE `transaction_allocations` IS A VIEW AND
      THE CLAIM IS THE WHOLE POINT OF READING IT. This was a raw
@@ -1833,7 +1831,40 @@ export async function costProposals(
      each clause now live in `src/storage/{sqlite,postgres}/sql/
      unclaimed-allocations.sql`, one file per dialect, which is where ADR-0004
      wants the queries that carry domain knowledge. */
-  const rows = await scope.store.reports.unclaimedAllocations(COST_PROPOSAL_SCAN);
+  const [rows, loans] = await Promise.all([unclaimedCharges(scope), scope.store.loans.list()]);
+  return proposalsAmong(scope, property, rows, loans);
+}
+
+/** The charges nobody has claimed, as `unclaimedAllocations` returns them. */
+export type UnclaimedRows = Awaited<ReturnType<Scope["store"]["reports"]["unclaimedAllocations"]>>;
+
+/** The charges a proposal scan looks at, capped as `costProposals` caps them. */
+export function unclaimedCharges(scope: Scope): Promise<UnclaimedRows> {
+  return scope.store.reports.unclaimedAllocations(COST_PROPOSAL_SCAN);
+}
+
+/**
+ * `costProposals` over reads the caller already holds.
+ *
+ * THE TAX PACK ASKS FOR EVERY PROPERTY'S AT ONCE, for every year it lists, and
+ * re-reading the loans and the scan per property per year is the loop of
+ * queries `lib/tax/property-facts.ts` exists to avoid. Same answer by
+ * construction: `costProposals` is this with its own reads.
+ */
+export async function proposalsAmong(
+  scope: Scope, property: Pick<Property, "id" | "countryCode" | "currency">,
+  rows: UnclaimedRows, loans: Loan[],
+): Promise<CostProposal[]> {
+  if (!getJurisdiction(property.countryCode).property) return [];
+  const propertyId = property.id;
+  const dismissed = await dismissedKeys(scope, propertyId);
+  /* EVERY LOAN, NOT ONLY THIS PROPERTY'S: a lender's debit names the loan it is
+     for, so one naming another property's loan is that property's to propose. */
+  const ref = (l: Loan) => ({ name: l.name, lender: l.lender, reference: l.reference });
+  const named = {
+    own: loans.filter((l) => l.propertyId === propertyId).map(ref),
+    others: loans.filter((l) => l.propertyId !== propertyId).map(ref),
+  };
 
   return detectCosts(
     rows
@@ -1843,7 +1874,7 @@ export async function costProposals(
         splitId: r.splitId,
         date: r.date,
         amount: r.amount,
-        /* The property's currency, NOT the transaction's — the view does not
+        /* The property's currency, NOT the transaction's: the view does not
            carry one. Accepting writes a cost in the property's currency, so
            showing anything else here would promise a conversion that the accept
            path does not perform. */
@@ -1853,6 +1884,7 @@ export async function costProposals(
       }))
       .filter((r) => !dismissed.has(r.key)),
     property.countryCode,
+    named,
   );
 }
 
@@ -2382,7 +2414,9 @@ export function suggestedCosts(
      `atCost`, where it would inflate the cost base a little more every year.
      The header above says this list is for prefilling a form; this is what that
      means once a pack knows about more than buying. */
-  return pack.costs.filter((c) => purposeOf(c.kind) !== "running").map((c) => {
+  /* Nor loan interest: a financing cost, but a monthly one, which a purchase form
+     would put into the cost base the same way. */
+  return pack.costs.filter((c) => purposeOf(c.kind) !== "running" && !c.recurring).map((c) => {
     const ratePct = c.byRegion ? regional?.transferTaxPct : c.ratePct;
     const core = costKind(c.kind);
     return {

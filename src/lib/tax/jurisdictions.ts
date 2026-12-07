@@ -113,6 +113,25 @@ const GERMANY_PROPERTY: PropertyPack = {
         + "usually means two charges and two sets of fees.",
     },
     {
+      kind: "loan-interest", localName: "Schuldzinsen",
+      /* THE STATUTE'S WORDS MATCH ALONE: "Schuldzinsen" (§9 Abs. 1 Satz 3 Nr. 1
+         EStG), and the interest a lender charges on an undrawn loan,
+         "Bereitstellungszinsen". "Zinsen" alone is far too common (an overdraft's
+         "Sollzinsen", a savings account's), so it counts only beside one of the
+         property's own loans: a German lender books interest alone as
+         "Darl.-Leistung <account> Zinsen <amount>". "Darlehen" is NOT a pattern:
+         a payout ("Auszahlung Darlehen") and a repayment are the loan itself, so
+         they veto the match rather than make it. */
+      patterns: ["schuldzinsen", "darlehenszinsen", "bereitstellungszinsen"],
+      loanPatterns: ["zinsen"],
+      excludes: ["tilgung", "auszahlung"],
+      boundToLoan: true,
+      recurring: true,
+      note: "Interest paid on a loan that bought or improved the property, including "
+        + "commitment interest on an amount not yet drawn. Never the repayment of the "
+        + "loan itself, which is why a debit that also names Tilgung is left for you.",
+    },
+    {
       kind: "service-charge", localName: "Hausgeld / Nebenkosten",
       /* NOT "nebenkosten", THOUGH IT IS THE COMMONEST WORD FOR THIS CHARGE.
          Patterns are matched as substrings, and "Kaufnebenkosten" is the German

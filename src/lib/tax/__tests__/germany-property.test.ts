@@ -19,7 +19,7 @@ const prop = (over: Partial<PropertyTaxFact> = {}): PropertyTaxFact => ({
   id: 1, name: "Flat", countryCode: "DE", use: "investment", ownershipShare: 1,
   contractDate: "2024-01-10", completionDate: "2020-06-01", handoverDate: "2025-03-15", soldDate: null,
   landSharePct: 25, landShareSource: "contract", purchasePrice: 400_000, acquisitionCosts: 0,
-  paidCosts: [], interest: { claimed: [], schedule: null }, fxGap: null, ...over,
+  paidCosts: [], interest: { claimed: [], schedule: null, found: [] }, fxGap: null, ...over,
 });
 
 const factsOf = (props: PropertyTaxFact[], year = 2025): TaxFacts => ({
@@ -147,21 +147,21 @@ test("the geography rules: three-way, and an unknown country is a third state", 
 
 test("a home has no letting lines, and a mixed property withholds them", async () => {
   const claimed = [{ amount: 100, paidOn: "2025-02-01", linked: false }];
-  assert.equal((await derive("v-interest", [prop({ use: "home", interest: { claimed, schedule: null } })])).kind, "absent");
-  const mixed = await derive("v-interest", [prop({ use: "mixed", interest: { claimed, schedule: null } })]);
+  assert.equal((await derive("v-interest", [prop({ use: "home", interest: { claimed, schedule: null, found: [] } })])).kind, "absent");
+  const mixed = await derive("v-interest", [prop({ use: "mixed", interest: { claimed, schedule: null, found: [] } })]);
   assert.equal(mixed.kind, "withheld");
 });
 
 test("a property sold before the year, or bought after it, is not on the year's form", async () => {
   const claimed = [{ amount: 100, paidOn: "2025-02-01", linked: false }];
-  const interest = { claimed, schedule: null };
+  const interest = { claimed, schedule: null, found: [] };
   assert.equal((await derive("v-interest", [prop({ soldDate: "2024-12-31", interest })])).kind, "absent");
   assert.equal((await derive("v-interest", [prop({ contractDate: "2026-01-02", handoverDate: null, interest })])).kind, "absent");
 });
 
 test("a missing exchange rate withholds the property's figures and names the gap", async () => {
   const claimed = [{ amount: 100, paidOn: "2025-02-01", linked: false }];
-  const v = await derive("v-interest", [prop({ interest: { claimed, schedule: null }, fxGap: "no exchange rate is stored for BRL on 2025-02-01" })]);
+  const v = await derive("v-interest", [prop({ interest: { claimed, schedule: null, found: [] }, fxGap: "no exchange rate is stored for BRL on 2025-02-01" })]);
   assert.equal(v.kind, "withheld");
   assert.ok(v.kind === "withheld" && /BRL/.test(v.causes.map((c) => c.text).join(" ")));
 });

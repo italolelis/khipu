@@ -8845,6 +8845,24 @@ export interface components {
             name: string;
             isin?: string;
             proposal?: components["schemas"]["TaxClassificationProposal"];
+        } | {
+            /** @constant */
+            kind: "COST_PROPOSALS";
+            property_id: string;
+            cost_kind: string;
+            proposals: {
+                key: string;
+                /**
+                 * Format: date
+                 * @example 2024-03-01
+                 */
+                date: string;
+                /** Format: decimal */
+                amount: number;
+                description: string;
+            }[];
+            /** Format: decimal */
+            total: number;
         };
         TaxClassificationProposal: {
             value: string;
