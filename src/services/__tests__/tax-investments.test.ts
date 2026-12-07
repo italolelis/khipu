@@ -268,6 +268,25 @@ test("the reader's own classification is final, and a value the pack does not de
   await assert.rejects(confirmTaxClassifications(ctx, { securityIds: [id] }), /No proposal waits/);
 });
 
+test("ONLY THE READER'S OWN SECURITIES ARE LISTED, never another reader's from the shared catalogue", async () => {
+  /* The Security catalogue is shared, so prices are fetched once. Listing it whole
+     showed one reader the funds another holds, and sent them to a model too. */
+  const other = await reader();
+  const theirs = isin("IE");
+  await load(other, "degiro", [account("a", "Broker A")], [trade("a0", "a", "2024-01-03", theirs, 1, -100)],
+    [holding("a", theirs, "equity-etf")]);
+  const ctx = await reader();
+  const held = isin("IE"), sold = isin("LU");
+  await load(ctx, "degiro", [account("a", "Broker A")], [
+    trade("a0", "a", "2024-01-03", held, 1, -100),
+    trade("a1", "a", "2024-01-03", sold, 1, -100),
+    trade("a2", "a", "2024-06-03", sold, -1, 120),
+  ], [holding("a", held, "equity-etf")]);
+  const listed = (await getTaxClassifications(ctx, { year: YEAR })).securities.map((s) => s.isin);
+  assert.ok(listed.includes(held) && listed.includes(sold), "a security held, and one sold, are the reader's");
+  assert.ok(!listed.includes(theirs), "another reader's security is not");
+});
+
 test("A CLASSIFICATION IS ASKED FOR UNDER THE PACK YEAR'S RESIDENCE, not the open year's", async () => {
   /* The reader lived in Germany in YEAR and has since moved to Portugal, whose pack
      classifies nothing. Preparing YEAR's German forms still needs German fund

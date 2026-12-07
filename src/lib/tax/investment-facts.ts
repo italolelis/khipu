@@ -73,8 +73,16 @@ export async function investmentFacts(
   const byId = new Map(classifications.map((c) => [c.securityId, c]));
   const securityFacts = new Map<string, TaxSecurityFacts>();
   const known = new Map(securities.map((s) => [s.id, s]));
+  /* THE READER'S SECURITIES, NOT THE CATALOGUE'S. `shared.securities` is every
+     Security any reader holds, shared so a price is fetched once; it used to be
+     listed whole, so the classification task showed one reader another's funds
+     and sent them to a model with theirs. A Security is the reader's when they
+     traded it, were paid on it, hold it, or classified it. */
+  const heldIsins = new Set(holdings.flatMap((h) => (h.isin ? [h.isin.toUpperCase()] : [])));
   const ids = new Set([
-    ...securities.map((s) => s.id), ...trades.map((t) => t.securityId),
+    ...securities.filter((s) => s.isin && heldIsins.has(s.isin.toUpperCase())).map((s) => s.id),
+    ...classifications.map((c) => c.securityId),
+    ...trades.map((t) => t.securityId),
     ...income.map((r) => r.paidOn).filter((x): x is string => x !== null),
   ]);
   for (const id of ids) {
