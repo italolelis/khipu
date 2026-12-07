@@ -10,6 +10,7 @@ import { updateAccount } from "@/services/accounts";
 import {
   confirmTaxClassifications, proposeTaxClassifications, setTaxClassification,
 } from "@/services/tax-classification";
+import { JobBusy } from "@/services/jobs";
 /* --- end #47 --- */
 
 /* ---------------------------------------------------------------------------
@@ -25,7 +26,7 @@ import {
 
 type Reply = { ok: true } | { ok: false; message: string };
 
-const refusal = (e: unknown): Reply => {
+const refusal = (e: unknown): { ok: false; message: string } => {
   if (e instanceof OperationRefused || e instanceof OperationNotFound) return { ok: false, message: e.message };
   throw e;
 };
@@ -77,13 +78,23 @@ export async function confirmTaxProposals(year: number, securityIds: string[]): 
   } catch (e) { return refusal(e); }
 }
 
-/** Start the model's research into what each unclassified security is. Proposals only. */
-export async function researchTaxClassifications(year: number): Promise<Reply> {
+export type ClassificationResearch = { ok: true; jobId: string } | { ok: false; message: string };
+
+/**
+ * Start the model's research into what each unclassified security is. Proposals
+ * only. ANSWERS WITH THE JOB'S ID, which the screen polls: it used to answer a
+ * bare `ok`, so the screen could not tell running from finished from failed, and
+ * a job that failed looked exactly like a press that did nothing.
+ */
+export async function researchTaxClassifications(year: number): Promise<ClassificationResearch> {
   const scope = await currentScope();
   try {
-    await proposeTaxClassifications(sessionContext(scope), { year });
-    return { ok: true };
-  } catch (e) { return refusal(e); }
+    const job = await proposeTaxClassifications(sessionContext(scope), { year });
+    return { ok: true, jobId: job.id };
+  } catch (e) {
+    if (e instanceof JobBusy) return { ok: false, message: "Classifications are already being proposed." };
+    return refusal(e);
+  }
 }
 
 /** The reader's Ownership share of an account, as a fraction; null returns it to the default. */

@@ -18,10 +18,19 @@
 
    GENERIC: the values, their labels and what a proposal means come from the pack
    through the need (`FormNeed`), so a country adds no code here.
+
+   "PROPOSE WITH AI" FOLLOWS ITS JOB TO THE END. It used to call the action, print
+   a fixed "a model is reading" sentence and disable itself for good; the job
+   then failed on the model's token limit and nothing said so. The button now
+   spins with the job's batch progress, and when the job ends it says what came
+   back (the job's own message) or why it failed, and is usable again. The poll
+   is the route handler `/internal/jobs/<id>`, never an action, and its timer is
+   armed outside any state updater (AGENTS.md § Performance); `SuggestGoals` is
+   the pattern.
 --------------------------------------------------------------------------- */
 
-import { useState } from "react";
-import { Sparkles } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Loader2, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable, type Column } from "@/components/ui/data-table";
@@ -37,6 +46,13 @@ type Need = Extract<FormNeed, { kind: "tax-classification" }>;
 
 /** Where a line's "choose what each security is" goes. */
 export const CLASSIFY_ID = "classify";
+
+const POLL_MS = 1500;
+/** Ten minutes: a batch reads documents on the web, and a portfolio can be several batches. */
+const POLL_LIMIT = 400;
+
+type Progress = { done: number; total: number | null };
+type JobReply = { job: { status: string; message: string | null; done: number; total: number | null } };
 
 function sourceTag(n: Need, value: string) {
   if (!value) return <span className="text-muted-foreground">Not chosen</span>;
@@ -58,8 +74,17 @@ export function ClassificationTask({ year, needs }: { year: number; needs: Need[
   const [chosen, setChosen] = useState<Record<string, string>>({});
   const valueOf = (n: Need) => chosen[n.securityId] ?? n.proposal?.value ?? "";
   const [pending, setPending] = useState(false);
-  const [asked, setAsked] = useState(false);
+  /* Null when no proposal job is running; its batch progress while one is. */
+  const [proposing, setProposing] = useState<Progress | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const gone = useRef(false);
+  // Reset on mount: StrictMode's dev remount runs the cleanup first, and a flag
+  // left `true` stops the poll from ever clearing its spinner.
+  useEffect(() => {
+    gone.current = false;
+    return () => { gone.current = true; };
+  }, []);
   const toSave = needs.filter((n) => valueOf(n));
   const proposed = needs.filter((n) => n.proposal).length;
 
@@ -86,12 +111,42 @@ export function ClassificationTask({ year, needs }: { year: number; needs: Need[
     refresh();
   };
 
+  /* EVERY EXIT CLEARS `proposing`, a throw included (`finally`): a spinner left on
+     over a job that has ended is the silence this replaced. */
   const propose = async () => {
-    setPending(true);
     setProblem(null);
-    if (await run(() => researchTaxClassifications(year))) setAsked(true);
-    setPending(false);
+    setNotice(null);
+    setProposing({ done: 0, total: null });
+    try {
+      const out = await callAction(() => researchTaxClassifications(year));
+      if (out.kind !== "done") { setProblem(out.message); return; }
+      const started = out.value;
+      if (!started.ok) { setProblem(started.message); return; }
+      for (let tries = 0; tries < POLL_LIMIT; tries++) {
+        await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+        if (gone.current) return;
+        const res = await fetch(`/internal/jobs/${started.jobId}`, { cache: "no-store" });
+        if (!res.ok) break;
+        const { job } = await res.json() as JobReply;
+        if (job.status === "running") { setProposing({ done: job.done, total: job.total }); continue; }
+        if (job.status === "done") {
+          setNotice(job.message);
+          refresh();
+        } else {
+          setProblem(job.message ?? "The proposal did not finish.");
+        }
+        return;
+      }
+      setProblem("This is taking longer than expected. It keeps running; reload the page in a minute to see its proposals.");
+    } catch {
+      setProblem("Could not read the proposal's progress. It may have finished; reload the page to see it.");
+    } finally {
+      if (!gone.current) setProposing(null);
+    }
   };
+
+  /* "batch 2 of 5" once the job has said how many there are. */
+  const progressOf = (p: Progress) => (p.total ? ` batch ${Math.min(p.done + 1, p.total)} of ${p.total}` : "");
 
   const columns: Array<Column<Need>> = [
     {
@@ -123,17 +178,16 @@ export function ClassificationTask({ year, needs }: { year: number; needs: Need[
         title={`${needs.length} ${needs.length === 1 ? "security needs" : "securities need"} a type`}
         description="It decides which line a payment or sale belongs on. Proposals are pre-selected and count for nothing until you save."
         actions={
-          <Button size="sm" variant="outline" disabled={pending || asked} onClick={() => void propose()}>
-            <Sparkles aria-hidden /> Propose with AI
+          <Button size="sm" variant="outline" disabled={pending || proposing !== null} aria-busy={proposing !== null}
+            onClick={() => void propose()}>
+            {proposing
+              ? <><Loader2 className="animate-spin" aria-hidden /> Proposing…{progressOf(proposing)}</>
+              : <><Sparkles aria-hidden /> Propose with AI</>}
           </Button>
         }
       >
         <div className="flex flex-col gap-3">
-          {asked && (
-            <p className="text-[12.5px] text-muted-foreground">
-              A model is reading each fund&apos;s documents. Its proposals appear here when it finishes, with their sources.
-            </p>
-          )}
+          {notice && <p role="status" className="text-[12.5px] text-muted-foreground">{notice}</p>}
           <DataTable rows={needs} columns={columns} rowKey={(n) => n.securityId} pageSize={25}
             searchPlaceholder="Filter securities…" />
           <div className="flex flex-wrap items-center gap-3">
