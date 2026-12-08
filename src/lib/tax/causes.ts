@@ -34,6 +34,7 @@ const NOUNS: Record<CauseSubject["kind"], [string, string]> = {
   payment: ["payment", "payments"],
   coin: ["coin", "coins"],
   year: ["year", "years"],
+  purchase: ["purchase", "purchases"],
 };
 
 const keyOf = (c: WithheldCause): string =>

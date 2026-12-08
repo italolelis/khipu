@@ -105,7 +105,7 @@ import {
 } from "./tax-classification";
 // --- end #47 ---
 // --- #58 work expenses ---
-import { listWorkExpenses, markWorkExpense, undoWorkExpense } from "./work-expenses";
+import { listWorkExpenses, markWorkExpense, setWorkExpenseUsefulLife, undoWorkExpense } from "./work-expenses";
 // --- end #58 ---
 
 export const handlers = {
@@ -128,6 +128,7 @@ export const handlers = {
   // --- #58 work expenses ---
   listWorkExpenses,
   markWorkExpense,
+  setWorkExpenseUsefulLife,
   undoWorkExpense,
   // --- end #58 ---
   getAccounts,

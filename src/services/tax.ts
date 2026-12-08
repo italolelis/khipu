@@ -39,6 +39,10 @@ import { propertyReads, readPropertyFacts, type PropertyReads } from "@/lib/tax/
 import { investmentFacts } from "@/lib/tax/investment-facts";
 import type { InvestmentFacts } from "@/lib/tax/types";
 /* --- end #47 --- */
+/* --- #60 --- */
+import { readWorkExpenseFacts, workExpenseReads, type WorkExpenseReads } from "@/lib/tax/work-expense-facts";
+import type { WorkExpenseFact, WorkItemKind } from "@/lib/tax/types";
+/* --- end #60 --- */
 import type { Scope } from "@/lib/scope";
 import { residenceFor, residenceReads, type Residence, type ResidenceReads } from "@/lib/tax/residence";
 import type { StoredDocumentMark, StoredFiledSnapshot, StoredLineMark } from "@/domain/tax";
@@ -75,6 +79,8 @@ export type TaxPack =
     locale: string;
     residence: Residence;
     residenceChoices: ResidenceChoice[];
+    /** The pack's closed list of work item kinds, for the Employment reading's list; empty when it has none. */
+    workItemKinds?: WorkItemKind[];
   })
   | {
     kind: "NONE";
@@ -189,6 +195,7 @@ type PackReads = {
   investments: SharedFacts;
   residence: ResidenceReads;
   properties: PropertyReads;
+  workExpenses: WorkExpenseReads;
   marks(code: string): Promise<{ lines: StoredLineMark[]; documents: StoredDocumentMark[]; filed: StoredFiledSnapshot[] }>;
 };
 
@@ -198,6 +205,7 @@ function packReads(scope: Scope): PackReads {
     investments: new Map(),
     residence: residenceReads(scope),
     properties: propertyReads(scope),
+    workExpenses: workExpenseReads(scope),
     marks(code) {
       let m = marks.get(code);
       if (!m) {
@@ -222,14 +230,21 @@ function taxFacts(
   let properties: Promise<PropertyTaxFact[]> | undefined;
   /* --- end #48 --- */
   const readProperties = () => (properties ??= readPropertyFacts(scope, window, jurisdiction.currency, reads.properties));
+  /* --- #60 --- */
+  let workExpenses: Promise<WorkExpenseFact[]> | undefined;
+  const readWorkExpenses = () => (workExpenses ??= readWorkExpenseFacts(scope, window.to, jurisdiction.currency, reads.workExpenses));
+  /* --- end #60 --- */
   return {
     year, ...window, currency: jurisdiction.currency,
     subject: null,
-    subjects: (kind) => subjectsOf(kind, readProperties),
+    subjects: (kind) => subjectsOf(kind, readProperties, readWorkExpenses),
     /* --- #48 --- */
     residence,
     properties: readProperties,
     /* --- end #48 --- */
+    /* --- #60 --- */
+    workExpenses: readWorkExpenses,
+    /* --- end #60 --- */
     /* --- #47 --- */
     investments: () => {
       let facts = shared.get(jurisdiction.code);
@@ -248,10 +263,16 @@ function taxFacts(
  * a subject whatever its use: one with nothing to declare (a home) derives no
  * line, and the pack drops an instance with none.
  */
-async function subjectsOf(kind: FormSubjectKind, properties: () => Promise<PropertyTaxFact[]>): Promise<FormSubject[]> {
+async function subjectsOf(
+  kind: FormSubjectKind, properties: () => Promise<PropertyTaxFact[]>, workExpenses: () => Promise<WorkExpenseFact[]>,
+): Promise<FormSubject[]> {
   switch (kind) {
     case "property":
       return (await properties()).map((p) => ({ kind, id: String(p.id), name: p.name }));
+    /* EVERY CONFIRMED WORK EXPENSE bought by the year's end, not only those with a figure this year: this is what a
+       receipt mark is checked against, and which receipts the checklist lists is each line's own declaration. */
+    case "work-expense":
+      return (await workExpenses()).map((w) => ({ kind, id: String(w.transactionId), name: w.name }));
   }
 }
 
@@ -292,6 +313,7 @@ async function buildPack(
     kind: "PACK", year, state: stateOf(year, openYear, filed !== null), provisional: open,
     country: { code: jurisdiction.code, name: jurisdiction.name },
     currency: jurisdiction.currency, locale: jurisdiction.locale, residence: r.residence, residenceChoices,
+    workItemKinds: forms.workItemKinds ?? [],
     ...assemblePack(forms, year, derived, lineMarks, documentMarks, filed),
   };
 }
@@ -323,6 +345,12 @@ async function instanceExists(
   const { key: base, subject } = unqualify(key);
   const formKeys = declared(base);
   if (!formKeys) return false;
+  /* A DOCUMENT DECLARED `per` A SUBJECT KIND IS ONLY EVER AN INSTANCE OF IT (a Work expense's receipt): the bare key is
+     a mark on nothing, and the subject must be one the reader has. */
+  const perKind = Object.values(forms.documents).flat().find((d) => d.key === base)?.per ?? null;
+  if (perKind) {
+    return subject?.kind === perKind && (await facts.subjects(perKind)).some((s) => s.id === subject.id);
+  }
   const kinds = new Set(forms.forms.filter((f) => formKeys.includes(f.key)).map((f) => f.per ?? null));
   if (!subject) return kinds.has(null);
   if (!kinds.has(subject.kind as FormSubjectKind)) return false;

@@ -190,12 +190,37 @@ export const GERMAN_WORK_EXPENSE_RULES: SourcedRule[] = [
   },
   {
     key: "vat-rate-in-force",
-    status: "unverified",
-    authority: "no source read; R 9.12 LStR says only \"ausschl. der Umsatzsteuer\"",
-    url: `${LSTH_9_12}/r-9-12.html`,
+    status: "verified",
+    value: "standard rate 19% (§12 Abs. 1 UStG); 16% from 2020-07-01 to 2020-12-31 (§28 Abs. 1 UStG)",
+    authority: "§12 Abs. 1 and §28 Abs. 1 UStG; R 9.12 LStR says only \"ausschl. der Umsatzsteuer\"",
+    url: "https://www.gesetze-im-internet.de/ustg_1980/__28.html",
     checked: READ_ON,
-    note: "NOT RESEARCHED. The sources give no rule for reaching the net amount; the receipt " +
-      "shows the VAT. The rate in force on a purchase date, which ADR-0037 uses, was not read " +
-      "and no rate is declared here.",
+    note: "Read on gesetze-im-internet.de: §12 Abs. 1 sets 19 % for every taxable supply and §28 " +
+      "Abs. 1 applies 16 % from 1 July to 31 December 2020. §28, the list of time-limited " +
+      "versions, names no other deviation from §12 Abs. 1, so 19 % is declared from 2017, the first year " +
+      "with a limit; when the 19 % began is not on the page and is not claimed. ONLY THE STANDARD " +
+      "RATE IS A FACT OF THE DATE. The reduced rate (7 %, or 5 % in the second half of 2020 under " +
+      "§28 Abs. 2) belongs to the GOODS (§12 Abs. 2, Anlage 2), which a bank line does not say, " +
+      "and a seller that charges no German VAT (small business, abroad) gives a price with none. So " +
+      "the pack judges a price in the VAT band on the standard rate, SAYS that it assumed the price " +
+      "carried VAT, and withholds a kind whose goods are usually reduced (books). The receipt shows " +
+      "the VAT, and the reader's own figure outranks the pack's.",
   },
 ];
+
+/**
+ * The German standard VAT rate in force on a date, or null before the first declared year.
+ *
+ * A lookup, not arithmetic. `to: null` runs to the present: §12 Abs. 1 as read on
+ * `READ_ON`. Years from 2017 only (see `vat-rate-in-force`).
+ */
+export const GERMAN_STANDARD_VAT: Array<{ from: string; to: string | null; pct: number; authority: string }> = [
+  { from: "2017-01-01", to: "2020-06-30", pct: 19, authority: "§12 Abs. 1 UStG" },
+  { from: "2020-07-01", to: "2020-12-31", pct: 16, authority: "§28 Abs. 1 UStG (temporary rate)" },
+  { from: "2021-01-01", to: null, pct: 19, authority: "§12 Abs. 1 UStG" },
+];
+
+export function standardVatRateOn(date: string): { pct: number; authority: string } | null {
+  const r = GERMAN_STANDARD_VAT.find((x) => date >= x.from && (x.to === null || date <= x.to));
+  return r ? { pct: r.pct, authority: r.authority } : null;
+}

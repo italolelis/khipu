@@ -56,11 +56,11 @@ test("A COUNTRY WITH NO FORMS ANSWERS 200 WITH THE PAGE'S OWN REASON, AND NO FOR
   assert.deepEqual(p.forms, []);
 });
 
-test("GERMANY'S FOUR FORMS COME BACK BY NAME; A YEAR NOT BEGUN IS 404", async () => {
+test("GERMANY'S FIVE FORMS COME BACK BY NAME; A YEAR NOT BEGUN IS 404", async () => {
   const o = await owner("DE");
   const r = await callApi("GET", `/api/tax/years/${OPEN}`, { headers: o.headers });
   assert.equal(r.status, 200);
-  assert.deepEqual((r.body as Pack).forms.map((f) => f.name), ["Anlage KAP", "Anlage KAP-INV", "Anlage SO", "Anlage V"]);
+  assert.deepEqual((r.body as Pack).forms.map((f) => f.name), ["Anlage KAP", "Anlage KAP-INV", "Anlage SO", "Anlage V", "Anlage N"]);
   const later = await callApi("GET", `/api/tax/years/${OPEN + 1}`, { headers: o.headers });
   assert.equal(later.status, 404);
 });

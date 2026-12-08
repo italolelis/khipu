@@ -83,3 +83,27 @@ liability or a saving. AGENTS.md: arithmetic is never done by a model.
   the spec fixes them.
 - Home-office and commuting allowances are not Transactions and are out of
   scope here.
+
+## Addendum: what the pack computes, after the rules were read (#56, #60)
+
+Verification amended three points above, and building the arithmetic settled the rest.
+
+- **No withheld band.** The limit is tested on the net price and the deduction is
+  what was paid (R 9.12 LStR). A price at or under the limit passes on the limit
+  alone, and one over the limit plus the standard VAT is over it whatever the rate.
+  Only a price between the two needs the net, and Khipu takes the STANDARD rate in
+  force on the purchase date (§12 Abs. 1 UStG, 16 % from 2020-07-01 to 2020-12-31
+  under §28 Abs. 1), says in the workings that it assumed the price carried VAT, and
+  withholds a kind whose goods usually carry the reduced rate (books).
+- **A computer item above the limit** takes the one-year life (BMF 22.02.2022, from
+  the Tax year 2021) in full in the purchase year, with no one-twelfth cut. Peripherals
+  and software skip the limit test, because whether a peripheral can be a low-value
+  good on its own is not verified; from 2021 the result is the same at every price,
+  and before 2021 they are withheld.
+- **Every other kind above the limit has no verified useful life**, so the line is
+  withheld, naming the item, until the reader gives one (`setWorkExpenseUsefulLife`).
+  The monthly pro rata applies to those, and each later Tax year shows its slice.
+- **The work share is applied as the reader gave it**, with no 10 % rule, and the
+  limit is tested on the whole price before the share.
+- **One withheld item withholds the line it would be summed on**, and every item's
+  receipt is listed whether or not its figure is known yet.

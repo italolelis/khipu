@@ -1895,6 +1895,22 @@ export function createStore(userId: UserId): Store {
         };
       },
 
+      async confirmedThrough(to) {
+        const rows = db.select({
+          we: schema.workExpenses,
+          date: schema.transactions.date, description: schema.transactions.description,
+          counterparty: schema.transactions.counterparty, amount: schema.transactions.amount,
+          currency: schema.transactions.currency,
+        }).from(schema.workExpenses)
+          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
+          .where(and(
+            eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.state, "confirmed"),
+            lte(schema.transactions.date, to),
+          ))
+          .orderBy(asc(schema.transactions.date), asc(schema.workExpenses.transactionId)).all();
+        return rows.map(({ we, ...t }) => ({ ...storedWorkExpense(we), ...t }));
+      },
+
       async confirmedAmong(transactionIds) {
         if (!transactionIds.length) return [];
         return db.select({ transactionId: schema.workExpenses.transactionId, year: schema.workExpenses.year })

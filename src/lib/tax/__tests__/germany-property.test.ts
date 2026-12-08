@@ -28,6 +28,7 @@ const factsOf = (props: PropertyTaxFact[], year = 2025): TaxFacts => ({
   subject: props[0] ? { kind: "property", id: String(props[0].id), name: props[0].name } : null,
   subjects: async () => props.map((p) => ({ kind: "property" as const, id: String(p.id), name: p.name })),
   properties: async () => props,
+  workExpenses: () => Promise.reject(new Error("a property line read work expenses")),
   /* --- #47 --- no property line reads investments; one that did would fail here */
   investments: () => Promise.reject(new Error("a property line read investments")),
   /* --- end #47 --- */

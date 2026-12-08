@@ -5,7 +5,8 @@
    The wire speaks snake_case and the Operations are the ones the screen calls.
 --------------------------------------------------------------------------- */
 import {
-  InvalidCursor, listWorkExpenses as listOp, markWorkExpense as markOp, undoWorkExpense as undoOp, type WorkExpenseView,
+  InvalidCursor, listWorkExpenses as listOp, markWorkExpense as markOp, setWorkExpenseUsefulLife as lifeOp,
+  undoWorkExpense as undoOp, type WorkExpenseView,
 } from "@/services/work-expenses";
 import { ApiProblem } from "../problem";
 import { need, type Handler } from "../handler-types";
@@ -57,4 +58,10 @@ export const undoWorkExpense: Handler<"undoWorkExpense"> = async ({ ctx, path, q
   const w = writeCall({ query, headers });
   const out = await undoOp(need(ctx), { transactionId: path.id }, w.options);
   return deleted(w, path.id, out);
+};
+
+export const setWorkExpenseUsefulLife: Handler<"setWorkExpenseUsefulLife"> = async ({ ctx, path, query, headers, body }) => {
+  const w = writeCall({ query, headers });
+  const out = await lifeOp(need(ctx), { transactionId: path.id, usefulLifeYears: body.useful_life_years }, w.options);
+  return { status: 200, body: { ...toWire(out), ...w.marker() }, headers: w.headers() };
 };

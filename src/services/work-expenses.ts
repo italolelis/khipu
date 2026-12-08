@@ -166,6 +166,38 @@ export const undoWorkExpense = defineOperation<{ transactionId: number }, { tran
   },
 });
 
+/** The most years a useful life can run: the longest an AfA table gives a building is fifty, and no work item is one. */
+const USEFUL_LIFE_MAX_YEARS = 50;
+
+/**
+ * Set or clear the reader's useful life for one Work expense, in whole years.
+ *
+ * THE PACK'S LIFE FOR AN ITEM KIND IS ONLY WHAT A SOURCE VERIFIED, and for most kinds none was (the German pack
+ * verified the computer kinds only), so an item above the low-value limit has no figure until the reader gives a
+ * life: this is how they do, following their adviser where it differs from the pack's table (spec #55 story 23).
+ * `null` clears it. It changes the figure the pack derives and nothing stored beside it, and only a confirmed
+ * Work expense has one: a waiting or rejected proposal counts for nothing.
+ */
+export const setWorkExpenseUsefulLife = defineOperation<
+  { transactionId: number; usefulLifeYears: number | null }, WorkExpenseView
+>({
+  name: "setWorkExpenseUsefulLife",
+  permission: "khipu.tax.write",
+  kind: "write",
+  target: (i) => `work-expense:${i.transactionId}`,
+  run: async (ctx, { transactionId, usefulLifeYears }) => {
+    if (usefulLifeYears !== null
+      && (typeof usefulLifeYears !== "number" || !Number.isInteger(usefulLifeYears)
+        || usefulLifeYears < 1 || usefulLifeYears > USEFUL_LIFE_MAX_YEARS)) {
+      throw new OperationRefused(`A useful life is a whole number of years, from 1 to ${USEFUL_LIFE_MAX_YEARS}, or empty to use the pack's.`);
+    }
+    const existing = await ctx.scope.store.workExpenses.find(transactionId);
+    if (!existing || existing.state !== "confirmed") throw new OperationNotFound("That Transaction is not a Work expense.");
+    await ctx.scope.store.workExpenses.save({ ...existing, usefulLifeYears, setAt: new Date().toISOString() });
+    return viewFor(ctx, transactionId);
+  },
+});
+
 export type WorkExpensesInput = {
   /** The Tax year of the purchase date. */
   year: number;

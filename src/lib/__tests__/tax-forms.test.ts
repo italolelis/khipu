@@ -14,9 +14,9 @@ import { GERMANY, JURISDICTIONS } from "@/lib/tax/jurisdictions";
    a line under a form nobody declared or a number for a line that is not there.
 --------------------------------------------------------------------------- */
 
-test("Germany declares Anlage KAP, KAP-INV, SO and V, and every other pack is silent", () => {
-  assert.deepEqual(GERMANY.forms?.forms.map((f) => f.key), ["KAP", "KAP-INV", "SO", "V"]);
-  assert.deepEqual(GERMANY.forms?.forms.map((f) => f.reading), ["investments", "investments", "investments", "property"]);
+test("Germany declares Anlage KAP, KAP-INV, SO, V and N, and every other pack is silent", () => {
+  assert.deepEqual(GERMANY.forms?.forms.map((f) => f.key), ["KAP", "KAP-INV", "SO", "V", "N"]);
+  assert.deepEqual(GERMANY.forms?.forms.map((f) => f.reading), ["investments", "investments", "investments", "property", "employment"]);
   for (const j of JURISDICTIONS.filter((x) => x.code !== "DE")) {
     assert.equal(j.forms, undefined, `${j.code} declares forms it was never researched for`);
   }
@@ -56,11 +56,13 @@ test("every pack's forms half is consistent: lines under declared forms, maps ov
 });
 
 /* --- #43 certificate lines --- */
-test("Zeilen 7, 8 and 37 to 39 are copied from the bank's Tax certificate, and every certificate line names a document it rests on", () => {
+test("Zeilen 7, 8 and 37 to 39 (and Anlage N's wage lines) are copied from a certificate, and every certificate line names a document it rests on", () => {
   const f = GERMANY.forms!;
   assert.deepEqual(f.lines.filter((l) => l.figureFrom).map((l) => l.key), [
     "kap-domestic-income", "kap-domestic-share-gains",
     "kap-domestic-capital-gains-tax", "kap-domestic-solidarity", "kap-domestic-church-tax",
+    /* #60: Anlage N's wage lines are the employer's Lohnsteuerbescheinigung, never derived. */
+    "n-wages-gross", "n-wage-tax",
   ]);
   for (const j of JURISDICTIONS) {
     for (const l of j.forms?.lines ?? []) {

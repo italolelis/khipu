@@ -7393,6 +7393,50 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
 
+    patch:
+      operationId: setWorkExpenseUsefulLife
+      summary: Set or clear the useful life of a Work expense
+      description: |
+        A JSON Merge Patch (RFC 7396): send `useful_life_years` as a whole number of years to
+        use that life, or `null` to go back to the country pack's. The pack verifies a life
+        for few kinds of item (the German pack, for computer hardware, peripherals and
+        software only), so an item over the low-value limit has no figure until you give one.
+        `404` for a transaction that is not a Work expense; `422` for a life that is not a
+        whole number of years from 1 to 50. Needs `khipu.tax.write`.
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.tax.write]
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/WorkExpenseLifePatch"
+      responses:
+        "200":
+          description: The Work expense as the write left it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkExpenseWritten"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "415":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+
   /tax/years/{year}/work-expenses:
     parameters:
       - $ref: "#/components/parameters/TaxYear"
@@ -15207,7 +15251,7 @@ components:
           examples: [Capital income]
         reading:
           type: string
-          x-extensible-enum: [INVESTMENTS, PROPERTY]
+          x-extensible-enum: [INVESTMENTS, PROPERTY, EMPLOYMENT]
         lines_entered:
           type: integer
           format: int32
@@ -15243,7 +15287,7 @@ components:
       properties:
         kind:
           type: string
-          x-extensible-enum: [PROPERTY]
+          x-extensible-enum: [PROPERTY, WORK_EXPENSE]
         id:
           type: string
         name:
@@ -15784,6 +15828,17 @@ components:
           exclusiveMinimum: 0
           maximum: 1
           description: The share of it that was for work. Required, with no default.
+    WorkExpenseLifePatch:
+      type: object
+      additionalProperties: false
+      required: [useful_life_years]
+      properties:
+        useful_life_years:
+          type: [integer, "null"]
+          format: int32
+          minimum: 1
+          maximum: 50
+          description: Your own useful life in whole years, or `null` to use the pack's.
     WorkExpenseWritten:
       description: |
         The Work expense as the write left it. On a dry run this is the body the real call

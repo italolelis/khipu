@@ -83,6 +83,13 @@ export interface WorkExpenseStore {
     year: number, state: WorkExpenseState,
     window: { limit: number; offset: number; after?: { date: string; transactionId: number } | null },
   ): Promise<{ rows: WorkExpenseRow[]; total: number }>;
+  /**
+   * EVERY confirmed Work expense whose Transaction is dated on or before `to`, oldest first. For the
+   * Tax pack, which needs the whole set: an item bought in 2023 and spread over five years has a slice
+   * in 2025, so a year's rules cannot read only that year's rows. Not paged on purpose: a row exists
+   * only because the reader confirmed one, so it grows with their effort and not with the history.
+   */
+  confirmedThrough(to: string): Promise<WorkExpenseRow[]>;
   /** The Tax year of each CONFIRMED Work expense among these Transactions: the marker the list draws. */
   confirmedAmong(transactionIds: number[]): Promise<Array<{ transactionId: number; year: number }>>;
 }

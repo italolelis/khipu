@@ -3924,7 +3924,16 @@ export interface paths {
         delete: operations["undoWorkExpense"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Set or clear the useful life of a Work expense
+         * @description A JSON Merge Patch (RFC 7396): send `useful_life_years` as a whole number of years to
+         *     use that life, or `null` to go back to the country pack's. The pack verifies a life
+         *     for few kinds of item (the German pack, for computer hardware, peripherals and
+         *     software only), so an item over the low-value limit has no figure until you give one.
+         *     `404` for a transaction that is not a Work expense; `422` for a life that is not a
+         *     whole number of years from 1 to 50. Needs `khipu.tax.write`.
+         */
+        patch: operations["setWorkExpenseUsefulLife"];
         trace?: never;
     };
     "/tax/years/{year}/work-expenses": {
@@ -9124,6 +9133,13 @@ export interface components {
              * @description The share of it that was for work. Required, with no default.
              */
             work_share: number;
+        };
+        WorkExpenseLifePatch: {
+            /**
+             * Format: int32
+             * @description Your own useful life in whole years, or `null` to use the pack's.
+             */
+            useful_life_years: number | null;
         };
         /**
          * @description The Work expense as the write left it. On a dry run this is the body the real call
@@ -16642,6 +16658,58 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    setWorkExpenseUsefulLife: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /**
+                 * @description Makes a retry safe. The same key with the same request replays the first
+                 *     response without repeating the effect, and says so with
+                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
+                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
+                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
+                 *     owner and to one operation, is kept 24 hours, and a refused request does not
+                 *     keep its key, so the corrected request may reuse it.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The transaction. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/merge-patch+json": components["schemas"]["WorkExpenseLifePatch"];
+            };
+        };
+        responses: {
+            /** @description The Work expense as the write left it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkExpenseWritten"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            415: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

@@ -105,7 +105,7 @@ function needToWire(n: FormNeed): Schemas["TaxLineNeed"] {
 /* --- end #47 --- */
 
 function subjectToWire(s: FormSubject): Schemas["TaxFormSubject"] {
-  return { kind: s.kind.toUpperCase(), id: s.id, name: s.name };
+  return { kind: s.kind.toUpperCase().replace("-", "_"), id: s.id, name: s.name };
 }
 
 /** The Service's pack on the wire. Exported so the MCP test can hand it a pack with lines. */

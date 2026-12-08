@@ -142,6 +142,7 @@ export type PackLine = {
   needsReader: boolean;
   /** Keys of the documents it rests on. */
   documents: string[];
+
   /** Whether the form takes cents on this line; a whole-unit line's derived figure is already rounded. */
   cents: boolean;
   /** How the figure differs from the one filed, when the pack is Filed and it does; else null. */
@@ -319,6 +320,19 @@ export async function deriveLines(
   return out;
 }
 
+/**
+ * The documents a line rests on, each with the key it is marked under and whose it is. An ordinary document is the
+ * line's form's (qualified by the form's subject); a document declared `per` a subject kind is one copy per subject
+ * the line's figure names, so two purchases are two receipts.
+ */
+function documentRefs(
+  forms: FormsPack, l: FormLine, subject: FormSubject | null, input: Exclude<FormInput, { kind: "absent" }>,
+): Array<{ doc: TaxDocument; key: string; subject: FormSubject | null }> {
+  return (forms.documents[l.kind] ?? []).flatMap((doc) => doc.per
+    ? (input.documentSubjects ?? []).filter((s) => s.kind === doc.per).map((s) => ({ doc, key: qualify(doc.key, s), subject: s }))
+    : [{ doc, key: qualify(doc.key, subject), subject }]);
+}
+
 function packLine(
   forms: FormsPack, year: number, l: FormLine, subject: FormSubject | null, input: FormInput,
   marks: LineMarks, filed: FiledSnapshot | null,
@@ -348,7 +362,7 @@ function packLine(
     crossCheck: from ? crossCheckOf(l, derived, override) : null,
     entered: mark?.entered ?? false,
     needsReader: figure === null && causes.some((c) => c.fix),
-    documents: (forms.documents[l.kind] ?? []).map((d) => qualify(d.key, subject)),
+    documents: documentRefs(forms, l, subject, input).map((r) => r.key),
     cents: !l.rounding,
     sinceFiling: sinceFiling(filed, key, figure),
   };
@@ -427,13 +441,12 @@ export function assemblePack(
   const byKey = new Map<string, PackDocument>();
   for (const f of packForms) {
     for (const l of f.lines) {
-      for (const d of forms.documents[declared.get(l.lineKey)!.kind] ?? []) {
-        const key = qualify(d.key, f.subject);
+      for (const { doc: d, key, subject } of documentRefs(forms, declared.get(l.lineKey)!, f.subject, l.derived)) {
         const have = byKey.get(key);
-        if (have) { have.lines.push(l.key); continue; }
+        if (have) { if (!have.lines.includes(l.key)) have.lines.push(l.key); continue; }
         const mark = documentMarks.get(key);
         byKey.set(key, {
-          ...d, key, documentKey: d.key, subject: f.subject,
+          ...d, key, documentKey: d.key, subject,
           gathered: mark?.gathered ?? false, note: mark?.note ?? null, lines: [l.key],
         });
       }
