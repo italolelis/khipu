@@ -112,6 +112,8 @@ const CADENCE_DAYS: Record<Cadence, number> = {
  * The payments left once reversals and re-bookings are applied, from rows in date
  * order. The ledger does not name the payment a reversal reverses, so it takes the
  * latest credit of exactly its size, and failing that the latest credits.
+ * Known limit: SQL nets -10 and +9 booked on one day to -1, which comes off the
+ * latest payment, not the one restated.
  *
  * A RE-BOOKING GOES BACK ON THE ORIGINAL DATES: counted as a new payment, a year
  * restated in bulk became one payment of twelve months' size and lost its rhythm.
