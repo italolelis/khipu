@@ -14,8 +14,10 @@ import { markAsWorkExpense, undoAsWorkExpense } from "@/app/transactions/actions
    the button stays off until they type one. The reader types a PERCENT here (what a
    person says: "80") and the Operation takes a fraction, converted in one place below.
 
-   THE ITEM KIND IS A PLAIN KEY FOR NOW. The German pack's closed list arrives with the
-   proposal ticket and becomes a picker here; the Operation already stores a string.
+   THE ITEM KIND IS A PICK FROM THE PACK'S CLOSED LIST (#62), never typed: a free-text kind
+   would let a typo choose the useful life behind the reader's back. The list is the open
+   Tax year's pack's; with none, the drawer offers no control at all (see the drawer), and the
+   Operation refuses a kind outside the list for a year that has a pack.
 
    A Work expense STAYS IN SPENDING and says so, since a Property's Claimed transaction
    (which leaves it) is the thing a reader might expect "declared" to mean. A refusal
@@ -31,9 +33,11 @@ function shareOf(percent: string): number | null {
 }
 
 export function WorkExpenseControl({
-  transactionId, year, onSaved, onError,
+  transactionId, year, kinds, onSaved, onError,
 }: {
   transactionId: number;
+  /** The pack's closed list of item kinds. */
+  kinds: Array<{ key: string; label: string; hint: string }>;
   /** The Tax year it is a Work expense for, or null when it is not one. */
   year: number | null | undefined;
   onSaved: (message: string) => void;
@@ -74,10 +78,10 @@ export function WorkExpenseControl({
       <div className="flex flex-wrap gap-2">
         <label className="flex flex-col gap-1 text-[12px]">
           Item kind
-          <input
-            className={fieldClass} value={kind} onChange={(e) => setKind(e.target.value)}
-            placeholder="e.g. computer-hardware" maxLength={64} disabled={pending}
-          />
+          <select className={fieldClass} value={kind} onChange={(e) => setKind(e.target.value)} disabled={pending}>
+            <option value="">Choose…</option>
+            {kinds.map((k) => <option key={k.key} value={k.key}>{k.label}</option>)}
+          </select>
         </label>
         <label className="flex flex-col gap-1 text-[12px]">
           Share for work (%)

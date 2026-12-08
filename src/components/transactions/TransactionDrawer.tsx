@@ -87,9 +87,11 @@ type Answer =
   | { ok: false; message: string };
 
 export function TransactionDrawer({
-  row, categories, onClose, onSaved, onSplit,
+  row, categories, onClose, onSaved, onSplit, workItemKinds = [],
 }: {
   row: Row;
+  /** The pack's closed list of Work expense item kinds; empty offers no way to mark one (#62). */
+  workItemKinds?: Array<{ key: string; label: string; hint: string }>;
   /** Every Category; the drawer offers only those that fit the row's sign. */
   categories: Cat[];
   onClose: () => void;
@@ -221,9 +223,9 @@ export function TransactionDrawer({
       {choosing}
 
       {/* Only a purchase can be a Work expense; the Operation refuses money in, so the control is not offered for it. */}
-      {row.amount < 0 && (
+      {row.amount < 0 && (workItemKinds.length > 0 || row.workExpenseYear != null) && (
         <WorkExpenseControl
-          transactionId={row.id} year={row.workExpenseYear}
+          transactionId={row.id} year={row.workExpenseYear} kinds={workItemKinds}
           onSaved={(message) => { onSaved(message); onClose(); }} onError={setError}
         />
       )}

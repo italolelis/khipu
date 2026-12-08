@@ -99,6 +99,7 @@ export default async function TransactionsPage(
           third instance today of a control that disappears exactly when it is
           needed; the empty state lives inside the table now. */}
       <TransactionTable
+        workItemKinds={context.workItemKinds}
           rows={rows.map((r) => ({
             id: r.id, date: r.date, amount: r.amount, currency: r.currency,
             description: r.description, counterparty: r.counterparty,

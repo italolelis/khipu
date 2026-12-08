@@ -53,8 +53,10 @@ type Filter = (typeof FILTERS)[number];
 
 export function TransactionTable({
   rows, categories, counts, accounts, view, total, totals, page, pageCount, pageSize,
-  accountList, query,
+  accountList, query, workItemKinds = [],
 }: {
+  /** The pack's closed list of Work expense item kinds, for the drawer's picker (#62). */
+  workItemKinds?: Array<{ key: string; label: string; hint: string }>;
   rows: Row[]; categories: Cat[]; counts: Record<string, number>; accounts: Acct[];
   /** The server-side filter this page was rendered for. */
   view: string;
@@ -453,6 +455,7 @@ export function TransactionTable({
         <TransactionDrawer
           row={openRow}
           categories={categories}
+          workItemKinds={workItemKinds}
           onClose={() => setOpenRow(null)}
           onSaved={saved}
           onSplit={(r) => setSplitFor(r)}

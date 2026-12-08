@@ -45,7 +45,11 @@ import type { FormNeed, FormReading } from "@/lib/tax/types";
 import { ClassificationTask } from "@/components/tax/classify";
 import { CopyFromEntry, CrossCheckNote, DiffersMark } from "@/components/tax/certificate"; // #43
 
-export function TaxFiling({ pack, reading, below }: { pack: Pack; reading: FormReading; below?: ReactNode }) {
+export function TaxFiling({ pack, reading, below, assist }: {
+  pack: Pack; reading: FormReading; below?: ReactNode;
+  /** The page's one Assist (the Employment reading's work expense proposals), drawn below the figures. */
+  assist?: ReactNode;
+}) {
   const params = useSearchParams();
   const forms = pack.forms.filter((f) => f.reading === reading);
   const wanted = params.get("form");
@@ -53,17 +57,17 @@ export function TaxFiling({ pack, reading, below }: { pack: Pack; reading: FormR
 
   if (!form) {
     return (
-      <Page hero={<Hero label={`Tax year ${pack.year}`} value={0} note={<span className="font-mono text-[12px]">forms in this reading</span>} />}>
+      <Page assist={assist} hero={<Hero label={`Tax year ${pack.year}`} value={0} note={<span className="font-mono text-[12px]">forms in this reading</span>} />}>
         <Empty>{pack.country.name}&apos;s pack declares no form for this reading.</Empty>
         {below}
       </Page>
     );
   }
-  return <FilingPane key={form.ref} pack={pack} forms={forms} form={form} reading={reading} below={below} />;
+  return <FilingPane key={form.ref} pack={pack} forms={forms} form={form} reading={reading} below={below} assist={assist} />;
 }
 
-function FilingPane({ pack, forms, form, reading, below }: {
-  pack: Pack; forms: PackForm[]; form: PackForm; reading: FormReading; below?: ReactNode;
+function FilingPane({ pack, forms, form, reading, below, assist }: {
+  pack: Pack; forms: PackForm[]; form: PackForm; reading: FormReading; below?: ReactNode; assist?: ReactNode;
 }) {
   const lines = form.lines;
   const [at, setAt] = useState(0);
@@ -94,6 +98,7 @@ function FilingPane({ pack, forms, form, reading, below }: {
 
   return (
     <Page
+      assist={assist}
       hero={<Hero label={formTitle(form)}
         value={<>{form.entered} <span className="text-muted-foreground">of {lines.length}</span></>}
         note={<span className="font-mono text-[12px]">entered · {form.plain} · {pack.year}</span>} />}
