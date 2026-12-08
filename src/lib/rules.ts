@@ -259,11 +259,12 @@ export const STARTER_PACKS: Record<string, { label: string; rules: SeedRule[] }>
    typed slightly wrong was permanent short of opening the database, and the
    only recorded way to fix one was to add a second rule at a lower priority.
 
-   EVERY WRITE HERE RE-RUNS THE RULESET, because a rule is retroactive by
-   definition: it applies to every transaction already imported, not just the
+   EVERY WRITE HERE OWES A RE-RUN OF THE RULESET, because a rule is retroactive
+   by definition: it applies to every transaction already imported, not just the
    next one. Saving without re-running is the CLI's two-step, and the second
    step is the one people forget — leaving a screen that shows a rule which
-   appears to do nothing.
+   appears to do nothing. The caller runs `refile` (`./refile.ts`), which this
+   module cannot import without a cycle through netting.
 --------------------------------------------------------------------------- */
 
 export type RuleDraft = {
@@ -285,6 +286,17 @@ export type RuleDraft = {
  * names for one idea is how two call sites end up handling it two ways.
  */
 export type { Verdict } from "@/lib/category-tree";
+
+/**
+ * Does the sweep have to write a marking rule's flag on this row? Only the
+ * importer used to, so a new marking rule left history counting as income until
+ * its account was imported again. A `manual` or `adapter` flag keeps its author;
+ * an `own_name` flag is only netting's guess, which a Rule outranks.
+ */
+function takesRuleFlag(t: Transaction, hit: RuleHit | null): boolean {
+  return !!hit?.marksInternal
+    && (t.internalReason === "own_name" || (!t.isInternal && t.internalReason === null));
+}
 
 /**
  * Is this pattern one the matcher can actually use?
@@ -324,42 +336,6 @@ export function listRules(scope: Scope): Promise<StoredRule[]> {
 }
 
 /**
- * What the sweep makes of one row. One function, so `ruleDrift` counts exactly
- * what `reapplyRules` moves. Callers skip hand-categorised rows.
- */
-function sweepRow(
-  t: Transaction, rules: readonly StoredRule[], categorising: readonly StoredRule[], guard: RuleGuard,
-) {
-  const paired = !!t.transferPeerAccountId;
-  const hit = applyRules(paired ? categorising : rules, {
-    description: t.description, counterparty: t.counterparty, accountId: t.accountId,
-    securityId: t.securityId, movement: t.movement,
-  }, guard);
-  const marks = hit?.marksInternal ?? false;
-  const categoryId = marks ? null : (hit?.categoryId ?? null);
-
-  /* THE FLAG FOLLOWS THE RULE IN BOTH DIRECTIONS (ADR-0008). Only the importer
-     used to set it, so a new marking rule counted rows as re-filed that stayed
-     in income until their account was imported again.
-
-     A `manual` or `adapter` flag has another author and is left alone. An
-     `own_name` flag is only netting's guess, which a Rule outranks. A paired row
-     was never asked about marking rules, so its `rule` flag is not withdrawn. */
-  let flag: { isInternal: boolean; internalReason?: "rule" } | null = null;
-  if (marks && (t.internalReason === "own_name" || (!t.isInternal && t.internalReason === null))) {
-    flag = { isInternal: true, internalReason: "rule" };
-  } else if (!marks && !paired && t.internalReason === "rule") {
-    flag = { isInternal: false };
-  }
-
-  return {
-    categoryId, ruleId: hit?.ruleId ?? null, flag,
-    /* A new `ruleId` or reason alone changes nothing the reader can see. */
-    moved: categoryId !== t.categoryId || (!!flag && flag.isInternal !== t.isInternal),
-  };
-}
-
-/**
  * How many transactions the ruleset would move if it were run right now.
  *
  * A READ, AND IT IS NOT USUALLY ZERO. The CLI's second step — `npm run rules --
@@ -388,7 +364,14 @@ export async function ruleDrift(scope: Scope): Promise<number> {
   let n = 0;
   const categorising = rules.filter((r) => r.categoryId);
   for (const t of transactions) {
-    if (!t.manualCategory && sweepRow(t, rules, categorising, guard).moved) n++;
+    if (t.manualCategory) continue;
+    // Same rule set the sweep consults, or drift would count rows it never moves.
+    const hit = applyRules(t.transferPeerAccountId ? categorising : rules, {
+      description: t.description, counterparty: t.counterparty, accountId: t.accountId,
+      securityId: t.securityId, movement: t.movement,
+    }, guard);
+    const next = hit?.marksInternal ? null : (hit?.categoryId ?? null);
+    if (next !== t.categoryId || (takesRuleFlag(t, hit) && !t.isInternal)) n++;
   }
   return n;
 }
@@ -433,34 +416,40 @@ export async function reapplyRules(scope: Scope): Promise<number> {
      adapters, which is the one failure a port exists to prevent.
      `src/domain/rules.ts` carries the argument.
 
-     ONLY WHAT CHANGED GOES DOWN, and `applyCategories` states that the caller is
+     ONLY WHAT MOVED GOES DOWN, and `applyCategories` states that the caller is
      answerable for that. Handing over every transaction with its unchanged
      category would be twelve thousand no-op updates on the table the rollup
-     reads. */
+     reads — and it would make `moved`, the figure this function exists to
+     report, impossible to derive from what was written. */
   const categorising = rules.filter((r) => r.categoryId);
   const changes: Array<{ id: number; categoryId: string | null; ruleId: number | null }> = [];
-  const flags: Array<[number, { isInternal: boolean; internalReason?: "rule" }]> = [];
-  let moved = 0;
+  const flagged: number[] = [];
   for (const t of transactions) {
     if (t.manualCategory) continue;
-    const next = sweepRow(t, rules, categorising, guard);
-    if (next.categoryId !== t.categoryId || next.ruleId !== t.ruleId) {
-      changes.push({ id: t.id, categoryId: next.categoryId, ruleId: next.ruleId });
+    const hit = applyRules(t.transferPeerAccountId ? categorising : rules, {
+      description: t.description, counterparty: t.counterparty, accountId: t.accountId,
+      securityId: t.securityId, movement: t.movement,
+    }, guard);
+    const next = hit?.marksInternal ? null : (hit?.categoryId ?? null);
+    const nextRule = hit?.ruleId ?? null;
+    if (next !== t.categoryId || nextRule !== t.ruleId) {
+      changes.push({ id: t.id, categoryId: next, ruleId: nextRule });
     }
-    if (next.flag) flags.push([t.id, next.flag]);
-    if (next.moved) moved++;
+    if (takesRuleFlag(t, hit)) flagged.push(t.id);
   }
 
   await scope.store.transactions.applyCategories(changes);
-  for (const [id, flag] of flags) await scope.store.transactions.reclassify(id, flag);
+  for (const id of flagged) {
+    await scope.store.transactions.reclassify(id, { isInternal: true, internalReason: "rule" });
+  }
   invalidate();
-  return moved;
+  return changes.length;
 }
 
-/** Create or update one rule, then re-file the history it now covers. */
+/** Create or update one rule. The caller then runs `refile`. */
 export async function saveRule(
   scope: Scope, id: number | null, draft: RuleDraft,
-): Promise<{ id: number; recategorised: number; alreadyAdrift: number }> {
+): Promise<{ id: number; alreadyAdrift: number }> {
   const check = checkPattern(draft.pattern);
   if (!check.ok) throw new Error(check.reason);
 
@@ -489,7 +478,7 @@ export async function saveRule(
     ? await scope.store.rules.update(id, values)
     : await scope.store.rules.create(values);
 
-  return { id: saved.id, recategorised: await reapplyRules(scope), alreadyAdrift };
+  return { id: saved.id, alreadyAdrift };
 }
 
 export type RuleImpact = {
@@ -530,7 +519,7 @@ export async function ruleImpact(scope: Scope, id: number): Promise<RuleImpact> 
 }
 
 /**
- * Remove a rule and release what it was filing.
+ * Remove a rule; the caller's `refile` releases what it was filing.
  *
  * The transactions are NOT left as they were. A row filed by a rule that no
  * longer exists is a row nobody can explain — and the next re-run would release
@@ -539,8 +528,8 @@ export async function ruleImpact(scope: Scope, id: number): Promise<RuleImpact> 
  */
 export async function deleteRule(
   scope: Scope, id: number,
-): Promise<{ recategorised: number; alreadyAdrift: number }> {
+): Promise<{ alreadyAdrift: number }> {
   const alreadyAdrift = await ruleDrift(scope);
   await scope.store.rules.remove(id);
-  return { recategorised: await reapplyRules(scope), alreadyAdrift };
+  return { alreadyAdrift };
 }

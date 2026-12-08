@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { scopeFor } from "@/lib/scope";
 import { createCategory } from "@/lib/categories";
+import { refile } from "@/lib/refile";
 import {
   checkPattern, deleteRule, listRules, reapplyRules, ruleImpact, saveRule,
 } from "@/lib/rules";
@@ -97,16 +98,16 @@ test("A RULE CAN BE CREATED, AND CREATING IT FILES THE HISTORY IT MATCHES", asyn
   }));
 
   assert.ok(r.id);
-  assert.equal(r.recategorised, 2, "both REWE rows were filed by saving");
+  assert.equal(await refile(scope), 2, "both REWE rows were filed by saving");
   assert.equal((await listRules(scope)).find((x) => x.id === r.id)?.pattern, "rewe");
 });
 
 test("editing a rule re-files what it now matches, and unfiles what it no longer does", async () => {
   const before = (await listRules(scope)).find((x) => x.pattern === "rewe")!;
 
-  const r = (await saveRule(scope, before.id, { ...before, pattern: "ryanair", categoryId: travel.id }));
+  (await saveRule(scope, before.id, { ...before, pattern: "ryanair", categoryId: travel.id }));
 
-  assert.equal(r.recategorised, 3, "two REWE rows released, one Ryanair row filed");
+  assert.equal(await refile(scope), 3, "two REWE rows released, one Ryanair row filed");
   const rows = await filed();
   assert.equal(rows.find((t) => t.description === "Ryanair flight")?.categoryId, travel.id);
   assert.equal(rows.find((t) => t.description === "REWE Markt")?.categoryId, null);
@@ -139,6 +140,7 @@ test("A CATEGORY SET BY HAND OUTRANKS A RULE, still", async () => {
   (await saveRule(scope, null, {
     pattern: "REWE manual", categoryId: groceries.id, priority: 10, marksInternal: false,
   }));
+  await refile(scope);
 
   const row = (await scope.store.transactions.find(manual.id))!;
   assert.equal(row.categoryId, travel.id, "the hand-set category survived");
@@ -165,10 +167,10 @@ test("DELETING SAYS WHAT IT WILL RELEASE BEFORE IT RELEASES IT", async () => {
 test("deleting a rule releases the transactions it filed, rather than leaving them wrong", async () => {
   const rule = (await listRules(scope)).find((r) => r.pattern === "ryanair")!;
 
-  const out = (await deleteRule(scope, rule.id));
+  await deleteRule(scope, rule.id);
 
   assert.equal((await listRules(scope)).some((r) => r.id === rule.id), false);
-  assert.equal(out.recategorised, 1);
+  assert.equal(await refile(scope), 1);
   const row = (await filed()).find((t) => t.description === "Ryanair flight")!;
   assert.equal(row.categoryId, null, "no longer filed by a rule that no longer exists");
 });

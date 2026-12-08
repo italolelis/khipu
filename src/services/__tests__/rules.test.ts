@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { scopeFor } from "@/lib/scope";
+import { acceptRuleProposals } from "@/services/ai";
 import { OperationNotFound, OperationRefused, sessionContext } from "@/services/operation";
+import { rebuildInternalFlags } from "@/services/transactions";
 import {
   createRule, deleteRule, getRuleDrift, listRules, reapplyRules, updateRule, validateRulePattern,
 } from "@/services/rules";
@@ -296,4 +298,103 @@ test("THE NEW FLAG CORROBORATES A PAIR IN THE SAME SAVE", async () => {
   // A paired row is not asked about marking rules again; that must not read as "no longer wins".
   assert.equal((await reapplyRules(ctx, undefined)).recategorised, 0);
   assert.deepEqual(await flags(), ruleFlagged);
+});
+
+test("A MARKING RULE LEAVES A ROW ALONE WHERE A CATEGORISING RULE WINS, OR ON ANOTHER ACCOUNT", async () => {
+  const { scope, ctx, account, flags } = await receipts();
+  const other = await scope.store.accounts.create({
+    name: "Other", sourceKey: `manual-other-${scope.userId}`, institution: null, kind: "checking", currency: "EUR",
+  });
+  const elsewhere = await scope.store.transactions.create({
+    accountId: other.id, date: "2026-03-01", amount: 7, description: "Unrelated payout", externalId: "elsewhere",
+  });
+
+  await createRule(ctx, { ...marking, accountId: account.id });
+  assert.equal((await scope.store.transactions.find(elsewhere.id))!.isInternal, false);
+
+  const cat = await category(scope, "Salary");
+  const won = await createRule(ctx, {
+    pattern: "payout", accountId: account.id, categoryId: cat.id, priority: 1, marksInternal: false,
+  });
+  assert.equal(won.recategorised, 3);
+  assert.deepEqual(await flags(), unflagged);
+});
+
+/* A -100 on one account and B +100 on another: nothing but a Rule's flag says they are one movement. */
+async function pair(kind = "checking") {
+  const world = await fresh();
+  const { scope } = world;
+  const other = await scope.store.accounts.create({
+    name: "Other", sourceKey: `manual-other-${scope.userId}`, institution: null, kind, currency: "EUR",
+  });
+  const row = (accountId: string, amount: number, description: string) => scope.store.transactions.create({
+    accountId, date: "2026-02-01", amount, description, externalId: description,
+  });
+  const legs = [await row(world.account.id, -100, "Standing order"), await row(other.id, 100, "Credit")];
+  const flags = () => Promise.all(legs.map(async ({ id }) => {
+    const t = (await scope.store.transactions.find(id))!;
+    return [t.isInternal, t.internalReason];
+  }));
+  return { ...world, flags };
+}
+
+const standing = { ...marking, pattern: "standing" };
+const netted = [[true, "rule"], [true, "netting"]];
+
+test("EVERY SWEEP NETS WHAT IT FLAGS: ACCEPTING A PROPOSAL AND THE UPGRADE TOO", async () => {
+  const accepted = await pair();
+  await accepted.scope.store.rules.create(standing);
+  await acceptRuleProposals(accepted.ctx, {
+    proposals: [{ pattern: "coffee", category: "Coffee", bucket: "variable", reasoning: "unrelated" }],
+  });
+  assert.deepEqual(await accepted.flags(), netted);
+
+  const upgraded = await pair();
+  await upgraded.scope.store.rules.create(standing);
+  await rebuildInternalFlags(upgraded.ctx, undefined);
+  assert.deepEqual(await upgraded.flags(), netted);
+  assert.deepEqual(
+    await rebuildInternalFlags(upgraded.ctx, undefined),
+    { attributed: 0, cleared: 0, renetted: 0, recategorised: 0 },
+  );
+});
+
+test("DELETING THE RULE A PAIR STANDS ON COUNTS BOTH LEGS", async () => {
+  const { ctx, flags } = await pair();
+  const { rule } = await createRule(ctx, standing);
+
+  assert.equal((await deleteRule(ctx, { id: rule.id }, { dryRun: true })).recategorised, 2);
+  assert.deepEqual(await flags(), netted);
+
+  assert.equal((await deleteRule(ctx, { id: rule.id })).recategorised, 2);
+  assert.deepEqual(await flags(), [[false, null], [false, null]]);
+});
+
+test("AN EDIT THAT MOVES THE RULE TO THE OTHER LEG OF A PAIR FLAGS THAT LEG", async () => {
+  const { ctx, flags } = await pair();
+  const { rule } = await createRule(ctx, standing);
+
+  const edited = await updateRule(ctx, { id: rule.id, patch: { pattern: "credit" } });
+  assert.equal(edited.recategorised, 0, "both legs were internal and still are");
+  assert.deepEqual(await flags(), [[true, "netting"], [true, "rule"]]);
+  assert.equal((await getRuleDrift(ctx, undefined)).drift, 0);
+});
+
+test("AN OUTFLOW INTO A BROKER STAYS COUNTABLE AND IS NOT COUNTED AS MOVED", async () => {
+  const { ctx, flags } = await pair("brokerage");
+  const made = await createRule(ctx, { ...marking, pattern: "/standing|credit/" });
+  assert.equal(made.recategorised, 1);
+  assert.deepEqual((await flags()).map(([internal]) => internal), [false, true]);
+});
+
+test("RE-APPLYING IS AUDITED EVEN WHEN ONLY THE AUTHOR OF A FLAG CHANGES", async () => {
+  const { scope, ctx, account } = await fresh();
+  await scope.store.transactions.create({
+    accountId: account.id, date: "2026-02-01", amount: 100, description: "PAYOUT", externalId: "own",
+    isInternal: true, internalReason: "own_name",
+  });
+  await scope.store.rules.create(marking);
+
+  assert.equal((await reapplyRules(ctx, undefined)).recategorised, 0);
+  assert.deepEqual((await scope.store.audit.list(10)).map((r) => r.operation), ["reapplyRules"]);
 });
