@@ -11,6 +11,8 @@
 -- reaching the screen are bugs."
 select
   count(*)                     as "calls",
-  coalesce(sum(cost_usd), 0)   as "totalUsd"
+  coalesce(sum(cost_usd), 0)   as "totalUsd",
+  coalesce(sum(cached_tokens), 0)      as "cachedTokens",
+  coalesce(sum(cache_write_tokens), 0) as "cacheWriteTokens"
 from ai_calls
 where user_id = @userId

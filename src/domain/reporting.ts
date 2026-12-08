@@ -1220,6 +1220,10 @@ export type AiSpend = {
   /** `::int` on Postgres — see the header. */
   calls: number;
   totalUsd: number;
+  /** Prompt tokens served from the provider's cache, summed. `::int` on Postgres. */
+  cachedTokens: number;
+  /** Prompt tokens written to the provider's cache, summed. `::int` on Postgres. */
+  cacheWriteTokens: number;
 };
 
 /** One uncategorised, non-internal transaction's text and sign, for grouping. */

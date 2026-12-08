@@ -2394,6 +2394,10 @@ export const aiCalls = sqliteTable("ai_calls", {
   completionTokens: integer("completion_tokens").notNull().default(0),
   costUsd: real("cost_usd").notNull().default(0),
   itemCount: integer("item_count").notNull().default(0),
+  /** Prompt tokens served from the provider's cache; 0 when none were reported. */
+  cachedTokens: integer("cached_tokens").notNull().default(0),
+  /** Prompt tokens this call wrote to the cache; 0 when none were reported. */
+  cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
   ranAt: integer("ran_at").notNull().default(now),
 });
 
