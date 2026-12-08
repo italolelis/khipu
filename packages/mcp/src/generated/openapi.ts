@@ -8016,6 +8016,11 @@ export interface components {
             residence: string | null;
             tax_answers: components["schemas"]["TaxAnswers"];
             tax_notes: string | null;
+            /**
+             * @description What the person does for a living, in their words; null when they have not
+             *     said. An About-you fact beside `residence`.
+             */
+            occupation: string | null;
             preferences: components["schemas"]["Preferences"];
             /** @description The rate in use, in percent, whether derived or typed. Null when there is none. */
             marginal_rate: number | null;
@@ -8125,7 +8130,7 @@ export interface components {
         };
         /**
          * @description A JSON Merge Patch for the profile. A member left out is unchanged. `null`
-         *     clears `residence`, `tax_notes` and `marginal_rate`; no other member
+         *     clears `residence`, `tax_notes`, `occupation` and `marginal_rate`; no other member
          *     may be `null`. `preferences` merges key by key. `tax_answers` is the one
          *     exception to merging: it is replaced as a whole, so send every answer.
          */
@@ -8134,6 +8139,8 @@ export interface components {
             residence?: string | null;
             tax_answers?: components["schemas"]["TaxAnswers"];
             tax_notes?: string | null;
+            /** @description A blank value clears it, as `null` does. */
+            occupation?: string | null;
             preferences?: components["schemas"]["PreferencesPatch"];
             marginal_rate?: number | null;
             marginal_rate_source?: string;

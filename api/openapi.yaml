@@ -13972,6 +13972,7 @@ components:
         - residence
         - tax_answers
         - tax_notes
+        - occupation
         - preferences
         - marginal_rate
         - marginal_rate_source
@@ -13991,6 +13992,11 @@ components:
           $ref: "#/components/schemas/TaxAnswers"
         tax_notes:
           type: [string, "null"]
+        occupation:
+          type: [string, "null"]
+          description: |
+            What the person does for a living, in their words; null when they have not
+            said. An About-you fact beside `residence`.
         preferences:
           $ref: "#/components/schemas/Preferences"
         marginal_rate:
@@ -14155,7 +14161,7 @@ components:
       additionalProperties: false
       description: |
         A JSON Merge Patch for the profile. A member left out is unchanged. `null`
-        clears `residence`, `tax_notes` and `marginal_rate`; no other member
+        clears `residence`, `tax_notes`, `occupation` and `marginal_rate`; no other member
         may be `null`. `preferences` merges key by key. `tax_answers` is the one
         exception to merging: it is replaced as a whole, so send every answer.
       properties:
@@ -14169,6 +14175,10 @@ components:
           $ref: "#/components/schemas/TaxAnswers"
         tax_notes:
           type: [string, "null"]
+        occupation:
+          type: [string, "null"]
+          maxLength: 120
+          description: A blank value clears it, as `null` does.
         preferences:
           $ref: "#/components/schemas/PreferencesPatch"
         marginal_rate:
