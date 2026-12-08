@@ -77,7 +77,8 @@ npm test                 # Playwright smoke: builds, then ~90s against the build
 ```
 
 Never run a schema migration or any write against the real database in
-`data/`. Read [Schema changes](#schema-changes-never-against-the-real-database)
+`data/`. The committed Postgres chain on the local `compose.yaml` database is the
+exception: `npm run migrate:pg` before `npm test` when the chain has grown. Read [Schema changes](#schema-changes-never-against-the-real-database)
 and [Data safety](#data-safety) first — the worst incident in this project's
 history was a migration run the wrong way.
 
@@ -981,8 +982,16 @@ overwrite the WAL that still holds the recoverable rows.
 
 `npm run db:push` implements 1–4 in `scripts/db-push.ts`, for SQLite. Use it rather
 than calling `drizzle-kit` directly — and read what it prints. The Postgres chain is
-applied by golang-migrate in production and `npm run migrate:pg` locally; snapshot
-first, as in 3.
+applied by golang-migrate in production and `npm run migrate:pg` locally.
+
+**On the local Postgres from `compose.yaml`, just run the chain.** Applying the
+committed migrations with `npm run migrate:pg` is routine there, with no snapshot
+first: `npm test` serves the app from that database, so a release that adds a
+migration cannot be verified until it is applied. The chain is the same one CI
+builds every test store from, and a production snapshot can be taken later if one
+is ever needed. This covers the committed chain only. A hand-written statement, a
+bulk `UPDATE` or `DELETE`, or anything against the SQLite file in `data/` still
+follows 1–5.
 
 **6. A SCHEMA EDIT IS NOW TWO ARTIFACTS, and the second one is easy to forget.**
 `src/db/schema.ts` and `src/db/schema.pg.ts` are the declarations;
