@@ -941,6 +941,14 @@ drawn from a shared one says the share it applied.
 _Avoid_: Stake, split — a split already divides one Transaction between
 Categories.
 
+**Work expense**:
+A Transaction the reader confirmed they spent for their job, with the share of
+it that was for work. Only the reader's confirmation makes one: a model may
+propose a Transaction, and a proposal is no figure until confirmed. It stays in
+spending, unlike a Claimed transaction, and a Transaction cannot be both.
+_Avoid_: Deduction, write-off — both suggest a saving, and Khipu never states
+one. Claimed transaction — that is a Property's, and leaves spending.
+
 ### Whose money the figures cover
 
 Every figure in Khipu is one person's until it is granted, and these four words

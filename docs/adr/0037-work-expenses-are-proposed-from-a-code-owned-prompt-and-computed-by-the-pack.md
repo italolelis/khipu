@@ -1,0 +1,85 @@
+# 37. Work expenses are proposed by a model from a code-owned prompt, and computed by the pack
+
+Date: 2026-12-08
+
+Status: Accepted. Settled in a grilling session over #53, before any code.
+
+## Context
+
+An employee in Germany may declare things bought for their job (Arbeitsmittel)
+on Anlage N. Khipu already holds the purchases: they are the reader's
+Transactions. What it lacks is the judgement of which ones were for work, and
+the arithmetic that turns a purchase into the figure for each Tax year, which
+for an expensive item spans several years.
+
+Three earlier decisions bound the answer. ADR-0031: a model never assigns a
+figure-moving fact directly. ADR-0036: a Tax pack states Form inputs, never a
+liability or a saving. AGENTS.md: arithmetic is never done by a model.
+
+## Decision
+
+**A model proposes; the reader confirms; the pack computes.**
+
+- A **Work expense** is a Transaction the reader confirmed they spent for their
+  job, with its work share and item kind. Only confirmation makes one. A model's
+  proposal names a Transaction, a Form line, an item kind from a closed list the
+  pack declares, and a one-sentence basis, and it is never a figure. A rejected
+  proposal is remembered and never offered again. A Transaction a Property has
+  claimed is never proposed, and a Transaction cannot be both.
+- **The German pack computes every figure**: the threshold test for low-value
+  items on the net amount (the VAT rate in force on the purchase date), the
+  deduction on the gross amount an employee actually paid, the work share, and
+  multi-year depreciation for items above the threshold. The useful life comes
+  from the item kind via the pack's table, and the reader may override it. Each
+  later Tax year shows its own slice.
+- **The prompt is owned by the code, not the reader.** The pack declares a
+  template, an expert framing about classifying purchases, never about money
+  coming back, with named variables filled from facts: country, Tax year,
+  currency, threshold, the item kinds and Form lines, and the reader's
+  occupation. The reader influences proposals only through those facts. No
+  free text from the reader is placed among the instructions.
+- **Occupation is an About-you fact** (Settings, beside residence), not a
+  setting edited on the one page that reads it as ADR-0033 would otherwise
+  suggest: it is a fact about the person. The first proposal run for a Tax year
+  prefills it and asks the reader to confirm it for that year, or to state that
+  year's own value. The confirmed value is stored on the Tax year, kept in the
+  Filed snapshot, and never changed by a later profile edit.
+- **Cost is bounded by construction.** Runs happen only when the reader presses
+  the Assist, which states the Transaction count and estimated cost first; never
+  on page load or after a sync. Only Transactions never sent before are sent. The
+  prompt runs from most to least stable (rules, pack brief and lists, reader
+  facts, then the batch) so every batch in a run shares an identical prefix; a
+  run uses one model, one `session_id`, and a `cache_control` marker at the end
+  of the prefix; `ai_calls` records cached and cache-write tokens so caching is
+  measured, not assumed.
+
+## Considered options
+
+- **Deterministic matching on Category.** Rejected: Categories are the reader's
+  own, so the pack cannot name which ones hold work equipment, and a monitor
+  filed under "Shopping" would be missed.
+- **Manual marking only.** Kept as always available, but not the only path: a
+  year has too many Transactions to read by eye.
+- **A prompt the reader edits in Settings.** Rejected: free text among the
+  instructions could undo the rules (no arithmetic, no savings, closed answers),
+  and proposals would stop being reproducible from the code.
+- **Withhold items above the threshold.** Rejected: it would drop the most
+  expensive items, the ones that matter most, when every input to the schedule
+  is a fact Khipu holds or the reader can state.
+
+## Consequences
+
+- `FormReading` gains `employment`, a new route on the Tax year, and `TaxFacts`
+  gains a Work expense slice. The issue's "no change to the port" was wrong.
+- Anlage N's wage lines are not derived: they are copied from the employer's
+  Lohnsteuerbescheinigung, which the pack lists as a document, as Anlage KAP's
+  certificate lines are.
+- Each Work expense adds its receipt to the pack's document list.
+- The template is built for this task only, shaped so the other AI tasks can
+  move onto it; migrating them is separate work.
+- The German rules (the low-value threshold, the one-year life for computer
+  hardware and software, the treatment of minor private use) were recalled, not
+  read from the law. They are verified against EStG and the BMF letters before
+  the spec fixes them.
+- Home-office and commuting allowances are not Transactions and are out of
+  scope here.
