@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { goalInputs } from "@/lib/goals";
 import { NO_FUNDING_SOURCE, planGoals, type GoalInput } from "@/lib/goals/plan";
+import type { FinanceData } from "@/lib/schema";
 
 /* A FIXED CLOCK, and this file barely uses it: what is BEHIND a Goal does not
    depend on the date. The date-dependent half — distance, months left, the
@@ -151,6 +153,20 @@ test("AN ACCOUNT WITH NO KNOWN BALANCE IS LEFT OUT AND NAMED, beside the figure 
   assert.deepEqual(plan.goals[0]!.unconvertible, [], "a missing balance was blamed on a missing rate");
   assert.equal(plan.excluded[0]!.partial, true);
   assert.match(plan.excluded[0]!.reason, /Depot cash left out — no balance is known/);
+});
+
+test("A DERIVED BALANCE FUNDS A GOAL LIKE A REPORTED ONE; only an absent one is unknown", () => {
+  const account = (id: string, balanceSource?: "reported" | "derived") => ({
+    id, name: id, kind: "savings" as const, currency: "EUR", balance: 100, baseBalance: 100, balanceSource,
+  });
+  const data: Pick<FinanceData, "goals" | "accounts"> = {
+    goals: [{ id: "g1", name: "New roof", target: 10_000, fundedBy: ["said", "summed", "neither"] }],
+    accounts: [account("said", "reported"), account("summed", "derived"), account("neither")],
+  };
+
+  assert.deepEqual(goalInputs(data)[0]!.funding.map((a) => [a.balance, a.baseBalance]), [
+    [100, 100], [100, 100], [null, null],
+  ]);
 });
 
 test("a fully measured set names nothing as excluded", () => {

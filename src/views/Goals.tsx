@@ -107,8 +107,8 @@ function GoalsReading({ plan, currency, fundable, suggestions }: {
           {plan.goals.length === 1 ? "goal" : "goals"}
         </> }
     : { withheld: plan.goals.length === 1
-        ? "the only goal recorded has no funding source with a known balance, so there is nothing to read a total from"
-        : "no goal has a funding source with a known balance, so there is nothing to read a total from" };
+        ? plan.goals[0]!.withheld!
+        : "no goal can be measured yet — each one below says why" };
 
   return (
     <Page
@@ -154,7 +154,7 @@ function GoalsReading({ plan, currency, fundable, suggestions }: {
           : <Stat
               label="Measurable"
               value={`${measurable.length} of ${plan.goals.length}`}
-              note="the rest have no funding source with a known balance"
+              note="the rest say why on their card"
               tone="warn"
             />}
         <ReachStat reach={plan.reach} />

@@ -115,7 +115,7 @@ test("THE HERO WITHHOLDS RATHER THAN SUMMING NOTHING TO ZERO", () => {
   })));
 
   assert.doesNotMatch(html, /Set aside\s*€0\b/);
-  assert.match(html, /nothing to read a total from/);
+  assert.match(html, /Set aside Add a goal – no funding source yet/);
 });
 
 test("a met Goal says so in the words the reading produced", () => {

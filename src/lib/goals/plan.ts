@@ -211,16 +211,21 @@ export function planGoals(goals: GoalInput[], today: string, cash?: CashContext)
 }
 
 /** Why a Goal that DOES have a figure is still short of one. */
-function partlyMissing(accounts: UnconvertibleFunding[], unknownBalance: string[]): string {
+function partlyMissing(unconvertible: UnconvertibleFunding[], unknownBalance: string[]): string {
+  return `${leftOut(unconvertible, unknownBalance)}, so what is in there is missing from this figure`;
+}
+
+/** Which funding accounts are not counted, and why. */
+function leftOut(unconvertible: UnconvertibleFunding[], unknownBalance: string[]): string {
   const gaps: string[] = [];
   if (unknownBalance.length > 0) {
     gaps.push(`${unknownBalance.join(", ")} left out — no balance is known`);
   }
-  if (accounts.length > 0) {
-    const currencies = [...new Set(accounts.map((a) => a.currency))].join(", ");
-    gaps.push(`${accounts.map((a) => a.name).join(", ")} left out — no exchange rate for ${currencies}`);
+  if (unconvertible.length > 0) {
+    const currencies = [...new Set(unconvertible.map((a) => a.currency))].join(", ");
+    gaps.push(`${unconvertible.map((a) => a.name).join(", ")} left out — no exchange rate for ${currencies}`);
   }
-  return `${gaps.join("; ")}, so what is in there is missing from this figure`;
+  return gaps.join("; ");
 }
 
 function read(goal: GoalInput, today: string): Omit<GoalReading, "reach"> {
@@ -244,16 +249,10 @@ function read(goal: GoalInput, today: string): Omit<GoalReading, "reach"> {
      with money in it as having none, which is the more dangerous of the two
      wrong answers — it reads as a measurement. */
   if (unconvertible.length + unknownBalance.length === goal.funding.length) {
-    const gaps: string[] = [];
-    if (unknownBalance.length > 0) gaps.push(`no balance is known for ${unknownBalance.join(", ")}`);
-    if (unconvertible.length > 0) {
-      const currencies = [...new Set(unconvertible.map((a) => a.currency))].join(", ");
-      gaps.push(`no exchange rate available for ${currencies}`);
-    }
     return {
       ...base(goal),
       progress: null,
-      withheld: `${gaps.join(" and ")}, so what is saved here cannot be stated in your reporting currency`,
+      withheld: `${leftOut(unconvertible, unknownBalance)}, so there is nothing to measure progress from`,
       fundedBy,
       unconvertible,
       unknownBalance,

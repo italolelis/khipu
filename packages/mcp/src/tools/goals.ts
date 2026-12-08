@@ -41,7 +41,7 @@ export const listGoals = defineTool({
   description:
     "Every savings goal with its progress, what is still to go, and what must go in each month to land on the target date. "
     + "Each of `progress`, `remaining` and `required_per_month` is KNOWN or WITHHELD with the reason: a goal with no funding account has no progress rather than a progress of zero, "
-    + "and a funding account with no exchange rate is named in `unconverted` and left out of progress. `excluded` names the goals the totals miss, in whole or in part. "
+    + "and a funding account with no exchange rate is named in `unconverted` and left out of progress. A funding account with no known balance is left out too, and progress is withheld when none is left. `excluded` names the goals the totals miss, in whole or in part. "
     + "`months_to_target` and `target_date` are omitted when not recorded. Reading progress reveals the balances of the funding accounts. "
     + "Needs the khipu.goals.read Permission.",
   permissions: ["khipu.goals.read"],

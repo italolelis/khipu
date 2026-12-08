@@ -59,7 +59,7 @@ test("AN ACCOUNT NOBODY HAS A BALANCE FOR WITHHOLDS PROGRESS, not 0 of the targe
 
   const g = goalsFrom(await getFinanceData(scope)).goals.find((x) => x.id === made.id)!;
   assert.equal(g.progress, null);
-  assert.match(g.withheld!, /no balance is known for Depot cash/);
+  assert.match(g.withheld!, /Depot cash left out — no balance is known/);
 });
 
 test("A REFUSED EDIT LEAVES THE FUNDING SOURCE ALONE", async () => {
