@@ -77,9 +77,9 @@ function readFilename(fileName: string): FileMeta | null {
  *
  * Wise says what a row is, so this is a fact rather than the pattern-match the
  * port's comment warns about. A conversion is two rows in two currencies whose
- * amounts differ by the rate, so `findTransfers` can never pair them on
- * `cents(amount)` — without this the same money is spending in one currency and
- * income in the other.
+ * amounts differ by the rate, and `findTransfers` pairs across currencies only
+ * on a name, which these need not carry — without this the same money is spending
+ * in one currency and income in the other.
  */
 const OWN_MOVEMENT = new Set([
   "CONVERSION", "INCOMING_CROSS_BALANCE", "OUTGOING_CROSS_BALANCE",

@@ -1,7 +1,7 @@
 import { applyRules, readRuleGuard } from "@/lib/rules";
 import { isBrokerEvent, norm } from "@/lib/text-match";
 import { ADAPTERS } from "@/lib/sources/registry";
-import { convert, loadFxRates, type FxRates } from "@/lib/money/currency";
+import { convert, loadFxRates, normaliseCurrency, PIVOT, type FxRates } from "@/lib/money/currency";
 import { transact, type Scope } from "@/lib/scope";
 import type { InternalReason } from "@/domain/transactions";
 
@@ -64,8 +64,8 @@ import type { InternalReason } from "@/domain/transactions";
 
      · EQUAL MONEY, NOT EQUAL DIGITS, ON EVERY PATH. A EUR fee and a USD interest
        credit of the same number are two unrelated events. Across currencies the
-       amounts are compared at the ECB rate (`FX_TOLERANCE`) and corroboration
-       is what makes a leg a candidate at all: requiring one currency left every
+       amounts are compared at the ECB rate (`FX_TOLERANCE`) and a name is
+       what makes a leg a candidate at all: requiring one currency left every
        converting transfer counted as spending here and income there.
      · A LEG THAT IS ONE OF THE BROKER'S OWN EVENTS IS NEVER A CANDIDATE. A row
        with a security or a share movement is a trade, and a Dividend, Interest,
@@ -116,10 +116,10 @@ const WINDOW_DAYS = 5;
    judgement, not a measurement. */
 const FX_TOLERANCE = 0.03;
 
-/* Past the tolerance but within this, a corroborated pair is listed as unconfirmed.
-   Further apart the two are not plausibly the same money, and listing every pair of
-   unrelated foreign transfers would bury the ones worth reading. */
-const FX_NEAR = 0.1;
+/* The ECB publishes on business days only, so a weekend or Easter leaves up to four
+   without a rate. Older than a week and the stored series has stopped, and `rateOn`
+   would still answer with its last figure, years later. */
+const FX_MAX_AGE_DAYS = 7;
 
 /* Destinations where the OUTFLOW is saving, not merely movement. */
 const INVESTMENT_KINDS = new Set(["brokerage", "pension"]);
@@ -164,6 +164,8 @@ function isInvestmentDestination(kind: string, institution: string): boolean {
 export type TransferPair = {
   outId: number; inId: number;
   outAccountId: string; inAccountId: string;
+  /** The outflow's, which is what `amount` is in. */
+  currency: string;
   /** True when the money landed somewhere that makes the outflow an investment. */
   toInvestment: boolean;
   date: string; amount: number;
@@ -187,6 +189,14 @@ const cents = (n: number) => Math.round(n * 100);
 function mentions(haystack: string, needle: string): boolean {
   if (needle.length < 3) return false;
   return new RegExp(`(^| )${needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( |$)`).test(haystack);
+}
+
+/** Is there a rate recent enough for `convert` to use on this date? */
+function hasRecentRate(fx: FxRates, currency: string, date: string): boolean {
+  const quote = normaliseCurrency(currency);
+  if (quote === PIVOT) return true;
+  const from = new Date(Date.parse(date) - FX_MAX_AGE_DAYS * 86_400_000).toISOString().slice(0, 10);
+  return fx.get(quote)?.dates.some((d) => d >= from && d <= date) ?? false;
 }
 
 /** What an institution might be called in someone else's statement. */
@@ -443,7 +453,10 @@ function findPairs(
        flag — the rebuild's own, and for `own_name` no evidence about this partner at
        all — has already been set aside. Only the owner's name on both legs (below)
        corroborates a pair of own-name legs. */
-    if (out.is_internal || inn.is_internal) {
+    /* In one currency only: the flag says a leg moved, not where to, and across
+       currencies the amounts only roughly agree. A savings transfer netted a foreign
+       salary on those two facts. */
+    if (out.currency === inn.currency && (out.is_internal || inn.is_internal)) {
       return "the other side is already flagged internal by its own source";
     }
     if ((aliases.get(inn.institution) ?? []).some((a) => mentions(outText, a))) {
@@ -458,6 +471,7 @@ function findPairs(
   /** How far the receipt is from what was sent, as a share; 0 in one currency. */
   const fxGap = (out: Row, inn: Row) => {
     if (out.currency === inn.currency) return 0;
+    if (![out, inn].every((r) => hasRecentRate(inputs.fx, r.currency, out.date))) return Infinity;
     const sent = convert(-out.amount, out.currency, inn.currency, out.date, inputs.fx);
     return sent === null ? Infinity : Math.abs(inn.amount / sent - 1);
   };
@@ -466,7 +480,9 @@ function findPairs(
   const matches = (out: Row, inn: Row) => out.account_id !== inn.account_id && (
     out.currency === inn.currency
       ? cents(inn.amount) === -cents(out.amount)
-      : fxGap(out, inn) <= FX_NEAR && Boolean(corroboration(out, inn))
+      // The same number in two currencies is a coincidence, not a conversion.
+      : cents(inn.amount) !== -cents(out.amount)
+        && fxGap(out, inn) < Infinity && Boolean(corroboration(out, inn))
   );
 
   /** What lets a match be netted. */
@@ -476,10 +492,13 @@ function findPairs(
   /* Ambiguity is not evidence. Several possible partners are narrowed to the
      corroborated ones, because a recurring amount puts two transfers in one
      window and refusing on the count alone netted neither. Still more than one,
-     or none, means we do not know. */
-  const only = <T>(partners: T[], proof: (p: T) => string | null) => {
+     or none, means we do not know. An exact amount in `currency` outranks a
+     converted one that merely fits the rate. */
+  const only = (partners: Row[], currency: string, proof: (p: Row) => string | null) => {
     const left = partners.length > 1 ? partners.filter((p) => proof(p)) : partners;
-    return left.length === 1 ? left[0] : undefined;
+    const exact = left.filter((p) => p.currency === currency);
+    const best = exact.length ? exact : left;
+    return best.length === 1 ? best[0] : undefined;
   };
 
   for (const out of rows) {
@@ -493,13 +512,13 @@ function findPairs(
        decided is the row's category; whether its partner is a transfer is evidence
        about the partner. */
     const candidates = inWindow(out.date).filter((i) => i.amount > 0 && matches(out, i));
-    const inn = only(candidates, (i) => evidence(out, i));
+    const inn = only(candidates, out.currency, (i) => evidence(out, i));
     if (!inn) continue;
 
     // …and the reverse must single out this outflow too, or a single inflow could be
     // claimed by several outflows in turn.
     const back = inWindow(inn.date).filter((o) => o.amount < 0 && matches(o, inn));
-    if (only(back, (o) => evidence(o, inn)) !== out) continue;
+    if (only(back, inn.currency, (o) => evidence(o, inn)) !== out) continue;
 
     const reason = evidence(out, inn);
     if (reason === null) continue;
@@ -514,7 +533,7 @@ function findPairs(
       outId: out.id, inId: inn.id,
       outAccountId: out.account_id, inAccountId: inn.account_id,
       toInvestment,
-      date: out.date, amount: Math.abs(out.amount),
+      date: out.date, amount: Math.abs(out.amount), currency: out.currency,
       from: out.account, to: inn.account,
       reason: reason || (out.currency === inn.currency
         ? "same amount, days apart — but nothing else corroborates it"

@@ -48,11 +48,15 @@ test("EQUAL DIGITS IN TWO CURRENCIES ARE NOT A TRANSFER", async () => {
   const { scope, account, row } = await world();
   const a = await account("Current", "bunq"), b = await account("Dollar account", "wise");
 
-  // Both name the holder, which alone would corroborate. Only the currency differs.
-  const out = await row(a, "2026-02-03", -7.25, "Ada Lovelace");
-  const dollars = await row(b, "2026-02-03", 7.25, "Ada Lovelace", { currency: "USD" });
-  assert.equal(await seen(scope, out), false, "a EUR outflow paired with a USD inflow");
-  assert.equal(await seen(scope, dollars), false);
+  // Both name the holder, which alone would corroborate. Only the currency differs,
+  // and a rate is on file: at 1.02 these equal numbers are within the FX tolerance.
+  for (const [date, rate] of [["2042-02-03", 1.08], ["2042-04-03", 1.02]] as const) {
+    await scope.shared.fx.record([{ quote: "USD", date, rate }]);
+    const out = await row(a, date, -7.25, "Ada Lovelace");
+    const dollars = await row(b, date, 7.25, "Ada Lovelace", { currency: "USD" });
+    assert.equal(await seen(scope, out), false, `a EUR outflow paired with a USD inflow at ${rate}`);
+    assert.equal(await seen(scope, dollars), false);
+  }
 
   // The control: the same pair in one currency IS netted.
   const out2 = await row(a, "2026-03-03", -8.5, "Ada Lovelace");
@@ -284,7 +288,10 @@ test("EVIDENCE THAT FITS TWO PARTNERS IS STILL A REFUSAL, IN BOTH DIRECTIONS", a
    which names nobody. Dated 2041 because `fx_rates` is shared by the whole run. */
 async function converted(received: number, receipt = "Wise Brasil Corretora de Cambio Ltda") {
   const w = await world();
-  await w.scope.shared.fx.record([{ quote: "BRL", date: "2041-02-04", rate: 6.2 }]);
+  // The later rate is the trap: converting at the latest instead of the day sent.
+  await w.scope.shared.fx.record([
+    { quote: "BRL", date: "2041-02-04", rate: 6.2 }, { quote: "BRL", date: "2041-03-04", rate: 5 },
+  ]);
   const wise = await w.account("Wise", "wise"), nubank = await w.account("Nubank", "nubank");
   const out = await w.row(wise, "2041-02-04", -1000, "Ada Lovelace");
   const inn = await w.row(nubank, "2041-02-04", received, receipt, { currency: "BRL" });
@@ -299,17 +306,56 @@ test("AN FX TRANSFER WITH CORROBORATION NEAR THE ECB RATE IS NETTED", async () =
 });
 
 test("OUTSIDE THE TOLERANCE IT IS REPORTED AS UNCONFIRMED AND NEVER NETTED", async () => {
-  const { scope, out, inn } = await converted(5800); // 6.5% short of 6,200
-  const result = await netTransfers(scope);
-  const pair = result.unconfirmed.find((p) => p.outId === out);
-  assert.equal(pair?.inId, inn);
-  assert.match(pair?.reason ?? "", /ECB/);
-  assert.equal((await scope.store.transactions.find(inn))?.isInternal, false);
+  for (const received of [5800, 900]) { // 6.5% and 85% short of 6,200
+    const { scope, out, inn } = await converted(received);
+    const result = await netTransfers(scope);
+    const pair = result.unconfirmed.find((p) => p.outId === out);
+    assert.equal(pair?.inId, inn, `${received} was not reported`);
+    assert.match(pair?.reason ?? "", /ECB/);
+    assert.equal((await scope.store.transactions.find(inn))?.isInternal, false);
+  }
 });
 
-test("TWO CURRENCIES WITH UNRELATED AMOUNTS, OR NOTHING TO CONFIRM THEM, ARE NOT A CANDIDATE", async () => {
-  for (const [received, receipt] of [[1000, "Wise Brasil"], [6200, "Example Client"]] as const) {
-    const { scope, inn } = await converted(received, receipt);
-    assert.equal(await seen(scope, inn), false, `${received} from ${receipt}`);
+test("TWO CURRENCIES WITH NO NAME TO CONFIRM THEM ARE NOT A CANDIDATE", async () => {
+  const { scope, inn } = await converted(6200, "Example Client");
+  assert.equal(await seen(scope, inn), false);
+});
+
+test("AN INTERNAL FLAG ALONE DOES NOT PAIR ACROSS CURRENCIES", async () => {
+  const { scope, account, row } = await world();
+  await scope.shared.fx.record([{ quote: "BRL", date: "2041-02-04", rate: 6.2 }]);
+  const savings = await account("Current", "ing"), pay = await account("Pay", "nubank");
+  const out = await row(savings, "2041-02-04", -500, "Spaarrekening", { internal: true });
+  const salary = await row(pay, "2041-02-07", 3150, "Example Client salary", { currency: "BRL" });
+  assert.equal(await seen(scope, out), false);
+  assert.equal(await seen(scope, salary), false, "real income was netted against a savings transfer");
+});
+
+test("A RATE THAT STOPPED YEARS AGO IS NO RATE, A FEW CLOSED DAYS ARE FINE", async () => {
+  const { scope, account, row } = await world();
+  await scope.shared.fx.record([{ quote: "CHF", date: "2050-03-24", rate: 0.95 }]);
+  const bank = await account("Current", "bunq"), francs = await account("Francs", "wise");
+  const send = async (date: string) => {
+    const out = await row(bank, date, -1000, "Ada Lovelace");
+    await row(francs, date, 950, "Ada Lovelace", { currency: "CHF" });
+    return out;
+  };
+  const holiday = await send("2050-03-28"), stale = await send("2055-03-28");
+  assert.equal((await findTransfers(scope)).netted.some((p) => p.outId === holiday), true);
+  assert.equal(await seen(scope, stale), false);
+});
+
+test("AN EXACT SAME-CURRENCY MATCH WINS OVER A CONVERTED ONE, IN BOTH DIRECTIONS", async () => {
+  // Beside one exact pair: first a foreign receipt, then a foreign outflow, both at the rate.
+  for (const [amount, currency] of [[6200, "BRL"], [-6200, "BRL"]] as const) {
+    const { scope, account, row } = await world();
+    await scope.shared.fx.record([{ quote: "BRL", date: "2041-02-04", rate: 6.2 }]);
+    const a = await account("Current", "bunq"), b = await account("Savings", "ing");
+    const c = await account("Reais", "nubank");
+    const out = await row(a, "2041-02-05", -1000, "Ada Lovelace");
+    const inn = await row(b, "2041-02-05", 1000, "Ada Lovelace");
+    await row(c, "2041-02-05", amount, "Ada Lovelace", { currency });
+    const found = (await findTransfers(scope)).netted.find((p) => p.outId === out);
+    assert.equal(found?.inId, inn, `refused beside ${amount} ${currency}`);
   }
 });
