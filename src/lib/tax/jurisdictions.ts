@@ -20,6 +20,9 @@ import {
   CRYPTO_DOCUMENTS, CRYPTO_LINE_MAPS, CRYPTO_LINES, GERMAN_CRYPTO_PERIOD_YEARS, GERMAN_LIMITS,
 } from "./germany/crypto";
 /* --- end #49 --- */
+/* --- #56 --- */
+import { GERMAN_WORK_EXPENSE_RULES, GERMAN_WORK_LIMITS } from "./germany/work-expenses";
+/* --- end #56 --- */
 /* --- end #46 --- */
 
 /** Asked by every jurisdiction that estimates a rate. */
@@ -298,8 +301,11 @@ const GERMANY_FORMS: FormsPack = {
     /* --- end #49 --- */
   },
   /* --- #49 --- */
-  limits: GERMAN_LIMITS,
+  limits: [...GERMAN_LIMITS, ...GERMAN_WORK_LIMITS],
   /* --- end #49 --- */
+  /* --- #56 --- */
+  workExpenseRules: GERMAN_WORK_EXPENSE_RULES,
+  /* --- end #56 --- */
   /* Joint creditors are entitled in equal shares unless something else is
      agreed, which is the presumption a joint account starts from. */
   jointAccountShare: { share: 0.5, authority: "§430 BGB" },
