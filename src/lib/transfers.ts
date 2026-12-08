@@ -1,7 +1,9 @@
 import { applyRules, readRuleGuard } from "@/lib/rules";
 import { isBrokerEvent, norm } from "@/lib/text-match";
 import { ADAPTERS } from "@/lib/sources/registry";
-import { convert, loadFxRates, normaliseCurrency, PIVOT, type FxRates } from "@/lib/money/currency";
+import {
+  convert, loadFxRates, normaliseCurrency, PIVOT, rateDateOn, type FxRates,
+} from "@/lib/money/currency";
 import { transact, type Scope } from "@/lib/scope";
 import type { InternalReason } from "@/domain/transactions";
 
@@ -196,7 +198,7 @@ function hasRecentRate(fx: FxRates, currency: string, date: string): boolean {
   const quote = normaliseCurrency(currency);
   if (quote === PIVOT) return true;
   const from = new Date(Date.parse(date) - FX_MAX_AGE_DAYS * 86_400_000).toISOString().slice(0, 10);
-  return fx.get(quote)?.dates.some((d) => d >= from && d <= date) ?? false;
+  return (rateDateOn(fx, quote, date) ?? "") >= from;
 }
 
 /** What an institution might be called in someone else's statement. */
