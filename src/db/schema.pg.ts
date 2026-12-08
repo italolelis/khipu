@@ -990,8 +990,45 @@ export const taxFiledSnapshots = pgTable("tax_filed_snapshots", {
   year: integer("year").notNull(),
   filedOn: text("filed_on").notNull(),
   inputs: text("inputs").notNull(),
+  /* --- #61 --- The SQLite schema's copy carries the argument. */
+  occupation: text("occupation"),
+  /* --- end #61 --- */
 }, (t) => [uniqueIndex("tax_filed_snapshots_user_pack").on(t.userId, t.jurisdiction, t.year)]);
 /* --- end #51 --- */
+/* --- #61 THE YEAR'S OCCUPATION: the SQLite schema's copy carries the argument. --- */
+export const taxOccupations = pgTable("tax_occupations", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  year: integer("year").notNull(),
+  occupation: text("occupation").notNull(),
+}, (t) => [uniqueIndex("tax_occupations_user_year").on(t.userId, t.year)]);
+/* --- end #61 --- */
+
+/* --- #58 WORK EXPENSES: the SQLite schema's copy carries the argument. --- */
+export const workExpenses = pgTable("work_expenses", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  transactionId: integer("transaction_id").notNull()
+    .references(() => transactions.id, { onDelete: "cascade" }),
+  /** WRITTEN WHEN THE ROW IS, NEVER READ: every read derives the year from the joined `transactions.date`, because an
+   *  import that changes the date does not refresh this copy. Dropping it (and its index) is a migration of its own. */
+  year: integer("year").notNull(),
+  /** `proposed | confirmed | rejected`. */
+  state: text("state").notNull(),
+  itemKind: text("item_kind"),
+  formLine: text("form_line"),
+  workShare: doublePrecision("work_share"),
+  usefulLifeYears: integer("useful_life_years"),
+  /** `READER | MODEL`: who authored the proposal. */
+  author: text("author").notNull(),
+  basis: text("basis"),
+  runId: text("run_id"),
+  setAt: text("set_at").notNull(),
+}, (t) => [
+  uniqueIndex("work_expenses_user_transaction").on(t.userId, t.transactionId),
+  index("work_expenses_user_year_state").on(t.userId, t.year, t.state),
+]);
+/* --- end #58 --- */
 
 export const goals = pgTable("goals", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -1029,6 +1066,7 @@ export const meta = pgTable("meta", {
   taxInputs: text("tax_inputs"),
   preferences: text("preferences"),
   taxNotes: text("tax_notes"),
+  occupation: text("occupation"),
   /* TEXT, not an epoch integer, and it stays text. The one timestamp in this
      schema that is written as a string; changing it here would be a second
      source of truth about what "updated" means. */
@@ -1062,6 +1100,10 @@ export const aiCalls = pgTable("ai_calls", {
   completionTokens: integer("completion_tokens").notNull().default(0),
   costUsd: doublePrecision("cost_usd").notNull().default(0),
   itemCount: integer("item_count").notNull().default(0),
+  /** Prompt tokens served from the provider's cache; 0 when none were reported. */
+  cachedTokens: integer("cached_tokens").notNull().default(0),
+  /** Prompt tokens this call wrote to the cache; 0 when none were reported. */
+  cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
   ranAt: integer("ran_at").notNull().default(now),
 });
 

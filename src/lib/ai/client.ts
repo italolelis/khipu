@@ -41,6 +41,21 @@ export type ChatOpts<T> = {
    * table — a setting nobody would recognise as consent.
    */
   webSearch?: { maxResults: number };
+  /**
+   * One id for every call of a run, sent as the body's `session_id`. OpenRouter's
+   * sticky routing sends calls that share it to the provider that already holds
+   * the cache, so the second batch of a run reads the first batch's prefix
+   * instead of paying for it again. Absent unless a run sets it.
+   */
+  sessionId?: string;
+  /**
+   * `system` is a stable prefix: mark its end with `cache_control`, so the
+   * provider caches everything up to it and bills the per-call tail alone.
+   * The marker goes on the SYSTEM message because that is where a rendered
+   * prompt template puts its prefix (`./prompt-template.ts`); a call that does
+   * not ask for it keeps the plain string content it always had.
+   */
+  cachePrefix?: boolean;
 };
 
 export type ChatResult<T> = {
@@ -49,6 +64,10 @@ export type ChatResult<T> = {
   promptTokens: number;
   completionTokens: number;
   costUsd: number;
+  /** Prompt tokens the provider served from its cache. 0 when it reports none. */
+  cachedTokens: number;
+  /** Prompt tokens written to the cache by this call. 0 when it reports none. */
+  cacheWriteTokens: number;
   generationId: string | null;
 };
 
@@ -77,7 +96,12 @@ export async function chatJson<T>(o: ChatOpts<T>): Promise<ChatResult<T>> {
     body: JSON.stringify({
       models,
       messages: [
-        { role: "system", content: o.system },
+        {
+          role: "system",
+          content: o.cachePrefix
+            ? [{ type: "text", text: o.system, cache_control: { type: "ephemeral" } }]
+            : o.system,
+        },
         { role: "user", content: o.user },
       ],
       temperature: o.temperature ?? 0.1,
@@ -87,6 +111,8 @@ export async function chatJson<T>(o: ChatOpts<T>): Promise<ChatResult<T>> {
         json_schema: { name: o.schema.name, strict: true, schema: o.schema.schema },
       },
       usage: { include: true },
+      // Absent unless a run sets it, like `plugins` below.
+      ...(o.sessionId ? { session_id: o.sessionId } : {}),
       // Absent unless asked for, so the request for every other task is byte for
       // byte what it was before this existed.
       ...(o.webSearch
@@ -149,6 +175,12 @@ export async function chatJson<T>(o: ChatOpts<T>): Promise<ChatResult<T>> {
     promptTokens: body.usage?.prompt_tokens ?? 0,
     completionTokens: body.usage?.completion_tokens ?? 0,
     costUsd: Number(body.usage?.cost ?? 0),
+    // ONLY the documented token counts. OpenRouter's response also carries a
+    // `cache_discount`, but nothing documents what it is a discount OF, and a
+    // figure Khipu cannot explain is one it does not show: `cost` already is
+    // what was billed.
+    cachedTokens: Number(body.usage?.prompt_tokens_details?.cached_tokens ?? 0),
+    cacheWriteTokens: Number(body.usage?.prompt_tokens_details?.cache_write_tokens ?? 0),
     generationId: body.id ?? null,
   };
 }

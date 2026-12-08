@@ -41,7 +41,7 @@ export default async function TransactionsPage(
      categories — so without the split counts every split payment reads as
      uncategorised and nags for ever about work already done; an absent key
      means "not split" rather than "zero parts". */
-  const context = await getTransactionsContext(ctx, undefined);
+  const context = await getTransactionsContext(ctx, { years: [...new Set(rows.map((r) => Number(r.date.slice(0, 4))))] });
   const cats = context.categories;
   const accountRows = context.accounts;
   const accounts = new Map(accountRows.map((a) => [a.id, a.name]));
@@ -99,12 +99,14 @@ export default async function TransactionsPage(
           third instance today of a control that disappears exactly when it is
           needed; the empty state lives inside the table now. */}
       <TransactionTable
+        workItemKinds={context.workItemKinds}
           rows={rows.map((r) => ({
             id: r.id, date: r.date, amount: r.amount, currency: r.currency,
             description: r.description, counterparty: r.counterparty,
             categoryId: r.categoryId, isInternal: r.isInternal,
             manual: r.manualCategory, account: accounts.get(r.accountId) ?? r.accountId,
             splitInto: splitParts.get(r.id) ?? 0,
+            workExpenseYear: r.workExpenseYear,
           }))}
           /* `parentId` AND DELIBERATELY NOT `sortOrder`. The picker nests a
               Subcategory under its Parent category, which it can only do if the

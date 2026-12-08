@@ -79,6 +79,9 @@ import type { StagedImportWrites } from "./staged-imports";
 /* --- #46 --- */
 import type { TaxStore } from "./tax";
 /* --- end #46 --- */
+/* --- #58 --- */
+import type { WorkExpenseStore } from "./work-expenses";
+/* --- end #58 --- */
 
 /**
  * The identity everything is keyed on, restated here so this layer imports
@@ -332,6 +335,10 @@ export interface Store {
   /** The Tax pack's reader state: residence by year, line and document marks. See `./tax.ts`. */
   tax: TaxStore;
   /* --- end #46 --- */
+  /* --- #58 --- */
+  /** Work expenses and the model's proposals about them, one row per Transaction. See `./work-expenses.ts`. */
+  workExpenses: WorkExpenseStore;
+  /* --- end #58 --- */
 
   /* --- wip/147-ai-goals ---------------------------------------------------
      GOALS, AND THE AI INFRASTRUCTURE TABLES.
@@ -531,7 +538,7 @@ export type {
 } from "./reporting";
 /* --- end khipu-private#145 --- */
 /* --- wip/147-subs --- */
-export type { SubscriptionCharge, UnattachedCharge } from "./reporting";
+export type { SubscriptionCharge, UnattachedCharge, WorkExpenseCandidate } from "./reporting";
 /* --- end wip/147-subs --- */
 
 /* --- khipu-private#147 --- */
@@ -541,7 +548,7 @@ export type {
   NewStateProvision, StatePeriod, StateProvisionStore, StoredStateProvision,
 } from "./state-provisions";
 /* --- #46 --- */
-export type { StoredDocumentMark, StoredLineMark, StoredTaxResidence, TaxStore } from "./tax";
+export type { StoredDocumentMark, StoredLineMark, StoredTaxOccupation, StoredTaxResidence, TaxStore } from "./tax";
 export type { StoredTaxClassification } from "./tax";
 /* --- end #46 --- */
 export type {

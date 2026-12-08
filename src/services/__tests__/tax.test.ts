@@ -47,13 +47,13 @@ test("a country with no forms has no pack, and says so", async () => {
   assert.equal(p.reason, "No tax forms for Portugal yet");
 });
 
-test("the open year falls back to the profile's residence, and Germany declares its four forms with no lines", async () => {
+test("the open year falls back to the profile's residence, and Germany declares its five forms with no lines", async () => {
   const { ctx } = await fresh("DE");
   const p = await known(ctx, OPEN);
   assert.equal(p.state, "OPEN");
   assert.equal(p.provisional, true);
   assert.equal(p.country.code, "DE");
-  assert.deepEqual(p.forms.map((f) => f.name), ["Anlage KAP", "Anlage KAP-INV", "Anlage SO", "Anlage V"]);
+  assert.deepEqual(p.forms.map((f) => f.name), ["Anlage KAP", "Anlage KAP-INV", "Anlage SO", "Anlage V", "Anlage N"]);
   assert.equal(p.total, 0);
   assert.equal(p.entered, 0);
 });

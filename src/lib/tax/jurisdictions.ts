@@ -20,6 +20,15 @@ import {
   CRYPTO_DOCUMENTS, CRYPTO_LINE_MAPS, CRYPTO_LINES, GERMAN_CRYPTO_PERIOD_YEARS, GERMAN_LIMITS,
 } from "./germany/crypto";
 /* --- end #49 --- */
+/* --- #56 --- */
+import { GERMAN_WORK_EXPENSE_RULES, GERMAN_WORK_LIMITS } from "./germany/work-expenses";
+/* --- end #56 --- */
+/* --- #60 --- */
+import { ANLAGE_N_DOCUMENTS, ANLAGE_N_LINES, GERMAN_WORK_ITEM_KINDS } from "./germany/work-items";
+/* --- end #60 --- */
+/* --- #62 --- */
+import { GERMAN_WORK_EXPENSE_PROMPT } from "./germany/work-expense-prompt";
+/* --- end #62 --- */
 /* --- end #46 --- */
 
 /** Asked by every jurisdiction that estimates a rate. */
@@ -232,9 +241,10 @@ export const GENERIC: Jurisdiction = {
 };
 
 /* --- #46 GERMANY'S FORMS ---------------------------------------------------
-   The four forms a resident's investments and lettings reach, and nothing
-   else: Anlage KAP (capital income), KAP-INV (investment funds), SO (private
-   sales and other income, which is where crypto goes) and V (letting).
+   The forms a resident's investments, lettings and work purchases reach, and
+   nothing else: Anlage KAP (capital income), KAP-INV (investment funds), SO (private
+   sales and other income, which is where crypto goes), V (letting) and N (the
+   work items of employment, #60).
 
    EACH SLICE ADDS ITS FORM'S LINES with their rules, their per-year numbers and
    their documents, so a form with none yet says it has none, which is true,
@@ -255,6 +265,9 @@ const GERMANY_FORMS: FormsPack = {
     { key: "SO", name: "Anlage SO", plain: "Private sales and other income", reading: "investments" },
     /* One per let property, as the form is filed: each has its own lines, ticks and documents. */
     { key: "V", name: "Anlage V", plain: "Letting", reading: "property", per: "property" },
+    /* --- #60 --- Employment: the work items bought for the job, and the wage lines the certificate states. */
+    { key: "N", name: "Anlage N", plain: "Employment", reading: "employment" },
+    /* --- end #60 --- */
   ],
   lines: [
     /* --- #48 --- */
@@ -266,6 +279,9 @@ const GERMANY_FORMS: FormsPack = {
     /* --- #49 --- */
     ...CRYPTO_LINES,
     /* --- end #49 --- */
+    /* --- #60 --- */
+    ...ANLAGE_N_LINES,
+    /* --- end #60 --- */
   ],
   lineMaps: {
     /* --- #48 --- */
@@ -296,10 +312,22 @@ const GERMANY_FORMS: FormsPack = {
     /* --- #49 --- */
     ...CRYPTO_DOCUMENTS,
     /* --- end #49 --- */
+    /* --- #60 --- */
+    ...ANLAGE_N_DOCUMENTS,
+    /* --- end #60 --- */
   },
   /* --- #49 --- */
-  limits: GERMAN_LIMITS,
+  limits: [...GERMAN_LIMITS, ...GERMAN_WORK_LIMITS],
   /* --- end #49 --- */
+  /* --- #56 --- */
+  workExpenseRules: GERMAN_WORK_EXPENSE_RULES,
+  /* --- end #56 --- */
+  /* --- #60 --- */
+  workItemKinds: GERMAN_WORK_ITEM_KINDS,
+  /* --- end #60 --- */
+  /* --- #62 --- */
+  workExpensePrompt: GERMAN_WORK_EXPENSE_PROMPT,
+  /* --- end #62 --- */
   /* Joint creditors are entitled in equal shares unless something else is
      agreed, which is the presumption a joint account starts from. */
   jointAccountShare: { share: 0.5, authority: "§430 BGB" },

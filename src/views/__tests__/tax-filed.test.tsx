@@ -49,7 +49,8 @@ const pack = (over: Partial<Extract<TaxPack, { kind: "PACK" }>> = {}): Extract<T
   country: { code: "ZZ", name: "Testland" }, currency: "EUR", locale: "en-GB",
   residence: { country: "ZZ", source: "RECORDED", changedResidence: false },
   residenceChoices: [{ code: "ZZ", name: "Testland" }],
-  filing: { filedOn: "2026-05-31", changed: 2, removed: [{ key: "gone", plain: "Closed position", was: 12 }] },
+  occupation: { confirmed: null, profile: null },
+  filing: { filedOn: "2026-05-31", occupation: null, changed: 2, removed: [{ key: "gone", plain: "Closed position", was: 12 }] },
   forms: [
     { key: "A", ref: "A", subject: null, name: "Form A", plain: "Capital income", reading: "investments", lines: LINES, entered: 0, needsReader: 1 },
     { key: "B", ref: "B", subject: null, name: "Form B", plain: "Letting", reading: "property", lines: [], entered: 0, needsReader: 0 },

@@ -710,8 +710,8 @@ export const TRANSACTIONS_NAV: SubNav = {
  * alone, so nothing is carried.
  *
  * A TAB PER READING, NOT PER FORM. The forms are the pack's (Germany declares four,
- * another country a different number), while the readings are the two kinds of
- * money a pack reads. A tab per form would make this list a function of the
+ * another country a different number), while the readings are the kinds of
+ * money a pack reads (investments, property, and what you bought for work). A tab per form would make this list a function of the
  * reader's residence; it is a constant, and a form is chosen inside its reading.
  */
 export const TAX_VIEWS: SubSection[] = [
@@ -721,6 +721,8 @@ export const TAX_VIEWS: SubSection[] = [
     blurb: "The forms for capital income and disposals, a line at a time, with the figure to copy." },
   { key: "property", label: "Property", icon: Building2,
     blurb: "The forms for letting, a line at a time, with the figure to copy." },
+  { key: "employment", label: "Employment", icon: Briefcase,
+    blurb: "The things you bought for your job, and the work-item lines they fill, a line at a time." },
   { key: "documents", label: "Documents", icon: FolderOpen,
     blurb: "The statements and papers the year's lines rest on, to gather or hand to an advisor." },
 ];

@@ -56,11 +56,11 @@ test("A COUNTRY WITH NO FORMS ANSWERS 200 WITH THE PAGE'S OWN REASON, AND NO FOR
   assert.deepEqual(p.forms, []);
 });
 
-test("GERMANY'S FOUR FORMS COME BACK BY NAME; A YEAR NOT BEGUN IS 404", async () => {
+test("GERMANY'S FIVE FORMS COME BACK BY NAME; A YEAR NOT BEGUN IS 404", async () => {
   const o = await owner("DE");
   const r = await callApi("GET", `/api/tax/years/${OPEN}`, { headers: o.headers });
   assert.equal(r.status, 200);
-  assert.deepEqual((r.body as Pack).forms.map((f) => f.name), ["Anlage KAP", "Anlage KAP-INV", "Anlage SO", "Anlage V"]);
+  assert.deepEqual((r.body as Pack).forms.map((f) => f.name), ["Anlage KAP", "Anlage KAP-INV", "Anlage SO", "Anlage V", "Anlage N"]);
   const later = await callApi("GET", `/api/tax/years/${OPEN + 1}`, { headers: o.headers });
   assert.equal(later.status, 404);
 });
@@ -188,3 +188,43 @@ test("PERMISSIONS: READ-ONLY CANNOT TICK, AND ANOTHER PERMISSION FAMILY CANNOT R
   const all = await owner("ZZ", ["khipu.read"]);
   assert.equal((await callApi("GET", `/api/tax/years/${OPEN}`, { headers: all.headers })).status, 200);
 });
+
+/* --- #61 the year's occupation --- */
+test("A YEAR'S OCCUPATION IS OFFERED FROM THE PROFILE, CONFIRMED FOR THE YEAR ALONE, AND KEPT WHEN FILED", async () => {
+  const o = await owner("ZZ");
+  await saveProfile(o.scope, { occupation: "Software engineer" });
+  await callApi("PUT", `/api/tax/years/${LAST}/residence`, { headers: o.headers, json: { country: "ZZ" } });
+  const read = async () => (await callApi("GET", `/api/tax/years/${LAST}`, { headers: o.headers })).body as
+    { occupation: { confirmed?: string; profile?: string }; filing?: { occupation?: string } };
+  assert.deepEqual((await read()).occupation, { profile: "Software engineer" });
+
+  const put = await patch(`/api/tax/years/${LAST}/occupation`, o.headers, { occupation: "Teacher" });
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  assert.deepEqual(put.body, { year: LAST, occupation: "Teacher" });
+  assert.deepEqual((await read()).occupation, { confirmed: "Teacher", profile: "Software engineer" });
+
+  const dry = await callApi("PATCH", `/api/tax/years/${LAST}/occupation?dry_run=true`, {
+    headers: o.headers, raw: { body: JSON.stringify({ occupation: "Nurse" }), contentType: MERGE },
+  });
+  assert.equal(dry.status, 200, JSON.stringify(dry.body));
+  assert.equal((await read()).occupation.confirmed, "Teacher", "a dry run stores nothing");
+
+  assert.equal((await patch(`/api/tax/years/${LAST}/filing`, o.headers, { filed: true })).status, 200);
+  await patch(`/api/tax/years/${LAST}/occupation`, o.headers, { occupation: "Lecturer" });
+  const after = await read();
+  assert.equal(after.filing?.occupation, "Teacher");
+  assert.equal(after.occupation.confirmed, "Lecturer");
+
+  const cleared = await patch(`/api/tax/years/${LAST}/occupation`, o.headers, { occupation: null });
+  assert.deepEqual(cleared.body, { year: LAST });
+});
+
+test("AN OCCUPATION IS REFUSED WHEN TOO LONG, ON A YEAR NOT BEGUN, AND TO A READ-ONLY TOKEN", async () => {
+  const o = await owner("ZZ");
+  await callApi("PUT", `/api/tax/years/${LAST}/residence`, { headers: o.headers, json: { country: "ZZ" } });
+  assert.equal((await patch(`/api/tax/years/${LAST}/occupation`, o.headers, { occupation: "x".repeat(121) })).status, 400);
+  assert.equal((await patch(`/api/tax/years/${OPEN + 1}/occupation`, o.headers, { occupation: "Teacher" })).status, 404);
+  const ro = await owner("ZZ", ["khipu.tax.read"]);
+  assert.equal((await patch(`/api/tax/years/${LAST}/occupation`, ro.headers, { occupation: "Teacher" })).status, 403);
+});
+/* --- end #61 --- */

@@ -39,6 +39,14 @@ import { propertyReads, readPropertyFacts, type PropertyReads } from "@/lib/tax/
 import { investmentFacts } from "@/lib/tax/investment-facts";
 import type { InvestmentFacts } from "@/lib/tax/types";
 /* --- end #47 --- */
+/* --- #60 --- */
+import { readWorkExpenseFacts, workExpenseReads, type WorkExpenseReads } from "@/lib/tax/work-expense-facts";
+import type { WorkExpenseFact, WorkItemKind } from "@/lib/tax/types";
+/* --- end #60 --- */
+/* --- #61 --- */
+import { occupationReads, yearOccupation, type OccupationReads } from "@/lib/tax/occupation";
+import { OCCUPATION_MAX } from "@/lib/profile-cards";
+/* --- end #61 --- */
 import type { Scope } from "@/lib/scope";
 import { residenceFor, residenceReads, type Residence, type ResidenceReads } from "@/lib/tax/residence";
 import type { StoredDocumentMark, StoredFiledSnapshot, StoredLineMark } from "@/domain/tax";
@@ -75,6 +83,13 @@ export type TaxPack =
     locale: string;
     residence: Residence;
     residenceChoices: ResidenceChoice[];
+    /** The pack's closed list of work item kinds, for the Employment reading's list; empty when it has none. */
+    workItemKinds?: WorkItemKind[];
+    /**
+     * The occupation this year is prepared under (#61, ADR-0037): the reader's confirmed one, null until they
+     * confirm, beside the profile's, which is only what is OFFERED. A Filed year's own is `filing.occupation`.
+     */
+    occupation: { confirmed: string | null; profile: string | null };
   })
   | {
     kind: "NONE";
@@ -189,6 +204,8 @@ type PackReads = {
   investments: SharedFacts;
   residence: ResidenceReads;
   properties: PropertyReads;
+  workExpenses: WorkExpenseReads;
+  occupation: OccupationReads; // #61
   marks(code: string): Promise<{ lines: StoredLineMark[]; documents: StoredDocumentMark[]; filed: StoredFiledSnapshot[] }>;
 };
 
@@ -198,6 +215,8 @@ function packReads(scope: Scope): PackReads {
     investments: new Map(),
     residence: residenceReads(scope),
     properties: propertyReads(scope),
+    workExpenses: workExpenseReads(scope),
+    occupation: occupationReads(scope),
     marks(code) {
       let m = marks.get(code);
       if (!m) {
@@ -222,14 +241,21 @@ function taxFacts(
   let properties: Promise<PropertyTaxFact[]> | undefined;
   /* --- end #48 --- */
   const readProperties = () => (properties ??= readPropertyFacts(scope, window, jurisdiction.currency, reads.properties));
+  /* --- #60 --- */
+  let workExpenses: Promise<WorkExpenseFact[]> | undefined;
+  const readWorkExpenses = () => (workExpenses ??= readWorkExpenseFacts(scope, window.to, jurisdiction.currency, reads.workExpenses));
+  /* --- end #60 --- */
   return {
     year, ...window, currency: jurisdiction.currency,
     subject: null,
-    subjects: (kind) => subjectsOf(kind, readProperties),
+    subjects: (kind) => subjectsOf(kind, readProperties, readWorkExpenses),
     /* --- #48 --- */
     residence,
     properties: readProperties,
     /* --- end #48 --- */
+    /* --- #60 --- */
+    workExpenses: readWorkExpenses,
+    /* --- end #60 --- */
     /* --- #47 --- */
     investments: () => {
       let facts = shared.get(jurisdiction.code);
@@ -248,10 +274,16 @@ function taxFacts(
  * a subject whatever its use: one with nothing to declare (a home) derives no
  * line, and the pack drops an instance with none.
  */
-async function subjectsOf(kind: FormSubjectKind, properties: () => Promise<PropertyTaxFact[]>): Promise<FormSubject[]> {
+async function subjectsOf(
+  kind: FormSubjectKind, properties: () => Promise<PropertyTaxFact[]>, workExpenses: () => Promise<WorkExpenseFact[]>,
+): Promise<FormSubject[]> {
   switch (kind) {
     case "property":
       return (await properties()).map((p) => ({ kind, id: String(p.id), name: p.name }));
+    /* EVERY CONFIRMED WORK EXPENSE bought by the year's end, not only those with a figure this year: this is what a
+       receipt mark is checked against, and which receipts the checklist lists is each line's own declaration. */
+    case "work-expense":
+      return (await workExpenses()).map((w) => ({ kind, id: String(w.transactionId), name: w.name }));
   }
 }
 
@@ -279,9 +311,10 @@ async function buildPack(
   }
   const { jurisdiction, forms } = r;
   const open = year >= openYear;
-  const [derived, marks] = await Promise.all([
+  const [derived, marks, occupation] = await Promise.all([
     deriveLines(forms, taxFacts(scope, year, jurisdiction, r.residence.country ?? jurisdiction.code, reads), open),
     reads.marks(jurisdiction.code),
+    yearOccupation(scope, year, reads.occupation),
   ]);
   const lineRows = marks.lines.filter((m) => m.year === year);
   const docRows = marks.documents.filter((m) => m.year === year);
@@ -292,6 +325,10 @@ async function buildPack(
     kind: "PACK", year, state: stateOf(year, openYear, filed !== null), provisional: open,
     country: { code: jurisdiction.code, name: jurisdiction.name },
     currency: jurisdiction.currency, locale: jurisdiction.locale, residence: r.residence, residenceChoices,
+    workItemKinds: forms.workItemKinds ?? [],
+    occupation: occupation.kind === "confirmed"
+      ? { confirmed: occupation.value, profile: (await reads.occupation.profile()) }
+      : { confirmed: null, profile: occupation.profile },
     ...assemblePack(forms, year, derived, lineMarks, documentMarks, filed),
   };
 }
@@ -323,6 +360,12 @@ async function instanceExists(
   const { key: base, subject } = unqualify(key);
   const formKeys = declared(base);
   if (!formKeys) return false;
+  /* A DOCUMENT DECLARED `per` A SUBJECT KIND IS ONLY EVER AN INSTANCE OF IT (a Work expense's receipt): the bare key is
+     a mark on nothing, and the subject must be one the reader has. */
+  const perKind = Object.values(forms.documents).flat().find((d) => d.key === base)?.per ?? null;
+  if (perKind) {
+    return subject?.kind === perKind && (await facts.subjects(perKind)).some((s) => s.id === subject.id);
+  }
   const kinds = new Set(forms.forms.filter((f) => formKeys.includes(f.key)).map((f) => f.per ?? null));
   if (!subject) return kinds.has(null);
   if (!kinds.has(subject.kind as FormSubjectKind)) return false;
@@ -532,8 +575,47 @@ export const updateTaxFiling = defineOperation<
     const pack = await buildPack(ctx.scope, year, openYear);
     if (pack.kind !== "PACK") throw new OperationRefused(`${pack.reason}, so there is nothing to file.`);
     const filedOn = today();
-    await ctx.scope.store.tax.saveFiledSnapshot({ jurisdiction: code, year, filedOn, inputs: snapshotInputs(pack.forms) });
+    /* THE OCCUPATION IS KEPT WITH THE FIGURES (#61): a Filed pack shows what it was prepared under, and a later
+       confirmation or profile edit is shown beside it, never over it. None confirmed is stored as none, not as
+       the profile's value, which is an offer. */
+    await ctx.scope.store.tax.saveFiledSnapshot({
+      jurisdiction: code, year, filedOn, inputs: snapshotInputs(pack.forms), occupation: pack.occupation.confirmed,
+    });
     return { year, filed: true, filedOn };
   },
 });
 /* --- end #51 --- */
+
+/* --- #61 THE YEAR'S OCCUPATION ---------------------------------------------- */
+
+/**
+ * Confirm what the reader did for a living in one Tax year, or take the confirmation back.
+ *
+ * THE VALUE BELONGS TO THE YEAR AND NEVER TOUCHES THE PROFILE. The Employment reading offers the profile's
+ * occupation; confirming it stores it HERE, so a later profile edit cannot change what an earlier year was
+ * prepared under, and stating a different value changes this year only (ADR-0037). A blank value or null
+ * clears the confirmation, so the year is unconfirmed again rather than confirmed as nothing.
+ *
+ * A FILED YEAR'S SNAPSHOT IS NOT REWRITTEN: confirming after filing changes what the year says now, and
+ * `filing.occupation` still says what it was filed under. Filing again re-baselines it, as it does the figures.
+ */
+export const updateTaxOccupation = defineOperation<
+  { year: number; occupation: string | null },
+  { year: number; occupation: string | null }
+>({
+  name: "updateTaxOccupation",
+  permission: "khipu.tax.write",
+  kind: "write",
+  target: (input) => `tax-occupation:${input.year}`,
+  run: async (ctx, { year, occupation }) => {
+    const value = occupation?.trim() || null;
+    if (value !== null && value.length > OCCUPATION_MAX) {
+      throw new OperationRefused(`An occupation is at most ${OCCUPATION_MAX} characters.`);
+    }
+    await packForMarks(ctx.scope, year); // refuses a year not begun and a year with no pack
+    if (value === null) await ctx.scope.store.tax.clearOccupation(year);
+    else await ctx.scope.store.tax.setOccupation(year, value);
+    return { year, occupation: value };
+  },
+});
+/* --- end #61 --- */

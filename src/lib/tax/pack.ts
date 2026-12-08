@@ -142,6 +142,7 @@ export type PackLine = {
   needsReader: boolean;
   /** Keys of the documents it rests on. */
   documents: string[];
+
   /** Whether the form takes cents on this line; a whole-unit line's derived figure is already rounded. */
   cents: boolean;
   /** How the figure differs from the one filed, when the pack is Filed and it does; else null. */
@@ -232,7 +233,11 @@ function crossCheckOf(l: FormLine, derived: Exclude<FormInput, { kind: "absent" 
  * `subject` names the instance's subject as it was, so a removed line can still say whose it was.
  */
 export type FiledInputs = Record<string, { figure: number | null; derived: number | null; subject?: string }>;
-export type FiledSnapshot = { filedOn: string; inputs: FiledInputs };
+export type FiledSnapshot = {
+  filedOn: string; inputs: FiledInputs;
+  /** The occupation the pack was prepared under (#61); null when none was confirmed. */
+  occupation: string | null;
+};
 
 /** A line whose figure is not the one filed. `added` is a line the filing did not have at all. */
 export type SinceFiling = { was: number | null; added: boolean };
@@ -242,6 +247,8 @@ export type RemovedSinceFiling = { key: string; plain: string; was: number | nul
 
 export type PackFiling = {
   filedOn: string;
+  /** The occupation this pack was prepared under (#61, ADR-0037): the year's confirmed one on the day it was filed, null if none. */
+  occupation: string | null;
   /** Lines whose figure moved, plus the ones removed: what there is to tell the tax office. */
   changed: number;
   removed: RemovedSinceFiling[];
@@ -319,6 +326,19 @@ export async function deriveLines(
   return out;
 }
 
+/**
+ * The documents a line rests on, each with the key it is marked under and whose it is. An ordinary document is the
+ * line's form's (qualified by the form's subject); a document declared `per` a subject kind is one copy per subject
+ * the line's figure names, so two purchases are two receipts.
+ */
+function documentRefs(
+  forms: FormsPack, l: FormLine, subject: FormSubject | null, input: Exclude<FormInput, { kind: "absent" }>,
+): Array<{ doc: TaxDocument; key: string; subject: FormSubject | null }> {
+  return (forms.documents[l.kind] ?? []).flatMap((doc) => doc.per
+    ? (input.documentSubjects ?? []).filter((s) => s.kind === doc.per).map((s) => ({ doc, key: qualify(doc.key, s), subject: s }))
+    : [{ doc, key: qualify(doc.key, subject), subject }]);
+}
+
 function packLine(
   forms: FormsPack, year: number, l: FormLine, subject: FormSubject | null, input: FormInput,
   marks: LineMarks, filed: FiledSnapshot | null,
@@ -348,7 +368,7 @@ function packLine(
     crossCheck: from ? crossCheckOf(l, derived, override) : null,
     entered: mark?.entered ?? false,
     needsReader: figure === null && causes.some((c) => c.fix),
-    documents: (forms.documents[l.kind] ?? []).map((d) => qualify(d.key, subject)),
+    documents: documentRefs(forms, l, subject, input).map((r) => r.key),
     cents: !l.rounding,
     sinceFiling: sinceFiling(filed, key, figure),
   };
@@ -427,13 +447,12 @@ export function assemblePack(
   const byKey = new Map<string, PackDocument>();
   for (const f of packForms) {
     for (const l of f.lines) {
-      for (const d of forms.documents[declared.get(l.lineKey)!.kind] ?? []) {
-        const key = qualify(d.key, f.subject);
+      for (const { doc: d, key, subject } of documentRefs(forms, declared.get(l.lineKey)!, f.subject, l.derived)) {
         const have = byKey.get(key);
-        if (have) { have.lines.push(l.key); continue; }
+        if (have) { if (!have.lines.includes(l.key)) have.lines.push(l.key); continue; }
         const mark = documentMarks.get(key);
         byKey.set(key, {
-          ...d, key, documentKey: d.key, subject: f.subject,
+          ...d, key, documentKey: d.key, subject,
           gathered: mark?.gathered ?? false, note: mark?.note ?? null, lines: [l.key],
         });
       }
@@ -455,7 +474,7 @@ export function assemblePack(
 
   return {
     filing: filed
-      ? { filedOn: filed.filedOn, changed: lines.filter((l) => l.sinceFiling).length + removed.length, removed }
+      ? { filedOn: filed.filedOn, occupation: filed.occupation, changed: lines.filter((l) => l.sinceFiling).length + removed.length, removed }
       : null,
     forms: packForms,
     documents: [...byKey.values()],

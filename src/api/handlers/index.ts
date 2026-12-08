@@ -97,6 +97,7 @@ import { describeCaller } from "./token";
 // --- #46 tax pack ---
 import {
   exportTaxPack, getTaxPack, getTaxYears, setTaxResidence, updateTaxDocument, updateTaxFiling, updateTaxLine,
+  updateTaxOccupation, // #61
 } from "./tax";
 // --- end #46 ---
 // --- #47 tax classification ---
@@ -104,6 +105,12 @@ import {
   confirmTaxClassifications, getTaxClassifications, proposeTaxClassifications, setTaxClassification,
 } from "./tax-classification";
 // --- end #47 ---
+// --- #58 work expenses ---
+import {
+  confirmWorkExpense, listWorkExpenses, markWorkExpense, proposeWorkExpenses, rejectWorkExpense, setWorkExpenseUsefulLife,
+  undoWorkExpense,
+} from "./work-expenses";
+// --- end #58 ---
 
 export const handlers = {
   getApiRoot,
@@ -115,6 +122,7 @@ export const handlers = {
   updateTaxLine,
   updateTaxDocument,
   updateTaxFiling,
+  updateTaxOccupation, // #61
   // --- end #46 ---
   // --- #47 tax classification ---
   getTaxClassifications,
@@ -122,6 +130,15 @@ export const handlers = {
   confirmTaxClassifications,
   proposeTaxClassifications,
   // --- end #47 ---
+  // --- #58 work expenses ---
+  confirmWorkExpense,
+  listWorkExpenses,
+  markWorkExpense,
+  proposeWorkExpenses,
+  rejectWorkExpense,
+  setWorkExpenseUsefulLife,
+  undoWorkExpense,
+  // --- end #58 ---
   getAccounts,
   getAccount,
   createAccount,

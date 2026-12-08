@@ -27,6 +27,7 @@ import type {
   BudgetLine,
   CategoryMonth,
   CategoryNode,
+  WorkExpenseCandidate,
   CoinPosition,
   MatchCandidate,
   CategoryRecord,
@@ -449,6 +450,19 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
 
     async unclaimedInflows(): Promise<UnclaimedInflow[]> {
       return read<UnclaimedInflow>(queries("unclaimed-inflows"), [userId]);
+    },
+
+    async propertyClaimedAmong(transactionIds: number[]): Promise<number[]> {
+      if (!transactionIds.length) return [];
+      return (await read<{ id: number }>(queries("property-claimed-among"), [userId, transactionIds]))
+        .map((r) => r.id);
+    },
+
+    async workExpenseCandidates(year: number, limit: number) {
+      const rows = await read<WorkExpenseCandidate & { total: number }>(
+        queries("work-expense-candidates"), [userId, `${year}-01-01`, `${year}-12-31`, limit],
+      );
+      return { rows: rows.map(({ total: _total, ...r }) => r), total: rows[0]?.total ?? 0 };
     },
 
     /* -- the allocation reads property needs (khipu-private#144) --------------------- */

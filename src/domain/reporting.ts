@@ -1220,6 +1220,10 @@ export type AiSpend = {
   /** `::int` on Postgres — see the header. */
   calls: number;
   totalUsd: number;
+  /** Prompt tokens served from the provider's cache, summed. `::int` on Postgres. */
+  cachedTokens: number;
+  /** Prompt tokens written to the provider's cache, summed. `::int` on Postgres. */
+  cacheWriteTokens: number;
 };
 
 /** One uncategorised, non-internal transaction's text and sign, for grouping. */
@@ -1641,6 +1645,23 @@ export interface Reporting {
 
   /** Inflows nothing has claimed, newest first, for the equity link picker. */
   unclaimedInflows(): Promise<UnclaimedInflow[]>;
+  /**
+   * Which of these Transactions a Property has claimed, by any of the ways it claims:
+   * a cost, an instalment or a loan event, on the whole payment or on one split of it.
+   *
+   * ON THIS PORT AND NOT ON THE WORK EXPENSE STORE, FOR THE REASON `claimCounts` GIVES:
+   * the claim is derived in the allocations view, and a second derivation beside it
+   * would be the one that drifts. Property only, not a Grant's: a Work expense is a
+   * purchase, and the glossary's Claimed transaction is a Property's (#58).
+   */
+  propertyClaimedAmong(transactionIds: number[]): Promise<number[]>;
+
+  /**
+   * The debits of a Tax year no Work expense row accounts for yet, oldest first, at most `limit`,
+   * each with the count of ALL of them (#62). The rows a proposal run may send a model; the count is
+   * what the Assist states. One predicate for both, in SQL: see the `.sql` files for what it leaves out.
+   */
+  workExpenseCandidates(year: number, limit: number): Promise<{ rows: WorkExpenseCandidate[]; total: number }>;
 
   /* -- the allocation reads property needs (khipu-private#144) ------------------------ */
 
@@ -1925,3 +1946,15 @@ export interface Reporting {
    */
   multiAccountBalanceDates(): Promise<number>;
 }
+
+/** One purchase a proposal run may send: what a model is shown of it, and nothing more (#62). */
+export type WorkExpenseCandidate = {
+  id: number;
+  date: string;
+  merchant: string | null;
+  description: string;
+  /** Signed as the Transaction holds it: a purchase is negative. */
+  amount: number;
+  currency: string;
+  category: string | null;
+};
