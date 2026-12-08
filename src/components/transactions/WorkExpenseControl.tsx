@@ -15,8 +15,8 @@ import { markAsWorkExpense, undoAsWorkExpense } from "@/app/transactions/actions
    person says: "80") and the Operation takes a fraction, converted in one place below.
 
    THE ITEM KIND IS A PICK FROM THE PACK'S CLOSED LIST (#62), never typed: a free-text kind
-   would let a typo choose the useful life behind the reader's back. The list is the open
-   Tax year's pack's; with none, the drawer offers no control at all (see the drawer), and the
+   would let a typo choose the useful life behind the reader's back. The list is the pack of the purchase's own
+   Tax year (not the open one); with none, the drawer offers no control at all (see the drawer), and the
    Operation refuses a kind outside the list for a year that has a pack.
 
    A Work expense STAYS IN SPENDING and says so, since a Property's Claimed transaction

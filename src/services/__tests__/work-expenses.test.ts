@@ -6,7 +6,8 @@ import { sessionContext, OperationNotFound, OperationRefused } from "@/services/
 import {
   addCost, addInstalment, addLoanEvent, createLoan, createProperty, linkInstalmentPayment, setInstalmentPaid,
 } from "@/services/property";
-import { listTransactions } from "@/services/transactions";
+import { getTransactionsContext, listTransactions } from "@/services/transactions";
+import { setTaxResidence } from "@/services/tax";
 import { listWorkExpenses, markWorkExpense, undoWorkExpense } from "@/services/work-expenses";
 
 /* ---------------------------------------------------------------------------
@@ -274,4 +275,16 @@ test("A RE-IMPORT THAT MOVES A PURCHASE ACROSS NEW YEAR MOVES ITS WORK EXPENSE W
   assert.deepEqual(y2025.rows.map((r) => [r.transactionId, r.year]), [[id, 2025]]);
   const { rows } = await listTransactions(ctx, { filter: {} });
   assert.equal(rows.find((r) => r.id === id)?.workExpenseYear, 2025, "the marker follows the date");
+});
+
+test("THE DRAWER'S ITEM KINDS ARE THE PACK OF THE PURCHASE'S OWN YEAR, not of the open Tax year", async () => {
+  /* A reader who moved country: 2024 was a German year, the open year is not. Reading the open year's pack offered no
+     kind for any purchase, so none of the German year's could be marked even though that year's pack declares them. */
+  const { ctx } = await reader();
+  await setTaxResidence(ctx, { year: 2024, country: "DE", changedResidence: false });
+  await setTaxResidence(ctx, { year: 2026, country: "FR", changedResidence: false });
+  const out = await getTransactionsContext(ctx, { years: [2024, 2026] });
+  assert.ok((out.workItemKinds[2024] ?? []).some((k) => k.key === "computer-hardware"), "a German year offers the German kinds");
+  assert.deepEqual(out.workItemKinds[2026] ?? [], [], "a year whose country has no work items offers none");
+  assert.equal(out.workItemKinds[2023], undefined, "only the years asked for are looked up");
 });

@@ -53,10 +53,11 @@ type Filter = (typeof FILTERS)[number];
 
 export function TransactionTable({
   rows, categories, counts, accounts, view, total, totals, page, pageCount, pageSize,
-  accountList, query, workItemKinds = [],
+  accountList, query, workItemKinds = {},
 }: {
   /** The pack's closed list of Work expense item kinds, for the drawer's picker (#62). */
-  workItemKinds?: Array<{ key: string; label: string; hint: string }>;
+  /** The pack's item kinds by Tax year of the purchase, for the drawer (#62). */
+  workItemKinds?: Record<number, Array<{ key: string; label: string; hint: string }>>;
   rows: Row[]; categories: Cat[]; counts: Record<string, number>; accounts: Acct[];
   /** The server-side filter this page was rendered for. */
   view: string;
