@@ -104,6 +104,9 @@ import {
   confirmTaxClassifications, getTaxClassifications, proposeTaxClassifications, setTaxClassification,
 } from "./tax-classification";
 // --- end #47 ---
+// --- #58 work expenses ---
+import { listWorkExpenses, markWorkExpense, undoWorkExpense } from "./work-expenses";
+// --- end #58 ---
 
 export const handlers = {
   getApiRoot,
@@ -122,6 +125,11 @@ export const handlers = {
   confirmTaxClassifications,
   proposeTaxClassifications,
   // --- end #47 ---
+  // --- #58 work expenses ---
+  listWorkExpenses,
+  markWorkExpense,
+  undoWorkExpense,
+  // --- end #58 ---
   getAccounts,
   getAccount,
   createAccount,

@@ -105,6 +105,7 @@ export default async function TransactionsPage(
             categoryId: r.categoryId, isInternal: r.isInternal,
             manual: r.manualCategory, account: accounts.get(r.accountId) ?? r.accountId,
             splitInto: splitParts.get(r.id) ?? 0,
+            workExpenseYear: r.workExpenseYear,
           }))}
           /* `parentId` AND DELIBERATELY NOT `sortOrder`. The picker nests a
               Subcategory under its Parent category, which it can only do if the

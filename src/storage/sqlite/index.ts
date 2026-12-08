@@ -131,6 +131,7 @@ import type {
 /* --- wip/147-subs --- */
 import type { NewSubscription, StoredSubscription, SubscriptionPatch } from "@/domain/store";
 import type { StoredTaxClassification } from "@/domain/store";
+import type { StoredWorkExpense } from "@/domain/work-expenses";
 /* --- end wip/147-subs --- */
 /* --- wip/147-ai-goals --- */
 import type {
@@ -185,6 +186,15 @@ const IMPORTER_OWNS = [
   // #47: Tax at source and what a payment was paid on are facts the adapter read off the statement.
   "taxOf", "taxCountry", "paidOn",
 ] as const satisfies readonly (keyof NewTransaction)[];
+
+/** A stored row as the port states it: the key columns dropped, the two enums narrowed (the columns are text). */
+function storedWorkExpense(r: typeof schema.workExpenses.$inferSelect): StoredWorkExpense {
+  return {
+    transactionId: r.transactionId, year: r.year, state: r.state as StoredWorkExpense["state"],
+    itemKind: r.itemKind, formLine: r.formLine, workShare: r.workShare, usefulLifeYears: r.usefulLifeYears,
+    author: r.author as StoredWorkExpense["author"], basis: r.basis, runId: r.runId, setAt: r.setAt,
+  };
+}
 
 function importerFacts(incoming: NewTransaction): Partial<NewTransaction> {
   const facts: Record<string, unknown> = {};
@@ -1823,6 +1833,78 @@ export function createStore(userId: UserId): Store {
       /* --- end #51 --- */
     },
     /* --- end #46 --- */
+    /* --- #58 WORK EXPENSES (`../../domain/work-expenses.ts`). One row per Transaction,
+       the owner in the key, so a Transaction that is not the reader's can neither
+       be written nor matched. --- */
+    workExpenses: {
+      async find(transactionId) {
+        const row = db.select().from(schema.workExpenses).where(and(
+          eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.transactionId, transactionId),
+        )).get();
+        return row ? storedWorkExpense(row) : null;
+      },
+
+      async save(row) {
+        /* THE TRANSACTION IS CHECKED HERE TOO, not only by the Service: `transaction_id`
+           is a foreign key to a table shared by every reader, so without it a crafted id
+           would write a row of mine against someone else's payment. */
+        const owned = db.select({ id: schema.transactions.id }).from(schema.transactions).where(and(
+          eq(schema.transactions.id, row.transactionId), eq(schema.transactions.userId, userId),
+        )).get();
+        if (!owned) {
+          throw new Error(`Not found, or not yours. Scope ${userId} attempted to write a Work expense on transaction ${row.transactionId}.`);
+        }
+        const { transactionId: _key, ...set } = row;
+        db.insert(schema.workExpenses).values({ ...row, userId })
+          .onConflictDoUpdate({
+            target: [schema.workExpenses.userId, schema.workExpenses.transactionId], set,
+          }).run();
+      },
+
+      async remove(transactionId) {
+        db.delete(schema.workExpenses).where(and(
+          eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.transactionId, transactionId),
+        )).run();
+      },
+
+      async page(year, state, { limit, offset, after }) {
+        const where = and(
+          eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.year, year),
+          eq(schema.workExpenses.state, state),
+        );
+        const total = db.select({ n: sql<number>`count(*)` }).from(schema.workExpenses).where(where).get()?.n ?? 0;
+        /* THE KEYSET FORM, strictly after (date, transaction id) in the list's own order. `date` is
+           NOT NULL, so no `coalesce`; the count above stays over the whole year, never the remainder. */
+        const past = after ? or(
+          lt(schema.transactions.date, after.date),
+          and(eq(schema.transactions.date, after.date), lt(schema.workExpenses.transactionId, after.transactionId)),
+        ) : undefined;
+        const rows = db.select({
+          we: schema.workExpenses,
+          date: schema.transactions.date, description: schema.transactions.description,
+          counterparty: schema.transactions.counterparty, amount: schema.transactions.amount,
+          currency: schema.transactions.currency,
+        }).from(schema.workExpenses)
+          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
+          .where(and(where, past))
+          .orderBy(desc(schema.transactions.date), desc(schema.workExpenses.transactionId))
+          .limit(limit).offset(after ? 0 : offset).all();
+        return {
+          total,
+          rows: rows.map(({ we, ...t }) => ({ ...storedWorkExpense(we), ...t })),
+        };
+      },
+
+      async confirmedAmong(transactionIds) {
+        if (!transactionIds.length) return [];
+        return db.select({ transactionId: schema.workExpenses.transactionId, year: schema.workExpenses.year })
+          .from(schema.workExpenses).where(and(
+            eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.state, "confirmed"),
+            inArray(schema.workExpenses.transactionId, transactionIds),
+          )).all();
+      },
+    },
+    /* --- end #58 --- */
     /* --- end khipu-private#147 --- */
 
     /* =======================================================================

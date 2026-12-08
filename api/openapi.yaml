@@ -7302,6 +7302,146 @@ paths:
           $ref: "#/components/responses/Problem"
   # --- end #51 ---
 
+  # --- #58 work expenses ---
+  /transactions/{id}/work-expense:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The transaction.
+        schema:
+          type: integer
+          format: int64
+    post:
+      operationId: markWorkExpense
+      summary: Mark a transaction as a Work expense
+      description: |
+        You confirm you spent this for your job, stating what kind of item it is and the
+        share of it that was for work. There is no default share: Khipu never assumes it
+        was all for work. A transaction is at most one Work expense, and it stays in your
+        spending. `422` for a transaction a Property has claimed (it is already accounted
+        for), for money coming in, for one that is already a Work expense, and for a share
+        outside 0 to 1; `404` for a transaction that is not yours. Answers `201` with
+        `Location` at the resource. Needs `khipu.tax.write`.
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.tax.write]
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkExpenseCreate"
+      responses:
+        "201":
+          description: The Work expense.
+          headers:
+            Location:
+              description: The Work expense.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkExpenseWritten"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "415":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: undoWorkExpense
+      summary: Undo a Work expense
+      description: |
+        The transaction is no longer a Work expense and can be marked again. What a model
+        proposed and you confirmed goes back to rejected, so it is not offered again.
+        Answers `200` with `{ deleted: { id } }`. `404` when it is not a Work expense.
+        Needs `khipu.tax.write`.
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.tax.write]
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: It is no longer a Work expense.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Deleted"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /tax/years/{year}/work-expenses:
+    parameters:
+      - $ref: "#/components/parameters/TaxYear"
+    get:
+      operationId: listWorkExpenses
+      summary: List a Tax year's Work expenses
+      description: |
+        The Work expenses you confirmed, by the year of the purchase date, newest first,
+        paged by cursor. `count` is how many there are in the year, not on the page.
+        Follow `next` until it is absent; a cursor is opaque and is only valid for the
+        year it was issued for. A proposal that is waiting or rejected is not listed:
+        only your confirmation makes a Work expense. Needs `khipu.tax.read` (or `khipu.read`).
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.tax.read]
+      parameters:
+        - name: limit
+          in: query
+          description: Rows per page.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: cursor
+          in: query
+          description: Where to resume, as given by `next` of the previous page. Opaque.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 512
+      responses:
+        "200":
+          description: One page of the year's Work expenses.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkExpenseList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+  # --- end #58 ---
+
 components:
   securitySchemes:
     bearerAuth:
@@ -7811,6 +7951,7 @@ components:
         - is_manual
         - note
         - subscription_id
+        - work_expense_year
       properties:
         id:
           type: integer
@@ -7848,6 +7989,12 @@ components:
         subscription_id:
           type: [integer, "null"]
           format: int64
+        work_expense_year:
+          type: [integer, "null"]
+          format: int32
+          description: |
+            The Tax year of the Work expense this transaction is, or null. Only a confirmed
+            Work expense counts; see `POST /transactions/{id}/work-expense`.
     # --- khipu-private#244 transaction writes ---
     TransactionPatch:
       type: object
@@ -15556,6 +15703,107 @@ components:
               was:
                 $ref: "#/components/schemas/MoneyFigure"
     # --- end #51 ---
+    # --- #58 work expenses ---
+    WorkExpense:
+      type: object
+      description: |
+        A transaction you confirmed you spent for your job. Only your confirmation makes
+        one; a model's proposal is no Work expense and is not shown here.
+      required:
+        - transaction_id
+        - year
+        - item_kind
+        - work_share
+        - useful_life_years
+        - author
+        - date
+        - description
+        - counterparty
+        - amount
+        - currency
+      properties:
+        transaction_id:
+          type: integer
+          format: int64
+        year:
+          type: integer
+          format: int32
+          description: The Tax year of the transaction's date.
+        item_kind:
+          type: [string, "null"]
+          description: What kind of item it is, a key the country's pack declares.
+        work_share:
+          type: [number, "null"]
+          format: double
+          description: The share of it that was for work, above 0 and up to 1.
+        useful_life_years:
+          type: [integer, "null"]
+          format: int32
+          description: Your override of the pack's useful life, in years; null when the pack decides.
+        author:
+          type: string
+          x-extensible-enum: [READER, MODEL]
+          description: Who first suggested it; `READER` when you marked it yourself.
+        date:
+          type: string
+          format: date
+          example: "2025-03-01"
+        description:
+          type: string
+        counterparty:
+          type: [string, "null"]
+        amount:
+          type: number
+          format: double
+          description: Signed, in `currency`; a purchase is negative.
+        currency:
+          type: string
+    WorkExpenseCreate:
+      type: object
+      additionalProperties: false
+      required: [item_kind, work_share]
+      properties:
+        item_kind:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: What kind of item it is, a key the country's pack declares.
+        work_share:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+          maximum: 1
+          description: The share of it that was for work. Required, with no default.
+    WorkExpenseWritten:
+      description: |
+        The Work expense as the write left it. On a dry run this is the body the real call
+        would return, with `dry_run: true`.
+      allOf:
+        - $ref: "#/components/schemas/WorkExpense"
+        - type: object
+          properties:
+            dry_run:
+              type: boolean
+              const: true
+              description: Present and true when nothing was stored.
+    WorkExpenseList:
+      type: object
+      required: [items, count]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkExpense"
+        next:
+          type: string
+          description: |
+            A link to the next page, the same request with `cursor` set. Absent on the last page.
+          examples: ["/api/tax/years/2025/work-expenses?limit=50&cursor=eyJ2IjoxfQ"]
+        count:
+          type: integer
+          format: int32
+          description: How many Work expenses the year has, across every page.
+    # --- end #58 ---
 
   responses:
     Unauthenticated:

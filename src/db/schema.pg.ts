@@ -993,6 +993,30 @@ export const taxFiledSnapshots = pgTable("tax_filed_snapshots", {
 }, (t) => [uniqueIndex("tax_filed_snapshots_user_pack").on(t.userId, t.jurisdiction, t.year)]);
 /* --- end #51 --- */
 
+/* --- #58 WORK EXPENSES: the SQLite schema's copy carries the argument. --- */
+export const workExpenses = pgTable("work_expenses", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  transactionId: integer("transaction_id").notNull()
+    .references(() => transactions.id, { onDelete: "cascade" }),
+  year: integer("year").notNull(),
+  /** `proposed | confirmed | rejected`. */
+  state: text("state").notNull(),
+  itemKind: text("item_kind"),
+  formLine: text("form_line"),
+  workShare: doublePrecision("work_share"),
+  usefulLifeYears: integer("useful_life_years"),
+  /** `READER | MODEL`: who authored the proposal. */
+  author: text("author").notNull(),
+  basis: text("basis"),
+  runId: text("run_id"),
+  setAt: text("set_at").notNull(),
+}, (t) => [
+  uniqueIndex("work_expenses_user_transaction").on(t.userId, t.transactionId),
+  index("work_expenses_user_year_state").on(t.userId, t.year, t.state),
+]);
+/* --- end #58 --- */
+
 export const goals = pgTable("goals", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
   userId: userId(),

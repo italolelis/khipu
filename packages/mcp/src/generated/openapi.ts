@@ -3891,6 +3891,69 @@ export interface paths {
         patch: operations["updateTaxFiling"];
         trace?: never;
     };
+    "/transactions/{id}/work-expense": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The transaction. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a transaction as a Work expense
+         * @description You confirm you spent this for your job, stating what kind of item it is and the
+         *     share of it that was for work. There is no default share: Khipu never assumes it
+         *     was all for work. A transaction is at most one Work expense, and it stays in your
+         *     spending. `422` for a transaction a Property has claimed (it is already accounted
+         *     for), for money coming in, for one that is already a Work expense, and for a share
+         *     outside 0 to 1; `404` for a transaction that is not yours. Answers `201` with
+         *     `Location` at the resource. Needs `khipu.tax.write`.
+         */
+        post: operations["markWorkExpense"];
+        /**
+         * Undo a Work expense
+         * @description The transaction is no longer a Work expense and can be marked again. What a model
+         *     proposed and you confirmed goes back to rejected, so it is not offered again.
+         *     Answers `200` with `{ deleted: { id } }`. `404` when it is not a Work expense.
+         *     Needs `khipu.tax.write`.
+         */
+        delete: operations["undoWorkExpense"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tax/years/{year}/work-expenses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The Tax year, such as 2025. */
+                year: components["parameters"]["TaxYear"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a Tax year's Work expenses
+         * @description The Work expenses you confirmed, by the year of the purchase date, newest first,
+         *     paged by cursor. `count` is how many there are in the year, not on the page.
+         *     Follow `next` until it is absent; a cursor is opaque and is only valid for the
+         *     year it was issued for. A proposal that is waiting or rejected is not listed:
+         *     only your confirmation makes a Work expense. Needs `khipu.tax.read` (or `khipu.read`).
+         */
+        get: operations["listWorkExpenses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4224,6 +4287,12 @@ export interface components {
             note: string | null;
             /** Format: int64 */
             subscription_id: number | null;
+            /**
+             * Format: int32
+             * @description The Tax year of the Work expense this transaction is, or null. Only a confirmed
+             *     Work expense counts; see `POST /transactions/{id}/work-expense`.
+             */
+            work_expense_year: number | null;
         };
         /** @description A JSON Merge Patch. A member left out is unchanged; `category_id` may be `null` to clear. */
         TransactionPatch: {
@@ -8999,6 +9068,79 @@ export interface components {
                 plain_label: string;
                 was: components["schemas"]["MoneyFigure"];
             }[];
+        };
+        /**
+         * @description A transaction you confirmed you spent for your job. Only your confirmation makes
+         *     one; a model's proposal is no Work expense and is not shown here.
+         */
+        WorkExpense: {
+            /** Format: int64 */
+            transaction_id: number;
+            /**
+             * Format: int32
+             * @description The Tax year of the transaction's date.
+             */
+            year: number;
+            /** @description What kind of item it is, a key the country's pack declares. */
+            item_kind: string | null;
+            /**
+             * Format: double
+             * @description The share of it that was for work, above 0 and up to 1.
+             */
+            work_share: number | null;
+            /**
+             * Format: int32
+             * @description Your override of the pack's useful life, in years; null when the pack decides.
+             */
+            useful_life_years: number | null;
+            /** @description Who first suggested it; `READER` when you marked it yourself. */
+            author: string;
+            /**
+             * Format: date
+             * @example 2025-03-01
+             */
+            date: string;
+            description: string;
+            counterparty: string | null;
+            /**
+             * Format: double
+             * @description Signed, in `currency`; a purchase is negative.
+             */
+            amount: number;
+            currency: string;
+        };
+        WorkExpenseCreate: {
+            /** @description What kind of item it is, a key the country's pack declares. */
+            item_kind: string;
+            /**
+             * Format: double
+             * @description The share of it that was for work. Required, with no default.
+             */
+            work_share: number;
+        };
+        /**
+         * @description The Work expense as the write left it. On a dry run this is the body the real call
+         *     would return, with `dry_run: true`.
+         */
+        WorkExpenseWritten: components["schemas"]["WorkExpense"] & {
+            /**
+             * @description Present and true when nothing was stored.
+             * @constant
+             */
+            dry_run?: true;
+        };
+        WorkExpenseList: {
+            items: components["schemas"]["WorkExpense"][];
+            /**
+             * @description A link to the next page, the same request with `cursor` set. Absent on the last page.
+             * @example /api/tax/years/2025/work-expenses?limit=50&cursor=eyJ2IjoxfQ
+             */
+            next?: string;
+            /**
+             * Format: int32
+             * @description How many Work expenses the year has, across every page.
+             */
+            count: number;
         };
     };
     responses: {
@@ -16393,6 +16535,138 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             415: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    markWorkExpense: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /**
+                 * @description Makes a retry safe. The same key with the same request replays the first
+                 *     response without repeating the effect, and says so with
+                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
+                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
+                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
+                 *     owner and to one operation, is kept 24 hours, and a refused request does not
+                 *     keep its key, so the corrected request may reuse it.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The transaction. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkExpenseCreate"];
+            };
+        };
+        responses: {
+            /** @description The Work expense. */
+            201: {
+                headers: {
+                    /** @description The Work expense. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkExpenseWritten"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            415: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    undoWorkExpense: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /**
+                 * @description Makes a retry safe. The same key with the same request replays the first
+                 *     response without repeating the effect, and says so with
+                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
+                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
+                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
+                 *     owner and to one operation, is kept 24 hours, and a refused request does not
+                 *     keep its key, so the corrected request may reuse it.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The transaction. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description It is no longer a Work expense. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deleted"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listWorkExpenses: {
+        parameters: {
+            query?: {
+                /** @description Rows per page. */
+                limit?: number;
+                /** @description Where to resume, as given by `next` of the previous page. Opaque. */
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The Tax year, such as 2025. */
+                year: components["parameters"]["TaxYear"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the year's Work expenses. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkExpenseList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
         };
     };

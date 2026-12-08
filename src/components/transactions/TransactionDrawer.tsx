@@ -7,6 +7,7 @@ import { Drawer } from "@/components/ui/drawer";
 import { Dt } from "@/components/ui/date-text";
 import { Money, WithAmounts } from "@/components/ui/money";
 import { CategoryPicker } from "@/components/category-picker";
+import { WorkExpenseControl } from "@/components/transactions/WorkExpenseControl";
 import { applyCategory, filingFor, markInternal, previewCategory } from "@/app/transactions/actions";
 import { bucketLabel, isSpend } from "@/lib/buckets";
 import type { TotalsDelta, TransactionFiling, CategoryApplyTo } from "@/services/transactions";
@@ -218,6 +219,14 @@ export function TransactionDrawer({
       </section>
 
       {choosing}
+
+      {/* Only a purchase can be a Work expense; the Operation refuses money in, so the control is not offered for it. */}
+      {row.amount < 0 && (
+        <WorkExpenseControl
+          transactionId={row.id} year={row.workExpenseYear}
+          onSaved={(message) => { onSaved(message); onClose(); }} onError={setError}
+        />
+      )}
 
       {error && <p role="alert" className="text-[12.5px] text-[var(--neg)]">{error}</p>}
 

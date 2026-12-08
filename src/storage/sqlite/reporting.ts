@@ -442,6 +442,13 @@ export function sqliteReporting(userId: UserId): Reporting {
       return db.$client.prepare(queries("unclaimed-inflows")).all({ userId }) as UnclaimedInflow[];
     },
 
+    async propertyClaimedAmong(transactionIds: number[]): Promise<number[]> {
+      if (!transactionIds.length) return [];
+      return (db.$client.prepare(queries("property-claimed-among")).all({
+        userId, transactionIds: JSON.stringify(transactionIds),
+      }) as Array<{ id: number }>).map((r) => r.id);
+    },
+
     /* -- the allocation reads property needs (khipu-private#144) --------------------- */
 
     async claimCounts(kind: string): Promise<ClaimCount[]> {
