@@ -223,15 +223,16 @@ export const proposeWorkExpenses = guarded(
         }
         const now = new Date().toISOString();
         for (const c of batch) {
-          /* NEVER OVER A ROW THAT APPEARED MEANWHILE: the reader may have marked it while the model read. */
-          if (await scope.store.workExpenses.find(c.id)) continue;
+          /* NEVER OVER A ROW THAT APPEARED MEANWHILE: the reader may have marked it while the model read. The write is
+             insert-only, in one statement: a `find` then `save` left a window (no transaction around the two) in which
+             a confirm on Postgres was replaced by this job's `screened`. */
           const a = answered.get(c.id);
-          await scope.store.workExpenses.save({
+          const inserted = await scope.store.workExpenses.insertIfAbsent({
             transactionId: c.id, year, state: a ? "proposed" : "screened", itemKind: a?.itemKind ?? null,
             formLine: a?.formLine ?? null, workShare: null, usefulLifeYears: null, author: "MODEL",
             basis: a?.basis ?? null, runId: run.sessionId, setAt: now,
           });
-          if (a) proposed++;
+          if (a && inserted) proposed++;
         }
       }
       if (failures.length === batches.length) throw new Error(failures[0]);

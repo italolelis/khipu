@@ -1881,6 +1881,20 @@ export function createStore(userId: UserId): Store {
           }).run();
       },
 
+      async insertIfAbsent(row) {
+        const owned = db.select({ id: schema.transactions.id }).from(schema.transactions).where(and(
+          eq(schema.transactions.id, row.transactionId), eq(schema.transactions.userId, userId),
+        )).get();
+        if (!owned) {
+          throw new Error(`Not found, or not yours. Scope ${userId} attempted to write a Work expense on transaction ${row.transactionId}.`);
+        }
+        /* ONE STATEMENT, so there is no window between "is there a row" and "write it" for a reader's own write to
+           fall into; `changes` is 0 when the conflict made it a no-op. */
+        const r = db.insert(schema.workExpenses).values({ ...row, userId })
+          .onConflictDoNothing({ target: [schema.workExpenses.userId, schema.workExpenses.transactionId] }).run();
+        return r.changes > 0;
+      },
+
       async remove(transactionId) {
         db.delete(schema.workExpenses).where(and(
           eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.transactionId, transactionId),

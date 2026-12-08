@@ -27,6 +27,8 @@ let calls: Call[] = [];
 let phases: Array<{ phase: string | null; done: number; total: number | null }> = [];
 let watching: Awaited<ReturnType<typeof reader>>["ctx"] | null = null;
 let batchNo = 0;
+/** What happens "while the model reads": awaited inside the stubbed call, once. */
+let whileReading: (() => Promise<void>) | null = null;
 /** What the stub answers for one batch; throw to fail the batch. */
 let answer: (sent: Sent[]) => Answer[] = (sent) => sent.map(candidate);
 let usage = (n: number) => ({ cachedTokens: n === 0 ? 0 : 900, cacheWriteTokens: n === 0 ? 900 : 0 });
@@ -46,6 +48,7 @@ mock.module("@/lib/ai/client", {
         const j = (await listJobs(watching, { limit: 1 }))[0]!;
         phases.push({ phase: j.phase, done: j.done, total: j.total });
       }
+      if (whileReading) { const f = whileReading; whileReading = null; await f(); }
       const n = batchNo++;
       const data = { proposals: answer(sent) };
       return {
@@ -117,7 +120,7 @@ async function finished(ctx: Reader["ctx"], id: string) {
 }
 
 const reset = (a: typeof answer = (sent) => sent.map(candidate)) => {
-  calls = []; phases = []; watching = null; batchNo = 0; answer = a;
+  calls = []; phases = []; watching = null; batchNo = 0; whileReading = null; answer = a;
   usage = (n) => ({ cachedTokens: n === 0 ? 0 : 900, cacheWriteTokens: n === 0 ? 900 : 0 });
 };
 
@@ -398,6 +401,41 @@ test("A WORK EXPENSE THE READER ALREADY CONFIRMED IS NEITHER SENT NOR OVERWRITTE
   const kept = await r.scope.store.workExpenses.find(a!);
   assert.equal(kept?.state, "confirmed");
   assert.equal(kept?.itemKind, "tools");
+});
+
+test("A ROW THE READER CONFIRMS WHILE THE MODEL READS IS NOT OVERWRITTEN", async () => {
+  reset();
+  const r = await reader();
+  const [a, b] = await purchases(r, 2);
+  whileReading = () => markWorkExpense(r.ctx, { transactionId: a!, itemKind: "tools", workShare: 0.5 }).then(() => undefined);
+  /* The write that closes the Postgres window between the job's look and its write is `insertIfAbsent`, pinned by the
+     test after this one: the job builds its own store, so a stale read cannot be injected from here. */
+  const realFind = r.scope.store.workExpenses.find.bind(r.scope.store.workExpenses);
+  await run(r);
+  const kept = await realFind(a!);
+  assert.equal(kept?.state, "confirmed", "the reader's confirmation stands");
+  assert.equal(kept?.itemKind, "tools");
+  assert.equal(kept?.workShare, 0.5);
+  assert.equal(kept?.author, "READER");
+  assert.equal((await realFind(b!))?.state, "proposed", "the rest of the batch is still proposed");
+  const [done] = await listWorkExpenses(r.ctx, { year: YEAR, state: "proposed", limit: 10 }).then((x) => x.rows);
+  assert.equal(done?.transactionId, b);
+});
+
+test("INSERT-ONLY: a second write for the same Transaction changes nothing and says so", async () => {
+  reset();
+  const r = await reader();
+  const [a] = await purchases(r, 1);
+  const row = (state: "screened" | "confirmed", itemKind: string | null) => ({
+    transactionId: a!, year: YEAR, state, itemKind, formLine: null, workShare: state === "confirmed" ? 0.5 : null,
+    usefulLifeYears: null, author: (state === "confirmed" ? "READER" : "MODEL") as "READER" | "MODEL",
+    basis: null, runId: null, setAt: "2025-01-01T00:00:00.000Z",
+  });
+  const store = r.scope.store.workExpenses;
+  assert.equal(await store.insertIfAbsent(row("confirmed", "tools")), true);
+  assert.equal(await store.insertIfAbsent(row("screened", null)), false);
+  assert.equal((await store.find(a!))?.state, "confirmed");
+  await assert.rejects(() => store.insertIfAbsent({ ...row("screened", null), transactionId: 999_999_999 }), /not yours|Not found/);
 });
 
 /* ------------------------------ nothing runs by itself ------------------------------ */

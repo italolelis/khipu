@@ -78,6 +78,13 @@ export interface WorkExpenseStore {
   find(transactionId: number): Promise<StoredWorkExpense | null>;
   /** Write one whole, replacing this scope's row for the Transaction (the Transaction is the key). */
   save(row: StoredWorkExpense): Promise<void>;
+  /**
+   * Write the row only if the Transaction has none, in ONE statement (`ON CONFLICT DO NOTHING`), and say whether it
+   * did. For the proposal job, which must never replace a row the reader wrote while the model was reading: a
+   * `find` then `save` is two statements outside a transaction, and on Postgres the reader's confirm can land
+   * between them and be overwritten by the job's `screened`.
+   */
+  insertIfAbsent(row: StoredWorkExpense): Promise<boolean>;
   /** Delete this scope's row for the Transaction. Nothing to delete is not an error. */
   remove(transactionId: number): Promise<void>;
   /**

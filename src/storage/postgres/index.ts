@@ -2210,6 +2210,23 @@ export function createStore(userId: UserId, held?: Held): Store {
         });
       },
 
+      async insertIfAbsent(row) {
+        return onClient(async (tx) => {
+          const [owned] = await tx.select({ id: schema.transactions.id }).from(schema.transactions).where(and(
+            eq(schema.transactions.id, row.transactionId), eq(schema.transactions.userId, userId),
+          )).limit(1);
+          if (!owned) {
+            throw new Error(`Not found, or not yours. Scope ${userId} attempted to write a Work expense on transaction ${row.transactionId}.`);
+          }
+          /* ONE STATEMENT, so a reader's confirm cannot land between a look and the write. `returning` is empty when
+             the conflict made it a no-op, which is the answer. */
+          const inserted = await tx.insert(schema.workExpenses).values({ ...row, userId })
+            .onConflictDoNothing({ target: [schema.workExpenses.userId, schema.workExpenses.transactionId] })
+            .returning({ id: schema.workExpenses.transactionId });
+          return inserted.length > 0;
+        });
+      },
+
       async remove(transactionId) {
         await onClient((tx) => tx.delete(schema.workExpenses).where(and(
           eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.transactionId, transactionId),
