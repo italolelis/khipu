@@ -5178,9 +5178,10 @@ export interface components {
             median_gap_days: number;
             /**
              * Format: date
+             * @description Absent when every payment was reversed.
              * @example 2024-03-01
              */
-            last_paid: string;
+            last_paid?: string;
             /** @description False once the underlying position is sold; no future payments. */
             open: boolean;
             /**

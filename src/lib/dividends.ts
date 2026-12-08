@@ -22,7 +22,7 @@ export type Cadence = "monthly" | "quarterly" | "semiannual" | "annual" | "irreg
 
 export type Payer = {
   name: string;
-  /** Credits no reversal has taken back, per day: what rhythm, median and the forecast read. */
+  /** What reversals and re-bookings leave, per day: what rhythm, median and the forecast read. */
   payments: Payment[];
   /**
    * Every payer-day, SIGNED, reversals included. The payment list reads this, so
@@ -37,7 +37,8 @@ export type Payer = {
   cadence: Cadence;
   /** Median gap between payments, in days. */
   medianGapDays: number;
-  lastPaid: string;
+  /** Absent when every payment was reversed. */
+  lastPaid?: string;
   /** Payments far above the median — usually a settled backlog, not run-rate. */
   outliers: Payment[];
   /** False when the underlying position has been sold: no future payments. */
@@ -80,6 +81,9 @@ export const REVERSED_MONTH_NOTE = "reversals exceeded payments this month";
 const DAY = 86_400_000;
 /** A net smaller than this is nothing paid, or float residue from summing cents. */
 const HALF_CENT = 0.005;
+/** A credit this soon after a reversal re-books it. Brokers restate within days; the
+    shortest dividend rhythm is a month. */
+const RESTATEMENT_DAYS = 14;
 
 /** One payer-day-currency: `amount` in the reader's currency, `booked` in `currency`. */
 type Booked = { date: string; amount: number; currency: string; booked: number };
@@ -105,28 +109,50 @@ const CADENCE_DAYS: Record<Cadence, number> = {
 };
 
 /**
- * What is left of each credit once the reversals are taken out of it, given rows
- * in date order. A reversal booked on a later day used to leave its credit
- * standing as a payment, so a re-booked dividend was counted and forecast twice.
+ * The payments left once reversals and re-bookings are applied, from rows in date
+ * order. The ledger does not name the payment a reversal reverses, so it takes the
+ * latest credit of exactly its size, and failing that the latest credits.
  *
- * The ledger does not name the payment a reversal reverses, so it comes out of
- * the latest one. NETTED IN THE CURRENCY BOOKED: converted at two days' rates, a
- * full claw-back leaves the rate movement behind as a payment.
+ * A RE-BOOKING GOES BACK ON THE ORIGINAL DATES: counted as a new payment, a year
+ * restated in bulk became one payment of twelve months' size and lost its rhythm.
+ *
+ * NETTED IN THE CURRENCY BOOKED: converted at two days' rates, a full claw-back
+ * leaves the rate movement behind as a payment.
  */
 function standing(rows: Booked[]): Booked[] {
-  const credits: Booked[] = [];
+  const credits: Array<Booked & { rate: number }> = [];
+  const taken: Array<{ from: Booked; booked: number; on: string }> = [];
   for (const r of rows) {
-    if (r.booked > 0) { credits.push({ ...r }); continue; }
-    let owed = -r.booked;
-    for (const c of [...credits].reverse()) {
-      const taken = c.currency === r.currency ? Math.min(c.booked, owed) : 0;
-      if (taken <= 0) continue;
-      c.amount -= c.amount * (taken / c.booked);
-      c.booked -= taken;
-      owed -= taken;
+    if (r.booked < 0) {
+      let owed = -r.booked;
+      const exact = (c: Booked) => Number(Math.abs(c.booked - owed) < HALF_CENT);
+      const order = credits.filter((c) => c.currency === r.currency).reverse()
+        .sort((a, b) => exact(b) - exact(a));
+      for (const from of order) {
+        const booked = Math.min(from.booked, owed);
+        from.booked -= booked;
+        owed -= booked;
+        taken.push({ from, booked, on: r.date });
+      }
+    } else {
+      let left = r.booked;
+      let rebooked: Booked | undefined;
+      for (const t of taken) {
+        if (t.from.currency !== r.currency
+          || Date.parse(r.date) - Date.parse(t.on) > RESTATEMENT_DAYS * DAY) continue;
+        const back = Math.min(t.booked, left);
+        if (back >= HALF_CENT) rebooked ??= t.from;
+        t.from.booked += back;
+        t.booked -= back;
+        left -= back;
+      }
+      // Re-booked higher, the excess is the same payment, not a second small one.
+      if (rebooked) rebooked.booked += left;
+      else credits.push({ ...r, rate: r.amount / r.booked });
     }
   }
-  return credits.filter((c) => c.booked >= HALF_CENT);
+  return credits.filter((c) => c.booked >= HALF_CENT)
+    .map((c) => ({ ...c, amount: c.booked * c.rate }));
 }
 
 export function analyseDividends(scope: Scope, portfolioValue?: number): Promise<DividendSummary> {
@@ -224,16 +250,14 @@ async function computeDividends(scope: Scope, portfolioValue?: number): Promise<
     // is exactly the behaviour you want from a forecast.
     const recent = payments.slice(-5).map((p) => p.amount);
     const recentAverage = median(recent);
-    // A payer whose every credit was taken back has no payment to date; its last
-    // booked day stands in so the row can still say when it was last seen.
-    const lastPaid = (payments.at(-1) ?? days.at(-1)!).date;
+    const lastPaid = payments.at(-1)?.date;
 
     // Flag the anomaly rather than hiding it — a payment far above the median
     // is usually a catch-up, and the user should know it is not the run-rate.
     const outliers = payments.filter((p) => recentAverage > 0 && p.amount > recentAverage * 4);
 
     let nextExpected: string | undefined;
-    if (cadence !== "irregular") {
+    if (lastPaid && cadence !== "irregular") {
       const next = Date.parse(lastPaid) + CADENCE_DAYS[cadence] * DAY;
       // If the expected date has already passed, roll forward — a payment can be
       // late, but showing a date in the past as "expected" is just wrong.

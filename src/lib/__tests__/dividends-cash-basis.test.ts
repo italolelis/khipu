@@ -81,6 +81,43 @@ await row(t212, "2026-03-20", -10, "Dividend Example Void", "Example Void", { cu
 await row(degiro, "2026-05-20", 80, "Dividend — Example Mover", "Example Mover");
 await row(degiro, "2026-06-02", -80, "Dividend — Example Mover", "Example Mover");
 
+/* The netting cases below are in 2024, clear of the months asserted above. */
+const eur = (date: string, amount: number, name: string) =>
+  row(t212, date, amount, `Dividend ${name}`, name, { currency: "EUR" });
+
+/* Twelve monthly payments, all reversed in one day and re-booked the next. */
+const MONTHLY = Array.from({ length: 12 }, (_, i) => `2024-${String(i + 1).padStart(2, "0")}-05`);
+for (const date of MONTHLY) await eur(date, 10, "Example Monthly");
+await eur("2025-01-20", -120, "Example Monthly");
+await eur("2025-01-21", 120, "Example Monthly");
+
+/* March restated in July, after June had been paid. */
+await eur("2024-03-01", 10, "Example Restated");
+await eur("2024-06-01", 30, "Example Restated");
+await eur("2024-07-10", -10, "Example Restated");
+await eur("2024-07-11", 9, "Example Restated");
+
+/* A reversal that is the size of no payment. */
+await eur("2024-03-02", 10, "Example Trim");
+await eur("2024-06-02", 30, "Example Trim");
+await eur("2024-07-02", -5, "Example Trim");
+
+/* One payer in two currencies: krone taken back, euros paid two days later. */
+await row(degiro, "2024-03-03", 80, "Dividend — Example Dual", "Example Dual");
+await eur("2024-06-03", 30, "Example Dual");
+await row(degiro, "2024-07-03", -40, "Dividend — Example Dual", "Example Dual");
+await eur("2024-07-05", 12, "Example Dual");
+
+/* Taken back for good, then an ordinary payment a quarter later. */
+await eur("2024-03-04", 10, "Example Lapsed");
+await eur("2024-03-05", -10, "Example Lapsed");
+await eur("2024-06-04", 10, "Example Lapsed");
+
+/* Re-booked at more than was taken back. */
+await eur("2024-03-06", 10, "Example Raised");
+await eur("2024-03-07", -10, "Example Raised");
+await eur("2024-03-08", 11, "Example Raised");
+
 /* NOT PAYMENTS. A SELL of a fund called "Dividend Growth Fund" (movement), a
    reinvestment (a purchase) and cash interest. */
 await row(t212, "2026-05-05", 100, "Dividend Growth Fund", "Dividend Growth Fund",
@@ -105,7 +142,8 @@ test(`the figures below are the ${adapter} adapter's`, () => {
 test("only dividends are payers: a SELL of a dividend-named fund, a reinvestment and interest are not", () => {
   assert.deepEqual(
     summary.payers.map((p) => p.name).sort(),
-    ["Example Bank", "Example Foods", "Example Mover", "Example Realty", "Example Rebook", "Example Utility"],
+    ["Example Bank", "Example Dual", "Example Foods", "Example Lapsed", "Example Monthly", "Example Mover",
+      "Example Raised", "Example Realty", "Example Rebook", "Example Restated", "Example Trim", "Example Utility"],
   );
 });
 
@@ -124,7 +162,7 @@ test("A RESTATEMENT IS ONE PAYMENT, OF THE RE-CREDITED AMOUNT", () => {
 
 test("CREDIT 10, REVERSAL, RE-CREDIT 10 ON THREE DAYS IS ONE PAYMENT OF 10", () => {
   const rebook = payer("Example Rebook");
-  assert.deepEqual(rebook.payments, [{ date: "2026-03-12", amount: 10, payer: "Example Rebook" }]);
+  assert.deepEqual(rebook.payments, [{ date: "2026-03-10", amount: 10, payer: "Example Rebook" }]);
   assert.equal(rebook.count, 1);
 });
 
@@ -132,6 +170,39 @@ test("CREDIT AND REVERSAL WITH NO RE-CREDIT IS NO PAYMENT, however the rate move
   assert.deepEqual(payer("Example Utility").payments, []);
   assert.deepEqual(payer("Example Mover").payments, []);
   assert.equal(summary.payers.some((p) => p.name === "Example Void"), false, "same day: not in the history at all");
+});
+
+const paid = (name: string) => payer(name).payments.map((p) => [p.date, p.amount]);
+
+test("A YEAR RESTATED IN BULK KEEPS ITS MONTHLY RHYTHM", () => {
+  const monthly = payer("Example Monthly");
+  assert.deepEqual(paid("Example Monthly"), MONTHLY.map((date) => [date, 10]));
+  assert.equal(monthly.cadence, "monthly");
+  assert.equal(monthly.recentAverage, 10);
+});
+
+test("A RESTATEMENT LANDS ON THE PAYMENT OF ITS SIZE, not the latest one", () => {
+  assert.deepEqual(paid("Example Restated"), [["2024-03-01", 9], ["2024-06-01", 30]]);
+});
+
+test("a payment re-booked HIGHER is still one payment", () => {
+  assert.deepEqual(paid("Example Raised"), [["2024-03-06", 11]]);
+});
+
+test("a reversal the size of no payment comes out of the latest", () => {
+  assert.deepEqual(paid("Example Trim"), [["2024-03-02", 10], ["2024-06-02", 25]]);
+});
+
+test("a reversal or re-booking never crosses currencies", () => {
+  assert.deepEqual(paid("Example Dual"), [["2024-03-03", 5], ["2024-06-03", 30], ["2024-07-05", 12]]);
+});
+
+test("a payment long after a reversal is its own, not a re-booking", () => {
+  assert.deepEqual(paid("Example Lapsed"), [["2024-06-04", 10]]);
+});
+
+test("A PAYER WITH NO PAYMENT LEFT HAS NO LAST PAYMENT", () => {
+  assert.equal(payer("Example Utility").lastPaid, undefined);
 });
 
 test("THE PAYER'S DAYS KEEP EVERY SIGNED DAY, SO A LIST OF THEM ADDS UP TO ITS TOTAL", () => {
@@ -167,7 +238,7 @@ test("TRADING 212'S NO-DASH WORDING IS A DIVIDEND, in euros, with nothing to sub
 
 test("the total is cash: signed, converted, and counted once", () => {
   // Mover's 2 is the currency movement: 10 EUR came in and 8 EUR went back out.
-  near(summary.totalReceived, 8 + 9 + 0 + 3 + 10 + 2, "totalReceived");
+  near(summary.totalReceived, 8 + 9 + 0 + 3 + 10 + 2 + (120 + 39 + 35 + 47 + 10 + 11), "totalReceived");
   assert.equal(summary.unconverted, undefined, "every currency here has a rate");
 });
 
