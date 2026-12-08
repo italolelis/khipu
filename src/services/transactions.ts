@@ -43,6 +43,9 @@ import {
 import type { Transaction, TransactionAfter } from "@/domain/store";
 import { plural } from "@/lib/format";
 import { round2 } from "@/lib/utils";
+import { taxYearOf } from "@/lib/tax/pack";
+import { today } from "@/lib/clock";
+import { workPackFor } from "./work-expenses";
 import { assertMay, defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";
 
 export { InvalidCursor };
@@ -126,7 +129,24 @@ export type TransactionsContext = {
   splitParts: Array<[number, number]>;
   span: { first: string | null; last: string | null };
   aiConnected: boolean;
+  /**
+   * The item kinds the open Tax year's pack declares, for the drawer's Work expense picker (#62). EMPTY when the
+   * year has no pack that declares any (no residence, a country with no work expenses): the drawer then offers no
+   * way to mark one, rather than a free-text box that would accept a kind the pack cannot compute.
+   */
+  workItemKinds: Array<{ key: string; label: string; hint: string }>;
 };
+
+/** The open Tax year's work item kinds, or none when its pack declares none. */
+async function openYearWorkKinds(scope: Ctx["scope"]): Promise<TransactionsContext["workItemKinds"]> {
+  try {
+    const { kinds } = await workPackFor(scope, taxYearOf(today()));
+    return kinds.map((k) => ({ key: k.key, label: k.label, hint: k.hint }));
+  } catch (e) {
+    if (e instanceof OperationRefused || e instanceof OperationNotFound) return [];
+    throw e;
+  }
+}
 
 export const getTransactionsContext = defineOperation({
   name: "getTransactionsContext",
@@ -150,6 +170,7 @@ export const getTransactionsContext = defineOperation({
       splitParts: split.map((r) => [r.transactionId, r.parts]),
       span: await scope.store.reports.transactionSpan(),
       aiConnected: await hasCredentials(scope, "openrouter"),
+      workItemKinds: await openYearWorkKinds(scope),
     };
   },
 });

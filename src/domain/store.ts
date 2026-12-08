@@ -538,7 +538,7 @@ export type {
 } from "./reporting";
 /* --- end khipu-private#145 --- */
 /* --- wip/147-subs --- */
-export type { SubscriptionCharge, UnattachedCharge } from "./reporting";
+export type { SubscriptionCharge, UnattachedCharge, WorkExpenseCandidate } from "./reporting";
 /* --- end wip/147-subs --- */
 
 /* --- khipu-private#147 --- */

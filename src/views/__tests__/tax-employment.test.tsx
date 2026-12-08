@@ -40,7 +40,7 @@ const pack = (lines: PackLine[]): Extract<TaxPack, { kind: "PACK" }> => ({
 
 const expense = (over: Partial<WorkExpenseView> = {}): WorkExpenseView => ({
   transactionId: 1, year: 2025, state: "confirmed", itemKind: "furniture", workShare: 0.5, usefulLifeYears: null,
-  author: "READER", date: "2025-03-10", description: "Standing desk", counterparty: null, amount: -1200, currency: "EUR", ...over,
+  author: "READER", formLine: null, basis: null, date: "2025-03-10", description: "Standing desk", counterparty: null, amount: -1200, currency: "EUR", ...over,
 });
 
 const list = (rows: WorkExpenseView[], over: Partial<WorkExpensesList> = {}): WorkExpensesList => ({

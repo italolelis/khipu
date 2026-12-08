@@ -7513,6 +7513,15 @@ paths:
             minimum: 1
             maximum: 200
             default: 50
+        - name: state
+          in: query
+          description: |
+            `CONFIRMED` (the default) lists Work expenses. `PROPOSED` lists a model's proposals that
+            wait for your confirmation. A rejected proposal is remembered and listed nowhere.
+          schema:
+            type: string
+            x-extensible-enum: [CONFIRMED, PROPOSED]
+            default: CONFIRMED
         - name: cursor
           in: query
           description: Where to resume, as given by `next` of the previous page. Opaque.
@@ -7536,6 +7545,151 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
   # --- end #58 ---
+
+  # --- #62 work expense proposals ---
+  /tax/years/{year}/work-expenses/proposals:
+    parameters:
+      - $ref: "#/components/parameters/TaxYear"
+    post:
+      operationId: proposeWorkExpenses
+      summary: Ask a model to propose Work expenses from a Tax year's purchases
+      description: |
+        A model looks through the year's purchases (merchant, description, amount, date and
+        category only) and proposes the ones that could be work equipment, each naming a Form
+        line, an item kind from your country's list and one sentence of reasoning. It writes
+        proposals only: nothing counts, and no figure moves, until you confirm one with
+        `POST /transactions/{id}/work-expense/confirmation`. Only purchases never sent before
+        are sent, so a second call costs little; a rejected proposal is never offered again;
+        one call sends at most a fixed number, and the rest waits for the next call. Needs the
+        year's occupation to be confirmed first. Answers `202 Accepted` with `Location` at the
+        job. `422` when the occupation is not confirmed, OpenRouter is not connected, nothing
+        is left to look through, or your country has no work expenses; `409` while one is
+        running. Needs `khipu.ai.write`, `khipu.tax.read`, `khipu.transactions.read` and
+        `khipu.categories.read`; follow the job with `khipu.jobs.read`. `dry_run=true` claims
+        and rolls back the job and calls no model.
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.ai.write]
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: The run was accepted and is working.
+          headers:
+            Location:
+              description: The job, to poll.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobStarted"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /transactions/{id}/work-expense/confirmation:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The transaction a model proposed as a Work expense.
+        schema:
+          type: integer
+          format: int64
+    post:
+      operationId: confirmWorkExpense
+      summary: Confirm a proposed Work expense
+      description: |
+        You confirm what a model proposed, stating the item kind (from your country's list;
+        you may change the model's suggestion) and the share of it that was for work. Both
+        are required and there is no default share. `404` when no proposal waits for the
+        transaction; `422` for an item kind outside the list, a share outside 0 to 1, or a
+        transaction a Property has claimed since. Needs `khipu.tax.write`.
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.tax.write]
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkExpenseCreate"
+      responses:
+        "200":
+          description: The Work expense.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkExpenseWritten"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "415":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /transactions/{id}/work-expense/rejection:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The transaction a model proposed as a Work expense.
+        schema:
+          type: integer
+          format: int64
+    post:
+      operationId: rejectWorkExpense
+      summary: Reject a proposed Work expense
+      description: |
+        The proposal leaves the list and is remembered, so a later run never offers the same
+        purchase again. You can still mark the transaction by hand. `404` when no proposal
+        waits for the transaction. Needs `khipu.tax.write`.
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.tax.write]
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The proposal, now rejected.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkExpenseWritten"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  # --- end #62 ---
 
 components:
   securitySchemes:
@@ -15861,11 +16015,14 @@ components:
       type: object
       description: |
         A transaction you confirmed you spent for your job. Only your confirmation makes
-        one; a model's proposal is no Work expense and is not shown here.
+        one; a model's proposal is no Work expense, and says so in `state`.
       required:
         - transaction_id
         - year
+        - state
         - item_kind
+        - form_line
+        - basis
         - work_share
         - useful_life_years
         - author
@@ -15882,9 +16039,21 @@ components:
           type: integer
           format: int32
           description: The Tax year of the transaction's date.
+        state:
+          type: string
+          x-extensible-enum: [PROPOSED, CONFIRMED, REJECTED]
+          description: |
+            `CONFIRMED` is a Work expense. `PROPOSED` is a model's suggestion waiting for you and
+            `REJECTED` is one you declined; neither counts for anything.
         item_kind:
           type: [string, "null"]
           description: What kind of item it is, a key the country's pack declares.
+        form_line:
+          type: [string, "null"]
+          description: The Form line a model's proposal named. It is only a hint, because the pack decides the line from the price. Null when you marked it yourself.
+        basis:
+          type: [string, "null"]
+          description: The model's one sentence of reasoning. Null when you marked it yourself.
         work_share:
           type: [number, "null"]
           format: double

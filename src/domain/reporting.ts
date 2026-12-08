@@ -1656,6 +1656,13 @@ export interface Reporting {
    */
   propertyClaimedAmong(transactionIds: number[]): Promise<number[]>;
 
+  /**
+   * The debits of a Tax year no Work expense row accounts for yet, oldest first, at most `limit`,
+   * each with the count of ALL of them (#62). The rows a proposal run may send a model; the count is
+   * what the Assist states. One predicate for both, in SQL: see the `.sql` files for what it leaves out.
+   */
+  workExpenseCandidates(year: number, limit: number): Promise<{ rows: WorkExpenseCandidate[]; total: number }>;
+
   /* -- the allocation reads property needs (khipu-private#144) ------------------------ */
 
   /**
@@ -1939,3 +1946,15 @@ export interface Reporting {
    */
   multiAccountBalanceDates(): Promise<number>;
 }
+
+/** One purchase a proposal run may send: what a model is shown of it, and nothing more (#62). */
+export type WorkExpenseCandidate = {
+  id: number;
+  date: string;
+  merchant: string | null;
+  description: string;
+  /** Signed as the Transaction holds it: a purchase is negative. */
+  amount: number;
+  currency: string;
+  category: string | null;
+};

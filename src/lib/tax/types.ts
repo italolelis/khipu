@@ -817,6 +817,25 @@ export type WorkItemKind = {
 };
 /* --- end #60 --- */
 
+/* --- #62 --- */
+/**
+ * What a model is told when it proposes Work expenses, declared by the pack (ADR-0037): the
+ * template's text with `{{named}}` variables, filled from facts only. The variables the run
+ * supplies are `country`, `taxYear`, `currency`, `limit`, `itemKinds`, `formLines` and
+ * `occupation` for `prefix`, and `batch` for `tail`.
+ */
+export type WorkExpensePrompt = {
+  /** Sections of the stable prefix, most stable first. */
+  prefix: string[];
+  /** The per-call tail. */
+  tail: string;
+  /** The `DatedLimit.key` that names the low-value limit, for the `limit` fact. */
+  limitKey: string;
+  /** The `FormLine.kind` of the lines a proposal may name. */
+  lineKind: string;
+};
+/* --- end #62 --- */
+
 /** A document a line rests on, for the checklist. */
 export type TaxDocument = {
   /**
@@ -868,6 +887,10 @@ export type FormsPack = {
    */
   workItemKinds?: WorkItemKind[];
   /* --- end #60 --- */
+  /* --- #62 --- */
+  /** The prompt a model proposes Work expenses from. Absent means a model proposes none for this country. */
+  workExpensePrompt?: WorkExpensePrompt;
+  /* --- end #62 --- */
   /* --- #47 --- */
   /**
    * The values this jurisdiction's Tax classification takes, in the order a

@@ -13,6 +13,13 @@
  * claim. A `rejected` row is a memory that a model's proposal was declined, kept
  * so a later run does not offer the same purchase again.
  *
+ * A `screened` ROW IS THE MEMORY THAT A TRANSACTION WAS SENT AND A MODEL NAMED NOTHING (#62).
+ * "Only Transactions never sent before are sent" needs a record of the ones that came back
+ * empty, which are most of them, and a row of its own state is that record: the same
+ * uniqueness rule makes "sent at most once" and "at most one Work expense" one fact, and
+ * no new table is needed. It carries no kind, no line and no reasoning, counts for nothing
+ * and is listed nowhere; the reader's own mark takes the row over like any other.
+ *
  * WHAT IS STORED IS THE READER'S WORD AND THE MODEL'S REASONING, NEVER A FIGURE.
  * The deduction is arithmetic over the Transaction and recomputed on every read
  * (AGENTS.md: arithmetic is never done by a model, and a stored result that no
@@ -29,7 +36,7 @@
  * paginated table is paginated by the DATABASE).
  */
 
-export type WorkExpenseState = "proposed" | "confirmed" | "rejected";
+export type WorkExpenseState = "proposed" | "confirmed" | "rejected" | "screened";
 
 /** Who authored the PROPOSAL. A reader's own mark has no model behind it. */
 export type WorkExpenseAuthor = "READER" | "MODEL";

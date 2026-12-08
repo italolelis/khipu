@@ -38,6 +38,7 @@ import type {
   BudgetLine,
   CategoryMonth,
   CategoryNode,
+  WorkExpenseCandidate,
   CoinPosition,
   MatchCandidate,
   CategoryRecord,
@@ -447,6 +448,13 @@ export function sqliteReporting(userId: UserId): Reporting {
       return (db.$client.prepare(queries("property-claimed-among")).all({
         userId, transactionIds: JSON.stringify(transactionIds),
       }) as Array<{ id: number }>).map((r) => r.id);
+    },
+
+    async workExpenseCandidates(year: number, limit: number) {
+      const rows = db.$client.prepare(queries("work-expense-candidates")).all({
+        userId, from: `${year}-01-01`, to: `${year}-12-31`, limit,
+      }) as Array<WorkExpenseCandidate & { total: number }>;
+      return { rows: rows.map(({ total: _total, ...r }) => r), total: rows[0]?.total ?? 0 };
     },
 
     /* -- the allocation reads property needs (khipu-private#144) --------------------- */

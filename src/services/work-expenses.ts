@@ -19,12 +19,22 @@
    cannot defend). A share left to a default would assume everything was for work,
    and it is the one input the reader alone can state. It is a fraction in (0, 1].
 
+   A MODEL'S PROPOSAL BECOMES ONE ONLY THROUGH `confirmWorkExpense` (#62), which names the
+   item kind from the PACK'S closed list (the reader may change the model's) and the share,
+   both required. `rejectWorkExpense` keeps the memory so the purchase is never offered again.
+   The proposing job is in `./work-expense-proposals.ts`.
+
    NO FIGURE IS COMPUTED OR STORED. The German pack turns a Work expense into a Form
    input from the Transaction on every read (a later ticket); what is held is the
    reader's word, never a deduction.
 --------------------------------------------------------------------------- */
 
 import { taxYearOf } from "@/lib/tax/pack";
+import { countryName, getJurisdiction } from "@/lib/tax/registry";
+import { residenceFor } from "@/lib/tax/residence";
+import { today } from "@/lib/clock";
+import type { Scope } from "@/lib/scope";
+import type { FormsPack, Jurisdiction, WorkExpensePrompt, WorkItemKind } from "@/lib/tax/types";
 import {
   clampLimit, decodeCursor, encodeCursor, fingerprint, InvalidCursor, peek, windowOf,
 } from "@/lib/pagination/cursor";
@@ -47,6 +57,10 @@ export type WorkExpenseView = {
   usefulLifeYears: number | null;
   /** Who authored the proposal this came from; `READER` when nothing proposed it. */
   author: "READER" | "MODEL";
+  /** The Form line a model's proposal named; null for the reader's own mark. A hint: the pack decides the line from the price. */
+  formLine: string | null;
+  /** The model's one-sentence reason, shown beside its proposal; null for the reader's own mark. */
+  basis: string | null;
   date: string;
   description: string;
   counterparty: string | null;
@@ -57,12 +71,49 @@ export type WorkExpenseView = {
 
 const viewOf = (r: WorkExpenseRow): WorkExpenseView => ({
   transactionId: r.transactionId, year: r.year, state: r.state, itemKind: r.itemKind, workShare: r.workShare,
-  usefulLifeYears: r.usefulLifeYears, author: r.author, date: r.date, description: r.description,
+  usefulLifeYears: r.usefulLifeYears, author: r.author, formLine: r.formLine, basis: r.basis,
+  date: r.date, description: r.description,
   counterparty: r.counterparty, amount: r.amount, currency: r.currency,
 });
 
 /** An item kind is a key the pack declares; its list arrives with the German pack, so only its shape is held here. */
 const ITEM_KIND_MAX = 64;
+
+/**
+ * THE PACK THAT DECLARES THE WORK EXPENSES OF A TAX YEAR: the jurisdiction the year was prepared under
+ * (read as the Tax pack reads it, never "the latest residence"), its closed list of item kinds and its prompt.
+ * Refuses, in words a reader can act on, for a year that has not begun, a year with no residence, a year split
+ * between two countries and a country whose pack declares no work items: silence is a valid output, and a model
+ * left to guess a country's rules will be authoritative about ones the reader does not have.
+ */
+export async function workPackFor(scope: Scope, year: number): Promise<{
+  jurisdiction: Jurisdiction; forms: FormsPack; kinds: WorkItemKind[]; prompt: WorkExpensePrompt;
+}> {
+  const openYear = taxYearOf(today());
+  if (!Number.isInteger(year) || year < 1900 || year > openYear) throw new OperationNotFound(`${year} is not a Tax year that has begun.`);
+  const residence = await residenceFor(scope, year, openYear);
+  const code = residence.country;
+  if (!code) throw new OperationRefused(`No residence is recorded for ${year}, so Khipu cannot tell which tax rules apply.`);
+  if (residence.changedResidence) {
+    throw new OperationRefused(`You moved country in ${year}, and Khipu does not prepare a year split between two countries.`);
+  }
+  const jurisdiction = getJurisdiction(code);
+  const forms = jurisdiction.forms;
+  if (jurisdiction.code !== code || !forms?.workItemKinds?.length || !forms.workExpensePrompt) {
+    throw new OperationRefused(`The tax forms for ${countryName(code)} have no work expenses.`);
+  }
+  return { jurisdiction, forms, kinds: forms.workItemKinds, prompt: forms.workExpensePrompt };
+}
+
+/** The item kind keys the year's pack declares, or null when the year has no pack that declares any. */
+async function kindKeysFor(scope: Scope, year: number): Promise<string[] | null> {
+  try {
+    return (await workPackFor(scope, year)).kinds.map((k) => k.key);
+  } catch (e) {
+    if (e instanceof OperationRefused || e instanceof OperationNotFound) return null;
+    throw e;
+  }
+}
 
 export type WorkExpenseInput = {
   transactionId: number;
@@ -122,17 +173,26 @@ export const markWorkExpense = defineOperation<WorkExpenseInput, WorkExpenseView
     if (existing?.state === "confirmed") {
       throw new OperationRefused("That Transaction is already a Work expense. Undo it first to change its share or kind.");
     }
+    /* THE PACK'S LIST WHEN THE YEAR HAS ONE: the picker offers only it, and an API caller is held to the same. A year
+       with no pack that declares a list (no residence recorded) keeps the shape check above and nothing more. */
+    const kinds = await kindKeysFor(scope, taxYearOf(tx.date));
+    if (kinds && !kinds.includes(itemKind)) {
+      throw new OperationRefused(`${itemKind} is not an item kind the tax forms declare. Choose one of: ${kinds.join(", ")}.`);
+    }
     if ((await scope.store.reports.propertyClaimedAmong([tx.id])).length) {
       throw new OperationRefused(
         "A Property has claimed that Transaction, so it cannot also be a Work expense. "
         + "Release it from the Property first if it was for work.",
       );
     }
+    /* A `screened` ROW IS A MEMORY THAT A MODEL WAS SHOWN THE TRANSACTION AND NAMED NOTHING: it has no reasoning to
+       keep, so the reader's mark is the reader's own, and only its run id stays so an undo can put the memory back. */
+    const proposed = existing && existing.state !== "screened" ? existing : null;
     await scope.store.workExpenses.save({
       /* A PROPOSAL'S REASONING STAYS WITH THE ROW THE READER CONFIRMED: author and basis say who
          suggested it, and the reader's confirmation is `state`. */
-      formLine: existing?.formLine ?? null, basis: existing?.basis ?? null, runId: existing?.runId ?? null,
-      author: existing?.author ?? "READER", usefulLifeYears: existing?.usefulLifeYears ?? null,
+      formLine: proposed?.formLine ?? null, basis: proposed?.basis ?? null, runId: existing?.runId ?? null,
+      author: proposed?.author ?? "READER", usefulLifeYears: existing?.usefulLifeYears ?? null,
       transactionId: tx.id, year: taxYearOf(tx.date), state: "confirmed", itemKind, workShare,
       setAt: new Date().toISOString(),
     });
@@ -159,10 +219,63 @@ export const undoWorkExpense = defineOperation<{ transactionId: number }, { tran
       await scope.store.workExpenses.save({
         ...existing, state: "rejected", workShare: null, usefulLifeYears: null, setAt: new Date().toISOString(),
       });
+    } else if (existing.runId !== null) {
+      /* The reader marked a Transaction a run had already sent and a model named nothing about: back to that memory,
+         so the run does not send it a second time. */
+      await scope.store.workExpenses.save({
+        ...existing, state: "screened", itemKind: null, formLine: null, workShare: null, usefulLifeYears: null,
+        basis: null, setAt: new Date().toISOString(),
+      });
     } else {
       await scope.store.workExpenses.remove(transactionId);
     }
     return { transactionId, message: "No longer a Work expense." };
+  },
+});
+
+/**
+ * Confirm a model's proposal as a Work expense, stating the item kind and the share that was for work.
+ * BOTH ARE REQUIRED AND NEITHER HAS A DEFAULT, and the kind must be one the pack's closed list declares:
+ * the reader may change the model's suggestion, and a wrong kind must not change a useful life behind
+ * their back. Only a WAITING proposal can be confirmed; a Transaction a Property has claimed since it was
+ * proposed is refused, as `markWorkExpense` refuses it.
+ */
+export const confirmWorkExpense = defineOperation<WorkExpenseInput, WorkExpenseView>({
+  name: "confirmWorkExpense",
+  permission: "khipu.tax.write",
+  kind: "write",
+  target: (i) => `work-expense:${i.transactionId}`,
+  run: async (ctx, input) => {
+    const { itemKind, workShare } = checked(input);
+    const { scope } = ctx;
+    const existing = await scope.store.workExpenses.find(input.transactionId);
+    if (!existing || existing.state !== "proposed") throw new OperationNotFound("No proposal waits for that Transaction.");
+    const kinds = (await workPackFor(scope, existing.year)).kinds.map((k) => k.key);
+    if (!kinds.includes(itemKind)) {
+      throw new OperationRefused(`${itemKind} is not an item kind the tax forms declare. Choose one of: ${kinds.join(", ")}.`);
+    }
+    if ((await scope.store.reports.propertyClaimedAmong([existing.transactionId])).length) {
+      throw new OperationRefused(
+        "A Property has claimed that Transaction, so it cannot also be a Work expense. "
+        + "Release it from the Property first if it was for work.",
+      );
+    }
+    await scope.store.workExpenses.save({ ...existing, state: "confirmed", itemKind, workShare, setAt: new Date().toISOString() });
+    return viewFor(ctx, existing.transactionId);
+  },
+});
+
+/** Reject a waiting proposal. It is remembered, so a later run never offers the same purchase again. */
+export const rejectWorkExpense = defineOperation<{ transactionId: number }, WorkExpenseView>({
+  name: "rejectWorkExpense",
+  permission: "khipu.tax.write",
+  kind: "write",
+  target: (i) => `work-expense:${i.transactionId}`,
+  run: async (ctx, { transactionId }) => {
+    const existing = await ctx.scope.store.workExpenses.find(transactionId);
+    if (!existing || existing.state !== "proposed") throw new OperationNotFound("No proposal waits for that Transaction.");
+    await ctx.scope.store.workExpenses.save({ ...existing, state: "rejected", setAt: new Date().toISOString() });
+    return viewFor(ctx, transactionId);
   },
 });
 
@@ -201,6 +314,11 @@ export const setWorkExpenseUsefulLife = defineOperation<
 export type WorkExpensesInput = {
   /** The Tax year of the purchase date. */
   year: number;
+  /**
+   * `confirmed` (the default) lists Work expenses; `proposed` lists the model's proposals waiting for the reader.
+   * A rejected or screened row is a memory and is listed nowhere.
+   */
+  state?: "confirmed" | "proposed";
   limit?: number;
   /** Zero-based page, for the screen; clamped to the pages that exist. Ignored when `cursor` is given. */
   page?: number;
@@ -241,16 +359,18 @@ export const listWorkExpenses = defineOperation<WorkExpensesInput, WorkExpensesL
     if (!Number.isInteger(input.year) || input.year < 1900 || input.year > 9999) {
       throw new OperationRefused("Name a Tax year, as a four-digit year.");
     }
+    const state = input.state ?? "confirmed";
+    if (state !== "confirmed" && state !== "proposed") throw new OperationRefused("Ask for confirmed Work expenses or waiting proposals.");
     const pageSize = clampLimit(input.limit);
-    const print = fingerprint({ year: input.year });
+    const print = fingerprint({ year: input.year, state });
     const after = input.cursor === undefined ? null : decodeCursor(input.cursor, print, isAfter);
     const store = ctx.scope.store.workExpenses;
     /* Count first, so a hand-edited page lands on the last real one rather than on a convincing empty list. */
-    const { total } = await store.page(input.year, "confirmed", { limit: 1, offset: 0 });
+    const { total } = await store.page(input.year, state, { limit: 1, offset: 0 });
     const pageCount = Math.max(1, Math.ceil(total / pageSize));
     const asked = Number.isInteger(input.page) ? Math.max(input.page!, 0) : 0;
     const page = after ? 0 : Math.min(asked, pageCount - 1);
-    const peeked = await store.page(input.year, "confirmed", {
+    const peeked = await store.page(input.year, state, {
       limit: peek(pageSize), offset: page * pageSize, after,
     });
     const { items, next } = windowOf(peeked.rows, pageSize, (r): After => ({ date: r.date, transactionId: r.transactionId }));

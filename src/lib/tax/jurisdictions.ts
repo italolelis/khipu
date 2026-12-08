@@ -26,6 +26,9 @@ import { GERMAN_WORK_EXPENSE_RULES, GERMAN_WORK_LIMITS } from "./germany/work-ex
 /* --- #60 --- */
 import { ANLAGE_N_DOCUMENTS, ANLAGE_N_LINES, GERMAN_WORK_ITEM_KINDS } from "./germany/work-items";
 /* --- end #60 --- */
+/* --- #62 --- */
+import { GERMAN_WORK_EXPENSE_PROMPT } from "./germany/work-expense-prompt";
+/* --- end #62 --- */
 /* --- end #46 --- */
 
 /** Asked by every jurisdiction that estimates a rate. */
@@ -322,6 +325,9 @@ const GERMANY_FORMS: FormsPack = {
   /* --- #60 --- */
   workItemKinds: GERMAN_WORK_ITEM_KINDS,
   /* --- end #60 --- */
+  /* --- #62 --- */
+  workExpensePrompt: GERMAN_WORK_EXPENSE_PROMPT,
+  /* --- end #62 --- */
   /* Joint creditors are entitled in equal shares unless something else is
      agreed, which is the presumption a joint account starts from. */
   jointAccountShare: { share: 0.5, authority: "§430 BGB" },

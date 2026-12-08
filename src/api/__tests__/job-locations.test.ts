@@ -130,6 +130,17 @@ const CASES: Record<string, Case> = {
     return post("/api/tax/classifications/proposals")(c);
   },
   /* --- end #47 --- */
+  /* --- #62 --- a country whose pack has work expenses, and the year's occupation confirmed */
+  proposeWorkExpenses: async (c) => {
+    const { taxYearOf } = await import("@/lib/tax/pack");
+    const { today } = await import("@/lib/clock");
+    const { updateTaxOccupation } = await import("@/services/tax");
+    const year = taxYearOf(today());
+    await saveProfile(c.scope, { residence: "DE" });
+    await updateTaxOccupation(sessionContext(c.scope), { year, occupation: "Nurse" });
+    return post(`/api/tax/years/${year}/work-expenses/proposals`)(c);
+  },
+  /* --- end #62 --- */
   // Two start together, so the reply is a list and `Location` is the collection.
   createSync: async (c) => {
     await connected(c);

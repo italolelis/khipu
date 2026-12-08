@@ -3993,6 +3993,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tax/years/{year}/work-expenses/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The Tax year, such as 2025. */
+                year: components["parameters"]["TaxYear"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a model to propose Work expenses from a Tax year's purchases
+         * @description A model looks through the year's purchases (merchant, description, amount, date and
+         *     category only) and proposes the ones that could be work equipment, each naming a Form
+         *     line, an item kind from your country's list and one sentence of reasoning. It writes
+         *     proposals only: nothing counts, and no figure moves, until you confirm one with
+         *     `POST /transactions/{id}/work-expense/confirmation`. Only purchases never sent before
+         *     are sent, so a second call costs little; a rejected proposal is never offered again;
+         *     one call sends at most a fixed number, and the rest waits for the next call. Needs the
+         *     year's occupation to be confirmed first. Answers `202 Accepted` with `Location` at the
+         *     job. `422` when the occupation is not confirmed, OpenRouter is not connected, nothing
+         *     is left to look through, or your country has no work expenses; `409` while one is
+         *     running. Needs `khipu.ai.write`, `khipu.tax.read`, `khipu.transactions.read` and
+         *     `khipu.categories.read`; follow the job with `khipu.jobs.read`. `dry_run=true` claims
+         *     and rolls back the job and calls no model.
+         */
+        post: operations["proposeWorkExpenses"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transactions/{id}/work-expense/confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The transaction a model proposed as a Work expense. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm a proposed Work expense
+         * @description You confirm what a model proposed, stating the item kind (from your country's list;
+         *     you may change the model's suggestion) and the share of it that was for work. Both
+         *     are required and there is no default share. `404` when no proposal waits for the
+         *     transaction; `422` for an item kind outside the list, a share outside 0 to 1, or a
+         *     transaction a Property has claimed since. Needs `khipu.tax.write`.
+         */
+        post: operations["confirmWorkExpense"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transactions/{id}/work-expense/rejection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The transaction a model proposed as a Work expense. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a proposed Work expense
+         * @description The proposal leaves the list and is remembered, so a later run never offers the same
+         *     purchase again. You can still mark the transaction by hand. `404` when no proposal
+         *     waits for the transaction. Needs `khipu.tax.write`.
+         */
+        post: operations["rejectWorkExpense"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -9137,7 +9224,7 @@ export interface components {
         };
         /**
          * @description A transaction you confirmed you spent for your job. Only your confirmation makes
-         *     one; a model's proposal is no Work expense and is not shown here.
+         *     one; a model's proposal is no Work expense, and says so in `state`.
          */
         WorkExpense: {
             /** Format: int64 */
@@ -9147,8 +9234,17 @@ export interface components {
              * @description The Tax year of the transaction's date.
              */
             year: number;
+            /**
+             * @description `CONFIRMED` is a Work expense. `PROPOSED` is a model's suggestion waiting for you and
+             *     `REJECTED` is one you declined; neither counts for anything.
+             */
+            state: string;
             /** @description What kind of item it is, a key the country's pack declares. */
             item_kind: string | null;
+            /** @description The Form line a model's proposal named. It is only a hint, because the pack decides the line from the price. Null when you marked it yourself. */
+            form_line: string | null;
+            /** @description The model's one sentence of reasoning. Null when you marked it yourself. */
+            basis: string | null;
             /**
              * Format: double
              * @description The share of it that was for work, above 0 and up to 1.
@@ -16820,6 +16916,11 @@ export interface operations {
             query?: {
                 /** @description Rows per page. */
                 limit?: number;
+                /**
+                 * @description `CONFIRMED` (the default) lists Work expenses. `PROPOSED` lists a model's proposals that
+                 *     wait for your confirmation. A rejected proposal is remembered and listed nowhere.
+                 */
+                state?: string;
                 /** @description Where to resume, as given by `next` of the previous page. Opaque. */
                 cursor?: string;
             };
@@ -16844,6 +16945,153 @@ export interface operations {
             400: components["responses"]["Problem"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    proposeWorkExpenses: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /**
+                 * @description Makes a retry safe. The same key with the same request replays the first
+                 *     response without repeating the effect, and says so with
+                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
+                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
+                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
+                 *     owner and to one operation, is kept 24 hours, and a refused request does not
+                 *     keep its key, so the corrected request may reuse it.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The Tax year, such as 2025. */
+                year: components["parameters"]["TaxYear"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The run was accepted and is working. */
+            202: {
+                headers: {
+                    /** @description The job, to poll. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobStarted"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    confirmWorkExpense: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /**
+                 * @description Makes a retry safe. The same key with the same request replays the first
+                 *     response without repeating the effect, and says so with
+                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
+                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
+                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
+                 *     owner and to one operation, is kept 24 hours, and a refused request does not
+                 *     keep its key, so the corrected request may reuse it.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The transaction a model proposed as a Work expense. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkExpenseCreate"];
+            };
+        };
+        responses: {
+            /** @description The Work expense. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkExpenseWritten"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            415: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    rejectWorkExpense: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /**
+                 * @description Makes a retry safe. The same key with the same request replays the first
+                 *     response without repeating the effect, and says so with
+                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
+                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
+                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
+                 *     owner and to one operation, is kept 24 hours, and a refused request does not
+                 *     keep its key, so the corrected request may reuse it.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The transaction a model proposed as a Work expense. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The proposal, now rejected. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkExpenseWritten"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
