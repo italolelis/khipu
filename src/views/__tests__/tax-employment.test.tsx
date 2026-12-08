@@ -10,6 +10,7 @@ mockNavigation("/tax/2025/employment");
 
 const { TaxFiling } = await import("@/views/TaxFiling");
 const { WorkExpenses } = await import("@/components/tax/WorkExpenses");
+const { TaxOccupation } = await import("@/components/tax/TaxOccupation");
 
 /* ---------------------------------------------------------------------------
    THE EMPLOYMENT READING AS IT RENDERS (#60): the page contract on a year with
@@ -34,7 +35,7 @@ const pack = (lines: PackLine[]): Extract<TaxPack, { kind: "PACK" }> => ({
   residenceChoices: [{ code: "DE", name: "Germany" }],
   forms: [{ key: "N", ref: "N", subject: null, name: "Anlage N", plain: "Employment", reading: "employment", lines, entered: 0, needsReader: 0 }],
   documents: [], entered: 0, total: lines.length, ready: lines.filter((l) => l.figure !== null).length, filing: null,
-  workItemKinds: GERMAN_WORK_ITEM_KINDS,
+  workItemKinds: GERMAN_WORK_ITEM_KINDS, occupation: { confirmed: null, profile: null },
 });
 
 const expense = (over: Partial<WorkExpenseView> = {}): WorkExpenseView => ({
@@ -110,4 +111,55 @@ test("WITH NOTHING MARKED THE LIST SAYS SO AND SAYS WHERE A PURCHASE IS MARKED, 
   assert.match(t, /No line on Anlage N is prepared yet/);
   assert.match(t, /No purchase from 2025 is marked as a Work expense/);
   assert.match(html, /href="\/transactions"/);
+});
+
+/* --- #61 THE YEAR'S OCCUPATION --- */
+const occupationBox = (over: Partial<Parameters<typeof TaxOccupation>[0]> = {}) =>
+  <TaxOccupation year={2025} occupation={{ confirmed: null, profile: "Software engineer" }} filing={null} {...over} />;
+
+test("AN UNCONFIRMED YEAR OFFERS THE PROFILE'S OCCUPATION, SAYS IT IS NOT YET THE YEAR'S, AND ASKS TO CONFIRM", () => {
+  atReading("");
+  const html = render(occupationBox());
+  const t = text(html);
+  assert.match(html, /value="Software engineer"/, "prefilled from the profile");
+  assert.match(t, /from your profile/i);
+  assert.match(t, /not confirmed for 2025/i);
+  assert.match(html, /Confirm for 2025/);
+  assert.doesNotMatch(html, FORBIDDEN);
+});
+
+test("A READER WHO HAS SAID NOTHING IS ASKED, NOT OFFERED A GUESS, AND TOLD WHERE THE PROFILE'S IS SET", () => {
+  atReading("");
+  const html = render(occupationBox({ occupation: { confirmed: null, profile: null } }));
+  assert.doesNotMatch(html, /value="[^"]+"/, "nothing is prefilled");
+  assert.match(text(html), /No occupation is set/i);
+  assert.match(html, /href="\/settings/);
+});
+
+test("A CONFIRMED YEAR SHOWS ITS OWN VALUE, AND NAMES THE PROFILE'S WHEN IT DIFFERS", () => {
+  atReading("");
+  const t = text(render(occupationBox({ occupation: { confirmed: "Teacher", profile: "Software engineer" } })));
+  assert.match(t, /Confirmed for 2025/);
+  assert.match(t, /Your profile says Software engineer/);
+  const same = text(render(occupationBox({ occupation: { confirmed: "Teacher", profile: "Teacher" } })));
+  assert.doesNotMatch(same, /Your profile says/, "no aside when they agree");
+});
+
+test("A FILED YEAR SHOWS THE OCCUPATION IT WAS PREPARED UNDER, AND WHAT IS CONFIRMED SINCE BESIDE IT", () => {
+  atReading("");
+  const filing = { filedOn: "2026-05-31", occupation: "Software engineer", changed: 0, removed: [] };
+  const t = text(render(occupationBox({ filing, occupation: { confirmed: "Teacher", profile: "Nurse" } })));
+  assert.match(t, /Prepared under Software engineer/);
+  assert.match(t, /Confirmed since: Teacher/);
+  const none = text(render(occupationBox({ filing: { ...filing, occupation: null }, occupation: { confirmed: null, profile: "Nurse" } })));
+  assert.match(none, /No occupation was confirmed when it was filed/);
+  assert.doesNotMatch(none, /Prepared under Nurse/, "the profile is never what a filed year was prepared under");
+});
+
+test("THE EMPLOYMENT READING CARRIES THE OCCUPATION BESIDE THE WORK EXPENSES AND KEEPS THE PAGE CONTRACT", () => {
+  atReading("");
+  const html = render(<TaxFiling pack={pack([])} reading="employment" below={<>{occupationBox()}{below(list([]))}</>} />);
+  pageContract(html, "/tax/2025/employment, occupation");
+  assert.match(text(html), /Occupation/);
+  assert.match(text(html), /Work expenses/);
 });

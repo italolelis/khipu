@@ -43,6 +43,10 @@ import type { InvestmentFacts } from "@/lib/tax/types";
 import { readWorkExpenseFacts, workExpenseReads, type WorkExpenseReads } from "@/lib/tax/work-expense-facts";
 import type { WorkExpenseFact, WorkItemKind } from "@/lib/tax/types";
 /* --- end #60 --- */
+/* --- #61 --- */
+import { occupationReads, yearOccupation, type OccupationReads } from "@/lib/tax/occupation";
+import { OCCUPATION_MAX } from "@/lib/profile-cards";
+/* --- end #61 --- */
 import type { Scope } from "@/lib/scope";
 import { residenceFor, residenceReads, type Residence, type ResidenceReads } from "@/lib/tax/residence";
 import type { StoredDocumentMark, StoredFiledSnapshot, StoredLineMark } from "@/domain/tax";
@@ -81,6 +85,11 @@ export type TaxPack =
     residenceChoices: ResidenceChoice[];
     /** The pack's closed list of work item kinds, for the Employment reading's list; empty when it has none. */
     workItemKinds?: WorkItemKind[];
+    /**
+     * The occupation this year is prepared under (#61, ADR-0037): the reader's confirmed one, null until they
+     * confirm, beside the profile's, which is only what is OFFERED. A Filed year's own is `filing.occupation`.
+     */
+    occupation: { confirmed: string | null; profile: string | null };
   })
   | {
     kind: "NONE";
@@ -196,6 +205,7 @@ type PackReads = {
   residence: ResidenceReads;
   properties: PropertyReads;
   workExpenses: WorkExpenseReads;
+  occupation: OccupationReads; // #61
   marks(code: string): Promise<{ lines: StoredLineMark[]; documents: StoredDocumentMark[]; filed: StoredFiledSnapshot[] }>;
 };
 
@@ -206,6 +216,7 @@ function packReads(scope: Scope): PackReads {
     residence: residenceReads(scope),
     properties: propertyReads(scope),
     workExpenses: workExpenseReads(scope),
+    occupation: occupationReads(scope),
     marks(code) {
       let m = marks.get(code);
       if (!m) {
@@ -300,9 +311,10 @@ async function buildPack(
   }
   const { jurisdiction, forms } = r;
   const open = year >= openYear;
-  const [derived, marks] = await Promise.all([
+  const [derived, marks, occupation] = await Promise.all([
     deriveLines(forms, taxFacts(scope, year, jurisdiction, r.residence.country ?? jurisdiction.code, reads), open),
     reads.marks(jurisdiction.code),
+    yearOccupation(scope, year, reads.occupation),
   ]);
   const lineRows = marks.lines.filter((m) => m.year === year);
   const docRows = marks.documents.filter((m) => m.year === year);
@@ -314,6 +326,9 @@ async function buildPack(
     country: { code: jurisdiction.code, name: jurisdiction.name },
     currency: jurisdiction.currency, locale: jurisdiction.locale, residence: r.residence, residenceChoices,
     workItemKinds: forms.workItemKinds ?? [],
+    occupation: occupation.kind === "confirmed"
+      ? { confirmed: occupation.value, profile: (await reads.occupation.profile()) }
+      : { confirmed: null, profile: occupation.profile },
     ...assemblePack(forms, year, derived, lineMarks, documentMarks, filed),
   };
 }
@@ -560,8 +575,47 @@ export const updateTaxFiling = defineOperation<
     const pack = await buildPack(ctx.scope, year, openYear);
     if (pack.kind !== "PACK") throw new OperationRefused(`${pack.reason}, so there is nothing to file.`);
     const filedOn = today();
-    await ctx.scope.store.tax.saveFiledSnapshot({ jurisdiction: code, year, filedOn, inputs: snapshotInputs(pack.forms) });
+    /* THE OCCUPATION IS KEPT WITH THE FIGURES (#61): a Filed pack shows what it was prepared under, and a later
+       confirmation or profile edit is shown beside it, never over it. None confirmed is stored as none, not as
+       the profile's value, which is an offer. */
+    await ctx.scope.store.tax.saveFiledSnapshot({
+      jurisdiction: code, year, filedOn, inputs: snapshotInputs(pack.forms), occupation: pack.occupation.confirmed,
+    });
     return { year, filed: true, filedOn };
   },
 });
 /* --- end #51 --- */
+
+/* --- #61 THE YEAR'S OCCUPATION ---------------------------------------------- */
+
+/**
+ * Confirm what the reader did for a living in one Tax year, or take the confirmation back.
+ *
+ * THE VALUE BELONGS TO THE YEAR AND NEVER TOUCHES THE PROFILE. The Employment reading offers the profile's
+ * occupation; confirming it stores it HERE, so a later profile edit cannot change what an earlier year was
+ * prepared under, and stating a different value changes this year only (ADR-0037). A blank value or null
+ * clears the confirmation, so the year is unconfirmed again rather than confirmed as nothing.
+ *
+ * A FILED YEAR'S SNAPSHOT IS NOT REWRITTEN: confirming after filing changes what the year says now, and
+ * `filing.occupation` still says what it was filed under. Filing again re-baselines it, as it does the figures.
+ */
+export const updateTaxOccupation = defineOperation<
+  { year: number; occupation: string | null },
+  { year: number; occupation: string | null }
+>({
+  name: "updateTaxOccupation",
+  permission: "khipu.tax.write",
+  kind: "write",
+  target: (input) => `tax-occupation:${input.year}`,
+  run: async (ctx, { year, occupation }) => {
+    const value = occupation?.trim() || null;
+    if (value !== null && value.length > OCCUPATION_MAX) {
+      throw new OperationRefused(`An occupation is at most ${OCCUPATION_MAX} characters.`);
+    }
+    await packForMarks(ctx.scope, year); // refuses a year not begun and a year with no pack
+    if (value === null) await ctx.scope.store.tax.clearOccupation(year);
+    else await ctx.scope.store.tax.setOccupation(year, value);
+    return { year, occupation: value };
+  },
+});
+/* --- end #61 --- */

@@ -7302,6 +7302,57 @@ paths:
           $ref: "#/components/responses/Problem"
   # --- end #51 ---
 
+  # --- #61 tax year occupation ---
+  /tax/years/{year}/occupation:
+    parameters:
+      - $ref: "#/components/parameters/TaxYear"
+    patch:
+      operationId: updateTaxOccupation
+      summary: Confirm what you did for a living in a Tax year
+      description: |
+        Stores the occupation for this Tax year alone. It starts as your profile's
+        occupation, offered on the Employment reading; confirming it, or stating a
+        different one, never changes the profile, and a later profile edit never
+        changes what this year was confirmed as. A blank or `null` occupation takes
+        the confirmation back, so the year is unconfirmed again. A filed year's
+        snapshot is not rewritten: `filing.occupation` still says what it was
+        filed under. A year with no pack, or an occupation over 120 characters, is
+        `422`; a year that has not begun is `404`. Needs `khipu.tax.write`.
+      tags: [Tax]
+      security:
+        - bearerAuth: [khipu.tax.write]
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              $ref: "#/components/schemas/TaxOccupationPatch"
+      responses:
+        "200":
+          description: The year's occupation after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaxOccupationWritten"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "415":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  # --- end #61 ---
+
   # --- #58 work expenses ---
   /transactions/{id}/work-expense:
     parameters:
@@ -15215,6 +15266,8 @@ components:
           type: integer
           format: int32
           description: Lines with a figure, Khipu's or your own.
+        occupation:
+          $ref: "#/components/schemas/TaxPackOccupation"
         filing:
           $ref: "#/components/schemas/TaxPackFiling"
         forms:
@@ -15664,6 +15717,46 @@ components:
           type: boolean
           description: "`true` marks the pack filed and stores its snapshot; `false` unfiles it."
 
+    TaxPackOccupation:
+      type: object
+      description: >-
+        What this year is prepared under. `confirmed` is the occupation you confirmed for this
+        year, absent until you do. `profile` is your profile's current occupation, which is only
+        what is offered for you to confirm: a year with no `confirmed` is not prepared under it.
+      properties:
+        confirmed:
+          type: string
+          maxLength: 120
+          examples: [Software engineer]
+        profile:
+          type: string
+          maxLength: 120
+          examples: [Software engineer]
+
+    TaxOccupationPatch:
+      type: object
+      additionalProperties: false
+      required: [occupation]
+      properties:
+        occupation:
+          type: [string, "null"]
+          maxLength: 120
+          description: >-
+            What you did for a living in this year, for this year alone. Blank or `null` takes the
+            confirmation back.
+
+    TaxOccupationWritten:
+      type: object
+      required: [year]
+      properties:
+        year:
+          type: integer
+          format: int32
+        occupation:
+          type: string
+          maxLength: 120
+          description: The year's confirmed occupation. Absent when the confirmation was taken back.
+
     TaxFilingWritten:
       type: object
       required: [year, filed]
@@ -15739,6 +15832,12 @@ components:
           type: string
           format: date
           example: "2026-05-31"
+        occupation:
+          type: string
+          maxLength: 120
+          description: >-
+            The occupation the pack was prepared under: the year's confirmed one on the day
+            it was filed. Absent when none was confirmed then; never the profile's, which moves.
         lines_changed:
           type: integer
           format: int32

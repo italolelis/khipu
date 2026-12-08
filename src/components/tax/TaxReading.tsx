@@ -21,6 +21,7 @@ import { getTaxPack, type TaxPack } from "@/services/tax";
 import { OperationNotFound, sessionContext } from "@/services/operation";
 import { listWorkExpenses } from "@/services/work-expenses";
 import { WorkExpenses } from "@/components/tax/WorkExpenses";
+import { TaxOccupation } from "@/components/tax/TaxOccupation";
 
 export type TaxReadingKey = "overview" | "investments" | "property" | "employment" | "documents";
 
@@ -49,7 +50,12 @@ export async function TaxReading({ year, reading, workPage = 0 }: { year: string
       {reading === "overview" && <TaxYear pack={pack} />}
       {(reading === "investments" || reading === "property") && <TaxFiling pack={pack} reading={reading} />}
       {reading === "employment" && work && (
-        <TaxFiling pack={pack} reading="employment" below={<WorkExpenses year={pack.year} list={work} kinds={pack.workItemKinds ?? []} currency={pack.currency} />} />
+        <TaxFiling pack={pack} reading="employment" below={(
+          <>
+            <TaxOccupation year={pack.year} occupation={pack.occupation} filing={pack.filing} />
+            <WorkExpenses year={pack.year} list={work} kinds={pack.workItemKinds ?? []} currency={pack.currency} />
+          </>
+        )} />
       )}
       {reading === "documents" && <TaxDocuments pack={pack} />}
     </>

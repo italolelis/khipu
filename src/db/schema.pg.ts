@@ -990,8 +990,19 @@ export const taxFiledSnapshots = pgTable("tax_filed_snapshots", {
   year: integer("year").notNull(),
   filedOn: text("filed_on").notNull(),
   inputs: text("inputs").notNull(),
+  /* --- #61 --- The SQLite schema's copy carries the argument. */
+  occupation: text("occupation"),
+  /* --- end #61 --- */
 }, (t) => [uniqueIndex("tax_filed_snapshots_user_pack").on(t.userId, t.jurisdiction, t.year)]);
 /* --- end #51 --- */
+/* --- #61 THE YEAR'S OCCUPATION: the SQLite schema's copy carries the argument. --- */
+export const taxOccupations = pgTable("tax_occupations", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  year: integer("year").notNull(),
+  occupation: text("occupation").notNull(),
+}, (t) => [uniqueIndex("tax_occupations_user_year").on(t.userId, t.year)]);
+/* --- end #61 --- */
 
 /* --- #58 WORK EXPENSES: the SQLite schema's copy carries the argument. --- */
 export const workExpenses = pgTable("work_expenses", {

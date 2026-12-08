@@ -107,3 +107,24 @@ Verification amended three points above, and building the arithmetic settled the
   limit is tested on the whole price before the share.
 - **One withheld item withholds the line it would be summed on**, and every item's
   receipt is listed whether or not its figure is known yet.
+
+## Addendum: where the year's occupation is kept (#61)
+
+- **It is its own row, keyed by year.** `tax_occupations` holds the occupation the reader
+  confirmed for a Tax year, one row per year, written only by `updateTaxOccupation`. It is
+  not a column on the residence row because a year may have no residence row (the open
+  year falls back to the profile's country) and the occupation is a fact about the person,
+  not the country. No row means NOT CONFIRMED, which is a different fact from confirmed as
+  nothing; a blank value clears the row.
+- **The profile's value is an offer and nothing more.** The Employment reading prefills the
+  box from the profile and says it is not yet the year's. Confirming it, or stating a
+  different value, writes the year only; no Operation here writes the profile, and a later
+  profile edit never moves a confirmed year.
+- **The Filed snapshot keeps it.** `tax_filed_snapshots.occupation` is the year's confirmed
+  occupation on the day it was marked Filed, null when none was, never the profile's. Filing
+  again re-baselines it with the figures. Confirming after filing changes what the year says
+  now and leaves the snapshot alone; the page shows both.
+- **How the proposal run (#62) reads it:** `yearOccupation(scope, year)` in
+  `src/lib/tax/occupation.ts` answers `confirmed` with the value or `unconfirmed` with the
+  profile's value as the thing to offer. A run for a year that is `unconfirmed` must say so
+  rather than treat the offer as the year's.

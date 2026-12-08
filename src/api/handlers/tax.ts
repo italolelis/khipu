@@ -22,7 +22,7 @@
 import {
   exportTaxPack as exportTaxPackOp, getTaxPack as getTaxPackOp, getTaxYears as getTaxYearsOp, setTaxResidence as setTaxResidenceOp,
   updateTaxDocument as updateTaxDocumentOp, updateTaxFiling as updateTaxFilingOp, updateTaxLine as updateTaxLineOp,
-  causeSummary, firstFix, type TaxDocumentChange, type TaxLineChange, type TaxPack,
+  updateTaxOccupation as updateTaxOccupationOp, causeSummary, firstFix, type TaxDocumentChange, type TaxLineChange, type TaxPack,
 } from "@/services/tax";
 import type { PackLine } from "@/lib/tax/pack";
 import type { FormNeed, FormSubject } from "@/lib/tax/types"; // #47
@@ -124,10 +124,15 @@ export function packToWire(p: TaxPack): Schemas["TaxPack"] {
   }
   return {
     year: p.year, state: p.state, provisional: p.provisional, country: p.country, currency: p.currency, residence,
+    occupation: {
+      ...(p.occupation.confirmed !== null ? { confirmed: p.occupation.confirmed } : {}),
+      ...(p.occupation.profile !== null ? { profile: p.occupation.profile } : {}),
+    },
     lines_entered: p.entered, lines_total: p.total, lines_ready: p.ready,
     ...(p.filing ? {
       filing: {
         filed_on: p.filing.filedOn, lines_changed: p.filing.changed,
+        ...(p.filing.occupation !== null ? { occupation: p.filing.occupation } : {}),
         removed: p.filing.removed.map((r) => ({ key: r.key, plain_label: r.plain, was: wasFigure(r.was, p.currency) })),
       },
     } : {}),
@@ -231,3 +236,15 @@ export const updateTaxFiling: Handler<"updateTaxFiling"> = async ({ ctx, path, q
   };
 };
 /* --- end #51 --- */
+
+/* --- #61 --- */
+export const updateTaxOccupation: Handler<"updateTaxOccupation"> = async ({ ctx, path, query, headers, body }) => {
+  const w = writeCall({ query, headers });
+  const out = await updateTaxOccupationOp(need(ctx), { year: path.year, occupation: body.occupation }, w.options);
+  return {
+    status: 200,
+    body: { year: out.year, ...(out.occupation !== null ? { occupation: out.occupation } : {}), ...w.marker() },
+    headers: w.headers(),
+  };
+};
+/* --- end #61 --- */

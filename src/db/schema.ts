@@ -2260,8 +2260,27 @@ export const taxFiledSnapshots = sqliteTable("tax_filed_snapshots", {
   year: integer("year").notNull(),
   filedOn: text("filed_on").notNull(),
   inputs: text("inputs").notNull(),
+  /* --- #61 --- The occupation the pack was prepared under; null when none was confirmed that year. */
+  occupation: text("occupation"),
+  /* --- end #61 --- */
 }, (t) => [uniqueIndex("tax_filed_snapshots_user_pack").on(t.userId, t.jurisdiction, t.year)]);
 /* --- end #51 --- */
+
+/* --- #61 THE YEAR'S OCCUPATION (ADR-0037) -------------------------------------
+   What the reader confirmed they did for a living IN one Tax year. The profile's
+   `occupation` is today's answer and moves whenever they edit it; this is the
+   year's own, stored by confirming (or by stating a different value for that year
+   alone) and never touched by a profile edit, so a proposal run for 2023 reads
+   what 2023 was prepared under. Keyed by year and not by jurisdiction: it is a
+   fact about the person, and a row exists only once confirmed (no row = not yet
+   confirmed, which is different from confirmed-as-nothing). */
+export const taxOccupations = sqliteTable("tax_occupations", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  year: integer("year").notNull(),
+  occupation: text("occupation").notNull(),
+}, (t) => [uniqueIndex("tax_occupations_user_year").on(t.userId, t.year)]);
+/* --- end #61 --- */
 
 /* --- #58 WORK EXPENSES (ADR-0037) --------------------------------------------
    A Transaction the reader confirmed they spent for their job, and the model's

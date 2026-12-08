@@ -3891,6 +3891,36 @@ export interface paths {
         patch: operations["updateTaxFiling"];
         trace?: never;
     };
+    "/tax/years/{year}/occupation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The Tax year, such as 2025. */
+                year: components["parameters"]["TaxYear"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Confirm what you did for a living in a Tax year
+         * @description Stores the occupation for this Tax year alone. It starts as your profile's
+         *     occupation, offered on the Employment reading; confirming it, or stating a
+         *     different one, never changes the profile, and a later profile edit never
+         *     changes what this year was confirmed as. A blank or `null` occupation takes
+         *     the confirmation back, so the year is unconfirmed again. A filed year's
+         *     snapshot is not rewritten: `filing.occupation` still says what it was
+         *     filed under. A year with no pack, or an occupation over 120 characters, is
+         *     `422`; a year that has not begun is `404`. Needs `khipu.tax.write`.
+         */
+        patch: operations["updateTaxOccupation"];
+        trace?: never;
+    };
     "/transactions/{id}/work-expense": {
         parameters: {
             query?: never;
@@ -8775,6 +8805,7 @@ export interface components {
              * @description Lines with a figure, Khipu's or your own.
              */
             lines_ready: number;
+            occupation?: components["schemas"]["TaxPackOccupation"];
             filing?: components["schemas"]["TaxPackFiling"];
             forms: components["schemas"]["TaxForm"][];
             documents: components["schemas"]["TaxDocument"][];
@@ -9019,6 +9050,23 @@ export interface components {
             /** @description `true` marks the pack filed and stores its snapshot; `false` unfiles it. */
             filed: boolean;
         };
+        /** @description What this year is prepared under. `confirmed` is the occupation you confirmed for this year, absent until you do. `profile` is your profile's current occupation, which is only what is offered for you to confirm: a year with no `confirmed` is not prepared under it. */
+        TaxPackOccupation: {
+            /** @example Software engineer */
+            confirmed?: string;
+            /** @example Software engineer */
+            profile?: string;
+        };
+        TaxOccupationPatch: {
+            /** @description What you did for a living in this year, for this year alone. Blank or `null` takes the confirmation back. */
+            occupation: string | null;
+        };
+        TaxOccupationWritten: {
+            /** Format: int32 */
+            year: number;
+            /** @description The year's confirmed occupation. Absent when the confirmation was taken back. */
+            occupation?: string;
+        };
         TaxFilingWritten: {
             /** Format: int32 */
             year: number;
@@ -9073,6 +9121,8 @@ export interface components {
              * @example 2026-05-31
              */
             filed_on: string;
+            /** @description The occupation the pack was prepared under: the year's confirmed one on the day it was filed. Absent when none was confirmed then; never the profile's, which moves. */
+            occupation?: string;
             /**
              * Format: int32
              * @description Lines whose figure moved since filing, plus the removed ones.
@@ -16550,6 +16600,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaxFilingWritten"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            415: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    updateTaxOccupation: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /**
+                 * @description Makes a retry safe. The same key with the same request replays the first
+                 *     response without repeating the effect, and says so with
+                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
+                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
+                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
+                 *     owner and to one operation, is kept 24 hours, and a refused request does not
+                 *     keep its key, so the corrected request may reuse it.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The Tax year, such as 2025. */
+                year: components["parameters"]["TaxYear"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/merge-patch+json": components["schemas"]["TaxOccupationPatch"];
+            };
+        };
+        responses: {
+            /** @description The year's occupation after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxOccupationWritten"];
                 };
             };
             400: components["responses"]["Problem"];

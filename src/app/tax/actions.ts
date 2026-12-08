@@ -1,7 +1,7 @@
 "use server";
 import { currentScope } from "@/lib/auth/current";
 import {
-  setTaxResidence, updateTaxDocument, updateTaxFiling, updateTaxLine,
+  setTaxResidence, updateTaxDocument, updateTaxFiling, updateTaxLine, updateTaxOccupation,
   type TaxDocumentChange, type TaxLineChange,
 } from "@/services/tax";
 import { OperationNotFound, OperationRefused, sessionContext } from "@/services/operation";
@@ -138,3 +138,17 @@ export async function setTaxWorkItemLife(transactionId: number, usefulLifeYears:
   } catch (e) { return refusal(e); }
 }
 /* --- end #60 --- */
+
+/* --- #61 --- */
+/**
+ * The occupation for one Tax year: confirm the profile's offer, or state this year's own. The profile is never
+ * written here. A blank value takes the confirmation back.
+ */
+export async function confirmTaxOccupation(year: number, occupation: string | null): Promise<Reply> {
+  const scope = await currentScope();
+  try {
+    await updateTaxOccupation(sessionContext(scope), { year, occupation });
+    return { ok: true };
+  } catch (e) { return refusal(e); }
+}
+/* --- end #61 --- */

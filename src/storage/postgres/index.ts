@@ -2072,6 +2072,26 @@ export function createStore(userId: UserId, held?: Held): Store {
       },
       /* --- end #47 --- */
 
+      /* --- #61 THE YEAR'S OCCUPATION: the SQLite adapter's copy carries the argument. --- */
+      async occupations() {
+        return onClient((tx) => tx.select({ year: schema.taxOccupations.year, occupation: schema.taxOccupations.occupation })
+          .from(schema.taxOccupations).where(eq(schema.taxOccupations.userId, userId))
+          .orderBy(asc(schema.taxOccupations.year)));
+      },
+
+      async setOccupation(year, occupation) {
+        await onClient((tx) => tx.insert(schema.taxOccupations).values({ userId, year, occupation }).onConflictDoUpdate({
+          target: [schema.taxOccupations.userId, schema.taxOccupations.year], set: { occupation },
+        }));
+      },
+
+      async clearOccupation(year) {
+        await onClient((tx) => tx.delete(schema.taxOccupations).where(and(
+          eq(schema.taxOccupations.userId, userId), eq(schema.taxOccupations.year, year),
+        )));
+      },
+      /* --- end #61 --- */
+
       async residences() {
         return onClient((tx) => tx.select({
           year: schema.taxResidences.year, country: schema.taxResidences.country,
@@ -2136,23 +2156,23 @@ export function createStore(userId: UserId, held?: Held): Store {
           eq(schema.taxFiledSnapshots.year, year),
         )));
         const row = rows[0];
-        return row ? { jurisdiction, year, filedOn: row.filedOn, inputs: JSON.parse(row.inputs) } : null;
+        return row ? { jurisdiction, year, filedOn: row.filedOn, inputs: JSON.parse(row.inputs), occupation: row.occupation } : null;
       },
 
       async filedSnapshots(jurisdiction) {
         const rows = await onClient((tx) => tx.select().from(schema.taxFiledSnapshots).where(and(
           eq(schema.taxFiledSnapshots.userId, userId), eq(schema.taxFiledSnapshots.jurisdiction, jurisdiction),
         )).orderBy(asc(schema.taxFiledSnapshots.year)));
-        return rows.map((r) => ({ jurisdiction, year: r.year, filedOn: r.filedOn, inputs: JSON.parse(r.inputs) }));
+        return rows.map((r) => ({ jurisdiction, year: r.year, filedOn: r.filedOn, inputs: JSON.parse(r.inputs), occupation: r.occupation }));
       },
 
       async saveFiledSnapshot(row) {
         const inputs = JSON.stringify(row.inputs);
         await onClient((tx) => tx.insert(schema.taxFiledSnapshots).values({
-          userId, jurisdiction: row.jurisdiction, year: row.year, filedOn: row.filedOn, inputs,
+          userId, jurisdiction: row.jurisdiction, year: row.year, filedOn: row.filedOn, inputs, occupation: row.occupation,
         }).onConflictDoUpdate({
           target: [schema.taxFiledSnapshots.userId, schema.taxFiledSnapshots.jurisdiction, schema.taxFiledSnapshots.year],
-          set: { filedOn: row.filedOn, inputs },
+          set: { filedOn: row.filedOn, inputs, occupation: row.occupation },
         }));
       },
 

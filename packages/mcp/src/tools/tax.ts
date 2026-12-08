@@ -45,8 +45,12 @@ export const TaxPack = z.object({
   residence: z.object({ country: z.string().optional(), source: z.string(), changed_residence: z.boolean() }),
   unavailable: z.object({ why: z.string(), reason: z.string() }).optional(),
   lines_entered: z.number(), lines_total: z.number(), lines_ready: z.number(),
+  /* #61: `confirmed` is the owner's occupation for this year; `profile` is only what is offered for them to confirm. */
+  occupation: z.object({ confirmed: z.string().optional(), profile: z.string().optional() }).optional(),
   filing: z.object({
     filed_on: z.string(), lines_changed: z.number(),
+    /* #61: what the pack was prepared under when it was filed; absent when none was confirmed then. */
+    occupation: z.string().optional(),
     removed: z.array(z.object({ key: z.string(), plain_label: z.string(), was: MoneyFigure })),
   }).optional(),
   forms: z.array(z.object({

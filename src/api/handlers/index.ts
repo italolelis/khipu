@@ -97,6 +97,7 @@ import { describeCaller } from "./token";
 // --- #46 tax pack ---
 import {
   exportTaxPack, getTaxPack, getTaxYears, setTaxResidence, updateTaxDocument, updateTaxFiling, updateTaxLine,
+  updateTaxOccupation, // #61
 } from "./tax";
 // --- end #46 ---
 // --- #47 tax classification ---
@@ -118,6 +119,7 @@ export const handlers = {
   updateTaxLine,
   updateTaxDocument,
   updateTaxFiling,
+  updateTaxOccupation, // #61
   // --- end #46 ---
   // --- #47 tax classification ---
   getTaxClassifications,

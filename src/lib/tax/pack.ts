@@ -233,7 +233,11 @@ function crossCheckOf(l: FormLine, derived: Exclude<FormInput, { kind: "absent" 
  * `subject` names the instance's subject as it was, so a removed line can still say whose it was.
  */
 export type FiledInputs = Record<string, { figure: number | null; derived: number | null; subject?: string }>;
-export type FiledSnapshot = { filedOn: string; inputs: FiledInputs };
+export type FiledSnapshot = {
+  filedOn: string; inputs: FiledInputs;
+  /** The occupation the pack was prepared under (#61); null when none was confirmed. */
+  occupation: string | null;
+};
 
 /** A line whose figure is not the one filed. `added` is a line the filing did not have at all. */
 export type SinceFiling = { was: number | null; added: boolean };
@@ -243,6 +247,8 @@ export type RemovedSinceFiling = { key: string; plain: string; was: number | nul
 
 export type PackFiling = {
   filedOn: string;
+  /** The occupation this pack was prepared under (#61, ADR-0037): the year's confirmed one on the day it was filed, null if none. */
+  occupation: string | null;
   /** Lines whose figure moved, plus the ones removed: what there is to tell the tax office. */
   changed: number;
   removed: RemovedSinceFiling[];
@@ -468,7 +474,7 @@ export function assemblePack(
 
   return {
     filing: filed
-      ? { filedOn: filed.filedOn, changed: lines.filter((l) => l.sinceFiling).length + removed.length, removed }
+      ? { filedOn: filed.filedOn, occupation: filed.occupation, changed: lines.filter((l) => l.sinceFiling).length + removed.length, removed }
       : null,
     forms: packForms,
     documents: [...byKey.values()],

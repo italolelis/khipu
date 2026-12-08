@@ -548,7 +548,7 @@ export type {
   NewStateProvision, StatePeriod, StateProvisionStore, StoredStateProvision,
 } from "./state-provisions";
 /* --- #46 --- */
-export type { StoredDocumentMark, StoredLineMark, StoredTaxResidence, TaxStore } from "./tax";
+export type { StoredDocumentMark, StoredLineMark, StoredTaxOccupation, StoredTaxResidence, TaxStore } from "./tax";
 export type { StoredTaxClassification } from "./tax";
 /* --- end #46 --- */
 export type {

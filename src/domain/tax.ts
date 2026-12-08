@@ -75,9 +75,23 @@ export type StoredFiledSnapshot = {
   /** ISO date the pack was marked Filed. */
   filedOn: string;
   inputs: Record<string, { figure: number | null; derived: number | null }>;
+  /**
+   * The occupation the pack was prepared under (#61, ADR-0037): the Tax year's confirmed one on the day it was
+   * marked Filed, null when none was confirmed. Never the profile's, which moves.
+   */
+  occupation: string | null;
 };
 
+/** The occupation the reader confirmed for one Tax year (#61). A year with no row has not been confirmed. */
+export type StoredTaxOccupation = { year: number; occupation: string };
+
 export interface TaxStore {
+  /** Every Tax year this scope has confirmed an occupation for; the years list reads them once, not once a year. */
+  occupations(): Promise<StoredTaxOccupation[]>;
+  /** Confirm one year's occupation, replacing this scope's row for it. */
+  setOccupation(year: number, occupation: string): Promise<void>;
+  /** Take a year's confirmation back. Nothing to take back is not an error. */
+  clearOccupation(year: number): Promise<void>;
   /* --- #47 --- */
   /** Every Tax classification this scope holds under one jurisdiction, confirmed or proposed. */
   classifications(jurisdiction: string): Promise<StoredTaxClassification[]>;
