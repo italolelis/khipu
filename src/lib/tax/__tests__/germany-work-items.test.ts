@@ -266,3 +266,47 @@ test("the item kinds are a closed list, and only the computer kinds carry a veri
   }
   assert.equal(new Set(GERMAN_WORK_ITEM_KINDS.map((k) => k.key)).size, GERMAN_WORK_ITEM_KINDS.length);
 });
+
+/* ------------------- a withheld purchase does not haunt later years ------------------- */
+
+const ANLAGE_N_WAGE_KEYS = ["n-wages-gross", "n-wage-tax"];
+const nothingIn = async (items: WorkExpenseFact[], year: number) => {
+  assert.equal((await full(items, year)).kind, "absent", `the full line in ${year}`);
+  assert.equal((await spread(items, year)).kind, "absent", `the depreciation line in ${year}`);
+  for (const key of ANLAGE_N_WAGE_KEYS) {
+    assert.equal((await derive(key, items, year)).kind, "absent", `${key} in ${year}: Anlage N is not in play`);
+  }
+};
+
+test("a purchase withheld in its own year says nothing in the years after it, whatever withheld it", async () => {
+  /* A 50 USD mouse with no stored rate: the amount is unknown, and so is whether it ever had a slice. */
+  const mouse = item({ name: "Mouse", date: "2022-05-05", amount: 0, itemKind: "peripheral", fxGap: "no exchange rate is stored for USD on 2022-05-05" });
+  assert.equal(withheld(await full([mouse], 2022)).kind, "withheld", "its own year still withholds");
+  for (const y of [2023, 2024, 2025, 2026]) await nothingIn([mouse], y);
+
+  const book = item({ name: "Reference set", date: "2022-05-05", amount: 900, itemKind: "literature" });
+  assert.match(causeText(await spread([book], 2022)), /reduced/i);
+  for (const y of [2023, 2026]) await nothingIn([book], y);
+
+  const oldBook = item({ name: "Old notebook", date: "2020-11-20", amount: 1500, itemKind: "computer-hardware" });
+  assert.match(causeText(await spread([oldBook], 2020)), /from 2021/);
+  for (const y of [2021, 2026]) await nothingIn([oldBook], y);
+
+  const early = item({ name: "Early", date: "2016-12-31", amount: 100 });
+  assert.match(causeText(await full([early], 2016)), /no low-value limit/i);
+  for (const y of [2017, 2026]) await nothingIn([early], y);
+});
+
+test("a purchase withheld for want of a useful life keeps asking for it in every later year, because that is where its slices would be", async () => {
+  const desk = item({ name: "Desk", date: "2022-05-05", amount: 1200 });
+  for (const y of [2022, 2023, 2026]) assert.match(causeText(await spread([desk], y)), /Desk/);
+  const odd = item({ name: "Odd", date: "2022-05-05", amount: 1200, itemKind: "spaceship" });
+  assert.match(causeText(await spread([odd], 2023)), /Odd/);
+});
+
+test("an amount that could not be converted still withholds the years a declared useful life spreads into, and no others", async () => {
+  const gap = item({ name: "Chair", date: "2022-05-05", amount: 0, usefulLifeYears: 3, fxGap: "no exchange rate is stored for USD on 2022-05-05" });
+  /* Bought in May: 8 months in 2022, then 2023, 2024 and 4 months of 2025. */
+  for (const y of [2022, 2023, 2024, 2025]) assert.match(causeText(await spread([gap], y)), /no exchange rate/);
+  await nothingIn([gap], 2026);
+});

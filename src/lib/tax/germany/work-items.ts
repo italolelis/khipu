@@ -159,7 +159,20 @@ function outcomeOf(i: WorkExpenseFact, year: number): Outcome {
   const y = yearOf(i.date);
   if (year < y) return none;
   const both: LineId[] = ["full", "depreciation"];
-  if (i.fxGap) return withhold(i, both, `${i.name}: ${i.fxGap}.`);
+
+  /* A WITHHELD PURCHASE SPEAKS IN ITS OWN YEAR AND IN NO LATER ONE, unless a slice could still fall there. Only the
+     depreciation line has a later year, and only for an item known to spread: one the reader gave a useful life that
+     reaches `year`. Every other withholding below is about the purchase (no rate to convert it, no limit to judge it
+     by, a band the net price cannot settle), and it was here that a 50 USD mouse with no stored rate withheld both
+     work lines and the wage request in every later year, asking for a receipt's worth of work on a purchase that
+     can have no later slice. The two over-limit branches at the foot keep withholding because there the slices
+     would fall in the later years and the life is what is missing. */
+  const spreadsHere = !!i.usefulLifeYears && year > y && spreadMonths(i.date, i.usefulLifeYears).some((m) => m.year === year);
+  const withholdHere = (lines: LineId[], text: string, fix?: WithheldCause["fix"]): Outcome =>
+    year === y ? withhold(i, lines, text, fix)
+      : spreadsHere ? withhold(i, ["depreciation"], text, fix) : none;
+
+  if (i.fxGap) return withholdHere(both, `${i.name}: ${i.fxGap}.`);
   const kind = kindOf(i.itemKind);
   const share = i.workShare;
   const shareStep = `Work share ${pct(share)}: ${eur(i.amount)} x ${pct(share)} = ${eur(round2(i.amount * share))}.`;
@@ -178,7 +191,7 @@ function outcomeOf(i: WorkExpenseFact, year: number): Outcome {
     ],
     cites: [BMF_LETTER, BMF_NON_OBJECTION],
   };
-  const noComputerLife = (): Outcome => withhold(i, ["depreciation"],
+  const noComputerLife = (): Outcome => withholdHere(["depreciation"],
     `${i.name} is ${kind!.label.toLowerCase()} bought in ${y}, and the one-year useful life applies from ${COMPUTER_LIFE_FROM}. `
       + `No useful life is verified for an earlier purchase.`, employmentLink(year));
 
@@ -191,7 +204,7 @@ function outcomeOf(i: WorkExpenseFact, year: number): Outcome {
   /* THE LIMIT, BY THE YEAR OF PURCHASE. */
   const limit = workItemLimitFor(y);
   if (!limit) {
-    return withhold(i, both, `${i.name}: no low-value limit is declared for purchases in ${y}, so it cannot be judged against one.`);
+    return withholdHere(both, `${i.name}: no low-value limit is declared for purchases in ${y}, so it cannot be judged against one.`);
   }
   const rate = standardVatRateOn(i.date);
   if (!kind || !SKIPS_LIMIT.has(kind.key)) {
@@ -207,12 +220,12 @@ function outcomeOf(i: WorkExpenseFact, year: number): Outcome {
       };
     }
     if (!rate) {
-      return withhold(i, both, `${i.name}: no VAT rate is declared for ${i.date}, and the net price decides whether it is under the limit.`);
+      return withholdHere(both, `${i.name}: no VAT rate is declared for ${i.date}, and the net price decides whether it is under the limit.`);
     }
     const band = limit.amount * (1 + rate.pct / 100);
     if (i.amount <= band) {
       if (kind?.reducedVat) {
-        return withhold(i, both,
+        return withholdHere(both,
           `${i.name} costs ${eur(i.amount)}, within the VAT band of the ${limitText} limit, and ${kind.label.toLowerCase()} usually carry a reduced VAT rate `
             + `that the date does not give, so the net price cannot be judged on the standard rate.`);
       }
