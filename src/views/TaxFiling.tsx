@@ -26,7 +26,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Hero } from "@/components/ui/hero";
 import { Page } from "@/components/ui/page";
@@ -45,7 +45,7 @@ import type { FormNeed, FormReading } from "@/lib/tax/types";
 import { ClassificationTask } from "@/components/tax/classify";
 import { CopyFromEntry, CrossCheckNote, DiffersMark } from "@/components/tax/certificate"; // #43
 
-export function TaxFiling({ pack, reading }: { pack: Pack; reading: FormReading }) {
+export function TaxFiling({ pack, reading, below }: { pack: Pack; reading: FormReading; below?: ReactNode }) {
   const params = useSearchParams();
   const forms = pack.forms.filter((f) => f.reading === reading);
   const wanted = params.get("form");
@@ -55,14 +55,15 @@ export function TaxFiling({ pack, reading }: { pack: Pack; reading: FormReading 
     return (
       <Page hero={<Hero label={`Tax year ${pack.year}`} value={0} note={<span className="font-mono text-[12px]">forms in this reading</span>} />}>
         <Empty>{pack.country.name}&apos;s pack declares no form for this reading.</Empty>
+        {below}
       </Page>
     );
   }
-  return <FilingPane key={form.ref} pack={pack} forms={forms} form={form} reading={reading} />;
+  return <FilingPane key={form.ref} pack={pack} forms={forms} form={form} reading={reading} below={below} />;
 }
 
-function FilingPane({ pack, forms, form, reading }: {
-  pack: Pack; forms: PackForm[]; form: PackForm; reading: FormReading;
+function FilingPane({ pack, forms, form, reading, below }: {
+  pack: Pack; forms: PackForm[]; form: PackForm; reading: FormReading; below?: ReactNode;
 }) {
   const lines = form.lines;
   const [at, setAt] = useState(0);
@@ -183,6 +184,7 @@ function FilingPane({ pack, forms, form, reading }: {
           </div>
         )}
       </div>
+      {below}
       {opened && <LineDrawer pack={pack} line={opened} formName={formTitle(form)} onClose={() => setOpen(null)} />}
     </Page>
   );

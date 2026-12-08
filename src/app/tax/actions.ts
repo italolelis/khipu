@@ -12,6 +12,7 @@ import {
 } from "@/services/tax-classification";
 import { JobBusy } from "@/services/jobs";
 /* --- end #47 --- */
+import { setWorkExpenseUsefulLife, undoWorkExpense } from "@/services/work-expenses"; // #60
 
 /* ---------------------------------------------------------------------------
    The Tax section's writes, from the browser (#46). Thin, like every action
@@ -116,3 +117,24 @@ export async function markTaxFiled(year: number, filed: boolean): Promise<Reply>
   } catch (e) { return refusal(e); }
 }
 /* --- end #51 --- */
+
+/* --- #60 THE EMPLOYMENT READING'S WORK EXPENSES ---------------------------- */
+
+/** A Work expense undone, from the Employment reading's list. */
+export async function undoTaxWorkExpense(transactionId: number): Promise<Reply> {
+  const scope = await currentScope();
+  try {
+    await undoWorkExpense(sessionContext(scope), { transactionId });
+    return { ok: true };
+  } catch (e) { return refusal(e); }
+}
+
+/** The reader's useful life for one Work expense, in whole years; `null` goes back to the pack's. */
+export async function setTaxWorkItemLife(transactionId: number, usefulLifeYears: number | null): Promise<Reply> {
+  const scope = await currentScope();
+  try {
+    await setWorkExpenseUsefulLife(sessionContext(scope), { transactionId, usefulLifeYears });
+    return { ok: true };
+  } catch (e) { return refusal(e); }
+}
+/* --- end #60 --- */
