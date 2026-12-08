@@ -38,6 +38,10 @@ export type CryptoImportReport = {
   created: number;
   /** Rows an earlier import had already turned into a debit. */
   existing: number;
+  /** Of the created and existing rows, those a rule marks internal. */
+  internal: number;
+  /** Of the same rows, those no rule files. */
+  uncategorised: number;
   /** Rows refused, each with the reason and the line it came from. */
   refused: Array<{ row: number; reason: string }>;
   /** The positions this leaves behind, at cost. */
@@ -99,7 +103,8 @@ export async function importCryptoTrades(
   opts: { dryRun?: boolean } = {},
 ): Promise<CryptoImportReport> {
   const report: CryptoImportReport = {
-    read: trades.length, enriched: 0, created: 0, existing: 0, refused: [], coins: [],
+    read: trades.length, enriched: 0, created: 0, existing: 0,
+    internal: 0, uncategorised: 0, refused: [], coins: [],
   };
 
   const run = async (tx: Scope) => {
@@ -159,12 +164,15 @@ export async function importCryptoTrades(
         description: d.facts.description, counterparty: d.facts.coin, accountId, securityId,
       }, guard);
       const isInternal = hit?.marksInternal ?? false;
+      const categoryId = isInternal ? null : (hit?.categoryId ?? null);
+      if (isInternal) report.internal++;
+      else if (!categoryId) report.uncategorised++;
       const upserted = await tx.store.transactions.upsert({
         accountId,
         date: d.facts.date, amount: d.facts.amount, currency: d.facts.currency,
         description: d.facts.description, counterparty: d.facts.coin,
         externalId: d.externalId, securityId, quantity, pricePerShare,
-        categoryId: isInternal ? null : (hit?.categoryId ?? null),
+        categoryId,
         ruleId: hit?.ruleId ?? null,
         /* INTERNAL ONLY IF A RULE SAYS SO. Money genuinely left to buy an
            asset — the same shape as any other purchase of a security. */

@@ -55,7 +55,7 @@ async function owner(permissions: Permission[] = ["khipu.imports.write", "khipu.
 type Staged = {
   id: string; file_name: string; source: { id: string; name: string };
   expires_at: string; created_at: string; dry_run?: boolean;
-  preview: { summary: { inserted: number; existing: number } };
+  preview: { summary: { inserted: number; existing: number; internal: number; uncategorised: number } };
 };
 type Committed = { id: string; inserted: number; existing: number; dry_run?: boolean };
 
@@ -114,12 +114,14 @@ test("RE-UPLOADING AN OVERLAPPING STATEMENT ADDS ONLY WHAT IS NEW", async () => 
   assert.deepEqual([none.inserted, none.existing], [0, 3], "re-committing an overlapping Statement adds nothing");
 });
 
+const CRYPTO_HEADER = '"Date";"Kind";"Source Amount";"Source Unit";"Target Amount";"Target Unit";"Target Price";"Target Price Unit";"Fee Paid";"Fee Unit"';
+const BTC = '"2024-03-04";"BUY";"500";"EUR";"0.005";"BTC";"99000";"EUR";"5";"EUR"';
+const ETH = '"2024-03-05";"BUY";"100";"EUR";"0.05";"ETH";"1980";"EUR";"1";"EUR"';
+const cryptoCsv = (...rows: string[]) => Buffer.from([CRYPTO_HEADER, ...rows].join("\n"));
+
 test("RE-IMPORTING THE SAME CRYPTO EXPORT REPORTS NOTHING ADDED", async () => {
-  const { headers } = await owner();
-  const trade = Buffer.from([
-    '"Date";"Kind";"Source Amount";"Source Unit";"Target Amount";"Target Unit";"Target Price";"Target Price Unit";"Fee Paid";"Fee Unit"',
-    '"2024-03-04";"BUY";"500";"EUR";"0.005";"BTC";"99000";"EUR";"5";"EUR"',
-  ].join("\n"));
+  const { scope, headers } = await owner();
+  const trade = cryptoCsv(BTC);
   const run = async () => {
     const staged = (await callApi("POST", "/api/imports", { headers, form: upload(trade, "crypto.csv") })).body as Staged;
     const done = await callApi("POST", `/api/imports/${staged.id}/commit`, { headers });
@@ -131,6 +133,17 @@ test("RE-IMPORTING THE SAME CRYPTO EXPORT REPORTS NOTHING ADDED", async () => {
   assert.equal(second.preview.inserted, 0, "the preview already knows");
   assert.equal(second.out.inserted, 0);
   assert.match(second.out.message, /0 added, 1 already present/);
+  assert.deepEqual([second.preview.existing, second.out.existing], [1, 1]);
+  const [latest] = await scope.store.imports.list({ limit: 1 });
+  assert.deepEqual([latest?.rowsInserted, latest?.rowsSkipped], [0, 1], "the history agrees");
+});
+
+test("THE CRYPTO PREVIEW COUNTS WHAT THE RULES LEFT INTERNAL AND UNCATEGORISED", async () => {
+  const { scope, headers } = await owner();
+  await scope.store.rules.create({ pattern: "BTC", marksInternal: true });
+  const r = await callApi("POST", "/api/imports", { headers, form: upload(cryptoCsv(BTC, ETH), "crypto.csv") });
+  const { summary } = (r.body as Staged).preview;
+  assert.deepEqual([summary.internal, summary.uncategorised], [1, 1]);
 });
 
 test("DRY RUN: STAGE KEEPS NOTHING, COMMIT LEAVES THE STAGED IMPORT AND THE STORE AS THEY WERE", async () => {
