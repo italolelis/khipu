@@ -76,7 +76,7 @@ services:
     # a Postgres published to the host is a Postgres reachable from the network.
 
   migrate:
-    image: ghcr.io/italolelis/khipu-migrations:${KHIPU_VERSION:-0.10}
+    image: ghcr.io/italolelis/khipu-migrations:${KHIPU_VERSION:-0.11}
     # A job, not a service: run to completion, and do not restart it on success.
     restart: "no"
     depends_on:
@@ -99,7 +99,7 @@ services:
         up
 
   khipu:
-    image: ghcr.io/italolelis/khipu:${KHIPU_VERSION:-0.10}
+    image: ghcr.io/italolelis/khipu:${KHIPU_VERSION:-0.11}
     restart: unless-stopped
     depends_on:
       postgres:
