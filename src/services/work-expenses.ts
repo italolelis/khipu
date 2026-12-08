@@ -105,12 +105,16 @@ export async function workPackFor(scope: Scope, year: number): Promise<{
   return { jurisdiction, forms, kinds: forms.workItemKinds, prompt: forms.workExpensePrompt };
 }
 
-/** The item kind keys the year's pack declares, or null when the year has no pack that declares any. */
-async function kindKeysFor(scope: Scope, year: number): Promise<string[] | null> {
+/**
+ * The year's pack for a write that needs a kind to hold the reader's word to. `workPackFor` says a year that has not
+ * begun is "not found", right for a read of a year; for a purchase the Transaction was found and the year is what
+ * cannot be marked, so it is a refusal here.
+ */
+async function packOfYear(scope: Scope, year: number): ReturnType<typeof workPackFor> {
   try {
-    return (await workPackFor(scope, year)).kinds.map((k) => k.key);
+    return await workPackFor(scope, year);
   } catch (e) {
-    if (e instanceof OperationRefused || e instanceof OperationNotFound) return null;
+    if (e instanceof OperationNotFound) throw new OperationRefused(e.message);
     throw e;
   }
 }
@@ -173,10 +177,12 @@ export const markWorkExpense = defineOperation<WorkExpenseInput, WorkExpenseView
     if (existing?.state === "confirmed") {
       throw new OperationRefused("That Transaction is already a Work expense. Undo it first to change its share or kind.");
     }
-    /* THE PACK'S LIST WHEN THE YEAR HAS ONE: the picker offers only it, and an API caller is held to the same. A year
-       with no pack that declares a list (no residence recorded) keeps the shape check above and nothing more. */
-    const kinds = await kindKeysFor(scope, taxYearOf(tx.date));
-    if (kinds && !kinds.includes(itemKind)) {
+    /* THE PACK'S LIST, AND NO MARK WITHOUT ONE: the picker offers only it, and an API caller is held to the same. A
+       year with no pack that declares a list (no residence recorded, a moved country) used to keep the shape check
+       above and nothing more, so free text got through: a typo choosing the useful life behind the reader's back.
+       There is nothing to hold the kind to, so the year is refused in the words `workPackFor` gives for what to fix. */
+    const kinds = (await packOfYear(scope, taxYearOf(tx.date))).kinds.map((k) => k.key);
+    if (!kinds.includes(itemKind)) {
       throw new OperationRefused(`${itemKind} is not an item kind the tax forms declare. Choose one of: ${kinds.join(", ")}.`);
     }
     if ((await scope.store.reports.propertyClaimedAmong([tx.id])).length) {

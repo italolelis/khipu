@@ -23,10 +23,16 @@ import { listWorkExpenses, markWorkExpense, undoWorkExpense } from "@/services/w
    either order, or the same purchase would be declared on two forms.
 --------------------------------------------------------------------------- */
 
-async function reader() {
+/** Tax years the tests mark purchases in, each recorded as a German year unless the reader opts out. */
+const YEARS = [2022, 2023, 2024, 2025, 2026];
+
+async function reader(opts: { residence?: string | null } = {}) {
   const scope = scopeFor(randomUUID());
   await scope.store.users.ensure({ email: `we-${scope.userId}@example.invalid` });
   const ctx = sessionContext(scope);
+  if (opts.residence !== null) {
+    for (const year of YEARS) await setTaxResidence(ctx, { year, country: opts.residence ?? "DE", changedResidence: false });
+  }
   const accountId = (await scope.store.accounts.create({
     sourceKey: `we-${scope.userId}`, name: "Current", institution: null, kind: "checking", currency: "EUR",
   })).id;
@@ -287,4 +293,21 @@ test("THE DRAWER'S ITEM KINDS ARE THE PACK OF THE PURCHASE'S OWN YEAR, not of th
   assert.ok((out.workItemKinds[2024] ?? []).some((k) => k.key === "computer-hardware"), "a German year offers the German kinds");
   assert.deepEqual(out.workItemKinds[2026] ?? [], [], "a year whose country has no work items offers none");
   assert.equal(out.workItemKinds[2023], undefined, "only the years asked for are looked up");
+});
+
+test("A PURCHASE IN A YEAR WITH NO PACK CANNOT BE MARKED, because nothing then holds the item kind to a list", async () => {
+  /* With no residence recorded the year declares no kinds, and `markWorkExpense` used to accept any free text: the same
+     typo the picker exists to prevent, reaching a useful life behind the reader's back. It now says what to fix. */
+  const { ctx, spend } = await reader({ residence: null });
+  const id = await spend("2025-03-01");
+  await assert.rejects(
+    markWorkExpense(ctx, mark(id, { itemKind: "anything-typed" })),
+    (e: Error) => e instanceof OperationRefused && /residence/i.test(e.message) && /2025/.test(e.message),
+  );
+  await assert.rejects(markWorkExpense(ctx, mark(id)), OperationRefused, "even a valid-looking key, since there is no list to hold it to");
+  assert.equal((await listWorkExpenses(ctx, { year: 2025 })).total, 0);
+
+  await setTaxResidence(ctx, { year: 2025, country: "DE", changedResidence: false });
+  await assert.rejects(markWorkExpense(ctx, mark(id, { itemKind: "anything-typed" })), /not an item kind/);
+  assert.equal((await markWorkExpense(ctx, mark(id))).state, "confirmed", "once the year has a pack, its kinds work");
 });
