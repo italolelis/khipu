@@ -309,6 +309,20 @@ test("THE PREFIX IS FILLED FROM FACTS ONLY: country, year, currency, limit, the 
   assert.ok(!/\{\{|\}\}/.test(system + user), "no placeholder reaches the model");
 });
 
+test("THE PROMPT DOES NOT CLAIM EVERY AMOUNT IS IN ONE CURRENCY, because each purchase is sent in its own", async () => {
+  reset();
+  const r = await reader();
+  const eur = await r.spend("2025-03-01", -120, "Desk lamp");
+  const usd = await r.spend("2025-03-02", -50, "Mouse", { currency: "USD" });
+  await run(r);
+  const { system, user } = calls[0]!;
+  const sent = user.split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l) as Sent);
+  assert.deepEqual(sent.map((s) => [s.id, s.currency]), [[eur, "EUR"], [usd, "USD"]], "each purchase carries its currency");
+  assert.doesNotMatch(system, /amounts are in/i, "no claim of one currency for the whole batch");
+  assert.match(system, /own currency/i, "the model is told each purchase has its own");
+  assert.match(system, /EUR/, "the year's currency is still a fact in the prefix");
+});
+
 test("NO REFUND, SAVING OR TAX-DUE WORDING REACHES THE MODEL", async () => {
   reset();
   const r = await reader();

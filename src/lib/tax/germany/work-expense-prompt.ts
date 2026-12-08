@@ -47,7 +47,7 @@ export const GERMAN_WORK_EXPENSE_PROMPT: WorkExpensePrompt = {
       "- Say nothing else: no advice, no commentary, no amounts.",
     ].join("\n"),
     [
-      "Country: {{country}}. Tax year: {{taxYear}}. The amounts are in {{currency}}.",
+      "Country: {{country}}. Tax year: {{taxYear}}. The Tax year's currency is {{currency}}; each purchase carries its own currency and amount, exactly as paid.",
       "Low-value limit per item in {{taxYear}}, without VAT, for context only: {{limit}}.",
       "Item kinds:\n{{itemKinds}}",
       "Form lines:\n{{formLines}}",
@@ -55,7 +55,7 @@ export const GERMAN_WORK_EXPENSE_PROMPT: WorkExpensePrompt = {
     "The person's occupation in {{taxYear}}: {{occupation}}",
   ],
   tail: [
-    "Purchases to classify, one JSON object per line (\"amount\" is what was paid):",
+    "Purchases to classify, one JSON object per line (\"amount\" is what was paid, in the purchase's own \"currency\"):",
     "{{batch}}",
   ].join("\n"),
 };
