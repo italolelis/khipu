@@ -59,6 +59,8 @@ export type StoredMeta = {
   /** JSON: everything under Preferences. Null until one is changed. */
   preferences: string | null;
   taxNotes: string | null;
+  /** What the reader does for a living, free text; null until they say (#57, ADR-0037). */
+  occupation: string | null;
   /** `YYYY-MM-DD`, as text on both adapters. See `src/db/schema.pg.ts`. */
   updatedAt: string | null;
 };

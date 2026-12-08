@@ -733,6 +733,29 @@ export type DatedLimit = {
 };
 /* --- end #49 --- */
 
+/* --- #56 --- */
+/**
+ * A statutory or administrative rule a pack takes as a parameter, with the source it
+ * was read on and the day it was read. `unverified` means it could NOT be confirmed
+ * against a primary source: it carries no `value`, and arithmetic that needs it
+ * withholds with the reason (never a figure from memory).
+ */
+export type SourcedRule = {
+  key: string;
+  status: "verified" | "unverified";
+  /** Absent exactly when `status` is `unverified`. */
+  value?: string | number | boolean | string[];
+  /** The first Tax year it applies, where the source dates it. */
+  effectiveFrom?: string;
+  authority: string;
+  /** The page it was read on. */
+  url: string;
+  /** ISO date the source was read. */
+  checked: string;
+  note: string;
+};
+/* --- end #56 --- */
+
 /** A document a line rests on, for the checklist. */
 export type TaxDocument = {
   /** Stable key, in stored ticks. */
@@ -767,6 +790,10 @@ export type FormsPack = {
   /** Dated money limits a statute sets (an exemption limit), by year; a year absent has none declared. */
   limits?: DatedLimit[];
   /* --- end #49 --- */
+  /* --- #56 --- */
+  /** The rules behind a Work expense, each cited and dated; see `germany/work-expenses.ts`. */
+  workExpenseRules?: SourcedRule[];
+  /* --- end #56 --- */
   /* --- #47 --- */
   /**
    * The values this jurisdiction's Tax classification takes, in the order a

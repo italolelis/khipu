@@ -2390,6 +2390,13 @@ export const meta = sqliteTable("meta", {
   preferences: text("preferences"),
   /** Free-text detail the user wants the analysis to know. Optional. */
   taxNotes: text("tax_notes"),
+  /**
+   * What the reader does for a living, as they would say it: free text, or null for
+   * none (#57, ADR-0037). A fact ABOUT THE PERSON, so it lives beside `residence`
+   * and not in `preferences`, which is thresholds and display. The Work expense
+   * proposal prefills from it; it is never read as an instruction.
+   */
+  occupation: text("occupation"),
   updatedAt: text("updated_at"),
 });
 
@@ -2431,6 +2438,10 @@ export const aiCalls = sqliteTable("ai_calls", {
   completionTokens: integer("completion_tokens").notNull().default(0),
   costUsd: real("cost_usd").notNull().default(0),
   itemCount: integer("item_count").notNull().default(0),
+  /** Prompt tokens served from the provider's cache; 0 when none were reported. */
+  cachedTokens: integer("cached_tokens").notNull().default(0),
+  /** Prompt tokens this call wrote to the cache; 0 when none were reported. */
+  cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
   ranAt: integer("ran_at").notNull().default(now),
 });
 

@@ -12,6 +12,9 @@
 -- a zero rather than a null that turns into `NaN` downstream.
 select
   count(*)::int                as "calls",
-  coalesce(sum(cost_usd), 0)   as "totalUsd"
+  coalesce(sum(cost_usd), 0)   as "totalUsd",
+  -- `sum` over an integer is `bigint`, which `pg` returns as a string: cast here.
+  coalesce(sum(cached_tokens), 0)::int      as "cachedTokens",
+  coalesce(sum(cache_write_tokens), 0)::int as "cacheWriteTokens"
 from ai_calls
 where user_id = $1
