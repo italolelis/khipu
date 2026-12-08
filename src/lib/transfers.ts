@@ -589,6 +589,8 @@ export type NettingResult = TransferReport & {
   ownName: number;
   /** `netting` and `own_name` flags removed because nothing derives them any more. */
   cleared: number;
+  /** Every row written. A Rule's flag on an unpaired row is in none of the counts above. */
+  written: number;
 };
 
 /**
@@ -713,5 +715,5 @@ export async function netTransfers(scope: Scope): Promise<NettingResult> {
     }
   });
 
-  return { ...report, changed: pending.length, ownName, cleared };
+  return { ...report, changed: pending.length, ownName, cleared, written: writes.length };
 }

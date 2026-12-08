@@ -650,14 +650,13 @@ export const applyTransferNetting = defineOperation({
   permission: "khipu.transactions.write",
   kind: "write",
   target: () => "transfers",
-  changed: (out: { changed: number; ownName: number; cleared: number }) =>
-    out.changed + out.ownName + out.cleared > 0,
+  changed: (out: { written: number }) => out.written > 0,
   run: async (
     ctx: Ctx, _input: void,
-  ): Promise<{ changed: number; ownName: number; cleared: number; internalNow: number }> => {
+  ): Promise<{ changed: number; ownName: number; cleared: number; written: number; internalNow: number }> => {
     const r = await netTransfers(ctx.scope);
     // Prove it landed, rather than trusting the return value.
     const internalNow = (await ctx.scope.store.transactions.list()).filter((t) => t.isInternal).length;
-    return { changed: r.changed, ownName: r.ownName, cleared: r.cleared, internalNow };
+    return { changed: r.changed, ownName: r.ownName, cleared: r.cleared, written: r.written, internalNow };
   },
 });

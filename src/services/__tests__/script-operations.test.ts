@@ -79,6 +79,21 @@ test("TRANSFER NETTING READS WITHOUT A ROW AND APPLIES WITH ONE", async () => {
   assert.equal((await scope.store.audit.list(10)).length, 0);
 });
 
+test("A NETTING PASS THAT ONLY ADDS A RULE'S FLAG IS STILL AUDITED", async () => {
+  const { scope, ctx } = await fresh();
+  const account = await scope.store.accounts.create({
+    name: "Main", sourceKey: `manual-main-${scope.userId}`, institution: null, kind: "checking", currency: "EUR",
+  });
+  await scope.store.transactions.create({
+    accountId: account.id, date: "2026-02-01", amount: 100, description: "PAYOUT", externalId: "payout",
+  });
+  // Saved below the Service, so the flag is still owed when netting runs.
+  await scope.store.rules.create({ pattern: "payout", categoryId: null, priority: 10, marksInternal: true });
+
+  await applyTransferNetting(ctx);
+  assert.deepEqual(await actors(scope), [["SYSTEM", "applyTransferNetting"]]);
+});
+
 test("A PULL OF A SOURCE THAT IS NOT CONNECTED IS A REFUSAL, AND LISTING ADAPTERS NEEDS NO CONNECTION", async () => {
   const { scope, ctx } = await fresh();
   const adapters = await listSourceAdapters(ctx);
