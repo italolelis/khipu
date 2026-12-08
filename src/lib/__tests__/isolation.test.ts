@@ -646,6 +646,9 @@ test("one reader's Work expenses are invisible to another, and a Transaction tha
   const a = sessionContext(alice);
   const b = sessionContext(bob);
   const alicesPurchase = (await listTransactions(a, { filter: { direction: "out" }, limit: 1 })).rows[0]!;
+  /* A purchase can only be marked in a year that has a pack, so Alice's year is recorded as a German one. */
+  const { setTaxResidence } = await import("@/services/tax");
+  await setTaxResidence(a, { year: Number(alicesPurchase.date.slice(0, 4)), country: "DE", changedResidence: false });
   await markWorkExpense(a, { transactionId: alicesPurchase.id, itemKind: "computer-hardware", workShare: 0.5 });
 
   /* Bob cannot list it, see its marker, undo it, or mark Alice's payment himself. */
