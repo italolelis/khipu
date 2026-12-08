@@ -128,3 +128,20 @@ Verification amended three points above, and building the arithmetic settled the
   `src/lib/tax/occupation.ts` answers `confirmed` with the value or `unconfirmed` with the
   profile's value as the thing to offer. A run for a year that is `unconfirmed` must say so
   rather than treat the offer as the year's.
+
+## Addendum: how the proposal run is bounded and what it remembers (#62)
+
+- **"Sent before" is a row in `work_expenses`, in any state.** A Transaction a model was shown and named nothing
+  for is remembered as `screened`, a fourth state of the same table, not a new table: "sent at most once" and "at
+  most one Work expense" stay one uniqueness rule, and no migration was needed. A `screened` row counts for nothing
+  and is listed nowhere; the reader's own mark takes it over, and undoing that mark puts the memory back, so the
+  Transaction is still not sent twice. A failed batch writes nothing, so its Transactions are asked again.
+- **Bounds:** batches of 200, at most 600 Transactions per press (the rest waits, oldest first), one model list,
+  one session id and one byte-identical prefix per run. The Assist states the count and an estimate before the
+  press. The estimate uses an ASSUMED list price for the default model (not read from the provider, and the reader
+  may have chosen another), so it is worded "about" and names that assumption; the measured cost is the `ai_calls`
+  record.
+- **The model answers with a Form line key as a hint.** The pack decides the line from the price, and the prompt
+  says so, so the model is never asked to compare a price with the limit.
+- **Confirm refuses an item kind outside the pack's list**, and so does a manual mark for a year whose pack
+  declares one; a year with no pack that declares a list keeps the shape check only.
