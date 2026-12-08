@@ -253,3 +253,25 @@ test("A PROPOSAL OR A REJECTION DOES NOT STOP A PROPERTY CLAIMING: only a confir
   });
   await addCost(ctx, { input: { propertyId, kind: "repair", amount: 1000, paidOn: "2025-03-01", transactionId: tx } });
 });
+
+test("A RE-IMPORT THAT MOVES A PURCHASE ACROSS NEW YEAR MOVES ITS WORK EXPENSE WITH IT, in the list and the marker", async () => {
+  /* The year is read off the Transaction's own date on every read, never from a copy taken when it was marked: the
+     importer refreshes `date` on conflict and the Tax pack places by it, so a copy would put the purchase in one year
+     on the Transactions screen and another on the Tax pack. */
+  const { ctx, scope, spend } = await reader();
+  const accountId = (await scope.store.accounts.list())[0]!.id;
+  const id = await spend("2024-12-31");
+  await markWorkExpense(ctx, mark(id));
+  assert.equal((await listWorkExpenses(ctx, { year: 2024 })).total, 1);
+
+  const external = (await scope.store.transactions.find(id))!.externalId;
+  await scope.store.transactions.upsert({
+    accountId, date: "2025-01-02", amount: -450, currency: "EUR", description: "Monitor", externalId: external, categoryId: null,
+  });
+
+  assert.equal((await listWorkExpenses(ctx, { year: 2024 })).total, 0, "no longer a 2024 purchase");
+  const y2025 = await listWorkExpenses(ctx, { year: 2025 });
+  assert.deepEqual(y2025.rows.map((r) => [r.transactionId, r.year]), [[id, 2025]]);
+  const { rows } = await listTransactions(ctx, { filter: {} });
+  assert.equal(rows.find((r) => r.id === id)?.workExpenseYear, 2025, "the marker follows the date");
+});

@@ -234,9 +234,12 @@ const IMPORTER_OWNS = [
 ] as const satisfies readonly (keyof NewTransaction)[];
 
 /** A stored row as the port states it: the key columns dropped, the two enums narrowed (the columns are text). */
-function storedWorkExpense(r: typeof schema.workExpenses.$inferSelect): StoredWorkExpense {
+function storedWorkExpense(r: typeof schema.workExpenses.$inferSelect, date: string): StoredWorkExpense {
   return {
-    transactionId: r.transactionId, year: r.year, state: r.state as StoredWorkExpense["state"],
+    /* THE YEAR IS THE TRANSACTION'S, READ OFF ITS DATE NOW: `work_expenses.year` is a copy taken when the row was
+       written and an import that moves the date does not touch it, so it is never read (a projection that no event
+       refreshes is a second source of truth; the Tax pack places by `transactions.date`). */
+    transactionId: r.transactionId, year: Number(date.slice(0, 4)), state: r.state as StoredWorkExpense["state"],
     itemKind: r.itemKind, formLine: r.formLine, workShare: r.workShare, usefulLifeYears: r.usefulLifeYears,
     author: r.author as StoredWorkExpense["author"], basis: r.basis, runId: r.runId, setAt: r.setAt,
   };
@@ -2188,10 +2191,13 @@ export function createStore(userId: UserId, held?: Held): Store {
     /* --- #58 WORK EXPENSES: the SQLite adapter's copy carries the argument. --- */
     workExpenses: {
       async find(transactionId) {
-        const [row] = await onClient((tx) => tx.select().from(schema.workExpenses).where(and(
-          eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.transactionId, transactionId),
-        )).limit(1));
-        return row ? storedWorkExpense(row) : null;
+        const [row] = await onClient((tx) => tx.select({ we: schema.workExpenses, date: schema.transactions.date })
+          .from(schema.workExpenses)
+          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
+          .where(and(
+            eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.transactionId, transactionId),
+          )).limit(1));
+        return row ? storedWorkExpense(row.we, row.date) : null;
       },
 
       async save(row) {
@@ -2234,13 +2240,17 @@ export function createStore(userId: UserId, held?: Held): Store {
       },
 
       async page(year, state, { limit, offset, after }) {
+        /* THE YEAR IS THE TRANSACTION'S DATE, as a range, for the count and the page alike: never
+           `work_expenses.year`, a copy an import that moves the date leaves behind. */
         const where = and(
-          eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.year, year),
-          eq(schema.workExpenses.state, state),
+          eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.state, state),
+          gte(schema.transactions.date, `${year}-01-01`), lte(schema.transactions.date, `${year}-12-31`),
         );
         /* `count(*)` IS A bigint ON POSTGRES AND `pg` RETURNS IT AS A STRING; cast in the query. */
         const [counted] = await onClient((tx) => tx.select({ n: sql<number>`count(*)::int` })
-          .from(schema.workExpenses).where(where));
+          .from(schema.workExpenses)
+          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
+          .where(where));
         const past = after ? or(
           lt(schema.transactions.date, after.date),
           and(eq(schema.transactions.date, after.date), lt(schema.workExpenses.transactionId, after.transactionId)),
@@ -2257,7 +2267,7 @@ export function createStore(userId: UserId, held?: Held): Store {
           .limit(limit).offset(after ? 0 : offset));
         return {
           total: counted?.n ?? 0,
-          rows: rows.map(({ we, ...t }) => ({ ...storedWorkExpense(we), ...t })),
+          rows: rows.map(({ we, ...t }) => ({ ...storedWorkExpense(we, t.date), ...t })),
         };
       },
 
@@ -2274,16 +2284,19 @@ export function createStore(userId: UserId, held?: Held): Store {
             lte(schema.transactions.date, to),
           ))
           .orderBy(asc(schema.transactions.date), asc(schema.workExpenses.transactionId)));
-        return rows.map(({ we, ...t }) => ({ ...storedWorkExpense(we), ...t }));
+        return rows.map(({ we, ...t }) => ({ ...storedWorkExpense(we, t.date), ...t }));
       },
 
       async confirmedAmong(transactionIds) {
         if (!transactionIds.length) return [];
-        return onClient((tx) => tx.select({ transactionId: schema.workExpenses.transactionId, year: schema.workExpenses.year })
-          .from(schema.workExpenses).where(and(
+        const rows = await onClient((tx) => tx.select({ transactionId: schema.workExpenses.transactionId, date: schema.transactions.date })
+          .from(schema.workExpenses)
+          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
+          .where(and(
             eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.state, "confirmed"),
             inArray(schema.workExpenses.transactionId, transactionIds),
           )));
+        return rows.map((r) => ({ transactionId: r.transactionId, year: Number(r.date.slice(0, 4)) }));
       },
     },
     /* --- end #58 --- */

@@ -43,7 +43,10 @@ export type WorkExpenseAuthor = "READER" | "MODEL";
 
 export type StoredWorkExpense = {
   transactionId: number;
-  /** The Tax year of the Transaction's date. Kept so a year's list is one indexed read. */
+  /**
+   * The Tax year of the Transaction's date, DERIVED on every read from the joined Transaction and never from the
+   * `year` column, which is a copy taken at write time that a re-import changing the date would leave stale.
+   */
   year: number;
   state: WorkExpenseState;
   /** A key the pack declares. Null only on a proposal or rejection that named none. */

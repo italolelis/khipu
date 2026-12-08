@@ -1010,6 +1010,8 @@ export const workExpenses = pgTable("work_expenses", {
   userId: userId(),
   transactionId: integer("transaction_id").notNull()
     .references(() => transactions.id, { onDelete: "cascade" }),
+  /** WRITTEN WHEN THE ROW IS, NEVER READ: every read derives the year from the joined `transactions.date`, because an
+   *  import that changes the date does not refresh this copy. Dropping it (and its index) is a migration of its own. */
   year: integer("year").notNull(),
   /** `proposed | confirmed | rejected`. */
   state: text("state").notNull(),
