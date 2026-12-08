@@ -288,14 +288,14 @@ export type RuleDraft = {
 export type { Verdict } from "@/lib/category-tree";
 
 /**
- * Does the sweep have to write a marking rule's flag on this row? Only the
- * importer used to, so a new marking rule left history counting as income until
- * its account was imported again. A `manual` or `adapter` flag keeps its author;
- * an `own_name` flag is only netting's guess, which a Rule outranks.
+ * Does the winning Rule flag this row internal? Only where nobody else has said
+ * anything about it: an author's flag stays theirs, and so does a row filed by
+ * hand. Netting writes the flag; `ruleDrift` asks the same question to count it.
  */
-function takesRuleFlag(t: Transaction, hit: RuleHit | null): boolean {
-  return !!hit?.marksInternal
-    && (t.internalReason === "own_name" || (!t.isInternal && t.internalReason === null));
+export function takesRuleFlag(
+  hit: RuleHit | null, row: Pick<Transaction, "isInternal" | "internalReason" | "manualCategory">,
+): boolean {
+  return !!hit?.marksInternal && !row.isInternal && row.internalReason === null && !row.manualCategory;
 }
 
 /**
@@ -371,7 +371,7 @@ export async function ruleDrift(scope: Scope): Promise<number> {
       securityId: t.securityId, movement: t.movement,
     }, guard);
     const next = hit?.marksInternal ? null : (hit?.categoryId ?? null);
-    if (next !== t.categoryId || (takesRuleFlag(t, hit) && !t.isInternal)) n++;
+    if (next !== t.categoryId || takesRuleFlag(hit, t)) n++;
   }
   return n;
 }
@@ -423,7 +423,6 @@ export async function reapplyRules(scope: Scope): Promise<number> {
      report, impossible to derive from what was written. */
   const categorising = rules.filter((r) => r.categoryId);
   const changes: Array<{ id: number; categoryId: string | null; ruleId: number | null }> = [];
-  const flagged: number[] = [];
   for (const t of transactions) {
     if (t.manualCategory) continue;
     const hit = applyRules(t.transferPeerAccountId ? categorising : rules, {
@@ -435,13 +434,9 @@ export async function reapplyRules(scope: Scope): Promise<number> {
     if (next !== t.categoryId || nextRule !== t.ruleId) {
       changes.push({ id: t.id, categoryId: next, ruleId: nextRule });
     }
-    if (takesRuleFlag(t, hit)) flagged.push(t.id);
   }
 
   await scope.store.transactions.applyCategories(changes);
-  for (const id of flagged) {
-    await scope.store.transactions.reclassify(id, { isInternal: true, internalReason: "rule" });
-  }
   invalidate();
   return changes.length;
 }

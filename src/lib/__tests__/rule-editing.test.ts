@@ -105,7 +105,7 @@ test("A RULE CAN BE CREATED, AND CREATING IT FILES THE HISTORY IT MATCHES", asyn
 test("editing a rule re-files what it now matches, and unfiles what it no longer does", async () => {
   const before = (await listRules(scope)).find((x) => x.pattern === "rewe")!;
 
-  (await saveRule(scope, before.id, { ...before, pattern: "ryanair", categoryId: travel.id }));
+  await saveRule(scope, before.id, { ...before, pattern: "ryanair", categoryId: travel.id });
 
   assert.equal(await refile(scope), 3, "two REWE rows released, one Ryanair row filed");
   const rows = await filed();
@@ -137,9 +137,9 @@ test("A CATEGORY SET BY HAND OUTRANKS A RULE, still", async () => {
     categoryId: travel.id, manualCategory: true,
   });
 
-  (await saveRule(scope, null, {
+  await saveRule(scope, null, {
     pattern: "REWE manual", categoryId: groceries.id, priority: 10, marksInternal: false,
-  }));
+  });
   await refile(scope);
 
   const row = (await scope.store.transactions.find(manual.id))!;

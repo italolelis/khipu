@@ -12,12 +12,8 @@ import type { Scope } from "@/lib/scope";
    unrelated import re-ran netting. ADR-0008: the event that changes an input
    refreshes what is derived from it, in the same unit of work.
 
-   NETTING RUNS ON BOTH SIDES OF THE SWEEP. A paired row is never asked about
-   marking rules, so a pair the Rules no longer support has to come apart before
-   the sweep, and the flags the sweep sets have to be paired after it.
-
-   AND PRODUCTION CODE SWEEPS ONLY THROUGH HERE. A sweep with no netting after
-   it leaves an outflow excluded while its inflow still counts as income.
+   AND PRODUCTION CODE SWEEPS ONLY THROUGH HERE. Netting writes a marking
+   Rule's flag, so a sweep with no netting after it flags nothing.
 
    Its own module because `transfers.ts` already imports from `rules.ts`;
    calling netting from there would close the cycle.
@@ -26,7 +22,6 @@ import type { Scope } from "@/lib/scope";
 /** Re-apply every Rule and rebuild netting. Returns the rows whose Category or internal flag changed. */
 export async function refile(scope: Scope): Promise<number> {
   const before = await scope.store.transactions.list();
-  await netTransfers(scope);
   await reapplyRules(scope);
   await netTransfers(scope);
   const after = new Map((await scope.store.transactions.list()).map((t) => [t.id, t]));
