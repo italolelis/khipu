@@ -2353,6 +2353,13 @@ export const meta = sqliteTable("meta", {
   preferences: text("preferences"),
   /** Free-text detail the user wants the analysis to know. Optional. */
   taxNotes: text("tax_notes"),
+  /**
+   * What the reader does for a living, as they would say it: free text, or null for
+   * none (#57, ADR-0037). A fact ABOUT THE PERSON, so it lives beside `residence`
+   * and not in `preferences`, which is thresholds and display. The Work expense
+   * proposal prefills from it; it is never read as an instruction.
+   */
+  occupation: text("occupation"),
   updatedAt: text("updated_at"),
 });
 

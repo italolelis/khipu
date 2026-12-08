@@ -1029,6 +1029,7 @@ export const meta = pgTable("meta", {
   taxInputs: text("tax_inputs"),
   preferences: text("preferences"),
   taxNotes: text("tax_notes"),
+  occupation: text("occupation"),
   /* TEXT, not an epoch integer, and it stays text. The one timestamp in this
      schema that is written as a string; changing it here would be a second
      source of truth about what "updated" means. */
