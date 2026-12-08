@@ -1055,6 +1055,29 @@ function checkCost(input: Partial<CostInput>, existing?: PropertyCost) {
 }
 
 /**
+ * A confirmed Work expense cannot be claimed by a Property (#58, ADR-0037).
+ *
+ * THE OTHER HALF OF A REFUSAL `markWorkExpense` MAKES. A Property's claim takes a
+ * Transaction out of spending because something else accounts for it; a Work expense
+ * stays in spending and is declared on its own form, so one purchase on both is a
+ * double count. Called at every write that links a Transaction (a cost, an instalment's
+ * payment, a loan event, and an accepted series), because the claim is derived from
+ * those links and a path that skipped the check would be the one that double counts.
+ *
+ * ONLY `confirmed` COUNTS. A model's waiting proposal or a rejected one is no Work
+ * expense, and refusing the reader's Property over a guess would be a model's word
+ * reaching a figure without the reader's hand (ADR-0031).
+ */
+async function refuseWorkExpense(scope: Scope, transactionId: number): Promise<void> {
+  if ((await scope.store.workExpenses.find(transactionId))?.state === "confirmed") {
+    throw new Error(
+      "That Transaction is a Work expense, so a Property cannot also claim it. "
+      + "Undo the Work expense first if it belongs to the Property.",
+    );
+  }
+}
+
+/**
  * A linked transaction and split must be the reader's own.
  *
  * WITHOUT THIS, `transactionId` AND `splitId` ARE A CROSS-TENANT HANDLE. They
@@ -1071,6 +1094,7 @@ async function checkLinks(scope: Scope, input: Partial<CostInput>): Promise<void
   if (input.transactionId != null) {
     const tx = await scope.store.transactions.find(input.transactionId);
     if (!tx) throw new Error("No such transaction.");
+    await refuseWorkExpense(scope, tx.id);
   }
   if (input.splitId != null) {
     /* `splits.find` IS WHY khipu-private#144 ADDED A METHOD TO A PORT IT DOES NOT OWN. The
@@ -1085,6 +1109,8 @@ async function checkLinks(scope: Scope, input: Partial<CostInput>): Promise<void
     if (input.transactionId != null && split.transactionId !== input.transactionId) {
       throw new Error("That split belongs to a different transaction.");
     }
+    /* A SPLIT CLAIMS ITS PARENT'S ALLOCATION, so the Work expense that matters is the parent's. */
+    await refuseWorkExpense(scope, split.transactionId);
   }
 }
 
@@ -1326,6 +1352,7 @@ export async function markInstalmentPaid(
   if (transactionId != null) {
     const tx = await scope.store.transactions.find(transactionId);
     if (!tx) throw new Error("No such transaction.");
+    await refuseWorkExpense(scope, tx.id);
   }
   // Passing null for `paidOn` un-pays it, which is the undo for a mistake.
   /* THE LINK IS ONLY TOUCHED WHEN IT IS GIVEN. Writing `transactionId ?? null`
@@ -1583,6 +1610,7 @@ export async function addLoanEvent(scope: Scope, input: LoanEventInput): Promise
   if (input.transactionId != null) {
     const tx = await scope.store.transactions.find(input.transactionId);
     if (!tx) throw new Error("No such transaction.");
+    await refuseWorkExpense(scope, tx.id);
   }
   const created = await scope.store.loans.addEvent({
     loanId: input.loanId,
@@ -2218,6 +2246,8 @@ export async function acceptInstalmentSeries(
     ? `Detected from ${proposal.charges.length} payments to ${proposal.name}. `
       + `Measured at about ${proposal.impliedRatePct}% ${proposal.every} — check against the contract.`
     : `Detected from ${proposal.charges.length} payments to ${proposal.name}.`;
+
+  for (const c of proposal.charges) await refuseWorkExpense(scope, c.id);
 
   // One insert: a half-written plan reports an outstanding total that looks
   // real. `addInstalments` is plural precisely so that is the only shape.

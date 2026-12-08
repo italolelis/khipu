@@ -2263,6 +2263,43 @@ export const taxFiledSnapshots = sqliteTable("tax_filed_snapshots", {
 }, (t) => [uniqueIndex("tax_filed_snapshots_user_pack").on(t.userId, t.jurisdiction, t.year)]);
 /* --- end #51 --- */
 
+/* --- #58 WORK EXPENSES (ADR-0037) --------------------------------------------
+   A Transaction the reader confirmed they spent for their job, and the model's
+   proposals about the rest. ONE ROW PER TRANSACTION in any state, so "at most one
+   Work expense" and "a rejected proposal is never offered again" are the one
+   uniqueness rule below. Only `state = 'confirmed'` is a Work expense: a proposal
+   counts for nothing and a rejection is a memory.
+
+   NOTHING DERIVED IS STORED. The deduction is arithmetic over the Transaction and
+   is recomputed on every read; what is here is the reader's word (the share, the
+   item kind, a useful-life override) and the model's reasoning (author, basis, run).
+   `work_share` is a fraction in (0, 1], null until confirmed and with no default.
+   `year` is the Tax year of the Transaction's date, kept so a year's list is one
+   indexed read. The transaction cascades: a Work expense for a Transaction that is
+   gone has nothing left to declare. */
+export const workExpenses = sqliteTable("work_expenses", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  transactionId: integer("transaction_id").notNull()
+    .references(() => transactions.id, { onDelete: "cascade" }),
+  year: integer("year").notNull(),
+  /** `proposed | confirmed | rejected`. */
+  state: text("state").notNull(),
+  itemKind: text("item_kind"),
+  formLine: text("form_line"),
+  workShare: real("work_share"),
+  usefulLifeYears: integer("useful_life_years"),
+  /** `READER | MODEL`: who authored the proposal. */
+  author: text("author").notNull(),
+  basis: text("basis"),
+  runId: text("run_id"),
+  setAt: text("set_at").notNull(),
+}, (t) => [
+  uniqueIndex("work_expenses_user_transaction").on(t.userId, t.transactionId),
+  index("work_expenses_user_year_state").on(t.userId, t.year, t.state),
+]);
+/* --- end #58 --- */
+
 /* ---------------------------------------------------------------------------
    What is being saved toward.
 

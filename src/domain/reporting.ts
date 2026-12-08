@@ -1645,6 +1645,16 @@ export interface Reporting {
 
   /** Inflows nothing has claimed, newest first, for the equity link picker. */
   unclaimedInflows(): Promise<UnclaimedInflow[]>;
+  /**
+   * Which of these Transactions a Property has claimed, by any of the ways it claims:
+   * a cost, an instalment or a loan event, on the whole payment or on one split of it.
+   *
+   * ON THIS PORT AND NOT ON THE WORK EXPENSE STORE, FOR THE REASON `claimCounts` GIVES:
+   * the claim is derived in the allocations view, and a second derivation beside it
+   * would be the one that drifts. Property only, not a Grant's: a Work expense is a
+   * purchase, and the glossary's Claimed transaction is a Property's (#58).
+   */
+  propertyClaimedAmong(transactionIds: number[]): Promise<number[]>;
 
   /* -- the allocation reads property needs (khipu-private#144) ------------------------ */
 

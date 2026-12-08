@@ -29,6 +29,8 @@ export type Row = {
   categoryId: string | null; isInternal: boolean; manual: boolean; account: string;
   /** How many parts this payment is divided into. 0 when it is not split. */
   splitInto?: number;
+  /** The Tax year of the CONFIRMED Work expense this is, or absent/null when it is not one (#58). */
+  workExpenseYear?: number | null;
 };
 /**
  * `parentId` IS HERE SO THE PICKER CAN NAME A SUBCATEGORY AFTER ITS PARENT.
@@ -328,7 +330,14 @@ export function TransactionTable({
                 >
                   <WithAmounts text={r.counterparty ?? r.description} verbatim />
                 </span>
-                <span className="block text-[10.5px] text-muted-foreground">{r.account}</span>
+                <span className="block text-[10.5px] text-muted-foreground">
+                  {r.account}
+                  {r.workExpenseYear != null && (
+                    <span title="You marked this as a Work expense. It stays in your spending." data-slot="work-expense-marker">
+                      {" "}&middot; Work expense {r.workExpenseYear}
+                    </span>
+                  )}
+                </span>
               </button>
             ),
           },

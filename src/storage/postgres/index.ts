@@ -118,6 +118,7 @@ import type {
 /* --- wip/147-subs --- */
 import type { NewSubscription, StoredSubscription, SubscriptionPatch } from "@/domain/store";
 import type { StoredTaxClassification } from "@/domain/store";
+import type { StoredWorkExpense } from "@/domain/work-expenses";
 /* --- end wip/147-subs --- */
 /* --- wip/147-ai-goals --- */
 import type {
@@ -231,6 +232,15 @@ const IMPORTER_OWNS = [
   // #47: Tax at source and what a payment was paid on are facts the adapter read off the statement.
   "taxOf", "taxCountry", "paidOn",
 ] as const satisfies readonly (keyof NewTransaction)[];
+
+/** A stored row as the port states it: the key columns dropped, the two enums narrowed (the columns are text). */
+function storedWorkExpense(r: typeof schema.workExpenses.$inferSelect): StoredWorkExpense {
+  return {
+    transactionId: r.transactionId, year: r.year, state: r.state as StoredWorkExpense["state"],
+    itemKind: r.itemKind, formLine: r.formLine, workShare: r.workShare, usefulLifeYears: r.usefulLifeYears,
+    author: r.author as StoredWorkExpense["author"], basis: r.basis, runId: r.runId, setAt: r.setAt,
+  };
+}
 
 function importerFacts(incoming: NewTransaction): Partial<NewTransaction> {
   const facts: Record<string, unknown> = {};
@@ -2155,6 +2165,75 @@ export function createStore(userId: UserId, held?: Held): Store {
       /* --- end #51 --- */
     },
     /* --- end #46 --- */
+    /* --- #58 WORK EXPENSES: the SQLite adapter's copy carries the argument. --- */
+    workExpenses: {
+      async find(transactionId) {
+        const [row] = await onClient((tx) => tx.select().from(schema.workExpenses).where(and(
+          eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.transactionId, transactionId),
+        )).limit(1));
+        return row ? storedWorkExpense(row) : null;
+      },
+
+      async save(row) {
+        await onClient(async (tx) => {
+          const [owned] = await tx.select({ id: schema.transactions.id }).from(schema.transactions).where(and(
+            eq(schema.transactions.id, row.transactionId), eq(schema.transactions.userId, userId),
+          )).limit(1);
+          if (!owned) {
+            throw new Error(`Not found, or not yours. Scope ${userId} attempted to write a Work expense on transaction ${row.transactionId}.`);
+          }
+          const { transactionId: _key, ...set } = row;
+          await tx.insert(schema.workExpenses).values({ ...row, userId })
+            .onConflictDoUpdate({
+              target: [schema.workExpenses.userId, schema.workExpenses.transactionId], set,
+            });
+        });
+      },
+
+      async remove(transactionId) {
+        await onClient((tx) => tx.delete(schema.workExpenses).where(and(
+          eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.transactionId, transactionId),
+        )));
+      },
+
+      async page(year, state, { limit, offset, after }) {
+        const where = and(
+          eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.year, year),
+          eq(schema.workExpenses.state, state),
+        );
+        /* `count(*)` IS A bigint ON POSTGRES AND `pg` RETURNS IT AS A STRING; cast in the query. */
+        const [counted] = await onClient((tx) => tx.select({ n: sql<number>`count(*)::int` })
+          .from(schema.workExpenses).where(where));
+        const past = after ? or(
+          lt(schema.transactions.date, after.date),
+          and(eq(schema.transactions.date, after.date), lt(schema.workExpenses.transactionId, after.transactionId)),
+        ) : undefined;
+        const rows = await onClient((tx) => tx.select({
+          we: schema.workExpenses,
+          date: schema.transactions.date, description: schema.transactions.description,
+          counterparty: schema.transactions.counterparty, amount: schema.transactions.amount,
+          currency: schema.transactions.currency,
+        }).from(schema.workExpenses)
+          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
+          .where(and(where, past))
+          .orderBy(desc(schema.transactions.date), desc(schema.workExpenses.transactionId))
+          .limit(limit).offset(after ? 0 : offset));
+        return {
+          total: counted?.n ?? 0,
+          rows: rows.map(({ we, ...t }) => ({ ...storedWorkExpense(we), ...t })),
+        };
+      },
+
+      async confirmedAmong(transactionIds) {
+        if (!transactionIds.length) return [];
+        return onClient((tx) => tx.select({ transactionId: schema.workExpenses.transactionId, year: schema.workExpenses.year })
+          .from(schema.workExpenses).where(and(
+            eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.state, "confirmed"),
+            inArray(schema.workExpenses.transactionId, transactionIds),
+          )));
+      },
+    },
+    /* --- end #58 --- */
     /* --- end khipu-private#147 --- */
 
     /* =======================================================================

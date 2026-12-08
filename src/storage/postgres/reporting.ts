@@ -451,6 +451,12 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
       return read<UnclaimedInflow>(queries("unclaimed-inflows"), [userId]);
     },
 
+    async propertyClaimedAmong(transactionIds: number[]): Promise<number[]> {
+      if (!transactionIds.length) return [];
+      return (await read<{ id: number }>(queries("property-claimed-among"), [userId, transactionIds]))
+        .map((r) => r.id);
+    },
+
     /* -- the allocation reads property needs (khipu-private#144) --------------------- */
 
     async claimCounts(kind: string): Promise<ClaimCount[]> {

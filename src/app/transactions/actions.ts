@@ -20,6 +20,7 @@ import { OperationRefused, sessionContext } from "@/services/operation";
 import { confirmRule, deleteRule, updateRule } from "@/services/rules";
 import { settleReviewGroup } from "@/services/review";
 import { plural } from "@/lib/format";
+import { markWorkExpense, undoWorkExpense } from "@/services/work-expenses";
 
 const refresh = () => { revalidatePath("/"); revalidatePath("/transactions"); };
 
@@ -39,6 +40,25 @@ async function attempt<T>(run: () => Promise<T>) {
 async function refusable<T extends { message: string }>(run: () => Promise<T>) {
   const r = await attempt(run);
   return r.ok ? { ok: true as const, message: r.value.message } : r;
+}
+
+/**
+ * Mark a purchase as a Work expense (#58). The share is a fraction in (0, 1] and has no
+ * default: the Operation refuses without one, so a form that forgot it cannot guess.
+ */
+export async function markAsWorkExpense(id: number, itemKind: string, workShare: number) {
+  const scope = await currentScope();
+  const r = await attempt(() => markWorkExpense(sessionContext(scope), { transactionId: id, itemKind, workShare }));
+  if (!r.ok) return r;
+  refresh();
+  return { ok: true as const, message: `Marked as a Work expense for ${r.value.year}.` };
+}
+
+export async function undoAsWorkExpense(id: number) {
+  const scope = await currentScope();
+  const r = await refusable(() => undoWorkExpense(sessionContext(scope), { transactionId: id }));
+  if (r.ok) refresh();
+  return r;
 }
 
 /** Set one transaction's category by hand. Rules will never overwrite it. An empty id clears it. */

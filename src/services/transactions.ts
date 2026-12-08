@@ -176,17 +176,21 @@ export const getTransactionsContext = defineOperation({
    revoking a token asks, "what did it do".
 =========================================================================== */
 
-const toRow = (t: Transaction): TransactionRow => ({
+/** The row as the list shows it: the stored fields and the Work expense marker, which is read, never assumed absent. */
+const toRow = (t: Transaction, workExpenseYear: number | null): TransactionRow => ({
   id: t.id, date: t.date, amount: t.amount, currency: t.currency, description: t.description,
   counterparty: t.counterparty, categoryId: t.categoryId, accountId: t.accountId,
   isInternal: t.isInternal, manualCategory: t.manualCategory, isManual: t.isManual,
-  note: t.note, subscriptionId: t.subscriptionId,
+  note: t.note, subscriptionId: t.subscriptionId, workExpenseYear,
 });
+
+const markerOf = async (ctx: Ctx, id: number): Promise<number | null> =>
+  (await ctx.scope.store.workExpenses.confirmedAmong([id]))[0]?.year ?? null;
 
 async function rowOf(ctx: Ctx, id: number): Promise<TransactionRow> {
   const t = await ctx.scope.store.transactions.find(id);
   if (!t) throw new Error(`Transaction ${id} vanished inside its own transaction.`);
-  return toRow(t);
+  return toRow(t, await markerOf(ctx, id));
 }
 
 export type TransactionPatch = { categoryId?: string | null; isInternal?: boolean };
@@ -206,7 +210,7 @@ export const updateTransaction = defineOperation<
     const row = await scope.store.transactions.find(id);
     if (!row) throw new OperationNotFound("No such transaction.");
     if (patch.categoryId === undefined && patch.isInternal === undefined) {
-      return { changed: false, message: "", transaction: toRow(row) };
+      return { changed: false, message: "", transaction: toRow(row, await markerOf(ctx, id)) };
     }
     if (patch.categoryId && !(await scope.store.categories.find(patch.categoryId))) {
       throw new OperationRefused("No such category.");

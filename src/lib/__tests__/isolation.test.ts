@@ -638,3 +638,31 @@ test("one user's model Rules never appear in another's Needs review, and cannot 
   await assert.rejects(deleteRule(b, { id: saved.rule.id }), /No such rule/);
   assert.equal((await alice.store.rules.find(saved.rule.id))!.confirmed, false);
 });
+
+test("one reader's Work expenses are invisible to another, and a Transaction that is not yours cannot carry one (#58)", async () => {
+  const { markWorkExpense, undoWorkExpense, listWorkExpenses } = await import("@/services/work-expenses");
+  const { listTransactions } = await import("@/services/transactions");
+  const { sessionContext } = await import("@/services/operation");
+  const a = sessionContext(alice);
+  const b = sessionContext(bob);
+  const alicesPurchase = (await listTransactions(a, { filter: { direction: "out" }, limit: 1 })).rows[0]!;
+  await markWorkExpense(a, { transactionId: alicesPurchase.id, itemKind: "computer-hardware", workShare: 0.5 });
+
+  /* Bob cannot list it, see its marker, undo it, or mark Alice's payment himself. */
+  assert.equal((await listWorkExpenses(b, { year: 2024 })).total, 0, "Alice's Work expense is in Bob's year");
+  assert.ok((await listTransactions(b, { filter: {} })).rows.every((r) => r.workExpenseYear === null));
+  await assert.rejects(undoWorkExpense(b, { transactionId: alicesPurchase.id }), /not a Work expense/);
+  await assert.rejects(
+    markWorkExpense(b, { transactionId: alicesPurchase.id, itemKind: "furniture", workShare: 1 }), /No such transaction/,
+  );
+  /* THE STORE REFUSES TOO, not only the Service: `transaction_id` is a key into a table every reader shares. */
+  await assert.rejects(
+    bob.store.workExpenses.save({
+      transactionId: alicesPurchase.id, year: 2024, state: "confirmed", itemKind: "x", formLine: null, workShare: 1,
+      usefulLifeYears: null, author: "READER", basis: null, runId: null, setAt: "2024-04-01T00:00:00.000Z",
+    }),
+    /not yours/,
+  );
+  assert.equal((await listWorkExpenses(a, { year: 2024 })).total, 1, "Alice's own is untouched");
+  await undoWorkExpense(a, { transactionId: alicesPurchase.id });
+});
