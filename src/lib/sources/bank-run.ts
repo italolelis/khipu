@@ -55,6 +55,15 @@ const ENDED_DETAIL = {
 export const RATE_LIMITED_DETAIL =
   "Your bank refused another fetch for now (its limit on how often it may be read). Khipu does not retry on its own: press Sync again later.";
 
+/** An account no longer returned, named by what the reader already calls it. */
+export async function namesOfMissing(scope: Scope, sourceId: string, keys: string[]): Promise<string[]> {
+  const stored = await scope.store.accounts.list();
+  return keys.map((key) =>
+    stored.find((a) => a.sourceKey === `${sourceId}-${key}`
+      /* #84: an account keyed before ADR-0015 is found by its IBAN, as the importer finds it. */
+      || (a.institution === sourceId && normaliseIban(a.externalId) === key))?.name ?? masked(key));
+}
+
 const masked = (key: string) => (key.length > 4 ? `the account ending ${key.slice(-4)}` : "an account");
 
 export async function pullBank(
@@ -74,11 +83,7 @@ export async function pullBank(
     const sum = await ingest(scope, sourceId, result, { since, route: ROUTE });
 
     /* An account no longer returned is named by what the reader already calls it. */
-    const stored = await scope.store.accounts.list();
-    const missingNames = result.missingAccounts.map((key) =>
-      stored.find((a) => a.sourceKey === `${sourceId}-${key}`
-        /* #84: an account keyed before ADR-0015 is found by its IBAN, as the importer finds it. */
-        || (a.institution === sourceId && normaliseIban(a.externalId) === key))?.name ?? masked(key));
+    const missingNames = await namesOfMissing(scope, sourceId, result.missingAccounts);
 
     const warnings = result.warnings ?? [];
     const detail = [
@@ -108,7 +113,7 @@ export async function pullBank(
   }
 }
 
-async function recordFailure(scope: Scope, sourceId: string, e: unknown, validUntil: number | undefined): Promise<void> {
+export async function recordFailure(scope: Scope, sourceId: string, e: unknown, validUntil: number | undefined): Promise<void> {
   if (e instanceof AggregatorError && e.kind === "consent-ended") {
     const ended = e.ended ?? "expired";
     await scope.store.aggregator.setConsentStatus(sourceId, ended === "revoked" ? "revoked" : "expired");

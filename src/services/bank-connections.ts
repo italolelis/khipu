@@ -51,6 +51,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { aggregatorFor } from "@/lib/aggregators/registry";
 import { bankIdentity, mintedSourceCountry } from "@/lib/aggregators/identity";
 import { consentRedirect, type ConsentRedirect } from "@/lib/aggregators/redirect";
+import { verdict, type ComparisonVerdict } from "@/lib/aggregators/comparison";
 import { describeFeed, parseFeed, type FeedSummary } from "@/lib/aggregators/feed-report";
 import {
   AggregatorError, PSU_HEADER_NAMES, type Aggregator, type Bank, type BankEntry, type PsuHeaders,
@@ -381,6 +382,11 @@ export type BankConnectionView = {
   accounts: number;
   /** What the bank sends, from the last fetch. Null before the first. */
   sends: FeedSummary | null;
+  /**
+   * Condition 2 of ADR-0016, with its counts, on a bank whose Source also holds an API Connection
+   * (bunq during its trial): the bank connection is COMPARING (#85). Null for every other bank.
+   */
+  comparison: ComparisonVerdict | null;
 };
 
 export type BankConnections = {
@@ -400,7 +406,17 @@ export const listBankConnections = defineOperation({
   run: async (ctx: Ctx, _input: void): Promise<BankConnections> => {
     const now = nowSeconds();
     const consents = new Map((await ctx.scope.store.aggregator.consents()).map((c) => [c.sourceId, c]));
-    const rows = (await ctx.scope.store.connections.listAll()).filter((c) => c.route === ROUTE);
+    const all = await ctx.scope.store.connections.listAll();
+    const rows = all.filter((c) => c.route === ROUTE);
+    /* COMPARING = BOTH CONNECTIONS (#85). The verdict is computed here, in TypeScript, from the stored lines. */
+    const comparing = rows.filter((r) => all.some((c) => c.sourceId === r.sourceId && c.route === "api"));
+    const verdicts = new Map<string, ComparisonVerdict>();
+    if (comparing.length) {
+      const names = new Map((await ctx.scope.store.accounts.list()).map((a) => [a.id, a.name]));
+      for (const r of comparing) {
+        verdicts.set(r.sourceId, verdict(await ctx.scope.store.aggregator.comparisons(r.sourceId), names));
+      }
+    }
     return {
       connect: bankConnectReadiness(),
       connections: rows.map((row) => {
@@ -426,6 +442,7 @@ export const listBankConnections = defineOperation({
           renewBy: consent?.validUntil ?? null, daysLeft, renewalNotice: notice,
           consentStatus: consent?.status ?? null, accounts: consent?.accounts.length ?? 0,
           sends: feed ? describeFeed(feed) : null,
+          comparison: verdicts.get(row.sourceId) ?? null,
         };
       }),
     };

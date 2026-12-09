@@ -57,7 +57,7 @@ const row = (over: Partial<BankConnectionView> = {}): BankConnectionView => ({
   sourceId: "enablebanking:DE:example-bank-1a2b3c4d", bankName: "Example Bank", country: "DE", state: "connected",
   stateDetail: "Permission granted until 2027-03-01. Pulling the full history your bank gives.",
   lastSyncedAt: NOW - 3600, renewBy: NOW + 90 * DAY, daysLeft: 90, renewalNotice: null, consentStatus: "active",
-  accounts: 2, sends: null, ...over,
+  accounts: 2, sends: null, comparison: null, ...over,
 });
 
 const feed = (over: Partial<FeedSummary> = {}): FeedSummary => ({

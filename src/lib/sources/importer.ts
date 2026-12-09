@@ -583,6 +583,16 @@ function accountKey(owned: readonly Account[], sourceId: string, a: RawAccount):
 }
 
 /**
+ * The stored account an incoming one is, by the rule `persist` files it under, or
+ * `undefined` when none exists yet. For a read that must find the same account the
+ * importer would without writing one (the comparison, #85).
+ */
+export function storedAccountFor(owned: readonly Account[], sourceId: string, a: RawAccount): Account | undefined {
+  const key = accountKey(owned, sourceId, a);
+  return owned.find((o) => o.sourceKey === key);
+}
+
+/**
  * Import a fetch result and net the transfers it created. The commit path.
  *
  * TWO FUNCTIONS RATHER THAN A FLAG, AND THIS IS THE HALF THAT WRITES TWICE.

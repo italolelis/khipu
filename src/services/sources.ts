@@ -53,6 +53,7 @@
 import { holdingSecurityIds } from "@/lib/prices/sync";
 import { pullSource } from "@/lib/sources/run";
 import { pullBank } from "@/lib/sources/bank-run";
+import { compareBank, isComparing } from "@/lib/sources/bank-compare";
 import { institutionLabel } from "@/lib/sources/registry";
 import { CONNECTION_STATES, type ConnectionState, type Route } from "@/domain/connections";
 import type { PsuHeaders } from "@/lib/aggregators/types";
@@ -210,9 +211,9 @@ export type SyncRequest = {
   range?: SyncRange;
   /**
    * Which Connection to pull (#82). Absent: the Source's `api` Connection when it has
-   * stored credentials, else its `aggregator` one. bunq holding both still syncs
-   * through `api` by default, which is the Route that owns its history until the
-   * comparison and the switch (#84, #85) say otherwise.
+   * stored credentials, else its `aggregator` one. bunq holding both always syncs
+   * through `api`, whichever is named, and the bank connection is compared after it
+   * (#85); the switch (#86) is what changes that.
    */
   route?: Route;
   /**
@@ -227,6 +228,12 @@ export type SyncRequest = {
 /** Which Connection a sync pulls, or a refusal naming why none can be. Runs inside the claim. */
 async function syncRoute(scope: Scope, i: SyncRequest): Promise<Route> {
   const viaApi = apiAdapterOrNull(i.sourceId) !== null;
+  /* A COMPARING SOURCE IS IMPORTED THROUGH ITS API ROUTE, WHICHEVER ROUTE THE CALLER NAMED (#85). While
+     bunq holds both Connections the Aggregator imports nothing: it is checked beside the API Route, after
+     it, and two Routes writing the same bank is the double count ADR-0015 exists to prevent. So "sync the
+     bank connection" (the consent callback's first pull, a button, an API call) is the API pull and the
+     comparison. Only with stored credentials: without them there is no API Route to import through. */
+  if (viaApi && (await isComparing(scope, i.sourceId)) && (await hasCredentials(scope, i.sourceId))) return "api";
   if (i.route === "api" || (i.route === undefined && viaApi && (await hasCredentials(scope, i.sourceId)))) {
     apiAdapter(i.sourceId);
     if (!(await hasCredentials(scope, i.sourceId))) throw new OperationRefused("This source is not connected.");
@@ -270,9 +277,16 @@ export const requestSync = defineJobOperation<SyncRequest>({
     const since = sinceFor(i.range ?? "recent");
     /* Resolved again rather than carried: `work` runs after the claim committed,
        and the precheck's answer is the same read of the same rows. */
-    const out = (await syncRoute(scope, i)) === "aggregator"
+    const route = await syncRoute(scope, i);
+    let out = route === "aggregator"
       ? await pullBank(scope, i.sourceId, since, beat, i.psu)
       : await pullSource(scope, i.sourceId, since, beat);
+    /* THEN THE COMPARISON, once the API Route has filed its rows (#85). It imports nothing and cannot fail
+       the sync: its own failure is a sentence on the outcome, as `compareBank` argues. */
+    if (route === "api" && (await isComparing(scope, i.sourceId))) {
+      const compared = await compareBank(scope, i.sourceId, since, beat, i.psu);
+      out = { ...out, message: `${out.message} · ${compared.sentence}` };
+    }
     /* ADR-0008: new rows are the event that makes the gap. Never throws. */
     sortAfterSync(scope);
     return out;
@@ -320,7 +334,8 @@ export async function requestSyncAll(
     try {
       jobs.push(await requestSync(ctx, {
         sourceId: c.sourceId, range: input.range, route: c.route,
-        ...(c.route === "aggregator" && input.psu ? { psu: input.psu } : {}),
+        /* Forwarded on the `api` route too: a Source being compared reads the bank connection after it. */
+        ...(input.psu ? { psu: input.psu } : {}),
       }, {
         dryRun: options.dryRun,
         /* One key per Source: the same key on every claim would be the same key
