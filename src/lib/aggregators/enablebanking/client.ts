@@ -175,6 +175,10 @@ export function createEnableBankingClient(opts: {
         query: { country: q.country, psu_type: q.psuType, service: "AIS" },
       })).aspsps,
 
+    /* ASSUMPTION(spike #76): a production application accepts only an HTTPS
+       `redirect_url`. The vendor's docs do not say; secondary sources say the
+       sandbox allows http. A refusal is `REDIRECT_URI_NOT_ALLOWED`, kind
+       `redirect`, and the probe's `run` with an http:// URL settles it. */
     startAuthorization: (req: EbStartAuthorizationRequest) =>
       call<EbStartAuthorizationResponse>("POST", "/auth", { body: req }),
 

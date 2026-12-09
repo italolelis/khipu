@@ -56,6 +56,10 @@ export const STORAGE_TOOLS: Readonly<Record<string, string>> = {
   "scripts/test-pg.ts": "Runs the unit suite against Postgres one file per process, owning the database lifecycle.",
   "scripts/audit-property.ts": "Acceptance audit of the property tables on a COPY of the database (it creates a property there); SQLite-only by design.",
   "scripts/validate.ts": "Pure schema check of a dashboard JSON file with zod; touches no database, listed only because it imports lib/schema directly.",
+  /* --- #76 --- */
+  "scripts/enablebanking-probe.ts":
+    "The Aggregator spike: a read-only probe of a bank through Enable Banking. Touches no database; listed because it calls the client and mapper in lib/aggregators directly, since an Operation would need the Connection and import this spike informs.",
+  /* --- end #76 --- */
 };
 
 export const DIAGNOSTICS: Readonly<Record<string, string>> = {
