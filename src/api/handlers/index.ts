@@ -71,6 +71,11 @@ import {
   confirmRule, createRule, createRuleApplication, createRulePatternValidation, deleteRule, getRuleDrift, getRules, updateRule,
 } from "./rules";
 import { createConnectionTest, createSync, disconnectSource, listConnections } from "./sources";
+// --- #81 bank application ---
+import {
+  getBankApplication, getBankApplicationPublicKey, removeBankApplication, saveBankApplicationId, testBankApplication,
+} from "./bank-application";
+// --- end #81 ---
 import {
   acceptCostProposal, acceptInstalmentSeries, addCost, chooseValuation, createProperty,
   deleteProperty, dismissProposal, getCostProposals, getProperties, getProperty, listCosts,
@@ -114,6 +119,13 @@ import {
 
 export const handlers = {
   getApiRoot,
+  // --- #81 bank application ---
+  getBankApplication,
+  getBankApplicationPublicKey,
+  saveBankApplicationId,
+  testBankApplication,
+  removeBankApplication,
+  // --- end #81 ---
   // --- #46 tax pack ---
   getTaxYears,
   getTaxPack,
