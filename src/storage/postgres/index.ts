@@ -642,6 +642,7 @@ export function createStore(userId: UserId, held?: Held): Store {
               taxOf: schema.transactions.taxOf,
               taxCountry: schema.transactions.taxCountry,
               paidOn: schema.transactions.paidOn,
+              route: schema.transactions.route,
               inserted: sql<boolean>`xmax = 0`,
             });
 

@@ -53,7 +53,7 @@ import type {
   OwnTransfer,
   MonthlySpend,
   Reporting,
-  SecurityMove,
+  RouteSpanRow, SecurityMove,
   SourceHolding,
   SpareCharge,
   StoreCounts,
@@ -573,6 +573,12 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
     async firstTransactions(accountIds: string[]): Promise<Array<{ accountId: string; date: string }>> {
       return read<{ accountId: string; date: string }>(queries("first-transactions"), [userId, accountIds]);
     },
+
+    /* --- #84 --- */
+    async routeSpans(accountIds: string[]): Promise<RouteSpanRow[]> {
+      return read<RouteSpanRow>(queries("route-spans"), [userId, accountIds]);
+    },
+    /* --- end #84 --- */
 
     /* --- wip/147-ai-goals --- */
 

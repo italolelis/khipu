@@ -64,7 +64,7 @@ import type {
   OwnTransfer,
   MonthlySpend,
   Reporting,
-  SecurityMove,
+  RouteSpanRow, SecurityMove,
   SourceHolding,
   SpareCharge,
   StoreCounts,
@@ -584,6 +584,13 @@ export function sqliteReporting(userId: UserId): Reporting {
       return db.$client.prepare(queries("first-transactions"))
         .all({ userId, accountIds: JSON.stringify(accountIds) }) as Array<{ accountId: string; date: string }>;
     },
+
+    /* --- #84 --- */
+    async routeSpans(accountIds: string[]): Promise<RouteSpanRow[]> {
+      return db.$client.prepare(queries("route-spans"))
+        .all({ userId, accountIds: JSON.stringify(accountIds) }) as RouteSpanRow[];
+    },
+    /* --- end #84 --- */
 
     /* --- wip/147-ai-goals --- */
 

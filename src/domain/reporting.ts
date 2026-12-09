@@ -85,7 +85,7 @@
  * levels, and a cycle — that prove the two agree.
  */
 import type { StoredEmployer, StoredGrant } from "./equity";
-import type { ShareMovement } from "./transactions";
+import type { RowRoute, ShareMovement } from "./transactions";
 
 /**
  * Health counters for the status bar.
@@ -368,6 +368,20 @@ export type SourceHolding = {
  * is shared with the adapters, because two implementations of the same fold
  * WILL disagree and the disagreement looks like a position list either way.
  */
+/** One account's delivery by one Route, as `Reporting.routeSpans` reads it (#84). */
+export type RouteSpanRow = {
+  accountId: string;
+  /** The account's Source id, for resolving a NULL `route`. */
+  institution: string | null;
+  route: RowRoute | null;
+  /** `YYYY-MM-DD`, the first and last day this Route delivered a row. */
+  first: string;
+  last: string;
+  /** Epoch seconds: when this Route's first row on the account was imported. */
+  arrived: number;
+  rows: number;
+};
+
 export type SecurityMove = {
   securityId: string;
   accountId: string;
@@ -1887,6 +1901,21 @@ export interface Reporting {
    * first row of any kind, trades and debits included, is when the history began.
    */
   firstTransactions(accountIds: string[]): Promise<Array<{ accountId: string; date: string }>>;
+
+  /* --- #84 --- */
+  /**
+   * What each Route has delivered to each of these accounts: the first and last
+   * day, when its first row arrived, and how many rows. One row per account and
+   * stored `route`, NULL included (a row from before the column), ordered by
+   * account then route. Rows typed by hand are left out: a manual row came by no
+   * Route and owns no day. An empty list returns no rows.
+   *
+   * THE SPANS ARE DERIVED FROM THIS, NOT STORED (ADR-0008, ADR-0015).
+   * `lib/sources/spans.ts` resolves a NULL route to the Source adapter's own and
+   * decides which Route owns a day.
+   */
+  routeSpans(accountIds: string[]): Promise<RouteSpanRow[]>;
+  /* --- end #84 --- */
 
   /* --- wip/147-ai-goals --- */
 
