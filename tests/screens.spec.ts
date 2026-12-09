@@ -50,6 +50,9 @@ const SURFACES: Array<{ name: string; path: string }> = [
      file makes, and it captures nothing if the row is gone. */
   { name: "equity-grant", path: "/equity/2" },
   { name: "settings", path: "/settings" },
+  /* THE BANK-CONNECTIONS SETUP CARD (#83) lives here, and a card that is three steps
+     with a copyable URL is exactly what page height and a phone width show up. */
+  { name: "settings-providers", path: "/settings/providers" },
 ];
 
 for (const theme of ["light", "dark"] as const) {

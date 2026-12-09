@@ -112,9 +112,6 @@ export function BankRow({ row, canConnect, fallbackCountry }: {
               <WithDates text={row.stateDetail} />
             </p>
           )}
-          {row.renewalNotice && (
-            <Callout variant="warn" className="mt-2"><WithDates text={row.renewalNotice} /></Callout>
-          )}
           {renewable && !canConnect && (
             <p className="mt-1 text-[11.5px] text-muted-foreground">
               Renewing needs your bank application working and this address on https; see Bank connections.
@@ -122,7 +119,9 @@ export function BankRow({ row, canConnect, fallbackCountry }: {
           )}
         </div>
 
-        <div className="flex shrink-0 flex-wrap gap-1.5">
+        {/* BELOW THE TEXT ON A PHONE (`max-sm:basis-full`): beside it, the buttons left the sentence a column of
+            one word per line, which is how the first capture of this row read. */}
+        <div className="flex shrink-0 flex-wrap gap-1.5 max-sm:basis-full">
           {!expired && (
             <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => startSync(row.sourceId, "recent"))}>
               {pending ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />} Sync
@@ -147,6 +146,14 @@ export function BankRow({ row, canConnect, fallbackCountry }: {
           )}
         </div>
       </div>
+
+      {/* FULL WIDTH, NOT INSIDE THE NARROW COLUMN: a notice is a sentence, and squeezed beside the buttons it
+          wrapped a word to a line on a phone. */}
+      {row.renewalNotice && (
+        <div className="px-4 pb-3">
+          <Callout variant="warn"><WithDates text={row.renewalNotice} /></Callout>
+        </div>
+      )}
 
       <details className="border-t border-border px-4 py-2.5">
         <summary className="cursor-pointer text-[12px] font-medium">What your bank sends</summary>
