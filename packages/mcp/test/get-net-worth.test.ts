@@ -57,6 +57,24 @@ test("A RECORDED BOOK IS KNOWN WITH ITS CURRENCY, ONE API CALL, AND A ONE-LINE S
   } finally { await mcp.close(); }
 });
 
+test("AN ACCOUNT WITH NO KNOWN BALANCE IS NAMED IN `unvalued` AND IN THE SUMMARY, NOT SUMMED AS ZERO", async () => {
+  const mcp = await startMcp({ permissions: ["khipu.accounts.read"] });
+  try {
+    for (const [name, balance] of [["Known", 50], ["Unknown", null]] as const) {
+      const a = await mcp.scope.store.accounts.create({
+        sourceKey: `manual-${name}-${mcp.scope.userId}`, name, institution: null, kind: "checking", currency: "EUR",
+      });
+      if (balance !== null) await mcp.scope.store.balances.record({ accountId: a.id, date: "2026-01-02", balance });
+    }
+    const r = await mcp.callTool("get_net_worth");
+    assert.notEqual(r.isError, true, textOf(r));
+    const s = r.structuredContent as { net: Fig; unvalued: { name: string; reason: string }[] };
+    assert.deepEqual(s.net.value, { amount: 50, currency: "EUR" });
+    assert.deepEqual(s.unvalued.map((u) => u.name), ["Unknown"]);
+    assert.match(textOf(r), /1 account\(s\) not valued/);
+  } finally { await mcp.close(); }
+});
+
 test("WITH NOTHING RECORDED THE FIGURES ARE WITHHELD AND SAY WHY, AND THE SUMMARY SAYS SO", async () => {
   const mcp = await startMcp();
   try {

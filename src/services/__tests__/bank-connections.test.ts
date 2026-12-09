@@ -474,3 +474,45 @@ test("A WITHHELD BALANCE STAYS ABSENT, NEVER ZERO, AND THE ACCOUNTS READ SAYS WH
     assert.deepEqual((await rowFor(scope, outcome.sourceId)).sends?.withheld.map((w) => w.account), ["Current"]);
   });
 });
+
+test("NET WORTH NAMES A BANK ACCOUNT WHOSE BALANCE THE BANK WITHHELD, AND DOES NOT COUNT IT AS A ZERO", async () => {
+  /* The read model carried `balance: 0` for it, and net worth summed that as
+     an empty account. The account now says why it has no figure, from the feed
+     the Connection stored, and the total names it beside itself. The other
+     account of the same bank reports a balance and must be untouched. */
+  const scope = await user();
+  const rows = [{ date: "2026-11-02", amount: -5, description: "x", ref: "w1" }];
+  const fake = fakeAggregator({ banks: [exampleBank({ accounts: [
+    { iban: IBAN_A, name: "Current", balance: null, rows },
+    { iban: IBAN_B, name: "Reported", balance: 400, rows: [{ ...rows[0], ref: "w2" }] },
+  ] })] });
+  await withFake(fake, async () => {
+    const { outcome } = await connect(scope, fake);
+    const { getFinanceData } = await import("@/db/queries");
+    const { netWorth } = await import("@/lib/selectors");
+    const data = await getFinanceData(scope);
+    const mine = data.accounts.filter((a) => a.institution === outcome.sourceId);
+    const withheld = mine.filter((a) => a.balanceWithheld !== undefined);
+    const reported = mine.filter((a) => a.balanceWithheld === undefined);
+
+    assert.equal(withheld.length, 1);
+    assert.match(withheld[0].balanceWithheld ?? "", /ITAV/, "the reason is the one the feed recorded");
+    assert.deepEqual(reported.map((a) => a.balance), [400]);
+
+    const nw = netWorth(data);
+    assert.deepEqual(nw.unvalued.map((u) => u.name), [withheld[0].name]);
+    assert.match(nw.unvalued[0].reason, /ITAV/);
+    assert.equal(nw.liquid, 400, "only the account with a known balance is in the total");
+  });
+});
+
+test("AN ACCOUNT TYPED IN WITH NO BALANCE IS A GAP TOO, WITH A REASON THAT NEEDS NO BANK", async () => {
+  const scope = await user();
+  await scope.store.accounts.create({
+    sourceKey: `manual-${scope.userId}`, name: "Jar", institution: null, kind: "cash", currency: "EUR",
+  });
+  const { getFinanceData } = await import("@/db/queries");
+  const [jar] = (await getFinanceData(scope)).accounts;
+
+  assert.ok(jar.balanceWithheld && jar.balanceWithheld.length > 0);
+});

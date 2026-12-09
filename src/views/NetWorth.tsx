@@ -142,7 +142,7 @@ export function NetWorth({ data, equity, baselineLiving }: {
          unconditional fragment put an empty flex child in the hero card on every
          render — one gap of dead space between the figure and the tiles for every
          reader with nothing to be warned about, which is most of them. */
-      notices={(nw.unconvertible.length > 0 || nw.derived.length > 0 || planTwice.length > 0
+      notices={(nw.unconvertible.length > 0 || nw.unvalued.length > 0 || nw.derived.length > 0 || planTwice.length > 0
         || nw.costFallbackPositions.length > 0 || nw.stalePositions.length > 0) && <>
         {/* THE TOTAL IS AT MARKET VALUE WHERE A PRICE EXISTS, AND AT COST WHERE IT DOES NOT.
             A mixed basis is only defensible when it says so beside the figure: a position
@@ -177,6 +177,22 @@ export function NetWorth({ data, equity, baselineLiving }: {
             {" "}not in these totals, because no exchange rate is available for{" "}
             {[...new Set(nw.unconvertible.map((a) => a.currency))].join(", ")}:{" "}
             <NamedBalances accounts={nw.unconvertible} />.
+          </Callout>
+        )}
+        {/* AN ACCOUNT NOBODY HAS A BALANCE FOR IS A GAP IN THE DATA, NOT AN EMPTY
+            ACCOUNT, and it is amber because a number is MISSING from the total, the
+            same as the rate case above. A bank can send no booked balance; this
+            used to be summed as a zero, so the total read as complete. It is left
+            out and named instead, with what the bank sent when its Connection
+            recorded that (`balanceWithheld`, `lib/accounts.ts` has the same words).
+            Capped at three names under the word budget: Accounts lists them all. */}
+        {nw.unvalued.length > 0 && (
+          <Callout variant="warn">
+            {nw.unvalued.length === 1 ? "One account is" : `${nw.unvalued.length} accounts are`}
+            {" "}not in these totals, because no balance is known for{" "}
+            {nw.unvalued.length === 1 ? "it" : "them"}.{" "}
+            {nw.unvalued.slice(0, NAMED_LIMIT).map((a) => `${a.name}: ${a.reason}`).join(" ")}
+            {nw.unvalued.length > NAMED_LIMIT && ` And ${nw.unvalued.length - NAMED_LIMIT} more.`}
           </Callout>
         )}
         {/* AND A TOTAL THAT TOOK SOMETHING IN ON THE APP'S OWN AUTHORITY MUST SAY
@@ -390,8 +406,12 @@ export function NetWorth({ data, equity, baselineLiving }: {
                     <td className="border-b border-border px-2.5 py-2 text-right tnum text-muted-foreground">
                       {a.interestRate != null ? pct(a.interestRate, 2) : "—"}
                     </td>
-                    <td className="border-b border-border px-2.5 py-2 text-right tnum">
-                      <Money n={a.balance} currency={a.currency ?? currency} />
+                    {/* A DASH, NOT A €0: the read model carries a zero for an account
+                        nobody has a balance for, and the notice above says why. */}
+                    <td className="border-b border-border px-2.5 py-2 text-right tnum" title={a.balanceWithheld}>
+                      {a.balanceWithheld !== undefined
+                        ? "—"
+                        : <Money n={a.balance} currency={a.currency ?? currency} />}
                     </td>
                   </tr>
                 ))}

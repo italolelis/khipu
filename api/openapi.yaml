@@ -8392,6 +8392,7 @@ components:
         - leverage_ratio
         - excluded
         - derived
+        - unvalued
       properties:
         base_currency:
           type: string
@@ -8436,6 +8437,27 @@ components:
           description: Accounts inside the totals whose balance Khipu worked out rather than read.
           items:
             $ref: "#/components/schemas/NetWorthItem"
+        unvalued:
+          type: array
+          description: |
+            Accounts that would be in the totals but have no known balance, so
+            they are NOT in them. A total that omitted these says so here. An item
+            carries no amount, because there is none: it is a gap in the data, not
+            an account holding nothing.
+          items:
+            $ref: "#/components/schemas/NetWorthGap"
+
+    NetWorthGap:
+      type: object
+      required: [name, reason]
+      properties:
+        name:
+          type: string
+        reason:
+          type: string
+          description: |
+            Why no balance is known: what the bank sent instead, when its
+            connection recorded that, else that none is recorded.
 
     NetWorthItem:
       type: object

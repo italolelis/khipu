@@ -120,6 +120,21 @@ export function describeFeed(report: FeedReport): FeedSummary {
   return { at: report.at, booked, gaps, refused, withheld, missingAccounts: report.missingAccounts };
 }
 
+/**
+ * The withheld-balance reason for a stored account, from its bank's report.
+ *
+ * An account's `sourceKey` is `${sourceId}-${key}`; one that does not start with
+ * its own institution was not made by that bank's pull and has no feed to read.
+ * Shared by the Accounts read and the net-worth read model, so the two cannot
+ * come to say different things about one account.
+ */
+export function withheldReasonFor(
+  report: FeedReport | null, institution: string | null, sourceKey: string | null,
+): string | null {
+  if (!institution || !sourceKey?.startsWith(`${institution}-`)) return null;
+  return withheldBalance(report, sourceKey.slice(institution.length + 1));
+}
+
 /** The withheld-balance reason for one account key, from a stored report. */
 export function withheldBalance(report: FeedReport | null, key: string): string | null {
   const a = report?.accounts.find((x) => x.key === key);

@@ -4535,6 +4535,21 @@ export interface components {
             excluded: components["schemas"]["NetWorthItem"][];
             /** @description Accounts inside the totals whose balance Khipu worked out rather than read. */
             derived: components["schemas"]["NetWorthItem"][];
+            /**
+             * @description Accounts that would be in the totals but have no known balance, so
+             *     they are NOT in them. A total that omitted these says so here. An item
+             *     carries no amount, because there is none: it is a gap in the data, not
+             *     an account holding nothing.
+             */
+            unvalued: components["schemas"]["NetWorthGap"][];
+        };
+        NetWorthGap: {
+            name: string;
+            /**
+             * @description Why no balance is known: what the bank sent instead, when its
+             *     connection recorded that, else that none is recorded.
+             */
+            reason: string;
         };
         NetWorthItem: {
             name: string;

@@ -2,7 +2,7 @@ import { isFileAdapter } from "@/lib/sources/types";
 import { getAdapter, institutionLabel } from "@/lib/sources/registry";
 import { derivedBalances } from "@/lib/balances";
 import { mintedSourceLabel } from "@/lib/aggregators/identity";
-import { parseFeed, withheldBalance, type FeedReport } from "@/lib/aggregators/feed-report";
+import { parseFeed, withheldReasonFor, type FeedReport } from "@/lib/aggregators/feed-report";
 import { convert, convertibleCurrencies, loadFxRates, normaliseCurrency } from "@/lib/money/currency";
 import type { BalanceSource } from "@/lib/schema";
 import type { Scope } from "@/lib/scope";
@@ -187,8 +187,8 @@ export async function accountsOverview(
       convertible: convertible.has(normaliseCurrency(r.currency)),
       balanceSource: d ? "derived" as const : r.balance == null ? null : "reported" as const,
       derivedFrom: d ? { rows: d.rows, from: d.from, across: d.across } : null,
-      balanceWithheld: balance == null && r.institution && r.sourceKey?.startsWith(`${r.institution}-`)
-        ? withheldBalance(banks.get(r.institution)?.feed ?? null, r.sourceKey.slice(r.institution.length + 1))
+      balanceWithheld: balance == null
+        ? withheldReasonFor(r.institution ? banks.get(r.institution)?.feed ?? null : null, r.institution, r.sourceKey)
         : null,
       positions: positions.get(r.id) ?? null,
       // At the balance's OWN date. A March snapshot valued at today's rate is a
