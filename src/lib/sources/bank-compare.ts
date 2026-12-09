@@ -10,6 +10,7 @@ import {
 } from "@/lib/aggregators/comparison";
 import { namesOfMissing, recordFailure } from "@/lib/sources/bank-run";
 import { classifyRow, normaliseIban, storedAccountFor } from "@/lib/sources/importer";
+import { readerOwnIbans } from "@/lib/sources/own-ibans";
 import { ruleGuard } from "@/lib/rules";
 import { legacyRoute, mayDeliver, routeSpans } from "@/lib/sources/spans";
 
@@ -130,9 +131,9 @@ export async function compareBank(
     }
 
     /* CONDITION 3 (#86): THE BANK CONNECTION'S ROWS ARE CLASSIFIED BY THE IMPORTER'S OWN RULE, unfiled.
-       `own` is built as `persist` builds it, from the IBANs the fetch returned, and the Rules are the
+       `own` is built as the pull builds it (`readerOwnIbans`, plus the IBANs the fetch returned), and the Rules are the
        reader's current ones, so "flagged internal" means what it will mean once these rows are filed. */
-    const own = new Set<string>();
+    const own = await readerOwnIbans(scope, sourceId);
     for (const a of result.accounts) if (a.iban) own.add(a.iban);
     const rules = await scope.store.rules.list();
     const guard = ruleGuard(await scope.store.reports.categoryRows());

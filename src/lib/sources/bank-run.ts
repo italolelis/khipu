@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import type { Scope } from "@/lib/scope";
 import type { JobBeat, JobOutcome } from "@/lib/jobs";
 import { ingest, normaliseIban } from "@/lib/sources/importer";
+import { readerOwnIbans } from "@/lib/sources/own-ibans";
 import { refreshAdviceAfterSync } from "@/lib/ai/advice";
 import { aggregatorFor } from "@/lib/aggregators/registry";
 import { AggregatorError, type PsuHeaders } from "@/lib/aggregators/types";
@@ -80,7 +81,7 @@ export async function pullBank(
     const result = await aggregator.fetch(consent, { since, psu });
 
     await beat({ phase: "Filing what came back…", total: result.transactions.length });
-    const sum = await ingest(scope, sourceId, result, { since, route: ROUTE });
+    const sum = await ingest(scope, sourceId, result, { since, route: ROUTE, ownIbans: await readerOwnIbans(scope, sourceId) });
 
     /* An account no longer returned is named by what the reader already calls it. */
     const missingNames = await namesOfMissing(scope, sourceId, result.missingAccounts);

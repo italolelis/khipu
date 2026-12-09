@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { scopeFor, type Scope } from "@/lib/scope";
 /* Aliased: oxlint's rules-of-hooks reads any call named `use*` as a React hook, outside a component too. */
 import { useAggregator as installAggregator } from "@/lib/aggregators/registry";
+import { ingest } from "@/lib/sources/importer";
 import { fakeAggregator, type FakeAggregator, type FakeBank } from "@/lib/aggregators/__tests__/fake-aggregator";
 import {
   OperationRefused, PermissionDenied, sessionContext,
@@ -98,6 +99,29 @@ async function transactionsOf(scope: Scope, sourceId: string) {
 }
 
 /* ------------------------------- connecting -------------------------------- */
+
+test("A TRANSFER TO THE READER'S OWN ACCOUNT AT ANOTHER SOURCE IS INTERNAL, NOT SPENDING (STORY 32)", async () => {
+  const scope = await user();
+  const OTHER = "DE00000000000000000009";
+  /* The reader's account at a Source that is not this bank, known only from what it imported. */
+  await ingest(scope, "ing", {
+    accounts: [{ externalId: "ing-main", iban: OTHER, name: "Main", kind: "checking", currency: "EUR", balance: 10 }],
+    transactions: [], holdings: [], warnings: [],
+  });
+  const fake = fakeAggregator({ banks: [exampleBank({ accounts: [{
+    iban: IBAN_A, name: "Current", balance: 250,
+    rows: [
+      { date: "2026-11-02", amount: -500, description: "To my other account", counterparty: "Me", counterpartyIban: OTHER, ref: "t1" },
+      { date: "2026-11-03", amount: -12.5, description: "Coffee shop", counterparty: "Cafe", counterpartyIban: IBAN_B, ref: "t2" },
+    ],
+  }] })] });
+  await withFake(fake, async () => {
+    const { outcome } = await connect(scope, fake);
+    const { rows } = await transactionsOf(scope, outcome.sourceId);
+    assert.equal(rows.find((r) => r.description === "To my other account")?.isInternal, true, "own account at another Source is internal");
+    assert.equal(rows.find((r) => r.description === "Coffee shop")?.isInternal, false, "a stranger's IBAN is not");
+  });
+});
 
 test("A BANK NEVER IMPORTED BEFORE APPEARS WITH ITS ACCOUNTS AND FULL HISTORY, UNDER ITS OWN NAME", async () => {
   const scope = await user();
