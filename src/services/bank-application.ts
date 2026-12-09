@@ -137,7 +137,11 @@ export const getBankApplication = defineOperation({
 });
 
 export type ApplicationPublicKey = {
-  /** SPKI PEM: what the vendor's registration accepts as "certificate or public key". */
+  /**
+   * SPKI PEM. The vendor's form asks for a "public certificate", but a bare public
+   * key is accepted too: spike #76 (2026-12-09) registered a sandbox application
+   * with one and signed requests to it succeeded. So Khipu needs no X.509 step.
+   */
   publicKey: string;
   algorithm: string;
   keyType: string;
