@@ -157,7 +157,7 @@ Break these and something will be wrong in a way nobody notices for months.
 
 ## Architecture
 
-Hexagonal where it earns its keep. Three ports exist; each was created because
+Hexagonal where it earns its keep. Four ports exist; each was created because
 the alternative was a growing `if (bank === …)`.
 
 ### Source adapters — `src/lib/sources/types.ts`
@@ -207,6 +207,29 @@ nothing and sits at cost for ever, and a security at Binance resolves against
 whatever coin shares its first letters and is priced, plausibly, as a different
 asset. `securities.provider` records the answer once resolution succeeds and
 wins from then on.
+
+### Aggregators — `src/lib/aggregators/types.ts` (ADR-0016)
+
+A licensed third party that reads a bank under a Consent the reader gives at the
+bank itself. Enable Banking is the first implementation, each reader bringing their
+own application; Plaid is the candidate for the US, later.
+
+```
+banks(country)                    what the reader can pick, already named as Sources
+startConsent() / completeConsent()  the redirect out and the callback's code back in
+fetch(consent, …)                 rows in the SAME shapes a Source adapter returns
+endConsent() / checkApplication() disconnect, and Settings' Test
+```
+
+It is a port beside `SourceAdapter` rather than a kind of one because a Consent has
+a life a Source's credentials do not: it ends on a date, can be withdrawn at the bank
+without notice, and narrows to what was linked in a console Khipu cannot see. `fetch`
+returns `RawAccount` and `RawTransaction` and **writes nothing**; persistence,
+categorisation and idempotency stay in `importer.ts`, exactly once. An error carries
+a KIND, never an HTTP status, because the vendor answers an expired Consent and a bad
+key with the same 401. A bank arrives already named as a Source (`identity.ts`), so a
+bank read this way is still that bank. A Connection has a Route, `api` or `aggregator`,
+and bunq's two are compared before the reader switches (`switch-conditions.ts`).
 
 ### Jurisdiction packs — `src/lib/tax/types.ts`
 
@@ -866,7 +889,8 @@ the hand-drawn SVG and records what that cost.
   RSC payload of the calling page, and this fires on EVERY page load, so as an
   action it would double the cost of every page load to ask a question that is
   usually answered "no". It takes no arguments, decides server-side whether
-  anything is due, and is the only one. **A Source sync is never a background
+  anything is due (and also writes the day's health snapshot, ADR-0008, which
+  rode the removed Source trigger's call), and is the only one. **A Source sync is never a background
   trigger** (ADR-0017): it starts when the reader presses Sync, because an
   Aggregator's rules about fetching while the reader is away would otherwise decide
   how the rest of the app behaves. A second trigger is a sign it wants to ride this

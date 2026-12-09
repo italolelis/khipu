@@ -125,6 +125,10 @@ Your accounts and transactions stay in your database. Khipu only reaches out
 to:
 
 - your banks and brokers, to fetch your own data
+- Enable Banking, only for a bank you connect through your own bank application:
+  account data flows from the bank to your Khipu through it, read-only, under a
+  consent you give at the bank and can withdraw there. Its key is generated on your
+  server and never leaves it
 - Yahoo Finance, openFIGI and the European Central Bank, for prices and exchange
   rates (only instrument and currency codes are sent)
 - an AI model through OpenRouter, only if you turn the AI features on, and you
