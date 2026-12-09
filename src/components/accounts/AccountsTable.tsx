@@ -2,7 +2,7 @@
 import { Fragment, useState, useTransition } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Callout } from "@/components/ui/section";
+import { Dialog } from "@/components/ui/dialog";
 import {
   createManualAccount, deleteAccount, previewDeleteAccount, updateAccount,
 } from "@/app/accounts/actions";
@@ -49,7 +49,13 @@ const ORIGIN: Record<string, { label: string; hint: string }> = {
   manual: { label: "by hand", hint: "Yours alone — nothing syncs or corrects it." },
 };
 
-type Pending = { id: string; name: string; transactions: number; origin: string } | null;
+/* WHICH account, not only its name. Two rows can share one ("Girokonto" from a
+   statement and from a bank connection), and a confirmation that names only the
+   account let the wrong one be deleted (found in testing). */
+type Pending = {
+  id: string; name: string; transactions: number; origin: string;
+  institution: string; externalId: string | null;
+} | null;
 
 export function AccountsTable({
   accounts, currencies, baseCurrency,
@@ -68,6 +74,7 @@ export function AccountsTable({
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirm, setConfirm] = useState<Pending>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState({ name: "", kind: "cash", currency: "EUR" });
 
@@ -86,15 +93,20 @@ export function AccountsTable({
   const askDelete = (a: AccountOverview) => start(async () => {
     const impact = await previewDeleteAccount(a.id);
     if (!impact) { setMsg({ ok: false, text: "No such account." }); return; }
+    setDeleteError(null);
     setConfirm({
       id: a.id, name: impact.name, transactions: impact.transactions, origin: impact.origin,
+      institution: a.institutionLabel, externalId: a.externalId,
     });
   });
 
   const doDelete = () => start(async () => {
     if (!confirm) return;
     const r = await deleteAccount(confirm.id, confirm.transactions);
-    setMsg({ ok: r.ok, text: r.message });
+    /* A REFUSAL STAYS IN THE DIALOG. Closing it and printing the reason at the
+       top of a long table put the answer a screen away from the question. */
+    if (!r.ok) { setDeleteError(r.message); return; }
+    setMsg({ ok: true, text: r.message });
     setConfirm(null);
   });
 
@@ -317,30 +329,42 @@ export function AccountsTable({
         </div>
       )}
 
-      {/* Impact first, always. Deleting an account cascades to every
-          transaction, balance and holding on it. */}
+      {/* A MODAL, CENTRED, NOT A CALLOUT BELOW THE TABLE. The callout rendered
+          under every row, a screen or more from the bin that opened it on a page
+          of eighteen accounts, so pressing delete looked like nothing happened;
+          and it named the account only by its name, which two rows shared. It now
+          says which bank and which number, and the impact comes first, always:
+          deleting an account cascades to every transaction, balance and holding. */}
       {confirm && (
-        <Callout variant="danger">
-          <p className="font-medium">Delete {confirm.name}?</p>
-          <p className="mt-1">
+        <Dialog
+          label={`Delete ${confirm.name}`}
+          title={`Delete ${confirm.name}?`}
+          description={
+            <>{confirm.institution}{confirm.externalId && <> · <span className="font-mono">{confirm.externalId}</span></>}</>
+          }
+          error={deleteError}
+          busy={pending}
+          tone="destructive"
+          submitLabel={confirm.transactions > 0
+            ? `Delete it and ${confirm.transactions.toLocaleString()} transactions`
+            : "Delete it"}
+          busyLabel="Deleting…"
+          onCancel={() => { setConfirm(null); setDeleteError(null); }}
+          onSubmit={doDelete}
+        >
+          <p className="text-[12.5px]">
             {confirm.transactions > 0
               ? <>This also deletes <strong>{confirm.transactions.toLocaleString()} transactions</strong>,
                   and every balance and holding on the account. Nothing here can bring them back.</>
               : <>It has no transactions, so nothing else goes with it.</>}
-            {confirm.origin !== "manual" && (
-              <> That source syncs, so the account itself will reappear — empty — the next time
-                it runs.</>
+            {confirm.origin === "csv" && (
+              <> They came from files you imported: getting them back means importing those files again.</>
+            )}
+            {confirm.origin === "api" && (
+              <> If that bank is still connected, the account will reappear, empty, the next time it syncs.</>
             )}
           </p>
-          <div className="mt-2 flex gap-2">
-            <Button size="sm" variant="destructive" disabled={pending} onClick={doDelete}>
-              Delete it
-            </Button>
-            <Button size="sm" variant="ghost" disabled={pending} onClick={() => setConfirm(null)}>
-              Keep it
-            </Button>
-          </div>
-        </Callout>
+        </Dialog>
       )}
 
       {adding ? (
