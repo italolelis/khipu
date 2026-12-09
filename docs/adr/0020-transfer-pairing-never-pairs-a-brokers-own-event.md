@@ -31,7 +31,10 @@ spending.
 **A pair must also hold three conditions. Each is a guard against one of the
 misfires above.**
 
-1. **The same currency on every path**, the reverse check included.
+1. **The same currency on every path**, the reverse check included. Amended by
+   italolelis/khipu#39: a pair may cross currencies when a name corroborates it
+   (an internal flag does not) and the amounts agree at the ECB rate. The same
+   number in two currencies is still never a pair.
 2. **A leg the broker booked on its own account is never a candidate.** A row
    with a Security or a share movement is a trade. A Dividend, Interest,
    Coupon, fee, Cash sweep or Currency conversion line is the broker's own

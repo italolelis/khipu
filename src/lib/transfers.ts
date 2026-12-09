@@ -1,6 +1,9 @@
 import { applyRules, readRuleGuard, takesRuleFlag } from "@/lib/rules";
 import { isBrokerEvent, norm } from "@/lib/text-match";
 import { ADAPTERS } from "@/lib/sources/registry";
+import {
+  convert, loadFxRates, normaliseCurrency, PIVOT, rateDateOn, type FxRates,
+} from "@/lib/money/currency";
 import { transact, type Scope } from "@/lib/scope";
 import type { InternalReason } from "@/domain/transactions";
 
@@ -61,9 +64,11 @@ import type { InternalReason } from "@/domain/transactions";
    portfolio where amount, date and "the other side is already internal" all
    held and the pair was still not a transfer:
 
-     · THE SAME CURRENCY ON EVERY PATH. A EUR fee and a USD interest credit of
-       the same number are two unrelated events; equal digits are not equal
-       money.
+     · EQUAL MONEY, NOT EQUAL DIGITS, ON EVERY PATH. A EUR fee and a USD interest
+       credit of the same number are two unrelated events. Across currencies the
+       amounts are compared at the ECB rate (`FX_TOLERANCE`) and a name is
+       what makes a leg a candidate at all: requiring one currency left every
+       converting transfer counted as spending here and income there.
      · A LEG THAT IS ONE OF THE BROKER'S OWN EVENTS IS NEVER A CANDIDATE. A row
        with a security or a share movement is a trade, and a Dividend, Interest,
        fee, Cash sweep or Currency conversion line is the broker booking
@@ -105,6 +110,18 @@ import type { InternalReason } from "@/domain/transactions";
 
 /** Days either side. A SEPA transfer between banks lands in one to three. */
 const WINDOW_DAYS = 5;
+
+/* How far a converted receipt may be from the amount sent, at the ECB rate on the
+   day it was sent. The ECB publishes one mid-market fixing a day; a transfer
+   arrives less the provider's spread and fee (a transfer service takes under 1%, a
+   bank often 2%), at a rate struck hours either side of it. 3% covers both. A
+   judgement, not a measurement. */
+const FX_TOLERANCE = 0.03;
+
+/* The ECB publishes on business days only, so a weekend or Easter leaves up to four
+   without a rate. Older than a week and the stored series has stopped, and `rateOn`
+   would still answer with its last figure, years later. */
+const FX_MAX_AGE_DAYS = 7;
 
 /* Destinations where the OUTFLOW is saving, not merely movement. */
 const INVESTMENT_KINDS = new Set(["brokerage", "pension"]);
@@ -149,6 +166,8 @@ function isInvestmentDestination(kind: string, institution: string): boolean {
 export type TransferPair = {
   outId: number; inId: number;
   outAccountId: string; inAccountId: string;
+  /** The outflow's, which is what `amount` is in. */
+  currency: string;
   /** True when the money landed somewhere that makes the outflow an investment. */
   toInvestment: boolean;
   date: string; amount: number;
@@ -162,17 +181,24 @@ export type TransferPair = {
 export type TransferReport = {
   /** Corroborated, and applied. */
   netted: TransferPair[];
-  /** Amount and date line up, but nothing else does. Left alone. */
+  /** Amount and date line up, but the evidence or the rate does not. Left alone. */
   unconfirmed: TransferPair[];
 };
 
 const cents = (n: number) => Math.round(n * 100);
-const days = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 86_400_000;
 
 /** Whole-word containment. "ing" must not match "Parking" or "Building". */
 function mentions(haystack: string, needle: string): boolean {
   if (needle.length < 3) return false;
   return new RegExp(`(^| )${needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}( |$)`).test(haystack);
+}
+
+/** Is there a rate recent enough for `convert` to use on this date? */
+function hasRecentRate(fx: FxRates, currency: string, date: string): boolean {
+  const quote = normaliseCurrency(currency);
+  if (quote === PIVOT) return true;
+  const from = new Date(Date.parse(date) - FX_MAX_AGE_DAYS * 86_400_000).toISOString().slice(0, 10);
+  return (rateDateOn(fx, quote, date) ?? "") >= from;
 }
 
 /** What an institution might be called in someone else's statement. */
@@ -228,6 +254,7 @@ type Inputs = {
   rules: Awaited<ReturnType<Scope["store"]["rules"]["list"]>>;
   guard: Awaited<ReturnType<typeof readRuleGuard>>;
   owner: string;
+  fx: FxRates;
 };
 
 /* ONE AT A TIME: `netTransfers` runs inside the caller's unit of work, which on
@@ -239,7 +266,8 @@ async function readInputs(scope: Scope): Promise<Inputs> {
   const rules = await scope.store.rules.list();
   const guard = await readRuleGuard(scope);
   const user = await scope.store.users.current();
-  return { accounts, stored, rules, guard, owner: user?.name ?? "" };
+  const fx = await loadFxRates(scope);
+  return { accounts, stored, rules, guard, owner: user?.name ?? "", fx };
 }
 
 /**
@@ -394,19 +422,102 @@ function findPairs(
 
   const aliases = institutionAliases();
 
-  /* Index the inflows by amount so this stays linear-ish rather than a
-     self-join over every pair — at a few thousand rows the naive version is
-     already noticeable, and this grows with every import. */
-  const byAmount = new Map<number, typeof rows>();
+  type Row = (typeof rows)[number];
+
+  /* Index by day so this stays linear-ish rather than a self-join over every pair
+     — at a few thousand rows the naive version is already noticeable, and this
+     grows with every import. By day and not by amount, because a converted
+     receipt shares no amount with what was sent. */
+  const dayOf = (date: string) => Math.floor(Date.parse(date) / 86_400_000);
+  const byDay = new Map<number, Row[]>();
   for (const r of rows) {
-    if (r.amount <= 0) continue;
-    const k = cents(r.amount);
-    (byAmount.get(k) ?? byAmount.set(k, []).get(k)!).push(r);
+    const k = dayOf(r.date);
+    (byDay.get(k) ?? byDay.set(k, []).get(k)!).push(r);
   }
+  const inWindow = (date: string) => Array.from(
+    { length: 2 * WINDOW_DAYS + 1 }, (_, i) => byDay.get(dayOf(date) - WINDOW_DAYS + i) ?? [],
+  ).flat();
 
   const netted: TransferPair[] = [];
   const unconfirmed: TransferPair[] = [];
   const targets = new Map<number, Flags>();
+
+  const namesOwner = (text: string) => ownerTokens.some((t) => mentions(text, t));
+
+  /** Why these two are believed to be a transfer; "" for nothing, null for never. */
+  const corroboration = (out: Row, inn: Row) => {
+    const outText = norm(out.text), inText = norm(inn.text);
+
+    /* TWO ACCOUNTS AT ONE BROKER: only the owner's name on BOTH legs makes it a
+       transfer. Not reported as unconfirmed either — a broker's cash account and
+       depot trade money back and forth daily, and listing each equal pair would
+       bury the ones a person should look at. With no owner name on file nothing
+       here can hold, which is why `changeName` re-runs the pass. */
+    if (
+      out.institution === inn.institution && INVESTMENT_INSTITUTIONS.has(out.institution)
+      && !(namesOwner(outText) && namesOwner(inText))
+    ) return null;
+
+    /* ONLY AN AUTHOR'S FLAG IS "ALREADY FLAGGED INTERNAL BY ITS OWN SOURCE". The
+       rows carry their authored view (`authoredFlags`), so a `netting` or `own_name`
+       flag — the rebuild's own, and for `own_name` no evidence about this partner at
+       all — has already been set aside. Only the owner's name on both legs (below)
+       corroborates a pair of own-name legs. */
+    /* In one currency only: the flag says a leg moved, not where to, and across
+       currencies the amounts only roughly agree. A savings transfer netted a foreign
+       salary on those two facts. */
+    if (out.currency === inn.currency && (out.is_internal || inn.is_internal)) {
+      return "the other side is already flagged internal by its own source";
+    }
+    /* ACROSS CURRENCIES A NAMED INSTITUTION NEEDS THE OWNER ON THE OTHER LEG. The
+       name says the money went through that institution, not that it came from the
+       owner's account there: a client paying through Wise names Wise too. In one
+       currency the exact cents carried the rest of the proof; across currencies a
+       few per cent either way is all the amounts agree on, so a rent payment from
+       the owner's Wise account netted a client's invoice paid "via Wise" (review
+       of #70, reproduced in transfers-guards.test.ts). */
+    const crossed = out.currency !== inn.currency;
+    if ((aliases.get(inn.institution) ?? []).some((a) => mentions(outText, a)) && (!crossed || namesOwner(inText))) {
+      return `the payment names ${inn.institution}`;
+    }
+    if ((aliases.get(out.institution) ?? []).some((a) => mentions(inText, a)) && (!crossed || namesOwner(outText))) {
+      return `the receipt names ${out.institution}`;
+    }
+    return namesOwner(outText) && namesOwner(inText) ? "both sides name the account holder" : "";
+  };
+
+  /** How far the receipt is from what was sent, as a share; 0 in one currency. */
+  const fxGap = (out: Row, inn: Row) => {
+    if (out.currency === inn.currency) return 0;
+    if (![out, inn].every((r) => hasRecentRate(inputs.fx, r.currency, out.date))) return Infinity;
+    const sent = convert(-out.amount, out.currency, inn.currency, out.date, inputs.fx);
+    return sent === null ? Infinity : Math.abs(inn.amount / sent - 1);
+  };
+
+  /** Could these two be the two ends of one movement? */
+  const matches = (out: Row, inn: Row) => out.account_id !== inn.account_id && (
+    out.currency === inn.currency
+      ? cents(inn.amount) === -cents(out.amount)
+      // The same number in two currencies is a coincidence, not a conversion.
+      : cents(inn.amount) !== -cents(out.amount)
+        && fxGap(out, inn) < Infinity && Boolean(corroboration(out, inn))
+  );
+
+  /** What lets a match be netted. */
+  const evidence = (out: Row, inn: Row) =>
+    fxGap(out, inn) <= FX_TOLERANCE ? corroboration(out, inn) : "";
+
+  /* Ambiguity is not evidence. Several possible partners are narrowed to the
+     corroborated ones, because a recurring amount puts two transfers in one
+     window and refusing on the count alone netted neither. Still more than one,
+     or none, means we do not know. An exact amount in `currency` outranks a
+     converted one that merely fits the rate. */
+  const only = (partners: Row[], currency: string, proof: (p: Row) => string | null) => {
+    const left = partners.length > 1 ? partners.filter((p) => proof(p)) : partners;
+    const exact = left.filter((p) => p.currency === currency);
+    const best = exact.length ? exact : left;
+    return best.length === 1 ? best[0] : undefined;
+  };
 
   for (const out of rows) {
     if (out.amount >= 0) continue;
@@ -418,52 +529,17 @@ function findPairs(
        the person never touched, changed by touching its partner. What the person
        decided is the row's category; whether its partner is a transfer is evidence
        about the partner. */
-    const candidates = (byAmount.get(-cents(out.amount)) ?? []).filter(
-      (i) => i.account_id !== out.account_id
-        && i.currency === out.currency && days(out.date, i.date) <= WINDOW_DAYS,
-    );
-    // Ambiguity is not evidence. Two possible partners means we do not know.
-    if (candidates.length !== 1) continue;
-    const inn = candidates[0]!;
+    const candidates = inWindow(out.date).filter((i) => i.amount > 0 && matches(out, i));
+    const inn = only(candidates, out.currency, (i) => evidence(out, i));
+    if (!inn) continue;
 
-    // …and the reverse must be unambiguous too, or a single outflow could be
-    // claimed by several inflows in turn.
-    const back = rows.filter(
-      (o) => o.amount < 0 && o.account_id !== inn.account_id
-        && o.currency === inn.currency
-        && cents(o.amount) === -cents(inn.amount) && days(o.date, inn.date) <= WINDOW_DAYS,
-    );
-    if (back.length !== 1) continue;
+    // …and the reverse must single out this outflow too, or a single inflow could be
+    // claimed by several outflows in turn.
+    const back = inWindow(inn.date).filter((o) => o.amount < 0 && matches(o, inn));
+    if (only(back, inn.currency, (o) => evidence(o, inn)) !== out) continue;
 
-    const outText = norm(out.text), inText = norm(inn.text);
-    const namesOwner = (text: string) => ownerTokens.some((t) => mentions(text, t));
-
-    /* TWO ACCOUNTS AT ONE BROKER: only the owner's name on BOTH legs makes it a
-       transfer. Not reported as unconfirmed either — a broker's cash account and
-       depot trade money back and forth daily, and listing each equal pair would
-       bury the ones a person should look at. With no owner name on file nothing
-       here can hold, which is why `changeName` re-runs the pass. */
-    if (
-      out.institution === inn.institution && INVESTMENT_INSTITUTIONS.has(out.institution)
-      && !(namesOwner(outText) && namesOwner(inText))
-    ) continue;
-
-    let reason = "";
-
-    /* ONLY AN AUTHOR'S FLAG IS "ALREADY FLAGGED INTERNAL BY ITS OWN SOURCE". The
-       rows carry their authored view (`authoredFlags`), so a `netting` or `own_name`
-       flag — the rebuild's own, and for `own_name` no evidence about this partner at
-       all — has already been set aside. Only the owner's name on both legs (below)
-       corroborates a pair of own-name legs. */
-    if (out.is_internal || inn.is_internal) {
-      reason = "the other side is already flagged internal by its own source";
-    } else if ((aliases.get(inn.institution) ?? []).some((a) => mentions(outText, a))) {
-      reason = `the payment names ${inn.institution}`;
-    } else if ((aliases.get(out.institution) ?? []).some((a) => mentions(inText, a))) {
-      reason = `the receipt names ${out.institution}`;
-    } else if (namesOwner(outText) && namesOwner(inText)) {
-      reason = "both sides name the account holder";
-    }
+    const reason = evidence(out, inn);
+    if (reason === null) continue;
 
     const toInvestment = isInvestmentDestination(inn.kind, inn.institution);
     const { out: outTarget, inn: inTarget } = pairTargets(
@@ -475,9 +551,11 @@ function findPairs(
       outId: out.id, inId: inn.id,
       outAccountId: out.account_id, inAccountId: inn.account_id,
       toInvestment,
-      date: out.date, amount: Math.abs(out.amount),
+      date: out.date, amount: Math.abs(out.amount), currency: out.currency,
       from: out.account, to: inn.account,
-      reason: reason || "same amount, days apart — but nothing else corroborates it",
+      reason: reason || (out.currency === inn.currency
+        ? "same amount, days apart — but nothing else corroborates it"
+        : `the amounts are more than ${FX_TOLERANCE * 100}% apart at the ECB rate`),
       /* "Already netted" means the legs already hold the flags this run would give
          them, which is not the same as "both internal" now that a broker contribution
          deliberately leaves the outflow countable, and now that a pair over an author's

@@ -25,8 +25,9 @@ const apply = rest.includes("--apply");
 const { report, orphans, ownName } = await reviewTransfers(ctx);
 const pending = report.netted.filter((p) => !p.alreadyNetted);
 
-const eur = (n: number) =>
-  n.toLocaleString("en-IE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+const money = (n: number, currency: string) =>
+  n.toLocaleString("en-IE", { style: "currency", currency, maximumFractionDigits: 0 });
+const eur = (n: number) => money(n, "EUR");
 
 console.log(`\n${report.netted.length} corroborated pairs, ${pending.length} not yet applied.`);
 
@@ -38,16 +39,17 @@ if (pending.length) {
     const verdict = p.toInvestment
       ? "→ investment (outflow stays visible as saving)"
       : "→ internal (both sides netted away)";
-    console.log(`  ${p.date}  ${eur(p.amount).padStart(10)}  ${p.from} → ${p.to}  ${verdict}`);
+    console.log(`  ${p.date}  ${money(p.amount, p.currency).padStart(10)}  ${p.from} → ${p.to}  ${verdict}`);
     console.log(`             because ${p.reason}`);
   }
 }
 
 if (report.unconfirmed.length) {
-  console.log(`\n${report.unconfirmed.length} pairs line up on amount and date but nothing`);
-  console.log("corroborates them. LEFT ALONE — inventing a transfer deletes real spending:");
+  console.log(`\n${report.unconfirmed.length} pairs may be transfers but could not be confirmed.`);
+  console.log("LEFT ALONE — inventing a transfer deletes real spending:");
   for (const p of report.unconfirmed.slice(0, 10)) {
-    console.log(`  ${p.date}  ${eur(p.amount).padStart(10)}  ${p.from} → ${p.to}`);
+    console.log(`  ${p.date}  ${money(p.amount, p.currency).padStart(10)}  ${p.from} → ${p.to}`);
+    console.log(`             ${p.reason}`);
   }
   if (report.unconfirmed.length > 10) {
     console.log(`  … and ${report.unconfirmed.length - 10} more`);

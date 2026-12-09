@@ -657,10 +657,8 @@ The spec defines stdio and Streamable HTTP, with SSE surviving only as the
 request-scoped reply stream inside the latter.
 
 ### 3.3 More adapters — PARTLY DONE
-**Left:** Revolut, Interactive Brokers, Sparkasse (still in `PLANNED`), and the
-cross-currency transfer matching described below — `findTransfers` still pairs
-on equal amounts only. ADR-0016 records how banks would come through an
-aggregator.
+**Left:** Revolut, Interactive Brokers, Sparkasse (still in `PLANNED`). ADR-0016
+records how banks would come through an aggregator.
 
 Revolut, Interactive Brokers, Sparkasse. Formats already researched in `PLANNED`
 — which held those three and never held Wise or Nubank, whatever this section
@@ -670,19 +668,11 @@ Wise and Nubank matter more than their size suggests: money routed
 ING → Wise → Nubank currently leaves the app's world at the first hop and
 reappears nowhere, so it can only be classified by guessing at the ING end.
 
-**AND THE CHAIN STILL DOES NOT RECONCILE, WHICH THIS SECTION PROMISED IT WOULD.**
-Only the first hop closes. `findTransfers` pairs on `cents(amount)` equality, and
-the second hop is a round euro amount out of a Wise EUR balance against an odd-looking
-real amount into Nubank — different amount, different currency, unpairable by construction. So
-importing Wise turns "money vanishes at ING" into "money reached Wise and then
-left for somewhere unknown", and `scripts/net-transfers.ts`'s orphan diagnostic
-then points at exactly the one edge still missing. That is worth having and it is
-not reconciliation.
-
-Closing the second hop needs cross-currency matching, and Wise supplies the only
-oracle for it in any Source: `GET /transfers` states both sides of one movement —
-`sourceValue`/`sourceCurrency`, `targetValue`/`targetCurrency` and the `rate` — and
-the CSV's `Exchange To Amount` column states the target figure per row. `§ 3.3c`
+**THE SECOND HOP CLOSES ONLY APPROXIMATELY.** A euro amount out of a Wise EUR balance
+pairs with the real amount into Nubank when a name corroborates it and the two agree
+at the ECB rate. Wise supplies the only exact oracle for it in any Source:
+`GET /transfers` states both sides of one movement — `sourceValue`/`sourceCurrency`,
+`targetValue`/`targetCurrency` and the `rate` — and the CSV's `Exchange To Amount` column states the target figure per row. `§ 3.3c`
 is where that belongs; `RawTransaction` has no field today that can say "this
 outflow is the same money as that inflow".
 
