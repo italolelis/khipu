@@ -770,6 +770,9 @@ of one account: the one that arrived first keeps its days, and a newcomer fills
 only the days outside them. Matching rows across Routes was rejected, because no
 field beyond the amount is common to all of them — the same payment reads
 differently on each, and two genuine identical payments read the same.
+
+A Route whose last day has been set is RETIRED: its days and rows stay, and it
+never fetches again. That is what the Route an account moved away from becomes.
 _Avoid_: Transport — in the code that names `api | csv | pdf`, and an Aggregator
 and a bank's own API are both `api`. Channel, Feed, Integration.
 
