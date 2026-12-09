@@ -1,7 +1,7 @@
 import { revalidatePath } from "next/cache";
 import type { Scope } from "@/lib/scope";
 import type { JobBeat, JobOutcome } from "@/lib/jobs";
-import { ingest } from "@/lib/sources/importer";
+import { ingest, normaliseIban } from "@/lib/sources/importer";
 import { refreshAdviceAfterSync } from "@/lib/ai/advice";
 import { aggregatorFor } from "@/lib/aggregators/registry";
 import { AggregatorError, type PsuHeaders } from "@/lib/aggregators/types";
@@ -71,12 +71,14 @@ export async function pullBank(
     const result = await aggregator.fetch(consent, { since, psu });
 
     await beat({ phase: "Filing what came back…", total: result.transactions.length });
-    const sum = await ingest(scope, sourceId, result, { since });
+    const sum = await ingest(scope, sourceId, result, { since, route: ROUTE });
 
     /* An account no longer returned is named by what the reader already calls it. */
     const stored = await scope.store.accounts.list();
     const missingNames = result.missingAccounts.map((key) =>
-      stored.find((a) => a.sourceKey === `${sourceId}-${key}`)?.name ?? masked(key));
+      stored.find((a) => a.sourceKey === `${sourceId}-${key}`
+        /* #84: an account keyed before ADR-0015 is found by its IBAN, as the importer finds it. */
+        || (a.institution === sourceId && normaliseIban(a.externalId) === key))?.name ?? masked(key));
 
     const warnings = result.warnings ?? [];
     const detail = [

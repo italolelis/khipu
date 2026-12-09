@@ -9885,7 +9885,7 @@ components:
     ImportPreview:
       type: object
       description: What the commit would do, from running the real import and rolling it back.
-      required: [summary, accounts, range, holdings, extends_history_to, crypto]
+      required: [summary, accounts, range, holdings, covered, extends_history_to, crypto]
       properties:
         summary:
           $ref: "#/components/schemas/ImportSummary"
@@ -9941,6 +9941,39 @@ components:
               delta_pct:
                 description: The change as a share of the earlier quantity. `WITHHELD` for a new or removed position, which has nothing to be a share of.
                 $ref: "#/components/schemas/NumberFigure"
+        covered:
+          type: array
+          description: >-
+            Days left out because another Route (the bank's own connection, an Aggregator
+            connection or an earlier statement) already delivered them, per account. Each
+            Route owns the days it delivered; rows from two Routes are never compared.
+          items:
+            type: object
+            required: [account_id, account, route, from, to, rows]
+            properties:
+              account_id:
+                type: string
+              account:
+                type: string
+                description: The account's name.
+              route:
+                type: string
+                x-extensible-enum: [API, AGGREGATOR, STATEMENT]
+                description: |
+                  The Route that owns these days. `API`: the bank's own connection.
+                  `AGGREGATOR`: a bank connection through an Aggregator. `STATEMENT`: an
+                  earlier statement.
+              from:
+                type: string
+                format: date
+                example: "2026-11-10"
+              to:
+                type: string
+                format: date
+                example: "2026-11-25"
+              rows:
+                type: integer
+                format: int32
         extends_history_to:
           type: [string, "null"]
           format: date
@@ -9976,7 +10009,7 @@ components:
 
     ImportSummary:
       type: object
-      required: [inserted, existing, internal, uncategorised, accounts, warnings, unknown]
+      required: [inserted, existing, covered, internal, uncategorised, accounts, warnings, unknown]
       properties:
         inserted:
           type: integer
@@ -9985,6 +10018,10 @@ components:
           type: integer
           format: int32
           description: Rows already present, which a commit leaves alone.
+        covered:
+          type: integer
+          format: int32
+          description: Rows left out because another Route already owns their day of the account.
         internal:
           type: integer
           format: int32

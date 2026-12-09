@@ -48,7 +48,7 @@ export async function pullSource(
     const result = await adapter.fetch(creds, { since: from });
 
     await beat({ phase: "Filing what came back…", total: result.transactions.length });
-    const sum = await ingest(scope, sourceId, result, { since: from });
+    const sum = await ingest(scope, sourceId, result, { since: from, route: "api" });
     await markSynced(scope, sourceId);
 
     /* WHAT THE ADAPTER COULD NOT DO TRAVELS WITH THE RESULT.
