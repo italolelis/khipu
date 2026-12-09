@@ -2,7 +2,8 @@ import { isFileAdapter } from "@/lib/sources/types";
 import { getAdapter, institutionLabel } from "@/lib/sources/registry";
 import { derivedBalances } from "@/lib/balances";
 import { mintedSourceLabel } from "@/lib/aggregators/identity";
-import { parseFeed, withheldReasonFor, type FeedReport } from "@/lib/aggregators/feed-report";
+import { aggregatorBanks } from "@/lib/aggregators/banks";
+import { noBalanceReason } from "@/lib/aggregators/feed-report";
 import { convert, convertibleCurrencies, loadFxRates, normaliseCurrency } from "@/lib/money/currency";
 import type { BalanceSource } from "@/lib/schema";
 import type { Scope } from "@/lib/scope";
@@ -81,8 +82,9 @@ export type AccountOverview = {
   /**
    * WHY THERE IS NO BALANCE, when the bank said (#82, decision 1). A bank read through
    * the Aggregator that sends no booked balance has it withheld, and this names what
-   * it sent instead ("only ITAV, an available balance"). Null when nobody gave a
-   * reason, which is not the same as zero and is never shown as one.
+   * it sent instead ("only ITAV, an available balance"); with no report, the plain fact
+   * that none is recorded. A sentence whenever `balance` is null, and null only when
+   * there is a balance: the same representation as `FinanceData`'s, which is not zero.
    */
   balanceWithheld: string | null;
   /**
@@ -150,10 +152,7 @@ export async function accountsOverview(
 
   /* THE BANKS CONNECTED THROUGH THE AGGREGATOR: their own names (the label stored
      on connecting) and what their last fetch said about each account's balance. */
-  const banks = new Map<string, { label: string | null; feed: FeedReport | null }>();
-  for (const c of await scope.store.connections.listAll()) {
-    if (c.route === "aggregator") banks.set(c.sourceId, { label: c.label, feed: parseFeed(c.feed) });
-  }
+  const banks = await aggregatorBanks(scope);
 
   const positions = new Map<string, { count: number; value: number }>();
   for (const h of await scope.store.holdings.list()) {
@@ -188,7 +187,7 @@ export async function accountsOverview(
       balanceSource: d ? "derived" as const : r.balance == null ? null : "reported" as const,
       derivedFrom: d ? { rows: d.rows, from: d.from, across: d.across } : null,
       balanceWithheld: balance == null
-        ? withheldReasonFor(r.institution ? banks.get(r.institution)?.feed ?? null : null, r.institution, r.sourceKey)
+        ? noBalanceReason(r.institution ? banks.get(r.institution)?.feed ?? null : null, r.institution, r.sourceKey)
         : null,
       positions: positions.get(r.id) ?? null,
       // At the balance's OWN date. A March snapshot valued at today's rate is a

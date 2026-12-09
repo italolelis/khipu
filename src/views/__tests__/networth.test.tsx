@@ -169,7 +169,28 @@ test("A TOTAL THAT COULD NOT VALUE AN ACCOUNT NAMES IT AND WHY, and never shows 
   ] })))?.value, heroOf(without)?.value);
 });
 
+test("THE EMERGENCY FUND SAYS WHICH LIQUID ACCOUNTS IT DID NOT COUNT, AND EVERY WITHHELD BALANCE SHOWS ITS REASON IN THE LIST", () => {
+  /* The runway excludes an account with no balance; saying nothing made 3.0 months look complete. And the
+     notice names three, so the list below is where every one of them is named, with its reason on the row and
+     not only in a tooltip. */
+  const unvalued = (i: number) => ({
+    id: `u${i}`, name: `Pot ${i}`, kind: "savings", balance: 0, baseBalance: 0, balanceWithheld: `Reason ${i} from the bank.`,
+  });
+  const read = reading(draw(data({
+    accounts: [
+      { id: "a1", name: "Main", kind: "checking", balance: 24_000, baseBalance: 24_000 },
+      unvalued(1), unvalued(2), unvalued(3), unvalued(4),
+    ],
+  })));
+
+  assert.match(read, /4 liquid accounts are not counted in the runway/, "the emergency fund says it");
+  assert.match(read, /Pot 4\n—\n—\n—\nReason 4 from the bank\./, "the fourth is named, with its reason on its row, where the list is");
+  for (let i = 1; i <= 4; i++) assert.match(read, new RegExp(`Reason ${i} from the bank\\.`));
+  assert.match(read, /And 1 more\./);
+});
+
 test("NO UNVALUED ACCOUNT, NO NOTICE", () => {
+  assert.doesNotMatch(reading(draw()), /not counted in the runway/);
   assert.doesNotMatch(reading(draw()), /no balance is known/);
 });
 

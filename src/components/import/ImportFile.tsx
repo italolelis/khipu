@@ -372,7 +372,7 @@ export function ImportFile({ sources }: { sources: FileSource[] }) {
                another Route already brought are left out rather than compared. `?.`
                because a preview staged before the field existed is stored JSON. */
             <Callout variant="info">
-              {plan.summary.covered} row{plan.summary.covered === 1 ? " is" : "s are"} left out,
+              {plan.summary.coveredRows} row{plan.summary.coveredRows === 1 ? " is" : "s are"} left out,
               on days already in Khipu from another route:
               <ul className="mt-1 list-disc pl-4">
                 {plan.covered.map((c) => (

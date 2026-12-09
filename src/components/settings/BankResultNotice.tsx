@@ -5,18 +5,20 @@ import { Callout } from "@/components/ui/section";
 /* ---------------------------------------------------------------------------
    WHAT THE BANK'S CALLBACK SAID, SHOWN ONCE (#83; the callback is #82).
 
-   THE CALLBACK REDIRECTS TO `/settings?bank=connected|refused&message=…` because a
-   redirect cannot carry state any other way, and the sentence is the Service's
-   (`completeBankConsent`). It is shown once: the parameters are stripped from the
+   THE CALLBACK REDIRECTS TO `/settings?bank=connected|refused&reason=<code>` because a
+   redirect cannot carry state any other way. The reason is a code from a closed set
+   (`lib/aggregators/consent-reason.ts`), and the page maps it to a fixed sentence
+   (`resultNotice`). It is shown once: the parameters are stripped from the
    address after the first paint, so a reload, a bookmark or a link pasted to
    someone does not replay "connected".
 
-   THE MESSAGE IS TEXT FROM A URL, which anyone can write. It is capped by the page
-   (`resultMessage`), drawn as text and never as markup, and carries no link or
-   action, so the worst a crafted one can do is show a sentence in a callout.
+   NO TEXT FROM THE URL IS EVER DRAWN, because anyone can write a URL. A `message`
+   parameter used to carry a sentence and Settings showed it, so a crafted link put
+   arbitrary words inside Khipu. Now the URL picks among the fixed sentences, and an
+   unknown code gets a generic one.
 --------------------------------------------------------------------------- */
 
-const PARAMS = ["bank", "message", "source"] as const;
+const PARAMS = ["bank", "reason", "message", "source"] as const;
 
 export function BankResultNotice({ outcome, message }: { outcome: "connected" | "refused"; message: string | null }) {
   useEffect(() => {

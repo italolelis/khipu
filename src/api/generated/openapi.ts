@@ -5517,7 +5517,7 @@ export interface components {
              * Format: int32
              * @description Rows left out because another Route already owns their day of the account.
              */
-            covered: number;
+            covered_rows: number;
             /** Format: int32 */
             internal: number;
             /** Format: int32 */

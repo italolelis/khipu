@@ -694,13 +694,16 @@ pensions (khipu-private#62).
 API sources now take a range — 90 days, a year, or everything — with the
 adapter declaring what a full pull costs so the UI can warn before it hangs.
 
-### 3.3a Banks through an Aggregator — PLANNED
+### 3.3a Banks through an Aggregator — BUILT, SPIKE QUESTIONS OPEN
 The decisions are in ADR-0016 (amended 2026-12-09), with ADR-0015 and ADR-0017; the
 evidence is `docs/research/open-banking-research.md`. Enable Banking, free restricted
 mode, each user bringing their own application. Plaid is the candidate for the US
 later, not Europe. The slices, in order, each its own PR:
 
-1. **Spike.** The Enable Banking mapper as production code, under
+1. **Spike** (built: the mapper and `scripts/enablebanking-probe.ts`; the runs against
+   the Mock ASPSP and the maintainer's bunq are the reader's, and their answers are
+   not recorded here, so the assumptions marked `ASSUMPTION(spike #76)` stay open).
+   The Enable Banking mapper as production code, under
    `src/lib/aggregators/enablebanking/`, with unit tests over invented fixtures built
    from the vendor's OpenAPI spec (both signed and unsigned amounts, a sign conflict,
    identical same-day rows, a missing entry reference, each balance type). A thin
@@ -712,12 +715,12 @@ later, not Europe. The slices, in order, each its own PR:
    redirect points at an HTTPS URL Khipu does not serve and the `code` is pasted from
    the address bar. It answers research § 8 and whether the vendor accepts a non-HTTPS
    redirect.
-2. **Runtime.** Node 22 to the current LTS in both `Dockerfile` stages (check the
+2. **Runtime** (built: Node 26, the Active LTS). Node 22 to the current LTS in both `Dockerfile` stages (check the
    distroless tag exists), for hybrid post-quantum TLS. Full verification, including
    `npm test`, since a major can break the native SQLite module.
 3. **ADR-0017** (built, #78): sync only on the reader's act; `freshness.ts`'s cadence and
    `/internal/sources/refresh` went.
-4. **The port and Enable Banking, for banks with no existing Route.**
+4. **The port and Enable Banking, for banks with no existing Route** (built).
    - Schema: Connections unique per user, Source and Route; a Consent record (session,
      valid until, accounts, status) replaced on renewal; a single-use consent `state`
      with a thirty-minute expiry. Both schemas, the chain, a rehearsal on a copy.
@@ -733,11 +736,11 @@ later, not Europe. The slices, in order, each its own PR:
      A row per bank: state, renew by, last sync, and what the bank actually sends.
    - The callback route, the full-history pull, `expired` from the error code, the
      fourteen-day renewal notice, disconnect. The fake port covers each failure case.
-5. **ADR-0015**: accounts keyed on IBAN, spans; bunq's accounts re-keyed once,
+5. **ADR-0015** (built): accounts keyed on IBAN, spans; bunq's accounts re-keyed once,
    rehearsed on a copy.
-6. **bunq comparison**: the Aggregator Connection in comparing mode, a comparison
+6. **bunq comparison** (built): the Aggregator Connection in comparing mode, a comparison
    record per sync, condition 2's verdict on the bunq Connection.
-7. **Switch**: the reader's act once the five conditions hold; the API Route retired;
+7. **Switch** (built): the reader's act once the five conditions hold; the API Route retired;
    "revoke the key in the bunq app" stays on screen until marked done.
 
 **The hard part** is not the API, which is small and well specified. It is that the

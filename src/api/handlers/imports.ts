@@ -37,7 +37,7 @@ export function toWireStaged(s: StagedImport): WireStaged {
     expires_at: iso(s.expiresAt),
     preview: {
       summary: {
-        inserted: p.summary.inserted, existing: p.summary.existing, covered: p.summary.covered ?? 0,
+        inserted: p.summary.inserted, existing: p.summary.existing, covered_rows: p.summary.coveredRows ?? 0,
         internal: p.summary.internal,
         uncategorised: p.summary.uncategorised, accounts: p.summary.accounts,
         warnings: p.summary.warnings, unknown: p.summary.unknown,

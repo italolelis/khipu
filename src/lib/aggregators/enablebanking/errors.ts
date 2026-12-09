@@ -127,9 +127,11 @@ export class EnableBankingError extends Error {
     readonly status: number,
     message: string,
     readonly detail?: unknown,
+    /** Only for a refusal the vendor sends WITHOUT a code but recognisably (`client.ts`). A code always decides. */
+    kind?: EbErrorKind,
   ) {
     super(message);
     this.name = "EnableBankingError";
-    this.kind = errorKindOf(code);
+    this.kind = code ? errorKindOf(code) : (kind ?? "unknown");
   }
 }

@@ -156,6 +156,8 @@ test("NO COMPARISON YET IS NOT A PASS, AND SAYS NOTHING WAS COMPARED", () => {
   assert.equal(v.firstDay, null);
   assert.equal(v.lastDifference, null);
   assert.match(v.summary, /^Not compared yet/);
+  assert.equal(verdict([], names, "Example Bank").summary, "Not compared yet: sync Example Bank to compare the bank connection with the API.");
+  assert.doesNotMatch(v.summary, /bunq/);
 });
 
 test("THE SUMMARY STATES THE COUNTS", () => {

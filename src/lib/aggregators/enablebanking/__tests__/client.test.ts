@@ -216,6 +216,23 @@ test("the same HTTP status means different things by code, and no code means unk
   assert.equal(novel.code, "SOMETHING_NEW");
 });
 
+test("an application not yet active is refused with no code, and is still named an application problem", async () => {
+  /* The body is the one a production application gave before an account was
+     linked to it (spike #76): a 403, a message, and no `error` code. */
+  const at403 = async (body: unknown) => {
+    const { eb } = client({ "GET /aspsps": [{ status: 403, body }] });
+    return eb.aspsps({ country: "NL" }).then(() => null, (e: EnableBankingError) => e);
+  };
+  const inactive = (await at403({ message: "Application is not active", code: 403 }))!;
+  assert.equal(inactive.kind, "application");
+  assert.equal(inactive.code, null);
+  assert.match(inactive.message, /link an account/i);
+  // A code always decides, whatever the message says.
+  assert.equal((await at403({ message: "Application is not active", error: "ASPSP_ERROR" }))!.kind, "bank");
+  // Any other codeless 403 stays unknown: the message is matched, not the status.
+  assert.equal((await at403({ message: "Forbidden" }))!.kind, "unknown");
+});
+
 test("errorKindOf is total over the listed codes", () => {
   for (const [code, kind] of Object.entries(EXPECTED)) assert.equal(errorKindOf(code), kind);
   assert.equal(errorKindOf(undefined), "unknown");

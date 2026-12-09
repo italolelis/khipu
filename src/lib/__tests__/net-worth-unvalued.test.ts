@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { netWorth } from "@/lib/selectors";
+import { emergencyRunway, netWorth } from "@/lib/selectors";
 import type { FinanceData } from "@/lib/schema";
 
 /* ---------------------------------------------------------------------------
@@ -65,4 +65,19 @@ test("AN ACCOUNT THAT REALLY HOLDS NOTHING IS NOT A GAP", () => {
   const nw = netWorth(data([acct({ id: "g", name: "Empty", balance: 0, baseBalance: 0, balanceSource: "reported" })]));
 
   assert.deepEqual(nw.unvalued, []);
+});
+
+test("THE EMERGENCY RUNWAY NAMES THE LIQUID ACCOUNTS IT LEFT OUT, AND ITS FIGURE IS OF WHAT IS KNOWN", () => {
+  /* The runway divides liquid cash by committed spend. An account with no known balance is not in `liquid`, and
+     the runway used to leave it out without saying so: the months read as complete. */
+  const r = emergencyRunway(data([
+    acct({ id: "a", name: "Main", balance: 6_000, baseBalance: 6_000 }),
+    acct({ id: "b", name: "Savings pot", kind: "savings", balanceWithheld: WHY }),
+    acct({ id: "c", name: "Broker cash", kind: "brokerage", balanceWithheld: WHY }),
+  ]), 2_000);
+
+  assert.equal(r.liquid, 6_000);
+  assert.equal(r.months, 3);
+  assert.deepEqual(r.unvalued, [{ name: "Savings pot", currency: "EUR", reason: WHY }], "only liquid accounts are in the runway");
+  assert.deepEqual(emergencyRunway(data([acct({ id: "a", name: "Main", balance: 6_000, baseBalance: 6_000 })]), 2_000).unvalued, []);
 });

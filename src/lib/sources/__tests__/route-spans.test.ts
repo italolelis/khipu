@@ -121,7 +121,7 @@ test("A STATEMENT IMPORTED AFTER AN AGGREGATOR CONNECTION FILLS ONLY THE DAYS BE
   const statement = fetched([account], days(IBAN_ING, "2026-11-01", "2026-11-25", "csv"));
   const plan = await planImport(scope, "ing", statement, { route: "statement" });
   assert.equal(plan.summary.inserted, 9, "only 1–9 November are outside the Connection's days");
-  assert.equal(plan.summary.covered, 16, "10–25 November belong to the live Connection");
+  assert.equal(plan.summary.coveredRows, 16, "10–25 November belong to the live Connection");
   assert.deepEqual(
     plan.covered.map((c) => ({ from: c.from, to: c.to, rows: c.rows, route: c.route })),
     [{ from: "2026-11-10", to: "2026-11-25", rows: 16, route: "aggregator" }],
@@ -145,7 +145,7 @@ test("A ROUTE WITH NO CONNECTION ENDS AT ITS LAST ROW, and keeps its rows", asyn
 
   const plan = await planImport(scope, "ing", fetched([account], days(IBAN_ING, "2026-11-15", "2026-11-25", "csv")), { route: "statement" });
   assert.equal(plan.summary.inserted, 5, "21–25 November are after a disconnected Route's last row");
-  assert.equal(plan.summary.covered, 6);
+  assert.equal(plan.summary.coveredRows, 6);
   const [stored] = (await scope.store.accounts.list()).filter((a) => a.institution === "ing");
   assert.equal((await datesIn(scope, stored!.id)).length, 11, "disconnecting removed nothing");
 });
@@ -160,11 +160,11 @@ test("THE ROUTE THAT ARRIVED FIRST KEEPS ITS DAYS, and its own file can be impor
   await scope.store.connections.save("ing", { status: "connected" }, "aggregator");
   const sum = await ingest(scope, "ing", fetched([account], days(IBAN_ING, "2026-11-08", "2026-11-14", "ref")), { route: "aggregator" });
   assert.equal(sum.inserted, 4, "the newcomer fills 8, 9, 13 and 14 November only");
-  assert.equal(sum.covered, 3);
+  assert.equal(sum.coveredRows, 3);
 
   // The statement again: its days are still its own, so nothing is refused.
   const again = await planImport(scope, "ing", statement, { route: "statement" });
-  assert.equal(again.summary.covered, 0, "the span around the statement refused the statement's own rows");
+  assert.equal(again.summary.coveredRows, 0, "the span around the statement refused the statement's own rows");
   assert.equal(again.summary.existing, 3);
 });
 
@@ -182,7 +182,7 @@ test("A LIVE API ROUTE OWNS EVERY DAY FROM ITS FIRST ROW: the Aggregator fills o
     days(IBAN, "2026-11-05", "2026-11-25", "ref"),
   ), { route: "aggregator" });
   assert.equal(sum.inserted, 5, "only 5–9 November are before the API's first row");
-  assert.equal(sum.covered, 16);
+  assert.equal(sum.coveredRows, 16);
 
   const [main] = (await scope.store.accounts.list()).filter((a) => a.institution === "bunq");
   const latest = (await scope.store.reports.latestBalances()).find((b) => b.accountId === main!.id);

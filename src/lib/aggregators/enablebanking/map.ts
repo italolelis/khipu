@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { AccountKind } from "@/lib/schema";
 import type { RawAccount, RawTransaction } from "@/lib/sources/types";
 import type { OptionalField, RefusalReason } from "../types";
+import type { BankQuirks } from "./bank-quirks";
 import type { EbAccountResource, EbAmount, EbBalance, EbCashAccountType, EbTransaction } from "./wire";
 
 /* ---------------------------------------------------------------------------
@@ -19,19 +20,22 @@ import type { EbAccountResource, EbAmount, EbBalance, EbCashAccountType, EbTrans
    it agrees, and one that contradicts the indicator is refused as a sign
    conflict. Applying our own sign to an already-signed figure is the trap that
    shipped twice in the broker adapters (AGENTS.md § Broker data).
-   // ASSUMPTION(spike #76): whether bunq's amounts arrive signed is unknown; the
-   // probe counts `amountSigns` so the answer is measured, not guessed.
+   Measured on bunq by spike #76 (2026-12-09): every amount unsigned, the
+   indicator on every row, both directions present.
 
    THE DATE IS `transaction_date`, ELSE `booking_date`, NEVER `value_date`. The
    value date is the interest date and runs weeks off on a card, which moves
    spending into the wrong month. Transaction date first because bunq's own
    adapter dates by `created`, so its months stay put when it changes Route.
-   // ASSUMPTION(spike #76): which of these bunq fills is unknown; the probe
-   // counts `dateSource`.
+   Measured on bunq by spike #76: both dates on every row and always equal; the
+   value date differed on about a third of rows and is ignored, as intended.
 
-   A ROW'S ID FOLLOWS ADR-0015. The bank's `entry_reference` where present: the
-   vendor keeps it "unique and immutable for accounts with the same
-   identification hashes". Otherwise a NAME-BASED hash (never random, which would
+   A ROW'S ID FOLLOWS ADR-0015 AND NEVER DEPENDS ON WHAT ELSE THE FETCH HOLDS. The
+   bank's `entry_reference` where present, bare: the vendor keeps it "unique and
+   immutable for accounts with the same identification hashes". Rows identical in
+   reference and content get an occurrence number; one reference on rows that
+   DIFFER is refused for all of them (the argument is at the id rule below).
+   Otherwise a NAME-BASED hash (never random, which would
    be new on every fetch) of date, amount, currency and description, plus the
    balance after the row where sent, plus the occurrence number among rows
    otherwise identical that day, so two coffees stay two rows. Fetch windows are
@@ -47,6 +51,11 @@ import type { EbAccountResource, EbAmount, EbBalance, EbCashAccountType, EbTrans
    balance in `XXX` (multi-currency or unknown, per the reference) is not a
    candidate. With no candidate, the balance is withheld and the reason names
    the types the bank did send, so the dash on screen is never a mystery.
+
+   ONE BANK MAY READ OTHERWISE, ON EVIDENCE (`bank-quirks.ts`). bunq sends no
+   booked balance at all, only ITAV, and its current account as `CARD`; the spike
+   showed its ITAV equal to the balance its own app shows. Those two readings are
+   bunq's entry there, and every other bank keeps the rules above.
 --------------------------------------------------------------------------- */
 
 /* The refusal reasons and the optional fields are the PORT's words (`../types.ts`), so
@@ -109,12 +118,8 @@ export function mapTransactions(accountExternalId: string, rows: readonly EbTran
   };
   const refuse = (r: RefusalReason) => { out.refused[r] = (out.refused[r] ?? 0) + 1; };
 
-  /* A repeated entry reference is counted first, so EVERY row carrying it gets
-     the same treatment whatever order the bank returned them in. Those rows take
-     the reference plus their content hash: an overwrite of one real payment by
-     another under a shared id would lose it silently.
-     // ASSUMPTION(spike #76): how often a bank repeats one is unknown; a later
-     // window holding only one of the pair would give it the bare reference. */
+  /* A repeated entry reference is counted, for the report. What it does to ids is decided below and never by
+     how many rows happen to share it in THIS fetch. */
   const refCount = new Map<string, number>();
   for (const r of rows) {
     const ref = r.status === "BOOK" ? text(r.entry_reference) : undefined;
@@ -122,10 +127,10 @@ export function mapTransactions(accountExternalId: string, rows: readonly EbTran
   }
   out.duplicateEntryReferences = [...refCount.values()].filter((n) => n > 1).length;
 
-  /* Pass one: map each row; hashed ids get their occurrence number in pass two,
-     over a canonical order, so it does not depend on the order rows arrived. */
-  type Pending = { t: RawTransaction; groupKey: string };
-  const hashed: Pending[] = [];
+  /* Pass one: map each row; ids are assigned in pass two, once every mappable row is known, and by rules that
+     read only the row itself and rows IDENTICAL to it, so no id depends on what else the fetch holds. */
+  type Pending = { t: RawTransaction; groupKey: string; ref: string | undefined };
+  const pending: Pending[] = [];
 
   for (const r of rows) {
     if (r.status !== "BOOK") {
@@ -190,26 +195,40 @@ export function mapTransactions(accountExternalId: string, rows: readonly EbTran
       after ? `${after.sign === "-" ? "-" : ""}${after.magnitude} ${r.balance_after_transaction!.currency}` : "",
     ].join("|");
 
-    if (ref && (refCount.get(ref) ?? 0) === 1) {
-      t.externalId = `ref:${ref}`;
-      out.idSource.entryReference++;
-    } else if (ref) {
-      t.externalId = `ref:${ref}~${sha(groupKey)}`;
-      out.idSource.entryReference++;
-    } else {
-      hashed.push({ t, groupKey });
-      out.idSource.hash++;
-    }
-    out.transactions.push(t);
+    pending.push({ t, groupKey, ref });
   }
 
+  /* THE ID RULE (ADR-0015), STABLE ACROSS FETCHES.
+     - A row with an `entry_reference` is `ref:<reference>`: the vendor keeps it unique and immutable.
+     - Rows identical in reference AND content (`groupKey` carries the day) are told apart by an occurrence number,
+       `ref:<reference>#2`, the same rule the hashed ids use. Identical rows have no order, so which is "first" is
+       immaterial and a later fetch holding only one of them gets an id the earlier fetch already made.
+     - ONE REFERENCE ON ROWS THAT DIFFER IN CONTENT is refused for every row carrying it, and counted. The
+       alternatives each fail: the bare reference for both overwrites one payment with the other; a content hash
+       added only when a fetch happens to hold the pair is the bug this replaces (a later fetch with one of them
+       files it under another id, a duplicate); a content hash always is stable only if content never changes, and
+       content (a description settling, a balance) is the less trustworthy half of the pair. Refusing both is the same
+       answer in every fetch and in any order, and nothing is ever overwritten, so a fetch holding only one of the
+       pair files it under the bare reference without conflict. It is the reader's to hear about: the report names
+       the count (`refused["duplicate-reference"]`).
+     - Without a reference: a hash of the content, plus the occurrence number among identical rows. */
+  const contentsOf = new Map<string, Set<string>>();
+  for (const p of pending) {
+    if (!p.ref) continue;
+    const set = contentsOf.get(p.ref) ?? new Set<string>();
+    set.add(p.groupKey);
+    contentsOf.set(p.ref, set);
+  }
   const occurrences = new Map<string, number>();
-  for (const p of hashed) {
-    const n = (occurrences.get(p.groupKey) ?? 0) + 1;
-    occurrences.set(p.groupKey, n);
-    /* Rows sharing a group key are identical in every field the id reads, so
-       which one is "first" is immaterial: the SET of ids is the same. */
-    p.t.externalId = `h:${sha(p.groupKey)}${n > 1 ? `-${n}` : ""}`;
+  for (const p of pending) {
+    if (p.ref && (contentsOf.get(p.ref)?.size ?? 0) > 1) { refuse("duplicate-reference"); continue; }
+    const base = p.ref ? `ref:${p.ref}` : `h:${sha(p.groupKey)}`;
+    const key = `${base}\n${p.groupKey}`;
+    const n = (occurrences.get(key) ?? 0) + 1;
+    occurrences.set(key, n);
+    p.t.externalId = n > 1 ? `${base}${p.ref ? "#" : "-"}${n}` : base;
+    out.idSource[p.ref ? "entryReference" : "hash"]++;
+    out.transactions.push(p.t);
   }
 
   return out;
@@ -249,13 +268,19 @@ const TYPE_LABEL: Record<EbCashAccountType, string> = {
 };
 
 export type ReportedBalance =
-  | { ok: true; type: "CLBD" | "ITBD"; amount: number; currency: string; asOf?: string }
+  | { ok: true; type: "CLBD" | "ITBD" | "ITAV"; amount: number; currency: string; asOf?: string }
   | { ok: false; reason: string; typesSent: string[] };
 
 const PREFERRED = ["CLBD", "ITBD"] as const;
 
-export function reportedBalance(balances: readonly EbBalance[], accountCurrency: string): ReportedBalance {
-  for (const type of PREFERRED) {
+export function reportedBalance(
+  balances: readonly EbBalance[],
+  accountCurrency: string,
+  /** Take ITAV after the booked types. Only for a bank whose ITAV is its balance, on an account with no credit line. */
+  availableIsBalance = false,
+): ReportedBalance {
+  const candidates: ReadonlyArray<"CLBD" | "ITBD" | "ITAV"> = availableIsBalance ? [...PREFERRED, "ITAV"] : PREFERRED;
+  for (const type of candidates) {
     for (const b of balances) {
       if (b.balance_type !== type) continue;
       const amount = parseAmount(b.balance_amount);
@@ -272,7 +297,7 @@ export function reportedBalance(balances: readonly EbBalance[], accountCurrency:
   const typesSent = [...new Set(balances.map((b) => String(b.balance_type)))].sort();
   if (!typesSent.length) return { ok: false, reason: "The bank sent no balance for this account.", typesSent };
   const unusable = balances
-    .filter((b) => (PREFERRED as readonly string[]).includes(String(b.balance_type)))
+    .filter((b) => (candidates as readonly string[]).includes(String(b.balance_type)))
     .map((b) => `${b.balance_type} in ${b.balance_amount?.currency ?? "no currency"}`);
   const reason = unusable.length
     ? `The bank's booked balance cannot be used (${unusable.join(", ")}); it sent ${typesSent.join(", ")}.`
@@ -283,17 +308,22 @@ export function reportedBalance(balances: readonly EbBalance[], accountCurrency:
 export function mapAccount(
   a: EbAccountResource,
   balances: readonly EbBalance[],
+  /** What the session's bank means by the vendor's words (`bank-quirks.ts`). None: the general rules. */
+  quirks: BankQuirks = {},
 ): { account: RawAccount; key: AccountKey; balance: ReportedBalance } {
   const key = accountKey(a);
-  const balance = reportedBalance(balances, a.currency);
+  /* A declared credit limit is what makes ITAV overstate a balance, so even a
+     bank whose ITAV is its balance gets no ITAV on an account that has one. */
+  const balance = reportedBalance(balances, a.currency, quirks.availableIsBalance === true && !a.credit_limit);
+  const cardIsCurrent = quirks.cardIsCurrentAccount === true && a.cash_account_type === "CARD";
   /* NAMED BY `details` OR `product`, NEVER BY `name`: in the reference `name` is
      "Account holder(s) name", a person, and putting it on every screen that
      lists accounts is both wrong and a needless spread of personal data. */
-  const name = text(a.details) ?? text(a.product) ?? TYPE_LABEL[a.cash_account_type] ?? "Account";
+  const name = text(a.details) ?? text(a.product) ?? (cardIsCurrent ? TYPE_LABEL.CACC : TYPE_LABEL[a.cash_account_type]) ?? "Account";
   const account: RawAccount = {
     externalId: key.externalId,
     name,
-    kind: KIND[a.cash_account_type] ?? "other",
+    kind: cardIsCurrent ? "checking" : (KIND[a.cash_account_type] ?? "other"),
     currency: a.currency,
     iban: key.by === "iban" ? key.externalId : null,
   };

@@ -785,7 +785,7 @@ export function netWorth(d: FinanceData, today = new Date().toISOString().slice(
 export function emergencyRunway(
   d: FinanceData, committedMonthly: number, prefs?: Partial<Preferences>,
 ) {
-  const { total: liquid } = sumInBase(d.accounts.filter((a) => LIQUID_KINDS.has(a.kind)));
+  const { total: liquid, unvalued } = sumInBase(d.accounts.filter((a) => LIQUID_KINDS.has(a.kind)));
   /* UNDEFINED, NOT ZERO, WITH NOTHING COMMITTED. This was `: 0`, and a
      six-figure balance then read "covers 0.0 months — a gap of €0", flagged
      amber, on a month whose committed spend simply had not arrived yet. Nothing
@@ -793,7 +793,13 @@ export function emergencyRunway(
      caller say which it is showing. */
   const months = committedMonthly > 0 ? liquid / committedMonthly : undefined;
   const target = prefs?.emergencyMonths ?? DEFAULT_PREFERENCES.emergencyMonths;
-  return { liquid, months, target, ok: months !== undefined && months >= target };
+  /* THE LIQUID ACCOUNTS NOBODY HAS A BALANCE FOR, which `liquid` leaves out (`sumInBase`). The months are of what
+     is known, and a caller must say so beside them, as net worth does (`NetWorth.unvalued`): a runway that reads as
+     complete over a total that is not is the quiet kind of wrong this product exists to avoid. */
+  return {
+    liquid, months, target, ok: months !== undefined && months >= target,
+    unvalued: unvalued.map((a) => ({ name: a.name, currency: a.currency, reason: a.balanceWithheld! })),
+  };
 }
 
 /** Cash earning below the threshold, with the annual yield being given up. */

@@ -43,7 +43,7 @@
    vendor's hash), so the importer reattaches them: renewal never makes an account.
 
    HTTPS. Starting a Consent is refused without an `https:` base URL
-   (`lib/aggregators/redirect.ts`, ASSUMPTION(spike #76) there), and
+   (`lib/aggregators/redirect.ts`, confirmed by spike #76), and
    `listBankConnections` says so up front, so a reader does not find out at
    their bank.
 --------------------------------------------------------------------------- */
@@ -52,6 +52,7 @@ import { aggregatorFor } from "@/lib/aggregators/registry";
 import { bankIdentity, mintedSourceCountry } from "@/lib/aggregators/identity";
 import { consentRedirect, type ConsentRedirect } from "@/lib/aggregators/redirect";
 import type { ComparisonVerdict } from "@/lib/aggregators/comparison";
+import { CONNECTED_REASONS, type BankConsentReason } from "@/lib/aggregators/consent-reason";
 import { readSwitch, type SwitchView } from "@/lib/sources/bank-switch";
 import { describeFeed, parseFeed, type FeedSummary } from "@/lib/aggregators/feed-report";
 import {
@@ -61,15 +62,15 @@ import { institutionLabel } from "@/lib/sources/registry";
 import { SourceUnreachable } from "@/lib/sources/timeout";
 import { getProfile as readProfile } from "@/lib/profile";
 import type { Scope } from "@/lib/scope";
-import type { ConsentStatus } from "@/domain/aggregator";
-import { CONNECTION_STATES, type ConnectionState } from "@/domain/connections";
+import { consentInForce, type ConsentStatus } from "@/domain/aggregator";
+import { AGGREGATOR_ROUTE, CONNECTION_STATES, type ConnectionState } from "@/domain/connections";
 import {
   assertMay, defineOperation, OperationNotFound, OperationRefused, type Ctx, type RunOptions,
 } from "./operation";
 import { requestSync, JobBusy } from "./sources";
 import type { JobView } from "./jobs";
+import { isoDay } from "@/lib/iso-day";
 
-const ROUTE = "aggregator" as const;
 
 /** The renewal notice appears this many days before a Consent ends (spec #73 story 41). */
 export const RENEWAL_NOTICE_DAYS = 14;
@@ -80,7 +81,6 @@ export const NO_ACCOUNTS_DETAIL =
 
 const DAY = 86_400;
 const nowSeconds = () => Math.floor(Date.now() / 1000);
-const isoDay = (s: number) => new Date(s * 1000).toISOString().slice(0, 10);
 
 /* --------------------------------- helpers --------------------------------- */
 
@@ -118,15 +118,18 @@ export function bankConnectReadiness(): BankConnectReadiness {
   return { ...r, available: r.https && r.url !== null };
 }
 
-/** Where the callback sends the reader afterwards: Settings, carrying one sentence to show. */
-export function bankConsentReturnUrl(requestUrl: string, outcome: { ok: boolean; message: string; sourceId?: string }): string {
+/**
+ * Where the callback sends the reader afterwards: Settings, carrying a CODE (`lib/aggregators/consent-reason.ts`)
+ * and never text. The page owns the sentences, so a crafted link cannot put its own words in Khipu's UI.
+ */
+export function bankConsentReturnUrl(requestUrl: string, outcome: { reason: BankConsentReason; sourceId?: string }): string {
   const base = process.env.APP_BASE_URL?.trim();
   let root: URL;
   try { root = new URL(base || requestUrl); } catch { root = new URL(requestUrl); }
   const to = new URL(`${root.pathname.replace(/\/+$/, "")}/settings`, root.origin);
-  to.searchParams.set("bank", outcome.ok ? "connected" : "refused");
+  to.searchParams.set("bank", CONNECTED_REASONS.includes(outcome.reason) ? "connected" : "refused");
+  to.searchParams.set("reason", outcome.reason);
   if (outcome.sourceId) to.searchParams.set("source", outcome.sourceId);
-  to.searchParams.set("message", outcome.message);
   return to.toString();
 }
 
@@ -146,9 +149,10 @@ async function aggregatorOf(scope: Scope): Promise<Aggregator> {
 }
 
 /** A vendor refusal as the reader's refusal; anything else propagates. */
-function refusedBy(e: unknown, doing: string): never {
-  if (e instanceof AggregatorError) throw new OperationRefused(`${doing}: ${withCode(e)}`);
-  if (e instanceof SourceUnreachable) throw new OperationRefused(`${doing}: ${e.message}`);
+function refusedBy(e: unknown, doing: string, reason?: BankConsentReason): never {
+  const refuse = (message: string) => reason ? new BankConsentRefused(reason, message) : new OperationRefused(message);
+  if (e instanceof AggregatorError) throw refuse(`${doing}: ${withCode(e)}`);
+  if (e instanceof SourceUnreachable) throw refuse(`${doing}: ${e.message}`);
   throw e;
 }
 
@@ -287,7 +291,7 @@ export const recordBankConsent = defineOperation<ConsentRecord, { state: Connect
       statusDetail: empty
         ? NO_ACCOUNTS_DETAIL
         : `Permission granted until ${isoDay(i.consent!.validUntil)}. Pulling the full history your bank gives.`,
-    }, ROUTE);
+    }, AGGREGATOR_ROUTE);
     if (i.consent) await ctx.scope.store.aggregator.replaceConsent(i.sourceId, { ...i.consent, status: "active" });
     return { state: "configured" };
   },
@@ -295,12 +299,32 @@ export const recordBankConsent = defineOperation<ConsentRecord, { state: Connect
 
 export type BankConsentOutcome = {
   sourceId: string;
+  /** Why it ended this way, as a code the callback carries to Settings (never the sentence). */
+  reason: BankConsentReason;
   bankName: string;
   /** The full-history pull, or null when there was nothing to pull (no accounts). */
   job: JobView | null;
   /** One sentence for Settings. */
   message: string;
 };
+
+/** A refusal of the callback, carrying the code Settings turns into a fixed sentence. The message stays for callers that are not the callback. */
+export class BankConsentRefused extends OperationRefused {
+  constructor(readonly reason: BankConsentReason, message: string) {
+    super(message);
+  }
+}
+
+/** The reason a vendor failure is shown as: the few kinds the reader can act on, else the generic one. Never the vendor's text or code. */
+function reasonOfVendorFailure(e: unknown): BankConsentReason {
+  if (!(e instanceof AggregatorError)) return "vendor-error";
+  switch (e.kind) {
+    case "redirect": return "redirect";
+    case "authorization-code": return "authorization-code";
+    case "application": return "application";
+    default: return "vendor-error";
+  }
+}
 
 const STATE_REFUSED =
   "This bank link is not valid: it was already used, it is more than thirty minutes old, or it was not started here. Start again from Settings.";
@@ -317,15 +341,15 @@ export async function completeBankConsent(
 ): Promise<BankConsentOutcome> {
   assertMay(ctx, "completeBankConsent", "khipu.sources.write");
   const state = typeof input.state === "string" ? input.state.trim() : "";
-  if (!state) throw new OperationRefused(STATE_REFUSED);
+  if (!state) throw new BankConsentRefused("state-invalid", STATE_REFUSED);
   const { sourceId } = await spendBankConsentState(ctx, { stateHash: hashState(state) });
-  if (!sourceId) throw new OperationRefused(STATE_REFUSED);
+  if (!sourceId) throw new BankConsentRefused("state-invalid", STATE_REFUSED);
 
   if (input.error) {
     const why = input.errorDescription ? `${input.errorDescription} (${input.error})` : input.error;
-    throw new OperationRefused(`Your bank did not give permission: ${why}. Nothing was changed.`);
+    throw new BankConsentRefused("consent-refused", `Your bank did not give permission: ${why}. Nothing was changed.`);
   }
-  if (!input.code) throw new OperationRefused("Your bank sent no authorisation code back. Start again from Settings.");
+  if (!input.code) throw new BankConsentRefused("no-code", "Your bank sent no authorisation code back. Start again from Settings.");
 
   const aggregator = await aggregatorOf(ctx.scope);
   let completed;
@@ -334,12 +358,12 @@ export async function completeBankConsent(
   } catch (e) {
     if (e instanceof AggregatorError && e.kind === "no-accounts") {
       await recordBankConsent(ctx, { sourceId, bankName: null, consent: null });
-      return { sourceId, bankName: institutionLabel(sourceId), job: null, message: NO_ACCOUNTS_DETAIL };
+      return { sourceId, reason: "no-accounts", bankName: institutionLabel(sourceId), job: null, message: NO_ACCOUNTS_DETAIL };
     }
-    refusedBy(e, "Your bank's permission could not be completed");
+    refusedBy(e, "Your bank's permission could not be completed", reasonOfVendorFailure(e));
   }
   if (completed.sourceId !== sourceId) {
-    throw new OperationRefused(`Your bank answered for ${completed.bank.name}, not the bank this link was started for. Nothing was stored.`);
+    throw new BankConsentRefused("wrong-bank", `Your bank answered for ${completed.bank.name}, not the bank this link was started for. Nothing was stored.`);
   }
 
   const bankName = completed.bank.name;
@@ -347,16 +371,16 @@ export async function completeBankConsent(
     sourceId, bankName,
     consent: { sessionId: completed.sessionId, validUntil: completed.validUntil, accounts: completed.accounts },
   });
-  if (!completed.accounts.length) return { sourceId, bankName, job: null, message: NO_ACCOUNTS_DETAIL };
+  if (!completed.accounts.length) return { sourceId, reason: "no-accounts", bankName, job: null, message: NO_ACCOUNTS_DETAIL };
 
   /* THE FULL HISTORY, AT ONCE (story 19): many banks give more than 90 days only in
      the hour after consent. Already running is not a failure of the consent. */
   try {
-    const job = await requestSync(ctx, { sourceId, route: ROUTE, range: "all", ...(input.psu ? { psu: input.psu } : {}) });
-    return { sourceId, bankName, job, message: `${bankName} is connected. Pulling its full history now.` };
+    const job = await requestSync(ctx, { sourceId, route: AGGREGATOR_ROUTE, range: "all", ...(input.psu ? { psu: input.psu } : {}) });
+    return { sourceId, reason: "connected", bankName, job, message: `${bankName} is connected. Pulling its full history now.` };
   } catch (e) {
     if (!(e instanceof JobBusy) && !(e instanceof OperationRefused)) throw e;
-    return { sourceId, bankName, job: null, message: `${bankName} is connected, but its first sync could not start: ${e.message}` };
+    return { sourceId, reason: "sync-not-started", bankName, job: null, message: `${bankName} is connected, but its first sync could not start: ${e.message}` };
   }
 }
 
@@ -414,7 +438,7 @@ export const listBankConnections = defineOperation({
     const now = nowSeconds();
     const consents = new Map((await ctx.scope.store.aggregator.consents()).map((c) => [c.sourceId, c]));
     const all = await ctx.scope.store.connections.listAll();
-    const rows = all.filter((c) => c.route === ROUTE);
+    const rows = all.filter((c) => c.route === AGGREGATOR_ROUTE);
     /* COMPARING = BOTH CONNECTIONS, THE API ROUTE NOT RETIRED (#85, #86). The verdict and the five conditions
        are computed here, in TypeScript, from the stored lines and rows (`readSwitch`). */
     const switches = new Map<string, Awaited<ReturnType<typeof readSwitch>>>();
@@ -430,7 +454,7 @@ export const listBankConnections = defineOperation({
         let stateDetail = row.statusDetail;
         /* A Consent past its date is over whether or not a sync has found out yet:
            derived on read, so "renew by" never shows a date in the past as live. */
-        if (consent && consent.status === "active" && consent.validUntil <= now) {
+        if (consent && consent.status === "active" && !consentInForce(consent, now)) {
           state = "expired";
           stateDetail = `Your permission at the bank ended on ${isoDay(consent.validUntil)}. Renew it to sync again; everything imported is kept.`;
         } else if (consent && consent.status !== "active") {
@@ -463,8 +487,8 @@ export const recordBankDisconnect = defineOperation<{ sourceId: string }, { sour
   kind: "write",
   target: (i) => `connection:${i.sourceId}`,
   run: async (ctx, i) => {
-    if (!(await ctx.scope.store.connections.find(i.sourceId, ROUTE))) throw new OperationNotFound("No such bank connection.");
-    await ctx.scope.store.connections.remove(i.sourceId, ROUTE);
+    if (!(await ctx.scope.store.connections.find(i.sourceId, AGGREGATOR_ROUTE))) throw new OperationNotFound("No such bank connection.");
+    await ctx.scope.store.connections.remove(i.sourceId, AGGREGATOR_ROUTE);
     return { sourceId: i.sourceId };
   },
 });
@@ -487,7 +511,7 @@ export async function disconnectBank(
   ctx: Ctx, input: { sourceId: string; force?: boolean; psu?: PsuHeaders }, options: RunOptions = {},
 ): Promise<BankDisconnection> {
   assertMay(ctx, "disconnectBank", "khipu.sources.write");
-  const connection = await ctx.scope.store.connections.find(input.sourceId, ROUTE);
+  const connection = await ctx.scope.store.connections.find(input.sourceId, AGGREGATOR_ROUTE);
   if (!connection) throw new OperationNotFound("No such bank connection.");
   const name = connection.label ?? institutionLabel(input.sourceId);
   const consent = await ctx.scope.store.aggregator.consent(input.sourceId);

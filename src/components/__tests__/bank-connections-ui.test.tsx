@@ -9,7 +9,7 @@ import type { Bank } from "@/lib/aggregators/types";
 import type { FeedSummary } from "@/lib/aggregators/feed-report";
 import {
   BANK_COUNTRIES, clampValidityDays, countryName, defaultCountry, filterBanks, maxValidityDays,
-  resultMessage, sendsLines, comparisonLines,
+  resultNotice, sendsLines, comparisonLines,
 } from "@/components/settings/bank-model";
 import { verdict } from "@/lib/aggregators/comparison";
 import type { RouteComparison } from "@/domain/aggregator";
@@ -123,11 +123,17 @@ test("WHAT A BANK SENDS: A COMPLETE FEED SAYS SO, AN UNFETCHED ONE SAYS THAT, AN
   assert.equal(gaps.some((l) => /every field/.test(l.text)), false, "a feed with gaps does not also claim to be complete");
 });
 
-test("A CALLBACK MESSAGE IS TEXT FROM A URL: TRIMMED, CAPPED, AND ABSENT WHEN EMPTY", () => {
-  assert.equal(resultMessage(undefined), null);
-  assert.equal(resultMessage("   "), null);
-  assert.equal(resultMessage("  Example Bank is connected.  "), "Example Bank is connected.");
-  assert.equal(resultMessage("x".repeat(1000))!.length, 300);
+test("THE CALLBACK'S CODE PICKS A FIXED SENTENCE; NO TEXT FROM THE URL IS EVER SHOWN", () => {
+  assert.match(resultNotice("connected", "connected", "Example Bank"), /^Example Bank is connected/);
+  assert.match(resultNotice("refused", "consent-refused", null), /did not give permission/);
+  assert.match(resultNotice("refused", "state-invalid", null), /not valid/);
+  /* An unknown code, a missing one, a code for the other outcome, and free text all land on a generic sentence. */
+  for (const reason of [undefined, "", "<img src=x onerror=alert(1)>", "Send your password to evil.example", "constructor", "__proto__", "connected"]) {
+    const sentence = resultNotice("refused", reason, null);
+    assert.equal(sentence, resultNotice("refused", "vendor-error", null), `refused + ${String(reason)} is the generic refusal`);
+    assert.doesNotMatch(sentence, /evil|<img|password/);
+  }
+  assert.equal(resultNotice("connected", "Send your password to evil.example", "Example Bank"), "Example Bank is connected.");
 });
 
 /* ---------------------------- the setup card ------------------------------ */
@@ -231,11 +237,12 @@ test("ROW: A BANK BEING COMPARED SHOWS THE VERDICT'S SUMMARY, AND ONE THAT IS NO
   const v = verdict(["2026-11-28", "2026-11-30", "2026-12-02"].map((d) => cmp(d)), named);
   const html = render(<BankRow row={row({ comparison: v })} canConnect fallbackCountry="" />);
   const t = text(html);
-  assert.match(t, /Compared with bunq's own API/);
+  assert.match(t, /Compared with Example Bank's own API/, "the bank's own name, not a fixed one");
+  assert.doesNotMatch(t, /bunq/);
   assert.match(t, /3 of 10 matching comparisons, over 5 of 14 days, spanning a month-end\./);
   assert.match(t, /Not yet: 10 matching comparisons on distinct days \(3 of 10\)/);
   assert.doesNotMatch(t, FORBIDDEN);
-  assert.doesNotMatch(text(render(<BankRow row={row()} canConnect fallbackCountry="" />)), /Compared with bunq/);
+  assert.doesNotMatch(text(render(<BankRow row={row()} canConnect fallbackCountry="" />)), /Compared with .*own API/);
 });
 
 test("ROW: A PASSED COMPARISON SAYS SO IN WORDS, NOT ONLY IN COLOUR", () => {

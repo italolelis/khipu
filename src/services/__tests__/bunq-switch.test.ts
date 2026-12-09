@@ -5,12 +5,13 @@ import { scopeFor, type Scope } from "@/lib/scope";
 import { useAggregator as installAggregator } from "@/lib/aggregators/registry";
 import { fakeAggregator, type FakeAggregator, type FakeRow } from "@/lib/aggregators/__tests__/fake-aggregator";
 import { bunqAdapter } from "@/lib/sources/adapters/bunq";
-import { saveCredentials, setStatus } from "@/lib/sources/credentials";
+import { getCredentials, saveCredentials, setStatus } from "@/lib/sources/credentials";
+import { readerOwnIbans } from "@/lib/sources/own-ibans";
 import { ownerOf, routeSpans } from "@/lib/sources/spans";
 import { OperationRefused, sessionContext } from "@/services/operation";
 import { completeBankConsent, listBankConnections, startBankConsent } from "@/services/bank-connections";
 import {
-  acceptBankRunningCost, confirmBankKeyRevoked, switchBankToConnection,
+  confirmBankKeyRevoked, switchBankToConnection,
 } from "@/services/bank-switch";
 import { disconnectSource, listConnections, requestSync, requestSyncAll } from "@/services/sources";
 import type { FetchResult } from "@/lib/sources/types";
@@ -163,8 +164,8 @@ test("THE SWITCH IS REFUSED NAMING EACH FAILING CONDITION, AND NOTHING CHANGES",
       (e: unknown) => {
         assert.ok(e instanceof OperationRefused);
         assert.match(e.message, /reproduces the API's rows/, "condition 2 is named");
-        assert.match(e.message, /Transfers between your own accounts/, "condition 3 is named");
-        assert.match(e.message, /running cost is accepted/, "condition 5 is named");
+        assert.doesNotMatch(e.message, /Transfers between your own accounts/, "condition 3 has nothing to check, so it holds");
+        assert.doesNotMatch(e.message, /running cost/, "condition 5 holds and is not named");
         assert.doesNotMatch(e.message, /Connecting works end to end/, "a condition that holds is not named");
         assert.doesNotMatch(e.message, /refused a fetch/, "nor is one that holds");
         return true;
@@ -183,17 +184,20 @@ test("THE SWITCH IS REFUSED NAMING EACH FAILING CONDITION, AND NOTHING CHANGES",
   });
 });
 
-test("THE SCREEN'S VIEW OF WHETHER THE SWITCH MAY HAPPEN IS NOT WHAT THE OPERATION TRUSTS", async () => {
-  /* There is no input to say "all five hold": the Operation reads the stores. Seed everything but the cost. */
+test("THE OPERATION READS THE STORES, NOT THE SCREEN: A SWITCH WITH ONE CONDITION FAILING IS REFUSED, AND NOTHING IS ASKED OF THE READER FOR THE COST", async () => {
+  /* There is no input to say "all hold": the Operation reads the stores. Everything but a rate-limit refusal passes. */
   const { scope, fake } = await inTrial({ transfer: true });
   await withFake(fake, async () => {
     await connectBunq(scope, fake);
     await seedPassingTrial(scope);
     const row = await bunqRow(scope);
     assert.equal(conditionOf(row, "comparison").met, true);
-    assert.equal(conditionOf(row, "cost").met, false);
-    assert.equal(row.switch?.canSwitch, false);
-    await assert.rejects(() => switchBankToConnection(ctxOf(scope), { sourceId: SOURCE }), /running cost is accepted/);
+    assert.equal(conditionOf(row, "cost").met, true, "free tier: nothing to accept");
+    assert.match(conditionOf(row, "cost").detail, /Free \(restricted\) tier: no running cost/);
+    assert.equal(row.switch?.canSwitch, true);
+    await scope.store.connections.patch(SOURCE, { rateLimitedAt: Math.floor(Date.now() / 1000) }, "aggregator");
+    assert.equal((await bunqRow(scope)).switch?.canSwitch, false);
+    await assert.rejects(() => switchBankToConnection(ctxOf(scope), { sourceId: SOURCE }), /refused a fetch for its rate limit/);
   });
 });
 
@@ -224,13 +228,24 @@ test("CONDITION 3 HOLDS WHEN THE BANK CONNECTION FLAGS THE SAME TRANSFER FROM IT
   });
 });
 
-test("CONDITION 3 IS NOT SHOWN, NOT ASSUMED, WHEN NO TRANSFER WAS IN THE DAYS COMPARED", async () => {
+test("CONDITION 3 READS NOTHING TO CHECK, AND PASSES, WHEN NEITHER ROUTE FLAGGED A TRANSFER IN THE DAYS COMPARED", async () => {
   const { scope, fake } = await inTrial();
   await withFake(fake, async () => {
     await connectBunq(scope, fake);
     const c = conditionOf(await bunqRow(scope), "internal");
+    assert.equal(c.met, true, c.detail);
+    assert.match(c.detail, /^Nothing to check: no transfer between your own accounts/);
+  });
+});
+
+test("CONDITION 3 STILL FAILS WHEN THE BANK CONNECTION FLAGS A TRANSFER THE API DID NOT", async () => {
+  const { scope, fake } = await inTrial();
+  await withFake(fake, async () => {
+    await connectBunq(scope, fake);
+    await seedPassingTrial(scope, { api: 0, aggregator: 1 });
+    const c = conditionOf(await bunqRow(scope), "internal");
     assert.equal(c.met, false);
-    assert.match(c.detail, /^Not yet shown: no transfer between your own accounts/);
+    assert.match(c.detail, /flags 10 transfers as internal that the API does not/);
   });
 });
 
@@ -251,15 +266,13 @@ test("CONDITION 4: A RATE-LIMIT REFUSAL DURING THE TRIAL IS RECORDED AND STAYS",
   });
 });
 
-test("CONDITION 5 IS THE READER'S ACT AND IS KEPT ONCE GIVEN", async () => {
+test("CONDITION 5 HOLDS ON THE FREE TIER WITH NOTHING FOR THE READER TO ACCEPT", async () => {
   const { scope, fake } = await inTrial();
   await withFake(fake, async () => {
     await connectBunq(scope, fake);
-    assert.equal(conditionOf(await bunqRow(scope), "cost").met, false);
-    const first = await acceptBankRunningCost(ctxOf(scope), { sourceId: SOURCE });
-    const again = await acceptBankRunningCost(ctxOf(scope), { sourceId: SOURCE });
-    assert.equal(again.acceptedAt, first.acceptedAt, "accepting again does not move the date");
-    assert.equal(conditionOf(await bunqRow(scope), "cost").met, true);
+    const c = conditionOf(await bunqRow(scope), "cost");
+    assert.equal(c.met, true);
+    assert.equal(c.detail, "Free (restricted) tier: no running cost.");
   });
 });
 
@@ -268,7 +281,6 @@ async function switched() {
   const { scope, fake, rows } = await inTrial({ transfer: true });
   await withFake(fake, () => connectBunq(scope, fake));
   await seedPassingTrial(scope);
-  await acceptBankRunningCost(ctxOf(scope), { sourceId: SOURCE });
   const before = await rowsOf_(scope);
   const out = await switchBankToConnection(ctxOf(scope), { sourceId: SOURCE, day: day(1) });
   return { scope, fake, rows, before, out };
@@ -363,8 +375,10 @@ test("THE REMINDER TO REVOKE THE KEY STAYS UNTIL THE READER MARKS IT DONE", asyn
     assert.equal((await bunqRow(scope)).switch?.keyRevoked, false, "syncing, or anything else, does not dismiss it");
     assert.equal((await bunqRow(scope)).switch?.phase, "retired");
 
+    assert.ok((await scope.store.connections.find(SOURCE, "api"))?.secret, "until then the sealed key is still stored");
     await confirmBankKeyRevoked(ctxOf(scope), { sourceId: SOURCE });
     assert.equal((await bunqRow(scope)).switch?.keyRevoked, true);
+    assert.equal((await scope.store.connections.find(SOURCE, "api"))?.secret, null, "the revoked key is wiped from the row");
     await confirmBankKeyRevoked(ctxOf(scope), { sourceId: SOURCE });
     assert.equal((await bunqRow(scope)).switch?.keyRevoked, true, "marking it again changes nothing");
   });
@@ -383,7 +397,6 @@ test("THE SWITCH DAY IS NEVER BEFORE THE API'S LAST ROW AND NEVER IN THE FUTURE"
   await withFake(fake, async () => {
     await connectBunq(scope, fake);
     await seedPassingTrial(scope);
-    await acceptBankRunningCost(ctxOf(scope), { sourceId: SOURCE });
     /* The API delivered rows on day(1): a switch day before it would leave rows on a day the bank connection may fill. */
     await assert.rejects(() => switchBankToConnection(ctxOf(scope), { sourceId: SOURCE, day: day(3) }), /cannot be earlier/);
     await assert.rejects(() => switchBankToConnection(ctxOf(scope), { sourceId: SOURCE, day: day(-2) }), /future/);
@@ -392,4 +405,17 @@ test("THE SWITCH DAY IS NEVER BEFORE THE API'S LAST ROW AND NEVER IN THE FUTURE"
     const ok = await switchBankToConnection(ctxOf(scope), { sourceId: SOURCE });
     assert.equal(ok.lastDay, today, "by default the switch day is today");
   });
+});
+
+test("REVOKING THE KEY WIPES IT BUT KEEPS THE READER'S OWN-IBANS SETTING, WHICH THE BANK CONNECTION STILL USES", async () => {
+  const { scope, fake } = await inTrial({ transfer: true });
+  await saveCredentials(scope, SOURCE, { apiKey: "secret-key-1234", ownIbans: "DE00 0000 0000 0000 0000 77" });
+  await withFake(fake, () => connectBunq(scope, fake));
+  await seedPassingTrial(scope);
+  await switchBankToConnection(ctxOf(scope), { sourceId: SOURCE, day: day(1) });
+  await confirmBankKeyRevoked(ctxOf(scope), { sourceId: SOURCE });
+  const creds = await getCredentials(scope, SOURCE);
+  assert.equal(creds?.apiKey, undefined, "the key is gone");
+  assert.deepEqual([...await readerOwnIbans(scope, SOURCE)].filter((i) => i.endsWith("77")), ["DE00000000000000000077"]);
+  assert.doesNotMatch((await scope.store.connections.find(SOURCE, "api"))?.secret ?? "", /secret-key/);
 });

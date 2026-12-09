@@ -7,11 +7,13 @@ import { Callout } from "@/components/ui/section";
 import { TONE_TEXT } from "@/components/ui/tone";
 import { Dt, WithDates } from "@/components/ui/date-text";
 import { startSync } from "@/app/sources/actions";
-import { acceptBankCost, confirmKeyRevoked, connectBank, disconnectBank, switchBank } from "@/app/sources/bank-actions";
+import { confirmKeyRevoked, connectBank, disconnectBank, switchBank } from "@/app/sources/bank-actions";
+import { useRefresh } from "@/lib/use-refresh";
 import { callAction } from "@/lib/call-action";
 import { notifyJobsChanged } from "@/lib/job-events";
 import { BANK_STATE_LABEL, comparisonLines, sendsLines } from "./bank-model";
 import type { BankConnectionView } from "@/services/bank-connections";
+import { isoDay } from "@/lib/iso-day";
 
 /* ---------------------------------------------------------------------------
    ONE BANK CONNECTED THROUGH YOUR BANK APPLICATION (#83, spec #73 stories 12 to
@@ -39,7 +41,7 @@ import type { BankConnectionView } from "@/services/bank-connections";
    Source was minted for it and the reader's country picker supplies otherwise.
 
    THE bunq SWITCH (#86) IS TWO SMALL BLOCKS ON THE ROW, NOT A SCREEN. While the API still reads, the
-   five conditions sit beside the one button that switches, each with its sentence (words, not only
+   conditions sit beside the one button that switches, each with its sentence (words, not only
    colour: "Met" or "Not yet"), and the button is disabled until every one holds. The row's view
    is only a view: the Operation reads the conditions itself and refuses naming each failing one.
    Once retired, what remains is the reminder to revoke the key in the bunq app, a warn Callout with
@@ -51,7 +53,6 @@ import type { BankConnectionView } from "@/services/bank-connections";
 
 const ago = (t: number | null) =>
   t ? new Date(t * 1000).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "never";
-const isoDay = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
 
 export function BankRow({ row, canConnect, fallbackCountry }: {
   row: BankConnectionView;
@@ -61,6 +62,7 @@ export function BankRow({ row, canConnect, fallbackCountry }: {
   fallbackCountry: string;
 }) {
   const [pending, start] = useTransition();
+  const refresh = useRefresh();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [offerForce, setOfferForce] = useState(false);
   const { state } = row;
@@ -77,6 +79,8 @@ export function BankRow({ row, canConnect, fallbackCountry }: {
       if (r.kind !== "done") { setMsg({ ok: false, text: r.message }); return; }
       setMsg({ ok: r.value.ok, text: r.value.message });
       then?.(r.value.ok);
+      /* PAIRED WITH THE ACTION, which no longer revalidates (AGENTS.md § Performance, rule 3). */
+      if (r.value.ok) refresh();
       notifyJobsChanged();
     });
 
@@ -91,7 +95,6 @@ export function BankRow({ row, canConnect, fallbackCountry }: {
   };
 
   const sw = row.switch;
-  const costOpen = sw?.phase === "trial" && sw.conditions.some((c) => c.key === "cost" && !c.met);
   const lines = sendsLines(row.sends);
   const accounts = row.accounts === 1 ? "1 account" : `${row.accounts} accounts`;
 
@@ -171,7 +174,7 @@ export function BankRow({ row, canConnect, fallbackCountry }: {
       {row.comparison && (
         <details open className="border-t border-border px-4 py-2.5">
           <summary className="cursor-pointer text-[12px] font-medium">
-            Compared with bunq&apos;s own API <span className="font-normal text-muted-foreground">· <WithDates text={row.comparison.summary} /></span>
+            Compared with {row.bankName}&apos;s own API <span className="font-normal text-muted-foreground">· <WithDates text={row.comparison.summary} /></span>
           </summary>
           <ul className="mt-1.5 flex flex-col gap-1 text-[12px] leading-relaxed text-muted-foreground">
             {comparisonLines(row.comparison).map((l) => (
@@ -184,7 +187,7 @@ export function BankRow({ row, canConnect, fallbackCountry }: {
       {sw?.phase === "trial" && (
         <details open className="border-t border-border px-4 py-2.5">
           <summary className="cursor-pointer text-[12px] font-medium">
-            Switch {row.bankName} to this connection <span className="font-normal text-muted-foreground">· {sw.canSwitch ? "all five conditions hold" : `${sw.conditions.filter((c) => !c.met).length} of 5 not yet met`}</span>
+            Switch {row.bankName} to this connection <span className="font-normal text-muted-foreground">· {sw.canSwitch ? "all conditions hold" : `${sw.conditions.filter((c) => !c.met).length} of ${sw.conditions.length} not yet met`}</span>
           </summary>
           <ul className="mt-1.5 flex flex-col gap-1 text-[12px] leading-relaxed text-muted-foreground">
             {sw.conditions.map((c) => (
@@ -194,11 +197,6 @@ export function BankRow({ row, canConnect, fallbackCountry }: {
             ))}
           </ul>
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {costOpen && (
-              <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => acceptBankCost(row.sourceId))}>
-                I accept the running cost
-              </Button>
-            )}
             <Button size="sm" disabled={pending || !sw.canSwitch}
               onClick={() => {
                 if (confirm(`Switch ${row.bankName} to this connection? Its API route is retired from today and keeps what it imported. This cannot be undone.`)) {

@@ -193,6 +193,7 @@ export function NetWorth({ data, equity, baselineLiving }: {
             {nw.unvalued.length === 1 ? "it" : "them"}.{" "}
             {nw.unvalued.slice(0, NAMED_LIMIT).map((a) => `${a.name}: ${a.reason}`).join(" ")}
             {nw.unvalued.length > NAMED_LIMIT && ` And ${nw.unvalued.length - NAMED_LIMIT} more.`}
+            {nw.unvalued.length > NAMED_LIMIT && " The list of accounts below names every one, with its reason."}
           </Callout>
         )}
         {/* AND A TOTAL THAT TOOK SOMETHING IN ON THE APP'S OWN AUTHORITY MUST SAY
@@ -239,7 +240,8 @@ export function NetWorth({ data, equity, baselineLiving }: {
           : <Stat
               label="Emergency runway" value={`${runway.months.toFixed(1)} mo`}
               tone={runway.ok ? "pos" : "warn"}
-              note={`target ${runway.target} mo of living costs`}
+              note={`target ${runway.target} mo of living costs`
+                + (runway.unvalued.length ? ` · ${runway.unvalued.length} account${runway.unvalued.length === 1 ? "" : "s"} not counted` : "")}
             />}
       </>}
     >
@@ -342,6 +344,15 @@ export function NetWorth({ data, equity, baselineLiving }: {
             </span>
             )}
           </div>
+          {/* THE RUNWAY'S FIGURE IS OF WHAT IS KNOWN, and the net-worth notice above says the same of the total:
+              a liquid account with no balance is not in `liquid`, so it is named here too. */}
+          {runway.unvalued.length > 0 && (
+            <p className="text-[12px] leading-relaxed text-muted-foreground">
+              {runway.unvalued.length === 1 ? "One liquid account is" : `${runway.unvalued.length} liquid accounts are`}
+              {" "}not counted in the runway, because no balance is known for{" "}
+              {runway.unvalued.length === 1 ? "it" : "them"}: <NamedList names={runway.unvalued.map((a) => a.name)} />.
+            </p>
+          )}
         </Section>
       </div>
 
@@ -407,10 +418,12 @@ export function NetWorth({ data, equity, baselineLiving }: {
                       {a.interestRate != null ? pct(a.interestRate, 2) : "—"}
                     </td>
                     {/* A DASH, NOT A €0: the read model carries a zero for an account
-                        nobody has a balance for, and the notice above says why. */}
+                        nobody has a balance for. A dash with its reason only in a tooltip is the thing
+                        AGENTS.md § "A figure that is not there says why" forbids, so the reason is on the
+                        row (the notice above names only the first few; this list names every one). */}
                     <td className="border-b border-border px-2.5 py-2 text-right tnum" title={a.balanceWithheld}>
                       {a.balanceWithheld !== undefined
-                        ? "—"
+                        ? <>—<span className="mt-0.5 block text-[10.5px] font-normal leading-snug text-muted-foreground">{a.balanceWithheld}</span></>
                         : <Money n={a.balance} currency={a.currency ?? currency} />}
                     </td>
                   </tr>

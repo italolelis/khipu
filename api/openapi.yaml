@@ -10009,7 +10009,7 @@ components:
 
     ImportSummary:
       type: object
-      required: [inserted, existing, covered, internal, uncategorised, accounts, warnings, unknown]
+      required: [inserted, existing, covered_rows, internal, uncategorised, accounts, warnings, unknown]
       properties:
         inserted:
           type: integer
@@ -10018,7 +10018,7 @@ components:
           type: integer
           format: int32
           description: Rows already present, which a commit leaves alone.
-        covered:
+        covered_rows:
           type: integer
           format: int32
           description: Rows left out because another Route already owns their day of the account.

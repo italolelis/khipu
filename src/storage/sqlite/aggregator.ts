@@ -16,6 +16,7 @@
  */
 import { db } from "./client";
 import { and, asc, eq, inArray, lte } from "drizzle-orm";
+import { AGGREGATOR_ROUTE } from "@/domain/connections";
 import * as schema from "@/db/schema";
 import {
   APPLICATION_ROUTE, APPLICATION_SOURCE_ID, CONSENT_STATE_TTL_SECONDS, type AggregatorStore, type ApplicationSummary,
@@ -74,7 +75,7 @@ export function aggregatorRepository(userId: UserId): AggregatorStore {
     .from(schema.connections).where(and(
       eq(schema.connections.userId, userId),
       eq(schema.connections.sourceId, sourceId),
-      eq(schema.connections.route, "aggregator"),
+      eq(schema.connections.route, AGGREGATOR_ROUTE),
     ));
 
   const readConsent = (sourceId: string): StoredConsent | undefined => {
@@ -84,7 +85,7 @@ export function aggregatorRepository(userId: UserId): AggregatorStore {
         eq(schema.consents.userId, userId),
         eq(schema.connections.userId, userId),
         eq(schema.connections.sourceId, sourceId),
-        eq(schema.connections.route, "aggregator"),
+        eq(schema.connections.route, AGGREGATOR_ROUTE),
       )).get();
     return row ? storedConsent(row.c, sourceId) : undefined;
   };
@@ -131,7 +132,7 @@ export function aggregatorRepository(userId: UserId): AggregatorStore {
         const connection = tx.select({ id: schema.connections.id }).from(schema.connections).where(and(
           eq(schema.connections.userId, userId),
           eq(schema.connections.sourceId, sourceId),
-          eq(schema.connections.route, "aggregator"),
+          eq(schema.connections.route, AGGREGATOR_ROUTE),
         )).get();
         /* A Consent is a fact about a Connection; with none there is nothing to hang it on. */
         if (!connection) throw new Error(`There is no aggregator connection for ${sourceId} to attach a consent to.`);

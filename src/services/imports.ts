@@ -292,7 +292,7 @@ const applyStagedImport = defineOperation({
       out = {
         id: row.id, source, inserted: sum.inserted, existing: sum.existing, warnings: sum.warnings,
         message: `${adapter.name}: ${sum.inserted} new, ${sum.existing} already present`
-          + (sum.covered ? `, ${sum.covered} on days the bank connection already covers.` : "."),
+          + (sum.coveredRows ? `, ${sum.coveredRows} on days the bank connection already covers.` : "."),
       };
     }
     /* THE BYTES GO WITH THE APPLY, IN ITS TRANSACTION: an import that landed leaves
@@ -347,7 +347,7 @@ async function cryptoPlan(scope: Scope, bytes: Uint8Array, dryRun: boolean): Pro
   return {
     summary: {
       inserted: report.created, existing: report.enriched,
-      internal: 0, uncategorised: 0, covered: 0, accounts: 0,
+      internal: 0, uncategorised: 0, coveredRows: 0, accounts: 0,
       warnings: [...warnings, ...report.refused.map((f) => `Row ${f.row}: ${f.reason}`)],
       unknown: [],
     },

@@ -1,8 +1,10 @@
 import type { Scope } from "@/lib/scope";
-import { isRetired, type ConnectionState } from "@/domain/connections";
+import { consentInForce } from "@/domain/aggregator";
+import { AGGREGATOR_ROUTE, isRetired, type ConnectionState } from "@/domain/connections";
 import { verdict, type ComparisonVerdict } from "@/lib/aggregators/comparison";
 import { parseFeed } from "@/lib/aggregators/feed-report";
 import { switchConditions, type SwitchCondition } from "@/lib/aggregators/switch-conditions";
+import { institutionLabel } from "@/lib/sources/registry";
 import { legacyRoute } from "@/lib/sources/spans";
 
 /* ---------------------------------------------------------------------------
@@ -50,11 +52,11 @@ const nowSeconds = () => Math.floor(Date.now() / 1000);
 /** The Source's phase and, in the trial, its five conditions. `null` when the Source holds no API Connection beside its bank connection. */
 export async function readSwitch(scope: Scope, sourceId: string, now = nowSeconds()): Promise<SwitchState | null> {
   const api = await scope.store.connections.find(sourceId, "api");
-  const bank = await scope.store.connections.find(sourceId, "aggregator");
+  const bank = await scope.store.connections.find(sourceId, AGGREGATOR_ROUTE);
   if (!api || !bank) return null;
   const names = new Map((await scope.store.accounts.list()).map((a) => [a.id, a.name]));
   const lines = await scope.store.aggregator.comparisons(sourceId);
-  const v = verdict(lines, names);
+  const v = verdict(lines, names, institutionLabel(sourceId));
 
   if (isRetired(api)) {
     return {
@@ -65,14 +67,14 @@ export async function readSwitch(scope: Scope, sourceId: string, now = nowSecond
 
   const consent = await scope.store.aggregator.consent(sourceId);
   /* A Consent past its date is over whether or not a sync has found out, as `listBankConnections` reads it. */
-  const consentActive = !!consent && consent.status === "active" && consent.validUntil > now;
+  const consentActive = consentInForce(consent, now);
   const state: ConnectionState = consentActive ? (bank.status === "connected" ? "connected" : "error") : "expired";
   const conditions = switchConditions({
     connect: {
       state, consentActive, lastSyncedAt: bank.lastSyncedAt, reported: parseFeed(bank.feed) !== null,
       accounts: consent?.accounts.length ?? 0,
     },
-    verdict: v, lines, rateLimitedAt: bank.rateLimitedAt, costAcceptedAt: bank.costAcceptedAt,
+    verdict: v, lines, rateLimitedAt: bank.rateLimitedAt, now,
   });
   return {
     verdict: v,

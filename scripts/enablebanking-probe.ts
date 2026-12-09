@@ -6,7 +6,7 @@
  *   npm run aggregator:probe -- banks --app-id <id> --key <private.pem> --country FI
  *   npm run aggregator:probe -- run   --app-id <id> --key <private.pem> \
  *        --bank "Mock ASPSP" --country FI --redirect https://<a URL Khipu does not serve>/ \
- *        [--psu-type personal] [--valid-days 1] [--from YYYY-MM-DD] [--psu-ip <your IP>] \
+ *        [--psu-type personal] [--valid-days <n>] [--from YYYY-MM-DD] [--psu-ip <your IP>] \
  *        [--out <dir>] [--keep-session]
  *
  * ONLY A PERSON RUNS THIS, AND IT IS THE ONLY THING IN THE REPOSITORY THAT TALKS TO
@@ -45,6 +45,7 @@ import {
   type Transport,
 } from "@/lib/aggregators/enablebanking/client";
 import { EnableBankingError } from "@/lib/aggregators/enablebanking/errors";
+import { quirksFor } from "@/lib/aggregators/enablebanking/bank-quirks";
 import { mapAccount, mapTransactions } from "@/lib/aggregators/enablebanking/map";
 import { generateApplicationKey, rs256Signer } from "@/lib/aggregators/enablebanking/signing";
 import { structuralSummary, type ProbeAccount } from "@/lib/aggregators/enablebanking/summary";
@@ -58,7 +59,7 @@ const { positionals, values: args } = parseArgs({
     bank: { type: "string" },
     redirect: { type: "string" },
     "psu-type": { type: "string", default: "personal" },
-    "valid-days": { type: "string", default: "1" },
+    "valid-days": { type: "string" },
     from: { type: "string" },
     "psu-ip": { type: "string" },
     out: { type: "string" },
@@ -154,7 +155,11 @@ async function run() {
   const bankName = need("bank");
   const redirect = need("redirect");
   const psuType = args["psu-type"] === "business" ? "business" : "personal";
-  const validDays = Number(args["valid-days"]);
+  /* THE BANK'S MAXIMUM BY DEFAULT, because that is what Khipu asks for
+     (`bank-connections.ts`). Spike #76: bunq answered a 1-day request with
+     `error=invalid_request` and a 180-day one with a code. One sample, but a
+     probe that asks differently from the app measures something else. */
+  const validDays = args["valid-days"] === undefined ? Infinity : Number(args["valid-days"]);
   if (!(validDays > 0)) throw new Error("--valid-days must be a positive number.");
 
   const out = resolve(args.out ?? join(".tmp", "enablebanking-probe", new Date().toISOString().replace(/[:.]/g, "-")));
@@ -207,7 +212,7 @@ async function run() {
     }
     const balances = await eb.balances(resource.uid, headers);
     const walk = await eb.transactions(resource.uid, { strategy: "longest", dateFrom: args.from }, headers);
-    const { key, balance } = mapAccount(resource, balances);
+    const { key, balance } = mapAccount(resource, balances, quirksFor({ name: bank.name, country: bank.country }));
     accounts.push({ resource, balances, key, balance, walk, mapped: mapTransactions(key.externalId, walk.transactions) });
   }
 

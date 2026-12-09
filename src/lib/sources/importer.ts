@@ -63,9 +63,10 @@ export type ImportSummary = {
   /**
    * Rows NOT imported because another Route already owns their day of the
    * account (#84, ADR-0015, `./spans.ts`). Neither new nor already present: the
-   * bank's day is already in Khipu, delivered another way.
+   * bank's day is already in Khipu, delivered another way. A COUNT: the days themselves
+   * are `ImportPlan.covered`, so the two names differ and neither reads as the other.
    */
-  covered: number;
+  coveredRows: number;
   accounts: number; warnings: string[];
   unknown: Array<{ label: string; count: number; total: number }>;
   /** Cross-account transfers matched to their other half by this import. */
@@ -688,7 +689,7 @@ async function persist(
   for (const a of result.accounts) if (a.iban) own.add(a.iban);
 
   const summary: ImportSummary = {
-    inserted: 0, existing: 0, internal: 0, uncategorised: 0, covered: 0,
+    inserted: 0, existing: 0, internal: 0, uncategorised: 0, coveredRows: 0,
     accounts: result.accounts.length, warnings: [...result.warnings], unknown: [],
   };
   const covered = new Map<string, CoveredDays>();
@@ -782,7 +783,7 @@ async function persist(
       /* ANOTHER ROUTE'S DAY: left out, counted and named, never compared. */
       const owner = ownerOf(spansOf(accountId), t.date);
       if (owner && owner.route !== route) {
-        summary.covered++;
+        summary.coveredRows++;
         const k = `${accountId}\n${owner.route}`;
         const c = covered.get(k);
         if (!c) {
@@ -885,7 +886,7 @@ async function persist(
       rowsInserted: summary.inserted, rowsSkipped: summary.existing,
       periodFrom: opts.since, periodTo: today,
       note: `${summary.internal} internal, ${summary.uncategorised} uncategorised`
-        + (summary.covered ? `, ${summary.covered} on days another route covers` : ""),
+        + (summary.coveredRows ? `, ${summary.coveredRows} on days another route covers` : ""),
       warnings: encodeWarnings(gradeWarnings(summary.warnings)),
     });
   });

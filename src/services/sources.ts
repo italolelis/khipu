@@ -55,7 +55,8 @@ import { pullSource } from "@/lib/sources/run";
 import { pullBank } from "@/lib/sources/bank-run";
 import { compareBank, isComparing } from "@/lib/sources/bank-compare";
 import { institutionLabel } from "@/lib/sources/registry";
-import { CONNECTION_STATES, isRetired, type ConnectionState, type Route } from "@/domain/connections";
+import { consentInForce } from "@/domain/aggregator";
+import { AGGREGATOR_ROUTE, CONNECTION_STATES, isRetired, type ConnectionState, type Route } from "@/domain/connections";
 import type { PsuHeaders } from "@/lib/aggregators/types";
 import { sortAfterSync } from "./ai";
 import { ADAPTERS, getAdapter } from "@/lib/sources/registry";
@@ -258,7 +259,7 @@ async function syncRoute(scope: Scope, i: SyncRequest): Promise<Route> {
     if (!(await hasCredentials(scope, i.sourceId))) throw new OperationRefused("This source is not connected.");
     return "api";
   }
-  const connection = await scope.store.connections.find(i.sourceId, "aggregator");
+  const connection = await scope.store.connections.find(i.sourceId, AGGREGATOR_ROUTE);
   if (!connection) {
     if (i.route === undefined && !viaApi) throw new OperationNotFound("No such source.");
     throw new OperationRefused("This source is not connected.");
@@ -267,10 +268,10 @@ async function syncRoute(scope: Scope, i: SyncRequest): Promise<Route> {
   if (!consent) {
     throw new OperationRefused("This bank has no permission to read it yet. Connect it again from Settings.");
   }
-  if (consent.status !== "active") {
+  if (!consentInForce(consent, Math.floor(Date.now() / 1000))) {
     throw new OperationRefused("Your permission at this bank has ended. Renew it from Settings to sync again.");
   }
-  return "aggregator";
+  return AGGREGATOR_ROUTE;
 }
 
 /** What a sync's job is called: the adapter, else the bank's stored name, else the key. */
@@ -297,7 +298,7 @@ export const requestSync = defineJobOperation<SyncRequest>({
     /* Resolved again rather than carried: `work` runs after the claim committed,
        and the precheck's answer is the same read of the same rows. */
     const route = await syncRoute(scope, i);
-    let out = route === "aggregator"
+    let out = route === AGGREGATOR_ROUTE
       ? await pullBank(scope, i.sourceId, since, beat, i.psu)
       : await pullSource(scope, i.sourceId, since, beat);
     /* THEN THE COMPARISON, once the API Route has filed its rows (#85). It imports nothing and cannot fail
@@ -336,7 +337,7 @@ export async function requestSyncAll(
     if (c.status !== "connected" || connected.some((x) => x.sourceId === c.sourceId)) continue;
     /* A retired API Route is not pulled (#86): its bank connection, listed after it, is. */
     if (c.route === "api" && !isRetired(c) && apiAdapterOrNull(c.sourceId)) connected.push({ sourceId: c.sourceId, route: "api" });
-    if (c.route === "aggregator") connected.push({ sourceId: c.sourceId, route: "aggregator" });
+    if (c.route === AGGREGATOR_ROUTE) connected.push({ sourceId: c.sourceId, route: AGGREGATOR_ROUTE });
   }
   const holds = input.withPrices === true && !options.dryRun
     && (await holdingSecurityIds(ctx.scope)).size > 0;

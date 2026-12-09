@@ -1,19 +1,23 @@
 "use server";
 import { headers } from "next/headers";
-import { revalidatePath } from "next/cache";
 import { currentScope } from "@/lib/auth/current";
 import { OperationNotFound, OperationRefused, PermissionDenied, sessionContext } from "@/services/operation";
 import {
   disconnectBank as disconnectBankOp, listBanks, psuHeadersFrom, startBankConsent,
 } from "@/services/bank-connections";
-import { acceptBankRunningCost, confirmBankKeyRevoked, switchBankToConnection } from "@/services/bank-switch";
+import { confirmBankKeyRevoked, switchBankToConnection } from "@/services/bank-switch";
 import type { Bank } from "@/lib/aggregators/types";
 
 /* ---------------------------------------------------------------------------
    Settings' way to connect a bank through the Aggregator (#82; the screens are
    #83). A CALLER OF THE SERVICE, NOT THE PLACE THE WORK IS DONE (ADR-0009): each
-   action resolves the session, calls an Operation, revalidates, and turns a
-   refusal into `{ ok, message }`. Finishing a Consent is not here: the bank sends
+   action resolves the session, calls an Operation, and turns a refusal into
+   `{ ok, message }`.
+
+   NO `revalidatePath`: an action's reply carries the re-rendered RSC payload of
+   the page that called it, so the work was done before the reader's screen was
+   told. The components pair each call with `useRefresh()` (AGENTS.md §
+   Performance, rule 3). Finishing a Consent is not here: the bank sends
    the reader to `/banks/callback`, a route handler.
 
    THE READER'S OWN HEADERS GO WITH A DISCONNECT, as with a sync (`./actions.ts`):
@@ -62,29 +66,17 @@ export async function disconnectBank(sourceId: string, force = false): Promise<B
   const ctx = sessionContext(await currentScope());
   try {
     const out = await disconnectBankOp(ctx, { sourceId, force, psu: psuHeadersFrom(await headers()) });
-    revalidatePath("/settings"); revalidatePath("/accounts");
     return { ok: true, message: out.message };
   } catch (e) { return refused(e); }
 }
 
 /* ------------------------- the bunq switch (#86) ------------------------- */
 
-/** Condition 5: the reader accepts the running cost. */
-export async function acceptBankCost(sourceId: string): Promise<BankActionResult> {
-  const ctx = sessionContext(await currentScope());
-  try {
-    await acceptBankRunningCost(ctx, { sourceId });
-    revalidatePath("/settings");
-    return { ok: true, message: "Running cost accepted." };
-  } catch (e) { return refused(e); }
-}
-
 /** The switch. Refused, naming each failing condition, unless all five hold: the Operation reads them itself. */
 export async function switchBank(sourceId: string): Promise<BankActionResult> {
   const ctx = sessionContext(await currentScope());
   try {
     const out = await switchBankToConnection(ctx, { sourceId });
-    revalidatePath("/settings"); revalidatePath("/accounts"); revalidatePath("/transactions");
     return { ok: true, message: out.message };
   } catch (e) { return refused(e); }
 }
@@ -94,7 +86,6 @@ export async function confirmKeyRevoked(sourceId: string): Promise<BankActionRes
   const ctx = sessionContext(await currentScope());
   try {
     await confirmBankKeyRevoked(ctx, { sourceId });
-    revalidatePath("/settings");
     return { ok: true, message: "Marked done." };
   } catch (e) { return refused(e); }
 }

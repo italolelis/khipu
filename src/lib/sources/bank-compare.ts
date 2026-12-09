@@ -1,7 +1,7 @@
 import type { Scope } from "@/lib/scope";
 import type { JobBeat } from "@/lib/jobs";
-import type { RouteComparison } from "@/domain/aggregator";
-import { isRetired } from "@/domain/connections";
+import { consentInForce, type RouteComparison } from "@/domain/aggregator";
+import { AGGREGATOR_ROUTE, isRetired } from "@/domain/connections";
 import { aggregatorFor } from "@/lib/aggregators/registry";
 import type { PsuHeaders } from "@/lib/aggregators/types";
 import { feedReport } from "@/lib/aggregators/feed-report";
@@ -10,8 +10,10 @@ import {
 } from "@/lib/aggregators/comparison";
 import { namesOfMissing, recordFailure } from "@/lib/sources/bank-run";
 import { classifyRow, normaliseIban, storedAccountFor } from "@/lib/sources/importer";
+import { readerOwnIbans } from "@/lib/sources/own-ibans";
 import { ruleGuard } from "@/lib/rules";
 import { legacyRoute, mayDeliver, routeSpans } from "@/lib/sources/spans";
+import { isoDay } from "@/lib/iso-day";
 
 /* ---------------------------------------------------------------------------
    COMPARING THE BANK CONNECTION WITH THE API ROUTE (#85, spec #73 § bunq
@@ -54,7 +56,6 @@ import { legacyRoute, mayDeliver, routeSpans } from "@/lib/sources/spans";
    Nothing is compared and nothing is stored on that run.
 --------------------------------------------------------------------------- */
 
-const ROUTE = "aggregator" as const;
 /** An IBAN as `normaliseIban` leaves it: two letters, two digits, then the bank's own part. */
 const IBAN_SHAPE = /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/;
 
@@ -65,7 +66,7 @@ const IBAN_SHAPE = /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/;
  */
 export async function isComparing(scope: Scope, sourceId: string): Promise<boolean> {
   const api = await scope.store.connections.find(sourceId, "api");
-  return !!api && !isRetired(api) && !!(await scope.store.connections.find(sourceId, ROUTE));
+  return !!api && !isRetired(api) && !!(await scope.store.connections.find(sourceId, AGGREGATOR_ROUTE));
 }
 
 export type ComparisonOutcome = {
@@ -78,7 +79,6 @@ export type ComparisonOutcome = {
 };
 
 const notCompared = (sentence: string): ComparisonOutcome => ({ compared: false, sentence, lines: 0, differing: 0 });
-const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 export async function compareBank(
   scope: Scope, sourceId: string, since: string | undefined, beat: JobBeat, psu?: PsuHeaders,
@@ -86,12 +86,12 @@ export async function compareBank(
   const consent = await scope.store.aggregator.consent(sourceId);
   const now = Date.now();
   if (!consent) return notCompared("Not compared: the bank connection has no permission to read this bank yet.");
-  if (consent.status !== "active" || consent.validUntil * 1000 <= now) {
+  if (!consentInForce(consent, Math.floor(now / 1000))) {
     return notCompared("Not compared: your permission at the bank has ended. Renew it to compare again.");
   }
   try {
     const aggregator = aggregatorFor(await scope.store.aggregator.application());
-    const today = isoDay(now);
+    const today = isoDay(now / 1000);
     const window = comparisonWindow(today, since);
 
     await beat({ phase: "Comparing with the bank connection…" });
@@ -130,9 +130,9 @@ export async function compareBank(
     }
 
     /* CONDITION 3 (#86): THE BANK CONNECTION'S ROWS ARE CLASSIFIED BY THE IMPORTER'S OWN RULE, unfiled.
-       `own` is built as `persist` builds it, from the IBANs the fetch returned, and the Rules are the
+       `own` is built as the pull builds it (`readerOwnIbans`, plus the IBANs the fetch returned), and the Rules are the
        reader's current ones, so "flagged internal" means what it will mean once these rows are filed. */
-    const own = new Set<string>();
+    const own = await readerOwnIbans(scope, sourceId);
     for (const a of result.accounts) if (a.iban) own.add(a.iban);
     const rules = await scope.store.rules.list();
     const guard = ruleGuard(await scope.store.reports.categoryRows());
@@ -167,7 +167,7 @@ export async function compareBank(
     await scope.store.connections.patch(sourceId, {
       status: "connected", statusDetail: sentence, lastSyncedAt: at,
       feed: JSON.stringify(feedReport(result, at, missingNames)),
-    }, ROUTE);
+    }, AGGREGATOR_ROUTE);
     return { compared: true, sentence, lines: lines.length, differing: bad.length };
   } catch (e) {
     await recordFailure(scope, sourceId, e, consent.validUntil);

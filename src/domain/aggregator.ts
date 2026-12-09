@@ -109,6 +109,16 @@ export type StoredConsent = {
   createdAt: number;
 };
 
+/**
+ * IS THIS CONSENT IN FORCE? The one rule, for every caller (`syncRoute`, the Settings rows, the comparison, the
+ * switch conditions). It was written four times and one copy checked only `status`, so a Consent past its date but
+ * still stored `active` (nothing had noticed yet) reached the vendor from a sync. In force means stored `active`
+ * AND not yet at its end date. `now` is epoch SECONDS, like `validUntil`.
+ */
+export function consentInForce(consent: Pick<StoredConsent, "status" | "validUntil"> | null | undefined, now: number): boolean {
+  return !!consent && consent.status === "active" && consent.validUntil > now;
+}
+
 /** A Consent to store. The Source comes from the method, the rest is the vendor's. */
 export type NewConsent = {
   sessionId: string;

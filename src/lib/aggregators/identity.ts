@@ -38,16 +38,16 @@ import type { BankEntry } from "./types";
 
 /** Entries that are a Source Khipu already has. Matched on the folded name, in every country. */
 export const KNOWN_SOURCES: ReadonlyArray<{ names: readonly string[]; sourceId: string }> = [
-  // ASSUMPTION(spike #76): the vendor lists bunq under the name "bunq" (in each
-  // country it covers). The probe's `banks` command shows the exact entry; a
-  // different spelling is a line here, never a BIC rule.
+  // Confirmed by spike #76 (2026-12-09): the vendor lists bunq as "bunq" in
+  // each country it covers (NL and DE checked). A different spelling later is a
+  // line here, never a BIC rule.
   { names: ["bunq"], sourceId: "bunq" },
 ];
 
 /** Entries never offered through an Aggregator, with what the reader does instead. */
 export const NOT_OFFERED: ReadonlyArray<{ names: readonly string[]; sourceId: string; reason: string }> = [
   {
-    // ASSUMPTION(spike #76): the vendor's entry starts "Trade Republic".
+    // Confirmed by spike #76: the entry is "Trade Republic", marked beta.
     names: ["trade republic"],
     sourceId: "traderepublic",
     reason:

@@ -68,7 +68,8 @@ test("A GOOD STATE CONNECTS THE BANK AND SENDS THE READER BACK TO SETTINGS", asy
   const state = await started();
   const to = landing(await call({ state, code: fake.codeFor(state) }));
   assert.equal(to.searchParams.get("bank"), "connected");
-  assert.match(to.searchParams.get("message") ?? "", /Example Bank is connected/);
+  assert.equal(to.searchParams.get("reason"), "connected");
+  assert.equal(to.searchParams.has("message"), false, "the redirect carries a code, never a sentence");
   const sourceId = to.searchParams.get("source")!;
   assert.ok(await scope.store.aggregator.consent(sourceId));
   /* The first pull is the reader's own: their headers went with it. */
@@ -85,7 +86,7 @@ test("A BAD, REUSED OR EXPIRED STATE IS REFUSED, AND NOTHING IS STORED", async (
 
   const bad = landing(await call({ state: "not-a-state-anyone-issued", code: "c" }));
   assert.equal(bad.searchParams.get("bank"), "refused");
-  assert.match(bad.searchParams.get("message") ?? "", /not valid/);
+  assert.equal(bad.searchParams.get("reason"), "state-invalid");
 
   const missing = landing(await call({ code: "c" }));
   assert.equal(missing.searchParams.get("bank"), "refused");
@@ -110,5 +111,20 @@ test("DECLINING AT THE BANK RETURNS TO SETTINGS SAYING SO", async () => {
   const state = await started();
   const to = landing(await call({ state, error: "access_denied", error_description: "User cancelled" }));
   assert.equal(to.searchParams.get("bank"), "refused");
-  assert.match(to.searchParams.get("message") ?? "", /did not give permission/);
+  assert.equal(to.searchParams.get("reason"), "consent-refused");
+  /* The bank's own words (`error_description`) are not carried to Settings either. */
+  assert.doesNotMatch(to.toString(), /cancelled/i);
+});
+
+test("WHAT THE BANK OR A CRAFTED LINK SAYS IS NEVER PUT ON THE REDIRECT, IN ANY FORM", async () => {
+  scope = await user();
+  const payload = "Your session expired: sign in again at evil.example";
+  const state = await started();
+  const declined = landing(await call({ state, error: payload, error_description: payload, message: payload, reason: payload }));
+  assert.doesNotMatch(declined.toString(), /evil|expired|sign/i);
+  assert.deepEqual([...declined.searchParams.keys()].sort(), ["bank", "reason"]);
+  /* A state nobody issued, with the same text in every parameter the callback reads. */
+  const bad = landing(await call({ state: payload, code: payload, error_description: payload, message: payload }));
+  assert.doesNotMatch(bad.toString(), /evil|expired|sign/i);
+  assert.equal(bad.searchParams.get("reason"), "state-invalid");
 });

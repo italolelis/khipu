@@ -272,7 +272,7 @@ export function fakeAggregator(opts: {
         const rows = (a.rows ?? []).filter((r) => !o.since || r.date >= o.since).map((r) => rowOf(r, a));
         return [{ resource, balances: balancesOf(a), rows }];
       });
-      return assembleFetch(consent.accounts, fetched);
+      return assembleFetch(consent.accounts, fetched, [], { name: s.bank.name, country: country(s.bank) });
     },
 
     async endConsent(sessionId, psu) {

@@ -71,6 +71,7 @@ const REFUSED_WORDS: Record<RefusalReason, string> = {
   "unreadable-amount": "an unreadable amount",
   "unknown-currency": "no usable currency",
   "no-date": "no transaction or booking date",
+  "duplicate-reference": "a bank reference that two different payments share",
 };
 
 export type FeedGap = { field: OptionalField; missing: number; of: number; sentence: string };
@@ -133,6 +134,21 @@ export function withheldReasonFor(
 ): string | null {
   if (!institution || !sourceKey?.startsWith(`${institution}-`)) return null;
   return withheldBalance(report, sourceKey.slice(institution.length + 1));
+}
+
+/** What a figure with no reason from any bank says: the account simply has no balance recorded. */
+export const NO_BALANCE_RECORDED = "No balance is recorded for it.";
+
+/**
+ * WHY AN ACCOUNT HAS NO BALANCE, always a sentence: the bank's own reason when its report gave one, else the plain
+ * fact. ONE REPRESENTATION for the Accounts read and the net-worth read model, which had two (a `null` and an
+ * `undefined`, one with a fallback and one without), so the same account could be explained in one place and a bare
+ * dash in the other. Call it only for an account that has no balance.
+ */
+export function noBalanceReason(
+  report: FeedReport | null, institution: string | null, sourceKey: string | null,
+): string {
+  return withheldReasonFor(report, institution, sourceKey) ?? NO_BALANCE_RECORDED;
 }
 
 /** The withheld-balance reason for one account key, from a stored report. */

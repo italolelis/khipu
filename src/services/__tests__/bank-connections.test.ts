@@ -4,13 +4,14 @@ import { randomUUID } from "node:crypto";
 import { scopeFor, type Scope } from "@/lib/scope";
 /* Aliased: oxlint's rules-of-hooks reads any call named `use*` as a React hook, outside a component too. */
 import { useAggregator as installAggregator } from "@/lib/aggregators/registry";
+import { ingest } from "@/lib/sources/importer";
 import { fakeAggregator, type FakeAggregator, type FakeBank } from "@/lib/aggregators/__tests__/fake-aggregator";
 import {
   OperationRefused, PermissionDenied, sessionContext,
   type Actor, type Ctx, type Permission,
 } from "@/services/operation";
 import {
-  completeBankConsent, disconnectBank, listBankConnections, listBanks, startBankConsent,
+  BankConsentRefused, bankConsentReturnUrl, completeBankConsent, disconnectBank, listBankConnections, listBanks, startBankConsent,
   RENEWAL_NOTICE_DAYS, type BankConnectionView,
 } from "@/services/bank-connections";
 import { requestSync, requestSyncAll } from "@/services/sources";
@@ -98,6 +99,29 @@ async function transactionsOf(scope: Scope, sourceId: string) {
 }
 
 /* ------------------------------- connecting -------------------------------- */
+
+test("A TRANSFER TO THE READER'S OWN ACCOUNT AT ANOTHER SOURCE IS INTERNAL, NOT SPENDING (STORY 32)", async () => {
+  const scope = await user();
+  const OTHER = "DE00000000000000000009";
+  /* The reader's account at a Source that is not this bank, known only from what it imported. */
+  await ingest(scope, "ing", {
+    accounts: [{ externalId: "ing-main", iban: OTHER, name: "Main", kind: "checking", currency: "EUR", balance: 10 }],
+    transactions: [], holdings: [], warnings: [],
+  });
+  const fake = fakeAggregator({ banks: [exampleBank({ accounts: [{
+    iban: IBAN_A, name: "Current", balance: 250,
+    rows: [
+      { date: "2026-11-02", amount: -500, description: "To my other account", counterparty: "Me", counterpartyIban: OTHER, ref: "t1" },
+      { date: "2026-11-03", amount: -12.5, description: "Coffee shop", counterparty: "Cafe", counterpartyIban: IBAN_B, ref: "t2" },
+    ],
+  }] })] });
+  await withFake(fake, async () => {
+    const { outcome } = await connect(scope, fake);
+    const { rows } = await transactionsOf(scope, outcome.sourceId);
+    assert.equal(rows.find((r) => r.description === "To my other account")?.isInternal, true, "own account at another Source is internal");
+    assert.equal(rows.find((r) => r.description === "Coffee shop")?.isInternal, false, "a stranger's IBAN is not");
+  });
+});
 
 test("A BANK NEVER IMPORTED BEFORE APPEARS WITH ITS ACCOUNTS AND FULL HISTORY, UNDER ITS OWN NAME", async () => {
   const scope = await user();
@@ -192,6 +216,35 @@ test("A BAD, REUSED OR EXPIRED STATE IS REFUSED, AND A STATE IS ONE READER'S AND
   });
 });
 
+test("THE CALLBACK'S RESULT IS A CODE FROM A CLOSED SET, NEVER A SENTENCE", async () => {
+  const scope = await user();
+  const fake = fakeAggregator({ banks: [exampleBank()] });
+  await withFake(fake, async () => {
+    const ctx = ctxOf(scope);
+    const reasonOf = async (p: Promise<unknown>) => {
+      try { await p; } catch (e) { assert.ok(e instanceof BankConsentRefused); return e.reason; }
+      assert.fail("expected a refusal");
+    };
+    assert.equal(await reasonOf(completeBankConsent(ctx, { state: "never-issued", code: "x" })), "state-invalid");
+    const started = await startBankConsent(ctx, { bank: { name: "Example Bank", country: "DE" } });
+    assert.equal(await reasonOf(completeBankConsent(ctx, { state: stateOf(started.url), error: "access_denied", errorDescription: "Cancelled" })), "consent-refused");
+    const s2 = stateOf((await startBankConsent(ctx, { bank: { name: "Example Bank", country: "DE" } })).url);
+    assert.equal(await reasonOf(completeBankConsent(ctx, { state: s2 })), "no-code");
+
+    const { outcome } = await connect(scope, fake);
+    assert.equal(outcome.reason, "connected");
+
+    /* The redirect carries the code and the Source, and no sentence: arbitrary text cannot be put there by the callback. */
+    const url = new URL(bankConsentReturnUrl("https://khipu.example.invalid/banks/callback", { reason: outcome.reason, sourceId: outcome.sourceId }));
+    assert.deepEqual([...url.searchParams.keys()].sort(), ["bank", "reason", "source"]);
+    assert.equal(url.searchParams.get("bank"), "connected");
+    assert.equal(url.searchParams.get("reason"), "connected");
+    const refused = new URL(bankConsentReturnUrl("https://khipu.example.invalid/banks/callback", { reason: "state-invalid" }));
+    assert.equal(refused.searchParams.get("bank"), "refused");
+    assert.equal(refused.searchParams.has("message"), false);
+  });
+});
+
 test("DECLINING AT THE BANK IS REFUSED AND STORES NOTHING", async () => {
   const scope = await user();
   const fake = fakeAggregator({ banks: [exampleBank()] });
@@ -239,13 +292,15 @@ test("A CONSENT PAST ITS DATE MOVES THE CONNECTION TO EXPIRED, NOT ERROR, AND KE
     await scope.store.aggregator.replaceConsent(outcome.sourceId, { ...consent, validUntil: nowSeconds() - 60 });
     assert.equal((await rowFor(scope, outcome.sourceId)).state, "expired", "derived on read before any sync");
 
-    const job = await requestSync(ctxOf(scope), { sourceId: outcome.sourceId });
-    const done = await settle(scope, job.id);
-    assert.equal(done.status, "failed");
+    /* A LAPSED `active` CONSENT NEVER REACHES THE VENDOR: it is refused before a job is claimed, though nothing
+       has yet stored it as expired (`consentInForce`). It used to be claimed, fetched and only then found out. */
+    const before = fake.calls.length;
+    const jobsBefore = (await scope.store.jobs.listRecent(50)).length;
+    await assert.rejects(requestSync(ctxOf(scope), { sourceId: outcome.sourceId }), /Renew it/);
+    assert.equal(fake.calls.length, before, "the vendor was not called");
+    assert.equal((await scope.store.jobs.listRecent(50)).length, jobsBefore, "no job was claimed");
     const row = await rowFor(scope, outcome.sourceId);
     assert.equal(row.state, "expired");
-    assert.equal((await scope.store.aggregator.consent(outcome.sourceId))?.status, "expired");
-    assert.equal((await scope.store.connections.find(outcome.sourceId, "aggregator"))?.status, "expired");
     assert.equal((await transactionsOf(scope, outcome.sourceId)).rows.length, 2, "history stays");
 
     /* And a sync of an ended Consent is refused before it is claimed. */
