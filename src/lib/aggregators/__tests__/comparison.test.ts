@@ -40,7 +40,7 @@ test("A RUN RECORDS ONLY THE DAYS EITHER FEED HAS ROWS ON, AND SKIPS DAYS ANOTHE
     "no record for a quiet day, for another Route's day, or for a day before the window");
   assert.deepEqual(out[1], {
     accountId: "a1", day: "2026-12-04", comparedOn: "2026-12-09", apiRows: 0, apiSum: 0,
-    aggregatorRows: 1, aggregatorSum: 3, apiBalance: null, aggregatorBalance: null,
+    aggregatorRows: 1, aggregatorSum: 3, apiBalance: null, aggregatorBalance: null, apiInternal: 0, aggregatorInternal: 0,
   });
 });
 

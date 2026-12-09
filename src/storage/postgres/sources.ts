@@ -99,6 +99,10 @@ const summaryColumns = {
   lastTestedAt: schema.connections.lastTestedAt,
   lastSyncedAt: schema.connections.lastSyncedAt,
   feed: schema.connections.feed,
+  lastDay: schema.connections.lastDay,
+  keyRevokedAt: schema.connections.keyRevokedAt,
+  costAcceptedAt: schema.connections.costAcceptedAt,
+  rateLimitedAt: schema.connections.rateLimitedAt,
 };
 
 /** The scoped half: everything keyed on a user id. */

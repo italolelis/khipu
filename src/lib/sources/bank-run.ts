@@ -124,8 +124,13 @@ export async function recordFailure(scope: Scope, sourceId: string, e: unknown, 
     return;
   }
   if (e instanceof AggregatorError && e.kind === "rate-limited") {
-    /* The state is left as it was: the bank said "not now", not "broken". */
-    await scope.store.connections.patch(sourceId, { statusDetail: RATE_LIMITED_DETAIL }, ROUTE);
+    /* The state is left as it was: the bank said "not now", not "broken". THE REFUSAL IS ALSO DATED, because
+       it is the one evidence ADR-0016's condition 4 ("no rate-limit refusals for the length of the trial")
+       rests on and nothing else keeps it: the detail above is overwritten by the next sync and the job
+       row carries it only as a message. The last one is enough, since the condition asks for none. */
+    await scope.store.connections.patch(sourceId, {
+      statusDetail: RATE_LIMITED_DETAIL, rateLimitedAt: Math.floor(Date.now() / 1000),
+    }, ROUTE);
     return;
   }
   const detail = e instanceof AggregatorError && e.code && !e.message.includes(e.code)

@@ -206,6 +206,7 @@ export function aggregatorRepository(userId: UserId, onClient: Runner): Aggregat
           const figures = {
             comparedAt, apiRows: l.apiRows, apiSum: l.apiSum, aggregatorRows: l.aggregatorRows,
             aggregatorSum: l.aggregatorSum, apiBalance: l.apiBalance, aggregatorBalance: l.aggregatorBalance,
+            apiInternal: l.apiInternal ?? null, aggregatorInternal: l.aggregatorInternal ?? null,
           };
           await unit.insert(schema.routeComparisons).values({
             userId, sourceId, accountId: l.accountId, day: l.day, comparedOn: l.comparedOn, ...figures,
@@ -222,8 +223,8 @@ export function aggregatorRepository(userId: UserId, onClient: Runner): Aggregat
         const rows = await tx.select().from(schema.routeComparisons).where(and(
           eq(schema.routeComparisons.userId, userId), eq(schema.routeComparisons.sourceId, sourceId),
         )).orderBy(asc(schema.routeComparisons.comparedOn), asc(schema.routeComparisons.accountId), asc(schema.routeComparisons.day));
-        return rows.map(({ accountId, day, comparedOn, apiRows, apiSum, aggregatorRows, aggregatorSum, apiBalance, aggregatorBalance }) =>
-          ({ accountId, day, comparedOn, apiRows, apiSum, aggregatorRows, aggregatorSum, apiBalance, aggregatorBalance }));
+        return rows.map(({ accountId, day, comparedOn, apiRows, apiSum, aggregatorRows, aggregatorSum, apiBalance, aggregatorBalance, apiInternal, aggregatorInternal }) =>
+          ({ accountId, day, comparedOn, apiRows, apiSum, aggregatorRows, aggregatorSum, apiBalance, aggregatorBalance, apiInternal, aggregatorInternal }));
       });
     },
   };

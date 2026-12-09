@@ -35,9 +35,11 @@ import { getAdapter } from "./registry";
        its last row, and the rows stay.
      · A boundary the reader sets (#86's switch). The switch day ends one Route
        and the other begins the day after; that is a decision, not a fact the
-       rows hold, so it is the one thing that must be stored. It enters here as
+       rows hold, so it is the one thing that must be stored: `connections.last_day`
+       on the retired Route's row, read in `routeSpans` below. It enters here as
        `RouteState.lastDay`: a Route with a last day is RETIRED (GLOSSARY), its
-       span closed there. Nothing sets it yet. The newcomer needs no stored first
+       span closed there, and the switch Operation (`services/bank-switch.ts`)
+       is what sets it. The newcomer needs no stored first
        day: once the incumbent's span ends, the days after it belong to no one
        earlier, so the newcomer's rows are kept from the day after.
 
@@ -156,7 +158,7 @@ export async function routeSpans(scope: Scope, accountIds: string[]): Promise<Ma
   const connections = await scope.store.connections.listAll();
   const states: RouteState[] = connections
     .filter((c) => c.route === "api" || c.route === "aggregator")
-    .map((c) => ({ sourceId: c.sourceId, route: c.route as RowRoute }));
+    .map((c) => ({ sourceId: c.sourceId, route: c.route as RowRoute, lastDay: c.lastDay }));
   return spansFrom(rows, states);
 }
 

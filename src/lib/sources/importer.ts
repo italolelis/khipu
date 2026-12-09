@@ -120,6 +120,39 @@ export type CoveredDays = {
   rows: number;
 };
 
+/* ---------------------------------------------------------------------------
+   HOW THE IMPORTER FILES ONE ROW AS INTERNAL OR NOT, extracted so the bunq switch's
+   condition 3 (#86, ADR-0016) asks the SAME question of the bank connection's rows
+   that the importer will ask of them once they are filed. A second copy of this
+   logic in the comparison would agree with the importer until the day one of them
+   changed, and "internal transfers are still flagged" would then be measured by a
+   rule the import no longer follows.
+--------------------------------------------------------------------------- */
+export function classifyRow(
+  t: FetchResult["transactions"][number],
+  ctx: { accountId: string; own: ReadonlySet<string>; rules: Parameters<typeof applyRules>[0]; guard: Parameters<typeof applyRules>[2] },
+): { hit: ReturnType<typeof applyRules>; isInternal: boolean; internalReason: InternalReason | null } {
+  const structurallyInternal =
+    t.isInternal === true || (!!t.counterpartyIban && ctx.own.has(t.counterpartyIban));
+  const hit = applyRules(ctx.rules, {
+    description: t.description, counterparty: t.counterparty, accountId: ctx.accountId,
+    // The ISIN stands for the security id the row gets below; presence is
+    // what the guard reads (`lib/rules.ts` § A SPENDING RULE MUST NOT REACH
+    // A BROKER'S OWN ROWS).
+    securityId: t.securityIsin, movement: t.movement,
+  }, ctx.guard);
+  const isInternal = structurallyInternal || (hit?.marksInternal ?? false);
+  /* WHO SAYS SO, written with the flag. The adapter's own structure outranks a
+     rule (it is a fact about the statement, a rule is a pattern), and a row that
+     is NOT internal writes NULL explicitly — not `undefined` — so a re-import
+     that no longer flags a row clears the reason with it instead of leaving a
+     stale author. A `manual` row is protected from both by the storage
+     adapters' conflict clause, not here. */
+  const internalReason: InternalReason | null = structurallyInternal ? "adapter"
+    : hit?.marksInternal ? "rule" : null;
+  return { hit, isInternal, internalReason };
+}
+
 /** Thrown to unwind a dry run. Never escapes `planImport`. */
 const ROLLBACK = Symbol("dry-run rollback");
 
@@ -763,24 +796,7 @@ async function persist(
         }
         continue;
       }
-      const structurallyInternal =
-        t.isInternal === true || (!!t.counterpartyIban && own.has(t.counterpartyIban));
-      const hit = applyRules(rules, {
-        description: t.description, counterparty: t.counterparty, accountId,
-        // The ISIN stands for the security id the row gets below; presence is
-        // what the guard reads (`lib/rules.ts` § A SPENDING RULE MUST NOT REACH
-        // A BROKER'S OWN ROWS).
-        securityId: t.securityIsin, movement: t.movement,
-      }, guard);
-      const isInternal = structurallyInternal || (hit?.marksInternal ?? false);
-      /* WHO SAYS SO, written with the flag. The adapter's own structure outranks a
-         rule (it is a fact about the statement, a rule is a pattern), and a row that
-         is NOT internal writes NULL explicitly — not `undefined` — so a re-import
-         that no longer flags a row clears the reason with it instead of leaving a
-         stale author. A `manual` row is protected from both by the storage
-         adapters' conflict clause, not here. */
-      const internalReason: InternalReason | null = structurallyInternal ? "adapter"
-        : hit?.marksInternal ? "rule" : null;
+      const { hit, isInternal, internalReason } = classifyRow(t, { accountId, own, rules, guard });
       const categoryId = isInternal ? null : (hit?.categoryId ?? null);
 
       if (isInternal) summary.internal++;

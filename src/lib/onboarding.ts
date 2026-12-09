@@ -2,6 +2,7 @@ import { getProfile } from "@/lib/profile";
 import { listCategories } from "@/lib/categories";
 import { INVESTMENT_INSTITUTION_LIST } from "@/lib/transfers";
 import type { Scope } from "@/lib/scope";
+import { isRetired } from "@/domain/connections";
 
 /* ---------------------------------------------------------------------------
    What to do first, when there is nothing here yet.
@@ -73,7 +74,7 @@ export async function onboarding(scope: Scope): Promise<Onboarding> {
   const transactions = counts.transactions;
   const accounts = counts.accounts;
   const connections = (await scope.store.connections.list())
-    .filter((c) => c.status === "connected").length;
+    .filter((c) => c.status === "connected" && !isRetired(c)).length;
 
   /* A STATEMENT IS A FILE THE READER EXPORTED THEMSELVES, so the honest count
      is of import runs that had one. `imports` is the audit trail for EVERY

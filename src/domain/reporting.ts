@@ -393,6 +393,8 @@ export type RouteDayRow = {
   rows: number;
   /** The signed sum of the day's amounts. */
   total: number;
+  /** How many of the day's rows an adapter or a Rule flagged internal (#86, ADR-0016 condition 3). */
+  internal: number;
 };
 
 export type SecurityMove = {

@@ -16,7 +16,10 @@ select
   t.route               as "route",
   t.date                as "date",
   count(*)              as "rows",
-  sum(t.amount)         as "total"
+  sum(t.amount)         as "total",
+  -- ADR-0016 condition 3 (#86): the rows an adapter's structure or a Rule flagged internal, the two
+  -- flags that depend on the Route's own data. Netting and own-name come after, over any Route's rows.
+  coalesce(sum(case when t.is_internal = 1 and t.internal_reason in ('adapter', 'rule') then 1 else 0 end), 0) as "internal"
 from transactions t
 join accounts a
   on a.id = t.account_id

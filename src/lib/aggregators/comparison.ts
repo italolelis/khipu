@@ -72,7 +72,7 @@ export function comparisonWindow(today: string, since: string | undefined): { fr
   return { from: since && since > earliest ? since : earliest, to: today };
 }
 
-export type DayFigures = { rows: number; sum: number };
+export type DayFigures = { rows: number; sum: number; internal?: number };
 
 export type CompareAccountInput = {
   accountId: string;
@@ -82,7 +82,7 @@ export type CompareAccountInput = {
   /** What the API Route stored, per day: only the rows it delivered. */
   api: Map<string, DayFigures>;
   /** What the bank connection returned for this account, mapped and unfiled. */
-  aggregator: Array<{ date: string; amount: number }>;
+  aggregator: Array<{ date: string; amount: number; /** The importer would flag it internal (#86, condition 3). */ internal?: boolean }>;
   /** True for a day another Route owns. */
   ownedElsewhere: (day: string) => boolean;
   /** The balance each Route reported, and the day it was observed. */
@@ -91,10 +91,11 @@ export type CompareAccountInput = {
 
 /** One account's lines for a run, ordered by day. */
 export function compareAccount(i: CompareAccountInput): RouteComparison[] {
-  const theirs = new Map<string, { rows: number; cents: number }>();
+  const theirs = new Map<string, { rows: number; cents: number; internal: number }>();
   for (const t of i.aggregator) {
-    const d = theirs.get(t.date) ?? { rows: 0, cents: 0 };
+    const d = theirs.get(t.date) ?? { rows: 0, cents: 0, internal: 0 };
     d.rows++; d.cents += exact(t.amount);
+    if (t.internal) d.internal++;
     theirs.set(t.date, d);
   }
   const days = new Set<string>([...i.api.keys(), ...theirs.keys()]);
@@ -112,6 +113,7 @@ export function compareAccount(i: CompareAccountInput): RouteComparison[] {
       apiRows: mine?.rows ?? 0, apiSum: cents(mine?.sum ?? 0),
       aggregatorRows: agg?.rows ?? 0, aggregatorSum: cents((agg?.cents ?? 0) / 100),
       apiBalance: here ? i.balance.api : null, aggregatorBalance: here ? i.balance.aggregator : null,
+      apiInternal: mine?.internal ?? 0, aggregatorInternal: agg?.internal ?? 0,
     });
   }
   return out;

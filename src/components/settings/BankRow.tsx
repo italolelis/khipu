@@ -7,7 +7,7 @@ import { Callout } from "@/components/ui/section";
 import { TONE_TEXT } from "@/components/ui/tone";
 import { Dt, WithDates } from "@/components/ui/date-text";
 import { startSync } from "@/app/sources/actions";
-import { connectBank, disconnectBank } from "@/app/sources/bank-actions";
+import { acceptBankCost, confirmKeyRevoked, connectBank, disconnectBank, switchBank } from "@/app/sources/bank-actions";
 import { callAction } from "@/lib/call-action";
 import { notifyJobsChanged } from "@/lib/job-events";
 import { BANK_STATE_LABEL, comparisonLines, sendsLines } from "./bank-model";
@@ -37,6 +37,13 @@ import type { BankConnectionView } from "@/services/bank-connections";
    under the same Connection and accounts reattach by IBAN, so nothing doubles. It
    needs the bank's country as well as its name, which the row carries when the
    Source was minted for it and the reader's country picker supplies otherwise.
+
+   THE bunq SWITCH (#86) IS TWO SMALL BLOCKS ON THE ROW, NOT A SCREEN. While the API still reads, the
+   five conditions sit beside the one button that switches, each with its sentence (words, not only
+   colour: "Met" or "Not yet"), and the button is disabled until every one holds. The row's view
+   is only a view: the Operation reads the conditions itself and refuses naming each failing one.
+   Once retired, what remains is the reminder to revoke the key in the bunq app, a warn Callout with
+   the one button that ends it, which stays for as long as the reader has not pressed it.
 
    NOTHING DISPLAYED FROM THE SOURCE KEY. The name is the vendor's own spelling,
    stored on connect; the minted key never reaches this file's output.
@@ -83,6 +90,8 @@ export function BankRow({ row, canConnect, fallbackCountry }: {
     });
   };
 
+  const sw = row.switch;
+  const costOpen = sw?.phase === "trial" && sw.conditions.some((c) => c.key === "cost" && !c.met);
   const lines = sendsLines(row.sends);
   const accounts = row.accounts === 1 ? "1 account" : `${row.accounts} accounts`;
 
@@ -170,6 +179,49 @@ export function BankRow({ row, canConnect, fallbackCountry }: {
             ))}
           </ul>
         </details>
+      )}
+
+      {sw?.phase === "trial" && (
+        <details open className="border-t border-border px-4 py-2.5">
+          <summary className="cursor-pointer text-[12px] font-medium">
+            Switch {row.bankName} to this connection <span className="font-normal text-muted-foreground">· {sw.canSwitch ? "all five conditions hold" : `${sw.conditions.filter((c) => !c.met).length} of 5 not yet met`}</span>
+          </summary>
+          <ul className="mt-1.5 flex flex-col gap-1 text-[12px] leading-relaxed text-muted-foreground">
+            {sw.conditions.map((c) => (
+              <li key={c.key} className={c.met ? undefined : TONE_TEXT.warn}>
+                {c.met ? "Met" : "Not yet"}: {c.label}. <WithDates text={c.detail} />
+              </li>
+            ))}
+          </ul>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {costOpen && (
+              <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => acceptBankCost(row.sourceId))}>
+                I accept the running cost
+              </Button>
+            )}
+            <Button size="sm" disabled={pending || !sw.canSwitch}
+              onClick={() => {
+                if (confirm(`Switch ${row.bankName} to this connection? Its API route is retired from today and keeps what it imported. This cannot be undone.`)) {
+                  run(() => switchBank(row.sourceId));
+                }
+              }}>
+              Switch {row.bankName}
+            </Button>
+          </div>
+        </details>
+      )}
+
+      {sw?.phase === "retired" && !sw.keyRevoked && (
+        <div className="flex flex-wrap items-center gap-3 px-4 pb-3">
+          <div className="min-w-0 flex-1">
+            <Callout variant="warn">
+              Revoke the API key in the {row.bankName} app. {row.bankName}&apos;s API route is retired{sw.lastDay ? <> since <Dt iso={sw.lastDay} /></> : null}, but the key can still make payments until you revoke it there.
+            </Callout>
+          </div>
+          <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => confirmKeyRevoked(row.sourceId))}>
+            I revoked it
+          </Button>
+        </div>
       )}
 
       <details className="border-t border-border px-4 py-2.5">

@@ -2491,6 +2491,19 @@ export const connections = sqliteTable(
      * by every one, so "what this bank sends" is readable without asking the bank.
      */
     feed: text("feed"),
+    /**
+     * The `api` row of a Source whose Route was RETIRED by the switch (#86): the last day that Route
+     * owns, `YYYY-MM-DD`, the span boundary of ADR-0015. Null = not retired. Its presence IS the
+     * retirement: the row stays (so the Route is not "disconnected" and its rows keep their
+     * provenance), and nothing fetches through it again.
+     */
+    lastDay: text("last_day"),
+    /** The retired `api` row: when the reader said the key was revoked in the bank's own app, epoch seconds. Null until then; the reminder to do it stays while this is null. */
+    keyRevokedAt: integer("key_revoked_at"),
+    /** An `aggregator` row: when the reader accepted the running cost (ADR-0016 condition 5), epoch seconds. */
+    costAcceptedAt: integer("cost_accepted_at"),
+    /** An `aggregator` row: the LAST time the bank refused a fetch for its rate limit (ADR-0016 condition 4), epoch seconds. */
+    rateLimitedAt: integer("rate_limited_at"),
   },
   // Per user, NOT global. A global unique on sourceId would mean the second
   // person to connect a bank overwrites the first's encrypted API key — and
@@ -2581,6 +2594,9 @@ export const routeComparisons = sqliteTable(
     aggregatorSum: real("aggregator_sum").notNull(),
     apiBalance: real("api_balance"),
     aggregatorBalance: real("aggregator_balance"),
+    /** Rows of the day the importer would flag internal through each Route (ADR-0016 condition 3). Null = a line recorded before this was measured. */
+    apiInternal: integer("api_internal"),
+    aggregatorInternal: integer("aggregator_internal"),
   },
   (t) => [
     uniqueIndex("route_comparisons_line").on(t.userId, t.accountId, t.day, t.comparedOn),

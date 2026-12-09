@@ -1,5 +1,6 @@
 import { memo } from "@/lib/cache";
 import type { Scope } from "@/lib/scope";
+import { isRetired } from "@/domain/connections";
 import { getFinanceData } from "@/db/queries";
 import { getProfile } from "@/lib/profile";
 import { getAdapter } from "@/lib/sources/registry";
@@ -37,7 +38,8 @@ export function baselineFor(scope: Scope): Promise<BaselineRead> {
     ]);
     const sources: SourceSync[] = connections.flatMap((c) => {
       const adapter = getAdapter(c.sourceId);
-      if (!adapter || adapter.kind !== "api" || c.status === "unconfigured") return [];
+      /* A retired Route never syncs again (#86), so its last sync would age into a false "gone quiet". */
+      if (!adapter || adapter.kind !== "api" || c.status === "unconfigured" || isRetired(c)) return [];
       return [{
         sourceId: c.sourceId, name: adapter.name,
         lastSyncedAt: c.lastSyncedAt, failing: c.status === "error",

@@ -6,6 +6,7 @@ import { OperationNotFound, OperationRefused, PermissionDenied, sessionContext }
 import {
   disconnectBank as disconnectBankOp, listBanks, psuHeadersFrom, startBankConsent,
 } from "@/services/bank-connections";
+import { acceptBankRunningCost, confirmBankKeyRevoked, switchBankToConnection } from "@/services/bank-switch";
 import type { Bank } from "@/lib/aggregators/types";
 
 /* ---------------------------------------------------------------------------
@@ -63,5 +64,37 @@ export async function disconnectBank(sourceId: string, force = false): Promise<B
     const out = await disconnectBankOp(ctx, { sourceId, force, psu: psuHeadersFrom(await headers()) });
     revalidatePath("/settings"); revalidatePath("/accounts");
     return { ok: true, message: out.message };
+  } catch (e) { return refused(e); }
+}
+
+/* ------------------------- the bunq switch (#86) ------------------------- */
+
+/** Condition 5: the reader accepts the running cost. */
+export async function acceptBankCost(sourceId: string): Promise<BankActionResult> {
+  const ctx = sessionContext(await currentScope());
+  try {
+    await acceptBankRunningCost(ctx, { sourceId });
+    revalidatePath("/settings");
+    return { ok: true, message: "Running cost accepted." };
+  } catch (e) { return refused(e); }
+}
+
+/** The switch. Refused, naming each failing condition, unless all five hold: the Operation reads them itself. */
+export async function switchBank(sourceId: string): Promise<BankActionResult> {
+  const ctx = sessionContext(await currentScope());
+  try {
+    const out = await switchBankToConnection(ctx, { sourceId });
+    revalidatePath("/settings"); revalidatePath("/accounts"); revalidatePath("/transactions");
+    return { ok: true, message: out.message };
+  } catch (e) { return refused(e); }
+}
+
+/** The reader says the retired API key is revoked in the bank's own app: the reminder ends. */
+export async function confirmKeyRevoked(sourceId: string): Promise<BankActionResult> {
+  const ctx = sessionContext(await currentScope());
+  try {
+    await confirmBankKeyRevoked(ctx, { sourceId });
+    revalidatePath("/settings");
+    return { ok: true, message: "Marked done." };
   } catch (e) { return refused(e); }
 }
