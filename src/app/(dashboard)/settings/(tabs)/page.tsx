@@ -3,6 +3,10 @@ import { Section } from "@/components/ui/section";
 import { SettingsShell } from "@/components/settings/SettingsShell";
 import { Page, PageTitle } from "@/components/ui/page";
 import { SourceCard } from "@/components/settings/SourceCard";
+import { BankRow } from "@/components/settings/BankRow";
+import { BankResultNotice } from "@/components/settings/BankResultNotice";
+import { ConnectBankPanel } from "@/components/settings/ConnectBankPanel";
+import { defaultCountry, resultMessage } from "@/components/settings/bank-model";
 import { currentScope } from "@/lib/auth/current";
 import { sessionContext } from "@/services/operation";
 import { expectPanel, getSettings } from "@/services/settings";
@@ -23,17 +27,35 @@ export const dynamic = "force-dynamic";
 
    A TITLE AND NO HERO CARD, and no description under it: the sentence it would
    carry is the panel's blurb, forty pixels below.
+
+   BANKS READ THROUGH THE READER'S OWN APPLICATION (#83) SIT BESIDE THE API SOURCES
+   in the same section: both are "connected, and Khipu fetches on its own". Their
+   rows are records (the word budget skips them) and their 14-day renewal notice is
+   INSIDE THE ROW, because a Settings route leads with a title and has no `notices`
+   slot, and a notice is about one bank. "Connect a bank" is its own section below,
+   and the callback's one-time result is the first thing on the page.
 --------------------------------------------------------------------------- */
 
-export default async function SettingsConnectionsPage() {
-  const { connections, apiSources } = expectPanel(
+export default async function SettingsConnectionsPage({ searchParams }: {
+  searchParams: Promise<{ bank?: string; message?: string }>;
+}) {
+  const { connections, apiSources, bankApplication, bank, residence } = expectPanel(
     await getSettings(sessionContext(await currentScope()), { panel: "connections" }), "connections");
+  const { bank: outcome, message } = await searchParams;
   const conns = new Map(connections.map((c) => [c.sourceId, c]));
-  const live = apiSources.filter((a) => conns.get(a.id)?.status === "connected").length;
+  /* A COUNT OF THE CONNECTIONS DRAWN BELOW: the API sources that are live, and the banks that are. */
+  const live = apiSources.filter((a) => conns.get(a.id)?.status === "connected").length
+    + bank.connections.filter((b) => b.state === "connected").length;
+  const total = apiSources.length + bank.connections.length;
+  const canConnect = bankApplication.state === "connected" && bank.connect.available;
+  const fallbackCountry = defaultCountry(residence);
 
   return (
     <Page title={<PageTitle>Settings</PageTitle>}>
-      <SettingsShell panel="connections" hint={`${live} of ${apiSources.length} live`}>
+      <SettingsShell panel="connections" hint={`${live} of ${total} live`}>
+        {(outcome === "connected" || outcome === "refused") && (
+          <BankResultNotice outcome={outcome} message={resultMessage(message)} />
+        )}
         {/* SAID ONCE, FOR THE WHOLE READING. It used to be said here AND inside
             bunq's setup hint in different words, which is how a guarantee starts
             reading as marketing. */}
@@ -50,7 +72,12 @@ export default async function SettingsConnectionsPage() {
               connection={conns.get(a.id) ?? null}
             />
           ))}
+          {bank.connections.map((b) => (
+            <BankRow key={b.sourceId} row={b} canConnect={canConnect} fallbackCountry={fallbackCountry} />
+          ))}
         </Section>
+
+        <ConnectBankPanel application={bankApplication} connect={bank.connect} residence={residence} />
 
         {/* ONE LINE WHERE THERE WERE THREE PARAGRAPHS AND A CATALOGUE. A LINK, NOT
             A MENTION: five of seven Sources arrive as a Statement, so for most
