@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bankIdentity } from "@/lib/aggregators/identity";
+import { bankIdentity, mintedSourceCountry } from "@/lib/aggregators/identity";
 
 /* ---------------------------------------------------------------------------
    WHICH SOURCE A BANK ON AN AGGREGATOR'S LIST IS (spec #73 § Source identity).
@@ -58,4 +58,12 @@ test("TRADE REPUBLIC IS NEVER OFFERED, UNDER ANY SPELLING OR COUNTRY", () => {
   }
   // A name that merely contains the words is someone else.
   assert.equal(bankIdentity("enablebanking", { name: "Republic Trade Bank", country: "DE" }).offered, true);
+});
+
+test("A MINTED KEY GIVES ITS COUNTRY BACK, AND A KNOWN OR UNKNOWN SOURCE GIVES NONE", () => {
+  const id = bankIdentity("enablebanking", { name: "Sparkasse Musterstadt", country: "de" });
+  assert.equal(mintedSourceCountry(id.sourceId), "DE");
+  assert.equal(mintedSourceCountry(bankIdentity("enablebanking", { name: "名前", country: "JP" }).sourceId), "JP");
+  assert.equal(mintedSourceCountry("bunq"), null, "bunq is a Source Khipu had before: its country is the reader's to say");
+  assert.equal(mintedSourceCountry(null), null);
 });

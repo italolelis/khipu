@@ -349,7 +349,10 @@ test("A SESSION THAT WILL NOT END STOPS THE REMOVAL, naming the bank, and leaves
   await withFake(fake, async () => {
     await assert.rejects(
       removeBankApplication(ctxOf(scope), {}),
-      (e) => e instanceof OperationRefused && /alpha-bank|beta-bank/.test(e.message) && /ASPSP_RATE_LIMIT_EXCEEDED/.test(e.message),
+      (e) => e instanceof OperationRefused && /Alpha Bank|Beta Bank/.test(e.message)
+        && /ASPSP_RATE_LIMIT_EXCEEDED/.test(e.message)
+        /* A BANK'S NAME, NEVER ITS SOURCE KEY (#83 decision 2): `enablebanking:DE:…` is storage, not a word. */
+        && !/enablebanking:|alpha-bank/.test(e.message),
     );
   });
   assert.ok(await scope.store.aggregator.application(), "the application was removed with a session still open");
@@ -370,6 +373,8 @@ test("FORCING THE REMOVAL goes ahead past a session that will not end, and says 
   assert.equal(await scope.store.aggregator.application(), undefined);
   assert.equal(out.endedSessions, 0);
   assert.deepEqual(out.failed.map((f) => f.sourceId), [a.sourceId]);
+  assert.match(out.message, /Alpha Bank/, "the forced removal names the bank, not its key");
+  assert.doesNotMatch(out.message, /enablebanking:/);
   assert.equal((await scope.store.connections.find(a.sourceId, "aggregator"))?.status, "expired");
 });
 

@@ -109,6 +109,7 @@ test("A BANK NEVER IMPORTED BEFORE APPEARS WITH ITS ACCOUNTS AND FULL HISTORY, U
 
     const row = await rowFor(scope, outcome.sourceId);
     assert.equal(row.bankName, "Example Bank", "the bank's own name, never the minted key");
+    assert.equal(row.country, "DE", "the country a renewal needs, read from the minted key and never shown as one");
     assert.equal(row.state, "connected", row.stateDetail ?? "");
     assert.ok(row.lastSyncedAt);
 
@@ -212,7 +213,10 @@ test("A CONSENT WITH NO ACCOUNTS LEAVES THE CONNECTION CONFIGURED WITH THE CONSO
     assert.equal(outcome.job, null, "nothing to pull");
     const row = await rowFor(scope, outcome.sourceId);
     assert.equal(row.state, "configured");
-    assert.match(row.stateDetail ?? "", /Link the accounts in the vendor's console/);
+    /* "YOUR BANK APPLICATION'S CONSOLE", NOT THE VENDOR'S NAME (#83 decision 1): the vendor is named on the
+       setup card only, and this sentence says where that card is. */
+    assert.match(row.stateDetail ?? "", /Link them in your bank application's console \(see Bank connections\)/);
+    assert.doesNotMatch(row.stateDetail ?? "", /vendor|enable ?banking/i);
     assert.equal(fake.calls.filter((c) => c.op === "fetch").length, 0);
 
     /* The vendor refusing with `no-accounts` reads the same. */
@@ -221,7 +225,7 @@ test("A CONSENT WITH NO ACCOUNTS LEAVES THE CONNECTION CONFIGURED WITH THE CONSO
     assert.equal(second.outcome.job, null);
     const row2 = await rowFor(scope, second.outcome.sourceId);
     assert.equal(row2.state, "configured");
-    assert.match(row2.stateDetail ?? "", /vendor's console/);
+    assert.match(row2.stateDetail ?? "", /your bank application's console/);
   });
 });
 

@@ -49,7 +49,7 @@
 --------------------------------------------------------------------------- */
 import { createHash, randomBytes } from "node:crypto";
 import { aggregatorFor } from "@/lib/aggregators/registry";
-import { bankIdentity } from "@/lib/aggregators/identity";
+import { bankIdentity, mintedSourceCountry } from "@/lib/aggregators/identity";
 import { consentRedirect, type ConsentRedirect } from "@/lib/aggregators/redirect";
 import { describeFeed, parseFeed, type FeedSummary } from "@/lib/aggregators/feed-report";
 import {
@@ -74,7 +74,7 @@ export const RENEWAL_NOTICE_DAYS = 14;
 
 /** What a Consent with no accounts leaves on the Connection (ADR-0016). */
 export const NO_ACCOUNTS_DETAIL =
-  "Your bank gave permission but shared no accounts. Link the accounts in the vendor's console, then connect this bank again.";
+  "Your bank gave permission but shared no accounts. Link them in your bank application's console (see Bank connections), then connect this bank again.";
 
 const DAY = 86_400;
 const nowSeconds = () => Math.floor(Date.now() / 1000);
@@ -364,6 +364,8 @@ export type BankConnectionView = {
   sourceId: string;
   /** The bank's own name as the vendor lists it. */
   bankName: string;
+  /** The bank's country code, for renewing it, or null when the Source is one Khipu had before (`bunq`). Never shown raw. */
+  country: string | null;
   state: ConnectionState;
   stateDetail: string | null;
   /** Unix seconds. */
@@ -420,7 +422,7 @@ export const listBankConnections = defineOperation({
           : null;
         const feed = parseFeed(row.feed);
         return {
-          sourceId: row.sourceId, bankName, state, stateDetail, lastSyncedAt: row.lastSyncedAt,
+          sourceId: row.sourceId, bankName, country: mintedSourceCountry(row.sourceId), state, stateDetail, lastSyncedAt: row.lastSyncedAt,
           renewBy: consent?.validUntil ?? null, daysLeft, renewalNotice: notice,
           consentStatus: consent?.status ?? null, accounts: consent?.accounts.length ?? 0,
           sends: feed ? describeFeed(feed) : null,
@@ -480,7 +482,7 @@ export async function disconnectBank(
       const why = e instanceof AggregatorError ? withCode(e) : e.message;
       if (!input.force) {
         throw new OperationRefused(
-          `${name} was not disconnected because its session could not be ended: ${why}. Try again, or disconnect anyway and end it in the vendor's console.`,
+          `${name} was not disconnected because its session could not be ended: ${why}. Try again, or disconnect anyway and end it in your bank application's console.`,
         );
       }
       left = why;
@@ -492,7 +494,7 @@ export async function disconnectBank(
     sourceId: input.sourceId,
     sessionEnded,
     message: left
-      ? `${name} disconnected; its session could not be ended (${left}), so end it in the vendor's console. Imported data was kept.`
+      ? `${name} disconnected; its session could not be ended (${left}), so end it in your bank application's console. Imported data was kept.`
       : `${name} disconnected. Imported data was kept.`,
   };
 }

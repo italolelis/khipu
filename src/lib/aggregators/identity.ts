@@ -99,3 +99,14 @@ export function mintedSourceLabel(sourceId: string | null | undefined): string |
   const words = (m[1] ?? "").split("-").filter(Boolean);
   return words.length ? words.map((w) => w[0]!.toUpperCase() + w.slice(1)).join(" ") : "Bank";
 }
+
+/**
+ * The country a key `entrySourceId` minted carries (`enablebanking:DE:…` is `DE`). What a renewal needs and the
+ * row does not otherwise know: the bank's name and country are how the vendor lists it. Null for a Source that is
+ * not minted (`bunq`), whose country the reader names again. Read from the key rather than stored, so no schema
+ * changes for a fact the key already holds.
+ */
+export function mintedSourceCountry(sourceId: string | null | undefined): string | null {
+  const m = sourceId ? /^[a-z0-9-]+:([A-Z]{2}):(?:[a-z0-9-]+-)?[0-9a-f]{8}$/.exec(sourceId) : null;
+  return m ? m[1]! : null;
+}

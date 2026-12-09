@@ -58,6 +58,7 @@ import {
 import { generateApplicationKeyAsync } from "@/lib/aggregators/enablebanking/signing";
 import { DEFAULT_KEY_ALGORITHM, DEFAULT_KEY_TYPE, type ApplicationSummary } from "@/domain/aggregator";
 import { getProfile as readProfile } from "@/lib/profile";
+import { institutionLabel } from "@/lib/sources/registry";
 import { SourceUnreachable } from "@/lib/sources/timeout";
 import {
   assertMay, defineOperation, OperationNotFound, OperationRefused, PermissionDenied,
@@ -459,6 +460,11 @@ export async function removeBankApplication(
 
   /* An expired or revoked Consent's session is already over; only a live one is asked about. */
   const live = (await store.consents()).filter((c) => c.status === "active");
+  /* A BANK'S NAME ON SCREEN, NEVER ITS SOURCE KEY (#83 decision 2): `enablebanking:DE:…` is storage. The
+     Connection's label is the vendor's own spelling, stored on connect; the minted key read back as words is
+     the fallback for a row that predates it. */
+  const names = new Map((await ctx.scope.store.connections.listAll())
+    .filter((c) => c.route === "aggregator").map((c) => [c.sourceId, c.label ?? institutionLabel(c.sourceId)]));
   const failed: BankApplicationRemoval["failed"] = [];
   const ended: string[] = [];
 
@@ -483,10 +489,9 @@ export async function removeBankApplication(
       }
     }
     if (failed.length && !input.force) {
-      /* The Source key, not a name: the bank's name is stored nowhere yet (#82 adds it). */
       throw new OperationRefused(
         `The application was not removed because ${failed.length === 1 ? "a session" : "some sessions"} could not be ended: `
-        + failed.map((f) => `${f.sourceId} (${f.message})`).join("; ")
+        + failed.map((f) => `${names.get(f.sourceId) ?? institutionLabel(f.sourceId)} (${f.message})`).join("; ")
         + ". Try again, or remove it anyway if the key no longer works.",
       );
     }
@@ -500,7 +505,7 @@ export async function removeBankApplication(
     failed,
     connectionsKept,
     message: failed.length
-      ? `Application removed. ${failed.length} session${failed.length === 1 ? "" : "s"} could not be ended (${failed.map((f) => f.sourceId).join(", ")}): delete the application in the vendor's console to close them.`
+      ? `Application removed. ${failed.length} session${failed.length === 1 ? "" : "s"} could not be ended (${failed.map((f) => names.get(f.sourceId) ?? institutionLabel(f.sourceId)).join(", ")}): delete the application in the vendor's console to close them.`
       : REMOVED_MESSAGE,
   };
 }
