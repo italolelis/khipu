@@ -182,7 +182,8 @@ export type ComparisonVerdict = {
   summary: string;
 };
 
-export function verdict(lines: RouteComparison[], accountName: Map<string, string>): ComparisonVerdict {
+/** `bankName` is the bank's own label for the sentence that asks the reader to sync it; "this bank" when a caller has none. */
+export function verdict(lines: RouteComparison[], accountName: Map<string, string>, bankName = "this bank"): ComparisonVerdict {
   const byDay = new Map<string, RouteComparison[]>();
   for (const l of lines) byDay.set(l.comparedOn, [...(byDay.get(l.comparedOn) ?? []), l]);
   const days = [...byDay.keys()].sort();
@@ -219,7 +220,7 @@ export function verdict(lines: RouteComparison[], accountName: Map<string, strin
   const passed = needs.every((n) => n.met);
 
   const summary = days.length === 0
-    ? "Not compared yet: sync bunq to compare the bank connection with the API."
+    ? `Not compared yet: sync ${bankName} to compare the bank connection with the API.`
     : passed
       ? `Passed: ${streak.length} matching comparisons on distinct days over ${spanDays} days, spanning a month-end.`
       : `${streak.length} of ${PASS_MIN_COMPARISONS} matching comparisons, over ${spanDays} of ${PASS_MIN_DAYS} days, `

@@ -168,8 +168,8 @@ export function switchConditions(f: SwitchFacts): SwitchCondition[] {
 }
 
 /** The refusal's sentence naming each failing condition, or null when all hold. */
-export function refusalSentence(conditions: SwitchCondition[]): string | null {
+export function refusalSentence(conditions: SwitchCondition[], bankName: string): string | null {
   const failing = conditions.filter((c) => !c.met);
   if (!failing.length) return null;
-  return `bunq stays on its API for now. ${failing.map((c) => `${c.label}: ${c.detail}`).join(" ")}`;
+  return `${bankName} stays on its API for now. ${failing.map((c) => `${c.label}: ${c.detail}`).join(" ")}`;
 }

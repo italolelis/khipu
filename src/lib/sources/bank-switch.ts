@@ -4,6 +4,7 @@ import { isRetired, type ConnectionState } from "@/domain/connections";
 import { verdict, type ComparisonVerdict } from "@/lib/aggregators/comparison";
 import { parseFeed } from "@/lib/aggregators/feed-report";
 import { switchConditions, type SwitchCondition } from "@/lib/aggregators/switch-conditions";
+import { institutionLabel } from "@/lib/sources/registry";
 import { legacyRoute } from "@/lib/sources/spans";
 
 /* ---------------------------------------------------------------------------
@@ -55,7 +56,7 @@ export async function readSwitch(scope: Scope, sourceId: string, now = nowSecond
   if (!api || !bank) return null;
   const names = new Map((await scope.store.accounts.list()).map((a) => [a.id, a.name]));
   const lines = await scope.store.aggregator.comparisons(sourceId);
-  const v = verdict(lines, names);
+  const v = verdict(lines, names, institutionLabel(sourceId));
 
   if (isRetired(api)) {
     return {

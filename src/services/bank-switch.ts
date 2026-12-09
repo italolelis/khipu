@@ -73,7 +73,7 @@ export const switchBankToConnection = defineOperation<{ sourceId: string; day?: 
     if (!state) throw new OperationNotFound("This bank has no second route to switch to.");
     if (state.view.phase === "retired") throw new OperationRefused("The API route is already retired.");
     /* THE CONDITIONS ARE READ HERE, from the stores. */
-    const refusal = refusalSentence(state.view.conditions);
+    const refusal = refusalSentence(state.view.conditions, institutionLabel(i.sourceId));
     if (refusal) throw new OperationRefused(refusal);
 
     const today = isoDay(Date.now());

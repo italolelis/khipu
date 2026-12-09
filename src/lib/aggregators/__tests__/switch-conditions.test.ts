@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { RouteComparison } from "@/domain/aggregator";
-import { RATE_LIMIT_WINDOW_DAYS, switchConditions, type SwitchFacts } from "../switch-conditions";
+import { RATE_LIMIT_WINDOW_DAYS, refusalSentence, switchConditions, type SwitchFacts } from "../switch-conditions";
 
 /* The pure conditions, with the clock a parameter. Invented figures. */
 const DAY = 86_400;
@@ -53,4 +53,12 @@ test("CONDITION 5 HOLDS ON THE FREE TIER AND SAYS SO", () => {
   const c = of(facts(), "cost");
   assert.equal(c.met, true);
   assert.equal(c.detail, "Free (restricted) tier: no running cost.");
+});
+
+test("THE REFUSAL NAMES THE BANK IT IS ABOUT, NOT A FIXED ONE", () => {
+  const failing = switchConditions(facts({ lines: [line({ apiInternal: 1, aggregatorInternal: 0 })] }));
+  const s = refusalSentence(failing, "Example Bank")!;
+  assert.match(s, /^Example Bank stays on its API for now\./);
+  assert.doesNotMatch(s, /bunq/);
+  assert.equal(refusalSentence(switchConditions(facts()), "Example Bank"), null);
 });

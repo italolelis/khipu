@@ -174,7 +174,7 @@ export function BankRow({ row, canConnect, fallbackCountry }: {
       {row.comparison && (
         <details open className="border-t border-border px-4 py-2.5">
           <summary className="cursor-pointer text-[12px] font-medium">
-            Compared with bunq&apos;s own API <span className="font-normal text-muted-foreground">· <WithDates text={row.comparison.summary} /></span>
+            Compared with {row.bankName}&apos;s own API <span className="font-normal text-muted-foreground">· <WithDates text={row.comparison.summary} /></span>
           </summary>
           <ul className="mt-1.5 flex flex-col gap-1 text-[12px] leading-relaxed text-muted-foreground">
             {comparisonLines(row.comparison).map((l) => (

@@ -237,11 +237,12 @@ test("ROW: A BANK BEING COMPARED SHOWS THE VERDICT'S SUMMARY, AND ONE THAT IS NO
   const v = verdict(["2026-11-28", "2026-11-30", "2026-12-02"].map((d) => cmp(d)), named);
   const html = render(<BankRow row={row({ comparison: v })} canConnect fallbackCountry="" />);
   const t = text(html);
-  assert.match(t, /Compared with bunq's own API/);
+  assert.match(t, /Compared with Example Bank's own API/, "the bank's own name, not a fixed one");
+  assert.doesNotMatch(t, /bunq/);
   assert.match(t, /3 of 10 matching comparisons, over 5 of 14 days, spanning a month-end\./);
   assert.match(t, /Not yet: 10 matching comparisons on distinct days \(3 of 10\)/);
   assert.doesNotMatch(t, FORBIDDEN);
-  assert.doesNotMatch(text(render(<BankRow row={row()} canConnect fallbackCountry="" />)), /Compared with bunq/);
+  assert.doesNotMatch(text(render(<BankRow row={row()} canConnect fallbackCountry="" />)), /Compared with .*own API/);
 });
 
 test("ROW: A PASSED COMPARISON SAYS SO IN WORDS, NOT ONLY IN COLOUR", () => {
