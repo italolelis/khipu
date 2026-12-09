@@ -78,6 +78,14 @@ export type StoredConnection = {
   keyCreatedAt: number | null;
   /** An `aggregator` row only: the last fetch's `FeedReport`, as JSON. Null before the first fetch. */
   feed: string | null;
+  /** The `api` row of a RETIRED Route (#86): its last day, `YYYY-MM-DD`. Null = not retired. */
+  lastDay: string | null;
+  /** The retired `api` row: when the reader marked the key revoked at the bank. Null while the reminder stands. */
+  keyRevokedAt: number | null;
+  /** An `aggregator` row: when the reader accepted the running cost. */
+  costAcceptedAt: number | null;
+  /** An `aggregator` row: the last rate-limit refusal. */
+  rateLimitedAt: number | null;
 };
 
 /**
@@ -101,7 +109,19 @@ export type ConnectionSummary = {
   lastSyncedAt: number | null;
   /** The last fetch's `FeedReport` as JSON, on an `aggregator` row. Counts and reasons: no secret, no value. */
   feed: string | null;
+  /** See `StoredConnection`: the four facts the switch rests on (#86). Dates and a day, no secret. */
+  lastDay: string | null;
+  keyRevokedAt: number | null;
+  costAcceptedAt: number | null;
+  rateLimitedAt: number | null;
 };
+
+/**
+ * A Route is RETIRED when its Connection holds a last day (#86, ADR-0015): its span is closed there, its
+ * rows and its row stay, and it never fetches again. A state of the Route's span, never a fifth Connection
+ * state, so every caller asks this and none reads `lastDay` for itself.
+ */
+export const isRetired = (c: { lastDay?: string | null }): boolean => !!c.lastDay;
 
 /** Everything a caller may write onto a connection row. */
 export type ConnectionPatch = {
@@ -113,6 +133,10 @@ export type ConnectionPatch = {
   statusDetail?: string | null;
   lastTestedAt?: number | null;
   lastSyncedAt?: number | null;
+  lastDay?: string | null;
+  keyRevokedAt?: number | null;
+  costAcceptedAt?: number | null;
+  rateLimitedAt?: number | null;
 };
 
 /**

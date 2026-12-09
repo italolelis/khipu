@@ -1095,6 +1095,10 @@ export const connections = pgTable("connections", {
   keyType: text("key_type"),
   keyCreatedAt: integer("key_created_at"),
   feed: text("feed"),
+  lastDay: text("last_day"),
+  keyRevokedAt: integer("key_revoked_at"),
+  costAcceptedAt: integer("cost_accepted_at"),
+  rateLimitedAt: integer("rate_limited_at"),
 }, (t) => [
   /* Per user, NOT global: a global unique on `source_id` would mean the second
      person to connect a bank overwrites the first's encrypted API key. Per ROUTE
@@ -1142,6 +1146,8 @@ export const routeComparisons = pgTable("route_comparisons", {
   aggregatorSum: doublePrecision("aggregator_sum").notNull(),
   apiBalance: doublePrecision("api_balance"),
   aggregatorBalance: doublePrecision("aggregator_balance"),
+  apiInternal: integer("api_internal"),
+  aggregatorInternal: integer("aggregator_internal"),
 }, (t) => [
   uniqueIndex("route_comparisons_line").on(t.userId, t.accountId, t.day, t.comparedOn),
   index("route_comparisons_source_idx").on(t.userId, t.sourceId),

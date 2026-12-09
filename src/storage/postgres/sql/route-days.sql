@@ -9,7 +9,9 @@ select
   t.route               as "route",
   t.date                as "date",
   count(*)::int         as "rows",
-  sum(t.amount)         as "total"
+  sum(t.amount)         as "total",
+  -- ADR-0016 condition 3 (#86); the SQLite file says which flags and why.
+  (count(*) filter (where t.is_internal and t.internal_reason in ('adapter', 'rule')))::int as "internal"
 from transactions t
 join accounts a
   on a.id = t.account_id

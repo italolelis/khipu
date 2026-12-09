@@ -142,6 +142,12 @@ export type RouteComparison = {
   aggregatorSum: number;
   apiBalance: number | null;
   aggregatorBalance: number | null;
+  /**
+   * Rows of this day the importer would flag internal through each Route (ADR-0016 condition 3). Null on a
+   * line recorded before this was measured, which says nothing either way.
+   */
+  apiInternal?: number | null;
+  aggregatorInternal?: number | null;
 };
 
 export interface AggregatorStore {

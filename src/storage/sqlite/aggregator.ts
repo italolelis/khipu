@@ -194,6 +194,7 @@ export function aggregatorRepository(userId: UserId): AggregatorStore {
           const figures = {
             comparedAt, apiRows: l.apiRows, apiSum: l.apiSum, aggregatorRows: l.aggregatorRows,
             aggregatorSum: l.aggregatorSum, apiBalance: l.apiBalance, aggregatorBalance: l.aggregatorBalance,
+            apiInternal: l.apiInternal ?? null, aggregatorInternal: l.aggregatorInternal ?? null,
           };
           tx.insert(schema.routeComparisons).values({
             userId, sourceId, accountId: l.accountId, day: l.day, comparedOn: l.comparedOn, ...figures,
@@ -209,8 +210,8 @@ export function aggregatorRepository(userId: UserId): AggregatorStore {
       return db.select().from(schema.routeComparisons).where(and(
         eq(schema.routeComparisons.userId, userId), eq(schema.routeComparisons.sourceId, sourceId),
       )).orderBy(asc(schema.routeComparisons.comparedOn), asc(schema.routeComparisons.accountId), asc(schema.routeComparisons.day))
-        .all().map(({ accountId, day, comparedOn, apiRows, apiSum, aggregatorRows, aggregatorSum, apiBalance, aggregatorBalance }) =>
-          ({ accountId, day, comparedOn, apiRows, apiSum, aggregatorRows, aggregatorSum, apiBalance, aggregatorBalance }));
+        .all().map(({ accountId, day, comparedOn, apiRows, apiSum, aggregatorRows, aggregatorSum, apiBalance, aggregatorBalance, apiInternal, aggregatorInternal }) =>
+          ({ accountId, day, comparedOn, apiRows, apiSum, aggregatorRows, aggregatorSum, apiBalance, aggregatorBalance, apiInternal, aggregatorInternal }));
     },
   };
 }
