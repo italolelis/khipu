@@ -460,6 +460,7 @@ export type {
   ApplicationWrites,
   ConsentStatus,
   NewConsent,
+  RouteComparison,
   SpentConsentState,
   StoredApplication,
   StoredConsent,
@@ -495,7 +496,7 @@ export type {
 export type {
   CoinPosition,
   MatchCandidate,
-  RouteSpanRow, SecurityMove,
+  RouteDayRow, RouteSpanRow, SecurityMove,
   SourceHolding,
   TradedSecurity,
 } from "./reporting";
