@@ -281,7 +281,8 @@ export async function getDbStats(scope: Scope) {
   /* ANYTHING SYNC CAN FETCH: a connected source, or a holding to price. Sync
      refreshes market data too, so a portfolio built only from imported
      statements still has something to press it for. */
-  const syncable = (await scope.store.connections.list())
+  /* `listAll`: a bank connected only through the Aggregator syncs too (#82). */
+  const syncable = (await scope.store.connections.listAll())
     .some((c) => c.status === "connected" && c.sourceId !== "openrouter")
     || (await scope.store.holdings.list()).length > 0;
   return {

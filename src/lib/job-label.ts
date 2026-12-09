@@ -1,4 +1,4 @@
-import { getAdapter } from "@/lib/sources/registry";
+import { institutionLabel } from "@/lib/sources/registry";
 import type { Job } from "@/lib/jobs";
 
 /* ---------------------------------------------------------------------------
@@ -39,7 +39,9 @@ export function describeJob(job: Pick<Job, "kind" | "target">): JobLabel {
     "equity-news": { label: "Financing news", about: "The company's name goes to the model and its search backend" },
   };
   if (EQUITY_LABELS[job.kind]) return EQUITY_LABELS[job.kind]!;
-  if (job.kind === "sync" && job.target) return { label: getAdapter(job.target)?.name ?? job.target };
+  /* `institutionLabel`, so a bank read through the Aggregator is named from its key
+     rather than printed as `enablebanking:DE:…` (#82). */
+  if (job.kind === "sync" && job.target) return { label: institutionLabel(job.target) };
   return { label: job.target ?? job.kind };
 }
 
