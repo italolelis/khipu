@@ -1,5 +1,4 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { currentScope } from "@/lib/auth/current";
 import { sessionContext, OperationRefused } from "@/services/operation";
 import {
@@ -10,8 +9,10 @@ import {
 /* ---------------------------------------------------------------------------
    SETTINGS' WAY TO THE BANK-CONNECTIONS APPLICATION (#81; the card is #83). A CALLER
    OF THE SERVICE, NOT THE PLACE THE WORK IS DONE (ADR-0009): it resolves the
-   session, calls an Operation, revalidates, and turns a refusal into the
-   `{ ok, message }` the buttons read.
+   session, calls an Operation, and turns a refusal into the `{ ok, message }`
+   the buttons read. NO `revalidatePath`: the card pairs each call with
+   `useRefresh()`, because an action's reply carries the re-rendered page
+   (AGENTS.md § Performance, rule 3).
 
    THE PRIVATE KEY NEVER REACHES THIS FILE. What a generate or a rotate returns is
    the PUBLIC half, for the reader to download; `downloadApplicationPublicKey`
@@ -31,14 +32,10 @@ function refused(e: unknown): ApplicationActionResult {
   throw e;
 }
 
-const PATHS = ["/settings", "/settings/providers"] as const;
-const refresh = () => PATHS.forEach((p) => revalidatePath(p));
-
 export async function generateApplicationKey(): Promise<ApplicationKeyResult> {
   const ctx = sessionContext(await currentScope());
   try {
     const out = await generateBankApplicationKey(ctx, undefined);
-    refresh();
     return { ok: true, message: "Key made. Download the public half and upload it in the vendor's console.", publicKey: out.publicKey };
   } catch (e) { return refused(e); }
 }
@@ -47,7 +44,6 @@ export async function rotateApplicationKey(): Promise<ApplicationKeyResult> {
   const ctx = sessionContext(await currentScope());
   try {
     const out = await rotateBankApplicationKey(ctx, undefined);
-    refresh();
     return { ok: true, message: out.application.stateDetail ?? "New key made.", publicKey: out.publicKey };
   } catch (e) { return refused(e); }
 }
@@ -65,7 +61,6 @@ export async function saveApplicationId(appId: string): Promise<ApplicationActio
   const ctx = sessionContext(await currentScope());
   try {
     await saveBankApplicationId(ctx, { appId });
-    refresh();
     return { ok: true, message: "Application id saved. Press Test to check it." };
   } catch (e) { return refused(e); }
 }
@@ -75,7 +70,6 @@ export async function testApplication(country?: string, redirectUrl?: string): P
   const ctx = sessionContext(await currentScope());
   try {
     const out = await testBankApplication(ctx, { country, redirectUrl });
-    refresh();
     return { ok: out.ok, message: out.detail };
   } catch (e) { return refused(e); }
 }
@@ -84,7 +78,6 @@ export async function removeApplication(force = false): Promise<ApplicationActio
   const ctx = sessionContext(await currentScope());
   try {
     const out = await removeBankApplication(ctx, { force });
-    refresh(); revalidatePath("/");
     return { ok: true, message: out.message };
   } catch (e) { return refused(e); }
 }

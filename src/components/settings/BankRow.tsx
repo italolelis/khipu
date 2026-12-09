@@ -8,6 +8,7 @@ import { TONE_TEXT } from "@/components/ui/tone";
 import { Dt, WithDates } from "@/components/ui/date-text";
 import { startSync } from "@/app/sources/actions";
 import { confirmKeyRevoked, connectBank, disconnectBank, switchBank } from "@/app/sources/bank-actions";
+import { useRefresh } from "@/lib/use-refresh";
 import { callAction } from "@/lib/call-action";
 import { notifyJobsChanged } from "@/lib/job-events";
 import { BANK_STATE_LABEL, comparisonLines, sendsLines } from "./bank-model";
@@ -61,6 +62,7 @@ export function BankRow({ row, canConnect, fallbackCountry }: {
   fallbackCountry: string;
 }) {
   const [pending, start] = useTransition();
+  const refresh = useRefresh();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [offerForce, setOfferForce] = useState(false);
   const { state } = row;
@@ -77,6 +79,8 @@ export function BankRow({ row, canConnect, fallbackCountry }: {
       if (r.kind !== "done") { setMsg({ ok: false, text: r.message }); return; }
       setMsg({ ok: r.value.ok, text: r.value.message });
       then?.(r.value.ok);
+      /* PAIRED WITH THE ACTION, which no longer revalidates (AGENTS.md § Performance, rule 3). */
+      if (r.value.ok) refresh();
       notifyJobsChanged();
     });
 

@@ -10,6 +10,7 @@ import {
   downloadApplicationPublicKey, generateApplicationKey, removeApplication, rotateApplicationKey,
   saveApplicationId, testApplication,
 } from "@/app/sources/application-actions";
+import { useRefresh } from "@/lib/use-refresh";
 import { callAction } from "@/lib/call-action";
 import { downloadText } from "@/lib/download-text";
 import type { BankApplicationView } from "@/services/bank-application";
@@ -69,6 +70,7 @@ export function BankApplicationCard({ application, redirect }: {
   redirect: { url: string | null; https: boolean; reason: string | null };
 }) {
   const [pending, start] = useTransition();
+  const refresh = useRefresh();
   const [msg, setMsg] = useState<Msg>(null);
   const [copied, setCopied] = useState(false);
   const [appId, setAppId] = useState(application.appId ?? "");
@@ -84,6 +86,8 @@ export function BankApplicationCard({ application, redirect }: {
       if (r.kind !== "done") { setMsg({ ok: false, text: r.message }); return; }
       setMsg({ ok: r.value.ok, text: r.value.message });
       then?.(r.value);
+      /* PAIRED WITH THE ACTION, which no longer revalidates (AGENTS.md § Performance, rule 3). */
+      refresh();
     });
 
   const download = (publicKey?: string) => { if (publicKey) downloadText(PUBLIC_KEY_FILE, publicKey); };
@@ -170,8 +174,10 @@ export function BankApplicationCard({ application, redirect }: {
             const saved = await callAction(() => saveApplicationId(appId));
             if (saved.kind !== "done") { setMsg({ ok: false, text: saved.message }); return; }
             if (!saved.value.ok) { setMsg({ ok: false, text: saved.value.message }); return; }
+            refresh();
             const tested = await callAction(() => testApplication(undefined, redirect.url ?? undefined));
             setMsg(tested.kind === "done" ? { ok: tested.value.ok, text: tested.value.message } : { ok: false, text: tested.message });
+            refresh();
           })}>
             <label className="sr-only" htmlFor="bank-application-id">Application id</label>
             <input id="bank-application-id" value={appId} onChange={(e) => setAppId(e.target.value)} disabled={!hasKey || pending}
