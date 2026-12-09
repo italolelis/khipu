@@ -1,4 +1,5 @@
-import { createPrivateKey, generateKeyPairSync, sign as nodeSign } from "node:crypto";
+import { createPrivateKey, createPublicKey, generateKeyPair, generateKeyPairSync, sign as nodeSign } from "node:crypto";
+import { promisify } from "node:util";
 
 /* ---------------------------------------------------------------------------
    THE APPLICATION'S SIGNATURE, BEHIND ONE INTERFACE.
@@ -73,6 +74,27 @@ export function generateApplicationKey(): { privateKeyPem: string; publicKeyPem:
     publicKeyEncoding: { type: "spki", format: "pem" },
   });
   return { privateKeyPem: privateKey, publicKeyPem: publicKey };
+}
+
+const generateKeyPairAsync = promisify(generateKeyPair);
+
+/**
+ * The same pair, made off the event loop. RSA-3072 takes long enough that the
+ * synchronous form stalls every other request while it runs; the Service uses this
+ * one, and the sync form stays for scripts and tests that want a pair at import time.
+ */
+export async function generateApplicationKeyAsync(): Promise<{ privateKeyPem: string; publicKeyPem: string }> {
+  const { privateKey, publicKey } = await generateKeyPairAsync("rsa", {
+    modulusLength: MIN_RSA_BITS,
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+    publicKeyEncoding: { type: "spki", format: "pem" },
+  });
+  return { privateKeyPem: privateKey, publicKeyPem: publicKey };
+}
+
+/** The public half of a private key, as the PEM the vendor's registration accepts. */
+export function publicKeyOf(privateKeyPem: string): string {
+  return createPublicKey(createPrivateKey(privateKeyPem)).export({ type: "spki", format: "pem" }) as string;
 }
 
 const b64url = (value: unknown) => Buffer.from(JSON.stringify(value), "utf8").toString("base64url");

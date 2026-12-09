@@ -2,7 +2,7 @@ import type { StoredApplication } from "@/domain/aggregator";
 import { decrypt, encrypt } from "@/lib/crypto";
 import { enableBankingAggregator } from "./enablebanking/aggregator";
 import type { Transport } from "./enablebanking/client";
-import { rs256Signer } from "./enablebanking/signing";
+import { publicKeyOf, rs256Signer } from "./enablebanking/signing";
 import { AggregatorError, type Aggregator } from "./types";
 
 /* ---------------------------------------------------------------------------
@@ -14,7 +14,7 @@ import { AggregatorError, type Aggregator } from "./types";
    this file opens the sealed key, builds the signer, and returns the port.
    Nothing here reads the store, so it cannot reach another reader's row.
 
-   THE KEY IS OPENED HERE AND NOWHERE ELSE. It is sealed with the app-wide
+   THE KEY IS OPENED HERE AND NOWHERE ELSE (to sign, and to derive the public half). It is sealed with the app-wide
    credential key (`lib/crypto.ts`) as the bare PEM, by `sealApplicationKey`,
    which is the only writer of that envelope's shape. It lives as a plain string
    only inside the signer.
@@ -61,6 +61,30 @@ export function openEnableBanking(
     throw new AggregatorError("application", `The bank connections key cannot sign: ${(e as Error).message}`, { cause: e });
   }
   return enableBankingAggregator({ applicationId: appId, signer, transport: opts.transport });
+}
+
+/**
+ * The PUBLIC half of the stored key, for the reader to upload. Derived from the private
+ * key each time (the store keeps no copy of it), so this is the second and last place the
+ * envelope is opened, and what leaves is the half that cannot sign.
+ */
+export function applicationPublicKey(app: StoredApplication | undefined): string {
+  if (!app?.secret) throw new AggregatorError("application", "The bank connections application has no key yet. Generate one in Settings.");
+  let pem: string;
+  try {
+    pem = decrypt(app.secret);
+  } catch (e) {
+    throw new AggregatorError(
+      "application",
+      "The bank connections key could not be opened. It may have been saved under another encryption key; generate a new one.",
+      { cause: e },
+    );
+  }
+  try {
+    return publicKeyOf(pem);
+  } catch (e) {
+    throw new AggregatorError("application", `The bank connections key is not a usable key: ${(e as Error).message}`, { cause: e });
+  }
 }
 
 function ready(app: StoredApplication | undefined): StoredApplication & { appId: string; secret: string } {
