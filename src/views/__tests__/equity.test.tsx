@@ -280,8 +280,8 @@ test("PRIVACY: every amount on the Employers tab is behind <Money>", (t) =>
   privacyContract(t, "/equity/employers", () =>
     render(<EquityEmployers employers={[acme]} currencies={[]} />)));
 
-/* THE READER'S DATE FORMAT, on the strings a `<Dt>` cannot reach by being
-   forgotten (#35). The browser sweep sees these only on a household that has them. */
+/* THE READER'S DATE FORMAT, in notes, tooltips, labels and options (#35). The
+   browser sweep never opens a dialog, so it cannot see most of these. */
 const dotted = (node: React.ReactNode) =>
   render(<DateFormatProvider value="dmy-dot">{node}</DateFormatProvider>);
 

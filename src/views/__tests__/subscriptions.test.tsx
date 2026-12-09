@@ -8,6 +8,8 @@ const { Subscriptions } = await import("@/views/Subscriptions");
 const { DateFormatProvider } = await import("@/components/ui/date-text");
 const { CommitmentDetail } = await import("@/components/subscriptions/CommitmentDetail");
 const { SubscriptionDialog } = await import("@/components/subscriptions/SubscriptionDialog");
+const { CancelWarnings } = await import("@/components/subscriptions/CancelDialog");
+const { cancellationLetter } = await import("@/lib/subscriptions/letter");
 import type { Subscription } from "@/lib/subscriptions";
 import type { Insight } from "@/lib/subscriptions/insights";
 import type { TimelineMonth } from "@/components/charts/CommitmentTimeline";
@@ -336,4 +338,17 @@ test("DATE FORMAT: the dialog's next charge and last day to stop it", () => {
 
   assert.match(read, /next charge 04\.09\.2026/);
   assert.match(read, /last day to stop it 25\.08\.2026/);
+});
+
+test("DATE FORMAT: the cancel dialog's warnings", () => {
+  const { warnings } = cancellationLetter({
+    name: "Gym", reference: null, providerContact: null, senderName: null,
+    amount: 296, cycle: "yearly", anchorOn: "2025-09-15", noticeDays: 90, startedOn: null,
+    minTermMonths: null, cancelAtTermOnly: false, trialEndsOn: null, trialAmount: null, status: "active",
+  }, "en", "2026-08-29");
+  const read = text(dotted(<CancelWarnings warnings={warnings} />)).replace(/\s+/g, " ");
+
+  assert.match(read, /The charge on 15\.09\.2026 can no longer be stopped/);
+  assert.match(read, /ends the contract from 15\.09\.2027/);
+  assert.match(read, /so send by 14\.06\.2027/);
 });
