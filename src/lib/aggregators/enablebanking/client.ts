@@ -46,6 +46,9 @@ import type {
 
 export const ENABLE_BANKING_API = "https://api.enablebanking.com";
 
+/** The message an inactive application's refusal carries, with no code (spike #76). */
+const INACTIVE_APPLICATION = /^application is not active\b/i;
+
 export type TransportRequest = {
   method: "GET" | "POST" | "DELETE";
   url: string;
@@ -151,6 +154,22 @@ export function createEnableBankingClient(opts: {
       const e = (parsed && typeof parsed === "object" ? parsed : {}) as EbErrorResponse;
       const code = typeof e.error === "string" ? e.error : null;
       const said = typeof e.message === "string" ? e.message : "no message";
+      /* AN APPLICATION NOT YET ACTIVE IS REFUSED WITH NO CODE AT ALL, only a 403
+         and this message (spike #76, 2026-12-09). A production application starts
+         inactive until an account is linked to it, so this is the first thing a
+         new reader meets; left to the code map it is `unknown`, and Settings'
+         Test could not tell them what to do. The message is matched only when
+         the vendor sends no code, so a code always wins. */
+      if (!code && INACTIVE_APPLICATION.test(said)) {
+        throw new EnableBankingError(
+          null,
+          res.status,
+          "The Enable Banking application is not active yet. Link an account to it in the Enable Banking " +
+            "Control Panel (a production application starts inactive), or request activation there.",
+          e.detail,
+          "application",
+        );
+      }
       throw new EnableBankingError(
         code,
         res.status,
@@ -173,10 +192,10 @@ export function createEnableBankingClient(opts: {
         query: { country: q.country, psu_type: q.psuType, service: "AIS" },
       })).aspsps,
 
-    /* ASSUMPTION(spike #76): a production application accepts only an HTTPS
-       `redirect_url`. The vendor's docs do not say; secondary sources say the
-       sandbox allows http. A refusal is `REDIRECT_URI_NOT_ALLOWED`, kind
-       `redirect`, and the probe's `run` with an http:// URL settles it. */
+    /* A production application accepts only an HTTPS `redirect_url`: confirmed
+       by spike #76, where the Control Panel refused an http:// URL on a
+       production application and accepted it on a sandbox one. A redirect not
+       whitelisted is `REDIRECT_URI_NOT_ALLOWED`, kind `redirect`. */
     startAuthorization: (req: EbStartAuthorizationRequest) =>
       call<EbStartAuthorizationResponse>("POST", "/auth", { body: req }),
 

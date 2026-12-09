@@ -13,10 +13,11 @@
    (`lib/auth/config.ts`), so a self-hosted install may have none; it is then told
    to set it, rather than handed a redirect Khipu invented.
 
-   ASSUMPTION(spike #76): the vendor refuses a redirect that is not HTTPS,
-   including a loopback `http://localhost`, so connecting a bank is unavailable
-   without HTTPS. The spike settles this; if a LAN or loopback `http` redirect is
-   accepted, this is the one line that relaxes it.
+   THE VENDOR REFUSES A REDIRECT THAT IS NOT HTTPS, including a loopback
+   `http://localhost`, so connecting a bank is unavailable without HTTPS.
+   Confirmed by spike #76 (2026-12-09): a production application refused
+   `http://localhost:3000/banks/callback` as an "unsupported scheme" when it was
+   whitelisted. A sandbox application accepted it, so a sandbox is no evidence.
 --------------------------------------------------------------------------- */
 
 /** The callback route's fixed path, under the base URL. `src/app/banks/callback/route.ts` serves it. */

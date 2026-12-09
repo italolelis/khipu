@@ -192,7 +192,7 @@ export function enableBankingAggregator(opts: {
           throw e;
         }
       }
-      return assembleFetch(consent.accounts, fetched, unreadable);
+      return assembleFetch(consent.accounts, fetched, unreadable, { name: s.aspsp.name, country: s.aspsp.country });
     },
 
     async endConsent(sessionId, psu) {

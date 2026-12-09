@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { quirksFor } from "../bank-quirks";
 import { accountKey, mapAccount, mapTransactions, reportedBalance } from "../map";
 import type { EbAccountResource, EbBalance, EbTransaction } from "../wire";
 
@@ -297,4 +298,33 @@ test("a mapped account carries its reported balance, or none when it is withheld
   const withheld = mapAccount(account(), [bal("ITAV")]);
   assert.equal(withheld.account.balance, undefined);
   assert.equal(withheld.balance.ok, false);
+});
+
+/* ------------------------------ bank quirks ------------------------------ */
+
+test("bunq's CARD current account and its available balance are read as bunq means them, and no other bank's", () => {
+  /* The shape spike #76 saw from bunq: the current account as CARD, no credit
+     limit, and only an ITAV balance, which matched the bunq app. */
+  const bunq = quirksFor({ name: "bunq", country: "NL" });
+  const card = account({ cash_account_type: "CARD", details: undefined, product: undefined });
+
+  const read = mapAccount(card, [bal("ITAV", "250.00")], bunq);
+  assert.equal(read.account.kind, "checking");
+  assert.equal(read.account.name, "Current account");
+  assert.equal(read.account.balance, 250);
+  assert.deepEqual(read.balance.ok && read.balance.type, "ITAV");
+
+  // A booked balance still wins when bunq sends one.
+  assert.deepEqual(mapAccount(card, [bal("ITAV", "250.00"), bal("ITBD", "240.00")], bunq).account.balance, 240);
+
+  // A credit line is what makes ITAV overstate a balance: withheld even for bunq.
+  const withLine = mapAccount({ ...card, credit_limit: { currency: "EUR", amount: "500.00" } }, [bal("ITAV")], bunq);
+  assert.equal(withLine.account.balance, undefined);
+
+  // Any other bank keeps the general rules: CARD is a card, ITAV is withheld.
+  for (const other of [quirksFor({ name: "Example Bank", country: "DE" }), quirksFor(undefined), {}]) {
+    const r = mapAccount(card, [bal("ITAV")], other);
+    assert.equal(r.account.kind, "credit");
+    assert.equal(r.account.balance, undefined);
+  }
 });

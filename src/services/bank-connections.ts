@@ -43,7 +43,7 @@
    vendor's hash), so the importer reattaches them: renewal never makes an account.
 
    HTTPS. Starting a Consent is refused without an `https:` base URL
-   (`lib/aggregators/redirect.ts`, ASSUMPTION(spike #76) there), and
+   (`lib/aggregators/redirect.ts`, confirmed by spike #76), and
    `listBankConnections` says so up front, so a reader does not find out at
    their bank.
 --------------------------------------------------------------------------- */

@@ -1,4 +1,5 @@
-import type { AccountFeed, AggregatorFetch, RefusalReason } from "../types";
+import type { AccountFeed, AggregatorFetch, BankEntry, RefusalReason } from "../types";
+import { quirksFor } from "./bank-quirks";
 import { mapAccount, mapTransactions } from "./map";
 import type { EbAccountResource, EbBalance, EbTransaction } from "./wire";
 
@@ -32,11 +33,14 @@ export function assembleFetch(
   fetched: readonly FetchedAccount[],
   /** Accounts the bank would not serve, by key where known, as `[label, why]`. */
   unreadable: ReadonlyArray<{ label: string; why: string }> = [],
+  /** The bank the session is for, so its quirks apply (`bank-quirks.ts`). */
+  bank?: BankEntry,
 ): AggregatorFetch {
+  const quirks = quirksFor(bank);
   const out: AggregatorFetch = { accounts: [], transactions: [], holdings: [], warnings: [], feed: [], missingAccounts: [] };
 
   for (const f of fetched) {
-    const { account, balance } = mapAccount(f.resource, f.balances);
+    const { account, balance } = mapAccount(f.resource, f.balances, quirks);
     const mapped = mapTransactions(account.externalId, f.rows);
     out.accounts.push(account);
     out.transactions.push(...mapped.transactions);

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { AccountKind } from "@/lib/schema";
 import type { RawAccount, RawTransaction } from "@/lib/sources/types";
 import type { OptionalField, RefusalReason } from "../types";
+import type { BankQuirks } from "./bank-quirks";
 import type { EbAccountResource, EbAmount, EbBalance, EbCashAccountType, EbTransaction } from "./wire";
 
 /* ---------------------------------------------------------------------------
@@ -19,15 +20,15 @@ import type { EbAccountResource, EbAmount, EbBalance, EbCashAccountType, EbTrans
    it agrees, and one that contradicts the indicator is refused as a sign
    conflict. Applying our own sign to an already-signed figure is the trap that
    shipped twice in the broker adapters (AGENTS.md § Broker data).
-   // ASSUMPTION(spike #76): whether bunq's amounts arrive signed is unknown; the
-   // probe counts `amountSigns` so the answer is measured, not guessed.
+   Measured on bunq by spike #76 (2026-12-09): every amount unsigned, the
+   indicator on every row, both directions present.
 
    THE DATE IS `transaction_date`, ELSE `booking_date`, NEVER `value_date`. The
    value date is the interest date and runs weeks off on a card, which moves
    spending into the wrong month. Transaction date first because bunq's own
    adapter dates by `created`, so its months stay put when it changes Route.
-   // ASSUMPTION(spike #76): which of these bunq fills is unknown; the probe
-   // counts `dateSource`.
+   Measured on bunq by spike #76: both dates on every row and always equal; the
+   value date differed on about a third of rows and is ignored, as intended.
 
    A ROW'S ID FOLLOWS ADR-0015 AND NEVER DEPENDS ON WHAT ELSE THE FETCH HOLDS. The
    bank's `entry_reference` where present, bare: the vendor keeps it "unique and
@@ -50,6 +51,11 @@ import type { EbAccountResource, EbAmount, EbBalance, EbCashAccountType, EbTrans
    balance in `XXX` (multi-currency or unknown, per the reference) is not a
    candidate. With no candidate, the balance is withheld and the reason names
    the types the bank did send, so the dash on screen is never a mystery.
+
+   ONE BANK MAY READ OTHERWISE, ON EVIDENCE (`bank-quirks.ts`). bunq sends no
+   booked balance at all, only ITAV, and its current account as `CARD`; the spike
+   showed its ITAV equal to the balance its own app shows. Those two readings are
+   bunq's entry there, and every other bank keeps the rules above.
 --------------------------------------------------------------------------- */
 
 /* The refusal reasons and the optional fields are the PORT's words (`../types.ts`), so
@@ -262,13 +268,19 @@ const TYPE_LABEL: Record<EbCashAccountType, string> = {
 };
 
 export type ReportedBalance =
-  | { ok: true; type: "CLBD" | "ITBD"; amount: number; currency: string; asOf?: string }
+  | { ok: true; type: "CLBD" | "ITBD" | "ITAV"; amount: number; currency: string; asOf?: string }
   | { ok: false; reason: string; typesSent: string[] };
 
 const PREFERRED = ["CLBD", "ITBD"] as const;
 
-export function reportedBalance(balances: readonly EbBalance[], accountCurrency: string): ReportedBalance {
-  for (const type of PREFERRED) {
+export function reportedBalance(
+  balances: readonly EbBalance[],
+  accountCurrency: string,
+  /** Take ITAV after the booked types. Only for a bank whose ITAV is its balance, on an account with no credit line. */
+  availableIsBalance = false,
+): ReportedBalance {
+  const candidates: ReadonlyArray<"CLBD" | "ITBD" | "ITAV"> = availableIsBalance ? [...PREFERRED, "ITAV"] : PREFERRED;
+  for (const type of candidates) {
     for (const b of balances) {
       if (b.balance_type !== type) continue;
       const amount = parseAmount(b.balance_amount);
@@ -285,7 +297,7 @@ export function reportedBalance(balances: readonly EbBalance[], accountCurrency:
   const typesSent = [...new Set(balances.map((b) => String(b.balance_type)))].sort();
   if (!typesSent.length) return { ok: false, reason: "The bank sent no balance for this account.", typesSent };
   const unusable = balances
-    .filter((b) => (PREFERRED as readonly string[]).includes(String(b.balance_type)))
+    .filter((b) => (candidates as readonly string[]).includes(String(b.balance_type)))
     .map((b) => `${b.balance_type} in ${b.balance_amount?.currency ?? "no currency"}`);
   const reason = unusable.length
     ? `The bank's booked balance cannot be used (${unusable.join(", ")}); it sent ${typesSent.join(", ")}.`
@@ -296,17 +308,22 @@ export function reportedBalance(balances: readonly EbBalance[], accountCurrency:
 export function mapAccount(
   a: EbAccountResource,
   balances: readonly EbBalance[],
+  /** What the session's bank means by the vendor's words (`bank-quirks.ts`). None: the general rules. */
+  quirks: BankQuirks = {},
 ): { account: RawAccount; key: AccountKey; balance: ReportedBalance } {
   const key = accountKey(a);
-  const balance = reportedBalance(balances, a.currency);
+  /* A declared credit limit is what makes ITAV overstate a balance, so even a
+     bank whose ITAV is its balance gets no ITAV on an account that has one. */
+  const balance = reportedBalance(balances, a.currency, quirks.availableIsBalance === true && !a.credit_limit);
+  const cardIsCurrent = quirks.cardIsCurrentAccount === true && a.cash_account_type === "CARD";
   /* NAMED BY `details` OR `product`, NEVER BY `name`: in the reference `name` is
      "Account holder(s) name", a person, and putting it on every screen that
      lists accounts is both wrong and a needless spread of personal data. */
-  const name = text(a.details) ?? text(a.product) ?? TYPE_LABEL[a.cash_account_type] ?? "Account";
+  const name = text(a.details) ?? text(a.product) ?? (cardIsCurrent ? TYPE_LABEL.CACC : TYPE_LABEL[a.cash_account_type]) ?? "Account";
   const account: RawAccount = {
     externalId: key.externalId,
     name,
-    kind: KIND[a.cash_account_type] ?? "other",
+    kind: cardIsCurrent ? "checking" : (KIND[a.cash_account_type] ?? "other"),
     currency: a.currency,
     iban: key.by === "iban" ? key.externalId : null,
   };
