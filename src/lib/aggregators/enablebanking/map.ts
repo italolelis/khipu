@@ -1,0 +1,307 @@
+import { createHash } from "node:crypto";
+import type { AccountKind } from "@/lib/schema";
+import type { RawAccount, RawTransaction } from "@/lib/sources/types";
+import type { EbAccountResource, EbAmount, EbBalance, EbCashAccountType, EbTransaction } from "./wire";
+
+/* ---------------------------------------------------------------------------
+   ENABLE BANKING'S ROWS INTO KHIPU'S, OR REFUSED WITH A REASON.
+
+   The rules are spec #73 § Mapping and ADR-0016 (amended 2026-12-09); each one
+   exists because the obvious alternative produces a believable wrong number.
+
+   BOOKED ROWS ONLY. A pending row changes or vanishes, and `RawTransaction`
+   cannot say "pending". Every other status is counted, never mapped.
+
+   THE SIGN COMES FROM `credit_debit_indicator`. The reference guarantees the
+   indicator and is silent on whether `amount` is signed; its samples are
+   unsigned. So the amount is a magnitude, a sign already on it is accepted when
+   it agrees, and one that contradicts the indicator is refused as a sign
+   conflict. Applying our own sign to an already-signed figure is the trap that
+   shipped twice in the broker adapters (AGENTS.md § Broker data).
+   // ASSUMPTION(spike #76): whether bunq's amounts arrive signed is unknown; the
+   // probe counts `amountSigns` so the answer is measured, not guessed.
+
+   THE DATE IS `transaction_date`, ELSE `booking_date`, NEVER `value_date`. The
+   value date is the interest date and runs weeks off on a card, which moves
+   spending into the wrong month. Transaction date first because bunq's own
+   adapter dates by `created`, so its months stay put when it changes Route.
+   // ASSUMPTION(spike #76): which of these bunq fills is unknown; the probe
+   // counts `dateSource`.
+
+   A ROW'S ID FOLLOWS ADR-0015. The bank's `entry_reference` where present: the
+   vendor keeps it "unique and immutable for accounts with the same
+   identification hashes". Otherwise a NAME-BASED hash (never random, which would
+   be new on every fetch) of date, amount, currency and description, plus the
+   balance after the row where sent, plus the occurrence number among rows
+   otherwise identical that day, so two coffees stay two rows. Fetch windows are
+   whole days, so a day's rows always arrive together and the occurrence number
+   does not move with the window. `transaction_id` "may change if the list of
+   transactions is retrieved again" and is never used.
+
+   AN ACCOUNT IS ITS IBAN, else `identification_hash`, which survives
+   re-consent. The session's `uid` changes with every Consent and is never a key.
+
+   THE REPORTED BALANCE IS CLBD, ELSE ITBD. Available balances carry the credit
+   line and the expected one carries pending rows; neither is net worth. A
+   balance in `XXX` (multi-currency or unknown, per the reference) is not a
+   candidate. With no candidate, the balance is withheld and the reason names
+   the types the bank did send, so the dash on screen is never a mystery.
+--------------------------------------------------------------------------- */
+
+export type RefusalReason = "sign-conflict" | "no-direction" | "unreadable-amount" | "unknown-currency" | "no-date";
+
+/** The optional fields whose absence is a gap in the data, stated per bank. */
+export type OptionalField =
+  | "description" | "counterpartyName" | "counterpartyIban" | "entryReference"
+  | "transactionDate" | "bookingDate" | "balanceAfter";
+
+export type MappedTransactions = {
+  transactions: RawTransaction[];
+  /** Booked rows refused, by reason. Only reasons that occurred appear. */
+  refused: Partial<Record<RefusalReason, number>>;
+  /** Rows left out because they are not booked, by status. */
+  notBooked: Record<string, number>;
+  /** How many booked rows arrived. Mapped plus refused. */
+  booked: number;
+  /** Booked rows MISSING each optional field. */
+  missing: Record<OptionalField, number>;
+  /** Which field dated each mapped row. */
+  dateSource: { transaction_date: number; booking_date: number };
+  /** How the amount strings were written, over booked rows with a readable amount. */
+  amountSigns: { unsigned: number; minus: number; plus: number };
+  idSource: { entryReference: number; hash: number };
+  /** Entry references seen more than once in the batch, which the vendor says some banks send. */
+  duplicateEntryReferences: number;
+};
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const DECIMAL = /^([+-]?)(\d+(?:\.\d+)?)$/;
+const CURRENCY = /^[A-Z]{3}$/;
+
+const day = (s: string | null | undefined) => (typeof s === "string" && DAY.test(s) ? s : undefined);
+const text = (s: string | null | undefined) => (typeof s === "string" && s.trim() ? s.trim() : undefined);
+export const normaliseIban = (s: string) => s.replace(/\s+/g, "").toUpperCase();
+
+/** A currency Khipu can sum: three letters and not `XXX`, which means "several, or unknown". */
+const usableCurrency = (c: string | undefined) => !!c && CURRENCY.test(c) && c !== "XXX";
+
+function parseAmount(a: EbAmount | null | undefined): { sign: "" | "+" | "-"; magnitude: number } | undefined {
+  const m = typeof a?.amount === "string" ? DECIMAL.exec(a.amount.trim()) : null;
+  if (!m) return undefined;
+  const magnitude = Number(m[2]);
+  return Number.isFinite(magnitude) ? { sign: m[1] as "" | "+" | "-", magnitude } : undefined;
+}
+
+const sha = (s: string) => createHash("sha256").update(s, "utf8").digest("hex").slice(0, 24);
+
+export function mapTransactions(accountExternalId: string, rows: readonly EbTransaction[]): MappedTransactions {
+  const out: MappedTransactions = {
+    transactions: [],
+    refused: {},
+    notBooked: {},
+    booked: 0,
+    missing: {
+      description: 0, counterpartyName: 0, counterpartyIban: 0, entryReference: 0,
+      transactionDate: 0, bookingDate: 0, balanceAfter: 0,
+    },
+    dateSource: { transaction_date: 0, booking_date: 0 },
+    amountSigns: { unsigned: 0, minus: 0, plus: 0 },
+    idSource: { entryReference: 0, hash: 0 },
+    duplicateEntryReferences: 0,
+  };
+  const refuse = (r: RefusalReason) => { out.refused[r] = (out.refused[r] ?? 0) + 1; };
+
+  /* A repeated entry reference is counted first, so EVERY row carrying it gets
+     the same treatment whatever order the bank returned them in. Those rows take
+     the reference plus their content hash: an overwrite of one real payment by
+     another under a shared id would lose it silently.
+     // ASSUMPTION(spike #76): how often a bank repeats one is unknown; a later
+     // window holding only one of the pair would give it the bare reference. */
+  const refCount = new Map<string, number>();
+  for (const r of rows) {
+    const ref = r.status === "BOOK" ? text(r.entry_reference) : undefined;
+    if (ref) refCount.set(ref, (refCount.get(ref) ?? 0) + 1);
+  }
+  out.duplicateEntryReferences = [...refCount.values()].filter((n) => n > 1).length;
+
+  /* Pass one: map each row; hashed ids get their occurrence number in pass two,
+     over a canonical order, so it does not depend on the order rows arrived. */
+  type Pending = { t: RawTransaction; groupKey: string };
+  const hashed: Pending[] = [];
+
+  for (const r of rows) {
+    if (r.status !== "BOOK") {
+      const s = String(r.status ?? "missing");
+      out.notBooked[s] = (out.notBooked[s] ?? 0) + 1;
+      continue;
+    }
+    out.booked++;
+
+    const outgoing = r.credit_debit_indicator === "DBIT";
+    const incoming = r.credit_debit_indicator === "CRDT";
+    const party = outgoing ? r.creditor : incoming ? r.debtor : undefined;
+    const partyAccount = outgoing ? r.creditor_account : incoming ? r.debtor_account : undefined;
+    const remittance = (r.remittance_information ?? []).map((s) => text(s)).filter((s): s is string => !!s);
+    const counterparty = text(party?.name);
+    const counterpartyIban = text(partyAccount?.iban);
+    const ref = text(r.entry_reference);
+
+    if (!remittance.length) out.missing.description++;
+    if (!counterparty) out.missing.counterpartyName++;
+    if (!counterpartyIban) out.missing.counterpartyIban++;
+    if (!ref) out.missing.entryReference++;
+    if (!day(r.transaction_date)) out.missing.transactionDate++;
+    if (!day(r.booking_date)) out.missing.bookingDate++;
+    if (!r.balance_after_transaction) out.missing.balanceAfter++;
+
+    const amount = parseAmount(r.transaction_amount);
+    if (amount) out.amountSigns[amount.sign === "-" ? "minus" : amount.sign === "+" ? "plus" : "unsigned"]++;
+
+    if (!outgoing && !incoming) { refuse("no-direction"); continue; }
+    if (!amount) { refuse("unreadable-amount"); continue; }
+    if ((amount.sign === "-" && incoming) || (amount.sign === "+" && outgoing)) { refuse("sign-conflict"); continue; }
+    const currency = r.transaction_amount.currency;
+    if (!usableCurrency(currency)) { refuse("unknown-currency"); continue; }
+
+    const txDate = day(r.transaction_date);
+    const date = txDate ?? day(r.booking_date);
+    if (!date) { refuse("no-date"); continue; }
+    out.dateSource[txDate ? "transaction_date" : "booking_date"]++;
+
+    const signed = outgoing ? -amount.magnitude : amount.magnitude;
+    const description =
+      remittance.join(" ") || counterparty || text(r.bank_transaction_code?.description) || "No description from the bank";
+
+    const t: RawTransaction = {
+      externalId: "",
+      accountExternalId,
+      date,
+      amount: signed === 0 ? 0 : signed,
+      currency,
+      description,
+      counterparty: counterparty ?? null,
+      counterpartyIban: counterpartyIban ? normaliseIban(counterpartyIban) : null,
+    };
+
+    const after = parseAmount(r.balance_after_transaction);
+    const groupKey = [
+      date,
+      String(t.amount),
+      currency,
+      description,
+      after ? `${after.sign === "-" ? "-" : ""}${after.magnitude} ${r.balance_after_transaction!.currency}` : "",
+    ].join("|");
+
+    if (ref && (refCount.get(ref) ?? 0) === 1) {
+      t.externalId = `ref:${ref}`;
+      out.idSource.entryReference++;
+    } else if (ref) {
+      t.externalId = `ref:${ref}~${sha(groupKey)}`;
+      out.idSource.entryReference++;
+    } else {
+      hashed.push({ t, groupKey });
+      out.idSource.hash++;
+    }
+    out.transactions.push(t);
+  }
+
+  const occurrences = new Map<string, number>();
+  for (const p of hashed) {
+    const n = (occurrences.get(p.groupKey) ?? 0) + 1;
+    occurrences.set(p.groupKey, n);
+    /* Rows sharing a group key are identical in every field the id reads, so
+       which one is "first" is immaterial: the SET of ids is the same. */
+    p.t.externalId = `h:${sha(p.groupKey)}${n > 1 ? `-${n}` : ""}`;
+  }
+
+  return out;
+}
+
+/* ------------------------------- accounts -------------------------------- */
+
+export type AccountKey = { externalId: string; by: "iban" | "identification-hash" };
+
+export function accountKey(a: EbAccountResource): AccountKey {
+  const iban =
+    text(a.account_id?.iban) ??
+    text(a.all_account_ids?.find((id) => id.scheme_name?.toUpperCase() === "IBAN")?.identification);
+  if (iban) return { externalId: normaliseIban(iban), by: "iban" };
+  /* Prefixed so an identification hash can never be read as an IBAN or meet
+     one: the two are different kinds of key and ADR-0015 lets only the IBAN
+     travel between Routes. */
+  return { externalId: `eb-hash:${a.identification_hash}`, by: "identification-hash" };
+}
+
+const KIND: Record<EbCashAccountType, AccountKind> = {
+  CACC: "checking",
+  SVGS: "savings",
+  CARD: "credit",
+  CASH: "cash",
+  LOAN: "other",
+  OTHR: "other",
+};
+
+const TYPE_LABEL: Record<EbCashAccountType, string> = {
+  CACC: "Current account",
+  SVGS: "Savings account",
+  CARD: "Card account",
+  CASH: "Cash account",
+  LOAN: "Loan account",
+  OTHR: "Account",
+};
+
+export type ReportedBalance =
+  | { ok: true; type: "CLBD" | "ITBD"; amount: number; currency: string; asOf?: string }
+  | { ok: false; reason: string; typesSent: string[] };
+
+const PREFERRED = ["CLBD", "ITBD"] as const;
+
+export function reportedBalance(balances: readonly EbBalance[], accountCurrency: string): ReportedBalance {
+  for (const type of PREFERRED) {
+    for (const b of balances) {
+      if (b.balance_type !== type) continue;
+      const amount = parseAmount(b.balance_amount);
+      const currency = b.balance_amount?.currency;
+      /* In the account's own currency or not at all: `RawAccount.balance` is
+         stored unconverted, so a USD figure on a EUR account would be read as euros. */
+      if (!amount || !usableCurrency(currency)) continue;
+      if (usableCurrency(accountCurrency) && currency !== accountCurrency) continue;
+      const signed = amount.sign === "-" ? -amount.magnitude : amount.magnitude;
+      const asOf = day(b.reference_date) ?? day(b.last_change_date_time?.slice(0, 10));
+      return { ok: true, type, amount: signed === 0 ? 0 : signed, currency, ...(asOf ? { asOf } : {}) };
+    }
+  }
+  const typesSent = [...new Set(balances.map((b) => String(b.balance_type)))].sort();
+  if (!typesSent.length) return { ok: false, reason: "The bank sent no balance for this account.", typesSent };
+  const unusable = balances
+    .filter((b) => (PREFERRED as readonly string[]).includes(String(b.balance_type)))
+    .map((b) => `${b.balance_type} in ${b.balance_amount?.currency ?? "no currency"}`);
+  const reason = unusable.length
+    ? `The bank's booked balance cannot be used (${unusable.join(", ")}); it sent ${typesSent.join(", ")}.`
+    : `The bank sent no booked balance, only ${typesSent.join(", ")}, which include credit lines or pending payments.`;
+  return { ok: false, reason, typesSent };
+}
+
+export function mapAccount(
+  a: EbAccountResource,
+  balances: readonly EbBalance[],
+): { account: RawAccount; key: AccountKey; balance: ReportedBalance } {
+  const key = accountKey(a);
+  const balance = reportedBalance(balances, a.currency);
+  /* NAMED BY `details` OR `product`, NEVER BY `name`: in the reference `name` is
+     "Account holder(s) name", a person, and putting it on every screen that
+     lists accounts is both wrong and a needless spread of personal data. */
+  const name = text(a.details) ?? text(a.product) ?? TYPE_LABEL[a.cash_account_type] ?? "Account";
+  const account: RawAccount = {
+    externalId: key.externalId,
+    name,
+    kind: KIND[a.cash_account_type] ?? "other",
+    currency: a.currency,
+    iban: key.by === "iban" ? key.externalId : null,
+  };
+  if (balance.ok) {
+    account.balance = balance.amount;
+    if (balance.asOf) account.balanceAsOf = balance.asOf;
+  }
+  return { account, key, balance };
+}
