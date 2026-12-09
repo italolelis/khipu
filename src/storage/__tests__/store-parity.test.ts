@@ -1897,7 +1897,12 @@ test("A MANUAL INTERNAL FLAG SURVIVES A RE-IMPORT, and every other fact still re
                     those too;
        · `adapter`  is refreshed, so a better adapter can un-flag its own row;
        · NULL       (every row from before the column) is refreshed, so the
-                    importer's first word on it lands. */
+                    importer's first word on it lands — UNLESS it carries the
+                    mark a hand flag leaves (`manual_category`, no Category),
+                    which ADR-0026 reads as `manual` and so must this clause:
+                    guarding only `manual` let a re-sync clear every old
+                    hand-marked transfer on a database the upgrade had not
+                    reached. A hand-filed row WITH a Category is not that mark. */
   const account = await owner.store.accounts.create({ name: "B manual protection" });
   const stored = async (externalId: string) =>
     (await owner.store.transactions.list({ accountId: account.id })).find((t) => t.externalId === externalId)!;
@@ -1905,7 +1910,12 @@ test("A MANUAL INTERNAL FLAG SURVIVES A RE-IMPORT, and every other fact still re
   const manual = `manual-${randomUUID()}`;
   const adapterFlagged = `adapter-${randomUUID()}`;
   const legacy = `legacy-${randomUUID()}`;
-  for (const externalId of [manual, adapterFlagged, legacy]) {
+  const legacyHandSet = `legacy-hand-${randomUUID()}`;
+  const legacyFiled = `legacy-filed-${randomUUID()}`;
+  const category = await owner.store.categories.create({
+    name: "B filed", slug: `b-filed-${randomUUID()}`, bucket: "variable",
+  });
+  for (const externalId of [manual, adapterFlagged, legacy, legacyHandSet, legacyFiled]) {
     await owner.store.transactions.upsert({
       accountId: account.id, date: "2026-03-01", amount: -10, description: "first", externalId,
     });
@@ -1920,9 +1930,17 @@ test("A MANUAL INTERNAL FLAG SURVIVES A RE-IMPORT, and every other fact still re
   // The third carries no reason, as every row did before the column existed.
   await owner.store.transactions.reclassify((await stored(legacy)).id, { isInternal: true });
   assert.equal((await stored(legacy)).internalReason, null);
+  // Flagged by hand before the column existed: no reason, `manual_category`, no Category.
+  await owner.store.transactions.reclassify((await stored(legacyHandSet)).id, {
+    isInternal: true, manualCategory: true,
+  });
+  // Filed by hand under a Category, with an old flag beside it: not a hand flag.
+  await owner.store.transactions.reclassify((await stored(legacyFiled)).id, {
+    isInternal: true, manualCategory: true, categoryId: category.id,
+  });
 
   // The statement now says: not internal, and the amount was corrected.
-  for (const externalId of [manual, adapterFlagged, legacy]) {
+  for (const externalId of [manual, adapterFlagged, legacy, legacyHandSet, legacyFiled]) {
     await owner.store.transactions.upsert({
       accountId: account.id, date: "2026-03-01", amount: -12, description: "second",
       externalId, isInternal: false, internalReason: null,
@@ -1935,7 +1953,12 @@ test("A MANUAL INTERNAL FLAG SURVIVES A RE-IMPORT, and every other fact still re
   assert.equal(m.amount, -12, "a manual row stopped refreshing the facts the importer owns");
   assert.equal(m.description, "second");
 
-  for (const externalId of [adapterFlagged, legacy]) {
+  const h = await stored(legacyHandSet);
+  assert.equal(h.isInternal, true, "a re-import un-flagged a row a person marked internal before reasons existed");
+  assert.equal(h.internalReason, null, "the clause invented an author; attributing one is the upgrade's job");
+  assert.equal(h.amount, -12, "a legacy hand-set row stopped refreshing the facts the importer owns");
+
+  for (const externalId of [adapterFlagged, legacy, legacyFiled]) {
     const t = await stored(externalId);
     assert.equal(t.isInternal, false, "a non-manual flag was protected from the importer");
     assert.equal(t.internalReason, null);
