@@ -60,6 +60,10 @@ export const STORAGE_TOOLS: Readonly<Record<string, string>> = {
   "scripts/enablebanking-probe.ts":
     "The Aggregator spike: a read-only probe of a bank through Enable Banking. Touches no database; listed because it calls the client and mapper in lib/aggregators directly, since an Operation would need the Connection and import this spike informs.",
   /* --- end #76 --- */
+  /* --- #84 --- */
+  "scripts/rekey-bunq-accounts.ts":
+    "One-off re-key of bunq's accounts from bunq's id to the IBAN (ADR-0015): rewrites accounts.source_key, a key the schema owns, beneath every Operation like the hand-written migrations. Refuses data/ without --real-database, and compares row counts per table before and after.",
+  /* --- end #84 --- */
 };
 
 export const DIAGNOSTICS: Readonly<Record<string, string>> = {
