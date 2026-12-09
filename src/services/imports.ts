@@ -510,10 +510,19 @@ export const seedFromDashboardFile = defineOperation<{ raw: unknown; fileName: s
     }
 
     /* WHOLE LIST, REPLACED: `oneOffs.replace` argues why this is delete-all-then-
-       insert — the legacy export has no id of its own to match a stored row on. */
-    await scope.store.oneOffs.replace(d.oneOffs.map((o) => ({
-      periodId: o.periodId, label: o.label, amount: o.amount, date: o.date, note: o.note,
-    })));
+       insert — the legacy export has no id of its own to match a stored row on.
+
+       THE FILE NAMES A MONTH BY ITS KEY AND THE COLUMN REFERENCES `periods.id`.
+       A month with no period is refused: dropping the link instead would show the
+       one-off under EVERY month. */
+    const periodIds = new Map((await scope.store.periods.list()).map((p) => [p.key, p.id]));
+    await scope.store.oneOffs.replace(d.oneOffs.map((o) => {
+      const periodId = o.periodId === undefined ? undefined : periodIds.get(o.periodId);
+      if (o.periodId !== undefined && !periodId) {
+        throw new OperationRefused(`The one-off "${o.label}" names ${o.periodId}, which has no period.`);
+      }
+      return { periodId, label: o.label, amount: o.amount, date: o.date, note: o.note };
+    }));
     bump("oneOffs", d.oneOffs.length);
 
     /* Budgets key on the Category, keyed on the slug AND the parent: a slug

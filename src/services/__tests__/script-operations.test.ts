@@ -5,6 +5,7 @@ import { scopeFor } from "@/lib/scope";
 import { OperationRefused, systemContext } from "@/services/operation";
 import { addRuleByCategoryName, seedStarterRules } from "@/services/rules";
 import { applyTransferNetting, reviewTransfers } from "@/services/transactions";
+import { getFinanceData } from "@/db/queries";
 import { seedFromDashboardFile } from "@/services/imports";
 import { ingestFetched, listSourceAdapters, pullSourceNow } from "@/services/sources";
 
@@ -66,6 +67,28 @@ test("A SEED FILE IS CARRIED OVER, TWICE, WITHOUT DUPLICATING", async () => {
   await seedFromDashboardFile(ctx, { raw, fileName: "x.json" });
   assert.equal((await scope.store.accounts.list()).length, 1);
   assert.deepEqual((await actors(scope)).map((a) => a[0]), ["SYSTEM", "SYSTEM"]);
+});
+
+test("A SEEDED ONE-OFF READS BACK UNDER ITS OWN MONTH", async () => {
+  const { scope, ctx } = await fresh();
+  const month = (id: string) => ({
+    id, label: id, netIncome: 100, lines: [{ category: "Housing", bucket: "fixed", amount: 10 }],
+  });
+  const raw = {
+    meta: { currency: "EUR" },
+    periods: [month("2026-02"), month("2026-03")],
+    oneOffs: [{ label: "New boiler", amount: 4200, periodId: "2026-03" }],
+  };
+  await seedFromDashboardFile(ctx, { raw, fileName: "x.json" });
+  // The month key, which is what the Cashflow view compares, not the row's UUID.
+  assert.deepEqual((await getFinanceData(scope)).oneOffs.map((o) => o.periodId), ["2026-03"]);
+});
+
+test("A ONE-OFF NAMING A MONTH WITH NO PERIOD IS REFUSED, NOT SHOWN UNDER EVERY MONTH", async () => {
+  const { scope, ctx } = await fresh();
+  const raw = { meta: { currency: "EUR" }, oneOffs: [{ label: "New boiler", amount: 4200, periodId: "2026-03" }] };
+  await assert.rejects(seedFromDashboardFile(ctx, { raw, fileName: "x.json" }), OperationRefused);
+  assert.deepEqual((await getFinanceData(scope)).oneOffs, []);
 });
 
 test("TRANSFER NETTING READS WITHOUT A ROW AND APPLIES WITH ONE", async () => {
