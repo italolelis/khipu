@@ -5,7 +5,7 @@ There are two ways to run Khipu. Pick by what you want to do.
 | You want to | Use | You need |
 |---|---|---|
 | Run it for real, for you or your household | [Docker](#with-docker-the-way-to-run-it) | Docker with Compose |
-| Look around, develop, or contribute | [A checkout](#from-source) | Node 22 and npm |
+| Look around, develop, or contribute | [A checkout](#from-source) | Node 26 and npm |
 
 Both start in **single-user mode**: no login page, and the person who reaches the
 port is the reader. That is the right start. [Single-user mode](single-user-mode.md)
@@ -62,7 +62,7 @@ More on running it properly (probes, secrets, reverse proxy, one replica):
 
 ## From source
 
-For trying it out, developing, or contributing. Node 22 and npm; no Docker needed,
+For trying it out, developing, or contributing. Node 26 and npm; no Docker needed,
 because it runs on a single SQLite file.
 
 ```bash

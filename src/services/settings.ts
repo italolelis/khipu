@@ -43,6 +43,8 @@ import { ADAPTERS } from "@/lib/sources/registry";
 import { isApiAdapter, type SourceAdapter } from "@/lib/sources/types";
 import { jurisdictionOptions, JURISDICTIONS } from "@/lib/tax/registry";
 import { defineOperation, type Ctx } from "./operation";
+import { getBankApplication, type BankApplicationView } from "./bank-application";
+import { bankConnectReadiness, listBankConnections, type BankConnectReadiness, type BankConnections } from "./bank-connections";
 
 /** What the Connected section draws for one institution: declared data, no functions. */
 export type ApiSourceDescriptor = Pick<
@@ -54,7 +56,17 @@ export type SettingsPanel = "connections" | "rules" | "providers" | "financial-p
 
 /** What each panel draws, tagged so a page can narrow the union with `expectPanel`. */
 export type SettingsPanelData =
-  | { panel: "connections"; connections: Awaited<ReturnType<typeof listConnections>>; apiSources: ApiSourceDescriptor[] }
+  | {
+    panel: "connections";
+    connections: Awaited<ReturnType<typeof listConnections>>;
+    apiSources: ApiSourceDescriptor[];
+    /** Whether a bank can be connected at all: it needs the reader's own application (#83). */
+    bankApplication: BankApplicationView;
+    /** The banks connected through the Aggregator, and whether a Consent can be started here. */
+    bank: BankConnections;
+    /** Defaults the country picker. Null: the reader has not said, so the picker asks. */
+    residence: string | null;
+  }
   | {
     panel: "rules";
     categories: Awaited<ReturnType<typeof listCategories>>;
@@ -69,6 +81,9 @@ export type SettingsPanelData =
     spend: Awaited<ReturnType<typeof aiSpend>>;
     /** Instruments with a listing matched, of all of them. Two integers, not the table. */
     coverage: { resolved: number; total: number };
+    /** The setup card's two reads (#83): the application, and the redirect URL to whitelist. No key in either. */
+    bankApplication: BankApplicationView;
+    redirect: BankConnectReadiness;
   }
   | {
     panel: "financial-profile";
@@ -103,7 +118,10 @@ export const getSettings = defineOperation({
           id: a.id, name: a.name, description: a.description, setupHint: a.setupHint,
           capabilities: a.capabilities, backfill: a.backfill, credentialFields: a.credentialFields,
         }));
-        return { panel: "connections", connections: await listConnections(scope), apiSources };
+        const [connections, bankApplication, bank, profile] = await Promise.all([
+          listConnections(scope), getBankApplication(ctx, undefined), listBankConnections(ctx, undefined), getProfile(scope),
+        ]);
+        return { panel: "connections", connections, apiSources, bankApplication, bank, residence: profile.residence };
       }
       case "rules": {
         const [categories, allRules, counts] = await Promise.all([
@@ -116,10 +134,11 @@ export const getSettings = defineOperation({
         };
       }
       case "providers": {
-        const [connections, aiConfig, spend, coverage] = await Promise.all([
+        const [connections, aiConfig, spend, coverage, bankApplication] = await Promise.all([
           listConnections(scope), getAiConfig(scope), aiSpend(scope), securityCoverage(scope),
+          getBankApplication(ctx, undefined),
         ]);
-        return { panel: "providers", connections, aiConfig, spend, coverage };
+        return { panel: "providers", connections, aiConfig, spend, coverage, bankApplication, redirect: bankConnectReadiness() };
       }
       case "financial-profile": {
         const [profile, inferredTakeHome] = await Promise.all([getProfile(scope), inferTakeHomePay(scope)]);

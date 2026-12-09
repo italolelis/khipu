@@ -3,7 +3,7 @@ import {
   boolean, customType, doublePrecision, index, integer, pgTable, primaryKey, serial, text,
   uniqueIndex, type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import type { InternalReason, ShareMovement } from "@/domain/transactions";
+import type { InternalReason, RowRoute, ShareMovement } from "@/domain/transactions";
 
 /* ---------------------------------------------------------------------------
    The same 42 tables, in Postgres.
@@ -197,6 +197,10 @@ export const accounts = pgTable("accounts", {
      there; a real `boolean` here, so both adapters return the same type. */
   active: boolean("active").notNull().default(true),
   note: text("note"),
+  /* --- #47 Ownership share: the Source's `joint`, the reader's share. The SQLite declaration carries the argument. --- */
+  joint: boolean("joint").notNull().default(false),
+  ownershipShare: doublePrecision("ownership_share"),
+  /* --- end #47 --- */
 }, (t) => [
   uniqueIndex("accounts_user_source").on(t.userId, t.sourceKey),
 ]);
@@ -269,6 +273,13 @@ export const transactions = pgTable("transactions", {
   subscriptionLocked: boolean("subscription_locked").notNull().default(false),
   note: text("note"),
   importedAt: integer("imported_at").notNull().default(now),
+  /* --- #47 Tax at source and the Security a payment was paid on. The SQLite declaration carries the argument. --- */
+  taxOf: text("tax_of"),
+  taxCountry: text("tax_country"),
+  paidOn: text("paid_on"),
+  /* --- end #47 --- */
+  /** Which Route delivered the row (#84). The SQLite declaration carries the argument. */
+  route: text("route").$type<RowRoute>(),
 }, (t) => [
   /* The idempotency key. Re-importing a month cannot double-count. */
   uniqueIndex("tx_account_external").on(t.accountId, t.externalId),
@@ -616,6 +627,9 @@ export const properties = pgTable("properties", {
   purchasePrice: doublePrecision("purchase_price"),
   landSharePct: doublePrecision("land_share_pct"),
   landShareSource: text("land_share_source"),
+  /* --- #48 --- */
+  ownershipShare: doublePrecision("ownership_share").notNull().default(1),
+  /* --- end #48 --- */
   note: text("note"),
   createdAt: integer("created_at").notNull().default(now),
 });
@@ -928,6 +942,96 @@ export const stateProvisions = pgTable("state_provisions", {
   note: text("note"),
 });
 
+/* THE TAX PACK'S READER STATE (#46): the SQLite schema's copy carries the argument. */
+export const taxResidences = pgTable("tax_residences", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  year: integer("year").notNull(),
+  country: text("country").notNull(),
+  changedResidence: boolean("changed_residence").notNull().default(false),
+}, (t) => [uniqueIndex("tax_residences_user_year").on(t.userId, t.year)]);
+
+export const taxLineMarks = pgTable("tax_line_marks", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  jurisdiction: text("jurisdiction").notNull(),
+  year: integer("year").notNull(),
+  lineKey: text("line_key").notNull(),
+  entered: boolean("entered").notNull().default(false),
+  override: doublePrecision("override"),
+}, (t) => [uniqueIndex("tax_line_marks_user_pack_line").on(t.userId, t.jurisdiction, t.year, t.lineKey)]);
+
+export const taxDocumentMarks = pgTable("tax_document_marks", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  jurisdiction: text("jurisdiction").notNull(),
+  year: integer("year").notNull(),
+  documentKey: text("document_key").notNull(),
+  gathered: boolean("gathered").notNull().default(false),
+  note: text("note"),
+}, (t) => [uniqueIndex("tax_document_marks_user_pack_doc").on(t.userId, t.jurisdiction, t.year, t.documentKey)]);
+
+/* --- #47 Tax classification, per reader. The SQLite declaration carries the argument. --- */
+export const taxClassifications = pgTable("tax_classifications", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  securityId: text("security_id").notNull(),
+  jurisdiction: text("jurisdiction").notNull(),
+  value: text("value").notNull(),
+  provenance: text("provenance").notNull(),
+  confirmed: boolean("confirmed").notNull().default(false),
+  citation: text("citation"),
+  setAt: text("set_at").notNull(),
+}, (t) => [uniqueIndex("tax_classifications_user_security").on(t.userId, t.securityId, t.jurisdiction)]);
+/* --- end #47 --- */
+/* --- #51 FILED SNAPSHOTS: the SQLite schema's copy carries the argument. --- */
+export const taxFiledSnapshots = pgTable("tax_filed_snapshots", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  jurisdiction: text("jurisdiction").notNull(),
+  year: integer("year").notNull(),
+  filedOn: text("filed_on").notNull(),
+  inputs: text("inputs").notNull(),
+  /* --- #61 --- The SQLite schema's copy carries the argument. */
+  occupation: text("occupation"),
+  /* --- end #61 --- */
+}, (t) => [uniqueIndex("tax_filed_snapshots_user_pack").on(t.userId, t.jurisdiction, t.year)]);
+/* --- end #51 --- */
+/* --- #61 THE YEAR'S OCCUPATION: the SQLite schema's copy carries the argument. --- */
+export const taxOccupations = pgTable("tax_occupations", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  year: integer("year").notNull(),
+  occupation: text("occupation").notNull(),
+}, (t) => [uniqueIndex("tax_occupations_user_year").on(t.userId, t.year)]);
+/* --- end #61 --- */
+
+/* --- #58 WORK EXPENSES: the SQLite schema's copy carries the argument. --- */
+export const workExpenses = pgTable("work_expenses", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  transactionId: integer("transaction_id").notNull()
+    .references(() => transactions.id, { onDelete: "cascade" }),
+  /** WRITTEN WHEN THE ROW IS, NEVER READ: every read derives the year from the joined `transactions.date`, because an
+   *  import that changes the date does not refresh this copy. Dropping it (and its index) is a migration of its own. */
+  year: integer("year").notNull(),
+  /** `proposed | confirmed | rejected`. */
+  state: text("state").notNull(),
+  itemKind: text("item_kind"),
+  formLine: text("form_line"),
+  workShare: doublePrecision("work_share"),
+  usefulLifeYears: integer("useful_life_years"),
+  /** `READER | MODEL`: who authored the proposal. */
+  author: text("author").notNull(),
+  basis: text("basis"),
+  runId: text("run_id"),
+  setAt: text("set_at").notNull(),
+}, (t) => [
+  uniqueIndex("work_expenses_user_transaction").on(t.userId, t.transactionId),
+  index("work_expenses_user_year_state").on(t.userId, t.year, t.state),
+]);
+/* --- end #58 --- */
+
 export const goals = pgTable("goals", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
   userId: userId(),
@@ -964,16 +1068,20 @@ export const meta = pgTable("meta", {
   taxInputs: text("tax_inputs"),
   preferences: text("preferences"),
   taxNotes: text("tax_notes"),
+  occupation: text("occupation"),
   /* TEXT, not an epoch integer, and it stays text. The one timestamp in this
      schema that is written as a string; changing it here would be a second
      source of truth about what "updated" means. */
   updatedAt: text("updated_at"),
 });
 
+/** `schema.ts` carries the argument for every column here: one row per user, Source AND Route, and the
+ *  `application` route that is not a Source (#79). */
 export const connections = pgTable("connections", {
   id: serial("id").primaryKey(),
   userId: userId(),
   sourceId: text("source_id").notNull(),
+  route: text("route").notNull().default("api"),
   label: text("label"),
   secret: text("secret"),
   fingerprint: text("fingerprint"),
@@ -982,10 +1090,66 @@ export const connections = pgTable("connections", {
   lastTestedAt: integer("last_tested_at"),
   lastSyncedAt: integer("last_synced_at"),
   createdAt: integer("created_at").notNull().default(now),
+  appId: text("app_id"),
+  keyAlgorithm: text("key_algorithm"),
+  keyType: text("key_type"),
+  keyCreatedAt: integer("key_created_at"),
+  feed: text("feed"),
+  lastDay: text("last_day"),
+  keyRevokedAt: integer("key_revoked_at"),
+  rateLimitedAt: integer("rate_limited_at"),
 }, (t) => [
   /* Per user, NOT global: a global unique on `source_id` would mean the second
-     person to connect a bank overwrites the first's encrypted API key. */
-  uniqueIndex("connections_user_source").on(t.userId, t.sourceId),
+     person to connect a bank overwrites the first's encrypted API key. Per ROUTE
+     too, because bunq holds an API Connection and an Aggregator one at once. */
+  uniqueIndex("connections_user_source_route").on(t.userId, t.sourceId, t.route),
+]);
+
+/** A Consent beside a bank's Aggregator Connection; `schema.ts` carries the argument. */
+export const consents = pgTable("consents", {
+  id: serial("id").primaryKey(),
+  userId: userId(),
+  connectionId: integer("connection_id").notNull()
+    .references(() => connections.id, { onDelete: "cascade" }),
+  sessionId: text("session_id").notNull(),
+  validUntil: integer("valid_until").notNull(),
+  accounts: text("accounts").notNull().default("[]"),
+  status: text("status").notNull().default("active"),
+  createdAt: integer("created_at").notNull().default(now),
+}, (t) => [
+  uniqueIndex("consents_connection").on(t.connectionId),
+  index("consents_user_idx").on(t.userId),
+]);
+
+/** The single-use, expiring state of a consent in flight; `schema.ts` carries the argument. */
+export const consentStates = pgTable("consent_states", {
+  stateHash: text("state_hash").primaryKey(),
+  userId: userId(),
+  sourceId: text("source_id").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+  createdAt: integer("created_at").notNull().default(now),
+}, (t) => [index("consent_states_user_idx").on(t.userId)]);
+
+/** One comparison line (#85); `schema.ts` carries the argument, and why the lines are kept and never pruned. */
+export const routeComparisons = pgTable("route_comparisons", {
+  id: serial("id").primaryKey(),
+  userId: userId(),
+  sourceId: text("source_id").notNull(),
+  accountId: text("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
+  day: text("day").notNull(), // YYYY-MM-DD
+  comparedOn: text("compared_on").notNull(), // YYYY-MM-DD
+  comparedAt: integer("compared_at").notNull(),
+  apiRows: integer("api_rows").notNull(),
+  apiSum: doublePrecision("api_sum").notNull(),
+  aggregatorRows: integer("aggregator_rows").notNull(),
+  aggregatorSum: doublePrecision("aggregator_sum").notNull(),
+  apiBalance: doublePrecision("api_balance"),
+  aggregatorBalance: doublePrecision("aggregator_balance"),
+  apiInternal: integer("api_internal"),
+  aggregatorInternal: integer("aggregator_internal"),
+}, (t) => [
+  uniqueIndex("route_comparisons_line").on(t.userId, t.accountId, t.day, t.comparedOn),
+  index("route_comparisons_source_idx").on(t.userId, t.sourceId),
 ]);
 
 export const aiCalls = pgTable("ai_calls", {
@@ -997,6 +1161,10 @@ export const aiCalls = pgTable("ai_calls", {
   completionTokens: integer("completion_tokens").notNull().default(0),
   costUsd: doublePrecision("cost_usd").notNull().default(0),
   itemCount: integer("item_count").notNull().default(0),
+  /** Prompt tokens served from the provider's cache; 0 when none were reported. */
+  cachedTokens: integer("cached_tokens").notNull().default(0),
+  /** Prompt tokens this call wrote to the cache; 0 when none were reported. */
+  cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
   ranAt: integer("ran_at").notNull().default(now),
 });
 

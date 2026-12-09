@@ -220,6 +220,30 @@ test("the fee and tax columns always produce costs, whatever the row's direction
   assert.equal(by("-tax")?.amount, -6.3);
 });
 
+/* #47: the tax column is Tax at source of the dividend on the same row. */
+test("A DIVIDEND'S TAX IS TAX AT SOURCE OF IT: linked, unsplit, summing with the gross to what arrived", async () => {
+  const rows = [HEADER.join(",")];
+  const row = (over: Record<string, string>) => {
+    const cells = new Map(HEADER.map((h) => [h, ""]));
+    for (const [k, v] of Object.entries(over)) cells.set(k, v);
+    rows.push(HEADER.map((h) => cells.get(h) ?? "").join(","));
+  };
+  row({ date: "2024-03-04", category: "CASH", type: "DIVIDEND", amount: "40.00", tax: "10.40",
+    symbol: "US0000000009", name: "Example Corp", currency: "EUR", transaction_id: "div-taxed" });
+  row({ date: "2024-03-05", category: "CASH", type: "DIVIDEND", amount: "8.00",
+    symbol: "IE0000000001", name: "Example Fund", currency: "EUR", transaction_id: "div-untaxed" });
+
+  const r = await tradeRepublicAdapter.parse!(Buffer.from(rows.join("\n"), "utf8"), "tr.csv");
+  const by = (id: string) => r.transactions.find((t) => t.externalId === id);
+  const tax = by("div-taxed-tax")!;
+  assert.equal(tax.taxOf, "div-taxed", "the tax names the payment it was taken from");
+  assert.equal(tax.taxCountry, undefined, "the export states no country, so none is recorded");
+  assert.equal(by("div-taxed")!.amount + tax.amount, 29.6, "gross and tax sum to the cash received");
+  assert.equal(by("div-taxed")!.paidOnIsin, "US0000000009");
+  assert.equal(by("div-untaxed-tax"), undefined, "a payment with no tax writes no tax row");
+  assert.equal(tradeRepublicAdapter.capabilities.taxAtSource?.breakdown, "lump");
+});
+
 /* ---------------------------------------------------------------------------
    The rows already stored with the wrong sign need no repair script.
 

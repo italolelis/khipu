@@ -144,6 +144,56 @@ test("A TOTAL THAT LEFT AN ACCOUNT OUT NAMES IT, with the figure it holds", () =
   assert.match(read, /Nubank \(R\$30,000\)/);
 });
 
+test("A TOTAL THAT COULD NOT VALUE AN ACCOUNT NAMES IT AND WHY, and never shows it as an empty balance", () => {
+  /* A bank may send no booked balance. The account then has no figure, which is
+     not the same as a figure of nothing: the total is of what is known, and the
+     page says which account it is missing and what the bank sent instead. */
+  const read = reading(draw(data({
+    accounts: [
+      { id: "a1", name: "Main", kind: "checking", balance: 24_000, baseBalance: 24_000 },
+      { id: "a4", name: "Joint", kind: "checking", balance: 0, baseBalance: 0,
+        balanceWithheld: "The bank sent no balance for this account." },
+    ],
+  })));
+
+  assert.match(read, /One account is not in these totals, because no balance is known for it/);
+  assert.match(read, /Joint: The bank sent no balance for this account\./);
+  // Not as an empty balance in the notice, and not in the account list below it either.
+  assert.doesNotMatch(read, /Joint \(€\s*0\)/);
+  assert.match(read, /Joint\n—\n—\n—/, "its row in the list has a dash for rate and for balance");
+  // The total is of what is known: the same as without the account at all.
+  const without = draw(data({ accounts: [{ id: "a1", name: "Main", kind: "checking", balance: 24_000, baseBalance: 24_000 }] }));
+  assert.equal(heroOf(draw(data({ accounts: [
+    { id: "a1", name: "Main", kind: "checking", balance: 24_000, baseBalance: 24_000 },
+    { id: "a4", name: "Joint", kind: "checking", balance: 0, baseBalance: 0, balanceWithheld: "x" },
+  ] })))?.value, heroOf(without)?.value);
+});
+
+test("THE EMERGENCY FUND SAYS WHICH LIQUID ACCOUNTS IT DID NOT COUNT, AND EVERY WITHHELD BALANCE SHOWS ITS REASON IN THE LIST", () => {
+  /* The runway excludes an account with no balance; saying nothing made 3.0 months look complete. And the
+     notice names three, so the list below is where every one of them is named, with its reason on the row and
+     not only in a tooltip. */
+  const unvalued = (i: number) => ({
+    id: `u${i}`, name: `Pot ${i}`, kind: "savings", balance: 0, baseBalance: 0, balanceWithheld: `Reason ${i} from the bank.`,
+  });
+  const read = reading(draw(data({
+    accounts: [
+      { id: "a1", name: "Main", kind: "checking", balance: 24_000, baseBalance: 24_000 },
+      unvalued(1), unvalued(2), unvalued(3), unvalued(4),
+    ],
+  })));
+
+  assert.match(read, /4 liquid accounts are not counted in the runway/, "the emergency fund says it");
+  assert.match(read, /Pot 4\n—\n—\n—\nReason 4 from the bank\./, "the fourth is named, with its reason on its row, where the list is");
+  for (let i = 1; i <= 4; i++) assert.match(read, new RegExp(`Reason ${i} from the bank\\.`));
+  assert.match(read, /And 1 more\./);
+});
+
+test("NO UNVALUED ACCOUNT, NO NOTICE", () => {
+  assert.doesNotMatch(reading(draw()), /not counted in the runway/);
+  assert.doesNotMatch(reading(draw()), /no balance is known/);
+});
+
 test("the stat row is four tiles, and gross assets is the one that went", () => {
   /* Five drew as three-then-two, and the hero's own note already says
      "€X of assets, less €Y owed" — the fifth tile repeated a number from four

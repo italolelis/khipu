@@ -6,7 +6,7 @@ import { test } from "node:test";
    the same defect as a figure with one. `holdingMilestone` takes the date now. */
 const ASOF = "2026-08-03";
 import {
-  costKindOptions, holdingMilestone, propertyRegions, suggestedCosts,
+  costKindOptions, holdingMilestone, holdingReading, propertyRegions, suggestedCosts,
 } from "@/lib/property";
 import { matchCostPattern } from "@/lib/property/detect";
 import { COST_KINDS, costKind, purposeOf } from "@/lib/property/kinds";
@@ -27,8 +27,11 @@ test("a country nobody has researched gets no suggestions rather than someone el
     assert.deepEqual(suggestedCosts(code, null, 400_000), [],
       `${code} was given costs from another country's pack`);
     assert.deepEqual(propertyRegions(code), []);
-    assert.equal(holdingMilestone({ countryCode: code, contractDate: "2020-01-01" }, ASOF), undefined,
-      `${code} was given a holding period it may not have`);
+    /* THE RESIDENCE DECLARES THE PERIOD NOW, so "a country nobody researched" is
+       asked of the residence: neither an unset one nor an unresearched one is
+       handed a period, whatever country the property is in. */
+    assert.equal(holdingMilestone({ countryCode: "DE", contractDate: "2020-01-01" }, ASOF, code), undefined,
+      `a residence of ${code} was given a holding period it may not have`);
   }
 });
 
@@ -89,7 +92,7 @@ test("the holding-period clock runs from the contract, not from handover", () =>
   const m = holdingMilestone({
     countryCode: "DE", contractDate: "2026-05-28",
     completionDate: "2028-01-01", handoverDate: "2028-03-01",
-  }, ASOF)!;
+  }, ASOF, "DE")!;
   assert.ok(m, "Germany has a holding period");
   /* THE DAY AFTER THE ANNIVERSARY, and this assertion said the anniversary.
      §187(1) BGB does not count the day of the contract and §188(2) ends the
@@ -100,16 +103,21 @@ test("the holding-period clock runs from the contract, not from handover", () =>
   assert.equal(m.reached, false);
   assert.ok(m.daysAway > 0);
 
-  // No contract date means no date, rather than falling back to another one.
+  // No contract date means no date, rather than falling back to another one,
+  // and the reason names the date that is missing.
+  assert.match(
+    holdingReading({ countryCode: "DE", contractDate: null, handoverDate: "2028-03-01" }, ASOF, "DE").withheld ?? "",
+    /contract date/,
+  );
   assert.equal(
-    holdingMilestone({ countryCode: "DE", contractDate: null, handoverDate: "2028-03-01" }, ASOF),
+    holdingMilestone({ countryCode: "DE", contractDate: null, handoverDate: "2028-03-01" }, ASOF, "DE"),
     undefined,
     "handover must not be substituted for the contract date",
   );
 });
 
 test("a period already passed reports as reached rather than as a negative countdown", () => {
-  const m = holdingMilestone({ countryCode: "DE", contractDate: "2010-01-01" }, ASOF)!;
+  const m = holdingMilestone({ countryCode: "DE", contractDate: "2010-01-01" }, ASOF, "DE")!;
   assert.equal(m.reached, true);
   assert.ok(m.daysAway < 0);
   assert.equal(m.on, "2020-01-02", "the day after the anniversary, here too");
@@ -175,7 +183,7 @@ test("every pack that exists is internally coherent", () => {
          own valuation — and it is deliberately kept out of the suggestions for
          exactly that reason. Requiring a percentage of the price from it would
          be requiring a number that does not exist. */
-      if (purposeOf(c.kind) !== "running") {
+      if (purposeOf(c.kind) !== "running" && !c.recurring) {
         assert.ok(
           c.byRegion || c.ratePct != null || c.typicalPctRange,
           `${j.code}/${c.kind}: neither a rate, a range nor regional — nothing to show`,
@@ -242,7 +250,7 @@ test("whether a cost is capitalised is core, and no jurisdiction may vary it", (
     const suggested = suggestedCosts(j.code, null, 100_000);
     for (const c of j.property?.costs ?? []) {
       const shown = suggested.find((x) => x.kind === c.kind);
-      if (purposeOf(c.kind) === "running") {
+      if (purposeOf(c.kind) === "running" || c.recurring) {
         assert.equal(shown, undefined, `${j.code}/${c.kind}: a recurring charge was suggested`);
         continue;
       }

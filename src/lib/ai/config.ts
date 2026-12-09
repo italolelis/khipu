@@ -62,14 +62,20 @@ export async function setAiConfig(scope: Scope, patch: Partial<AiConfig>): Promi
 
 export async function recordCall(scope: Scope, task: string, r: {
   model: string; promptTokens: number; completionTokens: number; costUsd: number;
+  /** Optional so a task that never asked for caching records zero, as before. */
+  cachedTokens?: number; cacheWriteTokens?: number;
 }, itemCount: number): Promise<void> {
   await scope.store.aiCalls.record({
     task, model: r.model, promptTokens: r.promptTokens,
-    completionTokens: r.completionTokens, costUsd: r.costUsd, itemCount,
+    completionTokens: r.completionTokens, costUsd: r.costUsd,
+    cachedTokens: r.cachedTokens ?? 0, cacheWriteTokens: r.cacheWriteTokens ?? 0,
+    itemCount,
   });
 }
 
-export async function aiSpend(scope: Scope): Promise<{ calls: number; totalUsd: number }> {
-  const { calls, totalUsd } = await scope.store.reports.aiSpend();
-  return { calls, totalUsd };
+export async function aiSpend(scope: Scope): Promise<{
+  calls: number; totalUsd: number; cachedTokens: number; cacheWriteTokens: number;
+}> {
+  const { calls, totalUsd, cachedTokens, cacheWriteTokens } = await scope.store.reports.aiSpend();
+  return { calls, totalUsd, cachedTokens, cacheWriteTokens };
 }

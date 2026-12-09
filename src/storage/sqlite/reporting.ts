@@ -38,6 +38,7 @@ import type {
   BudgetLine,
   CategoryMonth,
   CategoryNode,
+  WorkExpenseCandidate,
   CoinPosition,
   MatchCandidate,
   CategoryRecord,
@@ -52,6 +53,7 @@ import type {
   ClaimCount,
   /* -- wip/147-portfolio -- */
   DividendPaymentRow,
+  TaxIncomeRow,
   PerformanceIncome,
   SecurityTrade,
   UncategorisedSpend,
@@ -62,7 +64,7 @@ import type {
   OwnTransfer,
   MonthlySpend,
   Reporting,
-  SecurityMove,
+  RouteDayRow, RouteSpanRow, SecurityMove,
   SourceHolding,
   SpareCharge,
   StoreCounts,
@@ -441,6 +443,20 @@ export function sqliteReporting(userId: UserId): Reporting {
       return db.$client.prepare(queries("unclaimed-inflows")).all({ userId }) as UnclaimedInflow[];
     },
 
+    async propertyClaimedAmong(transactionIds: number[]): Promise<number[]> {
+      if (!transactionIds.length) return [];
+      return (db.$client.prepare(queries("property-claimed-among")).all({
+        userId, transactionIds: JSON.stringify(transactionIds),
+      }) as Array<{ id: number }>).map((r) => r.id);
+    },
+
+    async workExpenseCandidates(year: number, limit: number) {
+      const rows = db.$client.prepare(queries("work-expense-candidates")).all({
+        userId, from: `${year}-01-01`, to: `${year}-12-31`, limit,
+      }) as Array<WorkExpenseCandidate & { total: number }>;
+      return { rows: rows.map(({ total: _total, ...r }) => r), total: rows[0]?.total ?? 0 };
+    },
+
     /* -- the allocation reads property needs (khipu-private#144) --------------------- */
 
     async claimCounts(kind: string): Promise<ClaimCount[]> {
@@ -569,6 +585,25 @@ export function sqliteReporting(userId: UserId): Reporting {
         .all({ userId, accountIds: JSON.stringify(accountIds) }) as Array<{ accountId: string; date: string }>;
     },
 
+    /* --- #84 --- */
+    async routeSpans(accountIds: string[]): Promise<RouteSpanRow[]> {
+      return db.$client.prepare(queries("route-spans"))
+        .all({ userId, accountIds: JSON.stringify(accountIds) }) as RouteSpanRow[];
+    },
+    /* --- end #84 --- */
+
+    /* --- #85 --- */
+    async routeDays(accountIds: string[], from: string, to: string): Promise<RouteDayRow[]> {
+      return db.$client.prepare(queries("route-days"))
+        .all({ userId, accountIds: JSON.stringify(accountIds), from, to }) as RouteDayRow[];
+    },
+
+    async balancesOn(accountIds: string[], day: string): Promise<Array<{ accountId: string; balance: number }>> {
+      return db.$client.prepare(queries("balances-on"))
+        .all({ userId, accountIds: JSON.stringify(accountIds), day }) as Array<{ accountId: string; balance: number }>;
+    },
+    /* --- end #85 --- */
+
     /* --- wip/147-ai-goals --- */
 
     async aiSpend(): Promise<AiSpend> {
@@ -602,6 +637,13 @@ export function sqliteReporting(userId: UserId): Reporting {
       return db.$client.prepare(queries("dividend-payments"))
         .all({ userId }) as DividendPaymentRow[];
     },
+
+    /* --- #47 --- */
+    async taxIncome(): Promise<TaxIncomeRow[]> {
+      return db.$client.prepare(queries("tax-income"))
+        .all({ userId }) as TaxIncomeRow[];
+    },
+    /* --- end #47 --- */
 
     async uncategorisedSpend(brokers: readonly string[]): Promise<UncategorisedSpend> {
       return db.$client.prepare(queries("uncategorised-spend"))

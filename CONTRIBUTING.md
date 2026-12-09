@@ -20,7 +20,7 @@ write the new ADR.
 
 ## Set up
 
-You need Node 22 and npm. Docker is needed only for the Postgres test run.
+You need Node 26 and npm. Docker is needed only for the Postgres test run.
 
 ```bash
 git clone https://github.com/italolelis/khipu.git
@@ -133,6 +133,31 @@ institution makes you touch the importer, push that into the adapter.
 If you cannot write the adapter but can describe the export, open an
 [institution request](https://github.com/italolelis/khipu/issues/new/choose) with an
 **anonymised** sample. Never attach a real statement.
+
+## Declaring a country's tax forms
+
+A Tax pack is a country's official forms, line by line, with the figure Khipu can
+defend for each ([ADR-0036](docs/adr/0036-a-tax-pack-prepares-form-inputs-never-a-liability.md)).
+A country's forms are declarations in its jurisdiction pack, `src/lib/tax/jurisdictions.ts`,
+under `forms` (the type is `FormsPack` in `src/lib/tax/types.ts`). The Tax service,
+the API and the pages read whatever a pack declares; adding a country, a form or a
+line touches none of them.
+
+1. Declare the **forms**: a stable key, the form's own untranslated name, a plain
+   label, and whether it reads investments or property.
+2. Declare each **line** once, independent of the year: its form, a plain label, an
+   explanation, its kind, and a **rule** naming the statute or ruling it follows. A
+   rule derives a Form input from the facts it is handed, or withholds it with the
+   condition that would fill it. It never states the tax owed, and it never guesses.
+3. Map each line to its **number and official label per year** (`lineMaps`). The forms
+   are renumbered most years; a year with no map shows the line with no number rather
+   than last year's.
+4. Date every figure the statute sets (`rates`), and name the **documents** a line
+   rests on, keyed by what the reader holds or does.
+5. A rule needing a fact Khipu does not yet hand over adds a method to `TaxFacts` and
+   its read in `taxFacts` (`src/services/tax.ts`), so the rule stays pure.
+6. Test the rules as facts in, Form inputs out, with **invented** figures, and a
+   worked example from the authority where one exists.
 
 ## Documentation
 

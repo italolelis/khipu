@@ -51,6 +51,12 @@ export type Profile = {
   residence: string | null;
   taxAnswers: TaxAnswers;
   taxNotes: string | null;
+  /**
+   * What the reader does for a living, in their words, or null (#57, ADR-0037). An
+   * About-you fact beside residence, not a preference: the Work expense proposal
+   * prefills from it and the reader confirms it per Tax year.
+   */
+  occupation: string | null;
   preferences: Preferences;
   /** The rate actually in use, whether derived or overridden. */
   marginalRate: number | null;
@@ -115,6 +121,7 @@ export async function getProfile(scope: Scope): Promise<Profile> {
     residence,
     taxAnswers,
     taxNotes: m?.taxNotes ?? null,
+    occupation: m?.occupation ?? null,
     preferences,
     // A derived rate is recomputed on read rather than stored, so a corrected
     // bracket in a jurisdiction pack takes effect without anyone re-saving.
@@ -143,6 +150,7 @@ export type ProfilePatch = Partial<{
   residence: string | null;
   taxAnswers: TaxAnswers;
   taxNotes: string | null;
+  occupation: string | null;
   preferences: Partial<Preferences>;
   marginalRate: number | null;
   marginalRateSource: "derived" | "manual";
@@ -154,6 +162,9 @@ export async function saveProfile(scope: Scope, patch: ProfilePatch): Promise<Pr
     currency: patch.currency ?? current.currency,
     residence: patch.residence !== undefined ? patch.residence : current.residence,
     taxNotes: patch.taxNotes !== undefined ? patch.taxNotes : current.taxNotes,
+    /* A blank occupation is none, whatever the caller sent: a box the reader emptied
+       must read as "not said", never as an occupation of nothing. */
+    occupation: patch.occupation !== undefined ? (patch.occupation?.trim() || null) : current.occupation,
     marginalRateSource: patch.marginalRateSource ?? current.marginalRateSource,
     taxInputs: JSON.stringify(patch.taxAnswers ?? current.taxAnswers),
     preferences: JSON.stringify({ ...current.preferences, ...(patch.preferences ?? {}) }),

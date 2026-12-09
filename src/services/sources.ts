@@ -23,6 +23,14 @@
    claims each Source through `requestSync`, and a Source already syncing is
    SKIPPED AND SAID SO rather than failing the rest.
 
+   A SYNC STARTS ONLY BECAUSE THE READER ASKED (ADR-0017). The page-load trigger
+   for Sources and the cadence logic behind it are gone: every caller of `requestSync` is a person pressing
+   Sync (the app bar, a Settings card, the first-sync step) or an agent calling
+   `POST /syncs` with the owner's token. Nothing in this file chooses a Source on
+   the app's own behalf.
+   Freshness is shown, not enforced: each Connection's `lastSyncedAt` is on its
+   card, and the baseline names a Source that has gone quiet.
+
    PRICES FOLLOW THE SOURCES, WHEN ASKED (`withPrices`, the app bar's button). An
    import reads each position's carried value and then replaces the positions, so a
    revaluation landing between the two is overwritten by the value it replaced.
@@ -42,16 +50,20 @@
    then records the outcome through a real Operation (`recordConnectionTest`,
    `saveConnection`), which carries the audit row and `dry_run`.
 --------------------------------------------------------------------------- */
-import { recordDailyScore } from "@/lib/health-score-read";
 import { holdingSecurityIds } from "@/lib/prices/sync";
 import { pullSource } from "@/lib/sources/run";
+import { pullBank } from "@/lib/sources/bank-run";
+import { compareBank, isComparing } from "@/lib/sources/bank-compare";
+import { institutionLabel } from "@/lib/sources/registry";
+import { consentInForce } from "@/domain/aggregator";
+import { AGGREGATOR_ROUTE, CONNECTION_STATES, isRetired, type ConnectionState, type Route } from "@/domain/connections";
+import type { PsuHeaders } from "@/lib/aggregators/types";
 import { sortAfterSync } from "./ai";
 import { ADAPTERS, getAdapter } from "@/lib/sources/registry";
 import { ingest, type ImportSummary } from "@/lib/sources/importer";
 import {
   CredentialsUnreadableError, deleteConnection, getCredentials, hasCredentials, saveCredentials, setStatus,
 } from "@/lib/sources/credentials";
-import { chooseSync } from "@/lib/sources/freshness";
 import { isApiAdapter, type FetchResult } from "@/lib/sources/types";
 import type { Scope } from "@/lib/scope";
 import {
@@ -64,8 +76,12 @@ export { JobBusy };
 
 /* ------------------------------- the views -------------------------------- */
 
-export const CONNECTION_STATES = ["configured", "connected", "error"] as const;
-export type ConnectionState = (typeof CONNECTION_STATES)[number];
+/* THE DOMAIN'S FOUR STATES, NOT A COPY (#82). `expired` is a Consent that ended on
+   its date or was withdrawn at the bank: an arrangement ending, which only the
+   reader can renew, and never a fault. Only an `aggregator` Connection reaches it
+   today; an `api` one cannot, but a list that named three would read a fourth as
+   `error` and call an ended Consent broken. */
+export { CONNECTION_STATES, type ConnectionState };
 
 /** A Connection as a caller sees it. Times are unix seconds. NO SECRET, AND NO FINGERPRINT OF ONE. */
 export type ConnectionView = {
@@ -89,6 +105,17 @@ type ApiAdapter = ReturnType<typeof apiAdapterOrNull> & object;
 function apiAdapterOrNull(sourceId: string) {
   const a = getAdapter(sourceId);
   return a && isApiAdapter(a) ? a : null;
+}
+
+/**
+ * A RETIRED API ROUTE IS NOT TESTED, RE-KEYED OR DISCONNECTED (#86). It never fetches again, so a test would
+ * answer a question nobody asks; a new key would make a retired Route look live; and disconnecting would
+ * delete the row that carries the reminder to revoke the key at the bank (`lib/sources/bank-switch.ts`).
+ */
+async function refuseIfRetired(scope: Scope, sourceId: string): Promise<void> {
+  if (isRetired((await scope.store.connections.find(sourceId, "api")) ?? {})) {
+    throw new OperationRefused("This bank's API route is retired; it is read through the bank connection now. Its rows are kept.");
+  }
 }
 
 /** The API adapter for `sourceId`, or "not found": a file source has no Connection to speak of. */
@@ -119,7 +146,7 @@ export const listConnections = defineOperation({
   kind: "read",
   run: async (ctx: Ctx, _input: void): Promise<ConnectionView[]> =>
     (await ctx.scope.store.connections.list()).flatMap((row) => {
-      const a = apiAdapterOrNull(row.sourceId);
+      const a = isRetired(row) ? null : apiAdapterOrNull(row.sourceId);
       return a ? [{
         sourceId: row.sourceId, sourceName: a.name, state: stateOf(row.status),
         stateDetail: row.statusDetail, lastTestedAt: row.lastTestedAt, lastSyncedAt: row.lastSyncedAt,
@@ -151,6 +178,7 @@ export async function testConnection(
 ): Promise<ConnectionTestResult> {
   assertMay(ctx, "testConnection", "khipu.sources.write");
   const adapter = apiAdapter(input.sourceId);
+  await refuseIfRetired(ctx.scope, input.sourceId);
   let creds;
   try { creds = await getCredentials(ctx.scope, input.sourceId); }
   catch (e) {
@@ -194,33 +222,91 @@ export type SyncRequest = {
   sourceId: string;
   /** A named window. Default `recent`. */
   range?: SyncRange;
-  /** An exact start date (`YYYY-MM-DD`), which wins over `range`: the automatic trigger's checkpoint. */
-  since?: string;
-  /** Why it is running, appended to the job's first phase. Nobody pressed anything for an automatic one. */
-  reason?: string;
+  /**
+   * Which Connection to pull (#82). Absent: the Source's `api` Connection when it has
+   * stored credentials, else its `aggregator` one. bunq holding both always syncs
+   * through `api`, whichever is named, and the bank connection is compared after it
+   * (#85), until the switch (#86) retires the API Route: then it syncs through `aggregator`.
+   */
+  route?: Route;
+  /**
+   * The reader's own request headers, forwarded to the bank on the `aggregator`
+   * route so a bank sees the reader present (ADR-0017, story 37). Only a person's
+   * request carries them: a job never sees the request, so the adapter that did
+   * (a server action, the consent callback) puts them here. An API call sends none.
+   */
+  psu?: PsuHeaders;
 };
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/** Which Connection a sync pulls, or a refusal naming why none can be. Runs inside the claim. */
+async function syncRoute(scope: Scope, i: SyncRequest): Promise<Route> {
+  const viaApi = apiAdapterOrNull(i.sourceId) !== null;
+  /* A RETIRED API ROUTE NEVER FETCHES AGAIN (#86): its Connection stays, and its rows, but the bank is read
+     through the bank connection from the switch day on. Asking for the old Route by name is refused rather
+     than quietly answered by the other, so the caller learns the Route is gone. */
+  const retired = viaApi && isRetired((await scope.store.connections.find(i.sourceId, "api")) ?? {});
+  if (retired && i.route === "api") {
+    throw new OperationRefused("This bank's API route is retired; it syncs through the bank connection now.");
+  }
+  /* A COMPARING SOURCE IS IMPORTED THROUGH ITS API ROUTE, WHICHEVER ROUTE THE CALLER NAMED (#85). While
+     bunq holds both Connections the Aggregator imports nothing: it is checked beside the API Route, after
+     it, and two Routes writing the same bank is the double count ADR-0015 exists to prevent. So "sync the
+     bank connection" (the consent callback's first pull, a button, an API call) is the API pull and the
+     comparison. Only with stored credentials: without them there is no API Route to import through. */
+  if (viaApi && (await isComparing(scope, i.sourceId)) && (await hasCredentials(scope, i.sourceId))) return "api";
+  if (!retired && (i.route === "api" || (i.route === undefined && viaApi && (await hasCredentials(scope, i.sourceId))))) {
+    apiAdapter(i.sourceId);
+    if (!(await hasCredentials(scope, i.sourceId))) throw new OperationRefused("This source is not connected.");
+    return "api";
+  }
+  const connection = await scope.store.connections.find(i.sourceId, AGGREGATOR_ROUTE);
+  if (!connection) {
+    if (i.route === undefined && !viaApi) throw new OperationNotFound("No such source.");
+    throw new OperationRefused("This source is not connected.");
+  }
+  const consent = await scope.store.aggregator.consent(i.sourceId);
+  if (!consent) {
+    throw new OperationRefused("This bank has no permission to read it yet. Connect it again from Settings.");
+  }
+  if (!consentInForce(consent, Math.floor(Date.now() / 1000))) {
+    throw new OperationRefused("Your permission at this bank has ended. Renew it from Settings to sync again.");
+  }
+  return AGGREGATOR_ROUTE;
+}
+
+/** What a sync's job is called: the adapter, else the bank's stored name, else the key. */
+const syncName = (i: SyncRequest): string => institutionLabel(i.sourceId);
 
 export const requestSync = defineJobOperation<SyncRequest>({
   name: "requestSync",
   permission: "khipu.sources.write",
   jobKind: "sync",
+  /* THE SOURCE, WHICHEVER ROUTE: single flight is per bank, so bunq's two
+     Connections never pull at once and the importer never files one Source twice
+     in parallel. */
   jobTarget: (i) => i.sourceId,
-  phase: (i) => `Contacting ${getAdapter(i.sourceId)?.name ?? i.sourceId}…${i.reason ? ` (${i.reason})` : ""}`,
-  workingPhase: (i) => `Fetching from ${getAdapter(i.sourceId)?.name ?? i.sourceId}…`,
+  phase: (i) => `Contacting ${syncName(i)}…`,
+  workingPhase: (i) => `Fetching from ${syncName(i)}…`,
   precheck: async (scope, i) => {
-    if (i.since !== undefined && !DATE.test(i.since)) {
-      throw new OperationRefused("`since` must be a date, YYYY-MM-DD.");
-    }
     if (i.range !== undefined && !(SYNC_RANGES as readonly string[]).includes(i.range)) {
       throw new OperationRefused(`range must be one of ${SYNC_RANGES.join(", ")}.`);
     }
-    apiAdapter(i.sourceId);
-    if (!(await hasCredentials(scope, i.sourceId))) throw new OperationRefused("This source is not connected.");
+    await syncRoute(scope, i);
   },
   work: async (scope, beat, i) => {
-    const out = await pullSource(scope, i.sourceId, i.since ?? sinceFor(i.range ?? "recent"), beat);
+    const since = sinceFor(i.range ?? "recent");
+    /* Resolved again rather than carried: `work` runs after the claim committed,
+       and the precheck's answer is the same read of the same rows. */
+    const route = await syncRoute(scope, i);
+    let out = route === AGGREGATOR_ROUTE
+      ? await pullBank(scope, i.sourceId, since, beat, i.psu)
+      : await pullSource(scope, i.sourceId, since, beat);
+    /* THEN THE COMPARISON, once the API Route has filed its rows (#85). It imports nothing and cannot fail
+       the sync: its own failure is a sentence on the outcome, as `compareBank` argues. */
+    if (route === "api" && (await isComparing(scope, i.sourceId))) {
+      const compared = await compareBank(scope, i.sourceId, since, beat, i.psu);
+      out = { ...out, message: `${out.message} · ${compared.sentence}` };
+    }
     /* ADR-0008: new rows are the event that makes the gap. Never throws. */
     sortAfterSync(scope);
     return out;
@@ -241,10 +327,18 @@ export type SyncAllOutcome = {
  * Source already running (`JobBusy`: poll the jobs you have).
  */
 export async function requestSyncAll(
-  ctx: Ctx, input: { range?: SyncRange; withPrices?: boolean }, options: RunOptions = {},
+  ctx: Ctx, input: { range?: SyncRange; withPrices?: boolean; psu?: PsuHeaders }, options: RunOptions = {},
 ): Promise<SyncAllOutcome> {
   assertMay(ctx, "requestSyncAll", "khipu.sources.write");
-  const connected = (await listConnections(ctx, undefined)).filter((c) => c.state === "connected");
+  /* Every connected bank on either route, ONE CLAIM PER SOURCE: a bank connected
+     both ways (bunq during its comparison) is pulled through `api`, its default. */
+  const connected: Array<{ sourceId: string; route: Route }> = [];
+  for (const c of await ctx.scope.store.connections.listAll()) {
+    if (c.status !== "connected" || connected.some((x) => x.sourceId === c.sourceId)) continue;
+    /* A retired API Route is not pulled (#86): its bank connection, listed after it, is. */
+    if (c.route === "api" && !isRetired(c) && apiAdapterOrNull(c.sourceId)) connected.push({ sourceId: c.sourceId, route: "api" });
+    if (c.route === AGGREGATOR_ROUTE) connected.push({ sourceId: c.sourceId, route: AGGREGATOR_ROUTE });
+  }
   const holds = input.withPrices === true && !options.dryRun
     && (await holdingSecurityIds(ctx.scope)).size > 0;
 
@@ -259,7 +353,11 @@ export async function requestSyncAll(
   for (const c of connected) {
     const report: NonNullable<RunOptions["report"]> = {};
     try {
-      jobs.push(await requestSync(ctx, { sourceId: c.sourceId, range: input.range }, {
+      jobs.push(await requestSync(ctx, {
+        sourceId: c.sourceId, range: input.range, route: c.route,
+        /* Forwarded on the `api` route too: a Source being compared reads the bank connection after it. */
+        ...(input.psu ? { psu: input.psu } : {}),
+      }, {
         dryRun: options.dryRun,
         /* One key per Source: the same key on every claim would be the same key
            with a different request, which is exactly what a key refuses. */
@@ -296,56 +394,6 @@ async function startPrices(ctx: Ctx): Promise<"started" | "already-running" | "n
   }
 }
 
-/* ------------------------------ the automatic one -------------------------- */
-
-export type ConsiderSyncOutcome =
-  | { started: true; sourceId: string; since: string }
-  | { started: false; why: "none-due" | "already-running" };
-
-/**
- * "Consider syncing a Source": the server picks which one, or none. What the
- * background trigger (`/internal/sources/refresh`, fired on every page load) calls,
- * so the choice and the claim are made where an agent's `POST /syncs` is made.
- *
- * AT MOST ONE PER CALL. `chooseSync` returns the stalest due Source, so a page
- * opened after a holiday does not fire three rate-limited bank APIs at once; the
- * queue drains over later page loads. A failure is loud once rather than
- * repeated: `pullSource` sets the Connection to `error` and `chooseSync` never
- * picks one that is not `connected`.
- *
- * THE DAILY HEALTH SNAPSHOT RIDES THIS CALL, for the reason the trigger exists:
- * it fires on every page load and decides server-side whether anything is due.
- * One snapshot a day, written only if no import, sync or advice has written one
- * already (ADR-0008).
- */
-export async function considerSync(ctx: Ctx): Promise<ConsiderSyncOutcome> {
-  assertMay(ctx, "considerSync", "khipu.sources.write");
-  await recordDailyScore(ctx.scope);
-
-  /* THROUGH `ConnectionStore.list`, THE PROJECTION THAT EXCLUDES THE CIPHERTEXT.
-     Only Sources that can be pulled: a row exists for OpenRouter too, and it is a
-     model provider rather than something with transactions to fetch. */
-  const rows = (await ctx.scope.store.connections.list()).filter((r) => apiAdapterOrNull(r.sourceId));
-  const choice = chooseSync(rows, Date.now());
-  if (!choice) return { started: false, why: "none-due" };
-
-  /* THE PHASE SAYS WHY IT IS RUNNING. Nobody pressed anything, so a bare
-     "Contacting bunq…" appearing on its own is a spinner with no cause. */
-  const reason = choice.staleHours === null ? "first sync"
-    : choice.staleHours >= 48 ? `${Math.round(choice.staleHours / 24)} days behind`
-    : `${Math.round(choice.staleHours)}h behind`;
-
-  try {
-    await requestSync(ctx, { sourceId: choice.sourceId, since: choice.since, reason });
-  } catch (e) {
-    /* One pull per source at a time: a sync the reader started by hand wins and
-       this stands down. */
-    if (e instanceof JobBusy) return { started: false, why: "already-running" };
-    throw e;
-  }
-  return { started: true, sourceId: choice.sourceId, since: choice.since };
-}
-
 /* ------------------------------ the two writes ----------------------------- */
 
 /** Remove a Connection. The data it imported stays: it is the reader's, and was filed under their rules. */
@@ -359,6 +407,7 @@ export const disconnectSource = defineOperation({
     if (!(await ctx.scope.store.connections.find(input.sourceId))) {
       throw new OperationNotFound("No such connection.");
     }
+    await refuseIfRetired(ctx.scope, input.sourceId);
     await deleteConnection(ctx.scope, input.sourceId);
     return { sourceId: input.sourceId };
   },
@@ -374,6 +423,7 @@ export const saveConnection = defineOperation({
   run: async (
     ctx: Ctx, input: { sourceId: string; credentials: Record<string, string>; detail: string },
   ): Promise<{ sourceId: string }> => {
+    await refuseIfRetired(ctx.scope, input.sourceId);
     await saveCredentials(ctx.scope, input.sourceId, input.credentials);
     await setStatus(ctx.scope, input.sourceId, "connected", input.detail, true);
     return { sourceId: input.sourceId };

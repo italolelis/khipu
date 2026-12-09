@@ -40,8 +40,19 @@ test("EACH SETTINGS PANEL READS ITS OWN DATA, SORTS RULES BY PRIORITY AND DRAWS 
     assert.doesNotThrow(() => JSON.stringify(s), `${s.id} crosses into a client component`);
   }
 
+  /* BANK CONNECTIONS (#83): the Connections panel reads the application's state (a bank cannot be
+     connected without one), the bank rows and the residence that defaults the country picker. */
+  assert.equal(connections.bankApplication.state, "none");
+  assert.deepEqual(connections.bank.connections, []);
+  assert.equal(connections.residence, null);
+
   const providers = expectPanel(await getSettings(ctx, { panel: "providers" }), "providers");
   assert.ok(providers.coverage.resolved <= providers.coverage.total, "securities are shared, so only the shape is stable");
+  /* The setup card's two reads, and no key in either: JSON.stringify is what crosses into a client component. */
+  assert.equal(providers.bankApplication.state, "none");
+  assert.equal(providers.bankApplication.hasKey, false);
+  assert.equal(typeof providers.redirect.https, "boolean");
+  assert.doesNotMatch(JSON.stringify(providers.bankApplication), /PRIVATE|BEGIN/);
 
   const profile = expectPanel(await getSettings(ctx, { panel: "financial-profile" }), "financial-profile");
   assert.ok(profile.jurisdictions.length > 0);

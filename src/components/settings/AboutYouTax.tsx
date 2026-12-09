@@ -2,6 +2,7 @@
 import { Info } from "lucide-react";
 import { NumberInput } from "@/components/ui/number-input";
 import type { Jurisdiction, MarginalEstimate, TaxAnswers } from "@/lib/tax/types";
+import { OCCUPATION_MAX } from "@/lib/profile-cards";
 import { cn } from "@/lib/utils";
 import { FieldHint } from "./profile-card";
 import { fieldClass } from "./profile-card-save";
@@ -21,6 +22,7 @@ import { fieldClass } from "./profile-card-save";
 export function AboutYouTax({
   residence, onResidence, jurisdictions, fields, answers, onAnswer, estimate,
   manualRate, onManualRate, marginalRate, onMarginalRate, taxNotes, onTaxNotes,
+  occupation, onOccupation,
 }: {
   residence: string; onResidence: (code: string) => void;
   jurisdictions: Array<{ code: string; name: string }>;
@@ -30,6 +32,7 @@ export function AboutYouTax({
   manualRate: boolean; onManualRate: (v: boolean) => void;
   marginalRate: string; onMarginalRate: (v: string) => void;
   taxNotes: string; onTaxNotes: (v: string) => void;
+  occupation: string; onOccupation: (v: string) => void;
 }) {
   return (
     <section className="flex flex-col gap-3.5">
@@ -37,15 +40,30 @@ export function AboutYouTax({
         The marginal rate is worked out from these, so it is never typed in.
       </p>
 
-      <label className="flex flex-col gap-1.5">
-        <span className="text-[11.5px] font-medium text-muted-foreground">Tax residence</span>
-        <select
-          value={residence} onChange={(e) => onResidence(e.target.value)}
-          className={cn(fieldClass, "sm:max-w-sm")}
-        >
-          {jurisdictions.map((j) => <option key={j.code} value={j.code}>{j.name}</option>)}
-        </select>
-      </label>
+      <div className="grid gap-3.5 sm:grid-cols-2">
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[11.5px] font-medium text-muted-foreground">Tax residence</span>
+          <select
+            value={residence} onChange={(e) => onResidence(e.target.value)}
+            className={fieldClass}
+          >
+            {jurisdictions.map((j) => <option key={j.code} value={j.code}>{j.name}</option>)}
+          </select>
+        </label>
+        {/* OCCUPATION BESIDE RESIDENCE (ADR-0037): both are facts about the person, and the
+            Work expense proposal reads this one. Free text, capped by the Operation. */}
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[11.5px] font-medium text-muted-foreground">Occupation (optional)</span>
+          <input
+            type="text" className={fieldClass} value={occupation} maxLength={OCCUPATION_MAX}
+            onChange={(e) => onOccupation(e.target.value)}
+            placeholder="Software engineer, nurse, teacher…"
+          />
+          <span className="text-[11px] text-muted-foreground">
+            What you do for a living. Tax years that look at work expenses read it; leave it blank to say nothing.
+          </span>
+        </label>
+      </div>
 
       {residence === "XX" ? (
         <p className="rounded-lg bg-surface-2 px-3.5 py-3 text-[12px] leading-relaxed text-muted-foreground">

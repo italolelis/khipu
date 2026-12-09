@@ -23,10 +23,9 @@
    through this scope first.
 --------------------------------------------------------------------------- */
 import { refile } from "@/lib/refile";
-import { netTransfers } from "@/lib/transfers";
 import { listCategories, upsertCategoryByName } from "@/lib/categories";
 import {
-  checkPattern, deleteRule as sweepDelete, listRules as listStored, SEED_RULES,
+  checkPattern, deleteRule as removeRule, listRules as listStored, SEED_RULES,
   ruleDrift as driftOf, ruleImpact, saveRule, type RuleImpact, type Verdict,
 } from "@/lib/rules";
 import type { StoredRule } from "@/domain/store";
@@ -121,11 +120,10 @@ async function check(ctx: Ctx, d: RuleFields): Promise<void> {
 
 async function saved(ctx: Ctx, id: number | null, draft: RuleFields): Promise<RuleSaved> {
   const r = await saveRule(ctx.scope, id, draft);
-  /* A Rule outranks an own-name guess (ADR-0029), so the flags follow the Rules. */
-  await netTransfers(ctx.scope);
+  const recategorised = await refile(ctx.scope);
   const rule = await ctx.scope.store.rules.find(r.id);
   if (!rule) throw new Error(`Rule ${r.id} vanished inside its own transaction.`);
-  return { rule, recategorised: r.recategorised, alreadyAdrift: r.alreadyAdrift };
+  return { rule, recategorised, alreadyAdrift: r.alreadyAdrift };
 }
 
 /** Create a rule, then re-file the history it now covers. */
@@ -199,9 +197,8 @@ export const deleteRule = defineOperation<{ id: number }, RuleDeleted>({
   run: async (ctx, { id }) => {
     if (!(await ctx.scope.store.rules.find(id))) throw new OperationNotFound("No such rule.");
     const impact = await ruleImpact(ctx.scope, id);
-    const r = await sweepDelete(ctx.scope, id);
-    await netTransfers(ctx.scope);
-    return { impact, ...r };
+    const r = await removeRule(ctx.scope, id);
+    return { impact, recategorised: await refile(ctx.scope), ...r };
   },
 });
 
@@ -214,7 +211,7 @@ export const reapplyRules = defineOperation({
   permission: "khipu.rules.write",
   kind: "write",
   target: () => "rules",
-  changed: (out: { recategorised: number }) => out.recategorised > 0,
+  /* Audited whatever the count: a flag's author or a row's Rule can be written with nothing to count. */
   run: async (ctx: Ctx, _input: void): Promise<{ recategorised: number }> => ({
     recategorised: await refile(ctx.scope),
   }),

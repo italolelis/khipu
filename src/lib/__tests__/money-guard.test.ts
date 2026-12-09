@@ -501,6 +501,9 @@ const NO_AMOUNTS: Record<string, string> = {
   ProviderSignIn: "the OIDC sign-in button, before sign-in; there is no household to show",
   SignIn: "before sign-in, there is no household to show",
   Stub: "an unbuilt route, which leads with a record count and not a sum",
+  TaxDocuments: "a Tax year's documents checklist: names, reasons and the reader's notes, no figure",
+  TaxYear: "a Tax year's Overview: its forms and how many lines of each are entered, never a figure (ADR-0036)",
+  TaxYears: "the list of Tax years: a year, its state and a count of lines entered, never a sum (ADR-0036)",
 };
 
 test("EVERY VIEW RUNS privacyContract, or is named as rendering no amount", () => {

@@ -42,6 +42,7 @@ export function toWire(t: TransactionRow): WireTransaction {
     is_manual: t.isManual,
     note: t.note,
     subscription_id: t.subscriptionId,
+    work_expense_year: t.workExpenseYear,
   };
 }
 

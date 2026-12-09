@@ -440,3 +440,17 @@ test("RESUMING: leaving and coming back reads the same progress from the data, a
     assert.doesNotMatch(readFileSync(f, "utf8"), /onboard|setup_?complete|setupDone/i, `${f} stores setup state`);
   }
 });
+
+test("A BANK CONNECTION THROUGH THE READER'S OWN APPLICATION COUNTS AS CONNECTED (STORY 39)", async () => {
+  const sc = await freshUser();
+  await sc.store.connections.save("enablebanking:DE:example-bank", { label: "Example Bank", status: "connected" }, "aggregator");
+  const o = await onboarding(sc);
+  assert.equal(o.steps.find((x) => x.id === "connect")!.done, true);
+  assert.equal(o.steps.find((x) => x.id === "fetch")!.action, "sync");
+
+  /* bunq holding both Routes is one connection, and a retired API row with a live bank row is still one. */
+  const both = await freshUser();
+  await both.store.connections.save("bunq", { secret: "x", status: "connected", lastDay: "2026-11-01" });
+  await both.store.connections.save("bunq", { label: "bunq", status: "connected" }, "aggregator");
+  assert.match((await onboarding(both)).steps.find((x) => x.id === "connect")!.detail ?? "", /^1 connected/);
+});

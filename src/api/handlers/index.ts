@@ -71,6 +71,14 @@ import {
   confirmRule, createRule, createRuleApplication, createRulePatternValidation, deleteRule, getRuleDrift, getRules, updateRule,
 } from "./rules";
 import { createConnectionTest, createSync, disconnectSource, listConnections } from "./sources";
+// --- #81 bank application ---
+import {
+  getBankApplication, getBankApplicationPublicKey, removeBankApplication, saveBankApplicationId, testBankApplication,
+} from "./bank-application";
+// --- end #81 ---
+// --- #82 bank connections ---
+import { disconnectBank, listBankConnections, listBanks } from "./bank-connections";
+// --- end #82 ---
 import {
   acceptCostProposal, acceptInstalmentSeries, addCost, chooseValuation, createProperty,
   deleteProperty, dismissProposal, getCostProposals, getProperties, getProperty, listCosts,
@@ -94,9 +102,63 @@ import {
 // --- khipu-private#270 token ---
 import { describeCaller } from "./token";
 // --- end khipu-private#270 ---
+// --- #46 tax pack ---
+import {
+  exportTaxPack, getTaxPack, getTaxYears, setTaxResidence, updateTaxDocument, updateTaxFiling, updateTaxLine,
+  updateTaxOccupation, // #61
+} from "./tax";
+// --- end #46 ---
+// --- #47 tax classification ---
+import {
+  confirmTaxClassifications, getTaxClassifications, proposeTaxClassifications, setTaxClassification,
+} from "./tax-classification";
+// --- end #47 ---
+// --- #58 work expenses ---
+import {
+  confirmWorkExpense, listWorkExpenses, markWorkExpense, proposeWorkExpenses, rejectWorkExpense, setWorkExpenseUsefulLife,
+  undoWorkExpense,
+} from "./work-expenses";
+// --- end #58 ---
 
 export const handlers = {
   getApiRoot,
+  // --- #81 bank application ---
+  getBankApplication,
+  getBankApplicationPublicKey,
+  saveBankApplicationId,
+  testBankApplication,
+  removeBankApplication,
+  // --- end #81 ---
+  // --- #82 bank connections ---
+  listBanks,
+  listBankConnections,
+  disconnectBank,
+  // --- end #82 ---
+  // --- #46 tax pack ---
+  getTaxYears,
+  getTaxPack,
+  exportTaxPack,
+  setTaxResidence,
+  updateTaxLine,
+  updateTaxDocument,
+  updateTaxFiling,
+  updateTaxOccupation, // #61
+  // --- end #46 ---
+  // --- #47 tax classification ---
+  getTaxClassifications,
+  setTaxClassification,
+  confirmTaxClassifications,
+  proposeTaxClassifications,
+  // --- end #47 ---
+  // --- #58 work expenses ---
+  confirmWorkExpense,
+  listWorkExpenses,
+  markWorkExpense,
+  proposeWorkExpenses,
+  rejectWorkExpense,
+  setWorkExpenseUsefulLife,
+  undoWorkExpense,
+  // --- end #58 ---
   getAccounts,
   getAccount,
   createAccount,

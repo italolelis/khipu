@@ -2,6 +2,7 @@ import { getProfile } from "@/lib/profile";
 import { listCategories } from "@/lib/categories";
 import { INVESTMENT_INSTITUTION_LIST } from "@/lib/transfers";
 import type { Scope } from "@/lib/scope";
+import { importingConnections } from "@/domain/connections";
 
 /* ---------------------------------------------------------------------------
    What to do first, when there is nothing here yet.
@@ -72,7 +73,9 @@ export async function onboarding(scope: Scope): Promise<Onboarding> {
   const counts = await scope.store.reports.counts();
   const transactions = counts.transactions;
   const accounts = counts.accounts;
-  const connections = (await scope.store.connections.list())
+  /* EVERY ROUTE, once per Source (`importingConnections`): a bank read through the reader's own application is
+     a connection too (story 39), and a retired API row is not. */
+  const connections = importingConnections(await scope.store.connections.listAll())
     .filter((c) => c.status === "connected").length;
 
   /* A STATEMENT IS A FILE THE READER EXPORTED THEMSELVES, so the honest count

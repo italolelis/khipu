@@ -33,6 +33,9 @@ import { suggestRules, suggestCategories, acceptRuleSuggestions, acceptCategoryS
 // --- khipu-private#270 token ---
 import { whoami } from "./whoami.js";
 // --- end khipu-private#270 ---
+// --- #46 tax pack ---
+import { getTaxPack } from "./tax.js";
+// --- end #46 ---
 
 export const TOOLS: ToolDefinition[] = [
   getNetWorth,
@@ -53,4 +56,7 @@ export const TOOLS: ToolDefinition[] = [
   // --- khipu-private#270 token ---
   whoami,
   // --- end khipu-private#270 ---
+  // --- #46 tax pack ---
+  getTaxPack,
+  // --- end #46 ---
 ];

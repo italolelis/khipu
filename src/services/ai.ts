@@ -60,7 +60,8 @@ import {
 } from "@/lib/ai/validate";
 import { applyStructure, checkStructure, type StructurePick } from "@/lib/ai/structure";
 import { upsertCategoryByName } from "@/lib/categories";
-import { applyRules, checkPattern, readRuleGuard, reapplyRules as sweep } from "@/lib/rules";
+import { applyRules, checkPattern, readRuleGuard } from "@/lib/rules";
+import { refile } from "@/lib/refile";
 import { invalidate } from "@/lib/cache";
 import { planAutoRules } from "@/lib/ai/auto-rules";
 import { DEFAULT_PREFERENCES } from "@/lib/preferences";
@@ -659,7 +660,7 @@ export const acceptRuleProposals = defineOperation<
         matchField: "description", priority: MODEL_RULE_PRIORITY, note: `AI: ${p.reasoning}`,
       });
     }
-    return { rulesAdded: proposals.length, categoriesCreated, recategorised: await sweep(ctx.scope) };
+    return { rulesAdded: proposals.length, categoriesCreated, recategorised: await refile(ctx.scope) };
   },
 });
 

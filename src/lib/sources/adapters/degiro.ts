@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import {
-  accumulate, held, ISIN_CHANGE_IN, ISIN_CHANGE_OUT, toHolding, type PositionMove,
+  accumulate, held, ISIN, ISIN_CHANGE_IN, ISIN_CHANGE_OUT, toHolding, type PositionMove,
 } from "../positions";
 import type { FetchResult, RawAccount, RawTransaction, SourceAdapter } from "../types";
 
@@ -53,7 +53,6 @@ const DEPOT = "depot";
 
 const DAY = /^\d{2}-\d{2}-\d{4}$/;
 const CLOCK = /^\d{1,2}:\d{2}$/;
-const ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/;
 const CURRENCY = /^[A-Z]{3}$/;
 
 const ACCOUNT_COLUMNS = 12;
@@ -285,6 +284,29 @@ type Ledger = {
   balCcy: string; balCell: string; balance?: number; order: string;
 };
 
+/* --- #47 TAX AT SOURCE -------------------------------------------------------
+   Degiro books a dividend at its gross and the tax taken abroad as its own line,
+   "Dividendensteuer", on the same day, at the same minute, on the same Security,
+   in the same currency. That is the Tax at source shape, already in the file; what
+   it lacked was the link, so a Tax pack could not say which payment a tax came from.
+
+   LINKED ONLY WHEN THE PAIRING IS UNAMBIGUOUS: one dividend line of the opposite
+   sign at that minute. A restatement (credit, reversal, re-credit) books its legs
+   minutes apart and each pairs with its own tax line; two dividends on one Security
+   at one minute is a case Khipu has not seen, and a tax line left unlinked is named
+   by the Tax pack rather than attached to the wrong payment. No country is set:
+   Degiro's line does not state one. */
+type TaxLeg = { t: RawTransaction; role: "payment" | "tax"; key: string };
+
+function linkDividendTax(legs: TaxLeg[]): void {
+  for (const tax of legs.filter((l) => l.role === "tax")) {
+    const payments = legs.filter((p) => p.role === "payment" && p.key === tax.key
+      && Math.sign(p.t.amount) === -Math.sign(tax.t.amount));
+    if (payments.length === 1) tax.t.taxOf = payments[0]!.t.externalId;
+  }
+}
+/* --- end #47 --- */
+
 function parseAccountStatement(rows: string[][], fileName: string): FetchResult {
   const warnings: string[] = [];
 
@@ -325,6 +347,7 @@ function parseAccountStatement(rows: string[][], fileName: string): FetchResult 
   let orderRows = 0, corporate = 0, recognised = 0, withChange = 0, orphanTrades = 0, reversals = 0;
   const unknown = new Map<string, number>();
   const ownCashLines: string[] = [];
+  const taxLegs: TaxLeg[] = [];
 
   for (const l of lines) {
     /* THE LATEST BALANCE COMES FROM EVERY ROW THAT STATES ONE — including the
@@ -405,8 +428,16 @@ function parseAccountStatement(rows: string[][], fileName: string): FetchResult 
       ...(entry?.kind === "internal" || entry?.kind === "order" || ownCash ? { isInternal: true } : {}),
       ...(l.isin && ISIN.test(l.isin) ? { securityIsin: l.isin } : {}),
     };
+    /* #47: what a dividend or its tax was paid on, said in the field a Tax pack
+       reads. `securityIsin` above already carries it, for the reads that know a
+       Degiro cash row does; `paidOnIsin` is the one every Source fills. */
+    const role = entry?.label === "Dividend" ? "payment" : entry?.label === "Dividend tax withheld" ? "tax" : null;
+    if (role && l.isin && ISIN.test(l.isin)) t.paidOnIsin = l.isin;
+    if (role) taxLegs.push({ t, role, key: [l.date, l.time, l.isin, l.ccy].join("|") });
     transactions.push(t);
   }
+
+  linkDividendTax(taxLegs);
 
   if (withChange > 0 && recognised === 0) throw new Error(refusal(fileName, "account"));
 
@@ -761,6 +792,10 @@ export const degiroAdapter: SourceAdapter = {
     "re-importing an overlap is safe.",
   capabilities: {
     accounts: true, transactions: true, balances: "reports", holdings: "derives", incremental: false,
+    /* #47. Gross with its "Dividendensteuer" line beside it, each tax its own line,
+       and no German tax deducted by Degiro itself (docs/research/tax-germany-research.md
+       § Sources). */
+    taxAtSource: { payments: "gross", deductsFor: [], breakdown: "itemised" },
   },
 
   detect(fileName, head) {

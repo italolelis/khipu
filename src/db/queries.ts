@@ -7,7 +7,11 @@ import { resolvedSymbols, securityKeyFor, type SecurityIdentity } from "@/lib/pr
 import { parseAccountKind, type BalanceSource, type FinanceData } from "@/lib/schema";
 import { recentPeriods } from "./rollup";
 import { derivedBalances } from "@/lib/balances";
+import { aggregatorBanks } from "@/lib/aggregators/banks";
+import { noBalanceReason } from "@/lib/aggregators/feed-report";
 import { listOtherLoans, listProperties } from "@/lib/property";
+
+/** What an account with no feed report says about its missing balance. */
 
 /**
  * Read the whole dashboard shape out of SQLite.
@@ -115,6 +119,16 @@ async function buildFinanceData(scope: Scope, periodCount: number): Promise<Fina
     latest.set(id, { date: d.date, balance: d.balance, source: "derived" });
   }
 
+  /* WHY AN ACCOUNT WITH NO BALANCE HAS NONE, said once here so net worth can name it
+     rather than sum the `0` below. The reason a bank gave is in the feed report its
+     Connection stored; an account with no such report (typed in, a file import,
+     a bank that has not synced) gets the plain fact. Same lookup as the Accounts
+     read, through `withheldReasonFor`. */
+  const banks = await aggregatorBanks(scope);
+  const withheldFor = (a: { id: string; institution: string | null; sourceKey: string | null }) =>
+    latest.has(a.id) ? undefined
+      : noBalanceReason(a.institution ? banks.get(a.institution)?.feed ?? null : null, a.institution, a.sourceKey);
+
   /* A WINDOW, NOT THE WHOLE HISTORY. This was every month — 57 of them, 81.2 kB
      of a 90.3 kB read model — handed to every page that calls this, including
      the four that never look at `periods` at all. Nothing here wants more than
@@ -130,9 +144,13 @@ async function buildFinanceData(scope: Scope, periodCount: number): Promise<Fina
      `accounts.list()` ABOVE — no join, nothing derived, so each is a
      repository read rather than a report. `src/domain/oneoffs.ts` and
      `src/domain/pensions.ts` argue why neither takes writes yet. */
-  const [oneOffs, holdings, pensions] = await Promise.all([
+  const [oneOffs, holdings, pensions, storedPeriods] = await Promise.all([
     scope.store.oneOffs.list(), scope.store.holdings.list(), scope.store.pensions.list(),
+    scope.store.periods.list(),
   ]);
+  /* A one-off is stored against `periods.id`, and every screen names a month by
+     its key. Passed through unmapped, it would match no month at all. */
+  const monthOf = new Map(storedPeriods.map((p) => [p.id, p.key]));
 
   return {
     meta: {
@@ -147,7 +165,8 @@ async function buildFinanceData(scope: Scope, periodCount: number): Promise<Fina
     periods: allPeriods,
     oneOffs: oneOffs.map((o) => ({
       label: o.label, amount: o.amount,
-      periodId: o.periodId ?? undefined, date: o.date ?? undefined, note: o.note ?? undefined,
+      periodId: o.periodId ? monthOf.get(o.periodId) : undefined,
+      date: o.date ?? undefined, note: o.note ?? undefined,
     })),
     /* Joined for the display name; the id is what a period line matches on. The
        join is in `sql/budget-lines.sql`, one file per dialect — this was the
@@ -163,10 +182,13 @@ async function buildFinanceData(scope: Scope, periodCount: number): Promise<Fina
       currency: a.currency,
       balance: latest.get(a.id)?.balance ?? 0,
       /* WHICH KIND OF FIGURE THAT IS, so a page reporting it can say. Undefined
-         means nobody has one — which `?? 0` above turns into a zero, and that
-         conflation is what this field exists to make visible rather than to fix
-         here: net worth's treatment of an unreported balance is its own question. */
+         means nobody has one, which `?? 0` above turns into a zero. The zero is
+         left in place because every other reader of this model takes `balance` as
+         a number; `balanceWithheld` below is what says it is a placeholder. */
       balanceSource: latest.get(a.id)?.source,
+      /* NET WORTH'S ANSWER: the zero above is not a value, and `netWorth()`
+         names this account instead of summing it. */
+      balanceWithheld: withheldFor(a),
       // Converted at the rate on the balance's own date, not today's: a
       // snapshot from March valued at July's rate is a different number and
       // not one anybody asked for.
@@ -281,7 +303,8 @@ export async function getDbStats(scope: Scope) {
   /* ANYTHING SYNC CAN FETCH: a connected source, or a holding to price. Sync
      refreshes market data too, so a portfolio built only from imported
      statements still has something to press it for. */
-  const syncable = (await scope.store.connections.list())
+  /* `listAll`: a bank connected only through the Aggregator syncs too (#82). */
+  const syncable = (await scope.store.connections.listAll())
     .some((c) => c.status === "connected" && c.sourceId !== "openrouter")
     || (await scope.store.holdings.list()).length > 0;
   return {

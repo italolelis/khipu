@@ -1,4 +1,4 @@
-import { applyRules, readRuleGuard } from "@/lib/rules";
+import { applyRules, readRuleGuard, takesRuleFlag } from "@/lib/rules";
 import { isBrokerEvent, norm } from "@/lib/text-match";
 import { ADAPTERS } from "@/lib/sources/registry";
 import {
@@ -271,7 +271,7 @@ async function readInputs(scope: Scope): Promise<Inputs> {
 }
 
 /**
- * `authoredFlags`, with a `rule` reason checked against the Rules as they are NOW.
+ * `authoredFlags`, with the `rule` flag decided by the Rules as they are NOW.
  *
  * A Rule's flag is authored, so the rebuild never clears it, but the author can be
  * deleted or edited. Nothing else revisits `is_internal` when that happens, so a
@@ -279,17 +279,25 @@ async function readInputs(scope: Scope): Promise<Inputs> {
  * still corroborating pairs as "already flagged internal by its own source". A
  * `rule` row the current Rules no longer mark internal is therefore read as
  * unflagged with no author, and the rebuild writes it so.
+ *
+ * AND THE OTHER WAY: a row nobody else has flagged, which a Rule now marks, is
+ * read as flagged by it. Only the importer used to set that flag, so a new
+ * marking Rule left history counting as income until a re-import.
  */
 function currentFlags(
   t: Inputs["stored"][number], inputs: Pick<Inputs, "rules" | "guard">,
 ): Omit<Flags, "peer"> {
-  if (t.internalReason === "rule" && !applyRules(inputs.rules, {
+  const hit = applyRules(inputs.rules, {
     description: t.description, counterparty: t.counterparty, accountId: t.accountId,
     securityId: t.securityId, movement: t.movement,
-  }, inputs.guard)?.marksInternal) {
+  }, inputs.guard);
+  if (t.internalReason === "rule" && !hit?.marksInternal) {
     return { internal: false, reason: null };
   }
-  return authoredFlags(t.isInternal, t.internalReason);
+  const view = authoredFlags(t.isInternal, t.internalReason);
+  return takesRuleFlag(hit, { isInternal: view.internal, internalReason: view.reason, manualCategory: t.manualCategory })
+    ? { internal: true, reason: "rule" }
+    : view;
 }
 
 /**
@@ -651,6 +659,8 @@ export type NettingResult = TransferReport & {
   ownName: number;
   /** `netting` and `own_name` flags removed because nothing derives them any more. */
   cleared: number;
+  /** Every row written. A Rule's flag on an unpaired row is in none of the counts above. */
+  written: number;
 };
 
 /**
@@ -775,5 +785,5 @@ export async function netTransfers(scope: Scope): Promise<NettingResult> {
     }
   });
 
-  return { ...report, changed: pending.length, ownName, cleared };
+  return { ...report, changed: pending.length, ownName, cleared, written: writes.length };
 }

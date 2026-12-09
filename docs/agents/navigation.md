@@ -55,6 +55,9 @@ adding another:
   `<SectionTabs section="property" />`; each tab is a page that names its reading to
   one shared server component, and the reading goes to the Service so the tab computes
   only what it shows. A legacy `?view=` redirect is `redirectLegacyTab(section, search, on)`.
+  A Tax year (`/tax/2025`) is the second dynamic nav and draws its strip in the shared
+  server component instead (`components/tax/TaxReading.tsx`), because a year with no
+  pack has no tabs and only the read can tell; its tabs redirect to the year's Overview.
 - The tab pages are the first routes the page-contract loop walks that a static list
   cannot name: `CONTRACT_WALK` in `tests/smoke.spec.ts` carries `/property/:first/<tab>`
   and resolves the first record from the list route when it runs, skipping when none
