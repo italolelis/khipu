@@ -71,6 +71,7 @@ const REFUSED_WORDS: Record<RefusalReason, string> = {
   "unreadable-amount": "an unreadable amount",
   "unknown-currency": "no usable currency",
   "no-date": "no transaction or booking date",
+  "duplicate-reference": "a bank reference that two different payments share",
 };
 
 export type FeedGap = { field: OptionalField; missing: number; of: number; sentence: string };

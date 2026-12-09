@@ -29,9 +29,12 @@ import type { EbAccountResource, EbAmount, EbBalance, EbCashAccountType, EbTrans
    // ASSUMPTION(spike #76): which of these bunq fills is unknown; the probe
    // counts `dateSource`.
 
-   A ROW'S ID FOLLOWS ADR-0015. The bank's `entry_reference` where present: the
-   vendor keeps it "unique and immutable for accounts with the same
-   identification hashes". Otherwise a NAME-BASED hash (never random, which would
+   A ROW'S ID FOLLOWS ADR-0015 AND NEVER DEPENDS ON WHAT ELSE THE FETCH HOLDS. The
+   bank's `entry_reference` where present, bare: the vendor keeps it "unique and
+   immutable for accounts with the same identification hashes". Rows identical in
+   reference and content get an occurrence number; one reference on rows that
+   DIFFER is refused for all of them (the argument is at the id rule below).
+   Otherwise a NAME-BASED hash (never random, which would
    be new on every fetch) of date, amount, currency and description, plus the
    balance after the row where sent, plus the occurrence number among rows
    otherwise identical that day, so two coffees stay two rows. Fetch windows are
@@ -109,12 +112,8 @@ export function mapTransactions(accountExternalId: string, rows: readonly EbTran
   };
   const refuse = (r: RefusalReason) => { out.refused[r] = (out.refused[r] ?? 0) + 1; };
 
-  /* A repeated entry reference is counted first, so EVERY row carrying it gets
-     the same treatment whatever order the bank returned them in. Those rows take
-     the reference plus their content hash: an overwrite of one real payment by
-     another under a shared id would lose it silently.
-     // ASSUMPTION(spike #76): how often a bank repeats one is unknown; a later
-     // window holding only one of the pair would give it the bare reference. */
+  /* A repeated entry reference is counted, for the report. What it does to ids is decided below and never by
+     how many rows happen to share it in THIS fetch. */
   const refCount = new Map<string, number>();
   for (const r of rows) {
     const ref = r.status === "BOOK" ? text(r.entry_reference) : undefined;
@@ -122,10 +121,10 @@ export function mapTransactions(accountExternalId: string, rows: readonly EbTran
   }
   out.duplicateEntryReferences = [...refCount.values()].filter((n) => n > 1).length;
 
-  /* Pass one: map each row; hashed ids get their occurrence number in pass two,
-     over a canonical order, so it does not depend on the order rows arrived. */
-  type Pending = { t: RawTransaction; groupKey: string };
-  const hashed: Pending[] = [];
+  /* Pass one: map each row; ids are assigned in pass two, once every mappable row is known, and by rules that
+     read only the row itself and rows IDENTICAL to it, so no id depends on what else the fetch holds. */
+  type Pending = { t: RawTransaction; groupKey: string; ref: string | undefined };
+  const pending: Pending[] = [];
 
   for (const r of rows) {
     if (r.status !== "BOOK") {
@@ -190,26 +189,40 @@ export function mapTransactions(accountExternalId: string, rows: readonly EbTran
       after ? `${after.sign === "-" ? "-" : ""}${after.magnitude} ${r.balance_after_transaction!.currency}` : "",
     ].join("|");
 
-    if (ref && (refCount.get(ref) ?? 0) === 1) {
-      t.externalId = `ref:${ref}`;
-      out.idSource.entryReference++;
-    } else if (ref) {
-      t.externalId = `ref:${ref}~${sha(groupKey)}`;
-      out.idSource.entryReference++;
-    } else {
-      hashed.push({ t, groupKey });
-      out.idSource.hash++;
-    }
-    out.transactions.push(t);
+    pending.push({ t, groupKey, ref });
   }
 
+  /* THE ID RULE (ADR-0015), STABLE ACROSS FETCHES.
+     - A row with an `entry_reference` is `ref:<reference>`: the vendor keeps it unique and immutable.
+     - Rows identical in reference AND content (`groupKey` carries the day) are told apart by an occurrence number,
+       `ref:<reference>#2`, the same rule the hashed ids use. Identical rows have no order, so which is "first" is
+       immaterial and a later fetch holding only one of them gets an id the earlier fetch already made.
+     - ONE REFERENCE ON ROWS THAT DIFFER IN CONTENT is refused for every row carrying it, and counted. The
+       alternatives each fail: the bare reference for both overwrites one payment with the other; a content hash
+       added only when a fetch happens to hold the pair is the bug this replaces (a later fetch with one of them
+       files it under another id, a duplicate); a content hash always is stable only if content never changes, and
+       content (a description settling, a balance) is the less trustworthy half of the pair. Refusing both is the same
+       answer in every fetch and in any order, and nothing is ever overwritten, so a fetch holding only one of the
+       pair files it under the bare reference without conflict. It is the reader's to hear about: the report names
+       the count (`refused["duplicate-reference"]`).
+     - Without a reference: a hash of the content, plus the occurrence number among identical rows. */
+  const contentsOf = new Map<string, Set<string>>();
+  for (const p of pending) {
+    if (!p.ref) continue;
+    const set = contentsOf.get(p.ref) ?? new Set<string>();
+    set.add(p.groupKey);
+    contentsOf.set(p.ref, set);
+  }
   const occurrences = new Map<string, number>();
-  for (const p of hashed) {
-    const n = (occurrences.get(p.groupKey) ?? 0) + 1;
-    occurrences.set(p.groupKey, n);
-    /* Rows sharing a group key are identical in every field the id reads, so
-       which one is "first" is immaterial: the SET of ids is the same. */
-    p.t.externalId = `h:${sha(p.groupKey)}${n > 1 ? `-${n}` : ""}`;
+  for (const p of pending) {
+    if (p.ref && (contentsOf.get(p.ref)?.size ?? 0) > 1) { refuse("duplicate-reference"); continue; }
+    const base = p.ref ? `ref:${p.ref}` : `h:${sha(p.groupKey)}`;
+    const key = `${base}\n${p.groupKey}`;
+    const n = (occurrences.get(key) ?? 0) + 1;
+    occurrences.set(key, n);
+    p.t.externalId = n > 1 ? `${base}${p.ref ? "#" : "-"}${n}` : base;
+    out.idSource[p.ref ? "entryReference" : "hash"]++;
+    out.transactions.push(p.t);
   }
 
   return out;

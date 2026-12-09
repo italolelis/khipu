@@ -113,7 +113,7 @@ export type AggregatorFetchOptions = {
 };
 
 /** Why a booked row was refused rather than mapped. Counted, never guessed past. */
-export type RefusalReason = "sign-conflict" | "no-direction" | "unreadable-amount" | "unknown-currency" | "no-date";
+export type RefusalReason = "sign-conflict" | "no-direction" | "unreadable-amount" | "unknown-currency" | "no-date" | "duplicate-reference";
 
 /** The optional fields whose absence is a gap in the data, stated per bank. */
 export type OptionalField =

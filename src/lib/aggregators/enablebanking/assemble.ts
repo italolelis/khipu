@@ -24,6 +24,7 @@ const REASON_WORDS: Record<RefusalReason, string> = {
   "unreadable-amount": "an amount that could not be read",
   "unknown-currency": "no usable currency",
   "no-date": "neither a transaction nor a booking date",
+  "duplicate-reference": "a bank reference that two different payments share",
 };
 
 export function assembleFetch(

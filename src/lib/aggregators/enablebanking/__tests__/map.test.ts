@@ -136,13 +136,32 @@ test("re-mapping an overlapping window yields the same ids, so a re-sync adds no
   assert.equal(new Set([...first, ...second].map((t) => t.externalId)).size, 5);
 });
 
-test("an entry reference the bank repeats inside one account is kept apart and counted", () => {
-  const out = mapTransactions(ACC, [
-    row({ entry_reference: "dup", booking_date: "2026-11-01" }),
-    row({ entry_reference: "dup", booking_date: "2026-11-02" }),
-  ]);
-  assert.equal(new Set(out.transactions.map((t) => t.externalId)).size, 2);
-  assert.equal(out.duplicateEntryReferences, 1);
+/* THE ID OF A ROW WITH A REFERENCE NEVER DEPENDS ON WHAT ELSE IS IN THE FETCH. It used to: rows sharing a
+   reference within one fetch got reference + content hash, a lone one got the bare reference, so a later fetch
+   holding only one of a pair filed it under a different id and duplicated it. */
+test("a repeated reference on IDENTICAL rows is the bare reference plus an occurrence, whatever else the fetch holds", () => {
+  const same = () => row({ entry_reference: "dup", booking_date: "2026-11-02" });
+  const both = mapTransactions(ACC, [same(), same()]).transactions.map((t) => t.externalId).sort();
+  assert.deepEqual(both, ["ref:dup", "ref:dup#2"]);
+  /* A later fetch holding only one of the pair maps it to an id the first fetch already made: no duplicate. */
+  const alone = mapTransactions(ACC, [same()]).transactions.map((t) => t.externalId);
+  assert.deepEqual(alone, ["ref:dup"]);
+  assert.ok(both.includes(alone[0]));
+  assert.equal(mapTransactions(ACC, [same(), same()]).duplicateEntryReferences, 1);
+});
+
+test("one reference on DIFFERENT payments identifies neither: both are refused and counted, in every fetch", () => {
+  const a = () => row({ entry_reference: "dup", booking_date: "2026-11-01" });
+  const b = () => row({ entry_reference: "dup", booking_date: "2026-11-02", transaction_amount: { currency: "EUR", amount: "99.00" } });
+  const both = mapTransactions(ACC, [a(), b()]);
+  assert.deepEqual(both.transactions, []);
+  assert.deepEqual(both.refused, { "duplicate-reference": 2 });
+  assert.equal(both.booked, 2);
+  /* The same answer whatever order the bank sends them in. */
+  assert.deepEqual(mapTransactions(ACC, [b(), a()]).refused, { "duplicate-reference": 2 });
+  /* A later fetch holding only one of them maps it by its bare reference, and a later one holding both still refuses
+     both: nothing is ever overwritten by the other, so nothing is lost silently or filed twice. */
+  assert.deepEqual(mapTransactions(ACC, [b()]).transactions.map((t) => t.externalId), ["ref:dup"]);
 });
 
 /* ------------------------- counterparty and gaps -------------------------- */
