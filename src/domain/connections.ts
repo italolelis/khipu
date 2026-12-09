@@ -123,6 +123,19 @@ export type ConnectionSummary = {
  */
 export const isRetired = (c: { lastDay?: string | null }): boolean => !!c.lastDay;
 
+/**
+ * THE CONNECTIONS A SOURCE IS IMPORTED THROUGH, one per Source (story 39). Freshness and onboarding ask "which
+ * of the reader's connections feed Khipu, and how fresh are they", and `list()` (API rows only) could not see a
+ * bank read through the Aggregator. A Source holding both Routes (bunq, while compared) is imported through its
+ * `api` row alone, the bank row being checked beside it; once the `api` Route is retired the bank row is the one.
+ * A retired `api` row never counts. Pure over `listAll()`.
+ */
+export function importingConnections<C extends { sourceId: string; route: string; lastDay?: string | null }>(all: readonly C[]): C[] {
+  const apiLive = new Set(all.filter((c) => c.route === DEFAULT_ROUTE && !isRetired(c)).map((c) => c.sourceId));
+  return all.filter((c) =>
+    c.route === DEFAULT_ROUTE ? !isRetired(c) : c.route === AGGREGATOR_ROUTE && !apiLive.has(c.sourceId));
+}
+
 /** Everything a caller may write onto a connection row. */
 export type ConnectionPatch = {
   label?: string | null;
@@ -158,6 +171,8 @@ export const ROUTES = ["api", "aggregator"] as const;
 export type Route = (typeof ROUTES)[number];
 /** What every method defaults to, so a caller written before routes existed means the same thing. */
 export const DEFAULT_ROUTE: Route = "api";
+/** The other Route: the bank read through the Aggregator under a Consent. The one spelling, beside `DEFAULT_ROUTE`. */
+export const AGGREGATOR_ROUTE = "aggregator" as const satisfies Route;
 
 /**
  * A Connection's states. `unconfigured` is the column default and no code writes it; a
@@ -225,8 +240,7 @@ export interface ConnectionStore {
   /**
    * Every `api` connection this scope has, without any secret. For the browser.
    *
-   * `api` ONLY, ON PURPOSE. Every caller of this today (the sync loop, onboarding, the
-   * freshness baseline, the Connections page) reads it as "the Sources I can fetch
+   * `api` ONLY, ON PURPOSE. Every caller of this today (the sync loop, the Connections page) reads it as "the Sources I can fetch
    * through their own adapter", and a bunq `aggregator` row in the list would make each
    * of them fetch bunq twice or draw it twice. `listAll` is the one that sees both; a
    * caller moves to it deliberately, naming what it does with the second route.
