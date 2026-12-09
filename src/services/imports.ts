@@ -87,7 +87,7 @@ export type CommittedImport = {
   id: string;
   source: { id: string; name: string };
   inserted: number;
-  /** Rows already present (for the crypto export: attached to a payment already recorded). */
+  /** Rows already present (for the crypto export: attached to a recorded payment, or added by an earlier import). */
   existing: number;
   warnings: string[];
   message: string;
@@ -283,7 +283,7 @@ const applyStagedImport = defineOperation({
       await recordCryptoImport(ctx.scope, row.fileName, plan);
       const r = plan.crypto!;
       out = {
-        id: row.id, source, inserted: r.created, existing: r.enriched,
+        id: row.id, source, inserted: r.created, existing: r.enriched + r.existing,
         warnings: plan.summary.warnings, message: cryptoMessage(r),
       };
     } else {
@@ -346,8 +346,8 @@ async function cryptoPlan(scope: Scope, bytes: Uint8Array, dryRun: boolean): Pro
   const report = await importCryptoTrades(scope, trades, { dryRun });
   return {
     summary: {
-      inserted: report.created, existing: report.enriched,
-      internal: 0, uncategorised: 0, coveredRows: 0, accounts: 0,
+      inserted: report.created, existing: report.enriched + report.existing,
+      internal: report.internal, uncategorised: report.uncategorised, coveredRows: 0, accounts: 0,
       warnings: [...warnings, ...report.refused.map((f) => `Row ${f.row}: ${f.reason}`)],
       unknown: [],
     },
@@ -363,26 +363,27 @@ async function cryptoPlan(scope: Scope, bytes: Uint8Array, dryRun: boolean): Pro
  * Put the crypto Statement in the history, since its own path skips `ingest`.
  *
  * THE SAME COLUMNS `ingest` WRITES, so the row reads like every other run in the
- * table. `enriched` is this adapter's version of "already present": a row that
- * attached itself to a payment Khipu had already recorded. NO PERIOD, because the
- * coin ledger's dates are the trades' and this branch does not summarise them.
+ * table. "Already present" is a row that attached itself to a payment Khipu had
+ * already recorded, or one an earlier import added. NO PERIOD, because the coin
+ * ledger's dates are the trades' and this branch does not summarise them.
  */
 async function recordCryptoImport(scope: Scope, fileName: string, plan: ImportPlan): Promise<void> {
   const r = plan.crypto!;
   await scope.store.imports.record({
     source: bunqCryptoAdapter.id, fileName,
-    rowsInserted: r.created, rowsSkipped: r.enriched,
+    rowsInserted: r.created, rowsSkipped: r.enriched + r.existing,
     note: `${r.read} read, ${r.enriched} attached to a payment already recorded`,
     warnings: encodeWarnings(gradeWarnings(plan.summary.warnings)),
   });
 }
 
-/** Read, enriched, created, refused — the four numbers, and never a silence. */
+/** Read, enriched, created, already present, refused — and never a silence. */
 function cryptoMessage(r: NonNullable<ImportPlan["crypto"]>): string {
   const parts = [
     `${r.read} ${r.read === 1 ? "row" : "rows"} read`,
     `${r.enriched} attached to a payment already recorded`,
     `${r.created} added`,
+    `${r.existing} already present`,
   ];
   if (r.refused.length) parts.push(`${r.refused.length} refused`);
   return `bunq crypto: ${parts.join(", ")}.`;
