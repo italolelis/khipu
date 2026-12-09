@@ -20,7 +20,7 @@ write the new ADR.
 
 ## Set up
 
-You need Node 22 and npm. Docker is needed only for the Postgres test run.
+You need Node 26 and npm. Docker is needed only for the Postgres test run.
 
 ```bash
 git clone https://github.com/italolelis/khipu.git
