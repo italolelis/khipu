@@ -469,10 +469,18 @@ function findPairs(
     if (out.currency === inn.currency && (out.is_internal || inn.is_internal)) {
       return "the other side is already flagged internal by its own source";
     }
-    if ((aliases.get(inn.institution) ?? []).some((a) => mentions(outText, a))) {
+    /* ACROSS CURRENCIES A NAMED INSTITUTION NEEDS THE OWNER ON THE OTHER LEG. The
+       name says the money went through that institution, not that it came from the
+       owner's account there: a client paying through Wise names Wise too. In one
+       currency the exact cents carried the rest of the proof; across currencies a
+       few per cent either way is all the amounts agree on, so a rent payment from
+       the owner's Wise account netted a client's invoice paid "via Wise" (review
+       of #70, reproduced in transfers-guards.test.ts). */
+    const crossed = out.currency !== inn.currency;
+    if ((aliases.get(inn.institution) ?? []).some((a) => mentions(outText, a)) && (!crossed || namesOwner(inText))) {
       return `the payment names ${inn.institution}`;
     }
-    if ((aliases.get(out.institution) ?? []).some((a) => mentions(inText, a))) {
+    if ((aliases.get(out.institution) ?? []).some((a) => mentions(inText, a)) && (!crossed || namesOwner(outText))) {
       return `the receipt names ${out.institution}`;
     }
     return namesOwner(outText) && namesOwner(inText) ? "both sides name the account holder" : "";

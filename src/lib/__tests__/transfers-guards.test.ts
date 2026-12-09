@@ -321,6 +321,22 @@ test("TWO CURRENCIES WITH NO NAME TO CONFIRM THEM ARE NOT A CANDIDATE", async ()
   assert.equal(await seen(scope, inn), false);
 });
 
+test("ACROSS CURRENCIES, A RECEIPT NAMING THE SENDER'S INSTITUTION IS NOT ENOUGH WITHOUT THE OWNER", async () => {
+  /* The owner's Wise account pays rent; days later a client pays an invoice into
+     another account through Wise, near the rate. Both name Wise only by way of
+     the client's payment route, so both must stay countable. */
+  const { scope, account, row } = await world();
+  await scope.shared.fx.record([{ quote: "BRL", date: "2041-02-04", rate: 6.2 }]);
+  const wise = await account("Wise", "wise"), nubank = await account("Nubank", "nubank");
+  const rent = await row(wise, "2041-02-04", -1000, "Example Landlord rent");
+  const invoice = await row(nubank, "2041-02-07", 6150, "Wise Brasil Corretora de Cambio Ltda Example Client invoice", {
+    currency: "BRL",
+  });
+  await netTransfers(scope);
+  assert.equal((await scope.store.transactions.find(rent))?.isInternal, false, "the rent was netted away");
+  assert.equal((await scope.store.transactions.find(invoice))?.isInternal, false, "the client's income was netted away");
+});
+
 test("AN INTERNAL FLAG ALONE DOES NOT PAIR ACROSS CURRENCIES", async () => {
   const { scope, account, row } = await world();
   await scope.shared.fx.record([{ quote: "BRL", date: "2041-02-04", rate: 6.2 }]);
