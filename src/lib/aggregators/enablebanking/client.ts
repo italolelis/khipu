@@ -1,5 +1,6 @@
 import { bounded } from "@/lib/sources/timeout";
 import { EnableBankingError } from "./errors";
+import type { PsuHeaders } from "../types";
 import { applicationToken, type ApplicationSigner } from "./signing";
 import type {
   EbAccountResource,
@@ -64,13 +65,10 @@ export const fetchTransport: Transport = (req) =>
     return { status: res.status, body: await res.text() };
   });
 
-/** The PSU header names the reference lists. A bank's `required_psu_headers` names a subset. */
-export const PSU_HEADER_NAMES = [
-  "Psu-Ip-Address", "Psu-User-Agent", "Psu-Referer", "Psu-Accept", "Psu-Accept-Charset",
-  "Psu-Accept-Encoding", "Psu-Accept-Language", "Psu-Geo-Location",
-] as const;
-
-export type PsuHeaders = Partial<Record<(typeof PSU_HEADER_NAMES)[number], string>>;
+/* The PSU header names the reference lists, a bank's `required_psu_headers` naming a
+   subset. They are the Berlin Group's and not this vendor's, so the port owns them. */
+export { PSU_HEADER_NAMES } from "../types";
+export type { PsuHeaders } from "../types";
 
 /**
  * The reader's headers for a bank, or the names that are missing. "Either all

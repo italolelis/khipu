@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { AccountKind } from "@/lib/schema";
 import type { RawAccount, RawTransaction } from "@/lib/sources/types";
+import type { OptionalField, RefusalReason } from "../types";
 import type { EbAccountResource, EbAmount, EbBalance, EbCashAccountType, EbTransaction } from "./wire";
 
 /* ---------------------------------------------------------------------------
@@ -48,12 +49,9 @@ import type { EbAccountResource, EbAmount, EbBalance, EbCashAccountType, EbTrans
    the types the bank did send, so the dash on screen is never a mystery.
 --------------------------------------------------------------------------- */
 
-export type RefusalReason = "sign-conflict" | "no-direction" | "unreadable-amount" | "unknown-currency" | "no-date";
-
-/** The optional fields whose absence is a gap in the data, stated per bank. */
-export type OptionalField =
-  | "description" | "counterpartyName" | "counterpartyIban" | "entryReference"
-  | "transactionDate" | "bookingDate" | "balanceAfter";
+/* The refusal reasons and the optional fields are the PORT's words (`../types.ts`), so
+   the report a fetch returns and the mapper that counts it cannot drift apart. */
+export type { OptionalField, RefusalReason } from "../types";
 
 export type MappedTransactions = {
   transactions: RawTransaction[];
