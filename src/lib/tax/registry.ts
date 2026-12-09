@@ -16,6 +16,17 @@ export function getJurisdiction(code?: string | null): Jurisdiction {
   return hit ?? GENERIC;
 }
 
+/** A country's English name: its pack's, else the platform's, else the code. */
+export function countryName(code: string): string {
+  const pack = JURISDICTIONS.find((j) => j.code === code);
+  if (pack) return pack.name;
+  try {
+    return new Intl.DisplayNames(["en"], { type: "region" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
 /**
  * The block handed to a model.
  *

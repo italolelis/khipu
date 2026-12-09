@@ -37,7 +37,12 @@
 # Build. Needs the dev dependencies, which is why the driver cannot simply be
 # absent here — see `outputFileTracingExcludes` in next.config.ts.
 # ---------------------------------------------------------------------------
-FROM node:22-bookworm-slim AS build
+# Node 26 is the Active LTS (nodejs/Release schedule.json: LTS from 2026-10-28), for
+# OpenSSL 3.5 and hybrid X25519MLKEM768 TLS. TLS groups are never pinned: the runtime
+# negotiates whatever the peer offers. Distroless publishes nodejs26 for Debian 13
+# only (no `nodejs26-debian12`), so both stages are trixie; bumping one alone would
+# build against one glibc and run on another.
+FROM node:26-trixie-slim AS build
 
 WORKDIR /app
 
@@ -100,7 +105,7 @@ RUN npm run build \
 # ---------------------------------------------------------------------------
 # Runtime. Distroless: a Node runtime, no shell, no package manager, no apt.
 # ---------------------------------------------------------------------------
-FROM gcr.io/distroless/nodejs22-debian12 AS runtime
+FROM gcr.io/distroless/nodejs26-debian13 AS runtime
 
 WORKDIR /app
 

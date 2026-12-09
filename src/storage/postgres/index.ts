@@ -117,6 +117,8 @@ import type {
 /* --- end khipu-private#145 --- */
 /* --- wip/147-subs --- */
 import type { NewSubscription, StoredSubscription, SubscriptionPatch } from "@/domain/store";
+import type { StoredTaxClassification } from "@/domain/store";
+import type { StoredWorkExpense } from "@/domain/work-expenses";
 /* --- end wip/147-subs --- */
 /* --- wip/147-ai-goals --- */
 import type {
@@ -137,6 +139,7 @@ import {
   sourceRepositories,
   type Runner,
 } from "./sources";
+import { aggregatorRepository } from "./aggregator";
 /* --- wip/147-jobs --- */
 import { jobRepository } from "./jobs";
 /* --- end wip/147-jobs --- */
@@ -227,7 +230,21 @@ function boundTo(tx: Tx): Runner {
  */
 const IMPORTER_OWNS = [
   "date", "amount", "currency", "description", "counterparty", "isInternal", "internalReason", "movement",
+  // #47: Tax at source and what a payment was paid on are facts the adapter read off the statement.
+  "taxOf", "taxCountry", "paidOn",
 ] as const satisfies readonly (keyof NewTransaction)[];
+
+/** A stored row as the port states it: the key columns dropped, the two enums narrowed (the columns are text). */
+function storedWorkExpense(r: typeof schema.workExpenses.$inferSelect, date: string): StoredWorkExpense {
+  return {
+    /* THE YEAR IS THE TRANSACTION'S, READ OFF ITS DATE NOW: `work_expenses.year` is a copy taken when the row was
+       written and an import that moves the date does not touch it, so it is never read (a projection that no event
+       refreshes is a second source of truth; the Tax pack places by `transactions.date`). */
+    transactionId: r.transactionId, year: Number(date.slice(0, 4)), state: r.state as StoredWorkExpense["state"],
+    itemKind: r.itemKind, formLine: r.formLine, workShare: r.workShare, usefulLifeYears: r.usefulLifeYears,
+    author: r.author as StoredWorkExpense["author"], basis: r.basis, runId: r.runId, setAt: r.setAt,
+  };
+}
 
 function importerFacts(incoming: NewTransaction): Partial<NewTransaction> {
   const facts: Record<string, unknown> = {};
@@ -622,6 +639,10 @@ export function createStore(userId: UserId, held?: Held): Store {
               subscriptionLocked: schema.transactions.subscriptionLocked,
               note: schema.transactions.note,
               importedAt: schema.transactions.importedAt,
+              taxOf: schema.transactions.taxOf,
+              taxCountry: schema.transactions.taxCountry,
+              paidOn: schema.transactions.paidOn,
+              route: schema.transactions.route,
               inserted: sql<boolean>`xmax = 0`,
             });
 
@@ -1439,6 +1460,10 @@ export function createStore(userId: UserId, held?: Held): Store {
        transaction's client reaches all of them. `./sources.ts` argues both. */
     ...sourceRepositories(userId, onClient),
 
+    /* --- #79 --- the Aggregator's application, Consents and consent states. */
+    aggregator: aggregatorRepository(userId, onClient),
+    /* --- end #79 --- */
+
     /* --- wip/147-jobs --- */
     jobs: jobRepository(userId, onClient),
     /* --- end wip/147-jobs --- */
@@ -2027,6 +2052,260 @@ export function createStore(userId: UserId, held?: Held): Store {
         )));
       },
     },
+
+    /* --- #46 THE TAX PACK'S READER STATE: the SQLite adapter's copy carries the argument. --- */
+    tax: {
+      /* --- #47 --- */
+      async classifications(jurisdiction) {
+        const rows = await onClient((tx) => tx.select({
+          securityId: schema.taxClassifications.securityId, jurisdiction: schema.taxClassifications.jurisdiction,
+          value: schema.taxClassifications.value, provenance: schema.taxClassifications.provenance,
+          confirmed: schema.taxClassifications.confirmed, citation: schema.taxClassifications.citation,
+          setAt: schema.taxClassifications.setAt,
+        }).from(schema.taxClassifications).where(and(
+          eq(schema.taxClassifications.userId, userId), eq(schema.taxClassifications.jurisdiction, jurisdiction),
+        )).orderBy(asc(schema.taxClassifications.securityId)));
+        return rows as StoredTaxClassification[];
+      },
+
+      async setClassification(row) {
+        await onClient((tx) => tx.insert(schema.taxClassifications).values({ ...row, userId })
+          .onConflictDoUpdate({
+            target: [schema.taxClassifications.userId, schema.taxClassifications.securityId,
+              schema.taxClassifications.jurisdiction],
+            set: {
+              value: row.value, provenance: row.provenance, confirmed: row.confirmed,
+              citation: row.citation, setAt: row.setAt,
+            },
+          }));
+      },
+      /* --- end #47 --- */
+
+      /* --- #61 THE YEAR'S OCCUPATION: the SQLite adapter's copy carries the argument. --- */
+      async occupations() {
+        return onClient((tx) => tx.select({ year: schema.taxOccupations.year, occupation: schema.taxOccupations.occupation })
+          .from(schema.taxOccupations).where(eq(schema.taxOccupations.userId, userId))
+          .orderBy(asc(schema.taxOccupations.year)));
+      },
+
+      async setOccupation(year, occupation) {
+        await onClient((tx) => tx.insert(schema.taxOccupations).values({ userId, year, occupation }).onConflictDoUpdate({
+          target: [schema.taxOccupations.userId, schema.taxOccupations.year], set: { occupation },
+        }));
+      },
+
+      async clearOccupation(year) {
+        await onClient((tx) => tx.delete(schema.taxOccupations).where(and(
+          eq(schema.taxOccupations.userId, userId), eq(schema.taxOccupations.year, year),
+        )));
+      },
+      /* --- end #61 --- */
+
+      async residences() {
+        return onClient((tx) => tx.select({
+          year: schema.taxResidences.year, country: schema.taxResidences.country,
+          changedResidence: schema.taxResidences.changedResidence,
+        }).from(schema.taxResidences)
+          .where(eq(schema.taxResidences.userId, userId))
+          .orderBy(asc(schema.taxResidences.year)));
+      },
+
+      async setResidence(row) {
+        await onClient((tx) => tx.insert(schema.taxResidences).values({ ...row, userId })
+          .onConflictDoUpdate({
+            target: [schema.taxResidences.userId, schema.taxResidences.year],
+            set: { country: row.country, changedResidence: row.changedResidence },
+          }));
+      },
+
+      async lineMarks(jurisdiction, year) {
+        return onClient((tx) => tx.select({
+          jurisdiction: schema.taxLineMarks.jurisdiction, year: schema.taxLineMarks.year,
+          lineKey: schema.taxLineMarks.lineKey, entered: schema.taxLineMarks.entered,
+          override: schema.taxLineMarks.override,
+        }).from(schema.taxLineMarks).where(and(
+          eq(schema.taxLineMarks.userId, userId), eq(schema.taxLineMarks.jurisdiction, jurisdiction),
+          year === undefined ? undefined : eq(schema.taxLineMarks.year, year),
+        )).orderBy(asc(schema.taxLineMarks.year), asc(schema.taxLineMarks.lineKey)));
+      },
+
+      async markLine(row) {
+        await onClient((tx) => tx.insert(schema.taxLineMarks).values({ ...row, userId })
+          .onConflictDoUpdate({
+            target: [schema.taxLineMarks.userId, schema.taxLineMarks.jurisdiction,
+              schema.taxLineMarks.year, schema.taxLineMarks.lineKey],
+            set: { entered: row.entered, override: row.override },
+          }));
+      },
+
+      async documentMarks(jurisdiction, year) {
+        return onClient((tx) => tx.select({
+          jurisdiction: schema.taxDocumentMarks.jurisdiction, year: schema.taxDocumentMarks.year,
+          documentKey: schema.taxDocumentMarks.documentKey, gathered: schema.taxDocumentMarks.gathered,
+          note: schema.taxDocumentMarks.note,
+        }).from(schema.taxDocumentMarks).where(and(
+          eq(schema.taxDocumentMarks.userId, userId), eq(schema.taxDocumentMarks.jurisdiction, jurisdiction),
+          year === undefined ? undefined : eq(schema.taxDocumentMarks.year, year),
+        )).orderBy(asc(schema.taxDocumentMarks.year), asc(schema.taxDocumentMarks.documentKey)));
+      },
+
+      async markDocument(row) {
+        await onClient((tx) => tx.insert(schema.taxDocumentMarks).values({ ...row, userId })
+          .onConflictDoUpdate({
+            target: [schema.taxDocumentMarks.userId, schema.taxDocumentMarks.jurisdiction,
+              schema.taxDocumentMarks.year, schema.taxDocumentMarks.documentKey],
+            set: { gathered: row.gathered, note: row.note },
+          }));
+      },
+
+      /* --- #51 FILED SNAPSHOTS: the SQLite adapter's copy carries the argument. --- */
+      async filedSnapshot(jurisdiction, year) {
+        const rows = await onClient((tx) => tx.select().from(schema.taxFiledSnapshots).where(and(
+          eq(schema.taxFiledSnapshots.userId, userId), eq(schema.taxFiledSnapshots.jurisdiction, jurisdiction),
+          eq(schema.taxFiledSnapshots.year, year),
+        )));
+        const row = rows[0];
+        return row ? { jurisdiction, year, filedOn: row.filedOn, inputs: JSON.parse(row.inputs), occupation: row.occupation } : null;
+      },
+
+      async filedSnapshots(jurisdiction) {
+        const rows = await onClient((tx) => tx.select().from(schema.taxFiledSnapshots).where(and(
+          eq(schema.taxFiledSnapshots.userId, userId), eq(schema.taxFiledSnapshots.jurisdiction, jurisdiction),
+        )).orderBy(asc(schema.taxFiledSnapshots.year)));
+        return rows.map((r) => ({ jurisdiction, year: r.year, filedOn: r.filedOn, inputs: JSON.parse(r.inputs), occupation: r.occupation }));
+      },
+
+      async saveFiledSnapshot(row) {
+        const inputs = JSON.stringify(row.inputs);
+        await onClient((tx) => tx.insert(schema.taxFiledSnapshots).values({
+          userId, jurisdiction: row.jurisdiction, year: row.year, filedOn: row.filedOn, inputs, occupation: row.occupation,
+        }).onConflictDoUpdate({
+          target: [schema.taxFiledSnapshots.userId, schema.taxFiledSnapshots.jurisdiction, schema.taxFiledSnapshots.year],
+          set: { filedOn: row.filedOn, inputs, occupation: row.occupation },
+        }));
+      },
+
+      async discardFiledSnapshot(jurisdiction, year) {
+        await onClient((tx) => tx.delete(schema.taxFiledSnapshots).where(and(
+          eq(schema.taxFiledSnapshots.userId, userId), eq(schema.taxFiledSnapshots.jurisdiction, jurisdiction),
+          eq(schema.taxFiledSnapshots.year, year),
+        )));
+      },
+      /* --- end #51 --- */
+    },
+    /* --- end #46 --- */
+    /* --- #58 WORK EXPENSES: the SQLite adapter's copy carries the argument. --- */
+    workExpenses: {
+      async find(transactionId) {
+        const [row] = await onClient((tx) => tx.select({ we: schema.workExpenses, date: schema.transactions.date })
+          .from(schema.workExpenses)
+          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
+          .where(and(
+            eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.transactionId, transactionId),
+          )).limit(1));
+        return row ? storedWorkExpense(row.we, row.date) : null;
+      },
+
+      async save(row) {
+        await onClient(async (tx) => {
+          const [owned] = await tx.select({ id: schema.transactions.id }).from(schema.transactions).where(and(
+            eq(schema.transactions.id, row.transactionId), eq(schema.transactions.userId, userId),
+          )).limit(1);
+          if (!owned) {
+            throw new Error(`Not found, or not yours. Scope ${userId} attempted to write a Work expense on transaction ${row.transactionId}.`);
+          }
+          const { transactionId: _key, ...set } = row;
+          await tx.insert(schema.workExpenses).values({ ...row, userId })
+            .onConflictDoUpdate({
+              target: [schema.workExpenses.userId, schema.workExpenses.transactionId], set,
+            });
+        });
+      },
+
+      async insertIfAbsent(row) {
+        return onClient(async (tx) => {
+          const [owned] = await tx.select({ id: schema.transactions.id }).from(schema.transactions).where(and(
+            eq(schema.transactions.id, row.transactionId), eq(schema.transactions.userId, userId),
+          )).limit(1);
+          if (!owned) {
+            throw new Error(`Not found, or not yours. Scope ${userId} attempted to write a Work expense on transaction ${row.transactionId}.`);
+          }
+          /* ONE STATEMENT, so a reader's confirm cannot land between a look and the write. `returning` is empty when
+             the conflict made it a no-op, which is the answer. */
+          const inserted = await tx.insert(schema.workExpenses).values({ ...row, userId })
+            .onConflictDoNothing({ target: [schema.workExpenses.userId, schema.workExpenses.transactionId] })
+            .returning({ id: schema.workExpenses.transactionId });
+          return inserted.length > 0;
+        });
+      },
+
+      async remove(transactionId) {
+        await onClient((tx) => tx.delete(schema.workExpenses).where(and(
+          eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.transactionId, transactionId),
+        )));
+      },
+
+      async page(year, state, { limit, offset, after }) {
+        /* THE YEAR IS THE TRANSACTION'S DATE, as a range, for the count and the page alike: never
+           `work_expenses.year`, a copy an import that moves the date leaves behind. */
+        const where = and(
+          eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.state, state),
+          gte(schema.transactions.date, `${year}-01-01`), lte(schema.transactions.date, `${year}-12-31`),
+        );
+        /* `count(*)` IS A bigint ON POSTGRES AND `pg` RETURNS IT AS A STRING; cast in the query. */
+        const [counted] = await onClient((tx) => tx.select({ n: sql<number>`count(*)::int` })
+          .from(schema.workExpenses)
+          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
+          .where(where));
+        const past = after ? or(
+          lt(schema.transactions.date, after.date),
+          and(eq(schema.transactions.date, after.date), lt(schema.workExpenses.transactionId, after.transactionId)),
+        ) : undefined;
+        const rows = await onClient((tx) => tx.select({
+          we: schema.workExpenses,
+          date: schema.transactions.date, description: schema.transactions.description,
+          counterparty: schema.transactions.counterparty, amount: schema.transactions.amount,
+          currency: schema.transactions.currency,
+        }).from(schema.workExpenses)
+          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
+          .where(and(where, past))
+          .orderBy(desc(schema.transactions.date), desc(schema.workExpenses.transactionId))
+          .limit(limit).offset(after ? 0 : offset));
+        return {
+          total: counted?.n ?? 0,
+          rows: rows.map(({ we, ...t }) => ({ ...storedWorkExpense(we, t.date), ...t })),
+        };
+      },
+
+      async confirmedThrough(to) {
+        const rows = await onClient((tx) => tx.select({
+          we: schema.workExpenses,
+          date: schema.transactions.date, description: schema.transactions.description,
+          counterparty: schema.transactions.counterparty, amount: schema.transactions.amount,
+          currency: schema.transactions.currency,
+        }).from(schema.workExpenses)
+          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
+          .where(and(
+            eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.state, "confirmed"),
+            lte(schema.transactions.date, to),
+          ))
+          .orderBy(asc(schema.transactions.date), asc(schema.workExpenses.transactionId)));
+        return rows.map(({ we, ...t }) => ({ ...storedWorkExpense(we, t.date), ...t }));
+      },
+
+      async confirmedAmong(transactionIds) {
+        if (!transactionIds.length) return [];
+        const rows = await onClient((tx) => tx.select({ transactionId: schema.workExpenses.transactionId, date: schema.transactions.date })
+          .from(schema.workExpenses)
+          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
+          .where(and(
+            eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.state, "confirmed"),
+            inArray(schema.workExpenses.transactionId, transactionIds),
+          )));
+        return rows.map((r) => ({ transactionId: r.transactionId, year: Number(r.date.slice(0, 4)) }));
+      },
+    },
+    /* --- end #58 --- */
     /* --- end khipu-private#147 --- */
 
     /* =======================================================================

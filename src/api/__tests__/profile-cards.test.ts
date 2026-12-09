@@ -61,7 +61,7 @@ const read = async (headers: Record<string, string>) =>
 
 /** Every member the three cards own, so "only its own" can be compared whole. */
 const members = (p: Awaited<ReturnType<typeof read>>) => ({
-  about: [p.residence, p.tax_answers, p.tax_notes, p.marginal_rate_source,
+  about: [p.residence, p.tax_answers, p.tax_notes, p.occupation, p.marginal_rate_source,
     p.preferences.dependants, p.preferences.net_monthly_income, p.preferences.risk_tolerance,
     p.preferences.horizon_years],
   targets: [p.preferences.target_savings_rate, p.preferences.emergency_months],
@@ -113,14 +113,14 @@ test("SAVING ABOUT YOU MOVES ITS MEMBERS, AND LEAVES THE TARGETS, THE THRESHOLDS
 
   const patch = ok(aboutYouPatch({
     residence: "DE", answers: { jointAssessment: true }, manualRate: false, marginalRate: "",
-    taxNotes: "second income abroad", dependants: 2, netMonthlyIncome: 4200,
+    taxNotes: "second income abroad", occupation: "Nurse", dependants: 2, netMonthlyIncome: 4200,
     riskTolerance: "aggressive", horizonYears: 12, horizonDerived: false,
   }));
   assert.equal((await send(headers, patch)).status, 200);
   const after = await read(headers);
 
   assert.deepEqual(members(after).about,
-    ["DE", { jointAssessment: true }, "second income abroad", "DERIVED", 2, 4200, "AGGRESSIVE", 12]);
+    ["DE", { jointAssessment: true }, "second income abroad", "Nurse", "DERIVED", 2, 4200, "AGGRESSIVE", 12]);
   assert.deepEqual(members(after).targets, members(before).targets);
   assert.deepEqual(members(after).flags, members(before).flags);
   assert.equal(after.preferences.retirement_date, "2055-06-30", "the saved retirement plan survives");
@@ -129,7 +129,7 @@ test("SAVING ABOUT YOU MOVES ITS MEMBERS, AND LEAVES THE TARGETS, THE THRESHOLDS
 
 test("A CARD'S PATCH NEVER NAMES A RETIREMENT ASSUMPTION", () => {
   const about = ok(aboutYouPatch({
-    residence: "DE", answers: {}, manualRate: true, marginalRate: "30", taxNotes: "",
+    residence: "DE", answers: {}, manualRate: true, marginalRate: "30", taxNotes: "", occupation: "",
     dependants: 0, netMonthlyIncome: 0, riskTolerance: "moderate", horizonYears: 15, horizonDerived: false,
   }));
   for (const p of [about, ok(targetsPatch({ targetSavingsRate: 20, emergencyMonths: 6 })),
@@ -151,7 +151,7 @@ test("A VALUE THAT IS NOT A NUMBER IS REFUSED BY ITS OWN CARD, AND ANOTHER CARD 
 
 test("A MANUAL RATE OUTSIDE 0 TO 100 IS REFUSED BEFORE IT IS SENT", () => {
   const r = aboutYouPatch({
-    residence: "XX", answers: {}, manualRate: true, marginalRate: "130", taxNotes: "",
+    residence: "XX", answers: {}, manualRate: true, marginalRate: "130", taxNotes: "", occupation: "",
     dependants: 0, netMonthlyIncome: 0, riskTolerance: "moderate", horizonYears: 15, horizonDerived: false,
   });
   assert.equal(r.ok, false);
@@ -184,7 +184,7 @@ test("THE OTHER RETIREMENT NUMBERS ARE REFUSED OUT OF RANGE: 422, NOTHING STORED
 });
 
 const ABOUT = {
-  residence: "XX", answers: {}, taxNotes: "", dependants: 0, netMonthlyIncome: 0,
+  residence: "XX", answers: {}, taxNotes: "", occupation: "", dependants: 0, netMonthlyIncome: 0,
   riskTolerance: "moderate", horizonYears: 15, horizonDerived: false,
 } as const;
 
@@ -202,4 +202,38 @@ test("A CLEARED NUMBER FIELD READS AS NOT A NUMBER AND IS REFUSED, NOT SAVED AS 
   const bad = targetsPatch({ targetSavingsRate: numberFromInput(""), emergencyMonths: 6 });
   assert.equal(bad.ok, false);
   assert.match(bad.ok ? "" : bad.message, /Target savings rate must be a number/);
+});
+
+/* ---------------------------------------------------------------------------
+   OCCUPATION (#57, ADR-0037): saved from About you, beside residence, and read back.
+--------------------------------------------------------------------------- */
+
+test("THE CARD SENDS A TRIMMED OCCUPATION, AND A BLANK BOX CLEARS IT", () => {
+  assert.equal(ok(aboutYouPatch({ ...ABOUT, manualRate: false, marginalRate: "", occupation: "  Teacher " })).occupation,
+    "Teacher");
+  const cleared = ok(aboutYouPatch({ ...ABOUT, manualRate: false, marginalRate: "", occupation: "   " }));
+  assert.equal(cleared.occupation, null, "null, not an empty string: only null clears over the wire");
+});
+
+test("AN OCCUPATION IS SET, CHANGED AND CLEARED OVER THE API, AND SURVIVES ANOTHER CARD'S SAVE", async () => {
+  const { headers } = await owner();
+  assert.equal((await read(headers)).occupation, null);
+
+  assert.equal((await send(headers, { occupation: "Software engineer" })).status, 200);
+  assert.equal((await read(headers)).occupation, "Software engineer");
+  assert.equal((await send(headers, { occupation: "Nurse" })).status, 200);
+  assert.equal((await read(headers)).occupation, "Nurse");
+
+  assert.equal((await send(headers, ok(targetsPatch({ targetSavingsRate: 25, emergencyMonths: 6 })))).status, 200);
+  assert.equal((await read(headers)).occupation, "Nurse", "the Targets card does not touch it");
+
+  assert.equal((await send(headers, { occupation: null })).status, 200);
+  assert.equal((await read(headers)).occupation, null);
+});
+
+test("AN OCCUPATION OVER THE LIMIT IS REFUSED OVER THE API AND NOT STORED", async () => {
+  const { headers } = await owner();
+  await send(headers, { occupation: "Pilot" });
+  assert.equal((await send(headers, { occupation: "x".repeat(121) })).status, 400, "the spec's maxLength");
+  assert.equal((await read(headers)).occupation, "Pilot");
 });

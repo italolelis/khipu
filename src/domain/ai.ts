@@ -40,6 +40,10 @@ export type NewAiCall = {
   promptTokens: number;
   completionTokens: number;
   costUsd: number;
+  /** Prompt tokens the provider served from its cache. 0 when it reported none. */
+  cachedTokens: number;
+  /** Prompt tokens this call wrote to the cache. 0 when it reported none. */
+  cacheWriteTokens: number;
   /** How many things this call decided — merchants grouped, findings, etc. */
   itemCount: number;
 };

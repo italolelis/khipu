@@ -27,6 +27,7 @@
    the network. Its caches moved here with the code that used them, unchanged in
    size and lifetime (see each).
 --------------------------------------------------------------------------- */
+import { recordDailyScore } from "@/lib/health-score-read";
 import { loadFxRates } from "@/lib/money/currency";
 import { costOf } from "@/lib/portfolio";
 import { availableBenchmarks, defaultBenchmark, OVERRIDE_KEY, type Benchmark } from "@/lib/prices/benchmark";
@@ -421,6 +422,12 @@ export async function considerPriceRefresh(
   options: { report?: RunReport } = {},
 ): Promise<PriceRefreshConsideration> {
   assertMay(ctx, "considerPriceRefresh", "khipu.portfolio.write");
+  /* THE DAILY HEALTH SNAPSHOT RIDES THIS CALL, because it is the one thing left
+     that runs on a page load and decides server-side whether anything is due.
+     It used to ride the Source sync trigger, which ADR-0017 removed. One
+     snapshot a day, written only if no import, sync or advice has written one
+     already (ADR-0008); never throws. */
+  await recordDailyScore(ctx.scope);
   const now = input.now ?? new Date().toISOString();
   const settings = ctx.scope.store.settings;
 

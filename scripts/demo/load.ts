@@ -163,11 +163,6 @@ function dashboardFile(today: Ymd) {
         { category: "Investing", bucket: "invest", amount: 500 },
       ],
     })),
-    /* NO `oneOffs`. A one-off tied to a month cannot be seeded: `one_offs.period_id`
-       references `periods.id` (a UUID) while this file's `periodId` is the month key,
-       and `views/Cashflow.tsx` compares against the key — so neither value both
-       stores and shows. One with no month is legal, and then shows under EVERY month,
-       which is the wrong lesson for a demo. Left out until the two ends agree (#22). */
   };
 }
 

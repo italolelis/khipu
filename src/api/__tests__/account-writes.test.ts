@@ -162,6 +162,20 @@ test("PATCH IS A MERGE PATCH: A MEMBER LEFT OUT IS UNCHANGED", async () => {
   assert.equal((await changes(scope)).length, 2, "create and update");
 });
 
+test("OWNERSHIP SHARE IS READ BACK AS IT WAS WRITTEN, AND null IS THE DEFAULT (#47)", async () => {
+  /* A field a client can write and never read is one it cannot check, so the
+     read carries it: on the PATCH's answer and on a plain GET afterwards. */
+  const { headers, id } = await withAccount();
+  const before = await callApi("GET", `/api/accounts/${id}`, { headers });
+  assert.equal((before.body as { ownership_share: number | null }).ownership_share, null);
+  const r = await patch(headers, id, { ownership_share: 0.3 });
+  assert.equal((r.body as { ownership_share: number | null }).ownership_share, 0.3);
+  const read = await callApi("GET", `/api/accounts/${id}`, { headers });
+  assert.equal((read.body as { ownership_share: number | null }).ownership_share, 0.3);
+  const cleared = await patch(headers, id, { ownership_share: null });
+  assert.equal((cleared.body as { ownership_share: number | null }).ownership_share, null);
+});
+
 test("PATCH: null CANNOT REMOVE A REQUIRED MEMBER, AN UNKNOWN MEMBER IS REFUSED, plain JSON IS 415", async () => {
   const { headers, id } = await withAccount();
   assert.equal((await patch(headers, id, { name: null })).status, 400);

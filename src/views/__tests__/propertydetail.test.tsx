@@ -8,7 +8,7 @@ const { PropertyDetail } = await import("@/views/PropertyDetail");
 const { propertyFormOptions, costOptions } = await import("@/lib/property/options");
 const { PROPERTY_VIEWS } = await import("@/lib/navigation");
 import type { PropertyInBase } from "@/lib/property/present";
-import type { HoldingMilestone, UnlinkedInstalment } from "@/lib/property/index";
+import type { HoldingReading, UnlinkedInstalment } from "@/lib/property/index";
 
 /* ---------------------------------------------------------------------------
    One property, five readings, and four different reasons a total is short.
@@ -57,6 +57,7 @@ const property = (over: Partial<PropertyInBase> = {}): PropertyInBase => ({
   currency: "EUR", areaSqm: 78,
   contractDate: "2023-04-11", completionDate: "2024-09-30",
   handoverDate: "2024-10-15", soldDate: null, soldPrice: null, note: null,
+  landSharePct: null, landShareSource: null, ownershipShare: 1,
 
   atCost: 452_000, purchasePrice: 420_000,
   acquisitionCosts: 32_000, financingCosts: 4_100, runningCosts: 1_800,
@@ -91,7 +92,7 @@ const at = (key: string) => { current = key; };
 
 const draw = (opts: {
   property?: PropertyInBase;
-  milestone?: HoldingMilestone;
+  holding?: HoldingReading;
   unlinked?: UnlinkedInstalment[];
 } = {}) => {
   const p = opts.property ?? property();
@@ -106,7 +107,7 @@ const draw = (opts: {
       dismissedProposals={[]}
       seriesProposals={[]}
       aiConnected={false}
-      milestone={opts.milestone}
+      holding={opts.holding ?? {}}
       unlinked={opts.unlinked ?? []}
     />,
   );
@@ -289,10 +290,12 @@ test("A HOLDING PERIOD IS SHOWN WHERE A RULE EXISTS", () => {
      date and nothing more: no tax figure, and no advice. */
   at("purchase");
   const read = reading(draw({
-    milestone: {
-      label: "Ten years from the contract date", localName: "Spekulationsfrist",
-      on: "2033-04-11", daysAway: 2_417, reached: false,
-      note: "A sale after this date is free of German speculation tax on the gain.",
+    holding: {
+      milestone: {
+        label: "Ten years from the contract date", localName: "Spekulationsfrist",
+        on: "2033-04-11", daysAway: 2_417, reached: false,
+        note: "A sale after this date is free of German speculation tax on the gain.",
+      },
     },
   }));
   at("purchase");
@@ -303,12 +306,32 @@ test("A HOLDING PERIOD IS SHOWN WHERE A RULE EXISTS", () => {
   assert.match(read, /none of this is advice/);
 });
 
-test("AND WHERE NONE IS DECLARED THERE IS SILENCE, not another country's rule", () => {
+test("AND WHERE THE RESIDENCE DECLARES NONE THE REASON IS SAID, not another country's rule", () => {
   at("purchase");
-  const read = reading(draw({ property: property({ countryCode: "PT" }) }));
+  const read = reading(draw({
+    property: property({ countryCode: "DE" }),
+    holding: { withheld: "Portugal has no holding period in Khipu's rules for it" },
+  }));
   at("purchase");
 
-  assert.doesNotMatch(read, /Spekulationsfrist|Holding period/);
+  assert.match(read, /No date: Portugal has no holding period/);
+  assert.doesNotMatch(read, /Spekulationsfrist/);
+});
+
+test("A PROPERTY ABROAD SHOWS THE TREATY NOTICE BESIDE THE DATE", () => {
+  at("purchase");
+  const read = reading(draw({
+    holding: { withheld: "needs the contract date", treatyNotice: "This property is in Portugal and your tax residence is Germany. Khipu does not model tax treaties." },
+    property: property({ countryCode: "PT" }),
+  }));
+  at("purchase");
+
+  assert.match(read, /does not model tax treaties/);
+});
+
+test("AND NOTHING AT ALL IS DRAWN WHEN THERE IS NEITHER A DATE NOR A REASON", () => {
+  at("purchase");
+  assert.doesNotMatch(reading(draw()), /Holding period/);
 });
 
 test("A PAID INSTALMENT WITH NO PAYMENT LINKED IS SURFACED, and offers its candidate", () => {

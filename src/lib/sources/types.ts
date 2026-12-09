@@ -79,7 +79,48 @@ export type Capabilities = {
   holdings: false | "reports" | "derives";
   /** Can fetch only what changed since a date, rather than everything. */
   incremental: boolean;
+  /* --- #47 --- */
+  /**
+   * What this Source says about Tax at source. ABSENT MEANS IT HAS NOT SAID, and
+   * a Tax pack withholds every line that needs the fact rather than assume
+   * either reading: "no tax row" from a Source that never reports tax is not
+   * "no tax was taken".
+   */
+  taxAtSource?: TaxAtSource;
+  /* --- end #47 --- */
 };
+
+/* --- #47 ---------------------------------------------------------------------
+   WHAT A SOURCE'S EXPORT MEANS FOR TAX, declared where only the adapter knows it
+   (the same move as `balances` and `holdings` above). A Tax pack reads these
+   three facts and nothing else about the Source; it never guesses them from the
+   rows. ADR-0036: a missing input is withheld, never inferred. */
+export type TaxAtSource = {
+  /**
+   * `"gross"`: a payment is written at its gross, and the tax taken from it as
+   * Tax at source rows beside it (`RawTransaction.taxOf`) that sum with it to the
+   * cash received. A payment with no such row had none taken.
+   * `"net"`: payments arrive as the cash received and nothing says what was
+   * taken, so the gross and the tax are both unknown.
+   */
+  payments: "gross" | "net";
+  /**
+   * The residences whose tax this Source deducts itself, as a domestic paying
+   * agent: `["DE"]` for a German bank. Its income then reached the reader taxed
+   * at home and is on its own Tax certificate; a Source that deducts for nobody
+   * is, for that reader, a foreign one. `from` is the first day it did so, for a
+   * Source that became a paying agent partway through its life: before it, the
+   * same rows are a foreign broker's and the reader declares them.
+   */
+  deductsFor: Array<{ country: string; from?: string }>;
+  /**
+   * `"itemised"`: each tax is its own row, so foreign tax can be told from tax
+   * at home. `"lump"`: one figure per payment that the Source does not break
+   * down, which is not split by Khipu unless the Source makes clear what it holds.
+   */
+  breakdown: "itemised" | "lump";
+};
+/* --- end #47 --- */
 
 /**
  * Roughly what pulling the FULL history costs.
@@ -139,6 +180,10 @@ export type RawAccount = {
   balanceAsOf?: string;
   /** IBAN or similar, used to detect transfers between the user's own accounts. */
   iban?: string | null;
+  /* --- #47 --- */
+  /** The Source says more than one person holds this account. Only ever from the Source's own word. */
+  joint?: boolean;
+  /* --- end #47 --- */
 };
 
 export type RawTransaction = {
@@ -184,6 +229,18 @@ export type RawTransaction = {
    * happened.
    */
   movement?: "trade" | "transfer";
+  /* --- #47 --- */
+  /**
+   * THIS ROW IS TAX AT SOURCE: the `externalId` of the payment it was taken
+   * from, in the same account. Signed negative, like any money out, so the
+   * payment and its tax rows sum to the cash received (GLOSSARY § Tax at source).
+   */
+  taxOf?: string;
+  /** The country that levied it, and ONLY when the Source states it. Never inferred. */
+  taxCountry?: string;
+  /** The Security a dividend or distribution was paid on, when the Source names it. */
+  paidOnIsin?: string;
+  /* --- end #47 --- */
 };
 
 export type RawHolding = {

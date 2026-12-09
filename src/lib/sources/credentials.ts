@@ -1,5 +1,6 @@
 import { decrypt, encrypt, fingerprint } from "@/lib/crypto";
 import type { Scope } from "@/lib/scope";
+import { isRetired } from "@/domain/connections";
 import type { Credentials } from "./types";
 
 /* ---------------------------------------------------------------------------
@@ -135,5 +136,8 @@ export async function listConnections(scope: Scope) {
      `secret` field at all, so a projection widened by hand is a compile error
      rather than an AES envelope in an RSC payload. AGENTS.md: credentials are
      "never returned to the browser — only a masked fingerprint". */
-  return scope.store.connections.list();
+  /* A RETIRED API ROUTE IS NOT A CONNECTION THE READER MANAGES HERE (#86): it never fetches again and its
+     Connection stays only as the marker of its span and the carrier of the revoke reminder, which the
+     bank's row shows. Listed, it would offer a Sync, a test and a Disconnect, none of which it can do. */
+  return (await scope.store.connections.list()).filter((c) => !isRetired(c));
 }

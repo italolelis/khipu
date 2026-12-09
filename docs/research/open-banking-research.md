@@ -75,6 +75,22 @@ this is the index. Words in **bold** are in `GLOSSARY.md`.
   no longer arises (ADR-0017).
 - **The product says "connect your bank"** and names the Aggregator only on its
   setup card in Settings. The privacy policy and DPA name it.
+- **Decided 2026-12-09** (ADR-0016 amended): running cost is a fifth bunq condition;
+  a Consent is its own record beside the Connection; booked rows only, ids per
+  ADR-0015; tests against a fake of the port. Plaid is the US candidate, not
+  an EU one. Build order: roadmap § 3.3a (spike, Node runtime
+  upgrade, ADR-0017, the port, ADR-0015, bunq comparison, switch).
+- **The spike** (decided 2026-12-09) ships the Enable Banking mapper as production
+  code with unit tests over invented fixtures built from the OpenAPI spec; the
+  script around it runs twice, against the Mock ASPSP and then against the
+  maintainer's bunq in restricted mode. It writes nothing to any database. Raw
+  responses stay in a scratch directory and are never committed; it prints a
+  structural summary (fields, presence rates, enum values, no values), the rows
+  mapped and refused by reason, and the balance types seen. No callback route: the
+  redirect points at an HTTPS URL Khipu does not serve and the `code` is pasted
+  from the address bar. Continuity with bunq's stored ids is left to the two-week
+  comparison on the homelab, where both Routes are live; the local database is
+  stale.
 - **Open questions for Enable Banking**: whether the account whitelist survives a
   re-authorisation, and what a paid tier would cost.
 

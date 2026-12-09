@@ -16,6 +16,7 @@ import type { Scope } from "@/lib/scope";
 import { memo } from "@/lib/cache";
 import { daysBetween } from "@/lib/subscriptions/cadence";
 import { getJurisdiction } from "@/lib/tax/registry";
+import { countryNameOf, treatyNoticeFor } from "@/lib/tax/geography";
 import { balanceAt, drawdowns, schedule, type LoanTerms, type Method } from "./schedule";
 import { addMonths } from "@/lib/holding-period";
 import { COST_KINDS, costKind, purposeOf, type CostPurpose } from "./kinds";
@@ -246,6 +247,12 @@ export type PropertyView = {
   handoverDate: string | null;
   soldDate: string | null;
   soldPrice: number | null;
+  /* --- #48 --- */
+  landSharePct: number | null;
+  landShareSource: string | null;
+  /** The reader's part, a fraction 0..1. */
+  ownershipShare: number;
+  /* --- end #48 --- */
   note: string | null;
 
   /** Price plus every capitalised cost. A fact, checkable against transactions. */
@@ -698,6 +705,8 @@ async function build(scope: Scope): Promise<PropertyView[]> {
       areaSqm: p.areaSqm, contractDate: p.contractDate,
       completionDate: p.completionDate, handoverDate: p.handoverDate,
       soldDate: p.soldDate, soldPrice: p.soldPrice, note: p.note,
+      landSharePct: p.landSharePct, landShareSource: p.landShareSource,
+      ownershipShare: p.ownershipShare,
       atCost, purchasePrice, acquisitionCosts, financingCosts, runningCosts,
       committedCosts, committedExcluded, overdueCosts, costs, claimedTransactions: claimedByProperty.get(p.id) ?? 0,
       value: marked ? marked.value : atCost,
@@ -786,6 +795,14 @@ export type PropertyInput = {
   handoverDate?: string | null;
   soldDate?: string | null;
   soldPrice?: number | null;
+  /* --- #48 --- */
+  /** Share of the price that is land, a percentage. Only the building depreciates. */
+  landSharePct?: number | null;
+  /** contract | authority | valuation | estimate. */
+  landShareSource?: string | null;
+  /** The reader's part of the property, a fraction 0..1. Defaults to all of it. */
+  ownershipShare?: number;
+  /* --- end #48 --- */
   note?: string | null;
 };
 
@@ -846,7 +863,27 @@ function checkProperty(input: Partial<PropertyInput>, partial: boolean) {
       throw new Error("The sale price has to be a positive amount.");
     }
   }
+  /* --- #48 --- */
+  if (input.landSharePct != null) {
+    if (!Number.isFinite(input.landSharePct) || input.landSharePct < 0 || input.landSharePct >= 100) {
+      throw new Error("The land share is a percentage from 0 up to, but not including, 100.");
+    }
+  }
+  if (input.landShareSource != null && !LAND_SHARE_SOURCES.includes(input.landShareSource)) {
+    throw new Error(`"${input.landShareSource}" is not a land share source. Pick contract, authority, valuation or estimate.`);
+  }
+  if (input.ownershipShare !== undefined) {
+    /* Above zero and up to one: a share of nothing owns nothing and would zero
+       every figure of the property silently, and above one is more than all of it. */
+    if (!Number.isFinite(input.ownershipShare) || input.ownershipShare <= 0 || input.ownershipShare > 1) {
+      throw new Error("The ownership share is a fraction above 0 and up to 1 (0.5 is half).");
+    }
+  }
+  /* --- end #48 --- */
 }
+
+/** Where a land share came from, strongest first: the contract's allocation outranks an estimate. */
+export const LAND_SHARE_SOURCES = ["contract", "authority", "valuation", "estimate"];
 
 /** Create a property from the four fields that matter, and return its id. */
 export async function createProperty(scope: Scope, input: PropertyInput): Promise<number> {
@@ -869,6 +906,9 @@ export async function createProperty(scope: Scope, input: PropertyInput): Promis
     handoverDate: input.handoverDate ?? null,
     soldDate: input.soldDate ?? null,
     soldPrice: input.soldPrice ?? null,
+    landSharePct: input.landSharePct ?? null,
+    landShareSource: input.landShareSource ?? null,
+    ownershipShare: input.ownershipShare ?? 1,
     note: input.note ?? null,
   });
   return created.id;
@@ -919,6 +959,9 @@ export async function updateProperty(
   assign("handoverDate", patch.handoverDate ?? null);
   assign("soldDate", patch.soldDate ?? null);
   assign("soldPrice", patch.soldPrice ?? null);
+  assign("landSharePct", patch.landSharePct ?? null);
+  assign("landShareSource", patch.landShareSource ?? null);
+  assign("ownershipShare", patch.ownershipShare);
   assign("note", patch.note ?? null);
 
   if (!Object.keys(set).length) return;
@@ -1012,6 +1055,29 @@ function checkCost(input: Partial<CostInput>, existing?: PropertyCost) {
 }
 
 /**
+ * A confirmed Work expense cannot be claimed by a Property (#58, ADR-0037).
+ *
+ * THE OTHER HALF OF A REFUSAL `markWorkExpense` MAKES. A Property's claim takes a
+ * Transaction out of spending because something else accounts for it; a Work expense
+ * stays in spending and is declared on its own form, so one purchase on both is a
+ * double count. Called at every write that links a Transaction (a cost, an instalment's
+ * payment, a loan event, and an accepted series), because the claim is derived from
+ * those links and a path that skipped the check would be the one that double counts.
+ *
+ * ONLY `confirmed` COUNTS. A model's waiting proposal or a rejected one is no Work
+ * expense, and refusing the reader's Property over a guess would be a model's word
+ * reaching a figure without the reader's hand (ADR-0031).
+ */
+async function refuseWorkExpense(scope: Scope, transactionId: number): Promise<void> {
+  if ((await scope.store.workExpenses.find(transactionId))?.state === "confirmed") {
+    throw new Error(
+      "That Transaction is a Work expense, so a Property cannot also claim it. "
+      + "Undo the Work expense first if it belongs to the Property.",
+    );
+  }
+}
+
+/**
  * A linked transaction and split must be the reader's own.
  *
  * WITHOUT THIS, `transactionId` AND `splitId` ARE A CROSS-TENANT HANDLE. They
@@ -1028,6 +1094,7 @@ async function checkLinks(scope: Scope, input: Partial<CostInput>): Promise<void
   if (input.transactionId != null) {
     const tx = await scope.store.transactions.find(input.transactionId);
     if (!tx) throw new Error("No such transaction.");
+    await refuseWorkExpense(scope, tx.id);
   }
   if (input.splitId != null) {
     /* `splits.find` IS WHY khipu-private#144 ADDED A METHOD TO A PORT IT DOES NOT OWN. The
@@ -1042,6 +1109,8 @@ async function checkLinks(scope: Scope, input: Partial<CostInput>): Promise<void
     if (input.transactionId != null && split.transactionId !== input.transactionId) {
       throw new Error("That split belongs to a different transaction.");
     }
+    /* A SPLIT CLAIMS ITS PARENT'S ALLOCATION, so the Work expense that matters is the parent's. */
+    await refuseWorkExpense(scope, split.transactionId);
   }
 }
 
@@ -1283,6 +1352,7 @@ export async function markInstalmentPaid(
   if (transactionId != null) {
     const tx = await scope.store.transactions.find(transactionId);
     if (!tx) throw new Error("No such transaction.");
+    await refuseWorkExpense(scope, tx.id);
   }
   // Passing null for `paidOn` un-pays it, which is the undo for a mistake.
   /* THE LINK IS ONLY TOUCHED WHEN IT IS GIVEN. Writing `transactionId ?? null`
@@ -1540,6 +1610,7 @@ export async function addLoanEvent(scope: Scope, input: LoanEventInput): Promise
   if (input.transactionId != null) {
     const tx = await scope.store.transactions.find(input.transactionId);
     if (!tx) throw new Error("No such transaction.");
+    await refuseWorkExpense(scope, tx.id);
   }
   const created = await scope.store.loans.addEvent({
     loanId: input.loanId,
@@ -1776,13 +1847,11 @@ export async function costProposals(
 ): Promise<CostProposal[]> {
   const property = await owned(scope, propertyId);
   /* PERFORMANCE ONLY, AND MUTATION SAID SO. `detectCosts` already returns
-     nothing without a pack, so deleting this line changes no answer — it only
+     nothing without a pack, so deleting this line changes no answer: it only
      stops the scan reading two thousand rows to match none of them. Kept for
      that, not for correctness, and labelled so nobody adds a test that pretends
      otherwise. */
   if (!getJurisdiction(property.countryCode).property) return [];
-
-  const dismissed = await dismissedKeys(scope, propertyId);
 
   /* THROUGH THE REPORTING PORT, BECAUSE `transaction_allocations` IS A VIEW AND
      THE CLAIM IS THE WHOLE POINT OF READING IT. This was a raw
@@ -1790,7 +1859,40 @@ export async function costProposals(
      each clause now live in `src/storage/{sqlite,postgres}/sql/
      unclaimed-allocations.sql`, one file per dialect, which is where ADR-0004
      wants the queries that carry domain knowledge. */
-  const rows = await scope.store.reports.unclaimedAllocations(COST_PROPOSAL_SCAN);
+  const [rows, loans] = await Promise.all([unclaimedCharges(scope), scope.store.loans.list()]);
+  return proposalsAmong(scope, property, rows, loans);
+}
+
+/** The charges nobody has claimed, as `unclaimedAllocations` returns them. */
+export type UnclaimedRows = Awaited<ReturnType<Scope["store"]["reports"]["unclaimedAllocations"]>>;
+
+/** The charges a proposal scan looks at, capped as `costProposals` caps them. */
+export function unclaimedCharges(scope: Scope): Promise<UnclaimedRows> {
+  return scope.store.reports.unclaimedAllocations(COST_PROPOSAL_SCAN);
+}
+
+/**
+ * `costProposals` over reads the caller already holds.
+ *
+ * THE TAX PACK ASKS FOR EVERY PROPERTY'S AT ONCE, for every year it lists, and
+ * re-reading the loans and the scan per property per year is the loop of
+ * queries `lib/tax/property-facts.ts` exists to avoid. Same answer by
+ * construction: `costProposals` is this with its own reads.
+ */
+export async function proposalsAmong(
+  scope: Scope, property: Pick<Property, "id" | "countryCode" | "currency">,
+  rows: UnclaimedRows, loans: Loan[],
+): Promise<CostProposal[]> {
+  if (!getJurisdiction(property.countryCode).property) return [];
+  const propertyId = property.id;
+  const dismissed = await dismissedKeys(scope, propertyId);
+  /* EVERY LOAN, NOT ONLY THIS PROPERTY'S: a lender's debit names the loan it is
+     for, so one naming another property's loan is that property's to propose. */
+  const ref = (l: Loan) => ({ name: l.name, lender: l.lender, reference: l.reference });
+  const named = {
+    own: loans.filter((l) => l.propertyId === propertyId).map(ref),
+    others: loans.filter((l) => l.propertyId !== propertyId).map(ref),
+  };
 
   return detectCosts(
     rows
@@ -1800,7 +1902,7 @@ export async function costProposals(
         splitId: r.splitId,
         date: r.date,
         amount: r.amount,
-        /* The property's currency, NOT the transaction's — the view does not
+        /* The property's currency, NOT the transaction's: the view does not
            carry one. Accepting writes a cost in the property's currency, so
            showing anything else here would promise a conversion that the accept
            path does not perform. */
@@ -1810,6 +1912,7 @@ export async function costProposals(
       }))
       .filter((r) => !dismissed.has(r.key)),
     property.countryCode,
+    named,
   );
 }
 
@@ -2144,6 +2247,8 @@ export async function acceptInstalmentSeries(
       + `Measured at about ${proposal.impliedRatePct}% ${proposal.every} — check against the contract.`
     : `Detected from ${proposal.charges.length} payments to ${proposal.name}.`;
 
+  for (const c of proposal.charges) await refuseWorkExpense(scope, c.id);
+
   // One insert: a half-written plan reports an outstanding total that looks
   // real. `addInstalments` is plural precisely so that is the only shape.
   return (await scope.store.properties.addInstalments(
@@ -2339,7 +2444,9 @@ export function suggestedCosts(
      `atCost`, where it would inflate the cost base a little more every year.
      The header above says this list is for prefilling a form; this is what that
      means once a pack knows about more than buying. */
-  return pack.costs.filter((c) => purposeOf(c.kind) !== "running").map((c) => {
+  /* Nor loan interest: a financing cost, but a monthly one, which a purchase form
+     would put into the cost base the same way. */
+  return pack.costs.filter((c) => purposeOf(c.kind) !== "running" && !c.recurring).map((c) => {
     const ratePct = c.byRegion ? regional?.transferTaxPct : c.ratePct;
     const core = costKind(c.kind);
     return {
@@ -2404,25 +2511,62 @@ export type HoldingMilestone = {
   note: string;
 };
 
+/** What the holding-period section of a Property draws: a date, or why there is none. */
+export type HoldingReading = {
+  milestone?: HoldingMilestone;
+  /** Present exactly when there is no milestone; names the condition, not the absence. */
+  withheld?: string;
+  /** Present on a Property outside the reader's residence, whatever the milestone. */
+  treatyNotice?: string;
+};
+
+
 /**
- * When a holding period is reached, for a property that has one.
+ * When a holding period is reached, for a property the reader's residence has a
+ * rule for.
+ *
+ * THE RESIDENCE DECLARES THE PERIOD, NOT THE PROPERTY'S COUNTRY (spec #43,
+ * ADR-0036, GLOSSARY "Holding period"). A resident's own tax follows the
+ * resident, so a flat abroad has the same date as one at home. This used to
+ * read the property's own country pack, which gave a Portuguese resident the
+ * German ten years on a flat in Germany: a rule that is not theirs, shown as a
+ * date. The property's country pack keeps its local facts (costs, regions) and
+ * nothing here.
  *
  * Derived from the CONTRACT date where the pack says so, because on an off-plan
  * purchase the contract can precede handover by years and using the wrong one
- * moves this date by that much. Returns nothing when the pack has no such rule
- * or the date it needs has not been entered — silence rather than a guess.
+ * moves this date by that much. With no rule or no date the answer is a
+ * withheld reason, never a guess.
+ *
+ * A Property abroad also carries a notice that two countries are involved and
+ * that Khipu does not model treaties, because a treaty may give the Property's
+ * country the right to tax the sale instead.
  */
-export function holdingMilestone(p: {
+export function holdingReading(p: {
   countryCode: string | null; contractDate: string | null;
   completionDate?: string | null; handoverDate?: string | null;
-}, asOf: string): HoldingMilestone | undefined {
-  const rule = getJurisdiction(p.countryCode).property?.holdingPeriod;
-  if (!rule) return undefined;
+}, asOf: string, residence: string | null): HoldingReading {
+  const home = residence?.toUpperCase() ?? null;
+  const abroad = p.countryCode?.toUpperCase() ?? null;
+  const treatyNotice = home && abroad && home !== abroad
+    ? `${treatyNoticeFor(home, abroad)}, so the date above follows your residence; `
+      + `a treaty may give ${countryNameOf(abroad)} the right to tax a sale instead.`
+    : undefined;
 
-  const from = rule.from === "contract" ? p.contractDate
+  if (!home) {
+    return { withheld: "needs your tax residence, which has not been set (Settings, Financial profile)", treatyNotice };
+  }
+  const rule = getJurisdiction(home).property?.holdingPeriod;
+  if (!rule) {
+    return { withheld: `${countryNameOf(home)} has no holding period in Khipu's rules for it`, treatyNotice };
+  }
+
+  const fromDate = rule.from === "contract" ? p.contractDate
     : rule.from === "completion" ? p.completionDate
     : p.handoverDate;
-  if (!from) return undefined;
+  if (!fromDate) {
+    return { withheld: `needs the ${rule.from} date, which has not been entered`, treatyNotice };
+  }
 
   /* THE DATE WAS A YEAR-ADDITION AND IT WAS A DAY EARLY. `Date.UTC(y + years,
      …)` is the anniversary, and §188(2) BGB ends the period at the END of that
@@ -2433,12 +2577,19 @@ export function holdingMilestone(p: {
      Shared with the crypto rule now: `lib/holding-period` is the one place the
      statute is expressed, because two implementations of a legal rule had
      already produced two different dates for one reader. */
-  const on = periodPassesOn(from, rule.years);
-  if (!on) return undefined;
+  const on = periodPassesOn(fromDate, rule.years);
+  if (!on) return { withheld: `the ${rule.from} date is not a valid date`, treatyNotice };
   const daysAway = daysUntil(on, asOf);
 
   return {
-    label: rule.label, localName: rule.localName, on, daysAway,
-    reached: daysAway <= 0, note: rule.note,
+    milestone: {
+      label: rule.label, localName: rule.localName, on, daysAway,
+      reached: daysAway <= 0, note: rule.note,
+    },
+    treatyNotice,
   };
 }
+
+export const holdingMilestone = (
+  p: Parameters<typeof holdingReading>[0], asOf: string, residence: string | null,
+): HoldingMilestone | undefined => holdingReading(p, asOf, residence).milestone;

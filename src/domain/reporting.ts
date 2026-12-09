@@ -85,7 +85,7 @@
  * levels, and a cycle — that prove the two agree.
  */
 import type { StoredEmployer, StoredGrant } from "./equity";
-import type { ShareMovement } from "./transactions";
+import type { RowRoute, ShareMovement } from "./transactions";
 
 /**
  * Health counters for the status bar.
@@ -368,6 +368,35 @@ export type SourceHolding = {
  * is shared with the adapters, because two implementations of the same fold
  * WILL disagree and the disagreement looks like a position list either way.
  */
+/** One account's delivery by one Route, as `Reporting.routeSpans` reads it (#84). */
+export type RouteSpanRow = {
+  accountId: string;
+  /** The account's Source id, for resolving a NULL `route`. */
+  institution: string | null;
+  route: RowRoute | null;
+  /** `YYYY-MM-DD`, the first and last day this Route delivered a row. */
+  first: string;
+  last: string;
+  /** Epoch seconds: when this Route's first row on the account was imported. */
+  arrived: number;
+  rows: number;
+};
+
+/** One account's movements delivered by one stored Route on one day, as `Reporting.routeDays` reads them (#85). */
+export type RouteDayRow = {
+  accountId: string;
+  /** The account's Source id, for resolving a NULL `route` as `RouteSpanRow` does. */
+  institution: string | null;
+  route: RowRoute | null;
+  /** `YYYY-MM-DD`. */
+  date: string;
+  rows: number;
+  /** The signed sum of the day's amounts. */
+  total: number;
+  /** How many of the day's rows an adapter or a Rule flagged internal (#86, ADR-0016 condition 3). */
+  internal: number;
+};
+
 export type SecurityMove = {
   securityId: string;
   accountId: string;
@@ -453,6 +482,28 @@ export type TradedSecurity = {
    because a second query answering a question an existing single-table read
    already answers is the drift ADR-0004 exists to stop.
 =========================================================================== */
+
+/* --- #47 ---
+ * One row of capital income or of the Tax at source taken from it, for a Tax
+ * pack (`../storage/sqlite/sql/tax-income.sql`). Unconverted and unsummed: the
+ * pack pairs each tax with the payment it names and converts at the row's date.
+ */
+export type TaxIncomeRow = {
+  id: number;
+  accountId: string;
+  externalId: string;
+  date: string;
+  amount: number;
+  currency: string;
+  description: string;
+  /** The Security it was paid on, when the Source named one. */
+  paidOn: string | null;
+  /** For a tax row, the payment it was taken from (its external id, same account). */
+  taxOf: string | null;
+  taxCountry: string | null;
+  kind: "dividend" | "interest" | "tax";
+};
+/* --- end #47 --- */
 
 /**
  * One trade: a transaction that moved a security. `src/lib/performance.ts`
@@ -1089,6 +1140,8 @@ export type AccountOverviewRow = {
   institution: string | null;
   externalId: string | null;
   sourceKey: string | null;
+  /** The reader's share of the account for tax forms (#47); null is the default. */
+  ownershipShare: number | null;
   /** `::int` on Postgres — see the header on `count(*)`. */
   transactions: number;
   /** The newest transaction's date, or null for an account with none. */
@@ -1196,6 +1249,10 @@ export type AiSpend = {
   /** `::int` on Postgres — see the header. */
   calls: number;
   totalUsd: number;
+  /** Prompt tokens served from the provider's cache, summed. `::int` on Postgres. */
+  cachedTokens: number;
+  /** Prompt tokens written to the provider's cache, summed. `::int` on Postgres. */
+  cacheWriteTokens: number;
 };
 
 /** One uncategorised, non-internal transaction's text and sign, for grouping. */
@@ -1617,6 +1674,23 @@ export interface Reporting {
 
   /** Inflows nothing has claimed, newest first, for the equity link picker. */
   unclaimedInflows(): Promise<UnclaimedInflow[]>;
+  /**
+   * Which of these Transactions a Property has claimed, by any of the ways it claims:
+   * a cost, an instalment or a loan event, on the whole payment or on one split of it.
+   *
+   * ON THIS PORT AND NOT ON THE WORK EXPENSE STORE, FOR THE REASON `claimCounts` GIVES:
+   * the claim is derived in the allocations view, and a second derivation beside it
+   * would be the one that drifts. Property only, not a Grant's: a Work expense is a
+   * purchase, and the glossary's Claimed transaction is a Property's (#58).
+   */
+  propertyClaimedAmong(transactionIds: number[]): Promise<number[]>;
+
+  /**
+   * The debits of a Tax year no Work expense row accounts for yet, oldest first, at most `limit`,
+   * each with the count of ALL of them (#62). The rows a proposal run may send a model; the count is
+   * what the Assist states. One predicate for both, in SQL: see the `.sql` files for what it leaves out.
+   */
+  workExpenseCandidates(year: number, limit: number): Promise<{ rows: WorkExpenseCandidate[]; total: number }>;
 
   /* -- the allocation reads property needs (khipu-private#144) ------------------------ */
 
@@ -1843,6 +1917,31 @@ export interface Reporting {
    */
   firstTransactions(accountIds: string[]): Promise<Array<{ accountId: string; date: string }>>;
 
+  /* --- #84 --- */
+  /**
+   * What each Route has delivered to each of these accounts: the first and last
+   * day, when its first row arrived, and how many rows. One row per account and
+   * stored `route`, NULL included (a row from before the column), ordered by
+   * account then route. Rows typed by hand are left out: a manual row came by no
+   * Route and owns no day. An empty list returns no rows.
+   *
+   * THE SPANS ARE DERIVED FROM THIS, NOT STORED (ADR-0008, ADR-0015).
+   * `lib/sources/spans.ts` resolves a NULL route to the Source adapter's own and
+   * decides which Route owns a day.
+   */
+  routeSpans(accountIds: string[]): Promise<RouteSpanRow[]>;
+  /**
+   * What each stored Route delivered to each of these accounts, per day, between two
+   * days inclusive (#85): the API side of the comparison. One row per account, stored
+   * `route` (NULL included) and day, ordered by account, day then route. Manual rows
+   * are left out, as in `routeSpans`. Every row counts, internal or not: a transfer is
+   * still a row the bank sent. An empty list returns no rows.
+   */
+  routeDays(accountIds: string[], from: string, to: string): Promise<RouteDayRow[]>;
+  /** The balance stored for each of these accounts on one day, where there is one (#85). */
+  balancesOn(accountIds: string[], day: string): Promise<Array<{ accountId: string; balance: number }>>;
+  /* --- end #84 --- */
+
   /* --- wip/147-ai-goals --- */
 
   /** Calls made and total cost, for this scope's `ai_calls`. See the header. */
@@ -1875,6 +1974,11 @@ export interface Reporting {
   /** Every dividend, net per payer-day and currency, oldest first. */
   dividendPayments(): Promise<DividendPaymentRow[]>;
 
+  /* --- #47 --- */
+  /** Every dividend, interest payment and Tax at source row, oldest first, unsummed. */
+  taxIncome(): Promise<TaxIncomeRow[]>;
+  /* --- end #47 --- */
+
   /** Spend rows against categorised ones, for onboarding and the signals rail. */
   uncategorisedSpend(brokers: readonly string[]): Promise<UncategorisedSpend>;
 
@@ -1896,3 +2000,15 @@ export interface Reporting {
    */
   multiAccountBalanceDates(): Promise<number>;
 }
+
+/** One purchase a proposal run may send: what a model is shown of it, and nothing more (#62). */
+export type WorkExpenseCandidate = {
+  id: number;
+  date: string;
+  merchant: string | null;
+  description: string;
+  /** Signed as the Transaction holds it: a purchase is negative. */
+  amount: number;
+  currency: string;
+  category: string | null;
+};

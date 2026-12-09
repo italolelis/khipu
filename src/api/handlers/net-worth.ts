@@ -71,6 +71,8 @@ export function toWire(d: NetWorthData): WireNetWorth {
     ),
     excluded: nw.unconvertible.map((x) => ({ name: x.name, balance: money(x.balance, x.currency) })),
     derived: nw.derived.map((x) => ({ name: x.name, balance: money(x.balance, x.currency) })),
+    // Accounts with no known balance: named with why and NO amount, so none can be read as a zero.
+    unvalued: nw.unvalued.map((x) => ({ name: x.name, reason: x.reason })),
   };
 }
 

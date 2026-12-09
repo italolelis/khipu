@@ -84,6 +84,9 @@ export const PERMISSION_RESOURCES = [
   "transactions", "categories", "rules", "accounts", "portfolio", "property",
   "equity", "subscriptions", "goals", "budgets", "imports", "sources", "jobs",
   "ai", "profile",
+  /* #46: the Tax pack. Its own family, because a token that may read the
+     portfolio is not thereby one that may read what the reader files. */
+  "tax",
 ] as const;
 
 export type PermissionResource = (typeof PERMISSION_RESOURCES)[number];

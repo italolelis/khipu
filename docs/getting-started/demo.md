@@ -2,7 +2,7 @@
 
 Khipu can fill an empty database with an invented household, so you can click
 through every page before connecting a single real account. It needs a
-[checkout](install.md#from-source) (Node 22 and npm), not the Docker image.
+[checkout](install.md#from-source) (Node 26 and npm), not the Docker image.
 
 ```bash
 git clone https://github.com/italolelis/khipu.git

@@ -44,7 +44,7 @@ import { ACCOUNT_KINDS, ACCOUNT_KIND_LABEL } from "@/lib/schema";
 const KINDS = ACCOUNT_KINDS;
 
 const ORIGIN: Record<string, { label: string; hint: string }> = {
-  api: { label: "syncs", hint: "Updates automatically. A rename may be overwritten." },
+  api: { label: "syncs", hint: "Updates when you sync. A rename may be overwritten." },
   csv: { label: "file import", hint: "Only changes when you upload a file." },
   manual: { label: "by hand", hint: "Yours alone — nothing syncs or corrects it." },
 };
@@ -221,6 +221,11 @@ export function AccountsTable({
                           {a.balance == null ? <span className="text-muted-foreground">—</span>
                             : <Money n={a.balance} currency={a.currency} />}
                         </div>
+                        {/* A DASH SAYS WHY WHEN THE BANK SAID (#82): a balance withheld
+                            because the bank sent no booked one names what it sent. */}
+                        {a.balance == null && a.balanceWithheld && (
+                          <div className="ml-auto max-w-[16rem] text-[10.5px] leading-snug text-muted-foreground">{a.balanceWithheld}</div>
+                        )}
                         {/* THE FOREIGN-CURRENCY FLAG, where it is relevant: on
                             the figure itself. An account in another currency is
                             not wrong, but its number does not mean what the

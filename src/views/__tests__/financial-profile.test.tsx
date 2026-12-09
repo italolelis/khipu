@@ -37,7 +37,7 @@ const profile = (over: Partial<Profile> = {}): Profile => {
   const taxAnswers = over.taxAnswers ?? { income: 80_000, churchTax: "9", taxClass: "1" };
   const estimate = estimateMarginal(residence, taxAnswers);
   return {
-    owner: null, currency: "EUR", residence, taxAnswers, taxNotes: null,
+    owner: null, currency: "EUR", residence, taxAnswers, taxNotes: null, occupation: null,
     preferences: { ...DEFAULT_PREFERENCES, dependants: 2, netMonthlyIncome: 4200, ...(over.preferences ?? {}) },
     marginalRate: estimate?.rate ?? null, marginalRateSource: "derived", estimate,
     ...over,
@@ -75,6 +75,20 @@ test("ABOUT YOU: ONE LINE OF RESIDENCE AND TAX STATUS THAT ENDS IN THE RATE IT P
   assert.match(t, /2 dependants/);
   assert.match(t, /moderate/i);
   assert.match(t, /15-year horizon/);
+});
+
+test("ABOUT YOU NAMES THE SAVED OCCUPATION, AND SAYS NOTHING WHEN THERE IS NONE", () => {
+  assert.match(card(AboutYouCard, profile({ occupation: "Software engineer" })), /Software engineer/);
+  assert.doesNotMatch(card(AboutYouCard, profile()), /occupation/i);
+});
+
+test("OPEN, ABOUT YOU EDITS THE OCCUPATION BESIDE THE RESIDENCE, PREFILLED WITH THE SAVED ONE", () => {
+  const html = render(<AboutYouCard profile={profile({ occupation: "Nurse" })} jurisdictions={jurisdictions}
+    fieldsByCode={fieldsByCode} defaultOpen />);
+  assert.match(html, /<input[^>]*value="Nurse"/);
+  const t = text(html);
+  assert.ok(t.indexOf("Tax residence") < t.indexOf("Occupation"), "the occupation follows the residence");
+  assert.match(t, /Occupation \(optional\)/);
 });
 
 test("A SAVED RETIREMENT DATE IS WHAT THE HORIZON SUMMARY NAMES, NOT THE TYPED FIGURE", () => {
