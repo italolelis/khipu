@@ -2266,9 +2266,12 @@ test.describe("background work", () => {
        is the obvious way to break it and would not trip any other assertion
        here — the server would answer "cooling-off" every time and the storm
        would be invisible in the UI. */
-    for (const url of ["POST /internal/prices/refresh", "POST /internal/sources/refresh"]) {
-      expect(counts.get(url) ?? 0, `${url} was not asked exactly once`).toBe(1);
-    }
+    expect(counts.get("POST /internal/prices/refresh") ?? 0, "the price refresh was not asked exactly once").toBe(1);
+
+    /* ADR-0017: A BANK SYNC IS THE READER'S ACT. Nothing on a page load asks for
+       one, so an idle page makes no request that mentions a source sync. */
+    const sourceSyncs = [...counts.keys()].filter((k) => k.includes("/internal/sources"));
+    expect(sourceSyncs, "a page load asked the server to sync a Source").toHaveLength(0);
   });
 });
 

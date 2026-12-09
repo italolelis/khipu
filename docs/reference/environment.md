@@ -72,7 +72,6 @@ to set up a mail sender.
 |---|---|---|
 | `OWN_IBANS` | unset | Comma-separated IBANs you hold at institutions Khipu does not import. Payments to them count as transfers between your own accounts, not spending, so the same euro is not counted twice. |
 | `KHIPU_NO_AUTO_PRICES` | unset | `1` stops the automatic price refresh that a page load can trigger. `npm run preview` sets it. |
-| `KHIPU_NO_AUTO_SYNC` | unset | `1` stops the automatic bank and broker sync. `npm run preview` sets it. |
 | `BUNQ_CONTEXT` | `./data/bunq-context.json` | Where the bunq session context is kept. Must be on a volume in a container. |
 | `PORT`, `HOSTNAME` | `3000`, `0.0.0.0` (image) | The listening port and interface of the app image. |
 

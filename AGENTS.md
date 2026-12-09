@@ -860,15 +860,17 @@ the hand-drawn SVG and records what that cost.
   is a thin call into a Service Operation — resolve the session, call, shape the reply,
   `revalidatePath` — never the place the work is written (ADR-0009; the guards under
   [The service layer](#the-service-layer--srcservices-adr-0009) enforce it) —
-  **except the two background triggers**, `/internal/prices/refresh` and
-  `/internal/sources/refresh`, which write because they start a sync. They are route
-  handlers rather than actions on purpose and the rule above is why they had to
-  be: an action's reply carries the re-rendered RSC payload of the calling page,
-  and these fire on EVERY page load, so as actions they would double the cost of
-  every page load to ask a question that is usually answered "no". Both take no
-  arguments, decide server-side whether anything is due, and are the only two.
-  A third is a sign the trigger wants to be one endpoint, not that the rule has
-  stopped applying.
+  **except the one background trigger**, `/internal/prices/refresh`, which writes
+  because it starts a sync. It is a route handler rather than an action on purpose
+  and the rule above is why it had to be: an action's reply carries the re-rendered
+  RSC payload of the calling page, and this fires on EVERY page load, so as an
+  action it would double the cost of every page load to ask a question that is
+  usually answered "no". It takes no arguments, decides server-side whether
+  anything is due, and is the only one. **A Source sync is never a background
+  trigger** (ADR-0017): it starts when the reader presses Sync, because an
+  Aggregator's rules about fetching while the reader is away would otherwise decide
+  how the rest of the app behaves. A second trigger is a sign it wants to ride this
+  endpoint's decision, not that the rule has stopped applying.
 - Named constants over magic numbers, with a comment on where the number came
   from.
 - Thresholds are **defaults, not laws** — read them from preferences and fall

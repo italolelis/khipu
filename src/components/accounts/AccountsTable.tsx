@@ -44,7 +44,7 @@ import { ACCOUNT_KINDS, ACCOUNT_KIND_LABEL } from "@/lib/schema";
 const KINDS = ACCOUNT_KINDS;
 
 const ORIGIN: Record<string, { label: string; hint: string }> = {
-  api: { label: "syncs", hint: "Updates automatically. A rename may be overwritten." },
+  api: { label: "syncs", hint: "Updates when you sync. A rename may be overwritten." },
   csv: { label: "file import", hint: "Only changes when you upload a file." },
   manual: { label: "by hand", hint: "Yours alone — nothing syncs or corrects it." },
 };

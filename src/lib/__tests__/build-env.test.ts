@@ -88,12 +88,12 @@ test("THE BROWSER SUITE BUILDS AND SERVES UNDER THE SAME PIN, or it tests someth
 
 test("A LOCAL PRODUCTION SERVER DOES NOT WRITE TO THE REAL DATABASE BY ITSELF", async () => {
   /* Both servers run against `data/khipu.db` unless told otherwise, and the app
-     asks for a price pull and a bank pull on every page load. The two flags are
-     what turn those into no-ops; dropping one from a hand-typed command is how
-     a look at a page becomes a sync. */
+     asks for a price pull on every page load. The flag is what turns that into
+     a no-op; dropping it from a hand-typed command is how a look at a page
+     becomes a sync. A bank sync is only ever the reader's act (ADR-0017). */
   const { PREVIEW_ENV } = await import("../../../scripts/preview-env");
   assert.equal(PREVIEW_ENV.KHIPU_NO_AUTO_PRICES, "1");
-  assert.equal(PREVIEW_ENV.KHIPU_NO_AUTO_SYNC, "1");
+  assert.equal("KHIPU_NO_AUTO_SYNC" in PREVIEW_ENV, false, "the flag went with the trigger it switched off");
   assert.equal(pkg.scripts.preview, "tsx scripts/preview.ts",
     "`npm run preview` is the documented way to look at the app; it must use PREVIEW_ENV");
 });

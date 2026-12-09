@@ -28,8 +28,8 @@ import { getRuleDrift } from "@/services/rules";
    page no longer computes.
 
    A READ, AND THE ONLY ROUTE HANDLER HERE THAT WRITES NOTHING BY DESIGN.
-   `/internal/prices/refresh` and `/internal/sources/refresh` are handlers because they
-   START A SYNC; this one is a handler because it is expensive and conditional.
+   `/internal/prices/refresh` is a handler because it
+   STARTS A SYNC; this one is a handler because it is expensive and conditional.
    AGENTS.md's rule that "server actions are the only mutation path" is
    untouched — nothing here mutates.
 --------------------------------------------------------------------------- */
