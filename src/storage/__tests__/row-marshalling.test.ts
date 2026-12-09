@@ -148,6 +148,7 @@ const TRANSACTION: Expected = {
   taxCountry: ["string", "null"],
   paidOn: ["string", "null"],
   /* --- end #47 --- */
+  route: ["string", "null"], // #84: which Route delivered it
 };
 
 /**

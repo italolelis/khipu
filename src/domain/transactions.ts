@@ -54,6 +54,15 @@ export type ShareMovement = "trade" | "transfer";
  */
 export type InternalReason = "adapter" | "netting" | "rule" | "own_name" | "manual";
 
+/**
+ * The Route that delivered a row: the Source's own API, a Statement the reader
+ * uploaded, or an Aggregator (GLOSSARY § Route, ADR-0015). Wider than a
+ * Connection's `Route` (`./connections.ts`) because a Statement is a Route with no
+ * Connection row.
+ */
+export const ROW_ROUTES = ["api", "aggregator", "statement"] as const;
+export type RowRoute = (typeof ROW_ROUTES)[number];
+
 export type Transaction = {
   id: number;
   userId: string;
@@ -100,6 +109,11 @@ export type Transaction = {
   /** The Security a dividend or distribution was paid on. Never a share movement. */
   paidOn: string | null;
   /* --- end #47 --- */
+  /**
+   * The Route that delivered it (#84). NULL on rows from before the column, which
+   * read as the Source adapter's own Route; `lib/sources/spans.ts` resolves it.
+   */
+  route: RowRoute | null;
 };
 
 /**
@@ -137,6 +151,8 @@ export type NewTransaction = {
   taxCountry?: string | null;
   paidOn?: string | null;
   /* --- end #47 --- */
+  /** Set on insert only; the conflict clause never rewrites it. */
+  route?: RowRoute | null;
 };
 
 /**

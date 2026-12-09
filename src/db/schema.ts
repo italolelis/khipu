@@ -3,7 +3,7 @@ import {
   blob, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex,
   type AnySQLiteColumn,
 } from "drizzle-orm/sqlite-core";
-import type { InternalReason, ShareMovement } from "@/domain/transactions";
+import type { InternalReason, RowRoute, ShareMovement } from "@/domain/transactions";
 
 /* ---------------------------------------------------------------------------
    Schema.
@@ -407,6 +407,18 @@ export const transactions = sqliteTable(
     taxCountry: text("tax_country"),
     paidOn: text("paid_on"),
     /* --- end #47 --- */
+    /**
+     * WHICH ROUTE DELIVERED THE ROW: `api` | `aggregator` | `statement` (#84,
+     * ADR-0015). One bank can arrive by more than one Route, and each Route owns
+     * the days it delivered; those days are DERIVED from this column per account
+     * (`lib/sources/spans.ts`), so this is the grain the span is a projection of.
+     *
+     * NULL for every row from before the column, read as the Source adapter's own
+     * Route, since a Source had exactly one adapter then. Written once, on insert:
+     * it is not in the importer's conflict clause, because a row's Route is where
+     * it came from and a later import cannot change that.
+     */
+    route: text("route").$type<RowRoute>(),
   },
   (t) => [
     uniqueIndex("tx_account_external").on(t.accountId, t.externalId),

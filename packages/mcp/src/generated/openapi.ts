@@ -5460,6 +5460,30 @@ export interface components {
                 /** @description The change as a share of the earlier quantity. `WITHHELD` for a new or removed position, which has nothing to be a share of. */
                 delta_pct: components["schemas"]["NumberFigure"];
             }[];
+            /** @description Days left out because another Route (the bank's own connection, an Aggregator connection or an earlier statement) already delivered them, per account. Each Route owns the days it delivered; rows from two Routes are never compared. */
+            covered: {
+                account_id: string;
+                /** @description The account's name. */
+                account: string;
+                /**
+                 * @description The Route that owns these days. `API`: the bank's own connection.
+                 *     `AGGREGATOR`: a bank connection through an Aggregator. `STATEMENT`: an
+                 *     earlier statement.
+                 */
+                route: string;
+                /**
+                 * Format: date
+                 * @example 2026-11-10
+                 */
+                from: string;
+                /**
+                 * Format: date
+                 * @example 2026-11-25
+                 */
+                to: string;
+                /** Format: int32 */
+                rows: number;
+            }[];
             /**
              * Format: date
              * @description Set when the file reaches further back than anything already stored.
@@ -5489,6 +5513,11 @@ export interface components {
              * @description Rows already present, which a commit leaves alone.
              */
             existing: number;
+            /**
+             * Format: int32
+             * @description Rows left out because another Route already owns their day of the account.
+             */
+            covered: number;
             /** Format: int32 */
             internal: number;
             /** Format: int32 */

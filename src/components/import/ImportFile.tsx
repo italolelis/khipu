@@ -12,6 +12,15 @@ import { pct } from "@/lib/format";
 import { WithAmounts } from "@/components/ui/money";
 import { cn } from "@/lib/utils";
 
+/* Who already has a day, in the words `lib/sources/spans.ts` § routeLabel uses.
+   Repeated rather than imported: that module reads the adapter registry, which
+   is server code. A Statement import is never covered by another Statement. */
+const COVERED_BY = {
+  api: "the bank's own connection",
+  aggregator: "the bank connection",
+  statement: "an earlier statement",
+} as const;
+
 /* ---------------------------------------------------------------------------
    Drop a file, see what it would change, then agree to it.
 
@@ -356,6 +365,24 @@ export function ImportFile({ sources }: { sources: FileSource[] }) {
                 <> · creates {plan.accounts.filter((a) => a.isNew).length} new account(s)</>
               )}
             </p>
+          )}
+
+          {plan.covered?.length > 0 && (
+            /* #84, ADR-0015: each Route owns the days it delivered, so rows on a day
+               another Route already brought are left out rather than compared. `?.`
+               because a preview staged before the field existed is stored JSON. */
+            <Callout variant="info">
+              {plan.summary.covered} row{plan.summary.covered === 1 ? " is" : "s are"} left out,
+              on days already in Khipu from another route:
+              <ul className="mt-1 list-disc pl-4">
+                {plan.covered.map((c) => (
+                  <li key={`${c.accountId}-${c.route}`}>
+                    {c.account}: <span className="tnum">{c.from}</span> to{" "}
+                    <span className="tnum">{c.to}</span>, covered by {COVERED_BY[c.route]}
+                  </li>
+                ))}
+              </ul>
+            </Callout>
           )}
 
           {plan.extendsHistoryTo && (

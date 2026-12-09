@@ -3,7 +3,7 @@ import {
   boolean, customType, doublePrecision, index, integer, pgTable, primaryKey, serial, text,
   uniqueIndex, type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import type { InternalReason, ShareMovement } from "@/domain/transactions";
+import type { InternalReason, RowRoute, ShareMovement } from "@/domain/transactions";
 
 /* ---------------------------------------------------------------------------
    The same 42 tables, in Postgres.
@@ -278,6 +278,8 @@ export const transactions = pgTable("transactions", {
   taxCountry: text("tax_country"),
   paidOn: text("paid_on"),
   /* --- end #47 --- */
+  /** Which Route delivered the row (#84). The SQLite declaration carries the argument. */
+  route: text("route").$type<RowRoute>(),
 }, (t) => [
   /* The idempotency key. Re-importing a month cannot double-count. */
   uniqueIndex("tx_account_external").on(t.accountId, t.externalId),

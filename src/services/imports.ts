@@ -245,7 +245,7 @@ export async function stageImport(ctx: Ctx, input: StageInput, options: RunOptio
   try {
     preview = adapter.id === bunqCryptoAdapter.id
       ? await cryptoPlan(ctx.scope, input.bytes, true)
-      : await planImport(ctx.scope, adapter.id, result, { fileName: input.fileName });
+      : await planImport(ctx.scope, adapter.id, result, { fileName: input.fileName, route: "statement" });
   } catch (e) {
     throw new OperationRefused(e instanceof Error ? e.message : String(e));
   }
@@ -288,10 +288,11 @@ const applyStagedImport = defineOperation({
       };
     } else {
       const parsed = await adapter.parse!(asBuffer(bytes), row.fileName);
-      const sum = await ingest(ctx.scope, adapter.id, parsed, { fileName: row.fileName });
+      const sum = await ingest(ctx.scope, adapter.id, parsed, { fileName: row.fileName, route: "statement" });
       out = {
         id: row.id, source, inserted: sum.inserted, existing: sum.existing, warnings: sum.warnings,
-        message: `${adapter.name}: ${sum.inserted} new, ${sum.existing} already present.`,
+        message: `${adapter.name}: ${sum.inserted} new, ${sum.existing} already present`
+          + (sum.covered ? `, ${sum.covered} on days the bank connection already covers.` : "."),
       };
     }
     /* THE BYTES GO WITH THE APPLY, IN ITS TRANSACTION: an import that landed leaves
@@ -346,11 +347,12 @@ async function cryptoPlan(scope: Scope, bytes: Uint8Array, dryRun: boolean): Pro
   return {
     summary: {
       inserted: report.created, existing: report.enriched,
-      internal: 0, uncategorised: 0, accounts: 0,
+      internal: 0, uncategorised: 0, covered: 0, accounts: 0,
       warnings: [...warnings, ...report.refused.map((f) => `Row ${f.row}: ${f.reason}`)],
       unknown: [],
     },
     accounts: [],
+    covered: [],
     // At cost, and unpriced — the position the file leaves behind.
     holdings: report.coins.map((c) => ({ name: c.coin, after: c.quantity, status: "new" as const })),
     crypto: report,
