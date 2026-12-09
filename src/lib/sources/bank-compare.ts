@@ -1,6 +1,6 @@
 import type { Scope } from "@/lib/scope";
 import type { JobBeat } from "@/lib/jobs";
-import type { RouteComparison } from "@/domain/aggregator";
+import { consentInForce, type RouteComparison } from "@/domain/aggregator";
 import { isRetired } from "@/domain/connections";
 import { aggregatorFor } from "@/lib/aggregators/registry";
 import type { PsuHeaders } from "@/lib/aggregators/types";
@@ -86,7 +86,7 @@ export async function compareBank(
   const consent = await scope.store.aggregator.consent(sourceId);
   const now = Date.now();
   if (!consent) return notCompared("Not compared: the bank connection has no permission to read this bank yet.");
-  if (consent.status !== "active" || consent.validUntil * 1000 <= now) {
+  if (!consentInForce(consent, Math.floor(now / 1000))) {
     return notCompared("Not compared: your permission at the bank has ended. Renew it to compare again.");
   }
   try {

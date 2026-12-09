@@ -268,13 +268,15 @@ test("A CONSENT PAST ITS DATE MOVES THE CONNECTION TO EXPIRED, NOT ERROR, AND KE
     await scope.store.aggregator.replaceConsent(outcome.sourceId, { ...consent, validUntil: nowSeconds() - 60 });
     assert.equal((await rowFor(scope, outcome.sourceId)).state, "expired", "derived on read before any sync");
 
-    const job = await requestSync(ctxOf(scope), { sourceId: outcome.sourceId });
-    const done = await settle(scope, job.id);
-    assert.equal(done.status, "failed");
+    /* A LAPSED `active` CONSENT NEVER REACHES THE VENDOR: it is refused before a job is claimed, though nothing
+       has yet stored it as expired (`consentInForce`). It used to be claimed, fetched and only then found out. */
+    const before = fake.calls.length;
+    const jobsBefore = (await scope.store.jobs.listRecent(50)).length;
+    await assert.rejects(requestSync(ctxOf(scope), { sourceId: outcome.sourceId }), /Renew it/);
+    assert.equal(fake.calls.length, before, "the vendor was not called");
+    assert.equal((await scope.store.jobs.listRecent(50)).length, jobsBefore, "no job was claimed");
     const row = await rowFor(scope, outcome.sourceId);
     assert.equal(row.state, "expired");
-    assert.equal((await scope.store.aggregator.consent(outcome.sourceId))?.status, "expired");
-    assert.equal((await scope.store.connections.find(outcome.sourceId, "aggregator"))?.status, "expired");
     assert.equal((await transactionsOf(scope, outcome.sourceId)).rows.length, 2, "history stays");
 
     /* And a sync of an ended Consent is refused before it is claimed. */

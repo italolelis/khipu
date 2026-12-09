@@ -55,6 +55,7 @@ import { pullSource } from "@/lib/sources/run";
 import { pullBank } from "@/lib/sources/bank-run";
 import { compareBank, isComparing } from "@/lib/sources/bank-compare";
 import { institutionLabel } from "@/lib/sources/registry";
+import { consentInForce } from "@/domain/aggregator";
 import { CONNECTION_STATES, isRetired, type ConnectionState, type Route } from "@/domain/connections";
 import type { PsuHeaders } from "@/lib/aggregators/types";
 import { sortAfterSync } from "./ai";
@@ -267,7 +268,7 @@ async function syncRoute(scope: Scope, i: SyncRequest): Promise<Route> {
   if (!consent) {
     throw new OperationRefused("This bank has no permission to read it yet. Connect it again from Settings.");
   }
-  if (consent.status !== "active") {
+  if (!consentInForce(consent, Math.floor(Date.now() / 1000))) {
     throw new OperationRefused("Your permission at this bank has ended. Renew it from Settings to sync again.");
   }
   return "aggregator";

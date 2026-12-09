@@ -62,7 +62,7 @@ import { institutionLabel } from "@/lib/sources/registry";
 import { SourceUnreachable } from "@/lib/sources/timeout";
 import { getProfile as readProfile } from "@/lib/profile";
 import type { Scope } from "@/lib/scope";
-import type { ConsentStatus } from "@/domain/aggregator";
+import { consentInForce, type ConsentStatus } from "@/domain/aggregator";
 import { CONNECTION_STATES, type ConnectionState } from "@/domain/connections";
 import {
   assertMay, defineOperation, OperationNotFound, OperationRefused, type Ctx, type RunOptions,
@@ -455,7 +455,7 @@ export const listBankConnections = defineOperation({
         let stateDetail = row.statusDetail;
         /* A Consent past its date is over whether or not a sync has found out yet:
            derived on read, so "renew by" never shows a date in the past as live. */
-        if (consent && consent.status === "active" && consent.validUntil <= now) {
+        if (consent && consent.status === "active" && !consentInForce(consent, now)) {
           state = "expired";
           stateDetail = `Your permission at the bank ended on ${isoDay(consent.validUntil)}. Renew it to sync again; everything imported is kept.`;
         } else if (consent && consent.status !== "active") {

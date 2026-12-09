@@ -1,4 +1,5 @@
 import type { Scope } from "@/lib/scope";
+import { consentInForce } from "@/domain/aggregator";
 import { isRetired, type ConnectionState } from "@/domain/connections";
 import { verdict, type ComparisonVerdict } from "@/lib/aggregators/comparison";
 import { parseFeed } from "@/lib/aggregators/feed-report";
@@ -65,7 +66,7 @@ export async function readSwitch(scope: Scope, sourceId: string, now = nowSecond
 
   const consent = await scope.store.aggregator.consent(sourceId);
   /* A Consent past its date is over whether or not a sync has found out, as `listBankConnections` reads it. */
-  const consentActive = !!consent && consent.status === "active" && consent.validUntil > now;
+  const consentActive = consentInForce(consent, now);
   const state: ConnectionState = consentActive ? (bank.status === "connected" ? "connected" : "error") : "expired";
   const conditions = switchConditions({
     connect: {
