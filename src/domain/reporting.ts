@@ -382,6 +382,19 @@ export type RouteSpanRow = {
   rows: number;
 };
 
+/** One account's movements delivered by one stored Route on one day, as `Reporting.routeDays` reads them (#85). */
+export type RouteDayRow = {
+  accountId: string;
+  /** The account's Source id, for resolving a NULL `route` as `RouteSpanRow` does. */
+  institution: string | null;
+  route: RowRoute | null;
+  /** `YYYY-MM-DD`. */
+  date: string;
+  rows: number;
+  /** The signed sum of the day's amounts. */
+  total: number;
+};
+
 export type SecurityMove = {
   securityId: string;
   accountId: string;
@@ -1915,6 +1928,16 @@ export interface Reporting {
    * decides which Route owns a day.
    */
   routeSpans(accountIds: string[]): Promise<RouteSpanRow[]>;
+  /**
+   * What each stored Route delivered to each of these accounts, per day, between two
+   * days inclusive (#85): the API side of the comparison. One row per account, stored
+   * `route` (NULL included) and day, ordered by account, day then route. Manual rows
+   * are left out, as in `routeSpans`. Every row counts, internal or not: a transfer is
+   * still a row the bank sent. An empty list returns no rows.
+   */
+  routeDays(accountIds: string[], from: string, to: string): Promise<RouteDayRow[]>;
+  /** The balance stored for each of these accounts on one day, where there is one (#85). */
+  balancesOn(accountIds: string[], day: string): Promise<Array<{ accountId: string; balance: number }>>;
   /* --- end #84 --- */
 
   /* --- wip/147-ai-goals --- */

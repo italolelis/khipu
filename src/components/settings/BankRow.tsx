@@ -4,12 +4,13 @@ import { AlertCircle, CheckCircle2, Circle, Clock, Loader2, RefreshCw, Trash2 } 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/section";
+import { TONE_TEXT } from "@/components/ui/tone";
 import { Dt, WithDates } from "@/components/ui/date-text";
 import { startSync } from "@/app/sources/actions";
 import { connectBank, disconnectBank } from "@/app/sources/bank-actions";
 import { callAction } from "@/lib/call-action";
 import { notifyJobsChanged } from "@/lib/job-events";
-import { BANK_STATE_LABEL, sendsLines } from "./bank-model";
+import { BANK_STATE_LABEL, comparisonLines, sendsLines } from "./bank-model";
 import type { BankConnectionView } from "@/services/bank-connections";
 
 /* ---------------------------------------------------------------------------
@@ -153,6 +154,22 @@ export function BankRow({ row, canConnect, fallbackCountry }: {
         <div className="px-4 pb-3">
           <Callout variant="warn"><WithDates text={row.renewalNotice} /></Callout>
         </div>
+      )}
+
+      {/* A BANK ALSO READ THROUGH ITS OWN API (bunq, during its trial): the comparison is the point of
+          this connection for now, so its verdict is the summary line and is not folded away. Words, not
+          only colour: a passed verdict starts "Passed". */}
+      {row.comparison && (
+        <details open className="border-t border-border px-4 py-2.5">
+          <summary className="cursor-pointer text-[12px] font-medium">
+            Compared with bunq&apos;s own API <span className="font-normal text-muted-foreground">· <WithDates text={row.comparison.summary} /></span>
+          </summary>
+          <ul className="mt-1.5 flex flex-col gap-1 text-[12px] leading-relaxed text-muted-foreground">
+            {comparisonLines(row.comparison).map((l) => (
+              <li key={l.key} className={l.tone === "gap" ? TONE_TEXT.warn : undefined}><WithDates text={l.text} /></li>
+            ))}
+          </ul>
+        </details>
       )}
 
       <details className="border-t border-border px-4 py-2.5">

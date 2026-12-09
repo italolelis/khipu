@@ -1127,6 +1127,26 @@ export const consentStates = pgTable("consent_states", {
   createdAt: integer("created_at").notNull().default(now),
 }, (t) => [index("consent_states_user_idx").on(t.userId)]);
 
+/** One comparison line (#85); `schema.ts` carries the argument. */
+export const routeComparisons = pgTable("route_comparisons", {
+  id: serial("id").primaryKey(),
+  userId: userId(),
+  sourceId: text("source_id").notNull(),
+  accountId: text("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
+  day: text("day").notNull(), // YYYY-MM-DD
+  comparedOn: text("compared_on").notNull(), // YYYY-MM-DD
+  comparedAt: integer("compared_at").notNull(),
+  apiRows: integer("api_rows").notNull(),
+  apiSum: doublePrecision("api_sum").notNull(),
+  aggregatorRows: integer("aggregator_rows").notNull(),
+  aggregatorSum: doublePrecision("aggregator_sum").notNull(),
+  apiBalance: doublePrecision("api_balance"),
+  aggregatorBalance: doublePrecision("aggregator_balance"),
+}, (t) => [
+  uniqueIndex("route_comparisons_line").on(t.userId, t.accountId, t.day, t.comparedOn),
+  index("route_comparisons_source_idx").on(t.userId, t.sourceId),
+]);
+
 export const aiCalls = pgTable("ai_calls", {
   id: serial("id").primaryKey(),
   userId: userId(),

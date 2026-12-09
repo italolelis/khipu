@@ -20,7 +20,7 @@ import * as schema from "@/db/schema";
 import {
   APPLICATION_ROUTE, APPLICATION_SOURCE_ID, CONSENT_STATE_TTL_SECONDS, type AggregatorStore, type ApplicationSummary,
   type ApplicationWrites, type ConsentStatus, type NewConsent, type SpentConsentState, type StoredApplication,
-  type StoredConsent,
+  type StoredConsent, type RouteComparison,
 } from "@/domain/aggregator";
 import type { UserId } from "@/domain/store";
 
@@ -181,6 +181,36 @@ export function aggregatorRepository(userId: UserId): AggregatorStore {
       )).returning({ sourceId: schema.consentStates.sourceId, expiresAt: schema.consentStates.expiresAt }).all();
       return row && row.expiresAt > now ? { sourceId: row.sourceId } : undefined;
     },
+
+    async recordComparisons(sourceId: string, lines: RouteComparison[], comparedAt: number): Promise<void> {
+      if (!lines.length) return;
+      db.transaction((tx) => {
+        /* THE ACCOUNT IS THIS READER'S, CHECKED HERE: the foreign key only says an account exists. */
+        const mine = new Set(tx.select({ id: schema.accounts.id }).from(schema.accounts)
+          .where(and(eq(schema.accounts.userId, userId), inArray(schema.accounts.id, [...new Set(lines.map((l) => l.accountId))])))
+          .all().map((r) => r.id));
+        for (const l of lines) {
+          if (!mine.has(l.accountId)) throw new Error("A comparison names an account that is not this reader's.");
+          const figures = {
+            comparedAt, apiRows: l.apiRows, apiSum: l.apiSum, aggregatorRows: l.aggregatorRows,
+            aggregatorSum: l.aggregatorSum, apiBalance: l.apiBalance, aggregatorBalance: l.aggregatorBalance,
+          };
+          tx.insert(schema.routeComparisons).values({
+            userId, sourceId, accountId: l.accountId, day: l.day, comparedOn: l.comparedOn, ...figures,
+          }).onConflictDoUpdate({
+            target: [schema.routeComparisons.userId, schema.routeComparisons.accountId, schema.routeComparisons.day, schema.routeComparisons.comparedOn],
+            set: figures,
+          }).run();
+        }
+      });
+    },
+
+    async comparisons(sourceId: string): Promise<RouteComparison[]> {
+      return db.select().from(schema.routeComparisons).where(and(
+        eq(schema.routeComparisons.userId, userId), eq(schema.routeComparisons.sourceId, sourceId),
+      )).orderBy(asc(schema.routeComparisons.comparedOn), asc(schema.routeComparisons.accountId), asc(schema.routeComparisons.day))
+        .all().map(({ accountId, day, comparedOn, apiRows, apiSum, aggregatorRows, aggregatorSum, apiBalance, aggregatorBalance }) =>
+          ({ accountId, day, comparedOn, apiRows, apiSum, aggregatorRows, aggregatorSum, apiBalance, aggregatorBalance }));
+    },
   };
 }
-

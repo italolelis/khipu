@@ -2552,6 +2552,42 @@ export const consentStates = sqliteTable("consent_states", {
   createdAt: integer("created_at").notNull().default(now),
 }, (t) => [index("consent_states_user_idx").on(t.userId)]);
 
+/**
+ * One account on one day, as the bank connection and the API Route each reported it when
+ * the reader synced bunq (#85, ADR-0016 condition 2). THE ONLY THING A COMPARISON WRITES:
+ * no transaction and no balance reaches the real tables, because two Routes writing into
+ * them is the double count ADR-0015 exists to prevent.
+ *
+ * `day` is the day of the movements compared; `compared_on` the calendar day the reader
+ * synced, which "ten comparisons on distinct days" counts. Unique per account, day and
+ * `compared_on`, so a second sync the same day replaces the first reading. Sums are rounded
+ * to the cent before they are stored. A balance is set on its own day only: `api_balance`
+ * null = the API Route stored none, `aggregator_balance` null = the bank withheld it.
+ * Cascades with the account and the reader. `source_id` is the Source compared (bunq today).
+ */
+export const routeComparisons = sqliteTable(
+  "route_comparisons",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: userId(),
+    sourceId: text("source_id").notNull(),
+    accountId: text("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
+    day: text("day").notNull(), // YYYY-MM-DD
+    comparedOn: text("compared_on").notNull(), // YYYY-MM-DD
+    comparedAt: integer("compared_at").notNull(),
+    apiRows: integer("api_rows").notNull(),
+    apiSum: real("api_sum").notNull(),
+    aggregatorRows: integer("aggregator_rows").notNull(),
+    aggregatorSum: real("aggregator_sum").notNull(),
+    apiBalance: real("api_balance"),
+    aggregatorBalance: real("aggregator_balance"),
+  },
+  (t) => [
+    uniqueIndex("route_comparisons_line").on(t.userId, t.accountId, t.day, t.comparedOn),
+    index("route_comparisons_source_idx").on(t.userId, t.sourceId),
+  ],
+);
+
 /** Every LLM call, so spend and provenance are visible rather than mysterious. */
 export const aiCalls = sqliteTable("ai_calls", {
   id: integer("id").primaryKey({ autoIncrement: true }),

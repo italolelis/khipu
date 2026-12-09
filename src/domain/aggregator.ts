@@ -121,6 +121,29 @@ export type NewConsent = {
 /** A spent consent state: the Source the reader chose to connect. */
 export type SpentConsentState = { sourceId: string };
 
+/**
+ * One account on one day, as the Aggregator and the API Route each reported it when the
+ * reader synced (#85, ADR-0016 condition 2). THE ONLY THING A COMPARISON WRITES.
+ *
+ * A comparison is the run on `comparedOn`; this is one line of it. `day` is the day of
+ * the movements compared, `comparedOn` the calendar day the reader synced, which is
+ * what "ten comparisons on distinct days" counts. Sums are in the account's currency,
+ * rounded to the cent. A balance is a fact about the day it was observed, so it is set
+ * on that line only and null on the rest: `apiBalance` null = the API Route stored none
+ * that day, `aggregatorBalance` null = the bank withheld it.
+ */
+export type RouteComparison = {
+  accountId: string;
+  day: string;
+  comparedOn: string;
+  apiRows: number;
+  apiSum: number;
+  aggregatorRows: number;
+  aggregatorSum: number;
+  apiBalance: number | null;
+  aggregatorBalance: number | null;
+};
+
 export interface AggregatorStore {
   /** The reader's application, sealed key included, or `undefined` before one exists. */
   application(): Promise<StoredApplication | undefined>;
@@ -181,4 +204,14 @@ export interface AggregatorStore {
    * same answer as a stranger.
    */
   consumeConsentState(stateHash: string, now: number): Promise<SpentConsentState | undefined>;
+
+  /**
+   * Store a run's comparison lines for a Source (#85). Replaces a line already held for
+   * the same account, day and `comparedOn`, so pressing Sync twice in a day is one
+   * comparison, never two. Writes nothing else: no transaction, no balance.
+   */
+  recordComparisons(sourceId: string, lines: RouteComparison[], comparedAt: number): Promise<void>;
+
+  /** Every comparison line stored for a Source, oldest `comparedOn` first, then account and day. */
+  comparisons(sourceId: string): Promise<RouteComparison[]>;
 }
