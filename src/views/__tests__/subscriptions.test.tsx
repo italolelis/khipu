@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { heroOf, mockNavigation, pageContract, privacyContract, reading, render } from "./render";
+import { heroOf, mockNavigation, pageContract, privacyContract, reading, render, text } from "./render";
 
 mockNavigation("/subscriptions");
 
 const { Subscriptions } = await import("@/views/Subscriptions");
+const { DateFormatProvider } = await import("@/components/ui/date-text");
+const { CommitmentDetail } = await import("@/components/subscriptions/CommitmentDetail");
+const { SubscriptionDialog } = await import("@/components/subscriptions/SubscriptionDialog");
 import type { Subscription } from "@/lib/subscriptions";
 import type { Insight } from "@/lib/subscriptions/insights";
 import type { TimelineMonth } from "@/components/charts/CommitmentTimeline";
@@ -275,3 +278,62 @@ test("the twelve-month projection is below the list, with its total on the outsi
 
 /* PRIVACY MODE (khipu-private#369): the populated fixture, read with privacy on. */
 test("PRIVACY: every amount is behind <Money>", (t) => privacyContract(t, "/subscriptions", () => draw()));
+
+/* THE READER'S DATE FORMAT (#35). The findings engine writes ISO into its
+   strings, and which findings exist depends on the day the browser sweep runs. */
+const dotted = (node: React.ReactNode) =>
+  render(<DateFormatProvider value="dmy-dot">{node}</DateFormatProvider>);
+
+test("DATE FORMAT: a notice-due row's title is written the reader's way", () => {
+  const html = dotted(
+    <Subscriptions
+      subscriptions={[sub()]} insights={[insight({ title: "Netflix: decide by 2026-10-29" })]}
+      timeline={[]} categories={[]} accounts={[]} currencyOptions={[]}
+    />,
+  );
+
+  assert.match(text(html).replace(/\s+/g, " "), /Netflix: decide by 29\.10\.2026/);
+});
+
+const opened = (s: Subscription) =>
+  text(dotted(<CommitmentDetail s={s} todayIso="2026-08-29" />)).replace(/\s+/g, " ");
+
+test("DATE FORMAT: an opened row's commitment and closed notice period", () => {
+  const read = opened(sub({
+    cycle: "yearly", noticeDays: 90, minTermMonths: 12, committedUntil: "2027-09-15",
+    decision: {
+      nextRenewal: "2026-09-15", nextStoppable: false, renewsOn: "2027-09-15",
+      decideBy: "2027-06-17", daysLeft: 292, costOfMissing: 296, lockInMonths: 12,
+      basis: "term",
+    },
+  }));
+
+  assert.match(read, /Committed until 15\.09\.2027/);
+  assert.match(read, /The charge on 15\.09\.2026 can no longer be stopped/);
+});
+
+test("DATE FORMAT: an opened monthly row says when its minimum term ended", () => {
+  const read = opened(sub({
+    noticeDays: 30, minTermMonths: 12, startedOn: "2024-02-04",
+    decision: {
+      nextRenewal: "2026-09-04", nextStoppable: true, renewsOn: "2026-09-04",
+      decideBy: "2026-08-05", daysLeft: 6, costOfMissing: 18, lockInMonths: 1,
+      basis: "rolling",
+    },
+  }));
+
+  assert.match(read, /The minimum term ended on 04\.02\.2025 ?, so this now rolls on/);
+});
+
+test("DATE FORMAT: the dialog's next charge and last day to stop it", () => {
+  const read = text(dotted(
+    <SubscriptionDialog
+      existing={sub({ anchorOn: "2026-08-04", noticeDays: 10 })}
+      categories={[]} accounts={[]} currencies={[]}
+      onClose={() => {}} onSaved={() => {}}
+    />,
+  )).replace(/\s+/g, " ");
+
+  assert.match(read, /next charge 04\.09\.2026/);
+  assert.match(read, /last day to stop it 25\.08\.2026/);
+});

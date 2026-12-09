@@ -11,8 +11,9 @@ import { AmountEcho } from "@/components/ui/amount-echo";
 import { Callout } from "@/components/ui/section";
 import { CurrencyPicker } from "@/components/currency-picker";
 import { Dt } from "@/components/ui/date-text";
+import { useDateFormat } from "@/components/ui/date-format";
 import { removeLiquidation, saveLiquidation } from "@/app/equity/actions";
-import { money, unitCount } from "@/lib/format";
+import { formatDate, money, unitCount } from "@/lib/format";
 import { Money } from "@/components/ui/money";
 import { usePrivacy } from "@/components/ui/privacy";
 import { useRefresh } from "@/lib/use-refresh";
@@ -58,6 +59,7 @@ export function LiquidationDialog({
      privacy on they keep their words and lose the amount; `Field`'s hint is a
      `string` by design (ui/field.tsx), so it is not widened for this. */
   const blurred = usePrivacy();
+  const dateFormat = useDateFormat();
   const [units, setUnits] = useState("");
   const [amount, setAmount] = useState("");
   const [currency, setCurrency] = useState(grant.currency);
@@ -137,7 +139,7 @@ export function LiquidationDialog({
               </span>
               <button
                 type="button"
-                aria-label={`Remove the payout dated ${l.receivedOn ?? l.dueOn ?? "unknown"}`}
+                aria-label={`Remove the payout dated ${formatDate(l.receivedOn ?? l.dueOn, dateFormat) || "unknown"}`}
                 disabled={pending}
                 onClick={() => void run(() => removeLiquidation(l.id))}
                 className="ml-auto text-muted-foreground hover:text-destructive disabled:opacity-55"
@@ -275,7 +277,7 @@ export function LiquidationDialog({
               {/* <option> cannot hold a React element, so <WithAmounts> cannot
                  be used. Under privacy the amount is omitted entirely; the date
                  and description remain readable (khipu-private#369, story 20). */}
-              {c.date} · {blurred ? "" : `${money(c.amount, c.currency)} · `}{c.description}
+              {formatDate(c.date, dateFormat)} · {blurred ? "" : `${money(c.amount, c.currency)} · `}{c.description}
             </option>
           ))}
         </select>

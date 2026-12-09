@@ -10,6 +10,7 @@ import { CYCLES, CYCLE_ORDER, addCycle, addDays } from "@/lib/subscriptions/cade
 import type { Subscription } from "@/lib/subscriptions";
 import type { CurrencyOption } from "@/lib/money/currency";
 import { Money } from "@/components/ui/money";
+import { Dt } from "@/components/ui/date-text";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/ui/logo";
 import { brandDomain } from "@/lib/subscriptions/brands";
@@ -278,10 +279,10 @@ export function SubscriptionDialog({
             <p className="text-[12.5px] leading-relaxed text-muted-foreground">
               <span className="font-medium text-foreground tnum"><Money n={perYear} currency={form.currency} /></span>{" "}
               a year
-              {nextCharge && <> · next charge {nextCharge}</>}
+              {nextCharge && <> · next charge <Dt iso={nextCharge} /></>}
               {decideBy && (
                 <> · last day to stop it{" "}
-                  <span className="font-medium text-foreground">{decideBy}</span>
+                  <span className="font-medium text-foreground"><Dt iso={decideBy} /></span>
                 </>
               )}
             </p>

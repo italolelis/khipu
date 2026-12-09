@@ -5,6 +5,10 @@ import { atReading, count, FORBIDDEN, heroOf, mockNavigation, pageContract, priv
 mockNavigation("/equity");
 
 const { Equity } = await import("@/views/Equity");
+const { DateFormatProvider } = await import("@/components/ui/date-text");
+const { CurveBars } = await import("@/components/equity/CurveBars");
+const { TrancheDialog } = await import("@/components/equity/TrancheDialog");
+const { LiquidationDialog } = await import("@/components/equity/LiquidationDialog");
 const { scenarioOf } = await import("@/lib/equity");
 const { EquityEmployers } = await import("@/views/EquityEmployers");
 const { EQUITY_VIEWS: ALL_EQUITY_VIEWS } = await import("@/lib/navigation");
@@ -275,3 +279,52 @@ test("an empty Employers tab says something and offers the first step", () => {
 test("PRIVACY: every amount on the Employers tab is behind <Money>", (t) =>
   privacyContract(t, "/equity/employers", () =>
     render(<EquityEmployers employers={[acme]} currencies={[]} />)));
+
+/* THE READER'S DATE FORMAT, on the strings a `<Dt>` cannot reach by being
+   forgotten (#35). The browser sweep sees these only on a household that has them. */
+const dotted = (node: React.ReactNode) =>
+  render(<DateFormatProvider value="dmy-dot">{node}</DateFormatProvider>);
+
+test("DATE FORMAT: the next payout due is written the reader's way", () => {
+  const html = dotted(<Equity data={{ ...priced, owed: { total: 900, count: 1, nextOn: "2027-03-30" } }} currencies={[]} />);
+
+  assert.match(text(html).replace(/\s+/g, " "), /next due 30\.03\.2027 · gross, before tax/);
+});
+
+test("DATE FORMAT: a vesting bar's tooltip is written the reader's way", () => {
+  const html = dotted(
+    <CurveBars points={[{ on: "2026-07-01", units: 3_083, value: 38_537, landed: true }]} currency="EUR">
+      caption
+    </CurveBars>,
+  );
+
+  assert.match(html, /title="01\.07\.2026 · 3,083 units/);
+});
+
+test("DATE FORMAT: the tranche remover is named with the reader's date", () => {
+  const html = dotted(
+    <TrancheDialog
+      grant={{ ...grant, vesting: null, stated: [{ vestsOn: "2027-03-30", units: 500 }] }}
+      onClose={() => {}} onSaved={() => {}}
+    />,
+  );
+
+  assert.match(html, /aria-label="Remove the tranche vesting on 30\.03\.2027"/);
+});
+
+test("DATE FORMAT: the payout remover and the deposits offered carry the reader's date", () => {
+  const html = dotted(
+    <LiquidationDialog
+      grant={{ ...grant, liquidations: [{
+        id: 1, units: 100, receivedOn: "2026-02-15", dueOn: null,
+        amount: 900, gross: null, currency: "EUR", transactionId: null, note: null,
+      }] }}
+      assumption={assumption} asOf={ASOF} currencies={[]}
+      candidates={[{ id: 7, date: "2026-02-16", amount: 900, currency: "EUR", description: "Acme payout" }]}
+      onClose={() => {}} onSaved={() => {}}
+    />,
+  );
+
+  assert.match(html, /aria-label="Remove the payout dated 15\.02\.2026"/);
+  assert.match(text(html).replace(/\s+/g, " "), /16\.02\.2026 ·/);
+});

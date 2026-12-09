@@ -3244,7 +3244,11 @@ test.describe("the page contract", () => {
        a date the app wrote, and there is no honest way to reformat it: it would
        mean parsing and rewriting somebody else's free text. Nothing structural
        tells that apart from prose, so the author says which it is. Marking one
-       is a claim that the string came from outside. */
+       is a claim that the string came from outside.
+
+       `data-format-example` IS THE THIRD, for the date-format picker alone: its
+       "Year first" option has to show an ISO date, and an `<option>` cannot
+       hold a `<time>`. */
     /* TAGGED @mutates BECAUSE IT WRITES A REAL PREFERENCE, and locally this suite
        runs against the real database. The first version was not tagged, and it
        silently changed the owner's date format — a test reaching out of its own
@@ -3279,7 +3283,7 @@ test.describe("the page contract", () => {
         while ((node = walk.nextNode())) {
           const text = node.textContent ?? "";
           if (!iso.test(text)) continue;
-          if ((node.parentElement as Element | null)?.closest("time")) continue;
+          if ((node.parentElement as Element | null)?.closest("time, [data-format-example]")) continue;
           found.push(text.trim().slice(0, 70));
         }
 

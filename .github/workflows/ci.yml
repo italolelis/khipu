@@ -108,6 +108,17 @@ jobs:
         env:
           KHIPU_DB: .tmp/test.db
 
+      # The date-format sweep writes a preference, so it is `@mutates` and left
+      # out of the run above, which is how it drifted (#35). It needs a household
+      # with dates to get wrong, so it gets the invented one in its own store.
+      - name: Date format sweep on the demo household
+        run: |
+          npm run seed:demo -- --offline
+          npx playwright test -g "date on screen"
+        env:
+          KHIPU_DB: .tmp/demo.db
+          RUN_MUTATING: "1"
+
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

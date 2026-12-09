@@ -10,6 +10,7 @@ import { Hero } from "@/components/ui/hero";
 import { Page } from "@/components/ui/page";
 import { CommitmentTimeline, type TimelineMonth, type TimelinePin } from "@/components/charts/CommitmentTimeline";
 import { CancelDialog } from "@/components/subscriptions/CancelDialog";
+import { CommitmentDetail } from "@/components/subscriptions/CommitmentDetail";
 import { DetectedProposals } from "@/components/subscriptions/DetectedProposals";
 import { Logo } from "@/components/ui/logo";
 import { brandDomain } from "@/lib/subscriptions/brands";
@@ -19,7 +20,6 @@ import {
   confirmTerms, endSubscription, rematch, removeSubscription, reviveSubscription, saveKind,
 } from "@/app/subscriptions/actions";
 import { CYCLES } from "@/lib/subscriptions/cadence";
-import { addMonths } from "@/lib/holding-period";
 import { KIND_LABEL, isPrimaryKind } from "@/lib/subscriptions/kinds";
 import { cliffPins } from "@/lib/subscriptions/pins";
 import type { Insight } from "@/lib/subscriptions/insights";
@@ -319,7 +319,7 @@ export function Subscriptions({
                 onToggle={() => setOpen(open === -i - 1 ? null : -i - 1)}
                 icon={Icon}
                 iconColor={TONE_COLOR[insight.tone]}
-                title={insight.title}
+                title={<WithAmounts text={insight.title} />}
                 testId={`insight-${insight.kind}`}
                 badges={
                   insight.daysLeft !== null && (
@@ -504,78 +504,7 @@ export function Subscriptions({
 
                   {isOpen && (
                     <div className="flex flex-col gap-3 pb-3">
-                      {/* THE EVIDENCE, on the row that makes a claim. */}
-                      {s.observed ? (
-                        <div className="grid gap-2 rounded-lg bg-surface-2 px-3.5 py-2.5 text-[12px] sm:grid-cols-2">
-                          <span>
-                            <span className="text-muted-foreground">Charges attached </span>
-                            <span className="tnum font-medium">{s.observed.charges}</span>
-                            <span className="text-muted-foreground">
-                              {" "}· <Dt iso={s.observed.first} /> to <Dt iso={s.observed.last} />
-                            </span>
-                          </span>
-                          <span>
-                            <span className="text-muted-foreground">Paid in total </span>
-                            <span className="tnum font-medium">
-                              <Money n={s.observed.lifetimePaid} currency={s.currency} />
-                            </span>
-                          </span>
-                          {s.committedUntil && (
-                            <span>
-                              <span className="text-muted-foreground">Committed until </span>
-                              <span className="font-medium">{s.committedUntil}</span>
-                            </span>
-                          )}
-                          {s.decision && (
-                            <span>
-                              <span className="text-muted-foreground">Missing the deadline costs </span>
-                              <span className="tnum font-medium">
-                                <Money n={s.decision.costOfMissing} currency={s.currency} />
-                              </span>
-                            </span>
-                          )}
-                        </div>
-                      ) : (
-                        <Callout>
-                          No charges are attached to this yet, so its amount and dates are the ones
-                          you typed rather than anything observed. Once a matching charge is
-                          imported it will attach itself, and the figures will come from the bank.
-                        </Callout>
-                      )}
-
-                      {/* The price history, as steps. */}
-                      {s.observed && rose && (
-                        <div className="rounded-lg bg-surface-2 px-3.5 py-2.5 text-[12px]">
-                          <span className="text-muted-foreground">Price history </span>
-                          <span className="tnum">
-                            <Money n={rose.from} currency={s.currency} decimals /> →{" "}
-                            <Money n={rose.to} currency={s.currency} decimals />
-                          </span>
-                          <span className="text-muted-foreground"> on <Dt iso={rose.on} /> · </span>
-                          <span className="tnum">
-                            <Money n={(rose.to - rose.from) * spec.perYear} currency={s.currency} /> a year more
-                          </span>
-                        </div>
-                      )}
-
-                      {s.decision && s.decision.lockInMonths <= 1 && s.noticeDays > 0 && s.status !== "ended" && (
-                        <Callout>
-                          {s.minTermMonths && s.startedOn && addMonths(s.startedOn, s.minTermMonths) < todayIso
-                            ? `The minimum term ended on ${addMonths(s.startedOn, s.minTermMonths)}, so this now rolls on. `
-                            : ""}
-                          You can end it at any billing date with {s.noticeDays}{" "}days&rsquo; notice, so
-                          there is no deadline to miss — leaving a month later costs one month.
-                        </Callout>
-                      )}
-
-                      {s.decision && s.decision.lockInMonths > 1
-                        && !s.decision.nextStoppable && s.status !== "ended" && (
-                        <Callout variant="warn">
-                          The charge on {s.decision.nextRenewal} can no longer be stopped — its
-                          notice period has already closed. The first renewal you can still prevent
-                          is <Dt iso={s.decision.renewsOn} />, and notice for it is due by <Dt iso={s.decision.decideBy} />.
-                        </Callout>
-                      )}
+                      <CommitmentDetail s={s} todayIso={todayIso} />
 
                       {/* AN ASSISTANT-SOURCED DEADLINE SAYS SO, every time it is
                           shown, until a human has checked it. Terms differ by
