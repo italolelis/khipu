@@ -5030,7 +5030,9 @@ export interface components {
             /**
              * @description `CONFIGURED`: credentials saved, never tested. `CONNECTED`: tested and
              *     working. `ERROR`: the last test or sync failed; `state_detail` says why.
-             *     An untested connection is not a fault.
+             *     `EXPIRED`: the permission given at the bank ended on its date or was
+             *     withdrawn there; only the owner can renew it, and it is not a fault.
+             *     An untested connection is not a fault either.
              */
             state: string;
             /** @description What the last test or sync said, in a sentence. Prose; do not parse it. */

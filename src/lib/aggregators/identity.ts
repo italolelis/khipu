@@ -86,3 +86,16 @@ export function bankIdentity(aggregatorId: string, entry: BankEntry): BankIdenti
   if (known) return { offered: true, sourceId: known.sourceId, known: true };
   return { offered: true, sourceId: entrySourceId(aggregatorId, entry), known: false };
 }
+
+/**
+ * A readable name for a key `entrySourceId` minted, from its slug: `enablebanking:DE:
+ * sparkasse-musterstadt-1a2b3c4d` reads "Sparkasse Musterstadt". The FALLBACK for a
+ * screen that has no stored name (the Connection's label is the bank's own spelling,
+ * #82), so a minted key never reaches the screen raw. Null for any other id.
+ */
+export function mintedSourceLabel(sourceId: string | null | undefined): string | null {
+  const m = sourceId ? /^[a-z0-9-]+:[A-Z]{2}:(?:([a-z0-9-]+)-)?[0-9a-f]{8}$/.exec(sourceId) : null;
+  if (!m) return null;
+  const words = (m[1] ?? "").split("-").filter(Boolean);
+  return words.length ? words.map((w) => w[0]!.toUpperCase() + w.slice(1)).join(" ") : "Bank";
+}
