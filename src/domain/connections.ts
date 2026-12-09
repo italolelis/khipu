@@ -76,6 +76,8 @@ export type StoredConnection = {
   keyType: string | null;
   /** The application row only: when the key pair was made, epoch seconds. */
   keyCreatedAt: number | null;
+  /** An `aggregator` row only: the last fetch's `FeedReport`, as JSON. Null before the first fetch. */
+  feed: string | null;
 };
 
 /**
@@ -90,15 +92,21 @@ export type ConnectionSummary = {
   sourceId: string;
   /** `api` or `aggregator`; the application row is never in a summary. */
   route: string;
+  /** What the Source is called when no adapter names it: a bank's own name, stored on connecting (#82). */
+  label: string | null;
   fingerprint: string | null;
   status: string;
   statusDetail: string | null;
   lastTestedAt: number | null;
   lastSyncedAt: number | null;
+  /** The last fetch's `FeedReport` as JSON, on an `aggregator` row. Counts and reasons: no secret, no value. */
+  feed: string | null;
 };
 
 /** Everything a caller may write onto a connection row. */
 export type ConnectionPatch = {
+  label?: string | null;
+  feed?: string | null;
   secret?: string | null;
   fingerprint?: string | null;
   status?: string;

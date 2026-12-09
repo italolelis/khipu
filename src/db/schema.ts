@@ -2472,6 +2472,13 @@ export const connections = sqliteTable(
     keyType: text("key_type"),
     /** The application row only: when the key pair was made, epoch seconds. Drives the "rotate after a year" prompt. */
     keyCreatedAt: integer("key_created_at"),
+    /**
+     * A bank Connection on the `aggregator` route only (#82): what the bank's feed
+     * carried at the last fetch, as JSON (`FeedReport`, `src/domain/connections.ts`).
+     * Counts and reasons, never a value. A projection of the latest fetch, rewritten
+     * by every one, so "what this bank sends" is readable without asking the bank.
+     */
+    feed: text("feed"),
   },
   // Per user, NOT global. A global unique on sourceId would mean the second
   // person to connect a bank overwrites the first's encrypted API key — and

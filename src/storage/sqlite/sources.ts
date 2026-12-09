@@ -89,11 +89,13 @@ function supplied<T extends object>(patch: T): Record<string, unknown> {
 const summaryColumns = {
   sourceId: schema.connections.sourceId,
   route: schema.connections.route,
+  label: schema.connections.label,
   fingerprint: schema.connections.fingerprint,
   status: schema.connections.status,
   statusDetail: schema.connections.statusDetail,
   lastTestedAt: schema.connections.lastTestedAt,
   lastSyncedAt: schema.connections.lastSyncedAt,
+  feed: schema.connections.feed,
 };
 
 /** The scoped half: everything keyed on a user id. */

@@ -1092,6 +1092,7 @@ export const connections = pgTable("connections", {
   keyAlgorithm: text("key_algorithm"),
   keyType: text("key_type"),
   keyCreatedAt: integer("key_created_at"),
+  feed: text("feed"),
 }, (t) => [
   /* Per user, NOT global: a global unique on `source_id` would mean the second
      person to connect a bank overwrites the first's encrypted API key. Per ROUTE
