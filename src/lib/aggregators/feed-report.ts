@@ -85,7 +85,7 @@ export type FeedSummary = {
   /** Booked rows refused rather than guessed, with why. */
   refused: Array<{ reason: RefusalReason; count: number; sentence: string }>;
   /** Accounts whose balance was withheld, and what the bank sent instead. */
-  withheld: Array<{ account: string; key: string; reason: string }>;
+  withheld: Array<{ account: string; reason: string }>;
   /** Accounts the last fetch did not return. Their rows are kept. */
   missingAccounts: string[];
 };
@@ -115,7 +115,7 @@ export function describeFeed(report: FeedReport): FeedSummary {
   }));
 
   const withheld = report.accounts.flatMap((a) =>
-    a.balance.reported ? [] : [{ account: a.name, key: a.key, reason: a.balance.reason }]);
+    a.balance.reported ? [] : [{ account: a.name, reason: a.balance.reason }]);
 
   return { at: report.at, booked, gaps, refused, withheld, missingAccounts: report.missingAccounts };
 }

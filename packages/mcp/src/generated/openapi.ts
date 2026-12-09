@@ -961,6 +961,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/banks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the banks you can connect in a country
+         * @description The banks you can give permission to read, for one country (ISO 3166 alpha-2),
+         *     defaulting to your residence; with neither, `422` asks for a country. Each is
+         *     already named as the Source it is, with whether it is marked beta and the longest
+         *     permission it grants. Trade Republic is never listed: it stays on its statement.
+         *     Asks the vendor with your application and takes as long as it takes; a missing or
+         *     refused application is `422`. Needs `khipu.sources.read` (or `khipu.read`).
+         */
+        get: operations["listBanks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bank-connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the banks you connected through your application
+         * @description One item per bank read under a permission you gave at the bank: its state, the
+         *     date the permission must be renewed by, the last sync, and what the bank sends
+         *     (the optional fields it leaves out, rows it refused, balances it withheld and
+         *     accounts the last fetch did not return). `renewal_notice` is set from fourteen
+         *     days before the end. `connect` says whether a bank can be connected here at all
+         *     (it needs this installation's address on HTTPS) and the exact redirect URL to
+         *     whitelist. Starting a permission happens in a browser, at the bank, from
+         *     Settings. Makes no call to the vendor. Needs `khipu.sources.read` (or `khipu.read`).
+         */
+        get: operations["listBankConnections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bank-connections/{source_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The bank's Source id, from `GET /bank-connections`. URL-encode it. */
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect a bank
+         * @description Ends the bank's session at the vendor first, then forgets the connection and its
+         *     permission. Every account and transaction already imported is kept. If the
+         *     session will not end the disconnect is refused (`422`) and nothing changes; retry,
+         *     or pass `force=true` to go ahead, and `note` then says the session is the vendor's
+         *     console's to close. `Idempotency-Key` is not offered, because ending a session has
+         *     an effect a replay must not hide; a retry after success is `404`. With
+         *     `dry_run=true` nothing is ended or removed. Needs `khipu.sources.write`.
+         */
+        delete: operations["disconnectBank"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/imports": {
         parameters: {
             query?: never;
@@ -5176,6 +5257,112 @@ export interface components {
             application: components["schemas"]["BankApplication"];
             /** @constant */
             dry_run?: true;
+        };
+        Bank: {
+            /** @description The bank's name as the vendor lists it. Send it back, with `country`, to connect it. */
+            name: string;
+            country: string;
+            /** @description The Source this bank is, such as `bunq`, or a key made from the vendor's entry. */
+            source_id: string;
+            /** @description The vendor marks the bank beta. */
+            beta: boolean;
+            /**
+             * Format: int32
+             * @description The longest permission the bank grants, in whole days. The default when connecting.
+             */
+            max_consent_days: number;
+        };
+        BankList: {
+            /** @description The country listed, after defaulting to your residence. */
+            country: string;
+            items: components["schemas"]["Bank"][];
+        };
+        BankConnectReadiness: {
+            /** @description A bank can be connected here. False without this installation's address on HTTPS. */
+            available: boolean;
+            /** @description The exact callback URL to whitelist on your application. `null` when no address is configured. */
+            redirect_url: string | null;
+            /** @description Why connecting is unavailable, in a sentence. `null` when it is available. */
+            reason: string | null;
+        };
+        BankFeedGap: {
+            field: string;
+            /**
+             * Format: int32
+             * @description Booked rows without it.
+             */
+            missing: number;
+            /**
+             * Format: int32
+             * @description Booked rows in the last fetch.
+             */
+            of: number;
+            /** @description What the gap costs, in a sentence. Prose; do not parse it. */
+            sentence: string;
+        };
+        /**
+         * @description What the bank's last fetch carried: counts and reasons, never an amount. A gap
+         *     here is a gap in the data, not in your finances.
+         */
+        BankFeed: {
+            /**
+             * Format: date-time
+             * @example 2026-12-01T09:30:00Z
+             */
+            fetched_at: string;
+            /** Format: int32 */
+            booked: number;
+            gaps: components["schemas"]["BankFeedGap"][];
+            /** @description Booked rows refused rather than guessed, by reason. */
+            refused: {
+                reason: string;
+                /** Format: int32 */
+                count: number;
+                sentence: string;
+            }[];
+            /** @description Accounts whose balance was withheld, and what the bank sent instead. */
+            withheld: {
+                account: string;
+                reason: string;
+            }[];
+            /** @description Accounts the permission covers that the last fetch did not return. Their rows are kept. */
+            missing_accounts: string[];
+        };
+        BankConnection: {
+            source_id: string;
+            bank_name: string;
+            /**
+             * @description `CONFIGURED`: permission given, nothing pulled yet, or no accounts shared
+             *     (`state_detail` says what to do). `CONNECTED`: the last sync worked. `ERROR`:
+             *     the last sync failed. `EXPIRED`: the permission ended on its date or was
+             *     withdrawn at the bank; renew it by connecting the bank again. Not a fault.
+             */
+            state: string;
+            /** @description What the last sync said, in a sentence. Prose; do not parse it. */
+            state_detail: string | null;
+            /** Format: date-time */
+            last_synced_at: string | null;
+            /**
+             * Format: date-time
+             * @description When the permission at the bank ends.
+             */
+            renew_by: string | null;
+            /** Format: int32 */
+            days_left: number | null;
+            /** @description Set from fourteen days before `renew_by`. */
+            renewal_notice: string | null;
+            consent_status: string | null;
+            /**
+             * Format: int32
+             * @description Accounts the permission covers.
+             */
+            accounts: number;
+            /** @description What the bank sends, from the last fetch. `null` before the first. */
+            sends: components["schemas"]["BankFeed"] | null;
+        };
+        BankConnectionList: {
+            connect: components["schemas"]["BankConnectReadiness"];
+            items: components["schemas"]["BankConnection"][];
         };
         StagedImportUpload: {
             /**
@@ -11289,6 +11476,91 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             415: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listBanks: {
+        parameters: {
+            query?: {
+                /** @description Two-letter country code. Defaults to your residence. */
+                country?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The banks, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listBankConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bank connections. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankConnectionList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    disconnectBank: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+                /** @description Disconnect even when the session could not be ended. */
+                force?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description The bank's Source id, from `GET /bank-connections`. URL-encode it. */
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection is gone; `effects.sessions_ended` is 1 when its session was ended now, 0 when it had already ended or was left to the vendor's console. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deleted"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

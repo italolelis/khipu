@@ -1908,6 +1908,120 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
   # --- end #81 ---
+  # --- #82 bank connections ---
+  /banks:
+    get:
+      operationId: listBanks
+      summary: List the banks you can connect in a country
+      description: |
+        The banks you can give permission to read, for one country (ISO 3166 alpha-2),
+        defaulting to your residence; with neither, `422` asks for a country. Each is
+        already named as the Source it is, with whether it is marked beta and the longest
+        permission it grants. Trade Republic is never listed: it stays on its statement.
+        Asks the vendor with your application and takes as long as it takes; a missing or
+        refused application is `422`. Needs `khipu.sources.read` (or `khipu.read`).
+      tags: [Sources]
+      security:
+        - bearerAuth: [khipu.sources.read]
+      parameters:
+        - name: country
+          in: query
+          required: false
+          description: Two-letter country code. Defaults to your residence.
+          schema:
+            type: string
+            pattern: "^[A-Za-z]{2}$"
+      responses:
+        "200":
+          description: The banks, by name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BankList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /bank-connections:
+    get:
+      operationId: listBankConnections
+      summary: List the banks you connected through your application
+      description: |
+        One item per bank read under a permission you gave at the bank: its state, the
+        date the permission must be renewed by, the last sync, and what the bank sends
+        (the optional fields it leaves out, rows it refused, balances it withheld and
+        accounts the last fetch did not return). `renewal_notice` is set from fourteen
+        days before the end. `connect` says whether a bank can be connected here at all
+        (it needs this installation's address on HTTPS) and the exact redirect URL to
+        whitelist. Starting a permission happens in a browser, at the bank, from
+        Settings. Makes no call to the vendor. Needs `khipu.sources.read` (or `khipu.read`).
+      tags: [Sources]
+      security:
+        - bearerAuth: [khipu.sources.read]
+      responses:
+        "200":
+          description: The bank connections.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BankConnectionList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /bank-connections/{source_id}:
+    parameters:
+      - name: source_id
+        in: path
+        required: true
+        description: The bank's Source id, from `GET /bank-connections`. URL-encode it.
+        schema:
+          type: string
+    delete:
+      operationId: disconnectBank
+      summary: Disconnect a bank
+      description: |
+        Ends the bank's session at the vendor first, then forgets the connection and its
+        permission. Every account and transaction already imported is kept. If the
+        session will not end the disconnect is refused (`422`) and nothing changes; retry,
+        or pass `force=true` to go ahead, and `note` then says the session is the vendor's
+        console's to close. `Idempotency-Key` is not offered, because ending a session has
+        an effect a replay must not hide; a retry after success is `404`. With
+        `dry_run=true` nothing is ended or removed. Needs `khipu.sources.write`.
+      tags: [Sources]
+      security:
+        - bearerAuth: [khipu.sources.write]
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+        - name: force
+          in: query
+          required: false
+          description: Disconnect even when the session could not be ended.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: The connection is gone; `effects.sessions_ended` is 1 when its session was ended now, 0 when it had already ended or was left to the vendor's console.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Deleted"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  # --- end #82 ---
   # --- khipu-private#249 staged imports ---
   /imports:
     post:
@@ -9503,6 +9617,189 @@ components:
           type: boolean
           const: true
     # --- end #81 ---
+    # --- #82 bank connections ---
+    Bank:
+      type: object
+      required: [name, country, source_id, beta, max_consent_days]
+      properties:
+        name:
+          type: string
+          description: The bank's name as the vendor lists it. Send it back, with `country`, to connect it.
+        country:
+          type: string
+        source_id:
+          type: string
+          description: The Source this bank is, such as `bunq`, or a key made from the vendor's entry.
+        beta:
+          type: boolean
+          description: The vendor marks the bank beta.
+        max_consent_days:
+          type: integer
+          format: int32
+          description: The longest permission the bank grants, in whole days. The default when connecting.
+
+    BankList:
+      type: object
+      required: [country, items]
+      properties:
+        country:
+          type: string
+          description: The country listed, after defaulting to your residence.
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Bank"
+
+    BankConnectReadiness:
+      type: object
+      required: [available, redirect_url, reason]
+      properties:
+        available:
+          type: boolean
+          description: A bank can be connected here. False without this installation's address on HTTPS.
+        redirect_url:
+          type: [string, "null"]
+          description: The exact callback URL to whitelist on your application. `null` when no address is configured.
+        reason:
+          type: [string, "null"]
+          description: Why connecting is unavailable, in a sentence. `null` when it is available.
+
+    BankFeedGap:
+      type: object
+      required: [field, missing, of, sentence]
+      properties:
+        field:
+          type: string
+          x-extensible-enum: [DESCRIPTION, COUNTERPARTY_NAME, COUNTERPARTY_IBAN]
+        missing:
+          type: integer
+          format: int32
+          description: Booked rows without it.
+        of:
+          type: integer
+          format: int32
+          description: Booked rows in the last fetch.
+        sentence:
+          type: string
+          description: What the gap costs, in a sentence. Prose; do not parse it.
+
+    BankFeed:
+      type: object
+      description: |
+        What the bank's last fetch carried: counts and reasons, never an amount. A gap
+        here is a gap in the data, not in your finances.
+      required: [fetched_at, booked, gaps, refused, withheld, missing_accounts]
+      properties:
+        fetched_at:
+          type: string
+          format: date-time
+          example: "2026-12-01T09:30:00Z"
+        booked:
+          type: integer
+          format: int32
+        gaps:
+          type: array
+          items:
+            $ref: "#/components/schemas/BankFeedGap"
+        refused:
+          type: array
+          description: Booked rows refused rather than guessed, by reason.
+          items:
+            type: object
+            required: [reason, count, sentence]
+            properties:
+              reason:
+                type: string
+                x-extensible-enum: [SIGN_CONFLICT, NO_DIRECTION, UNREADABLE_AMOUNT, UNKNOWN_CURRENCY, NO_DATE]
+              count:
+                type: integer
+                format: int32
+              sentence:
+                type: string
+        withheld:
+          type: array
+          description: Accounts whose balance was withheld, and what the bank sent instead.
+          items:
+            type: object
+            required: [account, reason]
+            properties:
+              account:
+                type: string
+              reason:
+                type: string
+        missing_accounts:
+          type: array
+          description: Accounts the permission covers that the last fetch did not return. Their rows are kept.
+          items:
+            type: string
+
+    BankConnection:
+      type: object
+      required:
+        - source_id
+        - bank_name
+        - state
+        - state_detail
+        - last_synced_at
+        - renew_by
+        - days_left
+        - renewal_notice
+        - consent_status
+        - accounts
+        - sends
+      properties:
+        source_id:
+          type: string
+        bank_name:
+          type: string
+        state:
+          type: string
+          x-extensible-enum: [CONFIGURED, CONNECTED, ERROR, EXPIRED]
+          description: |
+            `CONFIGURED`: permission given, nothing pulled yet, or no accounts shared
+            (`state_detail` says what to do). `CONNECTED`: the last sync worked. `ERROR`:
+            the last sync failed. `EXPIRED`: the permission ended on its date or was
+            withdrawn at the bank; renew it by connecting the bank again. Not a fault.
+        state_detail:
+          type: [string, "null"]
+          description: What the last sync said, in a sentence. Prose; do not parse it.
+        last_synced_at:
+          type: [string, "null"]
+          format: date-time
+        renew_by:
+          type: [string, "null"]
+          format: date-time
+          description: When the permission at the bank ends.
+        days_left:
+          type: [integer, "null"]
+          format: int32
+        renewal_notice:
+          type: [string, "null"]
+          description: Set from fourteen days before `renew_by`.
+        consent_status:
+          type: [string, "null"]
+          x-extensible-enum: [ACTIVE, EXPIRED, REVOKED]
+        accounts:
+          type: integer
+          format: int32
+          description: Accounts the permission covers.
+        sends:
+          oneOf:
+            - $ref: "#/components/schemas/BankFeed"
+            - type: "null"
+          description: What the bank sends, from the last fetch. `null` before the first.
+
+    BankConnectionList:
+      type: object
+      required: [connect, items]
+      properties:
+        connect:
+          $ref: "#/components/schemas/BankConnectReadiness"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/BankConnection"
+    # --- end #82 ---
     # --- khipu-private#249 staged imports ---
     StagedImportUpload:
       type: object
