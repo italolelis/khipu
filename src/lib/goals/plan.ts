@@ -35,10 +35,10 @@ export type FundingAccount = {
   id: string;
   name: string;
   currency: string;
-  /** In the account's own currency. */
-  balance: number;
+  /** In the account's own currency, or null when no balance is known for it. */
+  balance: number | null;
   /**
-   * In the reporting currency, or null when no rate exists for the day.
+   * In the reporting currency, or null when there is no balance or no rate for the day.
    *
    * NULL RATHER THAN A FALLBACK, and the caller must not substitute one. The
    * two honest answers to "what is this worth in euros" are a number and "I do
@@ -95,6 +95,8 @@ export type GoalReading = {
   fundedBy: Array<{ id: string; name: string }>;
   /** Funding accounts left out of `progress` because no rate was available. */
   unconvertible: UnconvertibleFunding[];
+  /** Names of funding accounts left out of `progress` because no balance is known. */
+  unknownBalance: string[];
 
   /**
    * What is still to go, in the reporting currency.
@@ -198,50 +200,62 @@ export function planGoals(goals: GoalInput[], today: string, cash?: CashContext)
     totalProgress: readings.reduce((sum, g) => sum + (g.progress ?? 0), 0),
     totalTarget: readings.reduce((sum, g) => sum + g.target, 0),
     excluded: readings
-      .filter((g) => g.progress === null || g.unconvertible.length > 0)
+      .filter((g) => g.progress === null || g.unconvertible.length + g.unknownBalance.length > 0)
       .map((g) => ({
         id: g.id,
         name: g.name,
-        reason: g.withheld ?? partlyMissing(g.unconvertible),
+        reason: g.withheld ?? partlyMissing(g.unconvertible, g.unknownBalance),
         partial: g.progress !== null,
       })),
   };
 }
 
 /** Why a Goal that DOES have a figure is still short of one. */
-function partlyMissing(accounts: UnconvertibleFunding[]): string {
-  const currencies = [...new Set(accounts.map((a) => a.currency))].join(", ");
-  return `${accounts.map((a) => a.name).join(", ")} left out — no exchange rate for ${currencies}, `
-    + "so what is in there is missing from this figure";
+function partlyMissing(unconvertible: UnconvertibleFunding[], unknownBalance: string[]): string {
+  return `${leftOut(unconvertible, unknownBalance)}, so what is in there is missing from this figure`;
+}
+
+/** Which funding accounts are not counted, and why. */
+function leftOut(unconvertible: UnconvertibleFunding[], unknownBalance: string[]): string {
+  const gaps: string[] = [];
+  if (unknownBalance.length > 0) {
+    gaps.push(`${unknownBalance.join(", ")} left out — no balance is known`);
+  }
+  if (unconvertible.length > 0) {
+    const currencies = [...new Set(unconvertible.map((a) => a.currency))].join(", ");
+    gaps.push(`${unconvertible.map((a) => a.name).join(", ")} left out — no exchange rate for ${currencies}`);
+  }
+  return gaps.join("; ");
 }
 
 function read(goal: GoalInput, today: string): Omit<GoalReading, "reach"> {
   const fundedBy = goal.funding.map((a) => ({ id: a.id, name: a.name }));
   const pace = readPace(goal.funding.map((a) => a.id), goal.credits, today, goal.firstTransaction);
-  const unconvertible = goal.funding
-    .filter((a) => a.baseBalance === null)
-    .map((a) => ({ name: a.name, currency: a.currency, balance: a.balance }));
+  const unconvertible = goal.funding.flatMap((a) => a.balance !== null && a.baseBalance === null
+    ? [{ name: a.name, currency: a.currency, balance: a.balance }]
+    : []);
+  const unknownBalance = goal.funding.filter((a) => a.balance === null).map((a) => a.name);
 
   if (goal.funding.length === 0) {
     return {
-      ...base(goal), progress: null, withheld: NO_FUNDING_SOURCE, fundedBy, unconvertible, pace,
+      ...base(goal), progress: null, withheld: NO_FUNDING_SOURCE, fundedBy, unconvertible,
+      unknownBalance, pace,
       ...unmeasured(),
     };
   }
 
-  /* EVERY ACCOUNT UNCONVERTIBLE IS NOT THE SAME AS NO ACCOUNTS, and it gets its
+  /* EVERY ACCOUNT LEFT OUT IS NOT THE SAME AS NO ACCOUNTS, and it gets its
      own sentence. Falling through to a progress of 0 here would report a Goal
      with money in it as having none, which is the more dangerous of the two
      wrong answers — it reads as a measurement. */
-  if (unconvertible.length === goal.funding.length) {
-    const currencies = [...new Set(unconvertible.map((a) => a.currency))].join(", ");
+  if (unconvertible.length + unknownBalance.length === goal.funding.length) {
     return {
       ...base(goal),
       progress: null,
-      withheld: `no exchange rate available for ${currencies}, so what is saved here `
-        + "cannot be stated in your reporting currency",
+      withheld: `${leftOut(unconvertible, unknownBalance)}, so there is nothing to measure progress from`,
       fundedBy,
       unconvertible,
+      unknownBalance,
       pace,
       ...unmeasured(),
     };
@@ -254,6 +268,7 @@ function read(goal: GoalInput, today: string): Omit<GoalReading, "reach"> {
     withheld: null,
     fundedBy,
     unconvertible,
+    unknownBalance,
     pace,
     ...funding(goal, progress, today),
   };

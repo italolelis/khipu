@@ -31,7 +31,7 @@ import type { GoalPlan, GoalReading } from "@/lib/goals";
 const goal = (over: Partial<GoalReading> = {}): GoalReading => ({
   id: "g1", name: "New roof", target: 10_000, targetDate: "2027-06-01",
   progress: 4_000, withheld: null,
-  fundedBy: [{ id: "a1", name: "Savings" }], unconvertible: [],
+  fundedBy: [{ id: "a1", name: "Savings" }], unconvertible: [], unknownBalance: [],
   remaining: { amount: 6_000 }, funding: { perMonth: 500, months: 12 },
   pace: { window: { from: "2026-02-24", to: "2026-08-24", months: 6 }, withheld: "nothing arrived in this account in the last 6 months, so there is no pace to state" },
   met: false, overdue: false,
@@ -115,7 +115,7 @@ test("THE HERO WITHHOLDS RATHER THAN SUMMING NOTHING TO ZERO", () => {
   })));
 
   assert.doesNotMatch(html, /Set aside\s*€0\b/);
-  assert.match(html, /nothing to read a total from/);
+  assert.match(html, /Set aside Add a goal – no funding source yet/);
 });
 
 test("a met Goal says so in the words the reading produced", () => {
@@ -153,6 +153,12 @@ test("an unconvertible funding account is named on the goal that holds it", () =
   })));
 
   assert.match(html, /Offshore/);
+});
+
+test("a funding account with no known balance is named on the goal that holds it", () => {
+  const html = text(draw(plan({ goals: [goal({ unknownBalance: ["Depot cash"] })] })));
+
+  assert.match(html, /Not included: Depot cash — no balance is known/);
 });
 
 test("the empty state says what a goal is for, rather than showing a heading over nothing", () => {

@@ -2393,9 +2393,10 @@ export interface paths {
          *     to land on the date. Each is a figure that is `KNOWN` or `WITHHELD` with the
          *     reason: a goal with no funding account has no progress rather than a progress of
          *     zero, and a funding account with no exchange rate is named in `unconverted` and
-         *     left out of progress. `excluded` names the goals the total misses. Reading
-         *     progress also reveals the balances of the funding accounts. Needs
-         *     `khipu.goals.read` (or `khipu.read`).
+         *     left out of progress. A funding account with no known balance is left out too,
+         *     and progress is withheld when no funding account is left. `excluded` names the
+         *     goals the total misses. Reading progress also reveals the balances of the funding
+         *     accounts. Needs `khipu.goals.read` (or `khipu.read`).
          */
         get: operations["getGoals"];
         put?: never;
