@@ -10,7 +10,7 @@ import {
   type Actor, type Ctx, type Permission,
 } from "@/services/operation";
 import {
-  completeBankConsent, disconnectBank, listBankConnections, listBanks, startBankConsent,
+  BankConsentRefused, bankConsentReturnUrl, completeBankConsent, disconnectBank, listBankConnections, listBanks, startBankConsent,
   RENEWAL_NOTICE_DAYS, type BankConnectionView,
 } from "@/services/bank-connections";
 import { requestSync, requestSyncAll } from "@/services/sources";
@@ -189,6 +189,35 @@ test("A BAD, REUSED OR EXPIRED STATE IS REFUSED, AND A STATE IS ONE READER'S AND
       createHash("sha256").update(old).digest("hex"), "enablebanking:DE:x-00000000", nowSeconds() - 31 * 60,
     );
     await assert.rejects(completeBankConsent(ctx, { state: old, code: "x" }), OperationRefused);
+  });
+});
+
+test("THE CALLBACK'S RESULT IS A CODE FROM A CLOSED SET, NEVER A SENTENCE", async () => {
+  const scope = await user();
+  const fake = fakeAggregator({ banks: [exampleBank()] });
+  await withFake(fake, async () => {
+    const ctx = ctxOf(scope);
+    const reasonOf = async (p: Promise<unknown>) => {
+      try { await p; } catch (e) { assert.ok(e instanceof BankConsentRefused); return e.reason; }
+      assert.fail("expected a refusal");
+    };
+    assert.equal(await reasonOf(completeBankConsent(ctx, { state: "never-issued", code: "x" })), "state-invalid");
+    const started = await startBankConsent(ctx, { bank: { name: "Example Bank", country: "DE" } });
+    assert.equal(await reasonOf(completeBankConsent(ctx, { state: stateOf(started.url), error: "access_denied", errorDescription: "Cancelled" })), "consent-refused");
+    const s2 = stateOf((await startBankConsent(ctx, { bank: { name: "Example Bank", country: "DE" } })).url);
+    assert.equal(await reasonOf(completeBankConsent(ctx, { state: s2 })), "no-code");
+
+    const { outcome } = await connect(scope, fake);
+    assert.equal(outcome.reason, "connected");
+
+    /* The redirect carries the code and the Source, and no sentence: arbitrary text cannot be put there by the callback. */
+    const url = new URL(bankConsentReturnUrl("https://khipu.example.invalid/banks/callback", { reason: outcome.reason, sourceId: outcome.sourceId }));
+    assert.deepEqual([...url.searchParams.keys()].sort(), ["bank", "reason", "source"]);
+    assert.equal(url.searchParams.get("bank"), "connected");
+    assert.equal(url.searchParams.get("reason"), "connected");
+    const refused = new URL(bankConsentReturnUrl("https://khipu.example.invalid/banks/callback", { reason: "state-invalid" }));
+    assert.equal(refused.searchParams.get("bank"), "refused");
+    assert.equal(refused.searchParams.has("message"), false);
   });
 });
 

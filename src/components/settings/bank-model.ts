@@ -1,4 +1,5 @@
 import type { Bank } from "@/lib/aggregators/types";
+import { CONNECTED_REASONS, isBankConsentReason, type BankConsentReason } from "@/lib/aggregators/consent-reason";
 import type { FeedSummary } from "@/lib/aggregators/feed-report";
 import type { ComparisonVerdict } from "@/lib/aggregators/comparison";
 
@@ -109,9 +110,28 @@ export function defaultCountry(residence: string | null): string {
   return (BANK_COUNTRIES as readonly string[]).includes(code) ? code : "";
 }
 
-/** A callback message is text from a URL: capped, and never read as markup (React escapes it; this bounds it). */
-export const RESULT_MESSAGE_MAX = 300;
-export function resultMessage(raw: string | undefined): string | null {
-  const m = raw?.trim();
-  return m ? m.slice(0, RESULT_MESSAGE_MAX) : null;
+/**
+ * THE SENTENCES FOR THE CALLBACK'S CODES (`lib/aggregators/consent-reason.ts`). They live here and not in the URL:
+ * the redirect carries a code, so a crafted link can only pick among these, and an unknown code (or none) gets the
+ * generic sentence for its outcome. Nothing a URL carries is ever drawn.
+ */
+const RESULT_SENTENCES: Record<BankConsentReason, (bank: string) => string> = {
+  "connected": (b) => `${b} is connected. Pulling its full history now.`,
+  "no-accounts": () => "Your bank gave permission but shared no accounts. Link them in your bank application's console, then connect this bank again.",
+  "sync-not-started": (b) => `${b} is connected, but its first sync could not start. Sync it from here when you are ready.`,
+  "state-invalid": () => "This bank link is not valid: it was already used, it is more than thirty minutes old, or it was not started here. Start again from Settings.",
+  "consent-refused": () => "Your bank did not give permission. Nothing was changed.",
+  "no-code": () => "Your bank sent no authorisation code back. Start again from Settings.",
+  "wrong-bank": () => "Your bank answered for a different bank than this link was started for. Nothing was stored.",
+  "redirect": () => "Your bank application does not list this address as a redirect URL. Add it in the application's console, then try again.",
+  "authorization-code": () => "Your bank's authorisation code was not accepted: it may have expired or been used. Start again from Settings.",
+  "application": () => "Your bank application was refused. Check its key and id under Bank connections, then try again.",
+  "vendor-error": () => "Connecting your bank did not work. Nothing was changed. Try again in a moment.",
+};
+
+/** What the callback's `bank` and `reason` parameters say, as one fixed sentence; an unknown reason is the generic one. `bank` is the bank's own name when the row is known. */
+export function resultNotice(outcome: "connected" | "refused", reason: string | undefined, bankName: string | null): string {
+  const name = bankName?.trim() || "Your bank";
+  if (isBankConsentReason(reason) && CONNECTED_REASONS.includes(reason) === (outcome === "connected")) return RESULT_SENTENCES[reason](name);
+  return outcome === "connected" ? `${name} is connected.` : RESULT_SENTENCES["vendor-error"](name);
 }

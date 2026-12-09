@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { currentScope } from "@/lib/auth/current";
 import { OperationRefused, sessionContext } from "@/services/operation";
-import { bankConsentReturnUrl, completeBankConsent, psuHeadersFrom } from "@/services/bank-connections";
+import { bankConsentReturnUrl, BankConsentRefused, completeBankConsent, psuHeadersFrom } from "@/services/bank-connections";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,8 @@ export const dynamic = "force-dynamic";
    A THIN DRIVING ADAPTER (ADR-0009): it resolves the session, reads the query the
    bank sent (`state`, `code`, or `error` and `error_description`), hands them and
    the reader's own headers to `completeBankConsent`, and redirects to Settings
-   with one sentence. Verifying and spending the state, completing the Consent,
+   with a CODE (`lib/aggregators/consent-reason.ts`), never the Service's sentence: the
+   page owns the wording, so a crafted link cannot put its own text on Settings. Verifying and spending the state, completing the Consent,
    storing it and starting the full-history pull are all the Service's.
 
    THE SESSION IS THE READER'S, NOT THE STATE'S. The bank's redirect is a top-level
@@ -34,9 +35,9 @@ export async function GET(request: NextRequest) {
       state: q.get("state"), code: q.get("code"), error: q.get("error"), errorDescription: q.get("error_description"),
       psu: psuHeadersFrom(request.headers),
     });
-    return NextResponse.redirect(bankConsentReturnUrl(request.url, { ok: true, message: out.message, sourceId: out.sourceId }));
+    return NextResponse.redirect(bankConsentReturnUrl(request.url, { reason: out.reason, sourceId: out.sourceId }));
   } catch (e) {
     if (!(e instanceof OperationRefused)) throw e;
-    return NextResponse.redirect(bankConsentReturnUrl(request.url, { ok: false, message: e.message }));
+    return NextResponse.redirect(bankConsentReturnUrl(request.url, { reason: e instanceof BankConsentRefused ? e.reason : "vendor-error" }));
   }
 }

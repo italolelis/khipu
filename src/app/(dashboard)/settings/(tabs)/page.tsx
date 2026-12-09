@@ -6,7 +6,7 @@ import { SourceCard } from "@/components/settings/SourceCard";
 import { BankRow } from "@/components/settings/BankRow";
 import { BankResultNotice } from "@/components/settings/BankResultNotice";
 import { ConnectBankPanel } from "@/components/settings/ConnectBankPanel";
-import { defaultCountry, resultMessage } from "@/components/settings/bank-model";
+import { defaultCountry, resultNotice } from "@/components/settings/bank-model";
 import { currentScope } from "@/lib/auth/current";
 import { sessionContext } from "@/services/operation";
 import { expectPanel, getSettings } from "@/services/settings";
@@ -37,11 +37,11 @@ export const dynamic = "force-dynamic";
 --------------------------------------------------------------------------- */
 
 export default async function SettingsConnectionsPage({ searchParams }: {
-  searchParams: Promise<{ bank?: string; message?: string }>;
+  searchParams: Promise<{ bank?: string; reason?: string; source?: string }>;
 }) {
   const { connections, apiSources, bankApplication, bank, residence } = expectPanel(
     await getSettings(sessionContext(await currentScope()), { panel: "connections" }), "connections");
-  const { bank: outcome, message } = await searchParams;
+  const { bank: outcome, reason, source } = await searchParams;
   const conns = new Map(connections.map((c) => [c.sourceId, c]));
   /* A COUNT OF THE CONNECTIONS DRAWN BELOW: the API sources that are live, and the banks that are. */
   const live = apiSources.filter((a) => conns.get(a.id)?.status === "connected").length
@@ -54,7 +54,7 @@ export default async function SettingsConnectionsPage({ searchParams }: {
     <Page title={<PageTitle>Settings</PageTitle>}>
       <SettingsShell panel="connections" hint={`${live} of ${total} live`}>
         {(outcome === "connected" || outcome === "refused") && (
-          <BankResultNotice outcome={outcome} message={resultMessage(message)} />
+          <BankResultNotice outcome={outcome} message={resultNotice(outcome, reason, bank.connections.find((b) => b.sourceId === source)?.bankName ?? null)} />
         )}
         {/* SAID ONCE, FOR THE WHOLE READING. It used to be said here AND inside
             bunq's setup hint in different words, which is how a guarantee starts
