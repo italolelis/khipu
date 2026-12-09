@@ -55,7 +55,7 @@ import { pullSource } from "@/lib/sources/run";
 import { pullBank } from "@/lib/sources/bank-run";
 import { compareBank, isComparing } from "@/lib/sources/bank-compare";
 import { institutionLabel } from "@/lib/sources/registry";
-import { CONNECTION_STATES, type ConnectionState, type Route } from "@/domain/connections";
+import { CONNECTION_STATES, isRetired, type ConnectionState, type Route } from "@/domain/connections";
 import type { PsuHeaders } from "@/lib/aggregators/types";
 import { sortAfterSync } from "./ai";
 import { ADAPTERS, getAdapter } from "@/lib/sources/registry";
@@ -106,6 +106,17 @@ function apiAdapterOrNull(sourceId: string) {
   return a && isApiAdapter(a) ? a : null;
 }
 
+/**
+ * A RETIRED API ROUTE IS NOT TESTED, RE-KEYED OR DISCONNECTED (#86). It never fetches again, so a test would
+ * answer a question nobody asks; a new key would make a retired Route look live; and disconnecting would
+ * delete the row that carries the reminder to revoke the key at the bank (`lib/sources/bank-switch.ts`).
+ */
+async function refuseIfRetired(scope: Scope, sourceId: string): Promise<void> {
+  if (isRetired((await scope.store.connections.find(sourceId, "api")) ?? {})) {
+    throw new OperationRefused("This bank's API route is retired; it is read through the bank connection now. Its rows are kept.");
+  }
+}
+
 /** The API adapter for `sourceId`, or "not found": a file source has no Connection to speak of. */
 function apiAdapter(sourceId: string): ApiAdapter {
   const a = apiAdapterOrNull(sourceId);
@@ -134,7 +145,7 @@ export const listConnections = defineOperation({
   kind: "read",
   run: async (ctx: Ctx, _input: void): Promise<ConnectionView[]> =>
     (await ctx.scope.store.connections.list()).flatMap((row) => {
-      const a = apiAdapterOrNull(row.sourceId);
+      const a = isRetired(row) ? null : apiAdapterOrNull(row.sourceId);
       return a ? [{
         sourceId: row.sourceId, sourceName: a.name, state: stateOf(row.status),
         stateDetail: row.statusDetail, lastTestedAt: row.lastTestedAt, lastSyncedAt: row.lastSyncedAt,
@@ -166,6 +177,7 @@ export async function testConnection(
 ): Promise<ConnectionTestResult> {
   assertMay(ctx, "testConnection", "khipu.sources.write");
   const adapter = apiAdapter(input.sourceId);
+  await refuseIfRetired(ctx.scope, input.sourceId);
   let creds;
   try { creds = await getCredentials(ctx.scope, input.sourceId); }
   catch (e) {
@@ -213,7 +225,7 @@ export type SyncRequest = {
    * Which Connection to pull (#82). Absent: the Source's `api` Connection when it has
    * stored credentials, else its `aggregator` one. bunq holding both always syncs
    * through `api`, whichever is named, and the bank connection is compared after it
-   * (#85); the switch (#86) is what changes that.
+   * (#85), until the switch (#86) retires the API Route: then it syncs through `aggregator`.
    */
   route?: Route;
   /**
@@ -228,13 +240,20 @@ export type SyncRequest = {
 /** Which Connection a sync pulls, or a refusal naming why none can be. Runs inside the claim. */
 async function syncRoute(scope: Scope, i: SyncRequest): Promise<Route> {
   const viaApi = apiAdapterOrNull(i.sourceId) !== null;
+  /* A RETIRED API ROUTE NEVER FETCHES AGAIN (#86): its Connection stays, and its rows, but the bank is read
+     through the bank connection from the switch day on. Asking for the old Route by name is refused rather
+     than quietly answered by the other, so the caller learns the Route is gone. */
+  const retired = viaApi && isRetired((await scope.store.connections.find(i.sourceId, "api")) ?? {});
+  if (retired && i.route === "api") {
+    throw new OperationRefused("This bank's API route is retired; it syncs through the bank connection now.");
+  }
   /* A COMPARING SOURCE IS IMPORTED THROUGH ITS API ROUTE, WHICHEVER ROUTE THE CALLER NAMED (#85). While
      bunq holds both Connections the Aggregator imports nothing: it is checked beside the API Route, after
      it, and two Routes writing the same bank is the double count ADR-0015 exists to prevent. So "sync the
      bank connection" (the consent callback's first pull, a button, an API call) is the API pull and the
      comparison. Only with stored credentials: without them there is no API Route to import through. */
   if (viaApi && (await isComparing(scope, i.sourceId)) && (await hasCredentials(scope, i.sourceId))) return "api";
-  if (i.route === "api" || (i.route === undefined && viaApi && (await hasCredentials(scope, i.sourceId)))) {
+  if (!retired && (i.route === "api" || (i.route === undefined && viaApi && (await hasCredentials(scope, i.sourceId))))) {
     apiAdapter(i.sourceId);
     if (!(await hasCredentials(scope, i.sourceId))) throw new OperationRefused("This source is not connected.");
     return "api";
@@ -315,7 +334,8 @@ export async function requestSyncAll(
   const connected: Array<{ sourceId: string; route: Route }> = [];
   for (const c of await ctx.scope.store.connections.listAll()) {
     if (c.status !== "connected" || connected.some((x) => x.sourceId === c.sourceId)) continue;
-    if (c.route === "api" && apiAdapterOrNull(c.sourceId)) connected.push({ sourceId: c.sourceId, route: "api" });
+    /* A retired API Route is not pulled (#86): its bank connection, listed after it, is. */
+    if (c.route === "api" && !isRetired(c) && apiAdapterOrNull(c.sourceId)) connected.push({ sourceId: c.sourceId, route: "api" });
     if (c.route === "aggregator") connected.push({ sourceId: c.sourceId, route: "aggregator" });
   }
   const holds = input.withPrices === true && !options.dryRun
@@ -386,6 +406,7 @@ export const disconnectSource = defineOperation({
     if (!(await ctx.scope.store.connections.find(input.sourceId))) {
       throw new OperationNotFound("No such connection.");
     }
+    await refuseIfRetired(ctx.scope, input.sourceId);
     await deleteConnection(ctx.scope, input.sourceId);
     return { sourceId: input.sourceId };
   },
@@ -401,6 +422,7 @@ export const saveConnection = defineOperation({
   run: async (
     ctx: Ctx, input: { sourceId: string; credentials: Record<string, string>; detail: string },
   ): Promise<{ sourceId: string }> => {
+    await refuseIfRetired(ctx.scope, input.sourceId);
     await saveCredentials(ctx.scope, input.sourceId, input.credentials);
     await setStatus(ctx.scope, input.sourceId, "connected", input.detail, true);
     return { sourceId: input.sourceId };

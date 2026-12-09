@@ -1,6 +1,7 @@
 import type { Scope } from "@/lib/scope";
 import type { JobBeat } from "@/lib/jobs";
 import type { RouteComparison } from "@/domain/aggregator";
+import { isRetired } from "@/domain/connections";
 import { aggregatorFor } from "@/lib/aggregators/registry";
 import type { PsuHeaders } from "@/lib/aggregators/types";
 import { feedReport } from "@/lib/aggregators/feed-report";
@@ -8,7 +9,8 @@ import {
   compareAccount, comparisonWindow, differences, verdict, type DayFigures,
 } from "@/lib/aggregators/comparison";
 import { namesOfMissing, recordFailure } from "@/lib/sources/bank-run";
-import { normaliseIban, storedAccountFor } from "@/lib/sources/importer";
+import { classifyRow, normaliseIban, storedAccountFor } from "@/lib/sources/importer";
+import { ruleGuard } from "@/lib/rules";
 import { legacyRoute, mayDeliver, routeSpans } from "@/lib/sources/spans";
 
 /* ---------------------------------------------------------------------------
@@ -56,10 +58,14 @@ const ROUTE = "aggregator" as const;
 /** An IBAN as `normaliseIban` leaves it: two letters, two digits, then the bank's own part. */
 const IBAN_SHAPE = /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/;
 
-/** A Source that holds both an API and an Aggregator Connection is being compared. */
+/**
+ * A Source that holds both an API and an Aggregator Connection is being compared, UNTIL THE SWITCH (#86):
+ * a retired API Route keeps its row, so "both rows exist" no longer means "both are reading". This is
+ * the one place that answers, and `retired` is why it answers no after the switch.
+ */
 export async function isComparing(scope: Scope, sourceId: string): Promise<boolean> {
-  return !!(await scope.store.connections.find(sourceId, "api"))
-    && !!(await scope.store.connections.find(sourceId, ROUTE));
+  const api = await scope.store.connections.find(sourceId, "api");
+  return !!api && !isRetired(api) && !!(await scope.store.connections.find(sourceId, ROUTE));
 }
 
 export type ComparisonOutcome = {
@@ -111,7 +117,7 @@ export async function compareBank(
         /* ONLY WHAT THE API ROUTE DELIVERED: a row from before the column reads as the Source adapter's own. */
         if ((r.route ?? legacyRoute(r.institution)) !== "api") continue;
         const days = apiDays.get(r.accountId) ?? new Map<string, DayFigures>();
-        days.set(r.date, { rows: r.rows, sum: r.total });
+        days.set(r.date, { rows: r.rows, sum: r.total, internal: r.internal });
         apiDays.set(r.accountId, days);
       }
     }
@@ -123,6 +129,14 @@ export async function compareBank(
       for (const b of await scope.store.reports.balancesOn(ids, day)) apiBalance.set(`${b.accountId}\n${day}`, b.balance);
     }
 
+    /* CONDITION 3 (#86): THE BANK CONNECTION'S ROWS ARE CLASSIFIED BY THE IMPORTER'S OWN RULE, unfiled.
+       `own` is built as `persist` builds it, from the IBANs the fetch returned, and the Rules are the
+       reader's current ones, so "flagged internal" means what it will mean once these rows are filed. */
+    const own = new Set<string>();
+    for (const a of result.accounts) if (a.iban) own.add(a.iban);
+    const rules = await scope.store.rules.list();
+    const guard = ruleGuard(await scope.store.reports.categoryRows());
+
     const lines: RouteComparison[] = [];
     for (const account of candidates) {
       const feed = feedFor.get(account.id);
@@ -133,6 +147,7 @@ export async function compareBank(
         api: apiDays.get(account.id) ?? new Map(),
         aggregator: feed
           ? result.transactions.filter((t) => t.accountExternalId === feed.externalId)
+              .map((t) => ({ date: t.date, amount: t.amount, internal: classifyRow(t, { accountId: account.id, own, rules, guard }).isInternal }))
           : [],
         ownedElsewhere: (day) => !mayDeliver(accountSpans, "api", day),
         balance: {
