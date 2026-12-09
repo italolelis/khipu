@@ -26,6 +26,7 @@
     "passkeys:update": "tsx scripts/passkey-providers.ts",
     "prices": "tsx scripts/prices.ts",
     "crypto:check": "tsx scripts/crypto-price-check.ts",
+    "aggregator:probe": "tsx scripts/enablebanking-probe.ts",
     "test": "playwright test",
     "test:ui": "playwright test --ui",
     "screens": "SCREENS=1 playwright test",
