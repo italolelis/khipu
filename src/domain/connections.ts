@@ -48,8 +48,15 @@
 export type StoredConnection = {
   id: number;
   userId: string;
-  /** The adapter id, e.g. `bunq`. Unique per user, never globally. */
+  /** The adapter id, e.g. `bunq`. Unique per user AND route, never globally. */
   sourceId: string;
+  /**
+   * How this Source's data arrives (#79): `api`, `aggregator`, or `application` for the
+   * reader's own Aggregator credentials, which is not a Source. Typed `string` because it
+   * is the column's type and `row-shapes.test.ts` holds the two equal; `Route` is the
+   * narrower reading and `./aggregator.ts` owns it.
+   */
+  route: string;
   label: string | null;
   /** The AES-256-GCM envelope, as `src/lib/crypto.ts` writes it. */
   secret: string | null;
@@ -61,6 +68,14 @@ export type StoredConnection = {
   lastTestedAt: number | null;
   lastSyncedAt: number | null;
   createdAt: number;
+  /** The application row only (`route = "application"`): the id pasted from the vendor's console. Null on every other row. */
+  appId: string | null;
+  /** The application row only: the signing algorithm, e.g. `RS256`. */
+  keyAlgorithm: string | null;
+  /** The application row only: the key type, e.g. `RSA-3072`. */
+  keyType: string | null;
+  /** The application row only: when the key pair was made, epoch seconds. */
+  keyCreatedAt: number | null;
 };
 
 /**
@@ -73,6 +88,8 @@ export type StoredConnection = {
  */
 export type ConnectionSummary = {
   sourceId: string;
+  /** `api` or `aggregator`; the application row is never in a summary. */
+  route: string;
   fingerprint: string | null;
   status: string;
   statusDetail: string | null;
@@ -90,29 +107,73 @@ export type ConnectionPatch = {
   lastSyncedAt?: number | null;
 };
 
-/** Connections, read and written. Async everywhere; see `./accounts.ts`. */
+/**
+ * How a Source's data arrives (#79, ADR-0015, ADR-0016).
+ *
+ *   api          the adapter's own transport: bunq's key, a broker's login. The ONLY
+ *                route that existed before #79, so it is the default everywhere.
+ *   aggregator   the bank read through the Aggregator under a Consent.
+ *
+ * A Connection is unique per user, Source AND Route, because bunq holds an `api` and an
+ * `aggregator` Connection at once while the second is checked beside the first. A CSV
+ * Statement is a Route too in ADR-0015's sense, but it has no Connection (nothing to
+ * configure), so it is not a value here; add it with the first thing that stores one.
+ * The reader's own Aggregator application is a third kind of row, `application`, and is
+ * deliberately NOT a `Route`: it is not a way a Source's data arrives, it is the
+ * credential the `aggregator` route signs with. `./aggregator.ts` owns it.
+ */
+export const ROUTES = ["api", "aggregator"] as const;
+export type Route = (typeof ROUTES)[number];
+/** What every method defaults to, so a caller written before routes existed means the same thing. */
+export const DEFAULT_ROUTE: Route = "api";
+
+/**
+ * A Connection's states. `unconfigured` is the column default and no code writes it; a
+ * Source with no row is not connected and that is the whole of that state.
+ *
+ *   configured   has what it needs (a key, a Consent), not yet fetched.
+ *   connected    the last fetch worked.
+ *   error        the last attempt failed; the detail says why, and it is a FAULT.
+ *   expired      a Consent ended on its date or was withdrawn at the bank (#79, ADR-0016).
+ *                An arrangement ending, which only the reader can renew; not a fault.
+ *
+ * Retired is a state of a Route's span (ADR-0015), never a fifth value here.
+ */
+export const CONNECTION_STATES = ["configured", "connected", "error", "expired"] as const;
+export type ConnectionState = (typeof CONNECTION_STATES)[number];
+
+/**
+ * Connections, read and written. Async everywhere; see `./accounts.ts`.
+ *
+ * EVERY METHOD TAKES AN OPTIONAL ROUTE THAT DEFAULTS TO `api`, which is what keeps
+ * "one Connection per Source" true for every caller written before #79: they never
+ * name a route, so they only ever reach the `api` row, and a Source that also has an
+ * `aggregator` row cannot be confused with itself. A caller that means the other row
+ * says so. The reader's Aggregator application is not reachable through here at all
+ * (it is `route = "application"`, and `Route` has no such value); see `./aggregator.ts`.
+ */
 export interface ConnectionStore {
   /**
-   * This scope's row for one source, ciphertext and all, or `undefined`.
+   * This scope's row for one source on one route, ciphertext and all, or `undefined`.
    *
-   * SCOPED, AND THE INDEX IS NOT. `connections_user_source` is unique on
-   * `(user_id, source_id)` rather than on `source_id` alone, because a global
+   * SCOPED, AND THE INDEX IS NOT. `connections_user_source_route` is unique on
+   * `(user_id, source_id, route)` rather than on `source_id` alone, because a global
    * unique would mean the second person to connect a bank overwrites the
    * first's encrypted key and then reads it. The predicate here is the other
    * half of that: an unscoped read would find the wrong row in a database
    * where the index permits two.
    */
-  find(sourceId: string): Promise<StoredConnection | undefined>;
+  find(sourceId: string, route?: Route): Promise<StoredConnection | undefined>;
 
   /**
-   * Write a connection's row, creating it if this scope has none for the source.
+   * Write a connection's row, creating it if this scope has none for the source and route.
    *
    * AN UPSERT WHOSE `DO UPDATE` SETS ONLY WHAT ARRIVED, for the reason
    * `./meta.ts` gives about a patch: a caller recording a sync timestamp must
    * not blank the secret, and `undefined` and `null` cannot be collapsed
    * because clearing a field is a thing the settings form genuinely does.
    */
-  save(sourceId: string, patch: ConnectionPatch): Promise<void>;
+  save(sourceId: string, patch: ConnectionPatch, route?: Route): Promise<void>;
 
   /**
    * Change a connection this scope already has. Silent when there is none.
@@ -124,11 +185,22 @@ export interface ConnectionStore {
    * with no secret and no way to have got there. Resolving without writing is
    * the honest answer to "record this against a connection that is not there".
    */
-  patch(sourceId: string, patch: ConnectionPatch): Promise<void>;
+  patch(sourceId: string, patch: ConnectionPatch, route?: Route): Promise<void>;
 
-  /** Forget a source's connection, secret included. */
-  remove(sourceId: string): Promise<void>;
+  /** Forget a source's connection on one route, secret included. Its Consent goes with it. */
+  remove(sourceId: string, route?: Route): Promise<void>;
 
-  /** Every connection this scope has, without any secret. For the browser. */
+  /**
+   * Every `api` connection this scope has, without any secret. For the browser.
+   *
+   * `api` ONLY, ON PURPOSE. Every caller of this today (the sync loop, onboarding, the
+   * freshness baseline, the Connections page) reads it as "the Sources I can fetch
+   * through their own adapter", and a bunq `aggregator` row in the list would make each
+   * of them fetch bunq twice or draw it twice. `listAll` is the one that sees both; a
+   * caller moves to it deliberately, naming what it does with the second route.
+   */
   list(): Promise<ConnectionSummary[]>;
+
+  /** Every bank Connection on every route (never the application), ordered by Source then route. */
+  listAll(): Promise<ConnectionSummary[]>;
 }

@@ -1073,10 +1073,13 @@ export const meta = pgTable("meta", {
   updatedAt: text("updated_at"),
 });
 
+/** `schema.ts` carries the argument for every column here: one row per user, Source AND Route, and the
+ *  `application` route that is not a Source (#79). */
 export const connections = pgTable("connections", {
   id: serial("id").primaryKey(),
   userId: userId(),
   sourceId: text("source_id").notNull(),
+  route: text("route").notNull().default("api"),
   label: text("label"),
   secret: text("secret"),
   fingerprint: text("fingerprint"),
@@ -1085,11 +1088,41 @@ export const connections = pgTable("connections", {
   lastTestedAt: integer("last_tested_at"),
   lastSyncedAt: integer("last_synced_at"),
   createdAt: integer("created_at").notNull().default(now),
+  appId: text("app_id"),
+  keyAlgorithm: text("key_algorithm"),
+  keyType: text("key_type"),
+  keyCreatedAt: integer("key_created_at"),
 }, (t) => [
   /* Per user, NOT global: a global unique on `source_id` would mean the second
-     person to connect a bank overwrites the first's encrypted API key. */
-  uniqueIndex("connections_user_source").on(t.userId, t.sourceId),
+     person to connect a bank overwrites the first's encrypted API key. Per ROUTE
+     too, because bunq holds an API Connection and an Aggregator one at once. */
+  uniqueIndex("connections_user_source_route").on(t.userId, t.sourceId, t.route),
 ]);
+
+/** A Consent beside a bank's Aggregator Connection; `schema.ts` carries the argument. */
+export const consents = pgTable("consents", {
+  id: serial("id").primaryKey(),
+  userId: userId(),
+  connectionId: integer("connection_id").notNull()
+    .references(() => connections.id, { onDelete: "cascade" }),
+  sessionId: text("session_id").notNull(),
+  validUntil: integer("valid_until").notNull(),
+  accounts: text("accounts").notNull().default("[]"),
+  status: text("status").notNull().default("active"),
+  createdAt: integer("created_at").notNull().default(now),
+}, (t) => [
+  uniqueIndex("consents_connection").on(t.connectionId),
+  index("consents_user_idx").on(t.userId),
+]);
+
+/** The single-use, expiring state of a consent in flight; `schema.ts` carries the argument. */
+export const consentStates = pgTable("consent_states", {
+  stateHash: text("state_hash").primaryKey(),
+  userId: userId(),
+  sourceId: text("source_id").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+  createdAt: integer("created_at").notNull().default(now),
+}, (t) => [index("consent_states_user_idx").on(t.userId)]);
 
 export const aiCalls = pgTable("ai_calls", {
   id: serial("id").primaryKey(),

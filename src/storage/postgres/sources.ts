@@ -28,10 +28,12 @@
  * WRITES USE THE QUERY BUILDER AND READS THAT JOIN OR GROUP DO NOT — same split
  * as the SQLite half, which carries the argument.
  */
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { drizzle } from "drizzle-orm/node-postgres";
 import type { PoolClient } from "pg";
 import * as schema from "@/db/schema.pg";
+import { APPLICATION_ROUTE } from "@/domain/aggregator";
+import { DEFAULT_ROUTE, type Route } from "@/domain/connections";
 import type {
   BalanceWrites,
   Close,
@@ -86,28 +88,41 @@ function supplied<T extends object>(patch: T): Record<string, unknown> {
   );
 }
 
+/** The browser-safe columns of a connection. NO `secret`, here as in the type; shared by `list` and `listAll`. */
+const summaryColumns = {
+  sourceId: schema.connections.sourceId,
+  route: schema.connections.route,
+  fingerprint: schema.connections.fingerprint,
+  status: schema.connections.status,
+  statusDetail: schema.connections.statusDetail,
+  lastTestedAt: schema.connections.lastTestedAt,
+  lastSyncedAt: schema.connections.lastSyncedAt,
+};
+
 /** The scoped half: everything keyed on a user id. */
 export function sourceRepositories(userId: UserId, onClient: Runner) {
   return {
     connections: {
-      async find(sourceId: string): Promise<StoredConnection | undefined> {
+      async find(sourceId: string, route: Route = DEFAULT_ROUTE): Promise<StoredConnection | undefined> {
         // The whole row, ciphertext included, because the caller is about to
-        // open the envelope. `list()` is the projection that cannot.
+        // open the envelope. `list()` is the projection that cannot. The route
+        // is in the predicate because a Source may hold one row per route (#79).
         return onClient(async (tx) => {
           const [row] = await tx.select().from(schema.connections).where(and(
             eq(schema.connections.userId, userId),
             eq(schema.connections.sourceId, sourceId),
+            eq(schema.connections.route, route),
           )).limit(1);
           return row;
         });
       },
 
-      async save(sourceId: string, patch: ConnectionPatch): Promise<void> {
+      async save(sourceId: string, patch: ConnectionPatch, route: Route = DEFAULT_ROUTE): Promise<void> {
         const changes = supplied(patch);
         await onClient(async (tx) => {
-          await tx.insert(schema.connections).values({ ...changes, userId, sourceId })
+          await tx.insert(schema.connections).values({ ...changes, userId, sourceId, route })
             .onConflictDoUpdate({
-              target: [schema.connections.userId, schema.connections.sourceId],
+              target: [schema.connections.userId, schema.connections.sourceId, schema.connections.route],
               // `set: {}` is a syntax error in the builder and `save(id, {})` is
               // reachable — the SQLite half says why the no-op is this.
               set: Object.keys(changes).length ? changes : { sourceId },
@@ -115,7 +130,7 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
         });
       },
 
-      async patch(sourceId: string, patch: ConnectionPatch): Promise<void> {
+      async patch(sourceId: string, patch: ConnectionPatch, route: Route = DEFAULT_ROUTE): Promise<void> {
         const changes = supplied(patch);
         if (!Object.keys(changes).length) return;
         // Deliberately not an upsert — `../../domain/connections.ts` § patch.
@@ -123,15 +138,18 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
           await tx.update(schema.connections).set(changes).where(and(
             eq(schema.connections.userId, userId),
             eq(schema.connections.sourceId, sourceId),
+            eq(schema.connections.route, route),
           ));
         });
       },
 
-      async remove(sourceId: string): Promise<void> {
+      async remove(sourceId: string, route: Route = DEFAULT_ROUTE): Promise<void> {
+        // The route's Consent goes with the row: `consents.connection_id` cascades.
         await onClient(async (tx) => {
           await tx.delete(schema.connections).where(and(
             eq(schema.connections.userId, userId),
             eq(schema.connections.sourceId, sourceId),
+            eq(schema.connections.route, route),
           ));
         });
       },
@@ -139,17 +157,23 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
       async list(): Promise<ConnectionSummary[]> {
         /* THE SECRET IS NOT IN THIS PROJECTION AND NOT IN THE TYPE — a
            `select()` here would put an AES envelope into an RSC payload and it
-           would look exactly like this line. */
-        return onClient((tx) => tx.select({
-          sourceId: schema.connections.sourceId,
-          fingerprint: schema.connections.fingerprint,
-          status: schema.connections.status,
-          statusDetail: schema.connections.statusDetail,
-          lastTestedAt: schema.connections.lastTestedAt,
-          lastSyncedAt: schema.connections.lastSyncedAt,
-        }).from(schema.connections)
-          .where(eq(schema.connections.userId, userId))
+           would look exactly like this line. `api` ONLY: the SQLite half says why. */
+        return onClient((tx) => tx.select(summaryColumns).from(schema.connections)
+          .where(and(
+            eq(schema.connections.userId, userId),
+            eq(schema.connections.route, DEFAULT_ROUTE),
+          ))
           .orderBy(asc(schema.connections.sourceId)));
+      },
+
+      async listAll(): Promise<ConnectionSummary[]> {
+        // Every bank Connection on every route, never the application row.
+        return onClient((tx) => tx.select(summaryColumns).from(schema.connections)
+          .where(and(
+            eq(schema.connections.userId, userId),
+            ne(schema.connections.route, APPLICATION_ROUTE),
+          ))
+          .orderBy(asc(schema.connections.sourceId), asc(schema.connections.route)));
       },
     } satisfies ConnectionStore,
 
