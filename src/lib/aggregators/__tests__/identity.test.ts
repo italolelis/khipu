@@ -15,6 +15,19 @@ test("BUNQ'S ENTRY IS THE bunq SOURCE IN EVERY COUNTRY, WHATEVER ITS BIC", () =>
   assert.equal(bankIdentity("enablebanking", { name: "Bunq", country: "ES" }).sourceId, "bunq");
 });
 
+test("ING IN GERMANY IS THE ing SOURCE, SO A SYNC MEETS THE STATEMENT'S ACCOUNT BY ITS IBAN", () => {
+  // Found in testing: minted as its own Source, the synced Girokonto sat beside the
+  // statement's under a second key and the same IBAN counted twice in net worth.
+  assert.deepEqual(bankIdentity("enablebanking", { name: "ING", country: "DE" }), { offered: true, sourceId: "ing", known: true });
+  // The `ing` adapter reads ING Germany's export. ING elsewhere is another bank's
+  // feed and keeps its own key, so it is never filed under "ING (DE)".
+  for (const country of ["NL", "BE"]) {
+    const id = bankIdentity("enablebanking", { name: "ING", country });
+    assert.equal(id.offered && id.known, false);
+    assert.notEqual(id.sourceId, "ing");
+  }
+});
+
 test("IDENTITY NEVER COMES FROM A BIC: AN UNLISTED NAME IS ITS OWN SOURCE, EVEN WITH bunq'S BIC", () => {
   // The entry carries a BIC the way the vendor's list does; identity must not read it.
   const entry = { name: "Example Neobank", country: "NL", bic: "BUNQNL2A" };

@@ -36,12 +36,23 @@ import type { BankEntry } from "./types";
    Republic Bank GmbH"); merely containing the words is someone else.
 --------------------------------------------------------------------------- */
 
-/** Entries that are a Source Khipu already has. Matched on the folded name, in every country. */
-export const KNOWN_SOURCES: ReadonlyArray<{ names: readonly string[]; sourceId: string }> = [
+/**
+ * Entries that are a Source Khipu already has. Matched on the folded name, in every
+ * country unless `countries` names the ones the Source's own adapter reads.
+ */
+export const KNOWN_SOURCES: ReadonlyArray<{ names: readonly string[]; sourceId: string; countries?: readonly string[] }> = [
   // Confirmed by spike #76 (2026-12-09): the vendor lists bunq as "bunq" in
   // each country it covers (NL and DE checked). A different spelling later is a
   // line here, never a BIC rule.
   { names: ["bunq"], sourceId: "bunq" },
+  // Spike #76 confirmed the entry is "ING". Left unlisted, ING was minted as its
+  // own Source and its synced Girokonto sat beside the statement's under a second
+  // key: the same IBAN, counted twice in net worth (found in testing). Under `ing`
+  // the account key is the IBAN, so the two Routes meet on one account and the
+  // statement keeps the days it already delivered. GERMANY ONLY: the `ing` adapter
+  // reads ING Germany's export, and ING in another country is a different bank
+  // that would otherwise be filed under "ING (DE)".
+  { names: ["ing"], sourceId: "ing", countries: ["DE"] },
 ];
 
 /** Entries never offered through an Aggregator, with what the reader does instead. */
@@ -82,7 +93,8 @@ export function entrySourceId(aggregatorId: string, entry: BankEntry): string {
 export function bankIdentity(aggregatorId: string, entry: BankEntry): BankIdentity {
   const refused = NOT_OFFERED.find((x) => matches(entry.name, x.names));
   if (refused) return { offered: false, sourceId: refused.sourceId, reason: refused.reason };
-  const known = KNOWN_SOURCES.find((x) => matches(entry.name, x.names));
+  const country = entry.country.toUpperCase();
+  const known = KNOWN_SOURCES.find((x) => matches(entry.name, x.names) && (!x.countries || x.countries.includes(country)));
   if (known) return { offered: true, sourceId: known.sourceId, known: true };
   return { offered: true, sourceId: entrySourceId(aggregatorId, entry), known: false };
 }
