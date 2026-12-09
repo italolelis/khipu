@@ -694,6 +694,58 @@ pensions (khipu-private#62).
 API sources now take a range — 90 days, a year, or everything — with the
 adapter declaring what a full pull costs so the UI can warn before it hangs.
 
+### 3.3a Banks through an Aggregator — PLANNED
+The decisions are in ADR-0016 (amended 2026-12-09), with ADR-0015 and ADR-0017; the
+evidence is `docs/research/open-banking-research.md`. Enable Banking, free restricted
+mode, each user bringing their own application. Plaid is the candidate for the US
+later, not Europe. The slices, in order, each its own PR:
+
+1. **Spike.** The Enable Banking mapper as production code, under
+   `src/lib/aggregators/enablebanking/`, with unit tests over invented fixtures built
+   from the vendor's OpenAPI spec (both signed and unsigned amounts, a sign conflict,
+   identical same-day rows, a missing entry reference, each balance type). A thin
+   script around it (`scripts/`, on the storage-tools list) runs against the Mock
+   ASPSP and then the maintainer's bunq, writes to no database, keeps raw responses in
+   a scratch directory, and prints: a structural summary with no values, rows mapped
+   and refused by reason, how often the optional fields arrive, which date bunq fills,
+   the balance types seen, and the TLS group negotiated. No callback route: the
+   redirect points at an HTTPS URL Khipu does not serve and the `code` is pasted from
+   the address bar. It answers research § 8 and whether the vendor accepts a non-HTTPS
+   redirect.
+2. **Runtime.** Node 22 to the current LTS in both `Dockerfile` stages (check the
+   distroless tag exists), for hybrid post-quantum TLS. Full verification, including
+   `npm test`, since a major can break the native SQLite module.
+3. **ADR-0017**: sync only on the reader's act; `freshness.ts`'s cadence and
+   `/internal/sources/refresh` go.
+4. **The port and Enable Banking, for banks with no existing Route.**
+   - Schema: Connections unique per user, Source and Route; a Consent record (session,
+     valid until, accounts, status) replaced on renewal; a single-use consent `state`
+     with a thirty-minute expiry. Both schemas, the chain, a rehearsal on a copy.
+   - Settings › Providers, "Bank connections", the one place the vendor is named:
+     (1) generate the RSA-3072 key on the server, download the public half;
+     (2) a checklist for the vendor's console (create a restricted-production
+     application, upload the key, whitelist the redirect URL shown with a copy button,
+     link your accounts); (3) paste the application id and Test, which signs a token
+     and lists banks, or names the vendor's error code. The key's age, and a
+     suggestion to rotate after a year.
+   - Settings › Connections, "Connect a bank": country (defaulting to residence), a
+     searchable bank list with beta marked, validity defaulting to the bank's maximum.
+     A row per bank: state, renew by, last sync, and what the bank actually sends.
+   - The callback route, the full-history pull, `expired` from the error code, the
+     fourteen-day renewal notice, disconnect. The fake port covers each failure case.
+5. **ADR-0015**: accounts keyed on IBAN, spans; bunq's accounts re-keyed once,
+   rehearsed on a copy.
+6. **bunq comparison**: the Aggregator Connection in comparing mode, a comparison
+   record per sync, condition 2's verdict on the bunq Connection.
+7. **Switch**: the reader's act once the five conditions hold; the API Route retired;
+   "revoke the key in the bunq app" stays on screen until marked done.
+
+**The hard part** is not the API, which is small and well specified. It is that the
+Consent belongs to the bank and the reader, not to Khipu: it ends on a date, can be
+withdrawn without notice, and silently narrows to what was linked in a console Khipu
+cannot see. Every one of those has to reach the screen as a stated condition rather
+than an empty table.
+
 ### 3.3b Split transactions — DONE
 
 **One payment, two purposes.** For example, a single monthly SEPA transfer to a
