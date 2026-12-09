@@ -2,9 +2,15 @@
 
 Date: 2026-10-15
 
-Status: Accepted, not yet built. Reverses the page-load trigger argued in
-`src/lib/sources/freshness.ts`. When built, `AGENTS.md` § Code changes from "the two
-background triggers" to one.
+Status: Accepted and built (spec #73, ticket #78). Reversed the page-load trigger
+argued in `src/lib/sources/freshness.ts`, which is deleted. `AGENTS.md` § Code now
+names one background trigger, `/internal/prices/refresh`.
+
+Built as decided, with two things the decision did not spell out. The daily health
+snapshot (ADR-0008) rode the removed trigger's call, so it moved onto
+`considerPriceRefresh`, which still runs on every page load. And `SyncRequest` lost
+its `since` and `reason` inputs, which only the automatic caller used: a reader's
+sync is a named range (`recent`, `ytd`, `year`, `all`), as it was.
 
 ## Context
 
@@ -52,4 +58,4 @@ ADR-0015 lets a newcomer Route fill days no Route delivered.
 
 **There is no fetch limit to manage and no rate-limit retry logic, and the question
 of whether Enable Banking's terms allow unattended use no longer arises.**
-`freshness.ts`'s cadence logic and `/internal/sources/refresh` go when this is built.
+`freshness.ts`'s cadence logic and `/internal/sources/refresh` went when this was built.

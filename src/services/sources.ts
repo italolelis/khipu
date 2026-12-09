@@ -23,6 +23,14 @@
    claims each Source through `requestSync`, and a Source already syncing is
    SKIPPED AND SAID SO rather than failing the rest.
 
+   A SYNC STARTS ONLY BECAUSE THE READER ASKED (ADR-0017). The page-load trigger
+   for Sources and the cadence logic behind it are gone: every caller of `requestSync` is a person pressing
+   Sync (the app bar, a Settings card, the first-sync step) or an agent calling
+   `POST /syncs` with the owner's token. Nothing in this file chooses a Source on
+   the app's own behalf.
+   Freshness is shown, not enforced: each Connection's `lastSyncedAt` is on its
+   card, and the baseline names a Source that has gone quiet.
+
    PRICES FOLLOW THE SOURCES, WHEN ASKED (`withPrices`, the app bar's button). An
    import reads each position's carried value and then replaces the positions, so a
    revaluation landing between the two is overwritten by the value it replaced.
@@ -42,7 +50,6 @@
    then records the outcome through a real Operation (`recordConnectionTest`,
    `saveConnection`), which carries the audit row and `dry_run`.
 --------------------------------------------------------------------------- */
-import { recordDailyScore } from "@/lib/health-score-read";
 import { holdingSecurityIds } from "@/lib/prices/sync";
 import { pullSource } from "@/lib/sources/run";
 import { sortAfterSync } from "./ai";
@@ -51,7 +58,6 @@ import { ingest, type ImportSummary } from "@/lib/sources/importer";
 import {
   CredentialsUnreadableError, deleteConnection, getCredentials, hasCredentials, saveCredentials, setStatus,
 } from "@/lib/sources/credentials";
-import { chooseSync } from "@/lib/sources/freshness";
 import { isApiAdapter, type FetchResult } from "@/lib/sources/types";
 import type { Scope } from "@/lib/scope";
 import {
@@ -194,25 +200,16 @@ export type SyncRequest = {
   sourceId: string;
   /** A named window. Default `recent`. */
   range?: SyncRange;
-  /** An exact start date (`YYYY-MM-DD`), which wins over `range`: the automatic trigger's checkpoint. */
-  since?: string;
-  /** Why it is running, appended to the job's first phase. Nobody pressed anything for an automatic one. */
-  reason?: string;
 };
-
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export const requestSync = defineJobOperation<SyncRequest>({
   name: "requestSync",
   permission: "khipu.sources.write",
   jobKind: "sync",
   jobTarget: (i) => i.sourceId,
-  phase: (i) => `Contacting ${getAdapter(i.sourceId)?.name ?? i.sourceId}…${i.reason ? ` (${i.reason})` : ""}`,
+  phase: (i) => `Contacting ${getAdapter(i.sourceId)?.name ?? i.sourceId}…`,
   workingPhase: (i) => `Fetching from ${getAdapter(i.sourceId)?.name ?? i.sourceId}…`,
   precheck: async (scope, i) => {
-    if (i.since !== undefined && !DATE.test(i.since)) {
-      throw new OperationRefused("`since` must be a date, YYYY-MM-DD.");
-    }
     if (i.range !== undefined && !(SYNC_RANGES as readonly string[]).includes(i.range)) {
       throw new OperationRefused(`range must be one of ${SYNC_RANGES.join(", ")}.`);
     }
@@ -220,7 +217,7 @@ export const requestSync = defineJobOperation<SyncRequest>({
     if (!(await hasCredentials(scope, i.sourceId))) throw new OperationRefused("This source is not connected.");
   },
   work: async (scope, beat, i) => {
-    const out = await pullSource(scope, i.sourceId, i.since ?? sinceFor(i.range ?? "recent"), beat);
+    const out = await pullSource(scope, i.sourceId, sinceFor(i.range ?? "recent"), beat);
     /* ADR-0008: new rows are the event that makes the gap. Never throws. */
     sortAfterSync(scope);
     return out;
@@ -294,56 +291,6 @@ async function startPrices(ctx: Ctx): Promise<"started" | "already-running" | "n
     if (e instanceof PermissionDenied) return "none";
     throw e;
   }
-}
-
-/* ------------------------------ the automatic one -------------------------- */
-
-export type ConsiderSyncOutcome =
-  | { started: true; sourceId: string; since: string }
-  | { started: false; why: "none-due" | "already-running" };
-
-/**
- * "Consider syncing a Source": the server picks which one, or none. What the
- * background trigger (`/internal/sources/refresh`, fired on every page load) calls,
- * so the choice and the claim are made where an agent's `POST /syncs` is made.
- *
- * AT MOST ONE PER CALL. `chooseSync` returns the stalest due Source, so a page
- * opened after a holiday does not fire three rate-limited bank APIs at once; the
- * queue drains over later page loads. A failure is loud once rather than
- * repeated: `pullSource` sets the Connection to `error` and `chooseSync` never
- * picks one that is not `connected`.
- *
- * THE DAILY HEALTH SNAPSHOT RIDES THIS CALL, for the reason the trigger exists:
- * it fires on every page load and decides server-side whether anything is due.
- * One snapshot a day, written only if no import, sync or advice has written one
- * already (ADR-0008).
- */
-export async function considerSync(ctx: Ctx): Promise<ConsiderSyncOutcome> {
-  assertMay(ctx, "considerSync", "khipu.sources.write");
-  await recordDailyScore(ctx.scope);
-
-  /* THROUGH `ConnectionStore.list`, THE PROJECTION THAT EXCLUDES THE CIPHERTEXT.
-     Only Sources that can be pulled: a row exists for OpenRouter too, and it is a
-     model provider rather than something with transactions to fetch. */
-  const rows = (await ctx.scope.store.connections.list()).filter((r) => apiAdapterOrNull(r.sourceId));
-  const choice = chooseSync(rows, Date.now());
-  if (!choice) return { started: false, why: "none-due" };
-
-  /* THE PHASE SAYS WHY IT IS RUNNING. Nobody pressed anything, so a bare
-     "Contacting bunq…" appearing on its own is a spinner with no cause. */
-  const reason = choice.staleHours === null ? "first sync"
-    : choice.staleHours >= 48 ? `${Math.round(choice.staleHours / 24)} days behind`
-    : `${Math.round(choice.staleHours)}h behind`;
-
-  try {
-    await requestSync(ctx, { sourceId: choice.sourceId, since: choice.since, reason });
-  } catch (e) {
-    /* One pull per source at a time: a sync the reader started by hand wins and
-       this stands down. */
-    if (e instanceof JobBusy) return { started: false, why: "already-running" };
-    throw e;
-  }
-  return { started: true, sourceId: choice.sourceId, since: choice.since };
 }
 
 /* ------------------------------ the two writes ----------------------------- */

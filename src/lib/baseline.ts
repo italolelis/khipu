@@ -37,9 +37,9 @@ export const BASELINE_MONTHS = 3;
 /**
  * Days without a sync before a working API source counts as a gap.
  *
- * Seven. Sources sync on page load every six hours (`sources/freshness.ts`), so
- * a week means the app has not been opened or the source quietly stopped —
- * either way the figures have aged, and saying so costs one line.
+ * Seven. A Source syncs only when the reader presses Sync (ADR-0017), so a week
+ * means nobody pressed it or the source quietly stopped — either way the
+ * figures have aged, and saying so costs one line.
  */
 export const STALE_DAYS = 7;
 

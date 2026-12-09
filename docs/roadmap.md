@@ -715,8 +715,8 @@ later, not Europe. The slices, in order, each its own PR:
 2. **Runtime.** Node 22 to the current LTS in both `Dockerfile` stages (check the
    distroless tag exists), for hybrid post-quantum TLS. Full verification, including
    `npm test`, since a major can break the native SQLite module.
-3. **ADR-0017**: sync only on the reader's act; `freshness.ts`'s cadence and
-   `/internal/sources/refresh` go.
+3. **ADR-0017** (built, #78): sync only on the reader's act; `freshness.ts`'s cadence and
+   `/internal/sources/refresh` went.
 4. **The port and Enable Banking, for banks with no existing Route.**
    - Schema: Connections unique per user, Source and Route; a Consent record (session,
      valid until, accounts, status) replaced on renewal; a single-use consent `state`
