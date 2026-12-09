@@ -9,8 +9,10 @@ import type { Bank } from "@/lib/aggregators/types";
 import type { FeedSummary } from "@/lib/aggregators/feed-report";
 import {
   BANK_COUNTRIES, clampValidityDays, countryName, defaultCountry, filterBanks, maxValidityDays,
-  resultMessage, sendsLines,
+  resultMessage, sendsLines, comparisonLines,
 } from "@/components/settings/bank-model";
+import { verdict } from "@/lib/aggregators/comparison";
+import type { RouteComparison } from "@/domain/aggregator";
 
 mockNavigation("/settings");
 
@@ -197,6 +199,50 @@ test("SETUP: removing the application is offered once there is one, and says wha
   const html = render(<BankApplicationCard application={keyed()} redirect={HTTPS} />);
   assert.ok(buttons(html).some((b) => /Remove application/.test(b)));
   assert.match(text(html), /imported accounts and transactions are kept/i);
+});
+
+/* --------------------------- the bunq comparison --------------------------- */
+
+const cmp = (comparedOn: string, over: Partial<RouteComparison> = {}): RouteComparison => ({
+  accountId: "a1", day: comparedOn, comparedOn, apiRows: 1, apiSum: -5, aggregatorRows: 1, aggregatorSum: -5,
+  apiBalance: null, aggregatorBalance: null, ...over,
+});
+const named = new Map([["a1", "Current"]]);
+
+test("COMPARISON: THE COUNTS ARE SHOWN BESIDE WHAT EACH CONDITION ASKS, MET OR NOT YET", () => {
+  const v = verdict(["2026-11-28", "2026-11-30", "2026-12-02"].map((d) => cmp(d)), named);
+  const lines = comparisonLines(v).map((l) => l.text);
+  assert.deepEqual(lines, [
+    "Not yet: 10 matching comparisons on distinct days (3 of 10).",
+    "Not yet: over at least 14 days (5 of 14).",
+    "Met: spanning a month-end.",
+  ]);
+});
+
+test("COMPARISON: A DIFFERENCE IS NAMED WITH ITS DAY AND ITS SENTENCE", () => {
+  const v = verdict([cmp("2026-12-01"), cmp("2026-12-02", { aggregatorRows: 2 })], named);
+  const lines = comparisonLines(v);
+  const last = lines[lines.length - 1]!;
+  assert.equal(last.tone, "gap");
+  assert.equal(last.text, "1 comparison differed. The last, synced on 2026-12-02: Current on 2026-12-02: 1 row through the API and 2 through the bank connection.");
+});
+
+test("ROW: A BANK BEING COMPARED SHOWS THE VERDICT'S SUMMARY, AND ONE THAT IS NOT SHOWS NOTHING OF IT", () => {
+  const v = verdict(["2026-11-28", "2026-11-30", "2026-12-02"].map((d) => cmp(d)), named);
+  const html = render(<BankRow row={row({ comparison: v })} canConnect fallbackCountry="" />);
+  const t = text(html);
+  assert.match(t, /Compared with bunq's own API/);
+  assert.match(t, /3 of 10 matching comparisons, over 5 of 14 days, spanning a month-end\./);
+  assert.match(t, /Not yet: 10 matching comparisons on distinct days \(3 of 10\)/);
+  assert.doesNotMatch(t, FORBIDDEN);
+  assert.doesNotMatch(text(render(<BankRow row={row()} canConnect fallbackCountry="" />)), /Compared with bunq/);
+});
+
+test("ROW: A PASSED COMPARISON SAYS SO IN WORDS, NOT ONLY IN COLOUR", () => {
+  const days = ["2026-11-24", "2026-11-26", "2026-11-28", "2026-11-30", "2026-12-01", "2026-12-02",
+    "2026-12-04", "2026-12-06", "2026-12-08", "2026-12-09"];
+  const html = render(<BankRow row={row({ comparison: verdict(days.map((d) => cmp(d)), named) })} canConnect fallbackCountry="" />);
+  assert.match(text(html), /Passed: 10 matching comparisons on distinct days over 16 days, spanning a month-end\./);
 });
 
 /* ------------------------------ a bank's row ------------------------------ */

@@ -1,5 +1,6 @@
 import type { Bank } from "@/lib/aggregators/types";
 import type { FeedSummary } from "@/lib/aggregators/feed-report";
+import type { ComparisonVerdict } from "@/lib/aggregators/comparison";
 
 /* ---------------------------------------------------------------------------
    THE SMALL DECISIONS THE BANK SCREENS MAKE, as plain functions (#83).
@@ -62,6 +63,27 @@ export function sendsLines(sends: FeedSummary | null): SendsLine[] {
   }
   if (sends.missingAccounts.length > 0) {
     lines.push({ key: "missing", text: `Not in the last fetch: ${sends.missingAccounts.join(", ")}. Kept with all their rows.`, tone: "gap" });
+  }
+  return lines;
+}
+
+/**
+ * The lines under a bank's comparison with the API: what each of condition 2's three asks and where it stands,
+ * then the last difference if there has been one. The numbers come from the verdict, computed in the Service;
+ * this only words them, so the screen cannot disagree with the Operation about whether it passed.
+ */
+export function comparisonLines(v: ComparisonVerdict): SendsLine[] {
+  const lines: SendsLine[] = v.needs.map((n) => ({
+    key: `need:${n.key}`,
+    text: `${n.met ? "Met" : "Not yet"}: ${n.label}${n.key === "monthEnd" ? "" : ` (${n.have} of ${n.need})`}.`,
+    tone: "plain",
+  }));
+  if (v.lastDifference) {
+    lines.push({
+      key: "difference",
+      text: `${v.differences} ${v.differences === 1 ? "comparison" : "comparisons"} differed. The last, synced on ${v.lastDifference.comparedOn}: ${v.lastDifference.sentence}`,
+      tone: "gap",
+    });
   }
   return lines;
 }
