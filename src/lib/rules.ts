@@ -4,6 +4,7 @@ import type { Scope } from "@/lib/scope";
 import { isBrokerEvent } from "@/lib/text-match";
 import type { StoredRule } from "@/domain/store";
 import type { RuleAuthor } from "@/domain/rules";
+import type { Transaction } from "@/domain/transactions";
 
 /* ---------------------------------------------------------------------------
    Categorisation rules.
@@ -258,11 +259,12 @@ export const STARTER_PACKS: Record<string, { label: string; rules: SeedRule[] }>
    typed slightly wrong was permanent short of opening the database, and the
    only recorded way to fix one was to add a second rule at a lower priority.
 
-   EVERY WRITE HERE RE-RUNS THE RULESET, because a rule is retroactive by
-   definition: it applies to every transaction already imported, not just the
+   EVERY WRITE HERE OWES A RE-RUN OF THE RULESET, because a rule is retroactive
+   by definition: it applies to every transaction already imported, not just the
    next one. Saving without re-running is the CLI's two-step, and the second
    step is the one people forget — leaving a screen that shows a rule which
-   appears to do nothing.
+   appears to do nothing. The caller runs `refile` (`./refile.ts`), which this
+   module cannot import without a cycle through netting.
 --------------------------------------------------------------------------- */
 
 export type RuleDraft = {
@@ -284,6 +286,17 @@ export type RuleDraft = {
  * names for one idea is how two call sites end up handling it two ways.
  */
 export type { Verdict } from "@/lib/category-tree";
+
+/**
+ * Does the winning Rule flag this row internal? Only where nobody else has said
+ * anything about it: an author's flag stays theirs, and so does a row filed by
+ * hand. Netting writes the flag; `ruleDrift` asks the same question to count it.
+ */
+export function takesRuleFlag(
+  hit: RuleHit | null, row: Pick<Transaction, "isInternal" | "internalReason" | "manualCategory">,
+): boolean {
+  return !!hit?.marksInternal && !row.isInternal && row.internalReason === null && !row.manualCategory;
+}
 
 /**
  * Is this pattern one the matcher can actually use?
@@ -358,7 +371,7 @@ export async function ruleDrift(scope: Scope): Promise<number> {
       securityId: t.securityId, movement: t.movement,
     }, guard);
     const next = hit?.marksInternal ? null : (hit?.categoryId ?? null);
-    if (next !== t.categoryId) n++;
+    if (next !== t.categoryId || takesRuleFlag(hit, t)) n++;
   }
   return n;
 }
@@ -428,10 +441,10 @@ export async function reapplyRules(scope: Scope): Promise<number> {
   return changes.length;
 }
 
-/** Create or update one rule, then re-file the history it now covers. */
+/** Create or update one rule. The caller then runs `refile`. */
 export async function saveRule(
   scope: Scope, id: number | null, draft: RuleDraft,
-): Promise<{ id: number; recategorised: number; alreadyAdrift: number }> {
+): Promise<{ id: number; alreadyAdrift: number }> {
   const check = checkPattern(draft.pattern);
   if (!check.ok) throw new Error(check.reason);
 
@@ -460,7 +473,7 @@ export async function saveRule(
     ? await scope.store.rules.update(id, values)
     : await scope.store.rules.create(values);
 
-  return { id: saved.id, recategorised: await reapplyRules(scope), alreadyAdrift };
+  return { id: saved.id, alreadyAdrift };
 }
 
 export type RuleImpact = {
@@ -501,7 +514,7 @@ export async function ruleImpact(scope: Scope, id: number): Promise<RuleImpact> 
 }
 
 /**
- * Remove a rule and release what it was filing.
+ * Remove a rule; the caller's `refile` releases what it was filing.
  *
  * The transactions are NOT left as they were. A row filed by a rule that no
  * longer exists is a row nobody can explain — and the next re-run would release
@@ -510,8 +523,8 @@ export async function ruleImpact(scope: Scope, id: number): Promise<RuleImpact> 
  */
 export async function deleteRule(
   scope: Scope, id: number,
-): Promise<{ recategorised: number; alreadyAdrift: number }> {
+): Promise<{ alreadyAdrift: number }> {
   const alreadyAdrift = await ruleDrift(scope);
   await scope.store.rules.remove(id);
-  return { recategorised: await reapplyRules(scope), alreadyAdrift };
+  return { alreadyAdrift };
 }

@@ -27,6 +27,7 @@ import type {
   BudgetLine,
   CategoryMonth,
   CategoryNode,
+  WorkExpenseCandidate,
   CoinPosition,
   MatchCandidate,
   CategoryRecord,
@@ -41,6 +42,7 @@ import type {
   ClaimCount,
   /* -- wip/147-portfolio -- */
   DividendPaymentRow,
+  TaxIncomeRow,
   PerformanceIncome,
   SecurityTrade,
   UncategorisedSpend,
@@ -51,7 +53,7 @@ import type {
   OwnTransfer,
   MonthlySpend,
   Reporting,
-  SecurityMove,
+  RouteDayRow, RouteSpanRow, SecurityMove,
   SourceHolding,
   SpareCharge,
   StoreCounts,
@@ -450,6 +452,19 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
       return read<UnclaimedInflow>(queries("unclaimed-inflows"), [userId]);
     },
 
+    async propertyClaimedAmong(transactionIds: number[]): Promise<number[]> {
+      if (!transactionIds.length) return [];
+      return (await read<{ id: number }>(queries("property-claimed-among"), [userId, transactionIds]))
+        .map((r) => r.id);
+    },
+
+    async workExpenseCandidates(year: number, limit: number) {
+      const rows = await read<WorkExpenseCandidate & { total: number }>(
+        queries("work-expense-candidates"), [userId, `${year}-01-01`, `${year}-12-31`, limit],
+      );
+      return { rows: rows.map(({ total: _total, ...r }) => r), total: rows[0]?.total ?? 0 };
+    },
+
     /* -- the allocation reads property needs (khipu-private#144) --------------------- */
 
     async claimCounts(kind: string): Promise<ClaimCount[]> {
@@ -559,6 +574,22 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
       return read<{ accountId: string; date: string }>(queries("first-transactions"), [userId, accountIds]);
     },
 
+    /* --- #84 --- */
+    async routeSpans(accountIds: string[]): Promise<RouteSpanRow[]> {
+      return read<RouteSpanRow>(queries("route-spans"), [userId, accountIds]);
+    },
+    /* --- end #84 --- */
+
+    /* --- #85 --- */
+    async routeDays(accountIds: string[], from: string, to: string): Promise<RouteDayRow[]> {
+      return read<RouteDayRow>(queries("route-days"), [userId, accountIds, from, to]);
+    },
+
+    async balancesOn(accountIds: string[], day: string): Promise<Array<{ accountId: string; balance: number }>> {
+      return read<{ accountId: string; balance: number }>(queries("balances-on"), [userId, accountIds, day]);
+    },
+    /* --- end #85 --- */
+
     /* --- wip/147-ai-goals --- */
 
     async aiSpend(): Promise<AiSpend> {
@@ -588,6 +619,12 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
     async dividendPayments(): Promise<DividendPaymentRow[]> {
       return read<DividendPaymentRow>(queries("dividend-payments"), [userId]);
     },
+
+    /* --- #47 --- */
+    async taxIncome(): Promise<TaxIncomeRow[]> {
+      return read<TaxIncomeRow>(queries("tax-income"), [userId]);
+    },
+    /* --- end #47 --- */
 
     async uncategorisedSpend(brokers: readonly string[]): Promise<UncategorisedSpend> {
       const [row] = await read<UncategorisedSpend>(queries("uncategorised-spend"), [userId, [...brokers]]);

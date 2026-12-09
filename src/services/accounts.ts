@@ -33,6 +33,9 @@ import {
 import { getProfile } from "@/lib/profile";
 import { ACCOUNT_KINDS } from "@/lib/schema";
 import { defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";
+/* --- #47 --- */
+import { isShare } from "@/lib/tax/share";
+/* --- end #47 --- */
 
 const KINDS: readonly string[] = ACCOUNT_KINDS;
 
@@ -137,7 +140,12 @@ export const createAccount = defineOperation({
 });
 
 type UpdateInput = {
-  id: string; patch: { name?: string; kind?: string; currency?: string };
+  id: string; patch: {
+    name?: string; kind?: string; currency?: string;
+    /* --- #47 --- the reader's Ownership share, a fraction in (0, 1]; null clears it back to the default */
+    ownershipShare?: number | null;
+    /* --- end #47 --- */
+  };
 };
 
 /**
@@ -164,7 +172,15 @@ export const updateAccount = defineOperation<UpdateInput, { changed: boolean; me
     const account = await scope.store.accounts.find(input.id);
     if (!account) throw new OperationNotFound("No such account.");
 
-    const next: { name?: string; kind?: string; currency?: string } = {};
+    const next: { name?: string; kind?: string; currency?: string; ownershipShare?: number | null } = {};
+    /* --- #47 --- */
+    if (patch.ownershipShare !== undefined) {
+      if (patch.ownershipShare !== null && !isShare(patch.ownershipShare)) {
+        throw new OperationRefused("An Ownership share is a fraction above 0 and at most 1, such as 0.5.");
+      }
+      if (patch.ownershipShare !== account.ownershipShare) next.ownershipShare = patch.ownershipShare;
+    }
+    /* --- end #47 --- */
     if (patch.name !== undefined) {
       const clean = patch.name.trim();
       if (!clean) throw new OperationRefused("An account needs a name.");

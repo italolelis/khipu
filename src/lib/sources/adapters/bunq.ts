@@ -104,6 +104,9 @@ export const bunqAdapter: SourceAdapter = {
         currency: a.currency,
         balance: a.balance,
         iban: a.iban,
+        /* #47: bunq states a joint account by its type, which is the Source's own
+           word; the Tax pack then applies its joint-account default share. */
+        joint: a.type === "MonetaryAccountJoint",
       })),
       transactions,
       holdings: [],

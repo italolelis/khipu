@@ -638,3 +638,61 @@ test("one user's model Rules never appear in another's Needs review, and cannot 
   await assert.rejects(deleteRule(b, { id: saved.rule.id }), /No such rule/);
   assert.equal((await alice.store.rules.find(saved.rule.id))!.confirmed, false);
 });
+
+test("one reader's Work expenses are invisible to another, and a Transaction that is not yours cannot carry one (#58)", async () => {
+  const { markWorkExpense, undoWorkExpense, listWorkExpenses } = await import("@/services/work-expenses");
+  const { listTransactions } = await import("@/services/transactions");
+  const { sessionContext } = await import("@/services/operation");
+  const a = sessionContext(alice);
+  const b = sessionContext(bob);
+  const alicesPurchase = (await listTransactions(a, { filter: { direction: "out" }, limit: 1 })).rows[0]!;
+  /* A purchase can only be marked in a year that has a pack, so Alice's year is recorded as a German one. */
+  const { setTaxResidence } = await import("@/services/tax");
+  await setTaxResidence(a, { year: Number(alicesPurchase.date.slice(0, 4)), country: "DE", changedResidence: false });
+  await markWorkExpense(a, { transactionId: alicesPurchase.id, itemKind: "computer-hardware", workShare: 0.5 });
+
+  /* Bob cannot list it, see its marker, undo it, or mark Alice's payment himself. */
+  assert.equal((await listWorkExpenses(b, { year: 2024 })).total, 0, "Alice's Work expense is in Bob's year");
+  assert.ok((await listTransactions(b, { filter: {} })).rows.every((r) => r.workExpenseYear === null));
+  await assert.rejects(undoWorkExpense(b, { transactionId: alicesPurchase.id }), /not a Work expense/);
+  await assert.rejects(
+    markWorkExpense(b, { transactionId: alicesPurchase.id, itemKind: "furniture", workShare: 1 }), /No such transaction/,
+  );
+  /* THE STORE REFUSES TOO, not only the Service: `transaction_id` is a key into a table every reader shares. */
+  await assert.rejects(
+    bob.store.workExpenses.save({
+      transactionId: alicesPurchase.id, year: 2024, state: "confirmed", itemKind: "x", formLine: null, workShare: 1,
+      usefulLifeYears: null, author: "READER", basis: null, runId: null, setAt: "2024-04-01T00:00:00.000Z",
+    }),
+    /not yours/,
+  );
+  assert.equal((await listWorkExpenses(a, { year: 2024 })).total, 1, "Alice's own is untouched");
+  await undoWorkExpense(a, { transactionId: alicesPurchase.id });
+});
+
+test("one reader's Aggregator application, Consents and consent states are invisible to another (#79)", async () => {
+  /* ALICE has the whole arrangement; BOB has nothing. Every read is then run as Bob. The same shape
+     as the Work expense case above, through `scope.store` because the Operations that use these
+     arrive in #80 to #82. `aggregator-store.test.ts` covers the dialect; this is the gate. */
+  const NOW = 1_800_000_000;
+  const aliceState = `alice-state-${ALICE}-${Date.now()}`;
+  await alice.store.aggregator.saveApplication({ appId: "alice-app", secret: "alice.sealed.key", keyAlgorithm: "RS256", keyType: "RSA-3072", keyCreatedAt: NOW });
+  await alice.store.connections.save("iso-bank", { status: "configured" }, "aggregator");
+  await alice.store.aggregator.replaceConsent("iso-bank", { sessionId: "alice-session", validUntil: NOW + 86400, accounts: ["ALICE-IBAN"] });
+  await alice.store.aggregator.issueConsentState(aliceState, "iso-bank", NOW);
+
+  assert.equal(await bob.store.aggregator.application(), undefined, "Alice's application is Bob's");
+  assert.equal(await bob.store.aggregator.applicationSummary(), undefined);
+  assert.deepEqual(await bob.store.aggregator.consents(), [], "Alice's Consent is in Bob's list");
+  assert.equal(await bob.store.aggregator.consent("iso-bank"), undefined);
+  assert.equal(await bob.store.connections.find("iso-bank", "aggregator"), undefined);
+  assert.ok(!(await bob.store.connections.listAll()).some((c) => c.sourceId === "iso-bank"), "Alice's bank is in Bob's Connections");
+  assert.equal(await bob.store.aggregator.consumeConsentState(aliceState, NOW), undefined, "Bob spent Alice's state");
+
+  /* Nothing of Bob's reaches Alice either: removing his (absent) application and Consent is a no-op on hers. */
+  await bob.store.aggregator.removeApplication();
+  await bob.store.aggregator.removeConsent("iso-bank");
+  assert.equal((await alice.store.aggregator.application())?.appId, "alice-app");
+  assert.equal((await alice.store.aggregator.consent("iso-bank"))?.sessionId, "alice-session");
+  assert.deepEqual(await alice.store.aggregator.consumeConsentState(aliceState, NOW), { sourceId: "iso-bank" });
+});

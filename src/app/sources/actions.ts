@@ -1,7 +1,9 @@
 "use server";
+import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { currentScope } from "@/lib/auth/current";
 import { sessionContext, OperationRefused } from "@/services/operation";
+import { psuHeadersFrom } from "@/services/bank-connections";
 import {
   connectSource as connectSourceOp, disconnectSource as disconnectSourceOp, JobBusy,
   requestSync, requestSyncAll, testConnection, type SyncRange,
@@ -68,11 +70,16 @@ export async function testSource(sourceId: string): Promise<ActionResult> {
   } catch (e) { return refused(e); }
 }
 
-/** Start a sync and return immediately; a second one while it runs is refused. */
+/**
+ * Start a sync and return immediately; a second one while it runs is refused. The
+ * reader's own headers go with it (#82): this request is the reader pressing Sync,
+ * and a bank read through the Aggregator treats it as user-present (ADR-0017). A
+ * bank on its own API ignores them.
+ */
 export async function startSync(sourceId: string, range: SyncRange = "recent"): Promise<ActionResult> {
   const ctx = sessionContext(await currentScope());
   try {
-    const job = await requestSync(ctx, { sourceId, range });
+    const job = await requestSync(ctx, { sourceId, range, psu: psuHeadersFrom(await headers()) });
     revalidatePath("/"); revalidatePath("/settings");
     return { ok: true, message: `Syncing ${job.label}…` };
   } catch (e) { return refused(e); }
@@ -95,7 +102,7 @@ export async function disconnectSource(sourceId: string): Promise<ActionResult> 
 export async function startSyncAll(range: SyncRange = "recent"): Promise<ActionResult> {
   const ctx = sessionContext(await currentScope());
   try {
-    const out = await requestSyncAll(ctx, { range, withPrices: true });
+    const out = await requestSyncAll(ctx, { range, withPrices: true, psu: psuHeadersFrom(await headers()) });
     revalidatePath("/"); revalidatePath("/settings");
     const names = out.skipped.join(", ");
     const started = out.jobs.length;

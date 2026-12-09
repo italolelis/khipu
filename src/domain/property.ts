@@ -84,15 +84,16 @@ export type Property = {
   /**
    * Share of the price attributable to land, and where that share came from.
    *
-   * READ BY NOTHING YET AND WRITTEN BY NOTHING, which is why neither appears on
-   * `NewProperty` below. They are on the row because they are columns and the
-   * reverse assertion in `row-shapes.test.ts` would otherwise report the port
-   * as narrower than the table it claims to describe — which is the failure
-   * that makes a new column invisible to every caller while looking present in
-   * the database. The depreciation work is what writes them.
+   * Written on the property's own form since the Tax pack (#48), and read by
+   * Anlage V's depreciation lines: only the building depreciates, so a missing
+   * share withholds them and says to enter it.
    */
   landSharePct: number | null;
   landShareSource: string | null;
+  /* --- #48 --- */
+  /** The reader's part of the property, a fraction 0..1. 1 is all of it. */
+  ownershipShare: number;
+  /* --- end #48 --- */
   note: string | null;
   /** Seconds, not milliseconds. `src/db/schema.ts` § now. */
   createdAt: number;
@@ -103,8 +104,7 @@ export type Property = {
  *
  * NO `id` AND NO `userId`, for the reason `./store.ts` gives: the repository is
  * built FOR a user id, so passing the wrong one is unwritable rather than
- * merely discouraged. The two land-share columns are deliberately absent — see
- * the row above.
+ * merely discouraged.
  */
 export type NewProperty = {
   name: string;
@@ -120,6 +120,11 @@ export type NewProperty = {
   handoverDate?: string | null;
   soldDate?: string | null;
   soldPrice?: number | null;
+  /* --- #48 --- */
+  landSharePct?: number | null;
+  landShareSource?: string | null;
+  ownershipShare?: number;
+  /* --- end #48 --- */
   note?: string | null;
 };
 

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ACCOUNT_NAV, EQUITY_NAV, FRAME, GOALS_NAV, NAV_GROUPS, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SUB_NAVS, subHref } from "../src/lib/navigation";
+import { ACCOUNT_NAV, EQUITY_NAV, FRAME, GOALS_NAV, NAV_GROUPS, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SUB_NAVS, TAX_NAV, subHref } from "../src/lib/navigation";
 import { leadsWithGreeting, leadsWithTitle, TITLE_ROUTES } from "../src/lib/page-contract";
 import { PRIVACY_EXEMPT } from "../src/lib/privacy-exempt";
 import { amountPattern } from "../src/lib/format";
@@ -2266,9 +2266,12 @@ test.describe("background work", () => {
        is the obvious way to break it and would not trip any other assertion
        here — the server would answer "cooling-off" every time and the storm
        would be invisible in the UI. */
-    for (const url of ["POST /internal/prices/refresh", "POST /internal/sources/refresh"]) {
-      expect(counts.get(url) ?? 0, `${url} was not asked exactly once`).toBe(1);
-    }
+    expect(counts.get("POST /internal/prices/refresh") ?? 0, "the price refresh was not asked exactly once").toBe(1);
+
+    /* ADR-0017: A BANK SYNC IS THE READER'S ACT. Nothing on a page load asks for
+       one, so an idle page makes no request that mentions a source sync. */
+    const sourceSyncs = [...counts.keys()].filter((k) => k.includes("/internal/sources"));
+    expect(sourceSyncs, "a page load asked the server to sync a Source").toHaveLength(0);
   });
 });
 
@@ -2647,6 +2650,8 @@ const PAGES = [
   "/portfolio/income", "/portfolio/crypto", "/portfolio/realised",
   /* Transactions' Review tab (khipu-private#414): the queue by merchant. */
   "/transactions/review",
+  /* The Tax section's list of years (#46). Each year is a record, walked below. */
+  "/tax",
 ];
 
 /* A RECORD'S TABS ARE ROUTES TOO, AND THEY ESCAPED THIS LOOP (ADR-0030, khipu-private#412).
@@ -2656,7 +2661,12 @@ const PAGES = [
    resolved by `openRoute` when the test runs; with none recorded the test skips
    rather than passing on a page it never saw. READ FROM `PROPERTY_NAV`, so a sixth
    reading is walked the day it is added. */
-const RECORD_TABS = PROPERTY_NAV.items.map((i) => subHref(PROPERTY_NAV, i.key, undefined, "/property/:first"));
+const RECORD_TABS = [
+  ...PROPERTY_NAV.items.map((i) => subHref(PROPERTY_NAV, i.key, undefined, "/property/:first")),
+  /* A TAX YEAR IS A RECORD TOO (#46): `:first` is the newest year on `/tax`. A year
+     with no pack redirects every tab to its Overview, which is walked all the same. */
+  ...TAX_NAV.items.map((i) => subHref(TAX_NAV, i.key, undefined, "/tax/:first")),
+];
 const CONTRACT_WALK = [...PAGES, ...RECORD_TABS];
 
 /** The concrete route for an entry of `CONTRACT_WALK`; a `:first` is the first record of its list. */

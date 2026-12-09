@@ -93,7 +93,16 @@ export type TransactionFilter = {
  * is now the adapter's, where it can be done once per dialect instead of once
  * per caller, and where Postgres needs none of it.
  */
-export type TransactionRow = TransactionRecord;
+export type TransactionRow = TransactionRecord & {
+  /**
+   * The Tax year of the CONFIRMED Work expense this Transaction is, or null (#58). Read
+   * beside the page from the Work expense store rather than joined into the page query:
+   * the marker is one small fact about a few rows, and the page query is the hot path
+   * that two dialects' `.sql` files and a parity suite keep in step. A proposal or a
+   * rejected proposal is no Work expense and carries no marker.
+   */
+  workExpenseYear: number | null;
+};
 
 /**
  * Rows per page.
@@ -264,9 +273,13 @@ export async function queryTransactions(
     scope.store.reports.transactionViewCounts(),
   ]);
 
-  const { items: rows, next } = windowOf(
+  const { items: window, next } = windowOf(
     peeked, pageSize, (r): TransactionAfter => ({ date: r.date, id: r.id }),
   );
+  const marked = new Map(
+    (await scope.store.workExpenses.confirmedAmong(window.map((r) => r.id))).map((m) => [m.transactionId, m.year]),
+  );
+  const rows: TransactionRow[] = window.map((r) => ({ ...r, workExpenseYear: marked.get(r.id) ?? null }));
 
   return {
     rows,

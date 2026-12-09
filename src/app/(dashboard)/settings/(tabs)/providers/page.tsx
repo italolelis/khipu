@@ -2,6 +2,7 @@ import { SettingsShell } from "@/components/settings/SettingsShell";
 import { Page, PageTitle } from "@/components/ui/page";
 import { OpenRouterCard } from "@/components/settings/OpenRouterCard";
 import { MarketDataCard } from "@/components/settings/MarketDataCard";
+import { BankApplicationCard } from "@/components/settings/BankApplicationCard";
 import { currentScope } from "@/lib/auth/current";
 import { sessionContext } from "@/services/operation";
 import { expectPanel, getSettings } from "@/services/settings";
@@ -18,7 +19,7 @@ export const dynamic = "force-dynamic";
 --------------------------------------------------------------------------- */
 
 export default async function SettingsProvidersPage() {
-  const { connections, aiConfig, spend, coverage } = expectPanel(
+  const { connections, aiConfig, spend, coverage, bankApplication, redirect } = expectPanel(
     await getSettings(sessionContext(await currentScope()), { panel: "providers" }), "providers");
   const conns = new Map(connections.map((c) => [c.sourceId, c]));
 
@@ -39,6 +40,9 @@ export default async function SettingsProvidersPage() {
           adviseModels={aiConfig.adviseModels.join(", ")}
           spend={spend}
         />
+        {/* LAST, AND THE ONLY CARD THAT NAMES THE BANK AGGREGATOR (#83). It is a setup done once, so it sits
+            below the two a reader returns to, which also keeps the first screen inside the word budget. */}
+        <BankApplicationCard application={bankApplication} redirect={redirect} />
       </SettingsShell>
     </Page>
   );

@@ -95,7 +95,7 @@ export function JobStatus() {
       arm(live ? ACTIVE_MS : IDLE_MS);
     };
 
-    /* ASK THE SERVER TO CONSIDER THE BACKGROUND WORK. Once, on mount.
+    /* ASK THE SERVER TO CONSIDER REFRESHING PRICES. Once, on mount.
      *
      * This is the trigger the app never had. Everything needed to price a
      * portfolio automatically already existed and nothing ever ran it, so the
@@ -108,20 +108,17 @@ export function JobStatus() {
      * all three and answers in a few bytes; if it starts something, the poll
      * below sees it on its first tick and the chip appears by itself.
      *
-     * Two endpoints rather than one, because they are two rules with nothing
-     * in common: market data is stale against a trading calendar, a source is
-     * stale against its own last successful pull. Each route owns its own
-     * decision and answers in a few bytes; a combined one would be a function
-     * whose name could only be "do the things".
+     * PRICES ONLY. A bank sync used to be asked for here too, and ADR-0017
+     * removed it: a Connection syncs when the reader presses Sync, never because
+     * a page was opened. Do not put one back; `internal-routes.test.ts` fails
+     * if this file or any other names the old route.
      *
      * Not awaited before `tick()`: a slow or failing check must not delay the
      * status the reader can already see. */
-    for (const url of ["/internal/prices/refresh", "/internal/sources/refresh"]) {
-      void fetch(url, { method: "POST", cache: "no-store" })
-        .then((r) => r.ok && r.json())
-        .then((r) => { if (r && r.started) void poll(); })
-        .catch(() => { /* a check that could not be made is not news */ });
-    }
+    void fetch("/internal/prices/refresh", { method: "POST", cache: "no-store" })
+      .then((r) => r.ok && r.json())
+      .then((r) => { if (r && r.started) void poll(); })
+      .catch(() => { /* a check that could not be made is not news */ });
 
     void tick();
     const wake = () => { void poll(); };

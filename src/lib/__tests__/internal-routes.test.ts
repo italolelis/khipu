@@ -35,10 +35,10 @@ test("NO APP ROUTE HANDLER REMAINS UNDER /api: only the public API's own four", 
   ]);
 });
 
-/* ELEVEN SINCE THE OVERVIEW'S TIMEFRAME (October 2026): `overview/flow` returns
+/* ELEVEN SINCE THE OVERVIEW'S TIMEFRAME (October 2026), TEN SINCE ADR-0017: `overview/flow` returns
    one window of the money flow when the picker chooses it — a route handler and
    not an action, because an action's reply carries the re-rendered overview. */
-test("THE ELEVEN INTERNAL HANDLERS LIVE UNDER /internal", () => {
+test("THE TEN INTERNAL HANDLERS LIVE UNDER /internal", () => {
   const found = walk(join(APP, "internal"))
     .filter((f) => /route\.ts$/.test(f))
     .map((f) => f.slice(join(APP, "internal").length + 1))
@@ -46,8 +46,22 @@ test("THE ELEVEN INTERNAL HANDLERS LIVE UNDER /internal", () => {
   assert.deepEqual(found, [
     "ai/snapshot/route.ts", "db/route.ts", "jobs/[id]/route.ts", "jobs/route.ts", "logo/[domain]/route.ts",
     "overview/flow/route.ts", "prices/live/route.ts", "prices/refresh/route.ts", "rules/drift/route.ts",
-    "securities/route.ts", "sources/refresh/route.ts",
+    "securities/route.ts",
   ]);
+});
+
+/* ADR-0017: SYNCING IS THE READER'S ACT. `/internal/sources/refresh` fired on every page
+   load and is gone; the one background trigger left is the price refresh. A
+   handler would be the obvious way to bring it back, and so would a client
+   call, so both are asserted on the source. */
+test("NO CALLER ASKS THE SERVER TO CONSIDER A SOURCE SYNC", () => {
+  /* `src/` only: the browser suite names the path to assert nothing requests it. */
+  const offenders = walk(join(process.cwd(), "src"))
+    .filter((f) => /\.tsx?$/.test(f) && !f.endsWith("internal-routes.test.ts"))
+    .filter((f) => /internal\/sources|considerSync/.test(readFileSync(f, "utf8")));
+  assert.deepEqual(offenders.map((f) => f.slice(process.cwd().length + 1)), []);
+  const bar = readFileSync(join(process.cwd(), "src/components/chrome/job-status.tsx"), "utf8");
+  assert.match(bar, /\/internal\/prices\/refresh/, "the price trigger is untouched");
 });
 
 test("NO CALLER STILL FETCHES AN OLD /api PATH", () => {

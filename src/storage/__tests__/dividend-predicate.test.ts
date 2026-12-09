@@ -52,6 +52,8 @@ export const DIVIDEND_FILES = [
   "monthly-spend",
   "category-spend",
   "uncategorised-spend",
+  // #47: the Tax pack's rows, so a dividend on a form is the dividend on the Dividends page.
+  "tax-income",
 ] as const;
 
 /**

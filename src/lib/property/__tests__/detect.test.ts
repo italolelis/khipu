@@ -172,3 +172,53 @@ test("matchCostPattern carries the evidence out with the verdict", () => {
   assert.deepEqual(matchCostPattern("GB", "Stamp Duty"), [], "no pack, no verdict");
   assert.deepEqual(matchCostPattern("DE", "REWE"), [], "no match, no guess");
 });
+
+/* --------------------------- loan interest -------------------------------
+   A LENDER'S INTEREST DEBIT IS A LOAN'S, AND IT SAYS WHICH. German banks book a
+   loan instalment as "Darl.-Leistung <account> Zinsen <amount>" when the debit is
+   interest alone; the loan's stored reference is written another way (spaces,
+   dashes), so it is compared on its digits. "Zinsen" alone is far too common to
+   match on (an overdraft charges "Sollzinsen"), so it counts only beside one of
+   THIS property's loans, and a debit naming another property's loan is never
+   proposed here. A debit that also repays principal is not interest alone, and a
+   payout of the loan is not a cost at all. Invented numbers. */
+
+const LOANS = {
+  own: [{ name: "Main loan", lender: "Testbank", reference: "4711-0815-22" }],
+  others: [{ name: "Other flat's loan", lender: "Otherbank", reference: "9988 7766 55" }],
+};
+
+test("an interest debit naming this property's loan by its digits is loan interest", () => {
+  const [p] = detectCosts([row({ amount: -450, description: "Rechnung Darl.-Leistung 4711081522 Zinsen 450,00" })], "DE", LOANS);
+  assert.equal(p?.best.kind, "loan-interest");
+  assert.equal(p?.best.localName, "Schuldzinsen");
+  assert.equal(p?.amount, 450);
+});
+
+test("interest that names no loan, a repayment, a payout, or another property's loan is not proposed", () => {
+  const rows = [
+    row({ amount: -12, description: "Abschluss Sollzinsen" }),
+    row({ amount: -950, description: "Darl.-Leistung 4711081522 Zinsen 450,00 Tilgung 500,00" }),
+    row({ amount: -100_000, description: "Auszahlung Darlehen 4711081522 Zinsen" }),
+    row({ amount: -300, description: "Rechnung Darl.-Leistung 9988776655 Zinsen 300,00" }),
+  ];
+  assert.deepEqual(detectCosts(rows, "DE", LOANS).filter((p) => p.best.kind === "loan-interest"), []);
+});
+
+test("a reference that stores several numbers matches on any one of them", () => {
+  /* Found on real data: the reference field held "Konto <account> / IBAN <iban>",
+     and its digits run together named nothing a bank export ever prints. */
+  const loans = {
+    own: [{ name: "Main loan", lender: null, reference: "Konto 4711081522 / DE12 3456 7890 1234 5678 90" }],
+    others: [{ name: "Other flat's loan", lender: null, reference: "Konto 9988776655 / DE98 7654 3210 9876 5432 10" }],
+  };
+  const [p] = detectCosts([row({ amount: -450, description: "Rechnung Darl.-Leistung 4711081522 Zinsen 450,00" })], "DE", loans);
+  assert.equal(p?.best.kind, "loan-interest");
+  assert.deepEqual(detectCosts([row({ amount: -300, description: "Rechnung Darl.-Leistung 9988776655 Zinsen 300,00" })], "DE", loans), []);
+});
+
+test("the statute's own word for commitment interest needs no loan named, but never another's", () => {
+  const [p] = detectCosts([row({ amount: -80, description: "Bereitstellungszinsen Q1" })], "DE", LOANS);
+  assert.equal(p?.best.kind, "loan-interest");
+  assert.deepEqual(detectCosts([row({ amount: -80, description: "Bereitstellungszinsen 9988776655" })], "DE", LOANS), []);
+});

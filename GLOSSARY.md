@@ -770,6 +770,9 @@ of one account: the one that arrived first keeps its days, and a newcomer fills
 only the days outside them. Matching rows across Routes was rejected, because no
 field beyond the amount is common to all of them — the same payment reads
 differently on each, and two genuine identical payments read the same.
+
+A Route whose last day has been set is RETIRED: its days and rows stay, and it
+never fetches again. That is what the Route an account moved away from becomes.
 _Avoid_: Transport — in the code that names `api | csv | pdf`, and an Aggregator
 and a bank's own API are both `api`. Channel, Feed, Integration.
 
@@ -805,6 +808,17 @@ it — so a Connection resting on one is unattended only until then.
 _Avoid_: Authorisation, which is the bank's step that grants a Consent and reads
 like signing in to Khipu. Session, the Aggregator's own record of it, which
 changes identity every time the Consent is renewed. Link.
+
+**Application**:
+The reader's own registration with their Aggregator, which every read of a bank
+is signed under: an id the Aggregator issued and a private key Khipu made on the
+server and never shows. One per reader, so a leaked key exposes only its owner.
+It is a Connection's credential and not a Source or a bank, and the reader meets
+the Aggregator's name only where they set it up. The key ages, and Khipu suggests
+replacing it after a year; replacing it needs the reader to upload the new public
+half before any bank reads again.
+_Avoid_: App, Account (a bank account is a different thing), API key — the
+Aggregator's credential is a key pair and only the public half is ever shared.
 
 **Statement**:
 A file the reader exported from a Source themselves. The reader's artefact, not
@@ -851,11 +865,14 @@ or to an advisor, and none of them is a liability. ADR-0036.
 
 **Tax year**:
 The period one jurisdiction assesses income over. The calendar year in most
-countries; April to April in the United Kingdom. A Tax year is in one of four
+countries; April to April in the United Kingdom. A Tax year is in one of six
 states, and the reader sees which: OPEN while it has not ended, and everything
 prepared for it is provisional; PREPARING once it has ended and its Tax pack is
-not yet Filed; FILED; and NO FORMS when the reader's residence that year has no
-forms in Khipu, which is a gap in Khipu and not in the reader's affairs.
+not yet Filed; FILED; and, for a year with no Tax pack, the state that says why.
+NO RESIDENCE when no residence is recorded for the year, which the reader can
+set; CHANGED RESIDENCE for a year of moving country, which Khipu does not
+prepare; and NO FORMS when the reader's residence that year has no forms in
+Khipu, which is a gap in Khipu and not in the reader's affairs.
 _Avoid_: Fiscal year (a company's), year — on its own it hides which of the two
 calendars is meant.
 
@@ -880,7 +897,10 @@ _Avoid_: Tax figure, tax amount — both suggest what is owed.
 A bank's or broker's own statement of the figures for the Form lines it reports
 on. A document the reader keeps, and one the checklist may name; Khipu neither
 imports nor reads it, because its layout changes yearly and every issuer's
-differs. What Khipu derives from the ledger is what it offers instead.
+differs. A Form line the certificate states by definition (Anlage KAP Zeilen 7,
+8 and 37 to 39) is a certificate line: the reader copies its figure from the
+certificate, and what Khipu derives from the ledger is kept beside it as a
+cross-check, any difference shown and never resolved.
 _Avoid_: Tax statement, annual statement — a Statement is already the file a
 Source exports.
 
@@ -894,7 +914,9 @@ _Avoid_: Correction — it says Khipu was wrong, which it may not have been.
 **Tax pack**:
 Everything Khipu prepares for one person and one Tax year: the Form inputs, their
 workings, any Line overrides beside them, and the documents each line rests on.
-What the reader types into filing software or hands to an advisor.
+What the reader types into filing software or hands to an advisor. A form filed
+once per subject (Anlage V, once per let property) appears in the pack once per
+subject, and each instance has its own lines, ticks, overrides and documents.
 _Avoid_: Tax return — the return is what is filed, and "return" already means an
 investment return everywhere else in this app. Tax report — suggests a finished
 assessment.
@@ -932,6 +954,14 @@ interest on each person's form. Defaults to all of it, and every Form input
 drawn from a shared one says the share it applied.
 _Avoid_: Stake, split — a split already divides one Transaction between
 Categories.
+
+**Work expense**:
+A Transaction the reader confirmed they spent for their job, with the share of
+it that was for work. Only the reader's confirmation makes one: a model may
+propose a Transaction, and a proposal is no figure until confirmed. It stays in
+spending, unlike a Claimed transaction, and a Transaction cannot be both.
+_Avoid_: Deduction, write-off — both suggest a saving, and Khipu never states
+one. Claimed transaction — that is a Property's, and leaves spending.
 
 ### Whose money the figures cover
 

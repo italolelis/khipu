@@ -1,6 +1,9 @@
 import { isFileAdapter } from "@/lib/sources/types";
 import { getAdapter, institutionLabel } from "@/lib/sources/registry";
 import { derivedBalances } from "@/lib/balances";
+import { mintedSourceLabel } from "@/lib/aggregators/identity";
+import { aggregatorBanks } from "@/lib/aggregators/banks";
+import { noBalanceReason } from "@/lib/aggregators/feed-report";
 import { convert, convertibleCurrencies, loadFxRates, normaliseCurrency } from "@/lib/money/currency";
 import type { BalanceSource } from "@/lib/schema";
 import type { Scope } from "@/lib/scope";
@@ -77,6 +80,19 @@ export type AccountOverview = {
    */
   derivedFrom: { rows: number; from: string; across: string } | null;
   /**
+   * WHY THERE IS NO BALANCE, when the bank said (#82, decision 1). A bank read through
+   * the Aggregator that sends no booked balance has it withheld, and this names what
+   * it sent instead ("only ITAV, an available balance"); with no report, the plain fact
+   * that none is recorded. A sentence whenever `balance` is null, and null only when
+   * there is a balance: the same representation as `FinanceData`'s, which is not zero.
+   */
+  balanceWithheld: string | null;
+  /**
+   * The fraction of the account that is the reader's, for tax forms (#47), as
+   * they set it; null when they have not, and the pack's default applies.
+   */
+  ownershipShare: number | null;
+  /**
    * What the account holds besides its cash, in the reporting currency.
    *
    * THE BALANCE IS CASH, AND ON AN INVESTMENT ACCOUNT CASH IS THE LEAST OF IT.
@@ -105,6 +121,10 @@ export function originOf(sourceKey: string | null, institution: string | null): 
      "Updated by file" count on `/accounts` that under-reported them. Latent today
      — all five file adapters are `csv` — and the kind of latent that surfaces as a
      wrong sentence about somebody's money rather than as an error. */
+  /* A BANK READ THROUGH THE AGGREGATOR has no adapter but does sync: its key was
+     minted from the vendor's entry (`identity.ts`), and calling its accounts
+     "added by hand" would offer to edit figures the next sync rewrites (#82). */
+  if (!adapter && mintedSourceLabel(institution) !== null) return "api";
   return adapter && isFileAdapter(adapter) ? "csv" : adapter ? "api" : "manual";
 }
 
@@ -129,6 +149,10 @@ export async function accountsOverview(
      converts at its OWN snapshot date, so what is needed is the whole published
      series and not one date's rates. */
   const rates = (await loadFxRates(scope));
+
+  /* THE BANKS CONNECTED THROUGH THE AGGREGATOR: their own names (the label stored
+     on connecting) and what their last fetch said about each account's balance. */
+  const banks = await aggregatorBanks(scope);
 
   const positions = new Map<string, { count: number; value: number }>();
   for (const h of await scope.store.holdings.list()) {
@@ -158,10 +182,13 @@ export async function accountsOverview(
       balance,
       balanceAsOf,
       origin: originOf(r.sourceKey, r.institution),
-      institutionLabel: institutionLabel(r.institution),
+      institutionLabel: (r.institution ? banks.get(r.institution)?.label : null) ?? institutionLabel(r.institution),
       convertible: convertible.has(normaliseCurrency(r.currency)),
       balanceSource: d ? "derived" as const : r.balance == null ? null : "reported" as const,
       derivedFrom: d ? { rows: d.rows, from: d.from, across: d.across } : null,
+      balanceWithheld: balance == null
+        ? noBalanceReason(r.institution ? banks.get(r.institution)?.feed ?? null : null, r.institution, r.sourceKey)
+        : null,
       positions: positions.get(r.id) ?? null,
       // At the balance's OWN date. A March snapshot valued at today's rate is a
       // different number, and not one anybody asked for.

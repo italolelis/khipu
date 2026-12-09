@@ -3,7 +3,7 @@ import {
   blob, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex,
   type AnySQLiteColumn,
 } from "drizzle-orm/sqlite-core";
-import type { InternalReason, ShareMovement } from "@/domain/transactions";
+import type { InternalReason, RowRoute, ShareMovement } from "@/domain/transactions";
 
 /* ---------------------------------------------------------------------------
    Schema.
@@ -168,6 +168,17 @@ export const accounts = sqliteTable(
   externalId: text("external_id"),
     active: integer("active", { mode: "boolean" }).notNull().default(true),
     note: text("note"),
+    /* --- #47 OWNERSHIP SHARE ---
+       `joint` is the SOURCE's word that more than one person holds the account,
+       refreshed on every import. `ownershipShare` is the READER's, a fraction in
+       (0, 1]; null means they have not said, and a Tax pack then applies its
+       default: all of it, or the pack's joint-account presumption when `joint`
+       (GLOSSARY § Ownership share). Two columns because the Source's fact and the
+       reader's answer change for different reasons, and an import must never
+       overwrite what the reader set. --- */
+    joint: integer("joint", { mode: "boolean" }).notNull().default(false),
+    ownershipShare: real("ownership_share"),
+    /* --- end #47 --- */
   },
   (t) => [uniqueIndex("accounts_user_source").on(t.userId, t.sourceKey)],
 );
@@ -380,6 +391,34 @@ export const transactions = sqliteTable(
     subscriptionLocked: integer("subscription_locked", { mode: "boolean" }).notNull().default(false),
     note: text("note"),
     importedAt: integer("imported_at").notNull().default(now),
+    /* --- #47 TAX AT SOURCE, AND WHAT A PAYMENT WAS PAID ON ---
+       `taxOf` makes this row Tax at source: the `externalId` of the payment, in
+       THE SAME ACCOUNT, that the tax was taken from. An external id and not the
+       row id because the adapter writes both rows in one pass and knows only the
+       ids it gave them, and `(account_id, external_id)` is already the unique,
+       re-import-stable key; a row id would be a second key to keep in step.
+       `taxCountry` is the country that levied it, ONLY WHEN THE SOURCE STATES IT;
+       null is "not stated", never "domestic".
+       `paidOn` is the Security a dividend or distribution was paid on. Not
+       `securityId`, which on a row means a share movement to half the SQL
+       reads (funding credits, spare charges): reusing it would move
+       a dividend out of Goal funding as a side effect of a tax feature. --- */
+    taxOf: text("tax_of"),
+    taxCountry: text("tax_country"),
+    paidOn: text("paid_on"),
+    /* --- end #47 --- */
+    /**
+     * WHICH ROUTE DELIVERED THE ROW: `api` | `aggregator` | `statement` (#84,
+     * ADR-0015). One bank can arrive by more than one Route, and each Route owns
+     * the days it delivered; those days are DERIVED from this column per account
+     * (`lib/sources/spans.ts`), so this is the grain the span is a projection of.
+     *
+     * NULL for every row from before the column, read as the Source adapter's own
+     * Route, since a Source had exactly one adapter then. Written once, on insert:
+     * it is not in the importer's conflict clause, because a row's Route is where
+     * it came from and a later import cannot change that.
+     */
+    route: text("route").$type<RowRoute>(),
   },
   (t) => [
     uniqueIndex("tx_account_external").on(t.accountId, t.externalId),
@@ -1270,6 +1309,19 @@ export const properties = sqliteTable("properties", {
   landSharePct: real("land_share_pct"),
   /** contract | authority | valuation | estimate */
   landShareSource: text("land_share_source"),
+  /* --- #48 --- */
+  /**
+   * The part of the property that is the reader's, as a fraction 0..1.
+   *
+   * The forms of a Tax year are filed per person, so a flat owned half with a
+   * partner puts half of its interest and depreciation on each return. 1 means
+   * all of it, the default and what every property was until now. A fraction and
+   * not a percentage, to read alike with the Account's share (#47). Set on the
+   * property's own form, and every Form input drawn from a shared one says the
+   * share it applied (GLOSSARY: Ownership share).
+   */
+  ownershipShare: real("ownership_share").notNull().default(1),
+  /* --- end #48 --- */
   note: text("note"),
   createdAt: integer("created_at").notNull().default(now),
 });
@@ -2133,6 +2185,155 @@ export const stateProvisions = sqliteTable("state_provisions", {
 });
 
 /* ---------------------------------------------------------------------------
+   THE TAX PACK'S READER STATE (#46, ADR-0036). Three small tables, and not one
+   of them holds a figure Khipu derived: a Form input is recomputed from the
+   transactions on every read, so these keep only what the reader SAID.
+
+   `tax_residences`: where the reader lived for tax in one Tax year. A pack is
+   built under its year's residence; the open year falls back to the profile's
+   when no row exists, and an earlier year with no row has no pack. A year marked
+   `changed_residence` is unsupported and shows no figures.
+
+   `tax_line_marks` and `tax_document_marks` are keyed by PACK, the jurisdiction
+   and the year together, because a line key means something only within the
+   pack that declared it: the same key under another country's forms is another
+   line. `override` is a Line override, the reader's own figure, which outranks
+   the derived one and is shown beside it; null means none.
+--------------------------------------------------------------------------- */
+export const taxResidences = sqliteTable("tax_residences", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  year: integer("year").notNull(),
+  /** ISO 3166-1 alpha-2. */
+  country: text("country").notNull(),
+  changedResidence: integer("changed_residence", { mode: "boolean" }).notNull().default(false),
+}, (t) => [uniqueIndex("tax_residences_user_year").on(t.userId, t.year)]);
+
+export const taxLineMarks = sqliteTable("tax_line_marks", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  jurisdiction: text("jurisdiction").notNull(),
+  year: integer("year").notNull(),
+  lineKey: text("line_key").notNull(),
+  entered: integer("entered", { mode: "boolean" }).notNull().default(false),
+  override: real("override"),
+}, (t) => [uniqueIndex("tax_line_marks_user_pack_line").on(t.userId, t.jurisdiction, t.year, t.lineKey)]);
+
+export const taxDocumentMarks = sqliteTable("tax_document_marks", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  jurisdiction: text("jurisdiction").notNull(),
+  year: integer("year").notNull(),
+  documentKey: text("document_key").notNull(),
+  gathered: integer("gathered", { mode: "boolean" }).notNull().default(false),
+  note: text("note"),
+}, (t) => [uniqueIndex("tax_document_marks_user_pack_doc").on(t.userId, t.jurisdiction, t.year, t.documentKey)]);
+
+/* --- #47 TAX CLASSIFICATION ---------------------------------------------------
+   What one jurisdiction treats a Security as for tax, per reader (GLOSSARY §
+   Tax classification). `securities` is shared and carries no `user_id`, and a
+   classification is someone's statement about it, so it lives here, scoped.
+
+   `provenance` says who said so: `SOURCE`, `READER` or `MODEL`. A `MODEL` row is
+   a proposal until `confirmed`, and a fund line reads only confirmed rows: an
+   unconfirmed proposal withholds exactly as an absent one does (ADR-0031's
+   pattern: a model's word reaches a figure only through the reader's hand).
+   `citation` is the document the model named, kept so the reader confirms
+   against something they can open. Never read off the Security's name. */
+export const taxClassifications = sqliteTable("tax_classifications", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  securityId: text("security_id").notNull(),
+  jurisdiction: text("jurisdiction").notNull(),
+  value: text("value").notNull(),
+  provenance: text("provenance").notNull(),
+  confirmed: integer("confirmed", { mode: "boolean" }).notNull().default(false),
+  citation: text("citation"),
+  setAt: text("set_at").notNull(),
+}, (t) => [uniqueIndex("tax_classifications_user_security").on(t.userId, t.securityId, t.jurisdiction)]);
+/* --- end #47 --- */
+/* --- #51 FILED SNAPSHOTS: the one tax table that HOLDS a derived figure --------
+   Marking a pack Filed stores the Form inputs as they stood that day, and this is
+   the exception to "a Form input is recomputed on every read" on purpose
+   (ADR-0008, a history the inputs cannot give back): once a re-import moves a
+   figure, the figure that was filed is gone from the transactions, and "changed
+   since filed" has nothing to compare against. The ADR's second condition holds
+   in a different shape here: an import must NOT refresh it, because refreshing it
+   would erase exactly the difference it exists to show. Deleting the row loses
+   only the past it recorded, never a figure the app cannot recompute; unfiling
+   does exactly that.
+
+   `inputs` is JSON, `{ [lineKey]: { figure, derived } }`, each a number or null
+   (withheld). One row per pack, keyed like the marks. `filed_on` is an ISO date. */
+export const taxFiledSnapshots = sqliteTable("tax_filed_snapshots", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  jurisdiction: text("jurisdiction").notNull(),
+  year: integer("year").notNull(),
+  filedOn: text("filed_on").notNull(),
+  inputs: text("inputs").notNull(),
+  /* --- #61 --- The occupation the pack was prepared under; null when none was confirmed that year. */
+  occupation: text("occupation"),
+  /* --- end #61 --- */
+}, (t) => [uniqueIndex("tax_filed_snapshots_user_pack").on(t.userId, t.jurisdiction, t.year)]);
+/* --- end #51 --- */
+
+/* --- #61 THE YEAR'S OCCUPATION (ADR-0037) -------------------------------------
+   What the reader confirmed they did for a living IN one Tax year. The profile's
+   `occupation` is today's answer and moves whenever they edit it; this is the
+   year's own, stored by confirming (or by stating a different value for that year
+   alone) and never touched by a profile edit, so a proposal run for 2023 reads
+   what 2023 was prepared under. Keyed by year and not by jurisdiction: it is a
+   fact about the person, and a row exists only once confirmed (no row = not yet
+   confirmed, which is different from confirmed-as-nothing). */
+export const taxOccupations = sqliteTable("tax_occupations", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  year: integer("year").notNull(),
+  occupation: text("occupation").notNull(),
+}, (t) => [uniqueIndex("tax_occupations_user_year").on(t.userId, t.year)]);
+/* --- end #61 --- */
+
+/* --- #58 WORK EXPENSES (ADR-0037) --------------------------------------------
+   A Transaction the reader confirmed they spent for their job, and the model's
+   proposals about the rest. ONE ROW PER TRANSACTION in any state, so "at most one
+   Work expense" and "a rejected proposal is never offered again" are the one
+   uniqueness rule below. Only `state = 'confirmed'` is a Work expense: a proposal
+   counts for nothing and a rejection is a memory.
+
+   NOTHING DERIVED IS STORED. The deduction is arithmetic over the Transaction and
+   is recomputed on every read; what is here is the reader's word (the share, the
+   item kind, a useful-life override) and the model's reasoning (author, basis, run).
+   `work_share` is a fraction in (0, 1], null until confirmed and with no default.
+   `year` is the Tax year of the Transaction's date, kept so a year's list is one
+   indexed read. The transaction cascades: a Work expense for a Transaction that is
+   gone has nothing left to declare. */
+export const workExpenses = sqliteTable("work_expenses", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  transactionId: integer("transaction_id").notNull()
+    .references(() => transactions.id, { onDelete: "cascade" }),
+  /** WRITTEN WHEN THE ROW IS, NEVER READ: every read derives the year from the joined `transactions.date`, because an
+   *  import that changes the date does not refresh this copy. Dropping it (and its index) is a migration of its own. */
+  year: integer("year").notNull(),
+  /** `proposed | confirmed | rejected`. */
+  state: text("state").notNull(),
+  itemKind: text("item_kind"),
+  formLine: text("form_line"),
+  workShare: real("work_share"),
+  usefulLifeYears: integer("useful_life_years"),
+  /** `READER | MODEL`: who authored the proposal. */
+  author: text("author").notNull(),
+  basis: text("basis"),
+  runId: text("run_id"),
+  setAt: text("set_at").notNull(),
+}, (t) => [
+  uniqueIndex("work_expenses_user_transaction").on(t.userId, t.transactionId),
+  index("work_expenses_user_year_state").on(t.userId, t.year, t.state),
+]);
+/* --- end #58 --- */
+
+/* ---------------------------------------------------------------------------
    What is being saved toward.
 
    `current` USED TO BE A COLUMN HERE and it was a stored rollup — a number kept
@@ -2222,20 +2423,49 @@ export const meta = sqliteTable("meta", {
   preferences: text("preferences"),
   /** Free-text detail the user wants the analysis to know. Optional. */
   taxNotes: text("tax_notes"),
+  /**
+   * What the reader does for a living, as they would say it: free text, or null for
+   * none (#57, ADR-0037). A fact ABOUT THE PERSON, so it lives beside `residence`
+   * and not in `preferences`, which is thresholds and display. The Work expense
+   * proposal prefills from it; it is never read as an instruction.
+   */
+  occupation: text("occupation"),
   updatedAt: text("updated_at"),
 });
 
 /**
  * A configured data source. Credentials are stored as an AES-256-GCM blob;
  * `fingerprint` is the only part ever sent to the browser.
+ *
+ * ONE ROW PER USER, SOURCE AND ROUTE (#79, ADR-0015, ADR-0016). A Route is how a
+ * Source's data arrives: its own `api` (bunq's key), or the `aggregator`. bunq
+ * holds both at once while the Aggregator is checked beside the API, so the key
+ * is the TRIPLE; keyed on the pair, the second Connection would overwrite the
+ * first's encrypted key. `route` defaults to `api`, which is what every row that
+ * existed before this column was, so no current Source changes behaviour.
+ *
+ * `route = 'application'` IS THE THIRD KIND OF ROW AND IS NOT A SOURCE: the
+ * reader's own Aggregator application, one per user, as the OpenRouter key is
+ * not a Source either. Its `source_id` is the constant `aggregator`, and only
+ * it carries the four `key_*`/`app_id` columns below. `secret` holds the
+ * PRIVATE key, sealed like every credential; the application id and the key's
+ * metadata are not secret, are readable without decrypting, and live in plain
+ * columns so "how old is my key" never opens an envelope.
+ *
+ * `status` stays configured | connected | error | expired. `expired` is the
+ * fourth state: a Consent that ended or was withdrawn, which only the reader
+ * can renew and is not a fault. Retired is a state of a Route's span
+ * (ADR-0015), not a fifth value here.
  */
 export const connections = sqliteTable(
   "connections",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
     userId: userId(),
-    /** Adapter id, e.g. "bunq". */
+    /** Adapter id, e.g. "bunq"; or the Source key of a bank read through the Aggregator. */
     sourceId: text("source_id").notNull(),
+    /** "api" | "aggregator" | "application". See the block above. */
+    route: text("route").notNull().default("api"),
   label: text("label"),
   /** Encrypted JSON object of credential key/values. */
   secret: text("secret"),
@@ -2246,11 +2476,135 @@ export const connections = sqliteTable(
     lastTestedAt: integer("last_tested_at"),
     lastSyncedAt: integer("last_synced_at"),
     createdAt: integer("created_at").notNull().default(now),
+    /** The application row only: the id the reader pasted from the vendor's console. Null until then. */
+    appId: text("app_id"),
+    /** The application row only: the signing algorithm, e.g. "RS256". Recorded so ML-DSA is a small change later. */
+    keyAlgorithm: text("key_algorithm"),
+    /** The application row only: the key type, e.g. "RSA-3072". */
+    keyType: text("key_type"),
+    /** The application row only: when the key pair was made, epoch seconds. Drives the "rotate after a year" prompt. */
+    keyCreatedAt: integer("key_created_at"),
+    /**
+     * A bank Connection on the `aggregator` route only (#82): what the bank's feed
+     * carried at the last fetch, as JSON (`FeedReport`, `src/domain/connections.ts`).
+     * Counts and reasons, never a value. A projection of the latest fetch, rewritten
+     * by every one, so "what this bank sends" is readable without asking the bank.
+     */
+    feed: text("feed"),
+    /**
+     * The `api` row of a Source whose Route was RETIRED by the switch (#86): the last day that Route
+     * owns, `YYYY-MM-DD`, the span boundary of ADR-0015. Null = not retired. Its presence IS the
+     * retirement: the row stays (so the Route is not "disconnected" and its rows keep their
+     * provenance), and nothing fetches through it again.
+     */
+    lastDay: text("last_day"),
+    /** The retired `api` row: when the reader said the key was revoked in the bank's own app, epoch seconds. Null until then; the reminder to do it stays while this is null. */
+    keyRevokedAt: integer("key_revoked_at"),
+    /** An `aggregator` row: the LAST time the bank refused a fetch for its rate limit (ADR-0016 condition 4), epoch seconds. */
+    rateLimitedAt: integer("rate_limited_at"),
   },
   // Per user, NOT global. A global unique on sourceId would mean the second
   // person to connect a bank overwrites the first's encrypted API key — and
-  // then reads it. Inventory item 3.
-  (t) => [uniqueIndex("connections_user_source").on(t.userId, t.sourceId)],
+  // then reads it. Inventory item 3. And per ROUTE, because bunq holds an API
+  // Connection and an Aggregator one at once (#79).
+  (t) => [uniqueIndex("connections_user_source_route").on(t.userId, t.sourceId, t.route)],
+);
+
+/**
+ * A Consent: the reader's permission at their bank, beside that bank's Aggregator
+ * Connection (#79, ADR-0016). Session id, the date it ends, the accounts it covers
+ * and its status. NOT secret, so not in the Connection's encrypted credential:
+ * "renew by" must be readable without decrypting anything, and a session id is
+ * useless without the application's private key.
+ *
+ * ONE PER CONNECTION, REPLACED AND NEVER EDITED: the vendor issues a new session
+ * on every Consent, so a renewal is a new row in the old one's place (the unique
+ * index is what makes "current" a lookup and not a sort). Cascades with the
+ * Connection, which is what "disconnecting a bank drops the Consent" is.
+ *
+ * `accounts` is a JSON array of account keys the Consent covers: the IBAN, else the
+ * vendor's identification hash, never the session's account uid, which changes with
+ * every Consent (ADR-0016). `valid_until` is epoch seconds like every timestamp on
+ * `connections`. `status` is active | expired | revoked.
+ */
+export const consents = sqliteTable(
+  "consents",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: userId(),
+    connectionId: integer("connection_id").notNull()
+      .references(() => connections.id, { onDelete: "cascade" }),
+    sessionId: text("session_id").notNull(),
+    validUntil: integer("valid_until").notNull(),
+    accounts: text("accounts").notNull().default("[]"),
+    status: text("status").notNull().default("active"),
+    createdAt: integer("created_at").notNull().default(now),
+  },
+  (t) => [
+    uniqueIndex("consents_connection").on(t.connectionId),
+    index("consents_user_idx").on(t.userId),
+  ],
+);
+
+/**
+ * The state of one consent in flight (#79, ADR-0016): a single-use random value
+ * the bank sends back untouched, stored with the user and the bank for thirty
+ * minutes. Anything else arriving at the callback is refused. Only the SHA-256 of
+ * the value is stored, as `link_intents` stores its token, so a copy of the
+ * database cannot be used to forge a callback. Spent by `DELETE ... RETURNING`,
+ * so reading and spending are one statement.
+ */
+export const consentStates = sqliteTable("consent_states", {
+  stateHash: text("state_hash").primaryKey(),
+  userId: userId(),
+  /** The Source the reader chose to connect. */
+  sourceId: text("source_id").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+  createdAt: integer("created_at").notNull().default(now),
+}, (t) => [index("consent_states_user_idx").on(t.userId)]);
+
+/**
+ * One account on one day, as the bank connection and the API Route each reported it when
+ * the reader synced bunq (#85, ADR-0016 condition 2). THE ONLY THING A COMPARISON WRITES:
+ * no transaction and no balance reaches the real tables, because two Routes writing into
+ * them is the double count ADR-0015 exists to prevent.
+ *
+ * `day` is the day of the movements compared; `compared_on` the calendar day the reader
+ * synced, which "ten comparisons on distinct days" counts. Unique per account, day and
+ * `compared_on`, so a second sync the same day replaces the first reading. Sums are rounded
+ * to the cent before they are stored. A balance is set on its own day only: `api_balance`
+ * null = the API Route stored none, `aggregator_balance` null = the bank withheld it.
+ * Cascades with the account and the reader. `source_id` is the Source compared (bunq today).
+ *
+ * KEPT AS EVIDENCE, NEVER PRUNED, AND WRITTEN NOTHING AFTER THE SWITCH. The lines are why a switch was
+ * allowed ("ten matching comparisons", the internal-transfer check), so they outlive it for the reader who
+ * asks later what it rested on. Nothing writes to them once the API Route is retired: `compareBank` runs only
+ * while a Source is comparing (`isComparing`), and a retired Route is not.
+ */
+export const routeComparisons = sqliteTable(
+  "route_comparisons",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: userId(),
+    sourceId: text("source_id").notNull(),
+    accountId: text("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
+    day: text("day").notNull(), // YYYY-MM-DD
+    comparedOn: text("compared_on").notNull(), // YYYY-MM-DD
+    comparedAt: integer("compared_at").notNull(),
+    apiRows: integer("api_rows").notNull(),
+    apiSum: real("api_sum").notNull(),
+    aggregatorRows: integer("aggregator_rows").notNull(),
+    aggregatorSum: real("aggregator_sum").notNull(),
+    apiBalance: real("api_balance"),
+    aggregatorBalance: real("aggregator_balance"),
+    /** Rows of the day the importer would flag internal through each Route (ADR-0016 condition 3). Null = a line recorded before this was measured. */
+    apiInternal: integer("api_internal"),
+    aggregatorInternal: integer("aggregator_internal"),
+  },
+  (t) => [
+    uniqueIndex("route_comparisons_line").on(t.userId, t.accountId, t.day, t.comparedOn),
+    index("route_comparisons_source_idx").on(t.userId, t.sourceId),
+  ],
 );
 
 /** Every LLM call, so spend and provenance are visible rather than mysterious. */
@@ -2263,6 +2617,10 @@ export const aiCalls = sqliteTable("ai_calls", {
   completionTokens: integer("completion_tokens").notNull().default(0),
   costUsd: real("cost_usd").notNull().default(0),
   itemCount: integer("item_count").notNull().default(0),
+  /** Prompt tokens served from the provider's cache; 0 when none were reported. */
+  cachedTokens: integer("cached_tokens").notNull().default(0),
+  /** Prompt tokens this call wrote to the cache; 0 when none were reported. */
+  cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
   ranAt: integer("ran_at").notNull().default(now),
 });
 

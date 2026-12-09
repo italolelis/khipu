@@ -176,6 +176,9 @@
   ],
 
   // The dashboard is the record of what is waiting and why it was not taken.
-  dependencyDashboard: true,
-  dependencyDashboardTitle: "Dependency dashboard",
+  // One object since Renovate retired `dependencyDashboardTitle`.
+  dependencyDashboard: {
+    enabled: true,
+    title: "Dependency dashboard",
+  },
 }
