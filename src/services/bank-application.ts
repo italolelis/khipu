@@ -64,6 +64,7 @@ import {
   assertMay, defineOperation, OperationNotFound, OperationRefused, PermissionDenied,
   type Ctx, type RunOptions,
 } from "./operation";
+import { AGGREGATOR_ROUTE } from "@/domain/connections";
 
 /* ------------------------------- the views -------------------------------- */
 
@@ -434,7 +435,7 @@ export const recordBankApplicationRemoval = defineOperation<{ sourceIds: string[
       await ctx.scope.store.connections.patch(sourceId, {
         status: "expired",
         statusDetail: "The bank connections application was removed, so this bank's permission ended. Connect it again to resume.",
-      }, "aggregator");
+      }, AGGREGATOR_ROUTE);
     }
     await store.removeApplication();
     return { connectionsKept: (await ctx.scope.store.connections.listAll()).length };
@@ -464,7 +465,7 @@ export async function removeBankApplication(
      Connection's label is the vendor's own spelling, stored on connect; the minted key read back as words is
      the fallback for a row that predates it. */
   const names = new Map((await ctx.scope.store.connections.listAll())
-    .filter((c) => c.route === "aggregator").map((c) => [c.sourceId, c.label ?? institutionLabel(c.sourceId)]));
+    .filter((c) => c.route === AGGREGATOR_ROUTE).map((c) => [c.sourceId, c.label ?? institutionLabel(c.sourceId)]));
   const failed: BankApplicationRemoval["failed"] = [];
   const ended: string[] = [];
 

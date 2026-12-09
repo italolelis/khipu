@@ -3,6 +3,7 @@ import type { RowRoute } from "@/domain/transactions";
 import { mintedSourceCountry } from "@/lib/aggregators/identity";
 import type { Scope } from "@/lib/scope";
 import { getAdapter } from "./registry";
+import { AGGREGATOR_ROUTE, DEFAULT_ROUTE } from "@/domain/connections";
 
 /* ---------------------------------------------------------------------------
    WHICH ROUTE OWNS A DAY OF AN ACCOUNT (#84, ADR-0015, GLOSSARY § Route).
@@ -157,7 +158,7 @@ export async function routeSpans(scope: Scope, accountIds: string[]): Promise<Ma
   const rows = await scope.store.reports.routeSpans(accountIds);
   const connections = await scope.store.connections.listAll();
   const states: RouteState[] = connections
-    .filter((c) => c.route === "api" || c.route === "aggregator")
+    .filter((c) => c.route === DEFAULT_ROUTE || c.route === AGGREGATOR_ROUTE)
     .map((c) => ({ sourceId: c.sourceId, route: c.route as RowRoute, lastDay: c.lastDay }));
   return spansFrom(rows, states);
 }

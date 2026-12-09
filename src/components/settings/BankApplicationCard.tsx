@@ -10,6 +10,7 @@ import {
   downloadApplicationPublicKey, generateApplicationKey, removeApplication, rotateApplicationKey,
   saveApplicationId, testApplication,
 } from "@/app/sources/application-actions";
+import { isoDay } from "@/lib/iso-day";
 import { useRefresh } from "@/lib/use-refresh";
 import { callAction } from "@/lib/call-action";
 import { downloadText } from "@/lib/download-text";
@@ -189,7 +190,7 @@ export function BankApplicationCard({ application, redirect }: {
           {application.stateDetail && (
             <p className={state === "error" ? "text-[var(--neg)]" : state === "connected" ? "text-[var(--pos)]" : undefined}>
               {application.stateDetail}
-              {application.lastTestedAt && <> Tested <Dt iso={new Date(application.lastTestedAt * 1000).toISOString().slice(0, 10)} />.</>}
+              {application.lastTestedAt && <> Tested <Dt iso={isoDay(application.lastTestedAt)} />.</>}
             </p>
           )}
         </Step>

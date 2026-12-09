@@ -1,4 +1,6 @@
 import { revalidatePath } from "next/cache";
+import { isoDay } from "@/lib/iso-day";
+import { AGGREGATOR_ROUTE } from "@/domain/connections";
 import type { Scope } from "@/lib/scope";
 import type { JobBeat, JobOutcome } from "@/lib/jobs";
 import { ingest, normaliseIban } from "@/lib/sources/importer";
@@ -44,11 +46,10 @@ import { syncSummary } from "@/lib/sources/run";
    background fetch, which is what an API caller gets.
 --------------------------------------------------------------------------- */
 
-const ROUTE = "aggregator" as const;
 
 const ENDED_DETAIL = {
   expired: (validUntil: number) =>
-    `Your permission at the bank ended on ${new Date(validUntil * 1000).toISOString().slice(0, 10)}. Renew it to sync again; everything imported is kept.`,
+    `Your permission at the bank ended on ${isoDay(validUntil)}. Renew it to sync again; everything imported is kept.`,
   revoked: () => "The permission was withdrawn at the bank. Connect it again to resume; everything imported is kept.",
   closed: () => "The bank closed this permission. Connect it again to resume; everything imported is kept.",
 };
@@ -71,7 +72,7 @@ export async function pullBank(
   scope: Scope, sourceId: string, since: string | undefined, beat: JobBeat, psu?: PsuHeaders,
 ): Promise<JobOutcome> {
   const consent = await scope.store.aggregator.consent(sourceId);
-  const connection = await scope.store.connections.find(sourceId, ROUTE);
+  const connection = await scope.store.connections.find(sourceId, AGGREGATOR_ROUTE);
   const name = connection?.label ?? sourceId;
   try {
     if (!connection || !consent) throw new Error("This bank is not connected. Connect it from Settings.");
@@ -81,7 +82,7 @@ export async function pullBank(
     const result = await aggregator.fetch(consent, { since, psu });
 
     await beat({ phase: "Filing what came back…", total: result.transactions.length });
-    const sum = await ingest(scope, sourceId, result, { since, route: ROUTE, ownIbans: await readerOwnIbans(scope, sourceId) });
+    const sum = await ingest(scope, sourceId, result, { since, route: AGGREGATOR_ROUTE, ownIbans: await readerOwnIbans(scope, sourceId) });
 
     /* An account no longer returned is named by what the reader already calls it. */
     const missingNames = await namesOfMissing(scope, sourceId, result.missingAccounts);
@@ -98,7 +99,7 @@ export async function pullBank(
     await scope.store.connections.patch(sourceId, {
       status: "connected", statusDetail: detail, lastSyncedAt: at,
       feed: JSON.stringify(feedReport(result, at, missingNames)),
-    }, ROUTE);
+    }, AGGREGATOR_ROUTE);
 
     await beat({ phase: "Rethinking the plan…", done: sum.inserted });
     await refreshAdviceAfterSync(scope);
@@ -121,7 +122,7 @@ export async function recordFailure(scope: Scope, sourceId: string, e: unknown, 
     await scope.store.connections.patch(sourceId, {
       status: "expired",
       statusDetail: ended === "expired" ? ENDED_DETAIL.expired(validUntil ?? Math.floor(Date.now() / 1000)) : ENDED_DETAIL[ended](),
-    }, ROUTE);
+    }, AGGREGATOR_ROUTE);
     return;
   }
   if (e instanceof AggregatorError && e.kind === "rate-limited") {
@@ -131,10 +132,10 @@ export async function recordFailure(scope: Scope, sourceId: string, e: unknown, 
        row carries it only as a message. The last one is enough, since the condition asks for none. */
     await scope.store.connections.patch(sourceId, {
       statusDetail: RATE_LIMITED_DETAIL, rateLimitedAt: Math.floor(Date.now() / 1000),
-    }, ROUTE);
+    }, AGGREGATOR_ROUTE);
     return;
   }
   const detail = e instanceof AggregatorError && e.code && !e.message.includes(e.code)
     ? `${e.message} (${e.code})` : e instanceof Error ? e.message : "The sync failed.";
-  await scope.store.connections.patch(sourceId, { status: "error", statusDetail: detail }, ROUTE);
+  await scope.store.connections.patch(sourceId, { status: "error", statusDetail: detail }, AGGREGATOR_ROUTE);
 }

@@ -63,14 +63,14 @@ import { SourceUnreachable } from "@/lib/sources/timeout";
 import { getProfile as readProfile } from "@/lib/profile";
 import type { Scope } from "@/lib/scope";
 import { consentInForce, type ConsentStatus } from "@/domain/aggregator";
-import { CONNECTION_STATES, type ConnectionState } from "@/domain/connections";
+import { AGGREGATOR_ROUTE, CONNECTION_STATES, type ConnectionState } from "@/domain/connections";
 import {
   assertMay, defineOperation, OperationNotFound, OperationRefused, type Ctx, type RunOptions,
 } from "./operation";
 import { requestSync, JobBusy } from "./sources";
 import type { JobView } from "./jobs";
+import { isoDay } from "@/lib/iso-day";
 
-const ROUTE = "aggregator" as const;
 
 /** The renewal notice appears this many days before a Consent ends (spec #73 story 41). */
 export const RENEWAL_NOTICE_DAYS = 14;
@@ -81,7 +81,6 @@ export const NO_ACCOUNTS_DETAIL =
 
 const DAY = 86_400;
 const nowSeconds = () => Math.floor(Date.now() / 1000);
-const isoDay = (s: number) => new Date(s * 1000).toISOString().slice(0, 10);
 
 /* --------------------------------- helpers --------------------------------- */
 
@@ -292,7 +291,7 @@ export const recordBankConsent = defineOperation<ConsentRecord, { state: Connect
       statusDetail: empty
         ? NO_ACCOUNTS_DETAIL
         : `Permission granted until ${isoDay(i.consent!.validUntil)}. Pulling the full history your bank gives.`,
-    }, ROUTE);
+    }, AGGREGATOR_ROUTE);
     if (i.consent) await ctx.scope.store.aggregator.replaceConsent(i.sourceId, { ...i.consent, status: "active" });
     return { state: "configured" };
   },
@@ -377,7 +376,7 @@ export async function completeBankConsent(
   /* THE FULL HISTORY, AT ONCE (story 19): many banks give more than 90 days only in
      the hour after consent. Already running is not a failure of the consent. */
   try {
-    const job = await requestSync(ctx, { sourceId, route: ROUTE, range: "all", ...(input.psu ? { psu: input.psu } : {}) });
+    const job = await requestSync(ctx, { sourceId, route: AGGREGATOR_ROUTE, range: "all", ...(input.psu ? { psu: input.psu } : {}) });
     return { sourceId, reason: "connected", bankName, job, message: `${bankName} is connected. Pulling its full history now.` };
   } catch (e) {
     if (!(e instanceof JobBusy) && !(e instanceof OperationRefused)) throw e;
@@ -439,7 +438,7 @@ export const listBankConnections = defineOperation({
     const now = nowSeconds();
     const consents = new Map((await ctx.scope.store.aggregator.consents()).map((c) => [c.sourceId, c]));
     const all = await ctx.scope.store.connections.listAll();
-    const rows = all.filter((c) => c.route === ROUTE);
+    const rows = all.filter((c) => c.route === AGGREGATOR_ROUTE);
     /* COMPARING = BOTH CONNECTIONS, THE API ROUTE NOT RETIRED (#85, #86). The verdict and the five conditions
        are computed here, in TypeScript, from the stored lines and rows (`readSwitch`). */
     const switches = new Map<string, Awaited<ReturnType<typeof readSwitch>>>();
@@ -488,8 +487,8 @@ export const recordBankDisconnect = defineOperation<{ sourceId: string }, { sour
   kind: "write",
   target: (i) => `connection:${i.sourceId}`,
   run: async (ctx, i) => {
-    if (!(await ctx.scope.store.connections.find(i.sourceId, ROUTE))) throw new OperationNotFound("No such bank connection.");
-    await ctx.scope.store.connections.remove(i.sourceId, ROUTE);
+    if (!(await ctx.scope.store.connections.find(i.sourceId, AGGREGATOR_ROUTE))) throw new OperationNotFound("No such bank connection.");
+    await ctx.scope.store.connections.remove(i.sourceId, AGGREGATOR_ROUTE);
     return { sourceId: i.sourceId };
   },
 });
@@ -512,7 +511,7 @@ export async function disconnectBank(
   ctx: Ctx, input: { sourceId: string; force?: boolean; psu?: PsuHeaders }, options: RunOptions = {},
 ): Promise<BankDisconnection> {
   assertMay(ctx, "disconnectBank", "khipu.sources.write");
-  const connection = await ctx.scope.store.connections.find(input.sourceId, ROUTE);
+  const connection = await ctx.scope.store.connections.find(input.sourceId, AGGREGATOR_ROUTE);
   if (!connection) throw new OperationNotFound("No such bank connection.");
   const name = connection.label ?? institutionLabel(input.sourceId);
   const consent = await ctx.scope.store.aggregator.consent(input.sourceId);

@@ -13,6 +13,7 @@ import { callAction } from "@/lib/call-action";
 import { notifyJobsChanged } from "@/lib/job-events";
 import { BANK_STATE_LABEL, comparisonLines, sendsLines } from "./bank-model";
 import type { BankConnectionView } from "@/services/bank-connections";
+import { isoDay } from "@/lib/iso-day";
 
 /* ---------------------------------------------------------------------------
    ONE BANK CONNECTED THROUGH YOUR BANK APPLICATION (#83, spec #73 stories 12 to
@@ -52,7 +53,6 @@ import type { BankConnectionView } from "@/services/bank-connections";
 
 const ago = (t: number | null) =>
   t ? new Date(t * 1000).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "never";
-const isoDay = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
 
 export function BankRow({ row, canConnect, fallbackCountry }: {
   row: BankConnectionView;

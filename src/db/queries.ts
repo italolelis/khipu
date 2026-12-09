@@ -7,11 +7,11 @@ import { resolvedSymbols, securityKeyFor, type SecurityIdentity } from "@/lib/pr
 import { parseAccountKind, type BalanceSource, type FinanceData } from "@/lib/schema";
 import { recentPeriods } from "./rollup";
 import { derivedBalances } from "@/lib/balances";
-import { parseFeed, withheldReasonFor, type FeedReport } from "@/lib/aggregators/feed-report";
+import { aggregatorBanks } from "@/lib/aggregators/banks";
+import { noBalanceReason } from "@/lib/aggregators/feed-report";
 import { listOtherLoans, listProperties } from "@/lib/property";
 
 /** What an account with no feed report says about its missing balance. */
-const NO_BALANCE_RECORDED = "No balance is recorded for it.";
 
 /**
  * Read the whole dashboard shape out of SQLite.
@@ -124,14 +124,10 @@ async function buildFinanceData(scope: Scope, periodCount: number): Promise<Fina
      Connection stored; an account with no such report (typed in, a file import,
      a bank that has not synced) gets the plain fact. Same lookup as the Accounts
      read, through `withheldReasonFor`. */
-  const feeds = new Map<string, FeedReport | null>();
-  for (const c of await scope.store.connections.listAll()) {
-    if (c.route === "aggregator") feeds.set(c.sourceId, parseFeed(c.feed));
-  }
+  const banks = await aggregatorBanks(scope);
   const withheldFor = (a: { id: string; institution: string | null; sourceKey: string | null }) =>
     latest.has(a.id) ? undefined
-      : withheldReasonFor(a.institution ? feeds.get(a.institution) ?? null : null, a.institution, a.sourceKey)
-        ?? NO_BALANCE_RECORDED;
+      : noBalanceReason(a.institution ? banks.get(a.institution)?.feed ?? null : null, a.institution, a.sourceKey);
 
   /* A WINDOW, NOT THE WHOLE HISTORY. This was every month — 57 of them, 81.2 kB
      of a 90.3 kB read model — handed to every page that calls this, including

@@ -4,7 +4,8 @@ import { institutionLabel } from "@/lib/sources/registry";
 import { encrypt } from "@/lib/crypto";
 import { getCredentials } from "@/lib/sources/credentials";
 import type { Scope } from "@/lib/scope";
-import { defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";
+import { defineOperation, OperationNotFound, OperationRefused } from "./operation";
+import { isoDay } from "@/lib/iso-day";
 
 /* ---------------------------------------------------------------------------
    MOVING bunq OFF ITS API ONTO THE BANK CONNECTION, AS A SERVICE (#86, spec #73
@@ -53,7 +54,6 @@ import { defineOperation, OperationNotFound, OperationRefused, type Ctx } from "
 --------------------------------------------------------------------------- */
 
 const DAY_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
-const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 export type SwitchOutcome = {
   sourceId: string;
@@ -76,7 +76,7 @@ export const switchBankToConnection = defineOperation<{ sourceId: string; day?: 
     const refusal = refusalSentence(state.view.conditions, institutionLabel(i.sourceId));
     if (refusal) throw new OperationRefused(refusal);
 
-    const today = isoDay(Date.now());
+    const today = isoDay(Date.now() / 1000);
     const day = i.day ?? today;
     if (!DAY_SHAPE.test(day) || Number.isNaN(Date.parse(`${day}T00:00:00Z`))) {
       throw new OperationRefused("The switch day must be a date, YYYY-MM-DD.");

@@ -1,6 +1,7 @@
 import type { RouteComparison } from "@/domain/aggregator";
 import type { ConnectionState } from "@/domain/connections";
 import type { ComparisonVerdict } from "./comparison";
+import { isoDay } from "@/lib/iso-day";
 
 /* ---------------------------------------------------------------------------
    THE FIVE CONDITIONS FOR MOVING bunq OFF ITS API (#86, spec #73 § bunq comparison
@@ -80,7 +81,6 @@ export type SwitchFacts = {
  */
 export const RATE_LIMIT_WINDOW_DAYS = 14;
 
-const isoDay = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
 
 export type InternalCheck = {
   /** Transfers the API Route flagged internal on the days last compared. */
