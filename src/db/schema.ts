@@ -2500,8 +2500,6 @@ export const connections = sqliteTable(
     lastDay: text("last_day"),
     /** The retired `api` row: when the reader said the key was revoked in the bank's own app, epoch seconds. Null until then; the reminder to do it stays while this is null. */
     keyRevokedAt: integer("key_revoked_at"),
-    /** An `aggregator` row: when the reader accepted the running cost (ADR-0016 condition 5), epoch seconds. */
-    costAcceptedAt: integer("cost_accepted_at"),
     /** An `aggregator` row: the LAST time the bank refused a fetch for its rate limit (ADR-0016 condition 4), epoch seconds. */
     rateLimitedAt: integer("rate_limited_at"),
   },
@@ -2577,6 +2575,11 @@ export const consentStates = sqliteTable("consent_states", {
  * to the cent before they are stored. A balance is set on its own day only: `api_balance`
  * null = the API Route stored none, `aggregator_balance` null = the bank withheld it.
  * Cascades with the account and the reader. `source_id` is the Source compared (bunq today).
+ *
+ * KEPT AS EVIDENCE, NEVER PRUNED, AND WRITTEN NOTHING AFTER THE SWITCH. The lines are why a switch was
+ * allowed ("ten matching comparisons", the internal-transfer check), so they outlive it for the reader who
+ * asks later what it rested on. Nothing writes to them once the API Route is retired: `compareBank` runs only
+ * while a Source is comparing (`isComparing`), and a retired Route is not.
  */
 export const routeComparisons = sqliteTable(
   "route_comparisons",

@@ -1097,7 +1097,6 @@ export const connections = pgTable("connections", {
   feed: text("feed"),
   lastDay: text("last_day"),
   keyRevokedAt: integer("key_revoked_at"),
-  costAcceptedAt: integer("cost_accepted_at"),
   rateLimitedAt: integer("rate_limited_at"),
 }, (t) => [
   /* Per user, NOT global: a global unique on `source_id` would mean the second
@@ -1131,7 +1130,7 @@ export const consentStates = pgTable("consent_states", {
   createdAt: integer("created_at").notNull().default(now),
 }, (t) => [index("consent_states_user_idx").on(t.userId)]);
 
-/** One comparison line (#85); `schema.ts` carries the argument. */
+/** One comparison line (#85); `schema.ts` carries the argument, and why the lines are kept and never pruned. */
 export const routeComparisons = pgTable("route_comparisons", {
   id: serial("id").primaryKey(),
   userId: userId(),

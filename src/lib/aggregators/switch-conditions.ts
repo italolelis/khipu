@@ -24,20 +24,24 @@ import type { ComparisonVerdict } from "./comparison";
                     `aggregatorInternal`, filled by `compareBank` with the importer's own
                     `classifyRow`), because the question is about the bank connection's
                     rows, which are never filed during the trial, so no stored flag exists
-                    to read. Needs one internal transfer to have been compared: a reader
-                    with none has shown nothing, and "nothing was lost" over zero
-                    examples would be a pass nobody checked.
+                    to read. It fails when ONE ROUTE FLAGS TRANSFERS THE OTHER DOES NOT, in
+                    either direction. When NEITHER Route flagged one in the compared days
+                    it reads "nothing to check" and PASSES: a reader with no transfers
+                    between their own accounts has nothing to lose, and requiring one
+                    would stop them switching for ever.
      4 rate limit   RECORDED, because a refusal leaves no row: the job ends and the next
                     sync overwrites the Connection's detail. One timestamp, the last
-                    refusal (`connections.rate_limited_at`). "For the length of the
-                    trial" is read literally: any refusal since the first comparison
-                    blocks. A refusal before the first comparison is not during the
-                    trial. A reader who hit one waits for no one: it is the bank's limit,
-                    and ADR-0016 asks that it never be hit.
-     5 cost         RECORDED, because it is the reader's act and nothing derives it
-                    (`connections.cost_accepted_at`). It holds trivially at nothing on the
-                    free tier; it still asks, so a vendor change that adds a price has
-                    somewhere to say it before a working Route is retired for it.
+                    refusal (`connections.rate_limited_at`). It blocks only while it is
+                    inside the last `RATE_LIMIT_WINDOW_DAYS` days of comparing, so it
+                    clears itself: it is the bank's limit, ADR-0016 asks that it never be
+                    hit, and a refusal from long ago says nothing about the pace Khipu
+                    runs at now. A refusal before the first comparison is not during the
+                    trial at all.
+     5 cost         NOT A STORED ACT. The spec says "it holds trivially at zero on the free
+                    tier", and a confirmation of nothing is a step that asks the reader to
+                    sign for the absence of a price. It passes and says so. If the vendor
+                    ever adds a price, this is the place to state it, and it will have to
+                    be a derived fact then, not a click.
 --------------------------------------------------------------------------- */
 
 export type ConditionKey = "connect" | "comparison" | "internal" | "rateLimit" | "cost";
@@ -65,8 +69,16 @@ export type SwitchFacts = {
   /** Every stored comparison line for the Source. */
   lines: RouteComparison[];
   rateLimitedAt: number | null;
-  costAcceptedAt: number | null;
+  /** Now, epoch seconds: condition 4 is a window ending today. */
+  now: number;
 };
+
+/**
+ * A rate-limit refusal blocks the switch for this many days, counted back from today and no further than the
+ * first comparison. Two weeks is long enough that a bank which refused during the trial is seen to have stopped
+ * (the comparison pulls once a day at most), and short enough that one refusal early on is not a life sentence.
+ */
+export const RATE_LIMIT_WINDOW_DAYS = 14;
 
 const isoDay = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
 
@@ -75,6 +87,8 @@ export type InternalCheck = {
   flagged: number;
   /** Of those, how many the bank connection would not flag. */
   lost: number;
+  /** The other direction: transfers the bank connection flags that the API Route did not. */
+  extra: number;
 };
 
 /**
@@ -91,11 +105,13 @@ export function internalCheck(lines: RouteComparison[]): InternalCheck {
   }
   let flagged = 0;
   let lost = 0;
+  let extra = 0;
   for (const l of latest.values()) {
     flagged += l.apiInternal!;
     lost += Math.max(0, l.apiInternal! - l.aggregatorInternal!);
+    extra += Math.max(0, l.aggregatorInternal! - l.apiInternal!);
   }
-  return { flagged, lost };
+  return { flagged, lost, extra };
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -110,10 +126,12 @@ export function switchConditions(f: SwitchFacts): SwitchCondition[] {
       : "its last attempt did not work";
 
   const internal = internalCheck(f.lines);
-  const internalMet = internal.flagged > 0 && internal.lost === 0;
+  const internalMet = internal.lost === 0 && internal.extra === 0;
 
   const firstCompared = f.lines.reduce<string | null>((first, l) => (first === null || l.comparedOn < first ? l.comparedOn : first), null);
-  const refusedInTrial = f.rateLimitedAt !== null && firstCompared !== null && isoDay(f.rateLimitedAt) >= firstCompared;
+  const windowStart = isoDay(f.now - RATE_LIMIT_WINDOW_DAYS * 86_400);
+  const refusedInTrial = f.rateLimitedAt !== null && firstCompared !== null
+    && isoDay(f.rateLimitedAt) >= firstCompared && isoDay(f.rateLimitedAt) >= windowStart;
 
   return [
     {
@@ -128,23 +146,23 @@ export function switchConditions(f: SwitchFacts): SwitchCondition[] {
     },
     {
       key: "internal", label: "Transfers between your own accounts are still recognised", met: internalMet,
-      detail: internalMet
-        ? `All ${plural(internal.flagged, "transfer", "transfers")} the API flags as internal are flagged through the bank connection too.`
-        : internal.lost > 0
+      detail: !internalMet
+        ? internal.lost > 0
           ? `${internal.lost} of ${plural(internal.flagged, "transfer", "transfers")} the API flags as internal would not be flagged through the bank connection, so they would count as spending.`
-          : "Not yet shown: no transfer between your own accounts has been in the days compared, so there is nothing to show they are still recognised. Sync again once one has happened.",
+          : `The bank connection flags ${plural(internal.extra, "transfer", "transfers")} as internal that the API does not, so ${internal.extra === 1 ? "it" : "they"} would drop out of spending.`
+        : internal.flagged === 0
+          ? "Nothing to check: no transfer between your own accounts was flagged on either Route in the days compared."
+          : `All ${plural(internal.flagged, "transfer", "transfers")} the API flags as internal are flagged through the bank connection too.`,
     },
     {
       key: "rateLimit", label: "The bank has not refused a fetch for its rate limit", met: !refusedInTrial,
       detail: refusedInTrial
-        ? `The bank refused a fetch on ${isoDay(f.rateLimitedAt!)}, during the comparison. Khipu does not retry on its own.`
-        : "No refusal since the comparison began.",
+        ? `The bank refused a fetch on ${isoDay(f.rateLimitedAt!)}, within the last ${RATE_LIMIT_WINDOW_DAYS} days of comparing. Khipu does not retry on its own; this clears ${RATE_LIMIT_WINDOW_DAYS} days after the refusal.`
+        : `No refusal in the last ${RATE_LIMIT_WINDOW_DAYS} days of comparing.`,
     },
     {
-      key: "cost", label: "The running cost is accepted", met: f.costAcceptedAt !== null,
-      detail: f.costAcceptedAt !== null
-        ? `You accepted it on ${isoDay(f.costAcceptedAt)}. It is nothing under the vendor's free restricted tier.`
-        : "Reading a bank this way costs nothing under the vendor's free restricted tier. Accept to confirm you know it, and that a price would have to be named before it changed.",
+      key: "cost", label: "There is no running cost", met: true,
+      detail: "Free (restricted) tier: no running cost.",
     },
   ];
 }

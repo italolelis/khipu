@@ -6,7 +6,7 @@ import { OperationNotFound, OperationRefused, PermissionDenied, sessionContext }
 import {
   disconnectBank as disconnectBankOp, listBanks, psuHeadersFrom, startBankConsent,
 } from "@/services/bank-connections";
-import { acceptBankRunningCost, confirmBankKeyRevoked, switchBankToConnection } from "@/services/bank-switch";
+import { confirmBankKeyRevoked, switchBankToConnection } from "@/services/bank-switch";
 import type { Bank } from "@/lib/aggregators/types";
 
 /* ---------------------------------------------------------------------------
@@ -68,16 +68,6 @@ export async function disconnectBank(sourceId: string, force = false): Promise<B
 }
 
 /* ------------------------- the bunq switch (#86) ------------------------- */
-
-/** Condition 5: the reader accepts the running cost. */
-export async function acceptBankCost(sourceId: string): Promise<BankActionResult> {
-  const ctx = sessionContext(await currentScope());
-  try {
-    await acceptBankRunningCost(ctx, { sourceId });
-    revalidatePath("/settings");
-    return { ok: true, message: "Running cost accepted." };
-  } catch (e) { return refused(e); }
-}
 
 /** The switch. Refused, naming each failing condition, unless all five hold: the Operation reads them itself. */
 export async function switchBank(sourceId: string): Promise<BankActionResult> {

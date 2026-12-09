@@ -82,8 +82,6 @@ export type StoredConnection = {
   lastDay: string | null;
   /** The retired `api` row: when the reader marked the key revoked at the bank. Null while the reminder stands. */
   keyRevokedAt: number | null;
-  /** An `aggregator` row: when the reader accepted the running cost. */
-  costAcceptedAt: number | null;
   /** An `aggregator` row: the last rate-limit refusal. */
   rateLimitedAt: number | null;
 };
@@ -109,10 +107,9 @@ export type ConnectionSummary = {
   lastSyncedAt: number | null;
   /** The last fetch's `FeedReport` as JSON, on an `aggregator` row. Counts and reasons: no secret, no value. */
   feed: string | null;
-  /** See `StoredConnection`: the four facts the switch rests on (#86). Dates and a day, no secret. */
+  /** See `StoredConnection`: the three facts the switch rests on (#86). Dates and a day, no secret. */
   lastDay: string | null;
   keyRevokedAt: number | null;
-  costAcceptedAt: number | null;
   rateLimitedAt: number | null;
 };
 
@@ -148,7 +145,6 @@ export type ConnectionPatch = {
   lastSyncedAt?: number | null;
   lastDay?: string | null;
   keyRevokedAt?: number | null;
-  costAcceptedAt?: number | null;
   rateLimitedAt?: number | null;
 };
 

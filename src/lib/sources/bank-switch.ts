@@ -73,7 +73,7 @@ export async function readSwitch(scope: Scope, sourceId: string, now = nowSecond
       state, consentActive, lastSyncedAt: bank.lastSyncedAt, reported: parseFeed(bank.feed) !== null,
       accounts: consent?.accounts.length ?? 0,
     },
-    verdict: v, lines, rateLimitedAt: bank.rateLimitedAt, costAcceptedAt: bank.costAcceptedAt,
+    verdict: v, lines, rateLimitedAt: bank.rateLimitedAt, now,
   });
   return {
     verdict: v,
