@@ -57,9 +57,12 @@ export function goalInputs(
     funding: g.fundedBy.flatMap((id) => {
       const a = byId.get(id);
       if (!a) return [];
-      /* NO `balanceSource` MEANS NOBODY HAS A BALANCE: the read model's 0 for such
-         an account is a placeholder, and summed it reads as "nothing saved". */
-      const known = a.balanceSource !== undefined;
+      /* `balanceWithheld` MEANS NOBODY HAS A BALANCE: the read model's 0 for such
+         an account is a placeholder, and summed it reads as "nothing saved". The
+         same field `netWorth()` reads, never a missing `balanceSource`, which a
+         fixture or an older caller also leaves out (`lib/schema.ts`); keyed on
+         that, an account net worth counts would be withheld here. */
+      const known = a.balanceWithheld === undefined;
       return [{
         id: a.id, name: a.name, currency: a.currency,
         balance: known ? a.balance : null, baseBalance: known ? a.baseBalance : null,

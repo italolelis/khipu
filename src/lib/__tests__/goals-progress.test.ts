@@ -158,6 +158,7 @@ test("AN ACCOUNT WITH NO KNOWN BALANCE IS LEFT OUT AND NAMED, beside the figure 
 test("A DERIVED BALANCE FUNDS A GOAL LIKE A REPORTED ONE; only an absent one is unknown", () => {
   const account = (id: string, balanceSource?: "reported" | "derived") => ({
     id, name: id, kind: "savings" as const, currency: "EUR", balance: 100, baseBalance: 100, balanceSource,
+    ...(balanceSource ? {} : { balanceWithheld: "Nothing is recorded for this account." }),
   });
   const data: Pick<FinanceData, "goals" | "accounts"> = {
     goals: [{ id: "g1", name: "New roof", target: 10_000, fundedBy: ["said", "summed", "neither"] }],
