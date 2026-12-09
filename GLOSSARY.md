@@ -809,6 +809,17 @@ _Avoid_: Authorisation, which is the bank's step that grants a Consent and reads
 like signing in to Khipu. Session, the Aggregator's own record of it, which
 changes identity every time the Consent is renewed. Link.
 
+**Application**:
+The reader's own registration with their Aggregator, which every read of a bank
+is signed under: an id the Aggregator issued and a private key Khipu made on the
+server and never shows. One per reader, so a leaked key exposes only its owner.
+It is a Connection's credential and not a Source or a bank, and the reader meets
+the Aggregator's name only where they set it up. The key ages, and Khipu suggests
+replacing it after a year; replacing it needs the reader to upload the new public
+half before any bank reads again.
+_Avoid_: App, Account (a bank account is a different thing), API key — the
+Aggregator's credential is a key pair and only the public half is ever shared.
+
 **Statement**:
 A file the reader exported from a Source themselves. The reader's artefact, not
 the app's: Khipu never creates one and cannot ask for it, which is why every

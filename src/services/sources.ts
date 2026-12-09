@@ -52,6 +52,10 @@
 --------------------------------------------------------------------------- */
 import { holdingSecurityIds } from "@/lib/prices/sync";
 import { pullSource } from "@/lib/sources/run";
+import { pullBank } from "@/lib/sources/bank-run";
+import { institutionLabel } from "@/lib/sources/registry";
+import { CONNECTION_STATES, type ConnectionState, type Route } from "@/domain/connections";
+import type { PsuHeaders } from "@/lib/aggregators/types";
 import { sortAfterSync } from "./ai";
 import { ADAPTERS, getAdapter } from "@/lib/sources/registry";
 import { ingest, type ImportSummary } from "@/lib/sources/importer";
@@ -70,8 +74,12 @@ export { JobBusy };
 
 /* ------------------------------- the views -------------------------------- */
 
-export const CONNECTION_STATES = ["configured", "connected", "error"] as const;
-export type ConnectionState = (typeof CONNECTION_STATES)[number];
+/* THE DOMAIN'S FOUR STATES, NOT A COPY (#82). `expired` is a Consent that ended on
+   its date or was withdrawn at the bank: an arrangement ending, which only the
+   reader can renew, and never a fault. Only an `aggregator` Connection reaches it
+   today; an `api` one cannot, but a list that named three would read a fourth as
+   `error` and call an ended Consent broken. */
+export { CONNECTION_STATES, type ConnectionState };
 
 /** A Connection as a caller sees it. Times are unix seconds. NO SECRET, AND NO FINGERPRINT OF ONE. */
 export type ConnectionView = {
@@ -200,24 +208,71 @@ export type SyncRequest = {
   sourceId: string;
   /** A named window. Default `recent`. */
   range?: SyncRange;
+  /**
+   * Which Connection to pull (#82). Absent: the Source's `api` Connection when it has
+   * stored credentials, else its `aggregator` one. bunq holding both still syncs
+   * through `api` by default, which is the Route that owns its history until the
+   * comparison and the switch (#84, #85) say otherwise.
+   */
+  route?: Route;
+  /**
+   * The reader's own request headers, forwarded to the bank on the `aggregator`
+   * route so a bank sees the reader present (ADR-0017, story 37). Only a person's
+   * request carries them: a job never sees the request, so the adapter that did
+   * (a server action, the consent callback) puts them here. An API call sends none.
+   */
+  psu?: PsuHeaders;
 };
+
+/** Which Connection a sync pulls, or a refusal naming why none can be. Runs inside the claim. */
+async function syncRoute(scope: Scope, i: SyncRequest): Promise<Route> {
+  const viaApi = apiAdapterOrNull(i.sourceId) !== null;
+  if (i.route === "api" || (i.route === undefined && viaApi && (await hasCredentials(scope, i.sourceId)))) {
+    apiAdapter(i.sourceId);
+    if (!(await hasCredentials(scope, i.sourceId))) throw new OperationRefused("This source is not connected.");
+    return "api";
+  }
+  const connection = await scope.store.connections.find(i.sourceId, "aggregator");
+  if (!connection) {
+    if (i.route === undefined && !viaApi) throw new OperationNotFound("No such source.");
+    throw new OperationRefused("This source is not connected.");
+  }
+  const consent = await scope.store.aggregator.consent(i.sourceId);
+  if (!consent) {
+    throw new OperationRefused("This bank has no permission to read it yet. Connect it again from Settings.");
+  }
+  if (consent.status !== "active") {
+    throw new OperationRefused("Your permission at this bank has ended. Renew it from Settings to sync again.");
+  }
+  return "aggregator";
+}
+
+/** What a sync's job is called: the adapter, else the bank's stored name, else the key. */
+const syncName = (i: SyncRequest): string => institutionLabel(i.sourceId);
 
 export const requestSync = defineJobOperation<SyncRequest>({
   name: "requestSync",
   permission: "khipu.sources.write",
   jobKind: "sync",
+  /* THE SOURCE, WHICHEVER ROUTE: single flight is per bank, so bunq's two
+     Connections never pull at once and the importer never files one Source twice
+     in parallel. */
   jobTarget: (i) => i.sourceId,
-  phase: (i) => `Contacting ${getAdapter(i.sourceId)?.name ?? i.sourceId}…`,
-  workingPhase: (i) => `Fetching from ${getAdapter(i.sourceId)?.name ?? i.sourceId}…`,
+  phase: (i) => `Contacting ${syncName(i)}…`,
+  workingPhase: (i) => `Fetching from ${syncName(i)}…`,
   precheck: async (scope, i) => {
     if (i.range !== undefined && !(SYNC_RANGES as readonly string[]).includes(i.range)) {
       throw new OperationRefused(`range must be one of ${SYNC_RANGES.join(", ")}.`);
     }
-    apiAdapter(i.sourceId);
-    if (!(await hasCredentials(scope, i.sourceId))) throw new OperationRefused("This source is not connected.");
+    await syncRoute(scope, i);
   },
   work: async (scope, beat, i) => {
-    const out = await pullSource(scope, i.sourceId, sinceFor(i.range ?? "recent"), beat);
+    const since = sinceFor(i.range ?? "recent");
+    /* Resolved again rather than carried: `work` runs after the claim committed,
+       and the precheck's answer is the same read of the same rows. */
+    const out = (await syncRoute(scope, i)) === "aggregator"
+      ? await pullBank(scope, i.sourceId, since, beat, i.psu)
+      : await pullSource(scope, i.sourceId, since, beat);
     /* ADR-0008: new rows are the event that makes the gap. Never throws. */
     sortAfterSync(scope);
     return out;
@@ -238,10 +293,17 @@ export type SyncAllOutcome = {
  * Source already running (`JobBusy`: poll the jobs you have).
  */
 export async function requestSyncAll(
-  ctx: Ctx, input: { range?: SyncRange; withPrices?: boolean }, options: RunOptions = {},
+  ctx: Ctx, input: { range?: SyncRange; withPrices?: boolean; psu?: PsuHeaders }, options: RunOptions = {},
 ): Promise<SyncAllOutcome> {
   assertMay(ctx, "requestSyncAll", "khipu.sources.write");
-  const connected = (await listConnections(ctx, undefined)).filter((c) => c.state === "connected");
+  /* Every connected bank on either route, ONE CLAIM PER SOURCE: a bank connected
+     both ways (bunq during its comparison) is pulled through `api`, its default. */
+  const connected: Array<{ sourceId: string; route: Route }> = [];
+  for (const c of await ctx.scope.store.connections.listAll()) {
+    if (c.status !== "connected" || connected.some((x) => x.sourceId === c.sourceId)) continue;
+    if (c.route === "api" && apiAdapterOrNull(c.sourceId)) connected.push({ sourceId: c.sourceId, route: "api" });
+    if (c.route === "aggregator") connected.push({ sourceId: c.sourceId, route: "aggregator" });
+  }
   const holds = input.withPrices === true && !options.dryRun
     && (await holdingSecurityIds(ctx.scope)).size > 0;
 
@@ -256,7 +318,10 @@ export async function requestSyncAll(
   for (const c of connected) {
     const report: NonNullable<RunOptions["report"]> = {};
     try {
-      jobs.push(await requestSync(ctx, { sourceId: c.sourceId, range: input.range }, {
+      jobs.push(await requestSync(ctx, {
+        sourceId: c.sourceId, range: input.range, route: c.route,
+        ...(c.route === "aggregator" && input.psu ? { psu: input.psu } : {}),
+      }, {
         dryRun: options.dryRun,
         /* One key per Source: the same key on every claim would be the same key
            with a different request, which is exactly what a key refuses. */

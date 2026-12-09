@@ -149,6 +149,7 @@ import { gate } from "./serialise";
 /* khipu-private#146 — the import and price repositories, in their own file so that this one
    keeps a spread per store rather than eleven more blocks. See that file. */
 import { marketRepositories, sourceRepositories } from "./sources";
+import { aggregatorRepository } from "./aggregator";
 /* --- wip/147-jobs --- */
 import { jobRepository } from "./jobs";
 /* --- end wip/147-jobs --- */
@@ -1275,6 +1276,10 @@ export function createStore(userId: UserId): Store {
     /* ONE SPREAD RATHER THAN SEVEN BLOCKS. `./sources.ts` holds them, so this
        file keeps its shape while three branches land in the same week. */
     ...sourceRepositories(userId),
+
+    /* --- #79 --- the Aggregator's application, Consents and consent states. */
+    aggregator: aggregatorRepository(userId),
+    /* --- end #79 --- */
 
     /* --- wip/147-jobs --- */
     jobs: jobRepository(userId),

@@ -862,6 +862,186 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bank-application": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read your bank-connections application
+         * @description The application you registered to read banks under your own name: whether it has
+         *     a key and an application id, the key's algorithm, type and age, whether rotating
+         *     is suggested (a key a year old or older), and the last test's verdict. `state` is
+         *     `NONE` before anything is set up. The private key is never returned, nor anything
+         *     derived from it; the public half is `GET /bank-application/public-key`. Needs
+         *     `khipu.sources.read` (or `khipu.read`).
+         */
+        get: operations["getBankApplication"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove your bank-connections application
+         * @description Ends every bank session at the vendor first, then removes the application. Every
+         *     bank's Connection stays (now `EXPIRED`, its permission over) and so does every
+         *     account and transaction already imported. If a session will not end the removal is
+         *     refused (`422`), naming the bank, and nothing is removed; retry, or pass
+         *     `force=true` when the key itself no longer works, in which case the sessions that
+         *     could not be ended are named in `note` and are the vendor's console's to close.
+         *     Deleting the application in the vendor's console is still yours to do. A retry
+         *     after success is `404`: `Idempotency-Key` is not offered, because ending sessions
+         *     has an effect a replay must not hide. With `dry_run=true` nothing is ended or
+         *     removed and the answer is the one a real call would give. Needs `khipu.sources.write`.
+         */
+        delete: operations["removeBankApplication"];
+        options?: never;
+        head?: never;
+        /**
+         * Save the application id
+         * @description A JSON Merge Patch (RFC 7396, `application/merge-patch+json`) with the one member
+         *     that can change here: `application_id`, pasted from the vendor's console. It needs
+         *     a key first (`422` otherwise) and refuses an empty id or one with spaces. A new id
+         *     is untested, so `state` goes back to `CONFIGURED`. The key is made and replaced
+         *     from a signed-in session only, not here, because a token that could replace it
+         *     would lock the owner out of every bank. Needs `khipu.sources.write`; takes
+         *     `dry_run` and `Idempotency-Key`.
+         */
+        patch: operations["saveBankApplicationId"];
+        trace?: never;
+    };
+    "/bank-application/public-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the public half of the application key
+         * @description The public key, as a PEM, to upload in the vendor's console. It cannot sign
+         *     anything. It is derived from the stored key on each call; there is no private
+         *     half here and no way to ask for one. `404` before a key exists. Needs
+         *     `khipu.sources.read`.
+         */
+        get: operations["getBankApplicationPublicKey"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bank-application/tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test your bank-connections application
+         * @description Signs a token, asks the vendor about the application and, when a country is known
+         *     (the one sent, else your residence), lists its banks. A test is an event and not
+         *     a resource that persists, so it answers `200` with the verdict and has no
+         *     `Location`; a refusal by the vendor is a verdict (`ok: false`) that names the
+         *     vendor's own error code in `detail`, not an error. Send `redirect_url` to check it
+         *     is whitelisted on the application; send `{}` for neither. The verdict is recorded on the application
+         *     (`CONNECTED` or `ERROR`, and when). A missing key or id is `422`, naming the step.
+         *     This calls the vendor and takes as long as the vendor takes. With `dry_run=true`
+         *     the vendor is still asked and nothing is recorded. Needs `khipu.sources.write`.
+         */
+        post: operations["testBankApplication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/banks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the banks you can connect in a country
+         * @description The banks you can give permission to read, for one country (ISO 3166 alpha-2),
+         *     defaulting to your residence; with neither, `422` asks for a country. Each is
+         *     already named as the Source it is, with whether it is marked beta and the longest
+         *     permission it grants. Trade Republic is never listed: it stays on its statement.
+         *     Asks the vendor with your application and takes as long as it takes; a missing or
+         *     refused application is `422`. Needs `khipu.sources.read` (or `khipu.read`).
+         */
+        get: operations["listBanks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bank-connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the banks you connected through your application
+         * @description One item per bank read under a permission you gave at the bank: its state, the
+         *     date the permission must be renewed by, the last sync, and what the bank sends
+         *     (the optional fields it leaves out, rows it refused, balances it withheld and
+         *     accounts the last fetch did not return). `renewal_notice` is set from fourteen
+         *     days before the end. `connect` says whether a bank can be connected here at all
+         *     (it needs this installation's address on HTTPS) and the exact redirect URL to
+         *     whitelist. Starting a permission happens in a browser, at the bank, from
+         *     Settings. Makes no call to the vendor. Needs `khipu.sources.read` (or `khipu.read`).
+         */
+        get: operations["listBankConnections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bank-connections/{source_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The bank's Source id, from `GET /bank-connections`. URL-encode it. */
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect a bank
+         * @description Ends the bank's session at the vendor first, then forgets the connection and its
+         *     permission. Every account and transaction already imported is kept. If the
+         *     session will not end the disconnect is refused (`422`) and nothing changes; retry,
+         *     or pass `force=true` to go ahead, and `note` then says the session is the vendor's
+         *     console's to close. `Idempotency-Key` is not offered, because ending a session has
+         *     an effect a replay must not hide; a retry after success is `404`. With
+         *     `dry_run=true` nothing is ended or removed. Needs `khipu.sources.write`.
+         */
+        delete: operations["disconnectBank"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/imports": {
         parameters: {
             query?: never;
@@ -4355,6 +4535,21 @@ export interface components {
             excluded: components["schemas"]["NetWorthItem"][];
             /** @description Accounts inside the totals whose balance Khipu worked out rather than read. */
             derived: components["schemas"]["NetWorthItem"][];
+            /**
+             * @description Accounts that would be in the totals but have no known balance, so
+             *     they are NOT in them. A total that omitted these says so here. An item
+             *     carries no amount, because there is none: it is a gap in the data, not
+             *     an account holding nothing.
+             */
+            unvalued: components["schemas"]["NetWorthGap"][];
+        };
+        NetWorthGap: {
+            name: string;
+            /**
+             * @description Why no balance is known: what the bank sent instead, when its
+             *     connection recorded that, else that none is recorded.
+             */
+            reason: string;
         };
         NetWorthItem: {
             name: string;
@@ -4931,7 +5126,9 @@ export interface components {
             /**
              * @description `CONFIGURED`: credentials saved, never tested. `CONNECTED`: tested and
              *     working. `ERROR`: the last test or sync failed; `state_detail` says why.
-             *     An untested connection is not a fault.
+             *     `EXPIRED`: the permission given at the bank ended on its date or was
+             *     withdrawn there; only the owner can renew it, and it is not a fault.
+             *     An untested connection is not a fault either.
              */
             state: string;
             /** @description What the last test or sync said, in a sentence. Prose; do not parse it. */
@@ -4987,6 +5184,200 @@ export interface components {
              * @constant
              */
             dry_run?: true;
+        };
+        /**
+         * @description Your bank-connections application. No key, and nothing derived from one, is ever
+         *     in it. Times are ISO 8601. On a dry run it is what a real call would leave, with
+         *     `dry_run: true`.
+         */
+        BankApplication: {
+            /**
+             * @description `NONE`: nothing set up. `CONFIGURED`: set up and untested, which is not a
+             *     fault. `CONNECTED`: the last test passed. `ERROR`: it failed; `state_detail`
+             *     says why.
+             */
+            state: string;
+            /** @description What the last test said, or what to do next after a rotation. Prose; do not parse it. */
+            state_detail: string | null;
+            /** @description A key pair has been made. The id may still be missing. */
+            has_key: boolean;
+            /** @description The id from the vendor's console, once saved. */
+            application_id: string | null;
+            /** @description The signing algorithm, such as `RS256`. */
+            key_algorithm: string | null;
+            /** @description The key type, such as `RSA-3072`. */
+            key_type: string | null;
+            /** Format: date-time */
+            key_created_at: string | null;
+            /**
+             * Format: int32
+             * @description Whole days since the key was made. `null` with no key.
+             */
+            key_age_days: number | null;
+            /** @description The key is a year old or older. A suggestion, never a requirement. */
+            rotation_suggested: boolean;
+            /** Format: date-time */
+            last_tested_at: string | null;
+            /**
+             * @description Present and true when nothing was recorded.
+             * @constant
+             */
+            dry_run?: true;
+        };
+        /** @description A JSON Merge Patch. `application_id` cannot be cleared with `null`. */
+        BankApplicationPatch: {
+            /** @description The id pasted from the vendor's console. One word, no spaces. */
+            application_id?: string;
+        };
+        BankApplicationPublicKey: {
+            /** @description The public key, as a PEM (SPKI). It cannot sign. */
+            public_key: string;
+            /** @description The signing algorithm, such as `RS256`. */
+            algorithm: string;
+            /** @description The key type, such as `RSA-3072`. */
+            key_type: string;
+            /**
+             * Format: date-time
+             * @example 2026-12-09T10:00:00Z
+             */
+            key_created_at: string;
+        };
+        BankApplicationTestRequest: {
+            /** @description A two-letter country code, to list its banks. Defaults to your residence; with neither, banks are not listed. */
+            country?: string;
+            /** @description A redirect URL to check against the ones the application whitelists. */
+            redirect_url?: string;
+        };
+        /**
+         * @description The verdict of a test. On a dry run `application` is what a real test would leave,
+         *     with `dry_run: true`; nothing was recorded.
+         */
+        BankApplicationTestWritten: {
+            ok: boolean;
+            /** @description What the vendor answered, or its error code and why it refused. Prose. */
+            detail: string;
+            /**
+             * @description `false` for a sandbox application, which works but cannot read real banks.
+             *     `null` when the vendor could not be reached.
+             */
+            production: boolean | null;
+            /** @description The name given to the application in the vendor's console. */
+            application_name: string | null;
+            /**
+             * Format: int32
+             * @description Banks listed for `country`. `null` when no country was known or the check failed first.
+             */
+            bank_count: number | null;
+            country: string | null;
+            application: components["schemas"]["BankApplication"];
+            /** @constant */
+            dry_run?: true;
+        };
+        Bank: {
+            /** @description The bank's name as the vendor lists it. Send it back, with `country`, to connect it. */
+            name: string;
+            country: string;
+            /** @description The Source this bank is, such as `bunq`, or a key made from the vendor's entry. */
+            source_id: string;
+            /** @description The vendor marks the bank beta. */
+            beta: boolean;
+            /**
+             * Format: int32
+             * @description The longest permission the bank grants, in whole days. The default when connecting.
+             */
+            max_consent_days: number;
+        };
+        BankList: {
+            /** @description The country listed, after defaulting to your residence. */
+            country: string;
+            items: components["schemas"]["Bank"][];
+        };
+        BankConnectReadiness: {
+            /** @description A bank can be connected here. False without this installation's address on HTTPS. */
+            available: boolean;
+            /** @description The exact callback URL to whitelist on your application. `null` when no address is configured. */
+            redirect_url: string | null;
+            /** @description Why connecting is unavailable, in a sentence. `null` when it is available. */
+            reason: string | null;
+        };
+        BankFeedGap: {
+            field: string;
+            /**
+             * Format: int32
+             * @description Booked rows without it.
+             */
+            missing: number;
+            /**
+             * Format: int32
+             * @description Booked rows in the last fetch.
+             */
+            of: number;
+            /** @description What the gap costs, in a sentence. Prose; do not parse it. */
+            sentence: string;
+        };
+        /**
+         * @description What the bank's last fetch carried: counts and reasons, never an amount. A gap
+         *     here is a gap in the data, not in your finances.
+         */
+        BankFeed: {
+            /**
+             * Format: date-time
+             * @example 2026-12-01T09:30:00Z
+             */
+            fetched_at: string;
+            /** Format: int32 */
+            booked: number;
+            gaps: components["schemas"]["BankFeedGap"][];
+            /** @description Booked rows refused rather than guessed, by reason. */
+            refused: {
+                reason: string;
+                /** Format: int32 */
+                count: number;
+                sentence: string;
+            }[];
+            /** @description Accounts whose balance was withheld, and what the bank sent instead. */
+            withheld: {
+                account: string;
+                reason: string;
+            }[];
+            /** @description Accounts the permission covers that the last fetch did not return. Their rows are kept. */
+            missing_accounts: string[];
+        };
+        BankConnection: {
+            source_id: string;
+            bank_name: string;
+            /**
+             * @description `CONFIGURED`: permission given, nothing pulled yet, or no accounts shared
+             *     (`state_detail` says what to do). `CONNECTED`: the last sync worked. `ERROR`:
+             *     the last sync failed. `EXPIRED`: the permission ended on its date or was
+             *     withdrawn at the bank; renew it by connecting the bank again. Not a fault.
+             */
+            state: string;
+            /** @description What the last sync said, in a sentence. Prose; do not parse it. */
+            state_detail: string | null;
+            /** Format: date-time */
+            last_synced_at: string | null;
+            /**
+             * Format: date-time
+             * @description When the permission at the bank ends.
+             */
+            renew_by: string | null;
+            /** Format: int32 */
+            days_left: number | null;
+            /** @description Set from fourteen days before `renew_by`. */
+            renewal_notice: string | null;
+            consent_status: string | null;
+            /**
+             * Format: int32
+             * @description Accounts the permission covers.
+             */
+            accounts: number;
+            /** @description What the bank sends, from the last fetch. `null` before the first. */
+            sends: components["schemas"]["BankFeed"] | null;
+        };
+        BankConnectionList: {
+            connect: components["schemas"]["BankConnectReadiness"];
+            items: components["schemas"]["BankConnection"][];
         };
         StagedImportUpload: {
             /**
@@ -10933,6 +11324,258 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             415: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getBankApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The application. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankApplication"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    removeBankApplication: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+                /** @description Remove the application even when a session could not be ended. */
+                force?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /**
+             * @description The application is gone. `effects` counts `ended_sessions`, `failed_sessions`
+             *     and `connections_kept`; `note` says what to do next.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deleted"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    saveBankApplicationId: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /**
+                 * @description Makes a retry safe. The same key with the same request replays the first
+                 *     response without repeating the effect, and says so with
+                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
+                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
+                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
+                 *     owner and to one operation, is kept 24 hours, and a refused request does not
+                 *     keep its key, so the corrected request may reuse it.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/merge-patch+json": components["schemas"]["BankApplicationPatch"];
+            };
+        };
+        responses: {
+            /** @description The application after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankApplication"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Problem"];
+            415: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getBankApplicationPublicKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The public key. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankApplicationPublicKey"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    testBankApplication: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankApplicationTestRequest"];
+            };
+        };
+        responses: {
+            /** @description The verdict, and the application as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankApplicationTestWritten"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            415: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listBanks: {
+        parameters: {
+            query?: {
+                /** @description Two-letter country code. Defaults to your residence. */
+                country?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The banks, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listBankConnections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bank connections. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankConnectionList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    disconnectBank: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+                /** @description Disconnect even when the session could not be ended. */
+                force?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description The bank's Source id, from `GET /bank-connections`. URL-encode it. */
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection is gone; `effects.sessions_ended` is 1 when its session was ended now, 0 when it had already ended or was left to the vendor's console. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deleted"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

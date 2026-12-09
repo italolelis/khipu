@@ -43,6 +43,7 @@ import type { SplitWrites } from "./splits";
 import type { TransactionWrites } from "./transactions";
 import type { UserWrites } from "./users";
 /* khipu-private#146 — the import and price aggregates. See the block on `Store` below. */
+import type { AggregatorStore } from "./aggregator";
 import type { ConnectionStore } from "./connections";
 import type { HoldingStore } from "./holdings";
 import type { BalanceWrites, ImportWrites } from "./imports";
@@ -190,6 +191,8 @@ export interface Store {
    * checkable claim because the boundary sits there rather than in an adapter.
    */
   connections: ConnectionStore;
+  /** The Aggregator's application, each bank's Consent and the state of a consent in flight (#79). See `./aggregator.ts`. */
+  aggregator: AggregatorStore;
 
   /**
    * Positions. A SNAPSHOT, replaced per source, and there is no way to append.
@@ -445,10 +448,22 @@ export type { NewToken, StoredToken, TokenAuth, TokenCredential, TokenWrites } f
 /* khipu-private#146 — the import and price ports. */
 export type {
   ConnectionPatch,
+  ConnectionState,
   ConnectionStore,
   ConnectionSummary,
+  Route,
   StoredConnection,
 } from "./connections";
+export type {
+  AggregatorStore,
+  ApplicationSummary,
+  ApplicationWrites,
+  ConsentStatus,
+  NewConsent,
+  SpentConsentState,
+  StoredApplication,
+  StoredConsent,
+} from "./aggregator";
 export type { Holding, HoldingStore, NewHolding, Valuation } from "./holdings";
 export type {
   BalanceWrites,

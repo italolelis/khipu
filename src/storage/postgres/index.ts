@@ -139,6 +139,7 @@ import {
   sourceRepositories,
   type Runner,
 } from "./sources";
+import { aggregatorRepository } from "./aggregator";
 /* --- wip/147-jobs --- */
 import { jobRepository } from "./jobs";
 /* --- end wip/147-jobs --- */
@@ -1457,6 +1458,10 @@ export function createStore(userId: UserId, held?: Held): Store {
        ONE SPREAD RATHER THAN SEVEN BLOCKS, and the runner is passed so that a
        transaction's client reaches all of them. `./sources.ts` argues both. */
     ...sourceRepositories(userId, onClient),
+
+    /* --- #79 --- the Aggregator's application, Consents and consent states. */
+    aggregator: aggregatorRepository(userId, onClient),
+    /* --- end #79 --- */
 
     /* --- wip/147-jobs --- */
     jobs: jobRepository(userId, onClient),

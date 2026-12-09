@@ -53,6 +53,9 @@ export function SourceCard({
   const [pending, start] = useTransition();
   const connected = connection?.status === "connected";
   const errored = connection?.status === "error";
+  /* EXPIRED IS NOT BROKEN (#82): a permission that ended on its date or was withdrawn
+     at the bank. Muted, never red, and the way back is connecting again. */
+  const expired = connection?.status === "expired";
 
   /* A sync can outlive the connection — a full backfill has taken over two
      minutes and finished, with the browser having already given up. Without
@@ -72,13 +75,14 @@ export function SourceCard({
       <div className="flex flex-wrap items-start gap-3 px-4 py-3.5">
         {connected ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[var(--pos)]" aria-hidden />
           : errored ? <AlertCircle className="mt-0.5 size-4 shrink-0 text-[var(--neg)]" aria-hidden />
+          : expired ? <Clock className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
           : <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[14px] font-semibold">{name}</span>
             <Badge variant={connected ? "secondary" : "outline"}>
-              {connected ? "connected" : errored ? "error" : "not connected"}
+              {connected ? "connected" : errored ? "error" : expired ? "expired" : "not connected"}
             </Badge>
             {Object.entries(capabilities).filter(([, v]) => v).map(([k]) => (
               <Badge key={k} variant="outline" className="font-normal">{k}</Badge>

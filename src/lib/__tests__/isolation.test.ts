@@ -669,3 +669,30 @@ test("one reader's Work expenses are invisible to another, and a Transaction tha
   assert.equal((await listWorkExpenses(a, { year: 2024 })).total, 1, "Alice's own is untouched");
   await undoWorkExpense(a, { transactionId: alicesPurchase.id });
 });
+
+test("one reader's Aggregator application, Consents and consent states are invisible to another (#79)", async () => {
+  /* ALICE has the whole arrangement; BOB has nothing. Every read is then run as Bob. The same shape
+     as the Work expense case above, through `scope.store` because the Operations that use these
+     arrive in #80 to #82. `aggregator-store.test.ts` covers the dialect; this is the gate. */
+  const NOW = 1_800_000_000;
+  const aliceState = `alice-state-${ALICE}-${Date.now()}`;
+  await alice.store.aggregator.saveApplication({ appId: "alice-app", secret: "alice.sealed.key", keyAlgorithm: "RS256", keyType: "RSA-3072", keyCreatedAt: NOW });
+  await alice.store.connections.save("iso-bank", { status: "configured" }, "aggregator");
+  await alice.store.aggregator.replaceConsent("iso-bank", { sessionId: "alice-session", validUntil: NOW + 86400, accounts: ["ALICE-IBAN"] });
+  await alice.store.aggregator.issueConsentState(aliceState, "iso-bank", NOW);
+
+  assert.equal(await bob.store.aggregator.application(), undefined, "Alice's application is Bob's");
+  assert.equal(await bob.store.aggregator.applicationSummary(), undefined);
+  assert.deepEqual(await bob.store.aggregator.consents(), [], "Alice's Consent is in Bob's list");
+  assert.equal(await bob.store.aggregator.consent("iso-bank"), undefined);
+  assert.equal(await bob.store.connections.find("iso-bank", "aggregator"), undefined);
+  assert.ok(!(await bob.store.connections.listAll()).some((c) => c.sourceId === "iso-bank"), "Alice's bank is in Bob's Connections");
+  assert.equal(await bob.store.aggregator.consumeConsentState(aliceState, NOW), undefined, "Bob spent Alice's state");
+
+  /* Nothing of Bob's reaches Alice either: removing his (absent) application and Consent is a no-op on hers. */
+  await bob.store.aggregator.removeApplication();
+  await bob.store.aggregator.removeConsent("iso-bank");
+  assert.equal((await alice.store.aggregator.application())?.appId, "alice-app");
+  assert.equal((await alice.store.aggregator.consent("iso-bank"))?.sessionId, "alice-session");
+  assert.deepEqual(await alice.store.aggregator.consumeConsentState(aliceState, NOW), { sourceId: "iso-bank" });
+});

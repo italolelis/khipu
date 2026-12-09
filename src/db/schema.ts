@@ -2424,14 +2424,36 @@ export const meta = sqliteTable("meta", {
 /**
  * A configured data source. Credentials are stored as an AES-256-GCM blob;
  * `fingerprint` is the only part ever sent to the browser.
+ *
+ * ONE ROW PER USER, SOURCE AND ROUTE (#79, ADR-0015, ADR-0016). A Route is how a
+ * Source's data arrives: its own `api` (bunq's key), or the `aggregator`. bunq
+ * holds both at once while the Aggregator is checked beside the API, so the key
+ * is the TRIPLE; keyed on the pair, the second Connection would overwrite the
+ * first's encrypted key. `route` defaults to `api`, which is what every row that
+ * existed before this column was, so no current Source changes behaviour.
+ *
+ * `route = 'application'` IS THE THIRD KIND OF ROW AND IS NOT A SOURCE: the
+ * reader's own Aggregator application, one per user, as the OpenRouter key is
+ * not a Source either. Its `source_id` is the constant `aggregator`, and only
+ * it carries the four `key_*`/`app_id` columns below. `secret` holds the
+ * PRIVATE key, sealed like every credential; the application id and the key's
+ * metadata are not secret, are readable without decrypting, and live in plain
+ * columns so "how old is my key" never opens an envelope.
+ *
+ * `status` stays configured | connected | error | expired. `expired` is the
+ * fourth state: a Consent that ended or was withdrawn, which only the reader
+ * can renew and is not a fault. Retired is a state of a Route's span
+ * (ADR-0015), not a fifth value here.
  */
 export const connections = sqliteTable(
   "connections",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
     userId: userId(),
-    /** Adapter id, e.g. "bunq". */
+    /** Adapter id, e.g. "bunq"; or the Source key of a bank read through the Aggregator. */
     sourceId: text("source_id").notNull(),
+    /** "api" | "aggregator" | "application". See the block above. */
+    route: text("route").notNull().default("api"),
   label: text("label"),
   /** Encrypted JSON object of credential key/values. */
   secret: text("secret"),
@@ -2442,12 +2464,81 @@ export const connections = sqliteTable(
     lastTestedAt: integer("last_tested_at"),
     lastSyncedAt: integer("last_synced_at"),
     createdAt: integer("created_at").notNull().default(now),
+    /** The application row only: the id the reader pasted from the vendor's console. Null until then. */
+    appId: text("app_id"),
+    /** The application row only: the signing algorithm, e.g. "RS256". Recorded so ML-DSA is a small change later. */
+    keyAlgorithm: text("key_algorithm"),
+    /** The application row only: the key type, e.g. "RSA-3072". */
+    keyType: text("key_type"),
+    /** The application row only: when the key pair was made, epoch seconds. Drives the "rotate after a year" prompt. */
+    keyCreatedAt: integer("key_created_at"),
+    /**
+     * A bank Connection on the `aggregator` route only (#82): what the bank's feed
+     * carried at the last fetch, as JSON (`FeedReport`, `src/domain/connections.ts`).
+     * Counts and reasons, never a value. A projection of the latest fetch, rewritten
+     * by every one, so "what this bank sends" is readable without asking the bank.
+     */
+    feed: text("feed"),
   },
   // Per user, NOT global. A global unique on sourceId would mean the second
   // person to connect a bank overwrites the first's encrypted API key — and
-  // then reads it. Inventory item 3.
-  (t) => [uniqueIndex("connections_user_source").on(t.userId, t.sourceId)],
+  // then reads it. Inventory item 3. And per ROUTE, because bunq holds an API
+  // Connection and an Aggregator one at once (#79).
+  (t) => [uniqueIndex("connections_user_source_route").on(t.userId, t.sourceId, t.route)],
 );
+
+/**
+ * A Consent: the reader's permission at their bank, beside that bank's Aggregator
+ * Connection (#79, ADR-0016). Session id, the date it ends, the accounts it covers
+ * and its status. NOT secret, so not in the Connection's encrypted credential:
+ * "renew by" must be readable without decrypting anything, and a session id is
+ * useless without the application's private key.
+ *
+ * ONE PER CONNECTION, REPLACED AND NEVER EDITED: the vendor issues a new session
+ * on every Consent, so a renewal is a new row in the old one's place (the unique
+ * index is what makes "current" a lookup and not a sort). Cascades with the
+ * Connection, which is what "disconnecting a bank drops the Consent" is.
+ *
+ * `accounts` is a JSON array of account keys the Consent covers: the IBAN, else the
+ * vendor's identification hash, never the session's account uid, which changes with
+ * every Consent (ADR-0016). `valid_until` is epoch seconds like every timestamp on
+ * `connections`. `status` is active | expired | revoked.
+ */
+export const consents = sqliteTable(
+  "consents",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    userId: userId(),
+    connectionId: integer("connection_id").notNull()
+      .references(() => connections.id, { onDelete: "cascade" }),
+    sessionId: text("session_id").notNull(),
+    validUntil: integer("valid_until").notNull(),
+    accounts: text("accounts").notNull().default("[]"),
+    status: text("status").notNull().default("active"),
+    createdAt: integer("created_at").notNull().default(now),
+  },
+  (t) => [
+    uniqueIndex("consents_connection").on(t.connectionId),
+    index("consents_user_idx").on(t.userId),
+  ],
+);
+
+/**
+ * The state of one consent in flight (#79, ADR-0016): a single-use random value
+ * the bank sends back untouched, stored with the user and the bank for thirty
+ * minutes. Anything else arriving at the callback is refused. Only the SHA-256 of
+ * the value is stored, as `link_intents` stores its token, so a copy of the
+ * database cannot be used to forge a callback. Spent by `DELETE ... RETURNING`,
+ * so reading and spending are one statement.
+ */
+export const consentStates = sqliteTable("consent_states", {
+  stateHash: text("state_hash").primaryKey(),
+  userId: userId(),
+  /** The Source the reader chose to connect. */
+  sourceId: text("source_id").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+  createdAt: integer("created_at").notNull().default(now),
+}, (t) => [index("consent_states_user_idx").on(t.userId)]);
 
 /** Every LLM call, so spend and provenance are visible rather than mysterious. */
 export const aiCalls = sqliteTable("ai_calls", {

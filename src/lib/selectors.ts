@@ -476,6 +476,29 @@ export type NetWorth = {
    */
   derived: Array<{ name: string; currency: string; balance: number; bucket: NetWorthBucket }>;
   /**
+   * Accounts that would be in the totals but have no known balance, left out of them.
+   *
+   * THE THIRD OF THE SET, AND THE ONE THAT USED TO BE INVISIBLE. `unconvertible`
+   * is "known, but not in this currency we can sum"; `derived` is "in, on Khipu's
+   * authority"; this is "not known at all". It was summed as a `0` and so read as
+   * an account that held nothing, which no total, notice or test could tell from
+   * one that did. The total here is of what IS known, and this list is what it
+   * must be read with: it is never empty by accident, because it is built from
+   * `balanceWithheld`, which the read model sets only when no reported or
+   * derived balance exists.
+   *
+   * WHY EXCLUDED AND NOT KEPT AT ZERO AND FLAGGED. The two give the same
+   * number; they differ in what the structure claims. A zero with a flag says "this
+   * account holds nothing, but see the note", and any consumer that ignores the
+   * flag (the API's totals, the runway, an agent) passes on a complete-looking
+   * figure. A list that is not in the sum and carries no amount cannot be read as
+   * a balance by anything.
+   *
+   * `reason` is the bank's own account of why, when its Connection recorded one.
+   * `bucket` is where the balance would have been counted.
+   */
+  unvalued: Array<{ name: string; currency: string; reason: string; bucket: NetWorthBucket }>;
+  /**
    * `investments` at market value, or null while any position in it is unpriced.
    *
    * THE SIBLING OF `investments`, WHICH IS COST. `value` on a holding is cost
@@ -550,14 +573,23 @@ export function sumInBase(accounts: FinanceData["accounts"]) {
      no exchange rate is already named as unconvertible, and saying it twice would
      imply two problems. */
   const derived: FinanceData["accounts"] = [];
+  /* AN ACCOUNT NOBODY HAS A BALANCE FOR IS LEFT OUT, NOT COUNTED AS NOTHING.
+     Its `baseBalance` is the placeholder `0` the read model carries so every
+     other reader keeps a number, and adding it would be arithmetically a no-op
+     and semantically a claim: "this account holds nothing". Skipping it says what
+     is true, that the total is of the accounts whose balance is known, and the
+     list is how the caller names the rest beside the total. An unconvertible
+     account is named as that first: with no rate, the rate is what stops it. */
+  const unvalued: FinanceData["accounts"] = [];
   for (const a of accounts) {
     if (a.baseBalance == null) unconvertible.push(a);
+    else if (a.balanceWithheld !== undefined) unvalued.push(a);
     else {
       total += a.baseBalance;
       if (a.balanceSource === "derived") derived.push(a);
     }
   }
-  return { total, unconvertible, derived };
+  return { total, unconvertible, derived, unvalued };
 }
 
 /* ---------------------------------------------------------------------------
@@ -734,6 +766,11 @@ export function netWorth(d: FinanceData, today = new Date().toISOString().slice(
       ...brokerSum.derived.map((a) => ({ a, bucket: "investments" as const })),
       ...pensionSum.derived.map((a) => ({ a, bucket: "pensions" as const })),
     ].map(({ a, bucket }) => ({ name: a.name, currency: a.currency, balance: a.balance, bucket })),
+    unvalued: [
+      ...liquidSum.unvalued.map((a) => ({ a, bucket: "liquid" as const })),
+      ...brokerSum.unvalued.map((a) => ({ a, bucket: "investments" as const })),
+      ...pensionSum.unvalued.map((a) => ({ a, bucket: "pensions" as const })),
+    ].map(({ a, bucket }) => ({ name: a.name, currency: a.currency, reason: a.balanceWithheld!, bucket })),
     investmentsMarketValue,
     unpricedPositions,
     investmentsValue,

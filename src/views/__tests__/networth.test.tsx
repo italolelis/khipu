@@ -144,6 +144,35 @@ test("A TOTAL THAT LEFT AN ACCOUNT OUT NAMES IT, with the figure it holds", () =
   assert.match(read, /Nubank \(R\$30,000\)/);
 });
 
+test("A TOTAL THAT COULD NOT VALUE AN ACCOUNT NAMES IT AND WHY, and never shows it as an empty balance", () => {
+  /* A bank may send no booked balance. The account then has no figure, which is
+     not the same as a figure of nothing: the total is of what is known, and the
+     page says which account it is missing and what the bank sent instead. */
+  const read = reading(draw(data({
+    accounts: [
+      { id: "a1", name: "Main", kind: "checking", balance: 24_000, baseBalance: 24_000 },
+      { id: "a4", name: "Joint", kind: "checking", balance: 0, baseBalance: 0,
+        balanceWithheld: "The bank sent no balance for this account." },
+    ],
+  })));
+
+  assert.match(read, /One account is not in these totals, because no balance is known for it/);
+  assert.match(read, /Joint: The bank sent no balance for this account\./);
+  // Not as an empty balance in the notice, and not in the account list below it either.
+  assert.doesNotMatch(read, /Joint \(€\s*0\)/);
+  assert.match(read, /Joint\n—\n—\n—/, "its row in the list has a dash for rate and for balance");
+  // The total is of what is known: the same as without the account at all.
+  const without = draw(data({ accounts: [{ id: "a1", name: "Main", kind: "checking", balance: 24_000, baseBalance: 24_000 }] }));
+  assert.equal(heroOf(draw(data({ accounts: [
+    { id: "a1", name: "Main", kind: "checking", balance: 24_000, baseBalance: 24_000 },
+    { id: "a4", name: "Joint", kind: "checking", balance: 0, baseBalance: 0, balanceWithheld: "x" },
+  ] })))?.value, heroOf(without)?.value);
+});
+
+test("NO UNVALUED ACCOUNT, NO NOTICE", () => {
+  assert.doesNotMatch(reading(draw()), /no balance is known/);
+});
+
 test("the stat row is four tiles, and gross assets is the one that went", () => {
   /* Five drew as three-then-two, and the hero's own note already says
      "€X of assets, less €Y owed" — the fifth tile repeated a number from four

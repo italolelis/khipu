@@ -30,7 +30,9 @@
    from. `./index.ts` says why the adapter reuses the connection `@/db` already
    owns rather than opening a second one. */
 import { db } from "./client";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { APPLICATION_ROUTE } from "@/domain/aggregator";
+import { DEFAULT_ROUTE, type Route } from "@/domain/connections";
 import * as schema from "@/db/schema";
 import type {
   BalanceWrites,
@@ -83,26 +85,42 @@ function supplied<T extends object>(patch: T): Record<string, unknown> {
   );
 }
 
+/** The browser-safe columns of a connection. NO `secret`, here as in the type; shared by `list` and `listAll`. */
+const summaryColumns = {
+  sourceId: schema.connections.sourceId,
+  route: schema.connections.route,
+  label: schema.connections.label,
+  fingerprint: schema.connections.fingerprint,
+  status: schema.connections.status,
+  statusDetail: schema.connections.statusDetail,
+  lastTestedAt: schema.connections.lastTestedAt,
+  lastSyncedAt: schema.connections.lastSyncedAt,
+  feed: schema.connections.feed,
+};
+
 /** The scoped half: everything keyed on a user id. */
 export function sourceRepositories(userId: UserId) {
   return {
     connections: {
-      async find(sourceId: string): Promise<StoredConnection | undefined> {
+      async find(sourceId: string, route: Route = DEFAULT_ROUTE): Promise<StoredConnection | undefined> {
         /* THE WHOLE ROW, CIPHERTEXT INCLUDED, because the caller is about to
            open the envelope. `list()` below is the projection that must not be
            able to — `../../domain/connections.ts` argues why they are two
-           methods rather than one with a flag. */
+           methods rather than one with a flag. THE ROUTE IS IN THE PREDICATE
+           because a Source may hold one row per route (#79): without it bunq's
+           API key and its Aggregator row would be one `find` away from each other. */
         return db.select().from(schema.connections).where(and(
           eq(schema.connections.userId, userId),
           eq(schema.connections.sourceId, sourceId),
+          eq(schema.connections.route, route),
         )).get();
       },
 
-      async save(sourceId: string, patch: ConnectionPatch): Promise<void> {
+      async save(sourceId: string, patch: ConnectionPatch, route: Route = DEFAULT_ROUTE): Promise<void> {
         const changes = supplied(patch);
-        db.insert(schema.connections).values({ ...changes, userId, sourceId })
+        db.insert(schema.connections).values({ ...changes, userId, sourceId, route })
           .onConflictDoUpdate({
-            target: [schema.connections.userId, schema.connections.sourceId],
+            target: [schema.connections.userId, schema.connections.sourceId, schema.connections.route],
             /* `set: {}` IS A SYNTAX ERROR IN THE BUILDER and `save(id, {})` is
                reachable — a caller asserting a connection exists. Re-setting
                the source id to the value it already holds is the no-op that
@@ -111,7 +129,7 @@ export function sourceRepositories(userId: UserId) {
           }).run();
       },
 
-      async patch(sourceId: string, patch: ConnectionPatch): Promise<void> {
+      async patch(sourceId: string, patch: ConnectionPatch, route: Route = DEFAULT_ROUTE): Promise<void> {
         const changes = supplied(patch);
         /* NOTHING TO WRITE MEANS NOTHING WRITTEN, and here that is genuinely a
            no-op rather than a no-op-shaped write: this is an UPDATE, so there
@@ -124,13 +142,16 @@ export function sourceRepositories(userId: UserId) {
         db.update(schema.connections).set(changes).where(and(
           eq(schema.connections.userId, userId),
           eq(schema.connections.sourceId, sourceId),
+          eq(schema.connections.route, route),
         )).run();
       },
 
-      async remove(sourceId: string): Promise<void> {
+      async remove(sourceId: string, route: Route = DEFAULT_ROUTE): Promise<void> {
+        /* The route's Consent goes with the row: `consents.connection_id` cascades. */
         db.delete(schema.connections).where(and(
           eq(schema.connections.userId, userId),
           eq(schema.connections.sourceId, sourceId),
+          eq(schema.connections.route, route),
         )).run();
       },
 
@@ -138,17 +159,28 @@ export function sourceRepositories(userId: UserId) {
         /* THE SECRET IS NOT IN THIS PROJECTION AND NOT IN THE TYPE. AGENTS.md:
            credentials are "never returned to the browser — only a masked
            fingerprint". A `select()` here would put an AES envelope into an RSC
-           payload, and it would look exactly like this line. */
-        return db.select({
-          sourceId: schema.connections.sourceId,
-          fingerprint: schema.connections.fingerprint,
-          status: schema.connections.status,
-          statusDetail: schema.connections.statusDetail,
-          lastTestedAt: schema.connections.lastTestedAt,
-          lastSyncedAt: schema.connections.lastSyncedAt,
-        }).from(schema.connections)
-          .where(eq(schema.connections.userId, userId))
+           payload, and it would look exactly like this line.
+
+           `api` ONLY, which is what keeps every caller written before #79 true:
+           `../../domain/connections.ts` § list says why a second route here would
+           make the sync loop fetch a Source twice. */
+        return db.select(summaryColumns).from(schema.connections)
+          .where(and(
+            eq(schema.connections.userId, userId),
+            eq(schema.connections.route, DEFAULT_ROUTE),
+          ))
           .orderBy(asc(schema.connections.sourceId)).all();
+      },
+
+      async listAll(): Promise<ConnectionSummary[]> {
+        /* Every bank Connection on every route, and never the application row:
+           it is the reader's credential, not a bank, and it has no Source. */
+        return db.select(summaryColumns).from(schema.connections)
+          .where(and(
+            eq(schema.connections.userId, userId),
+            ne(schema.connections.route, APPLICATION_ROUTE),
+          ))
+          .orderBy(asc(schema.connections.sourceId), asc(schema.connections.route)).all();
       },
     } satisfies ConnectionStore,
 

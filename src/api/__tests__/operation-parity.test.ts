@@ -32,6 +32,12 @@ const WITHHELD: Record<string, string> = {
     "Storing the OpenRouter key: the AI provider's credential, which an agent must not be able to replace or read back through a model's context.",
   saveOpenRouterKey:
     "Storing a verified OpenRouter key: the write half of `connectOpenRouter`, refused to every token for the same reason, so a stolen one cannot replace the key a model call runs on.",
+  generateBankApplicationKey:
+    "Making the bank-connections key: the private half is stored sealed and is the master credential every bank read is signed with, and a stolen token must not be able to be the one that decides which key that is.",
+  rotateBankApplicationKey:
+    "Replacing the bank-connections key: until the owner uploads the new public half every bank read fails, so a stolen token able to rotate it would lock the owner out of all of their banks.",
+  storeBankApplicationKey:
+    "Storing a freshly sealed bank-connections key: the write half of generate and rotate, refused to every token for the same reason, so it cannot be called with a key the caller chose.",
   connectSource:
     "Connecting a Source: tests and stores credentials, so it is `saveConnection`'s caller and is refused before the bank is contacted, or a token could probe credentials against it.",
   accountOverview:
@@ -76,6 +82,8 @@ const GROUPS: Record<string, "token management" | "Auth0 account security" | "cr
   completeGoogleLink: "Auth0 account security",
   saveConnection: "credential storage", connectOpenRouter: "credential storage", connectSource: "credential storage",
   saveOpenRouterKey: "credential storage",
+  generateBankApplicationKey: "credential storage", rotateBankApplicationKey: "credential storage",
+  storeBankApplicationKey: "credential storage",
 };
 
 test("EVERY WITHHELD ENTRY NAMES ONE OF ADR-0010'S THREE GROUPS", () => {
@@ -158,6 +166,7 @@ const UI_ONLY: Record<string, string> = {
   completeFirstRun: "The two questions a new person answers before any page: currency and country. An API caller is the owner and sets both with `PATCH /profile`; this Operation exists so the first-run screen can refuse a country no tax pack declares.",
   getTransactionFiling: "The transaction drawer's one-row composition: how a row is filed and why, and how many of its merchant's rows share its Category. An agent reads the row from `GET /transactions`, the Rules from `GET /rules`, and previews a change with `POST /transactions/{id}/categorisations?dry_run=true`.",
   setRailState: "Remembers whether the sidebar rail is collapsed: a browser-session preference with no figure behind it and nothing an agent can use.",
+  startBankConsent: "Starts a permission at the reader's bank: its answer is a URL the reader must open in their own browser, sign in at the bank and return through the callback under their session. An agent could only hand the URL to the owner, who starts it from Settings; the banks and their state are served by `GET /banks` and `GET /bank-connections`.",
 };
 
 const DIRECTIVE = "use server";

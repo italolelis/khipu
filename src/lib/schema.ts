@@ -277,6 +277,18 @@ export const accountSchema = z.object({
    * is what stops the result being read as the bank's own word for it.
    */
   balanceSource: z.enum(["reported", "derived"]).optional(),
+  /**
+   * WHY NOBODY HAS A BALANCE FOR THIS ACCOUNT, present only when nobody does.
+   *
+   * THE EXPLICIT HALF OF WHAT `balanceSource` LEAVES ABSENT. Absence there means
+   * "no figure", but it is also what a fixture, an older caller or a read that
+   * never set it looks like, so a total cannot treat it as a claim. This field is
+   * the claim: `queries.ts` sets it when no snapshot was reported and none could
+   * be worked out, and `netWorth()` names the account instead of summing the
+   * `0` that `balance` carries for it. The text is a sentence for a reader: what
+   * the bank sent in the Aggregator's feed report, else that nothing is recorded.
+   */
+  balanceWithheld: z.string().min(1).optional(),
   asOf: isoDate.optional(),
   /** Annual interest rate as a percentage, e.g. 1.51. Drives the idle-cash check. */
   interestRate: z.number().optional(),

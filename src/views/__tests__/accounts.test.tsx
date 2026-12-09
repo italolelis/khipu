@@ -36,7 +36,7 @@ const account = (over: Partial<AccountOverview> = {}): AccountOverview => ({
   institution: "ing", institutionLabel: "ING", origin: "api",
   externalId: null, transactions: 120, lastActivity: "2026-08-01",
   balance: 1_200, baseBalance: 1_200, convertible: true, balanceAsOf: "2026-08-01",
-  balanceSource: "reported", derivedFrom: null, positions: null,
+  balanceSource: "reported", derivedFrom: null, balanceWithheld: null, positions: null,
   lastImport: null, lastImportFile: null, ownershipShare: null,
   ...over,
 });
