@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import { faceClasses } from "./fonts";
 import "./globals.css";
@@ -8,6 +8,16 @@ export const metadata: Metadata = {
   description: "Your wealth, recorded and read back to you.",
   robots: { index: false, follow: false },
 };
+
+/**
+ * `cover`, SO THE BOTTOM BAR CAN SEE THE HOME INDICATOR (#110).
+ *
+ * Without it `env(safe-area-inset-bottom)` is always 0, and the phone's bottom bar
+ * is padded for an inset the browser has been told not to report: the bar's labels
+ * sit under the home indicator on an installed app. It changes nothing on a
+ * desktop or in an ordinary tab, where every inset is already 0.
+ */
+export const viewport: Viewport = { viewportFit: "cover" };
 
 /**
  * Theme is resolved on the SERVER, from a cookie.

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ACCOUNT_NAV, EQUITY_NAV, FRAME, GOALS_NAV, NAV_GROUPS, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SOURCES_NAV, SUB_NAVS, TAX_NAV, subHref } from "../src/lib/navigation";
+import { ACCOUNT_NAV, EQUITY_NAV, FRAME, GOALS_NAV, INSIGHTS, NAV_GROUPS, OVERVIEW, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SOURCES_NAV, SUB_NAVS, TAX_NAV, subHref } from "../src/lib/navigation";
 import { leadsWithGreeting, leadsWithTitle, TITLE_ROUTES } from "../src/lib/page-contract";
 import { PRIVACY_EXEMPT } from "../src/lib/privacy-exempt";
 import { amountPattern } from "../src/lib/format";
@@ -108,6 +108,32 @@ const nothingRecorded = (page: Page) =>
 const rail = (page: Page) => page.getByRole("navigation", { name: "Sections" });
 
 /**
+ * THE PHONE'S NAVIGATION (#110): a bottom bar of Overview, one button per group, and
+ * Insights, each group opening a sheet of its sections. Below `sm` the sidebar is
+ * `display: none`, so `rail(page)` finds nothing there and this finds the one that is
+ * in the accessibility tree.
+ */
+const destinations = (page: Page) => page.getByRole("navigation", { name: "Destinations" });
+
+/** The viewport is the phone's, by the one number the frame itself uses. */
+const onPhone = (page: Page) => (page.viewportSize()?.width ?? Infinity) <= FRAME.phone;
+
+/**
+ * The link to a section, on whichever navigation this viewport has: a row in the sidebar,
+ * or a row in its group's sheet (opened here if it is not), or a bar cell for Overview and
+ * Insights. THE ONE PLACE a test learns that a phone takes two taps.
+ */
+async function reach(page: Page, label: string) {
+  if (!onPhone(page)) return rail(page).getByRole("link", { name: label, exact: true });
+  const group = NAV_GROUPS.find((g) => g.items.some((i) => i.label === label));
+  if (!group) return destinations(page).getByRole("link", { name: label, exact: true });
+  const trigger = destinations(page).getByRole("button", { name: group.label, exact: true });
+  if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
+  return destinations(page).getByRole("group", { name: `${group.label} sections` })
+    .getByRole("link", { name: label, exact: true });
+}
+
+/**
  * OPEN A LEGACY `#hash` LINK THE WAY A BOOKMARK IS OPENED: AS A NEW DOCUMENT.
  *
  * `goto("/equity#employers")` from a page already at `/equity` is a same-document
@@ -168,9 +194,11 @@ const settleLayout = (page: Page) => page.evaluate(
    HOW FAR DOWN THE FIGURE MAY LAND, per device and for one structural reason.
 
    docs/concepts/design.md's measurement is 46px at y=109±4, taken at 1440×900. On a phone the
-   navigation rail is a horizontal strip IN THE FLOW above `main` — it costs height
-   rather than width, measured — so every figure on every page starts about 44px
-   lower there. That is a fact about the frame, not a page pushing its number down.
+   navigation rail was a horizontal strip IN THE FLOW above `main` — it cost height
+   rather than width, measured — so every figure on every page started about 44px
+   lower there. That strip is the bottom bar now (#110), `position: fixed` at the foot,
+   so the phone no longer pays it; the ceiling is left where it was measured and is a
+   ceiling, not a target. Re-measure before lowering it.
 
    Measured after the hero card landed: 125 on desktop, 168 on the phone. 160 was
    the original ceiling and it was tuned before the strip existed.
@@ -995,8 +1023,8 @@ test.describe("navigation", () => {
         // The section itself is marked. It used to be the GROUP, because the group
         // was a dropdown and the section inside it was not on screen; every section
         // is a visible row now, so the mark goes on the row you are on.
-        await expect(rail(page).getByRole("link", { name: item.label, exact: true }))
-          .toHaveAttribute("aria-current", "page");
+        /* ON A PHONE THE ROW IS IN ITS GROUP'S SHEET (#110), so `reach` opens it. */
+        await expect(await reach(page, item.label)).toHaveAttribute("aria-current", "page");
       });
     }
   }
@@ -3876,7 +3904,9 @@ test.describe("cashflow", () => {
    than trusting the number: `FRAME` is imported, never repeated.
 --------------------------------------------------------------------------- */
 test.describe("the section rail", () => {
-  test("THE RAIL IS ON EVERY ROUTE, and no route shows a submenu in it @responsive", async ({ page }) => {
+  /* NO LONGER @responsive (#110). Below `sm` there is no sidebar to assert on: its strip
+     became the bottom bar, whose own claims are in § the phone's bottom bar. */
+  test("THE RAIL IS ON EVERY ROUTE, and no route shows a submenu in it", async ({ page }) => {
     /* THE PREVIOUS VERSION RENDERED IT ON TWO ROUTES OF ELEVEN, only where the
        section had readings — so the frame appeared and vanished as the reader moved
        and the home page had no navigation in it at all. Asserted over the whole list
@@ -3904,7 +3934,7 @@ test.describe("the section rail", () => {
     }
   });
 
-  test("THE SIDEBAR CONTAINS NO SUBMENU ON ANY ROUTE @responsive", async ({ page }) => {
+  test("THE SIDEBAR CONTAINS NO SUBMENU ON ANY ROUTE", async ({ page }) => {
     /* ADR-0030 built (khipu-private#415). Walked over `PAGES`, which holds every tab route as
        well as every bare one, so a section that regrows a chevron or a nested
        reading list fails on its own route. Two things are asserted, because a
@@ -4395,5 +4425,165 @@ test.describe("first run", () => {
       expect(m, "the compact strip says how far along it is").not.toBeNull();
       expect(Number(m![1])).toBeLessThan(Number(m![2]));
     }
+  });
+});
+
+/* ---------------------------------------------------------------------------
+   THE PHONE'S BOTTOM BAR (#110, ADR-0038).
+
+   WHAT IS HERE AND NOT IN `bottom-bar.test.ts` / `bottom-bar-frame.test.tsx`: the
+   claims that need a laid-out page at 412px. That the table has every destination
+   within two taps, and what a sheet's markup says, are asserted on data and on
+   rendered props. These are the rest: that the bar is there and the sidebar is not,
+   that two taps really do arrive, that the last row of a page is not under the bar,
+   and that the keyboard can get in and out of a sheet.
+
+   `@responsive`, so they run on the Pixel 7 project; each is skipped on desktop
+   where it has nothing to say, except the first, which says the reverse. THESE WERE
+   WRITTEN WITHOUT BEING RUN (the redesign's tickets do not run Playwright; it runs once
+   on the integration branch), so a selector that is wrong fails there first.
+
+   ONE TEST PER DESTINATION for the two-tap walk, for the reason the section sweeps
+   above record: eleven navigations in one test is a sum, and it was the slowest thing
+   in the suite the last time a sweep was written that way.
+--------------------------------------------------------------------------- */
+test.describe("the phone's bottom bar", () => {
+  test("THE PHONE HAS THE BAR AND NO SIDEBAR, AND A WIDE SCREEN THE REVERSE @responsive", async ({ page }) => {
+    await page.goto("/transactions");
+    await page.waitForLoadState("domcontentloaded");
+    if (onPhone(page)) {
+      await expect(destinations(page)).toBeVisible();
+      await expect(rail(page)).toHaveCount(0);
+      // Five cells: Overview, one per group, Insights. The sheet is closed, so no row is drawn yet.
+      await expect(destinations(page).locator("li")).toHaveCount(NAV_GROUPS.length + 2);
+      await expect(destinations(page).getByRole("link")).toHaveCount(2);
+      await expect(destinations(page).getByRole("button")).toHaveCount(NAV_GROUPS.length);
+    } else {
+      await expect(rail(page)).toBeVisible();
+      await expect(destinations(page)).toHaveCount(0);
+      await expect(page.locator('[data-slot="sources-status"]')).toHaveCount(0);
+    }
+  });
+
+  // EVERY SECTION: THE GROUP, THEN THE SECTION. `/insights` is a cheap page that carries the bar.
+  for (const group of NAV_GROUPS) {
+    for (const item of group.items) {
+      test(`${item.label} is two taps away @responsive`, async ({ page }) => {
+        test.skip(!onPhone(page), "the sidebar is one click on a wide screen");
+        await page.goto("/insights");
+        await page.getByRole("button", { name: group.label, exact: true }).click();                    // tap 1
+        const sheet = destinations(page).getByRole("group", { name: `${group.label} sections` });
+        await expect(sheet).toBeVisible();
+        await sheet.getByRole("link", { name: item.label, exact: true }).click();         // tap 2
+        await page.waitForURL(new RegExp(`${item.href}(/|$)`));
+        // Following a link closes the sheet, rather than leaving it over the page it opened.
+        await expect(destinations(page).getByRole("group")).toHaveCount(0);
+      });
+    }
+  }
+
+  test("OVERVIEW AND INSIGHTS ARE ONE TAP @responsive", async ({ page }) => {
+    test.skip(!onPhone(page), "the sidebar is one click on a wide screen");
+    await page.goto("/transactions");
+    await destinations(page).getByRole("link", { name: INSIGHTS.label, exact: true }).click();
+    await page.waitForURL(/\/insights$/);
+    await expect(destinations(page).getByRole("link", { name: INSIGHTS.label, exact: true }))
+      .toHaveAttribute("aria-current", "page");
+    await destinations(page).getByRole("link", { name: OVERVIEW.label, exact: true }).click();
+    await page.waitForURL((u) => u.pathname === "/");
+  });
+
+  test("SOURCES IS ONE TAP, IN THE TOP BAR, AND SAYS WHETHER THE DATA IS CURRENT @responsive", async ({ page }) => {
+    test.skip(!onPhone(page), "the sidebar's row carries this on a wide screen");
+    await page.goto("/transactions");
+    const link = page.locator('[data-slot="sources-status"]');
+    await expect(link).toBeVisible();
+    // The words come from `sourcesStatus`, and so from the count the sidebar and the Sources hero read.
+    await expect(link).toHaveText(/^(Data current|\d+ stale|Sources)$/);
+    await link.click();
+    await page.waitForURL(/\/sources$/);
+  });
+
+  test("SETTINGS IS TWO TAPS, BEHIND THE AVATAR @responsive", async ({ page }) => {
+    test.skip(!onPhone(page), "the avatar is at the sidebar's foot on a wide screen");
+    await page.goto("/insights");
+    await page.getByRole("button", { name: /account menu/i }).click();
+    await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+    await page.waitForURL(/\/settings$/);
+  });
+
+  test("THE BAR COVERS NEITHER THE LAST ROW NOR THE SIDE OF THE PAGE @responsive", async ({ page }) => {
+    test.skip(!onPhone(page), "there is no bottom bar on a wide screen");
+    await page.goto("/transactions");
+    await page.waitForLoadState("domcontentloaded");
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    const bar = await destinations(page).boundingBox();
+    const foot = await page.locator("main footer").boundingBox();
+    expect(bar, "the bar has no box").not.toBeNull();
+    expect(foot, "the page has no footer to measure").not.toBeNull();
+    // At the bottom of the page, the last thing on it ends above the top of the bar.
+    expect(foot!.y + foot!.height, "the footer is under the bar").toBeLessThanOrEqual(bar!.y + 0.5);
+    // Pinned to the foot of the viewport, the full width of it, and nothing scrolled sideways.
+    const vh = page.viewportSize()!.height;
+    expect(bar!.y + bar!.height).toBeCloseTo(vh, 0);
+    expect(bar!.width).toBeCloseTo(page.viewportSize()!.width, 0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      "the page scrolls sideways").toBe(true);
+  });
+
+  test("EVERY CELL IS A THUMB-SIZED TARGET AND NONE IS CLIPPED @responsive", async ({ page }) => {
+    test.skip(!onPhone(page), "there is no bottom bar on a wide screen");
+    await page.goto("/insights");
+    const cells = destinations(page).locator("li > a, li > button");
+    await expect(cells).toHaveCount(NAV_GROUPS.length + 2);
+    for (const box of await cells.evaluateAll((els) => els.map((e) => {
+      const r = e.getBoundingClientRect();
+      const label = e.querySelector("span:last-child")!;
+      return { name: (e.textContent || "").trim(), w: r.width, h: r.height, clipped: label.scrollWidth > label.clientWidth };
+    }))) {
+      expect(box.h, `${box.name} is ${box.h}px tall`).toBeGreaterThanOrEqual(44);
+      expect(box.w, `${box.name} is ${box.w}px wide`).toBeGreaterThanOrEqual(44);
+      expect(box.clipped, `${box.name}'s label is clipped`).toBe(false);
+    }
+  });
+
+  test("A SHEET IS REACHABLE BY KEYBOARD, CLOSES ON ESCAPE AND TRAPS NOTHING @responsive", async ({ page }) => {
+    test.skip(!onPhone(page), "there is no bottom bar on a wide screen");
+    await page.goto("/insights");
+    const bar = destinations(page);
+    const money = bar.getByRole("button", { name: NAV_GROUPS[0]!.label, exact: true });
+    const wealth = bar.getByRole("button", { name: NAV_GROUPS[1]!.label, exact: true });
+
+    // Open with the keyboard, and the first row is the next stop in tab order.
+    await money.focus();
+    await page.keyboard.press("Enter");
+    await expect(money).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Tab");
+    await expect(bar.getByRole("group", { name: `${NAV_GROUPS[0]!.label} sections` }).getByRole("link").first())
+      .toBeFocused();
+
+    // Escape closes it and hands focus back to what opened it.
+    await page.keyboard.press("Escape");
+    await expect(money).toHaveAttribute("aria-expanded", "false");
+    await expect(money).toBeFocused();
+
+    // NOT A TRAP: reopen, then tab through the whole sheet and out of it, onto the next cell.
+    await page.keyboard.press("Enter");
+    const rows = NAV_GROUPS[0]!.items.length;
+    for (let i = 0; i < rows + 1; i++) await page.keyboard.press("Tab");
+    await expect(wealth).toBeFocused();
+  });
+
+  test("A SHEET CLOSES ON THE SCRIM, AND SWITCHES IN ONE TAP @responsive", async ({ page }) => {
+    test.skip(!onPhone(page), "there is no bottom bar on a wide screen");
+    await page.goto("/insights");
+    const bar = destinations(page);
+    await bar.getByRole("button", { name: NAV_GROUPS[0]!.label, exact: true }).click();
+    // The bar stays tappable under the scrim, so the next group's sheet replaces the first.
+    await bar.getByRole("button", { name: NAV_GROUPS[1]!.label, exact: true }).click();
+    await expect(bar.getByRole("group")).toHaveCount(1);
+    await expect(bar.getByRole("group", { name: `${NAV_GROUPS[1]!.label} sections` })).toBeVisible();
+    await page.locator('[data-slot="bottom-bar-scrim"]').click({ position: { x: 20, y: 40 } });
+    await expect(bar.getByRole("group")).toHaveCount(0);
   });
 });

@@ -6,6 +6,7 @@ import type { RailState } from "@/lib/preferences";
 import { callAction } from "@/lib/call-action";
 import { PrivacyControlContext } from "@/lib/privacy-control";
 import { useRefresh } from "@/lib/use-refresh";
+import { BottomBar } from "@/components/chrome/bottom-bar";
 import { SectionRail } from "@/components/chrome/sidebar";
 import { PrivacyProvider } from "@/components/ui/money";
 
@@ -124,7 +125,7 @@ export function Frame({
     <PrivacyControlContext.Provider value={{ on: privacyOn, set: setPrivacy }}>
     <PrivacyProvider value={privacyOn}>
     <div data-rail={state} data-privacy={privacyOn ? "on" : undefined}
-      className="flex min-h-screen w-full flex-col sm:pl-[var(--rail)]">
+      className="flex min-h-screen w-full flex-col pb-[var(--bottom-bar-clear)] sm:pl-[var(--rail)]">
       {bar}
       {/* ON EVERY ROUTE, unconditionally, and the previous version's condition is why
           this is worth a comment. It rendered the rail only where the section had
@@ -133,6 +134,11 @@ export function Frame({
           no navigation in it at all. A frame that is on two pages is not a frame. */}
       <SectionRail open={railIsOpen(state)} onToggle={toggle} counts={counts} owner={owner} signedIn={signedIn} />
       {children}
+      {/* THE PHONE'S NAVIGATION (#110), and the rail's strip is gone below `sm` to make
+          room for it. A sibling of the page rather than a child of the rail, because it
+          is `fixed` to the viewport's foot and the page's padding above (`pb-[var(
+          --bottom-bar-clear)]`) is what keeps the last row out from under it. */}
+      <BottomBar counts={counts} />
     </div>
     </PrivacyProvider>
     </PrivacyControlContext.Provider>
