@@ -40,6 +40,7 @@ import { monthIndex, periodFor, type MonthRef } from "@/db/rollup";
 import { baselineFor } from "@/lib/baseline-read";
 import type { YearTotals } from "@/lib/baseline";
 import { paceOf, pickMonth, type Pace } from "@/lib/cashflow-month";
+import { today as clockToday } from "@/lib/clock";
 import { listCategories } from "@/lib/categories";
 import { moneyFlowWindow } from "@/lib/money-flow-read";
 import type { FlowMonth } from "@/lib/overview-charts";
@@ -147,7 +148,7 @@ export const getCashflow = defineOperation({
 
     /* THE MONTH RUNNING, as one line, and only when it exists in the rollup: a month with no
        transaction yet has nothing to pace. */
-    const today = new Date().toISOString().slice(0, 10);
+    const today = clockToday();
     const runningId = today.slice(0, 7);
     const running = months.some((m) => m.id === runningId) ? await periodFor(ctx.scope, runningId) : undefined;
     const pace = input.lean ? undefined : paceOf({
