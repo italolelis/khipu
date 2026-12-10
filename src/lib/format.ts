@@ -13,6 +13,21 @@ export function money(n: number, currency = "EUR", opts: { decimals?: boolean } 
   }).format(n);
 }
 
+/**
+ * The symbol `money()` would put in front of a figure in this currency: "€", "$",
+ * "£". For a field that has to say what it is typed in, read from the DATA'S
+ * currency so a household in dollars is never shown a euro sign on a box that
+ * saves dollars. An unknown code is returned as it came, which is still true.
+ */
+export function currencySymbol(currency: string): string {
+  try {
+    return new Intl.NumberFormat(LOCALE, { style: "currency", currency })
+      .formatToParts(0).find((p) => p.type === "currency")?.value ?? currency;
+  } catch {
+    return currency;
+  }
+}
+
 /** Compact form for axis ticks and dense tiles: €1.2k, €1.4M. */
 export function moneyCompact(n: number, currency = "EUR") {
   return new Intl.NumberFormat(LOCALE, {

@@ -5,7 +5,7 @@ import { getBaseCurrency, getProfile } from "@/lib/profile";
 import type { CategoryRecord } from "@/domain/store";
 import {
   canReparent, childrenOf, descendantIds, parentIn, pathLabel, slugOf, canTakeChildren } from "@/lib/category-tree";
-import { isCapped, isSubLimit } from "@/lib/budget-limits";
+import { isCapped, isSubLimit, unplannedMonthly } from "@/lib/budget-limits";
 
 /** A credit below this is a refund, not earnings. Mirrors the rollup. */
 const INCOME_FLOOR = 500;
@@ -981,16 +981,17 @@ export type BudgetSummary = {
   /**
    * income − budgeted. Nothing else.
    *
-   * The one figure a budget screen owes the reader, and it is subtraction they
-   * could do themselves — which is the point. `projectedSurplus` below is a
-   * better answer to "can I afford this", but it folds in an ESTIMATE of what
-   * the unbudgeted categories will cost, and a headline that mixes a fact with
-   * an inference reads as a machine deciding something on your behalf.
-   *
-   * So both exist: this one leads, the estimate qualifies it underneath.
+   * THE OLD BUDGET HERO ("left to allocate"), kept for the API and for anything
+   * that wants the two-term subtraction. The page now leads with `projectedSurplus`
+   * (ADR-0039): this one ignores what the unbudgeted Categories cost, so it read
+   * higher than the warning under it and the two disagreed. With every Category
+   * budgeted the two are equal.
    */
   unallocated: number;
-  /** income − budgeted − typical unbudgeted. What the plan really leaves. */
+  /**
+   * income − budgeted − typical unbudgeted: what is unplanned each month, and the
+   * Budget hero's figure. Always `unplannedMonthly` of the three fields above.
+   */
   projectedSurplus: number;
   projectedSavingsRate: number;
   targetSavingsRate: number;
@@ -1123,8 +1124,10 @@ export async function budgetSummary(scope: Scope): Promise<BudgetSummary> {
     stated > 0 ? "profile" : observedIncome > 0 ? "observed" : "none";
 
   const unallocated = Math.round((expectedIncome - totalBudgeted) * 100) / 100;
-  const projectedSurplus =
-    Math.round((expectedIncome - totalBudgeted - unbudgetedTypical) * 100) / 100;
+  /* THE ONE DEFINITION OF "UNPLANNED", shared with the Budget hero and the callout
+     under it (`unplannedMonthly`, ADR-0039). The inline subtraction that stood
+     here was a second copy of it. */
+  const projectedSurplus = unplannedMonthly({ expectedIncome, totalBudgeted, unbudgetedTypical });
 
   return {
     expectedIncome,
