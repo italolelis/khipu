@@ -176,7 +176,7 @@ export function DataTable<T>({
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-[12.5px]">
           <thead>
-            <tr className="text-[10.5px] tracking-wide text-muted-foreground uppercase">
+            <tr className="text-[11.5px] font-medium text-muted-foreground">
               {expand && (
                 <th className="sticky top-0 z-10 w-8 border-b border-border bg-background px-2 py-2">
                   {/* Named for a screen reader and blank for everyone else: a

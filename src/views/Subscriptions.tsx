@@ -420,7 +420,7 @@ export function Subscriptions({
                 <li key={s.id} className="border-b border-border/50 last:border-0">
                   {group && (
                     <div className={cn(
-                      "flex items-baseline gap-2 pb-1.5 text-[11px] font-medium tracking-wide uppercase text-muted-foreground",
+                      "flex items-baseline gap-2 pb-1.5 text-[11px] font-medium text-muted-foreground",
                       index > 0 && "mt-4 border-t border-border pt-4",
                     )}>
                       <span>{GROUP_TITLE[group.kind] ?? group.kind}</span>
@@ -498,7 +498,7 @@ export function Subscriptions({
                       <span className="block tnum text-[13px] font-semibold">
                         <Money n={rate(s)} currency={s.currency} />
                       </span>
-                      <span className="block text-[10.5px] text-muted-foreground">{per}</span>
+                      <span className="block text-[11.5px] font-medium text-muted-foreground">{per}</span>
                     </span>
                   </button>
 

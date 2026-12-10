@@ -146,7 +146,7 @@ export function AccountsTable({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-[12.5px]">
             <thead>
-              <tr className="text-left text-[10.5px] tracking-wide text-muted-foreground uppercase">
+              <tr className="text-left text-[11.5px] font-medium text-muted-foreground">
                 <th className="pb-1 font-medium">Account</th>
                 {/* Padded like the cells under them, so the headings stop
                     running into each other as "KIND CURRENCY TRANSACTIONS". */}
@@ -188,7 +188,7 @@ export function AccountsTable({
                           // The bank's own identifier, for mapping one of eight
                           // sub-accounts to a statement. Recessive: it is looked
                           // up occasionally and read never.
-                          <div className="truncate px-1.5 pb-0.5 font-mono text-[10.5px] text-muted-foreground/60">
+                          <div className="truncate px-1.5 pb-0.5 font-mono text-[11.5px] font-medium text-muted-foreground/60">
                             {a.externalId}
                           </div>
                         )}
@@ -270,7 +270,7 @@ export function AccountsTable({
                           </div>
                         )}
                         {a.balanceAsOf && (
-                          <div className="text-[10.5px] text-muted-foreground"><Dt iso={a.balanceAsOf} /></div>
+                          <div className="text-[11.5px] font-medium text-muted-foreground"><Dt iso={a.balanceAsOf} /></div>
                         )}
                         {/* WHOSE FIGURE IT IS, and it only ever says so for the
                             one that needs saying. A bank-reported balance is the

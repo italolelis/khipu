@@ -125,7 +125,7 @@ export function Stat<W extends Reason = Reason>({
       <div className="min-w-0 flex-1">
       <div
         data-slot="stat-label"
-        className="flex items-center gap-1.5 text-[10.5px] font-medium tracking-wide text-muted-foreground uppercase"
+        className="flex items-center gap-1.5 text-[12px] font-medium text-muted-foreground"
       >
         {accent && !Icon && <span className="size-2 shrink-0 rounded-[2px]" style={{ background: accent }} aria-hidden />}
         {Icon && <span className="shrink-0 sm:hidden" style={{ color: accent }} aria-hidden><Icon className="size-3.5" /></span>}

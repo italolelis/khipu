@@ -101,8 +101,8 @@ export function EnteredTick({ on, onToggle, disabled }: { on: boolean; onToggle:
  */
 export function ProvenanceMark({ line }: { line: PackLine }) {
   if (line.provenance === "OVERRIDE") return <Badge variant="outline" className="text-[10.5px]">Your figure</Badge>;
-  if (line.needsReader) return <Badge variant="outline" className="text-[10.5px] text-muted-foreground">Needs you</Badge>;
-  if (line.provenance === "WITHHELD") return <Badge variant="outline" className="text-[10.5px] text-muted-foreground">No figure yet</Badge>;
+  if (line.needsReader) return <Badge variant="outline" className="text-[11.5px] font-medium text-muted-foreground">Needs you</Badge>;
+  if (line.provenance === "WITHHELD") return <Badge variant="outline" className="text-[11.5px] font-medium text-muted-foreground">No figure yet</Badge>;
   return <Badge variant="secondary" className="text-[10.5px]">Derived</Badge>;
 }
 
@@ -122,7 +122,7 @@ function SinceFilingSection({ pack, line }: { pack: Pack; line: PackLine }) {
   if (!s || !pack.filing) return null;
   return (
     <section className="flex flex-col gap-2 rounded-lg bg-surface-2 p-3">
-      <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Changed since you filed</h3>
+      <h3 className="text-[11px] font-medium text-muted-foreground">Changed since you filed</h3>
       <dl className="grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1.5">
         <dt className="text-muted-foreground">Filed <Dt iso={pack.filing.filedOn} /></dt>
         <dd>
@@ -163,7 +163,7 @@ export function Workings({ workings, sources, currency }: {
   const total = sources.reduce((n, s) => n + s.amount, 0);
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">How it was worked out</h3>
+      <h3 className="text-[11px] font-medium text-muted-foreground">How it was worked out</h3>
       {sources.length > 0 && (
         <ul className="flex flex-col divide-y divide-border rounded-lg ring-1 ring-border">
           {shown.map((s, i) => (
@@ -271,7 +271,7 @@ export function LineDrawer({ pack, line, formName, onClose }: {
             {/* #43: THE DOCUMENT'S FIGURE IS THE PRIMARY ACTION, then Khipu's check of it. */}
             <CopyFromEntry year={pack.year} currency={pack.currency} line={line} id={OVERRIDE_ID} />
             <section className="flex min-w-0 flex-col gap-2 rounded-lg bg-surface-2 p-3">
-              <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Khipu&apos;s check</h3>
+              <h3 className="text-[11px] font-medium text-muted-foreground">Khipu&apos;s check</h3>
               <CrossCheckNote line={line} currency={pack.currency} className="text-[13px] text-foreground" />
               {(why || needs || workings) && (
                 <details className="min-w-0">
@@ -296,7 +296,7 @@ export function LineDrawer({ pack, line, formName, onClose }: {
         )}
 
         <section className="flex flex-col gap-2">
-          <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Authority</h3>
+          <h3 className="text-[11px] font-medium text-muted-foreground">Authority</h3>
           <ul className="flex flex-col gap-0.5 text-[12.5px]">
             {authorities.map((a) => <li key={a}>{a}</li>)}
           </ul>
@@ -315,7 +315,7 @@ export function LineDrawer({ pack, line, formName, onClose }: {
             disagreement is visible rather than overwritten (AGENTS.md: a manual
             figure outranks a computed one). */}
         {!certified && <section id={OVERRIDE_ID} className="flex flex-col gap-2">
-          <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">Use a different figure</h3>
+          <h3 className="text-[11px] font-medium text-muted-foreground">Use a different figure</h3>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             {/* SIGNED (#47): a net of gains and losses is negative in a year that lost. */}
             <NumberInput signed value={text} onValueChange={setText} placeholder="Your figure" aria-label="Your figure" className="h-8 w-40 max-w-full" />

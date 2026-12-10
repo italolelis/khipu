@@ -394,7 +394,7 @@ export function NetWorth({ data, equity, baselineLiving }: {
       >
         <table className="w-full border-collapse text-[12.5px]">
           <thead>
-            <tr className="text-[10.5px] tracking-wide text-muted-foreground uppercase">
+            <tr className="text-[11.5px] font-medium text-muted-foreground">
               <th className="border-b border-border px-2.5 py-2 text-left">Account</th>
               <th className="border-b border-border px-2.5 py-2 text-left">Institution</th>
               <th className="border-b border-border px-2.5 py-2 text-right">Rate</th>

@@ -31,7 +31,7 @@ import { acceptProposal } from "@/app/property/actions";
 type Share = Extract<FormNeed, { kind: "ownership-share" }>;
 type Found = Extract<FormNeed, { kind: "cost-proposals" }>;
 
-const heading = "text-[11px] font-medium tracking-wide text-muted-foreground uppercase";
+const heading = "text-[11px] font-medium text-muted-foreground";
 
 export function LineNeeds({ needs }: { needs: FormNeed[] }) {
   const shares = needs.filter((n): n is Share => n.kind === "ownership-share");

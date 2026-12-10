@@ -985,10 +985,9 @@ real database, and is recorded beside the ceiling in `tests/smoke.spec.ts`.
 
 ## Typography and colour
 
-> **Register (ADR-0039) is partly built.** The palette and the three faces below are
-> built. The sentence-case labels and the ink-band hero are the next slice (#115) and
-> will be described here when they land; until then the hero is still a card and its
-> label is still small caps.
+> **Register (ADR-0039) is built:** the palette, the three faces, sentence-case labels and
+> the ink band. This section describes what is in the code; the decision and the options
+> it weighed are in the ADR.
 
 ### The faces, by what the content is
 
@@ -1016,13 +1015,72 @@ carries the full argument, including why this replaced the old system serif.
   proportional until Register: a lone number has no neighbour to align to, but a figure
   that changes between two readings of one page should not shift its width, and one rule
   ("every figure is tabular") is cheaper to hold than a per-figure exception.
-- **Its label:** small caps above the number, so the number terminates the reading
-  (sentence case is #115).
+- **Its label:** sentence case above the number, in the label face, so the number
+  terminates the reading. See *Labels* below.
 - **Everything in a column:** tabular figures (`.tnum`). Also anything that ticks in
   place, and chart axis labels.
 - **Never Ultralight or Thin.** *"avoid Ultralight, Thin, and Light, which can be
   difficult to see."* A hero in Ultralight reads as elegant in a mockup and fails in
   sunlight. The lightest weight loaded is 400.
+
+### Labels are sentence case, untracked, in every shared primitive
+
+A label is the label face (`font-sans`) at medium weight, a step smaller than the text
+it labels, set as written: `Net worth`, not `NET WORTH`, and no letter-spacing. Tracked
+capitals above every figure were the most common tell of a machine-made screen, and in
+the Insights severities they were the loudest text in the list.
+
+| Where | Size | Set in |
+|---|---|---|
+| Hero label (the page's `h1`) | 13px | `ui/hero.tsx` |
+| Stat label | 12px | `ui/stat.tsx` |
+| Group heading | 12.5px | `ui/group.tsx` |
+| Table head | 11.5px | `ui/data-table.tsx` |
+| Insights severity and horizon | 11.5px, first letter capitalised | `SignalRow`, `Advice` |
+| Sidebar group heading | 12px | `chrome/sidebar.tsx` |
+
+- **The rule is on the primitive, not the call site.** A new label asks `Stat`, `Hero`,
+  `Group` or `DataTable` for the look. A hand-rolled `<tr>` head or `<h3>` label copies
+  the classes in the table above, and never `uppercase` or `tracking-*`.
+- **A value that is data stays as it is.** A severity arrives lowercase (`critical`) and
+  is shown with its first letter capitalised by `first-letter:uppercase`; an ISIN or a
+  currency code is capitals because it is written that way, not because a label is.
+- `src/views/__tests__/band.test.tsx` asserts that a page built from the shared
+  primitives renders no `uppercase` or `tracking-wide`.
+
+### The ink band
+
+Every route with a figure opens on the band: the `Page` template's hero card
+(`data-slot="hero-card"`, now also `data-band="ink"`), with the figure in paper white and
+the stat row, verdict, notices and figure inside it. It is not a per-view component:
+`Page` draws it, so no route can open a different way, and the slot order and every
+page-contract guard are unchanged.
+
+- **Light:** ink (`--band`, `#0c1c16`) with the tiles one step up (`--band-tile`). The one
+  dark mass on a paper page.
+- **Dark: raised, never inverted.** `--band` is `--surface-2`, two steps above the ground
+  (ground, card, then the band), and the tiles one step above that. A paper-white slab
+  on a night page would be the loudest thing on the screen.
+- **The mechanism is the `dark` class on the band.** It puts the night tokens on the
+  element in both themes, so `Hero`, `Stat`, `Callout`, `Money`, the tone classes and the
+  chart slots inside follow with no knowledge of the band, and Tailwind's `dark:` variants
+  flip with them. `globals.css` § The ink band points `--surface-2`, `--secondary`,
+  `--border` and `--input` at the band's own steps, so tiles and dividers stay visible
+  against a fill that is not the card. The `--band*` tokens are on `:root` and `html.dark`,
+  not `.dark`, so the light band is not re-resolved to the night fill.
+- **A title route draws no band.** `TITLE_ROUTES` (`/settings`, `/account` and the rest)
+  lead with `PageTitle` and nothing around it.
+- **The band does not change the `h1`.** The hero label is still the page's one `h1`, and
+  the hero is still the card's first child.
+- **The figure stays 46px at 600.** The approved mock sets it larger and bolder; the page
+  contract measures it at 46px on every route, and Schibsted ships 400 and 600 only, so a
+  heavier cut would be a new file for a number the contract already fixes.
+- **Contrast inside the band, measured:** text 15.7:1 on ink and 13.1:1 on the dark band;
+  muted text 7.2:1 on ink, 5.8:1 on a light-mode tile and 5.6:1 on a dark-mode tile.
+  `--pos` and `--neg` take their night steps there: 5.8:1 and 5.4:1 on ink, 4.6:1 and
+  4.3:1 on a dark-mode tile. The `neg` figure is just under 4.5:1 on that tile at small
+  sizes (a stat's delta line); its amounts are 22px or more, where 3:1 is the bar. The
+  tile is deliberately only a step above the band for this reason.
 
 ### The palette
 

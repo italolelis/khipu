@@ -409,7 +409,7 @@ export function ImportFile({ sources }: { sources: FileSource[] }) {
                     render: (h) => (
                       <div>
                         <div className="max-w-[16rem] truncate">{h.name}</div>
-                        {h.isin && <div className="text-[10.5px] text-muted-foreground">{h.isin}</div>}
+                        {h.isin && <div className="text-[11.5px] font-medium text-muted-foreground">{h.isin}</div>}
                       </div>
                     ),
                   },
@@ -525,7 +525,7 @@ function Figure({ label, value, tone = "default" }: {
 }) {
   return (
     <div className="rounded-lg bg-surface-2 px-3 py-2.5">
-      <div className="text-[10px] tracking-wide text-muted-foreground uppercase">{label}</div>
+      <div className="text-[11px] text-muted-foreground">{label}</div>
       <div className={cn(
         "mt-0.5 text-[17px] font-semibold tnum",
         tone === "pos" && value > 0 && "text-[var(--pos)]",
