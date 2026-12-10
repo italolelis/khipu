@@ -1,6 +1,7 @@
 import { isFileAdapter } from "@/lib/sources/types";
 import { getAdapter, institutionLabel } from "@/lib/sources/registry";
 import { derivedBalances } from "@/lib/balances";
+import { positionsByAccount } from "@/lib/portfolio";
 import { mintedSourceLabel } from "@/lib/aggregators/identity";
 import { aggregatorBanks } from "@/lib/aggregators/banks";
 import { noBalanceReason } from "@/lib/aggregators/feed-report";
@@ -99,8 +100,8 @@ export type AccountOverview = {
    * A Kraken account that had spent its deposit on three coins read "€0" here —
    * accurate, and the reader's first question was whether the sync had failed.
    * Net worth counts the positions as holdings, so they are not added to the
-   * balance; they are stated beside it. Valued as `marketValue ?? value`, the
-   * rule `portfolio.ts` uses, so this page cannot disagree with Portfolio.
+   * balance; they are stated beside it. Valued by `positionsByAccount`, the one
+   * rule net worth counts them by, so this page cannot disagree with it.
    */
   positions: { count: number; value: number } | null;
   /** Unix seconds of the most recent import that touched this source. */
@@ -154,14 +155,7 @@ export async function accountsOverview(
      on connecting) and what their last fetch said about each account's balance. */
   const banks = await aggregatorBanks(scope);
 
-  const positions = new Map<string, { count: number; value: number }>();
-  for (const h of await scope.store.holdings.list()) {
-    if (!h.accountId) continue;
-    const p = positions.get(h.accountId) ?? { count: 0, value: 0 };
-    p.count++;
-    p.value += h.marketValue ?? h.value;
-    positions.set(h.accountId, p);
-  }
+  const positions = positionsByAccount(await scope.store.holdings.list());
 
   return rows.map((r) => {
     const d = derived.get(r.id);
@@ -189,7 +183,9 @@ export async function accountsOverview(
       balanceWithheld: balance == null
         ? noBalanceReason(r.institution ? banks.get(r.institution)?.feed ?? null : null, r.institution, r.sourceKey)
         : null,
-      positions: positions.get(r.id) ?? null,
+      /* WITHOUT `atCost`: this page states the figure and the count, and its fixtures and the API's shape
+         carry those two. */
+      positions: positions.has(r.id) ? { count: positions.get(r.id)!.count, value: positions.get(r.id)!.value } : null,
       // At the balance's OWN date. A March snapshot valued at today's rate is a
       // different number, and not one anybody asked for.
       baseBalance: balance == null ? null

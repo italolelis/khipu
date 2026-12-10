@@ -189,6 +189,51 @@ test("THE EMERGENCY FUND SAYS WHICH LIQUID ACCOUNTS IT DID NOT COUNT, AND EVERY 
   assert.match(read, /And 1 more\./);
 });
 
+test("A BROKERAGE WITH POSITIONS SHOWS THEIR VALUE IN THE BALANCE COLUMN, AND IS NOT NAMED AS LEFT OUT", () => {
+  /* The audit found the accounts table totalling a brokerage group at zero and saying "no balance is
+     recorded" while the same positions were counted in the total as Investments, and the notice above the
+     hero listed the account as "not in these totals". The positions ARE in the totals, so all three
+     surfaces have to say so. The cash balance is withheld here (an export with no balance column), which
+     is what made the group read as nothing. */
+  const read = reading(draw(data({
+    accounts: [
+      { id: "a1", name: "Main", kind: "checking", balance: 24_000, baseBalance: 24_000 },
+      { id: "a2", name: "Depot", institution: "Trade Republic", kind: "brokerage", balance: 0, baseBalance: 0,
+        balanceWithheld: "The export carries no balance." },
+    ],
+    holdings: [
+      { name: "Priced Fund", value: 80_000, marketValue: 92_000, marketValueAsOf: "2099-01-02", marketValueSource: "provider", accountId: "a2" },
+      { name: "Unpriced Fund", value: 3_000, accountId: "a2" },
+    ],
+  })));
+
+  // The group's balance is what net worth counts for it: 92,000 at market + 3,000 at cost.
+  assert.match(read, /Brokerage\n\n?€\s*95,000/, "the group row carries the positions' value");
+  assert.match(read, /\+\s*€95,000 in 2 positions/, "the row says what the figure is made of");
+  assert.match(read, /1 at cost/, "and which basis the mixed figure is on");
+  assert.doesNotMatch(read, /Brokerage\n[^\n]*€\s*0\b/, "never a zero beside the group");
+  // The positions are in the totals, so the account is not "left out of" them.
+  assert.doesNotMatch(read, /not in these totals/);
+  assert.doesNotMatch(read, /no balance is known/);
+});
+
+test("A GROUP WHOSE ONLY ACCOUNT HAS NO KNOWN BALANCE AND NO POSITIONS GIVES THE REASON, NOT ZERO", () => {
+  /* A sum of nothing is not zero owed. Without positions there is nothing to total, so the group row
+     withholds, with the same words the account row carries. */
+  const read = reading(draw(data({
+    accounts: [
+      { id: "a1", name: "Main", kind: "checking", balance: 24_000, baseBalance: 24_000 },
+      { id: "a2", name: "Depot", kind: "brokerage", balance: 0, baseBalance: 0,
+        balanceWithheld: "The export carries no balance." },
+    ],
+    holdings: [],
+  })));
+
+  assert.match(read, /Brokerage\n[^\n]*—[^\n]*\n[^\n]*The export carries no balance\./, "the group row withholds, with its reason");
+  assert.doesNotMatch(read, /Brokerage\n[^\n]*€\s*0\b/);
+  assert.match(read, /One account is not in these totals, because no balance is known for it/, "and it is still named, because nothing of it is in the total");
+});
+
 test("NO UNVALUED ACCOUNT, NO NOTICE", () => {
   assert.doesNotMatch(reading(draw()), /not counted in the runway/);
   assert.doesNotMatch(reading(draw()), /no balance is known/);
