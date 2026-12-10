@@ -686,6 +686,12 @@ export function marketRepositories() {
         db.update(schema.securities).set({ resolveError: reason })
           .where(eq(schema.securities.id, id)).run();
       },
+
+      async unresolve(id: string): Promise<void> {
+        db.update(schema.securities).set({
+          symbol: null, currency: null, provider: null, exchange: null, resolvedAt: null, resolveError: null,
+        }).where(eq(schema.securities.id, id)).run();
+      },
     } satisfies Securities,
 
     currencies: {

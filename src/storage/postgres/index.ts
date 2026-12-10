@@ -48,7 +48,7 @@ import type { NewToken, StoredToken, TokenCredential } from "@/domain/tokens";
 import { drizzle } from "drizzle-orm/node-postgres";
 import type { PoolClient } from "pg";
 import * as schema from "@/db/schema.pg";
-import type { InternalReason } from "@/domain/transactions";
+import type { InternalReason, ShareMovement } from "@/domain/transactions";
 import { withPostgresClient } from "@/db/pg";
 import type {
   Account,
@@ -705,6 +705,30 @@ export function createStore(userId: UserId, held?: Held): Store {
           if (!row) {
             throw new Error(
               `Not found, or not yours. Scope ${userId} attempted to enrich transaction ${id}.`,
+            );
+          }
+        });
+      },
+
+      async rehome(id: number, to: {
+        accountId: string; externalId: string; amount: number; currency: string;
+        pricePerShare: number | null; movement: ShareMovement | null; description: string;
+        securityId?: string | null; quantity?: number | null;
+        isInternal?: boolean; internalReason?: InternalReason | null;
+      }): Promise<void> {
+        /* AN UPDATE, NEVER A DELETE AND AN INSERT: the id and everything keyed to it stay.
+           The destination account is checked on the same client as the write, like
+           `create`'s, and a row already holding (account_id, external_id) makes the unique
+           index throw, which is wanted. */
+        await onClient(async (tx) => {
+          await requireOwnedAccount(tx, to.accountId);
+          const [row] = await tx.update(schema.transactions).set(to).where(and(
+            eq(schema.transactions.userId, userId),
+            eq(schema.transactions.id, id),
+          )).returning({ id: schema.transactions.id });
+          if (!row) {
+            throw new Error(
+              `Not found, or not yours. Scope ${userId} attempted to rehome transaction ${id}.`,
             );
           }
         });
@@ -1467,6 +1491,10 @@ export function createStore(userId: UserId, held?: Held): Store {
     /* --- wip/147-jobs --- */
     jobs: jobRepository(userId, onClient),
     /* --- end wip/147-jobs --- */
+
+    /* THE SHARED TABLES ON THIS STORE'S OWN CLIENT when it is a transaction's, so a write to them
+       is part of the unit. Unbound, it is the ordinary shared store. */
+    sharedTables: () => createGlobalStore(held),
 
     async transaction<T>(run: (tx: Store) => Promise<T>): Promise<T> {
       /* ALREADY INSIDE ONE: A SAVEPOINT. khipu-private#179. Drizzle's own nested
@@ -2597,14 +2625,14 @@ const IDENTITY = {
   email: schema.users.email,
 } as const;
 
-export function createGlobalStore(): GlobalStore {
-  /* THE LOCAL NAME, SO EVERY METHOD BELOW READS AS IT DID BEFORE khipu-private#146. The
-     shared tables are never written inside a scoped transaction — the importer
-     touches none of them — so this store always takes its own checkout, and
-     there is deliberately no parameter here to pass a held client through. A
-     shared-table write that needed to be part of a scoped unit of work would be
-     a design question, not a plumbing one. */
-  const onClient: Runner = checkedOut;
+export function createGlobalStore(held?: Held): GlobalStore {
+  /* THE LOCAL NAME, SO EVERY METHOD BELOW READS AS IT DID BEFORE khipu-private#146. Absent `held` this store
+     takes its own checkout. `Store.sharedTables` passes a transaction's, for the one write that
+     has to land with a scoped unit of work (`src/lib/binance-repair.ts`): only the repositories
+     that go through `onClient` follow it, which is the market tables and the logo cache. The
+     ones that open their own client (`withPostgresClient` below) still do, so nothing else
+     should be reached through a bound store. */
+  const onClient: Runner = held ? boundTo(held.tx) : checkedOut;
 
   return {
     fx: {

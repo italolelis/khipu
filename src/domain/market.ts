@@ -330,6 +330,18 @@ export interface Securities {
 
   /** Record why resolution failed, leaving everything else alone. */
   fail(id: string, reason: string): Promise<void>;
+
+  /**
+   * Forget a resolution, so the next sync resolves the instrument again from scratch.
+   *
+   * THE PROVIDER GOES WITH THE SYMBOL, and that is the whole point. `routing.ts` lets
+   * a stored provider outrank the class, so clearing only the symbol would queue the
+   * instrument for resolution at the provider that resolved it wrongly. Written for
+   * the repair of coins that were once priced as an unrelated listing
+   * (`src/lib/binance-repair.ts`); a per-user correction in `security_overrides` is a
+   * different table and is not touched.
+   */
+  unresolve(id: string): Promise<void>;
 }
 
 /* ---------------------------- the correction ----------------------------- */

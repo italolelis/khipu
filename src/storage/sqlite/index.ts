@@ -62,7 +62,7 @@ import type { StoredIdempotency } from "@/domain/idempotency";
 import type { NewStagedImport, StoredStagedImport } from "@/domain/staged-imports";
 import type { NewToken, StoredToken, TokenCredential } from "@/domain/tokens";
 import * as schema from "@/db/schema";
-import type { InternalReason } from "@/domain/transactions";
+import type { InternalReason, ShareMovement } from "@/domain/transactions";
 import type {
   Account,
   Category,
@@ -386,6 +386,10 @@ export function createStore(userId: UserId): Store {
   };
 
   const store: Omit<Store, "transaction"> = {
+    /* THE SAME CONNECTION, SO A SHARED WRITE IS ALREADY INSIDE AN OPEN TRANSACTION. Postgres has to
+       be handed the transaction's client; here there is only one, and this says so for the port. */
+    sharedTables: () => createGlobalStore(),
+
     users: {
       async ensure(user: NewUser = {}): Promise<User> {
         /* THE ID IS SUPPLIED RATHER THAN GENERATED, because this repository was
@@ -589,6 +593,27 @@ export function createStore(userId: UserId): Store {
         if (!updated) {
           throw new Error(
             `Not found, or not yours. Scope ${userId} attempted to enrich transaction ${id}.`,
+          );
+        }
+      },
+
+      async rehome(id: number, to: {
+        accountId: string; externalId: string; amount: number; currency: string;
+        pricePerShare: number | null; movement: ShareMovement | null; description: string;
+        securityId?: string | null; quantity?: number | null;
+        isInternal?: boolean; internalReason?: InternalReason | null;
+      }): Promise<void> {
+        /* AN UPDATE, NEVER A DELETE AND AN INSERT: the id and everything keyed to it stay.
+           The destination account is checked like `create`'s, and a row already holding
+           (account_id, external_id) makes the unique index throw, which is wanted. */
+        requireOwnedAccount(to.accountId);
+        const updated = db.update(schema.transactions).set(to).where(and(
+          eq(schema.transactions.userId, userId),
+          eq(schema.transactions.id, id),
+        )).returning({ id: schema.transactions.id }).get();
+        if (!updated) {
+          throw new Error(
+            `Not found, or not yours. Scope ${userId} attempted to rehome transaction ${id}.`,
           );
         }
       },

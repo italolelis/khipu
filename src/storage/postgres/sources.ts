@@ -688,6 +688,14 @@ export function marketRepositories(onClient: Runner) {
             .where(eq(schema.securities.id, id));
         });
       },
+
+      async unresolve(id: string): Promise<void> {
+        await onClient(async (tx) => {
+          await tx.update(schema.securities).set({
+            symbol: null, currency: null, provider: null, exchange: null, resolvedAt: null, resolveError: null,
+          }).where(eq(schema.securities.id, id));
+        });
+      },
     } satisfies Securities,
 
     currencies: {

@@ -46,6 +46,7 @@ import type { UserWrites } from "./users";
 import type { AggregatorStore } from "./aggregator";
 import type { ConnectionStore } from "./connections";
 import type { HoldingStore } from "./holdings";
+import type { GlobalStore } from "./global";
 import type { BalanceWrites, ImportWrites } from "./imports";
 /* --- wip/147-jobs --- */
 import type { JobWrites } from "./jobs";
@@ -284,6 +285,18 @@ export interface Store {
    * `src/storage/sqlite/serialise.ts` carries the argument.
    */
   transaction<T>(run: (tx: Store) => Promise<T>): Promise<T>;
+
+  /**
+   * The shared tables as THIS store sees them: on a `tx` handed out by `transaction`, bound to
+   * the same open transaction, so a write to `securities` commits or rolls back with the rest.
+   *
+   * `scope.shared` IS NOT THAT. On Postgres it takes its own pooled connection, so a write through
+   * it during a transaction commits at once and survives the rollback (the audit row failing,
+   * say). SQLite has the one connection, so the two are the same there and only Postgres can tell
+   * them apart. Reach for this only for a write that must land with a scoped one; everything else
+   * keeps reading `scope.shared`.
+   */
+  sharedTables(): GlobalStore;
 
   /* =========================================================================
      khipu-private#145: EQUITY, CATEGORIES, RULES AND THE TRANSACTION LIST.
