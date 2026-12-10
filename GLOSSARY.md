@@ -26,6 +26,14 @@ strictly in the future; the boundary with Transaction is today and nothing
 straddles it.
 _Avoid_: Forecast, projection, prediction
 
+**Commitment scope**:
+Which kind of Expectation a charge is: subscriptions, memberships and insurance (what a
+reader could cancel), other recurring costs (rent, utilities, childcare), or property
+(instalments, loan repayments, costs invoiced and unpaid). Declared by the source that emits
+the charge. "Committed" is never a bare word on a screen: a figure says which scopes it holds,
+and Cashflow's Committed tab adds them up from the same charges, so its rows sum to its total.
+_Avoid_: Category (that is the reader's filing), kind (a subscription's own `kind` is finer)
+
 **Balance**:
 What an account holds, at a stated date. Two provenances and they are not
 interchangeable — `reported`, which the institution said, and `derived`, which

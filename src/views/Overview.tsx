@@ -20,6 +20,7 @@ import { Money } from "@/components/ui/money";
 import { MonthlyFlow } from "@/components/charts/MonthlyFlow";
 import { RankedBars } from "@/components/charts/RankedBars";
 import { CommitmentTimeline } from "@/components/charts/CommitmentTimeline";
+import { COMMITMENT_SCOPES } from "@/lib/planning/ladder";
 import { cn } from "@/lib/utils";
 import type { Overview as OverviewData } from "@/lib/signals";
 
@@ -240,9 +241,14 @@ export function Overview({
                 </p>}
           </div>
         </Section>
-        <Section title="The next twelve months, already committed"
+        {/* THE TITLE NAMES ITS SCOPE (#118). "Already committed" was this section's whole name and it
+            meant subscriptions, memberships and insurance only; the Committed tab on Cashflow adds
+            the rest and says which is which. */}
+        <Section title={`Committed to ${COMMITMENT_SCOPES.subscriptions.phrase}, next twelve months`}
           badges={<span className="text-[12px] text-muted-foreground">
-            <Money n={data.committed.reduce((n, m) => n + m.total, 0)} currency={c} /> · the diamonds are notice deadlines
+            <Money n={data.committed.reduce((n, m) => n + m.total, 0)} currency={c} />
+            {data.committedLeftOut > 0 && ` · ${data.committedLeftOut} more with no exchange rate, not counted`}
+            {" · "}the diamonds are notice deadlines
           </span>}>
           <CommitmentTimeline months={data.committed} pins={data.pins} currency={c} />
         </Section>
