@@ -89,6 +89,29 @@ with
    silently missing field at worst. The view is thirteen narrow columns; the
    cost of carrying three unused ones through one pass is not measurable
    against the fifteen passes this removes. */
+/* THE SPLITS THESE TWO READS TAKE BY THEIR PARTS. A split is checked when it is saved, but the importer can change
+   the parent afterwards (a corrected amount, or a credit that turns out to be a debit) and leave the parts as they
+   were. Parts that no longer add up to the parent are stale, and the row is then read as the parent, as in the
+   income reads. ADDING UP IS THE WRITER'S TEST (`src/db/allocations.ts`), DIGIT FOR DIGIT: `Math.round(amount *
+   100)` on each part, which is `floor(x * 100 + 0.5)`. SQL `round` is not: it takes a negative tie away from zero,
+   and Postgres takes a double's tie to even, so a split the writer accepted read as stale.
+
+   ONE EXCEPTION: a stale payment split into payments, with a property cost on one of its PARTS, keeps its parts.
+   Property still shows that cost against the part, so reading the corrected parent would count the money in both
+   places. The parts are read as they are, and the amount the correction added or removed is left unallocated.
+   The cost is matched through the part it names, because it need not name the transaction. */
+kept_splits as (
+  select sp.transaction_id
+    from transaction_splits sp
+    join transactions tx on tx.id = sp.transaction_id and tx.user_id = sp.user_id
+   where sp.user_id = $1
+   group by sp.transaction_id, tx.amount
+  having sum(floor(sp.amount * 100 + 0.5)) = floor(tx.amount * 100 + 0.5)
+      or (tx.amount < 0 and max(sp.amount) < 0
+          and exists (select 1 from transaction_splits claimed
+                        join property_costs pc on pc.split_id = claimed.id and pc.user_id = claimed.user_id
+                       where claimed.user_id = $1 and claimed.transaction_id = sp.transaction_id))
+),
 allocation_rows as materialized (
   select al.*, tx.movement, tx.quantity
     from transaction_allocations al
@@ -97,6 +120,29 @@ allocation_rows as materialized (
    where al.user_id = $1
      and al.is_internal = false
      and al.claimed_by_kind is null
+     and (al.is_split = 0 or al.transaction_id in (select transaction_id from kept_splits))
+   union all
+    /* A SPLIT THAT `kept_splits` LEAVES OUT IS ITS PARENT: the row as it is now, unsplit.
+       Its parts are stale and are left out above. A CLAIM ON THE WHOLE TRANSACTION STILL HOLDS: the four lookups
+       below are the view's own unsplit match (`src/db/allocations.ts`), so a claimed parent is not selected at all.
+       A cost bound to one part of a RECEIPT, or of a split whose sign the bank reversed, claims nothing here, as on an
+       unsplit row. */
+    select tx.id, null::integer, tx.user_id, tx.account_id, tx.date, tx.amount, tx.currency, tx.category_id,
+           tx.is_internal, tx.transfer_peer_account_id, tx.description, tx.counterparty, tx.security_id, 0,
+           null::text, null::integer, tx.movement, tx.quantity
+      from transactions tx
+     where tx.user_id = $1
+       and tx.id in (select sp.transaction_id from transaction_splits sp where sp.user_id = $1)
+       and tx.id not in (select transaction_id from kept_splits)
+       and not exists (select 1 from property_costs pc
+                        where pc.user_id = tx.user_id and pc.transaction_id = tx.id and pc.split_id is null)
+       and not exists (select 1 from property_instalments pi
+                        where pi.user_id = tx.user_id and pi.transaction_id = tx.id)
+       and not exists (select 1 from loan_events le
+                         join loans l on l.id = le.loan_id and l.user_id = le.user_id
+                        where le.user_id = tx.user_id and le.transaction_id = tx.id and l.property_id is not null)
+       and not exists (select 1 from liquidations lq
+                        where lq.user_id = tx.user_id and lq.transaction_id = tx.id)
 ),
 allocated as (
   select

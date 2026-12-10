@@ -114,6 +114,29 @@ with
    silently missing field at worst. The view is thirteen narrow columns; the
    cost of carrying three unused ones through one pass is not measurable
    against the fifteen passes this removes. */
+/* THE SPLITS THESE TWO READS TAKE BY THEIR PARTS. A split is checked when it is saved, but the importer can change
+   the parent afterwards (a corrected amount, or a credit that turns out to be a debit) and leave the parts as they
+   were. Parts that no longer add up to the parent are stale, and the row is then read as the parent, as in the
+   income reads. ADDING UP IS THE WRITER'S TEST (`src/db/allocations.ts`), DIGIT FOR DIGIT: `Math.round(amount *
+   100)` on each part, which is `floor(x * 100 + 0.5)`. SQL `round` is not: it takes a negative tie away from zero,
+   and Postgres takes a double's tie to even, so a split the writer accepted read as stale.
+
+   ONE EXCEPTION: a stale payment split into payments, with a property cost on one of its PARTS, keeps its parts.
+   Property still shows that cost against the part, so reading the corrected parent would count the money in both
+   places. The parts are read as they are, and the amount the correction added or removed is left unallocated.
+   The cost is matched through the part it names, because it need not name the transaction. */
+kept_splits as (
+  select sp.transaction_id
+    from transaction_splits sp
+    join transactions tx on tx.id = sp.transaction_id and tx.user_id = sp.user_id
+   where sp.user_id = $1
+   group by sp.transaction_id, tx.amount
+  having sum(floor(sp.amount * 100 + 0.5)) = floor(tx.amount * 100 + 0.5)
+      or (tx.amount < 0 and max(sp.amount) < 0
+          and exists (select 1 from transaction_splits claimed
+                        join property_costs pc on pc.split_id = claimed.id and pc.user_id = claimed.user_id
+                       where claimed.user_id = $1 and claimed.transaction_id = sp.transaction_id))
+),
 allocation_rows as materialized (
   select al.*, tx.movement, tx.quantity
     from transaction_allocations al
@@ -122,6 +145,29 @@ allocation_rows as materialized (
    where al.user_id = $1
      and al.is_internal = false
      and al.claimed_by_kind is null
+     and (al.is_split = 0 or al.transaction_id in (select transaction_id from kept_splits))
+   union all
+    /* A SPLIT THAT `kept_splits` LEAVES OUT IS ITS PARENT: the row as it is now, unsplit.
+       Its parts are stale and are left out above. A CLAIM ON THE WHOLE TRANSACTION STILL HOLDS: the four lookups
+       below are the view's own unsplit match (`src/db/allocations.ts`), so a claimed parent is not selected at all.
+       A cost bound to one part of a RECEIPT, or of a split whose sign the bank reversed, claims nothing here, as on an
+       unsplit row. */
+    select tx.id, null::integer, tx.user_id, tx.account_id, tx.date, tx.amount, tx.currency, tx.category_id,
+           tx.is_internal, tx.transfer_peer_account_id, tx.description, tx.counterparty, tx.security_id, 0,
+           null::text, null::integer, tx.movement, tx.quantity
+      from transactions tx
+     where tx.user_id = $1
+       and tx.id in (select sp.transaction_id from transaction_splits sp where sp.user_id = $1)
+       and tx.id not in (select transaction_id from kept_splits)
+       and not exists (select 1 from property_costs pc
+                        where pc.user_id = tx.user_id and pc.transaction_id = tx.id and pc.split_id is null)
+       and not exists (select 1 from property_instalments pi
+                        where pi.user_id = tx.user_id and pi.transaction_id = tx.id)
+       and not exists (select 1 from loan_events le
+                         join loans l on l.id = le.loan_id and l.user_id = le.user_id
+                        where le.user_id = tx.user_id and le.transaction_id = tx.id and l.property_id is not null)
+       and not exists (select 1 from liquidations lq
+                        where lq.user_id = tx.user_id and lq.transaction_id = tx.id)
 ),
 allocated as (
   select
@@ -265,19 +311,29 @@ spend_lines as (
        is only better because it is smaller. */
     sum(case when raw_amount is not null and base_amount is null then 1 else 0 end)::int
       as unconverted,
+    /* OF THOSE, HOW MANY WERE MONEY OUT. A refund no rate converts is short too, and `unconverted` says so,
+       but it is not proof that the source's month was imported: only a debit is. The rollup reads this. */
+    sum(case when raw_amount < 0 and base_amount is null then 1 else 0 end)::int
+      as unconverted_debits,
+    /* HOW MANY ROWS WERE MONEY IN, converted or not. The rollup says a month's refunds cover its spending
+       only when one exists: a group that nets to nothing because its only row is a zero has none. */
+    sum(case when raw_amount > 0 then 1 else 0 end)::int
+      as refunds,
     null::text as day,
     0 as net_sales
   from converted
   where is_trade = 0
   group by month, institution, category, category_id, bucket
-  /* A GROUP SURVIVES IF IT SPENT ANYTHING OR IF IT COULD NOT BE CONVERTED, and
-     the second half is what makes the loss countable. With `sum(base_amount) > 0`
-     alone, a month whose only activity was in a currency with no rate produced no
-     rows at all, so it never entered the month list and there was nowhere to print
-     the warning. It disappeared — and a month that is simply absent looks like a
-     month in which nothing happened. */
-  having sum(base_amount) > 0
-      or sum(case when raw_amount is not null and base_amount is null then 1 else 0 end) > 0
+  /* NO `HAVING`: EVERY GROUP THAT HAS A ROW IS RETURNED, WHATEVER IT NETS TO. A negative total
+     is what lets a refund at one institution net a charge at another; a zero or negative one
+     is how the rollup knows a month whose refunds cover its spending still happened; and a
+     NULL one (every row unconvertible) is what makes the loss countable, since a month that
+     is simply absent looks like one in which nothing happened. The rollup (`src/db/rollup.ts`)
+     sums a Category over the institutions that feed the month, lists it only if the COMBINED
+     figure is positive (the order Budget uses), and reads only a positive group, or one holding
+     a DEBIT no rate converts (`unconvertedDebits`), as proof that a source's month was imported:
+     an unconverted REFUND is counted in `unconverted`, to disclose it, and proves nothing. `refunds`
+     says a group holds a credit at all, so a lone zero is not mistaken for a refund. */
 ),
 /* TRADES ARE KEPT PER DAY, NOT PER MONTH, AND PER INSTITUTION UNTIL COVERAGE IS
    APPLIED. A sale's proceeds offset buying only within `SWITCH_WINDOW_DAYS` of the
@@ -303,10 +359,12 @@ select
   bucket,
   amount as "amount",
   unconverted as "unconverted",
+  unconverted_debits as "unconvertedDebits",
+  refunds as "refunds",
   day as "day",
   net_sales as "netSales"
 from (
-  select month, institution, category, category_id, bucket, amount, unconverted, day, net_sales
+  select month, institution, category, category_id, bucket, amount, unconverted, unconverted_debits, refunds, day, net_sales
     from spend_lines
   union all
   select
@@ -317,6 +375,8 @@ from (
     'invest' as bucket,
     s as amount,
     unconverted,
+    0 as unconverted_debits,
+    0 as refunds,
     day,
     0 as net_sales
     from trade_days

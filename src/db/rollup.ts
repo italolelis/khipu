@@ -321,8 +321,24 @@ export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = 
    *
    * Used to decide whether a hand-reconstructed aggregate is still worth
    * preferring. It is not, once the importers cover the same ground. */
+  /* A REFUND IS NOT PROOF THAT A SOURCE'S MONTH WAS IMPORTED. The spend query returns a group
+     whatever it nets to, so a refund can net a charge elsewhere. Only a group that spent
+     something, one holding a DEBIT no rate converts, and a trade (it has a `day`; a Category merely
+     named like the trade row has none) count here: otherwise one imported refund retired a
+     reconstructed month and left nothing to show in its place. A refund no rate converts is still
+     counted in `unconverted`, which discloses it, but it is not a debit and proves nothing. */
   const sourcesWithTx = new Map<string, Set<string>>();
-  for (const r of [...txSpend, ...txIncome]) {
+  /* TWO COLUMNS OF THE SPEND QUERY THAT `MonthlySpend` DOES NOT NAME (`src/domain/` is another track's),
+     so they are typed here: `unconvertedDebits` (rows that are money out and have no rate) and `refunds`
+     (rows that are money in). BOTH ARE REQUIRED OF AN ADAPTER, and an omitted one reads as 0 WITHOUT AN ERROR:
+     with no debit count a no-rate debit stops retiring the reconstruction it should retire, and a month
+     later can change with it; with no refund count the note below never shows. `rollup-refund-months.test.ts`
+     pins both on every adapter (`monthlySpend` itself, at the port). */
+  type SpendRow = (typeof txSpend)[number] & { unconvertedDebits?: number; refunds?: number };
+  const spend: SpendRow[] = txSpend;
+  const spentRows = spend.filter((r) =>
+    r.day != null || (r.unconvertedDebits ?? 0) > 0 || (r.amount ?? 0) > 0);
+  for (const r of [...spentRows, ...txIncome]) {
     const set = sourcesWithTx.get(r.month) ?? new Set<string>();
     set.add(r.institution);
     sourcesWithTx.set(r.month, set);
@@ -356,7 +372,9 @@ export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = 
      scanning every spend row for every month. */
   const tradeDays: TradeDay[] = [];
   for (const r of txSpend) {
-    if (r.category !== "Investments, net of sales" || coverage(r.month).covered.has(r.institution)) continue;
+    /* A TRADE IS A ROW WITH A `day`. Its label is only a name: a Category the reader called the same
+       would have been netted as a sale. */
+    if (r.day == null || coverage(r.month).covered.has(r.institution)) continue;
     tradeDays.push({ day: r.day ?? `${r.month}-01`, net: r.amount ?? 0 });
   }
   const tradeFigures = netTradesByMonth(tradeDays);
@@ -475,14 +493,27 @@ export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = 
     const trade = tradeFigures.get(month) ?? { amount: 0, netSales: 0 };
     const netSales = trade.netSales;
     if (trade.amount > 0.005) add("Investments, net of sales", "invest", trade.amount);
+    /* A CATEGORY IS NETTED ACROSS INSTITUTIONS BEFORE A NEGATIVE TOTAL IS DROPPED.
+       The query keeps an institution's subtotal whatever its sign, so a refund at one
+       bank reduces a charge at another here as it does in Budget (`categorySpend`
+       groups across institutions). Dropping each institution's negative subtotal
+       first read €100 where Budget read €40. A Category whose refunds exceed its
+       charges is dropped, as a card's always was. */
+    const spent = new Map<string, { category: string; bucket: string; amount: number; categoryId?: string | null }>();
     for (const r of txSpend) {
       /* A GROUP KEPT ONLY TO BE COUNTED IS NOT A LINE. Its amount is NULL — every
          row in it was unconvertible — and adding it would put a category on the
          chart with no figure in it, or worse, NaN through the arithmetic below.
          The coverage note is where it is accounted for. */
-      if (r.amount == null || r.category === "Investments, net of sales") continue;
+      if (r.amount == null || r.day != null) continue;
       if (r.month !== month || !additive.includes(r.institution)) continue;
-      if (r.amount > 0) add(r.category, r.bucket, r.amount, r.categoryId);
+      const key = r.categoryId ?? r.category;
+      const prev = spent.get(key);
+      if (prev) prev.amount += r.amount;
+      else spent.set(key, { category: r.category, bucket: r.bucket, amount: r.amount, categoryId: r.categoryId });
+    }
+    for (const s of spent.values()) {
+      if (s.amount > 0) add(s.category, s.bucket, s.amount, s.categoryId);
     }
 
     /* ONLY THE ADDITIVE SOURCES, like the income beside it: a shadowed institution's
@@ -504,6 +535,12 @@ export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = 
       .reduce((sum, r) => sum + (r.total ?? 0), 0);
     const netIncome = (agg?.netIncome ?? 0) + txInc;
 
+    /* A MONTH WHOSE REFUNDS COVER ITS SPENDING IS STILL A MONTH: a refund exists, and nothing it
+       netted against left a line. Dropped, it read as a month in which nothing happened. A ROW THAT
+       IS NOT A REFUND DOES NOT MAKE ONE: a lone zero has `refunds` 0, so it stays absent, as on `main`. */
+    const refundedAway = byCategory.size === 0 && !(unconverted.get(month) ?? 0) && spend.some((r) =>
+      r.month === month && r.day == null && additive.includes(r.institution) && (r.refunds ?? 0) > 0);
+
     /* A month may legitimately have income and no spending. Only skip it when
        there is nothing at all to say — building the month list from spending
        alone made such a month disappear from the app rather than show as one
@@ -511,13 +548,14 @@ export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = 
 
        AND "NOTHING TO SAY" IS NOT THE SAME AS "NOTHING CONVERTED". A month whose
        only activity was in a currency with no published rate has no lines and no
-       income, and dropping it here put it back in exactly the hole the HAVING
-       clause was widened to keep it out of: absent from the app entirely, which
+       income, and dropping it here put it back in exactly the hole the spend
+       query returns its group to keep it out of: absent from the app entirely, which
        reads as a month in which nothing happened. It has one thing to say, and
        the note below is it. */
     if (
       byCategory.size === 0 && netIncome === 0 && !(unconverted.get(month) ?? 0)
       && trade.amount <= 0.005 && netSales <= 0.005 && ownIn === 0 && ownOut === 0 && ownUnconverted === 0
+      && !refundedAway
     ) continue;
 
     /* The same rows the total is built from, kept as a breakdown.
@@ -566,6 +604,7 @@ export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = 
     }
 
     const notes: string[] = [];
+    if (refundedAway) notes.push("Refunds cover this month's spending, so no spending is listed.");
     if (shadowed.length) {
       notes.push(
         `${shadowed.join(", ")} transactions exist for this month but are already inside the ` +
