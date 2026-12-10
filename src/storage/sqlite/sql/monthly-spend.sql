@@ -126,12 +126,12 @@ with allocated as (
        flagged here and folded below (`trade_days`), because the rows have to be
        converted at their own dates first, like every other amount. */
     case when t.movement = 'trade' then 1 else 0 end as is_trade
-  /* `movement` IS NOT ON THE ALLOCATIONS VIEW, so it is joined back from the
+  /* `movement` AND `quantity` ARE NOT ON THE ALLOCATIONS VIEW, so they are joined back from the
      transaction each part belongs to — one primary-key lookup per allocation, the
      transaction the view itself is built from. Adding it to the view instead would
      be a migration of both dialects' view bodies for one predicate. */
   from (
-    select al.*, tx.movement
+    select al.*, tx.movement, tx.quantity
       from transaction_allocations al
       join transactions tx on tx.id = al.transaction_id and tx.user_id = al.user_id
   ) t
@@ -169,7 +169,17 @@ with allocated as (
        /* Money out everywhere, PLUS every non-internal movement on a credit card. A
           positive on a card is a refund, never earnings, so it belongs here
           reducing the category it originally inflated. */
-       and (t.amount < 0 or a.kind = 'credit')
+       /* A CREDIT FILED UNDER A SPENDING CATEGORY IS A REFUND, on a bank account as on a
+          card: it reduces the Category it came out of rather than vanishing from here
+          and clearing the income floor (`./monthly-income.sql` leaves it out). It needs
+          a Category, because an unfiled credit is still judged by that floor, and it
+          cannot be a share row: a sale is the depot changing shape and is folded as a
+          trade or left out. A month where refunds exceed the Category's spending drops
+          the Category, as a card's already does (the rollup keeps positive totals).
+          The Category's bucket is already known not to be income, so a credit under an
+          invest Category nets against saving in the same month. */
+       and (t.amount < 0 or a.kind = 'credit'
+            or (c.id is not null and t.movement is null and t.quantity is null))
        /* A BROKER'S OWN DEPOSIT OR WITHDRAWAL IS NOT SPENDING. It is the owner moving
           own money between a bank and a broker, and a Withdrawal with no bank leg
           imported would otherwise sit here as an uncategorised outflow. Matched on the

@@ -104,13 +104,14 @@ test("APPLY MARKS THE FILLS, FIXES THE COIN, AND SECOND APPLY FINDS NOTHING", as
 
    March 2025: salary 2000; a coin bought for 700 EUR; 1000 USDT swapped for another coin
    (booked as a 920 EUR buy and a 920 EUR stablecoin sale). May 2025: salary 2000; a coin sold
-   for 600 EUR. Every credit is above the 500 floor under which a credit is not read as income.
+   for 600 EUR. Every credit is above the 500 floor under which a credit is not read as income,
+   and a coin sale is not income even before the repair: the row carries a quantity.
 
      month  figure      before (no movement)    after (trades)
-     March  income      2000 + 920 = 2920       2000
+     March  income      2000                    2000
      March  spending    700 + 920 = 1620        0
      March  invested    0                       700 + 920 - 920 = 700
-     May    income      2000 + 600 = 2600       2000
+     May    income      2000                    2000
      May    net sales   none                    600
 --------------------------------------------------------------------------- */
 
@@ -134,7 +135,7 @@ const figures = async (own: typeof scope, month: string) => {
   return { income: p.netIncome, spending: sum((b) => b !== "invest"), invested: sum((b) => b === "invest"), netSales: p.netSales ?? 0 };
 };
 
-test("THE FIGURES: A SALE LEAVES INCOME, A BUY LEAVES SPENDING, A SWAP NETS TO NOTHING", async () => {
+test("THE FIGURES: A BUY LEAVES SPENDING, A SALE IS A NET SALE, A SWAP NETS TO NOTHING", async () => {
   const { own, add } = await exchangeUser("figures");
   const bank = await own.store.accounts.create({ name: "Current", kind: "checking", currency: "EUR", sourceKey: `figures-${randomUUID()}` });
   for (const month of ["2025-03", "2025-05"]) {
@@ -149,8 +150,8 @@ test("THE FIGURES: A SALE LEAVES INCOME, A BUY LEAVES SPENDING, A SWAP NETS TO N
   await add("swap-stable", "2025-03-10", 920, coin("USDT", -1000));
   await add("sell", "2025-05-12", 600, coin("FA", -0.5));
 
-  assert.deepEqual(await figures(own, "2025-03"), { income: 2920, spending: 1620, invested: 0, netSales: 0 });
-  assert.deepEqual(await figures(own, "2025-05"), { income: 2600, spending: 0, invested: 0, netSales: 0 });
+  assert.deepEqual(await figures(own, "2025-03"), { income: 2000, spending: 1620, invested: 0, netSales: 0 });
+  assert.deepEqual(await figures(own, "2025-05"), { income: 2000, spending: 0, invested: 0, netSales: 0 });
 
   await repairBinanceImport(systemContext(own), { apply: true });
 

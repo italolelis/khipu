@@ -90,9 +90,9 @@ with
    cost of carrying three unused ones through one pass is not measurable
    against the fifteen passes this removes. */
 allocation_rows as materialized (
-  select al.*, tx.movement
+  select al.*, tx.movement, tx.quantity
     from transaction_allocations al
-    -- `movement` is not on the allocations view; joined back from the transaction each part belongs to.
+    -- `movement` and `quantity` are not on the allocations view; joined back from the transaction each part belongs to.
     join transactions tx on tx.id = al.transaction_id and tx.user_id = al.user_id
    where al.user_id = $1
      and al.is_internal = false
@@ -123,7 +123,17 @@ allocated as (
    and t.is_internal = false
    and c.bucket <> 'income'
    and t.claimed_by_kind is null
-   and (t.amount < 0 or a.kind = 'credit')
+   /* A CREDIT FILED UNDER A SPENDING CATEGORY IS A REFUND, on a bank account as on a
+      card: it reduces the Category it came out of rather than vanishing from here
+      and clearing the income floor (`./monthly-income.sql` leaves it out). It needs
+      a Category, because an unfiled credit is still judged by that floor, and it
+      cannot be a share row: a sale is the depot changing shape and is folded as a
+      trade or left out. A month where refunds exceed the Category's spending drops
+      the Category, as a card's already does (the HAVING keeps positive totals).
+      The Category's bucket is already known not to be income, so a credit under an
+      invest Category nets against saving in the same month. */
+   and (t.amount < 0 or a.kind = 'credit'
+        or (t.movement is null and t.quantity is null))
    /* A BROKER'S OWN DEPOSIT OR WITHDRAWAL IS NOT SPENDING. It is the owner moving
       own money between a bank and a broker, and a Withdrawal with no bank leg
       imported would otherwise sit here as an uncategorised outflow. Matched on the

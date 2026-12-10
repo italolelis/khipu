@@ -71,10 +71,26 @@ with ordinary as (
     t.date                           as on_date
   from transactions t
   join accounts a on a.id = t.account_id and a.user_id = t.user_id
+  left join categories c on c.id = t.category_id and c.user_id = t.user_id
  where t.user_id = $1
    and t.is_internal = false
    and a.kind <> 'credit'
    and t.movement is null
+   /* A ROW THAT MOVED SHARES IS NEVER EARNINGS, WHATEVER ITS `movement` SAYS. A
+      fill an adapter did not mark `trade` (a coin sold on an exchange) is the
+      depot changing shape, and filing it under an income Category — the only kind
+      the review queue used to offer a credit — must not turn it into a salary.
+      THE SIGNAL IS THE QUANTITY, NOT THE SECURITY: every adapter that writes a fill
+      writes a quantity, while a cash coupon or an interest distribution names the ISIN
+      it came from and moves no shares, and keying on `security_id` dropped them.
+      The same guard is in the other three income reads. */
+   and t.quantity is null
+   /* A CREDIT UNDER A SPENDING CATEGORY IS A REFUND, NOT EARNINGS, however large.
+      The floor is a guess for a credit nobody filed; a Category the reader chose
+      outranks it in both directions. The refund is netted against that Category
+      in `./monthly-spend.sql`, so the euro is counted once, on the spending side.
+      An uncategorised credit has no bucket and is still judged by the floor. */
+   and coalesce(c.bucket, 'income') = 'income'
    and not (
      lower(t.description) like 'dividend%'
         and lower(t.description) not like 'dividend tax%'
