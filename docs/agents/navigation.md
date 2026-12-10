@@ -204,4 +204,24 @@ figure; a switch redraws the same data and stays inside its card.** Outcomes:
 | Equity | Grants / Employers | tabs (khipu-private#409) | two lists of different records, each with its own count |
 | Equity | Grants award / vesting / scenario columns | stays a switch | the same grants, other columns |
 
-Nothing in Cashflow became a tab, so Cashflow has no strip.
+Nothing in Cashflow's Flow / Ranked / Figures switch became a tab. Cashflow does have a strip
+since ADR-0038 (below), for a different reason: Month, Trend and Committed are three questions
+with three figures, not one month drawn three ways.
+
+## Cashflow is Month, Trend and Committed (ADR-0038, #106)
+
+`/cashflow` is Month, `/cashflow/trend` is Trend and `/cashflow/committed` is Committed, the
+way Equity is wired: a `(tabs)` layout draws `SectionTabs`, each tab is a page that names its
+reading to `getCashflow` (`reading: "month" | "trend" | "committed"`) so it builds only what it
+draws. `CASHFLOW_NAV` is `carry: []`, because `?month=` describes one month and Trend (a window)
+and Committed (the future) would silently ignore it.
+
+- **Month opens on the last Closed month**, not the newest. `pickMonth` (`lib/cashflow-month.ts`)
+  takes `closedThrough` from `baseline()`, the one definition of a closed month, so a bare
+  `/cashflow` never lands on three days of spending whatever the date. A `?month=` that names a real
+  month is honoured, the running one included; one that does not exist falls back to the closed month.
+- **The month in progress is one line of pace** (`paceOf`): discretionary so far, and a projection only
+  from day `PACE_MIN_DAY`, linking to `/cashflow?month=<running>`. Viewing the running month itself
+  swaps the line for a notice that the figures are part of a month.
+- **Trend's figure is the window's typical month** (`moneyFlow` over the score's twelve closed
+  months, the same call the Overview's tiles make) and Committed's is the typical committed month.

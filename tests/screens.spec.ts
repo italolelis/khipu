@@ -25,6 +25,8 @@ const SURFACES: Array<{ name: string; path: string }> = [
   { name: "insights", path: "/insights" },
   { name: "accounts", path: "/accounts" },
   { name: "cashflow", path: "/cashflow" },
+  { name: "cashflow-trend", path: "/cashflow/trend" },
+  { name: "cashflow-committed", path: "/cashflow/committed" },
   { name: "networth", path: "/networth" },
   { name: "portfolio", path: "/portfolio" },
   /* A VIEW BEHIND A QUERY PARAMETER IS A SURFACE. `/portfolio` captures

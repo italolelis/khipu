@@ -4,9 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { NoData } from "@/views/NoData";
 import { BudgetBar } from "@/components/charts/BudgetBar";
-import { CommittedAhead } from "@/components/planning/CommittedAhead";
-import type { ExpectedMonth } from "@/lib/planning/outlook";
-import type { ExcludedCharge } from "@/lib/planning/types";
+import type { Pace } from "@/lib/cashflow-month";
 import { BarChart3, Table as TableIcon, Waypoints } from "lucide-react";
 import { PeriodFilter } from "@/components/PeriodFilter";
 import { ViewSwitch } from "@/components/ui/view-switch";
@@ -47,8 +45,13 @@ const VIEWS = [
   { key: "table", label: "Figures", title: "All figures", icon: TableIcon },
 ] as const;
 
+/**
+ * THE MONTH TAB (ADR-0038, #106). The committed outlook and the month-by-month
+ * series are the Committed and Trend tabs now (`views/CashflowCommitted.tsx`,
+ * `views/CashflowTrend.tsx`); this one is a single month in full.
+ */
 export function Cashflow({
-  data, months, period, categories, committed, committedExcluded, committedSources,
+  data, months, period, categories, pace,
 }: {
   data: FinanceData;
   /** Every month, with no lines — enough to label the picker. */
@@ -71,11 +74,12 @@ export function Cashflow({
    * the database's row shape.
    */
   categories: Nestable[];
-  /** What recurring charges will take from the months ahead. See lib/planning. */
-  committed: ExpectedMonth[];
-  /** Charges the forecast could not convert, named beside its total. */
-  committedExcluded: ExcludedCharge[];
-  committedSources: string[];
+  /**
+   * The month still running, as one line (`lib/cashflow-month.ts`). The page opens on
+   * the last CLOSED month, so this is how the month in progress stays one click away.
+   * Absent when no month is running.
+   */
+  pace?: Pace;
 }) {
   const router = useRouter();
   const [view, setView] = useState<(typeof VIEWS)[number]["key"]>("flow");
@@ -203,8 +207,13 @@ export function Cashflow({
           <PeriodFilter periods={months} value={period.id} onChange={setId} pending={pending} />
         </Hero>
       }
-      notices={(period.coverageNote || period.netSales || period.ownTransfers) && (
+      notices={(pace || period.coverageNote || period.netSales || period.ownTransfers) && (
         <>
+          {/* THE MONTH IN PROGRESS IS ONE LINE, NOT THE PAGE. On the third, three days of spending
+              read as a month report a savings rate of nothing in red; the page opens on the last
+              closed month and this line is the way to the running one. Named under the figure it
+              does not qualify only because there is no figure of its own to hang it on. */}
+          {pace && <PaceLine pace={pace} viewing={pace.month === period.id} currency={currency} />}
           {period.coverageNote && (
             <Callout variant={period.coverage === "partial" ? "warn" : "info"}>
               {period.coverageNote}
@@ -266,19 +275,6 @@ export function Cashflow({
         />
       </>}
     >
-      {/* AFTER the history's own figures, not before them. This is the only
-          thing on the page a reader can still act on, which argued for putting
-          it first — but it is also a forecast, and a forecast above the actuals
-          made the page open on a number that has not happened yet. It keeps its
-          prominence by being the first card, immediately under the figures it
-          extends. */}
-      <CommittedAhead
-        months={committed}
-        excluded={committedExcluded}
-        currency={currency}
-        sources={committedSources}
-      />
-
       {/* ONE CONTAINER, THREE READINGS OF THE SAME MONTH.
        *
        * These were a Sankey card, a ranked-bars card, and a <details> table
@@ -430,6 +426,38 @@ export function Cashflow({
 /** A share of a total that may be zero. Absent, rather than 0% or Infinity%. */
 function share(part: number, whole: number) {
   return whole > 0 ? pct((part / whole) * 100) : "—";
+}
+
+/**
+ * The month running today, as a sentence. TWO SHAPES: viewing some other month, it states the
+ * pace and links to the running one; viewing the running month itself, it says so, because the
+ * figures above are part of a month and a reader arriving by URL should not take them for all of it.
+ *
+ * A PROJECTION ONLY FROM `PACE_MIN_DAY`. Before then the line says what was spent and that it is
+ * too early to scale; `soFar` is a fact on every day, `projected` is an extrapolation.
+ */
+function PaceLine({ pace, viewing, currency }: { pace: Pace; viewing: boolean; currency: string }) {
+  if (viewing) {
+    return (
+      <Callout variant="info">
+        {pace.label} is still running, day {pace.day} of {pace.daysInMonth}: these figures are
+        part of a month, and the savings rate and discretionary share are not a month&apos;s yet.
+      </Callout>
+    );
+  }
+  return (
+    <Callout variant="info">
+      {pace.label} so far: <Money n={pace.soFar} currency={currency} /> discretionary by day {pace.day}
+      {pace.projected !== undefined ? (
+        <>
+          , on course for <Money n={pace.projected} currency={currency} />
+          {pace.typical !== undefined && <> against a typical <Money n={pace.typical} currency={currency} /></>}
+        </>
+      ) : ", too early to project the month"}
+      .{" "}
+      <Link href={`/cashflow?month=${pace.month}`} className="underline">Open {pace.label}</Link>
+    </Callout>
+  );
 }
 
 function Legend({ groups }: { groups: SankeyGroup[] }) {
