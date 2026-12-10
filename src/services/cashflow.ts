@@ -10,6 +10,17 @@
    API refuses an unknown month with 404 instead; it is the handler that compares
    `period.id` with what was asked.
 
+   THREE READINGS, ONE OPERATION (#106, ADR-0038). Cashflow is `month`, `trend` and
+   `committed`, each its own route, and `reading` says which one is asking so the
+   read builds only what that tab draws, the way `getPortfolioPage` does. A field
+   a reading does not draw is empty or undefined, never computed and thrown away:
+   the Month tab was paying for the twelve-month outlook, and Committed would
+   have paid for a month's rollup and the Category tree.
+
+   NO `month` OPENS ON THE LAST CLOSED MONTH, not the newest (`lib/cashflow-month.ts`
+   says why). The month still running stays reachable by naming it, and `pace`
+   is the one line the Month tab draws about it.
+
    RETURNS THE DOMAIN, NOT THE WIRE. The savings rate is withheld on the wire
    when no income landed in the month (`hasIncome`): the domain returns 0, which
    reads as a claim.
@@ -26,7 +37,14 @@
 --------------------------------------------------------------------------- */
 import { getFinanceData } from "@/db/queries";
 import { monthIndex, periodFor, type MonthRef } from "@/db/rollup";
+import { baselineFor } from "@/lib/baseline-read";
+import type { YearTotals } from "@/lib/baseline";
+import { paceOf, pickMonth, type Pace } from "@/lib/cashflow-month";
 import { listCategories } from "@/lib/categories";
+import { moneyFlowWindow } from "@/lib/money-flow-read";
+import type { FlowMonth } from "@/lib/overview-charts";
+import type { Resolved } from "@/lib/overview-period";
+import { DEFAULT_PREFERENCES, type Preferences } from "@/lib/preferences";
 import { EXPECTATION_SOURCES, expectations, outlookByMonth } from "@/lib/planning";
 import type { ExpectedMonth } from "@/lib/planning/outlook";
 import type { ExcludedCharge } from "@/lib/planning/types";
@@ -36,6 +54,20 @@ import { computeCashPosition, computeSignals, type SignalReport } from "@/lib/si
 import { defineOperation, type Ctx } from "./operation";
 
 const MONTH = /^\d{4}-\d{2}$/;
+
+/** Which tab of Cashflow is reading. `month` is what every caller got before the tabs. */
+export type CashflowReading = "month" | "trend" | "committed";
+
+export type CashflowTrend = {
+  /** The closed months the window covers and its span, or the reason it covers none. */
+  resolved: Resolved;
+  /** The window's totals; the same `totalsOfMonths` the score's year is summed with. */
+  year: YearTotals;
+  /** Income and the three buckets, month by month, oldest first. */
+  flow: FlowMonth[];
+  /** The reader's savings target, a percentage of income: what Invested is judged against. */
+  investTarget: number;
+};
 
 export type CashflowData = {
   data: FinanceData;
@@ -49,26 +81,81 @@ export type CashflowData = {
   committed: ExpectedMonth[];
   committedExcluded: ExcludedCharge[];
   committedSources: string[];
+  /** The month still running, as one line. Month reading only, and absent when none is running. */
+  pace?: Pace;
+  /** Trend reading only. */
+  trend?: CashflowTrend;
 };
 
-/** One month in full, the index of every month, and what recurring charges will take from the ones ahead. */
+/**
+ * One reading of Cashflow: a month in full, the closed months in a row, or what recurring charges
+ * will take from the months ahead.
+ */
 export const getCashflow = defineOperation({
   name: "getCashflow",
   permission: "khipu.transactions.read",
   kind: "read",
-  run: async (ctx: Ctx, input: { month?: string; /** Skip the forward outlook and the Category tree, which only the page draws. */ lean?: boolean }): Promise<CashflowData> => {
-    /* Validated, not trusted: `periodFor` falls back to the most recent month, so
+  run: async (ctx: Ctx, input: {
+    month?: string;
+    /** Skip the forward outlook, the Category tree and the pace, which only the page draws. */
+    lean?: boolean;
+    reading?: CashflowReading;
+  }): Promise<CashflowData> => {
+    const reading = input.reading ?? "month";
+    /* Validated, not trusted: `pickMonth` falls back to the last closed month, so
        a hand-edited `?month=` lands somewhere real. */
-    const month = MONTH.test(input.month ?? "") ? input.month : undefined;
+    const asked = MONTH.test(input.month ?? "") ? input.month : undefined;
+    const none = {
+      months: [], period: undefined, metrics: undefined, variance: [], categories: [],
+      committed: [], committedExcluded: [], committedSources: [],
+    } satisfies Omit<CashflowData, "data">;
+
+    if (reading === "trend") {
+      /* THE SAME WINDOW THE OVERVIEW OPENS ON (the score's own year, twelve closed months), summed
+         by the same function, so Trend and the Overview's tiles cannot disagree about a year. */
+      const [data, w] = await Promise.all([getFinanceData(ctx.scope, { periods: 0 }), moneyFlowWindow(ctx.scope, {})]);
+      /* `meta.preferences` is a loose record on the read model; the target is the one key read. */
+      const prefs = (data.meta.preferences ?? {}) as Partial<Preferences>;
+      return {
+        data, ...none,
+        trend: {
+          resolved: w.resolved, year: w.view.year, flow: w.view.flow,
+          investTarget: prefs.targetSavingsRate ?? DEFAULT_PREFERENCES.targetSavingsRate,
+        },
+      };
+    }
+
+    if (reading === "committed") {
+      const [data, outlook, expected] = await Promise.all([
+        getFinanceData(ctx.scope, { periods: 0 }), outlookByMonth(ctx.scope), expectations(ctx.scope),
+      ]);
+      return {
+        data, ...none, committed: outlook, committedExcluded: expected.excluded,
+        committedSources: EXPECTATION_SOURCES.map((s) => s.label),
+      };
+    }
+
     /* IN PARALLEL: `monthIndex` and `periodFor` are views of one memoised read
        (`rollup.ts` § allPeriods), so awaiting them in sequence would serialise
        round trips on Postgres for one query's worth of work. `periods: 0`
        because the months come from the rollup, not the read model. */
-    const [data, months, period] = await Promise.all([
-      getFinanceData(ctx.scope, { periods: 0 }),
-      monthIndex(ctx.scope),
-      periodFor(ctx.scope, month),
+    const [data, months, { baseline: b }] = await Promise.all([
+      getFinanceData(ctx.scope, { periods: 0 }), monthIndex(ctx.scope), baselineFor(ctx.scope),
     ]);
+    const picked = pickMonth(months.map((m) => m.id), asked, b.closedThrough);
+    const period = await periodFor(ctx.scope, picked);
+
+    /* THE MONTH RUNNING, as one line, and only when it exists in the rollup: a month with no
+       transaction yet has nothing to pace. */
+    const today = new Date().toISOString().slice(0, 10);
+    const runningId = today.slice(0, 7);
+    const running = months.some((m) => m.id === runningId) ? await periodFor(ctx.scope, runningId) : undefined;
+    const pace = input.lean ? undefined : paceOf({
+      today,
+      open: running ? { id: running.id, label: running.label, soFar: cashflowMetrics(running).discretionary } : undefined,
+      typical: b.metrics?.discretionary,
+    });
+
     /* THE TREE IS NEEDED EVEN WHEN `lean` DROPS IT FROM THE REPLY: a parent's budget
        caps its whole area, so variance rolls Subcategories up through it. */
     const tree = await listCategories(ctx.scope);
@@ -76,9 +163,8 @@ export const getCashflow = defineOperation({
       data, months, period, metrics: period ? cashflowMetrics(period) : undefined,
       variance: period && data.budgets.length ? budgetVariance(period, data.budgets, tree) : [],
       categories: input.lean ? [] : tree,
-      committed: input.lean ? [] : await outlookByMonth(ctx.scope),
-      committedExcluded: input.lean ? [] : (await expectations(ctx.scope)).excluded,
-      committedSources: EXPECTATION_SOURCES.map((s) => s.label),
+      committed: [], committedExcluded: [], committedSources: [],
+      ...(pace ? { pace } : {}),
     };
   },
 });
