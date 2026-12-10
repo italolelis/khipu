@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import {
-  INSIGHTS, NAV_GROUPS, OVERVIEW, SOURCES, railCount, type NavItem, type RailCounts,
+  INSIGHTS, NAV_GROUPS, OVERVIEW, SOURCES, inItem, railCount, type NavItem, type RailCounts,
 } from "@/lib/navigation";
 import { AccountMenu } from "@/components/chrome/account-menu";
 import { TONE_TEXT } from "@/components/ui/tone";
@@ -85,8 +85,7 @@ export function SectionRail({
      showing and should not have to derive it to pass a prop the rail would derive
      anyway. A PREFIX test, not equality: `/property/12` is inside Property, and the
      detail route had no mark at all under the menu this replaced. */
-  const current = (item: NavItem) =>
-    item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+  const current = (item: NavItem) => inItem(item, pathname);
 
   /* Warm a section before it is asked for. Every route is `force-dynamic`, so
      Portfolio is a third of a second of daily price history computed on request, and
@@ -108,12 +107,14 @@ export function SectionRail({
       aria-label="Sections"
       className={cn(
         "no-scrollbar flex shrink-0 gap-0.5 border-border bg-surface-2",
-        /* A STRIP ON A PHONE, A COLUMN EVERYWHERE ELSE, because a phone has no
-           width to give — measured, in globals.css § the phone. The strip is in the
-           flow under the bar and scrolls sideways with its labels intact; the column
-           is lifted out of the flow to the left edge and takes its width from
-           `--rail`, dropping the labels when that width is 56px. */
-        "w-full flex-row items-center overflow-x-auto border-b px-3 py-1.5",
+        /* A COLUMN FROM `sm` UP, AND NOTHING BELOW IT (#110): a phone has no width to give
+           a column — measured, in globals.css § the phone — and the sideways strip that
+           stood in for one is now the bottom bar (`bottom-bar.tsx`), built from the same
+           `NAV_GROUPS`. `max-sm:hidden` is `display: none`, so the phone has exactly one
+           navigation in its accessibility tree rather than two. The column is lifted out
+           of the flow to the left edge and takes its width from `--rail`, dropping the
+           labels when that width is 56px. */
+        "w-full flex-row items-center overflow-x-auto border-b px-3 py-1.5 max-sm:hidden",
         "sm:fixed sm:top-0 sm:left-0 sm:z-30 sm:h-screen sm:w-[var(--rail)] sm:flex-col",
         "sm:items-stretch sm:overflow-x-visible sm:overflow-y-auto sm:border-r sm:border-b-0 sm:px-2 sm:py-3",
         /* `motion-safe`, NOT `motion-reduce:transition-none`, and the difference is

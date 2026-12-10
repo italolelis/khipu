@@ -35,6 +35,8 @@ import {
   Tags, Target, Umbrella, UserRound, Wallet, ListChecks,
   type LucideIcon,
 } from "lucide-react";
+/* The three groups' own marks (#110), on their own line so a neighbouring edit to the list above does not meet this one. */
+import { Banknote, Compass, TrendingUp } from "lucide-react";
 
 export type NavStatus = "ready" | "soon";
 
@@ -80,6 +82,12 @@ export type NavItem = {
 export type NavGroup = {
   key: string;
   label: string;
+  /**
+   * The group's own mark, for the phone's bottom bar (#110), where a group is a button
+   * and needs one. On the group rather than borrowed from its first section for the
+   * reason `NavItem.icon` is on the item: a second list keyed on `key` can disagree.
+   */
+  icon: LucideIcon;
   items: NavItem[];
 };
 
@@ -178,6 +186,7 @@ export const SOURCES: NavItem = {
 export const NAV_GROUPS: NavGroup[] = [
   {
     key: "money",
+    icon: Banknote,
     label: "Money",
     items: [
       { key: "cashflow", href: "/cashflow", label: "Cashflow", status: "ready", icon: ArrowLeftRight,
@@ -202,6 +211,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     key: "wealth",
+    icon: TrendingUp,
     label: "Wealth",
     items: [
       { key: "networth", href: "/networth", label: "Net worth", status: "ready", icon: Scale,
@@ -238,6 +248,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     key: "plan",
+    icon: Compass,
     label: "Plan",
     items: [
       /* NO LONGER "SOON", and the blurb's promise of retirement is kept by the
@@ -386,6 +397,57 @@ export function railCount(
   return { text: text(n), tone };
 }
 /* --- end THE FRAME --- */
+
+/* --- THE PHONE'S BOTTOM BAR (#110, ADR-0038). One delimited block, because other
+   tickets edit this file at the same time. ---------------------------------------
+
+   WHAT THE BAR HOLDS, AS DATA OFF THE TABLE THE SIDEBAR READS. Overview, then one
+   entry per `NAV_GROUPS` group, then Insights: the two rows the rail keeps above
+   and beside the groups, with the groups between them in the rail's own order. A
+   group is not a destination; it opens a sheet listing `group.items`, so a
+   section added to a group appears in the sidebar and in the sheet from the same
+   edit, and there is no second list to forget. Sources is not here, and not an
+   omission: it is the top bar's status link (`sourcesStatus`), and Settings and
+   Account are behind the avatar (`AVATAR_MENU`).
+
+   FIVE AT MOST, which is a test (`bottom-bar.test.ts`) rather than a hope: a bar
+   of six is a bar whose labels truncate at 412px, and the answer to a sixth group
+   is a decision about the groups, not a smaller font. */
+export type BarEntry =
+  | { kind: "link"; item: NavItem }
+  | { kind: "group"; group: NavGroup };
+
+export const BOTTOM_BAR: readonly BarEntry[] = [
+  { kind: "link", item: OVERVIEW },
+  ...NAV_GROUPS.map((group): BarEntry => ({ kind: "group", group })),
+  { kind: "link", item: INSIGHTS },
+];
+
+/** The most entries the bar may hold. */
+export const BOTTOM_BAR_MAX = 5;
+
+/**
+ * Whether the reader is inside a destination, by the same prefix test as the rail:
+ * `/property/12` is inside Property, and `/` is Overview only when it is exact.
+ */
+export const inItem = (item: NavItem, pathname: string) =>
+  item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+
+/**
+ * What the top bar's Sources link says, from the count the frame already loaded.
+ *
+ * NOT A SECOND FRESHNESS COMPUTATION: `counts.stale` is `staleSourceFreshness`'s
+ * answer, the figure the Sources hero and the sidebar's count read, so the three
+ * cannot disagree. A count the frame did not load says only "Sources": "not
+ * loaded" must never render as "current", the same rule `railCount` holds.
+ */
+export function sourcesStatus(counts: RailCounts): { text: string; tone: "muted" | "warn" } {
+  const n = counts.stale;
+  if (n === undefined) return { text: SOURCES.label, tone: "muted" };
+  if (n > 0) return { text: RAIL_COUNT_SLOTS.stale.text(n), tone: "warn" };
+  return { text: "Data current", tone: "muted" };
+}
+/* --- end THE PHONE'S BOTTOM BAR --- */
 
 /** Which group a section sits in, for marking the open one in the menu. */
 export function groupOf(key: string): NavGroup | undefined {

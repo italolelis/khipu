@@ -332,10 +332,11 @@ html.dark {
    sideways by 20px. None of that is the rail being too wide — it is that a phone
    has no horizontal width to give at all.
 
-   So below `sm` the rail becomes a horizontal strip under the bar. It keeps its
-   LABELS, because a strip scrolls sideways and has room for them where a 56px
-   column does not, and there is nothing left to collapse — which is why the
-   toggle is absent here, and the only width at which it is.
+   So below `sm` the rail was a horizontal strip under the bar, and it is now the
+   phone's BOTTOM BAR (#110, `chrome/bottom-bar.tsx`): the sidebar is `display: none`
+   here and the rules below only matter for what is left of it, the toggle's absence
+   among them. There is nothing left to collapse, which is why the toggle is absent
+   here, and the only width at which it is.
 --------------------------------------------------------------------------- */
 @media (max-width: 639px) {
   /* No column, so the frame reserves none: the strip is in the flow, under the
@@ -349,6 +350,26 @@ html.dark {
      heading down a column; across a strip it is a word in a row of links. */
   [data-rail] .rail-group { display: none; }
 }
+
+/* --- THE PHONE'S BOTTOM BAR (#110). One delimited block; other tickets edit this file. ---
+
+   THE HEIGHT IS A VARIABLE, NOT A NUMBER IN TWO COMPONENTS: the frame pads its bottom
+   edge by `--bottom-bar-clear` so the last row of a table is never under the bar, and
+   the sheet sits that far up so it opens on top of it. Both read this one definition.
+   Zero everywhere except below `sm`, so the frame needs no condition and a wide screen
+   is laid out exactly as it was. `env()` carries the home indicator's inset on a phone
+   that has one (`viewportFit: "cover"`, in the root layout, is what makes it report). */
+:root {
+  --bottom-bar: 0px;
+  --bottom-bar-clear: 0px;
+}
+@media (max-width: 639px) {
+  :root {
+    --bottom-bar: 3.5rem;
+    --bottom-bar-clear: calc(var(--bottom-bar) + env(safe-area-inset-bottom, 0px));
+  }
+}
+/* --- end THE PHONE'S BOTTOM BAR --- */
 
 /* ---------------------------------------------------------------------------
    PRIVACY MODE: a fixed mask instead of blurred digits (khipu-private#369).

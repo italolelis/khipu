@@ -80,7 +80,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
         bar={
           <AppBar
             syncable={stats.syncable} signedIn={stats.signedIn}
-            owner={profile.owner ?? undefined}
+            owner={profile.owner ?? undefined} counts={counts}
           />
         }
       >

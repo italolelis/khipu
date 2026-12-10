@@ -208,9 +208,22 @@ its own container exactly as it does on a phone.
 
 **On a phone it is not a rail at all.** A 56px column against a 412px viewport
 clipped the section menu to "M", wrapped a source card to one word per line and
-pushed the document sideways by 20px. So below `sm` it becomes a horizontal strip
-under the bar: it costs height, keeps its labels, and has nothing to collapse —
+pushed the document sideways by 20px. So below `sm` it became a horizontal strip
+under the bar: it cost height, kept its labels, and had nothing to collapse —
 the one width where the toggle is genuinely absent.
+
+**The strip has since become a bottom bar** (#110, ADR-0038). Eleven sections
+scrolling sideways meant most of them were off screen, and the strip cost ~44px
+above every figure. Below `sm` the sidebar is gone and the thumb's edge holds
+five cells: Overview, one button per group, Insights. A group opens a **sheet**
+listing its sections, so every section is two taps away (the group, the section);
+Sources is a status link in the top bar ("Data current", or "N stale", from the
+same `counts.stale` the sidebar and the Sources hero read), and Settings and
+Account stay behind the avatar. The bar is built from `NAV_GROUPS` (`BOTTOM_BAR`),
+never a second list. A sheet is a disclosure rather than `Drawer`'s modal: Escape
+closes it and returns focus, Tab leaves it, nothing is trapped. The frame pads its
+foot by `--bottom-bar-clear` (the bar plus the safe-area inset) so the last row of a
+table is never beneath it. A section's own readings stay the tab strip under its title.
 
 `FRAME` in `src/lib/navigation.ts` holds the numbers and derives the breakpoint
 from them; `frame.test.ts` holds the stylesheet to them — including that the media

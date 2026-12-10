@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { usePathname } from "next/navigation";
-import { NAMED_ROUTES, OVERVIEW } from "@/lib/navigation";
+import { NAMED_ROUTES, OVERVIEW, SOURCES, sourcesStatus, type RailCounts } from "@/lib/navigation";
 import { Eye, EyeOff, FileUp, Loader2, Moon, RefreshCw, Sun } from "lucide-react";
 import { AccountMenu } from "@/components/chrome/account-menu";
 import { startSyncAll } from "@/app/sources/actions";
@@ -12,6 +12,8 @@ import { notifyJobsChanged } from "@/lib/job-events";
 import { Button } from "@/components/ui/button";
 import { usePrivacyControl } from "@/lib/privacy-control";
 import { useTheme } from "@/lib/use-theme";
+import { TONE_TEXT } from "@/components/ui/tone";
+import { cn } from "@/lib/utils";
 
 /* ---------------------------------------------------------------------------
    One row of chrome, deliberately quiet — and the SAME row on every page.
@@ -69,11 +71,13 @@ import { useTheme } from "@/lib/use-theme";
    than merely unused, because a slot in the chrome that accepts page content is
    an invitation to put page content back in the chrome. */
 export function AppBar({
-  syncable = false, signedIn = false, owner,
+  syncable = false, signedIn = false, owner, counts = { review: 0 },
 }: {
   syncable?: boolean;
   signedIn?: boolean;
   owner?: string;
+  /** The frame's own counts, as the sidebar gets them; only `stale` is read here. */
+  counts?: RailCounts;
 }) {
   const { theme, toggle } = useTheme();
   const privacy = usePrivacyControl();
@@ -108,6 +112,24 @@ export function AppBar({
             derived from the URL by the chrome itself. No page can put anything here,
             which is why there is no prop to pass. */}
         <SectionName />
+
+        {/* SOURCES, AS A STATUS ON A PHONE (#110, ADR-0038). The sidebar has Sources as a
+            row with its count; a phone has no sidebar, and the bottom bar lists the
+            places that show money. So the one row about the DATA is this: "Data
+            current", or how many are stale, a tap from anywhere.
+
+            READS `counts.stale`, THE FIGURE THE SIDEBAR'S COUNT AND THE SOURCES HERO
+            ALSO READ. Never recomputed here: three surfaces answering "is my data
+            current?" from three calculations is how they come to disagree. See
+            `sourcesStatus`, which also refuses to say "current" about a count the frame
+            did not load.
+
+            OUTSIDE `app-bar-actions` ON PURPOSE. That cluster is actions on the app and
+            a named whitelist; this is a readout that points somewhere, and hanging it
+            there would be the first step of the growth surface it exists to prevent.
+            `sm:hidden` is `display: none`, so a wide screen, whose sidebar has the row,
+            has exactly one Sources link. */}
+        <SourcesStatus counts={counts} />
 
         {/* NO SECTION MENU. Every section is a row in the rail to the left, and
             keeping a menu here as well would be two navigations in two shapes — the
@@ -207,6 +229,24 @@ export function AppBar({
   );
 }
 
+
+function SourcesStatus({ counts }: { counts: RailCounts }) {
+  const pathname = usePathname();
+  const status = sourcesStatus(counts);
+  return (
+    <Link
+      href={SOURCES.href} prefetch={false} data-slot="sources-status"
+      aria-current={pathname.startsWith(SOURCES.href) ? "page" : undefined}
+      aria-label={status.text === SOURCES.label ? SOURCES.label : `${SOURCES.label}: ${status.text}`}
+      className={cn(
+        "shrink-0 whitespace-nowrap rounded-md px-1.5 py-1 text-[11.5px] hover:bg-accent sm:hidden",
+        TONE_TEXT[status.tone],
+      )}
+    >
+      {status.text}
+    </Link>
+  );
+}
 
 /**
  * The section the reader is in, read from the URL.
