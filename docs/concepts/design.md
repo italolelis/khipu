@@ -354,6 +354,13 @@ the most destructive thing it could do.
 the leading slot. Keep it to exactly one avatar. The moment a second thing
 lands there it becomes a growth surface.
 
+**Where it sits now (#102, ADR-0038).** The avatar is at the foot of the sidebar,
+with the owner's name beside it, and opens Account, Settings and Sign out
+(`AVATAR_MENU` in `lib/navigation.ts`). Neither Account nor Settings is a sidebar
+row: the rail lists places that show money. On a phone the rail is a strip with no
+foot, so the app bar keeps one avatar there, and `display: none` on the other
+means a screen only ever has one account menu.
+
 ### 5. Truncate and delegate, rather than collapse
 
 **This one contradicted what was built first, and Plum is right.**
@@ -809,7 +816,12 @@ questionable decision traces to that, and none of it applies here.
 2. **A referral CTA in the nav bar.**
 3. **A persistent red badge that means nothing.** Reviewers are specific:
    *"I have to launch and close the app several times for the annoying red
-   number to disappear, only for it to come back next time."*
+   number to disappear, only for it to come back next time."* The rail has two
+   counts that are not this, and the difference is the rule: each is a number of
+   things waiting that the reader can clear (Transactions' Review queue, and later
+   the stale Sources), each is absent at zero rather than shown as `0`, and which
+   rows may carry one is the table `RAIL_COUNT_ROWS`. Insights is not in it, and
+   `rail-counts.test.ts` fails if it is.
 4. **A "suggested actions" carousel** that ranks by the vendor's margin.
 
 **From getquin, read in August 2026.** A better product than Plum and refused on
