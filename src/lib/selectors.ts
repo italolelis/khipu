@@ -65,6 +65,59 @@ export function bucketTotals(period: Period): BucketTotals {
   return { ...t, spend, surplus: period.netIncome - spend };
 }
 
+/* ---------------------------------------------------------------------------
+   LEFT OVER (GLOSSARY.md): money in, less what was spent and what was invested,
+   over a window of Closed months. The money that was given no job.
+
+   ONE FUNCTION FOR EVERY SURFACE. The Overview leads with it and the Cashflow
+   Sankey reads it too (#117); two surfaces that each subtracted for themselves
+   would one day print two figures under one name. It composes sums that already
+   exist (`YearTotals` for a window, `bucketTotals` for a month) and defines no
+   new one. The inputs are the window's TOTALS and the Closed months they span;
+   the answer is a typical month's figure, which is what the page leads with, and
+   the window's whole.
+
+   IT IS NOT THE SAVINGS RATE. Investing counts toward saving and is already
+   subtracted here, so a month can save a fifth of its income and leave nothing
+   over. A NEGATIVE IS KEPT, never clamped to zero: investing larger than what
+   remained after spending was paid from money already held, and a floor would
+   hide it. And a window with no income has an amount and no share, because a
+   share of nothing is not zero.
+--------------------------------------------------------------------------- */
+
+export type LeftOver =
+  | {
+    kind: "known";
+    /** The Closed months the totals span. */
+    months: number;
+    /** A typical month's Left over: the window's whole over its months. */
+    perMonth: number;
+    /** The window's whole. */
+    total: number;
+    /** `perMonth` as a percentage of money in; absent when no money came in. */
+    share?: number;
+  }
+  | { kind: "withheld"; reason: string };
+
+/** `-0` reads as a sign to anything that inspects it, and means nothing. */
+const noNegativeZero = (n: number) => (n === 0 ? 0 : n);
+
+export function leftOver(
+  w: { months: number; moneyIn: number; spent: number; invested: number },
+): LeftOver {
+  if (!(w.months > 0)) {
+    return { kind: "withheld", reason: "no month has closed yet, so there is no month to measure" };
+  }
+  const total = w.moneyIn - w.spent - w.invested;
+  return {
+    kind: "known",
+    months: w.months,
+    perMonth: noNegativeZero(total / w.months),
+    total: noNegativeZero(total),
+    ...(w.moneyIn > 0 ? { share: noNegativeZero((total / w.moneyIn) * 100) } : {}),
+  };
+}
+
 export type CashflowMetrics = BucketTotals & {
   netIncome: number;
   /** Contractual outgoings you cannot stop this month. */
