@@ -286,7 +286,9 @@ export function Portfolio({
             <>
               {/* COST BASIS, not "paid in": that phrase is the cash-flow figure on Returns, and this sum
                   is what the holdings cost, which can differ from what was paid in. */}
-              <Money n={a.costTotal} currency={currency} /> cost basis · {a.positions.length} positions
+              {a.positions.length > 0 && a.gainExcludes.length === a.positions.length
+                ? "cost basis not derivable"
+                : <><Money n={a.costTotal} currency={currency} /> cost basis</>} · {a.positions.length} positions
               {a.byBroker.length > 1 && ` at ${a.byBroker.length} brokers`}, across{" "}
               {a.byAssetClass.length} asset classes
               {a.pricedCoverage < 99.5 && ` · only ${pct(a.pricedCoverage, 0)} priced`}

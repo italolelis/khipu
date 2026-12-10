@@ -180,7 +180,9 @@ export function LiveCoins({ rows, feed, pairKey, currency, children }: {
               render: (r) => r.costUnknown
                 ? <span className={TONE_TEXT.muted} title="The cost of these units cannot be derived from the imported history">not derivable</span>
                 : <span className="text-muted-foreground"><Money n={r.cost} currency={currency} /></span>,
-              total: (rs) => <Money n={coinTotals(rs).cost} currency={currency} />,
+              total: (rs) => rs.length > 0 && rs.every((r) => !r.hasKnownCost)
+                ? <span className={TONE_TEXT.muted}>not derivable</span>
+                : <Money n={coinTotals(rs).cost} currency={currency} />,
             },
             {
               key: "value", header: "Worth now", align: "right",
@@ -213,7 +215,11 @@ export function LiveCoins({ rows, feed, pairKey, currency, children }: {
               total: (rs) => {
                 const t = coinTotals(rs);
                 if (t.gain) return <GainText amount={t.gain.amount} pct={t.gain.pct} currency={currency} />;
-                return <span className={TONE_TEXT.muted}>{t.value ? "no cost recorded" : "needs every price"}</span>;
+                /* The hero's words for a coin left out of the cost: true whether its cost is partly or wholly
+                   unknown, so it never contradicts the Cost total beside it. */
+                const why = !t.value ? "needs every price"
+                  : t.costExcludes.length ? `cost not derivable for ${names(t.costExcludes)}` : "no cost recorded";
+                return <span className={TONE_TEXT.muted}>{why}</span>;
               },
             },
           ]}

@@ -110,7 +110,9 @@ export function Positions({ summary, currency, accountNames }: {
               render: (p) => isCostUnknown(p)
                 ? <span className="text-muted-foreground" title="The cost of these units cannot be derived from the imported history">not derivable</span>
                 : <span className="text-muted-foreground"><Money n={costOf(p)} currency={currency} /></span>,
-              total: (rows) => <Money n={rows.filter((p) => !isCostUnknown(p)).reduce((s, p) => s + costOf(p), 0)} currency={currency} />,
+              total: (rows) => rows.length > 0 && rows.every(isCostUnknown)
+                ? <span className="text-muted-foreground">not derivable</span>
+                : <Money n={rows.filter((p) => !isCostUnknown(p)).reduce((s, p) => s + costOf(p), 0)} currency={currency} />,
             },
             {
               key: "mv", header: "Market value", align: "right",

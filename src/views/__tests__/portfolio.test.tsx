@@ -180,6 +180,67 @@ test("THE HOLDINGS' COST IS CALLED COST BASIS, AND 'PAID IN' IS KEPT FOR THE CAS
   assert.doesNotMatch(read, /paid in/);
 });
 
+test("WITH NO COST KNOWN, NO COST TOTAL IS PRINTED AS ZERO", () => {
+  /* A coin carried at market with no cost basis: the sum of the known costs is empty. */
+  const unknown = data({ holdings: [holding({
+    name: "Invented Coin", isin: undefined, assetClass: "crypto", costBasis: undefined,
+    symbol: "INVEUR", securityId: "coin:INV",
+  })] });
+  assert.match(reading(draw({ data: unknown })), /cost basis not derivable/);
+  for (const view of ["positions", "crypto"] as const) {
+    const html = draw({ reading: view, data: unknown });
+    const foot = /<tfoot>.*?<\/tfoot>/s.exec(html)?.[0] ?? "";
+    assert.match(foot, /not derivable/, `/portfolio/${view} has no cost total saying so`);
+    assert.doesNotMatch(foot, /€(<[^>]*>|\s)*0(?![\d.,])/, `/portfolio/${view} totals an unknown cost as zero`);
+  }
+  /* Every holding in a pension leaves the Portfolio no positions: no cost is unknown there. */
+  const none = reading(draw({ data: data({
+    accounts: [{ id: "p1", name: "Pot", institution: "Invented", kind: "pension", balance: 0, baseBalance: 0 }],
+    holdings: [holding({ ...invented, accountId: "p1" })],
+  }) }));
+  assert.match(none, /0 positions/);
+  assert.doesNotMatch(none, /not derivable/);
+});
+
+/* THE COINS TABLE'S COST AND GAIN TOTALS SIT SIDE BY SIDE, so one cannot say what the other denies.
+   Each case states both. A `known` coin is worth 200 and cost what is said; `unknown` units have no cost basis. */
+const custody = (name: string, over: Record<string, unknown>) => holding({
+  name, securityId: `coin:${name}`, symbol: `${name}EUR`, isin: undefined, assetClass: "crypto", shares: 1,
+  marketValue: 200, ...over,
+});
+const known = (name: string, cost: number) => custody(name, { value: cost, costBasis: cost });
+const unknown = (name: string, over: Record<string, unknown> = {}) => custody(name, { value: 90, costBasis: undefined, ...over });
+const unpriced = { marketValue: undefined, marketValueAsOf: undefined, marketValueSource: undefined };
+
+for (const [state, holdings, costTotal, gainTotal] of [
+  ["EVERY COST KNOWN", [known("AXX", 100), known("BYY", 30)], /^€130$/, /^\+€270 /],
+  ["ONE COIN PARTLY KNOWN, ONE KNOWN", [known("AXX", 100), unknown("AXX", { accountId: "a2" }), known("BYY", 30)],
+    /^€130$/, /^cost not derivable for AXX$/],
+  ["ONE COIN WHOLLY UNKNOWN, ONE KNOWN", [unknown("AXX"), known("BYY", 30)], /^€30$/, /^cost not derivable for AXX$/],
+  ["EVERY COST UNKNOWN", [unknown("AXX", { marketValue: 300 }), unknown("BYY")],
+    /^not derivable$/, /^cost not derivable for AXX and BYY$/],
+  /* No share count, so nothing is "underived": the recorded cost is simply nothing. */
+  ["NOTHING LEFT OUT AND A COST OF 0", [custody("AXX", { value: 0, costBasis: 0, shares: undefined })],
+    /^€0$/, /^no cost recorded$/],
+  ["A COIN WITH NO VALUE", [known("AXX", 100), custody("BYY", { value: 30, costBasis: 30, ...unpriced })],
+    /^€130$/, /^needs every price$/],
+  ["A COIN WITH NO VALUE AND NO COST", [unknown("AXX", unpriced), known("BYY", 30)], /^€30$/, /^needs every price$/],
+] as const) {
+  test(`THE COINS COST AND GAIN TOTALS AGREE: ${state}`, () => {
+    const html = draw({ reading: "crypto", data: data({
+      accounts: ["a1", "a2"].map((id) => ({ id, name: id, institution: "Invented", kind: "brokerage", balance: 0, baseBalance: 0 })),
+      holdings: [...holdings],
+    }) });
+    const cells = (part: string) => [...(new RegExp(`<${part}.*?</${part}>`, "s").exec(html)?.[0] ?? "")
+      .matchAll(/<(t[dh])[\s>].*?<\/\1>/gs)].map((m) => reading(m[0]).trim());
+    const head = cells("thead");
+    const foot = cells("tfoot");
+    const under = (header: string) => foot[head.findIndex((h) => h.startsWith(header))] ?? "";
+    assert.match(under("Cost"), costTotal, `Cost total of ${JSON.stringify(foot)}`);
+    assert.match(under("Gain"), gainTotal, `Gain total of ${JSON.stringify(foot)}`);
+  });
+}
+
 test("A PARTLY-PRICED PORTFOLIO WITHHOLDS THE GAIN AND SAYS WHAT IS MISSING", () => {
   /* Comparing a partly-priced total against the full cost base produces a gain
      that is simply wrong, so it is withheld rather than estimated — and the
