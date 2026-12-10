@@ -985,29 +985,85 @@ real database, and is recorded beside the ceiling in `tests/smoke.spec.ts`.
 
 ## Typography and colour
 
-> **Being revised by `docs/adr/0039-register-is-the-visual-system-and-every-hero-is-an-ink-band.md`:**
-> three vendored faces, sentence-case labels and an ink-band hero replace the serif hero
-> and the small-caps label. This section describes what is built until that slice lands.
+> **Register (ADR-0039) is partly built.** The palette and the three faces below are
+> built. The sentence-case labels and the ink-band hero are the next slice (#115) and
+> will be described here when they land; until then the hero is still a card and its
+> label is still small caps.
 
-From the HIG, applied to a hero figure Apple has no named style for:
+### The faces, by what the content is
 
-- **Hero number:** ~46px semibold, neutral ink, proportional figures. Not
-  tabular — a lone number has no neighbour to align to and tabular spacing
-  reads as a typewriter at that size.
-- **Its label:** small caps above the number, so the number terminates the
-  reading.
-- **Everything in a column:** tabular figures (`.tnum`). Also anything that
-  ticks in place, and chart axis labels.
-- **Never Ultralight or Thin.** *"avoid Ultralight, Thin, and Light, which can
-  be difficult to see."* A hero in Ultralight reads as elegant in a mockup and
-  fails in sunlight.
-- **Colour is for direction and status, never for magnitude.** The Apple Card
-  balance is neutral ink; the delta chips in Stocks are coloured. `tone.ts` is
-  the only place that maps a semantic tone to a colour.
-- **Contrast:** 4.5:1 to 17pt, 3:1 above 18pt or bold. For custom colours in
-  dark mode Apple asks for **7:1** on small text.
-- **Locale trap:** green-up/red-down inverts in China. Not a problem today,
-  worth knowing before adding a locale.
+| Face | Used for | Where it is set |
+|---|---|---|
+| **Schibsted Grotesk** (`font-display`) | **Figures**: the hero, stat tiles, table amounts, chart values | 400 and 600, always with `tnum` |
+| **Instrument Sans** (`font-sans`, the page default) | prose, labels, headings, controls | 400, 500, 600 |
+| **DM Mono** (`font-mono`) | **dates and provenance**: as-of lines, identifiers, patterns, key fingerprints | 400 |
+
+The line is about content, not size, and one rule is absolute: **no amount is set in
+the mono.** Mono says "this was measured, not written"; money is not a log line. Digits
+line up through tabular numerals on the display face instead. The EvilCharts tooltip
+and Sankey labels printed amounts in mono upstream, and are edited to the display face
+(listed in `src/components/evilcharts/README.md`).
+
+The files are vendored in `src/app/fonts/` with their SIL OFL licences, and
+`src/app/fonts.ts` loads them with `next/font/local`, so the build and the browser make
+no font request. Only the weights the source uses are shipped. `font-bold` is used three
+times and resolves to the 600 face; it was not worth a file. `globals.css` § The faces
+carries the full argument, including why this replaced the old system serif.
+
+### Figures
+
+- **Hero number:** ~46px semibold in the display face, tabular, neutral ink. It was
+  proportional until Register: a lone number has no neighbour to align to, but a figure
+  that changes between two readings of one page should not shift its width, and one rule
+  ("every figure is tabular") is cheaper to hold than a per-figure exception.
+- **Its label:** small caps above the number, so the number terminates the reading
+  (sentence case is #115).
+- **Everything in a column:** tabular figures (`.tnum`). Also anything that ticks in
+  place, and chart axis labels.
+- **Never Ultralight or Thin.** *"avoid Ultralight, Thin, and Light, which can be
+  difficult to see."* A hero in Ultralight reads as elegant in a mockup and fails in
+  sunlight. The lightest weight loaded is 400.
+
+### The palette
+
+Paper, ink and one green, from the approved mock; the tokens keep their names, so no
+component changed. Values are in `src/app/globals.css`, each with its OKLCH source.
+
+| Token | Light | Night |
+|---|---|---|
+| `--background` | paper `#faf7ef` | `#091611` |
+| `--card` / `--popover` | `#fffdf9` | `#111f1a` |
+| `--surface-2` / `--secondary` / `--muted` | `#f2f1e5` | `#1d2b26` / `#111f1a` / `#111f1a` |
+| `--foreground` / `--primary` | ink `#0c1c16` | `#f4f2ea` |
+| `--muted-foreground` | `#54655d` | `#99a9a1` |
+| `--border` / `--input` | `#d8d9cb` | `#2b3934` |
+| `--brand` / `--ring` | `#00583a` | `#69d6aa` |
+
+The night palette is not drawn in the mock. It is Register's own hue (170, a green-black)
+stepped for a dark surface: ink becomes the ground, paper becomes the text, and surfaces
+rise by lightness with the chroma held, so the theme reads as one material and not as grey.
+
+- **The chart slots, `--pos`, `--neg` and `--destructive` are not Register's.** A gain
+  and a loss keep their own colours; the mock's own note says green stays brand only.
+- **The brand is a green, and `--pos` is a green,** so they are separated by depth, not
+  hue, and the brand is never set on a figure. The mock's value sat at ΔE 13.4 from
+  `--pos`, under the 15 floor, so the light brand is stepped to `oklch(40% .10 165)`
+  (ΔE 15.7); the night brand is ΔE 17.8 from its nearest slot.
+- **Validated with the palette script, both modes,** against the card surface (what a
+  chart is drawn on). The eight slots pass lightness, chroma, CVD and the normal-vision
+  floor. The light-mode contrast WARN on three slots (`#e87ba4`, `#eda100`, `#1baf7a`)
+  predates Register and is why those charts carry visible labels or a table view. The
+  brand is an identity colour, not a series, so the script's lightness band and chroma
+  floor do not apply to it; its separation is the ΔE above.
+- **Text contrast, measured:** ink on paper 16.4:1, muted text on paper 5.8:1 and on the
+  card 6.1:1; night 16.5:1 and 7.5:1 on the ground, 6.0:1 on `--surface-2`.
+- **Colour is for direction and status, never for magnitude.** The Apple Card balance is
+  neutral ink; the delta chips in Stocks are coloured. `tone.ts` is the only place that
+  maps a semantic tone to a colour.
+- **Contrast:** 4.5:1 to 17pt, 3:1 above 18pt or bold. For custom colours in dark mode
+  Apple asks for **7:1** on small text.
+- **Locale trap:** green-up/red-down inverts in China. Not a problem today, worth knowing
+  before adding a locale.
 
 ---
 

@@ -141,7 +141,7 @@ export function Hero<W extends string = string>({
         <span
           data-slot="hero-value"
           className={cn(
-            "font-display text-[46px] leading-none font-semibold tracking-tight",
+            "font-display text-[46px] leading-none font-semibold tracking-tight tnum",
             absent && "text-muted-foreground",
           )}
         >

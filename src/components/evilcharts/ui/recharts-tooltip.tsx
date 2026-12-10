@@ -157,8 +157,9 @@ function ChartTooltipContent({
                           {itemConfig?.label ?? linkLabel(String(item.name), config) ?? item.name}
                         </span>
                       </div>
+                      {/* KHIPU: an amount is set in the display face, never the mono (ADR-0039). */}
                       {item.value != null && (
-                        <span className="text-foreground font-mono font-medium tabular-nums">
+                        <span className="text-foreground font-display font-semibold tabular-nums">
                           {typeof item.value === "number"
                             ? (valueFormatter ? valueFormatter(item.value) : item.value.toLocaleString())
                             : String(item.value)}

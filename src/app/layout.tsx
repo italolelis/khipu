@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
+import { faceClasses } from "./fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -24,7 +25,7 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const theme = (await cookies()).get("khipu-theme")?.value;
   return (
-    <html lang="en" className={theme === "dark" ? "dark" : undefined} suppressHydrationWarning>
+    <html lang="en" className={theme === "dark" ? `dark ${faceClasses}` : faceClasses} suppressHydrationWarning>
       {/* `suppressHydrationWarning` on BOTH, and only on these two.
        *
        * Browser extensions write to <html> and <body> before React hydrates —
