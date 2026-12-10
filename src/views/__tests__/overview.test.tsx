@@ -349,6 +349,16 @@ test("FOUR CHARTS UNDER THE SCORE, EACH ABOUT SOMETHING TO DO", () => {
   assert.doesNotMatch(read, /The score over time/, "the trend section is gone; the hero carries the movement");
 });
 
+test("NOTHING TRACKED IS NOT €0 COMMITTED: the section is left out until a subscription has a charge", () => {
+  /* With no subscriptions the forecast is twelve empty months, and "€0 · already
+     committed" read as "nothing is committed" when the truth is "nothing is
+     tracked". CommittedAhead on /cashflow hides itself in this state; so does this. */
+  const empty = Array.from({ length: 12 }, (_, i) => ({ month: `2026-${String(i + 1).padStart(2, "0")}`, total: 0, charges: [] }));
+  const read = reading(draw({ data: data({ committed: empty }) }));
+  assert.doesNotMatch(read, /already committed/);
+  assert.match(read, /Where day-to-day money goes/, "the other section still draws");
+});
+
 test("THE TILES UNDER THE SCORE SUBTRACT: money in, less spent, less invested, is what is left", () => {
   /* The fixture's year: 72,000 in, 21,600 fixed, 7,200 day-to-day, 14,400
      invested — a month each of 6,000, 1,800 + 600, 1,200, and 2,400 left. */

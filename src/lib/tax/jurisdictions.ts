@@ -1,7 +1,7 @@
 import {
   brazilMarginal, germanMarginal, portugalMarginal, ukMarginal, usMarginal,
 } from "./marginal";
-import type { Jurisdiction, PropertyPack } from "./types";
+import type { Jurisdiction, PropertyPack, TaxAnswers } from "./types";
 /* --- #46 --- */
 import type { FormsPack } from "./types";
 /* --- #48 --- */
@@ -342,6 +342,12 @@ const GERMANY_FORMS: FormsPack = {
 };
 /* --- end #46 --- */
 
+/** The reader's own answer to the joint-assessment question; a stored answer may be text. */
+const germanJointAnswer = (a: TaxAnswers): boolean | undefined =>
+  a.jointAssessment === true || a.jointAssessment === "true" ? true
+    : a.jointAssessment === false || a.jointAssessment === "false" ? false
+      : undefined;
+
 export const GERMANY: Jurisdiction = {
   code: "DE",
   name: "Germany",
@@ -366,7 +372,7 @@ export const GERMANY: Jurisdiction = {
     {
       key: "sparer-pauschbetrag",
       label: "Annual investment income allowance", localName: "Sparerpauschbetrag",
-      amount: 1000, currency: "EUR",
+      amount: 1000, jointAmount: 2000, currency: "EUR",
       note: "Per person and per year, 2,000 for a jointly assessed couple. Claimed by filing " +
             "a Freistellungsauftrag with each broker; unclaimed allowance is not refunded " +
             "automatically, it has to be recovered through the annual return.",
@@ -418,6 +424,21 @@ export const GERMANY: Jurisdiction = {
         { value: "6", label: "VI — second job" },
       ] },
   ],
+  /* ONLY THE EXPLICIT ANSWER APPLIES THE JOINT ALLOWANCE. Class III and IV are the married
+     classes, but the class is a withholding choice: a couple in them may still file
+     separately, and reading the class as "joint" told a separately-assessed couple that
+     room went unused under an allowance they do not have. Class I and II are single, so
+     they leave the single allowance in force; everything else is unknown. */
+  jointlyAssessed: (a) => {
+    const answer = germanJointAnswer(a);
+    if (answer !== undefined) return answer;
+    if (a.taxClass === "1" || a.taxClass === "2") return false;
+    return undefined;
+  },
+  /* WHAT THE CLASS DOES SAY, kept apart from the answer: a hint for the signal's wording,
+     raised only while the reader has not answered. */
+  suggestsJointAssessment: (a) =>
+    germanJointAnswer(a) === undefined && (a.taxClass === "3" || a.taxClass === "4"),
   marginal: germanMarginal,
 };
 

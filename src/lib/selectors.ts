@@ -524,6 +524,8 @@ export type NetWorth = {
    * below are how it does.
    */
   investmentsValue: number;
+  /** The brokerage cash inside `investmentsValue` — named so a breakdown can show it. */
+  brokerCash: number;
   /** "market" when every position is priced; "mixed" when any is held at cost. */
   investmentsBasis: "market" | "mixed";
   /** Positions counted at cost because no market price is stored (market value absent or <= 0). */
@@ -773,12 +775,45 @@ export function netWorth(d: FinanceData, today = new Date().toISOString().slice(
     ].map(({ a, bucket }) => ({ name: a.name, currency: a.currency, reason: a.balanceWithheld!, bucket })),
     investmentsMarketValue,
     unpricedPositions,
-    investmentsValue,
+    investmentsValue, brokerCash,
     investmentsBasis: costFallbackPositions.length > 0 ? "mixed" : "market",
     costFallbackPositions,
     stalePositions,
     oldestPriceDate,
   };
+}
+
+/** The entry that names a negative balance at a broker, so it is not netted into Cash. */
+export const BROKER_DEBIT_LABEL = "Broker debit";
+
+/**
+ * What the reader owns, by kind: the Overview donut and the health score's
+ * Spread check read this one list, so they cannot disagree about what is held.
+ *
+ * It sums to `netWorth().assets`. Brokerage cash is filed under Cash, not as a
+ * class of its own: Spread counts classes at 5% of gross assets, and a cash
+ * balance at a broker is the same kind of thing as a cash account, so counting
+ * it twice would credit a reader for diversification they do not have.
+ *
+ * A NEGATIVE BALANCE AT A BROKER IS NAMED, NOT NETTED. Netted into Cash it could
+ * leave Cash below zero, which a donut cannot draw, and the filter then dropped
+ * the slice and the list summed to MORE than gross assets (100 in a current
+ * account, -120 at a broker and 1,000 of holdings is 980, not 1,000). Kept apart,
+ * the real cash stays a real slice, the debit is one negative entry, and the list
+ * still sums to net worth's figure. Consumers that draw only positive parts leave
+ * it out of the ring and say it beside it; Spread counts no class from it.
+ */
+export function ownedByKind(
+  nw: Pick<NetWorth, "liquid" | "brokerCash" | "property" | "pensions">,
+  byAssetClass: ReadonlyArray<{ label: string; value: number }>,
+): Array<{ label: string; value: number }> {
+  return [
+    { label: "Cash", value: nw.liquid + Math.max(nw.brokerCash, 0) },
+    { label: "Property", value: nw.property },
+    { label: "Pension", value: nw.pensions },
+    ...byAssetClass.map((a) => ({ label: a.label, value: a.value })),
+    { label: BROKER_DEBIT_LABEL, value: Math.min(nw.brokerCash, 0) },
+  ].filter((x) => x.value !== 0);
 }
 
 /** Months of committed outgoings covered by liquid assets. */

@@ -1,6 +1,6 @@
 import { money, pct } from "@/lib/format";
 import { netSalesNote } from "@/lib/net-sales";
-import { INVESTED_MORE_THAN_INCOME, investedAboveIncome } from "@/lib/selectors";
+import { BROKER_DEBIT_LABEL, INVESTED_MORE_THAN_INCOME, investedAboveIncome } from "@/lib/selectors";
 import { ownTransfersNote, type OwnTransfers } from "@/lib/own-transfers";
 
 /* ---------------------------------------------------------------------------
@@ -105,8 +105,8 @@ export const CLASSES_FOR_FULL = 4;
 /** Months out of twelve with any investing that earn full consistency marks. */
 export const INVESTED_MONTHS_FOR_FULL = 10;
 
-/** Classes that are not securities — what the ETF share is NOT measured against. */
-const NOT_SECURITIES = new Set(["Cash", "Property", "Pension"]);
+/** Classes that are not securities — what the ETF share is NOT measured against. A broker debit is no class at all. */
+const NOT_SECURITIES = new Set(["Cash", "Property", "Pension", BROKER_DEBIT_LABEL]);
 
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 /* POINTS ROUND DOWN, so full marks means the target was met. Rounded to the

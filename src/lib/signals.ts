@@ -10,6 +10,7 @@ import { propertySignals } from "@/lib/property/signal";
 import { getProfile } from "@/lib/profile";
 import { getFinanceData } from "@/db/queries";
 import { baselineFor } from "@/lib/baseline-read";
+import { spanOf } from "@/lib/overview-period";
 import { scoreFor, scoreHistory } from "@/lib/health-score-read";
 import type { HealthScore } from "@/lib/health-score";
 import type { YearTotals } from "@/lib/baseline";
@@ -21,11 +22,12 @@ import { isPrimaryKind } from "@/lib/subscriptions/kinds";
 import { cliffPins, type Pin } from "@/lib/subscriptions/pins";
 import { money as fmtMoney, monthLabel } from "@/lib/format";
 import {
-  emergencyRunway, idleCash, monthlyBars, netWorth, portfolioHoldings, type MonthBar,
+  emergencyRunway, idleCash, monthlyBars, netWorth, ownedByKind, portfolioHoldings, type MonthBar,
 } from "@/lib/selectors";
 import type { FinanceData } from "@/lib/schema";
 import type { Preferences } from "@/lib/preferences";
-import { getJurisdiction } from "@/lib/tax/registry";
+import { allowanceAmount, getJurisdiction } from "@/lib/tax/registry";
+import type { Allowance } from "@/lib/tax/types";
 import { goalsPlanFor, retirementReadingFor } from "@/lib/goals/read";
 import { retirementSignals } from "@/lib/goals/retirement-signal";
 import { today as todayIso } from "@/lib/subscriptions/cadence";
@@ -126,6 +128,106 @@ const ANNUAL_KINDS = new Set<InsightKind>(["price-rose", "annual-cheaper", "tria
  * ones worth the most.
  */
 const SPIKES_SHOWN = 3;
+
+/**
+ * The tax-free investment income allowance, read against what the reader is
+ * projected to receive.
+ *
+ * WHICH ALLOWANCE IS THE QUESTION. A jointly assessed couple has the larger one,
+ * so the same income is above the single allowance and under the joint one. The
+ * allowance comes from the reader's assessment, and when that is not known the
+ * finding says so and works out no taxable amount: asserting one would be
+ * authoritative about a figure the reader may not have.
+ */
+export function allowanceSignals(i: {
+  projected: number; allowance: Allowance; joint: boolean | undefined; currency: string;
+  /** The pack's hint that the reader's answers point to a joint assessment, though none was given. */
+  suggestsJoint?: boolean;
+}): Signal[] {
+  const { projected, allowance, currency } = i;
+  const money = (n: number) => fmtMoney(n, currency);
+  const inAllowanceCurrency = (n: number) => fmtMoney(n, allowance.currency ?? currency);
+  const amount = allowanceAmount(allowance, i.joint);
+
+  if (amount === undefined) {
+    const single = allowance.amount;
+    const joint = allowance.jointAmount;
+    // Under even the single allowance, the assessment changes nothing that a reader needs to hear.
+    if (single === undefined || joint === undefined || projected <= single) return [];
+    return [{
+      id: "allowance-status-unknown",
+      domain: "tax",
+      title: `Investment income may be above the ${allowance.localName ?? allowance.label}`,
+      detail:
+        `Projected ${money(projected)}. The allowance is ${inAllowanceCurrency(single)} for a single ` +
+        `assessment and ${inAllowanceCurrency(joint)} for a joint one. Your tax profile does not say ` +
+        `which applies${i.suggestsJoint ? " (your tax class suggests filing jointly, which is not the same as saying so)" : ""}, ` +
+        `so no taxable amount is worked out.`,
+      action: "Set whether you are assessed jointly on your tax profile, and this reads against the right allowance.",
+      href: "/settings",
+      severity: "low",
+      basedOn: [`projected ${money(projected)}`, `allowance ${single} single, ${joint} joint`],
+    }];
+  }
+
+  const unused = amount - projected;
+  /* THE JOINT ALLOWANCE IS SHARED, AND KHIPU SEES ONE PERSON'S RECORDS. A spouse's
+     investment income held elsewhere uses the same room, so "unused" is only what the
+     income Khipu holds leaves, and says so. */
+  const sharedRoom = allowance.jointAmount !== undefined && i.joint === true;
+  if (unused > amount * 0.25) {
+    return [{
+      id: "allowance-unused",
+      domain: "tax",
+      title: `${allowance.localName ?? allowance.label} largely unused${sharedRoom ? " by the income Khipu holds" : ""}`,
+      detail:
+        `Projected investment income is ${money(projected)} against an allowance of ` +
+        `${allowance.currency ?? currency} ${amount.toLocaleString("en-US")}. ` +
+        (sharedRoom
+          ? `${money(unused)} of the joint allowance is left by the investment income Khipu holds; ` +
+            `a spouse's income held elsewhere is not counted and uses the same room.`
+          : `${money(unused)} of tax-free room goes unused this year.`),
+      action:
+        "Tax-free room does not carry forward. Distributing funds or interest-bearing " +
+        "cash held inside the allowance costs nothing to use.",
+      href: "/settings",
+      severity: "low",
+      basedOn: [`projected dividends ${money(projected)}`, `allowance ${amount}`],
+    }];
+  }
+  if (unused < 0) {
+    // Above the allowance the excess is taxed, so the saving from a filed
+    // exemption order is real money and can be ranked.
+    const taxed = -unused;
+    const rate = 26.375;   // flat investment-income rate where one applies
+    return [{
+      id: "allowance-exceeded",
+      domain: "tax",
+      title: `Investment income above the ${allowance.localName ?? allowance.label}`,
+      detail:
+        `Projected ${money(projected)} against an allowance of ${inAllowanceCurrency(amount)}. ` +
+        `About ${money(taxed)} is taxable.`,
+      action: allowance.note,
+      href: "/settings",
+      annualValue: taxed * (rate / 100),
+      basedOn: [`projected ${money(projected)}`, `allowance ${amount}`],
+    }];
+  }
+  return [];
+}
+
+/**
+ * How urgent a fund that is short of its target is, by how far short.
+ *
+ * Under half the target is critical. Between half and 80% is high. Nearer the
+ * target than that is medium: a fund at 90% is a gap to close, and ranking it
+ * with an empty fund sends the reader to the wrong thing first.
+ */
+export function shortfallSeverity(months: number, target: number): Signal["severity"] {
+  if (months < target / 2) return "critical";
+  if (months < target * 0.8) return "high";
+  return "medium";
+}
 
 /** A deadline, on the severity scale the rest of the report already uses. */
 function severityOfDeadline(daysLeft: number | null): Signal["severity"] {
@@ -264,7 +366,7 @@ async function buildSignals(scope: Scope): Promise<SignalReport> {
         `your ${runway.target}-month target — a shortfall of about ${money(shortfall)}.`,
       action: `Direct surplus here before any new investment until it reaches ${runway.target} months.`,
       href: "/#networth",
-      severity: runway.months < runway.target / 2 ? "critical" : "high",
+      severity: shortfallSeverity(runway.months, runway.target),
       basedOn: [
         `liquid ${money(runway.liquid)}`,
         `living costs ${money(living)}/mo`,
@@ -360,60 +462,36 @@ async function buildSignals(scope: Scope): Promise<SignalReport> {
   const allowance = jurisdiction.allowances[0];
 
   if (allowance?.amount && dividends.projected12 > 0 && profile.residence) {
-    const unused = allowance.amount - dividends.projected12;
-    if (unused > allowance.amount * 0.25) {
-      out.push({
-        id: "allowance-unused",
-        domain: "tax",
-        title: `${allowance.localName ?? allowance.label} largely unused`,
-        detail:
-          `Projected investment income is ${money(dividends.projected12)} against an allowance of ` +
-          `${allowance.currency ?? currency} ${allowance.amount.toLocaleString("en-US")}. ` +
-          `${money(unused)} of tax-free room goes unused this year.`,
-        action:
-          "Tax-free room does not carry forward. Distributing funds or interest-bearing " +
-          "cash held inside the allowance costs nothing to use.",
-        href: "/settings",
-        severity: "low",
-        basedOn: [`projected dividends ${money(dividends.projected12)}`,
-                  `allowance ${allowance.amount}`],
-      });
-    } else if (unused < 0) {
-      // Above the allowance the excess is taxed, so the saving from a filed
-      // exemption order is real money and can be ranked.
-      const taxed = -unused;
-      const rate = 26.375;   // flat investment-income rate where one applies
-      out.push({
-        id: "allowance-exceeded",
-        domain: "tax",
-        title: `Investment income above the ${allowance.localName ?? allowance.label}`,
-        detail:
-          `Projected ${money(dividends.projected12)} against an allowance of ` +
-          `${allowance.amount.toLocaleString("en-US")}. About ${money(taxed)} is taxable.`,
-        action: allowance.note,
-        href: "/settings",
-        annualValue: taxed * (rate / 100),
-        basedOn: [`projected ${money(dividends.projected12)}`, `allowance ${allowance.amount}`],
-      });
-    }
+    out.push(...allowanceSignals({
+      projected: dividends.projected12,
+      allowance,
+      joint: jurisdiction.jointlyAssessed?.(profile.taxAnswers),
+      suggestsJoint: jurisdiction.suggestsJointAssessment?.(profile.taxAnswers),
+      currency,
+    }));
   }
 
   /* -------------------------------- income -------------------------------- */
 
   if (m && !m.savingsWithheld && m.surplus > 0 && m.savingsRate < prefs.targetSavingsRate) {
     const gap = ((prefs.targetSavingsRate - m.savingsRate) / 100) * m.netIncome;
+    /* THE WINDOW IS NAMED. This is a typical month of the last closed months, and the
+       Overview's tiles are a window the reader picked; two honest rates for one
+       target read as one wrong figure until each says which months it is of. */
+    const window = spanOf((await baselineFor(scope)).baseline.months);
     out.push({
       id: "savings-gap",
       domain: "income",
       title: "Below your savings target",
       detail:
-        `Saving ${m.savingsRate.toFixed(1)}% against a ${prefs.targetSavingsRate}% target. ` +
+        `Saving ${m.savingsRate.toFixed(1)}% in a typical month (the median of ${window}) ` +
+        `against a ${prefs.targetSavingsRate}% target. ` +
         `Closing the gap is ${money(gap)} a month, and there is ${money(m.surplus)} of ` +
         `unallocated surplus to do it with.`,
       action: "Automate the difference on payday. A standing order beats intention.",
       href: "/#cashflow",
       severity: "medium",
-      basedOn: [`savings rate ${m.savingsRate.toFixed(1)}%`, `surplus ${money(m.surplus)}/mo`],
+      basedOn: [`savings rate ${m.savingsRate.toFixed(1)}% (${window} median)`, `surplus ${money(m.surplus)}/mo`],
     });
   }
 
@@ -736,11 +814,7 @@ async function overviewCharts(
   const subs = await listSubscriptions(scope);
   const today = new Date().toISOString().slice(0, 10);
   return {
-    assets: [
-      { label: "Cash", value: nw.liquid }, { label: "Property", value: nw.property },
-      { label: "Pension", value: nw.pensions },
-      ...pf.byAssetClass.map((a) => ({ label: a.label, value: a.value })),
-    ].filter((x) => x.value > 0),
+    assets: ownedByKind(nw, pf.byAssetClass),
     committed: await committedForecast(scope),
     pins: cliffPins(subs.filter((x) => isPrimaryKind(x.kind)), today),
   };

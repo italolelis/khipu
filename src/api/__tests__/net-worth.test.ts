@@ -112,7 +112,7 @@ const domain = (over: Partial<NetWorthData["netWorth"]> = {}, empty = false): Ne
       { name: "Broker cash", currency: "EUR", balance: 700, bucket: "investments" },
     ],
     investmentsMarketValue: null, unpricedPositions: 2,
-    investmentsValue: 5400, investmentsBasis: "mixed", costFallbackPositions: ["A", "B"],
+    investmentsValue: 5400, brokerCash: 700, investmentsBasis: "mixed", costFallbackPositions: ["A", "B"],
     stalePositions: [], oldestPriceDate: undefined, ...over,
   },
 });

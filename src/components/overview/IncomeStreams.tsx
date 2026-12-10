@@ -126,7 +126,7 @@ function Body({ w, order, currency }: { w: IncomeWindow; order: string[]; curren
                 <>
                   <span className="size-2 shrink-0 rounded-[2px]" style={{ background: colourOf(r.key, r.kind) }} aria-hidden />
                   <span className="min-w-0 flex-1 truncate">{r.label}</span>
-                  <span className="tnum text-muted-foreground">{pct(r.share, 0)}</span>
+                  <span className="tnum text-muted-foreground">{pct(r.share * 100, 0)}</span>
                   <span className="tnum w-24 text-right"><Money n={r.amount} currency={currency} /></span>
                 </>
               );
