@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { leadsWithTitle } from "@/lib/page-contract";
 import {
-  ACCOUNT_NAV, EQUITY_NAV, GOALS_NAV, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SUB_NAVS, legacyTabTarget,
+  ACCOUNT_NAV, CASHFLOW_NAV, EQUITY_NAV, GOALS_NAV, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SUB_NAVS, legacyTabTarget,
   recordPath, subHref, tabActive, tabsFor,
   type SubNav,
 } from "@/lib/navigation";
@@ -171,4 +171,31 @@ test("A LEGACY property ?view= LANDS ON THE READING BENEATH THE RECORD", () => {
   assert.equal(legacyTabTarget(PROPERTY_NAV, new URLSearchParams("view=costs"), undefined, on), "/property/12/costs");
   assert.equal(legacyTabTarget(PROPERTY_NAV, new URLSearchParams("view=purchase"), undefined, on), "/property/12");
   assert.equal(legacyTabTarget(PROPERTY_NAV, new URLSearchParams(""), "#loans", on), "/property/12/loans");
+});
+
+/* ---------------------------------------------------------------------------
+   CASHFLOW IS THREE READINGS AT THEIR OWN ROUTES (ADR-0038, #106): Month at the
+   bare route, Trend and Committed beside it. Asserted on the data, like Equity's.
+--------------------------------------------------------------------------- */
+
+test("CASHFLOW IS MONTH, TREND AND COMMITTED, and Month is the bare route", () => {
+  assert.deepEqual(CASHFLOW_NAV.items.map((i) => i.label), ["Month", "Trend", "Committed"]);
+  assert.deepEqual(CASHFLOW_NAV.items.map((i) => subHref(CASHFLOW_NAV, i.key)), [
+    "/cashflow", "/cashflow/trend", "/cashflow/committed",
+  ]);
+  for (const path of ["/cashflow", "/cashflow/trend", "/cashflow/committed"]) {
+    assert.equal(tabsFor(path), CASHFLOW_NAV, path);
+  }
+  assert.equal(tabActive(CASHFLOW_NAV, "/cashflow"), "month");
+  assert.equal(tabActive(CASHFLOW_NAV, "/cashflow/committed"), "committed");
+  assert.equal(tabsFor("/cashflow/nonsense"), undefined);
+});
+
+test("THE MONTH IS MONTH'S ALONE: no tab carries ?month= to a reading it does not describe", () => {
+  /* Trend is a window of closed months and Committed looks forward, so a month
+     carried to either would be a filter that silently does nothing there. */
+  const params = new URLSearchParams("month=2026-10");
+  assert.equal(subHref(CASHFLOW_NAV, "trend", params), "/cashflow/trend");
+  assert.equal(subHref(CASHFLOW_NAV, "committed", params), "/cashflow/committed");
+  assert.deepEqual(CASHFLOW_NAV.carry, []);
 });

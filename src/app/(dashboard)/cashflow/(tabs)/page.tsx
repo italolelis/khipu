@@ -32,8 +32,11 @@ export default async function CashflowPage(
   const asked = Array.isArray(raw) ? raw[0] : raw;
   /* VALIDATED AND CLAMPED IN THE OPERATION (`services/cashflow.ts`), which the
      API reaches too: a hand-edited or stale `?month=` lands on a real month
-     rather than on a convincing empty page. */
-  const c = await getCashflow(sessionContext(scope), { month: asked });
+     rather than on a convincing empty page.
+
+   AND WITH NO MONTH AT ALL IT OPENS ON THE LAST CLOSED ONE (ADR-0038), not the newest: on the
+   third of the month the newest is three days of spending, read as a month. */
+  const c = await getCashflow(sessionContext(scope), { month: asked, reading: "month" });
 
   return (
     <Cashflow
@@ -45,11 +48,9 @@ export default async function CashflowPage(
          whole list, unfiltered: a Subcategory whose parent had been filtered
          out would be drawn as though it were top level. */
       categories={c.categories}
-      committed={c.committed}
-      /* A TOTAL THAT LEFT SOMETHING OUT MUST SAY SO, beside the total — the
-         same rule NetWorth follows for an account with no rate. */
-      committedExcluded={c.committedExcluded}
-      committedSources={c.committedSources}
+      /* THE MONTH RUNNING, AS ONE LINE. With no `?month=` the page opens on the last CLOSED
+         month (`pickMonth`), and this is how the month in progress stays one click away. */
+      pace={c.pace}
     />
   );
 }
