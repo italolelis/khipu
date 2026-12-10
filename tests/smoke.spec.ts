@@ -3934,28 +3934,34 @@ test.describe("the section rail", () => {
     }
   });
 
-  test("THE SIDEBAR CONTAINS NO SUBMENU ON ANY ROUTE", async ({ page }) => {
+  /* ONE TEST PER ROUTE, like the sweeps above: forty routes in one test ran 14.2s of the 15s
+     budget alone and timed out whenever the rest of the suite wanted the same server. */
+  // `/privacy` is outside the frame and has no rail.
+  for (const path of PAGES.filter((p) => p !== "/privacy")) test(`THE SIDEBAR CONTAINS NO SUBMENU ON ${path}`, async ({ page }) => {
     /* ADR-0030 built (khipu-private#415). Walked over `PAGES`, which holds every tab route as
        well as every bare one, so a section that regrows a chevron or a nested
        reading list fails on its own route. Two things are asserted, because a
        submenu is either a disclosure control or a second row marked current:
-       the only `aria-expanded` button in the rail is the collapse toggle, and at
+       the only `aria-expanded` buttons in the rail are the collapse toggle and the avatar menu, and at
        most one row is marked. */
-    // `/privacy` is outside the frame and has no rail.
-    for (const path of PAGES.filter((p) => p !== "/privacy")) {
-      await page.goto(path);
-      await page.waitForLoadState("domcontentloaded");
-      const box = rail(page);
-      await expect(box, `${path} has no rail`).toBeVisible();
-      const toggles = await box.locator("button[aria-expanded]").evaluateAll(
-        (els) => els.map((e) => e.getAttribute("aria-label")),
-      );
-      expect(toggles.filter((l) => !/sidebar/i.test(l ?? "")),
-        `${path}: the rail has a disclosure control other than the collapse toggle`).toEqual([]);
-      expect(await box.locator(".rail-sub").count(), `${path}: the rail has a submenu`).toBe(0);
-      const marked = await box.locator('[aria-current="page"]').count();
-      expect(marked, `${path}: the rail marks ${marked} rows`).toBeLessThanOrEqual(1);
-    }
+    await page.goto(path);
+    await page.waitForLoadState("domcontentloaded");
+    const box = rail(page);
+    await expect(box, `${path} has no rail`).toBeVisible();
+    /* THE AVATAR MENU IS NOT A SECTION SUBMENU (#102, ADR-0038): it sits at the rail's foot
+       and opens Account and Settings, the two doors that are not places showing money. It is
+       told apart by what it IS (a `menu` popup named "... account menu"), not by being the
+       only other button, so a section row that grows a disclosure still fails here. */
+    const toggles = await box.locator("button[aria-expanded]").evaluateAll(
+      (els) => els.map((e) => ({ label: e.getAttribute("aria-label") ?? "", popup: e.getAttribute("aria-haspopup") })),
+    );
+    const isAvatarMenu = (t: { label: string; popup: string | null }) =>
+      t.popup === "menu" && /account menu$/i.test(t.label);
+    expect(toggles.filter((t) => !/sidebar/i.test(t.label) && !isAvatarMenu(t)).map((t) => t.label),
+      `${path}: the rail has a disclosure control other than the collapse toggle and the avatar menu`).toEqual([]);
+    expect(await box.locator(".rail-sub").count(), `${path}: the rail has a submenu`).toBe(0);
+    const marked = await box.locator('[aria-current="page"]').count();
+    expect(marked, `${path}: the rail marks ${marked} rows`).toBeLessThanOrEqual(1);
   });
 
   /* -------------------------------------------------------------------------
@@ -4461,7 +4467,10 @@ test.describe("the phone's bottom bar", () => {
     } else {
       await expect(rail(page)).toBeVisible();
       await expect(destinations(page)).toHaveCount(0);
-      await expect(page.locator('[data-slot="sources-status"]')).toHaveCount(0);
+      /* THE TOP BAR'S SOURCES LINK IS PHONE-ONLY BY `sm:hidden`: it is in the DOM and is
+         `display: none`, which takes it out of view and the accessibility tree. A wide screen
+         has Sources as a row in the rail, so the claim is that it is hidden, not absent. */
+      await expect(page.locator('[data-slot="sources-status"]')).toBeHidden();
     }
   });
 
@@ -4516,7 +4525,15 @@ test.describe("the phone's bottom bar", () => {
     test.skip(!onPhone(page), "there is no bottom bar on a wide screen");
     await page.goto("/transactions");
     await page.waitForLoadState("domcontentloaded");
-    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    /* SCROLL TO THE END AND WAIT UNTIL IT IS THE END. `boundingBox` is viewport-relative, so
+       the footer's y is only comparable with the bar's once the page has stopped growing under
+       the scroll (a late panel, a font swap): the first version scrolled once, measured the
+       footer at page-y 2246 beside a bar at viewport-y 783, and failed on the coordinates
+       rather than on the bar. */
+    await expect.poll(async () => page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      return Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight - 1;
+    })).toBe(true);
     const bar = await destinations(page).boundingBox();
     const foot = await page.locator("main footer").boundingBox();
     expect(bar, "the bar has no box").not.toBeNull();
