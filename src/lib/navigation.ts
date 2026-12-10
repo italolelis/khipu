@@ -509,15 +509,6 @@ export const SETTINGS_PANELS: SubSection[] = [
      explaining upload here, which is where several paragraphs used to go. */
   { key: "connections", label: "Connections", icon: Plug,
     blurb: "Banks and brokers Khipu can fetch from on its own, unattended." },
-  /* THE DEFINITION WENT AND THE POINTER STAYED. "The labels your spending gets
-     sorted into — Groceries, Rent, Travel" tells an owner-first reader what a
-     category is, which is the one thing they certainly know; "how much each should
-     cost is set under Budget" tells them where something they came looking for
-     ISN'T, which they cannot work out. This reading also has the least room in the
-     app: 36 category names sit above the fold, so its word count grows with the
-     data and only these two sentences are anybody's to cut. */
-  { key: "rules", label: "Categories & rules", icon: Tags,
-    blurb: "Labels for your spending, and the rules that apply them. What each should cost is set under Budget." },
   /* ONE READING, BECAUSE THEY WERE THE SAME SHAPE TWICE. Market data was a price
      feed and a symbol match; AI analysis was a model key and a choice of model.
      Both are "paste a key from somebody else's service and say what to do with
@@ -552,8 +543,9 @@ export const SETTINGS_NAV: SubNav = {
   /* TABS AT ROUTES (ADR-0030, khipu-private#413). A hash never reaches the server, so the page
      awaited every panel's data before the browser said which one it wanted, and the
      only defence was route handlers for the two costly reads. A route per panel
-     reads exactly what it draws. `/settings#rules` still works: `SectionTabs`
-     replaces it with `/settings/rules` in the browser. */
+     reads exactly what it draws. (`/settings#rules` and the `/settings/rules` route
+     left with the Categories and rules panel, ADR-0038: the route redirects through
+     `MOVED_ROUTES`, and a fragment names no panel here any more, so it stays put.) */
   carry: [], items: SETTINGS_PANELS,
 };
 
@@ -685,7 +677,8 @@ export const GOALS_NAV: SubNav = {
 };
 
 /**
- * Transactions' readings: the ledger, and the queue of what has no Category (khipu-private#414).
+ * Transactions' readings: the ledger, the queue of what has no Category (khipu-private#414),
+ * and the Categories and Rules that empty it.
  *
  * `all` IS THE BARE ROUTE, so every existing `/transactions?view=uncategorised`
  * bookmark is still the ledger with that filter on; the filters (`view`, `q`,
@@ -699,6 +692,14 @@ export const TRANSACTIONS_VIEWS: SubSection[] = [
     blurb: "Every row, searchable and filterable: sort them, split them, write rules." },
   { key: "review", label: "Review", icon: ListChecks,
     blurb: "What has no Category yet, a merchant at a time: file it by hand, or file it for good with a rule." },
+  /* A RULE LIVES BESIDE THE QUEUE IT EMPTIES (ADR-0038). This was Settings' second
+     panel; a Rule written from Review is now one tab from the rows it filed. THE
+     BLURB IS THE OLD PANEL'S, pointer and all: "what each should cost is set under
+     Budget" tells a reader where something they came looking for ISN'T. The tab has
+     the least room in the app (36 category names sit above the fold), so its word
+     count grows with the data and only these two sentences are anybody's to cut. */
+  { key: "rules", label: "Categories & rules", icon: Tags,
+    blurb: "Labels for your spending, and the rules that apply them. What each should cost is set under Budget." },
 ];
 
 export const TRANSACTIONS_NAV: SubNav = {

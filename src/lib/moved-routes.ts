@@ -47,9 +47,15 @@ export interface MovedRoute {
 }
 
 /* The moves the redesign makes are added by the tickets that move them
-   (`/accounts`, `/import`, Settings' Connections, `/settings/rules`). Nothing has
-   moved yet, so this is empty on purpose. */
-export const MOVED_ROUTES: readonly MovedRoute[] = [];
+   (`/accounts`, `/import`, Settings' Connections). A route is listed in the commit
+   that deletes its page, never before: the test below refuses a `from` that still
+   has one. */
+export const MOVED_ROUTES: readonly MovedRoute[] = [
+  /* A Rule lives beside the queue it empties (ADR-0038). The page is the third
+     Transactions tab now, and a bookmark to the old Settings tab, with its query,
+     lands on it. */
+  { from: "/settings/rules", to: "/transactions/rules" },
+];
 
 /** One Next `redirects()` entry per move: permanent, query string carried by Next. */
 export function movedRedirects(
