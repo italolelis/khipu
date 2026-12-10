@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inferAssetClass } from "@/lib/portfolio";
+import { analysePortfolio, inferAssetClass, inferGeography } from "@/lib/portfolio";
+import { healthScore } from "@/lib/health-score";
 
 /* ---------------------------------------------------------------------------
    What a holding is, for the chart that says what share of a portfolio is what.
@@ -68,4 +69,55 @@ test("nothing else was reclassified on the way", () => {
     "Bonds");
   // A genuinely unknown holding must still say so rather than borrow a class.
   assert.equal(inferAssetClass({ name: "Something nobody classified" }), "Unclassified");
+});
+
+test("A REIT WITHOUT THE WORD 'REIT' IS REAL ESTATE, AND A COMPANY NAMED 'GLOBAL' IS NOT A GLOBAL FUND", () => {
+  /* "Realty" is how a REIT's name reads; "Global" is in a company's name as often as in a fund's.
+     Only a fund's name says where its exposure is. A company's domicile is the better proxy. */
+  assert.equal(inferAssetClass({ name: "Northgate Realty Income Trust", assetClass: "stock" }), "Real estate");
+  assert.equal(inferGeography({ name: "Acme Global Inc", isin: "US0000000002" }), "United States");
+  assert.equal(inferGeography({ name: "Example Global Aggregate UCITS ETF", isin: "IE0000000001" }), "Global");
+});
+
+/* The points one check of the health score earns for these slices, everything else left empty. */
+const points = (id: string, classes: Array<{ label: string; value: number }>) => healthScore({
+  months: 0, income: 0, fixed: 0, variable: 0, invest: 0, investedMonths: 0, checking: 0, savings: 0,
+  emergencyMonths: 3, targetInvestRate: 20, pension: { held: 0, contributing: false }, classes,
+}).checks.find((c) => c.id === id)!.points;
+
+const slices = (of: Array<{ label: string; value: number; weight: number; count: number }>) =>
+  of.map((s) => [s.label, s.value, s.weight, s.count]);
+
+test("THE ALLOCATION SLICES AND THE SPREAD POINTS, WORKED OUT BY HAND", () => {
+  /* 300 + 100 + 600 = 1000, so a value over 10 is its percentage. The realty trust is real
+     estate. The two companies' ISINs put 300 + 100 in the United States. */
+  const a = analysePortfolio([
+    { name: "Northgate Realty Income Trust", assetClass: "stock", isin: "US0000000001", value: 300 },
+    { name: "Acme Global Inc", assetClass: "stock", isin: "US0000000002", value: 100 },
+    { name: "Example Global Aggregate UCITS ETF", assetClass: "bond-etf", isin: "IE0000000001", value: 600 },
+  ]);
+  assert.deepEqual(slices(a.byAssetClass), [["Bonds", 600, 60, 1], ["Real estate", 300, 30, 1], ["Individual stocks", 100, 10, 1]]);
+  assert.deepEqual(slices(a.byGeography), [["Global", 600, 60, 1], ["United States", 400, 40, 2]]);
+  /* Spread: three classes at 5% or more earn (3 - 1) / (4 - 1) of 10 points, rounded down. */
+  assert.equal(points("diversification", a.byAssetClass), 6);
+});
+
+test("A BOND ISSUED BY A REALTY COMPANY STAYS A BOND, AND THE REALTY TRUST IS REAL ESTATE", () => {
+  /* The broker classes the 4.25% note as a bond; its issuer's name says "Realty". The trust, classed as a stock,
+     is real estate. 300 + 100 = 400, so the weights are 75% and 25%. */
+  const a = analysePortfolio([
+    { name: "Northgate Realty Income Trust", assetClass: "stock", value: 300 },
+    { name: "Harbor Realty 4.25% 2032", assetClass: "bond", value: 100 },
+  ]);
+  assert.deepEqual(slices(a.byAssetClass), [["Real estate", 300, 75, 1], ["Bonds", 100, 25, 1]]);
+});
+
+test("A REALTY FUND LEAVES THE ETF SHARE, WORKED OUT BY HAND", () => {
+  /* 700 of 1000 is the realty fund, so 30% is in ETFs: 30 / 40 of 9 points, rounded down. */
+  const a = analysePortfolio([
+    { name: "Harbor Realty ETF", assetClass: "equity-etf", value: 700 },
+    { name: "Example World ETF", assetClass: "equity-etf", value: 300 },
+  ]);
+  assert.deepEqual(slices(a.byAssetClass), [["Real estate", 700, 70, 1], ["Equity ETF", 300, 30, 1]]);
+  assert.equal(points("etfs", a.byAssetClass), 6);
 });

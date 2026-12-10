@@ -102,7 +102,7 @@ const GEO_HINTS: Array<[RegExp, string]> = [
 
 const CLASS_HINTS: Array<[RegExp, string]> = [
   [/bond|aggregate|treasury|gov/i, "Bonds"],
-  [/property|reit|immobil|real estate/i, "Real estate"],
+  [/property|reit|realty|immobil|real estate/i, "Real estate"],
   [/gold|commodit/i, "Commodities"],
   [/crypto|bitcoin|ethereum/i, "Crypto"],
 ];
@@ -133,7 +133,12 @@ const isFund = (h: { name: string; assetClass?: string }) =>
 /** Infer geography from the instrument name, then from its ISIN domicile. */
 export function inferGeography(h: { name: string; isin?: string; geography?: string }): string {
   if (h.geography && h.geography !== "unknown") return h.geography;
-  for (const [re, g] of GEO_HINTS) if (re.test(h.name)) return g;
+  for (const [re, g] of GEO_HINTS) {
+    // "Global" in a company's name ("Acme Global Inc") says nothing about where it earns;
+    // only a fund's name says its scope. A company falls through to its domicile below.
+    if (g === "Global" && !isFund(h)) continue;
+    if (re.test(h.name)) return g;
+  }
   // Only for single companies — a fund's domicile says nothing about exposure.
   if (h.isin && !isFund(h)) {
     const c = ISIN_COUNTRY[h.isin.slice(0, 2).toUpperCase()];
@@ -166,6 +171,9 @@ export function inferAssetClass(h: { name: string; isin?: string; assetClass?: s
 
   for (const [re, c] of CLASS_HINTS) {
     if (!re.test(h.name)) continue;
+    /* A BOND THE BROKER CLASSED AS ONE IS NOT REAL ESTATE because its issuer is called "Realty". The hint
+       reads the instrument's name, and a name that says only who issued it says nothing of what it is. */
+    if (c === "Real estate" && (h.assetClass === "bond" || h.assetClass === "bond-etf")) continue;
     /* THE NAME BEATS THE BROKER'S CLASS, EXCEPT FOR CRYPTO, and the asymmetry is
        measured rather than tidy. Two real bond funds in this database carry
        `equity-etf` — a broker's classification is coarse and the name is the

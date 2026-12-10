@@ -152,6 +152,34 @@ test("THE GAIN IS SHOWN WHERE EVERY POSITION IS PRICED", () => {
   assert.match(reading(html), /unrealised, against cost/);
 });
 
+test("THE HERO COUNTS THE ASSET CLASSES THE ALLOCATION NAMES, WORKED OUT BY HAND", () => {
+  /* A realty trust, a company with "Global" in its name, a bond fund and a bond issued by a realty
+     company are three classes: real estate, individual stocks and bonds (the note is a bond, not real
+     estate). Before the realty rule the trust was a stock, so the same holdings read as two. */
+  const mixed = data({ holdings: [
+    holding({ name: "Northgate Realty Income Trust", isin: "US0000000001", symbol: "NRIT", securityId: "US0000000001", assetClass: "stock", value: 300, costBasis: 300, marketValue: 300 }),
+    holding({ name: "Acme Global Inc", isin: "US0000000002", symbol: "ACMEG", securityId: "US0000000002", assetClass: "stock", value: 100, costBasis: 100, marketValue: 100 }),
+    holding({ name: "Example Global Aggregate UCITS ETF", isin: "IE0000000001", symbol: "EXGAGG", securityId: "IE0000000001", assetClass: "bond-etf", value: 600, costBasis: 600, marketValue: 600 }),
+    holding({ name: "Harbor Realty 4.25% 2032", isin: undefined, symbol: undefined, securityId: "name:harbor realty 4.25% 2032", assetClass: "bond", value: 100, costBasis: 100, marketValue: 100 }),
+  ] });
+  const read = reading(draw({ data: mixed }));
+  assert.match(read, /4 positions/);
+  assert.match(read, /across 3 asset classes/);
+});
+
+/* `holding()` names a fund of its own; a row added below that is not about the instrument takes this one. */
+const invented = {
+  name: "Example World ETF", isin: "IE0000000002", symbol: "EXWLD", securityId: "IE0000000002",
+};
+
+test("THE HOLDINGS' COST IS CALLED COST BASIS, AND 'PAID IN' IS KEPT FOR THE CASH-FLOW FIGURE", () => {
+  /* "Paid in" is the money the reader put in, which Returns measures; this sum is what the
+     holdings cost, and the two can differ (a gain taken, a market-carried import). */
+  const read = reading(draw({ data: data({ holdings: [holding(invented)] }) }));
+  assert.match(read, /cost basis/);
+  assert.doesNotMatch(read, /paid in/);
+});
+
 test("A PARTLY-PRICED PORTFOLIO WITHHOLDS THE GAIN AND SAYS WHAT IS MISSING", () => {
   /* Comparing a partly-priced total against the full cost base produces a gain
      that is simply wrong, so it is withheld rather than estimated — and the
