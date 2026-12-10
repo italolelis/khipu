@@ -2648,6 +2648,9 @@ const PAGES = [
   "/account/security", "/account/tokens",
   /* Goals' Retirement tab, for the same reason. */
   "/goals/retirement",
+  /* CASHFLOW'S TWO OTHER TABS (#106, ADR-0038): Trend and Committed, each its own route and hero.
+     The bare `/cashflow` above is Month. */
+  "/cashflow/trend", "/cashflow/committed",
   /* PORTFOLIO'S SEVEN OTHER TABS (khipu-private#410), each its own route with its own hero. The
      bare `/portfolio` above is Allocation. They were walked as `?view=` entries
      before and the contract could only approximate them. */

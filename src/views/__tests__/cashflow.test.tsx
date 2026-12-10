@@ -10,8 +10,7 @@ const { financeSchema } = await import("@/lib/schema");
 import type { FinanceData, Period } from "@/lib/schema";
 import type { Nestable } from "@/lib/category-tree";
 import type { MonthRef } from "@/db/rollup";
-import type { ExpectedMonth } from "@/lib/planning/outlook";
-import type { ExcludedCharge } from "@/lib/planning/types";
+import type { Pace } from "@/lib/cashflow-month";
 
 /* ---------------------------------------------------------------------------
    One month, and the two tiles that are a share of an income that may not exist.
@@ -69,37 +68,23 @@ const months = (): MonthRef[] => [
   { id: "2026-06", label: "June 2026", shortLabel: "Jun", coverage: "full", derived: false },
 ];
 
-/**
- * Four months, and the first one is part-spent.
- *
- * `typicalMonth` SKIPS IT DELIBERATELY — whatever was due on the 3rd has already
- * left and is a transaction now, so counting it drags the figure down for a
- * reason that has nothing to do with what a month costs. So the median is over
- * the other three, and their shape is the one that broke the old mean: two
- * ordinary months and one off-plan handover.
- */
-const committed = (): ExpectedMonth[] => [
-  { month: "2026-08", total: 300, byCategory: new Map([["c1", 300]]), charges: [] },
-  { month: "2026-09", total: 620, byCategory: new Map([["c1", 620]]), charges: [] },
-  { month: "2026-10", total: 620, byCategory: new Map([["c1", 620]]), charges: [] },
-  { month: "2026-11", total: 12_000, byCategory: new Map([["c1", 12_000]]), charges: [] },
-];
+const pace: Pace = {
+  month: "2026-08", label: "August 2026", day: 10, daysInMonth: 31,
+  soFar: 656, typical: 1_166, projected: 2_033.6,
+};
 
 const draw = (opts: {
   data?: FinanceData;
   period?: Period | undefined;
   categories?: Nestable[];
-  committed?: ExpectedMonth[];
-  excluded?: ExcludedCharge[];
+  pace?: Pace;
 } = {}) => render(
   <Cashflow
     data={opts.data ?? data()}
     months={months()}
     period={"period" in opts ? opts.period : period()}
     categories={opts.categories ?? categories()}
-    committed={opts.committed ?? committed()}
-    committedExcluded={opts.excluded ?? []}
-    committedSources={["Subscriptions"]}
+    pace={opts.pace}
   />,
 );
 
@@ -120,7 +105,8 @@ const columns = (html: string): Set<string> => {
 
 test("THE PAGE CONTRACT: with a month and with none", () => {
   pageContract(draw(), "/cashflow");
-  pageContract(draw({ period: undefined, committed: [] }), "/cashflow, nothing imported");
+  pageContract(draw({ pace }), "/cashflow, with the month running as a line");
+  pageContract(draw({ period: undefined }), "/cashflow, nothing imported");
 });
 
 test("THE HERO IS THE MONTH'S INCOME AND ITS SURPLUS IS THE DELTA", () => {
@@ -199,76 +185,6 @@ test("PARTIAL COVERAGE IS A WARNING BESIDE THE FIGURE IT QUALIFIES", () => {
   }));
 
   assert.match(read, /one account's statements start mid-month/);
-});
-
-test("THE FORECAST SAYS NOTHING IN IT HAS HAPPENED, and names where it came from", () => {
-  /* A forecast above the actuals made the page open on a number that has not
-     happened yet; it keeps its prominence as the first card under the figures. */
-  const read = reading(draw());
-
-  assert.match(read, /a month, already committed/);
-  assert.match(read, /over the next 4 months, from subscriptions you have recorded/);
-  assert.match(read, /None of it has happened yet/);
-});
-
-test("and the typical month is a median, so one heavy month does not become every month", () => {
-  /* An off-plan handover in one month made the mean true of NO month in the
-     series: 620, 620 and 12,000 have a mean of €4,413 and a median of €620, and
-     the mean was rendered at figure size under the words "a month, already
-     committed". Nothing is hidden by the median — the window's total is beside it
-     and the heaviest month is named. */
-  const read = reading(draw());
-
-  assert.match(read, /€620\s*a month, already committed/);
-  assert.doesNotMatch(read, /€4,413/);
-  assert.match(read, /€13,540 over the next 4 months/);
-  assert.match(read, /Heaviest is Nov(ember)? 2026 at €12,000/);
-});
-
-test("A COMMITMENT THE FORECAST COULD NOT CONVERT IS NAMED BESIDE THE TOTAL", () => {
-  /* Same rule Net worth follows for an account with no rate: a total that left
-     something out says so where the total is, or the reader cannot know it is
-     short. */
-  const read = reading(draw({
-    excluded: [{
-      date: "2026-09-01", amount: 40, currency: "CHF", label: "Swiss policy",
-      sourceId: "subscriptions", ref: "sub:9", reason: "no rate for CHF is available",
-    }],
-  }));
-
-  assert.match(read, /One commitment is not\s*in this figure/);
-  assert.match(read, /no rate for CHF is available/);
-  assert.match(read, /Swiss policy \(CHF\s*40\)/);
-});
-
-test("and twelve charges from one commitment are one line, not twelve problems", () => {
-  /* "Swiss thing, Swiss thing, Swiss thing, and 8 more" — deduped on
-     (sourceId, ref), the same key the total uses. */
-  const read = reading(draw({
-    excluded: Array.from({ length: 12 }, (_, i) => ({
-      date: `2026-${String(i + 1).padStart(2, "0")}-01`, amount: 40, currency: "CHF",
-      label: "Swiss policy", sourceId: "subscriptions", ref: "sub:9",
-      reason: "no rate for CHF is available",
-    })),
-  }));
-
-  assert.match(read, /One commitment is not/);
-  assert.doesNotMatch(read, /12 commitments|and 8 more/);
-});
-
-test("AN ALL-EXCLUDED FORECAST STILL SAYS WHAT IT LEFT OUT", () => {
-  /* The card returned null when no month had a total, and took the named
-     exclusions down with it — the one case where saying something matters most
-     rendered nothing at all. */
-  const read = reading(draw({
-    committed: [{ month: "2026-09", total: 0, byCategory: new Map(), charges: [] }],
-    excluded: [{
-      date: "2026-09-01", amount: 40, currency: "CHF", label: "Swiss policy",
-      sourceId: "subscriptions", ref: "sub:9", reason: "no rate for CHF is available",
-    }],
-  }));
-
-  assert.match(read, /Swiss policy/);
 });
 
 test("the reader lands on the flow, and the other two readings are offered rather than stacked", () => {
@@ -380,7 +296,7 @@ test("WITH NOTHING IMPORTED IT SAYS WHAT MAKES A MONTH, not what to add to a fix
   /* The copy used to say "add a `periods` array" — the right sentence for
      whoever seeded the database and the wrong one for a reader who has just
      installed this. */
-  const read = reading(draw({ period: undefined, committed: [] }));
+  const read = reading(draw({ period: undefined }));
 
   assert.match(read, /0\s*months recorded yet/);
   assert.match(read, /built by grouping transactions into months/);
@@ -429,4 +345,54 @@ test("PRIVACY: a period note containing an amount is blurred", (t) => {
   privacyContract(t, "/cashflow (with note)", () =>
     draw({ period: period({ note: "€1,234 is still uncategorised. Open Transactions to fix it." }) }),
   );
+});
+
+/* ---------------------------------------------------------------------------
+   THE MONTH IN PROGRESS IS ONE LINE (ADR-0038, #106). The page opens on the last closed month,
+   so this line is how the running one stays a click away; it is also what the figure above it is
+   NOT, which is why the two shapes are asserted.
+--------------------------------------------------------------------------- */
+
+test("THE PACE LINE STATES THE RUNNING MONTH AND LINKS TO IT", () => {
+  const html = draw({ pace });
+  const read = reading(html);
+
+  assert.match(read, /August 2026 so far: €656\s*discretionary by day 10/);
+  assert.match(read, /on course for €2,034\s*against a typical €1,166/);
+  assert.match(html, /<a [^>]*href="\/cashflow\?month=2026-08"[^>]*>Open August 2026<\/a>/,
+    "the line does not link to the month in progress");
+});
+
+test("EARLY IN THE MONTH THE LINE SAYS WHAT WAS SPENT AND DOES NOT EXTRAPOLATE", () => {
+  const { projected: _p, ...early } = pace;
+  const read = reading(draw({ pace: { ...early, day: 3 } }));
+
+  assert.match(read, /by day 3, too early to project the month/);
+  assert.doesNotMatch(read, /on course for/);
+});
+
+test("with no typical month the line projects without comparing", () => {
+  const { typical: _t, ...bare } = pace;
+  const read = reading(draw({ pace: bare }));
+
+  assert.match(read, /on course for €2,034/);
+  assert.doesNotMatch(read, /against a typical/);
+});
+
+test("with no month running there is no pace line", () => {
+  assert.doesNotMatch(reading(draw()), /so far:|Open August/);
+});
+
+test("VIEWING THE RUNNING MONTH SAYS IT IS PART OF ONE, and does not link to itself", () => {
+  /* A reader who arrives by URL, or by the pace line, must not take three days of spending for a month. */
+  const html = draw({ pace: { ...pace, month: "2026-07", label: "July 2026" } });
+  const read = reading(html);
+
+  assert.match(read, /July 2026 is still running, day 10 of 31/);
+  assert.match(read, /not a month's yet/);
+  assert.doesNotMatch(html, /Open July 2026/);
+});
+
+test("THE COMMITTED OUTLOOK IS NOT ON THE MONTH TAB: it is the Committed tab's", () => {
+  assert.doesNotMatch(reading(draw()), /already committed/);
 });

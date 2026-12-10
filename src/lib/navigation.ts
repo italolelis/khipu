@@ -38,6 +38,12 @@ import {
 
 export type NavStatus = "ready" | "soon";
 
+/* --- MOVED ROUTES (#114): paths that left for another section. The list and the
+   argument for where it redirects live in `moved-routes.ts`; re-exported so this
+   stays the one map of the app. --- */
+export { MOVED_ROUTES, type MovedRoute } from "./moved-routes";
+/* --- end MOVED ROUTES --- */
+
 export type NavItem = {
   /** The nav key, and the last segment of the route. */
   key: string;
@@ -732,8 +738,34 @@ export const TAX_NAV: SubNav = {
   carry: [], items: TAX_VIEWS,
 };
 
+/* ---- Cashflow's readings (#106, ADR-0038): begin ---- */
+/**
+ * Cashflow's readings: a month, the months in a row, and what is already spoken for.
+ *
+ * `month` IS THE BARE ROUTE AND OPENS ON THE LAST CLOSED MONTH (`lib/cashflow-month.ts`),
+ * so a link to `/cashflow` never lands on three days of spending. Its Flow / Ranked /
+ * Figures switch stays a switch: one month's rollup drawn three ways. `?month=` is
+ * Month's alone, so nothing is carried: Trend is a window of closed months and
+ * Committed looks forward, and a month carried to either would be a filter that
+ * silently does nothing there.
+ */
+export const CASHFLOW_VIEWS: SubSection[] = [
+  { key: "month", label: "Month", icon: CalendarDays,
+    blurb: "One closed month: what came in, where it went, and what is left over." },
+  { key: "trend", label: "Trend", icon: LineChart,
+    blurb: "The closed months in a row: income against what went out, month by month." },
+  { key: "committed", label: "Committed", icon: Repeat,
+    blurb: "What is already spoken for in the months ahead, from the contracts you have recorded." },
+];
+
+export const CASHFLOW_NAV: SubNav = {
+  section: "cashflow", label: "Cashflow", path: "/cashflow",
+  carry: [], items: CASHFLOW_VIEWS,
+};
+/* ---- Cashflow's readings: end ---- */
+
 export const SUB_NAVS: SubNav[] = [
-  PORTFOLIO_NAV, PROPERTY_NAV, EQUITY_NAV, GOALS_NAV, SETTINGS_NAV, ACCOUNT_NAV, TRANSACTIONS_NAV, TAX_NAV,
+  CASHFLOW_NAV, PORTFOLIO_NAV, PROPERTY_NAV, EQUITY_NAV, GOALS_NAV, SETTINGS_NAV, ACCOUNT_NAV, TRANSACTIONS_NAV, TAX_NAV,
 ];
 
 /**

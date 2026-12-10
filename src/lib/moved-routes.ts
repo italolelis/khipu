@@ -1,0 +1,87 @@
+/* ---------------------------------------------------------------------------
+   Routes that moved to a different section, and where they went.
+
+   THE LEGACY `?view=` / `#hash` REDIRECT CANNOT EXPRESS THIS. `legacyTabTarget`
+   answers "this reading is now a tab of the SAME section", and it is called by
+   the section's own page, so it only ever runs on a path that still exists. A
+   page that left for another section (ADR-0038: `/accounts` to `/sources`, and
+   so on) has no page left to call anything, and a bookmark or a link from an
+   email, the README or an agent's memory would meet a 404 on a path the reader
+   was entitled to keep.
+
+   ONE LIST, AND IT IS DATA. A move is a line in `MOVED_ROUTES`; nothing else in
+   the app changes. `next.config.ts` turns the list into Next `redirects()`
+   entries, which answer with a 308 BEFORE the proxy and before any page renders,
+   and which pass the request's query string through to the destination
+   (`redirects.md`: "any query values provided in the request will be passed
+   through"), so a bookmarked filter survives the move. 308 and not 307 so the
+   reader's bookmark and any cache are rewritten.
+
+   REJECTED: a page-level `permanentRedirect()` per moved route, the way
+   `redirectLegacyTab` does for a tab. It needs a page file kept alive at the old
+   path for ever, each one hand-writing its own redirect (the thing this list
+   exists to stop: "no page hand-writes a redirect for a moved route"), and it
+   runs after the proxy's login redirect, so a signed-out bookmark would bounce
+   through sign-in to a path that then redirects again. REJECTED TOO: a branch in
+   `proxy.ts`. That file says it is not the authorisation boundary and must not
+   widen; a path map does not belong in it, and a config redirect needs no
+   matcher entry to stay in step with.
+
+   THIS FILE IS PURE, with no icons and no imports, because `next.config.ts`
+   loads it at build time and `lib/navigation.ts` (which re-exports it, so the
+   table stays the one map of the app) pulls in a whole icon set.
+
+   EXACT PATHS ONLY. A `from` is matched whole: `/settings/rules` moving does not
+   move `/settings/rules/12`, and a prefix match would swallow a route that did
+   not move. A move that carries children lists each of them. `moved-routes.test.ts`
+   refuses a `from` that still has a page (the redirect would shadow it), a `to`
+   with no page, a chain (a `to` that is itself a `from`) and any character Next
+   would read as a pattern.
+--------------------------------------------------------------------------- */
+
+export interface MovedRoute {
+  /** The path that no longer has a page. Exact, starts with `/`, no pattern syntax. */
+  from: string;
+  /** The route that answers for it now. A page that exists. */
+  to: string;
+}
+
+/* The moves the redesign makes are added by the tickets that move them
+   (`/accounts`, `/import`, Settings' Connections, `/settings/rules`). Nothing has
+   moved yet, so this is empty on purpose. */
+export const MOVED_ROUTES: readonly MovedRoute[] = [];
+
+/** One Next `redirects()` entry per move: permanent, query string carried by Next. */
+export function movedRedirects(
+  moves: readonly MovedRoute[] = MOVED_ROUTES,
+): { source: string; destination: string; permanent: true }[] {
+  return moves.map((m) => ({ source: m.from, destination: m.to, permanent: true }));
+}
+
+/** What Next would read as a pattern in a `source`, which a literal path must not contain. */
+const PATTERN_SYNTAX = /[:*()?{}[\]+\\]/;
+
+/**
+ * The problems with a list of moves, as sentences; empty when it is sound.
+ * `routeExists` is the caller's answer to "is there a page at this path" so the
+ * check is the same over the real list and over a list a test supplies.
+ */
+export function movedRouteProblems(
+  moves: readonly MovedRoute[], routeExists: (path: string) => boolean,
+): string[] {
+  const problems: string[] = [];
+  const froms = new Set<string>();
+  for (const { from, to } of moves) {
+    if (!from.startsWith("/") || !to.startsWith("/")) problems.push(`${from} -> ${to}: paths start with "/"`);
+    if (PATTERN_SYNTAX.test(from)) problems.push(`${from}: a source with pattern syntax is not an exact path`);
+    if (from === to) problems.push(`${from}: moves onto itself`);
+    if (froms.has(from)) problems.push(`${from}: listed twice`);
+    froms.add(from);
+    if (routeExists(from)) problems.push(`${from}: still has a page, so the redirect would shadow it`);
+    if (!routeExists(to)) problems.push(`${from} -> ${to}: ${to} is not a route`);
+  }
+  for (const { from, to } of moves) {
+    if (froms.has(to)) problems.push(`${from} -> ${to}: ${to} is itself moved, so list the final home`);
+  }
+  return problems;
+}
