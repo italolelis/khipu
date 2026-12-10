@@ -181,7 +181,12 @@ export function Overview({
          score is a second reading in the same card, not a second headline. Its three
          terms are the stat row under them. */
       hero={
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:items-start lg:gap-10">
+        /* THE ASIDE IS 25rem AND WAS 22rem (#113 review). At 22rem the ring (140px) and the
+           score's words (220px minimum) cannot sit side by side, so they stacked, the aside
+           stood 340px tall beside a 100px figure, and the card was 485px with a void under
+           Left over: the page measured 2.56 screens against its 2.5 budget on the strength of
+           that void. At 25rem they sit in a row and the card is about 170px shorter. */
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] lg:items-start lg:gap-10">
           {leftOverHero(span, data.savingsTarget, c, { over, pending })}
           <ScoreAside data={data} />
         </div>
