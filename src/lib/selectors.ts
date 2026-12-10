@@ -713,6 +713,9 @@ const calendarDaysBetween = (from: string, to: string) =>
  * that do not care get the current UTC date.
  */
 export function netWorth(d: FinanceData, today = new Date().toISOString().slice(0, 10)): NetWorth {
+  /* GROUPED ONCE, NOT PER ACCOUNT: it was rebuilt inside the `unvalued` filter below, a walk of
+     every holding for each account that filter looked at. */
+  const held = positionsByAccount(d.holdings);
   const liquidSum = sumInBase(d.accounts.filter((a) => LIQUID_KINDS.has(a.kind)));
   const brokerSum = sumInBase(d.accounts.filter((a) => a.kind === "brokerage"));
   /* CASH INSIDE A PENSION IS UNINVESTED MONEY IN THE WRAPPER, and it is counted
@@ -829,7 +832,7 @@ export function netWorth(d: FinanceData, today = new Date().toISOString().slice(
       ...liquidSum.unvalued.map((a) => ({ a, bucket: "liquid" as const })),
       ...brokerSum.unvalued.map((a) => ({ a, bucket: "investments" as const })),
       ...pensionSum.unvalued.map((a) => ({ a, bucket: "pensions" as const })),
-    ].filter(({ a }) => !positionsByAccount(d.holdings).has(a.id)).map(({ a, bucket }) => ({ name: a.name, currency: a.currency, reason: a.balanceWithheld!, bucket })),
+    ].filter(({ a }) => !held.has(a.id)).map(({ a, bucket }) => ({ name: a.name, currency: a.currency, reason: a.balanceWithheld!, bucket })),
     investmentsMarketValue,
     unpricedPositions,
     investmentsValue,
