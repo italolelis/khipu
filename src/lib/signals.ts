@@ -795,7 +795,8 @@ async function buildOverview(scope: Scope): Promise<Overview> {
   // has been running a while. Derived from the portfolio curve where present —
   // honest about covering only the priced part rather than inventing the rest.
   let portfolioChange: Overview["portfolioChange"];
-  if (perf && perf.points.length > 30) {
+  // Not from a curve that went negative: its last year is not a value.
+  if (perf && !perf.curveWithheld && perf.points.length > 30) {
     const yearAgo = perf.points.find(
       (p) => p.date >= new Date(Date.now() - 365 * 86_400_000).toISOString().slice(0, 10),
     );

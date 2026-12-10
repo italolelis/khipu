@@ -233,6 +233,11 @@ export function performanceToWire(d: PerformanceData): S["Performance"] {
      refused it. Applied over the figure rather than beside it, so no field can
      carry a number the reason says is wrong. */
   const tw: Withhold | undefined = p.tradesWithheld ? { withheld: p.tradesWithheld } : undefined;
+  /* WHAT WAS PAID IN IS A SUM OF CONVERTED TRADE MONEY, so only a trade that could
+     not be converted withholds it. A quantity gap (more sold than bought) breaks
+     the daily walk the returns rest on and leaves that sum exactly as sound as it
+     was. Today's value is judged on its own last day for the same reason. */
+  const paidIn: Withhold | undefined = p.moneyWithheld ? { withheld: p.moneyWithheld } : undefined;
 
   return {
     base_currency: currency,
@@ -249,8 +254,14 @@ export function performanceToWire(d: PerformanceData): S["Performance"] {
       best_day: p.bestDay ? { on: p.bestDay.date, pct: p.bestDay.pct } : undefined,
       worst_day: p.worstDay ? { on: p.worstDay.date, pct: p.worstDay.pct } : undefined,
     }),
-    current_value: moneyFigure(gap > 0 ? valueWhy : p.currentValue, currency, fromTrades),
-    total_invested: moneyFigure(tw ?? p.totalInvested, currency, { derivedFrom: ["trade history"] }),
+    /* `valueWithheld`: the LAST day held a negative quantity of something priced, or
+       valued at or below zero, so the curve's last point is not a value. An earlier
+       bad day withholds the returns (`tw`) and leaves today's value alone. */
+    current_value: moneyFigure(
+      p.valueWithheld ? { withheld: p.valueWithheld } : gap > 0 ? valueWhy : p.currentValue,
+      currency, fromTrades,
+    ),
+    total_invested: moneyFigure(paidIn ?? p.totalInvested, currency, { derivedFrom: ["trade history"] }),
     absolute_gain: moneyFigure(tw ?? (gap > 0 ? valueWhy : p.absoluteGain), currency, fromTrades),
     dividends_received: moneyFigure(p.dividendsReceived, currency),
     warnings: p.warnings,

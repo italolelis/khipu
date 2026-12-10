@@ -2,6 +2,7 @@ import { memo } from "@/lib/cache";
 import type { Scope } from "@/lib/scope";
 import { securityKeyFor, toBase } from "@/lib/prices/sync";
 import { loadFxRates, type FxRates } from "@/lib/money/currency";
+import { isinChanges } from "@/lib/isin-change";
 import { buildLots, type LotLedger, type LotRefusal, type LotTrade } from "@/lib/lots";
 import { isReward, rewardBasis } from "@/lib/rewards";
 import { brokerSplitLegs, splitCalendar } from "@/lib/splits";
@@ -80,19 +81,47 @@ export type Performance = {
   absoluteGain: number;
   dividendsReceived: number;
   /**
-   * Why every figure resting on the trades is withheld, when some trade could
-   * not be converted to the base currency; absent when all of them were.
+   * Why the RETURN figures are withheld: some trade could not be converted to the
+   * base currency, or the history rebuilds a day it cannot value (`curveWithheld`);
+   * absent when neither happened. It qualifies `twr`, `mwr`, `absoluteGain` and the
+   * risk figures together, and the consumers that draw or quote the index.
    *
-   * A REASON, NOT A NUMBER, and it qualifies `twr`, `mwr`, `totalInvested`,
-   * `absoluteGain` and the risk figures together: the refused trade's MONEY is left
-   * out of the walk (counting it raw mixes two currencies into one total,
-   * counting it as zero understates what was paid in), so none of those
-   * describes the portfolio. The curve's VALUES and `currentValue` stand — they
-   * rest on quantities — but the index is broken, so `byMonth`, `risk`,
-   * `benchmark` and the best and worst day are emptied here, and a caller
-   * withholds `maxDrawdown` and `volatility` with this reason.
+   * A REASON, NOT A NUMBER. For the unconvertible-trade case the refused trade's
+   * MONEY is left out of the walk (counting it raw mixes two currencies into one
+   * total, counting it as zero understates what was paid in), so none of those
+   * describes the portfolio. The curve's VALUES and `currentValue` stand — they rest
+   * on quantities — but the index is broken, so `byMonth`, `risk`, `benchmark` and
+   * the best and worst day are emptied here, and a caller withholds `maxDrawdown`
+   * and `volatility` with this reason.
+   *
+   * IT IS NOT THE REASON FOR EVERY FIGURE ON THE PAGE. What was paid in
+   * (`totalInvested`) is withheld by `moneyWithheld` alone, and today's value by
+   * `valueWithheld` alone: a quantity gap breaks the daily walk, not the sum of the
+   * converted trade money and not a last day that holds only real positions.
    */
   tradesWithheld?: string;
+  /**
+   * Why `totalInvested` is withheld: a trade's money could not be converted, so what
+   * was paid in is wrong by an unknown amount. The money half of `tradesWithheld`,
+   * and the only half that touches a sum of trade money. Absent otherwise.
+   */
+  moneyWithheld?: string;
+  /**
+   * Why the value curve itself is not to be drawn: on some day a rebuilt position
+   * was NEGATIVE (more sold than the trades ever bought) or the whole portfolio
+   * valued at or below zero. Names the instruments. It is also folded into
+   * `tradesWithheld`, because the return index is broken by the same days.
+   * "The value curve stands" is true of an unconvertible trade and false of this.
+   * It does NOT say `currentValue` is wrong: see `valueWithheld`.
+   */
+  curveWithheld?: string;
+  /**
+   * Why `currentValue` is not to be quoted: on the LAST day a priced position was
+   * negative, or the portfolio valued at or below zero. A gap in the past, or a
+   * sell-only instrument with no price (which is in no value), leaves the last day
+   * sound and this absent. Implies `curveWithheld`.
+   */
+  valueWithheld?: string;
   /** Coverage caveats the UI must show rather than bury. */
   warnings: string[];
   benchmark?: BenchmarkSeries;
@@ -142,6 +171,37 @@ export type BenchmarkPoint = { date: string; index: number; carried?: true };
 const DAY = 86_400_000;
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
 
+/**
+ * How an instrument is named in a sentence meant for a person.
+ *
+ * A COIN IS NAMED BY ITS SYMBOL, NOT BY THE SECURITY'S NAME: a coin that was only
+ * ever traded is filed under its counterparty (found in testing: coins all
+ * called after the exchange), so the name says nothing about which coin it is. The
+ * synthetic keys are never shown raw.
+ */
+function instrumentLabel(id: string, name: string | undefined): string {
+  if (id.startsWith("coin:")) return `${id.slice("coin:".length)} (coin)`;
+  return name?.trim() || id;
+}
+
+/** At most five names, then a count, so one sentence stays one sentence. */
+function nameList(labels: string[], max = 5): string {
+  const unique = [...new Set(labels)];
+  return unique.length <= max
+    ? unique.join(", ")
+    : `${unique.slice(0, max).join(", ")} and ${unique.length - max} more`;
+}
+
+/**
+ * A rebuilt quantity below minus this is a short position; above it is rounding.
+ *
+ * A broker rounds a fractional sale to its own decimals, and a coin is quoted to
+ * eight, so a position sold in full can rebuild to a residue of a few units in
+ * the eighth place. A millionth of a unit is worth a fraction of a cent at any
+ * price here and is not a position anybody holds short.
+ */
+const SHORT_QUANTITY = 1e-6;
+
 export type Trade = {
   date: string; securityId: string; accountId: string; quantity: number; amount: number;
   /** The trade's own currency, which is not always the reporting one. */
@@ -156,6 +216,8 @@ export type Trade = {
   reward?: true;
   /** What the source said the movement was; null when it did not. */
   movement?: "trade" | "transfer" | null;
+  /** What the row says it is: the evidence an ISIN change is paired on. */
+  description?: string;
 };
 
 /**
@@ -204,6 +266,7 @@ export async function loadTrades(scope: Scope): Promise<Trade[]> {
       basis: rewardBasis(r),
       ...(isReward(r.description) ? { reward: true as const } : {}),
       movement: r.movement,
+      description: r.description,
     };
   });
 }
@@ -268,7 +331,22 @@ export function lotsFor(scope: Scope): Promise<Map<string, LotLedger>> {
        would leave a lot missing from a ledger that still looked complete; adding
        it unconverted would mix two currencies into one total. */
     const unpriced = new Map<string, LotRefusal[]>();
-    for (const t of (await loadTrades(scope))) {
+    const all = await loadTrades(scope);
+    /* A PAIRED ISIN CHANGE IS ONE POSITION (`lib/isin-change.ts`): the out-leg
+       hands its lots to the in-leg, which is what keeps the successor from being
+       "an acquisition with no cost" and the old line from being "transferred out,
+       not sold" for shares that were never gone. Keyed by the two trades
+       THEMSELVES: found again by account, day and instrument, a sale of the old
+       instrument on the day of the change matched too, was handed over with the
+       lots and vanished from Realised. */
+    const outOf = new Map<Trade, string>();
+    const inOf = new Map<Trade, { change: string; from: string }>();
+    isinChanges(all).forEach((c, i) => {
+      outOf.set(c.out, `${i}`);
+      inOf.set(c.in, { change: `${i}`, from: c.from });
+    });
+    const carriesFrom = new Map<LotTrade, { change: string; from: string }>();
+    for (const t of all) {
       const amount = toBase(t.amount, t.currency, t.date, rates);
       if (amount === null) {
         unpriced.set(t.securityId, [...(unpriced.get(t.securityId) ?? []), {
@@ -290,18 +368,43 @@ export function lotsFor(scope: Scope): Promise<Map<string, LotLedger>> {
       const basis = t.basis === undefined
         ? undefined : toBase(t.basis, t.currency, t.date, rates) ?? undefined;
       const at = bySecurity.get(t.securityId) ?? [];
-      at.push({ date: t.date, quantity: t.quantity, amount, basis, movement: t.movement });
+      const leg: LotTrade = { date: t.date, quantity: t.quantity, amount, basis, movement: t.movement };
+      const out = outOf.get(t), into = inOf.get(t);
+      if (out) { leg.continues = true; leg.change = out; }
+      if (into) carriesFrom.set(leg, into);
+      at.push(leg);
       bySecurity.set(t.securityId, at);
     }
     /* A security whose ONLY trades were unconvertible still needs a ledger, or
        the refusal has nowhere to be reported and the instrument reads as one
        that was never traded. */
     for (const id of unpriced.keys()) if (!bySecurity.has(id)) bySecurity.set(id, []);
-    return new Map([...bySecurity].map(([id, trades]) => {
+    /* THE OLD INSTRUMENT'S LEDGER FIRST, since the new one takes its lots. Memoised,
+       and a chain that loops back on itself reads as no carry rather than recursing. */
+    const built = new Map<string, LotLedger>();
+    const building = new Set<string>();
+    const ledgerOf = (id: string): LotLedger => {
+      const done = built.get(id);
+      if (done) return done;
+      const trades = bySecurity.get(id) ?? [];
+      if (!building.has(id)) {
+        building.add(id);
+        for (const leg of trades) {
+          const carried = carriesFrom.get(leg);
+          if (carried && bySecurity.has(carried.from)) {
+            leg.carry = ledgerOf(carried.from).continued
+              ?.filter((c) => c.change === carried.change).flatMap((c) => c.consumed);
+          }
+        }
+        building.delete(id);
+      }
       const ledger = buildLots(trades);
       const refused = unpriced.get(id);
-      return [id, refused ? { ...ledger, refusals: [...ledger.refusals, ...refused] } : ledger];
-    }));
+      const out = refused ? { ...ledger, refusals: [...ledger.refusals, ...refused] } : ledger;
+      built.set(id, out);
+      return out;
+    };
+    return new Map([...bySecurity.keys()].map((id) => [id, ledgerOf(id)]));
   });
 }
 
@@ -552,7 +655,9 @@ const COVERAGE_TOLERANCE = 0.01;
  * the old test passed, and the curve was short by the whole of the other
  * position.
  */
-async function accountsHoldingUncoveredPositions(scope: Scope, trades: Trade[]): Promise<string[]> {
+async function accountsHoldingUncoveredPositions(
+  scope: Scope, trades: Trade[],
+): Promise<{ absent: string[]; partial: string[] }> {
   const rebuilt = new Map<string, number>();
   for (const t of trades) rebuilt.set(t.securityId, (rebuilt.get(t.securityId) ?? 0) + t.quantity);
 
@@ -584,27 +689,44 @@ async function accountsHoldingUncoveredPositions(scope: Scope, trades: Trade[]):
     const id = securityKeyFor(h);
     heldTotal.set(id, (heldTotal.get(id) ?? 0) + h.shares);
   }
-  const short = new Set(
-    [...heldTotal].filter(([id, qty]) => (rebuilt.get(id) ?? 0) < qty * (1 - COVERAGE_TOLERANCE))
-      .map(([id]) => id),
-  );
+  /* THREE ANSWERS, NOT TWO, and the words differ because the facts do.
+     ABSENT: no trade rebuilds any of it, so none of it is in the curve.
+     PARTLY PRESENT: the trades rebuild SOME of it — a part short of what is held,
+     or a sale larger than every purchase (`rebuilt < 0`, a short position) — so
+     the curve carries what the trades say and it is not what is held. Calling the
+     second "absent" was wrong twice: the rebuilt part IS in every figure, and for
+     a negative one it is in them with the wrong sign. Found in testing, where
+     coins sold for more than the trades ever bought read as "absent" while the
+     curve carried them as short positions. */
+  const absentIds = new Set<string>();
+  const partialIds = new Set<string>();
+  for (const [id, qty] of heldTotal) {
+    const got = rebuilt.get(id) ?? 0;
+    if (got >= qty * (1 - COVERAGE_TOLERANCE)) continue;
+    (got === 0 ? absentIds : partialIds).add(id);
+  }
 
   /* A HOLDING WITH NO SHARE COUNT FALLS BACK TO THE OLDER, COARSER QUESTION.
      `holdings.shares` is nullable — a broker that gives a valuation and no
      quantity — and there is then nothing to compare against the trade history.
-     "Cannot compare" must not quietly become "covered": such a position is in
-     the portfolio total and in none of the return figures, which is precisely
+     "Cannot compare" must not quietly become "covered": such a position is in the
+     portfolio total and in none of the return figures, which is precisely
      what this warning is for. So where a quantity is missing, whether the
      account supplied any trades at all is the honest question left. */
   const tradedAccounts = new Set(trades.map((t) => t.accountId));
-  const uncovered = held.filter((h) => (h.shares == null || h.shares <= 0)
+  const noCount = (h: (typeof held)[number]) => h.shares == null || h.shares <= 0;
+  const absent = held.filter((h) => noCount(h)
     ? !tradedAccounts.has(h.accountId)
-    : short.has(securityKeyFor(h)));
+    : absentIds.has(securityKeyFor(h)));
+  const partial = held.filter((h) => !noCount(h) && partialIds.has(securityKeyFor(h)));
 
   // Named rather than listed by id: an account created by the app rather than
   // by an import has a uuid for an id, and "9e24e0be-… holds positions" is a
   // sentence nobody can act on.
-  return [...new Set(uncovered.map((h) => h.account))];
+  return {
+    absent: [...new Set(absent.map((h) => h.account))],
+    partial: [...new Set(partial.map((h) => h.account))],
+  };
 }
 
 export function analysePerformance(scope: Scope, opts: {
@@ -665,12 +787,18 @@ async function computePerformance(scope: Scope, opts: {
       `gain and the returns would each be wrong by an unknown amount`
     : undefined;
 
+  /* NAMES FOR EVERY WARNING THAT POINTS AT INSTRUMENTS. A bare count of traded
+     instruments with no price history left the reader to find which ones, and
+     the uncovered-accounts warning below already names what it means. */
+  const names = new Map((await scope.shared.securities.list()).map((sec) => [sec.id, sec.name]));
+  const labelOf = (id: string) => instrumentLabel(id, names.get(id));
+
   const missing = [...securityIds].filter((id) => !series.has(id));
   if (missing.length) {
     warnings.push(
       `${missing.length} traded instrument${missing.length === 1 ? " has" : "s have"} no price ` +
-      `history, so ${missing.length === 1 ? "it is" : "they are"} excluded from the value curve. ` +
-      `Run a price sync, or set the symbol by hand in Settings.`,
+      `history (${nameList(missing.map(labelOf))}), so ${missing.length === 1 ? "it is" : "they are"} ` +
+      `excluded from the value curve. Run a price sync, or set the symbol by hand in Settings.`,
     );
   }
 
@@ -681,12 +809,20 @@ async function computePerformance(scope: Scope, opts: {
   // curve labelled "your portfolio" that silently covers 80% of it is a more
   // convincing lie than no curve.
   const uncovered = await accountsHoldingUncoveredPositions(scope, trades);
-  if (uncovered.length) {
+  if (uncovered.absent.length) {
     warnings.push(
-      `${uncovered.join(", ")} hold positions the trade history cannot rebuild, so those ` +
+      `${uncovered.absent.join(", ")} hold positions the trade history cannot rebuild, so those ` +
       `positions are absent from the curve and from every return figure here — though they ` +
       `are still counted in the portfolio totals above. Import a full transaction export ` +
       `for them to include them.`,
+    );
+  }
+  if (uncovered.partial.length) {
+    warnings.push(
+      `${uncovered.partial.join(", ")} hold positions the trade history only partly rebuilds ` +
+      `(it sold more than it bought, or bought less than is held), so those positions are ` +
+      `partly present in the curve and in every return figure here, at the quantity the trades ` +
+      `give rather than the quantity held. Import a full transaction export to complete them.`,
     );
   }
 
@@ -719,6 +855,18 @@ async function computePerformance(scope: Scope, opts: {
   // `DatedReturn`, not the same two fields spelled out again: the date is not
   // decoration here, it is what `annualisedVol` annualises by.
   const dailyReturns: DatedReturn[] = [];
+  /* DAYS THIS CURVE CANNOT VALUE: a rebuilt quantity below zero, or a portfolio
+     worth nothing or less while something in it was priced. Collected so the
+     refusal can say which instruments and from when, rather than the walk
+     deciding silently — it used to price a negative share count at a real close
+     and then stop the index at the first non-positive value, which drew a frozen
+     line as a flat market. */
+  const shortIds = new Set<string>();
+  let badDays = 0, nonPositiveDays = 0, firstBad: string | undefined;
+  /* WHAT THE LAST DAY HOLDS THAT A VALUE CANNOT CARRY: today's value rests on
+     today's quantities and prices alone, so it is judged on its own day and not on
+     whether some earlier day of the walk was bad. */
+  let lastDay = { shorts: [] as string[], nonPositive: false };
 
   for (const date of dates) {
     // Apply the day's trades BEFORE valuing: a purchase made today is held
@@ -737,17 +885,35 @@ async function computePerformance(scope: Scope, opts: {
        because the gap is not spread evenly — 30 of 120 traded instruments here
        have prices that begin after their first trade, so entire years are
        reconstructed from a subset and the later ones are not. */
-    let value = 0, unpriced = 0, held = 0;
+    let value = 0, unpriced = 0, held = 0, shortToday = false;
+    const pricedShorts: string[] = [];
     for (const [id, qty] of shares) {
       if (Math.abs(qty) < 1e-9) continue;
-      held++;
+      const short = qty < -SHORT_QUANTITY;
+      if (short) { shortIds.add(id); shortToday = true; }
       const s = series.get(id);
-      if (!s) { unpriced++; continue; }
-      const px = closeAsOf(s, date);
-      if (px == null) { unpriced++; continue; }
-      const eur = toBase(px * qty, s.currency, date, rates);
+      const px = s ? closeAsOf(s, date) : null;
+      const eur = s && px != null ? toBase(px * qty, s.currency, date, rates) : null;
+      /* A SHORT NOBODY CAN PRICE IS IN NO VALUE AND IS NOT A POSITION MISSING FROM
+         ONE: there is no quantity held to be unpriced, and counting it as one
+         withheld today's value over an instrument the value never contained. The
+         day is still bad (above), so the returns refuse it. */
+      if (short && eur == null) continue;
+      held++;
       if (eur == null) { unpriced++; continue; }
       value += eur;
+      if (short) pricedShorts.push(id);
+    }
+
+    /* ZERO IS LEGITIMATE WHEN NOTHING IS HELD (a position sold in full) and when
+       nothing held could be priced — `unpriced` already says the second. What is
+       not legitimate is a total at or below zero over positions that WERE priced. */
+    const nonPositive = value <= 0 && held > unpriced;
+    lastDay = { shorts: pricedShorts, nonPositive };
+    if (shortToday || nonPositive) {
+      badDays++;
+      if (nonPositive) nonPositiveDays++;
+      firstBad ??= date;
     }
 
     const div = incomeByDate.get(date) ?? 0;
@@ -817,7 +983,29 @@ async function computePerformance(scope: Scope, opts: {
      and the numeric ones (`twr`, drawdown, volatility) are withheld by the
      consumers from `tradesWithheld`. `currentValue` and the curve's VALUES stay:
      they rest on quantities and prices, which this did not touch. */
-  const indexBroken = tradesWithheld !== undefined;
+  const curveWithheld = badDays > 0
+    ? (shortIds.size > 0
+      ? `The trade history sells more of ${nameList([...shortIds].map(labelOf))} than it ever ` +
+        `bought, so from ${firstBad} the curve would hold a negative quantity of ` +
+        `${shortIds.size === 1 ? "it" : "them"}${nonPositiveDays > 0 ? " and the portfolio would " +
+        "value below zero" : ""}. A position cannot be held short here, so the value curve and ` +
+        `every return figure built on it are withheld. Import the purchases or transfers in that ` +
+        `are missing.`
+      : `The portfolio values at or below zero on ${nonPositiveDays} days from ${firstBad}, which ` +
+        `no portfolio held for real does, so the value curve and every return figure built on ` +
+        `it are withheld.`)
+    : undefined;
+  const valueWithheld = lastDay.shorts.length > 0 || lastDay.nonPositive
+    ? (lastDay.shorts.length > 0
+      ? `The trade history sells more of ${nameList(lastDay.shorts.map(labelOf))} than it ever ` +
+        `bought, so today's value would count a negative quantity of ` +
+        `${lastDay.shorts.length === 1 ? "it" : "them"}. A position cannot be held short here, ` +
+        `so the value is withheld. Import the purchases or transfers in that are missing.`
+      : `The portfolio values at or below zero today, which no portfolio held for real does, so ` +
+        `its value is withheld.`)
+    : undefined;
+  const withheld = [tradesWithheld, curveWithheld].filter((r) => r !== undefined).join(" ") || undefined;
+  const indexBroken = withheld !== undefined;
   return {
     points, twr: twr * 100,
     twrAnnualised: spanYears >= 1 ? (Math.pow(1 + twr, 1 / spanYears) - 1) * 100 : undefined,
@@ -829,7 +1017,10 @@ async function computePerformance(scope: Scope, opts: {
     currentValue, totalInvested,
     absoluteGain: currentValue - totalInvested + dividendsReceived,
     dividendsReceived,
-    ...(tradesWithheld ? { tradesWithheld } : {}),
+    ...(withheld ? { tradesWithheld: withheld } : {}),
+    ...(tradesWithheld ? { moneyWithheld: tradesWithheld } : {}),
+    ...(curveWithheld ? { curveWithheld } : {}),
+    ...(valueWithheld ? { valueWithheld } : {}),
     warnings, benchmark: indexBroken ? undefined : benchmark,
     byMonth: indexBroken ? [] : monthlyReturns(points),
     /* The comparison walks the two series it is handed and nothing else — no

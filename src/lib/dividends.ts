@@ -1,6 +1,7 @@
 import { memo } from "@/lib/cache";
 import { loadFxRates } from "@/lib/money/currency";
-import { toBase } from "@/lib/prices/sync";
+import { finalSecurity, isinSuccessors } from "@/lib/isin-change";
+import { securityKeyFor, toBase } from "@/lib/prices/sync";
 import type { Scope } from "@/lib/scope";
 
 /* ---------------------------------------------------------------------------
@@ -78,6 +79,25 @@ export type DividendSummary = {
 export const REVERSED_MONTH_NOTE = "reversals exceeded payments this month";
 
 const DAY = 86_400_000;
+
+/** A name as a payer is filed under it, before the share class is read. */
+const stripName = (raw: string) =>
+  // Strip the transaction-type prefix so "DIVIDEND Realty Income" groups with
+  // any other spelling of the same payer.
+  raw.replace(/^dividend\s*/i, "").replace(/\s*—.*$/, "").trim();
+
+/**
+ * THE ONE NORMALISATION, for a payment's name and a holding's alike.
+ *
+ * Brokers disagree on share-class notation for the same company — Trade Republic
+ * writes "Meta Platforms (A)", Trading 212 just "Meta Platforms" — which splits
+ * one payer in two and halves its apparent cadence. Distribution policy markers
+ * like (Dist) or (Acc) are NOT stripped: those distinguish genuinely different
+ * instruments. Applied to only one side of a name comparison, the strip makes a
+ * held payer read as sold.
+ */
+const normalName = (raw: string) => stripName(raw).replace(/\s*\((?:Class\s+)?[A-C]\)$/i, "").trim();
+
 const median = (xs: number[]) => {
   if (!xs.length) return 0;
   const s = [...xs].sort((a, b) => a - b);
@@ -112,13 +132,23 @@ async function computeDividends(scope: Scope, portfolioValue?: number): Promise<
   //
   // ONTO THE PORT: `HoldingStore.list()`, already scoped to this user, rather
   // than the single-column query this replaced.
-  const held = new Set(
-    (await scope.store.holdings.list()).map((h) => h.name.toLowerCase()),
+  //
+  // BY INSTRUMENT, NEVER BY NAME. This used to ask whether the payer's name and
+  // any holding's name contained one another, so a holding with a one-letter name
+  // matched every payer containing that letter, and payers that had been sold
+  // were projected anyway. A holding is filed under `securityKeyFor` and a
+  // dividend row carries the same key, so the two are compared as what they are.
+  const holdings = await scope.store.holdings.list();
+  const heldIds = new Set(
+    holdings.filter((h) => h.shares == null || h.shares > 0).map(securityKeyFor),
   );
-  const stillHeld = (payer: string) => {
-    const p = payer.toLowerCase();
-    return [...held].some((h) => h.includes(p) || p.includes(h));
-  };
+  // Only for a payer whose rows name no instrument: an EXACT name, never a part of
+  // one, normalised as the payment's is (`normalName`).
+  const heldNames = new Set(holdings.map((h) => normalName(h.name).toLowerCase()));
+
+  /* AN ISIN CHANGE IS NOT A SALE. The old instrument's payer is held if what
+     replaced it is, and the two are one payer — see `lib/isin-change.ts`. */
+  const successor = isinSuccessors(await scope.store.reports.securityTrades());
 
   // Dividends only, NET PER PAYER-DAY AND CURRENCY and SIGNED (see
   // `Reporting.dividendPayments` and `./sql/dividend-payments.sql`). Withholding
@@ -131,34 +161,87 @@ async function computeDividends(scope: Scope, portfolioValue?: number): Promise<
      payment-day with no rate is left out and counted, never added at 1:1 — which
      is what summing raw amounts did to a dollar dividend. */
   const rates = await loadFxRates(scope);
-  const rows: Array<{ date: string; amount: number; payer: string; description: string }> = [];
+  const rows: Array<{
+    date: string; amount: number; payer: string; description: string; securityId: string | null;
+  }> = [];
   let unconverted = 0;
   for (const r of stored) {
     const amount = toBase(r.amount, r.currency, r.date, rates);
     if (amount === null) { unconverted++; continue; }
-    rows.push({ date: r.date, amount, payer: r.payer, description: r.description });
+    rows.push({
+      date: r.date, amount, payer: r.payer, description: r.description,
+      securityId: r.securityId ?? null,
+    });
   }
 
-  const byPayer = new Map<string, Payment[]>();
-  for (const r of rows) {
-    // Strip the transaction-type prefix so "DIVIDEND Realty Income" groups with
-    // any other spelling of the same payer.
-    const name = (r.payer || r.description)
-      .replace(/^dividend\s*/i, "")
-      .replace(/\s*—.*$/, "")
-      // Brokers disagree on share-class notation for the same company — Trade
-      // Republic writes "Meta Platforms (A)", Trading 212 just "Meta Platforms"
-      // — which splits one payer in two and halves its apparent cadence.
-      // Distribution policy markers like (Dist) or (Acc) are NOT stripped:
-      // those distinguish genuinely different instruments.
-      .replace(/\s*\((?:Class\s+)?[A-C]\)$/i, "")
-      .trim() || "Dividend";
-    if (!byPayer.has(name)) byPayer.set(name, []);
-    byPayer.get(name)!.push({ date: r.date, amount: r.amount, payer: name });
+  const rawName = (r: { payer: string; description: string }) => r.payer || r.description;
+  const payerName = (r: { payer: string; description: string }) => normalName(rawName(r)) || "Dividend";
+
+  /* A POSITION THAT CHANGED ISIN PAYS UNDER ONE NAME. Its dividends before the
+     change carry the old instrument and the old name, the ones after carry the new;
+     grouped as they arrive they are two payers, the old one "sold" and the new one
+     with too few payments to have a rhythm. Rows are oldest first, so the last
+     name written for an instrument is its latest. */
+  const nameOfSecurity = new Map<string, string>();
+  const spellingOfSecurity = new Map<string, string>();
+  for (const r of rows) if (r.securityId) {
+    nameOfSecurity.set(r.securityId, payerName(r));
+    spellingOfSecurity.set(r.securityId, stripName(rawName(r)) || payerName(r));
   }
+
+  /* A PAYER IS AN INSTRUMENT WHEN ITS ROWS NAME ONE. The share-class suffix is
+     stripped from a NAME so two spellings of one company agree, and that same strip
+     made two classes of one company one payer: a held Class A paying 5 and a sold
+     Class B paying 50 shared a median and a projection, and the sold class was
+     projected on the strength of the held one. Identified payments are grouped by
+     the instrument they ended on (an ISIN change is the other way a payer has two
+     ids); only a payment that names none is grouped by its name. */
+  type Group = { name: string; ids: Set<string>; payments: Payment[] };
+  const byInstrument = new Map<string, Group>();
+  for (const r of rows) {
+    if (!r.securityId) continue;
+    const now = finalSecurity(r.securityId, successor);
+    let g = byInstrument.get(now);
+    if (!g) byInstrument.set(now, g = { name: nameOfSecurity.get(now) ?? payerName(r), ids: new Set(), payments: [] });
+    g.ids.add(r.securityId).add(now);
+    g.payments.push({ date: r.date, amount: r.amount, payer: g.name });
+  }
+  /* TWO INSTRUMENTS UNDER ONE NAME ARE TOLD APART BY THEIR OWN SPELLING, "Name (A)"
+     and "Name (B)", rather than listed as two payers that are both called "Name". */
+  const sharing = new Map<string, number>();
+  for (const g of byInstrument.values()) sharing.set(g.name, (sharing.get(g.name) ?? 0) + 1);
+  for (const [id, g] of byInstrument) {
+    if (sharing.get(g.name)! > 1) g.name = spellingOfSecurity.get(id) ?? g.name;
+  }
+  /* A SPELLING CAN BE THE SAME TOO, when both instruments are named alike by their
+     broker. The payers table keys its rows by name, so two rows under one name collide;
+     the instrument's own key tells them apart. */
+  const spelt = new Map<string, number>();
+  for (const g of byInstrument.values()) spelt.set(g.name, (spelt.get(g.name) ?? 0) + 1);
+  for (const [id, g] of byInstrument) {
+    if (spelt.get(g.name)! > 1) g.name = `${g.name} (${id})`;
+  }
+
+  const byName = new Map<string, Group>();
+  const groups = [...byInstrument.values()];
+  for (const g of groups) if (!byName.has(g.name)) byName.set(g.name, g);
+  for (const r of rows) {
+    if (r.securityId) continue;
+    const name = payerName(r);
+    // Joins an instrument's payer by name only when that name is unambiguous.
+    let g = sharing.get(name) === 1 ? byName.get(name) : undefined;
+    if (!g) {
+      g = groups.find((x) => !x.ids.size && x.name === name);
+      if (!g) groups.push(g = { name, ids: new Set(), payments: [] });
+    }
+    g.payments.push({ date: r.date, amount: r.amount, payer: g.name });
+  }
+  const stillHeld = (g: Group) =>
+    g.ids.size ? [...g.ids].some((id) => heldIds.has(id)) : heldNames.has(g.name.toLowerCase());
 
   const today = Date.now();
-  const payers: Payer[] = [...byPayer.entries()].map(([name, raw]) => {
+  const payers: Payer[] = groups.map((group) => {
+    const { name, payments: raw } = group;
     raw.sort((a, b) => a.date.localeCompare(b.date));
 
     // Brokers pay per lot, so one distribution can arrive as several rows on the
@@ -208,7 +291,7 @@ async function computeDividends(scope: Scope, portfolioValue?: number): Promise<
       nextExpected = new Date(d).toISOString().slice(0, 10);
     }
 
-    const open = stillHeld(name);
+    const open = stillHeld(group);
     if (!open) nextExpected = undefined;   // closed position — nothing to expect
 
     // Two payments is a guess, four is a pattern. Say which.

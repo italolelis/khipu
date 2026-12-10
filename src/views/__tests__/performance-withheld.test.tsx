@@ -62,3 +62,22 @@ test("without the reason, the same data draws the invested series and the growth
   assert.match(read, /ahead of World index by/);
   assert.doesNotMatch(read, /no stored rate/);
 });
+
+test("A CURVE THAT WENT NEGATIVE IS NOT DRAWN, AND THE REASON NAMES THE INSTRUMENTS", () => {
+  /* Unlike an unconvertible trade, here the QUANTITIES are what cannot be held,
+     so the value line itself would read as a portfolio worth less than nothing. */
+  const why = "The trade history sells more of Example Fund than it ever bought, so from 2024-03-01 " +
+    "the curve would hold a negative quantity of it";
+  const read = text(draw(perf({
+    tradesWithheld: why, curveWithheld: why,
+    points: [point("2024-01-01", -100, 100, 100), point("2024-12-01", -143, 100, 100)],
+  })));
+  assert.match(read, /Example Fund/);
+  assert.doesNotMatch(read, /−\s?€?143|-\s?€?143/, "the negative value was printed");
+  assert.doesNotMatch(read, /Money paid in/);
+  assert.doesNotMatch(read, /Growth, rebased to 100/);
+});
+
+test("the interest in the income tile is named", () => {
+  assert.match(text(draw(perf())), /Dividends and interest received/);
+});

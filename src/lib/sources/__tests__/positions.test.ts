@@ -50,10 +50,32 @@ test("THE LEG ORDER WITHIN THE DAY DOES NOT MATTER: stored rows come back in id 
   assert.equal(positions.get(NEW)!.costUnknown, false);
 });
 
-test("A PARTIAL CHANGE MOVES ONLY THE SHARE OF COST THAT LEFT", () => {
+test("A TRANSFER OUT THAT LEAVES THE OLD IDENTIFIER HELD IS NOT A CHANGE: a spin-off has no cost to carry", () => {
+  /* FOUND IN VALIDATION. The adapter labels two transfers of one size on one day as
+     a change, so a spin-off delivered beside an unrelated transfer out of a parent
+     that stays held was paired, and the parent's basis followed the child. A change
+     closes the old position; this one left six of ten. */
   const positions = accumulate([buy(OLD, 10, 1000), leg(OLD, -4, "out"), leg(NEW, 4, "in")]);
-  assert.equal(positions.get(NEW)!.cost, 400);
-  assert.equal(positions.get(OLD)!.cost, 600);
+  assert.equal(positions.get(NEW)!.costUnknown, true, "a spin-off inherited the parent's basis");
+  assert.equal(positions.get(NEW)!.cost, 0);
+  assert.equal(positions.get(OLD)!.shares, 6);
+});
+
+test("A LEG INTO AN INSTRUMENT ALREADY HELD DOES NOT OPEN A NEW POSITION, so its cost is unknown", () => {
+  const positions = accumulate([
+    buy(OLD, 10, 1000), buy(NEW, 5, 200), leg(OLD, -10, "out"), leg(NEW, 10, "in"),
+  ]);
+  const arrived = positions.get(NEW)!;
+  assert.equal(arrived.costUnknown, true);
+  assert.equal(arrived.shares, 15);
+});
+
+test("A SAME-DAY SALE FIRST, THEN A CHANGE OF THE REST, IS STILL A CHANGE", () => {
+  // No price and no cash: the cost leaves at the running average, as a Degiro transfer does.
+  const sale: PositionMove = { securityId: OLD, quantity: -5 };
+  const positions = accumulate([buy(OLD, 15, 1500), sale, leg(OLD, -10, "out"), leg(NEW, 10, "in")]);
+  assert.equal(positions.get(NEW)!.costUnknown, false);
+  assert.equal(positions.get(NEW)!.cost, 1000);
 });
 
 test("THE PAIR IS MATCHED ON RAW QUANTITIES, not on the split-restated ones", () => {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { scopeFor, type Scope } from "@/lib/scope";
 import { lotsFor } from "@/lib/performance";
+import { ISIN_CHANGE_IN, ISIN_CHANGE_OUT } from "@/lib/sources/positions";
 
 /* ---------------------------------------------------------------------------
    Rebuilding lots from the trade history that is actually in the database.
@@ -241,4 +242,113 @@ test("A STORED REWARD IS A LOT AT ITS ARRIVAL VALUE, in the base currency (khipu
   assert.equal(rw.lots[0]!.unitCost, 120, "0.5 × 240 at 2/EUR is 60 EUR over 0.5 units");
   assert.equal(lots.get("TEST-TI")!.refusals[0]?.kind, "uncosted",
     "a priced transfer in was costed as though it were a reward");
+});
+
+/** The two legs of an ISIN change as the importer stores them: a label on each. */
+async function isinLegs(
+  scope: Scope, accountId: string, day: string, from: string, to: string, quantity: number,
+): Promise<void> {
+  for (const [securityId, signed, label] of [
+    [from, -quantity, ISIN_CHANGE_OUT], [to, quantity, ISIN_CHANGE_IN],
+  ] as const) {
+    await scope.store.transactions.create({
+      accountId, date: day, amount: 0, currency: "EUR", description: `${label} — ${securityId}`,
+      externalId: `lots-${++seq}`, securityId, quantity: signed, movement: "transfer",
+    });
+  }
+}
+
+test("AN ISIN CHANGE'S LOTS FOLLOW THE POSITION INTO ITS NEW IDENTIFIER", async () => {
+  /* 30 shares out of the old ISIN and 30 into the new one, the same day, both
+     transfers — as the broker books a re-listing. Read alone the out-leg was
+     "transferred out, not sold" and the in-leg "an acquisition with no cost",
+     for shares that were never gone and had a perfectly good basis. */
+  const { scope, accountId } = await freshScope();
+  const day = "2026-08-19";
+  await trade(scope, accountId, "TEST-ISIN-OLD", "2020-03-01", 20, -400);
+  await trade(scope, accountId, "TEST-ISIN-OLD", "2021-03-01", 10, -300);
+  await isinLegs(scope, accountId, day, "TEST-ISIN-OLD", "TEST-ISIN-NEW", 30);
+  const ledgers = await lotsFor(scope);
+  const old = ledgers.get("TEST-ISIN-OLD")!, next = ledgers.get("TEST-ISIN-NEW")!;
+
+  assert.deepEqual(old.lots, []);
+  assert.deepEqual(old.refusals, []);
+  assert.deepEqual(next.refusals, []);
+  assert.deepEqual(next.lots.map((l) => [l.date, l.quantity, l.unitCost]), [
+    ["2020-03-01", 20, 20], ["2021-03-01", 10, 30],
+  ]);
+});
+
+test("AN EQUAL QUANTITY OUT AND IN ON ONE DAY IS NOT AN ISIN CHANGE WITHOUT SAYING SO", async () => {
+  /* FOUND IN REVIEW. Two unrelated transfers, 10 shares out of one instrument and
+     10 into another, same account and day, were read as a corporate action: the
+     first instrument's lots became the second's cost. Nothing on either row says
+     they are one event, and a cost put on the wrong security is worse than a cost
+     left unknown. */
+  const { scope, accountId } = await freshScope();
+  await trade(scope, accountId, "TEST-COINCIDE-A", "2020-03-01", 10, -100);
+  for (const [securityId, quantity, description] of [
+    ["TEST-COINCIDE-A", -10, "Transfer out"], ["TEST-COINCIDE-B", 10, "Spin-off — Coincide B"],
+  ] as const) {
+    await scope.store.transactions.create({
+      accountId, date: "2026-08-19", amount: 0, currency: "EUR", description,
+      externalId: `lots-${++seq}`, securityId, quantity, movement: "transfer",
+    });
+  }
+  const ledgers = await lotsFor(scope);
+
+  assert.deepEqual(ledgers.get("TEST-COINCIDE-A")!.refusals.map((r) => r.kind), ["transferred"],
+    "the out-leg was handed on as a continuation");
+  assert.deepEqual(ledgers.get("TEST-COINCIDE-B")!.lots, [], "a cost followed shares nobody said it belonged to");
+  assert.deepEqual(ledgers.get("TEST-COINCIDE-B")!.refusals.map((r) => r.kind), ["uncosted"]);
+});
+
+test("A SPIN-OFF BESIDE A TRANSFER OUT OF A PARENT THAT STAYS HELD CARRIES NO BASIS", async () => {
+  /* FOUND IN VALIDATION. Both rows carry the change label the adapter wrote from date
+     and quantity alone. The parent still holds 90, so nothing was renamed: the child
+     is shares nobody paid for, and the parent's lots stay where they were. */
+  const { scope, accountId } = await freshScope();
+  await trade(scope, accountId, "TEST-SPIN-PARENT", "2020-03-01", 100, -1000);
+  await isinLegs(scope, accountId, "2026-08-19", "TEST-SPIN-PARENT", "TEST-SPIN-CHILD", 10);
+  const ledgers = await lotsFor(scope);
+
+  assert.deepEqual(ledgers.get("TEST-SPIN-CHILD")!.lots, [], "the child took the parent's basis");
+  assert.deepEqual(ledgers.get("TEST-SPIN-CHILD")!.refusals.map((r) => r.kind), ["uncosted"]);
+  assert.deepEqual(ledgers.get("TEST-SPIN-PARENT")!.refusals.map((r) => r.kind), ["transferred"],
+    "the parent's out-leg was handed on as a continuation");
+});
+
+test("A SALE OF THE OLD ISIN ON THE DAY OF ITS CHANGE IS STILL A SALE", async () => {
+  /* FOUND IN REVIEW. The ledger matched an outgoing row by account, day and
+     instrument, so a genuine sale on the day of the change was marked as a
+     continuation too: its lots were handed to the new instrument and it vanished
+     from Realised. Only the two rows that were paired may continue. */
+  const { scope, accountId } = await freshScope();
+  await trade(scope, accountId, "TEST-SAMEDAY-OLD", "2020-03-01", 15, -150);
+  await trade(scope, accountId, "TEST-SAMEDAY-OLD", "2026-08-19", -5, 60);
+  await isinLegs(scope, accountId, "2026-08-19", "TEST-SAMEDAY-OLD", "TEST-SAMEDAY-NEW", 10);
+  const ledgers = await lotsFor(scope);
+  const old = ledgers.get("TEST-SAMEDAY-OLD")!, next = ledgers.get("TEST-SAMEDAY-NEW")!;
+
+  assert.deepEqual(old.disposals.map((d) => [d.quantity, d.proceeds]), [[5, 60]], "the sale left Realised");
+  assert.deepEqual(old.lots, [], "the change closed the old position");
+  assert.deepEqual(next.lots.map((l) => [l.date, l.quantity, l.unitCost]), [["2020-03-01", 10, 10]],
+    "the new instrument took more, or less, than the change's own quantity");
+  assert.deepEqual(next.refusals, []);
+});
+
+test("A TRANSFER TO ANOTHER BROKER IS STILL A TRANSFER OUT, NOT A CONTINUATION", async () => {
+  const { scope, accountId } = await freshScope();
+  const other = (await scope.store.accounts.create({
+    sourceKey: `lots-other-${users}`, name: "Other broker", kind: "brokerage", currency: "EUR",
+  })).id;
+  await trade(scope, accountId, "TEST-MOVE", "2020-03-01", 30, -400);
+  for (const [account, quantity] of [[accountId, -30], [other, 30]] as const) {
+    await scope.store.transactions.create({
+      accountId: account, date: "2026-08-19", amount: 0, currency: "EUR", description: "Transfer",
+      externalId: `lots-${++seq}`, securityId: "TEST-MOVE", quantity, movement: "transfer",
+    });
+  }
+  const ledger = (await lotsFor(scope)).get("TEST-MOVE")!;
+  assert.deepEqual(ledger.refusals.map((r) => r.kind), ["transferred", "uncosted"]);
 });

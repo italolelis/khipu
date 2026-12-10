@@ -541,7 +541,12 @@ function splitLabel(a: Fillrow, b: Fillrow): string {
   return ratio >= 1 ? `${Math.round(ratio)}:1` : `1:${Math.round(1 / ratio)}`;
 }
 
-/** An ISIN change: two Securities, one day, equal and opposite quantities. */
+/**
+ * An ISIN change: two Securities, one day, equal and opposite quantities. THAT IS A
+ * CANDIDATE, NOT A PROOF: a spin-off beside an unrelated transfer out has the same
+ * shape. The label this writes is a claim, and `accumulate` and `lib/isin-change.ts`
+ * check it against the positions before any cost follows.
+ */
 const isIsinChange = (a: Fillrow, b: Fillrow) =>
   a.isin !== b.isin && a.date === b.date && a.qty !== 0 && a.qty === -b.qty;
 

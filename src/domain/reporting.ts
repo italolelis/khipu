@@ -576,6 +576,12 @@ export type DividendPaymentRow = {
   payer: string;
   description: string;
   currency: string;
+  /**
+   * The instrument that paid, in the key trades and holdings are filed under;
+   * null when no row of the payer-day names one. "Still held" is decided on it,
+   * never on the payer's name.
+   */
+  securityId: string | null;
 };
 
 /**

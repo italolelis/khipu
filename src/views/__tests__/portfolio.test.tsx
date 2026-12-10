@@ -528,6 +528,25 @@ const READING_BODY: Record<string, () => string> = {
   })),
 };
 
+test("LOTS ARE NOT CALLED 'STILL HELD' FOR A COIN THE EXCHANGE SAYS IS MOSTLY GONE", () => {
+  /* Withdrawals and transfers out are not trades, so a trade ledger can net a
+     coin to more than the exchange holds. Every lot was then listed "still held",
+     each with a holding period running toward a date. The lots are refused and the sentence says why;
+     the ones that DO add up to the holding are untouched. */
+  const lotsOf = (quantity: number) => ({
+    "coin:BTC": [{ date: "2024-03-11", quantity, unitCost: 36_000, heldDays: 901, passed: true }],
+  });
+  const gone = reading(draw({ reading: "crypto", data: coinData(), lots: lotsOf(2) }));
+  assert.doesNotMatch(gone, /1 lot still held/);
+  assert.match(gone, /lots not shown/);
+  assert.match(gone, /2/, "the ledger's quantity is not said");
+  assert.match(gone, /0\.5/, "the reported holding is not said");
+
+  const agrees = reading(draw({ reading: "crypto", data: coinData(), lots: lotsOf(0.5) }));
+  assert.match(agrees, /1 lot still held/);
+  assert.doesNotMatch(agrees, /lots not shown/);
+});
+
 for (const v of PORTFOLIO_VIEWS) {
   test(`PRIVACY: every amount on /portfolio/${v.key} is behind <Money>`, (t) =>
     privacyContract(t, `/portfolio/${v.key}`, () =>
@@ -540,7 +559,7 @@ test("PRIVACY: the readings' own bodies carry the amounts the check is reading",
      leave only the hero for the check to read, and pass. So each is asked for a
      marker that the hero cannot supply. */
   const bodies: Array<[string, string, RegExp]> = [
-    ["returns", "returns", /Dividends received/],
+    ["returns", "returns", /Dividends and interest received/],
     ["income", "income", /Projected next 12m/],
     ["realised", "realised", /realised-years/],
     ["crypto", "crypto", /coin-lots-Bitcoin/],
