@@ -422,6 +422,16 @@ export type SubSection = {
   icon: LucideIcon;
   /** One line, shown on the page beside the reading it names. */
   blurb: string;
+  /**
+   * Sits behind the strip's "More" menu instead of being a tab of its own (ADR-0038).
+   *
+   * A PROPERTY OF THE TABLE, NOT OF THE COMPONENT, so which readings a phone has
+   * room for is decided where the readings are named and asserted on that data
+   * (`splitTabs`). The route is untouched: an overflow reading keeps its address,
+   * its legacy `?view=` link and its place in the page-contract loop. The first
+   * reading is the bare route and may not be overflow.
+   */
+  overflow?: boolean;
 };
 
 export type SubNav = {
@@ -513,11 +523,11 @@ export const PORTFOLIO_VIEWS: SubSection[] = [
      Its own address because "how is it doing today" is a question a reader
      arrives with and nothing else here answers: every other reading is built
      from closes. Coins are not in it; they stream on Crypto. */
-  { key: "today", label: "Today", icon: Activity,
+  { key: "today", label: "Today", overflow: true, icon: Activity,
     blurb: "Your securities through today's session, at prices that say when they traded." },
   { key: "returns", label: "Returns", icon: LineChart,
     blurb: "What the investments did, time-weighted, against money paid in and a benchmark." },
-  { key: "months", label: "By month", icon: CalendarDays,
+  { key: "months", label: "By month", overflow: true, icon: CalendarDays,
     blurb: "Every month since inception, and what each year did — the same index the curve is drawn from, decomposed." },
   { key: "income", label: "Income", icon: Coins,
     blurb: "Dividends received, and what the held positions are expected to pay." },
@@ -525,9 +535,9 @@ export const PORTFOLIO_VIEWS: SubSection[] = [
      the total, the allocation bar, the concentration pair — so a sibling page
      would need a second hero quoting a number that overlaps the first. What it
      adds is a quantity in coin units under a heading that does not say "Shares". */
-  { key: "crypto", label: "Crypto", icon: Bitcoin,
+  { key: "crypto", label: "Crypto", overflow: true, icon: Bitcoin,
     blurb: "Coins held, in coin units, with what they cost and what they are worth now." },
-  { key: "realised", label: "Realised", icon: HandCoins,
+  { key: "realised", label: "Realised", overflow: true, icon: HandCoins,
     blurb: "Sales, what each one made against the lots it consumed, and the net." },
 ];
 
@@ -850,6 +860,18 @@ export function subHref(
     for (const v of extra?.getAll(name) ?? []) kept.append(name, v);
   }
   return kept.size ? `${base}?${kept}` : base;
+}
+
+/**
+ * A section's readings, split into the tabs drawn and the ones behind More, in table
+ * order. `hide` removes readings from both halves: a reading whose route redirects
+ * away is drawn nowhere, not even in the menu.
+ */
+export function splitTabs(
+  nav: SubNav, hide: string[] = [],
+): { primary: SubSection[]; overflow: SubSection[] } {
+  const shown = nav.items.filter((i) => !hide.includes(i.key));
+  return { primary: shown.filter((i) => !i.overflow), overflow: shown.filter((i) => i.overflow) };
 }
 
 /**
