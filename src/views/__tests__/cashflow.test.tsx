@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { all, attr, heroOf, mockNavigation, pageContract, privacyContract, reading, render, slotText, tiles } from "./render";
+import { all, attr, element, heroOf, mockNavigation, pageContract, privacyContract, reading, render, slotText, text, tiles } from "./render";
 
 mockNavigation("/cashflow");
 
@@ -117,6 +117,22 @@ test("THE HERO IS THE MONTH'S INCOME AND ITS SURPLUS IS THE DELTA", () => {
   assert.match(read, /Net income · July 2026/);
   assert.match(read, /left over/);
   assert.match(read, /€1,800 contractual · €1,200 to assets · €600 discretionary/);
+});
+
+test("THE HERO'S DELTA AND THE LEFT OVER COLUMN ARE ONE FIGURE, in every kind of month", () => {
+  /* Both read `leftOver` (#113 review): the delta used to read `bucketTotals`' own
+     subtraction, a second function for a figure the glossary names once. */
+  for (const p of [
+    period(),
+    period({ netIncome: 2_000, lines: [{ category: "Rent", categoryId: "c1", amount: 3_000, bucket: "fixed" }] }),
+    period({ netIncome: 0, income: [], lines: [{ category: "ETF", categoryId: "c3", amount: 500, bucket: "invest" }] }),
+  ]) {
+    const html = draw({ period: p });
+    const left = figure(columns(html).get("surplus")!);
+    assert.ok(left, "the Left over column states a figure");
+    const hero = text(element(html, 'data-slot="page-hero"') ?? "");
+    assert.ok(hero.includes(left!), `the hero's delta says ${left}, the column's figure`);
+  }
 });
 
 test("a month that spent more than it earned draws from reserves rather than showing a negative left over", () => {

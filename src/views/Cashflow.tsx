@@ -185,6 +185,10 @@ export function Cashflow({
      reads the same function, so the two cannot print different figures under one
      name. A month that spent more than it earned keeps its negative. */
   const lo = leftOver({ months: 1, moneyIn: m.netIncome, spent: m.fixed + m.variable, invested: m.invest });
+  /* A COLUMN AND A SEGMENT NEED A NUMBER, and a withheld month (not reachable for a window of
+     one, but the type says it can be) has none to give them: they stay at nothing here, and
+     the hero beside them says why instead of printing it. The figure itself is only ever
+     `lo`'s: the hero's delta read `m.surplus`, a second subtraction of the same rows. */
   const leftOverAmount = lo.kind === "known" ? lo.perMonth : 0;
 
   const groups: SankeyGroup[] = SPEND_BUCKETS
@@ -232,10 +236,9 @@ export function Cashflow({
         <Hero
           label={`Net income · ${period.label}`}
           value={<Money n={m.netIncome} currency={currency} />}
-          delta={{
-            amount: m.surplus, currency,
-            of: m.surplus >= 0 ? "left over" : "drawn from reserves",
-          }}
+          {...(lo.kind === "known"
+            ? { delta: { amount: lo.perMonth, currency, of: lo.perMonth >= 0 ? "left over" : "drawn from reserves" } }
+            : { deltaWithheld: lo.reason })}
           note={
             <>
               <Money n={m.floor} currency={currency} /> contractual · <Money n={m.invest} currency={currency} /> to assets ·{" "}
