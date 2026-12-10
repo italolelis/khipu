@@ -1,4 +1,6 @@
+import { CompositionBar } from "@/components/charts/CompositionBar";
 import { Money } from "@/components/ui/money";
+import { pct } from "@/lib/format";
 
 /* ---------------------------------------------------------------------------
    "Where every euro went", as a bar and four columns of figures (ADR-0039, #117).
@@ -20,6 +22,12 @@ import { Money } from "@/components/ui/money";
    it, and the column still states the negative in full. Clamping the figure
    instead was the alternative, and it would have hidden money paid from
    reserves — design.md: a negative is kept, never clamped.
+
+   THE BAR IS `charts/CompositionBar`, NOT DIVS (#113 review). It was a flex row of `div`s
+   sized by `flex-grow`, which is the composition bar ADR-0007 retired and AGENTS.md
+   keeps out of `components/charts/`. A chart's figures have to exist without its
+   drawing, so the drawn parts are repeated as an `sr-only` list, which is also what a
+   test reads: Recharts lays out in the browser and the server's markup has no segments.
 
    EACH COLUMN'S ROWS ARE `data-record`: their names are the reader's own
    Categories, and the word budget counts prose, not data.
@@ -60,21 +68,23 @@ export function SplitBar({
         ))}
       </p>
 
-      <div className="flex h-3 gap-0.5 overflow-hidden rounded-full" role="img"
-        aria-label={`Split of ${columns.map((c) => c.label).join(", ")}`}>
+      <CompositionBar
+        parts={drawn.map((c) => ({ key: c.key, label: c.label, value: c.total, color: c.color }))}
+        sum={whole} currency={currency} height={14}
+      />
+      <ul className="sr-only" aria-label={`Split of ${columns.map((c) => c.label).join(", ")}`}>
         {drawn.map((c) => (
-          <div
-            key={c.key} data-slot="split-segment" data-column={c.key}
-            style={{ flexGrow: c.total / whole, flexBasis: 0, background: c.color }}
-          />
+          <li key={c.key} data-slot="split-segment" data-column={c.key}>
+            {c.label} {pct((c.total / whole) * 100, 0)}
+          </li>
         ))}
-      </div>
+      </ul>
 
       <div className="grid gap-x-6 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
         {columns.map((c) => (
           <section key={c.key} data-slot="split-column" data-column={c.key} className="min-w-0">
             <header className="flex items-baseline justify-between gap-2">
-              <h3 className="flex items-center gap-1.5 text-[14px] font-semibold">
+              <h3 className="flex items-center gap-1.5 text-[12.5px] font-medium">
                 <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: c.color }} aria-hidden />
                 {c.label}
               </h3>
