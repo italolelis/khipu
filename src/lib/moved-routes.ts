@@ -44,6 +44,13 @@ export interface MovedRoute {
   from: string;
   /** The route that answers for it now. A page that exists. */
   to: string;
+  /**
+   * A QUERY PARAMETER THE REQUEST MUST CARRY for the move to apply, which is how a path that
+   * STILL HAS A PAGE can also send some requests elsewhere (#116): `/settings` is Providers, and
+   * `/settings?bank=connected` is the old home of the bank-consent result. Absent, the move is
+   * unconditional and `from` may have no page.
+   */
+  whenQuery?: string;
 }
 
 /* The moves the redesign makes are added by the tickets that move them
@@ -68,13 +75,23 @@ export const MOVED_ROUTES: readonly MovedRoute[] = [
   /* PROVIDERS TOOK `/settings` when Connections left (#116): the first tab left is the
      bare route (`subHref`). `/settings` itself is not listed: it still has a page. */
   { from: "/settings/providers", to: "/settings" },
+  /* AN OLD CONNECTIONS BOOKMARK IS THE BARE `/settings`, CARRYING THE CONSENT RESULT (#116). Before
+     Connections left, the bank callback landed on `/settings?bank=...&reason=...&source=...`, and a
+     reader may have kept it. Only the request with the result parameter moves: the bare path is
+     Providers now and stays so. Next passes the rest of the query through. */
+  { from: "/settings", to: "/sources/connections", whenQuery: "bank" },
 ];
 
 /** One Next `redirects()` entry per move: permanent, query string carried by Next. */
 export function movedRedirects(
   moves: readonly MovedRoute[] = MOVED_ROUTES,
-): { source: string; destination: string; permanent: true }[] {
-  return moves.map((m) => ({ source: m.from, destination: m.to, permanent: true }));
+): {
+  source: string; destination: string; permanent: true; has?: { type: "query"; key: string }[];
+}[] {
+  return moves.map((m) => ({
+    source: m.from, destination: m.to, permanent: true,
+    ...(m.whenQuery ? { has: [{ type: "query" as const, key: m.whenQuery }] } : {}),
+  }));
 }
 
 /** What Next would read as a pattern in a `source`, which a literal path must not contain. */
@@ -90,17 +107,23 @@ export function movedRouteProblems(
 ): string[] {
   const problems: string[] = [];
   const froms = new Set<string>();
-  for (const { from, to } of moves) {
+  for (const { from, to, whenQuery } of moves) {
     if (!from.startsWith("/") || !to.startsWith("/")) problems.push(`${from} -> ${to}: paths start with "/"`);
     if (PATTERN_SYNTAX.test(from)) problems.push(`${from}: a source with pattern syntax is not an exact path`);
+    if (whenQuery !== undefined && PATTERN_SYNTAX.test(whenQuery)) {
+      problems.push(`${from}: a query key with pattern syntax is not a literal name`);
+    }
     if (from === to) problems.push(`${from}: moves onto itself`);
-    if (froms.has(from)) problems.push(`${from}: listed twice`);
-    froms.add(from);
-    if (routeExists(from)) problems.push(`${from}: still has a page, so the redirect would shadow it`);
+    /* A CONDITIONAL MOVE MAY SHARE ITS SOURCE WITH A PAGE, and with another condition: it is the
+       (path, parameter) pair that must be listed once. */
+    const id = `${from}?${whenQuery ?? ""}`;
+    if (froms.has(id)) problems.push(`${from}: listed twice`);
+    froms.add(id);
+    if (whenQuery === undefined && routeExists(from)) problems.push(`${from}: still has a page, so the redirect would shadow it`);
     if (!routeExists(to)) problems.push(`${from} -> ${to}: ${to} is not a route`);
   }
   for (const { from, to } of moves) {
-    if (froms.has(to)) problems.push(`${from} -> ${to}: ${to} is itself moved, so list the final home`);
+    if (froms.has(`${to}?`)) problems.push(`${from} -> ${to}: ${to} is itself moved, so list the final home`);
   }
   return problems;
 }

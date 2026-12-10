@@ -92,3 +92,35 @@ test("/accounts MOVED TO /sources, and it is the table that says so (#103)", () 
   assert.deepEqual(MOVED_ROUTES.find((m) => m.from === "/accounts"), { from: "/accounts", to: "/sources" });
   assert.ok(movedRedirects().some((r) => r.source === "/accounts" && r.destination === "/sources" && r.permanent));
 });
+
+test("A BOOKMARK TO THE OLD CONNECTIONS RESULT LANDS ON CONNECTIONS, with its query (#116)", () => {
+  /* Connections left Settings, and the bank-consent callback used to land on `/settings?bank=...
+     &reason=...&source=...`. That path still has a page (Providers is the bare `/settings`), so
+     it cannot be an unconditional move: only a request that carries the result parameter is
+     Connections'. Next carries the rest of the query through to the destination. */
+  const move = MOVED_ROUTES.find((m) => m.from === "/settings" && m.whenQuery);
+  assert.deepEqual(move, { from: "/settings", to: "/sources/connections", whenQuery: "bank" });
+  assert.deepEqual(movedRedirects().find((r) => r.source === "/settings"), {
+    source: "/settings", destination: "/sources/connections", permanent: true,
+    has: [{ type: "query", key: "bank" }],
+  });
+  assert.ok(
+    MOVED_ROUTES.filter((m) => m.from === "/settings").every((m) => m.whenQuery),
+    "a bare /settings stays Providers: no unconditional move away from it",
+  );
+});
+
+test("a source that still has a page is allowed only when the move is conditional on a query", () => {
+  assert.deepEqual(
+    movedRouteProblems([{ from: "/budget", to: "/cashflow", whenQuery: "legacy" }], routeExists), [],
+  );
+  assert.deepEqual(
+    movedRedirects([{ from: "/budget", to: "/cashflow", whenQuery: "legacy" }]),
+    [{ source: "/budget", destination: "/cashflow", permanent: true, has: [{ type: "query", key: "legacy" }] }],
+  );
+  /* AND ONE CONDITION CANNOT BE A PATTERN: the key is a literal parameter name. */
+  assert.match(
+    movedRouteProblems([{ from: "/budget", to: "/cashflow", whenQuery: "a:b" }], routeExists).join("\n"),
+    /pattern syntax/,
+  );
+});

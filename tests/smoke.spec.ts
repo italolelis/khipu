@@ -603,6 +603,16 @@ test.describe("routes", () => {
     expect(providers.headers()["location"] ?? "").toMatch(/\/settings\?x=1$/);
   });
 
+  test("an old Connections bookmark, /settings with the consent result, lands on Connections and a bare /settings stays (#116)", async ({ request }) => {
+    /* The callback used to land on `/settings?bank=...&reason=...&source=...`. That path has a page
+       (Providers), so only a request carrying `bank` moves, and the rest of the query comes along. */
+    const old = await request.get("/settings?bank=connected&reason=connected&source=s1", { maxRedirects: 0 });
+    expect(old.status()).toBe(308);
+    expect(old.headers()["location"] ?? "").toMatch(/\/sources\/connections\?.*bank=connected.*source=s1/);
+    const bare = await request.get("/settings", { maxRedirects: 0 });
+    expect(bare.status(), "a bare /settings is a page, Providers").toBe(200);
+  });
+
   test("Sources' tabs are routes: Accounts, Import and Connections, in the strip under the title (#116)", async ({ page }) => {
     await page.goto("/sources");
     const tabs = page.getByRole("navigation", { name: "Sources readings" });
