@@ -325,12 +325,17 @@ export const AVATAR_MENU: NavItem[] = [ACCOUNT_SECTION, SETTINGS_SECTION];
 export type RailCounts = { review: number; stale?: number };
 export type RailCountSlot = keyof RailCounts;
 
+/** The tone a rail text is set in: a count reads as a quantity, a staleness as a warning. */
+export type RailTextTone = "muted" | "warn";
+/** What the rail, the sheet and the top bar print beside a row: its words and the tone they take. */
+export type RailText = { text: string; tone: RailTextTone };
+
 /**
  * How each slot reads. A count says how many; a staleness says it in a word, in
  * the warning tone, because "1" beside Sources would be a number with no meaning.
  * Tone names come from `components/ui/tone.ts`; the colour is chosen there.
  */
-export const RAIL_COUNT_SLOTS: Record<RailCountSlot, { tone: "muted" | "warn"; text: (n: number) => string }> = {
+export const RAIL_COUNT_SLOTS: Record<RailCountSlot, { tone: RailTextTone; text: (n: number) => string }> = {
   review: { tone: "muted", text: (n) => String(n) },
   stale: { tone: "warn", text: (n) => `${n} stale` },
 };
@@ -360,7 +365,7 @@ export const RAIL_COUNT_ROWS: Readonly<Record<string, RailCountSlot>> = {
  */
 export function railCount(
   key: string, counts: RailCounts, rows: Readonly<Record<string, RailCountSlot>> = RAIL_COUNT_ROWS,
-): { text: string; tone: "muted" | "warn" } | null {
+): RailText | null {
   const slot = rows[key];
   if (!slot) return null;
   const n = counts[slot];
@@ -413,11 +418,11 @@ export const inItem = (item: NavItem, pathname: string) =>
  * cannot disagree. A count the frame did not load says only "Sources": "not
  * loaded" must never render as "current", the same rule `railCount` holds.
  */
-export function sourcesStatus(counts: RailCounts): { text: string; tone: "muted" | "warn" } {
-  const n = counts.stale;
-  if (n === undefined) return { text: SOURCES.label, tone: "muted" };
-  if (n > 0) return { text: RAIL_COUNT_SLOTS.stale.text(n), tone: "warn" };
-  return { text: "Data current", tone: "muted" };
+export function sourcesStatus(counts: RailCounts): RailText {
+  if (counts.stale === undefined) return { text: SOURCES.label, tone: "muted" };
+  /* THE STALE BRANCH IS `railCount`'S, for the row that carries it: its words and its tone are
+     the sidebar's, from the one table, and zero (which it returns as nothing) is "current". */
+  return railCount(SOURCES.key, counts) ?? { text: "Data current", tone: "muted" };
 }
 /* --- end THE PHONE'S BOTTOM BAR --- */
 
