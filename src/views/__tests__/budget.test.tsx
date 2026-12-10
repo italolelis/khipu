@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { heroOf, mockNavigation, pageContract, privacyContract, reading, render, text } from "./render";
+import { all, attr, element, heroOf, mockNavigation, pageContract, privacyContract, reading, render, text, tiles } from "./render";
 
 mockNavigation("/budget");
 
@@ -11,11 +11,13 @@ import type { BudgetPressure } from "@/lib/planning";
 /* ---------------------------------------------------------------------------
    The plan, and the arithmetic the reader is owed.
 
-   THE HERO IS A SUBTRACTION AND BOTH ITS OPERANDS ARE ON SCREEN — income minus
-   budgeted — which is the one figure a budget screen owes and the one the reader
-   could have done themselves. `projectedSurplus` is the better answer to "can I
-   afford this" and it folds in an ESTIMATE, so it qualifies the headline from
-   underneath rather than becoming it.
+   THE HERO IS WHAT IS UNPLANNED EACH MONTH (ADR-0039, #108): income, less the
+   Budgets, less what the Categories with no Budget typically cost. All THREE
+   terms are the stat row under it, so it is a subtraction the reader can check
+   from the screen. It used to stop after the second term, and the warning under it
+   took the third back: "€1,500 left to allocate" over a callout saying the plan
+   was €500 short. The hero is now the figure that warning is about, and both
+   read `unplannedMonthly` of the same three fields.
 
    WHICH IS WHY THE INCOME SOURCE IS ASSERTED FOUR WAYS HERE. Stated, observed,
    observed-and-disagreeing, and absent are four different things to say about
@@ -61,13 +63,69 @@ test("THE PAGE CONTRACT: with categories and with none", () => {
   pageContract(draw(summary({ budgetedCount: 0, totalBudgeted: 0, unallocated: 6_000 }), [], []), "/budget, no categories");
 });
 
-test("THE HEADLINE IS THE SUBTRACTION, WITH BOTH NUMBERS IT CAME FROM", () => {
+test("THE HEADLINE IS WHAT IS UNPLANNED, AND ITS THREE TERMS ARE THE STAT ROW", () => {
   const html = draw();
   const hero = heroOf(html);
   assert.ok(hero);
 
+  /* EVERY CATEGORY BUDGETED: the third term is nothing and the figure is the old
+     "left to allocate". */
   assert.equal(hero.value, "€1,500");
-  assert.match(reading(html), /€6,000 expected income − €4,500 budgeted across 7 categories/);
+  assert.match(reading(html), /Unplanned each month/i);
+
+  const row = tiles(html);
+  assert.deepEqual(row.map((t) => t.label), ["Expected income", "Budgeted", "No budget, typical"]);
+  assert.deepEqual(row.map((t) => t.value), ["€6,000", "€4,500", "€0"]);
+  assert.match(reading(html), /across 7 categories/);
+});
+
+test("UNBUDGETED SPEND LOWERS THE HEADLINE BY EXACTLY THAT TYPICAL SPEND", () => {
+  const html = draw(summary({
+    unbudgeted: [
+      { categoryId: "c9", name: "Eating out", typical: 400 },
+      { categoryId: "c8", name: "Travel", typical: 300 },
+    ],
+    unbudgetedTypical: 700, projectedSurplus: 800, projectedSavingsRate: 13.3,
+  }));
+
+  assert.equal(heroOf(html)?.value, "€800", "1,500 less the 700 the unbudgeted categories cost");
+  assert.equal(tiles(html).at(-1)?.value, "€700");
+  assert.match(reading(html), /2 categories/, "the third tile says how many it is the sum of");
+});
+
+test("THE HERO AND THE OVER-PLAN WARNING AGREE IN EVERY FIXTURE", () => {
+  /* The disagreement this ticket exists to remove: the hero read €1,500 while the
+     warning said the plan was short. Whatever the fixture, the figure in the
+     warning IS the hero's, in size and in direction. `projectedSurplus` is
+     deliberately STALE in each one (6,000 − 4,500), because the view derives the
+     figure from its three terms and must not trust a fourth field to agree. */
+  const fixtures: Array<[string, Partial<BudgetSummary>, number]> = [
+    ["a surplus", { unbudgetedTypical: 700 }, 800],
+    ["spoken for to the euro", { unbudgetedTypical: 1_500 }, 0],
+    ["short", { unbudgetedTypical: 2_000 }, -500],
+    ["short on the budgets alone", { totalBudgeted: 7_000, unbudgetedTypical: 100 }, -1_100],
+  ];
+  for (const [name, over, expected] of fixtures) {
+    const html = draw(summary({
+      ...over, projectedSurplus: 1_500,
+      unbudgeted: [{ categoryId: "c9", name: "Eating out", typical: over.unbudgetedTypical ?? 0 }],
+    }));
+    const hero = heroOf(html);
+    assert.ok(hero, name);
+    const shown = (n: number) => `${n < 0 ? "-" : ""}€${Math.abs(n).toLocaleString("en-US")}`;
+    assert.equal(hero.value, shown(expected), `${name}: the hero`);
+
+    const read = reading(html);
+    if (expected < 0) {
+      assert.match(read, new RegExp(`the plan is\\s*€${Math.abs(expected).toLocaleString("en-US")}\\s*short`),
+        `${name}: the warning names a different shortfall than the hero`);
+      assert.doesNotMatch(read, /genuinely left/, `${name}: a surplus under a negative hero`);
+    } else {
+      assert.doesNotMatch(read, /the plan is .* short/, `${name}: a shortfall under a hero that is not negative`);
+      assert.match(read, new RegExp(`€${expected.toLocaleString("en-US")}\\s*a month is genuinely left`),
+        `${name}: the warning names a different surplus than the hero`);
+    }
+  }
 });
 
 test("AN INCOME THE APP DOES NOT HAVE IS WITHHELD, NOT SUBTRACTED FROM ZERO", () => {
@@ -102,7 +160,7 @@ test("an inferred income says so in the line that is not behind a click", () => 
   })));
 
   assert.match(read, /Income is inferred from what landed in your accounts, not from a figure you set/);
-  assert.match(read, /€5,900 expected income/, "and the inferred figure is the one subtracted from");
+  assert.match(read, /Expected income\s*€5,900/, "and the inferred figure is the one subtracted from");
 });
 
 test("A STATED INCOME THAT DISAGREES WITH THE BANK BY MORE THAN A SIXTH SAYS BOTH", () => {
@@ -316,22 +374,23 @@ test("a parent's typical month is its whole area, and says whose spending it cou
   assert.match(html, /title="Everything filed under Food &amp; drinks, and on Food &amp; drinks itself"/);
 });
 
-test("THE HEADLINE SAYS HOW MANY SUB-LIMITS ITS COUNT DOES NOT INCLUDE", () => {
+test("THE BUDGETED TILE SAYS HOW MANY SUB-LIMITS ITS COUNT DOES NOT INCLUDE", () => {
   /* Otherwise the note reads "budgeted across 1 category" above a table showing
-     two budgets, and the discrepancy is the reader's to explain. */
+     two budgets, and the discrepancy is the reader's to explain. It moved from the
+     hero's note to the Budgeted tile when the hero became the unplanned figure. */
   const read = reading(draw(
     summary({ totalBudgeted: 600, budgetedCount: 1, subLimits: 1, unallocated: 5_400 }),
     [parent({ budget: 600 }), child({ budget: 100 })],
     [stats({ categoryId: "p1", typical: 400 }), stats({ categoryId: "k1", parentId: "p1", typical: 60 })],
   ));
 
-  assert.match(read, /€600 budgeted across 1 category, holding 1 sub-limit/);
+  assert.match(read, /Budgeted\s*€600\s*across 1 category, holding 1 sub-limit/);
 });
 
 test("and says nothing extra when there are none, which is nearly every database", () => {
   const read = reading(draw());
 
-  assert.match(read, /€4,500 budgeted across 7 categories/);
+  assert.match(read, /Budgeted\s*€4,500\s*across 7 categories/);
   assert.doesNotMatch(read, /sub-limit/);
 });
 
@@ -497,6 +556,45 @@ test("THE PREFILL IS OFFERED, NEVER APPLIED: the button is there and no input ho
   );
   assert.match(html, /12-month average/);
   assert.doesNotMatch(html, /value="640"/, "a prefilled figure was already in the box");
+});
+
+test("THE PREFILL BUTTON SITS BESIDE THE FIGURE, not in a toolbar above the table", () => {
+  const html = draw(
+    summary(), [category({ budget: null })], [stats({ budget: null })], [],
+    [{ categoryId: "c1", monthly: 640, months: 12 }],
+  );
+  const hero = element(html, 'data-slot="page-hero"');
+  assert.ok(hero);
+  assert.match(hero, /Start from 12-month averages/);
+  assert.doesNotMatch(html.replace(hero, ""), /Start from 12-month averages/, "offered twice");
+});
+
+/* ---------------------------------------------------------------------------
+   THE EDITABLE CELL LOOKS LIKE WHAT IT IS (#108). It was transparent at rest —
+   twenty-five ghosts, so the table read as a report and nothing said a figure
+   could be typed over. It is an input at rest now (`inputClass`'s border), and
+   the symbol is read from the data's currency, so a household in dollars is not
+   shown a euro sign on a field that saves dollars.
+--------------------------------------------------------------------------- */
+
+const cells = (html: string) => all(html, "number-input");
+
+test("A BUDGET CELL HAS AN INPUT'S BORDER AT REST, not a ghost's", () => {
+  const [cell] = cells(draw());
+  assert.ok(cell);
+  const cls = attr(cell, "class") ?? "";
+  assert.match(cls, /\bborder-border\b/);
+  assert.doesNotMatch(cls, /border-transparent/);
+});
+
+test("THE CELL'S CURRENCY PREFIX COMES FROM THE DATA, NEVER A HARD-CODED EURO", () => {
+  const prefixOf = (currency: string) => {
+    const html = draw(summary({ currency }), [category()], [stats()]);
+    return all(html, "input-prefix").map((el) => text(el));
+  };
+  assert.deepEqual(prefixOf("EUR"), ["€"]);
+  assert.deepEqual(prefixOf("USD"), ["$"]);
+  assert.deepEqual(prefixOf("GBP"), ["£"]);
 });
 
 test("WITHOUT ANYTHING TO PREFILL THERE IS NO BUTTON TO OFFER", () => {

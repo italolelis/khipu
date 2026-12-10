@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { inputClass } from "./field";
 
@@ -61,7 +62,7 @@ const oneLeadingMinus = (s: string) => (s.startsWith("-") ? "-" : "") + s.replac
 /** A count has no decimal part and no thousands separator to get wrong. */
 const ALLOWED_INTEGER = /[^\d]/g;
 
-export function NumberInput({ value, onValueChange, integer = false, signed = false, className, ...props }: {
+export function NumberInput({ value, onValueChange, integer = false, signed = false, prefix, className, ...props }: {
   value: string;
   /** The sanitised string, not an event — there is nothing else to want here. */
   onValueChange: (v: string) => void;
@@ -78,8 +79,18 @@ export function NumberInput({ value, onValueChange, integer = false, signed = fa
   integer?: boolean;
   /** A figure that may be negative: one leading minus is kept. Ignored with `integer`. */
   signed?: boolean;
-} & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type">) {
-  return (
+  /**
+   * What the number is in, drawn inside the box before the digits — "€", "$".
+   *
+   * A PREFIX RATHER THAN A LABEL BESIDE IT, because a column of editable cells has
+   * no room for a label per row and a reader still has to be able to tell which
+   * unit a typed figure is saved in. Decorative (`aria-hidden`): the field's own
+   * accessible name says what it is. Replaces the HTML `prefix` attribute, which
+   * is an RDFa vocabulary string nothing here uses.
+   */
+  prefix?: ReactNode;
+} & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange" | "type" | "prefix">) {
+  const field = (
     <input
       type="text"
       inputMode={integer ? "numeric" : "decimal"}
@@ -117,8 +128,22 @@ export function NumberInput({ value, onValueChange, integer = false, signed = fa
         const back = Math.max(0, caret - (typed.length - next.length));
         queueMicrotask(() => el.setSelectionRange(back, back));
       }}
-      className={cn(inputClass, "text-right tnum", className)}
+      className={cn(inputClass, "text-right tnum", prefix != null && "pl-6", className)}
       {...props}
     />
+  );
+  if (prefix == null) return field;
+  /* `inline-block` and no width of its own: the caller's `w-*` is on the input, and
+     the wrapper takes that width, so a prefix never changes how wide a cell is. */
+  return (
+    <span className="relative inline-block">
+      <span
+        data-slot="input-prefix" aria-hidden
+        className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-[12.5px] text-muted-foreground"
+      >
+        {prefix}
+      </span>
+      {field}
+    </span>
   );
 }

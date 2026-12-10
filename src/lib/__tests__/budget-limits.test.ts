@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isCapped, isSubLimit, type Limited } from "@/lib/budget-limits";
+import { isCapped, isSubLimit, unplannedMonthly, type Limited } from "@/lib/budget-limits";
 
 /* ---------------------------------------------------------------------------
    The predicate that decides whether a Budget is money committed or money
@@ -50,4 +50,49 @@ test("ZERO IS NOT A CAP, and neither is null", () => {
 
   assert.equal(isSubLimit([cat("food", null, 0), COFFEE], COFFEE), false,
     "a parent capped at zero caps nothing");
+});
+
+/* ---------------------------------------------------------------------------
+   WHAT IS UNPLANNED EACH MONTH (ADR-0039): income, less every Budget, less what
+   the Categories with no Budget typically cost.
+
+   THE BUDGET HERO USED TO STOP AFTER THE SECOND TERM, and the warning under it
+   took the third. "Left to allocate" read €1,500 over a Callout saying the plan
+   was €300 short, both true and neither the figure a reader could act on. This
+   is one function so the hero, the warning and the savings rate cannot be worked
+   out three ways.
+--------------------------------------------------------------------------- */
+
+test("WITH EVERY CATEGORY BUDGETED, IT IS THE OLD LEFT TO ALLOCATE", () => {
+  assert.equal(
+    unplannedMonthly({ expectedIncome: 6_000, totalBudgeted: 4_500, unbudgetedTypical: 0 }),
+    1_500,
+  );
+});
+
+test("UNBUDGETED SPEND LOWERS IT BY EXACTLY THAT TYPICAL SPEND", () => {
+  const base = { expectedIncome: 6_000, totalBudgeted: 4_500 };
+  const full = unplannedMonthly({ ...base, unbudgetedTypical: 0 });
+  assert.equal(unplannedMonthly({ ...base, unbudgetedTypical: 320 }), full - 320);
+  assert.equal(unplannedMonthly({ ...base, unbudgetedTypical: 1_500 }), 0, "spoken for to the cent");
+});
+
+test("A PLAN THAT OUTSPENDS THE INCOME IS NEGATIVE, NOT CLAMPED", () => {
+  assert.equal(
+    unplannedMonthly({ expectedIncome: 2_000, totalBudgeted: 1_800, unbudgetedTypical: 450 }),
+    -250,
+  );
+});
+
+test("IT IS ROUNDED TO THE CENT, SO FLOAT DUST NEVER REACHES A COMPARISON", () => {
+  /* 0.1 + 0.2 style residue: 3000 − 1000.1 − 999.9 is 999.9999999999998 in
+     binary, and a hero that said "€1,000" over a warning testing `< 1000` would
+     be the disagreement this function exists to stop. */
+  const n = unplannedMonthly({ expectedIncome: 3_000, totalBudgeted: 1_000.1, unbudgetedTypical: 999.9 });
+  assert.equal(n, 1_000);
+  assert.equal(Object.is(n, -0), false);
+});
+
+test("NOTHING TO SUBTRACT IS NOT -0", () => {
+  assert.equal(Object.is(unplannedMonthly({ expectedIncome: 100, totalBudgeted: 100, unbudgetedTypical: 0 }), 0), true);
 });
