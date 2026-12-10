@@ -38,6 +38,12 @@ import {
 
 export type NavStatus = "ready" | "soon";
 
+/* --- MOVED ROUTES (#114): paths that left for another section. The list and the
+   argument for where it redirects live in `moved-routes.ts`; re-exported so this
+   stays the one map of the app. --- */
+export { MOVED_ROUTES, type MovedRoute } from "./moved-routes";
+/* --- end MOVED ROUTES --- */
+
 export type NavItem = {
   /** The nav key, and the last segment of the route. */
   key: string;
