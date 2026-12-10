@@ -779,6 +779,10 @@ test.describe("overview", () => {
        sync, which already put `main` over 3.75. 4.0 holds both. With the tiles
        then moved beside the score it measures 3.62; desktop is 1.86 and keeps
        2.5, and every other route's phone ceiling is 5.5. */
+    /* AND #105 RE-LAID THE TOP ON LEFT OVER: a Left over hero with the score beside
+       it, three terms under, and net worth moved into the "What you own" card.
+       The line is unchanged. Not yet measured: the redesign's browser run happens
+       once, on the integration branch, and the number goes here when it does. */
     const ceiling = testInfo.project.name === "mobile" ? 4.0 : 2.5;
     expect(m.screens, "the overview should not need three screens").toBeLessThan(ceiling);
   });
@@ -822,10 +826,11 @@ test.describe("overview", () => {
     expect(trips, "a timeframe re-rendered the whole page instead of asking for its window").toBe(0);
     expect(windows, "each pick asks for exactly one window").toBe(2);
 
-    /* The score does not follow the timeframe. */
-    const score = await page.locator('[data-slot="hero-value"]').innerText();
+    /* The score does not follow the timeframe. (The hero figure is Left over now,
+       which does; the score has its own slot.) */
+    const score = await page.locator('[data-slot="score-value"]').innerText();
     await page.reload();
-    await expect(page.locator('[data-slot="hero-value"]')).toHaveText(score);
+    await expect(page.locator('[data-slot="score-value"]')).toHaveText(score);
   });
 
   test("the tiles beside the score are one height in each row, whatever their notes @responsive", async ({ page }) => {
