@@ -193,6 +193,18 @@ test("A CHILD IS NAMED BY ITS PATH, so two Coffees under two parents stay apart"
   assert.equal(pathLabel(TREE, "food"), "Food & drinks", "a parent is just its own name");
 });
 
+test("a literal separator in a top-level name is not a Subcategory path", () => {
+  const literal = cat("literal", "Food & drinks › Coffee", "variable");
+  const rows = [...TREE, literal];
+
+  const top = pathLabel(rows, literal.id);
+  const nested = pathLabel(rows, "coffee");
+  assert.notEqual(top, nested, "the picker must not display identical options");
+  assert.ok(top.includes(literal.name), "the reader's name is still intact");
+  assert.equal(leavesFor(rows, literal.id)[0]?.label, top, "cashflow uses the same label");
+  assert.equal(leavesFor(rows, "food")[0]?.label, nested);
+});
+
 test("A HAND-TYPED NAME IS MATCHED ON ITS SLUG, months after it was typed", () => {
   /* Reconstructed months carry a Category as free text off a paper statement.
      "Food & Drinks" and "food and drinks" are the same answer; a byte

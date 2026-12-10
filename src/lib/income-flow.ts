@@ -69,6 +69,11 @@ export type IncomeWindow = {
   choice: IncomeChoice;
   /** The closed months it reads, oldest first. */
   months: string[];
+  /**
+   * For the average only: months of the window no spending source reaches, left out
+   * of `months` and out of what it divides by. `of` is every month it was asked for.
+   */
+  uncovered?: { months: number; of: number };
   /** Divides every amount: 1 for `ytd` and `last`, the month count for `avg`. */
   perMonth: boolean;
   /** Inclusive ISO dates for a link: the first and last day of the span. */
@@ -147,8 +152,16 @@ function spendOf(p: Period) {
 function windowOf(
   choice: IncomeChoice, ids: string[], bars: string[], byId: Map<string, Period>,
 ): IncomeWindow | Withheld {
-  const months = [...ids].sort();
-  if (months.length === 0) return { withheld: "no closed month in this window yet" };
+  const asked = [...ids].sort();
+  if (asked.length === 0) return { withheld: "no closed month in this window yet" };
+  /* AN AVERAGE DIVIDES ONLY BY MONTHS A SPENDING SOURCE REACHES. A month holding a
+     broker's dividends and no bank is a gap in the data, and dividing spending by it
+     reads as a month of none (`Period.noSpendingData`). A total (`ytd`, `last`) is
+     not divided by anything, so it keeps every month. */
+  const months = choice === "avg" ? asked.filter((id) => !byId.get(id)?.noSpendingData) : asked;
+  if (months.length === 0) {
+    return { withheld: "no bank or card has data for these closed months — a gap in the data, not in the finances" };
+  }
   const div = choice === "avg" ? months.length : 1;
   const rows = new Map<string, StreamRow>();
   let over = 0;
@@ -173,7 +186,9 @@ function windowOf(
     .map((r) => ({ ...r, share: r.amount / income }))
     .sort((a, b) => b.amount - a.amount);
   return {
-    choice, months, perMonth: choice === "avg", from: `${months[0]}-01`, to: lastDayOf(months.at(-1)!),
+    choice, months, perMonth: choice === "avg",
+    ...(months.length < asked.length ? { uncovered: { months: asked.length - months.length, of: asked.length } } : {}),
+    from: `${months[0]}-01`, to: lastDayOf(months.at(-1)!),
     income, rows: list, unsorted: rows.get(NONE)?.amount ?? 0, overItemised: over,
     chain: { ...chain, leftOver: income - chain.committed - chain.discretionary - chain.invested - chain.uncategorised },
     bars: [...bars].sort().flatMap((id) => {

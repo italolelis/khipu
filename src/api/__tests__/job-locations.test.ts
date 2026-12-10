@@ -53,12 +53,14 @@ async function owner(): Promise<Ctx> {
     accountId: account.id, date: "2026-01-02", amount: -5, description: "COFFEE SHOP", externalId: "t1",
   });
   /* ENOUGH FOR EVERY OPERATION'S PRECONDITIONS: a few categories to file into or group,
-     and two months of one category's spending, which the budget plan wants. */
+     and three months of one category's spending, which the budget plan wants: it
+     averages over the months a bank reaches, so months nothing was imported for no
+     longer pad the count. */
   const cats: string[] = [];
   for (const [name, slug] of [["Food", "food"], ["Coffee", "coffee"], ["Lunch", "lunch"]] as const) {
     cats.push((await scope.store.categories.create({ name, slug, bucket: "variable" })).id);
   }
-  for (const [i, date] of ["2026-02-03", "2026-03-03"].entries()) {
+  for (const [i, date] of ["2026-02-03", "2026-03-03", "2026-04-03"].entries()) {
     const t = await scope.store.transactions.create({
       accountId: account.id, date, amount: -9, description: "LUNCH SPOT", externalId: `lunch-${i}`,
     });

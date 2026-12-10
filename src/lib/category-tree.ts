@@ -240,12 +240,16 @@ export function descendantIds(rows: Nestable[], id: string): string[] {
   return [id, ...childrenOf(rows, id).map((c) => c.id)];
 }
 
+/** A literal separator belongs to the name, not to the path. */
+const pathSegment = (name: string) => name.includes("›") ? `“${name}”` : name;
+
 /** `Food & drinks › Coffee`, so the same child name under two parents stays apart. */
 export function pathLabel(rows: Nestable[], id: string): string {
   const row = rows.find((r) => r.id === id);
   if (!row) return "";
   const parent = parentIn(rows, row);
-  return parent ? `${parent.name} › ${row.name}` : row.name;
+  const name = pathSegment(row.name);
+  return parent ? `${pathSegment(parent.name)} › ${name}` : name;
 }
 
 /** One row in a flat list of leaves. `direct` marks a parent's own spend. */
@@ -269,11 +273,12 @@ export function leavesFor(rows: Nestable[], id: string): Leaf[] {
   if (!row) return [];
 
   const kids = childrenOf(rows, id);
-  if (!kids.length) return [{ id, label: row.name, direct: true }];
+  const name = pathSegment(row.name);
+  if (!kids.length) return [{ id, label: name, direct: true }];
 
   return [
     ...kids.map((c) => ({ id: c.id, label: pathLabel(rows, c.id), direct: false })),
-    { id, label: `${row.name} (direct)`, direct: true },
+    { id, label: `${name} (direct)`, direct: true },
   ];
 }
 

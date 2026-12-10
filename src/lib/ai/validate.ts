@@ -121,7 +121,7 @@ function citationsTraceTo(basedOn: string[], snapshot: string): Verdict {
 export type CheckedBudget = {
   categoryId: string;
   name: string;
-  /** What the deterministic trimmed mean says. Always shown beside the proposal. */
+  /** What the closed-month average says. Always shown beside the proposal. */
   baseline: number;
   proposed: number;
   intent: string;

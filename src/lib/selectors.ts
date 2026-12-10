@@ -1,5 +1,5 @@
 import { isPriced } from "./portfolio";
-import { descendantIds, leavesFor, type Nestable } from "./category-tree";
+import { descendantIds, leavesFor, pathLabel, type Nestable } from "./category-tree";
 import { ownTransfersWithheld, type OwnTransfers } from "./own-transfers";
 import { DEFAULT_PREFERENCES, type Preferences } from "./preferences";
 import {
@@ -391,7 +391,7 @@ export function foldedLeaves(
       .sort((a, c) => c.total - a.total);
 
     const draw = (f: { family: string; parts: typeof rows; total: number }): Leaf[] => {
-      const head = categories.find((c) => c.id === f.family);
+      const familyLabel = pathLabel(categories, f.family);
 
       /* A FAMILY OF ONE IS JUST A CATEGORY. Where that one part is the PARENT,
          it is not "direct" either — `(direct)` earns its place only beside the
@@ -399,7 +399,7 @@ export function foldedLeaves(
          reader cannot see, and reads as a defect. */
       if (f.parts.length === 1) {
         const only = f.parts[0]!;
-        const alone = only.categoryId === f.family && head ? head.name : only.name;
+        const alone = only.categoryId === f.family && familyLabel ? familyLabel : only.name;
         return [{ name: alone, amount: only.amount }];
       }
 
@@ -407,7 +407,7 @@ export function foldedLeaves(
          the family as a node of its own and flow the parts out of it. */
       return f.parts.map((r) => ({
         name: r.name, amount: r.amount, family: f.family,
-        familyLabel: head?.name ?? f.parts[0]!.name,
+        familyLabel: familyLabel || f.parts[0]!.name,
       }));
     };
 

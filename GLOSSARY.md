@@ -864,6 +864,15 @@ reaches into one names it ("Sep 2026 not closed yet") rather than counting it.
 _Avoid_: Complete month, full month — "full" already means a month a hand-built
 aggregate sits behind, which is a different claim.
 
+**Covered month**:
+A month a Source has any transaction in, whatever those transactions add up to.
+A typical month of spending divides by covered months, not by the calendar: a
+month before a bank was connected is no month of zero spending. Not a Closed
+month — a month long past, from before a Source was set up, is closed and
+still not covered.
+_Avoid_: Active month, month with data — a refund-only month nets to nothing
+and is covered all the same.
+
 ### What a tax year asks for
 
 Khipu prepares what a tax return asks for and never states what is owed. These

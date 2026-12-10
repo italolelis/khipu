@@ -143,7 +143,7 @@ test("UNBUDGETED CATEGORIES QUALIFY THE HEADLINE RATHER THAN CHANGING IT", () =>
   })));
 
   assert.match(read, /2 categories have no budget and typically cost\s*€700\s*a month/);
-  assert.match(read, /€800 a month is genuinely left\s*over/);
+  assert.match(read, /€800 a month is estimated to be left\s*over/);
   assert.match(read, /against a 20% target/);
 });
 
@@ -154,7 +154,7 @@ test("a plan that cannot be met once they are counted says short, not surplus", 
   })));
 
   assert.match(read, /the plan is €500 short\s*each month/);
-  assert.doesNotMatch(read, /genuinely left/);
+  assert.doesNotMatch(read, /left over/);
 });
 
 test("A BUDGET ITS OWN COMMITMENTS ALREADY FILL SAYS NO MONTH CAN COME IN UNDER IT", () => {
@@ -193,7 +193,7 @@ test("UNDER THREE MONTHS OF HISTORY PRINTS NO TYPICAL MONTH, because a mean of t
   const html = draw(summary(), [category({ budget: 600 })], [stats({ months: 2, typical: 1_900 })]);
 
   assert.doesNotMatch(reading(html), /€1,900/);
-  assert.match(html, /title="2 months of history"/);
+  assert.match(html, /title="2 closed months; at least 3 needed"/);
 });
 
 test("and the difference column stays empty too, rather than comparing against a mean of two", () => {

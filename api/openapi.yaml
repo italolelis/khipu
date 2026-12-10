@@ -4150,10 +4150,11 @@ paths:
       operationId: suggestBudgets
       summary: Read budgets suggested from what you spent
       description: |
-        A trimmed mean of each category's spending, rounded to 5 and never smaller than
-        its subcategories' suggestions put together, so accepting all of them leaves no
-        contradiction. Computed, not asked of a model, and nothing is saved. Categories
-        with fewer than three months of spending are left out. Reveals what was spent,
+        The mean spending over closed months since the category family first spent,
+        including quiet months. Rounded to 5 and never smaller than its subcategories'
+        suggestions put together, so accepting all of them leaves no contradiction.
+        Computed, not asked of a model, and nothing is saved. Categories with fewer
+        than three closed months are left out. Reveals what was spent,
         so it needs `khipu.budgets.read` and `khipu.transactions.read`.
       tags: [Budgets]
       security:
@@ -12616,7 +12617,10 @@ components:
             $ref: "#/components/schemas/Budget"
         unbudgeted:
           type: array
-          description: Categories spent in that carry no budget, with their typical month.
+          description: |
+            Categories not covered by a budget, with positive typical spend and at
+            least three closed months of history. Each figure is the category's
+            directly filed spend averaged over its family's closed months.
           items:
             type: object
             required: [category_id, name, typical]
@@ -12786,7 +12790,7 @@ components:
               baseline:
                 type: number
                 format: decimal
-                description: What the deterministic trimmed mean says, always shown beside the proposal.
+                description: The closed-month average, always shown beside the proposal.
               proposed:
                 type: number
                 format: decimal

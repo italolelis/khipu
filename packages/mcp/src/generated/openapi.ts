@@ -2306,10 +2306,11 @@ export interface paths {
         };
         /**
          * Read budgets suggested from what you spent
-         * @description A trimmed mean of each category's spending, rounded to 5 and never smaller than
-         *     its subcategories' suggestions put together, so accepting all of them leaves no
-         *     contradiction. Computed, not asked of a model, and nothing is saved. Categories
-         *     with fewer than three months of spending are left out. Reveals what was spent,
+         * @description The mean spending over closed months since the category family first spent,
+         *     including quiet months. Rounded to 5 and never smaller than its subcategories'
+         *     suggestions put together, so accepting all of them leaves no contradiction.
+         *     Computed, not asked of a model, and nothing is saved. Categories with fewer
+         *     than three closed months are left out. Reveals what was spent,
          *     so it needs `khipu.budgets.read` and `khipu.transactions.read`.
          */
         get: operations["suggestBudgets"];
@@ -7097,7 +7098,11 @@ export interface components {
              */
             target_savings_rate: number;
             items: components["schemas"]["Budget"][];
-            /** @description Categories spent in that carry no budget, with their typical month. */
+            /**
+             * @description Categories not covered by a budget, with positive typical spend and at
+             *     least three closed months of history. Each figure is the category's
+             *     directly filed spend averaged over its family's closed months.
+             */
             unbudgeted: {
                 category_id: string;
                 name: string;
@@ -7190,7 +7195,7 @@ export interface components {
                 name: string;
                 /**
                  * Format: decimal
-                 * @description What the deterministic trimmed mean says, always shown beside the proposal.
+                 * @description The closed-month average, always shown beside the proposal.
                  */
                 baseline: number;
                 /** Format: decimal */

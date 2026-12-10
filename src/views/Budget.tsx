@@ -8,7 +8,7 @@ import { bucketColor, bucketLabel, isSpend } from "@/lib/buckets";
 import { Money, WithAmounts } from "@/components/ui/money";
 import { cn } from "@/lib/utils";
 import { childrenOf, flatten, PARENTS_PER_PAGE, pageByTopLevel, parentIn } from "@/lib/category-tree";
-import { isSubLimit, plannedTotal } from "@/lib/budget-limits";
+import { isSubLimit, plannedTotal, TYPICAL_MIN_MONTHS } from "@/lib/budget-limits";
 import { PlannedBar } from "@/components/budget/PlannedBar";
 import { Button } from "@/components/ui/button";
 import type { BudgetPrefillRow, BudgetSummary, CategoryStats } from "@/lib/categories";
@@ -317,7 +317,7 @@ export function Budget({
             counting them,{" "}
             {summary.projectedSurplus < 0
               ? <>the plan is <Money n={Math.abs(summary.projectedSurplus)} currency={cur} /> short each month.</>
-              : <><Money n={summary.projectedSurplus} currency={cur} /> a month is genuinely left over —{" "}
+              : <><Money n={summary.projectedSurplus} currency={cur} /> a month is estimated to be left over —{" "}
                   {summary.projectedSavingsRate}% of income, against a{" "}
                   {summary.targetSavingsRate}% target.</>}
           </Callout>
@@ -397,8 +397,9 @@ export function Budget({
                   const value = draft[r.id]
                     ?? (r.budget == null ? (proposal[r.id] != null ? String(proposal[r.id]) : "") : String(r.budget));
                   const has = r.budget != null && r.budget > 0;
+                  const hasTypical = r.months >= TYPICAL_MIN_MONTHS;
                   // Positive means the plan is tighter than reality.
-                  const gap = has ? r.typical - r.budget! : null;
+                  const gap = has && hasTypical ? r.typical - r.budget! : null;
                   /* A RULE OPENS EACH FAMILY, which is the one place a line earns
                      itself: it groups, where a line under every row only separated.
                      Not on the first row — a rule directly under the header would
@@ -449,20 +450,17 @@ export function Budget({
                         </span>
                       </td>
                       <td className={cn(cell, "text-right tnum text-muted-foreground")}>
-                        {r.months >= 3
+                        {hasTypical
                           ? /* A PARENT'S TYPICAL MONTH IS THE WHOLE AREA'S, which
                                is the figure its budget is judged against and is
                                not the sum of the rows beneath it — its own
                                directly-filed spending is in there too. */
                             <span title={r.hasChildren
                               ? `Everything filed under ${r.name}, and on ${r.name} itself`
-                              : undefined}>
+                              : `Average over ${r.months} closed months, including months with no spend`}>
                               <Money n={r.typical} currency={cur} />
                             </span>
-                          : /* Under three months a trimmed mean says nothing,
-                               and printing one anyway is how a budget gets
-                               set from a single unusual month. */
-                            <span title={`${r.months} month${r.months === 1 ? "" : "s"} of history`}>—</span>}
+                          : <span title={`${r.months} closed month${r.months === 1 ? "" : "s"}; at least ${TYPICAL_MIN_MONTHS} needed`}>—</span>}
                       </td>
                       <td className={cn(cell, "text-right")}>
                         {/* GHOST UNTIL YOU GO NEAR IT. Twenty-five outlined pills
@@ -520,11 +518,11 @@ export function Budget({
                           gap == null ? "text-muted-foreground"
                             : gap > 0 ? "text-destructive" : "text-[var(--pos)]",
                         )}>
-                          {gap == null || r.months < 3
+                          {gap == null
                             ? "—"
                             : <>{gap > 0 ? "+" : "−"}<Money n={Math.abs(gap)} currency={cur} /></>}
                         </div>
-                        {gap != null && r.months >= 3 && r.budget! > 0 && (
+                        {gap != null && (
                           <div
                             /* THE TRACK IS `bg-border` AND NOT `bg-surface-2`, which
                                was the first attempt and read as an underline rather

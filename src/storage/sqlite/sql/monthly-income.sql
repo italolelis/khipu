@@ -287,7 +287,9 @@ select
            then 1 else 0 end)
     as "unconverted",
   /* ONCE PER DEPOSIT: a deposit filed in parts is still one deposit left out. */
-  count(distinct case when is_broker_move = 1 then tx_id end) as "brokerDeposits"
+  count(distinct case when is_broker_move = 1 then tx_id end) as "brokerDeposits",
+  /* A part's amount is its own, so the parts of one deposit add up to it. */
+  sum(case when is_broker_move = 1 then base_amount end) as "brokerDepositsAmount"
 from converted
 -- Both halves are argued above. WHERE rather than HAVING because the question is
 -- about a row — is this credit earnings? — and not about a group. An excluded broker

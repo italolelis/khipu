@@ -441,6 +441,7 @@ export type {
   MonthlyIncomeStream,
   MonthlyPayer,
   OwnTransfer,
+  SourceMonth,
   MonthlySpend,
   Reporting,
   SpareCharge,

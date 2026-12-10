@@ -165,24 +165,20 @@ test("reordering persists", async () => {
   assert.deepEqual((await listCategories(scope)).map((r) => r.id), reversed);
 });
 
-test("budget proposals use a trimmed mean and refuse to guess from two months", async () => {
+test("budget proposals use the same closed-month average and refuse to guess from two months", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2024-07-15T00:00:00Z") });
   const c = (await createCategory(scope, "Utilities", "fixed"));
-  // Four months, one of them a huge outlier that must not set the target.
   await spend(c.id, 100, "2024-03-01");
   await spend(c.id, 110, "2024-04-01");
-  await spend(c.id, 120, "2024-05-01");
-  await spend(c.id, 900, "2024-06-01");
+  await spend(c.id, 610, "2024-06-01"); // includes a periodic bill, which still needs budgeting
+  await spend(c.id, 900, "2024-07-01");
 
   const proposal = (await proposeBudgets(scope)).find((p) => p.categoryId === c.id)!;
-  assert.ok(proposal, "no proposal for a category with four months of history");
-  assert.ok(
-    proposal.monthly < 200,
-    `proposed ${proposal.monthly} — the €900 outlier was averaged in instead of trimmed`,
-  );
+  assert.deepEqual([proposal.months, proposal.monthly], [4, 205]);
 
   const thin = (await createCategory(scope, "Rare", "variable"));
-  await spend(thin.id, 50, "2024-03-02");
-  await spend(thin.id, 50, "2024-04-02");
+  await spend(thin.id, 50, "2024-05-02");
+  await spend(thin.id, 50, "2024-06-02");
   assert.equal(
     (await proposeBudgets(scope)).find((p) => p.categoryId === thin.id), undefined,
     "two months is not enough to propose a budget from",
@@ -227,7 +223,8 @@ test("a deleted category takes its budget and nothing else", async () => {
 
 /* --------------------------- the budget summary --------------------------- */
 
-test("the summary counts UNBUDGETED spending against income", async () => {
+test("the summary counts UNBUDGETED spending against income", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2024-05-15T00:00:00Z") });
   /* A total of budgets looks affordable right up until you notice half the
      spending was never budgeted. The surplus has to include it or it is a
      flattering lie. */

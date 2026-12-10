@@ -122,6 +122,14 @@ export const periodSchema = z.object({
    * income (`lib/own-transfers.ts`). Absent when there were none.
    */
   ownTransfers: z.object({ in: money, out: money, currency: z.string().min(3), unconverted: z.number().int().nonnegative().optional() }).optional(),
+  /**
+   * No bank or card reaches this month: every spending source's history begins
+   * after it, or ended before it with no connection to bring more. Whatever sits in
+   * the month (a broker's dividends, say) is not a month of nothing spent but a gap
+   * in the DATA, so an average leaves it out and says so. Absent when any spending
+   * source reaches the month, and when the reader has none at all.
+   */
+  noSpendingData: z.boolean().optional(),
   lines: z.array(lineSchema).min(1),
 });
 

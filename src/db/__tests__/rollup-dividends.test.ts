@@ -3,7 +3,10 @@ import { test } from "node:test";
 import { adapter } from "@/storage";
 import { scopeFor } from "@/lib/scope";
 import { mergedPeriods } from "@/db/rollup";
+import { sessionContext } from "@/services/operation";
+import { replaceTransactionSplits } from "@/services/transactions";
 import { INVESTMENT_INSTITUTION_LIST } from "@/lib/transfers";
+import { money } from "@/lib/format";
 
 /* ---------------------------------------------------------------------------
    WHAT COUNTS AS INCOME WHEN A BROKER IS ON THE BOOKS.
@@ -101,7 +104,11 @@ test("A DIVIDEND UNDER THE FLOOR STILL COUNTS, and each payer shows its net", as
 
 test("THE MONTH NAMES THE BROKER DEPOSIT IT LEFT OUT", async () => {
   const june = (await mergedPeriods(scope)).find((p) => p.id === MONTH)!;
-  assert.match(june.coverageNote ?? "", /Broker deposits without a bank leg: 1, excluded/);
+  /* A COUNT, AN AMOUNT AND A DIRECTION: the note is checked against the broker's statement. */
+  const note = june.coverageNote ?? "";
+  assert.match(note, /Broker deposits without a bank leg: 1,/);
+  assert.ok(note.includes(money(1500, "EUR")), `the note must carry the amount left out: ${note}`);
+  assert.match(note, /arriving at the broker/);
 });
 
 test("A BROKER WITHDRAWAL IS NOT SPENDING, and a real purchase still is", async () => {
@@ -130,4 +137,27 @@ test("monthlyPayers carries the netted dividend days and no deposit or sale", as
 test("with no broker list nothing is excluded: the parameter is what carries the rule", async () => {
   const months = await scope.store.reports.incomeMonths("EUR", FLOOR, []);
   near(months.find((m) => m.month === MONTH)?.total, EXPECTED_INCOME + 1500, "income-months, deposit counted");
+});
+
+test("A DEPOSIT FILED IN PARTS is one deposit, and its note carries the whole amount", async () => {
+  const split = scopeFor("d17d0000-0002-4002-8002-0000000000d3");
+  await split.store.users.ensure({ email: "rollup-div-split@example.invalid" });
+  const depot = (await split.store.accounts.create({
+    sourceKey: "rdiv-split", name: "Depot", institution: "degiro", kind: "checking", currency: "EUR",
+  })).id;
+  const deposit = await split.store.transactions.create({
+    accountId: depot, date: `${MONTH}-15`, amount: 600, currency: "EUR",
+    description: "Deposit from bank", counterparty: "Degiro", externalId: "rdiv-split-0",
+  });
+  /* The month needs something besides the excluded deposit to be listed at all. */
+  await split.store.transactions.create({
+    accountId: depot, date: `${MONTH}-16`, amount: 8, currency: "EUR",
+    description: "Dividend — Example Realty", counterparty: "Example Realty", externalId: "rdiv-split-1",
+  });
+  await replaceTransactionSplits(sessionContext(split), {
+    id: deposit.id, parts: [{ amount: 400, categoryId: null }, { amount: 200, categoryId: null }],
+  });
+  const note = (await mergedPeriods(split)).find((p) => p.id === MONTH)?.coverageNote ?? "";
+  assert.match(note, /Broker deposits without a bank leg: 1,/);
+  assert.ok(note.includes(money(600, "EUR")), `the note must carry the amount left out: ${note}`);
 });

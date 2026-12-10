@@ -210,6 +210,12 @@ export type MonthlyIncome = {
    * be quietly short by them.
    */
   brokerDeposits: number;
+  /**
+   * What those Deposits came to, converted: money that arrived at the broker, so
+   * it is a figure and a direction, not only a count. Null when none could be
+   * converted (or there were none).
+   */
+  brokerDepositsAmount: number | null;
 };
 
 /**
@@ -226,6 +232,14 @@ export type OwnTransfer = {
   /** Legs with no rate on their day, so the two figures are short by them. */
   unconverted: number;
 };
+
+/**
+ * A month an institution has at least one row in, whatever the rows sum to
+ * (`./sql/source-months.sql`). Coverage is read from these and not from the sums
+ * above, because a month holding only a refund sums to nothing and was reported as
+ * a month the bank never reached.
+ */
+export type SourceMonth = { institution: string; month: string };
 
 /**
  * One month's income, by the Category it is filed under (khipu-private#420).
@@ -1364,6 +1378,13 @@ export interface Reporting {
    * most of a month's income (`lib/own-transfers.ts`).
    */
   ownTransfers(base: string): Promise<OwnTransfer[]>;
+
+  /**
+   * Every month each institution has a row in, internal rows included. Not a sum, so
+   * a month whose rows add up to nothing (a refund nets a charge away) is still one
+   * the source reached.
+   */
+  sourceMonths(): Promise<SourceMonth[]>;
 
   /** The same income as `monthlyIncome`, grouped by Category. See `MonthlyIncomeStream`. */
   monthlyIncomeStreams(base: string, floor: number, brokers: readonly string[]): Promise<MonthlyIncomeStream[]>;
