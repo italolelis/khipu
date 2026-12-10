@@ -6,6 +6,7 @@ import { sessionContext } from "@/services/operation";
 import { getInsights } from "@/services/advice";
 import { getFrame, getOnboarding, getOverview } from "@/services/overview";
 import { getNeedsReview } from "@/services/review";
+import { getRulesPage } from "@/services/rules";
 import { expectPanel, getSettings } from "@/services/settings";
 
 /* ---------------------------------------------------------------------------
@@ -34,11 +35,8 @@ test("A READER WITH NOTHING YET GETS A FRAME THAT DRAWS: NO SYNC BUTTON, NO NAN"
   assert.equal(counts.review, (await getNeedsReview(ctx, { countOnly: true })).reviewCount);
 });
 
-test("EACH SETTINGS PANEL READS ITS OWN DATA, SORTS RULES BY PRIORITY AND DRAWS ONLY API SOURCES", async () => {
+test("EACH SETTINGS PANEL READS ITS OWN DATA AND DRAWS ONLY API SOURCES", async () => {
   const { scope, ctx } = await fresh();
-  const rules = expectPanel(await getSettings(ctx, { panel: "rules" }), "rules");
-  assert.equal(rules.transactionCount, 0);
-
   const connections = expectPanel(await getSettings(ctx, { panel: "connections" }), "connections");
   assert.ok(connections.apiSources.length > 0, "at least one institution has an API");
   for (const s of connections.apiSources) {
@@ -64,10 +62,18 @@ test("EACH SETTINGS PANEL READS ITS OWN DATA, SORTS RULES BY PRIORITY AND DRAWS 
   assert.ok(profile.jurisdictions.length > 0);
   assert.ok(Object.keys(profile.fieldsByCode).length > 0);
 
+});
+
+test("THE CATEGORIES AND RULES TAB COUNTS ITS TRANSACTIONS AND SORTS RULES BY PRIORITY", async () => {
+  /* It was Settings' `rules` panel until the page moved under Transactions (ADR-0038);
+     the read moved with it, so `getSettings` no longer answers for it. */
+  const { scope, ctx } = await fresh();
+  assert.equal((await getRulesPage(ctx, undefined)).transactionCount, 0);
+
   await scope.store.rules.create({ pattern: "b", categoryId: null, priority: 20, marksInternal: false } as never);
   await scope.store.rules.create({ pattern: "a", categoryId: null, priority: 10, marksInternal: false } as never);
-  const sorted = expectPanel(await getSettings(ctx, { panel: "rules" }), "rules").rules.map((r) => r.priority);
-  assert.deepEqual(sorted, [...sorted].sort((a, b) => a - b));
+  const sorted = (await getRulesPage(ctx, undefined)).rules.map((r) => r.priority);
+  assert.deepEqual(sorted, [10, 20]);
 });
 
 test("A PANEL READ RUNS ONLY THAT PANEL'S READS, and a page cannot mistake one for another", async () => {
@@ -76,7 +82,7 @@ test("A PANEL READ RUNS ONLY THAT PANEL'S READS, and a page cannot mistake one f
   const { ctx } = await fresh();
   const prefs = await getSettings(ctx, { panel: "preferences" });
   assert.deepEqual(Object.keys(prefs).sort(), ["panel", "profile"]);
-  assert.throws(() => expectPanel(prefs, "rules"), /asked for the rules panel and got preferences/);
+  assert.throws(() => expectPanel(prefs, "connections"), /asked for the connections panel and got preferences/);
 });
 
 test("THE INSIGHTS READ SAYS NO ADVICE EXISTS AND NO MODEL IS CONNECTED, RATHER THAN INVENTING EITHER", async () => {

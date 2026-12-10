@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { element, heroOf, mockNavigation, pageContract, privacyContract, reading, render, tiles } from "./render";
+import { all, attr, heroOf, mockNavigation, pageContract, privacyContract, reading, render, slotText, tiles } from "./render";
 
 mockNavigation("/cashflow");
 
 const { Cashflow } = await import("@/views/Cashflow");
 const { financeSchema } = await import("@/lib/schema");
+const { leftOver } = await import("@/lib/selectors");
+const { money } = await import("@/lib/format");
 import type { FinanceData, Period } from "@/lib/schema";
 import type { Nestable } from "@/lib/category-tree";
 import type { MonthRef } from "@/db/rollup";
@@ -22,11 +24,14 @@ import type { Pace } from "@/lib/cashflow-month";
    That state depends on which month the picker happens to land on, so on CI it
    never rendered and locally it rendered only if the reader had such a month.
 
-   THE THREE READINGS ARE ONE CARD AND ONLY THE FIRST IS SERVER-RENDERED.
-   `view` is component state, so Flow is what a fixture can see; Ranked and
-   Figures are a click, and a click is a Playwright question. What this file can
-   assert about them is that switching is offered and that the default reading is
-   the flow — which is the claim about where the reader lands.
+   THE READINGS ARE ONE CARD AND ONLY THE FIRST IS SERVER-RENDERED.
+   `view` is component state, so the split bar (#117) is what a fixture can
+   see; the Sankey, Ranked and Figures are a click, and a click is a Playwright
+   question. What this file can assert about them is that switching is offered
+   and that the default reading is the split bar, which is the claim about where
+   the reader lands. The Sankey's own shape and its cap are asserted on its pure
+   model (`charts/__tests__/sankey-model.test.ts`), because that is where the
+   cap lives and what the drawing is handed.
 --------------------------------------------------------------------------- */
 
 const period = (over: Partial<Period> = {}): Period => financeSchema.parse({
@@ -88,20 +93,11 @@ const draw = (opts: {
   />,
 );
 
-/**
- * The tiers the Sankey has — source, bucket, family, leaf — one per column.
- *
- * ASKED OF THE NODE LIST, not of the drawing: Recharts lays the chart out in
- * the browser, so the server's markup has no geometry to count, and the list is
- * what names each node and what it is. Three is the whole shape for a month
- * with no subcategories; a fourth means a family has a node of its own.
- * Payers are a column too, but not one this file's months have.
- */
-const columns = (html: string): Set<string> => {
-  const flow = element(html, 'data-slot="sankey-nodes"');
-  assert.ok(flow, "the flow reading rendered no Sankey");
-  return new Set([...flow.matchAll(/data-kind="([^"]+)"/g)].map((m) => m[1]!));
-};
+/** The four columns of the split bar, by key, each as its markup. */
+const columns = (html: string): Map<string, string> => new Map(
+  all(html, "split-column").map((c) => [attr(c, "data-column")!, c] as const),
+);
+const figure = (col: string) => slotText(col, "split-total");
 
 test("THE PAGE CONTRACT: with a month and with none", () => {
   pageContract(draw(), "/cashflow");
@@ -187,26 +183,83 @@ test("PARTIAL COVERAGE IS A WARNING BESIDE THE FIGURE IT QUALIFIES", () => {
   assert.match(read, /one account's statements start mid-month/);
 });
 
-test("the reader lands on the flow, and the other two readings are offered rather than stacked", () => {
+test("the reader lands on the split bar, and the Sankey is offered as the second reading", () => {
   /* Three cards of the same numbers drawn three ways, and the exact figures were
-     in the one that was collapsed. One card, one control. */
+     in the one that was collapsed. One card, one control; and the first reading
+     is the one that needs no tracing of ribbons (#117). */
   const read = reading(draw());
 
-  assert.match(read, /Income flow/);
-  assert.match(read, /Where every euro came from, and where it ended up/);
+  assert.match(read, /Where every euro went/);
+  assert.match(read, /Came in/);
+  assert.match(read, /Split/);
+  assert.match(read, /Flow/);
   assert.match(read, /Ranked/);
   assert.match(read, /Figures/);
+  assert.equal(all(draw(), "sankey-nodes").length, 0, "the Sankey drew before anyone asked for it");
 });
 
-test("A FAMILY IS A COLUMN OF ITS OWN, AND EVERY ROW STILL REACHES THE EDGE", () => {
-  /* Four readings to get here. khipu-private#75 drew a parent's children as peers of every
-     other Category, which put a €90 Coffee in the same column as a €1,800 Rent
-     and read, in the owner's words, as "not really what I had in mind". A
-     Sankey node is proportional to flow, so a small family inside a large
-     bucket is a few pixels however it is drawn — the answer was not a bigger
-     ribbon but a column where the relationship is the geometry: the family
-     gets a node, its parts flow out of that node, and the parts end at the
-     same right edge as everything else. */
+test("FOUR COLUMNS OF FIGURES: fixed, invested, day-to-day and left over, each with its total", () => {
+  const html = draw();
+  const cols = columns(html);
+
+  assert.deepEqual([...cols.keys()], ["fixed", "invest", "variable", "surplus"]);
+  assert.equal(figure(cols.get("fixed")!), "€1,800");
+  assert.equal(figure(cols.get("invest")!), "€1,200");
+  assert.equal(figure(cols.get("variable")!), "€600");
+  assert.equal(figure(cols.get("surplus")!), "€2,400", "6,000 in, less 1,800, 600 and 1,200");
+  assert.match(reading(html), /Left over/);
+  assert.match(slotText(cols.get("fixed")!, "split-rows") ?? "", /Rent.*€1,800/);
+  assert.match(slotText(cols.get("variable")!, "split-rows") ?? "", /Groceries.*€600/);
+});
+
+test("LEFT OVER ON THE CARD IS THE FIGURE THE OVERVIEW LEADS WITH, for the same month", () => {
+  /* One function, `leftOver`, for both surfaces (#105, #117): two that each
+     subtracted for themselves would one day print two figures under one name.
+     The Overview's window is a set of Closed months; this one is a single month,
+     so the Overview's perMonth for that window is this column's figure. */
+  const html = draw();
+  const expected = leftOver({ months: 1, moneyIn: 6_000, spent: 1_800 + 600, invested: 1_200 });
+  assert.equal(expected.kind, "known");
+  assert.equal(figure(columns(html).get("surplus")!), money(expected.kind === "known" ? expected.perMonth : NaN, "EUR"));
+});
+
+test("NO 'UNALLOCATED SURPLUS' REMAINS, in any reading of the card", () => {
+  const html = draw();
+  assert.doesNotMatch(reading(html), /Unallocated surplus/i);
+  assert.doesNotMatch(readFileSync("src/views/Cashflow.tsx", "utf8"), /Unallocated surplus/i);
+});
+
+test("A MONTH THAT SPENT MORE THAN IT EARNED KEEPS ITS NEGATIVE, and draws no left over segment", () => {
+  /* Never clamped (docs/concepts/design.md): investing larger than what remained
+     was paid from money already held, and a floor would hide it. */
+  const html = draw({
+    period: period({
+      netIncome: 2_000, income: [{ source: "Salary", amount: 2_000 }],
+      lines: [{ category: "Rent", categoryId: "c1", amount: 3_000, bucket: "fixed" }],
+    }),
+  });
+  const cols = columns(html);
+  assert.equal(figure(cols.get("surplus")!), money(-1_000, "EUR"));
+  assert.deepEqual(all(html, "split-segment").map((s) => attr(s, "data-column")), ["fixed"]);
+});
+
+test("WHERE THE MONEY CAME FROM is named above the bar, one entry per source", () => {
+  const html = draw({
+    period: period({
+      netIncome: 6_000, income: [{ source: "Salary", amount: 4_500 }, { source: "Rental income", amount: 1_500 }],
+    }),
+  });
+  const came = slotText(html, "split-sources") ?? "";
+  assert.match(came, /Came in €6,000/);
+  assert.match(came, /Salary €4,500/);
+  assert.match(came, /Rental income €1,500/);
+});
+
+test("A CATEGORY'S CHILDREN ARE ROWS IN ITS BUCKET'S COLUMN, named by path, and they still add up", () => {
+  /* A flat column is the one place the path earns its place: nothing beside the
+     row names the parent. The Sankey draws the same split as a node (its model
+     asserts that); here it is a list, and the list must still sum to the total
+     the column states. */
   const html = draw({
     period: period({
       lines: [
@@ -223,44 +276,22 @@ test("A FAMILY IS A COLUMN OF ITS OWN, AND EVERY ROW STILL REACHES THE EDGE", ()
       { id: "c6", name: "Dining out", bucket: "variable", parentId: "c4", sortOrder: 6 },
     ],
   });
-  const read = reading(html);
+  const col = columns(html).get("variable")!;
+  const rows = slotText(col, "split-rows") ?? "";
 
-  assert.match(read, /Food & drinks/, "the family, as a node of its own");
-  assert.match(read, /Coffee/, "and the child the owner went looking for");
-  assert.match(html, /data-family="c4"/, "the parts know which node they leave");
-  assert.equal(columns(html).size, 4, "the Sankey grew a column");
+  assert.equal(figure(col), "€420");
+  assert.match(rows, /Food & drinks › Coffee.*€90/);
+  assert.match(rows, /Food & drinks › Dining out.*€210/);
+  assert.match(rows, /Food & drinks \(direct\).*€120/);
 });
 
-test("a part is named for the column it is drawn in, not for its whole path", () => {
-  /* `Food & drinks › Coffee` beneath a node that already says `Food & drinks`
-     says it twice, and the second one costs the width the name needs. */
-  const html = draw({
-    period: period({
-      lines: [
-        { category: "Food & drinks", categoryId: "c4", amount: 120, bucket: "variable" },
-        { category: "Coffee", categoryId: "c5", amount: 90, bucket: "variable" },
-      ],
-    }),
-    categories: [
-      ...categories(),
-      { id: "c4", name: "Food & drinks", bucket: "variable", parentId: null, sortOrder: 4 },
-      { id: "c5", name: "Coffee", bucket: "variable", parentId: "c4", sortOrder: 5 },
-    ],
-  });
-  const read = reading(html);
-
-  assert.match(read, /Coffee/);
-  assert.ok(!/Food & drinks › Coffee/.test(read), "the prefix is the node it comes out of");
-});
-
-test("and a month whose categories are all top level draws the same three columns and the same names", () => {
+test("a month whose categories are all top level lists the same plain names", () => {
   /* The hard requirement, at the surface rather than in the selector: a
      database with no subcategories has to render as it did before the feature,
      not merely survive it. */
   const html = draw();
   const read = reading(html);
 
-  assert.equal(columns(html).size, 3);
   assert.match(read, /Rent/);
   assert.match(read, /Groceries/);
   assert.match(read, /ETF/);
