@@ -370,7 +370,7 @@ export function Budget({
             counting them,{" "}
             {unplanned < 0
               ? <>the plan is <Money n={Math.abs(unplanned)} currency={cur} /> short each month.</>
-              : <><Money n={unplanned} currency={cur} /> a month is genuinely left over —{" "}
+              : <><Money n={unplanned} currency={cur} /> a month is still unplanned, {" "}
                   {summary.projectedSavingsRate}% of income, against a{" "}
                   {summary.targetSavingsRate}% target.</>}
           </Callout>

@@ -93,6 +93,18 @@ test("UNBUDGETED SPEND LOWERS THE HEADLINE BY EXACTLY THAT TYPICAL SPEND", () =>
   assert.match(reading(html), /2 categories/, "the third tile says how many it is the sum of");
 });
 
+test("THE UNPLANNED FIGURE IS NEVER CALLED LEFT OVER (GLOSSARY.md), in the callout or anywhere on the page (#113 review)", () => {
+  /* Left over is money in less what was spent and invested over Closed months, measured from
+     transactions. This is expected income less planned budgets and the typical cost of the
+     unbudgeted: a plan, not a measurement. Two figures, two names. */
+  const html = draw(summary({
+    unbudgeted: [{ categoryId: "c9", name: "Eating out", typical: 400 }],
+    unbudgetedTypical: 400, projectedSurplus: 1_100,
+  }));
+  assert.match(reading(html), /€1,100 a month is still unplanned/);
+  assert.doesNotMatch(reading(html), /left over/i);
+});
+
 test("THE HERO AND THE OVER-PLAN WARNING AGREE IN EVERY FIXTURE", () => {
   /* The disagreement this ticket exists to remove: the hero read €1,500 while the
      warning said the plan was short. Whatever the fixture, the figure in the
@@ -119,10 +131,10 @@ test("THE HERO AND THE OVER-PLAN WARNING AGREE IN EVERY FIXTURE", () => {
     if (expected < 0) {
       assert.match(read, new RegExp(`the plan is\\s*€${Math.abs(expected).toLocaleString("en-US")}\\s*short`),
         `${name}: the warning names a different shortfall than the hero`);
-      assert.doesNotMatch(read, /genuinely left/, `${name}: a surplus under a negative hero`);
+      assert.doesNotMatch(read, /still unplanned/, `${name}: a surplus under a negative hero`);
     } else {
       assert.doesNotMatch(read, /the plan is .* short/, `${name}: a shortfall under a hero that is not negative`);
-      assert.match(read, new RegExp(`€${expected.toLocaleString("en-US")}\\s*a month is genuinely left`),
+      assert.match(read, new RegExp(`€${expected.toLocaleString("en-US")}\\s*a month is still unplanned`),
         `${name}: the warning names a different surplus than the hero`);
     }
   }
@@ -201,7 +213,7 @@ test("UNBUDGETED CATEGORIES QUALIFY THE HEADLINE RATHER THAN CHANGING IT", () =>
   })));
 
   assert.match(read, /2 categories have no budget and typically cost\s*€700\s*a month/);
-  assert.match(read, /€800 a month is genuinely left\s*over/);
+  assert.match(read, /€800 a month is still unplanned/);
   assert.match(read, /against a 20% target/);
 });
 
@@ -212,7 +224,7 @@ test("a plan that cannot be met once they are counted says short, not surplus", 
   })));
 
   assert.match(read, /the plan is €500 short\s*each month/);
-  assert.doesNotMatch(read, /genuinely left/);
+  assert.doesNotMatch(read, /still unplanned/);
 });
 
 test("A BUDGET ITS OWN COMMITMENTS ALREADY FILL SAYS NO MONTH CAN COME IN UNDER IT", () => {
