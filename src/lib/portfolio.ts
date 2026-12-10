@@ -42,18 +42,24 @@ export const costOf = (p: { costBasis?: number | null; value: number }): number 
   p.costBasis ?? p.value;
 
 /**
- * Shares held with a cost of nothing: the cost is NOT KNOWN, never zero.
+ * Shares held with no cost Khipu can stand behind: the cost is NOT KNOWN, never zero.
  *
- * An ISIN change that could not be paired, a spin-off and an airdrop all give
- * shares nobody can put a price on from the imported history, and the importer
- * records that as a cost of 0. Measured against 0 the whole market value reads as
- * gain — a confident figure that is the value of the position, not what it earned.
- * So the aggregate gain leaves these out and says which, rather than counting
- * them at nothing.
+ * Two ways it happens. An ISIN change that could not be paired, a spin-off and an
+ * airdrop give shares nobody can put a price on, and the importer records that as a
+ * cost of 0. Measured against 0 the whole market value reads as gain.
+ *
+ * Second, a crypto import that cannot explain its units leaves `costBasis` out and
+ * carries `value` at market (Binance, Kraken). There `value` is not a cost. Elsewhere
+ * a missing `costBasis` means `value` IS the cost (see `Holding.marketValue` in
+ * `lib/schema.ts`), so only the crypto case is read this way. A market-carried value
+ * from any other source still reads as cost until that source says so.
+ *
+ * Both are left out of the aggregate gain and named, rather than counted as gain or cost.
  */
 export const isCostUnknown = (
-  p: { shares?: number | null; costBasis?: number | null; value: number },
-): boolean => (p.shares ?? 0) > 0 && costOf(p) <= 0;
+  p: { shares?: number | null; costBasis?: number | null; value: number; assetClass?: string | null },
+): boolean => (p.shares ?? 0) > 0
+  && (costOf(p) <= 0 || (p.costBasis == null && p.assetClass === CRYPTO_ASSET_CLASS));
 
 /**
  * The `assetClass` that means "coin".
@@ -203,6 +209,7 @@ export type Allocation = {
 export type PortfolioSummary = {
   positions: Position[];
   total: number;
+  /** What the positions with a KNOWN cost cost; a cost-unknown position adds nothing (`gainExcludes` names them). */
   costTotal: number;
   /** Share of the portfolio, by value, that has a real market price. */
   pricedCoverage: number;
@@ -302,16 +309,22 @@ export function analysePortfolio(
     const cost = h.costBasis ?? h.value;
     const priced = isPriced(h);
     const effective = priced ? marketValue! : h.value;
+    /* NO GAIN FOR A COST THAT IS NOT KNOWN, whatever `cost` holds: a coin carried at
+       market has a "cost" equal to its old value, and measured against a fresh quote
+       that reads as a gain nobody earned. The aggregate below already leaves it out. */
+    const gainable = priced && cost && !isCostUnknown(h);
     return {
       ...h, marketValue, effective, priced,
-      gain: priced && cost ? marketValue! - cost : undefined,
-      gainPct: priced && cost ? ((marketValue! - cost) / cost) * 100 : undefined,
+      gain: gainable ? marketValue! - cost : undefined,
+      gainPct: gainable ? ((marketValue! - cost) / cost) * 100 : undefined,
       weight: 0,
     } as Position;
   });
 
   const total = raw.reduce((s, p) => s + p.effective, 0);
-  const costTotal = raw.reduce((s, p) => s + (p.costBasis ?? p.value), 0);
+  /* ONLY WHAT IS KNOWN. A value carried at market is not what was paid, so summing it
+     would put a market figure in the cost base the gain is measured against. */
+  const costTotal = raw.reduce((s, p) => s + (isCostUnknown(p) ? 0 : p.costBasis ?? p.value), 0);
   for (const p of raw) p.weight = total > 0 ? (p.effective / total) * 100 : 0;
   const positions = raw.sort((a, b) => b.effective - a.effective);
 

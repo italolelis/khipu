@@ -66,8 +66,16 @@ const noGain = (priced: boolean, costUnknown: boolean) =>
       ? "its cost is not derivable from the imported history, so a gain would be its whole value"
       : "there is no recorded cost to measure the gain against";
 
+/** Why a position has no cost basis to state: its stored `value` is a market figure or a zero, not what was paid. */
+const COST_NOT_DERIVABLE =
+  "its cost is not derivable from the imported history, and the value Khipu carries for it is not a cost";
+
+/** The same, said of the whole portfolio: no position has a cost to add up. */
+const ALL_COST_NOT_DERIVABLE =
+  "no position's cost is derivable from the imported history, so there is no total to state";
+
 function holdingValue(
-  cost: number, marketValue: number | null, source: string | null, currency: string,
+  cost: number | Withhold, marketValue: number | null, source: string | null, currency: string,
 ): Pick<S["HoldingValue"], "cost_basis" | "market_value"> {
   return {
     cost_basis: moneyFigure(cost, currency),
@@ -121,7 +129,7 @@ export function holdingsToWire(d: HoldingsData): S["HoldingList"] {
       security_id: present(p.securityId, "security key"),
       asset_class: assetClass,
       geography,
-      ...holdingValue(cost, p.priced && p.marketValue !== undefined ? p.marketValue : null, p.marketValueSource ?? null, currency),
+      ...holdingValue(costUnknown ? { withheld: COST_NOT_DERIVABLE } : cost, p.priced && p.marketValue !== undefined ? p.marketValue : null, p.marketValueSource ?? null, currency),
       ...opt({
         market_value_as_of: p.marketValueAsOf,
         market_value_source: p.marketValueSource ? upper(p.marketValueSource) : undefined,
@@ -132,7 +140,13 @@ export function holdingsToWire(d: HoldingsData): S["HoldingList"] {
     })),
     totals: {
       positions: s.positions.length,
-      cost_basis: moneyFigure(empty ? NO_POSITIONS : s.costTotal, currency),
+      /* The cost of the positions whose cost is known; the same exclusion the gain names. */
+      /* WITH EVERY COST UNKNOWN THE SUM IS AN EMPTY ONE, and an empty sum is a 0 that
+         reads as "this cost nothing". Withheld, in the reason a position's own cost uses. */
+      cost_basis: moneyFigure(
+        empty ? NO_POSITIONS : s.gainExcludes.length === s.positions.length ? { withheld: ALL_COST_NOT_DERIVABLE } : s.costTotal,
+        currency, { derivedFrom: gainCovers },
+      ),
       market_value: moneyFigure(
         empty ? NO_POSITIONS
           : full ? s.total

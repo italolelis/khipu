@@ -7,7 +7,7 @@ import { Money } from "@/components/ui/money";
 import { Hero } from "@/components/ui/hero";
 import { Page } from "@/components/ui/page";
 import { PORTFOLIO_NAV } from "@/lib/navigation";
-import { coinRows, coinTotals } from "@/lib/coin-view";
+import { coinRows, coinTotals, listNames } from "@/lib/coin-view";
 import { useLiveFeed } from "./use-live-feed";
 import { Dt } from "@/components/ui/date-text";
 import { DISPOSAL_ORDER, type LotHolding } from "@/lib/lots";
@@ -165,9 +165,15 @@ function CryptoReading({ coins, weight, currency, lots, holdingPeriod, asOf }: {
             value={<Money n={t.value.amount} currency={currency} />}
             {...(t.gain
               ? { delta: { amount: t.gain.amount, pct: t.gain.pct, currency, of: "against what you paid" } }
-              : { deltaWithheld: "gain needs a recorded cost to measure against" })}
+              : { deltaWithheld: t.costExcludes.length
+                ? `cost not derivable for ${listNames(t.costExcludes)}, so a gain would be its whole value`
+                : "gain needs a recorded cost to measure against" })}
+            /* A COST NOT DERIVED IS NOT "PAID": a coin carried at market has a value where its
+               cost would be, and summing it said so. */
             note={<>
-              <Money n={t.cost} currency={currency} /> paid · {rows.length} {rows.length === 1 ? "coin" : "coins"} ·{" "}
+              {t.costExcludes.length
+                ? <>cost not derivable for {listNames(t.costExcludes)}</>
+                : <><Money n={t.cost} currency={currency} /> paid</>} · {rows.length} {rows.length === 1 ? "coin" : "coins"} ·{" "}
               {pct(weight)} of the portfolio · {basis}
             </>}
           >

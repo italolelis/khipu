@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { scopeFor, type Scope } from "@/lib/scope";
 import { moneyWeighted, type Performance } from "@/lib/performance";
-import { analysePortfolio } from "@/lib/portfolio";
+import { analysePortfolio, costOf, isCostUnknown } from "@/lib/portfolio";
 import { createToken } from "@/services/tokens";
 import { sessionContext, type Permission } from "@/services/operation";
 import type { DividendsData, HoldingsData, PerformanceData } from "@/services/portfolio";
@@ -569,6 +569,53 @@ test("A GAIN THAT LEAVES A COST-UNKNOWN POSITION OUT IS DERIVED, AND NAMES WHAT 
   const own = wire.items.find((i) => i.name === "Gamma")!.gain as Fig;
   assert.equal(own.status, "WITHHELD");
   assert.match(String(own.reason), /not derivable from the imported history/);
+});
+
+test("A COST-UNKNOWN COIN HAS NO COST BASIS OR GAIN ON THE WIRE, ITS CARRIED VALUE IS NOT ONE", () => {
+  const summary = analysePortfolio([
+    { id: 1, name: "A", value: 100, costBasis: 100, shares: 1, securityId: "A", marketValue: 150 },
+    { id: 2, name: "Coin", value: 100, shares: 2, securityId: "coin:X", assetClass: "crypto", marketValue: 180 },
+  ]);
+  const d: HoldingsData = {
+    currency: "EUR", summary,
+    rows: summary.positions.map((p) => ({
+      position: p, cost: costOf(p), costUnknown: isCostUnknown(p), assetClass: "Equity ETF", geography: "Global",
+    })),
+  };
+  const wire = holdingsToWire(d);
+  assertNoHoles(wire);
+  const coin = wire.items.find((i) => i.name === "Coin")!;
+  assert.equal((coin.gain as Fig).status, "WITHHELD");
+  assert.equal((coin.gain_pct as Fig).status, "WITHHELD");
+  assert.equal((coin.cost_basis as Fig).status, "WITHHELD");
+  assert.match(String((coin.cost_basis as Fig).reason), /not derivable/);
+  const cost = wire.totals.cost_basis as Fig;
+  assert.equal((cost.value as { amount: number }).amount, 100, "the carried value was summed as a cost");
+  assert.match(JSON.stringify(cost.derived_from), /excludes Coin/);
+});
+
+test("A PORTFOLIO WHERE EVERY COST IS UNKNOWN HAS NO TOTAL COST BASIS, NOT A KNOWN ZERO", () => {
+  /* FOUND IN VALIDATION. The total is the sum over the positions whose cost is known,
+     and with none the sum is an empty one: a KNOWN 0 beside a portfolio that cost
+     something. Withheld, with the reason, as a position's own cost already is. */
+  const summary = analysePortfolio([
+    { id: 1, name: "Coin A", value: 100, shares: 2, securityId: "coin:A", assetClass: "crypto", marketValue: 180 },
+    { id: 2, name: "Coin B", value: 40, shares: 1, securityId: "coin:B", assetClass: "crypto", marketValue: 60 },
+  ]);
+  const d: HoldingsData = {
+    currency: "EUR", summary,
+    rows: summary.positions.map((p) => ({
+      position: p, cost: costOf(p), costUnknown: isCostUnknown(p), assetClass: "Equity ETF", geography: "Global",
+    })),
+  };
+  assert.ok(summary.positions.every((p) => isCostUnknown(p)), "the fixture is not all cost-unknown");
+  const wire = holdingsToWire(d);
+  assertNoHoles(wire);
+  const cost = wire.totals.cost_basis as Fig;
+  assert.equal(cost.status, "WITHHELD", "an empty sum was sent as a known cost");
+  assert.ok(String(cost.reason ?? "").length > 0, "withheld with no reason");
+  assert.equal(cost.value, undefined, "a withheld figure carried a value");
+  assert.equal((wire.totals.gain as Fig).status, "WITHHELD");
 });
 
 test("A HOLDING WITH NO ID OR SECURITY KEY IS REFUSED, NEVER SENT AS 0 OR AN EMPTY STRING", () => {
