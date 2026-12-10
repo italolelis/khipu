@@ -9,9 +9,9 @@
      - a position nobody has priced: its market value and gain wait, and its
        cost basis does not. The two are separate fields, so a missing price never
        turns into a cost standing in for a value;
-     - a portfolio part-priced: the TOTAL market value and gain wait for every
-       position. A part-priced total set beside a full cost base is a wrong gain
-       (`analysePortfolio` makes the same call, at the same 99.5% line);
+     - a portfolio part-priced: the TOTAL market value waits for every position,
+       however small, since an unpriced one is there at its stored value. The
+       gain is `analysePortfolio`'s, which draws its own line at 99.5%;
      - returns with no trade history: valuing today's shares against past prices is
        a backtest of the current portfolio and looks exactly like a performance
        chart, so with no trades every return is withheld and says so;
@@ -52,9 +52,6 @@ const pctText = (n: number) => `${n.toFixed(0)}%`;
 const NO_POSITIONS: Withhold = {
   withheld: "no positions are recorded yet, so there is nothing to total",
 };
-
-/** The same line `analysePortfolio` draws between "priced" and "partly priced". */
-const FULLY_PRICED_FROM = 99.5;
 
 /* --------------------------------- holdings -------------------------------- */
 
@@ -104,8 +101,8 @@ function present<T>(value: T | undefined, what: string): T {
 export function holdingsToWire(d: HoldingsData): S["HoldingList"] {
   const { summary: s, currency, rows } = d;
   const empty = s.positions.length === 0;
-  const full = !empty && s.pricedCoverage >= FULLY_PRICED_FROM;
   const unpriced = s.positions.length - s.pricedCount;
+  const full = !empty && unpriced === 0;
 
   /* A GAIN THAT LEAVES POSITIONS OUT SAYS WHICH, in the one place a wire figure can:
      the names of what it was worked out from. Empty for a gain over the whole

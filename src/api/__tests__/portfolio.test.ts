@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { globalScope, scopeFor, type Scope } from "@/lib/scope";
 import { valueHoldings } from "@/lib/prices/sync";
+import { forgetPrices } from "@/storage/__tests__/shared-reset";
 import { moneyWeighted, type Performance } from "@/lib/performance";
 import { analysePortfolio, costOf, isCostUnknown } from "@/lib/portfolio";
 import { createToken } from "@/services/tokens";
@@ -138,6 +139,20 @@ test("THE TOTAL WAITS FOR EVERY POSITION TO BE PRICED, SAYS HOW MANY ARE NOT, AN
   assert.equal(after.items.find((i) => i.name === "Priced Fund")!.market_value.provenance, "DERIVED");
 });
 
+test("ONE UNPRICED POSITION WITHHOLDS THE TOTAL MARKET VALUE, HOWEVER SMALL ITS SHARE", async () => {
+  const { scope, accountId } = await user();
+  await hold(scope, accountId, [
+    { name: "Priced Fund", cost: 900, marketValue: 1000 },
+    { name: "Tiny Unpriced Fund", cost: 4 },
+  ]);
+  const { headers } = await bearer(scope, READ);
+  const b = (await callApi("GET", "/api/holdings", { headers })).body as HoldingList;
+  const total = b.totals.market_value as Fig;
+  assert.ok((b.totals.priced_coverage_pct as number) > 99.5, "the fixture is not past the coverage line");
+  assert.equal(total.status, "WITHHELD", "a cost was summed into a total of market values");
+  assert.match(total.reason!, /1 of 2 positions has no market price/);
+});
+
 test("A VALUE KEPT AFTER A NEWER ZERO CLOSE DOES NOT CLAIM TO COME FROM THE LATEST CLOSE", async () => {
   const { scope, accountId } = await user();
   await hold(scope, accountId, [{ name: "Delisted Fund", cost: 100 }]);
@@ -147,6 +162,8 @@ test("A VALUE KEPT AFTER A NEWER ZERO CLOSE DOES NOT CLAIM TO COME FROM THE LATE
   await shared.securities.resolve(id, {
     symbol: "APIDELISTED", currency: "EUR", exchange: null, provider: "test", resolvedAt: "2026-01-02",
   });
+  /* Closes are shared rows: an earlier run's zero would be the latest before this run values anything. */
+  await forgetPrices("APIDELISTED");
   await shared.prices.record("APIDELISTED", [{ date: "2026-01-02", close: 20 }], "EUR");
   await valueHoldings(scope);
   await shared.prices.record("APIDELISTED", [{ date: "2026-01-09", close: 0 }], "EUR");
