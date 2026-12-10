@@ -22,8 +22,6 @@ import { getDbStats } from "@/db/queries";
 import { onboarding, type Onboarding } from "@/lib/onboarding";
 import { getProfile, type Profile } from "@/lib/profile";
 import { computeOverview } from "@/lib/signals";
-import { incomeFlowRead } from "@/lib/income-flow-read";
-import type { IncomeFlows } from "@/lib/income-flow";
 import { moneyFlowWindow, type MoneyFlowWindow } from "@/lib/money-flow-read";
 import { defineOperation, type Ctx } from "./operation";
 
@@ -51,21 +49,6 @@ export const getMoneyFlow = defineOperation({
   kind: "read",
   run: async (ctx: Ctx, input: { query: Record<string, string | string[] | undefined> }): Promise<MoneyFlowWindow> =>
     moneyFlowWindow(ctx.scope, input.query),
-});
-
-export type { IncomeFlows };
-export { parseIncomeChoice } from "@/lib/income-flow";
-
-/**
- * Income by stream and the cash-flow chain over year to date, last month and the
- * monthly average (khipu-private#420): all three windows, because a switch between them is a
- * state change in the browser. Closed months only.
- */
-export const getIncomeFlow = defineOperation({
-  name: "getIncomeFlow",
-  permission: "khipu.read",
-  kind: "read",
-  run: async (ctx: Ctx, _input: void): Promise<IncomeFlows> => incomeFlowRead(ctx.scope),
 });
 
 /** Where a new reader is in getting set up. */

@@ -149,7 +149,6 @@ test("NO sessionOnly OPERATION IS IN THE SPEC", async () => {
 const UI_ONLY: Record<string, string> = {
   getOverview: "The overview screen's composition of every gauge, chart and the health score. What an agent needs from it is served: the ranked signals by `GET /signals`, runway and idle cash by `GET /cash-position`, and the rest by the feature reads, each with its own Permission.",
   getMoneyFlow: "The overview's money flow over a timeframe the screen's picker chose, with the picker's calendar: a composition for one control. An agent reads the same months from `GET /cashflow-months` and each month from `GET /cashflow-months/{month}`.",
-  getIncomeFlow: "The overview's income by Income stream and its cash-flow chain over three windows, composed for one switch. An agent reads the same credits from `GET /transactions` filtered by category, and the months from `GET /cashflow-months`.",
   getFrame: "The dashboard chrome's counts behind the Sync button and the profile: layout data with no figure an agent cannot read from the feature reads (`GET /profile`, `GET /jobs`).",
   getOnboarding: "Where a new reader is in setup, as the checklist screen draws it: every step is a fact an agent reads from the feature resources.",
   getInsights: "The insights screen's composition of the signals, the cached advice and whether a model is connected: the API serves the parts, `GET /signals` and `GET /advice`.",
