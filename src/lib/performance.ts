@@ -204,6 +204,8 @@ const SHORT_QUANTITY = 1e-6;
 
 export type Trade = {
   date: string; securityId: string; accountId: string; quantity: number; amount: number;
+  /** `quantity` before splits restated it. */
+  booked?: number;
   /** The trade's own currency, which is not always the reporting one. */
   currency: string;
   /** A Reward's value on arrival, in `currency`; see `lib/rewards.ts`. */
@@ -260,7 +262,7 @@ export async function loadTrades(scope: Scope): Promise<Trade[]> {
     const factor = factorFor(r.securityId, r.date);
     return {
       date: r.date, securityId: r.securityId, accountId: r.accountId,
-      quantity: r.quantity * factor, amount: r.amount, currency: r.currency,
+      quantity: r.quantity * factor, booked: r.quantity, amount: r.amount, currency: r.currency,
       /* FROM THE RAW QUANTITY, NOT THE RESTATED ONE: the basis is money, and a
          split no more changes what a reward was worth than what a buy cost. */
       basis: rewardBasis(r),
@@ -340,12 +342,13 @@ export function lotsFor(scope: Scope): Promise<Map<string, LotLedger>> {
        instrument on the day of the change matched too, was handed over with the
        lots and vanished from Realised. */
     const outOf = new Map<Trade, string>();
-    const inOf = new Map<Trade, { change: string; from: string }>();
+    const inOf = new Map<Trade, { change: string; from: string; ratio: number }>();
     isinChanges(all).forEach((c, i) => {
       outOf.set(c.out, `${i}`);
-      inOf.set(c.in, { change: `${i}`, from: c.from });
+      // The old identifier's shares in the new one's, when a split has restated only one of them.
+      inOf.set(c.in, { change: `${i}`, from: c.from, ratio: c.in.quantity / -c.out.quantity });
     });
-    const carriesFrom = new Map<LotTrade, { change: string; from: string }>();
+    const carriesFrom = new Map<LotTrade, { change: string; from: string; ratio: number }>();
     for (const t of all) {
       const amount = toBase(t.amount, t.currency, t.date, rates);
       if (amount === null) {
@@ -393,7 +396,8 @@ export function lotsFor(scope: Scope): Promise<Map<string, LotLedger>> {
           const carried = carriesFrom.get(leg);
           if (carried && bySecurity.has(carried.from)) {
             leg.carry = ledgerOf(carried.from).continued
-              ?.filter((c) => c.change === carried.change).flatMap((c) => c.consumed);
+              ?.filter((c) => c.change === carried.change).flatMap((c) => c.consumed)
+              .map((c) => ({ ...c, quantity: c.quantity * carried.ratio, unitCost: c.unitCost / carried.ratio }));
           }
         }
         building.delete(id);

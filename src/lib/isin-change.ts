@@ -52,6 +52,8 @@ export type ShareLeg = {
   securityId: string;
   /** Signed: negative out of the old instrument, positive into the new one. */
   quantity: number;
+  /** `quantity` as the broker booked it, when the caller has restated `quantity` for splits. */
+  booked?: number;
   movement?: "trade" | "transfer" | null;
   /** What the row says it is. The evidence of a change is read from here. */
   description?: string | null;
@@ -95,9 +97,12 @@ export function isinChanges<L extends ShareLeg>(legs: readonly L[]): IsinChange<
   const isRename = (out: ShareLeg, into: ShareLeg) =>
     heldAt(out, (d) => d <= out.date) <= CLOSED && heldAt(into, (d) => d < into.date) <= CLOSED;
 
+  /* THE SIZE IS WHAT THE BROKER BOOKED. A split after the change belongs to one of the
+     two identifiers, so restated legs of one event can differ by its ratio. */
+  const size = (l: ShareLeg) => l.booked ?? l.quantity;
   const sameSize = (a: ShareLeg, b: ShareLeg) =>
     a.securityId !== b.securityId
-    && Math.abs(a.quantity + b.quantity) <= SAME_QUANTITY * Math.abs(a.quantity);
+    && Math.abs(size(a) + size(b)) <= SAME_QUANTITY * Math.abs(size(a));
 
   const changes: IsinChange<L>[] = [];
   for (const day of days.values()) {

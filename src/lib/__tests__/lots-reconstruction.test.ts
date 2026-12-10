@@ -279,6 +279,27 @@ test("AN ISIN CHANGE'S LOTS FOLLOW THE POSITION INTO ITS NEW IDENTIFIER", async 
   ]);
 });
 
+test("A SPLIT AFTER THE ISIN CHANGE KEEPS THE LOTS, restated in the new identifier's shares", async () => {
+  /* Trades are restated for splits before lots are built, and only the new identifier
+     has the split: 10 out of the old one met 20 into the new one, the pair was refused,
+     and the shares kept neither their cost nor their dates. */
+  const { scope, accountId } = await freshScope();
+  await scope.shared.securities.upsert({
+    id: "TEST-RENAMED-SPLIT", isin: null, name: "Renamed Splitter", assetClass: null,
+  });
+  await scope.shared.securities.resolve("TEST-RENAMED-SPLIT", {
+    symbol: "RENAMED.TEST", currency: null, exchange: null,
+    provider: "test", resolvedAt: "2024-01-01",
+  });
+  await scope.shared.priceSplits.record("RENAMED.TEST", [{ date: "2025-06-01", ratio: 2 }]);
+  await trade(scope, accountId, "TEST-BEFORE-SPLIT", "2023-03-01", 10, -500);
+  await isinLegs(scope, accountId, "2024-08-19", "TEST-BEFORE-SPLIT", "TEST-RENAMED-SPLIT", 10);
+
+  const next = (await lotsFor(scope)).get("TEST-RENAMED-SPLIT")!;
+  assert.deepEqual(next.refusals, []);
+  assert.deepEqual(next.lots.map((l) => [l.date, l.quantity, l.unitCost]), [["2023-03-01", 20, 25]]);
+});
+
 test("AN EQUAL QUANTITY OUT AND IN ON ONE DAY IS NOT AN ISIN CHANGE WITHOUT SAYING SO", async () => {
   /* FOUND IN REVIEW. Two unrelated transfers, 10 shares out of one instrument and
      10 into another, same account and day, were read as a corporate action: the
