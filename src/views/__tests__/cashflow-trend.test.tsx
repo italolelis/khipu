@@ -38,12 +38,15 @@ test("THE PAGE CONTRACT: with closed months and with none", () => {
   pageContract(draw({ months: [] }), "/cashflow/trend, nothing closed");
 });
 
-test("THE HERO IS WHAT A MONTH LEAVES OVER, averaged over the closed months", () => {
+test("THE HERO IS THE OVERVIEW'S: what a month leaves over, over the closed months, named", () => {
+  /* ONE HERO, ONE FUNCTION (#113 review): this tab rebuilt `leftOverHero` inline, with its own
+     label and its own note, so the Overview and this page could drift under one name. The
+     terms the old note spelled out are the stat row beneath. */
   const html = draw();
 
   assert.equal(heroOf(html)?.value, "€1,000");
-  assert.match(reading(html), /Left over a month · Sep–Nov 2026/);
-  assert.match(reading(html), /€5,000 in, €3,000 spent and €1,000 invested, averaged over 3 closed months/);
+  assert.match(reading(html), /Left over/);
+  assert.match(reading(html), /20% of income, not spent or invested · a typical month, Sep–Nov 2026/);
 });
 
 test("THE THREE TERMS ARE THE STAT ROW, and invested says whether the target was met", () => {

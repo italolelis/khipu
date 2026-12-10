@@ -1,7 +1,7 @@
 "use client";
 import { PiggyBank, ShoppingBag, Wallet } from "lucide-react";
 import { MonthlyFlow, INCOME_COLOR } from "@/components/charts/MonthlyFlow";
-import { Hero } from "@/components/ui/hero";
+import { leftOverHero } from "@/components/overview/MoneyFlow";
 import { Money, WithAmounts } from "@/components/ui/money";
 import { Page } from "@/components/ui/page";
 import { Callout, Section } from "@/components/ui/section";
@@ -39,33 +39,27 @@ export function CashflowTrend({ currency, trend }: { currency: string; trend: Tr
   const { resolved, year, flow, investTarget } = trend;
   /* A WINDOW WITH NO CLOSED MONTH SAYS ITS OWN REASON ("no month has closed yet"), which is more
      use than the flow's generic one; otherwise the flow is judged by `moneyFlow`. */
+  const span = "withheld" in resolved ? resolved : { year };
   const f: MoneyFlow = "withheld" in resolved
     ? { kind: "withheld", reason: resolved.withheld }
     : moneyFlow(year, investTarget);
+  /* THE HERO IS THE OVERVIEW'S (`leftOverHero`), NOT A SECOND ONE. This tab rebuilt it inline,
+     with its own label and a note that spelled out the three terms the stat row says anyway, so
+     the two pages could have printed different words for one figure (#113 review). */
+  const hero = leftOverHero(span, investTarget, currency, { over: "span" in resolved ? resolved.span : undefined });
   const months = (
     <Section title="Month by month" description="Income against what went out, closed months only.">
       <MonthlyFlow months={flow} currency={currency} />
     </Section>
   );
   if (f.kind === "withheld") {
-    return <Page hero={<Hero label="Left over a month" withheld={f.reason} />}>{months}</Page>;
+    return <Page hero={hero}>{months}</Page>;
   }
   const shown = asPrinted(f);
-  const span = "span" in resolved ? resolved.span : "";
 
   return (
     <Page
-      hero={(
-        <Hero
-          label={`Left over a month · ${span}`}
-          value={<Money n={shown.left} currency={currency} />}
-          note={<>
-            <Money n={shown.income} currency={currency} /> in, <Money n={shown.spent} currency={currency} /> spent
-            {" "}and <Money n={shown.invested} currency={currency} /> invested, averaged over{" "}
-            {f.months === 1 ? "one closed month" : `${f.months} closed months`}
-          </>}
-        />
-      )}
+      hero={hero}
       notices={(f.netSales || f.ownTransfers) && (
         <>
           {/* PLAIN TEXT WITH AMOUNTS IN IT, so `WithAmounts` marks them for privacy mode. */}
