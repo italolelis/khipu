@@ -212,6 +212,12 @@ function SheetRow({
     <Link
       href={item.href} prefetch={false} onClick={onFollow}
       aria-current={current ? "page" : undefined}
+      /* THE NAME IS THE BARE LABEL, as on the rail (`sidebar.tsx`): the "Soon" pill and the
+         count are children of this link, so without it Insurance is "Insurance Soon" and
+         Transactions "Transactions 3" to a screen reader and to `getByRole(..., { exact })`.
+         The count rides in the title, where a pointer reads it. */
+      aria-label={item.label}
+      title={count ? `${item.label}, ${count.text}` : item.label}
       className={cn(
         /* 44px, the smallest target a thumb is reliable on. */
         "flex min-h-11 items-center gap-3 rounded-lg border px-3 text-[14px] transition-colors",
