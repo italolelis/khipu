@@ -10,6 +10,8 @@
    Nothing in this file may import the database.
 --------------------------------------------------------------------------- */
 
+import { DEFAULT_SOURCE_STALE_DAYS } from "@/lib/source-freshness";
+
 /** The model's own confidence scale, which is what the threshold is measured on. */
 export type AutoRuleConfidence = "high" | "medium" | "low";
 export const AUTO_RULE_CONFIDENCES: readonly AutoRuleConfidence[] = ["high", "medium", "low"];
@@ -94,6 +96,16 @@ export type Preferences = {
    * a company that reprices quarterly will want it shorter.
    */
   equityPriceAgeDays: number;
+  /**
+   * A Source whose newest day is older than this many days is called stale (#103).
+   *
+   * A DEFAULT, NOT A LAW, like every threshold here. Fourteen is a judgement: a
+   * Source that syncs has failed well inside it, and a reader who imports a
+   * Statement monthly is told so for the second half of the month, which is true.
+   * One who imports quarterly will want it longer. Read by `lib/source-freshness.ts`,
+   * the one function the Sources hero and the rail's count share.
+   */
+  sourceStaleDays: number;
   riskTolerance: RiskTolerance;
   /** Years until the money is needed. Drives how drawdown is framed. */
   horizonYears: number;
@@ -207,6 +219,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   netMonthlyIncome: 0,
   concentrationWarn: 25,
   equityPriceAgeDays: 365,
+  sourceStaleDays: DEFAULT_SOURCE_STALE_DAYS,
   riskTolerance: "moderate",
   horizonYears: 15,
   retirementDate: "",

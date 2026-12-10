@@ -8707,6 +8707,11 @@ export interface components {
              * @description A share price older than this many days is called old.
              */
             equity_price_age_days: number;
+            /**
+             * Format: int32
+             * @description A Source whose newest day is older than this many days is called stale.
+             */
+            source_stale_days: number;
             risk_tolerance: string;
             /** Format: decimal */
             horizon_years: number;
@@ -8781,6 +8786,8 @@ export interface components {
             concentration_warn?: number;
             /** Format: int32 */
             equity_price_age_days?: number;
+            /** Format: int32 */
+            source_stale_days?: number;
             risk_tolerance?: string;
             /** Format: decimal */
             horizon_years?: number;
