@@ -119,6 +119,8 @@ test("WITH NOTHING LIVE THE TOTAL IS WITHHELD, not a €0 with 'a year' under it
   assert.ok(hero.withheld);
   assert.match(hero.reason, /nothing live to add up/);
   assert.doesNotMatch(reading(html), /€\s*0\b/);
+  assert.doesNotMatch(html, /aria-label="Show costs per"/);
+  assert.match(draw([sub({ status: "ended" })]), /aria-label="Show costs per"/);
 });
 
 test("and it says how to fill it, including the case with no transactions to find", () => {

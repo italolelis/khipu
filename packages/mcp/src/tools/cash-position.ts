@@ -34,7 +34,7 @@ export const getCashPosition = defineTool({
     "How many months of living costs the owner's liquid assets cover (the emergency-fund runway) against the target on their profile, "
     + "and the cash earning below the idle-cash rate, with what that costs a year against the benchmark rate. "
     + "The runway is measured over closed months and is WITHHELD, with the reason, when none has closed or nothing was spent; it is not a runway of zero. "
-    + "`target_months`, `threshold_rate` and `benchmark_rate` are settings, not measurements. An account with no recorded `interest_rate` is counted as paying 0. "
+    + "`target_months`, `threshold_rate` and `benchmark_rate` are settings, not measurements. Accounts without a recorded `interest_rate` are excluded; an explicitly recorded 0% counts as a rate. "
     + "Needs the khipu.read Permission, because it folds balances and spending.",
   permissions: ["khipu.read"],
   inputSchema: z.object({}),

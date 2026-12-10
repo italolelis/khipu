@@ -56,15 +56,17 @@ test("A RECORDED ACCOUNT GIVES KNOWN FIGURES WITH CURRENCY, AND AN ACCOUNT WITH 
   assertNoHoles(r.body);
   const b = r.body as { net: Fig; liquid: Fig; leverage_ratio: Fig; investments_cost_basis: Fig; investments_market_value: Fig;
     excluded: { name: string; balance: { amount: number; currency: string } }[]; base_currency: string };
-  assert.deepEqual(b.net, {
-    status: "KNOWN", value: { amount: 1234.5, currency: "EUR" }, provenance: "REPORTED",
-  });
+  assert.equal(b.net.status, "KNOWN");
+  assert.deepEqual(b.net.value, { amount: 1234.5, currency: "EUR" });
+  assert.equal(b.net.provenance, "DERIVED");
+  assert.equal(b.liquid.provenance, "DERIVED");
   assert.equal(b.base_currency, "EUR");
   // Cost basis and market value are two fields, and a book with no positions has both.
   assert.equal(b.investments_cost_basis.status, "KNOWN");
   assert.equal(b.investments_market_value.status, "KNOWN");
   // Debt over no assets would read as "no debt"; here there ARE assets and no liabilities.
-  assert.deepEqual(b.leverage_ratio, { status: "KNOWN", value: 0, provenance: "REPORTED" });
+  assert.equal(b.leverage_ratio.value, 0);
+  assert.equal(b.leverage_ratio.provenance, "DERIVED");
   assert.deepEqual(b.excluded, [{ name: "Swiss", balance: { amount: 200, currency: "CHF" } }]);
 });
 
@@ -117,14 +119,16 @@ const domain = (over: Partial<NetWorthData["netWorth"]> = {}, empty = false): Ne
   },
 });
 
-test("A DERIVED BALANCE MAKES ITS BUCKET AND THE TOTALS DERIVED, AND ONLY THOSE", () => {
+test("COMPUTED TOTALS ARE DERIVED AND NAME THE DERIVED BALANCES THEY INCLUDE", () => {
   const w = toWire(domain());
   assertNoHoles(w);
   const d = (f: unknown) => (f as { provenance?: string; derived_from?: string[] });
   assert.deepEqual([d(w.net).provenance, d(w.net).derived_from], ["DERIVED", ["Broker cash"]]);
   assert.equal(d(w.investments_cost_basis).provenance, "DERIVED");
-  assert.equal(d(w.liquid).provenance, "REPORTED");
-  assert.equal(d(w.pensions).provenance, "REPORTED");
+  assert.equal(d(w.liquid).provenance, "DERIVED");
+  assert.equal(d(w.pensions).provenance, "DERIVED");
+  assert.ok(d(w.liquid).derived_from?.length);
+  assert.ok(!d(w.liquid).derived_from?.includes("Broker cash"));
   assert.deepEqual(w.derived, [{ name: "Broker cash", balance: { amount: 700, currency: "EUR" } }]);
 });
 

@@ -871,7 +871,7 @@ export function idleCash(d: FinanceData, prefs?: Partial<Preferences>) {
     (s, a) => s + (a.baseBalance ?? 0) * ((benchmarkRate - a.interestRate!) / 100),
     0,
   );
-  return { accounts: idle, total, forgone, benchmarkRate, unrated, unratedTotal };
+  return { accounts: idle, total, forgone, threshold, benchmarkRate, unrated, unratedTotal };
 }
 
 /* ------------------------------- budgets --------------------------------- */
@@ -923,9 +923,22 @@ export function accountsByKind(accounts: Account[]) {
     if (!groups.has(a.kind)) groups.set(a.kind, []);
     groups.get(a.kind)!.push(a);
   }
-  return [...groups.entries()].map(([kind, items]) => ({
-    kind,
-    items: items.sort((x, y) => y.balance - x.balance),
-    total: items.reduce((s, i) => s + i.balance, 0),
-  }));
+  const sortBalance = (a: Account) => (a.balanceWithheld === undefined ? a.baseBalance : null) ?? Number.NEGATIVE_INFINITY;
+  return [...groups.entries()].map(([kind, items]) => {
+    // The read model's zero for a missing snapshot is not a recorded cash balance. Known is
+    // what the row and the net-worth total already call known: no withheld reason, whether
+    // or not the optional `balanceSource` says where the figure came from.
+    const known = items.filter((a) => a.balanceWithheld === undefined);
+    const { total, unconvertible } = sumInBase(known);
+    return {
+      kind,
+      items: items.sort((x, y) => {
+        const a = sortBalance(x), b = sortBalance(y);
+        return a === b ? 0 : b - a;
+      }),
+      total,
+      hasTotal: known.length > unconvertible.length,
+      unconvertible,
+    };
+  });
 }

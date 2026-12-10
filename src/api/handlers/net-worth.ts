@@ -14,10 +14,8 @@
    A total that LEFT SOMETHING OUT (no exchange rate) is still KNOWN, because the
    figure is right for what it covers, and `excluded` names what it does not.
 
-   PROVENANCE per bucket: a total is DERIVED when a balance inside it was worked
-   out from transactions (`lib/balances.ts`), and `derived_from` names those
-   accounts. `net`, `assets` and `leverage_ratio` carry every such account; each
-   bucket carries only its own.
+   The totals are calculated, not reported. Name any balances Khipu also
+   worked out from transactions, or describe the inputs when there are none.
 --------------------------------------------------------------------------- */
 import type { NetWorthBucket } from "@/lib/selectors";
 import { getNetWorth as readNetWorth, type NetWorthData } from "@/services/net-worth";
@@ -35,20 +33,23 @@ export function toWire(d: NetWorthData): WireNetWorth {
   const { netWorth: nw, currency, empty } = d;
   const named = (bucket?: NetWorthBucket) =>
     nw.derived.filter((a) => bucket === undefined || a.bucket === bucket).map((a) => a.name);
-  const total = (v: number, bucket?: NetWorthBucket) =>
-    moneyFigure(empty ? NOTHING_RECORDED : v, currency, { derivedFrom: named(bucket) });
-  const plain = (v: number) => moneyFigure(empty ? NOTHING_RECORDED : v, currency);
+  const source = (inputs: readonly string[], bucket?: NetWorthBucket) => {
+    const accounts = named(bucket);
+    return { derivedFrom: accounts.length ? accounts : inputs };
+  };
+  const total = (v: number, inputs: readonly string[], bucket?: NetWorthBucket) =>
+    moneyFigure(empty ? NOTHING_RECORDED : v, currency, source(inputs, bucket));
 
   const unpriced = nw.unpricedPositions;
   return {
     base_currency: currency,
-    net: total(nw.net),
-    assets: total(nw.assets),
-    liabilities: plain(nw.liabilities),
-    liquid: total(nw.liquid, "liquid"),
-    investments_cost_basis: total(nw.investments, "investments"),
+    net: total(nw.net, ["assets", "liabilities"]),
+    assets: total(nw.assets, ["liquid cash", "investments", "property", "pensions"]),
+    liabilities: moneyFigure(empty ? NOTHING_RECORDED : nw.liabilities, currency, { derivedFrom: ["loan balances outstanding"] }),
+    liquid: total(nw.liquid, ["liquid account balances"], "liquid"),
+    investments_cost_basis: total(nw.investments, ["position costs", "broker cash"], "investments"),
     // What `net` and `assets` count: market value per priced position, cost for the rest.
-    investments_value: total(nw.investmentsValue, "investments"),
+    investments_value: total(nw.investmentsValue, ["position values", "broker cash"], "investments"),
     // Upper-case on the wire: the API's enum rule (Zalando, `x-extensible-enum`) is UPPER_SNAKE_CASE.
     investments_basis: nw.investmentsBasis === "market" ? "MARKET" : "MIXED",
     investments_market_value: moneyFigure(
@@ -59,15 +60,15 @@ export function toWire(d: NetWorthData): WireNetWorth {
               + "so a market value would set part-priced holdings against a full cost basis",
           }
           : nw.investmentsMarketValue,
-      currency, { derivedFrom: named("investments") },
+      currency, source(["position market values", "broker cash"], "investments"),
     ),
-    property: plain(nw.property),
-    pensions: total(nw.pensions, "pensions"),
+    property: moneyFigure(empty ? NOTHING_RECORDED : nw.property, currency, { derivedFrom: ["property values"] }),
+    pensions: total(nw.pensions, ["reported pensions", "funded pension holdings and cash"], "pensions"),
     leverage_ratio: numberFigure(
       empty ? NOTHING_RECORDED
         : nw.assets > 0 ? nw.leverageRatio
           : { withheld: "there are no assets to measure debt against" },
-      { derivedFrom: named() },
+      source(["assets", "liabilities"]),
     ),
     excluded: nw.unconvertible.map((x) => ({ name: x.name, balance: money(x.balance, x.currency) })),
     derived: nw.derived.map((x) => ({ name: x.name, balance: money(x.balance, x.currency) })),

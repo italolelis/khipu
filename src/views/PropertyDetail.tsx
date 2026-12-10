@@ -28,7 +28,7 @@ import { Money } from "@/components/ui/money";
 import { useRefresh } from "@/lib/use-refresh";
 import { removeCost, removeProperty } from "@/app/property/actions";
 import {
-  COST_STATE_LABEL, PURPOSE_SHORT, STATUS_LABEL, basisNote, refinancingSoon,
+  COST_STATE_LABEL, PURPOSE_SHORT, STATUS_LABEL, basisNote, outstandingNote, refinancingSoon,
 } from "@/lib/property/labels";
 import { DataTable } from "@/components/ui/data-table";
 import type { CostOptions, PropertyFormOptions } from "@/lib/property/options";
@@ -111,14 +111,19 @@ export function PropertyDetail({
      filtered to loans with a balance, so a foreign loan sitting at zero was
      counted as one of the property's own and reintroduced the miscount this
      figure exists to fix. */
-  const loansCounted = p.loans.filter((l) => l.currency === p.currency).length;
-  /* NOTHING DRAWN IS THE THIRD STATE OF THIS TILE. `Outstanding` prints a dash
-     rather than €0 (see the tile), so a signed facility nobody has called yet
-     renders exactly like a figure that failed to arrive — and the note is the
-     only place that can tell the reader which. It is a gap in the finances, not
-     a gap in the data, and it has to say so in those words. */
-  const nothingDrawn = p.debt === 0 && loansCounted > 0
-    && p.loans.every((l) => l.currency !== p.currency || l.drawn === 0);
+  const loansCounted = p.loans.filter((l) => l.currency === p.currency);
+  const debtNote = outstandingNote({
+    debt: p.debt, loans: loansCounted.length, excluded: p.debtExcluded.length,
+    hasDrawnLoan: loansCounted.some((l) => l.drawn > 0),
+    noLoans: p.loans.length > 0 ? "none in this property's currency" : undefined,
+  });
+  const atCostNote = <>
+    {p.paymentScheduleUnknown ? "full contract price" : "price"}
+    {p.acquisitionCosts > 0
+      ? <> plus <Money n={p.acquisitionCosts} currency={p.currency} /> paid in acquisition costs</>
+      : !p.paymentScheduleUnknown && " alone — no paid acquisition costs recorded"}
+    {p.paymentScheduleUnknown && "; payment schedule unknown"}
+  </>;
   const largestIsIndexed = p.instalments.some(
     (i) => i.dueOn === p.largestInstalmentAhead?.dueOn && i.indexed,
   );
@@ -164,7 +169,11 @@ export function PropertyDetail({
     <>
       <Page
         hero={
-          <Hero label={p.name} value={<Money n={p.value} currency={p.currency} />} note={basisNote(p.valueBasis, p.chosenValuation?.methodLabel)}>
+          <Hero
+            label={p.name}
+            value={<Money n={p.value} currency={p.currency} />}
+            note={p.valueBasis === "cost" ? <>at cost — {atCostNote}</> : basisNote("valuation", p.chosenValuation?.methodLabel)}
+          >
             <div className="flex items-center gap-2">
               <Badge variant="secondary">{STATUS_LABEL[p.status]}</Badge>
               <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
@@ -305,12 +314,10 @@ export function PropertyDetail({
                  seems too low needs to see why here rather than by counting the
                  list below. No fifth tile: the cap is four. */
               note={<>
-                {p.acquisitionCosts > 0
-                  ? <>price plus <Money n={p.acquisitionCosts} currency={p.currency} /> paid</>
-                  : "price alone — nothing paid yet"}
-                /* "unpaid", not "invoiced": `committedCosts` also carries any
+                {atCostNote}
+                {/* "unpaid", not "invoiced": `committedCosts` also carries any
                    dateless legacy row, and calling one of those invoiced asserts
-                   something no column says. The row itself is flagged. */
+                   something no column says. The row itself is flagged. */}
                 {p.committedCosts > 0 && (
                   <>{" · "}<Money n={p.committedCosts} currency={p.currency} /> unpaid, so not counted</>
                 )}
@@ -322,23 +329,10 @@ export function PropertyDetail({
                  model exists to prevent — €290,000 owed against €300,000 lent.
                  And GLOSSARY.md lists "debt" under Loan's _Avoid_. */
               label="Outstanding"
-              /* figure-audit: keeps its dash because nothing is owed — and that is
-                 a FIGURE, not an absence. €0 outstanding would be the honest
-                 rendering, except that a zero in this slot reads as "the loan is
-                 settled" on a property whose loan is simply in another currency and
-                 excluded from the total. The note below says which of the two it
-                 is, in both directions, and the mark stays neutral between them. */
-              value={p.debt > 0 ? <Money n={p.debt} currency={p.currency} /> : "—"}
               tone={p.debt > 0 ? "neg" : "muted"}
-              /* COUNTS ONLY WHAT THE FIGURE COVERS. It said "3 loans" beside a
-                 total that included two of them, because the third is in another
-                 currency and excluded — a note that contradicts the number it
-                 sits under is worse than no note. */
-              note={loansCounted === 0
-                ? (p.loans.length ? "none in this property's currency" : "no loan recorded")
-                : `${loansCounted} loan${loansCounted === 1 ? "" : "s"}`
-                  + (nothingDrawn ? ", none of it drawn yet" : "")
-                  + (p.debtExcluded.length ? `, ${p.debtExcluded.length} excluded` : "")}
+              {...(p.debt > 0
+                ? { value: <Money n={p.debt} currency={p.currency} />, note: debtNote }
+                : { withheld: debtNote })}
             />
             <Stat label="Equity at cost" value={<Money n={p.equityAtCost} currency={p.currency} />} />
             <Stat

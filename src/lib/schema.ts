@@ -372,6 +372,7 @@ export const propertySchema = z.object({
   /** cost | valuation. Shown wherever `value` is, because they are different claims. */
   valueBasis: z.string(),
   debt: money,
+  paymentScheduleUnknown: z.boolean().default(false),
   /** `value` in the reporting currency. Null when no rate exists. */
   baseValue: money.nullable(),
 });
