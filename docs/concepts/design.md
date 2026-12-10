@@ -896,8 +896,8 @@ the end, because three of its rules were learned by getting them wrong.
 
 **Left over is one function** (`leftOver`, `lib/selectors.ts`), computed in TypeScript
 and never by a model. It takes a window's totals and the months they span, and answers
-with a typical month's figure and the window's whole. Cashflow's Sankey reads the same
-function (#117), and `moneyFlow` in `lib/pillars.ts` reaches it for the lines it judges
+with a typical month's figure and the window's whole. Cashflow's "Where every euro went" card reads the same
+function (#117), for its Left over column and the Sankey's Left over group, and `moneyFlow` in `lib/pillars.ts` reaches it for the lines it judges
 each part against, so the two surfaces cannot print different figures under one name. An
 empty window is withheld with its reason, never printed as zero. A negative is kept,
 never clamped: investing larger than what remained was paid from money already held, and
@@ -905,6 +905,18 @@ a floor would hide it. A window with no money in has an amount and no share, bec
 share of nothing is not zero. It is not the savings rate: investing counts toward saving
 and is already subtracted here, so a month can save a fifth of its income and leave
 nothing over.
+
+**"Where every euro went" has two readings in one card** (Cashflow, Month tab; #117).
+The split bar leads: one bar over Fixed, Invested, Day-to-day and Left over, and four
+columns of figures under it, so the amounts are read without tracing a ribbon. The
+Sankey is the second reading, behind the card's own switch (a switch that redraws the
+same data stays in its card). It is two levels by default, income to groups; the reader
+opens one group at a time, and the group shows its six largest categories and Other,
+whose amount is the sum of what it absorbed. The cap is a parameter of the pure model
+(`buildSankey`'s `expanded` and `cap`, `components/charts/sankey-model.ts`), so the
+drawing renders what the model returns and the screen-reader list names the same
+nodes. A month that spent more than it earned keeps its negative Left over in the
+column and draws no segment for it.
 
 **One timeframe, and every card that looks back reads it.** The page has one picker
 (`ui/range-picker.tsx`): presets in groups beside a grid of months, a custom range applied

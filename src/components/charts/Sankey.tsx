@@ -1,7 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import { money, pct } from "@/lib/format";
-import { buildSankey, type SankeyProps } from "./sankey-model";
+import { buildSankey, type SankeyOptions, type SankeyProps } from "./sankey-model";
 import { EvilSankeyChart } from "@/components/evilcharts/charts/recharts-sankey-chart";
 import { useChartPrivacy } from "./privacy";
 
@@ -22,6 +22,9 @@ const { Node, NodeLabel, Link, Tooltip } = EvilSankeyChart;
    - PAYERS ONLY WHEN THERE ARE SEVERAL. One payer adds a column that says
      nothing the total does not already say. Absent is meaningful too: a month
      reconstructed by hand has a total with nothing behind it.
+   - TWO LEVELS UNTIL ASKED (#117). Income flows to its groups; the caller opens
+     one group (`expanded`) and the model hands back its six largest categories
+     and an Other. A large month was thirty ribbons in one column.
    - A FAMILY GETS A NODE ONLY WHEN IT SPLITS. A Parent whose parts are on the
      chart fans out of its own node; a Category with no children runs from its
      bucket straight to the right edge. A node for every row was tried and gave
@@ -37,13 +40,16 @@ const PER_LEAF = 24;
 
 export type { SankeyGroup, SankeyLeaf } from "./sankey-model";
 
-export function Sankey(props: SankeyProps) {
-  const { sourceLabel, sourceTotal, groups, currency = "EUR", basis } = props;
+export function Sankey(props: SankeyProps & SankeyOptions) {
+  const { sourceLabel, sourceTotal, groups, currency = "EUR", basis, expanded, cap } = props;
   const privateText = useChartPrivacy();
-  const model = useMemo(() => buildSankey(props), [props]);
+  /* THE MODEL DECIDES HOW MANY CATEGORIES ARE DRAWN (the cap, `sankey-model.ts`);
+     this file renders what it returns and sizes the chart to it. */
+  const model = useMemo(() => buildSankey(props, { expanded, cap }), [props, expanded, cap]);
   const denom = basis ?? sourceTotal;
   const leaves = model.kinds.filter((k) => k === "leaf").length;
-  const height = Math.max(380, leaves * PER_LEAF);
+  /* TWO LEVELS ARE A SHORT CHART: no category column to make room for. */
+  const height = Math.max(leaves > 0 ? 380 : 260, leaves * PER_LEAF);
 
   return (
     <div
