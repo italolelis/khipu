@@ -639,7 +639,7 @@ export function Budget({
               <div className="flex flex-wrap items-baseline gap-x-2 text-[12.5px]">
                 <span className="font-medium">{p.name}</span>
                 <span className={cn("tnum", p.over > 0 && "text-[var(--neg)]")}>
-                  <Money n={p.committed} currency={cur} /> committed against a <Money n={p.budget} currency={cur} /> budget
+                  <Money n={p.committed} currency={cur} /> a month of recurring charges filed here, against a <Money n={p.budget} currency={cur} /> budget
                 </span>
                 <span className="ml-auto tnum font-medium">
                   {p.over > 0
@@ -650,7 +650,7 @@ export function Budget({
               <p className="mt-1 text-[11.5px] leading-relaxed text-muted-foreground">
                 {p.over > 0
                   ? "No month can come in under this budget without cancelling one of them."
-                  : "Almost nothing is left for anything that is not already committed."}
+                  : "Almost nothing is left in it for anything that is not one of these recurring charges."}
                 {" "}
                 {p.items.slice(0, 4).map((i, n) => (
                   <Fragment key={`${i.label}-${n}`}>{n > 0 && " · "}{i.label} <Money n={i.monthly} currency={cur} /></Fragment>

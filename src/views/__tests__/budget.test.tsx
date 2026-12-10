@@ -170,7 +170,7 @@ test("A BUDGET ITS OWN COMMITMENTS ALREADY FILL SAYS NO MONTH CAN COME IN UNDER 
   }]));
 
   assert.match(read, /Budgets your commitments already fill/);
-  assert.match(read, /€62 committed against a €40 budget/);
+  assert.match(read, /€62 a month of recurring charges filed here, against a €40 budget/);
   assert.match(read, /€22 over/);
   assert.match(read, /No month can come in under this budget without cancelling one of them/);
   assert.match(read, /Netflix €20 · Spotify €18 · iCloud €24/);
@@ -183,7 +183,7 @@ test("a budget almost filled says that instead, with the share used", () => {
   }]));
 
   assert.match(read, /92% used/);
-  assert.match(read, /Almost nothing is left for anything that is not already committed/);
+  assert.match(read, /Almost nothing is left in it for anything that is not one of these recurring charges/);
 });
 
 test("UNDER THREE MONTHS OF HISTORY PRINTS NO TYPICAL MONTH, because a mean of two says nothing", () => {

@@ -4,7 +4,7 @@ import type { StoredSubscription } from "@/domain/store";
 import { memo } from "@/lib/cache";
 import { CYCLES, today, type Cycle } from "./cadence";
 import { detectSubscriptions, priceChange, type Candidate, type ChargeRow } from "./detect";
-import { committedUntil, forecast, nextDecision, type Decision } from "./deadlines";
+import { committedUntil, nextDecision, type Decision } from "./deadlines";
 import { reviewSubscriptions, type Insight } from "./insights";
 import { isPrimaryKind } from "./kinds";
 
@@ -99,7 +99,7 @@ async function observedBySubscription(scope: Scope) {
 /**
  * Memoised per request.
  *
- * `review` and `committedForecast` both need the full list, and the page needs it
+ * `review` and the planning source both need the full list, and the page needs it
  * too, so one render called this three times — and each call re-runs detection
  * over every subscription's charges to derive its price history. That took the
  * dashboard to roughly a second, which is the same mistake `lib/cache.ts` exists
@@ -258,31 +258,11 @@ export async function review(scope: Scope, asOf = today()): Promise<Insight[]> {
   );
 }
 
-/** The forward calendar of committed charges. */
-export async function committedForecast(scope: Scope, months = 12, asOf = today()) {
-  return forecast(
-    /* The same set the page describes. A forecast that includes rent under a
-       chart headed by subscriptions is the section-name mismatch again, in
-       chart form — and rent would dominate every bar. */
-    (await listSubscriptions(scope, asOf)).filter((sub) => isPrimaryKind(sub.kind)).map((sub) => ({
-      id: sub.id,
-      name: sub.name,
-      amount: sub.effectiveAmount,
-      cycle: sub.cycle,
-      anchorOn: sub.observed?.last ?? sub.anchorOn,
-      startedOn: sub.startedOn,
-      noticeDays: sub.noticeDays,
-      minTermMonths: sub.minTermMonths,
-      cancelAtTermOnly: sub.cancelAtTermOnly,
-      rollover: sub.rollover,
-      trialEndsOn: sub.trialEndsOn,
-      trialAmount: sub.trialAmount,
-      status: sub.status,
-    })),
-    months,
-    asOf,
-  );
-}
+/* THE FORWARD CALENDAR IS NOT HERE ANY MORE (#118). `committedForecast` built a twelve-month
+   timeline of the subscriptions in each one's own currency and summed it at par, beside the
+   planning outlook that converts; the Overview and Subscriptions pages now read the outlook's
+   "subscriptions" scope (`committedOfScope` in `lib/planning`), so the figure on those pages and
+   the rung on Cashflow's Committed ladder are one computation. */
 
 /* ------------------------------- writing -------------------------------- */
 

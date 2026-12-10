@@ -747,6 +747,24 @@ screen, with no explanation, is what makes a reader stop trusting *every*
 figure. The gap is stated with its size and its cause, and the check is live:
 it renders whenever the two diverge by more than 2%.
 
+### "Committed" names its scope, and the scopes are added up in one place (#118)
+
+"Already committed" meant subscriptions over twelve months on the Overview; a typical
+month beside a twelve-month total that included property instalments on Cashflow; and
+subscriptions and insurance a year, with other recurring costs in a section below, on
+Subscriptions. Each was right about what it summed and none said what that was.
+
+A label that says "committed" says what is committed, in words from
+`COMMITMENT_SCOPES` (`lib/planning/ladder.ts`), so no page describes the same set two
+ways. A shut section carries its scope in the title and any shortfall in a badge,
+because a shut section shows neither its description nor its body.
+
+The scopes are added up on Cashflow's Committed tab, and the ladder is the same list
+partitioned, not a third computation: every `ExpectedCharge` declares its scope, the
+Overview and Subscriptions timelines are `monthsOfScope` over the outlook, and
+`commitmentLadder` sums in cents so the rows equal the total. Each figure prints once on
+that tab: the typical month in the hero, the twelve-month total on the ladder.
+
 ### No engagement KPI
 
 Plum's happiest reviewers are explicit about this: *"I like to mute the
