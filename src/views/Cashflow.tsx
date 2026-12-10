@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { NoData } from "@/views/NoData";
 import { BudgetBar } from "@/components/charts/BudgetBar";
 import type { Pace } from "@/lib/cashflow-month";
-import { BarChart3, Table as TableIcon, Waypoints } from "lucide-react";
+import { BarChart3, Columns3, Table as TableIcon, Waypoints } from "lucide-react";
 import { PeriodFilter } from "@/components/PeriodFilter";
 import { ViewSwitch } from "@/components/ui/view-switch";
 import { Stat } from "@/components/ui/stat";
@@ -13,11 +13,13 @@ import { Hero } from "@/components/ui/hero";
 import { Page } from "@/components/ui/page";
 import { RankedBars } from "@/components/charts/RankedBars";
 import { Sankey, type SankeyGroup } from "@/components/charts/Sankey";
+import { SplitBar, type SplitColumn } from "@/components/cashflow/SplitBar";
+import { EXPANDED_CATEGORY_CAP } from "@/components/charts/sankey-model";
 import { Callout, Section } from "@/components/ui/section";
 import { money, pct } from "@/lib/format";
 import { Money, WithAmounts } from "@/components/ui/money";
 import { SPEND_BUCKET_OPTIONS } from "@/lib/buckets";
-import { budgetVariance, cashflowMetrics, foldedLeaves, rankedLines } from "@/lib/selectors";
+import { budgetVariance, cashflowMetrics, foldedLeaves, leftOver, rankedLines } from "@/lib/selectors";
 import { netSalesNote } from "@/lib/net-sales";
 import { OWN_TRANSFER_REMEDY, ownTransfersNote } from "@/lib/own-transfers";
 import { SPEND_BUCKETS, type FinanceData, type Period, type SpendBucket } from "@/lib/schema";
@@ -26,20 +28,31 @@ import type { Preferences } from "@/lib/preferences";
 import type { MonthRef } from "@/db/rollup";
 
 /* Spending buckets come from the registry; "surplus" is not a bucket at all —
-   it is what is left, and only this view has a name for it. */
+   it is what is left, and only this view has a name for it: Left over
+   (GLOSSARY.md), the figure `leftOver` computes and the Overview leads with. */
 const BUCKET_COLOR: Record<SpendBucket | "surplus", string> = {
   ...(Object.fromEntries(SPEND_BUCKET_OPTIONS.map((b) => [b.value, b.color])) as Record<SpendBucket, string>),
   surplus: "var(--chart-4)",
 };
+/* THE CARD'S OWN WORDS FOR THE GROUPS (#117), used by all four readings so the
+   same money is not "Investment" in one and "Invested" in the next. */
 const BUCKET_LABEL: Record<SpendBucket | "surplus", string> = {
-  ...(Object.fromEntries(SPEND_BUCKET_OPTIONS.map((b) => [b.value, b.label])) as Record<SpendBucket, string>),
-  surplus: "Surplus",
+  fixed: "Fixed",
+  invest: "Invested",
+  variable: "Day-to-day",
+  surplus: "Left over",
+};
+const BUCKET_NOTE: Record<SpendBucket | "surplus", string> = {
+  fixed: "contractual, every month",
+  invest: "to assets you own",
+  variable: "all choice",
+  surplus: "not given a job",
 };
 
-/** The three readings of one month. Order is flow → rank → figures: shape
- *  first, then magnitude, then exactness — which is the order a reader wants
- *  them in, and the reverse of how easy they are to skim. */
+/** The four readings of one month. The split bar leads (#117): how much, with
+ *  nothing to trace. Then flow → rank → figures: shape, magnitude, exactness. */
 const VIEWS = [
+  { key: "split", label: "Split", title: "Where every euro went", icon: Columns3 },
   { key: "flow", label: "Flow", title: "Income flow", icon: Waypoints },
   { key: "ranked", label: "Ranked", title: "Every category, ranked", icon: BarChart3 },
   { key: "table", label: "Figures", title: "All figures", icon: TableIcon },
@@ -82,7 +95,10 @@ export function Cashflow({
   pace?: Pace;
 }) {
   const router = useRouter();
-  const [view, setView] = useState<(typeof VIEWS)[number]["key"]>("flow");
+  const [view, setView] = useState<(typeof VIEWS)[number]["key"]>("split");
+  /* THE ONE GROUP THE SANKEY HAS OPEN. Absent is two levels, which is how it
+     opens: the model draws categories only for a group somebody asked for. */
+  const [open, setOpen] = useState<string | undefined>(undefined);
 
   /* THE NAVIGATION IS WRAPPED SO THE PICKER CAN SAY IT IS WAITING. Every route
      here is `force-dynamic` and this one recomputes the rollup, so a month is a
@@ -126,6 +142,13 @@ export function Cashflow({
   const leaves = useMemo(
     () => (period ? foldedLeaves(period, categories) : null), [period, categories],
   );
+  /* THE SANKEY'S CATEGORIES ARE UNFOLDED, because its model owns the cap: fed the
+     split bar's already-folded list it would rank an "Other fixed (3)" beside the
+     rest and then mint a second Other. */
+  const flowLeaves = useMemo(
+    () => (period ? foldedLeaves(period, categories, { fixed: Infinity, invest: Infinity, variable: Infinity }) : null),
+    [period, categories],
+  );
   const budgets = useMemo(
     /* WITH THE TREE, because a Budget on a Parent category caps its whole area:
        the bar for `Food & drinks` has to include what `Coffee` and `Groceries`
@@ -138,7 +161,7 @@ export function Cashflow({
     [data?.oneOffs, period],
   );
 
-  if (!period || !m || !leaves) {
+  if (!period || !m || !leaves || !flowLeaves) {
     /* THE COPY USED TO BE A FIXTURE INSTRUCTION — "add a `periods` array" — which
        is the right sentence for whoever seeded the database and the wrong one for
        the reader who has just installed this and imported nothing. */
@@ -158,6 +181,12 @@ export function Cashflow({
     );
   }
 
+  /* LEFT OVER IS `leftOver`'S, for a window of one Closed month: the Overview
+     reads the same function, so the two cannot print different figures under one
+     name. A month that spent more than it earned keeps its negative. */
+  const lo = leftOver({ months: 1, moneyIn: m.netIncome, spent: m.fixed + m.variable, invested: m.invest });
+  const leftOverAmount = lo.kind === "known" ? lo.perMonth : 0;
+
   const groups: SankeyGroup[] = SPEND_BUCKETS
     .filter((b) => m[b] > 0)
     .map((b) => ({
@@ -165,17 +194,27 @@ export function Cashflow({
       label: BUCKET_LABEL[b],
       total: m[b],
       color: BUCKET_COLOR[b],
-      leaves: leaves[b],
+      leaves: flowLeaves[b] ?? [],
     }));
-  if (m.surplus > 0) {
+  if (leftOverAmount > 0) {
     groups.push({
       key: "surplus",
       label: BUCKET_LABEL.surplus,
-      total: m.surplus,
+      total: leftOverAmount,
       color: BUCKET_COLOR.surplus,
-      leaves: [{ name: "Unallocated surplus", amount: m.surplus }],
+      leaves: [],
     });
   }
+  const columns: SplitColumn[] = [
+    ...SPEND_BUCKETS.map((b) => ({
+      key: b, label: BUCKET_LABEL[b], note: BUCKET_NOTE[b], color: BUCKET_COLOR[b],
+      total: m[b], rows: leaves[b] ?? [],
+    })),
+    {
+      key: "surplus", label: BUCKET_LABEL.surplus, note: BUCKET_NOTE.surplus,
+      color: BUCKET_COLOR.surplus, total: leftOverAmount, rows: [],
+    },
+  ];
 
   return (
     <Page
@@ -289,6 +328,7 @@ export function Cashflow({
       <Section
         title={VIEWS.find((v) => v.key === view)!.title}
         description={<>
+          {view === "split" && "What each group of money took, and what was left."}
           {view === "flow" && "Where every euro came from, and where it ended up."}
           {view === "ranked" && `All ${ranked.length} lines at full detail, largest first.`}
           {view === "table" && "Every figure, grouped by bucket."}
@@ -297,12 +337,16 @@ export function Cashflow({
           <ViewSwitch views={VIEWS} value={view} onChange={setView} label="Cashflow view" />
         }
       >
-        {view === "flow" && <Legend groups={groups} />}
+        {view === "split" && (
+            <SplitBar columns={columns} cameIn={m.netIncome} sources={period.income ?? []} currency={currency} />
+          )}
+          {view === "flow" && <GroupPicker groups={groups} open={open} onOpen={setOpen} />}
           {view === "flow" && (
             <Sankey
               sourceLabel="Net income" sourceTotal={m.netIncome}
               sources={period.income}
               groups={groups} currency={currency} basis={m.netIncome}
+              expanded={open}
             />
           )}
           {view === "ranked" && (
@@ -460,16 +504,39 @@ function PaceLine({ pace, viewing, currency }: { pace: Pace; viewing: boolean; c
   );
 }
 
-function Legend({ groups }: { groups: SankeyGroup[] }) {
+/**
+ * The Sankey's groups, which are also its one control: pressing a group opens
+ * its categories and closes the one that was open (#117). A group with no
+ * categories to show, Left over, is a legend entry and not a button.
+ *
+ * `aria-pressed`, as `ViewSwitch` does, for the same reason: these are toggles
+ * over one chart, not tabs with panels.
+ */
+function GroupPicker(
+  { groups, open, onOpen }: { groups: SankeyGroup[]; open: string | undefined; onOpen: (key: string | undefined) => void },
+) {
   return (
-    <div className="flex flex-wrap gap-x-5 gap-y-1.5 pt-1 text-[12.5px] text-muted-foreground">
-      {groups.map((g) => (
-        <span key={g.key} className="inline-flex items-center gap-1.5">
-          <span className="size-2.5 rounded-[2px]" style={{ background: g.color }} />
-          {g.label}
-        </span>
-      ))}
+    <div className="flex flex-col gap-1.5 pt-1">
+      <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[12.5px]">
+        {groups.map((g) => {
+          const swatch = <span className="size-2.5 rounded-[2px]" style={{ background: g.color }} />;
+          return g.leaves.length === 0 ? (
+            <span key={g.key} className="inline-flex items-center gap-1.5 text-muted-foreground">{swatch}{g.label}</span>
+          ) : (
+            <button
+              key={g.key} type="button" data-slot="sankey-group" aria-pressed={open === g.key}
+              onClick={() => onOpen(open === g.key ? undefined : g.key)}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 transition-colors ${
+                open === g.key ? "bg-surface-2 text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+            >
+              {swatch}{g.label}
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-[12px] text-muted-foreground">
+        Open a group to see its categories: the {EXPANDED_CATEGORY_CAP} largest, and the rest as Other.
+      </p>
     </div>
   );
 }
-

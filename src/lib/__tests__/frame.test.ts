@@ -196,13 +196,18 @@ test("EVERY SETTINGS PANEL IS A ROUTE, AND EVERY SETTINGS ROUTE IS A PANEL", () 
    departure is named. A count is not a claim about identity.
 --------------------------------------------------------------------------- */
 
-test("THE CONFIGURATION RAIL IS FIVE READINGS, and it is configuration that is left", () => {
+test("THE CONFIGURATION RAIL IS FOUR READINGS, and it is configuration that is left", () => {
   const keys = SETTINGS_PANELS.map((p) => p.key);
 
   assert.deepEqual(keys,
-    ["connections", "rules", "providers", "financial-profile", "preferences"],
-    "the configuration rail is no longer the five readings khipu-private#113 settled on — if a "
+    ["connections", "providers", "financial-profile", "preferences"],
+    "the configuration rail is no longer the readings khipu-private#113 settled on — if a "
     + "reading has been added, argue first that it CHANGES something");
+
+  /* A Rule is how the Review queue gets emptied, so it lives beside that queue
+     (ADR-0038). It left Settings for Transactions, and it is not configuration. */
+  assert.ok(!keys.includes("rules"),
+    "Categories and rules is a Transactions tab; it does not belong back in Settings");
 
   /* Named one at a time, because each left for its own reason and a future edit
      bringing one back should fail on the reason rather than on the count. */

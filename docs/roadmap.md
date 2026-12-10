@@ -118,7 +118,8 @@ is worse than showing nothing.
 
 ### 1.4 Settings, reorganised — DONE
 Five readings in `SUB_NAVS`, ordered by how often each is used: Connections,
-Categories & rules, Providers, Financial profile, Preferences. Settings holds
+Categories & rules, Providers, Financial profile, Preferences. (Categories & rules
+has since moved to a Transactions tab, ADR-0038, leaving four.) Settings holds
 configuration only (ADR-0001, khipu-private#103). Accounts became a route of its own (khipu-private#112),
 and each reading loads only its own panel. The 7,987px figure below was measured
 before the split. **Still open:** #26, where Providers goes over the word

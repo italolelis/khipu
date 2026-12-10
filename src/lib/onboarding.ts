@@ -216,7 +216,7 @@ export async function onboarding(scope: Scope): Promise<Onboarding> {
         "show income in your words, and lets each deposit be filed under the stream it " +
         "belongs to instead of being counted as one lump.",
       done: streams > 0,
-      href: "/settings/rules",
+      href: "/transactions/rules",
       cta: streams > 0 ? "Add another" : "Name a stream",
       detail: streams > 0 ? `${streams} ${streams === 1 ? "stream" : "streams"} named` : undefined,
     },
