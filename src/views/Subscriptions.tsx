@@ -261,10 +261,15 @@ export function Subscriptions({
       hero={
         <Hero
           /* THE LABEL NAMES ITS SCOPE (#118), from the one constant the Overview and the ladder read,
-              and it was missing memberships: `isPrimaryKind` counts three kinds, not two. The
-              figure is the run-rate (what the list costs at its billing rhythm), which is not the
-              calendar sum on the Overview; the note says "a year" and nothing else. */
-          label={`Committed to ${COMMITMENT_SCOPES.subscriptions.phrase}`}
+              and it was missing memberships: `isPrimaryKind` counts three kinds, not two.
+
+              AND IT IS NOT "COMMITTED TO ..." (#113 review). That wording is the Overview's section
+              and the ladder's first rung, which are the calendar sum of what WILL BILL over twelve
+              months, converted to the reporting currency. This figure is the list's RUN-RATE: each
+              live item at its own billing rhythm, in the one currency that holds most of it (the
+              others are named beside it, never added in). Two figures that differ do not share a
+              name, and a reader who sees both should not be asked to guess which is which. */
+          label={`Cost of ${COMMITMENT_SCOPES.subscriptions.phrase}`}
           /* THE NOTE WENT INSIDE THE BRANCH. With nothing live it read "a year"
               under a dash: a unit for a figure that does not exist, which tells a
               reader nothing about why it is missing. */
@@ -276,12 +281,12 @@ export function Subscriptions({
                   a year
                   {live.length > 0 && <>
                     {" · "}<Money n={currencies[0]![1] / 12} currency={primary} /> a month
-                    {" "}across {live.length}
+                    {" "}across {live.filter((s) => s.currency === primary).length}
                   </>}
                 </>
               ),
             }
-            : { withheld: "nothing live to add up — a committed total needs at least one active subscription or policy" })}
+            : { withheld: "nothing live to add up — a total needs at least one active subscription or policy" })}
         >
           {/* A deadline chip only when there IS one. An empty tile saying "no
               deadline inside 30 days" spends prime space to report nothing. */}

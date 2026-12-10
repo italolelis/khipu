@@ -138,7 +138,13 @@ test("THE HERO NAMES ITS SCOPE, and rent is outside it and the page says so (#11
     sub({ id: 2, name: "Miete", kind: "other", perYear: 18_000, perMonth: 1_500 }),
   ]));
 
-  assert.match(read, /Committed to subscriptions, memberships and insurance/);
+  assert.match(read, /Cost of subscriptions, memberships and insurance/);
+  /* AND IT IS NOT THE OVERVIEW'S LABEL (#113 review): "Committed to ... next twelve months" is a
+     calendar sum of what will bill, converted; this is the list's run-rate at its own billing
+     rhythm, in one currency. Two figures that differ do not share a name. The one place the
+     scope's phrase appears with "Committed to" here is the timeline, which is that same sum. */
+  assert.doesNotMatch(heroOf(draw([sub({ perYear: 216, perMonth: 18 })]))?.value ?? "", /Committed/);
+  assert.doesNotMatch(read.split("What you are signed up to")[0]!, /Committed to subscriptions/);
   assert.match(read, /Other recurring costs/);
   /* THE SUBTOTAL IS THE PART THAT IS ALWAYS ON SCREEN. The section is
      `collapsible defaultOpen={false}`, so its rows are not in the server markup
@@ -146,6 +152,19 @@ test("THE HERO NAMES ITS SCOPE, and rent is outside it and the page says so (#11
   assert.match(read, /€18,000 a year, not in the total above/);
   assert.match(read, /1 live/, "the list's own count is the things there is a decision about");
   assert.doesNotMatch(read, /count towards the totals above/);
+});
+
+test("THE HERO'S NOTE COUNTS WHAT THE FIGURE ADDS UP, and the other currency is not in it (#113 review)", () => {
+  /* The total is per currency, never summed across them (the callout says so), so "across N" must
+     be the N in the currency the figure is: 2 euro subscriptions and 1 dollar one read "across 2". */
+  const read = reading(draw([
+    sub({ id: 1, perYear: 240, perMonth: 20 }),
+    sub({ id: 2, name: "B", perYear: 120, perMonth: 10 }),
+    sub({ id: 3, name: "C", currency: "USD", perYear: 60, perMonth: 5 }),
+  ]));
+  assert.match(read, /€360/);
+  assert.match(read, /across 2\b/);
+  assert.match(read, /\$60 a year in another\s*currency/);
 });
 
 test("THE TIMELINE NAMES ITS SCOPE, and says when a commitment with no rate is not in it (#118)", () => {
