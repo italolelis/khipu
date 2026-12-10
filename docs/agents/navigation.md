@@ -289,11 +289,13 @@ questions of the same accounts. The threshold is `preferences.sourceStaleDays`
 - A Source with no day at all has no age. It is named (`undated`) and left out of the
   count, rather than given an invented one.
 
-**The rail's count costs one lean read on every route**, memoised per request like the
-Review count: `scope.store.reports.accountOverview()` once, mapped to latest days.
-It reads no balance, position or rate. If it ever shows up in a measurement, the fix is
-a narrower store read (account id, institution, source key, newest day), not a cache
-across requests (AGENTS.md § Models, on `cache.ts`).
+**The rail's count costs one narrow read on every route**, memoised per request like the
+Review count and run beside the frame's other reads: `scope.store.reports.accountActivity()`,
+one row per account with its institution, source key and newest day (one subquery per
+account; the Sources page's `accountOverview` is five). It reads no balance, position or
+rate. It was `accountOverview` first, called lean in a comment and unmeasured, and a page's
+read does not belong in every page's frame. If it ever shows up in a measurement, the fix is
+a narrower store read or none, not a cache across requests (AGENTS.md § Models, on `cache.ts`).
 
 **No balance is drawn on Sources.** The balance column, the converted and positions
 lines and the "summed from" note left with it; Net worth is the one place a balance is

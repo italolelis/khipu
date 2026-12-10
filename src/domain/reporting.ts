@@ -1162,6 +1162,22 @@ export type AccountOverviewRow = {
   lastImportFile: string | null;
 };
 
+/**
+ * What a Source's freshness needs of an account, and nothing more (#113 review).
+ *
+ * The frame's stale count runs on EVERY route, and `accountOverview` is five correlated
+ * subqueries per account (a count, a newest day, a balance and its date, two import lookups) of
+ * which freshness reads one. This is the newest day, the institution and the source key: the
+ * three things `freshnessAccount` maps.
+ */
+export type AccountActivityRow = {
+  id: string;
+  institution: string | null;
+  sourceKey: string | null;
+  /** The newest transaction's date, or null for an account with none. */
+  lastActivity: string | null;
+};
+
 /** What deleting one account would take with it. */
 export type AccountCounts = {
   transactions: number;
@@ -1857,6 +1873,12 @@ export interface Reporting {
 
   /** Every account this scope owns, with everything `/accounts` joins onto it. */
   accountOverview(): Promise<AccountOverviewRow[]>;
+
+  /**
+   * Every account's newest day, for the frame's stale count. THE NARROW READ: one subquery per
+   * account where `accountOverview` has five, because this runs on every route.
+   */
+  accountActivity(): Promise<AccountActivityRow[]>;
 
   /**
    * What one account holds, for the confirmation before a delete.

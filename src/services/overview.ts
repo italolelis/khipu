@@ -89,13 +89,17 @@ export const getFrame = defineOperation({
   permission: "khipu.read",
   kind: "read",
   run: async (ctx: Ctx, _input: void): Promise<Frame> => {
-    const [stats, profile, review] = await Promise.all([
-      getDbStats(ctx.scope), getProfile(ctx.scope), reviewQueueCount(ctx.scope),
+    /* THE STALE READ IS IN THE PARALLEL GROUP, and not after it (#113 review): it waited for the
+       profile only for the threshold, which `getProfile` returns, so the read is chained off
+       that one promise and the other two reads do not queue behind it. */
+    const profileRead = getProfile(ctx.scope);
+    const [stats, profile, review, freshness] = await Promise.all([
+      getDbStats(ctx.scope), profileRead, reviewQueueCount(ctx.scope),
+      profileRead.then((p) => {
+        const threshold = p.preferences.sourceStaleDays;
+        return memo(`stale-sources:${ctx.scope.userId}:${threshold}`, () => staleSourceFreshness(ctx.scope, threshold));
+      }),
     ]);
-    const threshold = profile.preferences.sourceStaleDays;
-    const freshness = await memo(
-      `stale-sources:${ctx.scope.userId}:${threshold}`, () => staleSourceFreshness(ctx.scope, threshold),
-    );
     return { stats, profile, counts: { review: review.reviewCount, stale: freshness.stale.length } };
   },
 });

@@ -215,13 +215,16 @@ export function freshnessAccount(a: {
 }
 
 /**
- * Which Sources are stale, for the rail (#103). One lean read of the accounts, and the
- * caller memoises it per request (`services/overview.ts`): this runs in the frame, on
- * every route, so it reads no balances, positions or rates, none of which freshness
- * needs.
+ * Which Sources are stale, for the rail (#103). The caller memoises it per request
+ * (`services/overview.ts`): this runs in the frame, on every route.
+ *
+ * IT READS `accountActivity`, NOT `accountOverview` (#113 review). It was called "one lean
+ * read" and was the page's own: five correlated subqueries per account, one of which
+ * freshness needs. The narrow read is the Source's key, its institution and its newest day,
+ * which is all `freshnessAccount` maps, and no balance, position or rate.
  */
 export async function staleSourceFreshness(scope: Scope, thresholdDays: number): Promise<Freshness> {
-  const rows = await scope.store.reports.accountOverview();
+  const rows = await scope.store.reports.accountActivity();
   return sourceFreshness(
     rows.map((r) => freshnessAccount({
       institution: r.institution, origin: originOf(r.sourceKey, r.institution), lastActivity: r.lastActivity,
