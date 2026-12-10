@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { leadsWithTitle } from "@/lib/page-contract";
 import {
   ACCOUNT_NAV, CASHFLOW_NAV, EQUITY_NAV, GOALS_NAV, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SUB_NAVS, TRANSACTIONS_NAV,
-  MOVED_ROUTES, legacyTabTarget, recordPath, subHref, tabActive, tabsFor,
+  MOVED_ROUTES, legacyTabTarget, recordPath, splitTabs, subHref, tabActive, tabsFor,
   type SubNav,
 } from "@/lib/navigation";
 
@@ -132,6 +132,39 @@ test("an old Goals ?view= link lands on its route", () => {
 });
 
 /* Portfolio's eight readings are tabs (khipu-private#410), asserted on the data like Equity's. */
+
+test("PORTFOLIO SHOWS FOUR TABS AND SENDS FOUR BEHIND MORE, and that is a property of the table", () => {
+  const { primary, overflow } = splitTabs(PORTFOLIO_NAV);
+  assert.deepEqual(primary.map((i) => i.key), ["allocation", "positions", "returns", "income"]);
+  assert.deepEqual(overflow.map((i) => i.key), ["today", "months", "crypto", "realised"]);
+  // Nothing is lost between the two halves: the page-contract loop still walks eight.
+  assert.equal(primary.length + overflow.length, PORTFOLIO_NAV.items.length);
+  assert.equal(PORTFOLIO_NAV.items.length, 8);
+});
+
+test("OVERFLOW IS GENERIC: only Portfolio uses it, and no section hides its first reading", () => {
+  for (const nav of SUB_NAVS) {
+    assert.equal(nav.items[0]!.overflow, undefined,
+      `${nav.label}'s first reading is the bare route and cannot sit behind More`);
+    if (nav !== PORTFOLIO_NAV) {
+      assert.deepEqual(splitTabs(nav).overflow, [], `${nav.label} has overflow readings it was not asked for`);
+    }
+  }
+  // splitTabs honours `hide` on both halves, since a hidden tab is drawn nowhere.
+  const split = splitTabs(PORTFOLIO_NAV, ["positions", "crypto"]);
+  assert.deepEqual(split.primary.map((i) => i.key), ["allocation", "returns", "income"]);
+  assert.deepEqual(split.overflow.map((i) => i.key), ["today", "months", "realised"]);
+});
+
+test("every overflow reading keeps its own route and its legacy ?view= link", () => {
+  for (const v of splitTabs(PORTFOLIO_NAV).overflow) {
+    assert.equal(subHref(PORTFOLIO_NAV, v.key), `/portfolio/${v.key}`);
+    assert.equal(tabsFor(`/portfolio/${v.key}`), PORTFOLIO_NAV);
+    assert.equal(tabActive(PORTFOLIO_NAV, `/portfolio/${v.key}`), v.key);
+    assert.equal(legacyTabTarget(PORTFOLIO_NAV, new URLSearchParams(`view=${v.key}`)), `/portfolio/${v.key}`);
+    assert.equal(legacyTabTarget(PORTFOLIO_NAV, new URLSearchParams(""), `#${v.key}`), `/portfolio/${v.key}`);
+  }
+});
 
 test("PORTFOLIO IS CARRIED IN THE PATH: the bare route is Allocation, the rest are /portfolio/<key>", () => {
   assert.equal(subHref(PORTFOLIO_NAV, "allocation"), "/portfolio");

@@ -1278,7 +1278,7 @@ test.describe("navigation", () => {
      work — a URL that changes but is not honoured on reload would look correct
      in every screenshot.
   ------------------------------------------------------------------------- */
-  test("Portfolio is eight tabs at their own routes, each with its own hero @responsive", async ({ page }, testInfo) => {
+  test("Portfolio is eight readings at their own routes, four tabs and four behind More, each with its own hero @responsive", async ({ page }, testInfo) => {
     await page.goto("/portfolio");
     await page.waitForLoadState("domcontentloaded");
 
@@ -1367,11 +1367,28 @@ test.describe("navigation", () => {
     const strip = page.getByRole("navigation", { name: "Portfolio readings" });
     await expect(strip).toBeVisible();
     const bands: string[] = [];
+    /* FOUR TABS AND FOUR BEHIND MORE (ADR-0038), READ FROM THE TABLE. Which reading is
+       which is `SubSection.overflow`, so this loop follows the table rather than
+       naming the four. A tab is a link in the strip; an overflow reading is a menu
+       item reached through the trigger, and while one is active the trigger is the
+       current tab and names it ("More: Crypto"). */
+    const behind = new Set(listed.filter((i) => i.overflow).map((i) => i.key));
+    expect([...behind], "the four readings behind More").toEqual(["today", "months", "crypto", "realised"]);
+    expect(await strip.getByRole("link").allTextContents(), "the strip's four tabs")
+      .toEqual(["Allocation", "Positions", "Returns", "Income"]);
     for (const v of VIEWS) {
-      await strip.getByRole("link", { name: v.label, exact: true }).click();
+      const more = behind.has(v.key);
+      if (more) {
+        await strip.getByRole("button", { name: /^More/ }).click();
+        await page.getByRole("menuitem", { name: v.label, exact: true }).click();
+      } else {
+        await strip.getByRole("link", { name: v.label, exact: true }).click();
+      }
       await expect(page).toHaveURL(new RegExp(v.key === "allocation" ? "/portfolio$" : `/portfolio/${v.key}$`));
       await expect(page.getByText(v.marker).first()).toBeVisible();
-      await expect(strip.getByRole("link", { name: v.label, exact: true }))
+      await expect(more
+        ? strip.getByRole("button", { name: `More: ${v.label}` })
+        : strip.getByRole("link", { name: v.label, exact: true }))
         .toHaveAttribute("aria-current", "page");
       await expect(strip.locator('[aria-current="page"]')).toHaveCount(1);
       // No submenu in the rail: the readings are the strip's.
@@ -1450,20 +1467,37 @@ test.describe("navigation", () => {
     await expect(page.getByText(VIEWS[0]!.marker).first()).toBeVisible();
   });
 
-  test("Portfolio's tab strip scrolls rather than wraps, and the rail has no Portfolio submenu @responsive", async ({ page }) => {
-    /* Eight tabs is the longest strip in the app, so the phone width is where it
-       would wrap. `evaluateAll` does not wait, hence the visibility check first. */
+  test("Portfolio's strip fits on one line without scrolling, with four tabs and More, and the rail has no Portfolio submenu @responsive", async ({ page }) => {
+    /* FOUR TABS AND A MENU REPLACED EIGHT SCROLLING TABS (ADR-0038): the strip fits
+       a 412px phone, so it neither wraps nor needs `overflow-x` to reach a reading.
+       `evaluateAll` does not wait, hence the visibility check first. */
     await page.goto("/portfolio");
     await page.waitForLoadState("domcontentloaded");
     const strip = page.getByRole("navigation", { name: "Portfolio readings" });
     await expect(strip).toBeVisible();
-    const tops = await strip.getByRole("link").evaluateAll(
+    const more = strip.getByRole("button", { name: "More" });
+    await expect(more).toBeVisible();
+    const tops = await strip.locator("a, button").evaluateAll(
       (els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(tops.length, "four tabs and the trigger").toBe(5);
     expect(new Set(tops).size, "the tabs wrapped onto a second line").toBe(1);
-    expect(await strip.evaluate((e) => getComputedStyle(e).overflowX)).toBe("auto");
+    const spill = await strip.evaluate((e) => e.scrollWidth - e.clientWidth);
+    expect(spill, "the strip still needs to scroll sideways to show every tab").toBeLessThanOrEqual(1);
     const wide = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth);
     expect(wide, "the strip made the document scroll sideways").toBe(false);
+
+    /* THE MENU IS KEYBOARD-REACHABLE: Enter opens it, the arrow keys move through
+       the four, Escape closes it and focus returns to the trigger. */
+    await more.focus();
+    await page.keyboard.press("Enter");
+    const items = page.getByRole("menuitem");
+    await expect(items).toHaveText(["Today", "By month", "Crypto", "Realised"]);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Escape");
+    await expect(items).toHaveCount(0);
+    await expect(more).toBeFocused();
+
     await expect(rail(page).getByRole("button", { name: /Portfolio's readings/ })).toHaveCount(0);
   });
 

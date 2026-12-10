@@ -77,6 +77,15 @@ Portfolio was split into five readings, and two of the five — Holdings and Ret
 were each still several questions on one scroll at 2.8 screens. Having split a route,
 measure its readings.
 
+**A STRIP THAT IS TOO LONG FOR A PHONE GETS A MORE MENU, NOT A SCROLL (ADR-0038).** A
+reading is marked `overflow: true` on its `SubSection` in `lib/navigation.ts`, and
+`splitTabs` hands `SectionTabs` the tabs and the readings behind the last control.
+Portfolio marks four (Today, By month, Crypto, Realised) and keeps Allocation,
+Positions, Returns and Income as tabs; no other section marks any. An overflow reading
+keeps its route, its `?view=` link and its place in the page-contract loop, and while
+it is active the trigger is the current tab and names it. The first reading is the bare
+route and is never overflow (`section-tabs.test.ts` asserts it).
+
 **And a long TABLE is a different defect with a different fix.** Its length is its
 page size, not several questions, so `DEFAULT_PAGE_SIZE` is the lever and a split is
 not: Realised at 3.8 screens and Transactions at 3.6 were one question each rendered
