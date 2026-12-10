@@ -380,7 +380,7 @@ export function GrantDetail({ data, currencies }: {
                   <span className="font-display text-[26px] leading-none tnum">
                     <Money n={realised} currency={grant.currency} />
                   </span>
-                  <span className="text-[11.5px] uppercase tracking-wide text-muted-foreground">
+                  <span className="text-[11.5px] text-muted-foreground">
                     arrived
                   </span>
                 </span>
@@ -392,7 +392,7 @@ export function GrantDetail({ data, currencies }: {
                     <span className="font-display text-[26px] leading-none tnum text-muted-foreground">
                       <Money n={owed} currency={grant.currency} />
                     </span>
-                    <span className="text-[11.5px] uppercase tracking-wide text-muted-foreground">
+                    <span className="text-[11.5px] text-muted-foreground">
                       agreed, not yet paid
                       {owedNext && <> · due <Dt iso={owedNext} /></>}
                     </span>

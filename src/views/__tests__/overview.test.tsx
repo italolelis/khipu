@@ -128,6 +128,7 @@ const data = (over: Partial<OverviewData> = {}): OverviewData => ({
   year: YEAR,
   assets: [{ label: "Cash", value: 25_000 }, { label: "Equity ETF", value: 60_000 }],
   committed: [{ month: "2026-11", total: 120, charges: [{ name: "Gym", date: "2026-11-01", amount: 40 }] }],
+  committedLeftOut: 0,
   pins: [],
   periodLabel: "May–Jul 2026",
   runwayMonths: 8.2,
@@ -363,7 +364,7 @@ test("THE CHARTS UNDER THE LEAD FIGURE, EACH ABOUT SOMETHING TO DO", () => {
   assert.match(read, /What you own/);
   assert.match(read, /Where day-to-day money goes/);
   assert.match(read, /Groceries/, "the ranked categories are readable without the drawing");
-  assert.match(read, /The next twelve months, already committed/);
+  assert.match(read, /Committed to subscriptions, memberships and insurance, next twelve months/);
   assert.doesNotMatch(read, /The score over time/, "the trend section is gone; the hero carries the movement");
 });
 

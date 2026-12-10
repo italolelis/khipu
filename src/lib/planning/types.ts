@@ -30,6 +30,21 @@ import type { Scope } from "@/lib/scope";
       edit.
 --------------------------------------------------------------------------- */
 
+/**
+ * WHICH KIND OF PROMISE A CHARGE IS, declared by the source that emitted it (#118).
+ *
+ * "Committed" meant three different sets on three pages because nothing said which set a
+ * figure was over. The scope travels with the charge, so any total built from charges can be
+ * split back into the same three rungs, and a page that labels its figure with a scope reads
+ * the same list the ladder does. It is a port concern rather than a UI one for the same reason
+ * `sourceId` is: only the source knows whether a rent payment is a subscription.
+ *
+ *   subscriptions    subscriptions, memberships and insurance: the ones a reader can cancel
+ *   other-recurring  rent, utilities, childcare and the like: they recur, there is no decision
+ *   property         instalments owed to a seller, loan repayments and costs invoiced and unpaid
+ */
+export type CommitmentScope = "subscriptions" | "other-recurring" | "property";
+
 /** One charge somebody expects to make, at a date that has not happened yet. */
 export type ExpectedCharge = {
   /** YYYY-MM-DD. Strictly after today — see rule 1. */
@@ -45,6 +60,8 @@ export type ExpectedCharge = {
   sourceId: string;
   /** That source's own id for the thing, so a row can link to it. */
   ref: string;
+  /** Which kind of promise it is; see `CommitmentScope`. */
+  scope: CommitmentScope;
 };
 
 /**
@@ -81,6 +98,8 @@ export type ExcludedCharge = {
   ref: string;
   /** Readable, because it is rendered: "no rate for CHF is available". */
   reason: string;
+  /** Which rung of the ladder it would have been in, so a scope's figure can say it is short. */
+  scope: CommitmentScope;
 };
 
 /** What a source found: what it could put in the total, and what it could not. */

@@ -168,7 +168,7 @@ export function PeriodFilter({
             >
               {years.map((y) => (
                 <div key={y} className="mb-1.5 last:mb-0">
-                  <p className="px-0.5 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground">
+                  <p className="px-0.5 pb-1 text-[11px] font-medium text-muted-foreground">
                     {y}
                   </p>
                   {/* A fixed twelve-cell grid, so a month is found by POSITION.

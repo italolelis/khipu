@@ -5,6 +5,7 @@ import { scopeFor } from "@/lib/scope";
 import { sessionContext } from "@/services/operation";
 import { getInsights } from "@/services/advice";
 import { getFrame, getOnboarding, getOverview } from "@/services/overview";
+import { getNeedsReview } from "@/services/review";
 import { getRulesPage } from "@/services/rules";
 import { expectPanel, getSettings } from "@/services/settings";
 
@@ -23,10 +24,15 @@ async function fresh() {
 
 test("A READER WITH NOTHING YET GETS A FRAME THAT DRAWS: NO SYNC BUTTON, NO NAN", async () => {
   const { ctx } = await fresh();
-  const { stats, profile } = await getFrame(ctx);
+  const { stats, profile, counts } = await getFrame(ctx);
   assert.equal(stats.syncable, false);
   assert.equal(stats.transactions, 0);
   assert.ok(profile.preferences.dateFormat);
+  /* THE RAIL'S REVIEW COUNT IS THE TAB'S FIGURE, by construction (#102): both read
+     `reviewQueueCount`. Asserted equal so a second definition cannot creep in, and
+     zero here because an empty reader has nothing to review. */
+  assert.equal(counts.review, 0);
+  assert.equal(counts.review, (await getNeedsReview(ctx, { countOnly: true })).reviewCount);
 });
 
 test("EACH SETTINGS PANEL READS ITS OWN DATA AND DRAWS ONLY API SOURCES", async () => {

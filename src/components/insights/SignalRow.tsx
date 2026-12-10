@@ -225,7 +225,7 @@ export function SignalRow({
                 )
                 : (
                   <span
-                    className="text-[10.5px] font-medium tracking-wide uppercase"
+                    className="text-[11.5px] font-medium first-letter:uppercase"
                     style={{ color: TONE_VAR[tone] }}
                   >
                     {s.severity}

@@ -23,9 +23,14 @@ import { cn } from "@/lib/utils";
    was empty. Prose explaining a bar that is not there is worse than not drawing
    the bar.
 
-   So: the figure leads, at the size of a figure. The bars are a strip beneath it
+   So: the figure led, at the size of a figure, and the bars were a strip beside it
    — a shape, not a chart, which is all twelve near-identical months can honestly
-   be — and every one carries its value on hover. Where a month stands out it is
+   be — and every one carries its value on hover.
+
+   THE FIGURE IS NOT HERE ANY MORE (#118). The Committed tab's hero carries the typical month and
+   its ladder carries the twelve-month total, so the card printed both a second time: the tab
+   opened on the same number twice, one card apart. What stays is what only a month-by-month
+   strip can say: its shape, the heaviest month, and what the forecast could not convert. Where a month stands out it is
    labelled directly, because that is the only thing in the series worth reading
    off. About a third the height, and it now says what it costs without a
    paragraph.
@@ -54,10 +59,9 @@ export function CommittedAhead({
 
   const peak = Math.max(...months.map((m) => m.total));
   const rest = months.slice(1);
-  /* A median, computed and explained in `outlook.ts`. An off-plan handover in one
-     month made the mean true of no month in the series. */
+  /* A median, computed and explained in `outlook.ts`, and used here only to decide whether a
+     month stands out: it is the hero's figure now, not this card's. */
   const typical = typicalMonth(months);
-  const total = months.reduce((n, m) => n + m.total, 0);
 
   /* ONE LINE PER THING, NOT PER CHARGE. A monthly subscription with no rate is
      twelve excluded charges, and listing it twelve times read as twelve separate
@@ -76,15 +80,10 @@ export function CommittedAhead({
       <div className="flex items-center gap-2.5">
         <CalendarClock className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         <div>
-          <div className="flex items-baseline gap-1.5">
-            <span className="text-[19px] leading-none font-semibold tracking-tight tnum">
-              <Money n={typical} currency={currency} />
-            </span>
-            <span className="text-[12px] text-muted-foreground">a month, already committed</span>
-          </div>
+          <p className="text-[13px] font-medium">Month by month, ahead</p>
           <p className="mt-1 text-[11.5px] text-muted-foreground">
-            <Money n={total} currency={currency} /> over the next {months.length} months, from{" "}
-            {sources.join(" and ").toLowerCase()} you have recorded. None of it has happened yet.
+            The next {months.length} months, from {sources.join(" and ").toLowerCase()} you have
+            recorded. None of it has happened yet.
           </p>
 
           {/* BESIDE THE TOTAL, not on another page. The same rule NetWorth

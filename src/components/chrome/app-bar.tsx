@@ -3,10 +3,8 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { usePathname } from "next/navigation";
 import { NAMED_ROUTES, OVERVIEW } from "@/lib/navigation";
-import {
-  Eye, EyeOff, FileUp, Loader2, LogOut, Moon, RefreshCw, Settings, SlidersHorizontal, Sun,
-  UserRound,
-} from "lucide-react";
+import { Eye, EyeOff, FileUp, Loader2, Moon, RefreshCw, Sun } from "lucide-react";
+import { AccountMenu } from "@/components/chrome/account-menu";
 import { startSyncAll } from "@/app/sources/actions";
 import { callAction } from "@/lib/call-action";
 import { JobStatus } from "@/components/chrome/job-status";
@@ -81,9 +79,6 @@ export function AppBar({
   const privacy = usePrivacyControl();
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<string | null>(null);
-
-  const initials = (owner ?? "")
-    .split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "·";
 
   const refresh = () => start(async () => {
     /* Starts jobs and returns at once — the pull itself outlives this
@@ -195,7 +190,11 @@ export function AppBar({
           <Button variant="ghost" size="icon" onClick={toggle} aria-label="Toggle theme">
             {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
           </Button>
-          <AccountMenu initials={initials} owner={owner} signedIn={signedIn} />
+          {/* THE AVATAR LIVES AT THE FOOT OF THE RAIL NOW (#102), and this one is the
+              phone's: the rail is a sideways strip there, so its foot is a door nobody
+              finds. `sm:hidden` is `display: none`, which takes it out of the
+              accessibility tree, so a wide screen has exactly one account menu. */}
+          <AccountMenu placement="bar" className="sm:hidden" owner={owner} signedIn={signedIn} />
         </div>
       </div>
 
@@ -240,101 +239,5 @@ function SectionName() {
     <span className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-tight">
       {here?.label}
     </span>
-  );
-}
-
-/* ---------------------------------------------------------------------------
-   The avatar opens a MENU, not a single hidden action.
-
-   It swapped the initials for a sign-out glyph on hover, which meant the only
-   thing the control did was the most destructive thing it could do, and there
-   was no way to discover that before doing it. Apple Card puts every
-   account-related destination behind one ⋯; Health opens a profile sheet from
-   the avatar. Both are menus. A control whose whole behaviour is revealed only
-   by hovering it is a control nobody trusts.
---------------------------------------------------------------------------- */
-
-function AccountMenu({ initials, owner, signedIn }: { initials: string; owner?: string; signedIn?: boolean }) {
-  const [open, setOpen] = useState(false);
-
-  return (
-    <div className="relative ml-1">
-      <button
-        type="button" onClick={() => setOpen((o) => !o)}
-        aria-haspopup="menu" aria-expanded={open}
-        aria-label={owner ? `${owner} — account menu` : "Account menu"}
-        className="grid size-7 place-items-center rounded-full bg-secondary text-[11px] font-medium text-secondary-foreground hover:bg-accent"
-      >
-        {initials}
-      </button>
-
-      {open && (
-        <>
-          {/* Click-away. A menu that only closes by re-clicking its trigger is
-              the second most common way these go wrong. */}
-          <button
-            type="button" aria-hidden tabIndex={-1}
-            className="fixed inset-0 z-40 cursor-default"
-            onClick={() => setOpen(false)}
-          />
-          <div
-            role="menu"
-            className="absolute right-0 z-50 mt-1.5 w-52 overflow-hidden rounded-xl border border-border bg-popover py-1 shadow-lg"
-          >
-            {owner && (
-              <p className="truncate px-3 py-1.5 text-[11.5px] text-muted-foreground">
-                {signedIn ? `Signed in as ${owner}` : owner}
-              </p>
-            )}
-            {/* A ROUTE NOW, NOT A HASH INTO SETTINGS. The Account reading left the
-                configuration rail — it reports an identity and offers almost nothing
-                to change, and docs/concepts/design.md § 4 had already filed account surfaces behind
-                one avatar, which the rail had been duplicating. This menu is where
-                it lives, so this is the only door to it. */}
-            <MenuLink href="/account" icon={UserRound} onClick={() => setOpen(false)}>
-              Account
-            </MenuLink>
-            <MenuLink href="/settings/preferences" icon={SlidersHorizontal} onClick={() => setOpen(false)}>
-              Preferences
-            </MenuLink>
-            <MenuLink href="/settings" icon={Settings} onClick={() => setOpen(false)}>
-              All settings
-            </MenuLink>
-            {/* SIGN OUT IS THE ONLY AUTH-GATED ITEM. The menu itself renders
-                either way, because self-hosted mode has no sign-in provider and
-                therefore no session — and gating the whole menu on `signedIn` is what
-                would have left that mode with no route to settings at all once
-                the toolbar gear went. There is nothing to sign out OF. */}
-            {signedIn && (
-              <>
-                <div className="my-1 border-t border-border" />
-                {/* Not a Link: /auth/logout is a full-page redirect that must
-                    also end the session at the provider where it allows, and a
-                    client navigation would not. */}
-                <a
-                  href="/auth/logout" role="menuitem"
-                  className="flex items-center gap-2.5 px-3 py-1.5 text-[12.5px] hover:bg-accent"
-                >
-                  <LogOut className="size-3.5 text-muted-foreground" aria-hidden /> Sign out
-                </a>
-              </>
-            )}
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-function MenuLink({
-  href, icon: Icon, children, onClick,
-}: { href: string; icon: typeof Settings; children: React.ReactNode; onClick: () => void }) {
-  return (
-    <Link
-      href={href} role="menuitem" onClick={onClick}
-      className="flex items-center gap-2.5 px-3 py-1.5 text-[12.5px] hover:bg-accent"
-    >
-      <Icon className="size-3.5 text-muted-foreground" aria-hidden /> {children}
-    </Link>
   );
 }

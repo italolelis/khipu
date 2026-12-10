@@ -4,8 +4,10 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import {
-  IMPORT, INSIGHTS, NAV_GROUPS, OVERVIEW, SETTINGS_SECTION, type NavItem,
+  IMPORT, INSIGHTS, NAV_GROUPS, OVERVIEW, railCount, type NavItem, type RailCounts,
 } from "@/lib/navigation";
+import { AccountMenu } from "@/components/chrome/account-menu";
+import { TONE_TEXT } from "@/components/ui/tone";
 import { Wordmark } from "@/components/ui/wordmark";
 import { cn } from "@/lib/utils";
 
@@ -24,11 +26,25 @@ import { cn } from "@/lib/utils";
      MONEY      Cashflow, Budget, Transactions, Subscriptions
      WEALTH     Net worth, Portfolio, Property, Equity
      PLAN       Goals, Insurance
-     Settings
+     [avatar] name        Account, Settings and Sign out, behind it (#102)
 
    THE WIDTHS AND THE BREAKPOINT ARE MEASURED. `FRAME` in `lib/navigation.ts` holds
    the numbers, `globals.css` § the frame applies them, docs/concepts/design.md § The frame records
    how they were taken — a rail is width taken off the widest table in the app.
+
+   THE RAIL TAKES REGISTER'S SHAPE (#102, ADR-0038). It sits on the paper's second
+   step (`surface-2`), the current page is a RAISED ROW (the card surface and a
+   rule, which replaced the brand-coloured accent bar: a raised row says "you are
+   here" in the same vocabulary as every card on the page), and it lists only
+   places that show money. Account and Settings configure the app that shows it,
+   so they are behind the avatar at the foot rather than rows.
+
+   COUNTS COME FROM THE FRAME'S OWN DATA, as a prop, so the rail reads nothing and
+   polls nothing: a poll is a route handler, and a server action's reply re-renders
+   the page (AGENTS.md § Performance). WHICH rows may carry one is a table
+   (`RAIL_COUNT_ROWS` in `lib/navigation.ts`), not a condition in this file, and
+   Insights is deliberately absent from it. The second count (stale Sources, #103)
+   is a slot in `RailCounts`, not built here.
 
    NOTHING WAS ADDED TO THE TRAILING CLUSTER. The collapse toggle belongs to the rail
    and sits in the rail's own head, beside the wordmark. docs/concepts/design.md §4 — Plum's
@@ -37,7 +53,16 @@ import { cn } from "@/lib/utils";
    count and a billing tier in its chrome. None of the three is here.
 --------------------------------------------------------------------------- */
 
-export function SectionRail({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+export function SectionRail({
+  open, onToggle, counts = { review: 0 }, owner, signedIn = false,
+}: {
+  open: boolean;
+  onToggle: () => void;
+  /** What the frame loaded; a row with no slot, or a zero, draws no count. */
+  counts?: RailCounts;
+  owner?: string;
+  signedIn?: boolean;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const box = useRef<HTMLElement>(null);
@@ -74,7 +99,7 @@ export function SectionRail({ open, onToggle }: { open: boolean; onToggle: () =>
   const warm = (href: string) => { if (href.startsWith("/")) router.prefetch(href); };
 
   const row = (item: NavItem) => (
-    <Section key={item.key} item={item} current={current(item)} onHover={warm} />
+    <Section key={item.key} item={item} current={current(item)} onHover={warm} count={railCount(item.key, counts)} />
   );
 
   return (
@@ -82,7 +107,7 @@ export function SectionRail({ open, onToggle }: { open: boolean; onToggle: () =>
       ref={box}
       aria-label="Sections"
       className={cn(
-        "no-scrollbar flex shrink-0 gap-0.5 border-border bg-surface-2/40",
+        "no-scrollbar flex shrink-0 gap-0.5 border-border bg-surface-2",
         /* A STRIP ON A PHONE, A COLUMN EVERYWHERE ELSE, because a phone has no
            width to give — measured, in globals.css § the phone. The strip is in the
            flow under the bar and scrolls sideways with its labels intact; the column
@@ -154,25 +179,30 @@ export function SectionRail({ open, onToggle }: { open: boolean; onToggle: () =>
               labels, and the gap above them is what carries the grouping when they
               do — not a divider rule, which turns a rail of eleven icons into
               eleven icons and three lines. */}
-          <p className="rail-label rail-group px-4 pb-1 text-[10.5px] font-medium tracking-wide text-muted-foreground uppercase">
+          <p className="rail-label rail-group px-4 pb-1 text-[12px] font-medium text-muted-foreground">
             {g.label}
           </p>
           {g.items.map(row)}
         </div>
       ))}
 
-      <div className="sm:mt-auto sm:pt-3">{row(SETTINGS_SECTION)}</div>
+      {/* THE AVATAR, AT THE FOOT. On a phone this strip has no foot, so the bar
+          carries the avatar there and this copy is `max-sm:hidden`. */}
+      <div className="border-border sm:mt-auto sm:border-t sm:pt-2 max-sm:hidden">
+        <AccountMenu placement="rail" owner={owner} signedIn={signedIn} />
+      </div>
     </nav>
   );
 }
 
 /** One section row: a link, with the accent rule where the reader is. */
 function Section({
-  item, current, onHover,
+  item, current, onHover, count,
 }: {
   item: NavItem;
   current: boolean;
   onHover: (href: string) => void;
+  count: ReturnType<typeof railCount>;
 }) {
   const Icon = item.icon;
   return (
@@ -189,22 +219,23 @@ function Section({
            otherwise be a column of links called nothing. `title` is the same string
            for a pointer, and the two agree because they come from one source. */
         aria-label={item.label}
-        title={item.label}
+        /* THE COUNT IS IN THE TITLE, NOT THE NAME. `aria-label` stays the bare label
+           so a screen reader and a test still find "Transactions"; the title is what
+           a pointer reads, and on an icon rail, where the count is not drawn, it is
+           the only place the number is. */
+        title={count ? `${item.label}, ${count.text}` : item.label}
         className={cn(
-          "flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden rounded-lg px-2.5 py-1.5 text-[12.5px] transition-colors",
+          "flex min-w-0 flex-1 items-center gap-2.5 overflow-hidden rounded-lg border px-2.5 py-1.5 text-[12.5px] transition-colors",
+          /* RAISED, NOT TINTED: the card surface, a rule and a hair of shadow, so the
+             current row reads as a card lifted off the second step. The border is
+             transparent on the others so no row moves by a pixel when the mark does. */
           current
-            ? "bg-accent font-medium text-foreground"
-            : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+            ? "border-border bg-card font-medium text-foreground shadow-[0_1px_0_color-mix(in_oklab,var(--foreground)_6%,transparent)]"
+            : "border-transparent text-muted-foreground hover:bg-accent/60 hover:text-foreground",
         )}
       >
-        {/* THE ACCENT MARKS WHERE YOU ARE and does nothing else in here. A rule
-            down the leading edge rather than a tint, because a tinted 36px square
-            is the same shape as a hover and says less. */}
-        {current && (
-          <span aria-hidden className="absolute inset-y-1.5 left-0 w-[2px] rounded-full bg-brand" />
-        )}
         <Icon className="size-4 shrink-0" aria-hidden />
-        <span className="rail-label flex min-w-0 items-center gap-2">
+        <span className="rail-label flex min-w-0 flex-1 items-center gap-2">
           <span className="truncate">{item.label}</span>
           {item.status === "soon" && (
             // Muted, not amber: this is a plan, not a warning. Listed and clickable
@@ -212,6 +243,17 @@ function Section({
             // and as neglect afterwards.
             <span className="shrink-0 rounded-full border border-border px-1.5 py-px text-[10px] font-normal text-muted-foreground">
               Soon
+            </span>
+          )}
+          {count && (
+            /* MONO AND AT THE TRAILING EDGE, in the tone the slot names: a count reads
+               as a quantity, a staleness as a warning. Absent, not zero, when there is
+               nothing waiting: `railCount` returns null at zero. */
+            <span
+              data-slot="rail-count"
+              className={cn("ml-auto shrink-0 font-mono text-[11px] tabular-nums", TONE_TEXT[count.tone])}
+            >
+              {count.text}
             </span>
           )}
         </span>

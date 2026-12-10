@@ -20,10 +20,12 @@
 --------------------------------------------------------------------------- */
 import { getDbStats } from "@/db/queries";
 import { onboarding, type Onboarding } from "@/lib/onboarding";
+import type { RailCounts } from "@/lib/navigation";
 import { getProfile, type Profile } from "@/lib/profile";
 import { computeOverview } from "@/lib/signals";
 import { moneyFlowWindow, type MoneyFlowWindow } from "@/lib/money-flow-read";
 import { defineOperation, type Ctx } from "./operation";
+import { reviewQueueCount } from "./review";
 
 export type Overview = Awaited<ReturnType<typeof computeOverview>>;
 export type { Onboarding };
@@ -59,15 +61,30 @@ export const getOnboarding = defineOperation({
   run: async (ctx: Ctx, _input: void): Promise<Onboarding> => onboarding(ctx.scope),
 });
 
-export type Frame = { stats: Awaited<ReturnType<typeof getDbStats>>; profile: Profile };
+export type Frame = {
+  stats: Awaited<ReturnType<typeof getDbStats>>;
+  profile: Profile;
+  /** What the rail counts (#102). Only what the frame's own reads can answer; see `RailCounts`. */
+  counts: RailCounts;
+};
 
-/** What the chrome around every dashboard route needs: the counts behind the Sync button, and the profile. */
+/**
+ * What the chrome around every dashboard route needs: the counts behind the Sync
+ * button, the profile, and the rail's Review count.
+ *
+ * THE REVIEW COUNT IS ONE EXTRA READ HERE, NEVER ONE PER PAGE, and never a poll:
+ * a client-side poll is a route handler, and a server action's reply re-renders
+ * the page (AGENTS.md § Performance). It is `reviewQueueCount`, the same figure the
+ * Transactions tab shows, memoised per request so that route does not pay twice.
+ */
 export const getFrame = defineOperation({
   name: "getFrame",
   permission: "khipu.read",
   kind: "read",
   run: async (ctx: Ctx, _input: void): Promise<Frame> => {
-    const [stats, profile] = await Promise.all([getDbStats(ctx.scope), getProfile(ctx.scope)]);
-    return { stats, profile };
+    const [stats, profile, review] = await Promise.all([
+      getDbStats(ctx.scope), getProfile(ctx.scope), reviewQueueCount(ctx.scope),
+    ]);
+    return { stats, profile, counts: { review: review.reviewCount } };
   },
 });

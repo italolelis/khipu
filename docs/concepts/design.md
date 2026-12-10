@@ -354,6 +354,13 @@ the most destructive thing it could do.
 the leading slot. Keep it to exactly one avatar. The moment a second thing
 lands there it becomes a growth surface.
 
+**Where it sits now (#102, ADR-0038).** The avatar is at the foot of the sidebar,
+with the owner's name beside it, and opens Account, Settings and Sign out
+(`AVATAR_MENU` in `lib/navigation.ts`). Neither Account nor Settings is a sidebar
+row: the rail lists places that show money. On a phone the rail is a strip with no
+foot, so the app bar keeps one avatar there, and `display: none` on the other
+means a screen only ever has one account menu.
+
 ### 5. Truncate and delegate, rather than collapse
 
 **This one contradicted what was built first, and Plum is right.**
@@ -747,6 +754,24 @@ screen, with no explanation, is what makes a reader stop trusting *every*
 figure. The gap is stated with its size and its cause, and the check is live:
 it renders whenever the two diverge by more than 2%.
 
+### "Committed" names its scope, and the scopes are added up in one place (#118)
+
+"Already committed" meant subscriptions over twelve months on the Overview; a typical
+month beside a twelve-month total that included property instalments on Cashflow; and
+subscriptions and insurance a year, with other recurring costs in a section below, on
+Subscriptions. Each was right about what it summed and none said what that was.
+
+A label that says "committed" says what is committed, in words from
+`COMMITMENT_SCOPES` (`lib/planning/ladder.ts`), so no page describes the same set two
+ways. A shut section carries its scope in the title and any shortfall in a badge,
+because a shut section shows neither its description nor its body.
+
+The scopes are added up on Cashflow's Committed tab, and the ladder is the same list
+partitioned, not a third computation: every `ExpectedCharge` declares its scope, the
+Overview and Subscriptions timelines are `monthsOfScope` over the outlook, and
+`commitmentLadder` sums in cents so the rows equal the total. Each figure prints once on
+that tab: the typical month in the hero, the twelve-month total on the ladder.
+
 ### No engagement KPI
 
 Plum's happiest reviewers are explicit about this: *"I like to mute the
@@ -809,7 +834,12 @@ questionable decision traces to that, and none of it applies here.
 2. **A referral CTA in the nav bar.**
 3. **A persistent red badge that means nothing.** Reviewers are specific:
    *"I have to launch and close the app several times for the annoying red
-   number to disappear, only for it to come back next time."*
+   number to disappear, only for it to come back next time."* The rail has two
+   counts that are not this, and the difference is the rule: each is a number of
+   things waiting that the reader can clear (Transactions' Review queue, and later
+   the stale Sources), each is absent at zero rather than shown as `0`, and which
+   rows may carry one is the table `RAIL_COUNT_ROWS`. Insights is not in it, and
+   `rail-counts.test.ts` fails if it is.
 4. **A "suggested actions" carousel** that ranks by the vendor's margin.
 
 **From getquin, read in August 2026.** A better product than Plum and refused on
@@ -997,10 +1027,9 @@ real database, and is recorded beside the ceiling in `tests/smoke.spec.ts`.
 
 ## Typography and colour
 
-> **Register (ADR-0039) is partly built.** The palette and the three faces below are
-> built. The sentence-case labels and the ink-band hero are the next slice (#115) and
-> will be described here when they land; until then the hero is still a card and its
-> label is still small caps.
+> **Register (ADR-0039) is built:** the palette, the three faces, sentence-case labels and
+> the ink band. This section describes what is in the code; the decision and the options
+> it weighed are in the ADR.
 
 ### The faces, by what the content is
 
@@ -1028,13 +1057,72 @@ carries the full argument, including why this replaced the old system serif.
   proportional until Register: a lone number has no neighbour to align to, but a figure
   that changes between two readings of one page should not shift its width, and one rule
   ("every figure is tabular") is cheaper to hold than a per-figure exception.
-- **Its label:** small caps above the number, so the number terminates the reading
-  (sentence case is #115).
+- **Its label:** sentence case above the number, in the label face, so the number
+  terminates the reading. See *Labels* below.
 - **Everything in a column:** tabular figures (`.tnum`). Also anything that ticks in
   place, and chart axis labels.
 - **Never Ultralight or Thin.** *"avoid Ultralight, Thin, and Light, which can be
   difficult to see."* A hero in Ultralight reads as elegant in a mockup and fails in
   sunlight. The lightest weight loaded is 400.
+
+### Labels are sentence case, untracked, in every shared primitive
+
+A label is the label face (`font-sans`) at medium weight, a step smaller than the text
+it labels, set as written: `Net worth`, not `NET WORTH`, and no letter-spacing. Tracked
+capitals above every figure were the most common tell of a machine-made screen, and in
+the Insights severities they were the loudest text in the list.
+
+| Where | Size | Set in |
+|---|---|---|
+| Hero label (the page's `h1`) | 13px | `ui/hero.tsx` |
+| Stat label | 12px | `ui/stat.tsx` |
+| Group heading | 12.5px | `ui/group.tsx` |
+| Table head | 11.5px | `ui/data-table.tsx` |
+| Insights severity and horizon | 11.5px, first letter capitalised | `SignalRow`, `Advice` |
+| Sidebar group heading | 12px | `chrome/sidebar.tsx` |
+
+- **The rule is on the primitive, not the call site.** A new label asks `Stat`, `Hero`,
+  `Group` or `DataTable` for the look. A hand-rolled `<tr>` head or `<h3>` label copies
+  the classes in the table above, and never `uppercase` or `tracking-*`.
+- **A value that is data stays as it is.** A severity arrives lowercase (`critical`) and
+  is shown with its first letter capitalised by `first-letter:uppercase`; an ISIN or a
+  currency code is capitals because it is written that way, not because a label is.
+- `src/views/__tests__/band.test.tsx` asserts that a page built from the shared
+  primitives renders no `uppercase` or `tracking-wide`.
+
+### The ink band
+
+Every route with a figure opens on the band: the `Page` template's hero card
+(`data-slot="hero-card"`, now also `data-band="ink"`), with the figure in paper white and
+the stat row, verdict, notices and figure inside it. It is not a per-view component:
+`Page` draws it, so no route can open a different way, and the slot order and every
+page-contract guard are unchanged.
+
+- **Light:** ink (`--band`, `#0c1c16`) with the tiles one step up (`--band-tile`). The one
+  dark mass on a paper page.
+- **Dark: raised, never inverted.** `--band` is `--surface-2`, two steps above the ground
+  (ground, card, then the band), and the tiles one step above that. A paper-white slab
+  on a night page would be the loudest thing on the screen.
+- **The mechanism is the `dark` class on the band.** It puts the night tokens on the
+  element in both themes, so `Hero`, `Stat`, `Callout`, `Money`, the tone classes and the
+  chart slots inside follow with no knowledge of the band, and Tailwind's `dark:` variants
+  flip with them. `globals.css` § The ink band points `--surface-2`, `--secondary`,
+  `--border` and `--input` at the band's own steps, so tiles and dividers stay visible
+  against a fill that is not the card. The `--band*` tokens are on `:root` and `html.dark`,
+  not `.dark`, so the light band is not re-resolved to the night fill.
+- **A title route draws no band.** `TITLE_ROUTES` (`/settings`, `/account` and the rest)
+  lead with `PageTitle` and nothing around it.
+- **The band does not change the `h1`.** The hero label is still the page's one `h1`, and
+  the hero is still the card's first child.
+- **The figure stays 46px at 600.** The approved mock sets it larger and bolder; the page
+  contract measures it at 46px on every route, and Schibsted ships 400 and 600 only, so a
+  heavier cut would be a new file for a number the contract already fixes.
+- **Contrast inside the band, measured:** text 15.7:1 on ink and 13.1:1 on the dark band;
+  muted text 7.2:1 on ink, 5.8:1 on a light-mode tile and 5.6:1 on a dark-mode tile.
+  `--pos` and `--neg` take their night steps there: 5.8:1 and 5.4:1 on ink, 4.6:1 and
+  4.3:1 on a dark-mode tile. The `neg` figure is just under 4.5:1 on that tile at small
+  sizes (a stat's delta line); its amounts are 22px or more, where 3:1 is the bar. The
+  tile is deliberately only a step above the band for this reason.
 
 ### The palette
 

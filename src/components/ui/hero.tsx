@@ -126,7 +126,7 @@ export function Hero<W extends string = string>({
           never really been on the page it named. The hero label is what the page
           is about, which is the definition of its heading. */}
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-[12px] font-medium tracking-wide text-muted-foreground uppercase">
+        <h1 className="text-[13px] font-medium text-muted-foreground">
           {label}
         </h1>
         {children}

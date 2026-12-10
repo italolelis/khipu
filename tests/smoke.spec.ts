@@ -622,9 +622,10 @@ test.describe("routes", () => {
   test("settings is reachable by clicking, not just by URL", async ({ page }) => {
     // See the note above `transactions is reachable`: the account menu is
     // chrome, so the cheapest page that carries it is the honest place to click.
+    // It is the avatar at the foot of the rail (#102), and Settings is behind it.
     await page.goto("/transactions");
     await page.getByRole("button", { name: /account menu/i }).click();
-    await page.getByRole("menuitem", { name: "All settings" }).click();
+    await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
     // Waited as a navigation; see the note above `transactions is reachable`.
     await page.waitForURL(/\/settings$/);
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
@@ -3820,7 +3821,11 @@ test.describe("the section rail", () => {
       const box = rail(page);
       await expect(box, `${path} has no rail`).toBeVisible();
       await expect(box.getByRole("link", { name: "Overview", exact: true })).toBeVisible();
-      await expect(box.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
+      /* SETTINGS IS BEHIND THE AVATAR AT THE RAIL'S FOOT (#102), not a row: the rail
+         lists places that show money. The avatar is in the rail, on every route. */
+      await expect(box.getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
+      // Page-wide, not `box`: a phone's rail is a strip with no foot, so its avatar is in the bar.
+      await expect(page.getByRole("button", { name: /account menu/i })).toBeVisible();
       // Only the section is marked: no reading, so nothing else to mark.
       const marked = await box.locator('[aria-current="page"]').count();
       expect(marked, `${path} marks ${marked} rows`).toBe(1);
@@ -4044,7 +4049,7 @@ test.describe("the section rail", () => {
       .getByRole("button", { name: /the sidebar/ })).toHaveCount(1);
   });
 
-  test("the rail has the same hierarchy in both themes, and the accent is the brand in each", async ({ page }) => {
+  test("the rail has the same hierarchy in both themes, and the current row is raised on the card in each", async ({ page }) => {
     /* Dark is separately stepped rather than an automatic inversion, so "it works in
        light" says nothing about it. What must MATCH is the structure — the same
        width, the same one marked reading, the same accent doing the marking. What
@@ -4061,14 +4066,14 @@ test.describe("the section rail", () => {
       return page.evaluate(() => {
         const nav = document.querySelector('nav[aria-label="Sections"]')!;
         const marked = nav.querySelectorAll('[aria-current="page"]');
-        const accent = marked[0]?.querySelector("span[aria-hidden]");
+        const raised = marked[0] as HTMLElement | undefined;
         /* The token resolved through a probe, so the comparison is rgb against rgb.
-           Reading `--brand` gives "#134e4a"; `backgroundColor` gives "rgb(19, 78,
-           74)". They describe one colour and never compare equal as strings. */
+           Reading `--card` gives "#fffdf9"; `backgroundColor` gives "rgb(255, 253,
+           249)". They describe one colour and never compare equal as strings. */
         const probe = document.createElement("span");
-        probe.style.color = "var(--brand)";
+        probe.style.color = "var(--card)";
         document.body.append(probe);
-        const brand = getComputedStyle(probe).color;
+        const card = getComputedStyle(probe).color;
         probe.remove();
         return {
           dark: document.documentElement.classList.contains("dark"),
@@ -4076,10 +4081,10 @@ test.describe("the section rail", () => {
             width: Math.round(nav.getBoundingClientRect().width),
             links: nav.querySelectorAll("a").length,
             marked: marked.length,
-            accentWidth: accent ? Math.round(accent.getBoundingClientRect().width) : 0,
           },
-          accent: accent ? getComputedStyle(accent).backgroundColor : null,
-          brand,
+          raised: raised ? getComputedStyle(raised).backgroundColor : null,
+          sidebar: getComputedStyle(nav).backgroundColor,
+          card,
         };
       });
     };
@@ -4114,12 +4119,14 @@ test.describe("the section rail", () => {
     /* ONE MARK: Portfolio is tabs now (khipu-private#410), so the rail marks the section and
        there is no marked reading under it. */
     expect(light.structure.marked).toBe(1);
-    expect(light.structure.accentWidth).toBeGreaterThan(0);
 
-    // The mark IS the brand, in each theme's own step of it.
-    expect(light.accent).toBe(light.brand);
-    expect(dark.accent).toBe(dark.brand);
-    expect(dark.accent).not.toBe(light.accent);
+    // The mark IS the card surface, in each theme's own step of it, and the sidebar
+    // sits on a different step, which is what makes the row raised rather than flat.
+    expect(light.raised).toBe(light.card);
+    expect(dark.raised).toBe(dark.card);
+    expect(dark.raised).not.toBe(light.raised);
+    expect(light.sidebar).not.toBe(light.card);
+    expect(dark.sidebar).not.toBe(dark.card);
   });
 });
 
