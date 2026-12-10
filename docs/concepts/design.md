@@ -354,6 +354,13 @@ the most destructive thing it could do.
 the leading slot. Keep it to exactly one avatar. The moment a second thing
 lands there it becomes a growth surface.
 
+**Where it sits now (#102, ADR-0038).** The avatar is at the foot of the sidebar,
+with the owner's name beside it, and opens Account, Settings and Sign out
+(`AVATAR_MENU` in `lib/navigation.ts`). Neither Account nor Settings is a sidebar
+row: the rail lists places that show money. On a phone the rail is a strip with no
+foot, so the app bar keeps one avatar there, and `display: none` on the other
+means a screen only ever has one account menu.
+
 ### 5. Truncate and delegate, rather than collapse
 
 **This one contradicted what was built first, and Plum is right.**
@@ -747,6 +754,24 @@ screen, with no explanation, is what makes a reader stop trusting *every*
 figure. The gap is stated with its size and its cause, and the check is live:
 it renders whenever the two diverge by more than 2%.
 
+### "Committed" names its scope, and the scopes are added up in one place (#118)
+
+"Already committed" meant subscriptions over twelve months on the Overview; a typical
+month beside a twelve-month total that included property instalments on Cashflow; and
+subscriptions and insurance a year, with other recurring costs in a section below, on
+Subscriptions. Each was right about what it summed and none said what that was.
+
+A label that says "committed" says what is committed, in words from
+`COMMITMENT_SCOPES` (`lib/planning/ladder.ts`), so no page describes the same set two
+ways. A shut section carries its scope in the title and any shortfall in a badge,
+because a shut section shows neither its description nor its body.
+
+The scopes are added up on Cashflow's Committed tab, and the ladder is the same list
+partitioned, not a third computation: every `ExpectedCharge` declares its scope, the
+Overview and Subscriptions timelines are `monthsOfScope` over the outlook, and
+`commitmentLadder` sums in cents so the rows equal the total. Each figure prints once on
+that tab: the typical month in the hero, the twelve-month total on the ladder.
+
 ### No engagement KPI
 
 Plum's happiest reviewers are explicit about this: *"I like to mute the
@@ -809,7 +834,12 @@ questionable decision traces to that, and none of it applies here.
 2. **A referral CTA in the nav bar.**
 3. **A persistent red badge that means nothing.** Reviewers are specific:
    *"I have to launch and close the app several times for the annoying red
-   number to disappear, only for it to come back next time."*
+   number to disappear, only for it to come back next time."* The rail has two
+   counts that are not this, and the difference is the rule: each is a number of
+   things waiting that the reader can clear (Transactions' Review queue, and later
+   the stale Sources), each is absent at zero rather than shown as `0`, and which
+   rows may carry one is the table `RAIL_COUNT_ROWS`. Insights is not in it, and
+   `rail-counts.test.ts` fails if it is.
 4. **A "suggested actions" carousel** that ranks by the vendor's margin.
 
 **From getquin, read in August 2026.** A better product than Plum and refused on

@@ -20,6 +20,8 @@ export default async function SubscriptionsPage() {
         subscriptions={data.subscriptions}
         insights={data.insights}
         timeline={data.timeline}
+        timelineLeftOut={data.timelineLeftOut}
+        timelineCurrency={data.currency}
         categories={data.categories}
         accounts={data.accounts}
         currencyOptions={currencies}

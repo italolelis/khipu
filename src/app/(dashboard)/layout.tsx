@@ -56,7 +56,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     const first = await getFirstRun(sessionContext(resolved.scope));
     if (first.needed) return <FirstRun currencies={first.currencies} countries={first.countries} />;
   }
-  const { stats, profile } = await getFrame(sessionContext(resolved.scope));
+  const { stats, profile, counts } = await getFrame(sessionContext(resolved.scope));
 
   return (
     <DateFormatProvider value={profile.preferences.dateFormat}>
@@ -74,6 +74,9 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       <Frame
         rail={profile.preferences.sidebar}
         privacy={profile.preferences.privacyMode}
+        counts={counts}
+        owner={profile.owner ?? undefined}
+        signedIn={stats.signedIn}
         bar={
           <AppBar
             syncable={stats.syncable} signedIn={stats.signedIn}

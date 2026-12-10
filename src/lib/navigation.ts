@@ -109,7 +109,10 @@ export const OVERVIEW: NavItem = {
  * AND NO COUNT BADGE ON THE ROW. `docs/concepts/design.md` § Patterns to refuse names a
  * persistent badge that means nothing, with the review quote attached: "I have
  * to launch and close the app several times for the annoying red number to
- * disappear". The figure lives on the page, where it can be checked.
+ * disappear". The figure lives on the page, where it can be checked. The rail
+ * now DOES carry counts on other rows (`RAIL_COUNT_ROWS`), which is why the
+ * refusal is asserted rather than assumed: `rail-counts.test.ts` fails the day
+ * this key appears in that table.
  */
 export const INSIGHTS: NavItem = {
   key: "insights",
@@ -243,23 +246,15 @@ export const NAV_GROUPS: NavGroup[] = [
 
 /** Every navigable section, flattened. */
 /**
- * Settings, at the foot of the rail rather than in a group.
+ * Settings, behind the avatar at the rail's foot (#102, ADR-0038).
  *
- * IT ONLY BECAME A RAIL DESTINATION WHEN THE RAIL BECAME THE ONLY NAVIGATION. It
- * used to be reachable solely from the account menu, which was right while the app
- * had a section menu it was deliberately not in — docs/concepts/design.md §4 files settings under
- * the avatar because every comparable does. With one rail carrying both levels of
- * navigation, a route with no row in it is a route whose own panels have nowhere to
- * be listed, and Settings has nine of them.
- *
- * SO THERE ARE NOW TWO DOORS TO IT, and that is a real cost rather than an
- * oversight: the avatar menu's "All settings" and this. They are not the sixty
- * pixels apart that made the old settings gear a duplication — one is persistent
- * navigation at the bottom left, the other is the account menu at the top right —
- * but if one of them has to go, it is the menu item, not the rail row.
- *
- * At the FOOT and outside the three groups, because it does not answer a question
- * about the reader's money. It configures the app that answers them.
+ * IT WAS A ROW AT THE FOOT OF THE RAIL, AND IS NOT ONE NOW. The rail lists only
+ * places that show money; Settings configures the app that shows it, so it is one
+ * of the two doors in `AVATAR_MENU` and no longer in `NAV_ITEMS`. The reason it
+ * was a row in the first place — a route with no row has nowhere to list its own
+ * nine panels — is answered by its tab strip (`SETTINGS_NAV`), which is drawn
+ * under the page title and never needed the rail to hold it. `NAMED_ROUTES` still
+ * names it, so the app bar does not go blank on `/settings`.
  */
 export const SETTINGS_SECTION: NavItem = {
   key: "settings",
@@ -275,20 +270,20 @@ export const SETTINGS_SECTION: NavItem = {
   blurb: "Connections, categories and rules, provider keys, and how the app behaves.",
 };
 
+/** Every row the rail draws: places that show money, and Import. Not Settings or Account (`AVATAR_MENU`). */
 export const NAV_ITEMS: NavItem[] = [
-  OVERVIEW, INSIGHTS, IMPORT, ...NAV_GROUPS.flatMap((g) => g.items), SETTINGS_SECTION,
+  OVERVIEW, INSIGHTS, IMPORT, ...NAV_GROUPS.flatMap((g) => g.items),
 ];
 
 /**
  * Sign-in details, which is a route with no row in the rail.
  *
- * ONE DOOR, THE AVATAR MENU, and that is the point rather than an omission: the
- * Account reading left the configuration rail precisely because `docs/concepts/design.md` § 4
- * files account surfaces behind one avatar and the rail had been duplicating that
- * decision. Giving it a rail row would put the two doors back.
+ * BEHIND THE AVATAR WITH SETTINGS (`AVATAR_MENU`), and that is the point rather
+ * than an omission: docs/concepts/design.md § 4 files account surfaces behind one
+ * avatar, and a rail row would put the two doors back.
  *
  * IT STILL HAS TO BE NAMEABLE, WHICH IS WHY IT IS DECLARED AT ALL. The app bar's
- * `SectionName` reads the label for "where you are" out of `NAV_ITEMS` by longest
+ * `SectionName` reads the label for "where you are" out of `NAMED_ROUTES` by longest
  * prefix, so a route absent from every list renders an empty heading in the
  * chrome — silently, on the one route this change moved out of Settings, where it
  * had previously read "Settings". Not caught by any test, because nothing asserted
@@ -306,11 +301,77 @@ export const ACCOUNT_SECTION: NavItem = {
 /**
  * Every route the chrome can name, which is a longer list than the rail draws.
  *
- * SEPARATE FROM `NAV_ITEMS` IN BOTH DIRECTIONS. The rail must not draw Account —
- * one door — and the app bar must not go blank on it. Two lists with one purpose
- * each, rather than one list doing neither job properly.
+ * SEPARATE FROM `NAV_ITEMS` IN BOTH DIRECTIONS. The rail must not draw Settings or
+ * Account — they are behind the avatar — and the app bar must not go blank on them.
+ * Two lists with one purpose each, rather than one list doing neither job properly.
  */
-export const NAMED_ROUTES: NavItem[] = [...NAV_ITEMS, ACCOUNT_SECTION];
+export const NAMED_ROUTES: NavItem[] = [...NAV_ITEMS, SETTINGS_SECTION, ACCOUNT_SECTION];
+
+/* --- THE FRAME (#102): the avatar menu's destinations and the rail's counts. One
+   delimited block, because other tickets edit this file at the same time. ---------
+
+   THE AVATAR MENU'S TWO DESTINATIONS, in the order the menu lists them: who you are,
+   then how the app behaves. Sign out is an action, not a route, so it is not here.
+   Data rather than markup so a test can say what is behind the avatar and what is
+   not, and so the menu cannot grow a third door without a diff in this list. */
+export const AVATAR_MENU: NavItem[] = [ACCOUNT_SECTION, SETTINGS_SECTION];
+
+/**
+ * What the frame's own data can say is waiting, per kind of count.
+ *
+ * `review` is Transactions' Review queue: uncategorised rows plus the model's Rules
+ * not yet acted on, the SAME figure the Transactions tab and heroes show
+ * (`services/review.ts`). `stale` is the Sources count #103 feeds; it is optional
+ * so the frame can be drawn without it, and no row reads it until that ticket adds
+ * the Sources row and one line to `RAIL_COUNT_ROWS`.
+ */
+export type RailCounts = { review: number; stale?: number };
+export type RailCountSlot = keyof RailCounts;
+
+/**
+ * How each slot reads. A count says how many; a staleness says it in a word, in
+ * the warning tone, because "1" beside Sources would be a number with no meaning.
+ * Tone names come from `components/ui/tone.ts`; the colour is chosen there.
+ */
+export const RAIL_COUNT_SLOTS: Record<RailCountSlot, { tone: "muted" | "warn"; text: (n: number) => string }> = {
+  review: { tone: "muted", text: (n) => String(n) },
+  stale: { tone: "warn", text: (n) => `${n} stale` },
+};
+
+/**
+ * WHICH ROWS MAY CARRY A COUNT, by nav key — and the absence of a row here is the rule.
+ *
+ * INSIGHTS IS DELIBERATELY NOT IN IT AND WILL NOT BE. The figure on that route lives
+ * on the page, where it can be checked; a persistent badge that means nothing is
+ * the one pattern the reviews are specific about ("I have to launch and close the
+ * app several times for the annoying red number to disappear" — design.md §
+ * Patterns to refuse). `rail-counts.test.ts` holds the refusal.
+ */
+export const RAIL_COUNT_ROWS: Readonly<Record<string, RailCountSlot>> = {
+  transactions: "review",
+};
+
+/**
+ * The count to draw beside a row, or null when there is none to draw.
+ *
+ * NULL AT ZERO, not "0": a count that is always there stops being read, and the
+ * Review queue's emptiness is the good news the rail should be quiet about. NULL
+ * too for a row with no slot, and for a slot the frame did not load (`stale` before
+ * #103), so "not loaded" never renders as "none".
+ *
+ * `rows` is a parameter only so a test can hand it the table #103 will have.
+ */
+export function railCount(
+  key: string, counts: RailCounts, rows: Readonly<Record<string, RailCountSlot>> = RAIL_COUNT_ROWS,
+): { text: string; tone: "muted" | "warn" } | null {
+  const slot = rows[key];
+  if (!slot) return null;
+  const n = counts[slot];
+  if (!n || n <= 0) return null;
+  const { tone, text } = RAIL_COUNT_SLOTS[slot];
+  return { text: text(n), tone };
+}
+/* --- end THE FRAME --- */
 
 /** Which group a section sits in, for marking the open one in the menu. */
 export function groupOf(key: string): NavGroup | undefined {
