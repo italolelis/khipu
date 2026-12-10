@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { randomUUID } from "node:crypto";
-import { scopeFor, type Scope } from "@/lib/scope";
+import { globalScope, scopeFor, type Scope } from "@/lib/scope";
+import { valueHoldings } from "@/lib/prices/sync";
 import { moneyWeighted, type Performance } from "@/lib/performance";
 import { analysePortfolio, costOf, isCostUnknown } from "@/lib/portfolio";
 import { createToken } from "@/services/tokens";
@@ -135,6 +136,29 @@ test("THE TOTAL WAITS FOR EVERY POSITION TO BE PRICED, SAYS HOW MANY ARE NOT, AN
   assert.equal(manual.market_value_source, "MANUAL");
   assert.equal(manual.market_value.provenance, "REPORTED", "a figure a person typed is theirs, not Khipu's working");
   assert.equal(after.items.find((i) => i.name === "Priced Fund")!.market_value.provenance, "DERIVED");
+});
+
+test("A VALUE KEPT AFTER A NEWER ZERO CLOSE DOES NOT CLAIM TO COME FROM THE LATEST CLOSE", async () => {
+  const { scope, accountId } = await user();
+  await hold(scope, accountId, [{ name: "Delisted Fund", cost: 100 }]);
+  const shared = globalScope().shared;
+  const id = "name:delisted fund";
+  await shared.securities.upsert({ id, isin: null, name: "Delisted Fund", assetClass: null });
+  await shared.securities.resolve(id, {
+    symbol: "APIDELISTED", currency: "EUR", exchange: null, provider: "test", resolvedAt: "2026-01-02",
+  });
+  await shared.prices.record("APIDELISTED", [{ date: "2026-01-02", close: 20 }], "EUR");
+  await valueHoldings(scope);
+  await shared.prices.record("APIDELISTED", [{ date: "2026-01-09", close: 0 }], "EUR");
+  await valueHoldings(scope);
+
+  const { headers } = await bearer(scope, READ);
+  const b = (await callApi("GET", "/api/holdings", { headers })).body as HoldingList;
+  const [item] = b.items;
+  assert.deepEqual(item.market_value.value, { amount: 200, currency: "EUR" });
+  assert.equal(item.market_value_as_of, "2026-01-02");
+  assert.deepEqual(item.market_value.derived_from, ["the market value saved for this position"]);
+  assert.deepEqual((b.totals.market_value as Fig).derived_from, ["the market value saved for each position"]);
 });
 
 test("AN EMPTY PORTFOLIO WITHHOLDS EVERY TOTAL, NEVER ZERO", async () => {

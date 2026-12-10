@@ -82,9 +82,9 @@ function holdingValue(
     market_value: marketValue === null
       ? withheld("no market value is recorded for this position, and its cost basis is not a market value")
       : moneyFigure(marketValue, currency, {
-        /* A figure a person typed is theirs; one a feed produced is shares times
-           a stored close, which Khipu worked out. */
-        derivedFrom: source === "manual" ? [] : ["shares times the latest stored close"],
+        /* A figure a person typed is theirs; any other is the one saved, which can be
+           older than the latest close (a zero or revised close writes nothing). */
+        derivedFrom: source === "manual" ? [] : ["the market value saved for this position"],
       }),
   };
 }
@@ -155,7 +155,7 @@ export function holdingsToWire(d: HoldingsData): S["HoldingList"] {
                 + "so a total market value would set part-priced holdings against a full cost basis",
             },
         currency,
-        { derivedFrom: full ? ["shares times the latest stored close"] : [] },
+        { derivedFrom: full ? ["the market value saved for each position"] : [] },
       ),
       gain: moneyFigure(empty ? NO_POSITIONS : s.gain ?? gainWhy, currency, { derivedFrom: gainCovers }),
       gain_pct: numberFigure(empty ? NO_POSITIONS : s.gainPct ?? gainWhy, { derivedFrom: gainCovers }),
