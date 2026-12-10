@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { leadsWithTitle } from "@/lib/page-contract";
 import {
-  ACCOUNT_NAV, CASHFLOW_NAV, EQUITY_NAV, GOALS_NAV, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SUB_NAVS, legacyTabTarget,
-  recordPath, subHref, tabActive, tabsFor,
+  ACCOUNT_NAV, CASHFLOW_NAV, EQUITY_NAV, GOALS_NAV, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SUB_NAVS, TRANSACTIONS_NAV,
+  MOVED_ROUTES, legacyTabTarget, recordPath, subHref, tabActive, tabsFor,
   type SubNav,
 } from "@/lib/navigation";
 
@@ -68,15 +68,15 @@ test("LEGACY ?view= AND #hash LINKS LAND ON THE MATCHING ROUTE", () => {
   assert.equal(legacyTabTarget(EQUITY_NAV, new URLSearchParams(""), "#nonsense"), null);
 });
 
-test("SETTINGS' FIVE PANELS AND ACCOUNT'S THREE READINGS ARE TABS AT ROUTES (khipu-private#413)", () => {
+test("SETTINGS' FOUR PANELS AND ACCOUNT'S THREE READINGS ARE TABS AT ROUTES (khipu-private#413)", () => {
   assert.deepEqual(SETTINGS_NAV.items.map((i) => subHref(SETTINGS_NAV, i.key)), [
-    "/settings", "/settings/rules", "/settings/providers",
+    "/settings", "/settings/providers",
     "/settings/financial-profile", "/settings/preferences",
   ]);
   assert.deepEqual(ACCOUNT_NAV.items.map((i) => subHref(ACCOUNT_NAV, i.key)), [
     "/account", "/account/security", "/account/tokens",
   ]);
-  assert.equal(tabsFor("/settings/rules"), SETTINGS_NAV);
+  assert.equal(tabsFor("/settings/providers"), SETTINGS_NAV);
   assert.equal(tabsFor("/account/tokens"), ACCOUNT_NAV);
 });
 
@@ -86,10 +86,29 @@ test("A SETTINGS #HASH LINK LANDS ON ITS ROUTE, and each hash has one", () => {
       legacyTabTarget(SETTINGS_NAV, new URLSearchParams(), `#${item.key}`),
       subHref(SETTINGS_NAV, item.key), item.key);
   }
-  assert.equal(legacyTabTarget(SETTINGS_NAV, new URLSearchParams(), "#rules"), "/settings/rules");
+  /* `#rules` named a panel that left for Transactions (ADR-0038). A fragment never
+     reaches the server and names no Settings panel now, so it must not be sent to a
+     route that no longer exists. */
+  assert.equal(legacyTabTarget(SETTINGS_NAV, new URLSearchParams(), "#rules"), null);
+});
+
+test("CATEGORIES AND RULES IS THE THIRD TRANSACTIONS TAB, and the old Settings route redirects to it (ADR-0038)", () => {
+  assert.deepEqual(TRANSACTIONS_NAV.items.map((i) => i.key), ["all", "review", "rules"]);
+  assert.deepEqual(TRANSACTIONS_NAV.items.map((i) => subHref(TRANSACTIONS_NAV, i.key)), [
+    "/transactions", "/transactions/review", "/transactions/rules",
+  ]);
+  assert.equal(TRANSACTIONS_NAV.items[2]!.label, "Categories & rules");
+  assert.equal(tabsFor("/transactions/rules"), TRANSACTIONS_NAV);
+  assert.equal(tabActive(TRANSACTIONS_NAV, "/transactions/rules"), "rules");
+  assert.deepEqual(MOVED_ROUTES.find((m) => m.from === "/settings/rules"),
+    { from: "/settings/rules", to: "/transactions/rules" });
+  assert.ok(!SETTINGS_NAV.items.some((i) => i.key === "rules"), "Settings still lists Categories and rules");
 });
 
 test("EVERY SETTINGS AND ACCOUNT TAB LEADS WITH A TITLE, so each is on the exemption list", () => {
+  /* THE RULES TAB IS NOT ON IT: it left Settings, and under Transactions it leads
+     with its count of rules, like the section's other tabs. */
+  assert.ok(!leadsWithTitle("/transactions/rules"), "the rules tab leads with a figure, not a title");
   for (const nav of [SETTINGS_NAV, ACCOUNT_NAV]) {
     for (const item of nav.items) {
       const href = subHref(nav, item.key);

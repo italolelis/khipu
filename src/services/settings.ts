@@ -16,8 +16,9 @@
    `khipu.read`, the Permission that covers every read, and it is a UI read: on
    `UI_ONLY` in the parity test, not in the API spec, because an agent has no use for "what the settings page draws".
 
-   WHAT IS DELIBERATELY NOT HERE. The two expensive, panel-specific reads
-   (`ruleDrift`, the securities table, the AI snapshot) stay behind the route
+   WHAT IS DELIBERATELY NOT HERE. The Categories and rules read, which moved to
+   `getRulesPage` with its page under Transactions (ADR-0038). And the expensive,
+   panel-specific reads (`ruleDrift`, the securities table, the AI snapshot) stay behind the route
    handlers the panels call when they mount. They stay deferred although each panel
    is a route now: a page that awaits one blocks its first paint on a figure that
    decorates a table, and `settings-cost.test.ts` still names them.
@@ -34,10 +35,9 @@
    sort deleted. This is a display sort.
 --------------------------------------------------------------------------- */
 import { getAiConfig, aiSpend } from "@/lib/ai/config";
-import { inferTakeHomePay, listCategories, type TakeHomeInference } from "@/lib/categories";
+import { inferTakeHomePay, type TakeHomeInference } from "@/lib/categories";
 import { securityCoverage } from "@/lib/prices/sync";
 import { getProfile } from "@/lib/profile";
-import { listRules } from "@/lib/rules";
 import { listConnections } from "@/lib/sources/credentials";
 import { ADAPTERS } from "@/lib/sources/registry";
 import { isApiAdapter, type SourceAdapter } from "@/lib/sources/types";
@@ -52,7 +52,7 @@ export type ApiSourceDescriptor = Pick<
 > & { credentialFields: NonNullable<SourceAdapter["credentialFields"]> };
 
 /** The panels, which are `SETTINGS_PANELS`' keys (a test holds the two together). */
-export type SettingsPanel = "connections" | "rules" | "providers" | "financial-profile" | "preferences";
+export type SettingsPanel = "connections" | "providers" | "financial-profile" | "preferences";
 
 /** What each panel draws, tagged so a page can narrow the union with `expectPanel`. */
 export type SettingsPanelData =
@@ -66,13 +66,6 @@ export type SettingsPanelData =
     bank: BankConnections;
     /** Defaults the country picker. Null: the reader has not said, so the picker asks. */
     residence: string | null;
-  }
-  | {
-    panel: "rules";
-    categories: Awaited<ReturnType<typeof listCategories>>;
-    /** By priority, lowest first. */
-    rules: Awaited<ReturnType<typeof listRules>>;
-    transactionCount: number;
   }
   | {
     panel: "providers";
@@ -122,16 +115,6 @@ export const getSettings = defineOperation({
           listConnections(scope), getBankApplication(ctx, undefined), listBankConnections(ctx, undefined), getProfile(scope),
         ]);
         return { panel: "connections", connections, apiSources, bankApplication, bank, residence: profile.residence };
-      }
-      case "rules": {
-        const [categories, allRules, counts] = await Promise.all([
-          listCategories(scope), listRules(scope), scope.store.reports.counts(),
-        ]);
-        return {
-          panel: "rules", categories,
-          rules: [...allRules].sort((a, b) => a.priority - b.priority),
-          transactionCount: counts.transactions,
-        };
       }
       case "providers": {
         const [connections, aiConfig, spend, coverage, bankApplication] = await Promise.all([
