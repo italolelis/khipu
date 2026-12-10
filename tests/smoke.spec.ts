@@ -2100,7 +2100,7 @@ test.describe("settings", () => {
     expect(asked, "Preferences paid for the ruleset's drift over every transaction")
       .toHaveLength(0);
 
-    await page.goto("/settings/rules");
+    await page.goto("/transactions/rules");
     await expect(page.getByText("Categorisation rules")).toBeVisible();
     /* AND IT IS STILL ASKED FOR, which is the half that makes the deferral a
        deferral rather than a deletion — the acceptance criterion is that no
@@ -2129,12 +2129,11 @@ test.describe("settings", () => {
        appear and disappear. */
     await expect(page.getByText("Connected", { exact: true })).toBeVisible();
 
-    await tabs.getByRole("link", { name: "Categories & rules" }).click();
-    await expect(page).toHaveURL(/\/settings\/rules$/);
+    await tabs.getByRole("link", { name: "Providers" }).click();
+    await expect(page).toHaveURL(/\/settings\/providers$/);
     await expect(page.getByText("Connected", { exact: true })).toBeHidden();
-    await expect(page.getByText("Categorisation rules")).toBeVisible();
     // And the strip follows the URL, which is what makes the mark trustworthy.
-    await expect(tabs.getByRole("link", { name: "Categories & rules" }))
+    await expect(tabs.getByRole("link", { name: "Providers" }))
       .toHaveAttribute("aria-current", "page");
     await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);
     // Back returns to the first panel at the bare route.
@@ -2644,7 +2643,7 @@ const PAGES = [
   "/equity/employers",
   /* SETTINGS' PANELS AND ACCOUNT'S READINGS ARE ROUTES TOO (khipu-private#413). Each is on
      `TITLE_ROUTES`, so this loop asserts the title shape and no card on every one. */
-  "/settings/rules", "/settings/providers", "/settings/financial-profile", "/settings/preferences",
+  "/settings/providers", "/settings/financial-profile", "/settings/preferences",
   "/account/security", "/account/tokens",
   /* Goals' Retirement tab, for the same reason. */
   "/goals/retirement",
@@ -2658,6 +2657,9 @@ const PAGES = [
   "/portfolio/income", "/portfolio/crypto", "/portfolio/realised",
   /* Transactions' Review tab (khipu-private#414): the queue by merchant. */
   "/transactions/review",
+  /* ...and its third, Categories & rules (ADR-0038), which leads with its count of
+     rules. It was Settings' second panel and was walked as a title route there. */
+  "/transactions/rules",
   /* The Tax section's list of years (#46). Each year is a record, walked below. */
   "/tax",
 ];
@@ -2701,8 +2703,8 @@ async function openRoute(page: Page, route: string): Promise<string> {
  * same claims per view, against a chosen fixture, in milliseconds.
  */
 const UNPORTED = [
-  "/transactions", "/settings", "/insurance", "/account",
-  "/settings/rules", "/settings/providers", "/settings/financial-profile", "/settings/preferences",
+  "/transactions", "/transactions/rules", "/settings", "/insurance", "/account",
+  "/settings/providers", "/settings/financial-profile", "/settings/preferences",
   "/account/security", "/account/tokens",
 ] as const;
 

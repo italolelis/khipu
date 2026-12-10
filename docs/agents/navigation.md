@@ -1,9 +1,9 @@
 # Navigation: a flat rail, and a section's readings as tabs at routes
 
 > **Being revised by `docs/adr/0038-sources-is-where-data-gets-in-and-a-rule-lives-beside-its-queue.md`:**
-> Sources replaces Accounts and Import, Categories and rules becomes a Transactions tab,
-> Settings moves behind the avatar, and the rail shows two counts that clear. This file
-> describes what is built until those slices land.
+> Sources replaces Accounts and Import, Settings moves behind the avatar, and the rail
+> shows two counts that clear. This file describes what is built until those slices
+> land. Categories and rules has landed: it is Transactions' third tab, see below.
 
 > **Built (ADR-0030, khipu-private#407).** The rail lists sections only; a section's readings are
 > a tab strip under its title, each tab its own route. The rules that survived the
@@ -159,9 +159,10 @@ because the totals are the selection's), Crypto and Today as before. Allocation,
 Positions, Returns and By month keep the portfolio total, with its coverage
 notice; the concentration tiles are Allocation's and Positions' only.
 
-## Transactions is two tabs (khipu-private#414)
+## Transactions is three tabs (khipu-private#414, ADR-0038)
 
-`/transactions` is All, `/transactions/review` is Review. The ledger's filters
+`/transactions` is All, `/transactions/review` is Review, `/transactions/rules` is
+Categories and rules (below). The ledger's filters
 (`view`, `q`, `category`, `account`, `from`, `to`, `direction`, `kind`, `page`,
 `size`) stay the All tab's query string, so an old `?view=uncategorised` link is
 already the ledger with that filter; nothing is carried to Review. The layout draws
@@ -170,8 +171,10 @@ the strip with a count on Review (`SectionTabs`' `counts` prop), read through
 
 ### Settings and Account are tabs at routes (khipu-private#413)
 
-Settings' five panels are `/settings`, `/settings/rules`, `/settings/providers`,
-`/settings/financial-profile` and `/settings/preferences`; Account's three readings
+Settings' four panels are `/settings`, `/settings/providers`,
+`/settings/financial-profile` and `/settings/preferences` (a fifth, Categories and
+rules, was `/settings/rules` until ADR-0038 moved it, see the next section);
+Account's three readings
 are `/account`, `/account/security` and `/account/tokens`. `SectionTabs` draws the
 strip and the rail draws nothing under either row.
 
@@ -183,13 +186,34 @@ strip and the rail draws nothing under either row.
   reads and `expectPanel` narrows the result; the old single read built all five
   because a hash never reaches the server. `settings-cost.test.ts` scans every panel
   page for the expensive imports (`ruleDrift`, `listSecurities`, `previewSnapshot`).
-- **`/settings#rules` still lands.** A fragment cannot be redirected on the server, so
-  `SectionTabs` replaces it with the route in the browser.
+- **`/settings#hash` still lands, for the panels that are still Settings'.** A
+  fragment cannot be redirected on the server, so `SectionTabs` replaces it with the
+  route in the browser. `#rules` names no Settings panel any more and is left where
+  it is; the route `/settings/rules` redirects (below).
 - **Security is a tab that may not apply.** Under OIDC or with no sign-in there is
   nothing to secure, so `/account/security` redirects to `/account` and the strip does
   not draw the tab (`hiddenAccountTabs`, passed to `SectionTabs` as `hide`): a tab that
   bounces looks broken. The Google-link
   return (`linkDestination`) lands on `/account/security?link=…`, where the methods are.
+
+### Categories and rules is Transactions' third tab (ADR-0038)
+
+A Rule is how the Review queue gets emptied, so it lives one tab from the queue and
+the rows it filed: `/transactions`, `/transactions/review`, `/transactions/rules`,
+in that order in `TRANSACTIONS_VIEWS`. It left `SETTINGS_PANELS` (Settings is
+configuration only, ADR-0001) and its page moved, not copied.
+
+- **The old route redirects from one table.** `/settings/rules` is a line in
+  `MOVED_ROUTES` (`lib/moved-routes.ts`), answered with a 308 by `next.config.ts`
+  before the proxy, with the reader's query carried. No page keeps the old path
+  alive, and `moved-routes.test.ts` refuses a `from` that still has a page.
+- **It leads with a figure, not a title.** The page was on `TITLE_ROUTES` as Settings
+  configuration that reports nothing. Under Transactions it opens with its count of
+  rules, so `/settings/rules` left that list and `/transactions/rules` is walked by
+  the page-contract loop like the section's other tabs.
+- **Its read is `getRulesPage`** (`services/rules.ts`), not a `getSettings` panel, so
+  `getSettings` stays a read of configuration. `settings-cost.test.ts` still scans
+  this page for `ruleDrift`, which `RulesPanel` fetches on mount.
 
 ## The audit that closed khipu-private#407: which switches stayed switches (khipu-private#415)
 
