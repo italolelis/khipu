@@ -263,11 +263,14 @@ export const SETTINGS_SECTION: NavItem = {
      three of those four had stopped being true: Sources is Connections, "the data
      behind every figure" was Accounts and Activity, and both have left. A blurb
      that describes the page as it was is worse than none — it is the menu
-     promising a destination that no longer exists. */
-  blurb: "Connections, categories and rules, provider keys, and how the app behaves.",
+     promising a destination that no longer exists. IT THEN SAID "Connections,
+     categories and rules, provider keys, ...", which was the second such version:
+     Connections left for Sources (#116) and rules for Transactions (ADR-0038), so
+     it names what is here, its three tabs (`SETTINGS_PANELS`). */
+  blurb: "Provider keys, your financial profile, and how the app behaves.",
 };
 
-/** Every row the rail draws: places that show money, and Sources. Not Import (until #116), Settings or Account (`AVATAR_MENU`). */
+/** Every row the rail draws: places that show money, and Sources. Not Settings or Account (`AVATAR_MENU`), and no Import or Connections row: they are Sources' tabs (`SOURCES_NAV`). */
 export const NAV_ITEMS: NavItem[] = [
   OVERVIEW, INSIGHTS, SOURCES, ...NAV_GROUPS.flatMap((g) => g.items),
 ];
