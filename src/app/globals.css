@@ -215,6 +215,54 @@
 }
 
 /* ---------------------------------------------------------------------------
+   THE INK BAND (ADR-0039, #115). Every route with a figure opens on it.
+
+   `Page` draws the hero card as `[data-slot="hero-card"]` and gives it the `dark`
+   class, so inside it the night tokens apply in both themes. That is the whole
+   mechanism, and it is chosen over restyling each child: `Hero`, `Stat`, `Callout`,
+   `Money`, the tone classes and every chart slot read `var(--foreground)`,
+   `var(--muted-foreground)`, `var(--pos)` and the rest, so they follow the band
+   with no knowledge of it. A band-aware component would be forty edits and the
+   next primitive would forget.
+
+   LIGHT: the band is ink, the green-black the page's text is set in, with the tiles
+   one step up from it. It is the approved mock's band, and it is the one dark mass
+   on a paper page, which is what makes the figure the first thing read.
+
+   DARK: NEVER INVERTED. A paper-white slab on a night page would be the loudest
+   thing on the screen, which is the opposite of what the figure needs. The band is
+   `--surface-2`, two steps above the ground (background, then card, then this), and
+   its tiles are one step above that. Raised, not reversed.
+
+   `--band*` ARE SET ON `:root` AND `html.dark`, NOT ON `.dark`, because the band
+   element carries the `dark` class itself and a `.dark` rule would re-resolve the
+   light band's fill to the night one on the element it was meant for.
+--------------------------------------------------------------------------- */
+:root {
+  --band: #0c1c16;                  /* ink     oklch(21% .025 170)   */
+  --band-tile: #1f2e28;             /* ink + 1 oklch(28.5% .022 170) */
+  --band-rule: #303e39;             /* oklch(35% .02 170)            */
+}
+html.dark {
+  --band: #1d2b26;                  /* surface-2, two steps over the ground */
+  --band-tile: #223029;             /* oklch(28.5% .02 170): kept this low so a small gain or loss figure on it stays near 4.5:1 */
+  --band-rule: #3a4943;             /* oklch(38% .02 170)            */
+}
+[data-slot="hero-card"] {
+  background: var(--band);
+  color: var(--foreground);
+  color-scheme: dark;
+  /* The tiles and callouts inside are `bg-surface-2` and the dividers are
+     `border-border`; pointing the two tokens at the band's own steps is what
+     keeps them visible against a fill that is not the card. Declared AFTER `.dark`
+     so it wins at equal specificity. */
+  --surface-2: var(--band-tile);
+  --secondary: var(--band-tile);
+  --border: var(--band-rule);
+  --input: var(--band-rule);
+}
+
+/* ---------------------------------------------------------------------------
    THE FRAME. Two rail widths and one breakpoint, and all three are measured.
 
    `FRAME` in `src/lib/navigation.ts` carries the measurement and the arithmetic:

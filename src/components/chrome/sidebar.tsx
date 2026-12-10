@@ -154,7 +154,7 @@ export function SectionRail({ open, onToggle }: { open: boolean; onToggle: () =>
               labels, and the gap above them is what carries the grouping when they
               do — not a divider rule, which turns a rail of eleven icons into
               eleven icons and three lines. */}
-          <p className="rail-label rail-group px-4 pb-1 text-[10.5px] font-medium tracking-wide text-muted-foreground uppercase">
+          <p className="rail-label rail-group px-4 pb-1 text-[12px] font-medium text-muted-foreground">
             {g.label}
           </p>
           {g.items.map(row)}

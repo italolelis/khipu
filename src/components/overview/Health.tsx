@@ -55,7 +55,7 @@ export function ScoreAside({ data }: { data: Overview }) {
 
   return (
     <section data-slot="score" className="flex flex-col gap-3 pt-1">
-      <h2 className="text-[12px] font-medium tracking-wide text-muted-foreground uppercase">Financial health</h2>
+      <h2 className="text-[12px] font-medium text-muted-foreground">Financial health</h2>
       <div className="flex flex-wrap items-center gap-x-7 gap-y-4">
         {/* The score is a button: its working opens from it. */}
         <button type="button" onClick={() => setOpen(true)} aria-label={`Financial health ${h.score} of ${h.measurable} — see what it is made of`}

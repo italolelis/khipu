@@ -252,7 +252,7 @@ function ActionRow({ action: a, index, defaultOpen }: {
       }
       badges={
         <>
-          <span className={cn("text-[10.5px] font-semibold uppercase", TONE_TEXT[HORIZON_TONE[a.horizon] ?? "muted"])}>
+          <span className={cn("text-[11.5px] font-semibold first-letter:uppercase", TONE_TEXT[HORIZON_TONE[a.horizon] ?? "muted"])}>
             {a.horizon}
           </span>
           <Badge variant="outline" className="font-normal">{a.effort}</Badge>

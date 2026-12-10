@@ -385,7 +385,7 @@ export function Budget({
                   only rules left are this one and the divider that opens each
                   top-level group below. */}
               <thead>
-                <tr className="border-b border-border text-[10.5px] tracking-wide text-muted-foreground uppercase">
+                <tr className="border-b border-border text-[11.5px] font-medium text-muted-foreground">
                   <th className="px-2.5 pb-2 text-left font-medium">Category</th>
                   <th className="px-2.5 pb-2 text-right font-medium">Typical month</th>
                   <th className="px-2.5 pb-2 text-right font-medium">Budget</th>
