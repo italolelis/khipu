@@ -97,7 +97,7 @@ export async function applyCategory(id: number, categoryId: string | null, apply
   const scope = await currentScope();
   const r = await refusable(() =>
     applyTransactionCategory(sessionContext(scope), { id, categoryId, applyTo }));
-  if (r.ok) { refresh(); revalidatePath("/accounts"); }
+  if (r.ok) { refresh(); revalidatePath("/sources"); }
   return r;
 }
 

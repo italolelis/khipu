@@ -7,6 +7,8 @@ import { aggregatorBanks } from "@/lib/aggregators/banks";
 import { noBalanceReason } from "@/lib/aggregators/feed-report";
 import { convert, convertibleCurrencies, loadFxRates, normaliseCurrency } from "@/lib/money/currency";
 import type { BalanceSource } from "@/lib/schema";
+import { today } from "@/lib/clock";
+import { sourceFreshness, type Freshness, type FreshnessAccount } from "@/lib/source-freshness";
 import type { Scope } from "@/lib/scope";
 
 /* ---------------------------------------------------------------------------
@@ -193,6 +195,39 @@ export async function accountsOverview(
                   balanceAsOf ?? new Date().toISOString().slice(0, 10), rates),
     };
   });
+}
+
+/**
+ * An account, as `sourceFreshness` reads one. THE ONE MAPPING, so the page (which has
+ * the full `AccountOverview`) and the rail's count (which has the lean row) feed the
+ * function the same way and cannot disagree about what a Source is.
+ *
+ * A SOURCE IS ITS INSTITUTION, keyed on the adapter id and named by the label when
+ * there is one. The rail's count needs no name and passes the id for both.
+ */
+export function freshnessAccount(a: {
+  institution: string | null; institutionLabel?: string; origin: AccountOrigin; lastActivity: string | null;
+}): FreshnessAccount {
+  return {
+    source: a.institution ?? "", label: a.institutionLabel ?? a.institution ?? "",
+    route: a.origin, latest: a.lastActivity,
+  };
+}
+
+/**
+ * Which Sources are stale, for the rail (#103). One lean read of the accounts, and the
+ * caller memoises it per request (`services/overview.ts`): this runs in the frame, on
+ * every route, so it reads no balances, positions or rates, none of which freshness
+ * needs.
+ */
+export async function staleSourceFreshness(scope: Scope, thresholdDays: number): Promise<Freshness> {
+  const rows = await scope.store.reports.accountOverview();
+  return sourceFreshness(
+    rows.map((r) => freshnessAccount({
+      institution: r.institution, origin: originOf(r.sourceKey, r.institution), lastActivity: r.lastActivity,
+    })),
+    today(), thresholdDays,
+  );
 }
 
 /** What deleting an account would take with it. Shown before, never after. */

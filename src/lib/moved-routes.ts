@@ -55,6 +55,11 @@ export const MOVED_ROUTES: readonly MovedRoute[] = [
      Transactions tab now, and a bookmark to the old Settings tab, with its query,
      lands on it. */
   { from: "/settings/rules", to: "/transactions/rules" },
+  /* WHERE DATA GETS IN IS ONE PLACE (#103, ADR-0038). Accounts' columns that appear
+     nowhere else (how an account arrives, its newest day) are what Sources opens on.
+     `app/accounts/` keeps its server actions and is not a route, so this exact path
+     is the whole of the move. */
+  { from: "/accounts", to: "/sources" },
 ];
 
 /** One Next `redirects()` entry per move: permanent, query string carried by Next. */

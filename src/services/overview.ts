@@ -19,6 +19,8 @@
    AGENTS.md warns about.
 --------------------------------------------------------------------------- */
 import { getDbStats } from "@/db/queries";
+import { staleSourceFreshness } from "@/lib/accounts";
+import { memo } from "@/lib/cache";
 import { onboarding, type Onboarding } from "@/lib/onboarding";
 import type { RailCounts } from "@/lib/navigation";
 import { getProfile, type Profile } from "@/lib/profile";
@@ -72,6 +74,11 @@ export type Frame = {
  * What the chrome around every dashboard route needs: the counts behind the Sync
  * button, the profile, and the rail's Review count.
  *
+ * THE STALE-SOURCES COUNT IS THE SECOND (#103), and it is `sourceFreshness` over the
+ * accounts' newest days, the function the Sources hero reads, so the rail and the page
+ * cannot disagree. Memoised per request like the Review count, keyed on the threshold
+ * too because it is a preference the same request has already read.
+ *
  * THE REVIEW COUNT IS ONE EXTRA READ HERE, NEVER ONE PER PAGE, and never a poll:
  * a client-side poll is a route handler, and a server action's reply re-renders
  * the page (AGENTS.md § Performance). It is `reviewQueueCount`, the same figure the
@@ -85,6 +92,10 @@ export const getFrame = defineOperation({
     const [stats, profile, review] = await Promise.all([
       getDbStats(ctx.scope), getProfile(ctx.scope), reviewQueueCount(ctx.scope),
     ]);
-    return { stats, profile, counts: { review: review.reviewCount } };
+    const threshold = profile.preferences.sourceStaleDays;
+    const freshness = await memo(
+      `stale-sources:${ctx.scope.userId}:${threshold}`, () => staleSourceFreshness(ctx.scope, threshold),
+    );
+    return { stats, profile, counts: { review: review.reviewCount, stale: freshness.stale.length } };
   },
 });

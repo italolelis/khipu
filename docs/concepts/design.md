@@ -836,8 +836,8 @@ questionable decision traces to that, and none of it applies here.
    *"I have to launch and close the app several times for the annoying red
    number to disappear, only for it to come back next time."* The rail has two
    counts that are not this, and the difference is the rule: each is a number of
-   things waiting that the reader can clear (Transactions' Review queue, and later
-   the stale Sources), each is absent at zero rather than shown as `0`, and which
+   things waiting that the reader can clear (Transactions' Review queue, and the
+   stale Sources, which is the count of the one figure the Sources page opens on), each is absent at zero rather than shown as `0`, and which
    rows may carry one is the table `RAIL_COUNT_ROWS`. Insights is not in it, and
    `rail-counts.test.ts` fails if it is.
 4. **A "suggested actions" carousel** that ranks by the vendor's margin.

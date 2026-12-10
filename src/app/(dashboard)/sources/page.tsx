@@ -1,4 +1,4 @@
-import { Accounts } from "@/views/Accounts";
+import { Sources } from "@/views/Sources";
 import { currentScope } from "@/lib/auth/current";
 import { getAccountsOverview } from "@/services/accounts";
 import { sessionContext } from "@/services/operation";
@@ -6,7 +6,7 @@ import { sessionContext } from "@/services/operation";
 export const dynamic = "force-dynamic";
 
 /* ---------------------------------------------------------------------------
-   The accounts, read on the server and handed over as rows.
+   Sources: the accounts, read on the server and handed over as rows (#103).
 
    THE READ IS THE SERVICE'S (`getAccountsOverview`, ADR-0009), the one an API
    caller gets too, so the screen and an agent asked "what accounts do I have"
@@ -16,19 +16,19 @@ export const dynamic = "force-dynamic";
 
    PLAIN DATA ONLY. The table is a client component — it renames, deletes and
    creates through `app/accounts/actions.ts` — so nothing that crosses this
-   boundary may be a function. Conversion needs the FX table, which has no
-   business being serialised into a browser, so the rows arrive already
-   converted and the reporting currency is passed along with them: a row has to
-   be able to say when its own balance is not in it.
+   boundary may be a function. FRESHNESS ARRIVES COMPUTED (`freshness`), by the
+   same `sourceFreshness` the rail's count reads, so the page imports no staleness
+   rule of its own and cannot disagree with the rail. No balance is drawn here, so
+   no conversion table and no reporting currency cross the boundary.
 
    `app/accounts/actions.ts` HAS ALWAYS BEEN HERE and is not a collision: a
    folder with no `page.tsx` is not a route. `app/transactions/actions.ts` sits
    beside `(dashboard)/transactions/page.tsx` in exactly this arrangement.
 --------------------------------------------------------------------------- */
 
-export default async function AccountsPage() {
+export default async function SourcesPage() {
   const ctx = sessionContext(await currentScope());
-  const { accounts, currencies, baseCurrency } = await getAccountsOverview(ctx, undefined);
+  const { accounts, currencies, freshness } = await getAccountsOverview(ctx, undefined);
 
-  return <Accounts accounts={accounts} currencies={currencies} baseCurrency={baseCurrency} />;
+  return <Sources accounts={accounts} currencies={currencies} freshness={freshness} />;
 }
