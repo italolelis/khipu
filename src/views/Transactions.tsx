@@ -13,7 +13,8 @@ import { SuggestRules } from "@/components/ai/SuggestRules";
 import { SuggestStructure } from "@/components/ai/SuggestStructure";
 import { ReviewCard, useReviewQueue, type ReviewCat, type ReviewGroupView } from "@/components/transactions/ReviewCard";
 import { TransactionTable } from "@/components/transactions/TransactionTable";
-import type { LeadMoney, TransactionsLead } from "@/lib/transactions/lead";
+import { transactionsLead, type LeadMoney } from "@/lib/transactions/lead";
+import type { CurrencyTotal } from "@/lib/transactions/query";
 
 /* ---------------------------------------------------------------------------
    The Transactions ledger, the All tab (khipu-private#107, ADR-0039).
@@ -45,9 +46,10 @@ function Net({ money }: { money: LeadMoney }) {
 }
 
 export function Transactions({
-  lead, span, reviewCount, groups, categories, aiConnected, table,
+  queue: wholeQueue, span, reviewCount, groups, categories, aiConnected, table,
 }: {
-  lead: TransactionsLead;
+  /** The whole Review queue, not the window of groups below: its rows, merchants and money per currency. */
+  queue: { rows: number; merchants: number; totals: CurrencyTotal[] };
   /** The span the history covers, for the filtered band's caption. A count with no window is not a fact. */
   span: { first: string | null; last: string | null };
   /** Uncategorised Transactions plus model Rules to confirm: the Review tab's figure. */
@@ -62,6 +64,13 @@ export function Transactions({
   const queue = useReviewQueue(groups, categories);
   const { flash } = queue;
   const { counts, rows } = table;
+  /* DECIDED HERE, FROM THE SAME NUMBERS THE TABLE'S HEADER AND FOOTER PRINT
+     (`table.total` and `table.totals`), so the band and the footer cannot describe
+     different sets. */
+  const lead = transactionsLead({
+    queueRows: wholeQueue.rows, queueMerchants: wholeQueue.merchants, queueTotals: wholeQueue.totals,
+    matches: table.total, matchTotals: table.totals,
+  });
 
   const hero = lead.kind === "queue" ? (
     lead.money.kind === "one" ? (

@@ -1,8 +1,7 @@
-import { institutionLabel } from "@/lib/sources/registry";
 import type { CurrencyTotal } from "@/lib/transactions/query";
 
 /* ---------------------------------------------------------------------------
-   What Transactions leads with, and how a row names its account (ADR-0039).
+   What Transactions leads with (ADR-0039).
 
    THE BAND LEADS WITH THE TASK WHILE THERE IS ONE. Transactions had no figure of
    its own: the hero quoted the ledger's row count, which is the one thing the
@@ -20,6 +19,10 @@ import type { CurrencyTotal } from "@/lib/transactions/query";
    never from rows on screen. Over several currencies it is `many`, not a sum:
    adding a euro and a real is the 1:1 assumption that once put R$10,000 on the
    cashflow chart as €10,000.
+
+   PURE AND IMPORT-LIGHT ON PURPOSE: the Transactions view is a client component
+   and calls this, so nothing here may reach the source registry (that is
+   `account-label.ts`, which only the server reads).
 --------------------------------------------------------------------------- */
 
 /** What a set of rows comes to: one total, several that cannot be added, or nothing. */
@@ -55,19 +58,4 @@ export function transactionsLead(input: {
     };
   }
   return { kind: "filtered", count: input.matches, money: moneyOf(input.matchTotals) };
-}
-
-/**
- * An account as a row names it: "Wise EUR", not "EUR".
- *
- * Two accounts called "EUR" at two banks are indistinguishable in a list of
- * rows, and the institution is the part that tells them apart. It is left out
- * when the name already says it ("Trade Republic depot"), and when there is no
- * institution to name: an account added by hand has none, and "Added by hand
- * Wallet" is a description of how the row got here, not of where the money is.
- */
-export function accountLabel(institution: string | null | undefined, name: string): string {
-  const bank = institution?.trim();
-  if (!bank || bank === institutionLabel(null)) return name;
-  return name.toLowerCase().includes(bank.toLowerCase()) ? name : `${bank} ${name}`;
 }

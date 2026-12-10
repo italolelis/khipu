@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FORBIDDEN, heroOf, mockNavigation, pageContract, privacyContract, render, text } from "./render";
-import { transactionsLead } from "@/lib/transactions/lead";
 import type { Row } from "@/components/transactions/TransactionTable";
 
 mockNavigation("/transactions");
@@ -14,7 +13,8 @@ const { Transactions } = await import("@/views/Transactions");
    and with the filtered set at exactly zero, the Review card works inline and
    writes its Rule through the same buttons the Review tab has, and every amount
    is behind <Money>. The decision itself is `transactionsLead`'s and is asserted
-   on the function; this file asserts it reaches the page.
+   on the function; this file asserts it reaches the page. The table's own
+   total is the ledger's filtered set, so it is fixed here at 906.
 --------------------------------------------------------------------------- */
 
 const cats = [
@@ -32,16 +32,12 @@ const rows: Row[] = [{
 
 const draw = (over: { queue?: boolean; money?: "one" | "many"; reviewCount?: number } = {}) => {
   const queue = over.queue ?? true;
-  const lead = transactionsLead({
-    queueRows: queue ? 35 : 0, queueMerchants: queue ? 5 : 0,
-    queueTotals: queue
-      ? (over.money === "many" ? [{ currency: "BRL", amount: -250 }, { currency: "EUR", amount: -1160 }] : [{ currency: "EUR", amount: -1160 }])
-      : [],
-    matches: 906, matchTotals: [{ currency: "EUR", amount: 2117.13 }],
-  });
+  const totals = queue
+    ? (over.money === "many" ? [{ currency: "BRL", amount: -250 }, { currency: "EUR", amount: -1160 }] : [{ currency: "EUR", amount: -1160 }])
+    : [];
   return render(
     <Transactions
-      lead={lead} span={{ first: "2016-01-04", last: "2026-12-09" }}
+      queue={{ rows: queue ? 35 : 0, merchants: queue ? 5 : 0, totals }} span={{ first: "2016-01-04", last: "2026-12-09" }}
       reviewCount={over.reviewCount ?? (queue ? 35 : 0)}
       groups={queue ? groups : []} categories={cats} aiConnected
       table={{

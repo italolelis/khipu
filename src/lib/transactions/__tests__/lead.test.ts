@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { accountLabel, transactionsLead } from "../lead";
+import { accountLabel } from "../account-label";
+import { transactionsLead } from "../lead";
 
 /* ---------------------------------------------------------------------------
    What Transactions leads with (ADR-0039), as a function of two sets: the Review

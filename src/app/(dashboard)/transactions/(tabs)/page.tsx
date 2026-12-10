@@ -1,6 +1,5 @@
 import { Transactions } from "@/views/Transactions";
 import { currentScope } from "@/lib/auth/current";
-import { accountLabel, transactionsLead } from "@/lib/transactions/lead";
 import { sessionContext } from "@/services/operation";
 import {
   getTransactionsContext, listTransactions, parseTransactionFilter,
@@ -53,20 +52,14 @@ export default async function TransactionsPage(
   const accountRows = context.accounts;
   /* THE INSTITUTION IS PART OF THE NAME A ROW CARRIES: two accounts called "EUR"
      at two banks are the same row to a reader otherwise. */
-  const accounts = new Map(accountRows.map((a) => [a.id, accountLabel(a.institution, a.name)]));
+  const accounts = new Map(accountRows.map((a) => [a.id, a.label]));
   const splitParts = new Map<number, number>(context.splitParts);
-
-  const lead = transactionsLead({
-    queueRows: counts.uncategorised,
-    queueMerchants: review.groupCount ?? 0,
-    queueTotals: queueTotals?.totals ?? [],
-    matches: page.total,
-    matchTotals: page.totals,
-  });
 
   return (
     <Transactions
-      lead={lead}
+      queue={{
+        rows: counts.uncategorised, merchants: review.groupCount ?? 0, totals: queueTotals?.totals ?? [],
+      }}
       span={context.span}
       reviewCount={review.reviewCount}
       groups={review.groups}
@@ -104,7 +97,7 @@ export default async function TransactionsPage(
         page: page.page,
         pageCount: page.pageCount,
         pageSize: page.pageSize,
-        accountList: accountRows.map((a) => ({ id: a.id, name: accountLabel(a.institution, a.name) })),
+        accountList: accountRows.map((a) => ({ id: a.id, name: a.label })),
         query: { q: filter.q, category: filter.categoryId, account: filter.accountId, kind: filter.kind },
         /* `synced` is what warns about the double-count: an account with a source
            key that is not one this app minted has an importer behind it, and
