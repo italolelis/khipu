@@ -37,6 +37,7 @@ import {
 import { parseAccountKind } from "@/lib/schema";
 import { hasCredentials } from "@/lib/sources/credentials";
 import { institutionLabel } from "@/lib/sources/registry";
+import { accountLabel } from "@/lib/transactions/account-label";
 import {
   parseFilter, queryTransactions, type CurrencyTotal, type TransactionFilter, type TransactionRow,
 } from "@/lib/transactions/query";
@@ -124,6 +125,8 @@ export type TransactionsContext = {
   accounts: Array<{
     id: string; name: string; currency: string; kind: ReturnType<typeof parseAccountKind>;
     institution: string; synced: boolean;
+    /** How a row names this account: the institution with the name, "Wise EUR" (khipu-private#107). */
+    label: string;
   }>;
   /** Parts per split transaction; an absent key means "not split". */
   splitParts: Array<[number, number]>;
@@ -168,6 +171,7 @@ export const getTransactionsContext = defineOperation({
         id: a.id, name: a.name, currency: a.currency,
         kind: parseAccountKind(a.kind, a.name),
         institution: institutionLabel(a.institution),
+        label: accountLabel(institutionLabel(a.institution), a.name),
         /* `synced` is what warns about the double-count: a source key this app
            did not mint means an importer sits behind the account. */
         synced: Boolean(a.sourceKey && !a.sourceKey.startsWith("manual-")),
