@@ -170,8 +170,8 @@ export function Cashflow({
         <p>
           Cashflow is built by grouping transactions into months, so there is nothing to
           group until some are imported.{" "}
-          <Link href="/import" className="underline">Bring a statement in</Link>, or connect
-          a bank under <Link href="/settings" className="underline">Settings</Link>.
+          <Link href="/sources/import" className="underline">Bring a statement in</Link>, or connect
+          a bank under <Link href="/sources/connections" className="underline">Connections</Link>.
         </p>
         <p>
           Nothing needs configuring first — months are derived from the transactions

@@ -154,7 +154,7 @@ export function AppBar({
               cluster" names every control allowed here, links included, so the next
               thing to land needs an argument in a diff rather than a quiet commit. */}
           <Button asChild variant="ghost" size="icon">
-            <Link href="/import" aria-label="Import a statement" title="Import">
+            <Link href="/sources/import" aria-label="Import a statement" title="Import">
               <FileUp className="size-3.5" />
             </Link>
           </Button>

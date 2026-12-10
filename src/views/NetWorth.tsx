@@ -97,8 +97,8 @@ export function NetWorth({ data, equity, baselineLiving }: {
         <p>
           Net worth adds up what is owned and subtracts what is owed, so it needs at
           least one account, holding or property before it can state anything.{" "}
-          <Link href="/import" className="underline">Bring a statement in</Link>, or connect
-          a bank or broker under <Link href="/settings" className="underline">Settings</Link>.
+          <Link href="/sources/import" className="underline">Bring a statement in</Link>, or connect
+          a bank or broker under <Link href="/sources/connections" className="underline">Connections</Link>.
         </p>
         <p>
           The figure above counts accounts, not money. A net worth of €0 is not shown in

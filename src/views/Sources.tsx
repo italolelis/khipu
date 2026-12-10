@@ -40,9 +40,11 @@ import type { Freshness } from "@/lib/source-freshness";
    (`lib/source-freshness.ts`). The group they sit in is named "Added by hand", which
    is a group in the table and would be a bank in this figure.
 
-   IMPORT AND CONNECTIONS ARE NOT TABS OF THIS PAGE YET. They become tabs in #116, and
-   until then each is reached from the sentence under the table, so moving the page
-   does not strand the reader who came here to bring a file in.
+   IMPORT AND CONNECTIONS ARE ITS NEIGHBOURING TABS (#116). The sentence that used
+   to sit under the table, because they were reached from here by a link, is gone:
+   the strip above the page says the same thing and is on every tab. The empty state
+   keeps its links, because there the strip is the only other pointer and a reader
+   with no accounts is the one who most needs to be told what to do next.
 --------------------------------------------------------------------------- */
 
 export function Sources({ accounts, currencies, freshness }: {
@@ -68,8 +70,8 @@ export function Sources({ accounts, currencies, freshness }: {
             seven institutions this app knows are file-based, so a reader with no
             accounts is more likely to be holding an export than credentials. */}
         <p>
-          <Link href="/import" className="underline">Bring a statement in</Link>, connect a
-          bank under <Link href="/settings" className="underline">Settings</Link>, or add an
+          <Link href="/sources/import" className="underline">Bring a statement in</Link>, connect a
+          bank under <Link href="/sources/connections" className="underline">Connections</Link>, or add an
           account by hand below.
         </p>
         <AccountsTable accounts={accounts} currencies={currencies} freshness={freshness} />
@@ -138,10 +140,6 @@ export function Sources({ accounts, currencies, freshness }: {
       >
         <AccountsTable accounts={accounts} currencies={currencies} freshness={freshness} />
       </Section>
-      <p className="text-[12.5px] text-muted-foreground">
-        <Link href="/import" className="underline">Bring a statement in</Link>, or manage
-        connected banks under <Link href="/settings" className="underline">Settings</Link>.
-      </p>
     </Page>
   );
 }

@@ -33,7 +33,7 @@ import { join } from "node:path";
    IMPORT, because that is what re-appears first.
 --------------------------------------------------------------------------- */
 
-/* EVERY PANEL IS A ROUTE (khipu-private#413), so the guard reads all five pages: a forbidden read
+/* EVERY PANEL IS A ROUTE (khipu-private#413), so the guard reads every page: a forbidden read
    re-appearing on any tab is the regression, not only on the first. */
 const SETTINGS_PANEL_PAGES = globSync("src/app/(dashboard)/settings/(tabs)/**/page.tsx", { cwd: process.cwd() })
   .map((f) => join(process.cwd(), f));
@@ -107,7 +107,7 @@ test("and the guard is reading the imports it thinks it is", () => {
   const imports = [...source.matchAll(/import\s*\{([^}]+)\}\s*from\s*"[^"]+"/g)]
     .flatMap((m) => m[1]!.split(",").map((s) => s.trim()));
 
-  assert.equal(SETTINGS_PANEL_PAGES.length, 4, "one page per Settings panel");
+  assert.equal(SETTINGS_PANEL_PAGES.length, 3, "one page per Settings panel");
   assert.equal(RULES_PAGES.length, 1, "the rules page is read from the Transactions tab it moved to");
   assert.ok(imports.length > 10, `only ${imports.length} imports parsed out of the settings page`);
   /* The pages still compose the panels, so these two must be in what was read —

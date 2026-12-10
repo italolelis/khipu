@@ -268,7 +268,7 @@ test("WITH NOTHING RECORDED IT COUNTS ACCOUNTS, NOT MONEY", () => {
      failed when the empty state started pointing at Import as well — a test that
      pins a sentence makes rewording a failure, and rewording was the point. What
      has to hold is that the reader is sent somewhere they can act. */
-  assert.match(html, /href="\/import"/);
+  assert.match(html, /href="\/sources\/import"/);
   assert.doesNotMatch(read, /`accounts`/);
 });
 

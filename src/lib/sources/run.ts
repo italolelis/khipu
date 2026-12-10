@@ -83,8 +83,8 @@ export async function pullSource(
        A revalidation that cannot run (a pull started outside a request, as the
        tests do) must not turn a finished pull into a failed job. */
     try {
-      revalidatePath("/"); revalidatePath("/settings"); revalidatePath("/transactions");
-      revalidatePath("/accounts"); revalidatePath("/import");
+      revalidatePath("/"); revalidatePath("/sources/connections"); revalidatePath("/transactions");
+      revalidatePath("/accounts"); revalidatePath("/sources/import");
     } catch { /* nothing to revalidate outside a Next request */ }
   }
 }

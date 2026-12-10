@@ -114,7 +114,7 @@ rather than an exemption from it.
 
 **Conditional copy is deliberately outside it** — setup hints, field helps, preview
 strings, 889 words of it. Explanation behind a click is where explanation belongs,
-and the per-institution export hint on `/import` is that pattern chosen as the
+and the per-institution export hint on `/sources/import` is that pattern chosen as the
 answer to this very problem; budgeting it would penalise the fix.
 
 That also settled the Financial profile reading, which was 190 words. 54 of them

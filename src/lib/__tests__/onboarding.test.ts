@@ -240,7 +240,7 @@ test("with no connections at all, fetching offers NOTHING rather than the step b
     "the fetch step still points somewhere, which duplicates the step below it");
   assert.notEqual(fetch.cta, importStep.cta,
     "two adjacent steps offer the reader the same words");
-  assert.equal(importStep.href, "/import", "the step that DOES mean it lost its destination");
+  assert.equal(importStep.href, "/sources/import", "the step that DOES mean it lost its destination");
 });
 
 test("an account with no connection still counts as connected", async () => {
@@ -260,7 +260,7 @@ test("A READER WITH NOTHING IS OFFERED IMPORT, AND IT LEADS TO THE IMPORT ROUTE"
   const step = (await onboarding(sc)).steps.find((x) => x.id === "import")!;
 
   assert.equal(step.done, false);
-  assert.equal(step.href, "/import");
+  assert.equal(step.href, "/sources/import");
   assert.equal(step.action, undefined, "there is no button that can import a file for you");
   // The reason, not an instruction — the convention the whole list follows.
   assert.doesNotMatch(step.why, /^(Go|Click|Open|Upload|Import|Press)\b/);
@@ -311,7 +311,7 @@ test("CONNECTING IS ABOUT CONNECTIONS ONLY, and says where they are kept", async
   const sc = await freshUser();
   const connect = (await onboarding(sc)).steps.find((x) => x.id === "connect")!;
 
-  assert.equal(connect.href, "/settings");
+  assert.equal(connect.href, "/sources/connections");
   assert.doesNotMatch(connect.title, /upload|file|statement/i);
 });
 

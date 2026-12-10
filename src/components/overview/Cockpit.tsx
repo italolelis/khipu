@@ -77,7 +77,7 @@ export function Attention({ data }: { data: Overview }) {
     key: `gap-${g.name}`, icon: Unplug, tone: "warn",
     title: `${g.name} ${g.failing ? "stopped syncing" : "has not synced lately"}`,
     meta: <>a gap in the data since <Dt iso={g.since} /></>, metaTone: "muted",
-    href: "/settings",
+    href: "/sources",
   }));
   const findings: Card[] = [...signals.worthMoney, ...severe].map((s) => {
     const valued = s.annualValue !== undefined;

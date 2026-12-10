@@ -149,7 +149,7 @@ export async function onboarding(scope: Scope): Promise<Onboarding> {
       why: "Stored credentials let Khipu fetch new movements on its own, so the record keeps " +
         "itself current instead of waiting for your next export.",
       done: connected,
-      href: "/settings",
+      href: "/sources/connections",
       cta: connected ? "Add another" : "Connect a source",
       detail: connections > 0
         ? `${connections} connected${accounts ? `, ${accounts} accounts` : ""}`
@@ -200,7 +200,7 @@ export async function onboarding(scope: Scope): Promise<Onboarding> {
         "file you export yourself. It is read on this machine, and you see what would be " +
         "added before anything is written.",
       done: statements > 0,
-      href: "/import",
+      href: "/sources/import",
       cta: statements > 0 ? "Import another" : "Import a statement",
       detail: statements > 0
         ? `${statements} ${statements === 1 ? "statement" : "statements"} imported`

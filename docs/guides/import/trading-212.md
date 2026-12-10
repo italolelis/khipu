@@ -1,6 +1,6 @@
 # Trading 212
 
-**Route:** connect · **Where:** the Trading 212 app, then Khipu's **Settings → Connections**
+**Route:** connect · **Where:** the Trading 212 app, then Khipu's **Sources → Connections**
 
 Connect once and Khipu fetches your positions, already priced by Trading 212, with your full order and dividend history. Khipu only reads; it never places orders.
 
@@ -14,7 +14,7 @@ Connect once and Khipu fetches your positions, already priced by Trading 212, wi
    - **history**, for your orders and dividends
    - **account**, for your **cash balance**. This one is easy to skip, and without it Khipu can't show how much cash is uninvested.
 5. Copy the key. If Trading 212 gives you a key *and* a secret, copy both.
-6. In Khipu, open **Settings → Connections**, find **Trading 212**, click **Connect**, and paste the **API key**, plus the **API secret** if you got one.
+6. In Khipu, open **Sources → Connections**, find **Trading 212**, click **Connect**, and paste the **API key**, plus the **API secret** if you got one.
 
 ## Things that trip people up
 

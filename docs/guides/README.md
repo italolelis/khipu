@@ -4,7 +4,7 @@ Khipu reads your accounts in one of two ways, depending on what each provider al
 
 | | How | What you do |
 |---|---|---|
-| **Connect** | Khipu fetches your data on its own, on a schedule | Create a key once, paste it into **Settings → Connections** |
+| **Connect** | Khipu fetches your data on its own, on a schedule | Create a key once, paste it into **Sources → Connections** |
 | **Export a file** | You download a statement and upload it | Repeat whenever you want the figures up to date |
 
 Wherever a provider offers a connection, use it. You set it up once and Khipu stays current without you. Files are for providers that don't offer one, and for most banks that's the only option.

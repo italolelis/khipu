@@ -6,6 +6,9 @@ import { sessionContext } from "@/services/operation";
 export const dynamic = "force-dynamic";
 
 /* ---------------------------------------------------------------------------
+   Sources → Import, the second tab (#116, ADR-0038). It was `/import`, a route of its
+   own; that address redirects here through `MOVED_ROUTES`, query kept.
+
    THE ROUTE, AND `src/app/import/actions.ts` IS NOT ONE. That folder holds
    `stageStatement` and `commitStatement` and has no `page.tsx`, so it
    contributes no path — the same arrangement `app/transactions/actions.ts`

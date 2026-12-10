@@ -51,7 +51,11 @@ export type ApiSourceDescriptor = Pick<
   SourceAdapter, "id" | "name" | "description" | "setupHint" | "capabilities" | "backfill"
 > & { credentialFields: NonNullable<SourceAdapter["credentialFields"]> };
 
-/** The panels, which are `SETTINGS_PANELS`' keys (a test holds the two together). */
+/**
+ * The panels, which are `SETTINGS_PANELS`' keys plus `connections`, which left Settings
+ * for Sources' Connections tab (#116) and keeps its name here because this Operation is
+ * the API's and `getSettings` is still how that tab reads.
+ */
 export type SettingsPanel = "connections" | "providers" | "financial-profile" | "preferences";
 
 /** What each panel draws, tagged so a page can narrow the union with `expectPanel`. */

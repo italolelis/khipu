@@ -51,10 +51,12 @@ const SURFACES: Array<{ name: string; path: string }> = [
      hardcoded id in a folder of real balances is the same trade the rest of this
      file makes, and it captures nothing if the row is gone. */
   { name: "equity-grant", path: "/equity/2" },
+  /* `/settings` IS PROVIDERS SINCE #116, and it still carries the BANK-CONNECTIONS SETUP
+     CARD (#83): a card that is three steps with a copyable URL is exactly what page
+     height and a phone width show up. Connections draws the same card inline. */
   { name: "settings", path: "/settings" },
-  /* THE BANK-CONNECTIONS SETUP CARD (#83) lives here, and a card that is three steps
-     with a copyable URL is exactly what page height and a phone width show up. */
-  { name: "settings-providers", path: "/settings/providers" },
+  { name: "sources-connections", path: "/sources/connections" },
+  { name: "sources-import", path: "/sources/import" },
 ];
 
 for (const theme of ["light", "dark"] as const) {

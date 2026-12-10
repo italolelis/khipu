@@ -17,7 +17,7 @@ import {
 } from "./bank-model";
 
 /* ---------------------------------------------------------------------------
-   SETTINGS › CONNECTIONS › CONNECT A BANK (#83, spec #73 stories 12 to 15).
+   SOURCES › CONNECTIONS › CONNECT A BANK (#83, spec #73 stories 12 to 15).
 
    A COUNTRY, A SEARCHABLE LIST, A VALIDITY, AND A BUTTON THAT LEAVES. The reader
    signs in at their bank, not here; pressing Connect sends the browser to the
@@ -36,7 +36,9 @@ import {
    WITHOUT A WORKING APPLICATION OR AN HTTPS ADDRESS THERE IS NO LIST, and the
    panel says which is missing and where to fix it. A list that ends in a refusal
    after the reader chose a bank is the worse order. The application is named only
-   as "your bank application", with a link to the one card that names the vendor.
+   as "your bank application". The Connections page draws the one card that names the
+   vendor in this panel's place until the application works (#116); the link is for a
+   caller that has no card to draw, and goes to where the same card lives in Settings.
 
    THE PICKER IS A PLAIN FUNCTION OF ITS PROPS (`BankPicker`) so a server render can
    draw its states; the panel owns the state and the fetch.
@@ -149,7 +151,7 @@ export function ConnectBankPanel({ application, connect, residence }: {
       {application.state !== "connected" ? (
         <Callout>
           Connecting a bank needs your bank application. Set it up under{" "}
-          <Link href="/settings/providers" className="underline">Providers, in Bank connections</Link>.
+          <Link href="/settings" className="underline">Providers, in Bank connections</Link>.
         </Callout>
       ) : !connect.available ? (
         <Callout variant="warn">{connect.reason ?? "Connecting a bank is not available here."}</Callout>

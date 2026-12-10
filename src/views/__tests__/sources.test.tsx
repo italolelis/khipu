@@ -188,9 +188,17 @@ test("THE EMPTY STATE SAYS WHAT A SOURCE IS FOR and leads with a count of nothin
   assert.match(text(html), /Bring a statement in/);
 });
 
-test("IMPORT AND CONNECTIONS ARE STILL REACHABLE FROM HERE, until they are tabs of this page", () => {
-  const html = draw([account()]);
-  assert.match(html, /href="\/import"/);
+test("IMPORT AND CONNECTIONS ARE TABS NOW, so the page has no sentence of its own pointing at them (#116)", () => {
+  /* The strip is the section's layout's and is asserted on the navigation table
+     (`section-tabs.test.ts`); what this view owes is that it no longer repeats the
+     strip under a populated table, and that an EMPTY one still says where to go, at
+     the routes the tabs live at and never the old ones. */
+  const populated = draw([account()]);
+  assert.doesNotMatch(populated, /href="\/import"|href="\/settings"/);
+  const empty = draw([]);
+  assert.match(empty, /href="\/sources\/import"/);
+  assert.match(empty, /href="\/sources\/connections"/);
+  assert.doesNotMatch(empty, /href="\/import"|href="\/settings"/);
 });
 
 test("THE STAT ROW COUNTS ACCOUNTS BY HOW THEY ARRIVE, at most four tiles", () => {

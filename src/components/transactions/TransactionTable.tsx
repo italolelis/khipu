@@ -281,8 +281,8 @@ export function TransactionTable({
       {rows.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border px-6 py-16 text-center text-[13px] text-muted-foreground">
           No transactions yet.{" "}
-          <Link href="/import" className="underline">Bring a statement in</Link>, connect a
-          source under <Link href="/settings" className="underline">Settings</Link> and hit
+          <Link href="/sources/import" className="underline">Bring a statement in</Link>, connect a
+          source under <Link href="/sources/connections" className="underline">Connections</Link> and hit
           Sync, or add one by hand.
         </div>
       ) : (

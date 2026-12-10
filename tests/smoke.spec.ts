@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ACCOUNT_NAV, EQUITY_NAV, FRAME, GOALS_NAV, NAV_GROUPS, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SUB_NAVS, TAX_NAV, subHref } from "../src/lib/navigation";
+import { ACCOUNT_NAV, EQUITY_NAV, FRAME, GOALS_NAV, NAV_GROUPS, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SOURCES_NAV, SUB_NAVS, TAX_NAV, subHref } from "../src/lib/navigation";
 import { leadsWithGreeting, leadsWithTitle, TITLE_ROUTES } from "../src/lib/page-contract";
 import { PRIVACY_EXEMPT } from "../src/lib/privacy-exempt";
 import { amountPattern } from "../src/lib/format";
@@ -561,6 +561,30 @@ test.describe("routes", () => {
     const res = await request.get("/accounts?filter=x", { maxRedirects: 0 });
     expect(res.status()).toBe(308);
     expect(res.headers()["location"] ?? "").toMatch(/\/sources\?filter=x$/);
+  });
+
+  test("the old /import and /settings/providers addresses redirect and keep their query (#116)", async ({ request }) => {
+    /* Import became Sources' second tab, and Providers took the bare `/settings`
+       when Connections left (`MOVED_ROUTES`). `/settings` itself is not a moved
+       route and answers 200: a bookmark to it lands on Providers, not a 404. */
+    const imp = await request.get("/import?x=1", { maxRedirects: 0 });
+    expect(imp.status()).toBe(308);
+    expect(imp.headers()["location"] ?? "").toMatch(/\/sources\/import\?x=1$/);
+    const providers = await request.get("/settings/providers?x=1", { maxRedirects: 0 });
+    expect(providers.status()).toBe(308);
+    expect(providers.headers()["location"] ?? "").toMatch(/\/settings\?x=1$/);
+  });
+
+  test("Sources' tabs are routes: Accounts, Import and Connections, in the strip under the title (#116)", async ({ page }) => {
+    await page.goto("/sources");
+    const tabs = page.getByRole("navigation", { name: "Sources readings" });
+    await expect(tabs.getByRole("link")).toHaveText(SOURCES_NAV.items.map((i) => i.label));
+    await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);
+    await tabs.getByRole("link", { name: "Connections", exact: true }).click();
+    await page.waitForURL(/\/sources\/connections$/);
+    await expect(tabs.getByRole("link", { name: "Connections", exact: true })).toHaveAttribute("aria-current", "page");
+    // The rail keeps ONE row, marked, whichever tab is open: a tab is not a rail row.
+    await expect(rail(page).getByRole("link", { name: "Sources", exact: true })).toHaveAttribute("aria-current", "page");
   });
 
   /* SETTINGS USED TO BE A DEAD END. The app bar's middle slot held either the
@@ -2103,7 +2127,7 @@ test.describe("settings", () => {
        provider credential and a choice of model. Both halves are asserted, since
        "one reading" is only an improvement if neither half was dropped in the
        merge. */
-    await page.goto("/settings/providers");
+    await page.goto("/settings");
     /* TWO FIGURES AND TWO WORDS, WHICH USED TO BE TWO FIGURES AND ONE. The
        reading's hint beside the heading counts instruments MATCHED to a listing
        — "123/125 matched · $0.80", which is how two readings' figures fit in one
@@ -2163,20 +2187,19 @@ test.describe("settings", () => {
     const tabs = page.getByRole("navigation", { name: "Settings readings" });
     await expect(tabs).toBeVisible();
 
-    /* CONNECTIONS, NOT SOURCES. A Source is an institution and a Connection is
-       stored credentials for one; this reading manages only the second, which is
-       what the rename makes true on screen — see GLOSSARY.md § How data gets in. */
-    await expect(tabs.getByRole("link", { name: "Connections", exact: true }))
+    /* PROVIDERS IS THE BARE ROUTE AND THE FIRST TAB: Connections, which was both,
+       left for Sources (#116, ADR-0038), and a bookmark to `/settings` must land on a
+       page. Three tabs are left, and Connections is none of them. */
+    await expect(tabs.getByRole("link")).toHaveText(["Providers", "Financial profile", "Preferences"]);
+    await expect(tabs.getByRole("link", { name: "Providers", exact: true }))
       .toHaveAttribute("aria-current", "page");
-    /* "Connected" is this reading's own heading, which is the thing that has to
-       appear and disappear. */
-    await expect(page.getByText("Connected", { exact: true })).toBeVisible();
+    await expect(page.getByText("OpenRouter").first()).toBeVisible();
 
-    await tabs.getByRole("link", { name: "Providers" }).click();
-    await expect(page).toHaveURL(/\/settings\/providers$/);
-    await expect(page.getByText("Connected", { exact: true })).toBeHidden();
+    await tabs.getByRole("link", { name: "Financial profile" }).click();
+    await expect(page).toHaveURL(/\/settings\/financial-profile$/);
+    await expect(page.getByText("OpenRouter")).toBeHidden();
     // And the strip follows the URL, which is what makes the mark trustworthy.
-    await expect(tabs.getByRole("link", { name: "Providers" }))
+    await expect(tabs.getByRole("link", { name: "Financial profile" }))
       .toHaveAttribute("aria-current", "page");
     await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);
     // Back returns to the first panel at the bare route.
@@ -2212,13 +2235,13 @@ test.describe("settings", () => {
   });
 
   test("a deep link opens the right section", async ({ page }) => {
-    /* IT USED TO DEEP-LINK `#activity`, which is now a reading on `/import`. The
+    /* IT USED TO DEEP-LINK `#activity`, which is now a reading on `/sources/import`. The
        claim is that the address resolves to one mounted reading, so any reading
        proves it; this one is the last in the strip, so it also proves the fallback
        is not what answered. */
     await page.goto("/settings/preferences");
     await expect(page.getByText("Display", { exact: true })).toBeVisible();
-    await expect(page.getByText("Connected", { exact: true })).toBeHidden();
+    await expect(page.getByText("OpenRouter")).toBeHidden();
   });
 
   test("Settings' and Account's tab strips scroll rather than wrap @responsive", async ({ page }) => {
@@ -2241,7 +2264,7 @@ test.describe("settings", () => {
        import warnings became durable this is the only place the app admits that
        something looked wrong. A reader who has just accepted a Statement now sees
        what happened without navigating. */
-    await page.goto("/import");
+    await page.goto("/sources/import");
     await expect(page.getByText("Import history")).toBeVisible();
     await expect(rail(page).getByRole("link", { name: "Activity", exact: true }))
       .toHaveCount(0);
@@ -2676,9 +2699,13 @@ const PAGES = [
   /* THE THREE ROUTES THIS EFFORT ADDED, measured from their first commit. Settings
      spent a year as the only route the contract could not see and that is the whole
      reason two of these exist; a new route should not start life the same way.
-     `/import` and `/sources` lead with a figure, `/account` with a title. `/sources`
-     was `/accounts` until #103, and the old address answers with a redirect. */
-  "/import", "/sources", "/account",
+     `/sources` leads with a figure, `/account` with a title. `/sources` was
+     `/accounts` until #103, and the old address answers with a redirect. */
+  "/sources", "/account",
+  /* SOURCES' OTHER TWO TABS (#116, ADR-0038): Import (upload and history, which was
+     `/import`) and Connections (which was Settings' first tab). Each leads with a
+     figure, so neither is on `TITLE_ROUTES`. */
+  "/sources/import", "/sources/connections",
   /* A TAB IS A ROUTE, AND A ROUTE IS WALKED (ADR-0030). Equity's Employers tab
      has its own table, its own tiles and its own empty state; as `/equity/employers`
      it joins this loop like any page, which is what the `?view=` entries could only
@@ -2686,8 +2713,9 @@ const PAGES = [
      readings are measured by their own loops further down until they move. */
   "/equity/employers",
   /* SETTINGS' PANELS AND ACCOUNT'S READINGS ARE ROUTES TOO (khipu-private#413). Each is on
-     `TITLE_ROUTES`, so this loop asserts the title shape and no card on every one. */
-  "/settings/providers", "/settings/financial-profile", "/settings/preferences",
+     `TITLE_ROUTES`, so this loop asserts the title shape and no card on every one.
+     Providers is the bare `/settings` above since Connections left (#116). */
+  "/settings/financial-profile", "/settings/preferences",
   "/account/security", "/account/tokens",
   /* Goals' Retirement tab, for the same reason. */
   "/goals/retirement",
@@ -2748,7 +2776,7 @@ async function openRoute(page: Page, route: string): Promise<string> {
  */
 const UNPORTED = [
   "/transactions", "/transactions/rules", "/settings", "/insurance", "/account",
-  "/settings/providers", "/settings/financial-profile", "/settings/preferences",
+  "/settings/financial-profile", "/settings/preferences",
   "/account/security", "/account/tokens",
 ] as const;
 
@@ -3409,11 +3437,12 @@ const PRIVACY_NO_MARKERS = new Map<string, string>([
   ...ACCOUNT_NAV.items.map((item) =>
     [subHref(ACCOUNT_NAV, item.key), "account reading — identity and tokens, no financial figures"] as const,
   ),
-  ["/import", "upload UI and history warnings — amounts only appear in preview messages, not in the loaded state"],
+  ["/sources/import", "upload UI and history warnings — amounts only appear in preview messages, not in the loaded state"],
+  ["/sources/connections", "credential states and bank consents — a count of connections, no financial figures"],
   ["/insurance", "Stub — leads with a count, never a sum (khipu-private#369, story 21)"],
-  /* /settings without a hash renders the connections panel (the first rail entry),
-     which lists API credential states only — no financial figures. */
-  ["/settings", "connections configuration panel — no financial figures"],
+  /* /settings without a hash renders the Providers panel (the first tab since
+     Connections left for Sources, #116) — keys and a model, no financial figures. */
+  ["/settings", "providers configuration panel — no financial figures"],
   ...SETTINGS_NAV.items.map((item) =>
     [subHref(SETTINGS_NAV, item.key), "settings configuration panel — no financial figures"] as const,
   ),

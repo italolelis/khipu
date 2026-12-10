@@ -432,7 +432,7 @@ async function buildSignals(scope: Scope): Promise<SignalReport> {
         `${mismatches[0]!.deltaPct > 0 ? "+" : ""}${mismatches[0]!.deltaPct.toFixed(1)}%. ` +
         `Every return figure is built on these quantities.`,
       action: "Usually a missing corporate action or a partial export. Re-import the full history.",
-      href: "/import",
+      href: "/sources/import",
       severity: "critical",
       basedOn: mismatches.slice(0, 3).map(
         (x) => `${x.name}: ${x.reconstructed.toFixed(2)} vs ${x.actual.toFixed(2)}`),

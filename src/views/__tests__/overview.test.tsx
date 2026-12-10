@@ -447,7 +447,7 @@ test("A BANK THAT STOPPED FEEDING THE FIGURES IS A CARD, FIRST — a gap in the 
   const card = element(html, 'data-card="gap-bunq"') ?? "";
   assert.match(reading(card), /bunq stopped syncing/);
   assert.match(reading(card), /a gap in the data since/);
-  assert.match(card, /href="\/settings"/, "and where to fix it");
+  assert.match(card, /href="\/sources"/, "and where to fix it");
 });
 
 test("and a healthy set of sources says nothing at all", () => {

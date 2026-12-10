@@ -9,7 +9,8 @@ import { SectionTabs } from "@/components/chrome/section-tabs";
    IT WAS 1,934 WORDS ACROSS NINE READINGS, 1,045 of them visible on arrival, and
    the reading the rail landed on put 236 words above the fold at 1440×900 against
    a budget of 160. Nine became five (see `SETTINGS_PANELS`) and Categories and rules then left for
-   Transactions (ADR-0038), so four; what is left is
+   Transactions (ADR-0038), so four, and Connections then left for Sources (#116), so
+   three: Providers, Financial profile and Preferences. What is left is
    configuration only: `docs/adr/0001-settings-is-configuration-only.md`.
 
    AND IT COST WHAT `/portfolio` COSTS, which was the other thing wrong with a page
@@ -25,9 +26,10 @@ import { SectionTabs } from "@/components/chrome/section-tabs";
    data to draw one: a hash never reaches the server, and a path does. Each tab's
    page asks `getSettings` for its own panel and nothing else.
 
-   THE READER IS OWNER-FIRST ON THESE FIVE, a decision rather than an oversight.
+   THE READER IS OWNER-FIRST ON THESE, a decision rather than an oversight.
    Connections and Import are beginner-first, and one voice was never going to fit
-   a first upload and a preferences form. What binds both is the budget: 160 words
+   a first upload and a preferences form. (Both left for Sources as tabs, #116, so
+   Settings is now owner-first throughout.) What binds both is the budget: 160 words
    above the fold. `SETTINGS_PANELS` is enumerated by the browser suite so every
    panel is measured, not only the first.
 

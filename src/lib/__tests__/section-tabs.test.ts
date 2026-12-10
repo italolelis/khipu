@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { leadsWithTitle } from "@/lib/page-contract";
 import {
   ACCOUNT_NAV, CASHFLOW_NAV, EQUITY_NAV, GOALS_NAV, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SUB_NAVS, TRANSACTIONS_NAV,
-  MOVED_ROUTES, legacyTabTarget, recordPath, splitTabs, subHref, tabActive, tabsFor,
+  MOVED_ROUTES, SOURCES_NAV, legacyTabTarget, recordPath, splitTabs, subHref, tabActive, tabsFor,
   type SubNav,
 } from "@/lib/navigation";
 
@@ -68,15 +68,18 @@ test("LEGACY ?view= AND #hash LINKS LAND ON THE MATCHING ROUTE", () => {
   assert.equal(legacyTabTarget(EQUITY_NAV, new URLSearchParams(""), "#nonsense"), null);
 });
 
-test("SETTINGS' FOUR PANELS AND ACCOUNT'S THREE READINGS ARE TABS AT ROUTES (khipu-private#413)", () => {
+test("SETTINGS' THREE PANELS AND ACCOUNT'S THREE READINGS ARE TABS AT ROUTES (khipu-private#413, #116)", () => {
+  /* PROVIDERS IS THE BARE ROUTE NOW. Connections was the first tab and so `/settings`;
+     it left for Sources (ADR-0038), and the first remaining tab takes the bare route,
+     which is what keeps a bookmark to `/settings` on a page instead of a 404. */
   assert.deepEqual(SETTINGS_NAV.items.map((i) => subHref(SETTINGS_NAV, i.key)), [
-    "/settings", "/settings/providers",
-    "/settings/financial-profile", "/settings/preferences",
+    "/settings", "/settings/financial-profile", "/settings/preferences",
   ]);
+  assert.equal(SETTINGS_NAV.items[0]!.key, "providers");
   assert.deepEqual(ACCOUNT_NAV.items.map((i) => subHref(ACCOUNT_NAV, i.key)), [
     "/account", "/account/security", "/account/tokens",
   ]);
-  assert.equal(tabsFor("/settings/providers"), SETTINGS_NAV);
+  assert.equal(tabsFor("/settings/preferences"), SETTINGS_NAV);
   assert.equal(tabsFor("/account/tokens"), ACCOUNT_NAV);
 });
 
@@ -250,4 +253,43 @@ test("THE MONTH IS MONTH'S ALONE: no tab carries ?month= to a reading it does no
   assert.equal(subHref(CASHFLOW_NAV, "trend", params), "/cashflow/trend");
   assert.equal(subHref(CASHFLOW_NAV, "committed", params), "/cashflow/committed");
   assert.deepEqual(CASHFLOW_NAV.carry, []);
+});
+
+/* ---------------------------------------------------------------------------
+   GETTING DATA IN IS ONE SECTION (#116, ADR-0038): Import and Connections are Sources'
+   second and third tabs, each at its own route, and the old addresses redirect.
+--------------------------------------------------------------------------- */
+
+test("SOURCES HAS THREE TABS AT THEIR OWN ROUTES: the bare route, Import and Connections", () => {
+  assert.deepEqual(SOURCES_NAV.items.map((i) => subHref(SOURCES_NAV, i.key)), [
+    "/sources", "/sources/import", "/sources/connections",
+  ]);
+  assert.deepEqual(SOURCES_NAV.items.map((i) => i.label).slice(1), ["Import", "Connections"]);
+  for (const href of ["/sources", "/sources/import", "/sources/connections"]) {
+    assert.equal(tabsFor(href), SOURCES_NAV, href);
+  }
+  assert.equal(tabActive(SOURCES_NAV, "/sources/connections"), "connections");
+  assert.equal(tabActive(SOURCES_NAV, "/sources"), SOURCES_NAV.items[0]!.key);
+  // A tab per reading, no overflow, no filter shared between them.
+  assert.deepEqual(splitTabs(SOURCES_NAV).overflow, []);
+  assert.deepEqual(SOURCES_NAV.carry, []);
+});
+
+test("THE OLD IMPORT ROUTE REDIRECTS TO ITS TAB, and Settings' old Providers address to its new bare route", () => {
+  assert.deepEqual(MOVED_ROUTES.find((m) => m.from === "/import"), { from: "/import", to: "/sources/import" });
+  /* PROVIDERS TOOK THE BARE ROUTE, so its old address is a moved route. `/settings`
+     itself is NOT one: it still has a page, and listing it would shadow that page. */
+  assert.deepEqual(MOVED_ROUTES.find((m) => m.from === "/settings/providers"), { from: "/settings/providers", to: "/settings" });
+  assert.equal(MOVED_ROUTES.find((m) => m.from === "/settings"), undefined);
+});
+
+test("EVERY SOURCES TAB LEADS WITH A FIGURE, so none is on the title-only list", () => {
+  for (const item of SOURCES_NAV.items) {
+    assert.ok(!leadsWithTitle(subHref(SOURCES_NAV, item.key)), `${item.key} is on TITLE_ROUTES but reports a figure`);
+  }
+  // And what Settings keeps is configuration: every one of its tabs is on the list.
+  for (const item of SETTINGS_NAV.items) {
+    assert.ok(leadsWithTitle(subHref(SETTINGS_NAV, item.key)), item.key);
+  }
+  assert.ok(!leadsWithTitle("/settings/providers"), "the old Providers route has no page and is no exemption");
 });

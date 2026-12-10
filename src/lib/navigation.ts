@@ -123,34 +123,6 @@ export const INSIGHTS: NavItem = {
   blurb: "What is worth doing, ranked by what it is worth a year.",
 };
 
-/**
- * Upload and its history. NOT A RAIL ROW SINCE #103: `SOURCES` took its place at the
- * head of the rail (ADR-0038), and this route stays, still named for the app bar
- * (`NAMED_ROUTES`) and linked from Sources, until #116 moves it under Sources as a tab.
- * What follows is why it was a row, and still why upload is a first-class reading.
- *
- * IT IS NOT ONE OF THE MONEY READINGS, it is how money reaches all four of them,
- * which is why it sits beside Overview rather than inside a group. Overview is
- * where things stand; this is the only row in the rail that is a thing the reader
- * DOES rather than a question they ask.
- *
- * IT USED TO BE THREE LEVELS DEEP INSIDE SETTINGS, which is the complaint this
- * whole effort started from. Five of the seven Sources arrive as a Statement the
- * reader exported themselves and the only reliably working Connection is one
- * broker, so upload is the primary way money enters this app — and it was the
- * hardest thing in it to find, while "Sync every connected source" was one click
- * from anywhere in the app bar. Those are the same intent and one of them was
- * hidden.
- */
-export const IMPORT: NavItem = {
-  key: "import",
-  label: "Import",
-  href: "/import",
-  status: "ready",
-  icon: FileUp,
-  blurb: "Bring a statement in, and read what the last one did.",
-};
-
 /* --- SOURCES (#103, ADR-0038). One delimited block, because other tickets edit this
    file at the same time. -------------------------------------------------------
 
@@ -159,8 +131,8 @@ export const IMPORT: NavItem = {
    account's Route and its latest day. It replaced TWO rows: Accounts, which sat last
    in Money although everything it reports is a stock and its two columns that appear
    nowhere else (how an account arrives, and its newest day) are exactly this
-   question, and Import, whose route stays until #116 moves its upload and history
-   under Sources as tabs. `/accounts` redirects here (`MOVED_ROUTES`).
+   question, and Import, whose upload and history are Sources' second tab now
+   (`SOURCES_NAV`, #116). `/accounts` and `/import` redirect here (`MOVED_ROUTES`).
 
    THE ONLY ROW THAT CARRIES THE `stale` COUNT (`RAIL_COUNT_ROWS`), read from
    `lib/source-freshness.ts` through the frame, the same function the page's hero
@@ -319,7 +291,7 @@ export const ACCOUNT_SECTION: NavItem = {
  * Account — they are behind the avatar — and the app bar must not go blank on them.
  * Two lists with one purpose each, rather than one list doing neither job properly.
  */
-export const NAMED_ROUTES: NavItem[] = [...NAV_ITEMS, IMPORT, SETTINGS_SECTION, ACCOUNT_SECTION];
+export const NAMED_ROUTES: NavItem[] = [...NAV_ITEMS, SETTINGS_SECTION, ACCOUNT_SECTION];
 
 /* --- THE FRAME (#102): the avatar menu's destinations and the rail's counts. One
    delimited block, because other tickets edit this file at the same time. ---------
@@ -556,13 +528,13 @@ export const PORTFOLIO_VIEWS: SubSection[] = [
 ];
 
 /**
- * Settings' five configuration readings, ORDERED BY HOW OFTEN THEY ARE TOUCHED.
+ * Settings' three configuration readings, ORDERED BY HOW OFTEN THEY ARE TOUCHED.
  *
- * Connections and rules are visited constantly; the profile is set once and
- * forgotten. Putting the once-only thing first is the arrangement an
- * architecture diagram suggests and a reader never wants.
+ * Providers is visited when a key changes; the profile is set once and forgotten.
+ * Putting the once-only thing first is the arrangement an architecture diagram
+ * suggests and a reader never wants.
  *
- * FIVE, AND IT WAS NINE. Four of the nine were not configuration, and a rail of
+ * THREE, AND IT WAS NINE. Four of the nine were not configuration, and a rail of
  * nine mixed readings earns itself in a way a rail of five does not have to:
  *
  *   Accounts    a table you read, so it is Sources' own page now (#103)
@@ -573,13 +545,10 @@ export const PORTFOLIO_VIEWS: SubSection[] = [
  *               credential and a choice of model — so two destinations for
  *               "paste an API key" are one Providers reading
  *
- * SOURCES IS CALLED CONNECTIONS, because that is what it holds. A Source is an
- * institution and a Connection is stored credentials for one; this reading manages
- * only the second, and once upload has a route of its own that is all it will ever
- * manage. Calling it Sources is how a headline count of "3 sources" came to appear
- * above a section reading "2 live" — the connection list also holds the model
- * provider and the price feed, and neither is a bank. See GLOSSARY.md § How data
- * gets in.
+ * CONNECTIONS LEFT FOR SOURCES (#116, ADR-0038), and took its name with it: the
+ * reading manages stored credentials, a Connection, while a Source is the institution
+ * (calling it Sources is how a headline count of "3 sources" came to appear above a
+ * section reading "2 live"). See `SOURCES_VIEWS` and GLOSSARY.md § How data gets in.
  *
  * THE LABELS AND BLURBS LIVE HERE RATHER THAN ON THE PAGE, which is the drift
  * this move closes: the page declared them beside each panel's content, the rail
@@ -588,12 +557,10 @@ export const PORTFOLIO_VIEWS: SubSection[] = [
  * and the id is typed against this list.
  */
 export const SETTINGS_PANELS: SubSection[] = [
-  /* THE PLUGS, AND ONLY THE PLUGS. Accounts — what is at the other end of one —
-     used to sit next to this with its own mark; it is a route now. The one line
-     about institutions that arrive as a Statement points at Import rather than
-     explaining upload here, which is where several paragraphs used to go. */
-  { key: "connections", label: "Connections", icon: Plug,
-    blurb: "Banks and brokers Khipu can fetch from on its own, unattended." },
+  /* CONNECTIONS LEFT FOR SOURCES (#116, ADR-0038): stored credentials are how data
+     gets in, so the reading sits beside the Import and the accounts it feeds, and
+     "is my data current" is answered on one page. Providers is the first tab left and
+     so the bare `/settings`; `/settings/providers` redirects there (`MOVED_ROUTES`). */
   /* ONE READING, BECAUSE THEY WERE THE SAME SHAPE TWICE. Market data was a price
      feed and a symbol match; AI analysis was a model key and a choice of model.
      Both are "paste a key from somebody else's service and say what to do with
@@ -850,8 +817,36 @@ export const CASHFLOW_NAV: SubNav = {
 };
 /* ---- Cashflow's readings: end ---- */
 
+/* ---- Sources' readings (#116, ADR-0038): begin ---- */
+/**
+ * Sources' three readings: the accounts and how fresh each is, a Statement brought in
+ * by hand, and the credentials Khipu fetches with on its own. Getting data in is one
+ * section, and the three are the three ways it arrives.
+ *
+ * THE FIRST TAB IS CALLED ACCOUNTS, NOT SOURCES. A strip reading "Sources, Import,
+ * Connections" under a heading that says Sources reads as the section naming itself;
+ * the page is the table of every account with its Route and latest day.
+ *
+ * NOTHING IS CARRIED. The accounts table's paging and filters are its own, and a
+ * parameter one tab reads and another ignores is a filter that silently does nothing.
+ */
+export const SOURCES_VIEWS: SubSection[] = [
+  { key: "accounts", label: "Accounts", icon: Landmark,
+    blurb: "Every account, how its data arrives and how fresh it is." },
+  { key: "import", label: "Import", icon: FileUp,
+    blurb: "Bring a statement in, and read what the last one did." },
+  { key: "connections", label: "Connections", icon: Plug,
+    blurb: "Banks and brokers Khipu can fetch from on its own, unattended." },
+];
+
+export const SOURCES_NAV: SubNav = {
+  section: "sources", label: "Sources", path: "/sources",
+  carry: [], items: SOURCES_VIEWS,
+};
+/* ---- Sources' readings: end ---- */
+
 export const SUB_NAVS: SubNav[] = [
-  CASHFLOW_NAV, PORTFOLIO_NAV, PROPERTY_NAV, EQUITY_NAV, GOALS_NAV, SETTINGS_NAV, ACCOUNT_NAV, TRANSACTIONS_NAV, TAX_NAV,
+  SOURCES_NAV, CASHFLOW_NAV, PORTFOLIO_NAV, PROPERTY_NAV, EQUITY_NAV, GOALS_NAV, SETTINGS_NAV, ACCOUNT_NAV, TRANSACTIONS_NAV, TAX_NAV,
 ];
 
 /**

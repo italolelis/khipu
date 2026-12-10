@@ -60,6 +60,14 @@ export const MOVED_ROUTES: readonly MovedRoute[] = [
      `app/accounts/` keeps its server actions and is not a route, so this exact path
      is the whole of the move. */
   { from: "/accounts", to: "/sources" },
+  /* GETTING DATA IN IS ONE SECTION (#116, ADR-0038). Upload and its history are
+     Sources' second tab. The bank-consent callback is NOT here: its redirect URI,
+     the one the reader whitelists at the vendor, is `/banks/callback`, which did not
+     move; only where it sends the reader afterwards did (`bankConsentReturnUrl`). */
+  { from: "/import", to: "/sources/import" },
+  /* PROVIDERS TOOK `/settings` when Connections left (#116): the first tab left is the
+     bare route (`subHref`). `/settings` itself is not listed: it still has a page. */
+  { from: "/settings/providers", to: "/settings" },
 ];
 
 /** One Next `redirects()` entry per move: permanent, query string carried by Next. */

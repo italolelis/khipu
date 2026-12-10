@@ -4,8 +4,8 @@
 > Sources replaces Accounts and Import, Settings moves behind the avatar, and the rail
 > shows two counts that clear. This file describes what is built until those slices
 > land. Categories and rules has landed: it is Transactions' third tab, see below.
-> Sources has landed as a page (#103), see "Sources is a row above the groups"; Import
-> and Connections become its tabs in #116.
+> Sources has landed as a page (#103) and now has three tabs (#116), see "Sources is a
+> row above the groups" and "Sources is three tabs".
 
 > **Built (ADR-0030, khipu-private#407).** The rail lists sections only; a section's readings are
 > a tab strip under its title, each tab its own route. The rules that survived the
@@ -182,9 +182,10 @@ the strip with a count on Review (`SectionTabs`' `counts` prop), read through
 
 ### Settings and Account are tabs at routes (khipu-private#413)
 
-Settings' four panels are `/settings`, `/settings/providers`,
-`/settings/financial-profile` and `/settings/preferences` (a fifth, Categories and
-rules, was `/settings/rules` until ADR-0038 moved it, see the next section);
+Settings' three panels are `/settings` (Providers), `/settings/financial-profile` and
+`/settings/preferences`. Categories and rules was `/settings/rules` until ADR-0038 moved it
+(see the next section), and Connections was the bare `/settings` until #116 moved it to
+Sources (see "Sources is three tabs");
 Account's three readings
 are `/account`, `/account/security` and `/account/tokens`. `SectionTabs` draws the
 strip and the rail draws nothing under either row.
@@ -265,9 +266,9 @@ and Committed (the future) would silently ignore it.
 
 `SOURCES` sits in the ungrouped head of the rail beside Overview and Insights, where
 Import was; Accounts (last in Money) is gone as a row and `/accounts` is a line in
-`MOVED_ROUTES`. **Import is not a rail row any more but its route stays** until #116,
-named for the app bar through `NAMED_ROUTES` and linked from the Sources page, so the
-move strands no one. `frame.test.ts` holds the head of the rail as a named list.
+`MOVED_ROUTES`. Import is not a rail row either: it is Sources' second tab (#116, below), so
+`IMPORT` is gone from `navigation.ts` and `/sources/import` is named by the app bar through the
+longest prefix, `/sources`. `frame.test.ts` holds the head of the rail as a named list.
 
 **One function decides "stale", and two things read it.** `lib/source-freshness.ts`
 takes each account's latest day, today and a threshold; the Sources hero reads its
@@ -298,3 +299,40 @@ across requests (AGENTS.md § Models, on `cache.ts`).
 lines and the "summed from" note left with it; Net worth is the one place a balance is
 drawn. A route that carries a count needs its row in `RAIL_COUNT_ROWS`, and Insights
 still is not in it.
+
+### Sources is three tabs: Accounts, Import and Connections (#116, ADR-0038)
+
+`/sources` (Accounts, the table of every account with how it arrives and its latest day),
+`/sources/import` (upload a Statement and the import history) and `/sources/connections` (what
+Settings' first tab held), in `SOURCES_VIEWS`, one `SOURCES_NAV` entry in `SUB_NAVS`, a
+`sources/(tabs)/layout.tsx` that draws the strip, and `carry: []`. The first tab is called
+Accounts and not Sources: a strip reading "Sources, Import, Connections" under a Sources
+heading is the section naming itself.
+
+- **The old addresses redirect from one table.** `/import` to `/sources/import` is a line in
+  `MOVED_ROUTES`, 308 with the query kept. So is `/settings/providers` to `/settings`: **when a
+  section's first tab leaves, the first tab left takes the bare route** (`subHref` links the
+  first tab as the section's own path), so Providers moved to `settings/(tabs)/page.tsx` and its
+  old address is the moved one. `/settings` itself is not on the list, because it still has a
+  page and `moved-routes.test.ts` refuses a `from` with one: a bookmark to it lands on
+  Providers, not a 404.
+- **Settings keeps exactly Providers, Financial profile and Preferences**, all title-led, so
+  `TITLE_ROUTES` lost `/settings/providers` (the page is gone). The Sources tabs lead with a
+  figure and are not on it: Connections' is its count of live connections, which it can defend,
+  so it is a `Hero` and not a `PageTitle`. Two source-reading tests hold the folders to the
+  tables both ways (`frame.test.ts`).
+- **The bank-consent callback is not a moved route.** `/banks/callback` is the redirect URI a
+  reader registered at the vendor and it did not move, so nothing the reader configured at the
+  vendor breaks. What moved is where the callback lands afterwards: `bankConsentReturnUrl` sends
+  the reader to `/sources/connections?bank=…&reason=…` (it said `/settings`), where the result
+  notice is, because on the bare `/settings` it would be on a tab that never draws it. Two
+  tests pin the landing (`bank-consent-callback.test.ts`, `bank-connections.test.ts`).
+- **The Providers step a bank needs is inline on Connections.** A bank is read through the
+  reader's own application at a vendor (ADR-0016) and until it passes Test there is no list of
+  banks to offer. `views/Connections.tsx` draws `BankApplicationCard`, the Providers panel's own
+  component and not a copy, in the place the list of banks goes, until the application is
+  `connected`; then it draws the list. The card stays on Providers, where it is managed. The
+  source scan in `bank-connections-ui.test.tsx` still holds the vendor's name to that one file.
+- **Links that said "Settings" and meant "connect a bank" now point at the tab**: the onboarding
+  step, the empty states of the money pages, the Cockpit's sync gap. Links that meant a key or a
+  model (stale prices, the unpriced portfolio) stay on `/settings`, which is Providers.

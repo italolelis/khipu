@@ -3,7 +3,7 @@
    the pattern every later one copies.
 
    WHAT MOVED HERE IS THE BODY OF `app/accounts/actions.ts`, UNCHANGED IN
-   BEHAVIOUR, plus the three reads `(dashboard)/accounts/page.tsx` (now `sources/page.tsx`) made itself.
+   BEHAVIOUR, plus the three reads `(dashboard)/accounts/page.tsx` (now `sources/(tabs)/page.tsx`) made itself.
    The action keeps `currentScope()`, `revalidatePath` and the `{ ok, message }`
    shape the table reads, and nothing else: it is a caller. The same Operations
    are what the API will call, which is the point — a screen and an agent that

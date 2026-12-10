@@ -49,7 +49,7 @@ const call = (params: Record<string, string>) => {
 function landing(res: Response): URL {
   assert.ok(res.status >= 300 && res.status < 400, `a redirect, not ${res.status}`);
   const to = new URL(res.headers.get("location")!);
-  assert.equal(to.origin + to.pathname, `${BASE}/settings`, "always back to Settings");
+  assert.equal(to.origin + to.pathname, `${BASE}/sources/connections`, "always back to Sources' Connections tab");
   return to;
 }
 
@@ -63,7 +63,7 @@ test("THE CALLBACK LIVES AT THE PATH THE REDIRECT URL NAMES", async () => {
   assert.ok(existsSync(`src/app${CONSENT_CALLBACK_PATH}/route.ts`));
 });
 
-test("A GOOD STATE CONNECTS THE BANK AND SENDS THE READER BACK TO SETTINGS", async () => {
+test("A GOOD STATE CONNECTS THE BANK AND SENDS THE READER BACK TO CONNECTIONS", async () => {
   scope = await user();
   const state = await started();
   const to = landing(await call({ state, code: fake.codeFor(state) }));
@@ -106,13 +106,13 @@ test("A BAD, REUSED OR EXPIRED STATE IS REFUSED, AND NOTHING IS STORED", async (
   assert.equal(await scope.store.connections.find("enablebanking:DE:other-bank-00000000", "aggregator"), undefined);
 });
 
-test("DECLINING AT THE BANK RETURNS TO SETTINGS SAYING SO", async () => {
+test("DECLINING AT THE BANK RETURNS TO CONNECTIONS SAYING SO", async () => {
   scope = await user();
   const state = await started();
   const to = landing(await call({ state, error: "access_denied", error_description: "User cancelled" }));
   assert.equal(to.searchParams.get("bank"), "refused");
   assert.equal(to.searchParams.get("reason"), "consent-refused");
-  /* The bank's own words (`error_description`) are not carried to Settings either. */
+  /* The bank's own words (`error_description`) are not carried to Connections either. */
   assert.doesNotMatch(to.toString(), /cancelled/i);
 });
 
