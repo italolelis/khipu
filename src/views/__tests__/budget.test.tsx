@@ -96,9 +96,9 @@ test("UNBUDGETED SPEND LOWERS THE HEADLINE BY EXACTLY THAT TYPICAL SPEND", () =>
 test("THE HERO AND THE OVER-PLAN WARNING AGREE IN EVERY FIXTURE", () => {
   /* The disagreement this ticket exists to remove: the hero read €1,500 while the
      warning said the plan was short. Whatever the fixture, the figure in the
-     warning IS the hero's, in size and in direction. `projectedSurplus` is
-     deliberately STALE in each one (6,000 − 4,500), because the view derives the
-     figure from its three terms and must not trust a fourth field to agree. */
+     warning IS the hero's, in size and in direction. Both read `projectedSurplus`
+     (the server's `unplannedMonthly`); each fixture states it as that function
+     would, so what is under test is that the view prints ONE value twice. */
   const fixtures: Array<[string, Partial<BudgetSummary>, number]> = [
     ["a surplus", { unbudgetedTypical: 700 }, 800],
     ["spoken for to the euro", { unbudgetedTypical: 1_500 }, 0],
@@ -107,7 +107,7 @@ test("THE HERO AND THE OVER-PLAN WARNING AGREE IN EVERY FIXTURE", () => {
   ];
   for (const [name, over, expected] of fixtures) {
     const html = draw(summary({
-      ...over, projectedSurplus: 1_500,
+      ...over, projectedSurplus: expected,
       unbudgeted: [{ categoryId: "c9", name: "Eating out", typical: over.unbudgetedTypical ?? 0 }],
     }));
     const hero = heroOf(html);

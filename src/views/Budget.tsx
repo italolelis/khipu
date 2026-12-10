@@ -8,7 +8,7 @@ import { bucketColor, bucketLabel, isSpend } from "@/lib/buckets";
 import { Money, WithAmounts } from "@/components/ui/money";
 import { cn } from "@/lib/utils";
 import { childrenOf, flatten, PARENTS_PER_PAGE, pageByTopLevel, parentIn } from "@/lib/category-tree";
-import { isSubLimit, plannedTotal, unplannedMonthly } from "@/lib/budget-limits";
+import { isSubLimit, plannedTotal } from "@/lib/budget-limits";
 import { PlannedBar } from "@/components/budget/PlannedBar";
 import { Button } from "@/components/ui/button";
 import type { BudgetPrefillRow, BudgetSummary, CategoryStats } from "@/lib/categories";
@@ -89,11 +89,13 @@ export function Budget({
   prefill?: BudgetPrefillRow[];
 }) {
   const cur = summary.currency;
-  /* THE HERO AND THE WARNING READ THIS ONE VALUE, derived here from the three
-     terms on screen rather than trusted from a fourth field. "Left to allocate"
+  /* THE HERO AND THE WARNING READ THIS ONE VALUE, the server's `projectedSurplus`, which is
+     `unplannedMonthly` of the three terms on screen (`getBudgetSummary`). The view used to
+     compute it again from those terms, which made two computations of one figure and a test
+     whose fixture had to hold the stored field deliberately stale. "Left to allocate"
      (income − budgeted) sat over a callout that said the plan was short once the
      unbudgeted Categories were counted: two figures for one question. */
-  const unplanned = unplannedMonthly(summary);
+  const unplanned = summary.projectedSurplus;
   const symbol = currencySymbol(cur);
   const [saving, start] = useTransition();
   const [draft, setDraft] = useState<Record<string, string>>({});
