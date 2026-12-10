@@ -5,7 +5,7 @@ import { join } from "node:path";
 import * as navigation from "@/lib/navigation";
 import { DEFAULT_PREFERENCES } from "@/lib/preferences";
 import {
-  FRAME, IMPORT, INSIGHTS, NAV_GROUPS, NAV_ITEMS, OVERVIEW, PORTFOLIO_NAV, SETTINGS_PANELS,
+  FRAME, IMPORT, INSIGHTS, SOURCES, NAV_GROUPS, NAV_ITEMS, OVERVIEW, PORTFOLIO_NAV, SETTINGS_PANELS,
   SETTINGS_SECTION, SUB_NAVS, subActive, subHref,
 } from "@/lib/navigation";
 
@@ -232,45 +232,45 @@ test("SOURCES IS CALLED CONNECTIONS, in the rail and therefore on the page", () 
     `the Connections blurb still says "Source": ${reading.blurb}`);
 });
 
-test("IMPORT IS A ROUTE ABOVE THE GROUPS, not one of the money readings", () => {
-  /* It is how money reaches all four of them, so it is a peer of Overview rather
-     than a member of a group. Asserted on the order because the rail renders this
-     list and a row that drifted into MONEY would still be reachable, still be
+test("SOURCES IS A ROW ABOVE THE GROUPS, not one of the money readings", () => {
+  /* It is where money gets in for all four of them, so it is a peer of Overview
+     rather than a member of a group. Asserted on the order because the rail renders
+     this list and a row that drifted into MONEY would still be reachable, still be
      tested, and be making a different claim about what it is.
 
-     THIS WAS `NAV_ITEMS[1] === IMPORT` AND THAT WAS A PROXY, true only while
-     Overview and Import were the only two rows above the groups. Insights landed
-     between them — it is a question you ask, so it pairs with Overview, and
-     Import is the one row in the rail that is a thing you DO — and the proxy went
-     red for an arrangement it was never arguing against. What the test means is
-     that Import is in the ungrouped head and not inside a group, so that is what
-     it now says. Both halves still fail: filing Import under Money trips the
+     IT TOOK THE PLACE IMPORT HAD (#103, ADR-0038) AND IMPORT IS NOT A RAIL ROW ANY
+     MORE: its upload and history become Sources' tabs (#116), and until then the
+     route stays, named for the app bar (`NAMED_ROUTES`) and linked from Sources. What
+     the test means is that Sources is in the ungrouped head and not inside a group, so
+     that is what it says. Both halves still fail: filing Sources under Money trips the
      second assertion, and moving it below any group row trips the first. */
-  assert.equal(IMPORT.href, "/import");
+  assert.equal(SOURCES.href, "/sources");
   assert.equal(NAV_ITEMS[0], OVERVIEW, "Overview is no longer the first row");
 
   const grouped = new Set(NAV_GROUPS.flatMap((g) => g.items.map((i) => i.key)));
   const firstGrouped = NAV_ITEMS.findIndex((i) => grouped.has(i.key));
   assert.ok(firstGrouped > 0, "no grouped row in NAV_ITEMS — the rail lost its groups");
-  assert.ok(NAV_ITEMS.indexOf(IMPORT) < firstGrouped,
-    "Import has sunk below a group row, so it reads as one of the readings it feeds");
-  assert.ok(!grouped.has("import"),
-    "Import has been filed inside a group, which makes it one of the readings it feeds");
+  assert.ok(NAV_ITEMS.indexOf(SOURCES) < firstGrouped,
+    "Sources has sunk below a group row, so it reads as one of the readings it feeds");
+  assert.ok(!grouped.has("sources"),
+    "Sources has been filed inside a group, which makes it one of the readings it feeds");
 
   /* AND THE HEAD IS A NAMED LIST, not "whatever is above the groups". Three rows
      is the whole of it; a fourth arriving unannounced is how a rail becomes the
      row of ten peers `navigation.ts` opens by refusing. */
-  assert.deepEqual(NAV_ITEMS.slice(0, firstGrouped), [OVERVIEW, INSIGHTS, IMPORT],
+  assert.deepEqual(NAV_ITEMS.slice(0, firstGrouped), [OVERVIEW, INSIGHTS, SOURCES],
     "the ungrouped head of the rail has changed — argue the new row, then update this");
 });
 
-test("ACCOUNTS IS A ROUTE IN THE MONEY GROUP", () => {
-  const money = NAV_GROUPS.find((g) => g.key === "money");
-  assert.ok(money, "the money group is gone");
-  const accounts = money.items.find((i) => i.key === "accounts");
-  assert.ok(accounts, "Accounts is not in the money group");
-  assert.equal(accounts.href, "/accounts");
-  assert.equal(accounts.status, "ready");
+test("ACCOUNTS AND IMPORT ARE NOT RAIL ROWS, but both routes still have a name", () => {
+  /* Accounts became Sources' own page (ADR-0038) and redirects to it. Import keeps
+     its route until #116 moves it under Sources, so the app bar must still be able
+     to name it: a route in no list renders an empty heading in the chrome. */
+  const keys = NAV_ITEMS.map((i) => i.key);
+  assert.ok(!keys.includes("accounts"), "Accounts is still a rail row");
+  assert.ok(!keys.includes("import"), "Import is still a rail row, beside the Sources that replaced it");
+  assert.ok(navigation.NAMED_ROUTES.includes(IMPORT), "Import has no name for the app bar");
+  assert.ok(navigation.NAMED_ROUTES.includes(SOURCES));
 });
 
 test("every section has its own address, so no two rows lead to one page", () => {

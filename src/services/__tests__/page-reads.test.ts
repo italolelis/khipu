@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { scopeFor } from "@/lib/scope";
 import { sessionContext } from "@/services/operation";
+import { getAccountsOverview } from "@/services/accounts";
 import { getInsights } from "@/services/advice";
 import { getFrame, getOnboarding, getOverview } from "@/services/overview";
 import { getNeedsReview } from "@/services/review";
@@ -138,3 +139,35 @@ test("THE FINANCIAL PROFILE PANEL CARRIES THE INFERRED TAKE-HOME, WITHHELD WITH 
   assert.ok("withheld" in inferredTakeHome && inferredTakeHome.withheld.length > 0);
 });
 /* khipu-private#438 END */
+
+test("THE RAIL'S STALE COUNT COMES THROUGH THE FRAME, from the function the Sources hero reads (#103)", async () => {
+  const { scope, ctx } = await fresh();
+  const dayAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+  const open = async (institution: string | null, sourceKey: string, newest: string) => {
+    const a = await scope.store.accounts.create({
+      name: `${sourceKey}`, sourceKey, institution, kind: "checking", currency: "EUR",
+    });
+    await scope.store.transactions.create({
+      accountId: a.id, date: newest, amount: -5, currency: "EUR", description: "coffee", externalId: `fr-${sourceKey}`,
+    });
+  };
+
+  /* A reader with nothing has nothing stale: the slot is a number, not undefined. */
+  assert.equal((await getFrame(ctx)).counts.stale, 0);
+
+  await open("ing", `ing-${scope.userId}`, dayAgo(90));
+  await open("ibkr", `ibkr-${scope.userId}`, dayAgo(1));
+  /* AN ACCOUNT ADDED BY HAND IS NEVER STALE, however old its last row: no Route is
+     late for it (`lib/source-freshness.ts`). */
+  await open(null, `manual-${scope.userId}`, dayAgo(400));
+
+  const { counts } = await getFrame(ctx);
+  assert.equal(counts.stale, 1, "one Source is ninety days behind, one is current and one is by hand");
+
+  /* AND THE PAGE'S HERO READS THE SAME ANSWER: the Sources page is fed by
+     `getAccountsOverview`, so the rail and the hero cannot be asked different
+     questions of the same accounts. */
+  const page = await getAccountsOverview(ctx, undefined);
+  assert.equal(page.freshness.stale.length, counts.stale);
+  assert.deepEqual(page.freshness.headline.kind, "stale");
+});

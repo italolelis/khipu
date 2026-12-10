@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import {
-  IMPORT, INSIGHTS, NAV_GROUPS, OVERVIEW, railCount, type NavItem, type RailCounts,
+  INSIGHTS, NAV_GROUPS, OVERVIEW, SOURCES, railCount, type NavItem, type RailCounts,
 } from "@/lib/navigation";
 import { AccountMenu } from "@/components/chrome/account-menu";
 import { TONE_TEXT } from "@/components/ui/tone";
@@ -43,8 +43,8 @@ import { cn } from "@/lib/utils";
    polls nothing: a poll is a route handler, and a server action's reply re-renders
    the page (AGENTS.md § Performance). WHICH rows may carry one is a table
    (`RAIL_COUNT_ROWS` in `lib/navigation.ts`), not a condition in this file, and
-   Insights is deliberately absent from it. The second count (stale Sources, #103)
-   is a slot in `RailCounts`, not built here.
+   Insights is deliberately absent from it. The second count is Sources' stale
+   count (#103), fed through the same prop.
 
    NOTHING WAS ADDED TO THE TRAILING CLUSTER. The collapse toggle belongs to the rail
    and sits in the rail's own head, beside the wordmark. docs/concepts/design.md §4 — Plum's
@@ -166,11 +166,11 @@ export function SectionRail({
           and this is what to do about it; both are questions asked of every part
           of the money at once, so neither belongs under a group heading. */}
       {row(INSIGHTS)}
-      {/* ABOVE THE GROUPS AND OUTSIDE THEM. Import is not one of the money
-          readings, it is how money reaches all four — and it is the only row here
-          that is something the reader DOES rather than a question they ask, which
-          is why it sits with Overview rather than under a group heading. */}
-      {row(IMPORT)}
+      {/* ABOVE THE GROUPS AND OUTSIDE THEM. Sources is not one of the money
+          readings, it is where money gets in for all four, and the only row here
+          about the DATA rather than about the money: how fresh it is, and what to
+          do when it is not (#103). It carries the second count. */}
+      {row(SOURCES)}
 
       {NAV_GROUPS.map((g) => (
         <div key={g.key} className="flex flex-col gap-0.5 max-sm:flex-row max-sm:gap-0.5 sm:pt-2.5">

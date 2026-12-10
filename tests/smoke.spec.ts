@@ -531,14 +531,14 @@ test.describe("routes", () => {
     await expect(page.getByTestId("token-smoke token").first()).toContainText("revoked");
   });
 
-  test("accounts list names the bank and how each account arrives", async ({ page }) => {
+  test("sources list names the bank and how each account arrives", async ({ page }) => {
     /* A ROUTE, NOT A CONFIGURATION READING. This table reports what is at the other
-       end of each Connection and configures nothing, so it left Settings for the
-       MONEY group — and being filed under Settings is also why nothing ever measured
-       it: eight of the nine readings behind that rail were invisible to every length
-       check in this file. */
-    await page.goto("/accounts");
-
+       end of each Connection and configures nothing, so it left Settings for its own
+       row above the groups (#103, ADR-0038) — and being filed under Settings is also
+       why nothing ever measured it: eight of the nine readings behind that rail were
+       invisible to every length check in this file. It was `/accounts`, and that
+       address redirects here. */
+    await page.goto("/sources");
     /* The button is the part that must be there on ANY database — it is how a
        fresh install creates its first account, so asserting it before the
        skip is deliberate. */
@@ -551,8 +551,16 @@ test.describe("routes", () => {
     // Grouped by institution, using the adapter's display name — the accounts
     // table stores `ing`, which is right for matching and wrong for reading.
     await expect(page.getByText("ING (DE)", { exact: true })).toBeVisible();
-    // Provenance is on every row, because it decides what is safe to change.
-    await expect(page.getByText("file import").first()).toBeVisible();
+    // The Route is on every row, because it decides what is safe to change.
+    await expect(page.getByText("file", { exact: true }).first()).toBeVisible();
+  });
+
+  test("the old /accounts address redirects to /sources and keeps its query", async ({ request }) => {
+    /* A config redirect (`MOVED_ROUTES`), answered before any page renders: 308 so a
+       bookmark is rewritten, and Next carries the query string across. */
+    const res = await request.get("/accounts?filter=x", { maxRedirects: 0 });
+    expect(res.status()).toBe(308);
+    expect(res.headers()["location"] ?? "").toMatch(/\/sources\?filter=x$/);
   });
 
   /* SETTINGS USED TO BE A DEAD END. The app bar's middle slot held either the
@@ -2668,8 +2676,9 @@ const PAGES = [
   /* THE THREE ROUTES THIS EFFORT ADDED, measured from their first commit. Settings
      spent a year as the only route the contract could not see and that is the whole
      reason two of these exist; a new route should not start life the same way.
-     `/import` and `/accounts` lead with a figure, `/account` with a title. */
-  "/import", "/accounts", "/account",
+     `/import` and `/sources` lead with a figure, `/account` with a title. `/sources`
+     was `/accounts` until #103, and the old address answers with a redirect. */
+  "/import", "/sources", "/account",
   /* A TAB IS A ROUTE, AND A ROUTE IS WALKED (ADR-0030). Equity's Employers tab
      has its own table, its own tiles and its own empty state; as `/equity/employers`
      it joins this loop like any page, which is what the `?view=` entries could only

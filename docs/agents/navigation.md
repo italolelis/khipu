@@ -4,6 +4,8 @@
 > Sources replaces Accounts and Import, Settings moves behind the avatar, and the rail
 > shows two counts that clear. This file describes what is built until those slices
 > land. Categories and rules has landed: it is Transactions' third tab, see below.
+> Sources has landed as a page (#103), see "Sources is a row above the groups"; Import
+> and Connections become its tabs in #116.
 
 > **Built (ADR-0030, khipu-private#407).** The rail lists sections only; a section's readings are
 > a tab strip under its title, each tab its own route. The rules that survived the
@@ -258,3 +260,41 @@ and Committed (the future) would silently ignore it.
   swaps the line for a notice that the figures are part of a month.
 - **Trend's figure is the window's typical month** (`moneyFlow` over the score's twelve closed
   months, the same call the Overview's tiles make) and Committed's is the typical committed month.
+
+### Sources is a row above the groups, and its count is the page's figure (#103, ADR-0038)
+
+`SOURCES` sits in the ungrouped head of the rail beside Overview and Insights, where
+Import was; Accounts (last in Money) is gone as a row and `/accounts` is a line in
+`MOVED_ROUTES`. **Import is not a rail row any more but its route stays** until #116,
+named for the app bar through `NAMED_ROUTES` and linked from the Sources page, so the
+move strands no one. `frame.test.ts` holds the head of the rail as a named list.
+
+**One function decides "stale", and two things read it.** `lib/source-freshness.ts`
+takes each account's latest day, today and a threshold; the Sources hero reads its
+`headline` (the oldest Source and its age, or "All current" with the latest day) and
+`getFrame` reads its `stale.length` for the rail. Both reach it through the same
+mapping (`freshnessAccount` in `lib/accounts.ts`), so they cannot be asked different
+questions of the same accounts. The threshold is `preferences.sourceStaleDays`
+(default `DEFAULT_SOURCE_STALE_DAYS`, 14), a default and not a law.
+
+**Rules inside it, each with its reason (the comments in the file carry the full argument):**
+
+- A Source is stale, not an account: it is as current as its newest account, because
+  one Statement or one sync covers the institution. Per account, a dormant pot would
+  sit in the rail for ever.
+- Stale means older than the threshold; exactly at it is current.
+- An account added by hand is never stale. No Route is late for it, and the reader
+  could only clear a count about it by inventing a transaction.
+- A Source with no day at all has no age. It is named (`undated`) and left out of the
+  count, rather than given an invented one.
+
+**The rail's count costs one lean read on every route**, memoised per request like the
+Review count: `scope.store.reports.accountOverview()` once, mapped to latest days.
+It reads no balance, position or rate. If it ever shows up in a measurement, the fix is
+a narrower store read (account id, institution, source key, newest day), not a cache
+across requests (AGENTS.md § Models, on `cache.ts`).
+
+**No balance is drawn on Sources.** The balance column, the converted and positions
+lines and the "summed from" note left with it; Net worth is the one place a balance is
+drawn. A route that carries a count needs its row in `RAIL_COUNT_ROWS`, and Insights
+still is not in it.

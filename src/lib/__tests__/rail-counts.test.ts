@@ -36,16 +36,17 @@ test("A COUNT IS ONLY ON A ROW THE RAIL DRAWS", () => {
   assert.deepEqual(strays, [], "RAIL_COUNT_ROWS names a row that is not in the rail");
 });
 
-test("THE SECOND COUNT HAS ITS SLOT: stale Sources read in amber with their own word", () => {
-  /* Fed by #103, which adds the Sources row and its entry in RAIL_COUNT_ROWS. Only
-     the slot is held here: it formats, it is a warning rather than a count, and at
-     zero it is silent like the first. */
-  assert.deepEqual(railCount("sources", { review: 0, stale: 1 }) ?? null, null,
-    "no row draws it until the Sources ticket adds one");
-  assert.deepEqual(
-    railCount("sources", { review: 0, stale: 1 }, { ...RAIL_COUNT_ROWS, sources: "stale" }),
-    { text: "1 stale", tone: "warn" });
-  assert.equal(railCount("sources", { review: 0, stale: 0 }, { ...RAIL_COUNT_ROWS, sources: "stale" }), null);
+test("SOURCES CARRIES THE SECOND COUNT: stale Sources, in amber, with their own word", () => {
+  /* Fed by `getFrame` from `sourceFreshness`, the function the Sources hero reads
+     too (#103). It formats, it is a warning rather than a count, and at zero it is
+     silent like the first. */
+  assert.equal(RAIL_COUNT_ROWS.sources, "stale");
+  assert.deepEqual(railCount("sources", { review: 0, stale: 1 }), { text: "1 stale", tone: "warn" });
+  assert.equal(railCount("sources", { review: 0, stale: 0 }), null);
+  assert.equal(railCount("sources", { review: 5 }), null,
+    "a frame that did not load the slot must not read as a count of none or of some");
+  assert.equal(railCount("sources", { review: 9, stale: 0 }), null,
+    "Sources must not borrow the Review count");
 });
 
 test("SETTINGS AND ACCOUNT ARE BEHIND THE AVATAR, and neither is a rail row", () => {

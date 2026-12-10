@@ -124,7 +124,10 @@ export const INSIGHTS: NavItem = {
 };
 
 /**
- * How data gets in, at the top of the rail and outside the three groups.
+ * Upload and its history. NOT A RAIL ROW SINCE #103: `SOURCES` took its place at the
+ * head of the rail (ADR-0038), and this route stays, still named for the app bar
+ * (`NAMED_ROUTES`) and linked from Sources, until #116 moves it under Sources as a tab.
+ * What follows is why it was a row, and still why upload is a first-class reading.
  *
  * IT IS NOT ONE OF THE MONEY READINGS, it is how money reaches all four of them,
  * which is why it sits beside Overview rather than inside a group. Overview is
@@ -147,6 +150,30 @@ export const IMPORT: NavItem = {
   icon: FileUp,
   blurb: "Bring a statement in, and read what the last one did.",
 };
+
+/* --- SOURCES (#103, ADR-0038). One delimited block, because other tickets edit this
+   file at the same time. -------------------------------------------------------
+
+   WHERE DATA GETS IN, AND HOW FRESH IT IS, at the head of the rail where Import was.
+   It answers "is my data current?" on one page: each Source, its accounts, each
+   account's Route and its latest day. It replaced TWO rows: Accounts, which sat last
+   in Money although everything it reports is a stock and its two columns that appear
+   nowhere else (how an account arrives, and its newest day) are exactly this
+   question, and Import, whose route stays until #116 moves its upload and history
+   under Sources as tabs. `/accounts` redirects here (`MOVED_ROUTES`).
+
+   THE ONLY ROW THAT CARRIES THE `stale` COUNT (`RAIL_COUNT_ROWS`), read from
+   `lib/source-freshness.ts` through the frame, the same function the page's hero
+   reads, so the two cannot disagree. */
+export const SOURCES: NavItem = {
+  key: "sources",
+  label: "Sources",
+  href: "/sources",
+  status: "ready",
+  icon: Landmark,
+  blurb: "Every account, how its data arrives and how fresh it is.",
+};
+/* --- end SOURCES --- */
 
 export const NAV_GROUPS: NavGroup[] = [
   {
@@ -171,19 +198,6 @@ export const NAV_GROUPS: NavGroup[] = [
          exactly the set where a notice period is worth knowing. */
       { key: "subscriptions", href: "/subscriptions", label: "Subscriptions", status: "ready", icon: Repeat,
         blurb: "Subscriptions, memberships and policies — what they cost a year, and the last day you can stop each one." },
-      /* A TABLE YOU READ, SO IT IS NOT A SETTING. This was the second-largest
-         reading in the configuration rail and it configures nothing: it reports
-         what is at the other end of each Connection. It was there because that is
-         where it was built, and being there is also why nothing ever measured it —
-         eight of nine readings behind that rail were invisible to every length
-         check in the suite.
-
-         LAST IN THE GROUP, because the group is ordered by how often a reader
-         arrives wanting it and this is the one you set up once. Cashflow is asked
-         monthly; "which accounts does Khipu know about" is asked when something
-         looks wrong. */
-      { key: "accounts", href: "/accounts", label: "Accounts", status: "ready", icon: Landmark,
-        blurb: "Every account Khipu knows about — what is in it, and how its data gets here." },
     ],
   },
   {
@@ -270,9 +284,9 @@ export const SETTINGS_SECTION: NavItem = {
   blurb: "Connections, categories and rules, provider keys, and how the app behaves.",
 };
 
-/** Every row the rail draws: places that show money, and Import. Not Settings or Account (`AVATAR_MENU`). */
+/** Every row the rail draws: places that show money, and Sources. Not Import (until #116), Settings or Account (`AVATAR_MENU`). */
 export const NAV_ITEMS: NavItem[] = [
-  OVERVIEW, INSIGHTS, IMPORT, ...NAV_GROUPS.flatMap((g) => g.items),
+  OVERVIEW, INSIGHTS, SOURCES, ...NAV_GROUPS.flatMap((g) => g.items),
 ];
 
 /**
@@ -305,7 +319,7 @@ export const ACCOUNT_SECTION: NavItem = {
  * Account — they are behind the avatar — and the app bar must not go blank on them.
  * Two lists with one purpose each, rather than one list doing neither job properly.
  */
-export const NAMED_ROUTES: NavItem[] = [...NAV_ITEMS, SETTINGS_SECTION, ACCOUNT_SECTION];
+export const NAMED_ROUTES: NavItem[] = [...NAV_ITEMS, IMPORT, SETTINGS_SECTION, ACCOUNT_SECTION];
 
 /* --- THE FRAME (#102): the avatar menu's destinations and the rail's counts. One
    delimited block, because other tickets edit this file at the same time. ---------
@@ -321,9 +335,9 @@ export const AVATAR_MENU: NavItem[] = [ACCOUNT_SECTION, SETTINGS_SECTION];
  *
  * `review` is Transactions' Review queue: uncategorised rows plus the model's Rules
  * not yet acted on, the SAME figure the Transactions tab and heroes show
- * (`services/review.ts`). `stale` is the Sources count #103 feeds; it is optional
- * so the frame can be drawn without it, and no row reads it until that ticket adds
- * the Sources row and one line to `RAIL_COUNT_ROWS`.
+ * (`services/review.ts`). `stale` is how many Sources are stale
+ * (`lib/source-freshness.ts`, #103), the figure the Sources hero names. It is
+ * optional so the frame can be drawn without it.
  */
 export type RailCounts = { review: number; stale?: number };
 export type RailCountSlot = keyof RailCounts;
@@ -349,6 +363,7 @@ export const RAIL_COUNT_SLOTS: Record<RailCountSlot, { tone: "muted" | "warn"; t
  */
 export const RAIL_COUNT_ROWS: Readonly<Record<string, RailCountSlot>> = {
   transactions: "review",
+  sources: "stale",
 };
 
 /**
@@ -356,10 +371,9 @@ export const RAIL_COUNT_ROWS: Readonly<Record<string, RailCountSlot>> = {
  *
  * NULL AT ZERO, not "0": a count that is always there stops being read, and the
  * Review queue's emptiness is the good news the rail should be quiet about. NULL
- * too for a row with no slot, and for a slot the frame did not load (`stale` before
- * #103), so "not loaded" never renders as "none".
+ * too for a row with no slot, and for a slot the frame did not load, so "not loaded" never renders as "none".
  *
- * `rows` is a parameter only so a test can hand it the table #103 will have.
+ * `rows` is a parameter only so a test can hand it a table of its own.
  */
 export function railCount(
   key: string, counts: RailCounts, rows: Readonly<Record<string, RailCountSlot>> = RAIL_COUNT_ROWS,
@@ -551,7 +565,7 @@ export const PORTFOLIO_VIEWS: SubSection[] = [
  * FIVE, AND IT WAS NINE. Four of the nine were not configuration, and a rail of
  * nine mixed readings earns itself in a way a rail of five does not have to:
  *
- *   Accounts    a table you read, so it is a route in MONEY now
+ *   Accounts    a table you read, so it is Sources' own page now (#103)
  *   Activity    the record of an Import, so it sits with the Import that made it
  *   Account     an identity with almost nothing to change, so it is behind the
  *               avatar, where docs/concepts/design.md § 4 had already filed it

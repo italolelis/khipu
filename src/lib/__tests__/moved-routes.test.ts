@@ -84,3 +84,11 @@ test("THE REAL LIST holds to the same rules, and the navigation table re-exports
   assert.deepEqual(movedRouteProblems(MOVED_ROUTES, routeExists), []);
   assert.equal(navigation.MOVED_ROUTES, MOVED_ROUTES, "the table must expose the one list, not a copy");
 });
+
+test("/accounts MOVED TO /sources, and it is the table that says so (#103)", () => {
+  /* Accounts has only its page (`app/accounts/` holds actions and is not a route), so
+     the one exact path is the whole of the move. The redirect keeps a bookmark's
+     query string, which Next passes through. */
+  assert.deepEqual(MOVED_ROUTES.find((m) => m.from === "/accounts"), { from: "/accounts", to: "/sources" });
+  assert.ok(movedRedirects().some((r) => r.source === "/accounts" && r.destination === "/sources" && r.permanent));
+});

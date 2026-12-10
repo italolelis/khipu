@@ -57,10 +57,10 @@ export async function commitStatement(stagedId: string): Promise<CommitResult> {
   try {
     const out = await commitStagedImport(sessionContext(scope), { id: stagedId });
     revalidatePath("/"); revalidatePath("/transactions"); revalidatePath("/import");
-    /* `/accounts` TOO, because an import creates accounts and writes balances and
+    /* `/sources` TOO, because an import creates accounts and writes balances and
        last-activity — the columns the route that reports them exists to be trusted
        about. A bunq crypto import inserts an account as well. */
-    revalidatePath("/accounts");
+    revalidatePath("/sources");
     return { ok: true, message: out.message, warnings: out.warnings };
   } catch (e) {
     return { ok: false, message: e instanceof Error ? e.message : String(e) };
