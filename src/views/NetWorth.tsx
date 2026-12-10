@@ -395,6 +395,9 @@ export function NetWorth({ data, equity, baselineLiving }: {
       <Section
         title="Accounts"
       >
+        {/* `overflow-x-auto`: the cash cell carries a positions line, and a table wider than a
+            phone widens the page, which moves the fixed bottom bar (#113 review). */}
+        <div className="overflow-x-auto">
         <table className="w-full border-collapse text-[12.5px]">
           <thead>
             <tr className="text-[11.5px] font-medium text-muted-foreground">
@@ -449,7 +452,7 @@ export function NetWorth({ data, equity, baselineLiving }: {
                         ? <>—<span className="mt-0.5 block text-[10.5px] font-normal leading-snug text-muted-foreground">{a.balanceWithheld}</span></>
                         : <Money n={a.balance} currency={a.currency ?? currency} />}
                       {positions && (
-                        <span className="mt-0.5 block text-[10.5px] font-normal leading-snug whitespace-nowrap text-muted-foreground">
+                        <span className="mt-0.5 block text-[10.5px] font-normal leading-snug text-muted-foreground">
                           + <Money n={positions.value} currency={currency} /> in {positions.count}{" "}
                           {positions.count === 1 ? "position" : "positions"}
                           {positions.atCost === 0 ? ", at market" : positions.atCost === positions.count ? ", at cost" : `, ${positions.atCost} at cost`}
@@ -462,6 +465,7 @@ export function NetWorth({ data, equity, baselineLiving }: {
             ))}
           </tbody>
         </table>
+        </div>
       </Section>
     </Page>
   );
