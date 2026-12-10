@@ -246,6 +246,16 @@ test("LEFT OVER IS THE HERO, AND THE SCORE IS BESIDE IT IN THE SAME CARD", () =>
   assert.doesNotMatch(reading(html), /Dividends ahead/, "return and dividends live on Portfolio");
 });
 
+test("THE SCORE SAYS WHICH MONTHS IT IS OVER, because they are not the timeframe's (#113 review)", () => {
+  /* The score's flow checks read the closed year of `lib/baseline`; the Left over beside it follows
+     the picked timeframe. With "Last 3 months" picked the two cover different months, and nothing
+     on the card said so. */
+  const card = element(drawAt({ preset: "3m" }), 'data-slot="hero-card"') ?? "";
+  const aside = element(card, 'data-slot="score"') ?? "";
+  assert.match(reading(aside), /Aug 2025–Jul 2026, its own window/);
+  assert.match(reading(aside), /not the timeframe/);
+});
+
 test("NET WORTH LEFT THE SCORE FOR THE CARD THAT SHOWS WHAT YOU OWN", () => {
   const html = draw();
   assert.doesNotMatch(reading(element(html, 'data-slot="hero-card"') ?? ""), /Net worth/);

@@ -11,6 +11,7 @@ import { ScoreRings } from "@/components/charts/ScoreRings";
 import {
   band, BAND_LABEL, type AreaId, type Band, type HealthScore,
 } from "@/lib/health-score";
+import { spanOf } from "@/lib/overview-period";
 import type { Overview } from "@/lib/signals";
 
 /* ---------------------------------------------------------------------------
@@ -56,6 +57,15 @@ export function ScoreAside({ data }: { data: Overview }) {
   return (
     <section data-slot="score" className="flex flex-col gap-3 pt-1">
       <h2 className="text-[12px] font-medium text-muted-foreground">Financial health</h2>
+      {/* WHICH MONTHS, BECAUSE THEY ARE NOT THE TIMEFRAME'S (#113 review). The score's flow checks read
+          the closed year of `lib/baseline` and never the picked window, while the Left over beside
+          it follows the picker, so with "Last 3 months" chosen the card held two figures over
+          different months and said so nowhere. Absent when nothing has closed. */}
+      {data.year && data.year.ids.length > 0 && (
+        <p data-slot="score-window" className="-mt-1.5 text-[11.5px] text-muted-foreground">
+          {spanOf(data.year.ids)}, its own window, not the timeframe
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-x-7 gap-y-4">
         {/* The score is a button: its working opens from it. */}
         <button type="button" onClick={() => setOpen(true)} aria-label={`Financial health ${h.score} of ${h.measurable} — see what it is made of`}
