@@ -520,10 +520,9 @@ would let it.
    Columns are derived from the count, never passed. Five tiles cannot lay out
    as one row: they draw three-then-two and read as two grids that failed to
    line up. A fifth tile means the page has not decided what matters.
-   **The overview's row is the one outside the hero card**: it sits directly
-   under it with a timeframe in its header, because a control on the score card
-   would read as moving a score that does not move (§ The overview's top, after
-   MyCFO). One row, four tiles, still.
+   **The overview's row is the three terms of Left over**, inside the lead
+   card under the figure they make (§ The overview's top, after MyCFO). One row,
+   at most four tiles, still.
 4. **Assist — the one AI affordance.** One per page, one shape, always below
    the figures. See below.
 5. **Sections — everything else**, in `Section`. Not a hand-rolled
@@ -864,135 +863,123 @@ had. The lesson is **never run two backends**.
 
 ## The overview's top, after MyCFO
 
-> **Being revised by `docs/adr/0039-register-is-the-visual-system-and-every-hero-is-an-ink-band.md`:**
-> the Overview will lead with Left over, with the health score beside it. This section
-> describes what is built until that slice lands.
+The Overview opens on **Left over**: money in, less what was spent, less what was
+invested, over the Closed months the page's timeframe names, as a typical month. It is
+the money that was given no job (`GLOSSARY.md`). The health score is beside it. This is
+what is built; ADR-0039 is the decision, and the history of how the top got here is at
+the end, because three of its rules were learned by getting them wrong.
 
-Applied October 2026. The maintainer shared a screenshot of MyCFO's dashboard — a
-product still on a waitlist ([mycfo.com.pt](https://www.mycfo.com.pt/) describes
-its own home as net worth, runway and savings rate, and alerts that arrive
-unasked) — and liked how quickly its top reads and how plainly it says what to
-do. The health score stayed the hero, by the maintainer's instruction. What changed is
-everything between it and the charts.
+**What the top is, in order.**
 
-**Taken, four things.**
+1. **A greeting and the timeframe.** "Welcome back, Ana", first name only, never the
+   email the profile falls back to and never a time of day. Under it, *Here's where
+   your money went over the last 12 months*, which names what the picker moves. The
+   picker is on the greeting's line, top-aligned with the name, and nowhere else. It is
+   the one route allowed anything above its figure: `GREETING_ROUTES` in
+   `lib/page-contract.ts`, checked by the source guard, the render contract and the
+   browser loop.
+2. **The lead card.** Left over is the card's `Hero`: the page's one `h1` and its first
+   `hero-value`. Its note says what it is a share of and of which months: "40% of income,
+   not spent or invested · a typical month, Aug 2025–Jul 2026". Beside it, in the same
+   card, the financial health score, as an `h2` and its own `score-value`, so the page
+   has one headline and the score is a second reading beside it rather than a rival.
+   Under both, the stat row is the three terms Left over is made of: **Money in, Spent,
+   Invested**. A reader checks the subtraction by reading across. Each term is a way in:
+   money in and invested open the All tab already filtered to the window, spent opens
+   Budget. Left over has no link, because it is a difference of sets of rows and the tab
+   filters one set at a time.
+3. **What needs you, the month in flight, what you own**, one row of three. When a
+   bank has stopped syncing the month card is absent and the row is two, so no hole sits
+   in its middle.
+4. **Month by month, where your money comes from, where day-to-day money goes**, and the
+   committed year ahead.
 
-1. **Its cash-flow snapshot, promoted to the row under the figure.** MyCFO
-   subtracts its way to "cash left to allocate" halfway down the page. It is the
-   most digestible thing on it — a reader checks it by subtracting — so here it is
-   the row directly under the score: *Money in − Spent − Invested = Left over*, a
-   month, by default over the same twelve closed months the score's Monthly flow
-   checks read and against the same lines. It replaced the "Where each month's income goes"
-   meters, which printed the same figures a screen lower.
-2. **Its attention banner, across the page, directly under the figures.** "3
-   transactions need your attention · Review queue" is § 1's Stripe pattern —
-   things whose state clears when you act — so it earns the place. It replaced the
-   narrow "Also worth your attention" card, which sat last in its row. It counts
-   what it names, each finding is its own link, and when nothing is lit it says so
-   rather than vanishing.
-3. **The tile shape.** A glyph in a circle tinted with the tile's chart colour,
-   a small-caps label, the figure, one plain note — and the whole tile a way in:
-   money in opens Cashflow, spent Budget, invested Portfolio, left over Goals. The
-   glyph is `Stat`'s opt-in `icon`; tiles without one are unchanged. The tiles in
-   a row are one height whatever their notes, which the maintainer noticed before any
-   test did. **The note is a share of income on every tile after the first**, and
-   the three add to exactly 100 — left over takes the rounding (`asPrinted`), as
-   it takes the money's. **A line missed is money a month**: "day-to-day €120 a
-   month over 30%", "€300 a month short of 20%" — a sum to act on, where "33%,
-   over 30%" was a figure to interpret. A line kept is not mentioned.
-4. **A timeframe**, asked for by the maintainer once the rest was built, in the shape
-   of a picker they liked elsewhere: presets in groups beside a grid, a custom
-   range applied with a button (`ui/range-picker.tsx`, meant to become the one
-   way a span of time is chosen in this app). It moves **what looks back** — the
-   tiles, the month-by-month chart, where day-to-day money went — and nothing
-   about now or next. **The score does not follow it**: a number that changed
-   with a dropdown would be several scores wearing one name. That is also why the
-   tiles left the hero card for a section of their own, with the picker in its
-   header: a control on the score card would read as moving the score.
+**Left over is one function** (`leftOver`, `lib/selectors.ts`), computed in TypeScript
+and never by a model. It takes a window's totals and the months they span, and answers
+with a typical month's figure and the window's whole. Cashflow's Sankey reads the same
+function (#117), and `moneyFlow` in `lib/pillars.ts` reaches it for the lines it judges
+each part against, so the two surfaces cannot print different figures under one name. An
+empty window is withheld with its reason, never printed as zero. A negative is kept,
+never clamped: investing larger than what remained was paid from money already held, and
+a floor would hide it. A window with no money in has an amount and no share, because a
+share of nothing is not zero. It is not the savings rate: investing counts toward saving
+and is already subtracted here, so a month can save a fifth of its income and leave
+nothing over.
 
-   **Months, not days, and a grid of months, not a calendar.** Every figure here
-   is built from closed months, so the presets are calendar months, quarters and
-   years and the custom range is a range of months; a week's money flow is mostly
-   noise, since income lands once a month. And `date-input.tsx` records why this
-   app does not hand-build a day calendar — the keyboard model, the week start, the
-   screen-reader semantics. A twelve-button month grid has the smaller half of
-   that problem, and the picker handles it: arrow keys, the range announced. A page
-   that needs days needs a day panel written beside the grid.
+**One timeframe, and every card that looks back reads it.** The page has one picker
+(`ui/range-picker.tsx`): presets in groups beside a grid of months, a custom range applied
+with a button. It moves the lead figure and its terms, where the money comes from, the
+month by month chart and where day-to-day money went. It does not move what looks at now
+or ahead: the score, what needs you, the month in flight, what you own, and the committed
+year. A number that changed with a dropdown would be several scores wearing one name.
+The income card used to carry its own switch (year to date, last month, a monthly
+average) and an equation row restating the card in a third shape, so a reader could not
+say which period a figure covered; both are removed, not hidden, and the card shows a
+typical month of the page's window. The window is in the URL (`?period=` or
+`?from=&to=`), and no look-back card writes a parameter of its own.
 
-   **Closed months only, and a window that reaches past them says so**: "This
-   year" in October reads Jan–Aug with "Sep 2026 not closed yet" beside it, and a
-   window with nothing closed in it is one withheld tile with the reason.
+**Months, not days, and a grid of months, not a calendar.** Every figure here is built
+from Closed months, so the presets are calendar months, quarters and years and the
+custom range is a range of months. `date-input.tsx` records why this app does not
+hand-build a day calendar: the keyboard model, the week start, the screen-reader
+semantics. **A window reaching past the Closed months says so**: "This year" in
+October reads Jan–Aug with "Sep 2026 has not closed yet" beside it, and a window with
+nothing closed in it is the lead figure withheld, with the reason.
 
-   **A window is queried when it is picked.** The first build shipped every closed
-   month with the page and summed in the browser; the maintainer asked for the window to
-   be fetched once chosen, which is this file's own rule for a panel the browser
-   picks. The page reads the window it opens on, and a pick asks
-   `/internal/overview/flow` for exactly that one — never the overview, whose
-   analyses are the slow part of the page — while the old figures stay, dimmed and
-   `aria-busy`, until the new ones land. The URL is written with `replaceState`.
+**A window is queried when it is picked.** The page reads the window it opens on, and a
+pick asks `/internal/overview/flow` for exactly that one, never the overview, whose
+analyses are the slow part of it. That answer carries the income card's streams too, so
+one pick moves every card in one round trip. The old figures stay, dimmed and
+`aria-busy`, until the new ones land, and the URL is written with `replaceState`.
+Playwright's "a timeframe asks for its window alone, never the page" guards this.
 
-   **It also surfaced a gap the score already had**, which is worth knowing even
-   though the page no longer says it: a window from before an account's records
-   began reads as a trickle of income and an overspend — correct for what was
-   recorded, and false. A note naming such accounts shipped for one round and the
-   owner removed it ("not helpful… sometimes less is more"); the fix that matters
-   is importing the older history.
+**What needs you is a ranked list, and a gap in the data comes first.** A bank that has
+stopped syncing is a row ahead of every finding, "a gap in the data since", because
+every figure under it is short until it is fixed and advice drawn from short figures
+may be wrong. Then the money findings, largest a year first, then what is severe: the
+order `/insights` ranks them. Four at most. A finding's sentence and workings stay on
+`/insights`.
 
-**Refused, each for a rule this file already keeps.**
+**What you own is a composition bar.** Net worth is the card's figure and one bar under
+it shows each kind of asset as a length, which a reader compares accurately where an
+angle is not, with a legend carrying every amount. A debt is drawn as a claim on the
+bar. The card does not follow the timeframe.
+
+**Taken from MyCFO, and refused.** MyCFO's dashboard (a product on a waitlist; its own
+home is net worth, runway and savings rate, and alerts that arrive unasked) was the
+reference for the top in October 2026. Its cash-flow snapshot, subtracting its way to
+"cash left to allocate", is what the lead card now is; its attention banner is the
+ranked list; its timeframe is the picker. Refused, each for a rule this file already
+keeps:
 
 | MyCFO has | Why not here |
 |---|---|
 | Five tiles | One row, at most four (§ The order) |
 | Net worth "+$8,430 vs last year" | There is no honest net-worth history (§ above); the portfolio's own year stays labelled as the portfolio's |
 | "Taxes set aside" | No defensible figure: a tax pack gives a marginal rate, not a liability, and silence is the answer for an unknown one |
-| Income by source, income outlook | Sections, not the top — and an income forecast needs recurring income detected, which the app does not do yet |
+| Income by source, income outlook | Income by source is a section here; an income forecast needs recurring income detected, which the app does not do yet |
 
-**Then the maintainer looked at it, and three refusals became decisions.** The
-greeting came back ("I like the greetings thing"), with the timeframe beside it
-at the top — "the filter being on top makes it easier to resonate and identify" —
-and the verdict sentence and the sync notice left the score card as "way too
-verbose": "the cards are much nicer". So:
+**Three things the owner decided, and they hold.** The greeting stays (it was refused,
+then asked for back: "the filter being on top makes it easier to resonate and
+identify"). The verdict sentence and the sync notice are not in the lead card ("way too
+verbose": the cards are nicer). And the note naming accounts whose records start after
+the window was removed ("not helpful... sometimes less is more"); the fix that matters
+is importing the older history. A window from before an account's records began reads
+as a trickle of income and an overspend, which is correct for what was recorded and
+false about the household.
 
-- **The tiles sit beside the score, in its card.** Under it they left the right half
-  of the card empty, which the maintainer called "a waste"; `Page`'s `statsBeside` lays a
-  narrow figure and a two-by-two stat row side by side on a wide screen, with the
-  figure still the card's first child. The "Where the money went" heading went with
-  the old group: the greeting says it.
-- **The overview greets, above the score card.** "Welcome back, Ana", and under it
-  *Here's where your money went over the last 12 months* — what the timeframe moves,
-  not "your financial picture", because the score beside it does not follow the
-  picker. It is the one route allowed anything above its figure, and it is a named
-  register for the reason `TITLE_ROUTES` is one: `GREETING_ROUTES` in
-  `lib/page-contract.ts`, checked by the source guard, the render contract and the
-  browser loop. First name only; never the email the profile falls back to.
-- **The banner is cards, and it holds what the score card used to.** The top
-  finding is its first card — its title and the one figure that makes it worth a
-  look, "€570 a year" rather than a paragraph and a line of workings — and a bank
-  that stopped syncing is a card ahead of every finding, "a gap in the data since"
-  the day it stopped, opening Connections. The sentence and its provenance are on `/insights`,
-  a click away. The score card holds the score.
+**One reading to know about.** The tiles' "a month" is the average over the chosen
+window, the score's twelve Closed months by default, because that is what its flow
+checks read and a saved bonus is real saving. The month-so-far card's "a typical month"
+is the three-month median the gauges use (`lib/baseline.ts`). They are labelled
+differently on purpose; they are not meant to agree.
 
-**One reading to know about.** The tiles' "a month" is the average over the
-chosen window — the score's twelve closed months by default, because that is what
-its flow checks read and a saved bonus is real saving. The month-so-far card's "a
-typical month" is the three-month median the gauges use (`lib/baseline.ts`). They
-are labelled differently on purpose; they are not meant to agree.
-
-**Measured on a copy of the real database**, a bank out of sync, `main` against
-this change on the same copy: desktop 1.90 → 2.07 screens and 115 → 143 words above
-the fold — under the budget itself, as it already was, so the stale `/` line left
-`OVER_BUDGET`; phone 3.56 → 3.74 screens, against a line of 3.75. Four tiles stacked
-one per row measured 3.81 and failed it, which is why `StatRow` lays four out two by
-two on every page and a `Stat` label wraps rather than truncating; the timeframe's
-group then cost a header row, paid for by a small icon in the label row on a phone
-and a note whose account names fold. The margin is thin and the sync state moves
-it: with every bank synced the month-so-far card shows and the page is about a
-fifth of a screen longer — on `main` as here. With the greeting and the cards the page measured
-3.75 on the phone — at its line exactly — so the overview's phone line moved to
-4.0, with the reason recorded beside it in `tests/smoke.spec.ts`; with the tiles
-then moved beside the score it measures 1.86 screens and 111 words above the fold
-on the desktop and 3.62 on the phone. A window is one request of about 110ms, where
-the whole page is about 430ms. Every other route measured the same words and height as `main`.
+**Words above the fold.** The word budget binds here as on every route (160 above the
+fold, `WORD_BUDGET` in `tests/smoke.spec.ts`), and the phone line is 4.0 screens. The
+lead card replaced a score-led card of four tiles by a Left over hero, a score aside
+and three tiles, and moved net worth out of the score into the card that shows what is
+owned. The measurement belongs to the integration branch's browser run, on a copy of a
+real database, and is recorded beside the ceiling in `tests/smoke.spec.ts`.
 
 ---
 
