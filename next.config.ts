@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { topVersion } from "./src/db/migrate";
+import { movedRedirects } from "./src/lib/moved-routes";
 import { MAX_UPLOAD_BODY_BYTES } from "./src/lib/sources/upload-limit";
 
 /* ---------------------------------------------------------------------------
@@ -164,6 +165,10 @@ const config: NextConfig = {
        that closes a hole, not a canary or a future default it did not ask for. */
     agentUpgrade: "security",
   },
+  /* A PAGE THAT MOVED TO ANOTHER SECTION, from the one list in `lib/moved-routes.ts`
+     (re-exported by `lib/navigation.ts`). Permanent, query string kept, answered
+     before the proxy. Why here and not in a page or the proxy is argued there. */
+  redirects: async () => movedRedirects(),
   // This app is local-only and reads private financial data.
   headers: async () => [
     { source: "/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
