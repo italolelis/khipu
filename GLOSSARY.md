@@ -741,6 +741,13 @@ the Category: a deposit is filed in exactly one place, so "income by stream" and
 "income by Category" can never disagree.
 _Avoid_: Income source (a Source is an institution), revenue line.
 
+**Left over**:
+Money in, less what was spent and what was invested, over a window of Closed
+months. The money that was given no job. Not the savings rate: investing counts
+toward saving and is already subtracted here, so a month can save a fifth of its
+income and leave nothing over.
+_Avoid_: Surplus, unallocated surplus, savings.
+
 ### How data gets in
 
 Four words the Settings page has used interchangeably since it was built, which

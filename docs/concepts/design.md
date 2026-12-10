@@ -864,6 +864,10 @@ had. The lesson is **never run two backends**.
 
 ## The overview's top, after MyCFO
 
+> **Being revised by `docs/adr/0039-register-is-the-visual-system-and-every-hero-is-an-ink-band.md`:**
+> the Overview will lead with Left over, with the health score beside it. This section
+> describes what is built until that slice lands.
+
 Applied October 2026. The maintainer shared a screenshot of MyCFO's dashboard — a
 product still on a waitlist ([mycfo.com.pt](https://www.mycfo.com.pt/) describes
 its own home as net worth, runway and savings rate, and alerts that arrive
@@ -993,6 +997,10 @@ the whole page is about 430ms. Every other route measured the same words and hei
 ---
 
 ## Typography and colour
+
+> **Being revised by `docs/adr/0039-register-is-the-visual-system-and-every-hero-is-an-ink-band.md`:**
+> three vendored faces, sentence-case labels and an ink-band hero replace the serif hero
+> and the small-caps label. This section describes what is built until that slice lands.
 
 From the HIG, applied to a hero figure Apple has no named style for:
 

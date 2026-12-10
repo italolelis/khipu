@@ -1,5 +1,10 @@
 # Navigation: a flat rail, and a section's readings as tabs at routes
 
+> **Being revised by `docs/adr/0038-sources-is-where-data-gets-in-and-a-rule-lives-beside-its-queue.md`:**
+> Sources replaces Accounts and Import, Categories and rules becomes a Transactions tab,
+> Settings moves behind the avatar, and the rail shows two counts that clear. This file
+> describes what is built until those slices land.
+
 > **Built (ADR-0030, khipu-private#407).** The rail lists sections only; a section's readings are
 > a tab strip under its title, each tab its own route. The rules that survived the
 > move: no third navigation, measure each reading after a split, a long table is
