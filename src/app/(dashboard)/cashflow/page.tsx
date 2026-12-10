@@ -50,6 +50,7 @@ export default async function CashflowPage(
          same rule NetWorth follows for an account with no rate. */
       committedExcluded={c.committedExcluded}
       committedSources={c.committedSources}
+      ownNameSpending={c.ownNameSpending}
     />
   );
 }

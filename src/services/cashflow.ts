@@ -27,6 +27,8 @@
 import { getFinanceData } from "@/db/queries";
 import { monthIndex, periodFor, type MonthRef } from "@/db/rollup";
 import { listCategories } from "@/lib/categories";
+import { ownNameSpending } from "@/lib/own-name-spending";
+import type { OwnNameSpend } from "@/lib/own-transfers";
 import { EXPECTATION_SOURCES, expectations, outlookByMonth } from "@/lib/planning";
 import type { ExpectedMonth } from "@/lib/planning/outlook";
 import type { ExcludedCharge } from "@/lib/planning/types";
@@ -49,6 +51,8 @@ export type CashflowData = {
   committed: ExpectedMonth[];
   committedExcluded: ExcludedCharge[];
   committedSources: string[];
+  /** Variable Categories holding payments to the owner's own name this month; the page names them. */
+  ownNameSpending: OwnNameSpend[];
 };
 
 /** One month in full, the index of every month, and what recurring charges will take from the ones ahead. */
@@ -79,6 +83,10 @@ export const getCashflow = defineOperation({
       committed: input.lean ? [] : await outlookByMonth(ctx.scope),
       committedExcluded: input.lean ? [] : (await expectations(ctx.scope)).excluded,
       committedSources: EXPECTATION_SOURCES.map((s) => s.label),
+      /* ONLY THE PAGE DRAWS THE NOTICE, so the wire (`lean`) does not pay for the read. */
+      ownNameSpending: input.lean || !period
+        ? []
+        : await ownNameSpending(ctx.scope, period.id, new Map(tree.map((c) => [c.id, c.name]))),
     };
   },
 });

@@ -65,3 +65,22 @@ export function ownTransfersWithheld(
     + `against ${money(Math.round(income), t.currency)} of income Khipu can see: a share of that income `
     + `would not be a savings rate. ${OWN_TRANSFER_REMEDY}`;
 }
+
+/** A Variable Category that holds payments to or from the owner's own name, and how many. */
+export type OwnNameSpend = { categoryId: string; category: string; count: number };
+
+/**
+ * The sentence for the Variable Categories holding own-name payments (ADR-0029: they are
+ * spending, because a Category outranks the own-name guess). It names the Category and the
+ * count and never an amount: the rows can be in several currencies. It does not say who
+ * filed them: a Rule and a hand both file under a Category, and this read does not tell
+ * them apart. Empty when there is none, so the caller renders nothing.
+ */
+export function ownNameSpendingNote(items: readonly OwnNameSpend[]): string {
+  if (items.length === 0) return "";
+  const named = items
+    .map((i) => `${i.category} (${i.count} ${i.count === 1 ? "payment" : "payments"})`)
+    .join(", ");
+  return `Counted as spending: ${named} to or from your own name, filed in the Variable Bucket. `
+    + "If they only move your own money, re-file them.";
+}
