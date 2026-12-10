@@ -149,7 +149,7 @@ function Card({ name, website, figure, note, href, selected, settled = false }: 
         <span className={`text-[12px] leading-snug ${TONE_TEXT.warn}`}>{note}</span>
       ) : (
         <span className="flex flex-col gap-0.5">
-          <span className="font-serif text-[19px] leading-none tnum">{figure}</span>
+          <span className="font-display text-[19px] leading-none tnum">{figure}</span>
           <span className="text-[11px] text-muted-foreground">{note}</span>
         </span>
       )}

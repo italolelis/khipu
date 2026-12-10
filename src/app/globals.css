@@ -14,29 +14,35 @@
 :root {
   --radius: 0.7rem;
 
-  --background: #fcfcfb;
-  --foreground: #0b0b0b;
-  --card: #ffffff;
-  --card-foreground: #0b0b0b;
-  --popover: #ffffff;
-  --popover-foreground: #0b0b0b;
-  --primary: #0b0b0b;
-  --primary-foreground: #fcfcfb;
-  --secondary: #f3f3f1;
-  --secondary-foreground: #0b0b0b;
-  --muted: #f3f3f1;
-  --muted-foreground: #83817b;
-  --accent: #f3f3f1;
-  --accent-foreground: #0b0b0b;
+  /* REGISTER, LIGHT (ADR-0039). Paper, ink and one green, taken from the approved
+     mock and converted to sRGB hex. The OKLCH source of each is beside it, so a
+     later tweak starts from the perceptual value and not from the rounded hex.
+     Surfaces are warm paper over a white card; text is ink with a green cast, never
+     pure black. `--destructive`, `--pos`, `--neg` and the `--chart-*` slots are NOT
+     part of this: a gain and a loss keep their own colours (the mock's own note). */
+  --background: #faf7ef;            /* paper    oklch(97.6% .011 88)  */
+  --foreground: #0c1c16;            /* ink      oklch(21% .025 170)   */
+  --card: #fffdf9;                  /* white    oklch(99.4% .006 90)  */
+  --card-foreground: #0c1c16;
+  --popover: #fffdf9;
+  --popover-foreground: #0c1c16;
+  --primary: #0c1c16;
+  --primary-foreground: #faf7ef;
+  --secondary: #f2f1e5;             /* paper-2  oklch(95.5% .016 100) */
+  --secondary-foreground: #0c1c16;
+  --muted: #f2f1e5;
+  --muted-foreground: #54655d;      /* muted    oklch(49% .024 165)   */
+  --accent: #e8e9da;                /* hover    oklch(93% .02 110)    */
+  --accent-foreground: #0c1c16;
   --destructive: #e34948;
-  --border: #e2e2dd;
-  --input: #e2e2dd;
+  --border: #d8d9cb;                /* rule     oklch(88% .018 110)   */
+  --input: #d8d9cb;
   /* The focus ring is the brand, because it is the one mark that appears on
      every control and carries no data meaning. It was a flat grey that read as
      a disabled state. */
-  --ring: #134e4a;
+  --ring: #00583a;
 
-  --surface-2: #f3f3f1;
+  --surface-2: #f2f1e5;
 
   /* categorical slots 1-8, light */
   --chart-1: #2a78d6;
@@ -52,58 +58,64 @@
   --neg: #e34948;
 
   /* ---------------------------------------------------------------------
-     VAULT GREEN. A ninth colour, not a borrowed chart slot.
+     REGISTER GREEN. A ninth colour, not a borrowed chart slot.
 
      Khipu is self-hosted: the database, the credentials and the parsing all
      stay on one machine. The accent says that rather than saying "fintech" —
      deep, quiet, closer to ink than to a highlighter. Restraint is the point;
      this app spends its attention on figures.
 
-     DELIBERATELY BLUE OF THE GAIN GREEN. `--pos` and `--chart-2` are the same
-     green, so in this app green already means "up". A brand mark in that hue
-     would read as a positive number wherever it appeared — worst of all on the
-     focus ring, which lands on every control including the ones you are about
-     to type a loss into. Pushing to teal keeps the association off it.
+     IT IS A GREEN, AND `--pos` IS A GREEN, which is the tension the earlier teal
+     existed to avoid: a brand mark in the gain hue could read as a positive number
+     wherever it appeared, worst of all on the focus ring. Register keeps the green
+     (the mock's decision: "green stays brand only") and the separation is
+     carried by DEPTH instead of hue: the brand is a deep forest step well below
+     every chart slot's lightness, and it is never set on a figure.
 
-     CHOSEN BY MEASUREMENT. Every candidate went through the palette validator
-     against all eight chart slots, in both themes. The greens are crowded:
-     mid-teal is occupied by --chart-5 (ΔE 9–13, too close) and pure green by
-     --chart-2, which is why the light step is this deep and the dark step is
-     this far toward cyan.
+     CHOSEN BY MEASUREMENT, NOT BY THE MOCK'S EXACT VALUE. The mock's brand,
+     oklch(42% .11 162), sat at OKLab ΔE 13.4 from `--pos` / `--chart-2`, under the
+     15 floor for telling two colours apart at full colour vision. Stepping to
+     oklch(40% .10 165) clears it:
 
-       light  #134e4a  nearest --chart-7  ΔE 18.8  contrast PASS
-       dark   #2dd4bf  nearest --chart-5  ΔE 16.9  contrast PASS
+       light  #00583a  nearest --chart-2  ΔE 15.7
+       dark   #69d6aa  nearest --chart-5  ΔE 17.8
 
-     Both clear the ΔE 15 normal-vision floor. Stepped per theme because a
-     deep teal legible on the off-white disappears against the near-black —
-     a lighter step, not an automatic flip. No chart slot had to move.
+     Both against the validator's slot list; no chart slot had to move. Stepped
+     per theme because a deep green legible on paper disappears against the
+     night surface — a lighter step, not an automatic flip.
 
      Use it for identity, not for data. The wordmark, the focus ring, and the
      handful of places the app speaks as itself. A brand colour that starts
      appearing on figures is a brand colour that means something.
   --------------------------------------------------------------------- */
-  --brand: #134e4a;
+  --brand: #00583a;                 /* brand    oklch(40% .10 165)    */
 }
 
 .dark {
-  --background: #1a1a19;
-  --foreground: #ffffff;
-  --card: #242423;
-  --card-foreground: #ffffff;
-  --popover: #242423;
-  --popover-foreground: #ffffff;
-  --primary: #ffffff;
-  --primary-foreground: #1a1a19;
-  --secondary: #242423;
-  --secondary-foreground: #ffffff;
-  --muted: #242423;
-  --muted-foreground: #8e8d85;
-  --accent: #2e2e2c;
-  --accent-foreground: #ffffff;
+  /* REGISTER, NIGHT. The mock draws no dark theme, so this is Register's own
+     hue (170, a green-black) stepped for a dark surface: the same ink the light
+     theme sets text in, now the ground, and paper as the text. Surfaces rise by
+     lightness in small steps (background < card < surface-2 < border) with the
+     chroma held at the ink's, so the theme reads as one material and not as
+     grey. Measured values in docs/concepts/design.md § Typography and colour. */
+  --background: #091611;            /* oklch(18.5% .02 170)  */
+  --foreground: #f4f2ea;            /* oklch(96% .01 90)     */
+  --card: #111f1a;                  /* oklch(22.5% .022 170) */
+  --card-foreground: #f4f2ea;
+  --popover: #111f1a;
+  --popover-foreground: #f4f2ea;
+  --primary: #f4f2ea;
+  --primary-foreground: #091611;
+  --secondary: #111f1a;
+  --secondary-foreground: #f4f2ea;
+  --muted: #111f1a;
+  --muted-foreground: #99a9a1;      /* oklch(72% .022 165)   */
+  --accent: #1d2b26;                /* oklch(27.5% .022 170) */
+  --accent-foreground: #f4f2ea;
   --destructive: #e66767;
-  --border: #383835;
-  --input: #383835;
-  --ring: #2dd4bf;
+  --border: #2b3934;                /* oklch(33% .02 170)    */
+  --input: #2b3934;
+  --ring: #69d6aa;
 
   /* AN INNER BLOCK HAS TO BE VISIBLE AGAINST THE CARD IT SITS IN, and this was
      `#242423` — the same value as `--card`. So every `bg-surface-2` block in the
@@ -115,7 +127,7 @@
 
      Stepped up rather than the card stepped down, because `--card` is measured
      against `--background` for the lift a panel needs and that pair is right. */
-  --surface-2: #2e2e2c;
+  --surface-2: #1d2b26;
 
   /* same eight hues, re-stepped for the dark surface — not an automatic flip */
   --chart-1: #3987e5;
@@ -128,30 +140,45 @@
   --chart-8: #e66767;
 
   /* Lighter step: the light-mode brand disappears against this surface. */
-  --brand: #2dd4bf;
+  --brand: #69d6aa;                 /* oklch(80% .12 165)    */
 
   --pos: #3fa93f;
   --neg: #e66767;
 }
 
 /* ---------------------------------------------------------------------------
-   THE DISPLAY FACE, AND WHY IT IS NOT A WEBFONT.
+   THE FACES, AND WHY THEY ARE FILES IN THE REPO.
 
-   A figure this app exists to report should not be set in the same face as the
-   sentence qualifying it. So the hero gets a serif and the meta line under it gets
-   the monospace — the first says "this is the point", the second says "this was
-   measured" rather than written.
+   Register sets three faces by what the content IS (ADR-0039):
 
-   SYSTEM STACK, NOT `next/font`. `next/font/google` fetches at BUILD time and
-   self-hosts, which is fine at runtime and wrong for this project anyway: the app
-   is self-hosted, and a build that needs the network to succeed is a build somebody
-   cannot run on a plane or behind a firewall. `ui-serif` resolves to New York on
-   Apple platforms and to a real serif everywhere else, at zero bytes shipped and
-   zero requests made. If a specific face is ever wanted badly enough, the honest
-   way is to vendor the file into `public/` — not to add a fetch to `npm run build`.
+     --font-display  Schibsted Grotesk  FIGURES. A number this app exists to report
+                     should not share a face with the sentence qualifying it. Set
+                     with `tnum` (tabular numerals) so a column of amounts lines up.
+     --font-sans     Instrument Sans    prose, labels and headings; also the page's
+                     default, because Tailwind's preflight reads `--font-sans`.
+     --font-mono     DM Mono            DATES AND PROVENANCE: as-of lines, identifiers,
+                     patterns, key fingerprints. NEVER AN AMOUNT. Mono says "this was
+                     measured, not written", and money is not a log line.
+
+   VENDORED AND LOADED WITH `next/font/local`, NOT `next/font/google`. The google
+   loader fetches at BUILD time, and a build that needs the network cannot run on a
+   plane or behind a firewall, which matters more to a self-hosted app than to most.
+   The woff2 files and their SIL OFL licences live in `src/app/fonts/`, `fonts.ts`
+   loads them, and `layout.tsx` puts the three `--face-*` variables on <html>. The
+   build makes no font request and neither does the browser. This replaces the system
+   stack (`ui-serif` for the display) this block used to argue for: that was zero
+   bytes and zero requests, and it gave the figure whatever serif the reader's OS
+   happened to have, which is the opposite of a designed system.
+
+   THE FALLBACKS ARE REAL, since `display: swap` shows them first. They are system
+   sans and mono stacks, deliberately not a serif: the old `font-serif` utility
+   resolved to Tailwind's default serif, and the three figure sites that used it now
+   use `font-display`.
 --------------------------------------------------------------------------- */
 @theme {
-  --font-display: ui-serif, "New York", Georgia, "Times New Roman", serif;
+  --font-display: var(--face-display), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--face-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--face-mono), ui-monospace, "SF Mono", Menlo, monospace;
 }
 
 @theme inline {
