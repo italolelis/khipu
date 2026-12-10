@@ -87,10 +87,17 @@ other is derived, and the distinction is which of them can be wrong.
 **Investments value**:
 What the reader's investments count for in net worth: each Position at its
 market value when it has a price, the rest At cost, plus the cash a broker
-holds. A provider zero or missing value has no price; a hand-entered zero is a
-price.
+holds. A Reported value of zero, or none at all, is no price; a hand-entered
+zero is a price.
 _Avoid_: Cost floor, floor. A falling Position counts below its cost; nothing
 here is bounded by what was paid.
+
+**Reported value**:
+The value a Source states for a Holding on its own account, beside the one Khipu
+works out from a price. A Source that sends zero for something it cannot price
+has not said the Holding is worthless, so a zero here is no price at all.
+_Avoid_: Provider value — Provider is the price feed, a different thing that
+also yields a value.
 
 **Mixed basis**:
 An Investments value that includes at least one Position At cost. Always said

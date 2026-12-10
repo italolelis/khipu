@@ -643,7 +643,15 @@ export async function valueHoldings(scope: Scope): Promise<{
        caller reading shared data is the common case, and the reverse is a type
        error. */
     const px = await scope.shared.prices.latest(symbol);
-    if (!px) continue;
+    /* A CLOSE OF ZERO OR LESS IS NOT A QUOTE, AND WRITES NOTHING. It used to be stored
+       as a provider value of 0 (or of less than 0), over the last real one. Now the
+       holding keeps whatever it had: a valuation made from a real close stays, dated
+       as it was, through a delisting, a feed glitch or a revised candle. The sync
+       NEVER CLEARS a stored value either. Which close made a stored value cannot be
+       told after the fact (a refetch upserts the close for its day), and the READ
+       already treats a provider value of zero or less as no price, so the position
+       falls back to its cost until a positive close replaces it. */
+    if (!px || !(px.close > 0)) continue;
 
     const gross = px.close * h.shares;
     const eur = toBase(gross, px.currency, px.date, rates);
@@ -651,7 +659,11 @@ export async function valueHoldings(scope: Scope): Promise<{
       warnings.push(`${h.name}: priced in ${px.currency} but no FX rate for ${px.date}.`);
       continue;
     }
-    const computed = Math.round(eur * 100) / 100;
+    /* ROUNDED TO CENTS, BUT NEVER TO ZERO WHEN THE PRICE IS REAL. A coin with a
+       close and a dust balance would round to 0.00, which reads as no quote. The
+       sub-cent figure stays; what the reader sees is formatted. */
+    const rounded = Math.round(eur * 100) / 100;
+    const computed = rounded === 0 && eur > 0 ? eur : rounded;
 
     // A manual figure outranks a computed one, and a large gap between them is
     // reported rather than resolved.

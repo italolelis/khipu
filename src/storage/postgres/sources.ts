@@ -284,6 +284,19 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
         });
       },
 
+      async clearProviderValue(id: number): Promise<void> {
+        // The source is in the WHERE clause so a figure typed in meanwhile survives.
+        await onClient(async (tx) => {
+          await tx.update(schema.holdings).set({
+            marketValue: null, marketValueAsOf: null, marketValueSource: null,
+          }).where(and(
+            eq(schema.holdings.userId, userId),
+            eq(schema.holdings.id, id),
+            eq(schema.holdings.marketValueSource, "provider"),
+          ));
+        });
+      },
+
       /* -- wip/147-portfolio -- */
       async setManualValue(id: number, valuation: Valuation | null): Promise<void> {
         // `null` nulls all three columns. The SQLite half argues why this is a

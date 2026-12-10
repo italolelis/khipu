@@ -26,7 +26,13 @@ At cost.**
   cost, not the whole total.
 - **Has a price** means a positive market value from a price provider, or ANY
   market value the reader entered by hand, zero included. A provider writes zero
-  when it has no quote. A reader writes zero when a holding is worthless, and a
+  when it has no quote (amended 2026-12-09: the sync no longer does. It writes
+  nothing from a close of zero or less, and keeps a sub-cent value instead of
+  rounding it to a zero that would read as no quote. A zero or negative provider
+  value an OLDER sync stored is left as stored and still reads as no price, so
+  the position is held at cost until a positive close replaces it. Nothing is
+  cleared: a stored valuation is evidence, and the sync cannot tell which close
+  made it). A reader writes zero when a holding is worthless, and a
   manual figure outranks a computed one. `analysePortfolio` applies the same
   rule, so the Net worth and Portfolio pages agree on which Positions are priced.
 - **Funded pension holdings follow the same rule**, because `assets` is built
