@@ -280,7 +280,10 @@ test("THE OLD IMPORT ROUTE REDIRECTS TO ITS TAB, and Settings' old Providers add
   /* PROVIDERS TOOK THE BARE ROUTE, so its old address is a moved route. `/settings`
      itself is NOT one: it still has a page, and listing it would shadow that page. */
   assert.deepEqual(MOVED_ROUTES.find((m) => m.from === "/settings/providers"), { from: "/settings/providers", to: "/settings" });
-  assert.equal(MOVED_ROUTES.find((m) => m.from === "/settings"), undefined);
+  assert.equal(
+    MOVED_ROUTES.find((m) => m.from === "/settings" && !m.whenQuery), undefined,
+    "no UNCONDITIONAL move off /settings; only the consent result's query moves (#113 review)",
+  );
 });
 
 test("EVERY SOURCES TAB LEADS WITH A FIGURE, so none is on the title-only list", () => {
