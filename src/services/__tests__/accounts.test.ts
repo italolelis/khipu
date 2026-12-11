@@ -55,6 +55,33 @@ test("THE DELETE PREVIEW IS A DRY RUN OF THE REAL DELETE: IT NAMES THE IMPACT AN
   assert.ok(await scope.store.accounts.find(id));
 });
 
+test("THE FRAME'S NARROW READ: ONE ROW PER ACCOUNT, WITH ITS NEWEST DAY AND NOTHING ELSE (#113 review)", async () => {
+  /* `getFrame` runs on every route and needs a Source's latest day, not the five aggregates
+     `accountOverview` computes per account. This is the read it was given instead, and it is
+     scoped: another reader's accounts are not in it. */
+  const { scope, ctx } = await fresh();
+  const other = await fresh();
+  const dated = await scope.store.accounts.create({
+    name: "Dated", sourceKey: "src-a", institution: "ing", kind: "checking", currency: "EUR",
+  });
+  const empty = await createAccount(ctx, { name: "Empty", kind: "cash", currency: "EUR" });
+  for (const [i, date] of ["2026-03-01", "2026-05-09", "2026-04-02"].entries()) {
+    await scope.store.transactions.create({
+      accountId: dated.id, date, amount: -5, description: "coffee", externalId: `na-${i}`,
+    });
+  }
+  await other.scope.store.accounts.create({ name: "Theirs", kind: "cash", currency: "EUR" });
+
+  const rows = await scope.store.reports.accountActivity();
+  assert.equal(rows.length, 2, "this reader's two accounts, not the other's");
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  assert.deepEqual(
+    { ...byId.get(dated.id) },
+    { id: dated.id, name: "Dated", institution: "ing", sourceKey: "src-a", lastActivity: "2026-05-09" },
+  );
+  assert.equal(byId.get(empty.id)?.lastActivity, null, "an account with no rows has no day, not an invented one");
+});
+
 test("A REFUSED WRITE LEAVES NO AUDIT ROW", async () => {
   const { scope, ctx } = await fresh();
   await assert.rejects(createAccount(ctx, { name: "  ", kind: "cash", currency: "EUR" }), OperationRefused);

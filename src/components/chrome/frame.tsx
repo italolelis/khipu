@@ -1,10 +1,14 @@
 "use client";
 import { useState, type ReactNode } from "react";
 import { setPrivacyMode, setRailState } from "@/app/profile/actions";
+import type { RailCounts } from "@/lib/navigation";
 import type { RailState } from "@/lib/preferences";
 import { callAction } from "@/lib/call-action";
 import { PrivacyControlContext } from "@/lib/privacy-control";
 import { useRefresh } from "@/lib/use-refresh";
+import { BottomBar } from "@/components/chrome/bottom-bar";
+import { CommandPalette } from "@/components/chrome/command-palette";
+import type { PaletteDirectory } from "@/lib/command-palette";
 import { SectionRail } from "@/components/chrome/sidebar";
 import { PrivacyProvider } from "@/components/ui/money";
 
@@ -31,8 +35,10 @@ import { PrivacyProvider } from "@/components/ui/money";
    box. Fixed positioning keeps one rail, one bar, and one scrolling column.
 --------------------------------------------------------------------------- */
 
+const EMPTY_DIRECTORY: PaletteDirectory = { accounts: [], sources: [] };
+
 export function Frame({
-  rail, privacy = false, bar, children,
+  rail, privacy = false, counts, directory = EMPTY_DIRECTORY, owner, signedIn = false, bar, children,
 }: {
   /**
    * The stored rail state, read from the profile on the SERVER.
@@ -53,6 +59,17 @@ export function Frame({
    * exactly what it was before the mode existed.
    */
   privacy?: boolean;
+  /**
+   * What the rail counts, from the same server read as the rest of the frame (#102):
+   * never fetched here and never polled, so the number is as fresh as the render
+   * that drew the page and costs the page nothing.
+   */
+  counts?: RailCounts;
+  /** Accounts and Sources by name, for the command palette (#112). Empty when the frame did not load them. */
+  directory?: PaletteDirectory;
+  /** Whose avatar sits at the rail's foot, and whether there is a session to end. */
+  owner?: string;
+  signedIn?: boolean;
   /**
    * The app bar, as its own slot rather than as the first child.
    *
@@ -111,21 +128,28 @@ export function Frame({
   };
 
   return (
+    <CommandPalette directory={directory}>
     <PrivacyControlContext.Provider value={{ on: privacyOn, set: setPrivacy }}>
     <PrivacyProvider value={privacyOn}>
     <div data-rail={state} data-privacy={privacyOn ? "on" : undefined}
-      className="flex min-h-screen w-full flex-col sm:pl-[var(--rail)]">
+      className="flex min-h-screen w-full flex-col pb-[var(--bottom-bar-clear)] sm:pl-[var(--rail)]">
       {bar}
       {/* ON EVERY ROUTE, unconditionally, and the previous version's condition is why
           this is worth a comment. It rendered the rail only where the section had
           readings — two routes of eleven — so the frame appeared and vanished as the
           reader moved, the content column jumped 240px with it, and the home page had
           no navigation in it at all. A frame that is on two pages is not a frame. */}
-      <SectionRail open={railIsOpen(state)} onToggle={toggle} />
+      <SectionRail open={railIsOpen(state)} onToggle={toggle} counts={counts} owner={owner} signedIn={signedIn} />
       {children}
+      {/* THE PHONE'S NAVIGATION (#110), and the rail's strip is gone below `sm` to make
+          room for it. A sibling of the page rather than a child of the rail, because it
+          is `fixed` to the viewport's foot and the page's padding above (`pb-[var(
+          --bottom-bar-clear)]`) is what keeps the last row out from under it. */}
+      <BottomBar counts={counts} />
     </div>
     </PrivacyProvider>
     </PrivacyControlContext.Provider>
+    </CommandPalette>
   );
 }
 

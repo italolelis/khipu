@@ -15,7 +15,7 @@ import { money, pct } from "@/lib/format";
 import { Money } from "@/components/ui/money";
 import { pensionConflicts } from "@/lib/goals/provision";
 import {
-  accountsByKind, emergencyRunway, idleCash, netWorth, STALE_PRICE_DAYS,
+  accountGroups, emergencyRunway, idleCash, netWorth, STALE_PRICE_DAYS,
 } from "@/lib/selectors";
 import { ACCOUNT_KIND_LABEL } from "@/lib/schema";
 
@@ -82,7 +82,10 @@ export function NetWorth({ data, equity, baselineLiving }: {
     [data, committed, prefs],
   );
   const idle = useMemo(() => (data ? idleCash(data, prefs) : null), [data, prefs]);
-  const groups = useMemo(() => accountsByKind(data?.accounts ?? []), [data?.accounts]);
+  const groups = useMemo(
+    () => accountGroups({ accounts: data?.accounts ?? [], holdings: data?.holdings ?? [] }),
+    [data?.accounts, data?.holdings],
+  );
 
   if (!data || !nw || !runway || !idle) return null;
   if (!data.accounts.length && !data.holdings.length && !data.properties.length) {
@@ -94,8 +97,8 @@ export function NetWorth({ data, equity, baselineLiving }: {
         <p>
           Net worth adds up what is owned and subtracts what is owed, so it needs at
           least one account, holding or property before it can state anything.{" "}
-          <Link href="/import" className="underline">Bring a statement in</Link>, or connect
-          a bank or broker under <Link href="/settings" className="underline">Settings</Link>.
+          <Link href="/sources/import" className="underline">Bring a statement in</Link>, or connect
+          a bank or broker under <Link href="/sources/connections" className="underline">Connections</Link>.
         </p>
         <p>
           The figure above counts accounts, not money. A net worth of €0 is not shown in
@@ -392,9 +395,12 @@ export function NetWorth({ data, equity, baselineLiving }: {
       <Section
         title="Accounts"
       >
+        {/* `overflow-x-auto`: the cash cell carries a positions line, and a table wider than a
+            phone widens the page, which moves the fixed bottom bar (#113 review). */}
+        <div className="overflow-x-auto">
         <table className="w-full border-collapse text-[12.5px]">
           <thead>
-            <tr className="text-[10.5px] tracking-wide text-muted-foreground uppercase">
+            <tr className="text-[11.5px] font-medium text-muted-foreground">
               <th className="border-b border-border px-2.5 py-2 text-left">Account</th>
               <th className="border-b border-border px-2.5 py-2 text-left">Institution</th>
               <th className="border-b border-border px-2.5 py-2 text-right">Rate</th>
@@ -408,9 +414,23 @@ export function NetWorth({ data, equity, baselineLiving }: {
                   <td className="border-b border-border px-2.5 py-2">{ACCOUNT_KIND_LABEL[g.kind]}</td>
                   <td className="border-b border-border px-2.5 py-2" />
                   <td className="border-b border-border px-2.5 py-2" />
-                  <td className="border-b border-border px-2.5 py-2 text-right tnum"><Money n={g.total} currency={currency} /></td>
+                  {/* WHAT NET WORTH COUNTS FOR THE GROUP, in the reporting currency: cash plus the positions
+                      its accounts hold. A group with nothing to total withholds, with the reason, rather
+                      than printing the zero the cash column alone used to give a brokerage. */}
+                  <td className="border-b border-border px-2.5 py-2 text-right tnum">
+                    {"withheld" in g.total
+                      ? <>—<span className="mt-0.5 block text-[10.5px] font-normal leading-snug text-muted-foreground">{g.total.withheld}</span></>
+                      : <>
+                          <Money n={g.total.value} currency={currency} />
+                          {g.cashUnknown > 0 && (
+                            <span className="mt-0.5 block text-[10.5px] font-normal leading-snug text-muted-foreground">
+                              {g.cashUnknown === 1 ? "one account's cash" : `${g.cashUnknown} accounts' cash`} not known, so not in it
+                            </span>
+                          )}
+                        </>}
+                  </td>
                 </tr>
-                {g.items.map((a) => (
+                {g.items.map(({ account: a, positions, cashKnown }) => (
                   <tr key={a.id}>
                     <td className="border-b border-border py-2 pr-2.5 pl-6">{a.name}</td>
                     <td className="border-b border-border px-2.5 py-2 text-muted-foreground">{a.institution ?? "—"}</td>
@@ -420,11 +440,24 @@ export function NetWorth({ data, equity, baselineLiving }: {
                     {/* A DASH, NOT A €0: the read model carries a zero for an account
                         nobody has a balance for. A dash with its reason only in a tooltip is the thing
                         AGENTS.md § "A figure that is not there says why" forbids, so the reason is on the
-                        row (the notice above names only the first few; this list names every one). */}
+                        row (the notice above names only the first few; this list names every one).
+
+                        THE CELL IS CASH, AND THE POSITIONS ARE STATED BESIDE IT, in the accounts page's
+                        words: `value` is cost basis and `marketValue` is market value, so the line says
+                        which basis the positions are on rather than calling a mix "market value". A
+                        brokerage with no known cash but positions shows the dash for the cash and the
+                        positions' value under it; the group row above totals both. */}
                     <td className="border-b border-border px-2.5 py-2 text-right tnum" title={a.balanceWithheld}>
-                      {a.balanceWithheld !== undefined
+                      {!cashKnown
                         ? <>—<span className="mt-0.5 block text-[10.5px] font-normal leading-snug text-muted-foreground">{a.balanceWithheld}</span></>
                         : <Money n={a.balance} currency={a.currency ?? currency} />}
+                      {positions && (
+                        <span className="mt-0.5 block text-[10.5px] font-normal leading-snug text-muted-foreground">
+                          + <Money n={positions.value} currency={currency} /> in {positions.count}{" "}
+                          {positions.count === 1 ? "position" : "positions"}
+                          {positions.atCost === 0 ? ", at market" : positions.atCost === positions.count ? ", at cost" : `, ${positions.atCost} at cost`}
+                        </span>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -432,6 +465,7 @@ export function NetWorth({ data, equity, baselineLiving }: {
             ))}
           </tbody>
         </table>
+        </div>
       </Section>
     </Page>
   );

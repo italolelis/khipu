@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ACCOUNT_NAV, EQUITY_NAV, FRAME, GOALS_NAV, NAV_GROUPS, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SUB_NAVS, TAX_NAV, subHref } from "../src/lib/navigation";
+import { ACCOUNT_NAV, EQUITY_NAV, FRAME, GOALS_NAV, INSIGHTS, NAV_GROUPS, OVERVIEW, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SOURCES_NAV, SUB_NAVS, TAX_NAV, subHref } from "../src/lib/navigation";
 import { leadsWithGreeting, leadsWithTitle, TITLE_ROUTES } from "../src/lib/page-contract";
 import { PRIVACY_EXEMPT } from "../src/lib/privacy-exempt";
 import { amountPattern } from "../src/lib/format";
@@ -108,6 +108,32 @@ const nothingRecorded = (page: Page) =>
 const rail = (page: Page) => page.getByRole("navigation", { name: "Sections" });
 
 /**
+ * THE PHONE'S NAVIGATION (#110): a bottom bar of Overview, one button per group, and
+ * Insights, each group opening a sheet of its sections. Below `sm` the sidebar is
+ * `display: none`, so `rail(page)` finds nothing there and this finds the one that is
+ * in the accessibility tree.
+ */
+const destinations = (page: Page) => page.getByRole("navigation", { name: "Destinations" });
+
+/** The viewport is the phone's, by the one number the frame itself uses. */
+const onPhone = (page: Page) => (page.viewportSize()?.width ?? Infinity) <= FRAME.phone;
+
+/**
+ * The link to a section, on whichever navigation this viewport has: a row in the sidebar,
+ * or a row in its group's sheet (opened here if it is not), or a bar cell for Overview and
+ * Insights. THE ONE PLACE a test learns that a phone takes two taps.
+ */
+async function reach(page: Page, label: string) {
+  if (!onPhone(page)) return rail(page).getByRole("link", { name: label, exact: true });
+  const group = NAV_GROUPS.find((g) => g.items.some((i) => i.label === label));
+  if (!group) return destinations(page).getByRole("link", { name: label, exact: true });
+  const trigger = destinations(page).getByRole("button", { name: group.label, exact: true });
+  if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
+  return destinations(page).getByRole("group", { name: `${group.label} sections` })
+    .getByRole("link", { name: label, exact: true });
+}
+
+/**
  * OPEN A LEGACY `#hash` LINK THE WAY A BOOKMARK IS OPENED: AS A NEW DOCUMENT.
  *
  * `goto("/equity#employers")` from a page already at `/equity` is a same-document
@@ -168,9 +194,11 @@ const settleLayout = (page: Page) => page.evaluate(
    HOW FAR DOWN THE FIGURE MAY LAND, per device and for one structural reason.
 
    docs/concepts/design.md's measurement is 46px at y=109±4, taken at 1440×900. On a phone the
-   navigation rail is a horizontal strip IN THE FLOW above `main` — it costs height
-   rather than width, measured — so every figure on every page starts about 44px
-   lower there. That is a fact about the frame, not a page pushing its number down.
+   navigation rail was a horizontal strip IN THE FLOW above `main` — it cost height
+   rather than width, measured — so every figure on every page started about 44px
+   lower there. That strip is the bottom bar now (#110), `position: fixed` at the foot,
+   so the phone no longer pays it; the ceiling is left where it was measured and is a
+   ceiling, not a target. Re-measure before lowering it.
 
    Measured after the hero card landed: 125 on desktop, 168 on the phone. 160 was
    the original ceiling and it was tuned before the strip existed.
@@ -531,14 +559,14 @@ test.describe("routes", () => {
     await expect(page.getByTestId("token-smoke token").first()).toContainText("revoked");
   });
 
-  test("accounts list names the bank and how each account arrives", async ({ page }) => {
+  test("sources list names the bank and how each account arrives", async ({ page }) => {
     /* A ROUTE, NOT A CONFIGURATION READING. This table reports what is at the other
-       end of each Connection and configures nothing, so it left Settings for the
-       MONEY group — and being filed under Settings is also why nothing ever measured
-       it: eight of the nine readings behind that rail were invisible to every length
-       check in this file. */
-    await page.goto("/accounts");
-
+       end of each Connection and configures nothing, so it left Settings for its own
+       row above the groups (#103, ADR-0038) — and being filed under Settings is also
+       why nothing ever measured it: eight of the nine readings behind that rail were
+       invisible to every length check in this file. It was `/accounts`, and that
+       address redirects here. */
+    await page.goto("/sources");
     /* The button is the part that must be there on ANY database — it is how a
        fresh install creates its first account, so asserting it before the
        skip is deliberate. */
@@ -551,8 +579,50 @@ test.describe("routes", () => {
     // Grouped by institution, using the adapter's display name — the accounts
     // table stores `ing`, which is right for matching and wrong for reading.
     await expect(page.getByText("ING (DE)", { exact: true })).toBeVisible();
-    // Provenance is on every row, because it decides what is safe to change.
-    await expect(page.getByText("file import").first()).toBeVisible();
+    // The Route is on every row, because it decides what is safe to change.
+    await expect(page.getByText("file", { exact: true }).first()).toBeVisible();
+  });
+
+  test("the old /accounts address redirects to /sources and keeps its query", async ({ request }) => {
+    /* A config redirect (`MOVED_ROUTES`), answered before any page renders: 308 so a
+       bookmark is rewritten, and Next carries the query string across. */
+    const res = await request.get("/accounts?filter=x", { maxRedirects: 0 });
+    expect(res.status()).toBe(308);
+    expect(res.headers()["location"] ?? "").toMatch(/\/sources\?filter=x$/);
+  });
+
+  test("the old /import and /settings/providers addresses redirect and keep their query (#116)", async ({ request }) => {
+    /* Import became Sources' second tab, and Providers took the bare `/settings`
+       when Connections left (`MOVED_ROUTES`). `/settings` itself is not a moved
+       route and answers 200: a bookmark to it lands on Providers, not a 404. */
+    const imp = await request.get("/import?x=1", { maxRedirects: 0 });
+    expect(imp.status()).toBe(308);
+    expect(imp.headers()["location"] ?? "").toMatch(/\/sources\/import\?x=1$/);
+    const providers = await request.get("/settings/providers?x=1", { maxRedirects: 0 });
+    expect(providers.status()).toBe(308);
+    expect(providers.headers()["location"] ?? "").toMatch(/\/settings\?x=1$/);
+  });
+
+  test("an old Connections bookmark, /settings with the consent result, lands on Connections and a bare /settings stays (#116)", async ({ request }) => {
+    /* The callback used to land on `/settings?bank=...&reason=...&source=...`. That path has a page
+       (Providers), so only a request carrying `bank` moves, and the rest of the query comes along. */
+    const old = await request.get("/settings?bank=connected&reason=connected&source=s1", { maxRedirects: 0 });
+    expect(old.status()).toBe(308);
+    expect(old.headers()["location"] ?? "").toMatch(/\/sources\/connections\?.*bank=connected.*source=s1/);
+    const bare = await request.get("/settings", { maxRedirects: 0 });
+    expect(bare.status(), "a bare /settings is a page, Providers").toBe(200);
+  });
+
+  test("Sources' tabs are routes: Accounts, Import and Connections, in the strip under the title (#116)", async ({ page }) => {
+    await page.goto("/sources");
+    const tabs = page.getByRole("navigation", { name: "Sources readings" });
+    await expect(tabs.getByRole("link")).toHaveText(SOURCES_NAV.items.map((i) => i.label));
+    await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);
+    await tabs.getByRole("link", { name: "Connections", exact: true }).click();
+    await page.waitForURL(/\/sources\/connections$/);
+    await expect(tabs.getByRole("link", { name: "Connections", exact: true })).toHaveAttribute("aria-current", "page");
+    // The rail keeps ONE row, marked, whichever tab is open: a tab is not a rail row.
+    await expect(rail(page).getByRole("link", { name: "Sources", exact: true })).toHaveAttribute("aria-current", "page");
   });
 
   /* SETTINGS USED TO BE A DEAD END. The app bar's middle slot held either the
@@ -622,9 +692,10 @@ test.describe("routes", () => {
   test("settings is reachable by clicking, not just by URL", async ({ page }) => {
     // See the note above `transactions is reachable`: the account menu is
     // chrome, so the cheapest page that carries it is the honest place to click.
+    // It is the avatar at the foot of the rail (#102), and Settings is behind it.
     await page.goto("/transactions");
     await page.getByRole("button", { name: /account menu/i }).click();
-    await page.getByRole("menuitem", { name: "All settings" }).click();
+    await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
     // Waited as a navigation; see the note above `transactions is reachable`.
     await page.waitForURL(/\/settings$/);
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
@@ -779,6 +850,10 @@ test.describe("overview", () => {
        sync, which already put `main` over 3.75. 4.0 holds both. With the tiles
        then moved beside the score it measures 3.62; desktop is 1.86 and keeps
        2.5, and every other route's phone ceiling is 5.5. */
+    /* AND #105 RE-LAID THE TOP ON LEFT OVER: a Left over hero with the score beside
+       it, three terms under, and net worth moved into the "What you own" card.
+       The line is unchanged. Not yet measured: the redesign's browser run happens
+       once, on the integration branch, and the number goes here when it does. */
     const ceiling = testInfo.project.name === "mobile" ? 4.0 : 2.5;
     expect(m.screens, "the overview should not need three screens").toBeLessThan(ceiling);
   });
@@ -822,10 +897,11 @@ test.describe("overview", () => {
     expect(trips, "a timeframe re-rendered the whole page instead of asking for its window").toBe(0);
     expect(windows, "each pick asks for exactly one window").toBe(2);
 
-    /* The score does not follow the timeframe. */
-    const score = await page.locator('[data-slot="hero-value"]').innerText();
+    /* The score does not follow the timeframe. (The hero figure is Left over now,
+       which does; the score has its own slot.) */
+    const score = await page.locator('[data-slot="score-value"]').innerText();
     await page.reload();
-    await expect(page.locator('[data-slot="hero-value"]')).toHaveText(score);
+    await expect(page.locator('[data-slot="score-value"]')).toHaveText(score);
   });
 
   test("the tiles beside the score are one height in each row, whatever their notes @responsive", async ({ page }) => {
@@ -957,8 +1033,8 @@ test.describe("navigation", () => {
         // The section itself is marked. It used to be the GROUP, because the group
         // was a dropdown and the section inside it was not on screen; every section
         // is a visible row now, so the mark goes on the row you are on.
-        await expect(rail(page).getByRole("link", { name: item.label, exact: true }))
-          .toHaveAttribute("aria-current", "page");
+        /* ON A PHONE THE ROW IS IN ITS GROUP'S SHEET (#110), so `reach` opens it. */
+        await expect(await reach(page, item.label)).toHaveAttribute("aria-current", "page");
       });
     }
   }
@@ -1273,7 +1349,7 @@ test.describe("navigation", () => {
      work — a URL that changes but is not honoured on reload would look correct
      in every screenshot.
   ------------------------------------------------------------------------- */
-  test("Portfolio is eight tabs at their own routes, each with its own hero @responsive", async ({ page }, testInfo) => {
+  test("Portfolio is eight readings at their own routes, four tabs and four behind More, each with its own hero @responsive", async ({ page }, testInfo) => {
     await page.goto("/portfolio");
     await page.waitForLoadState("domcontentloaded");
 
@@ -1362,11 +1438,28 @@ test.describe("navigation", () => {
     const strip = page.getByRole("navigation", { name: "Portfolio readings" });
     await expect(strip).toBeVisible();
     const bands: string[] = [];
+    /* FOUR TABS AND FOUR BEHIND MORE (ADR-0038), READ FROM THE TABLE. Which reading is
+       which is `SubSection.overflow`, so this loop follows the table rather than
+       naming the four. A tab is a link in the strip; an overflow reading is a menu
+       item reached through the trigger, and while one is active the trigger is the
+       current tab and names it ("More: Crypto"). */
+    const behind = new Set(listed.filter((i) => i.overflow).map((i) => i.key));
+    expect([...behind], "the four readings behind More").toEqual(["today", "months", "crypto", "realised"]);
+    expect(await strip.getByRole("link").allTextContents(), "the strip's four tabs")
+      .toEqual(["Allocation", "Positions", "Returns", "Income"]);
     for (const v of VIEWS) {
-      await strip.getByRole("link", { name: v.label, exact: true }).click();
+      const more = behind.has(v.key);
+      if (more) {
+        await strip.getByRole("button", { name: /^More/ }).click();
+        await page.getByRole("menuitem", { name: v.label, exact: true }).click();
+      } else {
+        await strip.getByRole("link", { name: v.label, exact: true }).click();
+      }
       await expect(page).toHaveURL(new RegExp(v.key === "allocation" ? "/portfolio$" : `/portfolio/${v.key}$`));
       await expect(page.getByText(v.marker).first()).toBeVisible();
-      await expect(strip.getByRole("link", { name: v.label, exact: true }))
+      await expect(more
+        ? strip.getByRole("button", { name: `More: ${v.label}` })
+        : strip.getByRole("link", { name: v.label, exact: true }))
         .toHaveAttribute("aria-current", "page");
       await expect(strip.locator('[aria-current="page"]')).toHaveCount(1);
       // No submenu in the rail: the readings are the strip's.
@@ -1445,20 +1538,37 @@ test.describe("navigation", () => {
     await expect(page.getByText(VIEWS[0]!.marker).first()).toBeVisible();
   });
 
-  test("Portfolio's tab strip scrolls rather than wraps, and the rail has no Portfolio submenu @responsive", async ({ page }) => {
-    /* Eight tabs is the longest strip in the app, so the phone width is where it
-       would wrap. `evaluateAll` does not wait, hence the visibility check first. */
+  test("Portfolio's strip fits on one line without scrolling, with four tabs and More, and the rail has no Portfolio submenu @responsive", async ({ page }) => {
+    /* FOUR TABS AND A MENU REPLACED EIGHT SCROLLING TABS (ADR-0038): the strip fits
+       a 412px phone, so it neither wraps nor needs `overflow-x` to reach a reading.
+       `evaluateAll` does not wait, hence the visibility check first. */
     await page.goto("/portfolio");
     await page.waitForLoadState("domcontentloaded");
     const strip = page.getByRole("navigation", { name: "Portfolio readings" });
     await expect(strip).toBeVisible();
-    const tops = await strip.getByRole("link").evaluateAll(
+    const more = strip.getByRole("button", { name: "More" });
+    await expect(more).toBeVisible();
+    const tops = await strip.locator("a, button").evaluateAll(
       (els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(tops.length, "four tabs and the trigger").toBe(5);
     expect(new Set(tops).size, "the tabs wrapped onto a second line").toBe(1);
-    expect(await strip.evaluate((e) => getComputedStyle(e).overflowX)).toBe("auto");
+    const spill = await strip.evaluate((e) => e.scrollWidth - e.clientWidth);
+    expect(spill, "the strip still needs to scroll sideways to show every tab").toBeLessThanOrEqual(1);
     const wide = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth);
     expect(wide, "the strip made the document scroll sideways").toBe(false);
+
+    /* THE MENU IS KEYBOARD-REACHABLE: Enter opens it, the arrow keys move through
+       the four, Escape closes it and focus returns to the trigger. */
+    await more.focus();
+    await page.keyboard.press("Enter");
+    const items = page.getByRole("menuitem");
+    await expect(items).toHaveText(["Today", "By month", "Crypto", "Realised"]);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Escape");
+    await expect(items).toHaveCount(0);
+    await expect(more).toBeFocused();
+
     await expect(rail(page).getByRole("button", { name: /Portfolio's readings/ })).toHaveCount(0);
   });
 
@@ -2013,9 +2123,9 @@ test.describe("navigation", () => {
 
 test.describe("settings", () => {
   test("tax fields follow the selected jurisdiction", async ({ page }) => {
-    // Its own route since khipu-private#413. The section is "financial-profile" since
+    // Its own route since khipu-private#413. The section is "situation" since
     // identity moved out to Account.
-    await page.goto("/settings/financial-profile");
+    await page.goto("/settings/situation");
     // The fields live in the "About you" card, which ships shut since the
     // profile became three read-first cards (khipu-private#436).
     await page.getByRole("button", { name: /About you/ }).click();
@@ -2041,7 +2151,7 @@ test.describe("settings", () => {
     // Since khipu-private#436 the profile is three cards that ship shut. The Thresholds are
     // "When to flag", and their fields wait behind "Adjust" even with the card
     // open (khipu-private#437): the card lists only what was changed.
-    await page.goto("/settings/financial-profile");
+    await page.goto("/settings/situation");
     const field = page.getByText("Flag a single position above (% of portfolio)");
     await expect(field).toBeHidden();
     await page.getByRole("button", { name: /When to flag/ }).click();
@@ -2055,7 +2165,7 @@ test.describe("settings", () => {
        provider credential and a choice of model. Both halves are asserted, since
        "one reading" is only an improvement if neither half was dropped in the
        merge. */
-    await page.goto("/settings/providers");
+    await page.goto("/settings");
     /* TWO FIGURES AND TWO WORDS, WHICH USED TO BE TWO FIGURES AND ONE. The
        reading's hint beside the heading counts instruments MATCHED to a listing
        — "123/125 matched · $0.80", which is how two readings' figures fit in one
@@ -2095,7 +2205,7 @@ test.describe("settings", () => {
     expect(asked, "Preferences paid for the ruleset's drift over every transaction")
       .toHaveLength(0);
 
-    await page.goto("/settings/rules");
+    await page.goto("/transactions/rules");
     await expect(page.getByText("Categorisation rules")).toBeVisible();
     /* AND IT IS STILL ASKED FOR, which is the half that makes the deferral a
        deferral rather than a deletion — the acceptance criterion is that no
@@ -2115,21 +2225,19 @@ test.describe("settings", () => {
     const tabs = page.getByRole("navigation", { name: "Settings readings" });
     await expect(tabs).toBeVisible();
 
-    /* CONNECTIONS, NOT SOURCES. A Source is an institution and a Connection is
-       stored credentials for one; this reading manages only the second, which is
-       what the rename makes true on screen — see GLOSSARY.md § How data gets in. */
-    await expect(tabs.getByRole("link", { name: "Connections", exact: true }))
+    /* PROVIDERS IS THE BARE ROUTE AND THE FIRST TAB: Connections, which was both,
+       left for Sources (#116, ADR-0038), and a bookmark to `/settings` must land on a
+       page. Three tabs are left, and Connections is none of them. */
+    await expect(tabs.getByRole("link")).toHaveText(["Providers", "Your situation", "Preferences"]);
+    await expect(tabs.getByRole("link", { name: "Providers", exact: true }))
       .toHaveAttribute("aria-current", "page");
-    /* "Connected" is this reading's own heading, which is the thing that has to
-       appear and disappear. */
-    await expect(page.getByText("Connected", { exact: true })).toBeVisible();
+    await expect(page.getByText("OpenRouter").first()).toBeVisible();
 
-    await tabs.getByRole("link", { name: "Categories & rules" }).click();
-    await expect(page).toHaveURL(/\/settings\/rules$/);
-    await expect(page.getByText("Connected", { exact: true })).toBeHidden();
-    await expect(page.getByText("Categorisation rules")).toBeVisible();
+    await tabs.getByRole("link", { name: "Your situation" }).click();
+    await expect(page).toHaveURL(/\/settings\/situation$/);
+    await expect(page.getByText("OpenRouter")).toBeHidden();
     // And the strip follows the URL, which is what makes the mark trustworthy.
-    await expect(tabs.getByRole("link", { name: "Categories & rules" }))
+    await expect(tabs.getByRole("link", { name: "Your situation" }))
       .toHaveAttribute("aria-current", "page");
     await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);
     // Back returns to the first panel at the bare route.
@@ -2165,13 +2273,13 @@ test.describe("settings", () => {
   });
 
   test("a deep link opens the right section", async ({ page }) => {
-    /* IT USED TO DEEP-LINK `#activity`, which is now a reading on `/import`. The
+    /* IT USED TO DEEP-LINK `#activity`, which is now a reading on `/sources/import`. The
        claim is that the address resolves to one mounted reading, so any reading
        proves it; this one is the last in the strip, so it also proves the fallback
        is not what answered. */
     await page.goto("/settings/preferences");
     await expect(page.getByText("Display", { exact: true })).toBeVisible();
-    await expect(page.getByText("Connected", { exact: true })).toBeHidden();
+    await expect(page.getByText("OpenRouter")).toBeHidden();
   });
 
   test("Settings' and Account's tab strips scroll rather than wrap @responsive", async ({ page }) => {
@@ -2194,7 +2302,7 @@ test.describe("settings", () => {
        import warnings became durable this is the only place the app admits that
        something looked wrong. A reader who has just accepted a Statement now sees
        what happened without navigating. */
-    await page.goto("/import");
+    await page.goto("/sources/import");
     await expect(page.getByText("Import history")).toBeVisible();
     await expect(rail(page).getByRole("link", { name: "Activity", exact: true }))
       .toHaveCount(0);
@@ -2629,8 +2737,13 @@ const PAGES = [
   /* THE THREE ROUTES THIS EFFORT ADDED, measured from their first commit. Settings
      spent a year as the only route the contract could not see and that is the whole
      reason two of these exist; a new route should not start life the same way.
-     `/import` and `/accounts` lead with a figure, `/account` with a title. */
-  "/import", "/accounts", "/account",
+     `/sources` leads with a figure, `/account` with a title. `/sources` was
+     `/accounts` until #103, and the old address answers with a redirect. */
+  "/sources", "/account",
+  /* SOURCES' OTHER TWO TABS (#116, ADR-0038): Import (upload and history, which was
+     `/import`) and Connections (which was Settings' first tab). Each leads with a
+     figure, so neither is on `TITLE_ROUTES`. */
+  "/sources/import", "/sources/connections",
   /* A TAB IS A ROUTE, AND A ROUTE IS WALKED (ADR-0030). Equity's Employers tab
      has its own table, its own tiles and its own empty state; as `/equity/employers`
      it joins this loop like any page, which is what the `?view=` entries could only
@@ -2638,11 +2751,15 @@ const PAGES = [
      readings are measured by their own loops further down until they move. */
   "/equity/employers",
   /* SETTINGS' PANELS AND ACCOUNT'S READINGS ARE ROUTES TOO (khipu-private#413). Each is on
-     `TITLE_ROUTES`, so this loop asserts the title shape and no card on every one. */
-  "/settings/rules", "/settings/providers", "/settings/financial-profile", "/settings/preferences",
+     `TITLE_ROUTES`, so this loop asserts the title shape and no card on every one.
+     Providers is the bare `/settings` above since Connections left (#116). */
+  "/settings/situation", "/settings/preferences",
   "/account/security", "/account/tokens",
   /* Goals' Retirement tab, for the same reason. */
   "/goals/retirement",
+  /* CASHFLOW'S TWO OTHER TABS (#106, ADR-0038): Trend and Committed, each its own route and hero.
+     The bare `/cashflow` above is Month. */
+  "/cashflow/trend", "/cashflow/committed",
   /* PORTFOLIO'S SEVEN OTHER TABS (khipu-private#410), each its own route with its own hero. The
      bare `/portfolio` above is Allocation. They were walked as `?view=` entries
      before and the contract could only approximate them. */
@@ -2650,6 +2767,9 @@ const PAGES = [
   "/portfolio/income", "/portfolio/crypto", "/portfolio/realised",
   /* Transactions' Review tab (khipu-private#414): the queue by merchant. */
   "/transactions/review",
+  /* ...and its third, Categories & rules (ADR-0038), which leads with its count of
+     rules. It was Settings' second panel and was walked as a title route there. */
+  "/transactions/rules",
   /* The Tax section's list of years (#46). Each year is a record, walked below. */
   "/tax",
 ];
@@ -2693,8 +2813,8 @@ async function openRoute(page: Page, route: string): Promise<string> {
  * same claims per view, against a chosen fixture, in milliseconds.
  */
 const UNPORTED = [
-  "/transactions", "/settings", "/insurance", "/account",
-  "/settings/rules", "/settings/providers", "/settings/financial-profile", "/settings/preferences",
+  "/transactions", "/transactions/rules", "/settings", "/insurance", "/account",
+  "/settings/situation", "/settings/preferences",
   "/account/security", "/account/tokens",
 ] as const;
 
@@ -3355,11 +3475,12 @@ const PRIVACY_NO_MARKERS = new Map<string, string>([
   ...ACCOUNT_NAV.items.map((item) =>
     [subHref(ACCOUNT_NAV, item.key), "account reading — identity and tokens, no financial figures"] as const,
   ),
-  ["/import", "upload UI and history warnings — amounts only appear in preview messages, not in the loaded state"],
+  ["/sources/import", "upload UI and history warnings — amounts only appear in preview messages, not in the loaded state"],
+  ["/sources/connections", "credential states and bank consents — a count of connections, no financial figures"],
   ["/insurance", "Stub — leads with a count, never a sum (khipu-private#369, story 21)"],
-  /* /settings without a hash renders the connections panel (the first rail entry),
-     which lists API credential states only — no financial figures. */
-  ["/settings", "connections configuration panel — no financial figures"],
+  /* /settings without a hash renders the Providers panel (the first tab since
+     Connections left for Sources, #116) — keys and a model, no financial figures. */
+  ["/settings", "providers configuration panel — no financial figures"],
   ...SETTINGS_NAV.items.map((item) =>
     [subHref(SETTINGS_NAV, item.key), "settings configuration panel — no financial figures"] as const,
   ),
@@ -3793,7 +3914,9 @@ test.describe("cashflow", () => {
    than trusting the number: `FRAME` is imported, never repeated.
 --------------------------------------------------------------------------- */
 test.describe("the section rail", () => {
-  test("THE RAIL IS ON EVERY ROUTE, and no route shows a submenu in it @responsive", async ({ page }) => {
+  /* NO LONGER @responsive (#110). Below `sm` there is no sidebar to assert on: its strip
+     became the bottom bar, whose own claims are in § the phone's bottom bar. */
+  test("THE RAIL IS ON EVERY ROUTE, and no route shows a submenu in it", async ({ page }) => {
     /* THE PREVIOUS VERSION RENDERED IT ON TWO ROUTES OF ELEVEN, only where the
        section had readings — so the frame appeared and vanished as the reader moved
        and the home page had no navigation in it at all. Asserted over the whole list
@@ -3810,35 +3933,45 @@ test.describe("the section rail", () => {
       const box = rail(page);
       await expect(box, `${path} has no rail`).toBeVisible();
       await expect(box.getByRole("link", { name: "Overview", exact: true })).toBeVisible();
-      await expect(box.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
+      /* SETTINGS IS BEHIND THE AVATAR AT THE RAIL'S FOOT (#102), not a row: the rail
+         lists places that show money. The avatar is in the rail, on every route. */
+      await expect(box.getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
+      // Page-wide, not `box`: a phone's rail is a strip with no foot, so its avatar is in the bar.
+      await expect(page.getByRole("button", { name: /account menu/i })).toBeVisible();
       // Only the section is marked: no reading, so nothing else to mark.
       const marked = await box.locator('[aria-current="page"]').count();
       expect(marked, `${path} marks ${marked} rows`).toBe(1);
     }
   });
 
-  test("THE SIDEBAR CONTAINS NO SUBMENU ON ANY ROUTE @responsive", async ({ page }) => {
+  /* ONE TEST PER ROUTE, like the sweeps above: forty routes in one test ran 14.2s of the 15s
+     budget alone and timed out whenever the rest of the suite wanted the same server. */
+  // `/privacy` is outside the frame and has no rail.
+  for (const path of PAGES.filter((p) => p !== "/privacy")) test(`THE SIDEBAR CONTAINS NO SUBMENU ON ${path}`, async ({ page }) => {
     /* ADR-0030 built (khipu-private#415). Walked over `PAGES`, which holds every tab route as
        well as every bare one, so a section that regrows a chevron or a nested
        reading list fails on its own route. Two things are asserted, because a
        submenu is either a disclosure control or a second row marked current:
-       the only `aria-expanded` button in the rail is the collapse toggle, and at
+       the only `aria-expanded` buttons in the rail are the collapse toggle and the avatar menu, and at
        most one row is marked. */
-    // `/privacy` is outside the frame and has no rail.
-    for (const path of PAGES.filter((p) => p !== "/privacy")) {
-      await page.goto(path);
-      await page.waitForLoadState("domcontentloaded");
-      const box = rail(page);
-      await expect(box, `${path} has no rail`).toBeVisible();
-      const toggles = await box.locator("button[aria-expanded]").evaluateAll(
-        (els) => els.map((e) => e.getAttribute("aria-label")),
-      );
-      expect(toggles.filter((l) => !/sidebar/i.test(l ?? "")),
-        `${path}: the rail has a disclosure control other than the collapse toggle`).toEqual([]);
-      expect(await box.locator(".rail-sub").count(), `${path}: the rail has a submenu`).toBe(0);
-      const marked = await box.locator('[aria-current="page"]').count();
-      expect(marked, `${path}: the rail marks ${marked} rows`).toBeLessThanOrEqual(1);
-    }
+    await page.goto(path);
+    await page.waitForLoadState("domcontentloaded");
+    const box = rail(page);
+    await expect(box, `${path} has no rail`).toBeVisible();
+    /* THE AVATAR MENU IS NOT A SECTION SUBMENU (#102, ADR-0038): it sits at the rail's foot
+       and opens Account and Settings, the two doors that are not places showing money. It is
+       told apart by what it IS (a `menu` popup named "... account menu"), not by being the
+       only other button, so a section row that grows a disclosure still fails here. */
+    const toggles = await box.locator("button[aria-expanded]").evaluateAll(
+      (els) => els.map((e) => ({ label: e.getAttribute("aria-label") ?? "", popup: e.getAttribute("aria-haspopup") })),
+    );
+    const isAvatarMenu = (t: { label: string; popup: string | null }) =>
+      t.popup === "menu" && /account menu$/i.test(t.label);
+    expect(toggles.filter((t) => !/sidebar/i.test(t.label) && !isAvatarMenu(t)).map((t) => t.label),
+      `${path}: the rail has a disclosure control other than the collapse toggle and the avatar menu`).toEqual([]);
+    expect(await box.locator(".rail-sub").count(), `${path}: the rail has a submenu`).toBe(0);
+    const marked = await box.locator('[aria-current="page"]').count();
+    expect(marked, `${path}: the rail marks ${marked} rows`).toBeLessThanOrEqual(1);
   });
 
   /* -------------------------------------------------------------------------
@@ -4034,7 +4167,7 @@ test.describe("the section rail", () => {
       .getByRole("button", { name: /the sidebar/ })).toHaveCount(1);
   });
 
-  test("the rail has the same hierarchy in both themes, and the accent is the brand in each", async ({ page }) => {
+  test("the rail has the same hierarchy in both themes, and the current row is raised on the card in each", async ({ page }) => {
     /* Dark is separately stepped rather than an automatic inversion, so "it works in
        light" says nothing about it. What must MATCH is the structure — the same
        width, the same one marked reading, the same accent doing the marking. What
@@ -4051,14 +4184,14 @@ test.describe("the section rail", () => {
       return page.evaluate(() => {
         const nav = document.querySelector('nav[aria-label="Sections"]')!;
         const marked = nav.querySelectorAll('[aria-current="page"]');
-        const accent = marked[0]?.querySelector("span[aria-hidden]");
+        const raised = marked[0] as HTMLElement | undefined;
         /* The token resolved through a probe, so the comparison is rgb against rgb.
-           Reading `--brand` gives "#134e4a"; `backgroundColor` gives "rgb(19, 78,
-           74)". They describe one colour and never compare equal as strings. */
+           Reading `--card` gives "#fffdf9"; `backgroundColor` gives "rgb(255, 253,
+           249)". They describe one colour and never compare equal as strings. */
         const probe = document.createElement("span");
-        probe.style.color = "var(--brand)";
+        probe.style.color = "var(--card)";
         document.body.append(probe);
-        const brand = getComputedStyle(probe).color;
+        const card = getComputedStyle(probe).color;
         probe.remove();
         return {
           dark: document.documentElement.classList.contains("dark"),
@@ -4066,10 +4199,10 @@ test.describe("the section rail", () => {
             width: Math.round(nav.getBoundingClientRect().width),
             links: nav.querySelectorAll("a").length,
             marked: marked.length,
-            accentWidth: accent ? Math.round(accent.getBoundingClientRect().width) : 0,
           },
-          accent: accent ? getComputedStyle(accent).backgroundColor : null,
-          brand,
+          raised: raised ? getComputedStyle(raised).backgroundColor : null,
+          sidebar: getComputedStyle(nav).backgroundColor,
+          card,
         };
       });
     };
@@ -4104,12 +4237,14 @@ test.describe("the section rail", () => {
     /* ONE MARK: Portfolio is tabs now (khipu-private#410), so the rail marks the section and
        there is no marked reading under it. */
     expect(light.structure.marked).toBe(1);
-    expect(light.structure.accentWidth).toBeGreaterThan(0);
 
-    // The mark IS the brand, in each theme's own step of it.
-    expect(light.accent).toBe(light.brand);
-    expect(dark.accent).toBe(dark.brand);
-    expect(dark.accent).not.toBe(light.accent);
+    // The mark IS the card surface, in each theme's own step of it, and the sidebar
+    // sits on a different step, which is what makes the row raised rather than flat.
+    expect(light.raised).toBe(light.card);
+    expect(dark.raised).toBe(dark.card);
+    expect(dark.raised).not.toBe(light.raised);
+    expect(light.sidebar).not.toBe(light.card);
+    expect(dark.sidebar).not.toBe(dark.card);
   });
 });
 
@@ -4306,5 +4441,216 @@ test.describe("first run", () => {
       expect(m, "the compact strip says how far along it is").not.toBeNull();
       expect(Number(m![1])).toBeLessThan(Number(m![2]));
     }
+  });
+});
+
+/* ---------------------------------------------------------------------------
+   THE PHONE'S BOTTOM BAR (#110, ADR-0038).
+
+   WHAT IS HERE AND NOT IN `bottom-bar.test.ts` / `bottom-bar-frame.test.tsx`: the
+   claims that need a laid-out page at 412px. That the table has every destination
+   within two taps, and what a sheet's markup says, are asserted on data and on
+   rendered props. These are the rest: that the bar is there and the sidebar is not,
+   that two taps really do arrive, that the last row of a page is not under the bar,
+   and that the keyboard can get in and out of a sheet.
+
+   `@responsive`, so they run on the Pixel 7 project; each is skipped on desktop
+   where it has nothing to say, except the first, which says the reverse. THESE WERE
+   WRITTEN WITHOUT BEING RUN (the redesign's tickets do not run Playwright; it runs once
+   on the integration branch), so a selector that is wrong fails there first.
+
+   ONE TEST PER DESTINATION for the two-tap walk, for the reason the section sweeps
+   above record: eleven navigations in one test is a sum, and it was the slowest thing
+   in the suite the last time a sweep was written that way.
+--------------------------------------------------------------------------- */
+test.describe("the phone's bottom bar", () => {
+  test("THE PHONE HAS THE BAR AND NO SIDEBAR, AND A WIDE SCREEN THE REVERSE @responsive", async ({ page }) => {
+    await page.goto("/transactions");
+    await page.waitForLoadState("domcontentloaded");
+    if (onPhone(page)) {
+      await expect(destinations(page)).toBeVisible();
+      await expect(rail(page)).toHaveCount(0);
+      // Five cells: Overview, one per group, Insights. The sheet is closed, so no row is drawn yet.
+      await expect(destinations(page).locator("li")).toHaveCount(NAV_GROUPS.length + 2);
+      await expect(destinations(page).getByRole("link")).toHaveCount(2);
+      await expect(destinations(page).getByRole("button")).toHaveCount(NAV_GROUPS.length);
+    } else {
+      await expect(rail(page)).toBeVisible();
+      await expect(destinations(page)).toHaveCount(0);
+      /* THE TOP BAR'S SOURCES LINK IS PHONE-ONLY BY `sm:hidden`: it is in the DOM and is
+         `display: none`, which takes it out of view and the accessibility tree. A wide screen
+         has Sources as a row in the rail, so the claim is that it is hidden, not absent. */
+      await expect(page.locator('[data-slot="sources-status"]')).toBeHidden();
+    }
+  });
+
+  // EVERY SECTION: THE GROUP, THEN THE SECTION. `/insights` is a cheap page that carries the bar.
+  for (const group of NAV_GROUPS) {
+    for (const item of group.items) {
+      test(`${item.label} is two taps away @responsive`, async ({ page }) => {
+        test.skip(!onPhone(page), "the sidebar is one click on a wide screen");
+        await page.goto("/insights");
+        await page.getByRole("button", { name: group.label, exact: true }).click();                    // tap 1
+        const sheet = destinations(page).getByRole("group", { name: `${group.label} sections` });
+        await expect(sheet).toBeVisible();
+        await sheet.getByRole("link", { name: item.label, exact: true }).click();         // tap 2
+        await page.waitForURL(new RegExp(`${item.href}(/|$)`));
+        // Following a link closes the sheet, rather than leaving it over the page it opened.
+        await expect(destinations(page).getByRole("group")).toHaveCount(0);
+      });
+    }
+  }
+
+  test("OVERVIEW AND INSIGHTS ARE ONE TAP @responsive", async ({ page }) => {
+    test.skip(!onPhone(page), "the sidebar is one click on a wide screen");
+    await page.goto("/transactions");
+    await destinations(page).getByRole("link", { name: INSIGHTS.label, exact: true }).click();
+    await page.waitForURL(/\/insights$/);
+    await expect(destinations(page).getByRole("link", { name: INSIGHTS.label, exact: true }))
+      .toHaveAttribute("aria-current", "page");
+    await destinations(page).getByRole("link", { name: OVERVIEW.label, exact: true }).click();
+    await page.waitForURL((u) => u.pathname === "/");
+  });
+
+  test("SOURCES IS ONE TAP, IN THE TOP BAR, AND SAYS WHETHER THE DATA IS CURRENT @responsive", async ({ page }) => {
+    test.skip(!onPhone(page), "the sidebar's row carries this on a wide screen");
+    await page.goto("/transactions");
+    const link = page.locator('[data-slot="sources-status"]');
+    await expect(link).toBeVisible();
+    // The words come from `sourcesStatus`, and so from the count the sidebar and the Sources hero read.
+    await expect(link).toHaveText(/^(Data current|\d+ stale|Sources)$/);
+    await link.click();
+    await page.waitForURL(/\/sources$/);
+  });
+
+  test("SETTINGS IS TWO TAPS, BEHIND THE AVATAR @responsive", async ({ page }) => {
+    test.skip(!onPhone(page), "the avatar is at the sidebar's foot on a wide screen");
+    await page.goto("/insights");
+    await page.getByRole("button", { name: /account menu/i }).click();
+    await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+    await page.waitForURL(/\/settings$/);
+  });
+
+  test("THE BAR COVERS NEITHER THE LAST ROW NOR THE SIDE OF THE PAGE @responsive", async ({ page }) => {
+    test.skip(!onPhone(page), "there is no bottom bar on a wide screen");
+    await page.goto("/transactions");
+    await page.waitForLoadState("domcontentloaded");
+    /* SCROLL TO THE END, ONCE THE PAGE HAS STOPPED GROWING. `boundingBox` is viewport-relative, so
+       the footer's y is only comparable with the bar's at the very bottom, and the table on this
+       route fills in after `domcontentloaded`: the first version scrolled at once, measured the
+       footer at page-y 2246 beside a bar at viewport-y 783 and failed on the timing, not on the
+       bar. So wait for the height to be the same twice running, then scroll. */
+    let last = -1;
+    await expect.poll(async () => {
+      const h = await page.evaluate(() => document.documentElement.scrollHeight);
+      const settled = h === last;
+      last = h;
+      return settled;
+    }, { intervals: [300] }).toBe(true);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const bar = await destinations(page).boundingBox();
+    const foot = await page.locator("main footer").boundingBox();
+    expect(bar, "the bar has no box").not.toBeNull();
+    expect(foot, "the page has no footer to measure").not.toBeNull();
+    // At the bottom of the page, the last thing on it ends above the top of the bar.
+    expect(foot!.y + foot!.height, "the footer is under the bar").toBeLessThanOrEqual(bar!.y + 0.5);
+    // Pinned to the foot of the viewport, the full width of it, and nothing scrolled sideways.
+    const vh = page.viewportSize()!.height;
+    expect(bar!.y + bar!.height).toBeCloseTo(vh, 0);
+    expect(bar!.width).toBeCloseTo(page.viewportSize()!.width, 0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      "the page scrolls sideways").toBe(true);
+  });
+
+  test("EVERY CELL IS A THUMB-SIZED TARGET AND NONE IS CLIPPED @responsive", async ({ page }) => {
+    test.skip(!onPhone(page), "there is no bottom bar on a wide screen");
+    await page.goto("/insights");
+    const cells = destinations(page).locator("li > a, li > button");
+    await expect(cells).toHaveCount(NAV_GROUPS.length + 2);
+    for (const box of await cells.evaluateAll((els) => els.map((e) => {
+      const r = e.getBoundingClientRect();
+      const label = e.querySelector("span:last-child")!;
+      return { name: (e.textContent || "").trim(), w: r.width, h: r.height, clipped: label.scrollWidth > label.clientWidth };
+    }))) {
+      expect(box.h, `${box.name} is ${box.h}px tall`).toBeGreaterThanOrEqual(44);
+      expect(box.w, `${box.name} is ${box.w}px wide`).toBeGreaterThanOrEqual(44);
+      expect(box.clipped, `${box.name}'s label is clipped`).toBe(false);
+    }
+  });
+
+  test("A SHEET IS REACHABLE BY KEYBOARD, CLOSES ON ESCAPE AND TRAPS NOTHING @responsive", async ({ page }) => {
+    test.skip(!onPhone(page), "there is no bottom bar on a wide screen");
+    await page.goto("/insights");
+    const bar = destinations(page);
+    const money = bar.getByRole("button", { name: NAV_GROUPS[0]!.label, exact: true });
+    const wealth = bar.getByRole("button", { name: NAV_GROUPS[1]!.label, exact: true });
+
+    // Open with the keyboard, and the first row is the next stop in tab order.
+    await money.focus();
+    await page.keyboard.press("Enter");
+    await expect(money).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Tab");
+    await expect(bar.getByRole("group", { name: `${NAV_GROUPS[0]!.label} sections` }).getByRole("link").first())
+      .toBeFocused();
+
+    // Escape closes it and hands focus back to what opened it.
+    await page.keyboard.press("Escape");
+    await expect(money).toHaveAttribute("aria-expanded", "false");
+    await expect(money).toBeFocused();
+
+    // NOT A TRAP: reopen, then tab through the whole sheet and out of it, onto the next cell.
+    await page.keyboard.press("Enter");
+    const rows = NAV_GROUPS[0]!.items.length;
+    for (let i = 0; i < rows + 1; i++) await page.keyboard.press("Tab");
+    await expect(wealth).toBeFocused();
+  });
+
+  test("A SHEET CLOSES ON THE SCRIM, AND SWITCHES IN ONE TAP @responsive", async ({ page }) => {
+    test.skip(!onPhone(page), "there is no bottom bar on a wide screen");
+    await page.goto("/insights");
+    const bar = destinations(page);
+    await bar.getByRole("button", { name: NAV_GROUPS[0]!.label, exact: true }).click();
+    // The bar stays tappable under the scrim, so the next group's sheet replaces the first.
+    await bar.getByRole("button", { name: NAV_GROUPS[1]!.label, exact: true }).click();
+    await expect(bar.getByRole("group")).toHaveCount(1);
+    await expect(bar.getByRole("group", { name: `${NAV_GROUPS[1]!.label} sections` })).toBeVisible();
+    await page.locator('[data-slot="bottom-bar-scrim"]').click({ position: { x: 20, y: 40 } });
+    await expect(bar.getByRole("group")).toHaveCount(0);
+  });
+});
+
+test.describe("the command palette", () => {
+  /* #112. What the palette OFFERS is unit-tested on the table (`command-palette.test.ts`);
+     these are the claims only a browser can check: the shortcut opens it from a page, the
+     keyboard picks a row, the bar's control opens it on a phone, and the search row lands on
+     the All tab's own filter. */
+  const palette = (page: Page) => page.locator('[data-slot="command-palette"]');
+
+  test("CTRL+K OPENS IT, A TYPED NAME AND ENTER GO THERE, AND ESCAPE CLOSES IT", async ({ page }) => {
+    await page.goto("/budget");
+    await page.waitForLoadState("domcontentloaded");
+    await page.keyboard.press("Control+k");
+    await expect(palette(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(palette(page)).toHaveCount(0);
+
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox", { name: /Go to a page/ }).fill("rules");
+    await expect(page.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/transactions\/rules$/);
+    await expect(palette(page)).toHaveCount(0);
+  });
+
+  test("THE BAR'S CONTROL OPENS IT ON EVERY WIDTH, AND THE SEARCH ROW LANDS ON THE ALL TAB'S FILTER @responsive", async ({ page }) => {
+    await page.goto("/cashflow");
+    await page.waitForLoadState("domcontentloaded");
+    await page.locator('[data-slot="palette-trigger"]').click();
+    await page.getByRole("combobox", { name: /Go to a page/ }).fill("zzqx");
+    const rows = page.getByRole("option");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toHaveText(/Search transactions for “zzqx”/);
+    await rows.first().click();
+    await expect(page).toHaveURL(/\/transactions\?q=zzqx$/);
   });
 });

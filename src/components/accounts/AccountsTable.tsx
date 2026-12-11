@@ -6,15 +6,24 @@ import { Dialog } from "@/components/ui/dialog";
 import {
   createManualAccount, deleteAccount, previewDeleteAccount, updateAccount,
 } from "@/app/accounts/actions";
-import { Money } from "@/components/ui/money";
 import { cn } from "@/lib/utils";
+import { plural } from "@/lib/format";
+import { TONE_TEXT } from "@/components/ui/tone";
 import { Dt } from "@/components/ui/date-text";
 import type { AccountOverview } from "@/lib/accounts";
 import type { CurrencyOption } from "@/lib/money/currency";
+import type { Freshness } from "@/lib/source-freshness";
 import { ACCOUNT_KINDS, ACCOUNT_KIND_LABEL } from "@/lib/schema";
 
 /* ---------------------------------------------------------------------------
-   The accounts, and where each one came from.
+   The accounts, and where each one came from (the Sources page's table, #103).
+
+   THE BALANCE COLUMN IS GONE, and with it the converted line, the positions line and
+   the "summed from" note that hung off it. Sources answers "is my data current?";
+   the one place a balance is drawn is Net worth, and a second table of them is a
+   second definition of that figure which can disagree with the first (ADR-0038).
+   What took its place is the account's Route and its newest day, the two columns
+   that appear nowhere else.
 
    THESE APPEARED WITHOUT ANYONE CREATING THEM, named by whatever the bank
    called them, and there was nowhere to see the list. The name alone is not
@@ -43,10 +52,14 @@ import { ACCOUNT_KINDS, ACCOUNT_KIND_LABEL } from "@/lib/schema";
    the option simply is not offered. */
 const KINDS = ACCOUNT_KINDS;
 
-const ORIGIN: Record<string, { label: string; hint: string }> = {
-  api: { label: "syncs", hint: "Updates when you sync. A rename may be overwritten." },
-  csv: { label: "file import", hint: "Only changes when you upload a file." },
-  manual: { label: "by hand", hint: "Yours alone — nothing syncs or corrects it." },
+/* A ROUTE, IN THE WORDS A READER USES (GLOSSARY.md § How data gets in): a Source's
+   own API or an Aggregator is a sync, a Statement the reader uploads is a file, and an
+   account added by hand has no Route at all, which is why it is never stale. The hint
+   is what decides what is safe to do to the row, so it is on the row. */
+const ROUTE: Record<string, { label: string; hint: string }> = {
+  api: { label: "sync", hint: "Updates when you press Sync. A rename may be overwritten." },
+  csv: { label: "file", hint: "Only changes when you upload a file." },
+  manual: { label: "by hand", hint: "Yours alone: nothing syncs or corrects it." },
 };
 
 /* WHICH account, not only its name. Two rows can share one ("Girokonto" from a
@@ -58,7 +71,7 @@ type Pending = {
 } | null;
 
 export function AccountsTable({
-  accounts, currencies, baseCurrency,
+  accounts, currencies, freshness,
 }: {
   accounts: AccountOverview[];
   /**
@@ -68,8 +81,8 @@ export function AccountsTable({
    * somewhere nobody thought of.
    */
   currencies: CurrencyOption[];
-  /** What the totals are in, so a row can say when it is not in that. */
-  baseCurrency: string;
+  /** How fresh each Source is, from the one function the hero and the rail read. */
+  freshness: Freshness;
 }) {
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -77,6 +90,9 @@ export function AccountsTable({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState({ name: "", kind: "cash", currency: "EUR" });
+
+  const ages = new Map(freshness.sources.map((x) => [x.label, x]));
+  const undated = new Set(freshness.undated);
 
   const grouped = accounts.reduce<Array<[string, AccountOverview[]]>>((acc, a) => {
     const hit = acc.find(([k]) => k === a.institutionLabel);
@@ -146,15 +162,15 @@ export function AccountsTable({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-[12.5px]">
             <thead>
-              <tr className="text-left text-[10.5px] tracking-wide text-muted-foreground uppercase">
+              <tr className="text-left text-[11.5px] font-medium text-muted-foreground">
                 <th className="pb-1 font-medium">Account</th>
                 {/* Padded like the cells under them, so the headings stop
                     running into each other as "KIND CURRENCY TRANSACTIONS". */}
                 <th className="pb-1 pr-2 font-medium">Kind</th>
                 <th className="pb-1 pr-2 font-medium">Currency</th>
+                <th className="pb-1 pr-2 font-medium">Route</th>
                 <th className="pb-1 pr-3 text-right font-medium">Transactions</th>
-                <th className="pb-1 pr-3 text-right font-medium">Last activity</th>
-                <th className="pb-1 pr-2 text-right font-medium">Balance</th>
+                <th className="pb-1 pr-3 text-right font-medium">Latest day</th>
                 <th className="pb-1" />
               </tr>
             </thead>
@@ -165,12 +181,24 @@ export function AccountsTable({
                     <td colSpan={7} className="pt-5 pb-1.5">
                       <div className="flex flex-wrap items-baseline gap-x-2 border-b border-border pb-1.5">
                         <span className="text-[12.5px] font-medium">{institution}</span>
-                        {/* Provenance is stated ONCE, here. It used to also sit
-                            on every row as a badge, which said the same thing
-                            eight times under a heading that had just said it. */}
-                        <span className="text-[11px] text-muted-foreground">
-                          {ORIGIN[list[0]!.origin]?.label} — {ORIGIN[list[0]!.origin]?.hint}
-                        </span>
+                        {/* THE SOURCE'S OWN FRESHNESS, stated once, where the Source is
+                            named: its newest day across all its accounts, and a
+                            warning when that is older than the threshold. It is the
+                            same `sourceFreshness` the hero and the rail read. A
+                            Source added by hand is not one, so it says neither. */}
+                        {ages.get(institution) && (
+                          <span className="text-[11px] text-muted-foreground">
+                            newest day <Dt iso={ages.get(institution)!.latest} />
+                          </span>
+                        )}
+                        {ages.get(institution)?.stale && (
+                          <span className={cn("text-[11px] font-medium", TONE_TEXT.warn)}>
+                            stale, {plural(ages.get(institution)!.ageDays, "day")} old
+                          </span>
+                        )}
+                        {undated.has(institution) && (
+                          <span className="text-[11px] text-muted-foreground">nothing imported yet</span>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -188,7 +216,7 @@ export function AccountsTable({
                           // The bank's own identifier, for mapping one of eight
                           // sub-accounts to a statement. Recessive: it is looked
                           // up occasionally and read never.
-                          <div className="truncate px-1.5 pb-0.5 font-mono text-[10.5px] text-muted-foreground/60">
+                          <div className="truncate px-1.5 pb-0.5 font-mono text-[11.5px] font-medium text-muted-foreground/60">
                             {a.externalId}
                           </div>
                         )}
@@ -220,94 +248,17 @@ export function AccountsTable({
                           ))}
                         </select>
                       </td>
+                      <td className="py-0.5 pr-2 whitespace-nowrap text-muted-foreground">
+                        <span title={ROUTE[a.origin]?.hint}>{ROUTE[a.origin]?.label}</span>
+                      </td>
                       <td className="py-0.5 pr-3 text-right tnum text-muted-foreground">
                         {a.transactions ? a.transactions.toLocaleString() : "—"}
                       </td>
-                      {/* The staleness tell. A file-imported account looks exactly
-                          as current as a synced one until you read this column. */}
+                      {/* THE ACCOUNT'S OWN NEWEST DAY, so a quiet account can be told from a
+                          stale Source: a file-imported account looks exactly as current
+                          as a synced one until a reader reads this column. */}
                       <td className="py-0.5 pr-3 text-right tnum whitespace-nowrap text-muted-foreground">
                         <Dt iso={a.lastActivity} />
-                      </td>
-                      <td className="py-0.5 pr-2 text-right">
-                        <div className="tnum">
-                          {a.balance == null ? <span className="text-muted-foreground">—</span>
-                            : <Money n={a.balance} currency={a.currency} />}
-                        </div>
-                        {/* A DASH SAYS WHY WHEN THE BANK SAID (#82): a balance withheld
-                            because the bank sent no booked one names what it sent. */}
-                        {a.balance == null && a.balanceWithheld && (
-                          <div className="ml-auto max-w-[16rem] text-[10.5px] leading-snug text-muted-foreground">{a.balanceWithheld}</div>
-                        )}
-                        {/* THE FOREIGN-CURRENCY FLAG, where it is relevant: on
-                            the figure itself. An account in another currency is
-                            not wrong, but its number does not mean what the
-                            totals mean, and saying so beside the amount is the
-                            only place a reader will see it. */}
-                        {/* NO BALANCE IS NOT THE SAME AS NO RATE, and saying the
-                            wrong one is worse than saying nothing. This read "no
-                            rate — left out of totals" for a dollar account that
-                            had never been synced: the rate was fine, there was
-                            simply no balance to convert. Amber, and false. */}
-                        {a.currency !== baseCurrency && a.balance != null && (
-                          <div className={cn(
-                            "text-[10.5px] tnum",
-                            a.baseBalance != null ? "text-muted-foreground" : "text-[var(--chart-4)]",
-                          )}>
-                            {a.baseBalance != null
-                              ? <>≈ <Money n={a.baseBalance} currency={baseCurrency} /></>
-                              : `no ${a.currency} rate — left out of totals`}
-                          </div>
-                        )}
-                        {/* WHAT ELSE THE ACCOUNT HOLDS. The balance is cash, and
-                            on an exchange that has spent its deposit it is ~€0 —
-                            accurate, and read as a failed sync. Stated beside
-                            it, never added to it: net worth already counts the
-                            positions as holdings. */}
-                        {a.positions && (
-                          <div className="text-[10.5px] tnum whitespace-nowrap text-muted-foreground">
-                            + <Money n={a.positions.value} currency={baseCurrency} /> in {a.positions.count}{" "}
-                            {a.positions.count === 1 ? "position" : "positions"}
-                          </div>
-                        )}
-                        {a.balanceAsOf && (
-                          <div className="text-[10.5px] text-muted-foreground"><Dt iso={a.balanceAsOf} /></div>
-                        )}
-                        {/* WHOSE FIGURE IT IS, and it only ever says so for the
-                            one that needs saying. A bank-reported balance is the
-                            unmarked case because it is what a reader assumes and
-                            what they can reconcile against; a summed one is a
-                            claim Khipu is making, and the argument for deriving at
-                            all was that it "would need to be explicit that a
-                            derived balance is derived, since the current `—` at
-                            least does not lie".
-
-                            THE ISSUE NUMBER IS SPELT OUT rather than written with
-                            a hash, because `react-hazards.test.ts` greps every
-                            component for a colour literal and a three-digit
-                            reference is indistinguishable from a hex shorthand.
-                            Issue 114.
-
-                            WITH WHAT IT WAS SUMMED FROM, because the figure is
-                            only right if the rows reach the account's opening —
-                            `lib/balances.ts` refuses when it can tell they do not,
-                            and this is how a reader checks the case it cannot. The
-                            same shape as `ui/stamp.tsx`: small print, provenance,
-                            nothing actionable. */}
-                        {a.balanceSource === "derived" && a.derivedFrom && (
-                          <div className="text-[10.5px] leading-snug text-muted-foreground">
-                            {/* "across X" IS NOT DECORATION. The count spans every
-                                account of the institution — a cash pot split into
-                                cash and depot is Khipu's split, not the bank's —
-                                and it renders on ONE row, three columns from a
-                                per-account transaction count. Without naming what
-                                it spans, the same line showed "Transactions 458"
-                                beside "summed from 626 rows": two counts of the
-                                same thing, disagreeing, which is the one thing a
-                                figure may not do here. */}
-                            summed from {a.derivedFrom.rows.toLocaleString()} rows
-                            across {a.derivedFrom.across} since {a.derivedFrom.from}
-                          </div>
-                        )}
                       </td>
                       <td className="py-0.5 text-right">
                         {/* Destructive, so it stays out of the way until the row

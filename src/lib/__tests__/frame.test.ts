@@ -5,7 +5,7 @@ import { join } from "node:path";
 import * as navigation from "@/lib/navigation";
 import { DEFAULT_PREFERENCES } from "@/lib/preferences";
 import {
-  FRAME, IMPORT, INSIGHTS, NAV_GROUPS, NAV_ITEMS, OVERVIEW, PORTFOLIO_NAV, SETTINGS_PANELS,
+  FRAME, INSIGHTS, SOURCES, SOURCES_NAV, NAV_GROUPS, NAV_ITEMS, OVERVIEW, PORTFOLIO_NAV, SETTINGS_PANELS,
   SETTINGS_SECTION, SUB_NAVS, subActive, subHref,
 } from "@/lib/navigation";
 
@@ -196,13 +196,18 @@ test("EVERY SETTINGS PANEL IS A ROUTE, AND EVERY SETTINGS ROUTE IS A PANEL", () 
    departure is named. A count is not a claim about identity.
 --------------------------------------------------------------------------- */
 
-test("THE CONFIGURATION RAIL IS FIVE READINGS, and it is configuration that is left", () => {
+test("THE CONFIGURATION RAIL IS THREE READINGS, and it is configuration that is left", () => {
   const keys = SETTINGS_PANELS.map((p) => p.key);
 
   assert.deepEqual(keys,
-    ["connections", "rules", "providers", "financial-profile", "preferences"],
-    "the configuration rail is no longer the five readings khipu-private#113 settled on — if a "
+    ["providers", "situation", "preferences"],
+    "the configuration rail is no longer the readings khipu-private#113 settled on — if a "
     + "reading has been added, argue first that it CHANGES something");
+
+  /* A Rule is how the Review queue gets emptied, so it lives beside that queue
+     (ADR-0038). It left Settings for Transactions, and it is not configuration. */
+  assert.ok(!keys.includes("rules"),
+    "Categories and rules is a Transactions tab; it does not belong back in Settings");
 
   /* Named one at a time, because each left for its own reason and a future edit
      bringing one back should fail on the reason rather than on the count. */
@@ -212,60 +217,84 @@ test("THE CONFIGURATION RAIL IS FIVE READINGS, and it is configuration that is l
     "import history sits with the Import that produced it, on /import");
   assert.ok(!keys.includes("account"),
     "Account is an identity behind the avatar — docs/concepts/design.md § 4");
+  /* CONNECTIONS LEFT FOR SOURCES (#116, ADR-0038): stored credentials are how data
+     gets in, and "is my data current" is answered on one page. */
+  assert.ok(!keys.includes("connections"),
+    "Connections is a Sources tab; it does not belong back in Settings");
   assert.ok(!keys.includes("market-data") && !keys.includes("ai"),
     "Market data and AI analysis are one Providers reading");
 });
 
-test("SOURCES IS CALLED CONNECTIONS, in the rail and therefore on the page", () => {
+test("THE CREDENTIALS READING IS CALLED CONNECTIONS, in Sources' strip and therefore on the page", () => {
   /* The reading manages stored credentials, which is a Connection; a Source is the
      institution, and the two were one word. GLOSSARY.md § How data gets in settles
-     it, and the label is where a reader meets the decision. */
-  const reading = SETTINGS_PANELS.find((p) => p.key === "connections");
+     it, and the label is where a reader meets the decision. It is a Sources tab now
+     (#116, ADR-0038), and the rule travelled with it. */
+  const reading = SOURCES_NAV.items.find((p) => p.key === "connections");
   assert.ok(reading, "the Connections reading is gone");
   assert.equal(reading.label, "Connections");
   assert.ok(!/\bSources?\b/.test(reading.blurb),
     `the Connections blurb still says "Source": ${reading.blurb}`);
 });
 
-test("IMPORT IS A ROUTE ABOVE THE GROUPS, not one of the money readings", () => {
-  /* It is how money reaches all four of them, so it is a peer of Overview rather
-     than a member of a group. Asserted on the order because the rail renders this
-     list and a row that drifted into MONEY would still be reachable, still be
+test("EVERY SOURCES TAB IS A ROUTE, AND EVERY SOURCES ROUTE IS A TAB", () => {
+  /* The same two-way read as Settings' above: a tab with no page is a 404 under a
+     real-looking entry, a page the strip never lists is reachable by URL only. The
+     first tab is the bare route, which is where the strip links it. */
+  const dir = join(ROOT, "src/app/(dashboard)/sources/(tabs)");
+  const first = SOURCES_NAV.items[0]!.key;
+  const built = [
+    ...(existsSync(join(dir, "page.tsx")) ? [first] : []),
+    ...readdirSync(dir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && existsSync(join(dir, e.name, "page.tsx")))
+      .map((e) => e.name),
+  ];
+  assert.deepEqual([...built].sort(), SOURCES_NAV.items.map((p) => p.key).sort(),
+    "the sources routes and the tab strip disagree about which tabs exist");
+  assert.ok(!existsSync(join(ROOT, "src/app/(dashboard)/sources/page.tsx")),
+    "a sources page outside (tabs) would render without the strip");
+});
+
+test("SOURCES IS A ROW ABOVE THE GROUPS, not one of the money readings", () => {
+  /* It is where money gets in for all four of them, so it is a peer of Overview
+     rather than a member of a group. Asserted on the order because the rail renders
+     this list and a row that drifted into MONEY would still be reachable, still be
      tested, and be making a different claim about what it is.
 
-     THIS WAS `NAV_ITEMS[1] === IMPORT` AND THAT WAS A PROXY, true only while
-     Overview and Import were the only two rows above the groups. Insights landed
-     between them — it is a question you ask, so it pairs with Overview, and
-     Import is the one row in the rail that is a thing you DO — and the proxy went
-     red for an arrangement it was never arguing against. What the test means is
-     that Import is in the ungrouped head and not inside a group, so that is what
-     it now says. Both halves still fail: filing Import under Money trips the
+     IT TOOK THE PLACE IMPORT HAD (#103, ADR-0038) AND IMPORT IS NOT A RAIL ROW ANY
+     MORE: its upload and history become Sources' tabs (#116), and until then the
+     route stays, named for the app bar (`NAMED_ROUTES`) and linked from Sources. What
+     the test means is that Sources is in the ungrouped head and not inside a group, so
+     that is what it says. Both halves still fail: filing Sources under Money trips the
      second assertion, and moving it below any group row trips the first. */
-  assert.equal(IMPORT.href, "/import");
+  assert.equal(SOURCES.href, "/sources");
   assert.equal(NAV_ITEMS[0], OVERVIEW, "Overview is no longer the first row");
 
   const grouped = new Set(NAV_GROUPS.flatMap((g) => g.items.map((i) => i.key)));
   const firstGrouped = NAV_ITEMS.findIndex((i) => grouped.has(i.key));
   assert.ok(firstGrouped > 0, "no grouped row in NAV_ITEMS — the rail lost its groups");
-  assert.ok(NAV_ITEMS.indexOf(IMPORT) < firstGrouped,
-    "Import has sunk below a group row, so it reads as one of the readings it feeds");
-  assert.ok(!grouped.has("import"),
-    "Import has been filed inside a group, which makes it one of the readings it feeds");
+  assert.ok(NAV_ITEMS.indexOf(SOURCES) < firstGrouped,
+    "Sources has sunk below a group row, so it reads as one of the readings it feeds");
+  assert.ok(!grouped.has("sources"),
+    "Sources has been filed inside a group, which makes it one of the readings it feeds");
 
   /* AND THE HEAD IS A NAMED LIST, not "whatever is above the groups". Three rows
      is the whole of it; a fourth arriving unannounced is how a rail becomes the
      row of ten peers `navigation.ts` opens by refusing. */
-  assert.deepEqual(NAV_ITEMS.slice(0, firstGrouped), [OVERVIEW, INSIGHTS, IMPORT],
+  assert.deepEqual(NAV_ITEMS.slice(0, firstGrouped), [OVERVIEW, INSIGHTS, SOURCES],
     "the ungrouped head of the rail has changed — argue the new row, then update this");
 });
 
-test("ACCOUNTS IS A ROUTE IN THE MONEY GROUP", () => {
-  const money = NAV_GROUPS.find((g) => g.key === "money");
-  assert.ok(money, "the money group is gone");
-  const accounts = money.items.find((i) => i.key === "accounts");
-  assert.ok(accounts, "Accounts is not in the money group");
-  assert.equal(accounts.href, "/accounts");
-  assert.equal(accounts.status, "ready");
+test("ACCOUNTS AND IMPORT ARE NOT RAIL ROWS, and Import is not a route of its own either", () => {
+  /* Accounts became Sources' own page (ADR-0038) and redirects to it. Import became
+     its second tab (#116), so it is neither a rail row nor a named route: the app bar
+     names `/sources/import` by the longest prefix, which is Sources. */
+  const keys = NAV_ITEMS.map((i) => i.key);
+  assert.ok(!keys.includes("accounts"), "Accounts is still a rail row");
+  assert.ok(!keys.includes("import"), "Import is still a rail row, beside the Sources that replaced it");
+  assert.ok(!("IMPORT" in navigation), "Import is still a navigation entry of its own");
+  assert.ok(navigation.NAMED_ROUTES.includes(SOURCES));
+  assert.ok(navigation.NAMED_ROUTES.every((r) => r.href !== "/import"), "the app bar still names /import");
 });
 
 test("every section has its own address, so no two rows lead to one page", () => {

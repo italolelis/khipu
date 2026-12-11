@@ -569,6 +569,7 @@ export type { StoredTaxClassification } from "./tax";
 /* --- end #46 --- */
 export type {
   AccountCounts,
+  AccountActivityRow,
   AccountOverviewRow,
   DailyNet,
   FundingCredit,

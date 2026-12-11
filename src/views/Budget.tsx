@@ -1,5 +1,6 @@
 "use client";
 import { Fragment, useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { ProposeBudgets } from "@/components/budget/ProposeBudgets";
 import { Callout, Empty, Section } from "@/components/ui/section";
 import { TONE_VAR } from "@/components/ui/tone";
@@ -15,6 +16,10 @@ import type { BudgetPrefillRow, BudgetSummary, CategoryStats } from "@/lib/categ
 import type { CategoryRow } from "@/lib/categories";
 import type { BudgetPressure } from "@/lib/planning";
 import { Hero } from "@/components/ui/hero";
+import { NumberInput } from "@/components/ui/number-input";
+import { Stat } from "@/components/ui/stat";
+import { currencySymbol } from "@/lib/format";
+import { amountOf } from "@/lib/money/parse";
 import { Page } from "@/components/ui/page";
 import { Badge } from "@/components/ui/badge";
 import { AlertTriangle } from "lucide-react";
@@ -36,7 +41,9 @@ import { AlertTriangle } from "lucide-react";
    worthless without what actually happens beside it, so every category shows
    its budget against its typical month, and the difference is the point.
 
-   THE ARITHMETIC IS THE READER'S. Left to allocate is income minus budgeted,
+   THE ARITHMETIC IS THE READER'S. The hero is what is UNPLANNED each month:
+   income, less the Budgets, less what the Categories with no Budget typically
+   cost (ADR-0039, `unplannedMonthly`). Its three terms are the stat row under it,
    and every row shows the two numbers its verdict came from. The model can
    propose, and it proposes into the same table, row by row, with the
    deterministic baseline still visible beside each suggestion.
@@ -83,6 +90,14 @@ export function Budget({
   prefill?: BudgetPrefillRow[];
 }) {
   const cur = summary.currency;
+  /* THE HERO AND THE WARNING READ THIS ONE VALUE, the server's `projectedSurplus`, which is
+     `unplannedMonthly` of the three terms on screen (`getBudgetSummary`). The view used to
+     compute it again from those terms, which made two computations of one figure and a test
+     whose fixture had to hold the stored field deliberately stale. "Left to allocate"
+     (income − budgeted) sat over a callout that said the plan was short once the
+     unbudgeted Categories were counted: two figures for one question. */
+  const unplanned = summary.projectedSurplus;
+  const symbol = currencySymbol(cur);
   const [saving, start] = useTransition();
   const [draft, setDraft] = useState<Record<string, string>>({});
 
@@ -181,54 +196,93 @@ export function Budget({
 
   const commit = (id: string, raw: string) => {
     const trimmed = raw.trim();
-    const monthly = trimmed === "" ? null : Number(trimmed);
-    if (monthly !== null && (!Number.isFinite(monthly) || monthly < 0)) return;
+    /* THE APP'S OWN PARSER, because the cell is a `NumberInput` (text, not
+       `type="number"`) and "1.500" or "1,5" has to read the way every other money
+       field reads it. */
+    const monthly = trimmed === "" ? null : amountOf(trimmed);
+    if (trimmed !== "" && (monthly === null || monthly < 0)) return;
     start(async () => { await saveBudget(id, monthly); });
   };
 
   return (
     <Page
-      /* THE ARITHMETIC, and the two numbers it came from. It used to be two
+      /* THE ARITHMETIC, and the three numbers it came from. It used to be two
          components deep, inside `settings/BudgetPlan`, which is why this was
          the only screen whose headline could not be found by reading its view.
          See components/budget/ProposeBudgets for what stayed behind. */
       hero={
         <Hero
-          label="Left to allocate"
-          /* AND IT NEEDS AN INCOME TO BE A SUBTRACTION AT ALL. `unallocated` is
-             `expectedIncome − totalBudgeted`, and with no take-home pay on file
-             `expectedIncome` is 0 — so the headline read "€0 left to allocate"
-             before any budget was set and "−€1,500" after, both derived from a
-             figure the app has never been told. The callout below said so and was
-             not enough: a reader reads the 46px number. Same refusal as the Goals
-             total and the Equity hero, for the same reason. */
+          label="Unplanned each month"
+          /* AND IT NEEDS AN INCOME TO BE A SUBTRACTION AT ALL. With no take-home
+             pay on file `expectedIncome` is 0, so the headline read "€0 unplanned"
+             before any budget was set and a negative figure after, both derived
+             from a number the app has never been told. The callout below said so
+             and was not enough: a reader reads the 46px number. Same refusal as
+             the Goals total and the Equity hero, for the same reason. */
           {...(summary.incomeSource === "none"
             ? {
               withheld: "no take-home pay on file, so there is nothing to subtract "
-                + "budgets from — set it under Financial profile",
+                + "budgets from — set it in Settings, under Your situation",
             }
             : {
-              value: <Money n={summary.unallocated} currency={cur} />,
-              note: (
-                <>
-                  <Money n={summary.expectedIncome} currency={cur} /> expected income
-                  {" − "}
-                  <Money n={summary.totalBudgeted} currency={cur} /> budgeted across {summary.budgetedCount}{" "}
-                  {summary.budgetedCount === 1 ? "category" : "categories"}
-                  {/* THE SET THE TOTAL DESCRIBES, SAID OUT LOUD. The table below
-                      shows more budgets than the count, because a sub-limit is
-                      spent inside its parent's cap rather than beside it — so
-                      the difference has to be on the same line as the count,
-                      not left for the reader to notice as a discrepancy. */}
-                  {summary.subLimits > 0 && <>
-                    {", holding "}{summary.subLimits}{" "}
-                    {summary.subLimits === 1 ? "sub-limit" : "sub-limits"}
-                  </>}
-                </>
-              ),
+              value: <Money n={unplanned} currency={cur} />,
+              note: "income, less budgets, less typical spend with no budget",
             })}
-        />
+        >
+          {/* BESIDE THE FIGURE, because the button changes the figure's second
+              term and the reader should watch it do so, not scroll to a toolbar
+              under the chart. Offered, never applied: see `proposal`. */}
+          {Object.keys(offered).length > 0 && proposed === 0 && (
+            <Button size="sm" variant="secondary" disabled={saving}
+              onClick={() => setProposal(offered)}>
+              Start from 12-month averages
+            </Button>
+          )}
+          {proposed > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" disabled={saving} onClick={savePrefill}>
+                Save {proposed} budget{proposed === 1 ? "" : "s"}
+              </Button>
+              <Button size="sm" variant="ghost" disabled={saving} onClick={() => setProposal({})}>
+                Skip
+              </Button>
+            </div>
+          )}
+        </Hero>
       }
+      /* THE THREE TERMS OF THE FIGURE, in the order they are subtracted. Withheld,
+         not zero, when there is no income to start from. The budget count and its
+         sub-limits moved here from the hero's note: the table below shows more
+         budgets than the count, because a sub-limit is spent inside its parent's
+         cap rather than beside it, so the difference stays on the same line as
+         the count. */
+      stats={<>
+        {summary.incomeSource === "none"
+          ? <Stat label="Expected income" withheld="no take-home pay on file" />
+          : (
+            <Stat
+              label="Expected income"
+              value={<Money n={summary.expectedIncome} currency={cur} />}
+              note={summary.incomeSource === "profile" ? "your take-home pay" : "inferred from your accounts"}
+            />
+          )}
+        <Stat
+          label="Budgeted"
+          value={<Money n={summary.totalBudgeted} currency={cur} />}
+          note={<>
+            across {summary.budgetedCount} {summary.budgetedCount === 1 ? "category" : "categories"}
+            {summary.subLimits > 0 && <>
+              {", holding "}{summary.subLimits}{" "}
+              {summary.subLimits === 1 ? "sub-limit" : "sub-limits"}
+            </>}
+          </>}
+        />
+        <Stat
+          label="No budget, typical"
+          value={<Money n={summary.unbudgetedTypical} currency={cur} />}
+          note={`${summary.unbudgeted.length} ${summary.unbudgeted.length === 1 ? "category" : "categories"}`}
+        />
+      </>}
       /* ---------------------------------------------------------------------
           EVERY CAVEAT IS ONE LINE, AND EVERY FIGURE IS STILL IN IT.
 
@@ -279,15 +333,17 @@ export function Budget({
 
         {summary.incomeSource === "none" && (
           <Callout variant="warn">
-            No take-home pay on file, so there is nothing to budget against. Set it under
-            Financial profile.
+            No take-home pay on file, so there is nothing to budget against. Set it under{" "}
+            <Link href="/settings/situation" className="underline underline-offset-2">Your situation</Link>{" "}
+            in Settings.
           </Callout>
         )}
 
         {summary.incomeSource === "observed" && summary.observedIncome > 0 && (
           <Callout title="Income is inferred from what landed in your accounts, not from a figure you set">
             Measured over the last {summary.incomeMonths} complete months. A bonus, a refund or a
-            quiet month all move it — entering your take-home pay under Financial profile makes
+            quiet month all move it — entering your take-home pay under{" "}
+            <Link href="/settings/situation" className="underline underline-offset-2">Your situation</Link> makes
             every figure here firmer.
           </Callout>
         )}
@@ -305,19 +361,19 @@ export function Budget({
           </Callout>
         )}
 
-        {/* THE CAVEAT. Kept out of the headline, not out of the screen — and the
-            headline it is kept out of is the hero, not this callout's own title.
-            The figure that qualifies the headline is what those categories COST, so it
-            is what the title states; whether the plan therefore comes out short
-            or over is the consequence, and consequences fold. */}
+        {/* WHAT THE HERO'S THIRD TERM IS MADE OF. The headline already subtracts
+            these Categories' typical cost (ADR-0039), so this says which they are
+            and reads the SAME `unplanned` the hero does: it used to be the one
+            place the unbudgeted spend was counted, which is how a hero and the
+            warning beneath it came to disagree. */}
         {summary.unbudgeted.length > 0 && (
-          <Callout variant={summary.projectedSurplus < 0 ? "danger" : "info"}>
+          <Callout variant={unplanned < 0 ? "danger" : "info"}>
             {summary.unbudgeted.length} categories have no budget and typically cost{" "}
             <span className="tnum"><Money n={summary.unbudgetedTypical} currency={cur} /></span> a month;
             counting them,{" "}
-            {summary.projectedSurplus < 0
-              ? <>the plan is <Money n={Math.abs(summary.projectedSurplus)} currency={cur} /> short each month.</>
-              : <><Money n={summary.projectedSurplus} currency={cur} /> a month is genuinely left over —{" "}
+            {unplanned < 0
+              ? <>the plan is <Money n={Math.abs(unplanned)} currency={cur} /> short each month.</>
+              : <><Money n={unplanned} currency={cur} /> a month is still unplanned, {" "}
                   {summary.projectedSavingsRate}% of income, against a{" "}
                   {summary.targetSavingsRate}% target.</>}
           </Callout>
@@ -354,24 +410,6 @@ export function Budget({
             income={summary.incomeSource === "none" ? null : summary.expectedIncome}
             currency={cur}
           />
-          {Object.keys(offered).length > 0 && proposed === 0 && (
-            <div>
-              <Button size="sm" variant="secondary" disabled={saving}
-                onClick={() => setProposal(offered)}>
-                Start from 12-month averages
-              </Button>
-            </div>
-          )}
-          {proposed > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" disabled={saving} onClick={savePrefill}>
-                Save {proposed} budget{proposed === 1 ? "" : "s"}
-              </Button>
-              <Button size="sm" variant="ghost" disabled={saving} onClick={() => setProposal({})}>
-                Skip
-              </Button>
-            </div>
-          )}
         </div>
         {rows.length === 0 ? (
           <Empty>No categories yet. They appear as transactions are categorised.</Empty>
@@ -385,7 +423,7 @@ export function Budget({
                   only rules left are this one and the divider that opens each
                   top-level group below. */}
               <thead>
-                <tr className="border-b border-border text-[10.5px] tracking-wide text-muted-foreground uppercase">
+                <tr className="border-b border-border text-[11.5px] font-medium text-muted-foreground">
                   <th className="px-2.5 pb-2 text-left font-medium">Category</th>
                   <th className="px-2.5 pb-2 text-right font-medium">Typical month</th>
                   <th className="px-2.5 pb-2 text-right font-medium">Budget</th>
@@ -465,20 +503,21 @@ export function Budget({
                             <span title={`${r.months} month${r.months === 1 ? "" : "s"} of history`}>—</span>}
                       </td>
                       <td className={cn(cell, "text-right")}>
-                        {/* GHOST UNTIL YOU GO NEAR IT. Twenty-five outlined pills
-                            drew a column of capsules down the page, and most of
-                            them are empty most of the time — the reader edits one
-                            row and reads the other twenty-four. Transparent at
-                            rest, a surface on hover, a ring on focus: the control
-                            is exactly as visible as the moment it is wanted.
+                        {/* AN INPUT AT REST, NOT A GHOST (#108). This was transparent
+                            until hover — twenty-five of them so the table did not
+                            draw a column of capsules — and the cost was that
+                            nothing said a figure could be typed over: the editable
+                            column read as a report. `NumberInput` carries the
+                            shared input border and the symbol is the DATA'S
+                            currency, so the box says what it saves in.
 
-                            THE PLACEHOLDER DASH STAYS. An empty ghost input is
+                            THE PLACEHOLDER DASH STAYS. An empty input is
                             indistinguishable from a cell with nothing in it, and
                             "no budget" is a state this page reports rather than an
                             absence of one — the same argument `Stat` makes about a
                             withheld figure needing a mark. */}
-                        <input
-                          type="number" min={0} step={10} value={value} disabled={saving}
+                        <NumberInput
+                          value={value} disabled={saving} prefix={symbol}
                           /* NAMED WITH ITS PARENT, because the same subcategory
                              name under two parents is legal and "Monthly budget
                              for Coffee" would then be two identical controls to
@@ -490,8 +529,8 @@ export function Budget({
                           title={r.budget == null && proposal[r.id] != null
                             ? "Average of its recent months, not saved yet"
                             : withheldWhy.get(r.id)}
-                          className="w-20 rounded-md border border-transparent bg-transparent px-2 py-1 text-right text-[12.5px] tnum transition-colors hover:border-border hover:bg-surface-2 focus-visible:border-border focus-visible:bg-surface-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                          onChange={(e) => setDraft((d) => ({ ...d, [r.id]: e.target.value }))}
+                          className="w-28 py-1 text-[12.5px]"
+                          onValueChange={(v) => setDraft((d) => ({ ...d, [r.id]: v }))}
                           onBlur={(e) => commit(r.id, e.target.value)}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") e.currentTarget.blur();
@@ -639,7 +678,7 @@ export function Budget({
               <div className="flex flex-wrap items-baseline gap-x-2 text-[12.5px]">
                 <span className="font-medium">{p.name}</span>
                 <span className={cn("tnum", p.over > 0 && "text-[var(--neg)]")}>
-                  <Money n={p.committed} currency={cur} /> committed against a <Money n={p.budget} currency={cur} /> budget
+                  <Money n={p.committed} currency={cur} /> a month of recurring charges filed here, against a <Money n={p.budget} currency={cur} /> budget
                 </span>
                 <span className="ml-auto tnum font-medium">
                   {p.over > 0
@@ -650,7 +689,7 @@ export function Budget({
               <p className="mt-1 text-[11.5px] leading-relaxed text-muted-foreground">
                 {p.over > 0
                   ? "No month can come in under this budget without cancelling one of them."
-                  : "Almost nothing is left for anything that is not already committed."}
+                  : "Almost nothing is left in it for anything that is not one of these recurring charges."}
                 {" "}
                 {p.items.slice(0, 4).map((i, n) => (
                   <Fragment key={`${i.label}-${n}`}>{n > 0 && " · "}{i.label} <Money n={i.monthly} currency={cur} /></Fragment>

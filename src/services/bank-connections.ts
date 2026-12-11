@@ -119,14 +119,14 @@ export function bankConnectReadiness(): BankConnectReadiness {
 }
 
 /**
- * Where the callback sends the reader afterwards: Settings, carrying a CODE (`lib/aggregators/consent-reason.ts`)
+ * Where the callback sends the reader afterwards: Sources' Connections tab, carrying a CODE (`lib/aggregators/consent-reason.ts`)
  * and never text. The page owns the sentences, so a crafted link cannot put its own words in Khipu's UI.
  */
 export function bankConsentReturnUrl(requestUrl: string, outcome: { reason: BankConsentReason; sourceId?: string }): string {
   const base = process.env.APP_BASE_URL?.trim();
   let root: URL;
   try { root = new URL(base || requestUrl); } catch { root = new URL(requestUrl); }
-  const to = new URL(`${root.pathname.replace(/\/+$/, "")}/settings`, root.origin);
+  const to = new URL(`${root.pathname.replace(/\/+$/, "")}/sources/connections`, root.origin);
   to.searchParams.set("bank", CONNECTED_REASONS.includes(outcome.reason) ? "connected" : "refused");
   to.searchParams.set("reason", outcome.reason);
   if (outcome.sourceId) to.searchParams.set("source", outcome.sourceId);

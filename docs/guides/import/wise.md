@@ -24,7 +24,7 @@ The app has the same path: your initials → **Statements and reports** → **St
 
 ## Then, in Khipu
 
-Open **Import** and drop in **every file you got, one per currency.** If Wise gave you a `.zip`, unzip it first and upload the CSV files inside.
+Open **Sources → Import** and drop in **every file you got, one per currency.** If Wise gave you a `.zip`, unzip it first and upload the CSV files inside.
 
 **Upload the empty ones too.** A balance with no transactions in the period still says what that balance holds. Leave it out, and Khipu won't know the balance exists or that it's at zero.
 

@@ -19,6 +19,42 @@ import type { Holding } from "@/lib/schema";
 export const isPriced = (h: { marketValue?: number; marketValueSource?: string }): boolean =>
   h.marketValue !== undefined && (h.marketValueSource === "manual" || h.marketValue > 0);
 
+/**
+ * WHAT AN ACCOUNT HOLDS BESIDES ITS CASH, in the one rule net worth counts positions by.
+ *
+ * `value` IS COST BASIS AND `marketValue` IS MARKET VALUE, and a position is valued at market where it is
+ * priced (`isPriced`) and at what it cost where it is not: the same per-position fallback `netWorth`
+ * applies, so this cannot disagree with the Investments figure it is stated beside. `atCost` counts the
+ * positions on the fallback, so a caller can say which basis the figure is on instead of calling a mix
+ * "market value".
+ *
+ * IT WAS WRITTEN TWICE, and the copies disagreed. The accounts page summed `marketValue ?? value`, which
+ * values a provider's zero quote as a worthless position, and the Net worth table summed only the cash
+ * balance, so a brokerage whose export carries no balance read as nothing while its positions were
+ * counted in the total above it. One function, both readers.
+ *
+ * Accepts the store's rows (`null` for a missing field) as well as the read model's (`undefined`).
+ */
+export type AccountPositions = { count: number; value: number; atCost: number };
+export function positionsByAccount(
+  holdings: ReadonlyArray<{
+    accountId?: string | null; value: number;
+    marketValue?: number | null; marketValueSource?: string | null;
+  }>,
+): Map<string, AccountPositions> {
+  const out = new Map<string, AccountPositions>();
+  for (const h of holdings) {
+    if (!h.accountId) continue;
+    const priced = isPriced({ marketValue: h.marketValue ?? undefined, marketValueSource: h.marketValueSource ?? undefined });
+    const p = out.get(h.accountId) ?? { count: 0, value: 0, atCost: 0 };
+    p.count++;
+    p.value += priced ? h.marketValue! : h.value;
+    if (!priced) p.atCost++;
+    out.set(h.accountId, p);
+  }
+  return out;
+}
+
 export type Position = Holding & {
   marketValue?: number;
   /** Best available figure: market value when known, otherwise cost. */

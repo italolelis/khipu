@@ -28,12 +28,12 @@ export function TargetsCard({ profile, defaultOpen = false }: CardProps) {
       description="The standards your figures are held against. Falling short of one is a finding."
       summary={<>
         Savings rate {p.targetSavingsRate}% of net income
-        {" · "}emergency fund of {p.emergencyMonths} {p.emergencyMonths === 1 ? "month" : "months"} of committed spend
+        {" · "}emergency fund of {p.emergencyMonths} {p.emergencyMonths === 1 ? "month" : "months"} of living costs
       </>}
     >
       <div className="grid gap-3.5 sm:grid-cols-2">
         <Num label="Target savings rate (%)" value={targetSavingsRate} onChange={setRate} />
-        <Num label="Emergency fund target (months of committed spend)"
+        <Num label="Emergency fund target (months of living costs)"
           value={emergencyMonths} onChange={setMonths} />
       </div>
       <SaveRow pending={pending} msg={msg}

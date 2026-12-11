@@ -737,7 +737,7 @@ export function PropertyDetail({
 function Detail({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <dt className="text-[11px] uppercase tracking-wide text-muted-foreground">{label}</dt>
+      <dt className="text-[11px] text-muted-foreground">{label}</dt>
       <dd>{value}</dd>
       {hint && <dd className="text-[11px] leading-snug text-muted-foreground">{hint}</dd>}
     </div>

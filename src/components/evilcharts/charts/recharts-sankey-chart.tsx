@@ -421,13 +421,14 @@ const SankeyNode = ({ x, y, width, height, payload, nodeConfig }: SankeyNodeRend
           >
             {configLabel}
           </text>
+          {/* KHIPU: node values are amounts, so they are set in the display face and not the mono (ADR-0039); the two outside-label variants below follow. */}
           {showValues && (
             <text
               x={labelX}
               y={valueY}
               textAnchor="middle"
               dominantBaseline="middle"
-              className="fill-foreground/60 font-mono text-xs font-medium tabular-nums transition-opacity duration-200 dark:fill-white"
+              className="fill-foreground/60 font-display text-xs font-semibold tabular-nums transition-opacity duration-200 dark:fill-white"
               opacity={dimmed ? 0.3 : 0.6}
               style={{ pointerEvents: "none" }}
             >
@@ -448,7 +449,7 @@ const SankeyNode = ({ x, y, width, height, payload, nodeConfig }: SankeyNodeRend
           >
             {configLabel}
             {showValues && label?.inline && (
-              <tspan dx={6} opacity={0.55} className="font-mono tabular-nums">
+              <tspan dx={6} opacity={0.55} className="font-display tabular-nums">
                 {valueFormatter(nodeValue)}
               </tspan>
             )}
@@ -460,7 +461,7 @@ const SankeyNode = ({ x, y, width, height, payload, nodeConfig }: SankeyNodeRend
               textAnchor="start"
               dominantBaseline="middle"
               opacity={0.5}
-              className="fill-foreground font-mono text-xs tabular-nums dark:fill-white"
+              className="fill-foreground font-display text-xs tabular-nums dark:fill-white"
               style={{ pointerEvents: "none" }}
             >
               {valueFormatter(nodeValue)}

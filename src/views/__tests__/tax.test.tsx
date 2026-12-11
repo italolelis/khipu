@@ -107,7 +107,7 @@ test("WITH NO PACK FOR ANY YEAR THE HERO SAYS WHY, AND POINTS AT THE SETTING THA
   pageContract(html, "/tax, nothing to prepare");
   assert.match(html, /data-withheld/);
   assert.match(text(html), /No country of residence is set/);
-  assert.match(html, /href="\/settings\/financial-profile"/);
+  assert.match(html, /href="\/settings\/situation"/);
 });
 
 test("A FILED YEAR WHOSE FIGURES MOVED SAYS HOW MANY LINES, IN THE LIST ITSELF (US61)", () => {
@@ -167,7 +167,7 @@ test("AN ENDED YEAR WITH NO RESIDENCE ASKS FOR ONE; THE OPEN YEAR POINTS AT SETT
     reason: "No country of residence is set, so Khipu cannot tell which forms apply",
   })} />);
   assert.doesNotMatch(open, /<select/);
-  assert.match(open, /href="\/settings\/financial-profile"/);
+  assert.match(open, /href="\/settings\/situation"/);
 });
 
 /* -------------------------------- filing ------------------------------- */

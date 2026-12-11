@@ -85,6 +85,7 @@ import type {
   ViewCounts,
   /* --- khipu-private#147 --- */
   AccountCounts,
+  AccountActivityRow,
   AccountOverviewRow,
   DailyNet,
   FundingCredit,
@@ -548,6 +549,11 @@ export function sqliteReporting(userId: UserId): Reporting {
     async accountOverview(): Promise<AccountOverviewRow[]> {
       return db.$client.prepare(queries("account-overview"))
         .all({ userId }) as AccountOverviewRow[];
+    },
+
+    async accountActivity(): Promise<AccountActivityRow[]> {
+      return db.$client.prepare(queries("account-activity"))
+        .all({ userId }) as AccountActivityRow[];
     },
 
     async accountCounts(accountId: string): Promise<AccountCounts> {

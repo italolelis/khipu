@@ -36,7 +36,7 @@ export async function completeFirstRunAction(
    know their names ahead of time. What is allowed in the patch, and the marginal
    rate's 0-100 bound, are `updateProfile`'s.
 
-   A PARTIAL PATCH, AND NO `revalidatePath` (khipu-private#436). Each Financial profile card sends
+   A PARTIAL PATCH, AND NO `revalidatePath` (khipu-private#436). Each card on Your situation sends
    only its own members and `updateProfile` merges them, so this takes whatever subset
    it is handed. The cards pair the call with `useRefresh()` (AGENTS.md § Performance,
    rule 3): every route is `force-dynamic`, so a revalidation here only made the

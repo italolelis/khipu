@@ -3,8 +3,11 @@ import { test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { scopeFor } from "@/lib/scope";
 import { sessionContext } from "@/services/operation";
+import { getAccountsOverview } from "@/services/accounts";
 import { getInsights } from "@/services/advice";
 import { getFrame, getOnboarding, getOverview } from "@/services/overview";
+import { getNeedsReview } from "@/services/review";
+import { getRulesPage } from "@/services/rules";
 import { expectPanel, getSettings } from "@/services/settings";
 
 /* ---------------------------------------------------------------------------
@@ -22,17 +25,19 @@ async function fresh() {
 
 test("A READER WITH NOTHING YET GETS A FRAME THAT DRAWS: NO SYNC BUTTON, NO NAN", async () => {
   const { ctx } = await fresh();
-  const { stats, profile } = await getFrame(ctx);
+  const { stats, profile, counts } = await getFrame(ctx);
   assert.equal(stats.syncable, false);
   assert.equal(stats.transactions, 0);
   assert.ok(profile.preferences.dateFormat);
+  /* THE RAIL'S REVIEW COUNT IS THE TAB'S FIGURE, by construction (#102): both read
+     `reviewQueueCount`. Asserted equal so a second definition cannot creep in, and
+     zero here because an empty reader has nothing to review. */
+  assert.equal(counts.review, 0);
+  assert.equal(counts.review, (await getNeedsReview(ctx, { countOnly: true })).reviewCount);
 });
 
-test("EACH SETTINGS PANEL READS ITS OWN DATA, SORTS RULES BY PRIORITY AND DRAWS ONLY API SOURCES", async () => {
+test("EACH SETTINGS PANEL READS ITS OWN DATA AND DRAWS ONLY API SOURCES", async () => {
   const { scope, ctx } = await fresh();
-  const rules = expectPanel(await getSettings(ctx, { panel: "rules" }), "rules");
-  assert.equal(rules.transactionCount, 0);
-
   const connections = expectPanel(await getSettings(ctx, { panel: "connections" }), "connections");
   assert.ok(connections.apiSources.length > 0, "at least one institution has an API");
   for (const s of connections.apiSources) {
@@ -54,14 +59,22 @@ test("EACH SETTINGS PANEL READS ITS OWN DATA, SORTS RULES BY PRIORITY AND DRAWS 
   assert.equal(typeof providers.redirect.https, "boolean");
   assert.doesNotMatch(JSON.stringify(providers.bankApplication), /PRIVATE|BEGIN/);
 
-  const profile = expectPanel(await getSettings(ctx, { panel: "financial-profile" }), "financial-profile");
+  const profile = expectPanel(await getSettings(ctx, { panel: "situation" }), "situation");
   assert.ok(profile.jurisdictions.length > 0);
   assert.ok(Object.keys(profile.fieldsByCode).length > 0);
 
+});
+
+test("THE CATEGORIES AND RULES TAB COUNTS ITS TRANSACTIONS AND SORTS RULES BY PRIORITY", async () => {
+  /* It was Settings' `rules` panel until the page moved under Transactions (ADR-0038);
+     the read moved with it, so `getSettings` no longer answers for it. */
+  const { scope, ctx } = await fresh();
+  assert.equal((await getRulesPage(ctx, undefined)).transactionCount, 0);
+
   await scope.store.rules.create({ pattern: "b", categoryId: null, priority: 20, marksInternal: false } as never);
   await scope.store.rules.create({ pattern: "a", categoryId: null, priority: 10, marksInternal: false } as never);
-  const sorted = expectPanel(await getSettings(ctx, { panel: "rules" }), "rules").rules.map((r) => r.priority);
-  assert.deepEqual(sorted, [...sorted].sort((a, b) => a - b));
+  const sorted = (await getRulesPage(ctx, undefined)).rules.map((r) => r.priority);
+  assert.deepEqual(sorted, [10, 20]);
 });
 
 test("A PANEL READ RUNS ONLY THAT PANEL'S READS, and a page cannot mistake one for another", async () => {
@@ -70,7 +83,7 @@ test("A PANEL READ RUNS ONLY THAT PANEL'S READS, and a page cannot mistake one f
   const { ctx } = await fresh();
   const prefs = await getSettings(ctx, { panel: "preferences" });
   assert.deepEqual(Object.keys(prefs).sort(), ["panel", "profile"]);
-  assert.throws(() => expectPanel(prefs, "rules"), /asked for the rules panel and got preferences/);
+  assert.throws(() => expectPanel(prefs, "connections"), /asked for the connections panel and got preferences/);
 });
 
 test("THE INSIGHTS READ SAYS NO ADVICE EXISTS AND NO MODEL IS CONNECTED, RATHER THAN INVENTING EITHER", async () => {
@@ -122,7 +135,39 @@ test("A PROPERTY'S READING COMPUTES ONLY WHAT ITS TAB SHOWS (ADR-0030)", async (
 /* khipu-private#438 BEGIN */
 test("THE FINANCIAL PROFILE PANEL CARRIES THE INFERRED TAKE-HOME, WITHHELD WITH A REASON ON AN EMPTY READER", async () => {
   const { ctx } = await fresh();
-  const { inferredTakeHome } = expectPanel(await getSettings(ctx, { panel: "financial-profile" }), "financial-profile");
+  const { inferredTakeHome } = expectPanel(await getSettings(ctx, { panel: "situation" }), "situation");
   assert.ok("withheld" in inferredTakeHome && inferredTakeHome.withheld.length > 0);
 });
 /* khipu-private#438 END */
+
+test("THE RAIL'S STALE COUNT COMES THROUGH THE FRAME, from the function the Sources hero reads (#103)", async () => {
+  const { scope, ctx } = await fresh();
+  const dayAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+  const open = async (institution: string | null, sourceKey: string, newest: string) => {
+    const a = await scope.store.accounts.create({
+      name: `${sourceKey}`, sourceKey, institution, kind: "checking", currency: "EUR",
+    });
+    await scope.store.transactions.create({
+      accountId: a.id, date: newest, amount: -5, currency: "EUR", description: "coffee", externalId: `fr-${sourceKey}`,
+    });
+  };
+
+  /* A reader with nothing has nothing stale: the slot is a number, not undefined. */
+  assert.equal((await getFrame(ctx)).counts.stale, 0);
+
+  await open("ing", `ing-${scope.userId}`, dayAgo(90));
+  await open("ibkr", `ibkr-${scope.userId}`, dayAgo(1));
+  /* AN ACCOUNT ADDED BY HAND IS NEVER STALE, however old its last row: no Route is
+     late for it (`lib/source-freshness.ts`). */
+  await open(null, `manual-${scope.userId}`, dayAgo(400));
+
+  const { counts } = await getFrame(ctx);
+  assert.equal(counts.stale, 1, "one Source is ninety days behind, one is current and one is by hand");
+
+  /* AND THE PAGE'S HERO READS THE SAME ANSWER: the Sources page is fed by
+     `getAccountsOverview`, so the rail and the hero cannot be asked different
+     questions of the same accounts. */
+  const page = await getAccountsOverview(ctx, undefined);
+  assert.equal(page.freshness.stale.length, counts.stale);
+  assert.deepEqual(page.freshness.headline.kind, "stale");
+});

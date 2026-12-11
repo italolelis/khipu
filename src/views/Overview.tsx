@@ -7,48 +7,49 @@ import { Hero } from "@/components/ui/hero";
 import { GettingStarted } from "@/components/overview/GettingStarted";
 import type { Onboarding } from "@/lib/onboarding";
 import { Attention, MonthSoFar } from "@/components/overview/Cockpit";
-import { ScoreHero } from "@/components/overview/Health";
-import { moneyFlowTiles } from "@/components/overview/MoneyFlow";
+import { ScoreAside } from "@/components/overview/Health";
+import { leftOverHero, moneyFlowTiles } from "@/components/overview/MoneyFlow";
+import { Owned } from "@/components/overview/Owned";
 import { Timeframe } from "@/components/overview/Timeframe";
 import { Greeting } from "@/components/overview/Greeting";
 import { IncomeStreams } from "@/components/overview/IncomeStreams";
-import type { IncomeChoice, IncomeFlows } from "@/lib/income-flow";
 import { choiceQuery, phraseOf, spanOf, type PeriodChoice } from "@/lib/overview-period";
 import type { MoneyFlowWindow } from "@/lib/overview-period";
 import { Section } from "@/components/ui/section";
 import { Money } from "@/components/ui/money";
 import { MonthlyFlow } from "@/components/charts/MonthlyFlow";
 import { RankedBars } from "@/components/charts/RankedBars";
-import { Donut } from "@/components/charts/Donut";
 import { CommitmentTimeline } from "@/components/charts/CommitmentTimeline";
-import { slot } from "@/components/ui/tone";
+import { COMMITMENT_SCOPES } from "@/lib/planning/ladder";
 import { cn } from "@/lib/utils";
 import type { Overview as OverviewData } from "@/lib/signals";
 
 /* ---------------------------------------------------------------------------
-   The landing surface: the cockpit of the reader's financial health.
+   The landing surface: what was left over, and what needs you.
 
-   A COCKPIT IS A FEW TRUE GAUGES AND ONE WARNING LIGHT, not every instrument.
-   A greeting that names the months the page reads, the score, where a month's
-   income goes as four tiles that subtract to what is left, and one banner of
-   cards for what needs you — a bank that stopped syncing among them. Every figure is over CLOSED months
-   (`lib/baseline.ts`), because the version before measured the month still
-   running.
+   THE PAGE OPENS ON LEFT OVER (#105, ADR-0039): money in, less spent, less
+   invested, over the closed months the timeframe names, a typical month of them.
+   It is the money that was given no job, and the three terms it is made of are the
+   stat row under it, so a reader checks the subtraction by reading across. The
+   financial health score sits beside it rather than above it, and a greeting
+   that names the window and carries the picker comes first. Every figure is over
+   CLOSED months (`lib/baseline.ts`), because the version before measured the month
+   still running. `Left over` is `lib/selectors.ts`'s one function, the same the
+   Cashflow Sankey reads.
 
-   THE TOP WAS RE-LAID AFTER MYCFO'S DASHBOARD (October 2026), which the owner
-   liked for how quickly it reads and how plainly it says what to do. Three of
-   its ideas were taken: the money-flow equation (`MoneyFlow.tsx`), the
-   attention banner across the page (`Attention` in `Cockpit.tsx`), and — asked
-   for by the owner once the first two were built — a timeframe picker, in the
-   shape of one they liked elsewhere (`ui/range-picker.tsx`). Its greeting, its fifth tile and its net-worth delta
-   were not, each for a rule this app already keeps — docs/concepts/design.md § The
-   overview's top, after MyCFO, has the list and the reasons.
+   ONE TIMEFRAME, AND EVERY LOOK-BACK CARD READS IT: the lead figure and its terms,
+   where the money comes from, the month by month chart and where day-to-day money
+   went. There is no switch of its own on any of them. The income card used to
+   carry three windows behind a switch and, under it, an equation row restating
+   the card in a third shape, so a reader could not say which period a figure
+   covered; both are gone. What looks ahead or at now — the score, what needs you,
+   the month in flight, what you own, what is committed ahead — stays put. A pick
+   asks the server for that one window (`/internal/overview/flow`), never the whole
+   overview, and the income card rides the same answer.
 
-   THE TIMEFRAME MOVES WHAT LOOKS BACK AND NOTHING ELSE: the tiles, the month by
-   month chart and where day-to-day money went. The score, the verdict, what
-   needs you, the month in flight, what you own and what is committed ahead are
-   about now or next and stay put. A pick asks the server for that one window
-   (`/internal/overview/flow`), never the whole overview.
+   THE TOP WAS FIRST RE-LAID AFTER MYCFO'S DASHBOARD (October 2026), and again for
+   Register (#105). docs/concepts/design.md § The overview's top has the account of
+   both and the reasons.
 
    Three constraints shaped it.
 
@@ -58,7 +59,7 @@ import type { Overview as OverviewData } from "@/lib/signals";
 
    AND IT MUST BE NO SLOWER. The gauges read data the page already loaded; the
    only new read is the connection list, memoised with the findings that share
-   it. Measured on a copy of the real database: about 0.9s before, 0.8s after.
+   it.
 
    AND IT MUST NOT REPEAT ITSELF EITHER. The first version printed the model's
    plan and then printed the same findings again underneath as full cards:
@@ -70,14 +71,11 @@ import type { Overview as OverviewData } from "@/lib/signals";
 
 
 export function Overview({
-  data, onNavigate, onboarding, flow: initialFlow, income, incomeChoice,
+  data, onNavigate, onboarding, flow: initialFlow,
 }: {
   data: OverviewData;
   /** The timeframe the page opens on, read on the server from `?period=` or `?from=&to=`. */
   flow: MoneyFlowWindow;
-  /** Income by stream and the chain, all three windows, and the one the URL names (khipu-private#420). */
-  income: IncomeFlows;
-  incomeChoice: IncomeChoice;
   /**
    * Jump to the section that answers a finding.
    *
@@ -169,17 +167,34 @@ export function Overview({
     );
   }
 
+  /* THE MONTH IN FLIGHT HAS NO CARD WHILE A BANK IS BROKEN (`MonthSoFar` draws
+     nothing then), so the row of three would leave a hole in its middle; it is a
+     row of two instead. */
+  const monthCard = !!data.soFar && !data.soFar.incompleteBecause;
+  const over = "ids" in chosen ? chosen.span : undefined;
+  const span = "withheld" in chosen ? chosen : { year: view.year };
+
   return (
     <Page
-      /* THE SCORE IS THE HEADLINE — the owner's decision, and the reason this
-         page exists. Net worth is a line inside the same card: still the first
-         figure a reader looks for, no longer the one the page is about. The
-         score's whole working is on the page below it. */
-      hero={<ScoreHero data={data} />}
-      /* THE GREETING, AND THE TIMEFRAME BESIDE IT, above the score card — the
-         owner's MyCFO header, allowed on this route only (`GREETING_ROUTES`).
-         The score card below carries no verdict sentence and no sync notice any
-         more: both are cards in the banner, where the owner found them readable. */
+      /* LEFT OVER IS THE HEADLINE, THE SCORE BESIDE IT — #105. The hero slot holds
+         both, so the page's one `h1` and its one `hero-value` are Left over and the
+         score is a second reading in the same card, not a second headline. Its three
+         terms are the stat row under them. */
+      hero={
+        /* THE ASIDE IS 25rem AND WAS 22rem (#113 review). At 22rem the ring (140px) and the
+           score's words (220px minimum) cannot sit side by side, so they stacked, the aside
+           stood 340px tall beside a 100px figure, and the card was 485px with a void under
+           Left over: the page measured 2.56 screens against its 2.5 budget on the strength of
+           that void. At 25rem they sit in a row and the card is about 170px shorter. */
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] lg:items-start lg:gap-10">
+          {leftOverHero(span, data.savingsTarget, c, { over, pending })}
+          <ScoreAside data={data} />
+        </div>
+      }
+      /* THE GREETING, AND THE TIMEFRAME BESIDE IT, above the card — the owner's
+         MyCFO header, allowed on this route only (`GREETING_ROUTES`). The card
+         below carries no verdict sentence and no sync notice: both are in the
+         list of what needs you, where the owner found them readable. */
       greeting={
         <Greeting name={data.greetName} over={phraseOf(choice)}
           aside={failed ? "That timeframe did not load; these figures are still the one before."
@@ -188,50 +203,35 @@ export function Overview({
             pending={pending} onChange={choose} />
         </Greeting>
       }
-      /* WHERE THE MONEY WENT, BESIDE THE SCORE: in, less spent, less invested, is
-         what is left, two by two where the card had an empty half. Over the window
-         the greeting names; the score itself does not follow the timeframe. */
-      stats={moneyFlowTiles("withheld" in chosen ? chosen : { year: view.year }, data.savingsTarget, c, { pending })}
-      statsBeside
+      /* THE THREE TERMS OF THE LEAD FIGURE, over the window the greeting names. */
+      stats={moneyFlowTiles(span, data.savingsTarget, c, { pending })}
     >
-      {/* WHAT NEEDS YOU, ACROSS THE PAGE, under the money flow — where MyCFO
-          puts its banner, under its tiles. It shared a row with the month in
-          flight first, and since that card is absent whenever a bank has stopped
-          syncing, the banner sat at two-thirds width beside a hole. */}
-      <Attention data={data} />
-
-      {/* WHERE THE MONEY COMES FROM LEADS THE SECTIONS (khipu-private#420): a reader asks where
-          it comes from before where it goes. Over its own window switch, not the
-          timeframe picker, whose presets are calendar spans of the money flow. */}
-      <IncomeStreams flows={income} initial={incomeChoice} currency={c} />
-
-
-      {/* FOUR CHARTS, EACH POINTING AT SOMETHING TO DO — and each read from
-          data this request already has. The year shows whether the flow
-          checks are a trend or a bad month, and the month in flight sits
-          beside it as the one figure no closed month can give; what you own
-          is the Spread check's subject; day-to-day is the bucket a reader can
-          move this month; and the committed year ahead is the one forward look
-          on the page, with the notice dates that cost money to miss. */}
-      <div data-slot="cockpit" className="grid gap-5 lg:grid-cols-3">
-        <Section className="lg:col-span-2" title="Month by month"
-          badges={<span className="text-[12px] text-muted-foreground">
-            {"ids" in chosen ? `${chosen.span} · closed months` : "no closed month in this window"}
-          </span>}>
-          <div aria-busy={pending || undefined} className={cn("transition-opacity", pending && "opacity-50")}>
-            {"ids" in chosen
-              ? <MonthlyFlow months={view.flow} currency={c} />
-              : <p className="text-[12.5px] text-muted-foreground">{"withheld" in chosen && chosen.withheld}.</p>}
-          </div>
-        </Section>
-        <div className="flex flex-col gap-5">
-          <MonthSoFar data={data} />
-          <Section title="What you own" badges={<span className="text-[12px] text-muted-foreground">by kind</span>}>
-            <Donut stacked currency={c} centre="gross assets"
-              slices={data.assets.map((a, i) => ({ label: a.label, value: a.value, color: slot(i) }))} />
-          </Section>
-        </div>
+      {/* WHAT NEEDS YOU, THE MONTH IN FLIGHT AND WHAT YOU OWN, in one row under the
+          lead figure: three things about now, none of which follows the timeframe.
+          What needs you is first and widest, because it is the list a reader acts
+          on. */}
+      <div data-slot="cockpit" className={cn("grid items-start gap-5", monthCard ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
+        <Attention data={data} />
+        <MonthSoFar data={data} />
+        <Owned data={data} />
       </div>
+
+      {/* THE MONTH BY MONTH CHART, over the timeframe: whether the lead figure is
+          a trend or a bad month. */}
+      <Section title="Month by month"
+        badges={<span className="text-[12px] text-muted-foreground">
+          {"ids" in chosen ? `${chosen.span} · closed months` : "no closed month in this window"}
+        </span>}>
+        <div aria-busy={pending || undefined} className={cn("transition-opacity", pending && "opacity-50")}>
+          {"ids" in chosen
+            ? <MonthlyFlow months={view.flow} currency={c} />
+            : <p className="text-[12.5px] text-muted-foreground">{"withheld" in chosen && chosen.withheld}.</p>}
+        </div>
+      </Section>
+
+      {/* WHERE THE MONEY COMES FROM, over the same timeframe (khipu-private#420,
+          #105): no window of its own, and no equation under it. */}
+      <IncomeStreams view={flow.income} currency={c} pending={pending} />
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Section title="Where day-to-day money goes"
@@ -246,22 +246,21 @@ export function Overview({
                 </p>}
           </div>
         </Section>
-        <Section title="The next twelve months, already committed"
+        {/* THE TITLE NAMES ITS SCOPE (#118). "Already committed" was this section's whole name and it
+            meant subscriptions, memberships and insurance only; the Committed tab on Cashflow adds
+            the rest and says which is which. */}
+        <Section title={`Committed to ${COMMITMENT_SCOPES.subscriptions.phrase}, next twelve months`}
           badges={<span className="text-[12px] text-muted-foreground">
-            <Money n={data.committed.reduce((n, m) => n + m.total, 0)} currency={c} /> · the diamonds are notice deadlines
+            <Money n={data.committed.reduce((n, m) => n + m.total, 0)} currency={c} />
+            {data.committedLeftOut > 0 && ` · ${data.committedLeftOut} more with no exchange rate, not counted`}
+            {" · "}the diamonds are notice deadlines
           </span>}>
           <CommitmentTimeline months={data.committed} pins={data.pins} currency={c} />
         </Section>
       </div>
 
-      {/* NO PORTFOLIO CHART AND NO COMPOSITION BAR HERE ANY MORE. Both were on
-          this page to explain its hero, and the hero was net worth; it is now the
-          health score, and net worth is one line of it that links to the page
-          where both charts live in full. Kept here they were the page's longest
-          two sections explaining its smallest figure. */}
-
       {/* ONBOARDING IS A SECTION, NOT A PREFACE. It opened the page — 90px of
-          "Getting set up" above the reader's own net worth, on every visit, for
+          "Getting set up" above the reader's own figures, on every visit, for
           as long as any step stayed unticked. On an empty database it IS the
           page (see the early return above); once there is data to show, the data
           goes first and setup is a collapsed row near the bottom, which is where

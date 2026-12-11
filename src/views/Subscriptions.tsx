@@ -9,6 +9,7 @@ import { Callout, Empty, ExpandableRow, Section } from "@/components/ui/section"
 import { Hero } from "@/components/ui/hero";
 import { Page } from "@/components/ui/page";
 import { CommitmentTimeline, type TimelineMonth, type TimelinePin } from "@/components/charts/CommitmentTimeline";
+import { COMMITMENT_SCOPES } from "@/lib/planning/ladder";
 import { CancelDialog } from "@/components/subscriptions/CancelDialog";
 import { DetectedProposals } from "@/components/subscriptions/DetectedProposals";
 import { Logo } from "@/components/ui/logo";
@@ -87,11 +88,17 @@ const GROUP_TITLE: Record<string, string> = {
 };
 
 export function Subscriptions({
-  subscriptions, insights, timeline, categories, accounts, currencyOptions,
+  subscriptions, insights, timeline, timelineLeftOut = 0, timelineCurrency, categories, accounts, currencyOptions,
 }: {
   subscriptions: Subscription[];
   insights: Insight[];
+  /** The next twelve months of subscriptions, memberships and insurance, from the planning
+      outlook's "subscriptions" scope: the figure on the Committed ladder's first rung (#118). */
   timeline: TimelineMonth[];
+  /** Commitments in that scope with no exchange rate, so in no month of `timeline`. */
+  timelineLeftOut?: number;
+  /** What `timeline` is converted into; the page's own largest currency when the caller has none. */
+  timelineCurrency?: string;
   /* `parentId` travels through to the dialog's category picker, which names a
      Subcategory after its Parent category. Dropped here, every subscription
      would be offered a flat list while every other surface showed the tree. */
@@ -253,7 +260,16 @@ export function Subscriptions({
          tab beside it. Same figure, same line, now the same component. */
       hero={
         <Hero
-          label="Committed to subscriptions and insurance"
+          /* THE LABEL NAMES ITS SCOPE (#118), from the one constant the Overview and the ladder read,
+              and it was missing memberships: `isPrimaryKind` counts three kinds, not two.
+
+              AND IT IS NOT "COMMITTED TO ..." (#113 review). That wording is the Overview's section
+              and the ladder's first rung, which are the calendar sum of what WILL BILL over twelve
+              months, converted to the reporting currency. This figure is the list's RUN-RATE: each
+              live item at its own billing rhythm, in the one currency that holds most of it (the
+              others are named beside it, never added in). Two figures that differ do not share a
+              name, and a reader who sees both should not be asked to guess which is which. */
+          label={`Cost of ${COMMITMENT_SCOPES.subscriptions.phrase}`}
           /* THE NOTE WENT INSIDE THE BRANCH. With nothing live it read "a year"
               under a dash: a unit for a figure that does not exist, which tells a
               reader nothing about why it is missing. */
@@ -265,12 +281,12 @@ export function Subscriptions({
                   a year
                   {live.length > 0 && <>
                     {" · "}<Money n={currencies[0]![1] / 12} currency={primary} /> a month
-                    {" "}across {live.length}
+                    {" "}across {live.filter((s) => s.currency === primary).length}
                   </>}
                 </>
               ),
             }
-            : { withheld: "nothing live to add up — a committed total needs at least one active subscription or policy" })}
+            : { withheld: "nothing live to add up — a total needs at least one active subscription or policy" })}
         >
           {/* A deadline chip only when there IS one. An empty tile saying "no
               deadline inside 30 days" spends prime space to report nothing. */}
@@ -420,7 +436,7 @@ export function Subscriptions({
                 <li key={s.id} className="border-b border-border/50 last:border-0">
                   {group && (
                     <div className={cn(
-                      "flex items-baseline gap-2 pb-1.5 text-[11px] font-medium tracking-wide uppercase text-muted-foreground",
+                      "flex items-baseline gap-2 pb-1.5 text-[11px] font-medium text-muted-foreground",
                       index > 0 && "mt-4 border-t border-border pt-4",
                     )}>
                       <span>{GROUP_TITLE[group.kind] ?? group.kind}</span>
@@ -498,7 +514,7 @@ export function Subscriptions({
                       <span className="block tnum text-[13px] font-semibold">
                         <Money n={rate(s)} currency={s.currency} />
                       </span>
-                      <span className="block text-[10.5px] text-muted-foreground">{per}</span>
+                      <span className="block text-[11.5px] font-medium text-muted-foreground">{per}</span>
                     </span>
                   </button>
 
@@ -678,10 +694,10 @@ export function Subscriptions({
               <Money
                 n={otherCosts.filter((s) => s.currency === primary).reduce((n, s) => n + s.perYear, 0)}
                 currency={primary}
-              /> a year
+              /> a year, not in the total above
             </Badge>
           }
-          description="Rent, utilities, childcare and the like. They recur, they count towards the totals above, and there is no decision to make about them — so they are kept out of the way rather than mixed in with what you could cancel."
+          description="Rent, utilities, childcare and the like. They recur and there is no decision to make about them, so they are kept out of the way. Cashflow's Committed tab adds them to the rest."
         >
           <ul className="flex flex-col">
             {otherCosts.map((s) => (
@@ -726,12 +742,17 @@ export function Subscriptions({
           see a single subscription without scrolling past it. */}
       {live.length > 0 && (
         <Section
-          title="The next twelve months"
+          /* THE SCOPE AND THE SHORTFALL ARE IN THE TITLE AND THE BADGE, because the section is shut and
+              a shut section shows neither its description nor its body (#118). */
+          title={`Committed to ${COMMITMENT_SCOPES.subscriptions.phrase}, next twelve months`}
           collapsible defaultOpen={false}
-          badges={<Badge variant="outline"><Money n={timeline.reduce((n, m) => n + m.total, 0)} currency={primary} /></Badge>}
-          description="What is already committed, and the diamonds are the days a notice period closes. Nothing here has happened — it is projected from each billing rhythm."
+          badges={<>
+            <Badge variant="outline"><Money n={timeline.reduce((n, m) => n + m.total, 0)} currency={timelineCurrency ?? primary} /></Badge>
+            {timelineLeftOut > 0 && <Badge variant="secondary">{timelineLeftOut} more with no exchange rate, not counted</Badge>}
+          </>}
+          description="The diamonds are the days a notice period closes. Nothing here has happened: it is projected from each billing rhythm."
         >
-          <CommitmentTimeline months={timeline} pins={pins} currency={primary} />
+          <CommitmentTimeline months={timeline} pins={pins} currency={timelineCurrency ?? primary} />
         </Section>
       )}
 

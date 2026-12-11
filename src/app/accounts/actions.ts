@@ -21,7 +21,7 @@ import { OperationRefused, sessionContext } from "@/services/operation";
 --------------------------------------------------------------------------- */
 
 const paths = () => {
-  revalidatePath("/"); revalidatePath("/transactions"); revalidatePath("/accounts");
+  revalidatePath("/"); revalidatePath("/transactions"); revalidatePath("/sources");
 };
 
 /** A refusal is an answer to the reader; anything else is a bug and propagates. */

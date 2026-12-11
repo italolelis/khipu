@@ -8664,7 +8664,7 @@ export interface components {
         Preferences: {
             /**
              * Format: decimal
-             * @description Months of committed spend the emergency fund should cover.
+             * @description Months of living costs (fixed costs and day-to-day spending, not investing) the emergency fund should cover.
              */
             emergency_months: number;
             /**
@@ -8707,6 +8707,16 @@ export interface components {
              * @description A share price older than this many days is called old.
              */
             equity_price_age_days: number;
+            /**
+             * Format: int32
+             * @description A Source on sync whose newest day is older than this many days is called stale.
+             */
+            sync_stale_days: number;
+            /**
+             * Format: int32
+             * @description A Source read from files whose newest day is older than this many days is called stale.
+             */
+            file_stale_days: number;
             risk_tolerance: string;
             /** Format: decimal */
             horizon_years: number;
@@ -8781,6 +8791,10 @@ export interface components {
             concentration_warn?: number;
             /** Format: int32 */
             equity_price_age_days?: number;
+            /** Format: int32 */
+            sync_stale_days?: number;
+            /** Format: int32 */
+            file_stale_days?: number;
             risk_tolerance?: string;
             /** Format: decimal */
             horizon_years?: number;

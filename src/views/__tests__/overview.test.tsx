@@ -13,7 +13,6 @@ import type { Overview as OverviewData, Signal } from "@/lib/signals";
 import { DEFAULT_CHOICE, windowOf, type MoneyFlowWindow, type PeriodChoice } from "@/lib/overview-period";
 import type { OverviewMonth } from "@/lib/overview-charts";
 import type { Onboarding } from "@/lib/onboarding";
-import { incomeFlows } from "@/lib/income-flow";
 import type { Period } from "@/lib/schema";
 
 /* ---------------------------------------------------------------------------
@@ -80,9 +79,25 @@ const YEAR = { months: 12, ids: YEAR_IDS, income: 72_000, fixed: 21_600, variabl
 /** The day the fixture's overview was built: August is the month in flight, July the newest closed. */
 const TODAY = "2026-08-15";
 
+/** The same twelve closed months, with an unsorted credit in each and a bigger income in the last three, so the card's window is readable. */
+const incomePeriods: Period[] = YEAR_IDS.map((id, i) => {
+  const income = i < 3 ? 3_000 : 2_000;
+  return {
+    id, label: id, coverage: "full" as const, derived: false, netIncome: income,
+    streams: [
+      { categoryId: "s-1", category: "Salary", bucket: "income", amount: income - 300 },
+      { categoryId: null, category: null, bucket: null, amount: 300 },
+    ],
+    lines: [
+      { category: "Rent", categoryId: "c-1", bucket: "fixed" as const, amount: 700 },
+      { category: "Uncategorised", bucket: "variable" as const, amount: 90 },
+    ],
+  };
+});
+
 /** A timeframe as the server builds one, from these months — by the same pure function. */
 const windowFor = (choice: PeriodChoice = DEFAULT_CHOICE, months: OverviewMonth[] = FLOW_MONTHS, scoreYear = YEAR_IDS) =>
-  windowOf(choice, months, TODAY, scoreYear);
+  windowOf(choice, months, TODAY, scoreYear, incomePeriods);
 
 /** Twelve identical closed months — the score's year — for a test about one shape of month. */
 const flowAt = (x: Per | undefined): { data: OverviewData; flow: MoneyFlowWindow } => {
@@ -113,6 +128,7 @@ const data = (over: Partial<OverviewData> = {}): OverviewData => ({
   year: YEAR,
   assets: [{ label: "Cash", value: 25_000 }, { label: "Equity ETF", value: 60_000 }],
   committed: [{ month: "2026-11", total: 120, charges: [{ name: "Gym", date: "2026-11-01", amount: 40 }] }],
+  committedLeftOut: 0,
   pins: [],
   periodLabel: "May–Jul 2026",
   runwayMonths: 8.2,
@@ -132,19 +148,6 @@ const onboarding = (over: Partial<Onboarding> = {}): Onboarding => ({
   ...over,
 });
 
-/** Two closed months with an unsorted credit, so the section draws every part it has. */
-const incomePeriods: Period[] = ["2026-01", "2026-02"].map((id) => ({
-  id, label: id, coverage: "full" as const, derived: false, netIncome: 2_000,
-  streams: [
-    { categoryId: "s-1", category: "Salary", bucket: "income", amount: 1_700 },
-    { categoryId: null, category: null, bucket: null, amount: 300 },
-  ],
-  lines: [
-    { category: "Rent", categoryId: "c-1", bucket: "fixed" as const, amount: 700 },
-    { category: "Uncategorised", bucket: "variable" as const, amount: 90 },
-  ],
-}));
-
 const draw = (opts: {
   data?: OverviewData;
   onboarding?: Onboarding;
@@ -154,12 +157,10 @@ const draw = (opts: {
     data={opts.data ?? data()}
     onboarding={opts.onboarding ?? onboarding()}
     flow={opts.flow ?? windowFor()}
-    income={incomeFlows(incomePeriods, ["2026-02", "2026-01"], "2026-03-10")}
-    incomeChoice="ytd"
   />,
 );
 
-/** The tiles in the score card — where the money flow sits now, beside the score. */
+/** The three terms of Left over, in the stat row of the lead card. */
 const flowTiles = (html: string) => tiles(element(html, 'data-slot="hero-card"') ?? "");
 
 test("THE PAGE CONTRACT: with figures and on a fresh install", () => {
@@ -222,20 +223,47 @@ test("A FRESH INSTALL LEADS WITH THE SETUP COUNT, NOT A €0 NET WORTH", () => {
   assert.match(read, /Connect a bank|Open Connections|Sync now|Import a statement/);
 });
 
-test("THE SCORE IS THE HERO, INSIDE ITS RINGS, AND NET WORTH IS A LINE BESIDE IT", () => {
-  /* The owner's decision: the financial health score is the overview's
-     headline. Net worth stays in the same card — still the first figure a
-     reader looks for, no longer the one the page is about. */
+/** The score's own figure, which is not the page's hero figure. */
+const scoreOf = (html: string) => /data-slot="score-value"[^>]*>(\d+)</.exec(html)?.[1];
+
+test("LEFT OVER IS THE HERO, AND THE SCORE IS BESIDE IT IN THE SAME CARD", () => {
+  /* ADR-0039: the page opens on what was given no job. The fixture's typical
+     month: 6,000 in, 2,400 spent, 1,200 invested, so 2,400 left, which is 40%
+     of what came in. Worked by hand. */
   const html = draw();
   const hero = heroOf(html);
   assert.ok(hero);
-  assert.equal(hero.value, String(data().health.score));
-  const read = reading(html);
-  assert.match(read, /Financial health/);
-  assert.match(read, new RegExp(`of ${data().health.measurable}`));
+  assert.equal(hero.value, "€2,400");
+  const card = element(html, 'data-slot="hero-card"') ?? "";
+  assert.match(reading(card), /Left over/);
+  assert.match(reading(card), /40% of income, not spent or invested/);
+  assert.match(reading(card), /a typical month, Aug 2025–Jul 2026/, "the note names the months it is a typical month of");
+  /* The score is in the same card, and it is not a second headline. */
+  assert.equal(scoreOf(card), String(data().health.score));
+  assert.match(reading(card), new RegExp(`of ${data().health.measurable}`));
+  assert.equal((html.match(/<h1\b/g) ?? []).length, 1, "one h1: Left over");
+  assert.match(reading(element(card, 'data-slot="page-hero"') ?? ""), /Financial health/);
+  assert.doesNotMatch(reading(html), /Dividends ahead/, "return and dividends live on Portfolio");
+});
+
+test("THE SCORE SAYS WHICH MONTHS IT IS OVER, because they are not the timeframe's (#113 review)", () => {
+  /* The score's flow checks read the closed year of `lib/baseline`; the Left over beside it follows
+     the picked timeframe. With "Last 3 months" picked the two cover different months, and nothing
+     on the card said so. */
+  const card = element(drawAt({ preset: "3m" }), 'data-slot="hero-card"') ?? "";
+  const aside = element(card, 'data-slot="score"') ?? "";
+  assert.match(reading(aside), /Aug 2025–Jul 2026 · not the timeframe/);
+});
+
+test("NET WORTH LEFT THE SCORE FOR THE CARD THAT SHOWS WHAT YOU OWN", () => {
+  const html = draw();
+  assert.doesNotMatch(reading(element(html, 'data-slot="hero-card"') ?? ""), /Net worth/);
+  const owned = reading(element(html, 'data-slot="cockpit"') ?? "");
   // 25,000 of cash plus the holding at its 72,000 MARKET value; it was 85,000 while net worth summed cost.
-  assert.match(read, /Net worth\s*€97,000/, "net worth is the real selector's figure");
-  assert.doesNotMatch(read, /Dividends ahead/, "return and dividends live on Portfolio");
+  assert.match(owned, /Net worth\s*€97,000/, "net worth is the real selector's figure");
+  assert.match(owned, /What you own/);
+  assert.match(html, /data-slot="composition-legend"/, "what you own is a composition bar, with its legend");
+  assert.doesNotMatch(html, /data-slot="donut/, "and not a donut");
 });
 
 test("THE SCORE CARD HOLDS THE SCORE: no verdict sentence, no workings, no sync notice", () => {
@@ -336,36 +364,35 @@ test("A CHECK WITHOUT ITS DATA SAYS WHY, and the hero says how much could be mea
   assert.match(text(render(<ScoreChecks health={h} />)), /no closed month on record yet/);
   const read = reading(draw({ ...flowAt(undefined), data: data({ health: h, year: undefined }) }));
   assert.match(read, new RegExp(`of ${h.measurable}`));
-  assert.match(read, /no month has closed yet, so there is no month to measure/, "the money-flow tile says so too");
+  assert.match(read, /no month has closed yet, so there is no month to measure/, "the lead figure says so");
 });
 
-test("FOUR CHARTS UNDER THE SCORE, EACH ABOUT SOMETHING TO DO", () => {
+test("THE CHARTS UNDER THE LEAD FIGURE, EACH ABOUT SOMETHING TO DO", () => {
   const read = reading(draw());
   assert.match(read, /Month by month/);
   assert.match(read, /What you own/);
   assert.match(read, /Where day-to-day money goes/);
   assert.match(read, /Groceries/, "the ranked categories are readable without the drawing");
-  assert.match(read, /The next twelve months, already committed/);
+  assert.match(read, /Committed to subscriptions, memberships and insurance, next twelve months/);
   assert.doesNotMatch(read, /The score over time/, "the trend section is gone; the hero carries the movement");
 });
 
-test("THE TILES UNDER THE SCORE SUBTRACT: money in, less spent, less invested, is what is left", () => {
+test("THE THREE TERMS UNDER LEFT OVER SUBTRACT: money in, less spent, less invested, is what is left", () => {
   /* The fixture's year: 72,000 in, 21,600 fixed, 7,200 day-to-day, 14,400
      invested — a month each of 6,000, 1,800 + 600, 1,200, and 2,400 left. */
   const html = draw();
   const t = tiles(html);
   assert.deepEqual(t.map((x) => [x.label, x.value]), [
-    ["Money in", "€6,000"], ["Spent", "€2,400"], ["Invested", "€1,200"], ["Left over", "€2,400"],
-  ]);
-  /* BESIDE THE SCORE, in its card: the right half the card used to leave empty. */
-  assert.equal(flowTiles(html).length, 4, "the tiles sit in the score card, beside the score");
+    ["Money in", "€6,000"], ["Spent", "€2,400"], ["Invested", "€1,200"],
+  ], "the stat row is the terms, and Left over is the hero above them");
+  assert.equal(heroOf(html)?.value, "€2,400");
+  assert.equal(flowTiles(html).length, 3, "the terms sit in the lead card");
   const read = reading(html);
-  /* EVERY TILE AFTER THE FIRST IS A SHARE OF INCOME, and the three make the whole. */
+  /* EVERY TERM AFTER THE FIRST IS A SHARE OF INCOME, and with the share in the hero the three make the whole. */
   assert.match(read, /40% of income/);
   assert.match(read, /20% of income · target 20% met/, "the reader's own target, from the fixture");
-  assert.match(read, /40% of income, not spent or invested/);
-  assert.doesNotMatch(read, /over \d+%|short of/, "a line kept is not mentioned");
   assert.match(read, /a month · €72,000 in total/, "the window's total beside the month");
+  assert.doesNotMatch(read, /over \d+%|short of/, "a line kept is not mentioned");
   assert.doesNotMatch(reading(element(html, 'data-slot="hero-card"') ?? ""), /closed months?/,
     "the app's word for a month, not the reader's; the greeting names the window");
   assert.match(read, /Jul 2026: income €9,000, spent €3,600, invested €2,400/,
@@ -387,31 +414,31 @@ test("MORE OUT THAN IN IS A NEGATIVE LEFT OVER, said as one", () => {
   const html = draw({
     ...flowAt({ income: 6_000, fixed: 4_000, variable: 2_000, invest: 1_000 }),
   });
-  const left = tiles(html).find((x) => x.label === "Left over");
-  assert.match(left?.value ?? "", /1,000/);
-  assert.match(left?.value ?? "", /^[−-]/, "the sign is printed");
+  const left = heroOf(html)?.value ?? "";
+  assert.match(left, /1,000/);
+  assert.match(left, /^[−-]/, "the sign is printed");
   assert.match(reading(html), /more went out than came in/);
 });
 
-test("EACH TILE OPENS WHERE YOU WOULD ACT ON IT", () => {
+test("EACH TERM OPENS WHERE YOU WOULD ACT ON IT", () => {
   const html = draw();
   const terms = [...html.matchAll(/<a[^>]*data-slot="flow-term"[^>]*>/g)].map((m) => /href="([^"]+)"/.exec(m[0])?.[1]);
   /* MONEY IN AND INVESTED OPEN THE ALL TAB OVER THE WINDOW (a direction, or a
-     Bucket and a direction, is a filter it has); SPENT AND LEFT OVER HAVE NO
-     MATCHING FILTER and keep the page that explains them. */
+     Bucket and a direction, is a filter it has); SPENT HAS NO MATCHING FILTER
+     and keeps the page that explains it. LEFT OVER IS THE HERO AND HAS NO LINK. */
   const decoded = terms.map((t) => (t ?? "").replaceAll("&amp;", "&"));
   assert.deepEqual(decoded, [
     "/transactions?direction=in&from=2025-08-01&to=2026-07-31", "/budget",
-    "/transactions?bucket=invest&direction=out&from=2025-08-01&to=2026-07-31", "/goals",
+    "/transactions?bucket=invest&direction=out&from=2025-08-01&to=2026-07-31",
   ]);
 });
 
-test("WITH NO CLOSED MONTH THE FLOW IS ONE WITHHELD TILE THAT SAYS WHY, not four dashes", () => {
+test("WITH NO CLOSED MONTH LEFT OVER IS WITHHELD WITH ITS REASON, not zero and not four dashes", () => {
   const html = draw(flowAt(undefined));
-  const t = tiles(html);
-  assert.equal(t.length, 1);
-  assert.equal(t[0]!.withheld, true);
-  assert.match(t[0]!.reason, /no month has closed/);
+  const hero = heroOf(html);
+  assert.equal(hero?.withheld, true);
+  assert.match(hero?.reason ?? "", /no month has closed/);
+  assert.deepEqual(tiles(html), [], "a withheld hero is not said twice by a withheld tile");
   pageContract(html, "/ before any month has closed");
 });
 
@@ -425,11 +452,11 @@ test("A BANK THAT STOPPED FEEDING THE FIGURES IS A CARD, FIRST — a gap in the 
     }),
   });
   const cards = [...html.matchAll(/data-card="([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(cards[0], "gap-bunq", "the broken bank leads the banner");
+  assert.deepEqual(cards.slice(0, 2), ["gap-bunq", "idle-cash"], "a gap in the data ranks above a money finding");
   const card = element(html, 'data-card="gap-bunq"') ?? "";
   assert.match(reading(card), /bunq stopped syncing/);
   assert.match(reading(card), /a gap in the data since/);
-  assert.match(card, /href="\/settings"/, "and where to fix it");
+  assert.match(card, /href="\/sources"/, "and where to fix it");
 });
 
 test("and a healthy set of sources says nothing at all", () => {
@@ -519,17 +546,18 @@ test("THE TIMEFRAME OPENS ON THE SCORE'S OWN YEAR, and the trigger names its mon
   assert.match(trigger, /aria-label="Timeframe: Last 12 months, Aug 2025–Jul 2026"/);
 });
 
-test("ANOTHER WINDOW MOVES THE TILES AND THE CHARTS THAT LOOK BACK — AND NOT THE SCORE", () => {
+test("ANOTHER WINDOW MOVES THE LEAD FIGURE AND THE CARDS THAT LOOK BACK — AND NOT THE SCORE", () => {
   const html = drawAt({ preset: "3m" });
   assert.deepEqual(flowTiles(html).map((x) => [x.label, x.value]), [
-    ["Money in", "€9,000"], ["Spent", "€3,600"], ["Invested", "€2,400"], ["Left over", "€3,000"],
+    ["Money in", "€9,000"], ["Spent", "€3,600"], ["Invested", "€2,400"],
   ]);
+  assert.equal(heroOf(html)?.value, "€3,000", "Left over is over the window");
   const read = reading(html);
   assert.match(read, /Jul 2026: income €9,000/, "the month-by-month chart reads the window");
   assert.match(read, /Travel/, "and so does day-to-day");
   assert.doesNotMatch(read, /Coffee/, "a category from outside the window is not ranked");
   assert.doesNotMatch(read, /the months the score reads/, "only the default window claims the score's months");
-  assert.equal(heroOf(html)?.value, heroOf(draw())?.value, "the score is the same in every window");
+  assert.equal(scoreOf(html), scoreOf(draw()), "the score is the same in every window");
   assert.match(element(html, 'data-slot="range-picker"') ?? "", /Last 3 months, May–Jul 2026/);
 });
 
@@ -539,11 +567,10 @@ test("A CUSTOM RANGE IS NAMED BY ITS MONTHS", () => {
   assert.equal(flowTiles(html)[0]?.value, "€9,000");
 });
 
-test("A WINDOW WITH NOTHING CLOSED IN IT SAYS WHY, in the tiles and in the charts", () => {
+test("A WINDOW WITH NOTHING CLOSED IN IT SAYS WHY, in the lead figure and in the charts", () => {
   const html = drawAt({ from: "2024-01", to: "2024-06" });
-  const t = flowTiles(html);
-  assert.equal(t.length, 1);
-  assert.match(t[0]!.reason, /nothing is recorded for Jan–Jun 2024/);
+  assert.equal(flowTiles(html).length, 0);
+  assert.match(heroOf(html)?.reason ?? "", /nothing is recorded for Jan–Jun 2024/);
   assert.match(reading(html), /nothing is recorded for Jan–Jun 2024\./);
   pageContract(html, "/ on an empty window");
   assert.match(reading(drawAt({ preset: "last-month" })), /One closed month: its figures are the tiles above/, "a one-month window is not a broken chart");
@@ -690,13 +717,33 @@ test("INCOME STREAMS: every figure links to All, the unsorted income is stated, 
   const section = element(html, 'data-slot="income-streams"') ?? "";
   assert.match(section, /Salary/);
   assert.match(html, /data-slot="unsorted-income"/, "partly-uncategorised income did not say so");
-  const chain = element(html, 'data-slot="cash-flow-chain"') ?? "";
-  assert.equal((chain.match(/data-slot="chain-term"/g) ?? []).length, 6, "income, three terms, the unsorted remainder, left over");
   const hrefs = [...html.matchAll(/href="(\/transactions\?[^"]*)"/g)].map((m) => m[1]!.replaceAll("&amp;", "&"));
-  assert.ok(hrefs.length >= 6, "income, a stream, the unsorted and four chain terms are links");
+  assert.ok(hrefs.length >= 4, "income, a stream, the unsorted and the terms are links");
   for (const h of hrefs) {
     const q = new URL(h, "http://x").searchParams;
     assert.ok(q.get("from") && q.get("to"), `${h} carries no window`);
   }
   assert.doesNotMatch(html, /NaN|undefined|Infinity/);
+});
+
+test("EVERY LOOK-BACK CARD READS THE ONE TIMEFRAME, and no card carries a switch or an equation of its own", () => {
+  /* The fixture's last three months took in 3,000 and the nine before 2,000, so a
+     typical month is 2,250 over twelve and 3,000 over three — worked by hand.
+     The income card reads whichever the page's picker chose. */
+  const total = (html: string) => text(element(html, 'data-slot="income-total"') ?? "");
+  assert.match(total(draw()), /€2,250/);
+  assert.match(total(drawAt({ preset: "3m" })), /€3,000/);
+  assert.match(total(drawAt({ from: "2026-07", to: "2026-07" })), /€3,000/);
+  for (const html of [draw(), drawAt({ preset: "3m" })]) {
+    assert.doesNotMatch(html, /Year to date|Monthly average|Income window/, "the income card's own switch is back");
+    assert.doesNotMatch(html, /cash-flow-chain|chain-term|chain-toggle/, "the equation row is back");
+    assert.equal((html.match(/data-slot="range-picker"/g) ?? []).length, 1, "one picker on the page");
+  }
+  assert.match(element(drawAt({ preset: "3m" }), 'data-slot="income-streams"') ?? "", /Salary/);
+});
+
+test("A WINDOW WITH NOTHING CLOSED IN IT IS NOT AN INCOME FIGURE EITHER", () => {
+  const html = drawAt({ from: "2024-01", to: "2024-06" });
+  assert.equal(element(html, 'data-slot="income-total"'), null);
+  assert.match(reading(html), /no closed month in this window yet/);
 });

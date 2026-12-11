@@ -12,10 +12,10 @@ import { monthPace } from "@/lib/pillars";
 import type { Domain, Overview } from "@/lib/signals";
 
 /* ---------------------------------------------------------------------------
-   The overview's two instruments below the score: what needs you, and the
+   The overview's two instruments below the lead figure: what needs you, and the
    month in flight.
 
-   THE SCORE ITSELF IS `./Health.tsx` and the money flow under it is
+   THE SCORE IS `./Health.tsx` and the lead figure with its three terms is
    `./MoneyFlow.tsx`. What lives here is what they leave out: the findings worth
    acting on this week, ranked as `/insights` ranks them, and the month still
    running, which no closed-month figure can describe. Nothing in this file
@@ -25,10 +25,6 @@ import type { Domain, Overview } from "@/lib/signals";
 
 /** How many cards the banner holds before handing over to Insights. */
 const CARDS = 4;
-/* AS MANY COLUMNS AS CARDS on a wide screen, so three cards fill the banner
-   instead of leaving a fourth slot empty. Whole class names: Tailwind has to
-   see each one at build time. */
-const COLUMNS = ["", "lg:grid-cols-1", "lg:grid-cols-2", "lg:grid-cols-3", "lg:grid-cols-4"] as const;
 
 type Card = {
   key: string;
@@ -43,8 +39,18 @@ type Card = {
   href: string;
 };
 
+/* ---------------------------------------------------------------------------
+   WHAT NEEDS YOU IS A RANKED LIST, AND A GAP IN THE DATA IS ALWAYS AHEAD OF A
+   MONEY FINDING (#105). A figure that a stopped bank has left short is wrong
+   until the bank is fixed, so every finding below it, "move this idle cash",
+   is advice drawn from numbers that may be false. Fix the data, then act on the
+   finances: the two are told apart in those words, "a gap in the data", and the
+   first is listed first. Then the money findings, largest a year first, then
+   what is severe, which is the order `/insights` ranks them in.
+--------------------------------------------------------------------------- */
+
 /**
- * What needs you, as CARDS across the page.
+ * What needs you, as a ranked list of cards.
  *
  * MONEY FIRST, BY VALUE A YEAR, then whatever is severe enough to be worth a
  * look — the same two lists, in the same order, `/insights` ranks in full — and
@@ -71,7 +77,7 @@ export function Attention({ data }: { data: Overview }) {
     key: `gap-${g.name}`, icon: Unplug, tone: "warn",
     title: `${g.name} ${g.failing ? "stopped syncing" : "has not synced lately"}`,
     meta: <>a gap in the data since <Dt iso={g.since} /></>, metaTone: "muted",
-    href: "/settings",
+    href: "/sources",
   }));
   const findings: Card[] = [...signals.worthMoney, ...severe].map((s) => {
     const valued = s.annualValue !== undefined;
@@ -98,8 +104,8 @@ export function Attention({ data }: { data: Overview }) {
       title={title}
       icon={n === 0 ? CheckCircle2 : BellRing}
       iconTone={n === 0 ? "pos" : urgent ? "warn" : "default"}
-      /* TINTED ONLY WHEN SOMETHING IS LIT, and amber only when something is
-         urgent: a banner that is always loud is one a reader learns to skip. */
+      /* TINTED ONLY WHEN SOMETHING IS ACTUALLY URGENT, brand-tinted otherwise:
+         a banner that is always loud is one a reader learns to skip. */
       className={cn(n > 0 && TONE_TINT[urgent ? "warn" : "brand"])}
       actions={total > 0 && (
         <Link href="/insights" className="inline-flex items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground">
@@ -107,11 +113,11 @@ export function Attention({ data }: { data: Overview }) {
         </Link>
       )}>
       {n > 0 && (
-        <ul data-slot="attention" className={cn("grid gap-1.5 sm:grid-cols-2 sm:gap-2", COLUMNS[n])}>
+        <ol data-slot="attention" className="flex flex-col gap-1.5">
           {cards.map((x) => (
             <li key={x.key} className="min-w-0">
               <Link href={x.href} data-card={x.key} data-domain={x.domain}
-                className="flex h-full items-start gap-3 rounded-xl bg-card px-3 py-2 ring-1 ring-border transition-shadow hover:ring-foreground/25 sm:py-3">
+                className="flex h-full items-start gap-3 rounded-xl bg-card px-3 py-2 ring-1 ring-border transition-shadow hover:ring-foreground/25">
                 <span className="flex size-8 shrink-0 items-center justify-center rounded-full"
                   style={{ background: `color-mix(in oklab, ${TONE_VAR[x.tone]} 15%, transparent)`, color: TONE_VAR[x.tone] }}>
                   {/* THE AREA IS THE ICON'S ACCESSIBLE NAME, NOT VISIBLE TEXT: the card's
@@ -128,19 +134,12 @@ export function Attention({ data }: { data: Overview }) {
               </Link>
             </li>
           ))}
-        </ul>
+        </ol>
       )}
     </Section>
   );
 }
 
-/**
- * The month in flight: discretionary spending so far, against a typical month.
- *
- * ABSENT WHILE A SOURCE IS NOT SYNCING — a month short of a bank's spending
- * would read as a frugal one — and PACED ONLY FROM `PACE_FROM_DAY`, when the
- * month has said enough to project. Both in `lib/pillars.ts`.
- */
 export function MonthSoFar({ data }: { data: Overview }) {
   const f = data.soFar;
   /* NOTHING WHILE A SOURCE IS BROKEN. The notice above the gauges already says
@@ -156,7 +155,7 @@ export function MonthSoFar({ data }: { data: Overview }) {
     <Section title={`${f.label.split(" ")[0]} so far`}
       badges={<span className="text-[12px] text-muted-foreground">day {f.day} of {f.days}</span>}>
       <div className="flex flex-col gap-1.5">
-          <div className="text-[22px] font-semibold leading-tight tracking-tight tnum"><Money n={f.spentVariable} currency={c} /></div>
+          <div className="text-[22px] font-semibold leading-tight tracking-tight"><Money n={f.spentVariable} currency={c} /></div>
           <p className="text-[12px] text-muted-foreground">
             discretionary · a typical month is <Money n={f.typicalVariable} currency={c} />
           </p>

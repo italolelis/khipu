@@ -74,6 +74,7 @@ import type {
   ViewCounts,
   /* --- khipu-private#147 --- */
   AccountCounts,
+  AccountActivityRow,
   AccountOverviewRow,
   DailyNet,
   FundingCredit,
@@ -539,6 +540,10 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
 
     async accountOverview(): Promise<AccountOverviewRow[]> {
       return read<AccountOverviewRow>(queries("account-overview"), [userId]);
+    },
+
+    async accountActivity(): Promise<AccountActivityRow[]> {
+      return read<AccountActivityRow>(queries("account-activity"), [userId]);
     },
 
     async accountCounts(accountId: string): Promise<AccountCounts> {

@@ -51,3 +51,34 @@ export const plannedTotal = (rows: Limited[]): number =>
   Math.round(
     rows.filter((c) => isCapped(c) && !isSubLimit(rows, c)).reduce((n, c) => n + (c.budget ?? 0), 0) * 100,
   ) / 100;
+
+/* ---------------------------------------------------------------------------
+   WHAT IS UNPLANNED EACH MONTH (ADR-0039).
+
+   Expected income, less every Budget, less what the Categories with no Budget
+   typically cost. The Budget hero leads with it, and the warning beneath the hero
+   reads the same value, because "left to allocate" stopped after the second
+   term and the warning took the third back: a €1,500 headline over a callout
+   saying the plan was short. Two figures for one question.
+
+   ONE FUNCTION, SO THE SERVER'S `projectedSurplus`, THE HERO AND THE CALLOUT
+   CANNOT BE WORKED OUT THREE WAYS. The unbudgeted term is the existing
+   twelve-month typical spend (`BudgetSummary.unbudgetedTypical`, from
+   `categoryStats`); nothing here derives it again, and with every Category
+   budgeted it is 0 and the result is the old income − budgeted.
+
+   ROUNDED TO THE CENT, BECAUSE A COMPARISON DECIDES A TONE. Float residue
+   (3000 − 1000.1 − 999.9 is 999.9999999999998) would let a hero print "€1,000"
+   beside a check that sees something slightly under it. `+ 0` turns a −0 into 0,
+   which `Money` would otherwise print as a signed zero.
+
+   NOT CLAMPED. A plan that outspends its income is a negative figure and the
+   reader is owed the size of it.
+--------------------------------------------------------------------------- */
+export const unplannedMonthly = (p: {
+  expectedIncome: number;
+  totalBudgeted: number;
+  /** Typical monthly spend of Categories with no Budget, each counted once. */
+  unbudgetedTypical: number;
+}): number =>
+  Math.round((p.expectedIncome - p.totalBudgeted - p.unbudgetedTypical) * 100) / 100 + 0;

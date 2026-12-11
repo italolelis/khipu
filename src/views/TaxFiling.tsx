@@ -142,7 +142,7 @@ function FilingPane({ pack, forms, form, reading, below, assist }: {
               {cur.official && <p lang={pack.locale} className="-mt-2 text-[12.5px] text-muted-foreground italic">{cur.official}</p>}
               {cur.figure !== null ? (
                 <div className="flex items-center gap-2">
-                  <span className="tnum font-display text-[40px] leading-none"><Money n={cur.figure} currency={pack.currency} decimals={showsCents(cur)} /></span>
+                  <span className="font-display text-[40px] leading-none"><Money n={cur.figure} currency={pack.currency} decimals={showsCents(cur)} /></span>
                   <CopyButton value={cur.figure} locale={pack.locale} cents={showsCents(cur)} />
                 </div>
               ) : cur.figureFrom ? (

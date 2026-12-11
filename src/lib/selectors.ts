@@ -1,4 +1,4 @@
-import { isPriced } from "./portfolio";
+import { isPriced, positionsByAccount, type AccountPositions } from "./portfolio";
 import { descendantIds, leavesFor, type Nestable } from "./category-tree";
 import { ownTransfersWithheld, type OwnTransfers } from "./own-transfers";
 import { DEFAULT_PREFERENCES, type Preferences } from "./preferences";
@@ -63,6 +63,59 @@ export function bucketTotals(period: Period): BucketTotals {
   for (const l of period.lines) t[l.bucket] += l.amount;
   const spend = t.fixed + t.invest + t.variable;
   return { ...t, spend, surplus: period.netIncome - spend };
+}
+
+/* ---------------------------------------------------------------------------
+   LEFT OVER (GLOSSARY.md): money in, less what was spent and what was invested,
+   over a window of Closed months. The money that was given no job.
+
+   ONE FUNCTION FOR EVERY SURFACE. The Overview leads with it and the Cashflow
+   Sankey reads it too (#117); two surfaces that each subtracted for themselves
+   would one day print two figures under one name. It composes sums that already
+   exist (`YearTotals` for a window, `bucketTotals` for a month) and defines no
+   new one. The inputs are the window's TOTALS and the Closed months they span;
+   the answer is a typical month's figure, which is what the page leads with, and
+   the window's whole.
+
+   IT IS NOT THE SAVINGS RATE. Investing counts toward saving and is already
+   subtracted here, so a month can save a fifth of its income and leave nothing
+   over. A NEGATIVE IS KEPT, never clamped to zero: investing larger than what
+   remained after spending was paid from money already held, and a floor would
+   hide it. And a window with no income has an amount and no share, because a
+   share of nothing is not zero.
+--------------------------------------------------------------------------- */
+
+export type LeftOver =
+  | {
+    kind: "known";
+    /** The Closed months the totals span. */
+    months: number;
+    /** A typical month's Left over: the window's whole over its months. */
+    perMonth: number;
+    /** The window's whole. */
+    total: number;
+    /** `perMonth` as a percentage of money in; absent when no money came in. */
+    share?: number;
+  }
+  | { kind: "withheld"; reason: string };
+
+/** `-0` reads as a sign to anything that inspects it, and means nothing. */
+const noNegativeZero = (n: number) => (n === 0 ? 0 : n);
+
+export function leftOver(
+  w: { months: number; moneyIn: number; spent: number; invested: number },
+): LeftOver {
+  if (!(w.months > 0)) {
+    return { kind: "withheld", reason: "no month has closed yet, so there is no month to measure" };
+  }
+  const total = w.moneyIn - w.spent - w.invested;
+  return {
+    kind: "known",
+    months: w.months,
+    perMonth: noNegativeZero(total / w.months),
+    total: noNegativeZero(total),
+    ...(w.moneyIn > 0 ? { share: noNegativeZero((total / w.moneyIn) * 100) } : {}),
+  };
 }
 
 export type CashflowMetrics = BucketTotals & {
@@ -660,6 +713,9 @@ const calendarDaysBetween = (from: string, to: string) =>
  * that do not care get the current UTC date.
  */
 export function netWorth(d: FinanceData, today = new Date().toISOString().slice(0, 10)): NetWorth {
+  /* GROUPED ONCE, NOT PER ACCOUNT: it was rebuilt inside the `unvalued` filter below, a walk of
+     every holding for each account that filter looked at. */
+  const held = positionsByAccount(d.holdings);
   const liquidSum = sumInBase(d.accounts.filter((a) => LIQUID_KINDS.has(a.kind)));
   const brokerSum = sumInBase(d.accounts.filter((a) => a.kind === "brokerage"));
   /* CASH INSIDE A PENSION IS UNINVESTED MONEY IN THE WRAPPER, and it is counted
@@ -766,11 +822,17 @@ export function netWorth(d: FinanceData, today = new Date().toISOString().slice(
       ...brokerSum.derived.map((a) => ({ a, bucket: "investments" as const })),
       ...pensionSum.derived.map((a) => ({ a, bucket: "pensions" as const })),
     ].map(({ a, bucket }) => ({ name: a.name, currency: a.currency, balance: a.balance, bucket })),
+    /* AN ACCOUNT WHOSE POSITIONS ARE IN THE TOTAL IS NOT "NOT IN THESE TOTALS". A brokerage export with
+       no balance column has no known CASH, but its holdings are summed into `investmentsValue` above, so
+       naming the account as left out contradicted the figure beside it (the audit found exactly that).
+       What is still unknown about it, the cash, is stated on its row in the Accounts list, where the
+       positions it does hold are stated too. An account with no positions has nothing in the total, and
+       stays named. */
     unvalued: [
       ...liquidSum.unvalued.map((a) => ({ a, bucket: "liquid" as const })),
       ...brokerSum.unvalued.map((a) => ({ a, bucket: "investments" as const })),
       ...pensionSum.unvalued.map((a) => ({ a, bucket: "pensions" as const })),
-    ].map(({ a, bucket }) => ({ name: a.name, currency: a.currency, reason: a.balanceWithheld!, bucket })),
+    ].filter(({ a }) => !held.has(a.id)).map(({ a, bucket }) => ({ name: a.name, currency: a.currency, reason: a.balanceWithheld!, bucket })),
     investmentsMarketValue,
     unpricedPositions,
     investmentsValue,
@@ -880,17 +942,65 @@ export function budgetVariance(period: Period, budgets: Budget[], categories: Ne
 
 /* ------------------------------ accounts --------------------------------- */
 
-export function accountsByKind(accounts: Account[]) {
-  // Keyed by `AccountKind`, not `string`: the caller labels these, and a
-  // `string` key is how a kind reaches the screen with no label to render.
-  const groups = new Map<AccountKind, Account[]>();
-  for (const a of accounts) {
-    if (!groups.has(a.kind)) groups.set(a.kind, []);
-    groups.get(a.kind)!.push(a);
+/* ---------------------------------------------------------------------------
+   THE NET WORTH ACCOUNT LIST: each group's balance is what net worth COUNTS for it.
+
+   `accountsByKind` summed the cash balance alone, so a brokerage group read €0 and "no balance recorded"
+   while its positions were in the total above as Investments (the audit's finding). A row is now its cash
+   plus the positions it holds, and a figure that is not there says why:
+
+     - cash known: the cash balance, with the positions stated beside it
+     - cash withheld, positions held: the positions' value, with the cash gap stated
+     - cash withheld, no positions: a withheld reason, never a zero
+
+   A group totals in the reporting currency (`baseBalance`) over the rows that have a figure, and is
+   withheld only when none does: a sum of nothing is not zero owed. A row with no rate is counted
+   separately rather than summed at par, as `sumInBase` does.
+--------------------------------------------------------------------------- */
+export type AccountRow = {
+  account: Account;
+  /** What the account holds besides cash, valued as net worth values it. */
+  positions: AccountPositions | null;
+  /** Cash is known: no `balanceWithheld`. False means the row's cash is a gap in the data. */
+  cashKnown: boolean;
+};
+export type AccountGroup = {
+  kind: AccountKind;
+  items: AccountRow[];
+  /** The reporting-currency total of what is known, or why there is none. Never both. */
+  total: { value: number } | { withheld: string };
+  /** Rows whose cash is not in `total`, so the group can say it is of what is known. */
+  cashUnknown: number;
+};
+export function accountGroups(d: Pick<FinanceData, "accounts" | "holdings">): AccountGroup[] {
+  const held = positionsByAccount(d.holdings);
+  const groups = new Map<AccountKind, AccountRow[]>();
+  for (const account of d.accounts) {
+    const row: AccountRow = {
+      account, positions: held.get(account.id) ?? null, cashKnown: account.balanceWithheld === undefined,
+    };
+    groups.set(account.kind, [...(groups.get(account.kind) ?? []), row]);
   }
-  return [...groups.entries()].map(([kind, items]) => ({
-    kind,
-    items: items.sort((x, y) => y.balance - x.balance),
-    total: items.reduce((s, i) => s + i.balance, 0),
-  }));
+  return [...groups.entries()].map(([kind, rows]) => {
+    let value = 0;
+    let counted = 0;
+    const reasons: string[] = [];
+    for (const r of rows) {
+      const cash = r.cashKnown && r.account.baseBalance != null ? r.account.baseBalance : null;
+      if (cash !== null) value += cash;
+      if (r.positions) value += r.positions.value;
+      if (cash !== null || r.positions) counted++;
+      else if (r.account.balanceWithheld !== undefined) reasons.push(r.account.balanceWithheld);
+      else reasons.push(`no ${r.account.currency} exchange rate is available`);
+    }
+    const sortKey = (r: AccountRow) => (r.account.baseBalance ?? r.account.balance) + (r.positions?.value ?? 0);
+    return {
+      kind,
+      items: rows.sort((x, y) => sortKey(y) - sortKey(x)),
+      total: counted > 0 ? { value } : {
+        withheld: [...new Set(reasons)].join(" ") || "no balance is known for the accounts in it",
+      },
+      cashUnknown: rows.filter((r) => !r.cashKnown).length,
+    };
+  });
 }
