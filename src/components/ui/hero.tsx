@@ -54,6 +54,12 @@ const WITHHELD = "–";
 
 type HeroCommon = {
   label: string;
+  /**
+   * The `note` is a pure provenance line: a day, a source's name, an as-of stamp. Only
+   * then is it set in the mono (ADR-0039: mono for dates and provenance, never prose,
+   * never an amount). Absent, which is nearly every note, it is a sentence in the sans.
+   */
+  provenance?: boolean;
   /** Anything that belongs beside the figure — a scope control, a period picker. */
   children?: ReactNode;
 };
@@ -105,7 +111,7 @@ type HeroProps<W extends string = string> = HeroCommon & (
 );
 
 export function Hero<W extends string = string>({
-  label, value, delta, note, children, withheld, deltaWithheld,
+  label, value, delta, note, children, withheld, deltaWithheld, provenance,
 }: HeroProps<W>) {
   const up = (delta?.amount ?? 0) >= 0;
   const good = delta?.goodWhenDown ? !up : up;
@@ -137,11 +143,18 @@ export function Hero<W extends string = string>({
             the display face. 46px was already the rule — docs/concepts/design.md measured every
             page's biggest figure at 16 to 46px and landing anywhere from y=81 to
             y=314 before the page contract fixed both — and the serif is what stops
-            it being merely the largest instance of the body text. */}
+            it being merely the largest instance of the body text.
+
+            PROPORTIONAL DIGITS, NOT `tnum`. Register gave this figure `tnum` ("one rule:
+            every figure is tabular") and Schibsted Grotesk's tabular set gives the comma
+            and the point a digit's advance, so at 46px every thousands separator printed
+            as a hole: "€3 , 608". Found by looking at the screens, on every page. A lone
+            figure has no column to align to, which is what the rule was for. The Stat
+            tile keeps `tnum` (22px, and beside tiles that are read as a row). */}
         <span
           data-slot="hero-value"
           className={cn(
-            "font-display text-[46px] leading-none font-semibold tracking-tight tnum",
+            "font-display text-[46px] leading-none font-semibold tracking-tight",
             absent && "text-muted-foreground",
           )}
         >
@@ -178,17 +191,20 @@ export function Hero<W extends string = string>({
         )}
       </div>
 
-      {/* THE META LINE IS MONOSPACE AND THE REFUSAL IS NOT, which is the whole
-          distinction: one is a row of machine-reported facts — as-of date, position
-          count, currency, coverage — and the other is the app explaining itself in a
-          sentence. Setting a sentence in mono makes it look like output; setting
-          facts in prose makes them look like an opinion. `tracking-tight` because a
-          monospace at 11.5px sets wide, and the line is long on Portfolio. */}
+      {/* THE NOTE IS SANS, AND MONO IS THE EXCEPTION THE CALLER NAMES (`provenance`).
+          It was mono for every note, on the argument that it was a row of machine-reported
+          facts. Looking at the screens showed whole sentences ("20% of income, not spent
+          or invested") and amounts set as log output, which ADR-0039 rules out: mono says
+          "this was measured, not written", and most notes ARE written. A note that is only
+          a day or a source's name is the voice the mono is for. */}
       {absent
         ? <p data-slot="hero-reason" className="text-[12.5px] text-muted-foreground">{withheld}</p>
         : note ? (
           <p data-slot="hero-meta"
-            className="font-mono text-[11.5px] tracking-tight text-muted-foreground">
+            className={cn(
+              "text-muted-foreground",
+              provenance ? "font-mono text-[11.5px] tracking-tight" : "text-[12.5px]",
+            )}>
             {note}
           </p>
         ) : null}

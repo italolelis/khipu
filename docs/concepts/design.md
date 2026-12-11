@@ -551,7 +551,7 @@ would let it.
    same paragraph set at a different line height depending on which file it was
    written in.
 
-### The hero is one card, in a display face, over a monospace meta line
+### The hero is one card, in a display face, over a quiet note
 
 Applied August 2026. Three changes, and the first is the only structural one.
 
@@ -569,13 +569,14 @@ card is the shell's first child and the hero is its*. Both are asserted, because
 second alone would let a notice slide above the number inside the card — moving it
 there turns six tests red.
 
-**A serif for the figure, a monospace for the line under it.** The number this app
-exists to report should not be set in the same face as the sentence qualifying it.
-The meta line — as-of date, position count, currency, coverage — is monospace
-because it is machine-reported fact; the withheld *reason* stays in the body face,
-because that is the app explaining itself in a sentence. Setting a sentence in mono
-makes it look like output, and setting facts in prose makes them look like an
-opinion.
+**A display face for the figure, the sans for the line under it.** The number this app
+exists to report should not be set in the same face as the sentence qualifying it. The
+note under it is the body face, because it is the app explaining itself in a sentence,
+and it carries amounts, which are never mono (ADR-0039). The one exception is a note
+that is only provenance, a day or a source's name ("latest day 6 Jun · 5 accounts at 2
+institutions"): the caller says `provenance` and it is set in the mono. The first
+version of this section had every note in mono, and the screens showed sentences and
+amounts set as log output.
 
 **A system stack, not a webfont.** `next/font/google` fetches at build time and
 self-hosts, which is fine at runtime and wrong here: a self-hosted app whose build
@@ -1048,9 +1049,9 @@ real database, and is recorded beside the ceiling in `tests/smoke.spec.ts`.
 
 | Face | Used for | Where it is set |
 |---|---|---|
-| **Schibsted Grotesk** (`font-display`) | **Figures**: the hero, stat tiles, table amounts, chart values | 400 and 600, always with `tnum` |
+| **Schibsted Grotesk** (`font-display`) | **Figures**: the hero, stat tiles, table amounts, chart values | 400 and 600; `tnum` in a column or a row of tiles, never on the lone hero figure (§ Figures) |
 | **Instrument Sans** (`font-sans`, the page default) | prose, labels, headings, controls | 400, 500, 600 |
-| **DM Mono** (`font-mono`) | **dates and provenance**: as-of lines, identifiers, patterns, key fingerprints | 400 |
+| **DM Mono** (`font-mono`) | **dates and provenance**: as-of lines, identifiers, patterns, key fingerprints. A hero note only when the caller says `provenance` and the note is nothing but a day or a source's name | 400 |
 
 The line is about content, not size, and one rule is absolute: **no amount is set in
 the mono.** Mono says "this was measured, not written"; money is not a log line. Digits
@@ -1066,10 +1067,14 @@ carries the full argument, including why this replaced the old system serif.
 
 ### Figures
 
-- **Hero number:** ~46px semibold in the display face, tabular, neutral ink. It was
-  proportional until Register: a lone number has no neighbour to align to, but a figure
-  that changes between two readings of one page should not shift its width, and one rule
-  ("every figure is tabular") is cheaper to hold than a per-figure exception.
+- **Hero number:** ~46px semibold in the display face, **proportional**, neutral ink.
+  It was tabular for a while (#101, "one rule: every figure is tabular"), and Schibsted
+  Grotesk's tabular set gives the comma and the point a digit's advance: at 46px every
+  thousands separator printed as a hole, "€3 , 608", on every page. A lone figure has no
+  column to align to, which is what tabular figures are for. So the rule is by where the
+  figure sits, not "every figure": **in a column or a row of tiles, tabular** (`.tnum`);
+  **alone at display size, proportional**. Stat tiles (22px, read as a row) stay tabular
+  and do not show the gap.
 - **Its label:** sentence case above the number, in the label face, so the number
   terminates the reading. See *Labels* below.
 - **Everything in a column:** tabular figures (`.tnum`). Also anything that ticks in

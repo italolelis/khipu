@@ -94,14 +94,15 @@ export function Sources({ accounts, currencies, freshness }: {
   const { headline } = freshness;
   const hero = headline.kind === "stale" ? (
     <Hero
-      label="Oldest data"
-      value={`${headline.label}, ${plural(headline.ageDays, "day")}`}
+      label={`Oldest data · ${headline.label}`}
+      value={plural(headline.ageDays, "day")}
       note={`${freshness.stale.length} of ${freshness.sources.length} stale · ${provenance}`}
     />
   ) : headline.kind === "current" ? (
     <Hero
       label="Sources"
       value="All current"
+      provenance
       note={<>latest day <Dt iso={headline.latest} /> · {provenance}</>}
     />
   ) : (

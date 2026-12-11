@@ -53,6 +53,7 @@ export function Import({ reading, sources }: {
           /* THE NOTE IS ABOUT THE SAME SET AS THE FIGURE — the newest Statement,
              not the newest run of any kind. A count of one thing dated by another
              is the trap `Hero`'s own delta prop was written to close. */
+          provenance
           note={reading.lastStatement ? <>last on <Dt iso={splitMoment(reading.lastStatement).day} /></> : "none yet"}
         />
       }

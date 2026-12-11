@@ -73,15 +73,20 @@ test("no view renders NaN, Infinity or undefined", () => {
   assert.doesNotMatch(draw([]), FORBIDDEN);
 });
 
-test("THE HERO NAMES THE OLDEST SOURCE AND ITS AGE WHEN ANYTHING IS STALE", () => {
+test("THE HERO'S FIGURE IS THE AGE, and the Source it is the age of is named in the label", () => {
+  /* It read "bunq, 30 days" as one figure under the label "Oldest data": a name and
+     a number set at display size with a comma between them, which is a list and not a
+     figure, and which wrapped on a phone. The figure is what the page answers; the
+     Source is what it is the figure OF, so it belongs to the label. */
   const html = draw([
     account({ lastActivity: "2026-06-29" }),
     bank({ lastActivity: "2026-05-31" }),
   ]);
   const hero = heroOf(html);
   assert.ok(hero && !hero.withheld);
-  assert.match(hero.value, /bunq/);
-  assert.match(hero.value, /30 days/);
+  assert.equal(hero.value, "30 days");
+  assert.doesNotMatch(hero.value, /bunq/);
+  assert.match(text(html.match(/<h1[^>]*>[\s\S]*?<\/h1>/)?.[0] ?? ""), /^Oldest data.*bunq/);
   assert.doesNotMatch(hero.value, /All current/);
 });
 
@@ -92,6 +97,9 @@ test("THE HERO SAYS \"All current\" WITH THE LATEST DAY WHEN NOTHING IS STALE, a
   /* The latest day is the provenance line under the figure, through `Dt`, not a raw
      ISO string, so it follows the reader's chosen date format. */
   assert.match(html, /<time dateTime="2026-06-29"/);
+  /* A PURE PROVENANCE LINE (a day, a count of where it came from) is the one kind of
+     hero note that keeps the mono; a sentence or an amount never does (ADR-0039). */
+  assert.match(html.match(/<[a-z]+[^>]*data-slot="hero-meta"[^>]*>/)?.[0] ?? "", /font-mono/);
   assert.doesNotMatch(text(html), /\d+ days?\b/, "an age is shown where nothing is stale");
 });
 
