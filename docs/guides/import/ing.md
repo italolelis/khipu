@@ -18,7 +18,7 @@ Repeat for each account. A Girokonto and an Extra-Konto are separate exports.
 
 ## Then, in Khipu
 
-Open **Import** and drop the file in.
+Open **Sources → Import** and drop the file in.
 
 ## Things that trip people up
 

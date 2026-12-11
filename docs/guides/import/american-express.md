@@ -13,7 +13,7 @@ These steps are for the German site, where the labels are in German.
 
 ## Then, in Khipu
 
-Open **Import** and drop the file in.
+Open **Sources → Import** and drop the file in.
 
 ## Things that trip people up
 

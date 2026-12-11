@@ -30,8 +30,8 @@ Wherever a provider offers a connection, use it. You set it up once and Khipu st
 2. **Don't rename it.** Some providers put the account number in the filename (Wise and Nubank do), and that's how Khipu knows which account the file belongs to.
 3. **Overlapping is fine.** Upload January–June, then March–September, and you won't get anything twice. Khipu recognises transactions it already has. When in doubt, choose a longer period.
 4. **Choose the longest period the provider allows.** The longer the history, the more Khipu can say about trends, budgets and what you paid for your investments.
-5. **Drop files on the Import page.** Khipu works out which provider each file came from, so you don't have to tell it. You can drop several at once.
+5. **Drop files on Sources → Import.** Khipu works out which provider each file came from, so you don't have to tell it. You can drop several at once.
 
 ## Something didn't come through?
 
-The **Import** page lists every upload, with anything Khipu skipped and why. A skipped row comes with a reason ("couldn't read the amount", "this kind of entry isn't supported yet"). It's never dropped silently.
+**Sources → Import** lists every upload, with anything Khipu skipped and why. A skipped row comes with a reason ("couldn't read the amount", "this kind of entry isn't supported yet"). It's never dropped silently.

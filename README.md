@@ -61,6 +61,7 @@ your machine, and your financial data stays in your own database.
 - Re-importing the same file never counts anything twice
 - A REST API and an MCP server, with tokens you can limit
 - Sign in through your own OIDC provider, through Auth0, or not at all on a home network
+- A command palette on ⌘K or Ctrl K: jump to any page or account, or search every transaction
 - Light and dark themes, and a privacy mode that hides the amounts on screen
 
 ## Khipu shows a dash before it shows a wrong number
@@ -89,8 +90,9 @@ mkdir secrets && openssl rand -hex 24 > secrets/db_password && chmod 644 secrets
 docker compose up -d
 ```
 
-Khipu is now running at <http://localhost:3000>. Head to **Import** and drop in
-a statement from your bank, or connect an account under **Settings**. The
+Khipu is now running at <http://localhost:3000>. Open **Sources → Import** and drop
+in a statement from your bank, or connect an account under **Sources →
+Connections**. The
 [first import guide](docs/getting-started/first-import.md) walks through it.
 
 Out of the box there is no login, and the port only listens on your own
@@ -138,26 +140,38 @@ to:
 
 <table>
   <tr>
-    <td width="50%"><picture>
+    <td width="50%" valign="top"><picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/cashflow-dark.png">
-      <img alt="Cashflow: income and spending for a month" src="docs/assets/screenshots/cashflow-light.png">
-    </picture></td>
-    <td width="50%"><picture>
+      <img alt="Cashflow: one month, and where every euro went" src="docs/assets/screenshots/cashflow-light.png">
+    </picture><br><sub><b>Cashflow</b>: one month, and where every euro went</sub></td>
+    <td width="50%" valign="top"><picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/portfolio-dark.png">
-      <img alt="Portfolio: allocation by asset class" src="docs/assets/screenshots/portfolio-light.png">
-    </picture></td>
+      <img alt="Portfolio: allocation, priced to the day" src="docs/assets/screenshots/portfolio-light.png">
+    </picture><br><sub><b>Portfolio</b>: allocation, priced to the day</sub></td>
   </tr>
   <tr>
-    <td width="50%"><picture>
+    <td width="50%" valign="top"><picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/transactions-dark.png">
-      <img alt="Transactions, categorised" src="docs/assets/screenshots/transactions-light.png">
-    </picture></td>
-    <td width="50%"><picture>
+      <img alt="Transactions: what is left to sort, one merchant at a time" src="docs/assets/screenshots/transactions-light.png">
+    </picture><br><sub><b>Transactions</b>: what is left to sort, one merchant at a time</sub></td>
+    <td width="50%" valign="top"><picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/insights-dark.png">
       <img alt="Insights: what is worth acting on, ranked by what it costs you" src="docs/assets/screenshots/insights-light.png">
-    </picture></td>
+    </picture><br><sub><b>Insights</b>: what is worth acting on, ranked by what it costs you</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/sources-dark.png">
+      <img alt="Sources: every account, how it arrives and how fresh it is" src="docs/assets/screenshots/sources-light.png">
+    </picture><br><sub><b>Sources</b>: every account, how it arrives and how fresh it is</sub></td>
+    <td width="50%" valign="top"><picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/palette-dark.png">
+      <img alt="The command palette: any page, account or search, from the keyboard" src="docs/assets/screenshots/palette-light.png">
+    </picture><br><sub><b>The command palette</b>: any page, account or search, from the keyboard</sub></td>
   </tr>
 </table>
+
+Every figure in these is from the [demo household](docs/getting-started/demo.md), which is invented.
 
 ## Documentation
 

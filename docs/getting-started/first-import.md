@@ -3,11 +3,11 @@
 Khipu reads your accounts in one of two ways, depending on what each institution
 allows:
 
-- **Connect.** You paste a read-only key once, in **Settings, Connections**, and
-  Khipu syncs on its own. Credentials are verified before they are saved, encrypted
+- **Connect.** You paste a read-only key once, in **Sources → Connections**, and
+  Khipu fetches new rows whenever you press Sync. Credentials are verified before they are saved, encrypted
   at rest, and never sent back to the browser.
-- **Import a file.** You download a statement from your bank and drop it on the
-  **Import** page. Khipu works out which institution it came from.
+- **Import a file.** You download a statement from your bank and drop it on
+  **Sources → Import**. Khipu works out which institution it came from.
 
 Use a connection wherever one exists; use files where it does not, which for most
 banks is the only choice. [Supported institutions](../../README.md#supported-banks-and-brokers)
@@ -25,7 +25,7 @@ and a step-by-step guide for each, in the institution's own wording, are in
 2. **Import one account**, the one you spend from, with the longest history the
    institution allows. A longer history means better trends, budgets and, for
    investments, a true cost basis.
-3. **Read the Import page's report.** It lists every row Khipu skipped and why. A
+3. **Read the report under Sources → Import.** It lists every row Khipu skipped and why. A
    skipped row is never dropped quietly.
 4. **Look at Transactions.** Most rows are uncategorised at first. Add a rule for a
    merchant you recognise; it re-files every past month by it. A rule matches
