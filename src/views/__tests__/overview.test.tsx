@@ -252,8 +252,7 @@ test("THE SCORE SAYS WHICH MONTHS IT IS OVER, because they are not the timeframe
      on the card said so. */
   const card = element(drawAt({ preset: "3m" }), 'data-slot="hero-card"') ?? "";
   const aside = element(card, 'data-slot="score"') ?? "";
-  assert.match(reading(aside), /Aug 2025–Jul 2026, its own window/);
-  assert.match(reading(aside), /not the timeframe/);
+  assert.match(reading(aside), /Aug 2025–Jul 2026 · not the timeframe/);
 });
 
 test("NET WORTH LEFT THE SCORE FOR THE CARD THAT SHOWS WHAT YOU OWN", () => {
