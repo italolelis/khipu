@@ -4535,15 +4535,19 @@ test.describe("the phone's bottom bar", () => {
     test.skip(!onPhone(page), "there is no bottom bar on a wide screen");
     await page.goto("/transactions");
     await page.waitForLoadState("domcontentloaded");
-    /* SCROLL TO THE END AND WAIT UNTIL IT IS THE END. `boundingBox` is viewport-relative, so
-       the footer's y is only comparable with the bar's once the page has stopped growing under
-       the scroll (a late panel, a font swap): the first version scrolled once, measured the
-       footer at page-y 2246 beside a bar at viewport-y 783, and failed on the coordinates
-       rather than on the bar. */
-    await expect.poll(async () => page.evaluate(() => {
-      window.scrollTo(0, document.documentElement.scrollHeight);
-      return Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight - 1;
-    })).toBe(true);
+    /* SCROLL TO THE END, ONCE THE PAGE HAS STOPPED GROWING. `boundingBox` is viewport-relative, so
+       the footer's y is only comparable with the bar's at the very bottom, and the table on this
+       route fills in after `domcontentloaded`: the first version scrolled at once, measured the
+       footer at page-y 2246 beside a bar at viewport-y 783 and failed on the timing, not on the
+       bar. So wait for the height to be the same twice running, then scroll. */
+    let last = -1;
+    await expect.poll(async () => {
+      const h = await page.evaluate(() => document.documentElement.scrollHeight);
+      const settled = h === last;
+      last = h;
+      return settled;
+    }, { intervals: [300] }).toBe(true);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     const bar = await destinations(page).boundingBox();
     const foot = await page.locator("main footer").boundingBox();
     expect(bar, "the bar has no box").not.toBeNull();
