@@ -70,11 +70,15 @@ export function ScoreAside({ data }: { data: Overview }) {
           </p>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-x-7 gap-y-4">
+      {/* AT PHONE WIDTH THE RING AND ITS WORDS SIT SIDE BY SIDE, with a smaller ring: at 148px the
+          words' 220px minimum wrapped them under it and the card took a screen, pushing the stat
+          row below the fold. From `sm` up it is the layout it was. */}
+      <div className="flex items-center gap-x-4 sm:flex-wrap sm:gap-x-7 sm:gap-y-4">
         {/* The score is a button: its working opens from it. */}
         <button type="button" onClick={() => setOpen(true)} aria-label={`Financial health ${h.score} of ${h.measurable} — see what it is made of`}
           className="rounded-full outline-offset-4 transition-transform hover:scale-[1.02]">
         <ScoreRings
+          className="max-sm:[--ring:112px]"
           rings={AREA_ORDER.map((id) => {
             const a = h.areas.find((x) => x.id === id)!;
             const ab = band(a.points, a.measurable);
@@ -85,14 +89,14 @@ export function ScoreAside({ data }: { data: Overview }) {
             };
           })}
         >
-          <span data-slot="score-value" className="font-display text-[46px] leading-none font-semibold tracking-tight tnum">
+          <span data-slot="score-value" className="font-display text-[46px] leading-none font-semibold tracking-tight tnum max-sm:text-[34px]">
             {h.score}
           </span>
           <span className="mt-0.5 text-[11px] text-muted-foreground">of {h.measurable}</span>
         </ScoreRings>
         </button>
 
-        <div className="flex min-w-[220px] flex-1 flex-col gap-2.5">
+        <div className="flex min-w-0 flex-1 flex-col gap-2.5 sm:min-w-[220px]">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             {b && <span className={cn("text-[20px] font-semibold", TONE_TEXT[BAND_TONE[b]])}>{BAND_LABEL[b]}</span>}
             {trend === null ? (
@@ -119,7 +123,7 @@ export function ScoreAside({ data }: { data: Overview }) {
               return (
                 <li key={id} className="flex items-center gap-2 text-[12.5px]">
                   <span className="size-2 shrink-0 rounded-full" style={{ background: ab ? BAND_VAR[ab] : "var(--muted-foreground)" }} aria-hidden />
-                  <span className="w-28 text-muted-foreground">{a.label}</span>
+                  <span className="w-28 text-muted-foreground max-sm:w-24">{a.label}</span>
                   <span className="font-semibold tnum">{a.points}</span>
                   <span className="text-muted-foreground tnum">/ {a.measurable === a.max ? a.max : `${a.measurable} of ${a.max}`}</span>
                 </li>
