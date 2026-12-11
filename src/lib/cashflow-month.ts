@@ -21,6 +21,19 @@
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /**
+ * Whether a month comes after the last Closed one (`closedThrough`, `baseline()`'s answer).
+ *
+ * THE ONE QUESTION "IS THIS MONTH SHORT?" IS ASKED OF, on this page: the picker's marker and
+ * the coverage note's warning both read it. They read the rollup's `coverage` first, which is
+ * "partial" for every month with no hand-built aggregate behind it, so on a reader who imports
+ * the last Closed month was marked partial and warned about. With no Closed month at all,
+ * none is closed. An id that is not a month has no place on the calendar and is not marked.
+ */
+export function notClosed(id: string, closedThrough: string | undefined): boolean {
+  return MONTH.test(id) && (closedThrough === undefined || id > closedThrough);
+}
+
+/**
  * The month the page is about: the one the URL names when it exists, else the last
  * closed month, else the newest there is.
  *

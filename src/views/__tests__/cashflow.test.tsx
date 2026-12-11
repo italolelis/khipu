@@ -83,10 +83,13 @@ const draw = (opts: {
   period?: Period | undefined;
   categories?: Nestable[];
   pace?: Pace;
+  months?: MonthRef[];
+  closedThrough?: string | undefined;
 } = {}) => render(
   <Cashflow
     data={opts.data ?? data()}
-    months={months()}
+    months={opts.months ?? months()}
+    closedThrough={"closedThrough" in opts ? opts.closedThrough : "2026-07"}
     period={"period" in opts ? opts.period : period()}
     categories={opts.categories ?? categories()}
     pace={opts.pace}
@@ -197,6 +200,58 @@ test("PARTIAL COVERAGE IS A WARNING BESIDE THE FIGURE IT QUALIFIES", () => {
   }));
 
   assert.match(read, /one account's statements start mid-month/);
+});
+
+test("THE HERO FIGURE IS PROPORTIONAL AND THE STAT TILES ARE TABULAR", () => {
+  /* Schibsted Grotesk's tabular set gives the comma a digit's advance, so a 46px figure
+     printed "€3 , 608". A lone figure has no column; a row of tiles does. Asserted on
+     the class because the gap is a rendering fact no server render can show. */
+  const html = draw();
+  const tag = (slot: string) => html.match(new RegExp(`<[a-z]+[^>]*data-slot="${slot}"[^>]*>`))?.[0] ?? "";
+  assert.ok(tag("hero-value"), "the hero figure rendered");
+  assert.doesNotMatch(tag("hero-value"), /\btnum\b/);
+  assert.match(tag("stat-value"), /\btnum\b/);
+});
+
+test("THE HERO NOTE IS SET IN THE SANS, because it is a sentence with amounts in it", () => {
+  /* ADR-0039: mono is for dates and provenance, never prose and never an amount. This
+     note read "€1,800 contractual · €1,200 to assets · €600 discretionary" in DM Mono. */
+  const html = draw();
+  const tag = html.match(/<[a-z]+[^>]*data-slot="hero-meta"[^>]*>/)?.[0] ?? "";
+  assert.ok(tag, "the hero carries a note");
+  assert.doesNotMatch(tag, /font-mono/);
+});
+
+test("THE MARKER BESIDE THE PICKER IS 'NOT CLOSED YET', and a Closed month never wears it", () => {
+  /* It said "partial" on the last Closed month. `coverage` is "partial" for every
+     month with no hand-built aggregate behind it, which for a reader who imports is
+     every month, so the marker was on the very month the page had just chosen as
+     complete. The picker now asks the one definition of closed (`baseline()`'s
+     `closedThrough`), as the trend chart's hatching already did. */
+  const everyMonthPartial = months().map((m) => ({ ...m, coverage: "partial" as const }));
+  const closed = draw({ months: everyMonthPartial, closedThrough: "2026-07" });
+  assert.doesNotMatch(text(element(closed, 'data-slot="page-hero"') ?? ""), /partial|not closed yet/i,
+    "a Closed month is marked partial because of how it was built, not because it is short");
+
+  const open = draw({ months: everyMonthPartial, closedThrough: "2026-06" });
+  assert.match(text(element(open, 'data-slot="page-hero"') ?? ""), /not closed yet/,
+    "the month after the last Closed one says what is wrong with it");
+  assert.doesNotMatch(open, /partial/i, "the old word is gone, it named nothing");
+
+  const none = draw({ months: everyMonthPartial, closedThrough: undefined });
+  assert.match(text(element(none, 'data-slot="page-hero"') ?? ""), /not closed yet/,
+    "with no Closed month at all, none is closed");
+});
+
+test("THE COVERAGE NOTE WARNS ONLY ABOUT A MONTH THAT IS NOT CLOSED", () => {
+  /* On the last Closed month it said "amex + bunq + ... (live)" in the warning colour: a
+     list of where the figures came from, flagged as a fault because `coverage` is
+     "partial" for every imported month. */
+  const note = period({ coverage: "partial", coverageNote: "bunq (live)" });
+  /* Only a warning wears the rule (`Callout`), so the rule is what a render can see. */
+  const warns = (html: string) => all(html, "callout").some((c) => /bunq \(live\)/.test(c) && /border-l-2/.test(c));
+  assert.equal(warns(draw({ period: note, closedThrough: "2026-07" })), false);
+  assert.equal(warns(draw({ period: note, closedThrough: "2026-06" })), true);
 });
 
 test("the reader lands on the split bar, and the Sankey is offered as the second reading", () => {

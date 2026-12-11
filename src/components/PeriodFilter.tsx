@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { MONTHS_SHORT } from "@/lib/format";
+import { notClosed } from "@/lib/cashflow-month";
 import type { MonthRef } from "@/db/rollup";
 
 /* ---------------------------------------------------------------------------
@@ -37,13 +38,24 @@ function parseId(id: string): { year: number; month: number } | null {
 }
 
 export function PeriodFilter({
-  periods, value, onChange, pending = false,
+  periods, value, closedThrough, onChange, pending = false,
 }: {
   /* `MonthRef`, not `Period`. This only ever read `id`, `label` and `coverage`,
      and taking the full type meant the page had to ship every month's category
      lines to render a month picker — 81.2 kB to draw a dropdown. */
   periods: MonthRef[];
   value: string;
+  /**
+   * The last Closed month (`baseline()`), or undefined when none is.
+   *
+   * WHAT THE MARKER MEANS IS DECIDED HERE AND NOT READ FROM `coverage`. `coverage` is
+   * "partial" for every month with no hand-built aggregate behind it, which for a
+   * reader who imports is every month: the picker said "partial" on the month the
+   * page had just opened because it was the last Closed one. A month is marked when
+   * it comes after the last Closed month, which is when it is short in a way that
+   * matters: still running, or a source has not synced past it.
+   */
+  closedThrough: string | undefined;
   onChange: (id: string) => void;
   /**
    * Whether the month the reader just asked for is still on its way.
@@ -79,6 +91,8 @@ export function PeriodFilter({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [open]);
+
+  const short = (p: MonthRef) => notClosed(p.id, closedThrough);
 
   const i = Math.max(0, periods.findIndex((p) => p.id === value));
   const current = periods[i];
@@ -189,7 +203,7 @@ export function PeriodFilter({
                           key={name} type="button" disabled={!p || pending}
                           onClick={() => { if (p) { onChange(p.id); setOpen(false); } }}
                           aria-current={active || undefined}
-                          title={p ? `${p.label}${p.coverage === "partial" ? " — partial" : ""}` : undefined}
+                          title={p ? `${p.label}${short(p) ? " — not closed yet" : ""}` : undefined}
                           className={cn(
                             "relative rounded-md py-1 text-[11.5px] transition-colors",
                             !p && "cursor-default text-muted-foreground/25",
@@ -201,7 +215,7 @@ export function PeriodFilter({
                           {/* Partial coverage as a dot, not a word. Thirty
                               instances of "partial" was noise; a mark you can
                               scan past is not. */}
-                          {p?.coverage === "partial" && !active && (
+                          {p && short(p) && !active && (
                             <span
                               aria-hidden
                               className="absolute top-1 right-1 size-1 rounded-full bg-[var(--chart-4)]"
@@ -229,7 +243,7 @@ export function PeriodFilter({
 
               <p className="mt-2 border-t border-border pt-1.5 text-[11px] text-muted-foreground">
                 <span className="mr-1 inline-block size-1 -translate-y-0.5 rounded-full bg-[var(--chart-4)]" />
-                Partial — not every source is imported for that month.
+                Not closed yet: the month is still running, or a source has not synced past it.
               </p>
             </div>
           </>
@@ -239,8 +253,8 @@ export function PeriodFilter({
       {step(newer, "Next month", ChevronRight)}
 
       {/* Said once, about the month on screen, where it can actually be read. */}
-      {current.coverage === "partial" && (
-        <span className="ml-0.5 text-[11.5px] text-[var(--chart-4)]">partial</span>
+      {short(current) && (
+        <span className="ml-0.5 text-[11.5px] text-[var(--chart-4)]">not closed yet</span>
       )}
     </div>
   );

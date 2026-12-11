@@ -51,6 +51,10 @@ export default async function CashflowPage(
       /* THE MONTH RUNNING, AS ONE LINE. With no `?month=` the page opens on the last CLOSED
          month (`pickMonth`), and this is how the month in progress stays one click away. */
       pace={c.pace}
+      /* WHAT "NOT CLOSED YET" IS MEASURED AGAINST on the picker: the same `closedThrough` the
+         page chose its month by, not the rollup's `coverage`, which is partial on every
+         month a reader imports. */
+      closedThrough={c.closedThrough}
     />
   );
 }

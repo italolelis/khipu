@@ -84,6 +84,8 @@ export type CashflowData = {
   committedSources: string[];
   /** The month still running, as one line. Month reading only, and absent when none is running. */
   pace?: Pace;
+  /** The last Closed month (`baseline()`), which the month picker marks the months after. Month reading only. */
+  closedThrough?: string;
   /** Trend reading only. */
   trend?: CashflowTrend;
 };
@@ -166,6 +168,7 @@ export const getCashflow = defineOperation({
       categories: input.lean ? [] : tree,
       committed: [], committedExcluded: [], committedSources: [],
       ...(pace ? { pace } : {}),
+      ...(b.closedThrough ? { closedThrough: b.closedThrough } : {}),
     };
   },
 });

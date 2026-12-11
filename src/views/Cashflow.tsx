@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { NoData } from "@/views/NoData";
 import { BudgetBar } from "@/components/charts/BudgetBar";
-import type { Pace } from "@/lib/cashflow-month";
+import { notClosed, type Pace } from "@/lib/cashflow-month";
 import { BarChart3, Columns3, Table as TableIcon, Waypoints } from "lucide-react";
 import { PeriodFilter } from "@/components/PeriodFilter";
 import { ViewSwitch } from "@/components/ui/view-switch";
@@ -64,7 +64,7 @@ const VIEWS = [
  * `views/CashflowTrend.tsx`); this one is a single month in full.
  */
 export function Cashflow({
-  data, months, period, categories, pace,
+  data, months, period, categories, pace, closedThrough,
 }: {
   data: FinanceData;
   /** Every month, with no lines — enough to label the picker. */
@@ -93,6 +93,12 @@ export function Cashflow({
    * Absent when no month is running.
    */
   pace?: Pace;
+  /**
+   * The last Closed month, from `baseline()`: what the picker's marker is measured
+   * against. Required, with `undefined` meaning "no month is closed", so a caller that
+   * forgets it fails the type check and does not mark nothing.
+   */
+  closedThrough: string | undefined;
 }) {
   const router = useRouter();
   const [view, setView] = useState<(typeof VIEWS)[number]["key"]>("split");
@@ -246,7 +252,7 @@ export function Cashflow({
             </>
           }
         >
-          <PeriodFilter periods={months} value={period.id} onChange={setId} pending={pending} />
+          <PeriodFilter periods={months} value={period.id} closedThrough={closedThrough} onChange={setId} pending={pending} />
         </Hero>
       }
       notices={(pace || period.coverageNote || period.netSales || period.ownTransfers) && (
@@ -257,7 +263,7 @@ export function Cashflow({
               does not qualify only because there is no figure of its own to hang it on. */}
           {pace && <PaceLine pace={pace} viewing={pace.month === period.id} currency={currency} />}
           {period.coverageNote && (
-            <Callout variant={period.coverage === "partial" ? "warn" : "info"}>
+            <Callout variant={notClosed(period.id, closedThrough) ? "warn" : "info"}>
               {period.coverageNote}
             </Callout>
           )}
