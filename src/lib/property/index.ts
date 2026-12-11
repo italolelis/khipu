@@ -346,6 +346,8 @@ export type PropertyView = {
 
   /** Every instalment in the plan, soonest first. */
   instalments: InstalmentView[];
+  /** An off-plan purchase with no instalment plan on file. Not evidence of what was paid. */
+  paymentScheduleUnknown: boolean;
   /**
    * Still owed to a seller under an instalment plan, at contract values, IN THE
    * PROPERTY'S OWN CURRENCY.
@@ -697,11 +699,12 @@ async function build(scope: Scope): Promise<PropertyView[]> {
        necessary. A model estimate that somehow carries the flag is ignored, not
        honoured, and the property falls back to what it cost. */
     const marked = valuations.find((v) => v.usedForNetWorth && v.admissible);
+    const status = statusOf(p, instalmentRows.some((i) => !i.paidOn));
 
     return {
       id: p.id, name: p.name, address: p.address, countryCode: p.countryCode,
       region: p.region, use: p.use, currency: p.currency,
-      status: statusOf(p, instalmentRows.some((i) => !i.paidOn)),
+      status,
       areaSqm: p.areaSqm, contractDate: p.contractDate,
       completionDate: p.completionDate, handoverDate: p.handoverDate,
       soldDate: p.soldDate, soldPrice: p.soldPrice, note: p.note,
@@ -714,6 +717,7 @@ async function build(scope: Scope): Promise<PropertyView[]> {
       valuations, latestValuation: valuations[0], chosenValuation: marked,
       loans, debt, debtExcluded, equityAtCost: round(atCost - debt),
       instalments,
+      paymentScheduleUnknown: status === "building" && instalments.length === 0,
       instalmentsOutstanding: round(ahead
         .filter((i) => i.currency === p.currency)
         .reduce((n, i) => n + i.baseAmount, 0)),

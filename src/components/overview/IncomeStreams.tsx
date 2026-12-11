@@ -8,6 +8,8 @@ import { ViewSwitch, type ViewOption } from "@/components/ui/view-switch";
 import { IncomeByStream } from "@/components/charts/IncomeByStream";
 import { bucketColor } from "@/lib/buckets";
 import { pct, monthLabel } from "@/lib/format";
+import { spanOf } from "@/lib/overview-period";
+import { bankDataNote } from "@/lib/pillars";
 import { slot, TONE_TEXT } from "@/components/ui/tone";
 import { incomeLinks } from "@/lib/income-links";
 import type { IncomeChoice, IncomeFlows, IncomeWindow } from "@/lib/income-flow";
@@ -42,7 +44,8 @@ const PARAM = "income";
 
 const spanWords = (w: IncomeWindow) =>
   w.choice === "last" ? monthLabel(w.months[0]!)
-    : `${w.perMonth ? "a month over " : ""}${w.months.length} closed month${w.months.length === 1 ? "" : "s"}`;
+    : `${w.perMonth ? "a month over " : ""}${w.months.length} closed month${w.months.length === 1 ? "" : "s"}`
+      + (w.uncovered ? ` · ${bankDataNote(w.uncovered)}` : "");
 
 export function IncomeStreams({ flows, initial, currency }: { flows: IncomeFlows; initial: IncomeChoice; currency: string }) {
   const [choice, setChoice] = useState<IncomeChoice>(initial);
@@ -93,7 +96,9 @@ function Body({ w, order, currency }: { w: IncomeWindow; order: string[]; curren
             <Link href={links.income} title={title} data-slot="income-total" className="tnum text-[28px] font-semibold leading-none hover:underline">
               <Money n={w.income} currency={currency} />
             </Link>
-            {" "}<span className="ml-1 text-[12px] text-muted-foreground">{w.perMonth ? "a month" : "in total"}</span>
+            {/* THE WINDOW ON THE TOTAL: this section's switch is not the page's timeframe, so two
+                totals labelled alike disagreed with nothing to say why. */}
+            {" "}<span className="ml-1 text-[12px] text-muted-foreground">{w.perMonth ? "a month" : "in total"} · {spanOf(w.months)}</span>
           </div>
           {w.unsorted > 0.005 && (
             /* A LINE, NOT A BOXED CALLOUT: a phone has a screen budget, and the
@@ -192,7 +197,7 @@ function Chain({ w, currency }: { w: IncomeWindow; currency: string }) {
         </span>
       </label>
       <p className="mb-2 hidden text-[12px] text-muted-foreground sm:block">
-        From income to what is left{w.perMonth ? ", a month" : ""}; unsorted spending is its own term.
+        From income to what is left{w.perMonth ? ", a month" : ""}, {spanOf(w.months)}; unsorted spending is its own term.
       </p>
       <ol data-slot="cash-flow-chain" className="mt-2 hidden flex-wrap items-start gap-x-3 gap-y-3 peer-checked:flex sm:mt-0 sm:flex">
         <Term label="Income" n={c.income} href={links.income} title={title} colour="var(--foreground)" currency={currency} />

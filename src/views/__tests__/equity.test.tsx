@@ -147,13 +147,16 @@ test("THE HERO IS A SCENARIO VALUE OR A STATED NOTHING, never a bare euro figure
   assert.match(read, /Nothing here is part of net worth/);
 });
 
-test("and the unpriced hero is not labelled with the word it has no figure for", () => {
+test("with nothing recorded the hero says 0, as Employers does, and is not labelled with the word Scenario", () => {
+  /* The value of no grants is a figure the app knows. A dash here read as "missing" beside
+     Employers' "0" for the same state (AGENTS: a count of nothing is 0, not a dash). */
   const html = render(<Equity data={empty} currencies={[]} />);
   const hero = heroOf(html);
   assert.ok(hero);
 
-  assert.ok(hero.withheld);
-  assert.doesNotMatch(hero.value, /[€$£]\s*\d/);
+  assert.ok(!hero.withheld, "nothing recorded is not a withheld figure");
+  assert.match(hero.value, /€\s*0/);
+  assert.match(text(html), /none recorded yet · nothing here is part of net worth/);
   assert.doesNotMatch(text(html), /Scenario value/);
 });
 
@@ -217,13 +220,16 @@ test("it still keeps the page contract with nothing recorded", () => {
   assert.doesNotMatch(html, FORBIDDEN);
 });
 
-test("THE HERO WITHHOLDS RATHER THAN PRINTING A ZERO", () => {
-  /* €0 here would tell a reader their equity is worthless, which is a different
-     statement from having recorded none of it. */
-  const html = text(render(<Equity data={empty} currencies={[]} />));
+test("NOTHING RECORDED IS €0 ON THE HERO, AND A GRANT THAT CANNOT BE PRICED IS STILL WITHHELD", () => {
+  /* No grants: the value of none is known to be 0, the same state Employers prints as "0".
+     A grant that exists but has no price is different: €0 there would say its equity is
+     worthless, so it stays withheld, with the reason. */
+  const none = text(render(<Equity data={empty} currencies={[]} />));
+  assert.match(none, /€0/);
+  assert.match(none, /none recorded yet/i);
 
-  assert.match(html, /nothing recorded yet/i);
-  assert.doesNotMatch(html, /€0/);
+  const unpriced = text(render(<Equity data={{ ...empty, grants: [grant], rows: [] }} currencies={[]} />));
+  assert.doesNotMatch(unpriced, /€0/);
 });
 
 test("and it says it is outside net worth, before any grant exists", () => {

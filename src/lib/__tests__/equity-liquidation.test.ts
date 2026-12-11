@@ -57,17 +57,18 @@ const account = (await scope.store.accounts.create({
   sourceKey: "lq-ing", name: "Girokonto", institution: "ing", kind: "checking",
 })).id;
 
-const category = (await scope.store.categories.create({
-  name: "Other", slug: "lq-other", bucket: "variable", sortOrder: 1,
-})).id;
-
 let seq = 0;
-/** A deposit that arrived. Categorised, so it would otherwise reach the rollup. */
+/**
+ * A deposit that arrived. UNFILED, so the income floor is what would let it into the
+ * rollup: a credit filed under a spending Category is a refund and nets against that
+ * Category instead of counting as income (`rollup-refunds.test.ts`), which would make
+ * the claim invisible here.
+ */
 async function deposit(amount: number, date = "2026-03-10") {
   return (await scope.store.transactions.create({
     accountId: account, date, amount, currency: "EUR",
     description: "Tender proceeds", counterparty: "Acme GmbH",
-    externalId: `lq-${seq++}`, categoryId: category,
+    externalId: `lq-${seq++}`,
   })).id;
 }
 
@@ -117,8 +118,7 @@ test("A LINKED PAYOUT IS CLAIMED BY ITS GRANT, through the kind khipu-private#47
 
 test("A CLAIMED PAYOUT LEAVES ORDINARY SPENDING, exactly as a property cost does", async () => {
   /* THE FAILURE THIS PREVENTS IS SILENT AND IT MOVES A MONTH'S FIGURES. A €40,000
-     deposit landing in a spending category makes that month's income and its
-     category totals report a windfall the reader did not earn there — and the
+     deposit that nothing has filed makes that month's income report a windfall the reader did not earn there — and the
      rollup is the same query that a transfer duty was quietly inflating before
      the property claim existed. */
   const grant = (await grantOf(4_000));

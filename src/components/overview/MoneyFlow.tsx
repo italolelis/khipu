@@ -12,7 +12,7 @@ import { netSalesNote } from "@/lib/net-sales";
 import { ownTransfersNote } from "@/lib/own-transfers";
 import type { YearTotals } from "@/lib/baseline";
 import { spanOfMonths, windowIncomeLink, windowInvestedLink } from "@/lib/income-links";
-import { asPrinted, moneyFlow, type MoneyFlow } from "@/lib/pillars";
+import { asPrinted, bankDataNote, moneyFlow, type MoneyFlow } from "@/lib/pillars";
 import { cn } from "@/lib/utils";
 
 /* ---------------------------------------------------------------------------
@@ -144,7 +144,11 @@ export function moneyFlowTiles(
              shares below are judged on, and the total is MyCFO's "total money in"
              — the one a reader picking "this year" is usually after. One month
              is its own total, so it says only that. */
-          note={f.months === 1 ? "in one month" : <>a month · <Money n={f.income * f.months} currency={c} /> in total</>} />
+          note={<>
+            {f.months === 1 ? "in one month" : <>a month · <Money n={f.income * f.months} currency={c} /> in total</>}
+            {/* THE DIVISOR IS NAMED: months no bank reaches are a gap in the data, left out of every average here. */}
+            {f.uncovered ? <> · {bankDataNote(f.uncovered)}</> : null}
+          </>} />
       </Term>
       <Term href={HREF.spent} op={operators ? "minus" : undefined} pending={pending}>
         <Stat label="Spent" icon={ShoppingBag} accent={bucketColor("variable")}

@@ -4150,10 +4150,11 @@ paths:
       operationId: suggestBudgets
       summary: Read budgets suggested from what you spent
       description: |
-        A trimmed mean of each category's spending, rounded to 5 and never smaller than
-        its subcategories' suggestions put together, so accepting all of them leaves no
-        contradiction. Computed, not asked of a model, and nothing is saved. Categories
-        with fewer than three months of spending are left out. Reveals what was spent,
+        The mean spending over closed months since the category family first spent,
+        including quiet months. Rounded to 5 and never smaller than its subcategories'
+        suggestions put together, so accepting all of them leaves no contradiction.
+        Computed, not asked of a model, and nothing is saved. Categories with fewer
+        than three closed months are left out. Reveals what was spent,
         so it needs `khipu.budgets.read` and `khipu.transactions.read`.
       tags: [Budgets]
       security:
@@ -8285,9 +8286,9 @@ components:
     Provenance:
       type: string
       description: |
-        Where a figure's inputs came from. `REPORTED`: every input was stated by an
-        institution or by you. `DERIVED`: Khipu worked out at least one input from
-        your transactions; `derived_from` names which.
+        Where a figure came from. `REPORTED`: based on data stated by an
+        institution or by you. `DERIVED`: Khipu identifies a calculation of the
+        figure or one of its inputs; `derived_from` names the basis.
       oneOf:
         - const: REPORTED
         - const: DERIVED
@@ -8330,7 +8331,7 @@ components:
           $ref: "#/components/schemas/Provenance"
         derived_from:
           type: array
-          description: What Khipu worked out, by name. Present when `provenance` is `DERIVED`.
+          description: Inputs to the calculation or inputs Khipu derived, by name. Present when `provenance` is `DERIVED`.
           items:
             type: string
 
@@ -8348,7 +8349,7 @@ components:
           $ref: "#/components/schemas/Provenance"
         derived_from:
           type: array
-          description: What Khipu worked out, by name. Present when `provenance` is `DERIVED`.
+          description: Inputs to the calculation or inputs Khipu derived, by name. Present when `provenance` is `DERIVED`.
           items:
             type: string
 
@@ -12390,6 +12391,7 @@ components:
             surplus:
               $ref: "#/components/schemas/MoneyFigure"
         savings_rate:
+          description: The savings rate in percent, not as a fraction (7.5 means 7.5%).
           $ref: "#/components/schemas/NumberFigure"
         net_sales:
           description: What the month's share trades sold over what they bought. Not income and not saving; already out of `spending.invest`.
@@ -12530,7 +12532,7 @@ components:
               description: The annual percentage idle cash is compared against (a setting).
             accounts:
               type: array
-              description: The accounts holding it, largest first.
+              description: The accounts holding idle cash, largest first. Accounts without a recorded interest rate do not count as idle cash.
               items:
                 type: object
                 required: [account_id, name, balance]
@@ -12544,7 +12546,7 @@ components:
                   interest_rate:
                     type: number
                     format: double
-                    description: The annual percentage it pays. Absent when none is recorded, which is counted as 0 in the figures above.
+                    description: The recorded annual percentage it pays. An explicitly recorded 0% is a rate.
 
     BudgetVariance:
       type: object
@@ -12605,6 +12607,7 @@ components:
         projected_surplus:
           $ref: "#/components/schemas/MoneyFigure"
         projected_savings_rate:
+          description: The projected savings rate in percent, not as a fraction.
           $ref: "#/components/schemas/NumberFigure"
         target_savings_rate:
           type: number
@@ -12616,7 +12619,10 @@ components:
             $ref: "#/components/schemas/Budget"
         unbudgeted:
           type: array
-          description: Categories spent in that carry no budget, with their typical month.
+          description: |
+            Categories not covered by a budget, with positive typical spend and at
+            least three closed months of history. Each figure is the category's
+            directly filed spend averaged over its family's closed months.
           items:
             type: object
             required: [category_id, name, typical]
@@ -12786,7 +12792,7 @@ components:
               baseline:
                 type: number
                 format: decimal
-                description: What the deterministic trimmed mean says, always shown beside the proposal.
+                description: The closed-month average, always shown beside the proposal.
               proposed:
                 type: number
                 format: decimal

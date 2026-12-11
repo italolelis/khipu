@@ -1,4 +1,4 @@
-import { costOf } from "@/lib/portfolio";
+import { costOf, isCostUnknown } from "@/lib/portfolio";
 import {
   coinOf, krakenPair, readLine, TABLE_RANGE, type LiveBar, type LiveCoin,
 } from "@/lib/prices/kraken-live";
@@ -38,6 +38,9 @@ export type CoinPosition = {
   costBasis?: number | null;
   marketValue?: number | null;
   priced: boolean;
+  /** The ticker the provider resolved this to. Absent when it has no listing there. */
+  symbol?: string | null;
+  assetClass?: string | null;
 };
 
 export type Basis = "live" | "synced";
@@ -61,8 +64,17 @@ export type CoinRow = {
   live: { last: number; day?: { change: number; bars: LiveBar[] } } | null;
   /** Live where there is a live price; the last sync's value otherwise; absent if neither. */
   value?: { amount: number; basis: Basis };
-  /** Against `cost`, on the same basis as `value`. Absent with no value or no cost base. */
+  /** Against `cost`, on the same basis as `value`. Absent with no value, no cost base, or an underived cost. */
   gain?: { amount: number; pct: number; basis: Basis };
+  /** The cost basis was never derived, so `cost` is not a cost to measure against. */
+  costUnknown: boolean;
+  /** Nothing to price it from: no position carries a symbol. The provider may have no listing, the resolution may be
+   *  pending, or it may have failed; this does not say which. Distinct from a symbol whose price is not yet read. */
+  unlisted: boolean;
+  /** What the positions with a KNOWN cost cost. Differs from `cost` when one custodian's units have no derivable cost. */
+  knownCost: number;
+  /** At least one position of the coin has a cost that is known. */
+  hasKnownCost: boolean;
   /** Why there is no live price, when the feed said why. */
   refused?: string;
 };
@@ -91,6 +103,8 @@ export function coinRows(
     const known = ps.every((p) => p.shares != null && Number.isFinite(p.shares));
     const quantity = known ? ps.reduce((s, p) => s + p.shares!, 0) : undefined;
     const cost = ps.reduce((s, p) => s + costOf(p), 0);
+    const costUnknown = ps.some((p) => isCostUnknown(p));
+    const knownCost = ps.reduce((s, p) => s + (isCostUnknown(p) ? 0 : costOf(p)), 0);
 
     const feed = pair ? state[pair] : undefined;
     const bars = feed?.series[TABLE_RANGE] ?? [];
@@ -110,9 +124,11 @@ export function coinRows(
 
     return {
       key, name: coin ?? ps[0]!.name, pair, quantity, cost,
-      avgCost: quantity ? cost / quantity : undefined,
+      avgCost: quantity && !costUnknown ? cost / quantity : undefined,
       live, value, refused: feed?.refused,
-      gain: value && cost > 0
+      costUnknown, knownCost, hasKnownCost: ps.some((p) => !isCostUnknown(p)),
+      unlisted: !ps.some((p) => p.symbol),
+      gain: value && cost > 0 && !costUnknown
         ? { amount: value.amount - cost, pct: (value.amount / cost - 1) * 100, basis: value.basis }
         : undefined,
     };
@@ -122,7 +138,10 @@ export function coinRows(
 }
 
 export type CoinTotals = {
+  /** What the coins with a KNOWN cost cost. A coin carried at market is not in it. */
   cost: number;
+  /** The coins whose cost is not derivable, by name: what `cost` and `gain` leave out. */
+  costExcludes: string[];
   /** Absent with a reason when any coin has no value at all. */
   value?: { amount: number; basis: Basis | "mixed" };
   gain?: { amount: number; pct: number };
@@ -137,21 +156,31 @@ export type CoinTotals = {
  * and the label has to say which coins it is not live for.
  */
 export function coinTotals(rows: CoinRow[]): CoinTotals {
-  const cost = rows.reduce((s, r) => s + r.cost, 0);
+  /* THE KNOWN PART OF EVERY COIN. A coin held at two custodians, one at a known cost and one at none, keeps the
+     known one here; it is still named in `costExcludes` and still has no gain and no combined cost. */
+  const cost = rows.reduce((s, r) => s + r.knownCost, 0);
+  const costExcludes = rows.filter((r) => r.costUnknown).map((r) => r.name);
   const missing = rows.filter((r) => !r.value);
   if (missing.length) {
-    return {
-      cost,
-      withheld: `${missing.length} ${missing.length === 1 ? "coin has" : "coins have"} no price yet`,
-    };
+    /* A coin with no symbol has nothing to price from, so "no price yet" would promise one.
+       Said apart from a coin still waiting for its first sync. */
+    const unlisted = missing.filter((r) => r.unlisted).length;
+    const waiting = missing.length - unlisted;
+    const parts = [
+      waiting ? `${waiting} ${waiting === 1 ? "coin has" : "coins have"} no price yet` : "",
+      unlisted ? `${unlisted} ${unlisted === 1 ? "coin has" : "coins have"} no symbol to price from` : "",
+    ].filter(Boolean);
+    return { cost, costExcludes, withheld: parts.join(" and ") };
   }
   const amount = rows.reduce((s, r) => s + r.value!.amount, 0);
   const bases = new Set(rows.map((r) => r.value!.basis));
   const basis = bases.size === 1 ? [...bases][0]! : "mixed";
+  /* No gain against a cost that was never derived: the market-carried figure would read as cost. */
+  const costKnown = costExcludes.length === 0;
   return {
-    cost,
+    cost, costExcludes,
     value: { amount, basis },
-    gain: cost > 0 ? { amount: amount - cost, pct: (amount / cost - 1) * 100 } : undefined,
+    gain: cost > 0 && costKnown ? { amount: amount - cost, pct: (amount / cost - 1) * 100 } : undefined,
   };
 }
 
@@ -159,7 +188,7 @@ export function coinTotals(rows: CoinRow[]): CoinTotals {
 export type HoldingLine = {
   /** Bars of the summed value, shaped like a coin's so `readLine` reads both. */
   bars: LiveBar[];
-  /** What the INCLUDED coins cost. The level the line has to clear. */
+  /** What the INCLUDED coins cost. The level the line has to clear; 0 when any of them has no derivable cost. */
   cost: number;
   /** Coins left out because they have no live price at all, by name. */
   excluded: string[];
@@ -226,6 +255,9 @@ export function holdingLine(
   const waiting: string[] = [];
   const unloaded: string[] = [];
   let cost = 0;
+  /* A coin carried at market has no cost to draw: the line's level is what was paid, and
+     a partial level (the known coins') against the whole value would read as a gain. */
+  let costUnknown = false;
 
   for (const r of rows) {
     const feed = r.pair ? state[r.pair] : undefined;
@@ -243,7 +275,9 @@ export function holdingLine(
     if (feed.gaveUp?.[range] || !bars.length) { excluded.push(r.name); unloaded.push(r.name); continue; }
     included.push({ quantity: r.quantity, bars });
     cost += r.cost;
+    if (r.costUnknown) costUnknown = true;
   }
+  if (costUnknown) cost = 0;
   if (waiting.length || !included.length) return { bars: [], cost, excluded, waiting, unloaded };
 
   const starts = [...new Set(included.flatMap((c) => c.bars.map((b) => b.t)))].sort();

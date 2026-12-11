@@ -64,3 +64,12 @@ test("STREAMS THAT ADD UP TO MORE THAN THE INCOME ARE SAID, NOT DRAWN NEGATIVE",
   assert.match(html, /data-slot="over-itemised"/);
   assert.doesNotMatch(html, /Not itemised/);
 });
+
+test("A STREAM'S SHARE IS A FRACTION AND IS PRINTED AS A PERCENTAGE", () => {
+  // `share` is amount ÷ income (0–1). `pct` expects a percentage, so the row must
+  // multiply first: a fraction passed straight through printed "1%" for a
+  // stream that was the whole of the income. Found on the Overview.
+  const html = render(<IncomeStreams flows={flows} initial="ytd" currency="EUR" />);
+  assert.match(html, /tnum text-muted-foreground">100%</);
+  assert.doesNotMatch(html, /tnum text-muted-foreground">1%</);
+});

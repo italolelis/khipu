@@ -326,3 +326,53 @@ test("A COIN HOLDING HAS NO ISIN, so it is the same security as its trades", () 
   assert.equal(securityKeyFor(btc), "coin:BTC");
   assert.ok(r.transactions.some((t) => t.securityIsin === securityKeyFor(btc)));
 });
+
+/* ---------------------------------------------------------------------------
+   A FILL IS A TRADE, SO THE CASHFLOW QUERIES FOLD IT.
+
+   Only the third-asset fee row carried `movement: "trade"`. A fill left it null, so
+   `monthly-income.sql` read a sale as income and `monthly-spend.sql` read a buy as
+   saving at full value: a crypto swap showed up as both. ADR-0032 is unchanged —
+   a stablecoin fill is still costed at the recorded quote — only the row's KIND
+   is now stated.
+--------------------------------------------------------------------------- */
+
+test("every fill carries movement trade, including the stablecoin leg and the card buy", () => {
+  const fiat = mapBinance(input({ trades: [trade(), trade({ id: 2, isBuyer: false })] }));
+  assert.deepEqual(fiat.transactions.map((t) => t.movement), ["trade", "trade"]);
+
+  const stable = mapBinance(input({
+    trades: [trade({ id: 3, symbol: "BTCUSDT", quoteAsset: "USDT", quoteQty: "100", commissionAsset: "USDT" })],
+    fx: { [date]: usdEur },
+  }));
+  assert.equal(stable.transactions.length, 2);
+  assert.ok(stable.transactions.every((t) => t.movement === "trade"),
+    "the stablecoin leg is half of one trade and must fold with the coin leg");
+
+  const card = mapBinance(input({ fiat: [{ id: "c", asset: "EUR", amount: "100", cryptoAsset: "BTC", cryptoAmount: "0.001", time, kind: "card" }] }));
+  assert.equal(card.transactions.find((t) => t.externalId === "fiat-c-trade")!.movement, "trade");
+});
+
+test("movement trade does not change how a stablecoin fill is costed (ADR-0032)", () => {
+  const r = mapBinance(input({
+    balances: [{ asset: "BTC", free: "0.1" }, { asset: "USDT", free: "0" }],
+    trades: [trade({ id: 9, symbol: "BTCUSDT", quoteAsset: "USDT", quoteQty: "100" })],
+    fx: { [date]: usdEur },
+  }));
+  const btc = r.transactions.find((t) => t.securityIsin === "coin:BTC")!;
+  assert.deepEqual([btc.quantity, btc.amount, btc.pricePerShare], [0.1, -92, 920]);
+});
+
+test("a fiat balance is never minted as a coin: BRL and the other common fiats", () => {
+  for (const asset of ["BRL", "MXN", "TRY", "PLN"]) {
+    const r = mapBinance(input({ balances: [{ asset, free: "6000" }] }));
+    assert.equal(r.holdings.some((h) => h.name === asset), false, `${asset} became a holding`);
+    assert.ok(r.accounts.some((a) => a.externalId === `binance-${asset}` && a.balance === 6000), `${asset} has no cash account`);
+  }
+  const brl = mapBinance(input({
+    trades: [trade({ symbol: "BTCBRL", quoteAsset: "BRL", quoteQty: "500", commissionAsset: "BRL" })],
+  }));
+  assert.equal(brl.transactions[0]!.accountExternalId, "binance-BRL");
+  assert.equal(brl.transactions[0]!.currency, "BRL");
+  assert.equal(brl.holdings.some((h) => h.name === "BRL"), false);
+});

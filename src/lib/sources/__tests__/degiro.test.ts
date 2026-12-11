@@ -998,16 +998,35 @@ test("AN ISIN CHANGE CARRIES THE OLD ISIN'S COST TO THE NEW ONE, in the adapter'
   const scope = await freshScope();
   const result = await parseTrades([
     fill(BUY),
-    fill({ ...BUY, ...ALPHA, ...CHANGE_DAY, qty: "-4", local: "440,00", valueEur: "400,00", total: "400,00" }),
-    fill({ ...BUY, ...ALPHA_HOLDINGS, ...CHANGE_DAY, qty: "4", local: "-440,00", valueEur: "-400,00", total: "-400,00" }),
+    fill({ ...BUY, ...ALPHA, ...CHANGE_DAY, qty: "-10", local: "1100,00", valueEur: "1000,00", total: "1000,00" }),
+    fill({ ...BUY, ...ALPHA_HOLDINGS, ...CHANGE_DAY, qty: "10", local: "-1100,00", valueEur: "-1000,00", total: "-1000,00" }),
   ]);
-  assert.equal(result.holdings.find((h) => h.isin === ALPHA_HOLDINGS.isin)?.costBasis, 363.64);
+  assert.equal(result.holdings.find((h) => h.isin === ALPHA_HOLDINGS.isin)?.costBasis, 909.09);
   assert.ok(!result.warnings.some((w) => /no price/i.test(w)), result.warnings.join(" | "));
 
   await ingest(scope, "degiro", result, { fileName: TRADES_FILE });
   const holdings = (await snapshot(scope)).holdings;
-  assert.equal(holdings.find((h) => h.isin === ALPHA_HOLDINGS.isin)?.cost, 363.64, "the new ISIN reads as shares nobody paid for");
-  assert.equal(holdings.find((h) => h.isin === ALPHA.isin)?.cost, 545.45);
+  assert.equal(holdings.find((h) => h.isin === ALPHA_HOLDINGS.isin)?.cost, 909.09, "the new ISIN reads as shares nobody paid for");
+  assert.equal(holdings.find((h) => h.isin === ALPHA.isin), undefined, "the old ISIN is a closed position");
+});
+
+test("A TRANSFER OF ONE SIZE BESIDE A PARENT THAT STAYS HELD IS NOT AN ISIN CHANGE: the child inherits no basis", async () => {
+  /* FOUND IN VALIDATION. Two rows with no order id, one size, one day, were labelled
+     an ISIN change whatever the positions said — so a spin-off delivered beside an
+     unrelated transfer out of a parent that remained held took the parent's cost. */
+  const scope = await freshScope();
+  const result = await parseTrades([
+    fill(BUY),
+    fill({ ...BUY, ...ALPHA, ...CHANGE_DAY, qty: "-4", local: "440,00", valueEur: "400,00", total: "400,00" }),
+    fill({ ...BUY, ...ALPHA_HOLDINGS, ...CHANGE_DAY, qty: "4", local: "-440,00", valueEur: "-400,00", total: "-400,00" }),
+  ]);
+  const child = result.holdings.find((h) => h.isin === ALPHA_HOLDINGS.isin);
+  assert.equal(child?.costBasis, 0, "the child inherited the parent's basis");
+  assert.ok(result.warnings.some((w) => /no price/i.test(w) && /ALPHA ENERGY HOLDINGS/.test(w)), result.warnings.join(" | "));
+
+  await ingest(scope, "degiro", result, { fileName: TRADES_FILE });
+  const holdings = (await snapshot(scope)).holdings;
+  assert.equal(holdings.find((h) => h.isin === ALPHA_HOLDINGS.isin)?.cost, 0, "the stored rebuild paired a spin-off");
 });
 
 test("A SPIN-OFF'S SHARES STAY COST-UNKNOWN, and the warning still says so", async () => {

@@ -1,5 +1,5 @@
-import { isPriced } from "./portfolio";
-import { descendantIds, leavesFor, type Nestable } from "./category-tree";
+import { isCostUnknown, isPriced } from "./portfolio";
+import { descendantIds, leavesFor, pathLabel, type Nestable } from "./category-tree";
 import { ownTransfersWithheld, type OwnTransfers } from "./own-transfers";
 import { DEFAULT_PREFERENCES, type Preferences } from "./preferences";
 import {
@@ -391,7 +391,7 @@ export function foldedLeaves(
       .sort((a, c) => c.total - a.total);
 
     const draw = (f: { family: string; parts: typeof rows; total: number }): Leaf[] => {
-      const head = categories.find((c) => c.id === f.family);
+      const familyLabel = pathLabel(categories, f.family);
 
       /* A FAMILY OF ONE IS JUST A CATEGORY. Where that one part is the PARENT,
          it is not "direct" either — `(direct)` earns its place only beside the
@@ -399,7 +399,7 @@ export function foldedLeaves(
          reader cannot see, and reads as a defect. */
       if (f.parts.length === 1) {
         const only = f.parts[0]!;
-        const alone = only.categoryId === f.family && head ? head.name : only.name;
+        const alone = only.categoryId === f.family && familyLabel ? familyLabel : only.name;
         return [{ name: alone, amount: only.amount }];
       }
 
@@ -407,7 +407,7 @@ export function foldedLeaves(
          the family as a node of its own and flow the parts out of it. */
       return f.parts.map((r) => ({
         name: r.name, amount: r.amount, family: f.family,
-        familyLabel: head?.name ?? f.parts[0]!.name,
+        familyLabel: familyLabel || f.parts[0]!.name,
       }));
     };
 
@@ -442,8 +442,11 @@ export const STALE_PRICE_DAYS = 5;
 
 export type NetWorth = {
   liquid: number;
-  /** COST, unchanged: the wire's `investments_cost_basis`. Net worth counts `investmentsValue`. */
-  investments: number;
+  /** COST, where it is known, plus broker cash: the wire's `investments_cost_basis`. Null when no
+      position's cost is. Net worth counts `investmentsValue`. */
+  investments: number | null;
+  /** The invested positions whose cost is unknown (`isCostUnknown`), which `investments` leaves out. */
+  costUnknownPositions: string[];
   property: number;
   pensions: number;
   assets: number;
@@ -524,6 +527,8 @@ export type NetWorth = {
    * below are how it does.
    */
   investmentsValue: number;
+  /** The brokerage cash inside `investmentsValue` — named so a breakdown can show it. */
+  brokerCash: number;
   /** "market" when every position is priced; "mixed" when any is held at cost. */
   investmentsBasis: "market" | "mixed";
   /** Positions counted at cost because no market price is stored (market value absent or <= 0). */
@@ -682,7 +687,9 @@ export function netWorth(d: FinanceData, today = new Date().toISOString().slice(
   const liquid = liquidSum.total;
   const brokerCash = brokerSum.total;
   const investedHoldings = d.holdings.filter((h) => !heldInPension(h));
-  const investments = investedHoldings.reduce((s, h) => s + h.value, 0) + brokerCash;
+  const costUnknown = investedHoldings.filter(isCostUnknown);
+  const investments = costUnknown.length > 0 && costUnknown.length === investedHoldings.length ? null
+    : investedHoldings.reduce((s, h) => s + (isCostUnknown(h) ? 0 : h.value), 0) + brokerCash;
   /* Provider zero means no quote; a manual zero records a worthless position.
      Portfolio and net worth must apply the same rule. */
   const unpricedPositions = investedHoldings.filter((h) => !isPriced(h)).length;
@@ -773,12 +780,46 @@ export function netWorth(d: FinanceData, today = new Date().toISOString().slice(
     ].map(({ a, bucket }) => ({ name: a.name, currency: a.currency, reason: a.balanceWithheld!, bucket })),
     investmentsMarketValue,
     unpricedPositions,
-    investmentsValue,
+    investmentsValue, brokerCash,
+    costUnknownPositions: costUnknown.map((h) => h.name),
     investmentsBasis: costFallbackPositions.length > 0 ? "mixed" : "market",
     costFallbackPositions,
     stalePositions,
     oldestPriceDate,
   };
+}
+
+/** The entry that names a negative balance at a broker, so it is not netted into Cash. */
+export const BROKER_DEBIT_LABEL = "Broker debit";
+
+/**
+ * What the reader owns, by kind: the Overview donut and the health score's
+ * Spread check read this one list, so they cannot disagree about what is held.
+ *
+ * It sums to `netWorth().assets`. Brokerage cash is filed under Cash, not as a
+ * class of its own: Spread counts classes at 5% of gross assets, and a cash
+ * balance at a broker is the same kind of thing as a cash account, so counting
+ * it twice would credit a reader for diversification they do not have.
+ *
+ * A NEGATIVE BALANCE AT A BROKER IS NAMED, NOT NETTED. Netted into Cash it could
+ * leave Cash below zero, which a donut cannot draw, and the filter then dropped
+ * the slice and the list summed to MORE than gross assets (100 in a current
+ * account, -120 at a broker and 1,000 of holdings is 980, not 1,000). Kept apart,
+ * the real cash stays a real slice, the debit is one negative entry, and the list
+ * still sums to net worth's figure. Consumers that draw only positive parts leave
+ * it out of the ring and say it beside it; Spread counts no class from it.
+ */
+export function ownedByKind(
+  nw: Pick<NetWorth, "liquid" | "brokerCash" | "property" | "pensions">,
+  byAssetClass: ReadonlyArray<{ label: string; value: number }>,
+): Array<{ label: string; value: number }> {
+  return [
+    { label: "Cash", value: nw.liquid + Math.max(nw.brokerCash, 0) },
+    { label: "Property", value: nw.property },
+    { label: "Pension", value: nw.pensions },
+    ...byAssetClass.map((a) => ({ label: a.label, value: a.value })),
+    { label: BROKER_DEBIT_LABEL, value: Math.min(nw.brokerCash, 0) },
+  ].filter((x) => x.value !== 0);
 }
 
 /** Months of committed outgoings covered by liquid assets. */
@@ -836,7 +877,7 @@ export function idleCash(d: FinanceData, prefs?: Partial<Preferences>) {
     (s, a) => s + (a.baseBalance ?? 0) * ((benchmarkRate - a.interestRate!) / 100),
     0,
   );
-  return { accounts: idle, total, forgone, benchmarkRate, unrated, unratedTotal };
+  return { accounts: idle, total, forgone, threshold, benchmarkRate, unrated, unratedTotal };
 }
 
 /* ------------------------------- budgets --------------------------------- */
@@ -888,9 +929,22 @@ export function accountsByKind(accounts: Account[]) {
     if (!groups.has(a.kind)) groups.set(a.kind, []);
     groups.get(a.kind)!.push(a);
   }
-  return [...groups.entries()].map(([kind, items]) => ({
-    kind,
-    items: items.sort((x, y) => y.balance - x.balance),
-    total: items.reduce((s, i) => s + i.balance, 0),
-  }));
+  const sortBalance = (a: Account) => (a.balanceWithheld === undefined ? a.baseBalance : null) ?? Number.NEGATIVE_INFINITY;
+  return [...groups.entries()].map(([kind, items]) => {
+    // The read model's zero for a missing snapshot is not a recorded cash balance. Known is
+    // what the row and the net-worth total already call known: no withheld reason, whether
+    // or not the optional `balanceSource` says where the figure came from.
+    const known = items.filter((a) => a.balanceWithheld === undefined);
+    const { total, unconvertible } = sumInBase(known);
+    return {
+      kind,
+      items: items.sort((x, y) => {
+        const a = sortBalance(x), b = sortBalance(y);
+        return a === b ? 0 : b - a;
+      }),
+      total,
+      hasTotal: known.length > unconvertible.length,
+      unconvertible,
+    };
+  });
 }

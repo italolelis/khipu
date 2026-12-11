@@ -7,9 +7,11 @@
    A LINK MATCHES THE FIGURE'S DEFINITION, NOT ITS EXACT ROWS. The figures are
    closed months of the rollup (converted, minus internal moves and claimed
    allocations, floor applied to untagged credits), and the All tab's filter is
-   a date range, a direction and a Category or Bucket. They agree on what the
-   figure is made of and may differ at the edges, which is why the Transactions
-   page prints its own total.
+   a date range, a direction and a Category or Bucket. A bucket or a direction
+   leaves out internal moves in the query itself, as the figures do; the rest
+   is NOT matched row for row — the floor, claimed allocations and currency
+   conversion are the rollup's alone — so the list can still differ at the
+   edges, and the Transactions page prints its own total rather than the tile's.
 --------------------------------------------------------------------------- */
 
 export type Span = { from: string; to: string };

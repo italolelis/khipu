@@ -284,6 +284,19 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
         });
       },
 
+      async clearProviderValue(id: number): Promise<void> {
+        // The source is in the WHERE clause so a figure typed in meanwhile survives.
+        await onClient(async (tx) => {
+          await tx.update(schema.holdings).set({
+            marketValue: null, marketValueAsOf: null, marketValueSource: null,
+          }).where(and(
+            eq(schema.holdings.userId, userId),
+            eq(schema.holdings.id, id),
+            eq(schema.holdings.marketValueSource, "provider"),
+          ));
+        });
+      },
+
       /* -- wip/147-portfolio -- */
       async setManualValue(id: number, valuation: Valuation | null): Promise<void> {
         // `null` nulls all three columns. The SQLite half argues why this is a
@@ -673,6 +686,14 @@ export function marketRepositories(onClient: Runner) {
         await onClient(async (tx) => {
           await tx.update(schema.securities).set({ resolveError: reason })
             .where(eq(schema.securities.id, id));
+        });
+      },
+
+      async unresolve(id: string): Promise<void> {
+        await onClient(async (tx) => {
+          await tx.update(schema.securities).set({
+            symbol: null, currency: null, provider: null, exchange: null, resolvedAt: null, resolveError: null,
+          }).where(eq(schema.securities.id, id));
         });
       },
     } satisfies Securities,

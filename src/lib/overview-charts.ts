@@ -17,7 +17,11 @@ import type { Period } from "@/lib/schema";
    day-to-day ranking are all read from the same few numbers.
 --------------------------------------------------------------------------- */
 
-export type FlowMonth = { month: string; income: number; fixed: number; variable: number; invest: number };
+export type FlowMonth = {
+  month: string; income: number; fixed: number; variable: number; invest: number;
+  /** No spending source reaches the month (`Period.noSpendingData`): drawn, marked, and not averaged. */
+  uncovered?: boolean;
+};
 
 /** One closed month, as the overview reads it. */
 export type OverviewMonth = FlowMonth & {
@@ -39,6 +43,7 @@ export function monthOf(p: Period): OverviewMonth {
   }
   return {
     month: p.id, income: p.netIncome, ...t,
+    ...(p.noSpendingData ? { uncovered: true } : {}),
     dayToDay: [...day].map(([label, amount]) => ({ label, amount })),
     ...(p.netSales ? { netSales: p.netSales } : {}),
     ...(p.ownTransfers ? { ownTransfers: p.ownTransfers } : {}),
@@ -51,7 +56,9 @@ export function yearFlow(months: OverviewMonth[], ids: string[]): FlowMonth[] {
   return months
     .filter((m) => wanted.has(m.month))
     .sort((a, b) => a.month.localeCompare(b.month))
-    .map(({ month, income, fixed, variable, invest }) => ({ month, income, fixed, variable, invest }));
+    .map(({ month, income, fixed, variable, invest, uncovered }) => ({
+      month, income, fixed, variable, invest, ...(uncovered ? { uncovered } : {}),
+    }));
 }
 
 /**
@@ -65,7 +72,8 @@ export function topDayToDay(months: OverviewMonth[], ids: string[], n: number) {
   const wanted = new Set(ids);
   const by = new Map<string, number>();
   for (const m of months) {
-    if (!wanted.has(m.month)) continue;
+    /* A month no spending source reaches has no day-to-day spending to rank. */
+    if (!wanted.has(m.month) || m.uncovered) continue;
     for (const d of m.dayToDay) by.set(d.label, (by.get(d.label) ?? 0) + d.amount);
   }
   return [...by].map(([label, amount]) => ({ label, amount }))

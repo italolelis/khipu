@@ -5,7 +5,7 @@ import { globalScope, type GlobalScope, type Scope } from "@/lib/scope";
 import { fetchFxSeries } from "./fx";
 import { figiCandidates } from "./openfigi";
 import { brokerTickerToSymbol, getProvider } from "./registry";
-import { CRYPTO_ASSET_CLASS, providerIdFor } from "./routing";
+import { CRYPTO_ASSET_CLASS, CRYPTO_PROVIDER, providerIdFor } from "./routing";
 import type { Candle } from "./types";
 import { refreshDerivedHoldings } from "@/lib/sources/importer";
 
@@ -171,7 +171,17 @@ export async function syncSecurities(scope: Scope): Promise<number> {
        `COIN:BTC` and became a SECOND security for the same coin: two rows, two
        price resolutions, and a holding pointing at one of them. The colon is
        the tell, and it is only ever there because this app put it there. */
-    await upsert(normaliseSecurityId(t.id), isin, t.name, null);
+    const key = normaliseSecurityId(t.id);
+    /* A `coin:` KEY IS NAMED FROM ITS KEY AND FILED AS A COIN. `t.name` is the
+       trade's counterparty, which for a coin is the EXCHANGE ("Binance") and not
+       the coin: closed coins all carried that one name, and with no class the
+       routing sent each to the securities provider, which matched the name to an
+       unrelated listing and priced the coin as that. The key is only ever minted
+       by `securityKeyFor` from a holding or trade that was imported as a coin, so
+       reading the class back out of it here repeats that import's own decision;
+       `routing.ts` still never infers a class from an identifier. */
+    if (key.startsWith("coin:")) await upsert(key, null, key.slice(5), CRYPTO_ASSET_CLASS);
+    else await upsert(key, isin, t.name, null);
   }
 
   return n;
@@ -643,7 +653,15 @@ export async function valueHoldings(scope: Scope): Promise<{
        caller reading shared data is the common case, and the reverse is a type
        error. */
     const px = await scope.shared.prices.latest(symbol);
-    if (!px) continue;
+    /* A CLOSE OF ZERO OR LESS IS NOT A QUOTE, AND WRITES NOTHING. It used to be stored
+       as a provider value of 0 (or of less than 0), over the last real one. Now the
+       holding keeps whatever it had: a valuation made from a real close stays, dated
+       as it was, through a delisting, a feed glitch or a revised candle. The sync
+       NEVER CLEARS a stored value either. Which close made a stored value cannot be
+       told after the fact (a refetch upserts the close for its day), and the READ
+       already treats a provider value of zero or less as no price, so the position
+       falls back to its cost until a positive close replaces it. */
+    if (!px || !(px.close > 0)) continue;
 
     const gross = px.close * h.shares;
     const eur = toBase(gross, px.currency, px.date, rates);
@@ -651,7 +669,11 @@ export async function valueHoldings(scope: Scope): Promise<{
       warnings.push(`${h.name}: priced in ${px.currency} but no FX rate for ${px.date}.`);
       continue;
     }
-    const computed = Math.round(eur * 100) / 100;
+    /* ROUNDED TO CENTS, BUT NEVER TO ZERO WHEN THE PRICE IS REAL. A coin with a
+       close and a dust balance would round to 0.00, which reads as no quote. The
+       sub-cent figure stays; what the reader sees is formatted. */
+    const rounded = Math.round(eur * 100) / 100;
+    const computed = rounded === 0 && eur > 0 ? eur : rounded;
 
     // A manual figure outranks a computed one, and a large gap between them is
     // reported rather than resolved.
@@ -793,14 +815,33 @@ export async function setSymbol(scope: Scope, securityId: string, symbol: string
  */
 export async function securityCoverage(
   scope: Scope,
-): Promise<{ resolved: number; total: number }> {
+): Promise<{ resolved: number; total: number; misrouted: number }> {
   const [securities, overrides] = await Promise.all([
     scope.shared.securities.list(), symbolsFor(scope),
   ]);
+  /* A LISTING THE READER TYPED IS NOT FLAGGED: it is theirs, and the repair leaves it. */
+  const misrouted = securities.filter((s) => !overrides.has(s.id) && isMisroutedCoin(s)).length;
   return {
-    resolved: securities.filter((s) => overrides.get(s.id) ?? s.symbol).length,
+    resolved: securities.filter((s) => overrides.get(s.id) ?? s.symbol).length - misrouted,
     total: securities.length,
+    misrouted,
   };
+}
+
+/**
+ * A coin whose listing came from a provider that is not the crypto one.
+ *
+ * IT IS MATCHED TO SOMETHING, AND NOT TO THE COIN. Several coins once matched an
+ * unrelated stock through the securities provider's name search and counted
+ * in the matched figure, so the one figure that should show the problem hid it. The
+ * key is evidence here and only here: it flags a row for a human to look at and
+ * decides nothing about routing, which `routing.ts` still reads from the class.
+ */
+export function isMisroutedCoin(
+  s: { id: string; assetClass?: string | null; provider?: string | null },
+): boolean {
+  return (s.assetClass === CRYPTO_ASSET_CLASS || s.id.startsWith("coin:"))
+    && !!s.provider && s.provider !== CRYPTO_PROVIDER;
 }
 
 /** Securities the UI needs to show: symbol, freshness, and any failure. */
@@ -848,6 +889,7 @@ export async function listSecurities(scope: Scope) {
       manualSymbol: overrides.get(sec.id) !== undefined,
       lastPrice: summary?.close, lastPriceDate: summary?.date,
       priceDays: summary?.days ?? 0,
+      wrongProvider: !overrides.has(sec.id) && isMisroutedCoin(sec),
     };
   });
 }

@@ -40,6 +40,12 @@ export type Allowance = {
    * a fabrication. Only a pack that says so offers a Goal candidate.
    */
   wrapper?: boolean;
+  /**
+   * The same allowance for a couple assessed jointly, where the pack names one.
+   * Absent on an allowance that does not double, in which case `amount` is the
+   * figure whatever the assessment.
+   */
+  jointAmount?: number;
   note: string;
 };
 
@@ -228,6 +234,12 @@ export type Jurisdiction = {
    */
   brief: string;
   allowances: Allowance[];
+  /**
+   * Whether the answers say the reader is assessed jointly with a spouse: true,
+   * false, or undefined when they do not say. Undefined is a fact to report, not
+   * a reason to assume either side. Absent where no allowance depends on it.
+   */
+  jointlyAssessed?: (answers: TaxAnswers) => boolean | undefined;
   /** Year the figures and brackets here were last checked. */
   reviewedYear: number;
 

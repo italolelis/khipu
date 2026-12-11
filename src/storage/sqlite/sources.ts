@@ -307,6 +307,17 @@ export function sourceRepositories(userId: UserId) {
         )).run();
       },
 
+      async clearProviderValue(id: number): Promise<void> {
+        // The source is in the WHERE clause so a figure typed in meanwhile survives.
+        db.update(schema.holdings).set({
+          marketValue: null, marketValueAsOf: null, marketValueSource: null,
+        }).where(and(
+          eq(schema.holdings.userId, userId),
+          eq(schema.holdings.id, id),
+          eq(schema.holdings.marketValueSource, "provider"),
+        )).run();
+      },
+
       /* -- wip/147-portfolio -- */
       async setManualValue(id: number, valuation: Valuation | null): Promise<void> {
         // `null` nulls all three columns; `value` above has no such case.
@@ -674,6 +685,12 @@ export function marketRepositories() {
       async fail(id: string, reason: string): Promise<void> {
         db.update(schema.securities).set({ resolveError: reason })
           .where(eq(schema.securities.id, id)).run();
+      },
+
+      async unresolve(id: string): Promise<void> {
+        db.update(schema.securities).set({
+          symbol: null, currency: null, provider: null, exchange: null, resolvedAt: null, resolveError: null,
+        }).where(eq(schema.securities.id, id)).run();
       },
     } satisfies Securities,
 

@@ -2306,10 +2306,11 @@ export interface paths {
         };
         /**
          * Read budgets suggested from what you spent
-         * @description A trimmed mean of each category's spending, rounded to 5 and never smaller than
-         *     its subcategories' suggestions put together, so accepting all of them leaves no
-         *     contradiction. Computed, not asked of a model, and nothing is saved. Categories
-         *     with fewer than three months of spending are left out. Reveals what was spent,
+         * @description The mean spending over closed months since the category family first spent,
+         *     including quiet months. Rounded to 5 and never smaller than its subcategories'
+         *     suggestions put together, so accepting all of them leaves no contradiction.
+         *     Computed, not asked of a model, and nothing is saved. Categories with fewer
+         *     than three closed months are left out. Reveals what was spent,
          *     so it needs `khipu.budgets.read` and `khipu.transactions.read`.
          */
         get: operations["suggestBudgets"];
@@ -4449,9 +4450,9 @@ export interface components {
             currency: string;
         };
         /**
-         * @description Where a figure's inputs came from. `REPORTED`: every input was stated by an
-         *     institution or by you. `DERIVED`: Khipu worked out at least one input from
-         *     your transactions; `derived_from` names which.
+         * @description Where a figure came from. `REPORTED`: based on data stated by an
+         *     institution or by you. `DERIVED`: Khipu identifies a calculation of the
+         *     figure or one of its inputs; `derived_from` names the basis.
          */
         Provenance: string & ("REPORTED" | "DERIVED");
         /** @description An amount that is either known or withheld, never `null`. Branch on `status`. */
@@ -4469,7 +4470,7 @@ export interface components {
             status: "KNOWN";
             value: components["schemas"]["Money"];
             provenance: components["schemas"]["Provenance"];
-            /** @description What Khipu worked out, by name. Present when `provenance` is `DERIVED`. */
+            /** @description Inputs to the calculation or inputs Khipu derived, by name. Present when `provenance` is `DERIVED`. */
             derived_from?: string[];
         };
         KnownNumber: {
@@ -4481,7 +4482,7 @@ export interface components {
             /** Format: double */
             value: number;
             provenance: components["schemas"]["Provenance"];
-            /** @description What Khipu worked out, by name. Present when `provenance` is `DERIVED`. */
+            /** @description Inputs to the calculation or inputs Khipu derived, by name. Present when `provenance` is `DERIVED`. */
             derived_from?: string[];
         };
         /**
@@ -6969,6 +6970,7 @@ export interface components {
                 total: components["schemas"]["MoneyFigure"];
                 surplus: components["schemas"]["MoneyFigure"];
             };
+            /** @description The savings rate in percent, not as a fraction (7.5 means 7.5%). */
             savings_rate: components["schemas"]["NumberFigure"];
             /** @description What the month's share trades sold over what they bought. Not income and not saving; already out of `spending.invest`. */
             net_sales: components["schemas"]["Money"];
@@ -7045,14 +7047,14 @@ export interface components {
                  * @description The annual percentage idle cash is compared against (a setting).
                  */
                 benchmark_rate: number;
-                /** @description The accounts holding it, largest first. */
+                /** @description The accounts holding idle cash, largest first. Accounts without a recorded interest rate do not count as idle cash. */
                 accounts: {
                     account_id: string;
                     name: string;
                     balance: components["schemas"]["Money"];
                     /**
                      * Format: double
-                     * @description The annual percentage it pays. Absent when none is recorded, which is counted as 0 in the figures above.
+                     * @description The recorded annual percentage it pays. An explicitly recorded 0% is a rate.
                      */
                     interest_rate?: number;
                 }[];
@@ -7090,6 +7092,7 @@ export interface components {
             sub_limit_count: number;
             unallocated: components["schemas"]["MoneyFigure"];
             projected_surplus: components["schemas"]["MoneyFigure"];
+            /** @description The projected savings rate in percent, not as a fraction. */
             projected_savings_rate: components["schemas"]["NumberFigure"];
             /**
              * Format: double
@@ -7097,7 +7100,11 @@ export interface components {
              */
             target_savings_rate: number;
             items: components["schemas"]["Budget"][];
-            /** @description Categories spent in that carry no budget, with their typical month. */
+            /**
+             * @description Categories not covered by a budget, with positive typical spend and at
+             *     least three closed months of history. Each figure is the category's
+             *     directly filed spend averaged over its family's closed months.
+             */
             unbudgeted: {
                 category_id: string;
                 name: string;
@@ -7190,7 +7197,7 @@ export interface components {
                 name: string;
                 /**
                  * Format: decimal
-                 * @description What the deterministic trimmed mean says, always shown beside the proposal.
+                 * @description The closed-month average, always shown beside the proposal.
                  */
                 baseline: number;
                 /** Format: decimal */

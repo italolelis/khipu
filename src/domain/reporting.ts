@@ -183,6 +183,10 @@ export type MonthlySpend = {
   amount: number | null;
   /** Rows in this group with no rate on their day, so `amount` is short by them. */
   unconverted: number;
+  /** Of those, the rows that were money out: proof that a source's month was imported. */
+  unconvertedDebits: number;
+  /** Rows that were money in, converted or not. */
+  refunds: number;
   /**
    * `YYYY-MM-DD` of a trade row; null on every other row. The switch window is a
    * distance between dates, so the rollup needs the day, not only the month.
@@ -210,6 +214,12 @@ export type MonthlyIncome = {
    * be quietly short by them.
    */
   brokerDeposits: number;
+  /**
+   * What those Deposits came to, converted: money that arrived at the broker, so
+   * it is a figure and a direction, not only a count. Null when none could be
+   * converted (or there were none).
+   */
+  brokerDepositsAmount: number | null;
 };
 
 /**
@@ -226,6 +236,14 @@ export type OwnTransfer = {
   /** Legs with no rate on their day, so the two figures are short by them. */
   unconverted: number;
 };
+
+/**
+ * A month an institution has at least one row in, whatever the rows sum to
+ * (`./sql/source-months.sql`). Coverage is read from these and not from the sums
+ * above, because a month holding only a refund sums to nothing and was reported as
+ * a month the bank never reached.
+ */
+export type SourceMonth = { institution: string; month: string };
 
 /**
  * One month's income, by the Category it is filed under (khipu-private#420).
@@ -576,6 +594,12 @@ export type DividendPaymentRow = {
   payer: string;
   description: string;
   currency: string;
+  /**
+   * The instrument that paid, in the key trades and holdings are filed under;
+   * null when no row of the payer-day names one. "Still held" is decided on it,
+   * never on the payer's name.
+   */
+  securityId: string | null;
 };
 
 /**
@@ -1358,6 +1382,13 @@ export interface Reporting {
    * most of a month's income (`lib/own-transfers.ts`).
    */
   ownTransfers(base: string): Promise<OwnTransfer[]>;
+
+  /**
+   * Every month each institution has a row in, internal rows included. Not a sum, so
+   * a month whose rows add up to nothing (a refund nets a charge away) is still one
+   * the source reached.
+   */
+  sourceMonths(): Promise<SourceMonth[]>;
 
   /** The same income as `monthlyIncome`, grouped by Category. See `MonthlyIncomeStream`. */
   monthlyIncomeStreams(base: string, floor: number, brokers: readonly string[]): Promise<MonthlyIncomeStream[]>;

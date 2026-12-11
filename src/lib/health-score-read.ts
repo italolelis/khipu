@@ -3,7 +3,7 @@ import type { Scope } from "@/lib/scope";
 import { getFinanceData } from "@/db/queries";
 import { getProfile } from "@/lib/profile";
 import { analysePortfolio } from "@/lib/portfolio";
-import { netWorth, portfolioHoldings, sumInBase } from "@/lib/selectors";
+import { netWorth, ownedByKind, portfolioHoldings, sumInBase } from "@/lib/selectors";
 import { baselineFor, YEAR_WINDOW } from "@/lib/baseline-read";
 import { healthScore, type HealthScore } from "@/lib/health-score";
 import type { HealthScorePoint } from "@/domain/health-scores";
@@ -57,12 +57,8 @@ export function scoreFor(scope: Scope): Promise<HealthScore> {
       emergencyMonths: prefs.emergencyMonths,
       targetInvestRate: prefs.targetSavingsRate,
       pension: { held: nw.pensions, contributing },
-      classes: [
-        { label: "Cash", value: nw.liquid },
-        { label: "Property", value: nw.property },
-        { label: "Pension", value: nw.pensions },
-        ...pf.byAssetClass.map((a) => ({ label: a.label, value: a.value })),
-      ].filter((x) => x.value > 0),
+      /* The donut's list, so Spread and the picture cannot disagree. */
+      classes: ownedByKind(nw, pf.byAssetClass),
       currency: profile.currency,
     });
   });

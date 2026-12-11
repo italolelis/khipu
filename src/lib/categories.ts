@@ -1,11 +1,14 @@
-import { invalidate } from "@/lib/cache";
+import { invalidate, memo } from "@/lib/cache";
 import { INVESTMENT_INSTITUTION_LIST } from "@/lib/transfers";
 import type { Scope } from "@/lib/scope";
 import { getBaseCurrency, getProfile } from "@/lib/profile";
 import type { CategoryRecord } from "@/domain/store";
 import {
   canReparent, childrenOf, descendantIds, parentIn, pathLabel, slugOf, canTakeChildren } from "@/lib/category-tree";
-import { isCapped, isSubLimit } from "@/lib/budget-limits";
+import { isCapped, isSubLimit, TYPICAL_MIN_MONTHS } from "@/lib/budget-limits";
+import { monthCloseCutoff } from "@/lib/baseline";
+import { spendingReach } from "@/db/rollup";
+import { sourceSyncsFor } from "@/lib/baseline-read";
 
 /** A credit below this is a refund, not earnings. Mirrors the rollup. */
 const INCOME_FLOOR = 500;
@@ -756,18 +759,18 @@ export type CategoryStats = {
   bucket: string;
   /** The Parent category, or null. Its Budget, if it has one, covers this one. */
   parentId: string | null;
-  /** Months with any spending. Below three, nothing here is worth trusting. */
+  /** Closed months since the family first spent that a bank or card reaches, including months with no spend. */
   months: number;
-  /** Trimmed mean — the baseline. Includes everything filed underneath (khipu-private#77). */
+  /** Mean over those months. Includes everything filed underneath (khipu-private#77). */
   typical: number;
   low: number;
   high: number;
-  /** Most recent full month, for "is this rising". */
+  /** Most recent closed month, for "is this rising". */
   latest: number;
   /** Spread as a share of the typical month. High means lumpy, not budgetable. */
   volatility: number;
   /**
-   * The same trimmed mean over what is filed DIRECTLY on this category.
+   * The same mean over what is filed DIRECTLY on this category.
    *
    * EQUAL TO `typical` FOR A CATEGORY WITH NO CHILDREN, which is nearly all of
    * them, and that is what makes it safe to add up. `typical` is a rollup, so a
@@ -779,13 +782,8 @@ export type CategoryStats = {
   budget: number | null;
 };
 
-/** The baseline: drop the cheapest and dearest month, then average what is left. */
-const trimmedMean = (series: number[]): number => {
-  if (!series.length) return 0;
-  const sorted = [...series].sort((a, b) => a - b);
-  const trimmed = sorted.length >= 4 ? sorted.slice(1, -1) : sorted;
-  return trimmed.reduce((a, b) => a + b, 0) / trimmed.length;
-};
+/** Month number on a continuous axis, so December and January are adjacent. */
+const monthIndex = (id: string) => Number(id.slice(0, 4)) * 12 + Number(id.slice(5, 7));
 
 /** Every month either this category or something under it spent in, in order. */
 function rolledMonths(
@@ -819,30 +817,56 @@ function rolledMonths(
  *
  * A PARENT CATEGORY REPORTS ITS WHOLE AREA (khipu-private#77): its Subcategories' spending
  * and its own directly-filed Transactions, month by month rather than as a sum
- * of monthly means. The distinction is not pedantic — a parent whose January
- * held only a child's €100 and whose February held €600 has a range of
- * 100–600, and adding two separately-trimmed means would report a range no
- * month ever had. `ownTypical` keeps the un-rolled figure for the callers that
- * add a column up.
+ * of monthly means, so its range describes actual months. `ownTypical`
+ * keeps the un-rolled figure for callers that add a column up.
  */
-export async function categoryStats(scope: Scope): Promise<CategoryStats[]> {
-  /* THE QUERY MOVED TO `category-spend.sql`, ONE FILE PER DIALECT, AND THE
-     INTERPOLATION WENT WITH IT. The comment here used to explain why the
-     conversion expression was written into the SELECT and AGAIN into the HAVING
-     — AGENTS.md § Traps: SQLite resolves a bare column in `HAVING` to the source
-     column rather than the SELECT alias, so there was no name to refer back to.
-     The `.sql` file projects the conversion once in a CTE and aggregates by
-     NAME, which removes the trap rather than working around it. What survives is
-     the base currency as a bound parameter.
+export function categoryStats(scope: Scope): Promise<CategoryStats[]> {
+  return memo(`category-stats:${scope.userId}`, () => readCategoryStats(scope));
+}
 
-     TWO READS IN PARALLEL, because neither needs the other's answer and this
-     runs on every load of the Budget screen. */
-  const [rows, all] = await Promise.all([
+async function readCategoryStats(scope: Scope): Promise<CategoryStats[]> {
+  const today = new Date().toISOString().slice(0, 10);
+  const [rows, all, sources, reaches] = await Promise.all([
     base(scope).then((code) => scope.store.reports.categorySpend(code, INVESTMENT_INSTITUTION_LIST)),
-    listCategories(scope),
+    listCategories(scope), sourceSyncsFor(scope), spendingReach(scope),
   ]);
+  const { cutoff } = monthCloseCutoff(today, sources);
+  const openMonth = cutoff.slice(0, 7);
+  const end = monthIndex(openMonth);
+  const closed = rows.filter((r) => r.month < openMonth);
+  const own = monthlySpend(closed);
 
-  const own = monthlySpend(rows);
+  /* Use the family's first observed spending month for every row in the
+     family. Starting a child later can put its mean above the whole area's;
+     dropping zero months or trimming the one annual payment also changes
+     how much of a known cost the plan accounts for. */
+  const familyById = new Map(all.map((c) => [c.id, c.parentId ?? c.id]));
+  const firstByFamily = new Map<string, string>();
+  const spentByFamily = new Map<string, Set<string>>();
+  for (const r of closed) {
+    const family = familyById.get(r.categoryId);
+    if (!family) continue;
+    const first = firstByFamily.get(family);
+    if (!first || r.month < first) firstByFamily.set(family, r.month);
+    const spent = spentByFamily.get(family) ?? new Set<string>();
+    spent.add(r.month);
+    spentByFamily.set(family, spent);
+  }
+  /* THE MONTHS A FAMILY'S AVERAGE IS OVER: the closed months from its first spend that
+     some spending source reaches, a month the family spent in counting whatever. A
+     month no bank or card reaches is a gap in the data, not a month of no spending
+     (`Period.noSpendingData`, the rule Cashflow already averages by), and dividing one
+     bill by the calendar read €600 and four months without bank data as €120 a month.
+     One count per FAMILY, like the start, so a parent and its children divide alike. */
+  const monthsByFamily = new Map<string, number>();
+  for (const [family, first] of firstByFamily) {
+    let n = 0;
+    for (let i = monthIndex(first); i < end; i++) {
+      const month = `${Math.floor((i - 1) / 12)}-${String(((i - 1) % 12) + 1).padStart(2, "0")}`;
+      if (reaches(month) || spentByFamily.get(family)?.has(month)) n++;
+    }
+    monthsByFamily.set(family, n);
+  }
 
   const out: CategoryStats[] = [];
   /* OVER THE CATEGORIES RATHER THAN OVER THE QUERY'S OWN ROWS, and the change
@@ -850,21 +874,26 @@ export async function categoryStats(scope: Scope): Promise<CategoryStats[]> {
      all. There is no row keyed on its id, so grouping the result set would drop
      it — and the reader would be shown a budget with nothing beside it. */
   for (const c of all) {
-    const months = rolledMonths(all, own, c.id);
-    if (!months.length) continue;
+    const first = firstByFamily.get(c.parentId ?? c.id);
+    const rollup = rolledMonths(all, own, c.id);
+    if (!first || !rollup.length) continue;
 
-    const series = months.map(([, spent]) => spent);
-    const sorted = [...series].sort((a, b) => a - b);
-    const typical = trimmedMean(series);
+    const months = monthsByFamily.get(c.parentId ?? c.id)!;
+    const series = rollup.map(([, spent]) => spent);
+    const typical = series.reduce((n, spent) => n + spent, 0) / months;
+    const low = series.length < months ? 0 : Math.min(...series);
+    const high = Math.max(...series);
+    const [last, latest] = rollup.at(-1)!;
+    const ownTotal = [...(own.get(c.id)?.values() ?? [])].reduce((n, spent) => n + spent, 0);
     out.push({
       categoryId: c.id, name: c.name, bucket: c.bucket, parentId: c.parentId,
-      months: series.length,
-      typical: Math.round(typical * 100) / 100,
-      low: Math.round(sorted[0]! * 100) / 100,
-      high: Math.round(sorted.at(-1)! * 100) / 100,
-      latest: Math.round(series.at(-1)! * 100) / 100,
-      volatility: typical > 0 ? Math.round(((sorted.at(-1)! - sorted[0]!) / typical) * 100) / 100 : 0,
-      ownTypical: Math.round(trimmedMean([...(own.get(c.id)?.values() ?? [])]) * 100) / 100,
+      months,
+      typical: round2(typical),
+      low: round2(low),
+      high: round2(high),
+      latest: monthIndex(last) === end - 1 ? round2(latest) : 0,
+      volatility: typical > 0 ? round2((high - low) / typical) : 0,
+      ownTypical: round2(ownTotal / months),
       budget: c.budget,
     });
   }
@@ -975,7 +1004,7 @@ export type BudgetSummary = {
   subLimits: number;
   /** Parents whose sub-limits do not fit inside them. Nothing resolves these. */
   contradictions: BudgetOverrun[];
-  /** Categories that are spent in but carry no budget. */
+  /** Uncapped categories with enough closed months to show their own typical spend. */
   unbudgeted: Array<{ categoryId: string; name: string; typical: number }>;
   unbudgetedTypical: number;
   /**
@@ -1066,9 +1095,8 @@ async function observedTakeHome(scope: Scope): Promise<{ monthly: number; months
  * categories with NO budget — otherwise the total looks affordable simply
  * because half the spending was never budgeted at all.
  *
- * Income uses a trimmed mean for the same reason a budget does: one large
- * one-off payment in a seven-month window would otherwise set the expectation for
- * every month.
+ * Income uses a trimmed mean so one windfall does not set the expectation for
+ * every month. Spending keeps those outlays: an annual bill is still a cost.
  */
 export async function budgetSummary(scope: Scope): Promise<BudgetSummary> {
   // The inference lives in `observedTakeHome`, which Settings reads too (khipu-private#438).
@@ -1102,7 +1130,8 @@ export async function budgetSummary(scope: Scope): Promise<BudgetSummary> {
   const unbudgeted = stats
     .filter((x) => {
       const row = byId.get(x.categoryId);
-      return row != null && !isCapped(row) && !isSubLimit(cats, row) && x.ownTypical > 0;
+      return row != null && !isCapped(row) && !isSubLimit(cats, row)
+        && x.months >= TYPICAL_MIN_MONTHS && x.ownTypical > 0;
     })
     .map((x) => ({
       categoryId: x.categoryId,
@@ -1150,10 +1179,8 @@ export async function budgetSummary(scope: Scope): Promise<BudgetSummary> {
 /**
  * A starting budget per category, from what actually happened.
  *
- * A TRIMMED MEAN, not an average: drop the cheapest and dearest month before
- * averaging, so one holiday or one quarterly insurance payment does not set
- * the target for the year. Needs at least three months to say anything, and
- * says nothing rather than guessing from two.
+ * Uses the same closed-month mean as the table. Needs at least three months
+ * to say anything, rather than guessing from two.
  *
  * AND IT MUST NOT PROPOSE A PLAN THAT IS A REPORTED CONTRADICTION THE MOMENT IT
  * LANDS (khipu-private#77). Proposed from each category's OWN spend, a parent that files €40
@@ -1167,39 +1194,20 @@ export async function budgetSummary(scope: Scope): Promise<BudgetSummary> {
 export async function proposeBudgets(
   scope: Scope,
 ): Promise<Array<{ categoryId: string; name: string; monthly: number; months: number }>> {
-  /* THE SAME READ `categoryStats` USES, WHICH IS THE POINT OF khipu-private#145 HERE. This
-     function had its own copy of that query, differing only in whether it
-     selected `c.bucket` — and the comment it carried admits the drift that
-     shape invites: "And here too, though the ticket named only the two above",
-     written when one copy had been short a predicate the other had. One read
-     cannot be short a predicate the other has. The extra `bucket` column is
-     unused here and costs nothing; a second query to avoid projecting it would
-     cost the agreement.
-
-     TWO READS IN PARALLEL, for the reason `categoryStats` gives. */
-  const [rows, all] = await Promise.all([
-    base(scope).then((code) => scope.store.reports.categorySpend(code, INVESTMENT_INSTITUTION_LIST)),
-    listCategories(scope),
-  ]);
-
-  const own = monthlySpend(rows);
+  const [stats, all] = await Promise.all([categoryStats(scope), listCategories(scope)]);
 
   const proposed = new Map<string, { name: string; monthly: number; months: number }>();
-  for (const c of all) {
-    const months = rolledMonths(all, own, c.id).map(([, spent]) => spent);
-    if (months.length < 3) continue;
-    proposed.set(c.id, {
-      name: c.name, months: months.length,
+  for (const c of stats) {
+    if (c.months < TYPICAL_MIN_MONTHS) continue;
+    proposed.set(c.categoryId, {
+      name: c.name, months: c.months,
       // A budget is a decision, not a measurement.
-      monthly: Math.round(trimmedMean(months) / 5) * 5,
+      monthly: Math.round(c.typical / 5) * 5,
     });
   }
 
-  /* THE PARENT COVERS ITS CHILDREN, AFTER THE ROUNDING RATHER THAN BEFORE. A
-     child's rolled months are a subset of its parent's, so the un-rounded means
-     already nest — it is the round-to-5 that can break it, three children
-     rounding up €2.50 each against a parent rounding down. Accepting the whole
-     proposal has to leave `budgetContradictions` with nothing to say. */
+  /* The shared denominator makes the means nest before rounding. Rounding
+     each child separately can make their sum exceed the rounded parent. */
   for (const c of all) {
     /* Asked rather than re-derived: one level is the tree's rule, not this
        loop's, and khipu-private#71 asks that no surface hold its own copy of it. */
@@ -1221,10 +1229,9 @@ export async function proposeBudgets(
    COMPLETE months, so setting a Budget is adjusting a figure rather than
    guessing one.
 
-   A PLAIN AVERAGE, NOT THE TRIMMED MEAN `proposeBudgets` USES. That one is a
-   judgement about what to plan for; this is a measurement the reader can check
-   against their own statements ("what did I spend, divided by the months").
-   Nothing is written: the figures are offered and the reader accepts or skips.
+   Unlike the typical month, the prefill looks back at most twelve months so
+   the reader can check it against recent statements. Nothing is written:
+   the figures are offered and the reader accepts or skips.
 
    THE DENOMINATOR IS THE MONTHS THE AREA EXISTED, NOT TWELVE. A Category whose
    history opens five months ago, divided by twelve, reads as a budget less than
@@ -1258,9 +1265,9 @@ export const PREFILL_MONTHS = 12;
 const PREFILL_MIN_MONTHS = 3;
 
 export async function budgetPrefill(scope: Scope, now: Date = new Date()): Promise<BudgetPrefillRow[]> {
-  const [rows, all] = await Promise.all([
+  const [rows, all, reaches] = await Promise.all([
     base(scope).then((code) => scope.store.reports.categorySpend(code, INVESTMENT_INSTITUTION_LIST)),
-    listCategories(scope),
+    listCategories(scope), spendingReach(scope),
   ]);
   const own = monthlySpend(rows);
   const window = completeMonthsBefore(now, PREFILL_MONTHS);
@@ -1274,7 +1281,9 @@ export async function budgetPrefill(scope: Scope, now: Date = new Date()): Promi
     if (!mine.length) continue;
     const top = c.parentId && byId.has(c.parentId) ? c.parentId : c.id;
     const first = windowed(top)[0]![0];
-    const span = window.length - window.indexOf(first);
+    /* COVERED MONTHS ONLY, as `categoryStats`: a month no bank reaches is a gap in the data. */
+    const spentIn = new Set(windowed(top).map(([m]) => m));
+    const span = window.slice(window.indexOf(first)).filter((m) => reaches(m) || spentIn.has(m)).length;
     if (span < PREFILL_MIN_MONTHS) {
       out.set(c.id, {
         categoryId: c.id,

@@ -48,8 +48,17 @@ export function MonthlyFlow({ months, currency }: { months: FlowMonth[]; currenc
       ...Object.fromEntries(SEGMENTS.map((s) => [s.key, { label: s.label, colors: { light: [s.color], dark: [s.color] } }])),
       income: { label: "Income", colors: { light: [INCOME_COLOR], dark: [INCOME_COLOR] } },
     };
+    /* A MONTH NO SPENDING SOURCE REACHES KEEPS ITS PLACE ON THE AXIS BUT HAS NO BARS: a
+       bar of nothing reads as a month of no spending, and what is missing is the data.
+       Its income (a broker's dividends) is real and stays on the line. */
+    const uncovered = new Set(months.filter((m) => m.uncovered).map((m) => m.month));
     return {
-      rows: months.map((m): Record<string, string | number | null> => ({ ...m, income: m.income > 0 ? m.income : null })),
+      uncovered,
+      rows: months.map(({ uncovered: gap, ...m }): Record<string, string | number | null> => ({
+        ...m,
+        ...(gap ? { fixed: null, variable: null, invest: null } : {}),
+        income: m.income > 0 ? m.income : null,
+      })),
       top: nice.hi, ticks: Array.from({ length: nice.count + 1 }, (_, k) => step * k), config,
     };
   }, [months]);
@@ -78,6 +87,11 @@ export function MonthlyFlow({ months, currency }: { months: FlowMonth[]; currenc
         <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
           <span className="h-0.5 w-3.5 rounded-full bg-foreground" aria-hidden /> Income
         </span>
+        {model.uncovered.size > 0 && (
+          <span className="text-[11px] text-muted-foreground">
+            No bars where there is no bank data: a gap in the data, not a month of no spending.
+          </span>
+        )}
       </div>
       <div style={{ height: 200 }} aria-hidden>
         <EvilComposedChart data={model.rows} config={model.config} className="aspect-auto h-full w-full"
@@ -91,7 +105,7 @@ export function MonthlyFlow({ months, currency }: { months: FlowMonth[]; currenc
               barProps={{ dataKey: s.key, stackId: STACK }} />
           ))}
           <Line dataKey="income" strokeVariant="solid" />
-          <Tooltip valueFormatter={(n) => privateText(money(n, currency))} labelFormatter={(m) => monthLabel(String(m))} />
+          <Tooltip valueFormatter={(n) => privateText(money(n, currency))} labelFormatter={(m) => monthLabel(String(m)) + (model.uncovered.has(String(m)) ? " — no bank data" : "")} />
         </EvilComposedChart>
       </div>
       {/* The months as a list, for a screen reader and for the server's markup —
@@ -100,8 +114,10 @@ export function MonthlyFlow({ months, currency }: { months: FlowMonth[]; currenc
       <ol className="sr-only">
         {months.map((m) => (
           <li key={m.month}>
-            {monthLabel(m.month)}: income {money(m.income, currency)}, spent {money(m.fixed + m.variable, currency)},
-            {" "}invested {money(m.invest, currency)}
+            {monthLabel(m.month)}: income {money(m.income, currency)},
+            {m.uncovered
+              ? " no bank data for this month"
+              : <> spent {money(m.fixed + m.variable, currency)}, invested {money(m.invest, currency)}</>}
           </li>
         ))}
       </ol>

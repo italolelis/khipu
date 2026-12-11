@@ -1,3 +1,4 @@
+import { coinUnits } from "@/lib/format";
 import { periodPassesOn } from "@/lib/holding-period";
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES } from "@/lib/page-size";
 
@@ -72,6 +73,26 @@ export type LotTrade = {
    * into a fabricated sale.
    */
   movement?: "trade" | "transfer" | null;
+  /**
+   * The out-leg of a PAIRED ISIN CHANGE (`lib/isin-change.ts`): the position goes
+   * on under another identifier. What it consumes is reported in
+   * `LotLedger.continued` for the new instrument to take, instead of being
+   * refused as units that "left with no consideration".
+   */
+  continues?: true;
+  /**
+   * Names the change this out-leg belongs to, and comes back on its `continued`
+   * entry. Several changes of one instrument can fall on one day; the date alone
+   * would hand every in-leg all of their lots.
+   */
+  change?: string;
+  /**
+   * The in-leg of that change: lots that arrive WITH the units, carrying their own
+   * dates and costs. A holding period does not restart because a broker renamed
+   * the line, and units that arrive with a cost are not "an acquisition with no
+   * cost to spread over it".
+   */
+  carry?: Array<{ date: string; quantity: number; unitCost: number }>;
 };
 
 /** An acquisition, with however much of it is still held. */
@@ -144,7 +165,14 @@ export type LotRefusal = {
  */
 export type RefusalKind = "unmatched" | "uncosted" | "unpriced" | "transferred";
 
-export type LotLedger = { lots: Lot[]; disposals: Disposal[]; refusals: LotRefusal[] };
+export type LotLedger = {
+  lots: Lot[]; disposals: Disposal[]; refusals: LotRefusal[];
+  /**
+   * What each `continues` trade consumed, for the instrument that took over. Not a
+   * disposal and not a refusal: nothing was sold and nothing is unexplained.
+   */
+  continued?: Array<{ date: string; consumed: Disposal["consumed"]; change?: string }>;
+};
 
 /**
  * Quantities below this are treated as nothing left.
@@ -174,8 +202,25 @@ export function buildLots(trades: LotTrade[]): LotLedger {
   const lots: Lot[] = [];
   const disposals: Disposal[] = [];
   const refusals: LotRefusal[] = [];
+  const continued: NonNullable<LotLedger["continued"]> = [];
 
-  for (const t of ordered) {
+  for (const original of ordered) {
+    let t = original;
+    if (t.carry?.length && t.quantity > 0) {
+      /* LOTS THAT ARRIVE WITH THEIR COST: as many as the units cover, oldest first.
+         The queue is re-sorted by date afterwards, because FIFO takes the front of
+         `lots` and a carried lot is older than whatever was bought since. Anything
+         the carried lots do not cover has no cost to spread over it, and goes on
+         through the ordinary path below as the refusal it always was. */
+      let room = t.quantity;
+      for (const c of t.carry) {
+        const q = Math.min(c.quantity, room);
+        if (q > EMPTY) { lots.push({ date: c.date, quantity: q, unitCost: c.unitCost }); room -= q; }
+      }
+      lots.sort((a, b) => a.date.localeCompare(b.date));
+      if (room <= EMPTY) continue;
+      t = { ...t, quantity: room };
+    }
     if (t.quantity > 0) {
       /* AN ACQUISITION THAT COST NOTHING IS REFUSED RATHER THAN GIVEN A ZERO
          BASIS, which the parent spec names in as many words: a zero basis reads
@@ -203,7 +248,7 @@ export function buildLots(trades: LotTrade[]): LotLedger {
       if (!(t.amount < 0)) {
         refusals.push({
           date: t.date, quantity: t.quantity, kind: "uncosted",
-          reason: `acquisition of ${t.quantity} has no cost to spread over it`,
+          reason: `acquisition of ${coinUnits(t.quantity)} has no cost to spread over it`,
         });
         continue;
       }
@@ -249,7 +294,12 @@ export function buildLots(trades: LotTrade[]): LotLedger {
       if (lot.quantity <= EMPTY) lots.shift();
     }
 
-    if (consumed.length) {
+    if (consumed.length && t.continues) {
+      /* A CONTINUATION, NOT A DISPOSAL: the units are still held, under another
+         identifier. The lots are consumed here and handed over, whole, to the
+         in-leg. A part with no lot on record is the `unmatched` refusal below. */
+      continued.push({ date: t.date, consumed, ...(t.change ? { change: t.change } : {}) });
+    } else if (consumed.length) {
       const matched = -t.quantity - Math.max(left, 0);
 
       /* UNITS THAT LEFT FOR NOTHING ARE NOT A SALE, and this is the mirror of
@@ -291,7 +341,7 @@ export function buildLots(trades: LotTrade[]): LotLedger {
       if (leftForNothing) {
         refusals.push({
           date: t.date, quantity: matched, kind: "transferred",
-          reason: `${matched} units left with no consideration, so there is no gain to report`,
+          reason: `${coinUnits(matched)} units left with no consideration, so there is no gain to report`,
         });
       } else if (!Number.isFinite(proceeds)) {
         // As `unitCost` above: a NaN would poison every total it reaches.
@@ -318,12 +368,15 @@ export function buildLots(trades: LotTrade[]): LotLedger {
     if (left > EMPTY) {
       refusals.push({
         date: t.date, quantity: left, kind: "unmatched",
-        reason: `disposal of ${-t.quantity} is more than the ${-t.quantity - left} on record`,
+        /* FORMATTED, because `-t.quantity - left` is the remainder of a float
+           subtraction and printed as it came out — "0.0003100000000000004" — on a
+           screen a reader compares against their own statement. */
+        reason: `disposal of ${coinUnits(-t.quantity)} is more than the ${coinUnits(-t.quantity - left)} on record`,
       });
     }
   }
 
-  return { lots, disposals, refusals };
+  return { lots, disposals, refusals, ...(continued.length ? { continued } : {}) };
 }
 
 /* ---------------------------------------------------------------------------
@@ -656,6 +709,34 @@ export function parseDisposalWindow(
     pageSize: PAGE_SIZES.includes(size) ? size : DEFAULT_PAGE_SIZE,
     ...(year ? { year } : {}),
   };
+}
+
+/**
+ * How far the ledger may run over what is held before its lots are not shown.
+ *
+ * The same one per cent `performance.ts` uses for a reconstruction: a fractional
+ * unit left by rounding is not a withdrawal the ledger missed.
+ */
+const LEDGER_TOLERANCE = 0.01;
+
+/**
+ * The quantity the open lots add up to, when it is MORE than is held — else nothing.
+ *
+ * THE LEDGER IS TRADES ONLY. A coin that left by withdrawal or transfer is not a
+ * trade, so FIFO over trades keeps its lots open for ever and calls them "still
+ * held", each with a holding period running toward a date. Found in testing: a
+ * coin whose ledger netted to a large balance while the exchange reported almost
+ * none. Which lots were taken out is not recorded, so the lots
+ * are not trimmed to fit (that would pick the oldest, a guess about tax-relevant
+ * dates); they are refused, and the caller says so.
+ *
+ * ONLY THE EXCESS, not the shortfall: a holding larger than its lots is units that
+ * arrived with no cost (`uncosted`), which `refusals` already carries, and the
+ * lots that ARE there are real purchases.
+ */
+export function ledgerOverHolding(lots: readonly Lot[], held: number): number | undefined {
+  const ledger = lots.reduce((n, l) => n + l.quantity, 0);
+  return ledger > held * (1 + LEDGER_TOLERANCE) ? ledger : undefined;
 }
 
 /* ---------------------------------------------------------------------------

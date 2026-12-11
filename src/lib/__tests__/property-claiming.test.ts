@@ -70,15 +70,6 @@ const property = await createProperty(scope, {
   name: "Wohnung", countryCode: "DE", purchasePrice: 400_000, contractDate: "2025-01-15",
 });
 
-/**
- * What `categoryStats` reports for one category.
- *
- * ASSERTED ON `high`, NOT `typical`, and finding out why was instructive:
- * `typical` is a TRIMMED mean that already drops the largest month, so a single
- * transfer duty never reached it and the first version of this test compared 400
- * against 400 and failed. The figures a duty really did corrupt are the ones
- * nothing trims — the worst month, and every bucket total in the rollup.
- */
 const stats = async (categoryId: string) =>
   (await categoryStats(scope)).find((c) => c.categoryId === categoryId);
 
@@ -88,9 +79,8 @@ const rollupSpend = async () => (await mergedPeriods(scope))
   .filter((l) => l.categoryId === duty)
   .reduce((n, l) => n + l.amount, 0);
 
-test("a claimed transaction leaves the spending run rate", async () => {
-  /* Four months so the trimmed mean has something to trim, then a fifth month
-     carrying a transfer duty twenty times the size of anything else. */
+test("a claimed transaction leaves the spending run rate", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2025-06-15T00:00:00Z") });
   for (const m of ["01", "02", "03", "04"]) await tx(-400, `2025-${m}-05`, duty, "Hausverwaltung");
   const big = await tx(-24_000, "2025-05-05", duty, "Finanzamt Grunderwerbsteuer");
 
@@ -106,7 +96,8 @@ test("a claimed transaction leaves the spending run rate", async () => {
 
   const after = (await stats(duty))!;
   assert.equal(after.high, 400, `the worst month is now an ordinary one: ${after.high}`);
-  assert.equal(after.months, before.months - 1, "and that month has no spending left in it");
+  assert.equal(after.months, before.months, "the month still counts, with zero spending");
+  assert.equal(after.typical, 320, "four ordinary months divided by five closed months");
   assert.equal(
     await rollupSpend(), inRollupBefore - 24_000,
     "the rollup drops exactly the claimed amount",

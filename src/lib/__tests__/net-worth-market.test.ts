@@ -138,3 +138,23 @@ test("manual zero is priced; provider zero remains at cost in both views", () =>
   const positions = analysePortfolio(holdings as FinanceData["holdings"]).positions;
   assert.deepEqual(positions.map(p => [p.name, p.priced, p.effective]), [["No quote", false, 200], ["Written off", true, 0]]);
 });
+
+test("A PROVIDER VALUE OF ZERO OR LESS IS NO PRICE IN BOTH VIEWS, A SUB-CENT ONE IS", () => {
+  /* An older sync stored a zero from a zero close and a negative value from a negative one.
+     Both read at cost, as they always did; the new sync writes neither. A value above zero,
+     however small, is a price. A zero the reader wrote is theirs. */
+  const holdings = [
+    { name: "No quote", value: 200, marketValue: 0, marketValueSource: "provider" },
+    { name: "Negative quote", value: 300, marketValue: -10, marketValueSource: "provider" },
+    { name: "Sub-cent coin", value: 400, marketValue: 0.001, marketValueSource: "provider", marketValueAsOf: TODAY },
+    { name: "Written off", value: 100, marketValue: 0, marketValueSource: "manual", marketValueAsOf: "2020-01-01" },
+  ];
+  const nw = netWorth(data(holdings), TODAY);
+  assert.deepEqual([...nw.costFallbackPositions].sort(), ["Negative quote", "No quote"]);
+  assert.ok(Math.abs(nw.investmentsValue - (200 + 300 + 0.001 + 0)) < 1e-9, `counted ${nw.investmentsValue}`);
+  const positions = analysePortfolio(holdings as FinanceData["holdings"]).positions;
+  const read = Object.fromEntries(positions.map(p => [p.name, [p.priced, p.effective]]));
+  assert.deepEqual(read, {
+    "No quote": [false, 200], "Negative quote": [false, 300], "Sub-cent coin": [true, 0.001], "Written off": [true, 0],
+  });
+});

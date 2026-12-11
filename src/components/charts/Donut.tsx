@@ -45,7 +45,11 @@ export function Donut({
 }) {
   const privateText = useChartPrivacy();
   const parts = useMemo(() => foldSlices(slices, "var(--muted-foreground)"), [slices]);
-  const sum = total ?? parts.reduce((n, x) => n + x.value, 0);
+  /* A NEGATIVE SLICE IS NOT A PART OF THE RING, but it is part of the whole: a debit at a
+     broker comes off what the reader owns. `foldSlices` leaves it out of the ring, and it
+     is listed beside the legend so the figure in the hole is the sum of what is shown. */
+  const owed = slices.filter((x) => x.value < 0);
+  const sum = total ?? parts.reduce((n, x) => n + x.value, 0) + owed.reduce((n, x) => n + x.value, 0);
   const model = useMemo(() => ({
     // Named by index: EvilCharts builds a CSS gradient id from each name.
     data: parts.map((x, i) => ({ name: `p${i}`, value: x.value })),
@@ -98,6 +102,14 @@ export function Donut({
               <span className="w-10 text-right text-[11.5px] tnum text-muted-foreground">{pct((x.value / sum) * 100, 0)}</span>
               {x.goTo && <ChevronRight className="size-3 self-center text-muted-foreground/0 group-hover:text-muted-foreground" aria-hidden />}
             </button>
+          </li>
+        ))}
+        {owed.map((x) => (
+          <li key={x.label} className="flex w-full items-baseline gap-2 text-[12.5px]">
+            <span className="size-2 shrink-0 self-center rounded-[2px] border border-muted-foreground/60" aria-hidden />
+            <span className="min-w-0 flex-1 truncate text-muted-foreground">{x.label}</span>
+            <span className="font-semibold tnum"><Money n={x.value} currency={currency} /></span>
+            <span className="w-10 text-right text-[11.5px] tnum text-muted-foreground">{pct((x.value / sum) * 100, 0)}</span>
           </li>
         ))}
       </ul>

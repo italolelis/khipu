@@ -29,6 +29,9 @@ export type Limited = {
 /** A budget that actually caps something. Zero and null are both "no cap". */
 export const isCapped = (c: Limited): boolean => c.budget != null && c.budget > 0;
 
+/** A shorter history does not support a typical month in the table or headline. */
+export const TYPICAL_MIN_MONTHS = 3;
+
 /**
  * Is this Category's cap already contained by its parent's?
  *

@@ -7,10 +7,10 @@ import { Money } from "@/components/ui/money";
 import { Hero } from "@/components/ui/hero";
 import { Page } from "@/components/ui/page";
 import { PORTFOLIO_NAV } from "@/lib/navigation";
-import { coinRows, coinTotals } from "@/lib/coin-view";
+import { coinRows, coinTotals, listNames } from "@/lib/coin-view";
 import { useLiveFeed } from "./use-live-feed";
 import { Dt } from "@/components/ui/date-text";
-import { DISPOSAL_ORDER, type LotHolding } from "@/lib/lots";
+import { DISPOSAL_ORDER, ledgerOverHolding, type LotHolding } from "@/lib/lots";
 import type { CryptoHoldingPeriod } from "@/lib/tax/types";
 import {
   CRYPTO_LABEL, inferAssetClass, type PortfolioSummary, type Position,
@@ -165,9 +165,15 @@ function CryptoReading({ coins, weight, currency, lots, holdingPeriod, asOf }: {
             value={<Money n={t.value.amount} currency={currency} />}
             {...(t.gain
               ? { delta: { amount: t.gain.amount, pct: t.gain.pct, currency, of: "against what you paid" } }
-              : { deltaWithheld: "gain needs a recorded cost to measure against" })}
+              : { deltaWithheld: t.costExcludes.length
+                ? `cost not derivable for ${listNames(t.costExcludes)}, so a gain would be its whole value`
+                : "gain needs a recorded cost to measure against" })}
+            /* A COST NOT DERIVED IS NOT "PAID": a coin carried at market has a value where its
+               cost would be, and summing it said so. */
             note={<>
-              <Money n={t.cost} currency={currency} /> paid · {rows.length} {rows.length === 1 ? "coin" : "coins"} ·{" "}
+              {t.costExcludes.length
+                ? <>cost not derivable for {listNames(t.costExcludes)}</>
+                : <><Money n={t.cost} currency={currency} /> paid</>} · {rows.length} {rows.length === 1 ? "coin" : "coins"} ·{" "}
               {pct(weight)} of the portfolio · {basis}
             </>}
           >
@@ -229,6 +235,11 @@ function Lots({ coins, lots, currency, holdingPeriod, asOf }: {
   });
   if (!withLots.length) return null;
 
+  /* WHAT THE EXCHANGE SAYS IS HELD, per instrument — the sum over the positions of
+     it, since a lot belongs to the instrument and a holding to an account. */
+  const heldOf = (id: string) => coins
+    .filter((c) => c.securityId === id).reduce((n, c) => n + (c.shares ?? 0), 0);
+
   return (
     <div className="mt-4 flex flex-col gap-2">
       <p className="text-[12.5px] leading-relaxed text-muted-foreground">
@@ -240,6 +251,31 @@ function Lots({ coins, lots, currency, holdingPeriod, asOf }: {
       {withLots.map((c) => {
         const mine = lots[c.securityId!]!;
         const cost = mine.reduce((s, l) => s + l.quantity * l.unitCost, 0);
+        const ledger = ledgerOverHolding(mine, heldOf(c.securityId!));
+        /* REFUSED, NOT TRIMMED. The trades on record add up to more than is held, so
+           some left by a route that is not a trade — and which lots, nothing says.
+           Listing them as "still held" with holding periods running would be a
+           claim about dates that may not apply. */
+        if (ledger !== undefined) {
+          return (
+            <ExpandableRow
+              key={c.securityId}
+              open={open === c.securityId}
+              onToggle={() => setOpen(open === c.securityId ? null : c.securityId!)}
+              icon={Layers}
+              title={c.name}
+              testId={`coin-lots-${c.name}`}
+              summary="lots not shown — the trades add up to more than is held"
+            >
+              <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+                The trades on record add up to {coinUnits(ledger)}, but {coinUnits(heldOf(c.securityId!))}{" "}
+                is held. A withdrawal or transfer out is not a trade, so the ledger cannot say which
+                lots it took, and listing them as still held would claim holding periods that may
+                not apply.
+              </p>
+            </ExpandableRow>
+          );
+        }
         return (
           <ExpandableRow
             key={c.securityId}

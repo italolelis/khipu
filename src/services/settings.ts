@@ -80,7 +80,7 @@ export type SettingsPanelData =
     aiConfig: Awaited<ReturnType<typeof getAiConfig>>;
     spend: Awaited<ReturnType<typeof aiSpend>>;
     /** Instruments with a listing matched, of all of them. Two integers, not the table. */
-    coverage: { resolved: number; total: number };
+    coverage: { resolved: number; total: number; misrouted: number };
     /** The setup card's two reads (#83): the application, and the redirect URL to whitelist. No key in either. */
     bankApplication: BankApplicationView;
     redirect: BankConnectReadiness;

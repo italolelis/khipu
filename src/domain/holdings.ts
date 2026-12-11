@@ -168,6 +168,18 @@ export interface HoldingStore {
    */
   value(id: number, valuation: Valuation): Promise<void>;
 
+  /**
+   * Clear a position's market value, but only while a PRICE PROVIDER wrote it.
+   *
+   * FOR A DELIBERATE, ONE-OFF REPAIR, NEVER FOR THE PRICE SYNC. `value` cannot express a
+   * clear and `setManualValue` must not be used for one. The sync does not call this: the
+   * close a stored value was made from cannot be told after the fact, so clearing on a
+   * guess erases real valuations. The `market_value_source = 'provider'` condition is in
+   * the WHERE clause rather than checked beforehand, so a figure the reader typed
+   * between the read and this write survives it.
+   */
+  clearProviderValue(id: number): Promise<void>;
+
   /*  -- wip/147-portfolio -- */
   /**
    * Set or clear a position's market value BY HAND, from `src/app/portfolio/actions.ts`.

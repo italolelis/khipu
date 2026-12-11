@@ -204,6 +204,7 @@ export function Subscriptions({
     .sort((a, b) => b.perYear - a.perYear);
   const ended = rows.filter((s) => s.status === "ended");
   const ignored = rows.filter((s) => s.status === "ignored");
+  const hasCostRows = live.length > 0 || ended.length > 0;
 
   /* One total per currency. See the note above — this is the bug that has
      already shipped once in this codebase. */
@@ -366,20 +367,22 @@ export function Subscriptions({
         badges={<Badge variant="outline">{live.length} live</Badge>}
         actions={
           <>
-            <div className="mr-1 flex items-center rounded-lg bg-surface-2 p-0.5" role="group" aria-label="Show costs per">
-              {(["year", "month"] as const).map((b) => (
-                <button
-                  key={b} type="button" onClick={() => setBasis(b)}
-                  aria-pressed={basis === b}
-                  className={cn(
-                    "rounded-md px-2 py-1 text-[11.5px] font-medium transition-colors",
-                    basis === b ? "bg-background text-foreground shadow-sm" : "text-muted-foreground",
-                  )}
-                >
-                  {b === "year" ? "a year" : "a month"}
-                </button>
-              ))}
-            </div>
+            {hasCostRows && (
+              <div className="mr-1 flex items-center rounded-lg bg-surface-2 p-0.5" role="group" aria-label="Show costs per">
+                {(["year", "month"] as const).map((b) => (
+                  <button
+                    key={b} type="button" onClick={() => setBasis(b)}
+                    aria-pressed={basis === b}
+                    className={cn(
+                      "rounded-md px-2 py-1 text-[11.5px] font-medium transition-colors",
+                      basis === b ? "bg-background text-foreground shadow-sm" : "text-muted-foreground",
+                    )}
+                  >
+                    {b === "year" ? "a year" : "a month"}
+                  </button>
+                ))}
+              </div>
+            )}
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(rematch)}>
               <RefreshCw className="size-3.5" /> Re-check charges
             </Button>
@@ -398,7 +401,7 @@ export function Subscriptions({
             size for ever after the one time it was useful. */}
         {showScan && <div className="mb-1"><DetectedProposals onDone={(m) => { announce(m); setShowScan(false); }} /></div>}
 
-        {!live.length && !ended.length ? (
+        {!hasCostRows ? (
           <Empty>
             Nothing recorded yet. <button type="button" onClick={() => setShowScan(true)}
               className="underline underline-offset-2">Scan your history</button> to find what is

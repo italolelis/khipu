@@ -22,6 +22,7 @@ import { RankedBars } from "@/components/charts/RankedBars";
 import { Donut } from "@/components/charts/Donut";
 import { CommitmentTimeline } from "@/components/charts/CommitmentTimeline";
 import { slot } from "@/components/ui/tone";
+import { bankDataNote } from "@/lib/pillars";
 import { cn } from "@/lib/utils";
 import type { Overview as OverviewData } from "@/lib/signals";
 
@@ -237,6 +238,7 @@ export function Overview({
         <Section title="Where day-to-day money goes"
           badges={"ids" in chosen && view.year.months > 0 && <span className="text-[12px] text-muted-foreground">
             <Money n={view.year.variable / view.year.months} currency={c} /> a month · {chosen.span}
+            {view.year.uncoveredMonths ? ` · ${bankDataNote({ months: view.year.uncoveredMonths, of: view.year.ids.length })}` : ""}
           </span>}>
           <div aria-busy={pending || undefined} className={cn("transition-opacity", pending && "opacity-50")}>
             {view.dayToDay.length
@@ -246,12 +248,19 @@ export function Overview({
                 </p>}
           </div>
         </Section>
-        <Section title="The next twelve months, already committed"
-          badges={<span className="text-[12px] text-muted-foreground">
-            <Money n={data.committed.reduce((n, m) => n + m.total, 0)} currency={c} /> · the diamonds are notice deadlines
-          </span>}>
-          <CommitmentTimeline months={data.committed} pins={data.pins} currency={c} />
-        </Section>
+        {/* NOTHING TRACKED IS NOT €0 COMMITTED. The forecast is built only from
+            subscriptions, so with none tracked every month is 0, and "€0 already
+            committed" told the reader nothing was owed when the truth is that
+            nothing is recorded. /cashflow's CommittedAhead leaves itself out in
+            the same state; so does this. */}
+        {data.committed.some((m) => m.total > 0) && (
+          <Section title="The next twelve months, already committed"
+            badges={<span className="text-[12px] text-muted-foreground">
+              <Money n={data.committed.reduce((n, m) => n + m.total, 0)} currency={c} /> · the diamonds are notice deadlines
+            </span>}>
+            <CommitmentTimeline months={data.committed} pins={data.pins} currency={c} />
+          </Section>
+        )}
       </div>
 
       {/* NO PORTFOLIO CHART AND NO COMPOSITION BAR HERE ANY MORE. Both were on

@@ -31,7 +31,7 @@ export default async function SettingsProvidersPage() {
           few, which is two honest figures contradicting each other in one word. */}
       <SettingsShell
         panel="providers"
-        hint={<>{coverage.resolved}/{coverage.total} matched · {spend.calls ? <span data-privacy-exempt="ai-spend">${spend.totalUsd.toFixed(2)}</span> : "no model"}</>}
+        hint={<>{coverage.resolved}/{coverage.total} matched{coverage.misrouted ? ` · ${coverage.misrouted} ${coverage.misrouted === 1 ? "coin" : "coins"} at the wrong provider` : ""} · {spend.calls ? <span data-privacy-exempt="ai-spend">${spend.totalUsd.toFixed(2)}</span> : "no model"}</>}
       >
         <MarketDataCard />
         <OpenRouterCard

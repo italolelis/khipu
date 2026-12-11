@@ -101,19 +101,37 @@ export type MoneyFlow =
       ownTransfers?: OwnTransfers;
       /** Months of the window left out of the terms above for that gap. */
       ownGapMonths?: number;
+      /**
+       * Months of the window no spending source reaches, left out of the terms above:
+       * `of` is every month the window covers, so "6 of 12 months have bank data" is
+       * `of - months` of `of`. Absent when every month was reached.
+       */
+      uncovered?: { months: number; of: number };
     }
   | { kind: "withheld"; reason: string };
+
+/** "6 of 12 months have bank data": what an average over a window with a gap in its data says it is over. */
+export const bankDataNote = (u: { months: number; of: number }) => `${u.of - u.months} of ${u.of} months have bank data`;
 
 /** `-0` reads as a sign to anything that inspects it, and means nothing. */
 const unsigned = (n: number) => (n === 0 ? 0 : n);
 
 export function moneyFlow(year: YearTotals | undefined, investTarget: number): MoneyFlow {
-  if (year && year.months <= 0 && year.ownGapMonths) {
+  if (year && year.months <= 0 && year.ownGapMonths && !year.uncoveredMonths) {
     return {
       kind: "withheld",
       reason: `every closed month in this window moved most of its income to or from accounts Khipu does not hold`
         + (year.ownTransfers ? ` (${ownTransfersNote(year.ownTransfers)})` : "")
         + ", so none can be split into spent, invested and left over",
+    };
+  }
+  if (year && year.months <= 0 && year.uncoveredMonths) {
+    /* THE DATA, NOT THE FINANCES: months with a broker's dividends and no bank behind
+       them are not months of nothing spent, so there is no figure to average. */
+    return {
+      kind: "withheld",
+      reason: `no bank or card has data for ${year.uncoveredMonths === 1 ? "the closed month" : "any of the closed months"} in this window — `
+        + "a gap in the data, not in the finances — so there is nothing to split into spent, invested and left over",
     };
   }
   if (!year || year.months <= 0) {
@@ -155,6 +173,7 @@ export function moneyFlow(year: YearTotals | undefined, investTarget: number): M
     ...(year.netSales ? { netSales: year.netSales } : {}),
     ...(year.ownTransfers ? { ownTransfers: year.ownTransfers } : {}),
     ...(year.ownGapMonths ? { ownGapMonths: year.ownGapMonths } : {}),
+    ...(year.uncoveredMonths ? { uncovered: { months: year.uncoveredMonths, of: year.ids.length } } : {}),
   };
 }
 

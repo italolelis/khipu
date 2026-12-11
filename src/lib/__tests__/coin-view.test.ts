@@ -12,8 +12,10 @@ import { emptySeries, readLine, type LiveCoin } from "../prices/kraken-live";
    against a cost base of nothing, a stale value in a column that looks live.
 --------------------------------------------------------------------------- */
 
+/* A position whose cost is known: the basis defaults to the value, as a cost does. The
+   tests that want an underived basis say `costBasis: null` on purpose. */
 const pos = (over: Partial<CoinPosition> & { securityId: string | null; name: string }): CoinPosition =>
-  ({ shares: 1, value: 100, costBasis: null, marketValue: 120, priced: true, ...over });
+  ({ shares: 1, value: 100, costBasis: over.value ?? 100, marketValue: 120, priced: true, ...over });
 
 const live = (pair: string, open: number, close: number): Record<string, LiveCoin> => ({
   [pair]: {
@@ -90,7 +92,7 @@ test("rows are largest first; a row with no value goes last", () => {
 test("the total is WITHHELD while any coin has no price, and names how many", () => {
   const rows = coinRows([
     pos({ securityId: "coin:BTC", name: "BTC" }),
-    pos({ securityId: "coin:XYZ", name: "XYZ", priced: false, marketValue: null }),
+    pos({ securityId: "coin:XYZ", name: "XYZ", priced: false, marketValue: null, symbol: "XYZUSDT" }),
   ], {}, "EUR");
   const t = coinTotals(rows);
   assert.equal(t.value, undefined);
@@ -419,4 +421,68 @@ test("coinRows: a day seed that gave up draws no sparkline or change", () => {
   const state = feedOf("AAA/EUR", SPANS[0], [barAt(END, 50)], { gaveUp: { day: true } });
   const [row] = coinRows([pos({ securityId: "coin:AAA", name: "AAA" })], state, "EUR");
   assert.equal(row!.live?.day, undefined);
+});
+
+test("a coin with no symbol is named as having none, and a coin still waiting for its price is not", () => {
+  const waiting = coinRows([pos({ securityId: "coin:XYZ", name: "XYZ", priced: false, marketValue: null, symbol: "XYZUSDT" })], {}, "EUR");
+  assert.equal(coinTotals(waiting).withheld, "1 coin has no price yet");
+
+  const unlisted = coinRows([pos({ securityId: "coin:ABC", name: "ABC", priced: false, marketValue: null, symbol: null })], {}, "EUR");
+  const t = coinTotals(unlisted);
+  assert.equal(t.withheld, "1 coin has no symbol to price from");
+  assert.doesNotMatch(t.withheld!, /no price yet/);
+});
+
+test("a provider-priced coin worth under a cent is priced, not missing", () => {
+  const rows = coinRows([pos({ securityId: "coin:DUST", name: "DUST", shares: 3, value: 0.004, marketValue: 0.001, priced: true })], {}, "EUR");
+  const t = coinTotals(rows);
+  assert.equal(t.withheld, undefined);
+  assert.deepEqual(t.value, { amount: 0.001, basis: "synced" });
+});
+
+test("a coin whose cost basis was never derived has no gain, and its cost is not derivable", () => {
+  const rows = coinRows([pos({ securityId: "coin:BTC", name: "BTC", shares: 1, value: 100, costBasis: null, assetClass: "crypto", marketValue: 120, priced: true })], {}, "EUR");
+  assert.equal(rows[0]!.costUnknown, true);
+  assert.equal(rows[0]!.gain, undefined);
+  assert.equal(coinTotals(rows).gain, undefined);
+});
+
+test("coin totals do not count a carried value as what was paid, and name the coins left out", () => {
+  const rows = coinRows([
+    pos({ securityId: "coin:BTC", name: "BTC", shares: 1, value: 100, costBasis: 100 }),
+    pos({ securityId: "coin:ETH", name: "ETH", shares: 1, value: 100, costBasis: null, assetClass: "crypto", marketValue: 180 }),
+  ], {}, "EUR");
+  const t = coinTotals(rows);
+  assert.equal(t.cost, 100, "the carried value of the underived coin was summed as a cost");
+  assert.deepEqual(t.costExcludes, ["ETH"]);
+  assert.equal(t.gain, undefined);
+});
+
+test("a coin whose cost was never derived has no average cost to draw, and no cost on the line", () => {
+  const state = live("ETH/EUR", 150, 180);
+  const rows = coinRows([
+    pos({ securityId: "coin:ETH", name: "ETH", shares: 1, value: 100, costBasis: null, assetClass: "crypto" }),
+  ], state, "EUR");
+  assert.equal(rows[0]!.avgCost, undefined);
+  const h = holdingLine(rows, state, "day");
+  assert.equal(h.cost, 0, "the line was given a carried value as what you paid");
+});
+
+test("a coin held at two custodians, one at a known cost, keeps the known cost in the total", () => {
+  /* AXX: 100 paid at one custodian, the other's units have no derivable cost. BYY cost 30. */
+  const rows = coinRows([
+    pos({ securityId: "coin:AXX", name: "AXX", shares: 1, value: 100, costBasis: 100, assetClass: "crypto", marketValue: 120 }),
+    pos({ securityId: "coin:AXX", name: "AXX", shares: 1, value: 90, costBasis: null, assetClass: "crypto", marketValue: 125 }),
+    pos({ securityId: "coin:BYY", name: "BYY", shares: 1, value: 30, costBasis: 30, assetClass: "crypto", marketValue: 50 }),
+  ], {}, "EUR");
+  const axx = rows.find((r) => r.name === "AXX")!;
+  assert.equal(axx.costUnknown, true);
+  assert.equal(axx.hasKnownCost, true);
+  assert.equal(axx.knownCost, 100);
+  assert.equal(axx.gain, undefined, "no gain against a cost only partly known");
+  assert.equal(axx.avgCost, undefined);
+  const t = coinTotals(rows);
+  assert.equal(t.cost, 130, "the known 100 of AXX plus the 30 of BYY");
+  assert.deepEqual(t.costExcludes, ["AXX"]);
+  assert.equal(t.gain, undefined);
 });

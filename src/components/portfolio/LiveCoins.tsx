@@ -176,8 +176,13 @@ export function LiveCoins({ rows, feed, pairKey, currency, children }: {
             {
               key: "cost", header: "Cost", align: "right", secondary: true,
               sort: (r) => r.cost,
-              render: (r) => <span className="text-muted-foreground"><Money n={r.cost} currency={currency} /></span>,
-              total: (rs) => <Money n={coinTotals(rs).cost} currency={currency} />,
+              /* A COST NOT DERIVED IS NOT A COST: the carried market value would read as one. */
+              render: (r) => r.costUnknown
+                ? <span className={TONE_TEXT.muted} title="The cost of these units cannot be derived from the imported history">not derivable</span>
+                : <span className="text-muted-foreground"><Money n={r.cost} currency={currency} /></span>,
+              total: (rs) => rs.length > 0 && rs.every((r) => !r.hasKnownCost)
+                ? <span className={TONE_TEXT.muted}>not derivable</span>
+                : <Money n={coinTotals(rs).cost} currency={currency} />,
             },
             {
               key: "value", header: "Worth now", align: "right",
@@ -204,13 +209,17 @@ export function LiveCoins({ rows, feed, pairKey, currency, children }: {
               sort: (r) => r.gain?.amount ?? -Infinity,
               render: (r) => (r.gain
                 ? <GainText amount={r.gain.amount} pct={r.gain.pct} currency={currency} />
-                : <span className={TONE_TEXT.muted}>{r.cost > 0 ? "needs a price" : "no cost recorded"}</span>),
+                : <span className={TONE_TEXT.muted}>{r.costUnknown ? "cost not derivable" : r.cost > 0 ? "needs a price" : "no cost recorded"}</span>),
               /* WITHHELD IN WORDS, like the total beside it — a blank under a
                  column of gains reads as a gain of nothing. */
               total: (rs) => {
                 const t = coinTotals(rs);
                 if (t.gain) return <GainText amount={t.gain.amount} pct={t.gain.pct} currency={currency} />;
-                return <span className={TONE_TEXT.muted}>{t.value ? "no cost recorded" : "needs every price"}</span>;
+                /* The hero's words for a coin left out of the cost: true whether its cost is partly or wholly
+                   unknown, so it never contradicts the Cost total beside it. */
+                const why = !t.value ? "needs every price"
+                  : t.costExcludes.length ? `cost not derivable for ${names(t.costExcludes)}` : "no cost recorded";
+                return <span className={TONE_TEXT.muted}>{why}</span>;
               },
             },
           ]}
@@ -376,7 +385,8 @@ function CoinTiles({ row, line, label, fmtX, why, currency, status }: {
       {row.value && live
         ? <Stat label={`Your ${row.name}`} value={<Money n={row.value.amount} currency={currency} />}
             note={<>
-              {coinUnits(row.quantity!)} {row.name} · paid <Money n={row.cost} currency={currency} />
+              {coinUnits(row.quantity!)} {row.name}
+              {row.costUnknown ? " · cost not derivable" : <> · paid <Money n={row.cost} currency={currency} /></>}
               {row.gain && <> · <GainText amount={row.gain.amount} pct={row.gain.pct} currency={currency} /></>}
               {stale && ", at the last price seen"}
             </>} />

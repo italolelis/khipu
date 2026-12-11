@@ -124,7 +124,7 @@ test("EACH PORTFOLIO TAB READS ONLY WHAT IT DRAWS (ADR-0030)", async () => {
 test("net worth counts cash, investments, property, pensions and the mortgages", async () => {
   const { netWorth } = await getNetWorth(ctx);
   for (const line of ["liquid", "investments", "property", "pensions", "liabilities"] as const) {
-    assert.ok(netWorth[line] > 0, `${line}: ${netWorth[line]}`);
+    assert.ok((netWorth[line] ?? 0) > 0, `${line}: ${netWorth[line]}`);
   }
 });
 

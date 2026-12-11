@@ -16,6 +16,7 @@ export type SecurityView = {
   currency: string | null; exchange: string | null; manualSymbol: boolean;
   resolveError: string | null;
   lastPrice?: number; lastPriceDate?: string; priceDays: number;
+  wrongProvider?: boolean;
 };
 
 /** A price older than this is stale enough to say so. */
@@ -61,7 +62,7 @@ export function MarketDataCard() {
     return () => window.removeEventListener(JOBS_FINISHED, reload);
   }, [reload]);
 
-  const priced = securities?.filter((x) => x.symbol && x.priceDays > 0).length ?? 0;
+  const priced = securities?.filter((x) => x.symbol && x.priceDays > 0 && !x.wrongProvider).length ?? 0;
   const today = Date.now();
 
   return (
@@ -128,6 +129,11 @@ export function MarketDataCard() {
                   </div>
                   {sec.resolveError && (
                     <div className="text-[10.5px] text-[var(--chart-4)]">{sec.resolveError}</div>
+                  )}
+                  {sec.wrongProvider && (
+                    <div className="text-[10.5px] text-[var(--chart-4)]">
+                      A coin, matched by a provider that does not price coins. Its price is not this coin's.
+                    </div>
                   )}
                 </div>
               ),

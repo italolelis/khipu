@@ -68,10 +68,8 @@ import type { CurrencyOption } from "@/lib/money/currency";
  * WHERE THE ROWS DISAGREE IT SAYS SO rather than picking one. One of several
  * reasons stated as THE reason is the same lie in a smaller font.
  */
-function heroWithheld(grants: number, reason: string | null): string {
-  const why = grants === 0
-    ? "nothing recorded yet — record a grant and this becomes what you hold"
-    : reason ?? "no grant can be priced yet — the Scenario reading says why for each";
+function heroWithheld(reason: string | null): string {
+  const why = reason ?? "no grant can be priced yet — the Scenario reading says why for each";
 
   /* AND THE STANDING CLAIM RIDES ALONG, in every branch. khipu-private#48 put "Nothing here is
      part of net worth" in the hero's NOTE, and khipu-private#50 turning the hero into a
@@ -151,6 +149,7 @@ export function Equity({ data, currencies }: {
      because it selects a few columns of one table — the rail's `view` still picks
      which half of the section exists, and that stays shareable. */
   const [columns, setColumns] = useState<GrantsView>("award");
+  const noGrants = grants.length === 0;
   const opened = grants.find((g) => g.id === openSchedule) ?? null;
   const [openVesting, setOpenVesting] = useState(false);
   const [payouts, setPayouts] = useState<Grant | null>(null);
@@ -180,15 +179,18 @@ export function Equity({ data, currencies }: {
                priced; the section still leads with a euro figure now that one can
                be, and the word "Scenario" is what stops it reading like the other
                ten pages. */
-            label={data.total === null ? "Equity" : "Scenario value"}
-            /* WITHHELD WITH A REASON, NEVER A ZERO. €0 would tell a reader their
-               equity is worthless when what happened is that nobody has said what
-               the company is worth — and `Hero`'s type refuses a withheld figure
-               that carries no reason, which is the machinery khipu-private#37 built. */
-            {...(data.total === null
-              ? { withheld: heroWithheld(grants.length, data.withheldReason) }
+            label={data.total === null || noGrants ? "Equity" : "Scenario value"}
+            /* WITHHELD WITH A REASON, NEVER A ZERO, WHEN A GRANT EXISTS BUT NONE CAN BE PRICED. €0 there
+               would tell a reader their equity is worthless when what happened is that nobody has said
+               what the company is worth — and `Hero`'s type refuses a withheld figure that carries no
+               reason, which is the machinery khipu-private#37 built.
+
+               NO GRANTS IS A FIGURE THE APP KNOWS: the value of nothing is 0, and Employers prints the
+               same state as "0". A dash there would read as a figure that is missing. */
+            {...(data.total === null && !noGrants
+              ? { withheld: heroWithheld(data.withheldReason) }
               : {
-                value: <Money n={data.total} currency={baseCurrency} />,
+                value: <Money n={data.total ?? 0} currency={baseCurrency} />,
                 /* THE ASSUMPTION IS PRINTED BESIDE THE FIGURE, and the hero is
                    the figure that most needs it — it is the biggest thing on the
                    screen and the one a reader would screenshot. The first version
@@ -204,7 +206,9 @@ export function Equity({ data, currencies }: {
                    so the count beside it has to be the same one or a reader
                    dividing the two gets a per-unit price that reconciles with
                    nothing. */
-                note: heroNote(vesting.held, data),
+                note: noGrants
+                  ? "none recorded yet · nothing here is part of net worth"
+                  : heroNote(vesting.held, data),
               })}
           >
             {/* NEVER A DEAD BUTTON. A grant needs an employer to sit under, and

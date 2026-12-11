@@ -13,7 +13,7 @@ import { DataTable } from "@/components/ui/data-table";
 import { PropertyDialog } from "@/components/property/PropertyDialog";
 import { Money } from "@/components/ui/money";
 import { useRefresh } from "@/lib/use-refresh";
-import { STATUS_LABEL, STATUS_VARIANT, basisNote } from "@/lib/property/labels";
+import { STATUS_LABEL, STATUS_VARIANT, basisNote, outstandingNote } from "@/lib/property/labels";
 import type { PropertyFormOptions } from "@/lib/property/options";
 import type { PropertyRow } from "@/lib/property/present";
 import type { CurrencyOption } from "@/lib/money/currency";
@@ -58,6 +58,14 @@ export function Property({ data, options, currencies }: {
      understate equity by exactly the debt of whatever was left out, and the
      callout would only have named the value as missing. */
   const debt = counted.reduce((n, p) => n + (p.baseDebt ?? 0), 0);
+  const withConvertibleDebt = counted.filter((p) => p.baseDebt != null);
+  const loansCounted = withConvertibleDebt.reduce((n, p) => n + p.loanCount, 0);
+  const loansRecorded = properties.reduce((n, p) => n + p.loanCount, 0);
+  const debtNote = outstandingNote({
+    debt, loans: loansCounted, excluded: loansRecorded - loansCounted,
+    hasDrawnLoan: withConvertibleDebt.some((p) => p.hasDrawnLoan),
+    noLoans: loansRecorded > 0 ? "no recorded loans could be included in this total" : undefined,
+  });
   /* At cost, not value: "equity at cost" has to mean the same thing here as it
      does on a property's own page, where it is `atCost − debt`. */
   const atCost = counted.reduce((n, p) => n + (p.baseAtCost ?? 0), 0);
@@ -117,9 +125,10 @@ export function Property({ data, options, currencies }: {
               <Stat label="Properties" value={String(properties.length)} />
               <Stat
                 label="Outstanding"
-                value={<Money n={debt} currency={baseCurrency} />}
-                tone="neg"
-                note="what is owed now, not what was borrowed"
+                tone={debt > 0 ? "neg" : "muted"}
+                {...(debt > 0
+                  ? { value: <Money n={debt} currency={baseCurrency} />, note: debtNote }
+                  : { withheld: debtNote })}
               />
               <Stat
                 label="Equity at cost"

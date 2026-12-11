@@ -194,6 +194,81 @@ test("NO UNVALUED ACCOUNT, NO NOTICE", () => {
   assert.doesNotMatch(reading(draw()), /no balance is known/);
 });
 
+test("the accounts table totals converted cash and distinguishes a missing balance from zero", () => {
+  const html = draw(data({ accounts: [
+    { id: "a1", name: "Local cash", kind: "checking", balance: 150, baseBalance: 150, balanceSource: "reported" },
+    { id: "a2", name: "Converted cash", kind: "checking", currency: "USD", balance: 600, baseBalance: 120, balanceSource: "reported" },
+    { id: "a3", name: "Unconverted cash", kind: "checking", currency: "GBP", balance: 200, baseBalance: null, balanceSource: "reported" },
+    { id: "a4", name: "No cash snapshot", kind: "brokerage", balance: 0, baseBalance: 0, balanceWithheld: "Nothing recorded." },
+    { id: "a5", name: "Reported zero", kind: "brokerage", balance: 0, baseBalance: 0, balanceSource: "reported" },
+    { id: "a6", name: "No savings snapshot", kind: "savings", balance: 0, baseBalance: 0, balanceWithheld: "Nothing recorded." },
+  ] }));
+  const table = reading(html.match(/<table\b[\s\S]*?<\/table>/)?.[0] ?? "");
+  assert.match(table, /Cash balance/);
+  assert.match(table, /Checking\s+€270/);
+  assert.match(table, /Unconverted cash \(no exchange rate\)/);
+  assert.match(table, /Local cash[\s\S]*Converted cash/);
+  assert.match(table, /No cash snapshot\s+—\s+—\s+—\s+Nothing recorded\./);
+  assert.match(table, /Reported zero\s+—\s+—\s+€0/);
+  assert.match(table, /Savings\s+—\s+No cash balance is reported/);
+});
+
+test("the group total counts a known balance with no source, leaves out a missing one, and keeps a reported zero", () => {
+  /* The row and the hero already read `balanceWithheld`; the group must agree. */
+  const html = draw(data({ accounts: [
+    { id: "k1", name: "Known no source", kind: "savings", balance: 400, baseBalance: 400 },
+    { id: "k2", name: "Missing one", kind: "savings", balance: 0, baseBalance: 0, balanceWithheld: "Nothing recorded." },
+    { id: "k3", name: "Reported zero", kind: "savings", balance: 0, baseBalance: 0, balanceSource: "reported" },
+    { id: "k4", name: "Only missing", kind: "brokerage", balance: 0, baseBalance: 0, balanceWithheld: "Nothing recorded." },
+  ], holdings: [] }));
+  const table = reading(html.match(/<table\b[\s\S]*?<\/table>/)?.[0] ?? "");
+  assert.match(table, /Savings\s+€400\s+Known no source\s+—\s+—\s+€400\s+Reported zero\s+—\s+—\s+€0\s+Missing one\s+—\s+—\s+—\s+Nothing recorded\./,
+    "sorted known first, the missing one last");
+  assert.doesNotMatch(table, /Savings\s+—\s+No cash balance is reported/);
+  assert.match(table, /Brokerage\s+—\s+No cash balance is reported/, "a group of only missing balances has no total");
+});
+
+test("THE COST-FALLBACK NOTICE SHOWS WHEN IT IS THE ONLY WARNING", () => {
+  const read = reading(draw(data({ holdings: [{ name: "Unpriced Fund", value: 3_000 }] })));
+  assert.match(read, /Held at cost, because no market price is stored: Unpriced Fund/);
+  assert.doesNotMatch(read, /Priced more than/);
+});
+
+test("THE STALE-PRICE NOTICE SHOWS WHEN IT IS THE ONLY WARNING", () => {
+  const read = reading(draw(data({ holdings: [
+    { name: "Priced Fund", value: 80_000, marketValue: 92_000, marketValueAsOf: "2020-01-02", marketValueSource: "provider" },
+  ] })));
+  assert.match(read, /Priced more than 5 days ago: Priced Fund \(2020-01-02\)/);
+  assert.doesNotMatch(read, /Held at cost/);
+});
+
+test("net worth qualifies off-plan property counted at contract price without changing the amount", () => {
+  const property = {
+    id: 1, name: "Off-plan flat", countryCode: null, use: "residential", status: "building",
+    currency: "EUR", atCost: 70_000, value: 70_000, valueBasis: "cost", debt: 0,
+    baseValue: 70_000, paymentScheduleUnknown: true,
+  };
+  const html = draw(data({ accounts: [], holdings: [], properties: [
+    property,
+    { ...property, id: 2, name: "Flat with plan", paymentScheduleUnknown: false },
+    { ...property, id: 3, name: "Appraised flat", valueBasis: "valuation" },
+  ] }));
+  assert.equal(heroOf(html)?.value, "€210,000");
+  assert.match(reading(html), /Off-plan flat: full contract price counted; payment schedule unknown/);
+  assert.doesNotMatch(reading(html), /(?:Flat with plan|Appraised flat): full contract price counted/);
+});
+
+test("the idle-cash section uses the configured threshold that qualified the balance", () => {
+  const read = reading(draw(data({
+    meta: { currency: "EUR", preferences: { idleCashRate: 1.75 } },
+    accounts: [{
+      id: "a1", name: "Cash", kind: "checking", balance: 800, baseBalance: 800, balanceSource: "reported", interestRate: 1.5,
+    }],
+  })));
+  assert.match(read, /Idle cash\s+Liquid accounts yielding under 1\.75%/);
+  assert.match(read, /€800 is earning/);
+});
+
 test("the stat row is four tiles, and gross assets is the one that went", () => {
   /* Five drew as three-then-two, and the hero's own note already says
      "€X of assets, less €Y owed" — the fifth tile repeated a number from four

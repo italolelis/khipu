@@ -1,4 +1,4 @@
--- Every dividend, one row per payer-day-currency, NET OF THE TAX WITHHELD ON IT,
+-- Every dividend, one row per payer-day-currency-instrument, NET OF THE TAX WITHHELD ON IT,
 -- oldest first. SQLite.
 --
 -- THE DIVIDEND-TYPED PREDICATE LIVES HERE, and `./performance-income.sql`,
@@ -24,7 +24,7 @@
 -- CASH BASIS, NET PER PAYER-DAY. A broker that reverses a payment books the credit,
 -- the reversal and a second credit — at different amounts, over two days, when it
 -- restates in bulk — and counting only the positive rows read twenty on ten. The
--- rows are SUMMED SIGNED per (day, currency, payer), so a reversal cancels what it
+-- rows are SUMMED SIGNED per (day, currency, payer, instrument), so a reversal cancels what it
 -- reverses and a withholding-tax row lands on the payment it was taken from. A tax
 -- row can be POSITIVE too (a refund), which is why `amount > 0` is gone.
 --
@@ -55,6 +55,7 @@ with family as (
     t.currency                                 as currency,
     coalesce(t.counterparty, t.description)    as payer,
     t.description                              as description,
+    t.security_id                              as security_id,
     t.amount                                   as raw_amount,
     case when lower(t.description) like 'dividend tax%' then 1 else 0 end as is_tax
   from transactions t
@@ -69,6 +70,33 @@ with family as (
       )
       or (lower(t.description) like 'dividend tax%' and t.movement is null)
     )
+),
+-- TWO INSTRUMENTS UNDER ONE NAME PAYING ON ONE DAY ARE TWO ROWS. Grouping them by the
+-- name alone merged them onto the lower id (`min`), and a sold position's id then took
+-- the held one's payment and its forecast. So an identified row is grouped by its
+-- instrument, and `named` counts the instruments a payer-day names.
+named as (
+  select on_date, currency, payer,
+         min(security_id)                as only_id,
+         count(distinct security_id)     as ids
+  from family
+  where security_id is not null
+  group by on_date, currency, payer
+),
+-- AN UNIDENTIFIED ROW STILL NETS AGAINST ITS DIVIDEND. A withholding-tax line the
+-- broker did not tie to an instrument takes the one instrument its payer-day names,
+-- so it lands on that dividend. When two instruments share the name that day it is
+-- not guessed onto either: it keeps no instrument and stays under the name.
+filed as (
+  select
+    f.on_date, f.currency, f.payer, f.description, f.raw_amount, f.is_tax,
+    case
+      when f.security_id is not null then f.security_id
+      when n.ids = 1 then n.only_id
+    end                                       as instrument
+  from family f
+  left join named n
+    on n.on_date = f.on_date and n.currency = f.currency and n.payer = f.payer
 )
 select
   on_date                       as "date",
@@ -78,7 +106,11 @@ select
      by its tax line; the tax line's only when it stands alone (a refund). */
   coalesce(min(case when is_tax = 0 then description end), min(description))
                                 as "description",
-  currency                      as "currency"
-from family
-group by on_date, currency, payer
-order by on_date, payer, currency
+  currency                      as "currency",
+  /* THE INSTRUMENT the row is filed under (see `filed`), so a payer can be matched to
+     a holding by what it IS and not by what it is called. Null when the row names no
+     instrument and its payer-day names two. */
+  instrument                    as "securityId"
+from filed
+group by on_date, currency, payer, instrument
+order by on_date, payer, currency, coalesce(instrument, '')

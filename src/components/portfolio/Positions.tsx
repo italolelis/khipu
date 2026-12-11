@@ -10,7 +10,7 @@ import { setSecuritySymbol } from "@/app/prices/actions";
 import { pct } from "@/lib/format";
 import { Money } from "@/components/ui/money";
 import { DEFAULT_PAGE_SIZE } from "@/lib/page-size";
-import { costOf, inferAssetClass, inferGeography, type PortfolioSummary } from "@/lib/portfolio";
+import { costOf, inferAssetClass, inferGeography, isCostUnknown, type PortfolioSummary } from "@/lib/portfolio";
 import { TONE_TEXT } from "@/components/ui/tone";
 import { cn } from "@/lib/utils";
 
@@ -105,8 +105,14 @@ export function Positions({ summary, currency, accountNames }: {
             {
               key: "cost", header: "Cost", align: "right", secondary: true,
               sort: costOf,
-              render: (p) => <span className="text-muted-foreground"><Money n={costOf(p)} currency={currency} /></span>,
-              total: (rows) => <Money n={rows.reduce((s, p) => s + costOf(p), 0)} currency={currency} />,
+              /* A COST NOT DERIVED IS NOT A COST: the carried market value would read as one. The total
+                 counts only the costs that are known, so it agrees with the rows above it. */
+              render: (p) => isCostUnknown(p)
+                ? <span className="text-muted-foreground" title="The cost of these units cannot be derived from the imported history">not derivable</span>
+                : <span className="text-muted-foreground"><Money n={costOf(p)} currency={currency} /></span>,
+              total: (rows) => rows.length > 0 && rows.every(isCostUnknown)
+                ? <span className="text-muted-foreground">not derivable</span>
+                : <Money n={rows.filter((p) => !isCostUnknown(p)).reduce((s, p) => s + costOf(p), 0)} currency={currency} />,
             },
             {
               key: "mv", header: "Market value", align: "right",

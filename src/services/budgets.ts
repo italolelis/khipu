@@ -44,6 +44,7 @@ import { validateBudgetPlan, type CheckedBudget } from "@/lib/ai/validate";
 import { budgetsUnderPressure } from "@/lib/planning";
 import { getProfile, profileBrief } from "@/lib/profile";
 import { hasCredentials } from "@/lib/sources/credentials";
+import { TYPICAL_MIN_MONTHS } from "@/lib/budget-limits";
 import type { Scope } from "@/lib/scope";
 import { defineJobOperation } from "./jobs";
 import { apiKeyOf, guarded } from "./ai";
@@ -86,7 +87,7 @@ export type BudgetSuggestion = { categoryId: string; name: string; monthly: numb
 /** The suggestions with the currency they are in, so no amount travels without one. */
 export type BudgetSuggestions = { currency: string; suggestions: BudgetSuggestion[] };
 
-/** A trimmed mean of what was actually spent, rounded to 5, nesting inside parents. Not saved. */
+/** Average closed-month spending, rounded to 5, nesting inside parents. Not saved. */
 export const suggestBudgets = defineOperation({
   name: "suggestBudgets",
   permission: "khipu.budgets.read",
@@ -184,7 +185,7 @@ export type BudgetPlanResult = {
 /** What the model is shown, or the refusal that says why there is nothing to show. */
 async function planInputs(scope: Scope) {
   const summary = await budgetSummary(scope);
-  const stats = (await categoryStats(scope)).filter((c) => c.months >= 2);
+  const stats = (await categoryStats(scope)).filter((c) => c.months >= TYPICAL_MIN_MONTHS);
   if (!stats.length) throw new OperationRefused("Not enough categorised history yet to propose anything.");
   if (summary.expectedIncome <= 0) {
     throw new OperationRefused("No income found, so there is nothing to budget against.");
