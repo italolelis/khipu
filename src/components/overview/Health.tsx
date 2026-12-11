@@ -89,7 +89,7 @@ export function ScoreAside({ data }: { data: Overview }) {
             };
           })}
         >
-          <span data-slot="score-value" className="font-display text-[46px] leading-none font-semibold tracking-tight tnum max-sm:text-[34px]">
+          <span data-slot="score-value" className="font-display text-[46px] leading-none font-semibold tracking-tight max-sm:text-[34px]">
             {h.score}
           </span>
           <span className="mt-0.5 text-[11px] text-muted-foreground">of {h.measurable}</span>

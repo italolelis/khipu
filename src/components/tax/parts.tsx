@@ -252,7 +252,7 @@ export function LineDrawer({ pack, line, formName, onClose }: {
         <div className="flex flex-col gap-1">
           <div className="flex items-baseline justify-between gap-3">
             {line.figure !== null
-              ? <span className="tnum font-display text-[32px] leading-none"><Money n={line.figure} currency={pack.currency} decimals={showsCents(line)} /></span>
+              ? <span className="font-display text-[32px] leading-none"><Money n={line.figure} currency={pack.currency} decimals={showsCents(line)} /></span>
               : <span className="text-muted-foreground">No figure yet</span>}
             {line.figure !== null && <CopyButton value={line.figure} locale={pack.locale} cents={showsCents(line)} />}
           </div>

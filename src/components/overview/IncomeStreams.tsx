@@ -73,7 +73,7 @@ function Body({ w, order, currency }: { w: IncomeWindow; order: string[]; curren
       <div className="grid gap-3 sm:gap-5 lg:grid-cols-2">
         <div className="flex flex-col gap-3">
           <div>
-            <Link href={links.income} title={title} data-slot="income-total" className="tnum text-[28px] font-semibold leading-none hover:underline">
+            <Link href={links.income} title={title} data-slot="income-total" className="text-[28px] font-semibold leading-none hover:underline">
               <Money n={w.income} currency={currency} />
             </Link>
             {" "}<span className="ml-1 text-[12px] text-muted-foreground">a month</span>

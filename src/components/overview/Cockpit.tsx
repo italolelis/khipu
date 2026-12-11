@@ -155,7 +155,7 @@ export function MonthSoFar({ data }: { data: Overview }) {
     <Section title={`${f.label.split(" ")[0]} so far`}
       badges={<span className="text-[12px] text-muted-foreground">day {f.day} of {f.days}</span>}>
       <div className="flex flex-col gap-1.5">
-          <div className="text-[22px] font-semibold leading-tight tracking-tight tnum"><Money n={f.spentVariable} currency={c} /></div>
+          <div className="text-[22px] font-semibold leading-tight tracking-tight"><Money n={f.spentVariable} currency={c} /></div>
           <p className="text-[12px] text-muted-foreground">
             discretionary · a typical month is <Money n={f.typicalVariable} currency={c} />
           </p>

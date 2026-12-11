@@ -1074,7 +1074,9 @@ carries the full argument, including why this replaced the old system serif.
   column to align to, which is what tabular figures are for. So the rule is by where the
   figure sits, not "every figure": **in a column or a row of tiles, tabular** (`.tnum`);
   **alone at display size, proportional**. Stat tiles (22px, read as a row) stay tabular
-  and do not show the gap.
+  and do not show the gap. The same holds for every lone figure at 24px and up (net
+  worth and income on Overview, a tax figure, a Grant's pair), and
+  `design-system.test.ts` refuses a class string that sets one large and tabular.
 - **Its label:** sentence case above the number, in the label face, so the number
   terminates the reading. See *Labels* below.
 - **Everything in a column:** tabular figures (`.tnum`). Also anything that ticks in

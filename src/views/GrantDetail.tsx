@@ -377,7 +377,7 @@ export function GrantDetail({ data, currencies }: {
             <>
               <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2">
                 <span className="flex flex-col gap-1">
-                  <span className="font-display text-[26px] leading-none tnum">
+                  <span className="font-display text-[26px] leading-none">
                     <Money n={realised} currency={grant.currency} />
                   </span>
                   <span className="text-[11.5px] text-muted-foreground">
@@ -389,7 +389,7 @@ export function GrantDetail({ data, currencies }: {
                      figure rather than a note under that one. A promise and a
                      bank balance render alike the moment they share a total. */
                   <span className="flex flex-col gap-1">
-                    <span className="font-display text-[26px] leading-none tnum text-muted-foreground">
+                    <span className="font-display text-[26px] leading-none text-muted-foreground">
                       <Money n={owed} currency={grant.currency} />
                     </span>
                     <span className="text-[11.5px] text-muted-foreground">

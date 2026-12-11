@@ -29,7 +29,7 @@ export function Owned({ data }: { data: Overview }) {
       <div className="flex flex-col gap-3">
         <div>
           <Link href="/networth" className="text-[12px] text-muted-foreground underline-offset-2 hover:underline">Net worth</Link>
-          <div data-slot="net-worth" className="text-[28px] leading-tight font-semibold tracking-tight tnum">
+          <div data-slot="net-worth" className="text-[28px] leading-tight font-semibold tracking-tight">
             <Money n={nw.net} currency={c} />
           </div>
           {data.portfolioChange && (
