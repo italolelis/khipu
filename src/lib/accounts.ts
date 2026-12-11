@@ -10,6 +10,9 @@ import type { BalanceSource } from "@/lib/schema";
 import { today } from "@/lib/clock";
 import { sourceFreshness, type Freshness, type FreshnessAccount, type StaleThresholds } from "@/lib/source-freshness";
 import type { Scope } from "@/lib/scope";
+import { memo } from "@/lib/cache";
+import { accountLabel } from "@/lib/transactions/account-label";
+import type { PaletteDirectory } from "@/lib/command-palette";
 
 /* ---------------------------------------------------------------------------
    Every account, and how it got here.
@@ -224,13 +227,41 @@ export function freshnessAccount(a: {
  * which is all `freshnessAccount` maps, and no balance, position or rate.
  */
 export async function staleSourceFreshness(scope: Scope, thresholds: StaleThresholds): Promise<Freshness> {
-  const rows = await scope.store.reports.accountActivity();
+  const rows = await accountActivity(scope);
   return sourceFreshness(
     rows.map((r) => freshnessAccount({
       institution: r.institution, origin: originOf(r.sourceKey, r.institution), lastActivity: r.lastActivity,
     })),
     today(), thresholds,
   );
+}
+
+/**
+ * The frame's one read of the reader's accounts, MEMOISED PER REQUEST because two things
+ * in the frame read it: the stale count above and the palette's directory below. Two
+ * calls on every route would be the same query twice for the same answer.
+ */
+const accountActivity = (scope: Scope) =>
+  memo(`account-activity:${scope.userId}`, () => scope.store.reports.accountActivity());
+
+/**
+ * Every account and Source by the name a reader knows it by, for the command palette
+ * (#112). The account as Transactions' rows name it ("Wise EUR", `accountLabel`), and
+ * each Source once. An account added by hand has no Source, so it adds none.
+ */
+export async function accountDirectory(scope: Scope): Promise<PaletteDirectory> {
+  const rows = await accountActivity(scope);
+  const sourceName = (institution: string | null) => mintedSourceLabel(institution) ?? institutionLabel(institution);
+  const sources = new Map<string, string>();
+  for (const r of rows) {
+    if (r.institution && originOf(r.sourceKey, r.institution) !== "manual" && !sources.has(r.institution)) {
+      sources.set(r.institution, sourceName(r.institution));
+    }
+  }
+  return {
+    accounts: rows.map((r) => ({ id: r.id, label: accountLabel(sourceName(r.institution), r.name) })),
+    sources: [...sources].map(([key, label]) => ({ key, label })).sort((a, b) => a.label.localeCompare(b.label)),
+  };
 }
 
 /** What deleting an account would take with it. Shown before, never after. */

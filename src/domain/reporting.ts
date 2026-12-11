@@ -1172,6 +1172,8 @@ export type AccountOverviewRow = {
  */
 export type AccountActivityRow = {
   id: string;
+  /** The account's own name, for the command palette (#112); a row names it with its institution. */
+  name: string;
   institution: string | null;
   sourceKey: string | null;
   /** The newest transaction's date, or null for an account with none. */

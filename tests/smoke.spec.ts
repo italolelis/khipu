@@ -4618,3 +4618,39 @@ test.describe("the phone's bottom bar", () => {
     await expect(bar.getByRole("group")).toHaveCount(0);
   });
 });
+
+test.describe("the command palette", () => {
+  /* #112. What the palette OFFERS is unit-tested on the table (`command-palette.test.ts`);
+     these are the claims only a browser can check: the shortcut opens it from a page, the
+     keyboard picks a row, the bar's control opens it on a phone, and the search row lands on
+     the All tab's own filter. */
+  const palette = (page: Page) => page.locator('[data-slot="command-palette"]');
+
+  test("CTRL+K OPENS IT, A TYPED NAME AND ENTER GO THERE, AND ESCAPE CLOSES IT", async ({ page }) => {
+    await page.goto("/budget");
+    await page.waitForLoadState("domcontentloaded");
+    await page.keyboard.press("Control+k");
+    await expect(palette(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(palette(page)).toHaveCount(0);
+
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox", { name: /Go to a page/ }).fill("rules");
+    await expect(page.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/transactions\/rules$/);
+    await expect(palette(page)).toHaveCount(0);
+  });
+
+  test("THE BAR'S CONTROL OPENS IT ON EVERY WIDTH, AND THE SEARCH ROW LANDS ON THE ALL TAB'S FILTER @responsive", async ({ page }) => {
+    await page.goto("/cashflow");
+    await page.waitForLoadState("domcontentloaded");
+    await page.locator('[data-slot="palette-trigger"]').click();
+    await page.getByRole("combobox", { name: /Go to a page/ }).fill("zzqx");
+    const rows = page.getByRole("option");
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toHaveText(/Search transactions for “zzqx”/);
+    await rows.first().click();
+    await expect(page).toHaveURL(/\/transactions\?q=zzqx$/);
+  });
+});

@@ -7,7 +7,8 @@
 -- page's: five correlated subqueries per account, a count, a newest day, a
 -- balance and its date and two import lookups, of which freshness reads one.
 -- Paying for the other four before every page render was the cost; this is the
--- one.
+-- one. The account's name rides along for the command palette (#112), which
+-- names accounts from the same read rather than paying for a second one.
 --
 -- A CORRELATED SUBQUERY RATHER THAN A JOIN, as in the overview: a LEFT JOIN
 -- from `accounts` to `transactions` fans out one row per transaction before the
@@ -15,6 +16,7 @@
 -- account, the same belt and braces the overview carries.
 select
   a.id                as "id",
+  a.name              as "name",
   a.institution       as "institution",
   a.source_key        as "sourceKey",
   (select max(t.date) from transactions t

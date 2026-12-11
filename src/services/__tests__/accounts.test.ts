@@ -77,7 +77,7 @@ test("THE FRAME'S NARROW READ: ONE ROW PER ACCOUNT, WITH ITS NEWEST DAY AND NOTH
   const byId = new Map(rows.map((r) => [r.id, r]));
   assert.deepEqual(
     { ...byId.get(dated.id) },
-    { id: dated.id, institution: "ing", sourceKey: "src-a", lastActivity: "2026-05-09" },
+    { id: dated.id, name: "Dated", institution: "ing", sourceKey: "src-a", lastActivity: "2026-05-09" },
   );
   assert.equal(byId.get(empty.id)?.lastActivity, null, "an account with no rows has no day, not an invented one");
 });

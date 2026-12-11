@@ -342,3 +342,24 @@ heading is the section naming itself.
 - **Links that said "Settings" and meant "connect a bank" now point at the tab**: the onboarding
   step, the empty states of the money pages, the Cockpit's sync gap. Links that meant a key or a
   model (stale prices, the unpriced portfolio) stay on `/settings`, which is Providers.
+
+## The command palette reads the same table (#112)
+
+⌘K or Ctrl+K anywhere, or the Search control in the bar (a magnifier on a phone), opens
+`chrome/command-palette.tsx`. ADR-0038 left it out of the redesign because a search box that
+did nothing was a claim the app could not keep; it is drawn now because every row in it goes
+somewhere.
+
+- **Its places are the navigation table**, built by `placeEntries` in `lib/command-palette.ts`:
+  every rail row, the avatar's two doors, and every tab of a static section at the address
+  `subHref` gives it. A record's readings (Property, a tax year) are left out, because they
+  need a record the palette cannot name. `command-palette.test.ts` walks `SUB_NAVS` and fails
+  if a tab is missing, so adding a tab adds it here with no list to edit.
+- **Accounts and Sources come from the frame** (`Frame.directory`), from the same memoised
+  `accountActivity` read as the stale count, so the palette costs no extra query. An account goes to
+  `/transactions?account=…`, the All tab's own filter; a Source goes to `/sources`.
+- **Searching transactions is a link, not a query.** The last row for any text is
+  `/transactions?q=…`, which the All tab's server query already reads and paginates. The
+  palette does not fetch rows, so there is no second search with its own ranking.
+- **The trigger is outside `app-bar-actions`**, like the Sources status: it opens a way to go
+  somewhere, and that cluster is a whitelist of actions on the app.

@@ -19,11 +19,12 @@
    AGENTS.md warns about.
 --------------------------------------------------------------------------- */
 import { getDbStats } from "@/db/queries";
-import { staleSourceFreshness } from "@/lib/accounts";
+import { accountDirectory, staleSourceFreshness } from "@/lib/accounts";
 import { staleThresholdsOf } from "@/lib/preferences";
 import { memo } from "@/lib/cache";
 import { onboarding, type Onboarding } from "@/lib/onboarding";
 import type { RailCounts } from "@/lib/navigation";
+import type { PaletteDirectory } from "@/lib/command-palette";
 import { getProfile, type Profile } from "@/lib/profile";
 import { computeOverview } from "@/lib/signals";
 import { moneyFlowWindow, type MoneyFlowWindow } from "@/lib/money-flow-read";
@@ -69,6 +70,8 @@ export type Frame = {
   profile: Profile;
   /** What the rail counts (#102). Only what the frame's own reads can answer; see `RailCounts`. */
   counts: RailCounts;
+  /** Accounts and Sources by name, for the command palette (#112). The stale count's own read, memoised. */
+  directory: PaletteDirectory;
 };
 
 /**
@@ -94,13 +97,14 @@ export const getFrame = defineOperation({
        profile only for the threshold, which `getProfile` returns, so the read is chained off
        that one promise and the other two reads do not queue behind it. */
     const profileRead = getProfile(ctx.scope);
-    const [stats, profile, review, freshness] = await Promise.all([
+    const [stats, profile, review, freshness, directory] = await Promise.all([
       getDbStats(ctx.scope), profileRead, reviewQueueCount(ctx.scope),
       profileRead.then((p) => {
         const t = staleThresholdsOf(p.preferences);
         return memo(`stale-sources:${ctx.scope.userId}:${t.sync}:${t.file}`, () => staleSourceFreshness(ctx.scope, t));
       }),
+      accountDirectory(ctx.scope),
     ]);
-    return { stats, profile, counts: { review: review.reviewCount, stale: freshness.stale.length } };
+    return { stats, profile, counts: { review: review.reviewCount, stale: freshness.stale.length }, directory };
   },
 });

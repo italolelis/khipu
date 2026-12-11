@@ -8,6 +8,7 @@ import { AccountMenu } from "@/components/chrome/account-menu";
 import { startSyncAll } from "@/app/sources/actions";
 import { callAction } from "@/lib/call-action";
 import { JobStatus } from "@/components/chrome/job-status";
+import { PaletteTrigger } from "@/components/chrome/command-palette";
 import { notifyJobsChanged } from "@/lib/job-events";
 import { Button } from "@/components/ui/button";
 import { usePrivacyControl } from "@/lib/privacy-control";
@@ -130,6 +131,11 @@ export function AppBar({
             `sm:hidden` is `display: none`, so a wide screen, whose sidebar has the row,
             has exactly one Sources link. */}
         <SourcesStatus counts={counts} />
+
+        {/* THE PALETTE'S DOOR (#112), OUTSIDE `app-bar-actions` like the status above:
+            it opens a way to go somewhere, which the whitelisted cluster refuses to
+            hold. ⌘K reaches the same dialog from anywhere. */}
+        <PaletteTrigger />
 
         {/* NO SECTION MENU. Every section is a row in the rail to the left, and
             keeping a menu here as well would be two navigations in two shapes — the

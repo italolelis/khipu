@@ -8,6 +8,7 @@
 -- repeats the overview's, so the two adapters return the same sequence.
 select
   a.id                as "id",
+  a.name              as "name",
   a.institution       as "institution",
   a.source_key        as "sourceKey",
   (select max(t.date) from transactions t

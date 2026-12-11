@@ -7,6 +7,8 @@ import { callAction } from "@/lib/call-action";
 import { PrivacyControlContext } from "@/lib/privacy-control";
 import { useRefresh } from "@/lib/use-refresh";
 import { BottomBar } from "@/components/chrome/bottom-bar";
+import { CommandPalette } from "@/components/chrome/command-palette";
+import type { PaletteDirectory } from "@/lib/command-palette";
 import { SectionRail } from "@/components/chrome/sidebar";
 import { PrivacyProvider } from "@/components/ui/money";
 
@@ -33,8 +35,10 @@ import { PrivacyProvider } from "@/components/ui/money";
    box. Fixed positioning keeps one rail, one bar, and one scrolling column.
 --------------------------------------------------------------------------- */
 
+const EMPTY_DIRECTORY: PaletteDirectory = { accounts: [], sources: [] };
+
 export function Frame({
-  rail, privacy = false, counts, owner, signedIn = false, bar, children,
+  rail, privacy = false, counts, directory = EMPTY_DIRECTORY, owner, signedIn = false, bar, children,
 }: {
   /**
    * The stored rail state, read from the profile on the SERVER.
@@ -61,6 +65,8 @@ export function Frame({
    * that drew the page and costs the page nothing.
    */
   counts?: RailCounts;
+  /** Accounts and Sources by name, for the command palette (#112). Empty when the frame did not load them. */
+  directory?: PaletteDirectory;
   /** Whose avatar sits at the rail's foot, and whether there is a session to end. */
   owner?: string;
   signedIn?: boolean;
@@ -122,6 +128,7 @@ export function Frame({
   };
 
   return (
+    <CommandPalette directory={directory}>
     <PrivacyControlContext.Provider value={{ on: privacyOn, set: setPrivacy }}>
     <PrivacyProvider value={privacyOn}>
     <div data-rail={state} data-privacy={privacyOn ? "on" : undefined}
@@ -142,6 +149,7 @@ export function Frame({
     </div>
     </PrivacyProvider>
     </PrivacyControlContext.Provider>
+    </CommandPalette>
   );
 }
 
