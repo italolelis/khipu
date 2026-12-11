@@ -10,7 +10,7 @@ import { SectionTabs } from "@/components/chrome/section-tabs";
    the reading the rail landed on put 236 words above the fold at 1440×900 against
    a budget of 160. Nine became five (see `SETTINGS_PANELS`) and Categories and rules then left for
    Transactions (ADR-0038), so four, and Connections then left for Sources (#116), so
-   three: Providers, Financial profile and Preferences. What is left is
+   three: Providers, Your situation and Preferences. What is left is
    configuration only: `docs/adr/0001-settings-is-configuration-only.md`.
 
    AND IT COST WHAT `/portfolio` COSTS, which was the other thing wrong with a page

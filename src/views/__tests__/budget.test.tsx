@@ -159,7 +159,7 @@ test("AN INCOME THE APP DOES NOT HAVE IS WITHHELD, NOT SUBTRACTED FROM ZERO", ()
   assert.doesNotMatch(hero.value, /0|1,500/);
   /* And the callout still says what to do about it — the reason on the hero
      replaced a caption, not the instruction. */
-  assert.match(reading(html), /No take-home pay on file.*Financial profile/s);
+  assert.match(reading(html), /No take-home pay on file.*Your situation/s);
 });
 
 test("an inferred income says so in the line that is not behind a click", () => {

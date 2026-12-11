@@ -56,7 +56,7 @@ export type ApiSourceDescriptor = Pick<
  * for Sources' Connections tab (#116) and keeps its name here because this Operation is
  * the API's and `getSettings` is still how that tab reads.
  */
-export type SettingsPanel = "connections" | "providers" | "financial-profile" | "preferences";
+export type SettingsPanel = "connections" | "providers" | "situation" | "preferences";
 
 /** What each panel draws, tagged so a page can narrow the union with `expectPanel`. */
 export type SettingsPanelData =
@@ -83,7 +83,7 @@ export type SettingsPanelData =
     redirect: BankConnectReadiness;
   }
   | {
-    panel: "financial-profile";
+    panel: "situation";
     profile: Awaited<ReturnType<typeof getProfile>>;
     jurisdictions: ReturnType<typeof jurisdictionOptions>;
     /** What to ask per residence, by pack code. */
@@ -127,10 +127,10 @@ export const getSettings = defineOperation({
         ]);
         return { panel: "providers", connections, aiConfig, spend, coverage, bankApplication, redirect: bankConnectReadiness() };
       }
-      case "financial-profile": {
+      case "situation": {
         const [profile, inferredTakeHome] = await Promise.all([getProfile(scope), inferTakeHomePay(scope)]);
         return {
-          panel: "financial-profile", profile,
+          panel: "situation", profile,
           jurisdictions: jurisdictionOptions(),
           fieldsByCode: Object.fromEntries(JURISDICTIONS.map((j) => [j.code, j.fields])),
           inferredTakeHome,

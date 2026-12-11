@@ -53,7 +53,7 @@ test("A TAB IS FOUND BY ITS OWN NAME OR WITH ITS SECTION'S", () => {
   assert.equal(hrefs("rules")[0], "/transactions/rules");
   assert.equal(hrefs("port ret")[0], "/portfolio/returns");
   assert.equal(hrefs("connections")[0], "/sources/connections");
-  assert.equal(hrefs("financial")[0], "/settings/financial-profile");
+  assert.equal(hrefs("situation")[0], "/settings/situation");
 });
 
 test("EACH WORD MUST START A WORD, so a fragment from the middle of one finds nothing", () => {

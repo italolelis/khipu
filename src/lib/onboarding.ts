@@ -266,7 +266,7 @@ export async function onboarding(scope: Scope): Promise<Onboarding> {
         "\"how much am I saving\" is measured against — without it, Khipu has to guess from " +
         "your deposits, and a bonus or a quiet month throws that off.",
       done: statedIncome,
-      href: "/settings/financial-profile",
+      href: "/settings/situation",
       cta: "Add take-home pay",
       detail: statedIncome ? "set" : "currently guessed from your deposits",
     },

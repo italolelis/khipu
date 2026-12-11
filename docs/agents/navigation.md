@@ -182,8 +182,9 @@ the strip with a count on Review (`SectionTabs`' `counts` prop), read through
 
 ### Settings and Account are tabs at routes (khipu-private#413)
 
-Settings' three panels are `/settings` (Providers), `/settings/financial-profile` and
-`/settings/preferences`. Categories and rules was `/settings/rules` until ADR-0038 moved it
+Settings' three panels are `/settings` (Providers), `/settings/situation` (Your situation) and
+`/settings/preferences`. Your situation was called Financial profile until it was renamed to
+stop reading as a second Profile beside Account's; `/settings/financial-profile` redirects. Categories and rules was `/settings/rules` until ADR-0038 moved it
 (see the next section), and Connections was the bare `/settings` until #116 moved it to
 Sources (see "Sources is three tabs");
 Account's three readings
@@ -322,7 +323,7 @@ heading is the section naming itself.
   old address is the moved one. `/settings` itself is not on the list, because it still has a
   page and `moved-routes.test.ts` refuses a `from` with one: a bookmark to it lands on
   Providers, not a 404.
-- **Settings keeps exactly Providers, Financial profile and Preferences**, all title-led, so
+- **Settings keeps exactly Providers, Your situation (then Financial profile) and Preferences**, all title-led, so
   `TITLE_ROUTES` lost `/settings/providers` (the page is gone). The Sources tabs lead with a
   figure and are not on it: Connections' is its count of live connections, which it can defend,
   so it is a `Hero` and not a `PageTitle`. Two source-reading tests hold the folders to the

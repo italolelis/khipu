@@ -22,7 +22,7 @@ const TABS: Array<[string, string]> = [
 
    These were buried inside a collapsed panel at the bottom of a 367-line form
    that also asked about church tax. The line drawn here is: if changing it
-   alters a NUMBER, it belongs in the financial profile; if it only alters how
+   alters a NUMBER, it belongs on Your situation; if it only alters how
    that number is drawn, it belongs here.
 
    ROWS THAT SAVE ON CHANGE, NOT A FORM WITH A SAVE BUTTON. The first version was

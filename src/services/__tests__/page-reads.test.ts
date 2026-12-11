@@ -59,7 +59,7 @@ test("EACH SETTINGS PANEL READS ITS OWN DATA AND DRAWS ONLY API SOURCES", async 
   assert.equal(typeof providers.redirect.https, "boolean");
   assert.doesNotMatch(JSON.stringify(providers.bankApplication), /PRIVATE|BEGIN/);
 
-  const profile = expectPanel(await getSettings(ctx, { panel: "financial-profile" }), "financial-profile");
+  const profile = expectPanel(await getSettings(ctx, { panel: "situation" }), "situation");
   assert.ok(profile.jurisdictions.length > 0);
   assert.ok(Object.keys(profile.fieldsByCode).length > 0);
 
@@ -135,7 +135,7 @@ test("A PROPERTY'S READING COMPUTES ONLY WHAT ITS TAB SHOWS (ADR-0030)", async (
 /* khipu-private#438 BEGIN */
 test("THE FINANCIAL PROFILE PANEL CARRIES THE INFERRED TAKE-HOME, WITHHELD WITH A REASON ON AN EMPTY READER", async () => {
   const { ctx } = await fresh();
-  const { inferredTakeHome } = expectPanel(await getSettings(ctx, { panel: "financial-profile" }), "financial-profile");
+  const { inferredTakeHome } = expectPanel(await getSettings(ctx, { panel: "situation" }), "situation");
   assert.ok("withheld" in inferredTakeHome && inferredTakeHome.withheld.length > 0);
 });
 /* khipu-private#438 END */

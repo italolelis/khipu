@@ -120,7 +120,7 @@
   /* AN INNER BLOCK HAS TO BE VISIBLE AGAINST THE CARD IT SITS IN, and this was
      `#242423` — the same value as `--card`. So every `bg-surface-2` block in the
      dark theme was invisible: the committed-spend rows on Budget, the callouts
-     under every hero, the tax note on Financial profile, all of them drawn as a
+     under every hero, the tax note on Your situation, all of them drawn as a
      surface and rendering as flat card. It reads as muddy rather than as broken,
      which is why it survived — and it is why the dark screenshots look like one
      grey expanse while the light ones have structure.

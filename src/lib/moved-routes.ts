@@ -75,6 +75,9 @@ export const MOVED_ROUTES: readonly MovedRoute[] = [
   /* PROVIDERS TOOK `/settings` when Connections left (#116): the first tab left is the
      bare route (`subHref`). `/settings` itself is not listed: it still has a page. */
   { from: "/settings/providers", to: "/settings" },
+  /* THE TAB WAS RENAMED, NOT MOVED: "Financial profile" read as a second Profile beside
+     Account's, so it is Your situation, at the route its name gives (`SETTINGS_PANELS`). */
+  { from: "/settings/financial-profile", to: "/settings/situation" },
   /* AN OLD CONNECTIONS BOOKMARK IS THE BARE `/settings`, CARRYING THE CONSENT RESULT (#116). Before
      Connections left, the bank callback landed on `/settings?bank=...&reason=...&source=...`, and a
      reader may have kept it. Only the request with the result parameter moves: the bare path is

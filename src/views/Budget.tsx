@@ -1,5 +1,6 @@
 "use client";
 import { Fragment, useMemo, useState, useTransition } from "react";
+import Link from "next/link";
 import { ProposeBudgets } from "@/components/budget/ProposeBudgets";
 import { Callout, Empty, Section } from "@/components/ui/section";
 import { TONE_VAR } from "@/components/ui/tone";
@@ -221,7 +222,7 @@ export function Budget({
           {...(summary.incomeSource === "none"
             ? {
               withheld: "no take-home pay on file, so there is nothing to subtract "
-                + "budgets from — set it under Financial profile",
+                + "budgets from — set it in Settings, under Your situation",
             }
             : {
               value: <Money n={unplanned} currency={cur} />,
@@ -332,15 +333,17 @@ export function Budget({
 
         {summary.incomeSource === "none" && (
           <Callout variant="warn">
-            No take-home pay on file, so there is nothing to budget against. Set it under
-            Financial profile.
+            No take-home pay on file, so there is nothing to budget against. Set it under{" "}
+            <Link href="/settings/situation" className="underline underline-offset-2">Your situation</Link>{" "}
+            in Settings.
           </Callout>
         )}
 
         {summary.incomeSource === "observed" && summary.observedIncome > 0 && (
           <Callout title="Income is inferred from what landed in your accounts, not from a figure you set">
             Measured over the last {summary.incomeMonths} complete months. A bonus, a refund or a
-            quiet month all move it — entering your take-home pay under Financial profile makes
+            quiet month all move it — entering your take-home pay under{" "}
+            <Link href="/settings/situation" className="underline underline-offset-2">Your situation</Link> makes
             every figure here firmer.
           </Callout>
         )}

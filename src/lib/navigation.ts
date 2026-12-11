@@ -267,7 +267,7 @@ export const SETTINGS_SECTION: NavItem = {
      categories and rules, provider keys, ...", which was the second such version:
      Connections left for Sources (#116) and rules for Transactions (ADR-0038), so
      it names what is here, its three tabs (`SETTINGS_PANELS`). */
-  blurb: "Provider keys, your financial profile, and how the app behaves.",
+  blurb: "Provider keys, your situation, and how the app behaves.",
 };
 
 /** Every row the rail draws: places that show money, and Sources. Not Settings or Account (`AVATAR_MENU`), and no Import or Connections row: they are Sources' tabs (`SOURCES_NAV`). */
@@ -640,8 +640,14 @@ export const SETTINGS_PANELS: SubSection[] = [
     blurb: "Keys for the services Khipu borrows: share prices for your investments, and the optional model that turns findings into a written plan. It never does the arithmetic." },
   /* The second sentence — "this is what makes the figures yours rather than
      generic" — was a pitch for the reading to somebody already inside it. */
-  { key: "financial-profile", label: "Financial profile", icon: UserRound,
-    blurb: "Where you pay tax, what you take home, and what you are aiming at." },
+  /* "YOUR SITUATION", NOT "FINANCIAL PROFILE". Account has a Profile tab (a name and an
+     email), and two tabs called Profile read as one thing in two places; the question
+     was asked of exactly that. This tab is not about who the reader is but about the
+     facts and targets every figure is measured against, which is why it stays in
+     Settings and Account stays identity. The blurb names the three cards in their own
+     words. `/settings/financial-profile` redirects (`MOVED_ROUTES`). */
+  { key: "situation", label: "Your situation", icon: UserRound,
+    blurb: "Where you pay tax, what you take home, what you're aiming for, and when to flag something." },
   { key: "preferences", label: "Preferences", icon: SlidersHorizontal,
     blurb: "How the app behaves. Nothing here changes a number." },
 ];

@@ -2123,9 +2123,9 @@ test.describe("navigation", () => {
 
 test.describe("settings", () => {
   test("tax fields follow the selected jurisdiction", async ({ page }) => {
-    // Its own route since khipu-private#413. The section is "financial-profile" since
+    // Its own route since khipu-private#413. The section is "situation" since
     // identity moved out to Account.
-    await page.goto("/settings/financial-profile");
+    await page.goto("/settings/situation");
     // The fields live in the "About you" card, which ships shut since the
     // profile became three read-first cards (khipu-private#436).
     await page.getByRole("button", { name: /About you/ }).click();
@@ -2151,7 +2151,7 @@ test.describe("settings", () => {
     // Since khipu-private#436 the profile is three cards that ship shut. The Thresholds are
     // "When to flag", and their fields wait behind "Adjust" even with the card
     // open (khipu-private#437): the card lists only what was changed.
-    await page.goto("/settings/financial-profile");
+    await page.goto("/settings/situation");
     const field = page.getByText("Flag a single position above (% of portfolio)");
     await expect(field).toBeHidden();
     await page.getByRole("button", { name: /When to flag/ }).click();
@@ -2228,16 +2228,16 @@ test.describe("settings", () => {
     /* PROVIDERS IS THE BARE ROUTE AND THE FIRST TAB: Connections, which was both,
        left for Sources (#116, ADR-0038), and a bookmark to `/settings` must land on a
        page. Three tabs are left, and Connections is none of them. */
-    await expect(tabs.getByRole("link")).toHaveText(["Providers", "Financial profile", "Preferences"]);
+    await expect(tabs.getByRole("link")).toHaveText(["Providers", "Your situation", "Preferences"]);
     await expect(tabs.getByRole("link", { name: "Providers", exact: true }))
       .toHaveAttribute("aria-current", "page");
     await expect(page.getByText("OpenRouter").first()).toBeVisible();
 
-    await tabs.getByRole("link", { name: "Financial profile" }).click();
-    await expect(page).toHaveURL(/\/settings\/financial-profile$/);
+    await tabs.getByRole("link", { name: "Your situation" }).click();
+    await expect(page).toHaveURL(/\/settings\/situation$/);
     await expect(page.getByText("OpenRouter")).toBeHidden();
     // And the strip follows the URL, which is what makes the mark trustworthy.
-    await expect(tabs.getByRole("link", { name: "Financial profile" }))
+    await expect(tabs.getByRole("link", { name: "Your situation" }))
       .toHaveAttribute("aria-current", "page");
     await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);
     // Back returns to the first panel at the bare route.
@@ -2753,7 +2753,7 @@ const PAGES = [
   /* SETTINGS' PANELS AND ACCOUNT'S READINGS ARE ROUTES TOO (khipu-private#413). Each is on
      `TITLE_ROUTES`, so this loop asserts the title shape and no card on every one.
      Providers is the bare `/settings` above since Connections left (#116). */
-  "/settings/financial-profile", "/settings/preferences",
+  "/settings/situation", "/settings/preferences",
   "/account/security", "/account/tokens",
   /* Goals' Retirement tab, for the same reason. */
   "/goals/retirement",
@@ -2814,7 +2814,7 @@ async function openRoute(page: Page, route: string): Promise<string> {
  */
 const UNPORTED = [
   "/transactions", "/transactions/rules", "/settings", "/insurance", "/account",
-  "/settings/financial-profile", "/settings/preferences",
+  "/settings/situation", "/settings/preferences",
   "/account/security", "/account/tokens",
 ] as const;
 

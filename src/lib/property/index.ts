@@ -2554,7 +2554,7 @@ export function holdingReading(p: {
     : undefined;
 
   if (!home) {
-    return { withheld: "needs your tax residence, which has not been set (Settings, Financial profile)", treatyNotice };
+    return { withheld: "needs your tax residence, which has not been set (Settings, Your situation)", treatyNotice };
   }
   const rule = getJurisdiction(home).property?.holdingPeriod;
   if (!rule) {

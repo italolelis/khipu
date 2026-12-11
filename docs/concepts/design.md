@@ -117,7 +117,7 @@ strings, 889 words of it. Explanation behind a click is where explanation belong
 and the per-institution export hint on `/sources/import` is that pattern chosen as the
 answer to this very problem; budgeting it would penalise the fix.
 
-That also settled the Financial profile reading, which was 190 words. 54 of them
+That also settled the Financial profile reading (Your situation now), which was 190 words. 54 of them
 were German tax explanation rendered inline by `ProfileForm`, which builds its
 jurisdiction fields by hand and so never went through `Field` — two renderers with
 one length rule between them and the second had never heard of it. They go behind

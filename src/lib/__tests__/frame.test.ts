@@ -200,7 +200,7 @@ test("THE CONFIGURATION RAIL IS THREE READINGS, and it is configuration that is 
   const keys = SETTINGS_PANELS.map((p) => p.key);
 
   assert.deepEqual(keys,
-    ["providers", "financial-profile", "preferences"],
+    ["providers", "situation", "preferences"],
     "the configuration rail is no longer the readings khipu-private#113 settled on — if a "
     + "reading has been added, argue first that it CHANGES something");
 

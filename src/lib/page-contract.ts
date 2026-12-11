@@ -69,7 +69,7 @@ export const TITLE_ROUTES = [
      configuration and report nothing. `/settings/rules` left this list when the page
      became a Transactions tab (ADR-0038): a Rule is how a queue gets emptied, not
      configuration, and the tab leads with the count of them. */
-  "/settings/financial-profile", "/settings/preferences",
+  "/settings/situation", "/settings/preferences",
   "/account/security", "/account/tokens",
 ] as const;
 

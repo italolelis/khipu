@@ -73,7 +73,7 @@ test("SETTINGS' THREE PANELS AND ACCOUNT'S THREE READINGS ARE TABS AT ROUTES (kh
      it left for Sources (ADR-0038), and the first remaining tab takes the bare route,
      which is what keeps a bookmark to `/settings` on a page instead of a 404. */
   assert.deepEqual(SETTINGS_NAV.items.map((i) => subHref(SETTINGS_NAV, i.key)), [
-    "/settings", "/settings/financial-profile", "/settings/preferences",
+    "/settings", "/settings/situation", "/settings/preferences",
   ]);
   assert.equal(SETTINGS_NAV.items[0]!.key, "providers");
   assert.deepEqual(ACCOUNT_NAV.items.map((i) => subHref(ACCOUNT_NAV, i.key)), [

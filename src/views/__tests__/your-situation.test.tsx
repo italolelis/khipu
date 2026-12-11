@@ -17,9 +17,9 @@ const EXPORTS_KEY = Number(process.versions.node.split(".")[0]) >= 23 ? "exports
 mock.module("@/app/profile/actions", {
   [EXPORTS_KEY]: { saveProfileAction: async () => ({ ok: true, message: "" }) },
 } as unknown as Parameters<typeof mock.module>[1]);
-mockNavigation("/settings/financial-profile");
+mockNavigation("/settings/situation");
 
-const { FinancialProfile } = await import("@/views/FinancialProfile");
+const { YourSituation } = await import("@/views/YourSituation");
 const { AboutYouCard } = await import("@/components/settings/AboutYouCard");
 const { TargetsCard } = await import("@/components/settings/TargetsCard");
 const { FlagThresholdsCard } = await import("@/components/settings/FlagThresholdsCard");
@@ -46,14 +46,14 @@ const profile = (over: Partial<Profile> = {}): Profile => {
 };
 
 const tab = (p: Profile) => render(
-  <FinancialProfile profile={p} jurisdictions={jurisdictions} fieldsByCode={fieldsByCode} />);
+  <YourSituation profile={p} jurisdictions={jurisdictions} fieldsByCode={fieldsByCode} />);
 const card = (Card: typeof AboutYouCard, p: Profile) => text(render(
   <Card profile={p} jurisdictions={jurisdictions} fieldsByCode={fieldsByCode} />));
 
 test("THE TAB KEEPS THE TITLE-ROUTE PAGE CONTRACT, populated and with nothing set", () => {
-  pageContract(tab(profile()), "/settings/financial-profile");
+  pageContract(tab(profile()), "/settings/situation");
   pageContract(tab(profile({ residence: null, taxAnswers: {}, preferences: { ...DEFAULT_PREFERENCES } })),
-    "/settings/financial-profile, nothing set");
+    "/settings/situation, nothing set");
 });
 
 test("THERE ARE THREE CARDS, EACH SHUT, EACH SHOWING ITS CURRENT VALUES", () => {
@@ -128,7 +128,7 @@ test("WHAT YOU'RE AIMING FOR SHOWS BOTH TARGETS", () => {
 });
 
 test("TAKE-HOME PAY IS MASKED UNDER PRIVACY MODE", (t) => {
-  privacyContract(t, "/settings/financial-profile", () => tab(profile()));
+  privacyContract(t, "/settings/situation", () => tab(profile()));
 });
 
 test("NO CARD PRINTS A NON-FIGURE, SHUT OR OPEN", () => {
@@ -185,7 +185,7 @@ test("NO CARD PRINTS A NON-FIGURE, SHUT OR OPEN", () => {
   });
 
   test("THE INFERRED FIGURE IS MASKED UNDER PRIVACY MODE", (t) => {
-    privacyContract(t, "/settings/financial-profile", () => render(
+    privacyContract(t, "/settings/situation", () => render(
       <AboutYouCard profile={zero()} jurisdictions={jurisdictions} fieldsByCode={fieldsByCode}
         inferredTakeHome={inferred} defaultOpen />));
   });
