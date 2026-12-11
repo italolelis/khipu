@@ -46,7 +46,12 @@ export const DATE_FORMATS: ReadonlyArray<{ key: DateFormat; label: string; examp
 
 export type Preferences = {
   /* --- what counts as enough, or too much --- */
-  /** Months of committed spend the emergency fund should cover. */
+  /**
+   * Months of LIVING COSTS the emergency fund should cover: fixed costs and
+   * day-to-day spending, not investing. It said "committed spend" while the runway
+   * it is compared against was already divided by living costs (`signals.ts`
+   * § cashPositionOf), so the setting named one figure and the finding used another.
+   */
   emergencyMonths: number;
   /**
    * People who depend on the reader's income, a non-negative whole number. The

@@ -15143,7 +15143,7 @@ components:
         emergency_months:
           type: number
           format: decimal
-          description: Months of committed spend the emergency fund should cover.
+          description: Months of living costs (fixed costs and day-to-day spending, not investing) the emergency fund should cover.
         dependants:
           type: integer
           format: int32

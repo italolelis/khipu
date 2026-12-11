@@ -8664,7 +8664,7 @@ export interface components {
         Preferences: {
             /**
              * Format: decimal
-             * @description Months of committed spend the emergency fund should cover.
+             * @description Months of living costs (fixed costs and day-to-day spending, not investing) the emergency fund should cover.
              */
             emergency_months: number;
             /**

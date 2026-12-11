@@ -756,6 +756,13 @@ toward saving and is already subtracted here, so a month can save a fifth of its
 income and leave nothing over.
 _Avoid_: Surplus, unallocated surplus, savings.
 
+**Living costs**:
+Fixed costs and day-to-day spending: what it costs to live for a month, without
+investing. What an emergency fund is measured in, and what the runway is divided
+by: contributions are the first thing a shock stops, so counting them would make
+the runway shorter the more a reader saves.
+_Avoid_: Committed spend (that is a Commitment scope, looking forward), expenses.
+
 ### How data gets in
 
 Four words the Settings page has used interchangeably since it was built, which
