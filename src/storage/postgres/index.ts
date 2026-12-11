@@ -256,7 +256,18 @@ function importerFacts(incoming: NewTransaction): Partial<NewTransaction> {
 
 /**
  * THE CONFLICT CLAUSE OF A TRANSACTION UPSERT: the importer's facts, EXCEPT that a
- * row whose `internal_reason` is `manual` keeps its flag and its reason.
+ * row a PERSON flagged internal keeps its flag and its reason. That is a row whose
+ * `internal_reason` is `manual`, and also a LEGACY HAND-SET row: internal, no reason,
+ * `manual_category` set and no Category.
+ *
+ * THE SECOND HALF IS THE MARK ADR-0026 READS. Every flag set before migration 000017
+ * has a NULL reason, and `updateTransaction` sets `manual_category` on every write
+ * while every other writer of that column also sets a Category, so internal +
+ * manual_category + no Category is a hand flag (`src/lib/internal-upgrade.ts` step 1
+ * calls it `manual` on exactly this test). Guarding only `manual` left those rows to
+ * the importer until the one-off upgrade had run, and on a database where it had not,
+ * a re-sync quietly cleared every old hand-marked transfer: the rows came back as
+ * income and spending, uncategorised, with nothing on screen saying why.
  *
  * A person who marked a row internal made a decision no re-import has the standing
  * to reverse, and `is_internal` is in `IMPORTER_OWNS` because a re-import must
@@ -276,8 +287,10 @@ function importerFacts(incoming: NewTransaction): Partial<NewTransaction> {
  */
 function transactionConflictSet(incoming: NewTransaction): Record<string, unknown> {
   const set: Record<string, unknown> = { ...importerFacts(incoming) };
+  const t = schema.transactions;
+  const handSet = sql`(${t.internalReason} = 'manual' or (${t.internalReason} is null and ${t.isInternal} and ${t.manualCategory} and ${t.categoryId} is null))`;
   const guarded = (column: { name: string }) =>
-    sql`case when ${schema.transactions.internalReason} = 'manual' then ${column} else excluded.${sql.identifier(column.name)} end`;
+    sql`case when ${handSet} then ${column} else excluded.${sql.identifier(column.name)} end`;
   if ("isInternal" in set) set.isInternal = guarded(schema.transactions.isInternal);
   if ("internalReason" in set) set.internalReason = guarded(schema.transactions.internalReason);
   return set;

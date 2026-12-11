@@ -41,6 +41,21 @@ test("EACH MONTH OF THE CHART IS A LINK TO THAT MONTH'S CREDITS", () => {
   void text;
 });
 
+/* A STREAM'S SHARE IS PRINTED AS A PERCENTAGE OF THE INCOME, NOT OF ONE PER CENT.
+   `income-flow.ts` keeps `share` as a fraction — its own test asserts the shares
+   sum to 1 — and `pct` takes a percentage, so passing it through unscaled printed
+   a salary that was 82% of the income as "1%" and every smaller stream as "0%".
+   Nothing on the screen betrayed it: a column of small percentages beside large
+   amounts looks like a share column. The expected figures are worked by hand. */
+test("EACH STREAM'S SHARE IS ITS PERCENTAGE OF THE INCOME", () => {
+  const split = incomeFlows(
+    [month("2026-01", 1000, [{ ...SAL, amount: 800 }, { categoryId: "s-rent", category: "Rental income", bucket: "income", amount: 200 }])],
+    ["2026-01"], "2026-03-10");
+  const rows = text(render(<IncomeStreams flows={split} initial="last" currency="EUR" />));
+  assert.match(rows, /Salary\s*80%/);
+  assert.match(rows, /Rental income\s*20%/);
+});
+
 test("STREAMS THAT ADD UP TO MORE THAN THE INCOME ARE SAID, NOT DRAWN NEGATIVE", () => {
   const over = incomeFlows(
     [month("2026-01", 1000, [{ ...SAL, amount: 900 }, { categoryId: "c-g", category: "Groceries", bucket: "variable", amount: 300 }])],
