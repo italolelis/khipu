@@ -20,6 +20,7 @@
 --------------------------------------------------------------------------- */
 import { getDbStats } from "@/db/queries";
 import { staleSourceFreshness } from "@/lib/accounts";
+import { staleThresholdsOf } from "@/lib/preferences";
 import { memo } from "@/lib/cache";
 import { onboarding, type Onboarding } from "@/lib/onboarding";
 import type { RailCounts } from "@/lib/navigation";
@@ -96,8 +97,8 @@ export const getFrame = defineOperation({
     const [stats, profile, review, freshness] = await Promise.all([
       getDbStats(ctx.scope), profileRead, reviewQueueCount(ctx.scope),
       profileRead.then((p) => {
-        const threshold = p.preferences.sourceStaleDays;
-        return memo(`stale-sources:${ctx.scope.userId}:${threshold}`, () => staleSourceFreshness(ctx.scope, threshold));
+        const t = staleThresholdsOf(p.preferences);
+        return memo(`stale-sources:${ctx.scope.userId}:${t.sync}:${t.file}`, () => staleSourceFreshness(ctx.scope, t));
       }),
     ]);
     return { stats, profile, counts: { review: review.reviewCount, stale: freshness.stale.length } };

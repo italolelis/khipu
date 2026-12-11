@@ -8709,9 +8709,14 @@ export interface components {
             equity_price_age_days: number;
             /**
              * Format: int32
-             * @description A Source whose newest day is older than this many days is called stale.
+             * @description A Source on sync whose newest day is older than this many days is called stale.
              */
-            source_stale_days: number;
+            sync_stale_days: number;
+            /**
+             * Format: int32
+             * @description A Source read from files whose newest day is older than this many days is called stale.
+             */
+            file_stale_days: number;
             risk_tolerance: string;
             /** Format: decimal */
             horizon_years: number;
@@ -8787,7 +8792,9 @@ export interface components {
             /** Format: int32 */
             equity_price_age_days?: number;
             /** Format: int32 */
-            source_stale_days?: number;
+            sync_stale_days?: number;
+            /** Format: int32 */
+            file_stale_days?: number;
             risk_tolerance?: string;
             /** Format: decimal */
             horizon_years?: number;

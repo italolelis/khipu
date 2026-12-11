@@ -10,7 +10,7 @@
    Nothing in this file may import the database.
 --------------------------------------------------------------------------- */
 
-import { DEFAULT_SOURCE_STALE_DAYS } from "@/lib/source-freshness";
+import { DEFAULT_STALE_DAYS, type StaleThresholds } from "@/lib/source-freshness";
 
 /** The model's own confidence scale, which is what the threshold is measured on. */
 export type AutoRuleConfidence = "high" | "medium" | "low";
@@ -97,15 +97,19 @@ export type Preferences = {
    */
   equityPriceAgeDays: number;
   /**
-   * A Source whose newest day is older than this many days is called stale (#103).
-   *
-   * A DEFAULT, NOT A LAW, like every threshold here. Fourteen is a judgement: a
-   * Source that syncs has failed well inside it, and a reader who imports a
-   * Statement monthly is told so for the second half of the month, which is true.
-   * One who imports quarterly will want it longer. Read by `lib/source-freshness.ts`,
-   * the one function the Sources hero and the rail's count share.
+   * A Source on SYNC whose newest day is older than this many days is called stale
+   * (#103). A DEFAULT, NOT A LAW, like every threshold here: a week with nothing new
+   * means the Connection has stopped. Read by `lib/source-freshness.ts`, the one
+   * function the Sources hero and the rail's count share, which argues the split.
    */
-  sourceStaleDays: number;
+  syncStaleDays: number;
+  /**
+   * A Source read from FILES whose newest day is older than this many days is called
+   * stale. Forty-five because a monthly Statement covers up to its month's last day
+   * and is imported some time in the next; fourteen, the first version, called it
+   * stale for half of every month. A reader who imports quarterly will want it longer.
+   */
+  fileStaleDays: number;
   riskTolerance: RiskTolerance;
   /** Years until the money is needed. Drives how drawdown is framed. */
   horizonYears: number;
@@ -219,7 +223,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   netMonthlyIncome: 0,
   concentrationWarn: 25,
   equityPriceAgeDays: 365,
-  sourceStaleDays: DEFAULT_SOURCE_STALE_DAYS,
+  syncStaleDays: DEFAULT_STALE_DAYS.sync,
+  fileStaleDays: DEFAULT_STALE_DAYS.file,
   riskTolerance: "moderate",
   horizonYears: 15,
   retirementDate: "",
@@ -282,3 +287,7 @@ export function effectiveHorizon(
     : { years: prefs.horizonYears, basis: "typed" };
 }
 
+
+/** The per-Route stale thresholds a reader's preferences set, in the shape `sourceFreshness` takes. */
+export const staleThresholdsOf = (p: Pick<Preferences, "syncStaleDays" | "fileStaleDays">): StaleThresholds =>
+  ({ sync: p.syncStaleDays, file: p.fileStaleDays });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  DEFAULT_SOURCE_STALE_DAYS, sourceFreshness, type FreshnessAccount,
+  DEFAULT_STALE_DAYS, sourceFreshness, type FreshnessAccount,
 } from "@/lib/source-freshness";
 
 /* ---------------------------------------------------------------------------
@@ -40,12 +40,12 @@ test("A SOURCE WITH ACCOUNTS BUT NO ROWS HAS NO AGE, so it is not stale and is n
 test("EXACTLY AT THE THRESHOLD IS STILL CURRENT; ONE DAY PAST IT IS STALE", () => {
   /* "Stale" means older than the threshold, so a threshold of 14 days tolerates a
      latest day fourteen days ago. */
-  const atEdge = sourceFreshness([acct({ latest: "2026-06-16" })], TODAY, 14);
+  const atEdge = sourceFreshness([acct({ latest: "2026-06-16" })], TODAY, { file: 14 });
   assert.equal(atEdge.sources[0]!.ageDays, 14);
   assert.equal(atEdge.stale.length, 0);
   assert.deepEqual(atEdge.headline, { kind: "current", latest: "2026-06-16" });
 
-  const past = sourceFreshness([acct({ latest: "2026-06-15" })], TODAY, 14);
+  const past = sourceFreshness([acct({ latest: "2026-06-15" })], TODAY, { file: 14 });
   assert.equal(past.sources[0]!.ageDays, 15);
   assert.equal(past.stale.length, 1);
 });
@@ -64,7 +64,7 @@ test("THE HEADLINE NAMES THE OLDEST SOURCE AND ITS AGE, and the count is every s
     acct({ source: "a", label: "Alpha", latest: "2026-05-01" }),
     acct({ source: "b", label: "Beta", latest: "2026-06-01" }),
     acct({ source: "c", label: "Gamma", latest: "2026-06-29" }),
-  ], TODAY, 14);
+  ], TODAY, { file: 14 });
   assert.deepEqual(f.headline, { kind: "stale", label: "Alpha", ageDays: 60, latest: "2026-05-01" });
   assert.deepEqual(f.stale.map((s) => s.label), ["Alpha", "Beta"], "oldest first");
   assert.equal(f.stale.length, 2);
@@ -102,13 +102,38 @@ test("A DAY IN THE FUTURE IS AGE ZERO, not a negative age", () => {
   assert.deepEqual(f.stale, []);
 });
 
-test("THE THRESHOLD HAS A NAMED DEFAULT, and a nonsense one falls back to it", () => {
-  const old = (days: number) => {
-    const d = new Date(Date.UTC(2026, 5, 30) - days * 86_400_000).toISOString().slice(0, 10);
-    return acct({ latest: d });
-  };
-  assert.equal(sourceFreshness([old(DEFAULT_SOURCE_STALE_DAYS)], TODAY).stale.length, 0);
-  assert.equal(sourceFreshness([old(DEFAULT_SOURCE_STALE_DAYS + 1)], TODAY).stale.length, 1);
-  assert.equal(sourceFreshness([old(DEFAULT_SOURCE_STALE_DAYS + 1)], TODAY, Number.NaN).stale.length, 1);
-  assert.equal(sourceFreshness([old(DEFAULT_SOURCE_STALE_DAYS)], TODAY, -3).stale.length, 0);
+const daysAgo = (days: number) =>
+  new Date(Date.UTC(2026, 5, 30) - days * 86_400_000).toISOString().slice(0, 10);
+
+test("EACH ROUTE HAS ITS NAMED DEFAULT, and a nonsense threshold falls back to it", () => {
+  const file = (days: number) => acct({ latest: daysAgo(days) });
+  const sync = (days: number) => acct({ source: "bunq", label: "bunq", route: "api", latest: daysAgo(days) });
+  assert.equal(sourceFreshness([file(DEFAULT_STALE_DAYS.file)], TODAY).stale.length, 0);
+  assert.equal(sourceFreshness([file(DEFAULT_STALE_DAYS.file + 1)], TODAY).stale.length, 1);
+  assert.equal(sourceFreshness([sync(DEFAULT_STALE_DAYS.sync)], TODAY).stale.length, 0);
+  assert.equal(sourceFreshness([sync(DEFAULT_STALE_DAYS.sync + 1)], TODAY).stale.length, 1);
+  assert.equal(sourceFreshness([file(DEFAULT_STALE_DAYS.file + 1)], TODAY, { file: Number.NaN }).stale.length, 1);
+  assert.equal(sourceFreshness([sync(DEFAULT_STALE_DAYS.sync)], TODAY, { sync: -3 }).stale.length, 0);
+});
+
+test("A MONTHLY STATEMENT IS NOT STALE A FORTNIGHT ON, a quiet sync is", () => {
+  /* The owner's call (#113): the first version had one threshold of fourteen days, and
+     a Source read from monthly Statements was "stale" for half of every month. Twenty
+     days is past a week of sync and well inside a Statement's month. */
+  const f = sourceFreshness([
+    acct({ source: "amex", label: "Amex", route: "csv", latest: daysAgo(20) }),
+    acct({ source: "bunq", label: "bunq", route: "api", latest: daysAgo(20) }),
+  ], TODAY);
+  assert.deepEqual(f.stale.map((s) => [s.label, s.route]), [["bunq", "sync"]]);
+});
+
+test("A SOURCE WITH ANY ACCOUNT ON SYNC IS JUDGED AS SYNC", () => {
+  /* Its newest day dates it; a file account beside a synced one must not lend the
+     Connection a month of grace it has not earned. */
+  const f = sourceFreshness([
+    acct({ source: "bunq", label: "bunq", route: "csv", latest: daysAgo(10) }),
+    acct({ source: "bunq", label: "bunq", route: "api", latest: daysAgo(12) }),
+  ], TODAY);
+  assert.equal(f.sources[0]!.route, "sync");
+  assert.equal(f.stale.length, 1);
 });

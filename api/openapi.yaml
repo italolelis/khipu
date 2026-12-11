@@ -15122,7 +15122,8 @@ components:
         - net_monthly_income
         - concentration_warn
         - equity_price_age_days
-        - source_stale_days
+        - sync_stale_days
+        - file_stale_days
         - risk_tolerance
         - horizon_years
         - retirement_date
@@ -15176,11 +15177,16 @@ components:
           type: integer
           format: int32
           description: A share price older than this many days is called old.
-        source_stale_days:
+        sync_stale_days:
           type: integer
           format: int32
           minimum: 0
-          description: A Source whose newest day is older than this many days is called stale.
+          description: A Source on sync whose newest day is older than this many days is called stale.
+        file_stale_days:
+          type: integer
+          format: int32
+          minimum: 0
+          description: A Source read from files whose newest day is older than this many days is called stale.
         risk_tolerance:
           type: string
           x-extensible-enum: [CONSERVATIVE, MODERATE, AGGRESSIVE]
@@ -15297,7 +15303,11 @@ components:
         equity_price_age_days:
           type: integer
           format: int32
-        source_stale_days:
+        sync_stale_days:
+          type: integer
+          format: int32
+          minimum: 0
+        file_stale_days:
           type: integer
           format: int32
           minimum: 0

@@ -50,7 +50,7 @@ const currencies: CurrencyOption[] = [
 const draw = (accounts: AccountOverview[], days = 14) =>
   render(<Sources
     accounts={accounts} currencies={currencies}
-    freshness={sourceFreshness(accounts.map(freshnessAccount), TODAY, days)}
+    freshness={sourceFreshness(accounts.map(freshnessAccount), TODAY, { sync: days, file: days })}
   />);
 
 const bank = (over: Partial<AccountOverview> = {}) => account({
@@ -97,7 +97,7 @@ test("THE HERO SAYS \"All current\" WITH THE LATEST DAY WHEN NOTHING IS STALE, a
 
 test("THE HERO AND THE RAIL COUNT READ ONE FUNCTION, so the page cannot say \"All current\" over a stale Source", () => {
   const accounts = [account({ lastActivity: "2026-03-01" })];
-  const freshness = sourceFreshness(accounts.map(freshnessAccount), TODAY, 14);
+  const freshness = sourceFreshness(accounts.map(freshnessAccount), TODAY, { sync: 14, file: 14 });
   assert.equal(freshness.stale.length, 1);
   assert.notEqual(heroOf(draw(accounts))?.value, "All current");
   /* And the threshold is an argument: the same rows under a longer one are current. */

@@ -28,6 +28,7 @@ import {
 } from "@/lib/accounts";
 import { today } from "@/lib/clock";
 import { sourceFreshness, type Freshness } from "@/lib/source-freshness";
+import { staleThresholdsOf } from "@/lib/preferences";
 import {
   convertibleCurrencies, currencyOptions, isKnownCurrency, normaliseCurrency,
   type CurrencyOption,
@@ -75,7 +76,7 @@ export const getAccountsOverview = defineOperation({
       currencies: await currencyOptions(ctx.scope),
       baseCurrency: profile.currency,
       freshness: sourceFreshness(
-        accounts.map(freshnessAccount), today(), profile.preferences.sourceStaleDays,
+        accounts.map(freshnessAccount), today(), staleThresholdsOf(profile.preferences),
       ),
     };
   },

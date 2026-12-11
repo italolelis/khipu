@@ -8,7 +8,7 @@ import { noBalanceReason } from "@/lib/aggregators/feed-report";
 import { convert, convertibleCurrencies, loadFxRates, normaliseCurrency } from "@/lib/money/currency";
 import type { BalanceSource } from "@/lib/schema";
 import { today } from "@/lib/clock";
-import { sourceFreshness, type Freshness, type FreshnessAccount } from "@/lib/source-freshness";
+import { sourceFreshness, type Freshness, type FreshnessAccount, type StaleThresholds } from "@/lib/source-freshness";
 import type { Scope } from "@/lib/scope";
 
 /* ---------------------------------------------------------------------------
@@ -223,13 +223,13 @@ export function freshnessAccount(a: {
  * freshness needs. The narrow read is the Source's key, its institution and its newest day,
  * which is all `freshnessAccount` maps, and no balance, position or rate.
  */
-export async function staleSourceFreshness(scope: Scope, thresholdDays: number): Promise<Freshness> {
+export async function staleSourceFreshness(scope: Scope, thresholds: StaleThresholds): Promise<Freshness> {
   const rows = await scope.store.reports.accountActivity();
   return sourceFreshness(
     rows.map((r) => freshnessAccount({
       institution: r.institution, origin: originOf(r.sourceKey, r.institution), lastActivity: r.lastActivity,
     })),
-    today(), thresholdDays,
+    today(), thresholds,
   );
 }
 

@@ -16,11 +16,20 @@ import type { AccountOrigin } from "@/lib/accounts";
    per account, a savings pot with no movement for a year would sit in the rail for
    ever, a badge the reader cannot clear by importing anything.
 
-   STALE MEANS OLDER THAN THE THRESHOLD: a latest day exactly `thresholdDays` ago
-   is current. The threshold is a default, not a law (`preferences.sourceStaleDays`):
-   fourteen days because a Source that syncs has failed well inside it, and a
-   reader who imports a Statement every month will be told so for the second half
-   of it, which is true. Someone who imports quarterly will want it longer.
+   STALE MEANS OLDER THAN THE THRESHOLD: a latest day exactly that many days ago is
+   current. THE THRESHOLD DEPENDS ON THE ROUTE, because the two Routes age
+   differently. A Source that syncs is brought up to date whenever the reader
+   presses Sync, so a week with nothing new means the Connection has failed. A
+   Source read from monthly Statements is routinely a month and more old: the
+   Statement for one month covers up to its last day and is imported some time in
+   the next. One threshold of fourteen days, the first version, called every
+   file-imported Source stale for half of every month, and a count that never
+   clears teaches the reader to ignore it (the owner's call, #113). Both are
+   defaults, not laws: `preferences.syncStaleDays` and `preferences.fileStaleDays`.
+
+   A SOURCE WITH ANY ACCOUNT ON SYNC IS JUDGED AS SYNC. Its newest day is what
+   dates it, and a synced account is the one that should be newest; a file account
+   beside it would otherwise lend it a month of grace the Connection has not earned.
 
    TWO KINDS OF ACCOUNT THAT ARE NOT STALE, and each has a reason.
 
@@ -38,8 +47,16 @@ import type { AccountOrigin } from "@/lib/accounts";
    the reader's clock, and "-1 days old" would reach the screen.
 --------------------------------------------------------------------------- */
 
-/** Days a Source may go without a newer day before it is called stale. A default, not a law. */
-export const DEFAULT_SOURCE_STALE_DAYS = 14;
+/** Days a Source may go without a newer day before it is called stale, by Route. Defaults, not laws. */
+export const DEFAULT_STALE_DAYS = {
+  /** A Source on sync: a week with nothing new means the Connection has stopped. */
+  sync: 7,
+  /** A Source read from files: a monthly Statement, imported some time in the month after. */
+  file: 45,
+} as const;
+
+/** The thresholds the function is given, one per Route that can be late. */
+export type StaleThresholds = { sync: number; file: number };
 
 /** What the function needs of an account, so it can be fed from either read of one. */
 export type FreshnessAccount = {
@@ -58,6 +75,8 @@ export type SourceAge = {
   label: string;
   /** The newest day across the Source's accounts. */
   latest: string;
+  /** The Route the Source was judged by: `sync` when any of its accounts syncs. */
+  route: "sync" | "file";
   /** Whole days from `latest` to today; never negative. */
   ageDays: number;
   stale: boolean;
@@ -80,26 +99,36 @@ export type Freshness = {
   headline: FreshnessHeadline;
 };
 
+/** A usable threshold, or the Route's default: a NaN or negative preference never decides a count. */
+const limitOf = (given: number | undefined, fallback: number) =>
+  given !== undefined && Number.isFinite(given) && given >= 0 ? given : fallback;
+
 export function sourceFreshness(
   accounts: readonly FreshnessAccount[], today: string,
-  thresholdDays: number = DEFAULT_SOURCE_STALE_DAYS,
+  thresholds: Partial<StaleThresholds> = {},
 ): Freshness {
-  const limit = Number.isFinite(thresholdDays) && thresholdDays >= 0 ? thresholdDays : DEFAULT_SOURCE_STALE_DAYS;
+  const limits: StaleThresholds = {
+    sync: limitOf(thresholds.sync, DEFAULT_STALE_DAYS.sync),
+    file: limitOf(thresholds.file, DEFAULT_STALE_DAYS.file),
+  };
 
-  const bySource = new Map<string, { label: string; latest: string | null }>();
+  const bySource = new Map<string, { label: string; latest: string | null; syncs: boolean }>();
   for (const a of accounts) {
     if (a.route === "manual") continue;
     const seen = bySource.get(a.source);
     const newest = !seen?.latest ? a.latest : !a.latest || seen.latest >= a.latest ? seen.latest : a.latest;
-    bySource.set(a.source, { label: seen?.label ?? a.label, latest: newest });
+    bySource.set(a.source, {
+      label: seen?.label ?? a.label, latest: newest, syncs: (seen?.syncs ?? false) || a.route === "api",
+    });
   }
 
   const sources: SourceAge[] = [];
   const undated: string[] = [];
-  for (const [source, { label, latest }] of bySource) {
+  for (const [source, { label, latest, syncs }] of bySource) {
     if (!latest) { undated.push(label); continue; }
     const ageDays = Math.max(0, daysBetween(latest, today));
-    sources.push({ source, label, latest, ageDays, stale: ageDays > limit });
+    const route = syncs ? "sync" : "file";
+    sources.push({ source, label, latest, route, ageDays, stale: ageDays > limits[route] });
   }
   /* Oldest first, then by name so the order is the same on every render. */
   sources.sort((a, b) => a.latest.localeCompare(b.latest) || a.label.localeCompare(b.label));

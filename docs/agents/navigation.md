@@ -275,8 +275,12 @@ takes each account's latest day, today and a threshold; the Sources hero reads i
 `headline` (the oldest Source and its age, or "All current" with the latest day) and
 `getFrame` reads its `stale.length` for the rail. Both reach it through the same
 mapping (`freshnessAccount` in `lib/accounts.ts`), so they cannot be asked different
-questions of the same accounts. The threshold is `preferences.sourceStaleDays`
-(default `DEFAULT_SOURCE_STALE_DAYS`, 14), a default and not a law.
+questions of the same accounts. The threshold depends on the Route:
+`preferences.syncStaleDays` (default 7) for a Source on sync and
+`preferences.fileStaleDays` (default 45) for one read from files, because a monthly
+Statement is routinely a month old and a single fourteen-day threshold called it
+stale for half of every month. A Source with any synced account is judged as sync.
+Both are defaults, not laws (`DEFAULT_STALE_DAYS`).
 
 **Rules inside it, each with its reason (the comments in the file carry the full argument):**
 
