@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { scopeFor } from "@/lib/scope";
 import { findOwnNameLegs } from "@/lib/transfers";
-import { namesOwner, ownNameSpending } from "@/lib/own-name-spending";
+import { ownNameSpending } from "@/lib/own-name-spending";
+import { isOwnName } from "@/lib/text-match";
 import { ownNameSpendingNote } from "@/lib/own-transfers";
 
 /* ---------------------------------------------------------------------------
@@ -64,11 +65,11 @@ test("a month with none says nothing, and so does an owner with no name on file"
 });
 
 test("it reads a name the way netting does: two or more words, every one the owner's", async () => {
-  assert.equal(namesOwner("Ada Lovelace", "Ada Lovelace"), true);
-  assert.equal(namesOwner("LOVELACE  ada", "Ada Lovelace"), true);
-  assert.equal(namesOwner("Ada", "Ada Lovelace"), false);
-  assert.equal(namesOwner("Ada Byron", "Ada Lovelace"), false);
-  assert.equal(namesOwner(null, "Ada Lovelace"), false);
+  assert.equal(isOwnName("Ada Lovelace", "Ada Lovelace"), true);
+  assert.equal(isOwnName("LOVELACE  ada", "Ada Lovelace"), true);
+  assert.equal(isOwnName("Ada", "Ada Lovelace"), false);
+  assert.equal(isOwnName("Ada Byron", "Ada Lovelace"), false);
+  assert.equal(isOwnName(null, "Ada Lovelace"), false);
 
   /* THE SAME ANSWER AS THE PASS THAT FLAGS THE LEG, asked of a row no Rule files: it
      is found as an own-name leg exactly when this says it names the owner. */

@@ -240,12 +240,6 @@ export type Jurisdiction = {
    * a reason to assume either side. Absent where no allowance depends on it.
    */
   jointlyAssessed?: (answers: TaxAnswers) => boolean | undefined;
-  /**
-   * Whether some other answer SUGGESTS joint assessment while `jointlyAssessed` is still
-   * unknown (a married tax class). A hint for the wording of the "status unknown"
-   * finding; it never selects the joint allowance.
-   */
-  suggestsJointAssessment?: (answers: TaxAnswers) => boolean;
   /** Year the figures and brackets here were last checked. */
   reviewedYear: number;
 

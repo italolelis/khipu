@@ -183,6 +183,10 @@ export type MonthlySpend = {
   amount: number | null;
   /** Rows in this group with no rate on their day, so `amount` is short by them. */
   unconverted: number;
+  /** Of those, the rows that were money out: proof that a source's month was imported. */
+  unconvertedDebits: number;
+  /** Rows that were money in, converted or not. */
+  refunds: number;
   /**
    * `YYYY-MM-DD` of a trade row; null on every other row. The switch window is a
    * distance between dates, so the rollup needs the day, not only the month.

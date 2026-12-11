@@ -141,8 +141,6 @@ const SPIKES_SHOWN = 3;
  */
 export function allowanceSignals(i: {
   projected: number; allowance: Allowance; joint: boolean | undefined; currency: string;
-  /** The pack's hint that the reader's answers point to a joint assessment, though none was given. */
-  suggestsJoint?: boolean;
 }): Signal[] {
   const { projected, allowance, currency } = i;
   const money = (n: number) => fmtMoney(n, currency);
@@ -161,7 +159,7 @@ export function allowanceSignals(i: {
       detail:
         `Projected ${money(projected)}. The allowance is ${inAllowanceCurrency(single)} for a single ` +
         `assessment and ${inAllowanceCurrency(joint)} for a joint one. Your tax profile does not say ` +
-        `which applies${i.suggestsJoint ? " (your tax class suggests filing jointly, which is not the same as saying so)" : ""}, ` +
+        `which applies, ` +
         `so no taxable amount is worked out.`,
       action: "Set whether you are assessed jointly on your tax profile, and this reads against the right allowance.",
       href: "/settings",
@@ -466,7 +464,6 @@ async function buildSignals(scope: Scope): Promise<SignalReport> {
       projected: dividends.projected12,
       allowance,
       joint: jurisdiction.jointlyAssessed?.(profile.taxAnswers),
-      suggestsJoint: jurisdiction.suggestsJointAssessment?.(profile.taxAnswers),
       currency,
     }));
   }

@@ -435,10 +435,6 @@ export const GERMANY: Jurisdiction = {
     if (a.taxClass === "1" || a.taxClass === "2") return false;
     return undefined;
   },
-  /* WHAT THE CLASS DOES SAY, kept apart from the answer: a hint for the signal's wording,
-     raised only while the reader has not answered. */
-  suggestsJointAssessment: (a) =>
-    germanJointAnswer(a) === undefined && (a.taxClass === "3" || a.taxClass === "4"),
   marginal: germanMarginal,
 };
 

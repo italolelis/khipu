@@ -408,16 +408,7 @@ export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = 
      reconstructed month and left nothing to show in its place. A refund no rate converts is still
      counted in `unconverted`, which discloses it, but it is not a debit and proves nothing. */
   const sourcesWithTx = new Map<string, Set<string>>();
-  /* TWO COLUMNS OF THE SPEND QUERY THAT `MonthlySpend` DOES NOT NAME (`src/domain/` is another track's),
-     so they are typed here: `unconvertedDebits` (rows that are money out and have no rate) and `refunds`
-     (rows that are money in). BOTH ARE REQUIRED OF AN ADAPTER, and an omitted one reads as 0 WITHOUT AN ERROR:
-     with no debit count a no-rate debit stops retiring the reconstruction it should retire, and a month
-     later can change with it; with no refund count the note below never shows. `rollup-refund-months.test.ts`
-     pins both on every adapter (`monthlySpend` itself, at the port). */
-  type SpendRow = (typeof txSpend)[number] & { unconvertedDebits?: number; refunds?: number };
-  const spend: SpendRow[] = txSpend;
-  const spentRows = spend.filter((r) =>
-    r.day != null || (r.unconvertedDebits ?? 0) > 0 || (r.amount ?? 0) > 0);
+  const spentRows = txSpend.filter((r) => r.day != null || r.unconvertedDebits > 0 || (r.amount ?? 0) > 0);
   for (const r of [...spentRows, ...txIncome]) {
     const set = sourcesWithTx.get(r.month) ?? new Set<string>();
     set.add(r.institution);
@@ -618,8 +609,8 @@ export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = 
     /* A MONTH WHOSE REFUNDS COVER ITS SPENDING IS STILL A MONTH: a refund exists, and nothing it
        netted against left a line. Dropped, it read as a month in which nothing happened. A ROW THAT
        IS NOT A REFUND DOES NOT MAKE ONE: a lone zero has `refunds` 0, so it stays absent, as on `main`. */
-    const refundedAway = byCategory.size === 0 && !(unconverted.get(month) ?? 0) && spend.some((r) =>
-      r.month === month && r.day == null && additive.includes(r.institution) && (r.refunds ?? 0) > 0);
+    const refundedAway = byCategory.size === 0 && !(unconverted.get(month) ?? 0) && txSpend.some((r) =>
+      r.month === month && r.day == null && additive.includes(r.institution) && r.refunds > 0);
 
     /* A month may legitimately have income and no spending. Only skip it when
        there is nothing at all to say — building the month list from spending

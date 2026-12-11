@@ -21,7 +21,7 @@ test("THE GERMAN PACK READS JOINT ASSESSMENT FROM ITS OWN FIELDS, and says unkno
   assert.equal(DE.jointlyAssessed?.({ jointAssessment: true }), true);
   assert.equal(DE.jointlyAssessed?.({ jointAssessment: "true" }), true, "a stored answer may be text");
   /* ONLY THE EXPLICIT ANSWER. A class III or IV couple may file separately, and the class is a
-     withholding choice, so it is a hint and never an answer (see `suggestsJointAssessment`). */
+     withholding choice, so it is never an answer. */
   assert.equal(DE.jointlyAssessed?.({ taxClass: "3" }), undefined, "class III with no answer is unknown");
   assert.equal(DE.jointlyAssessed?.({ taxClass: "4" }), undefined, "class IV with no answer is unknown");
   assert.equal(DE.jointlyAssessed?.({ taxClass: "1" }), false, "class I is single");
@@ -66,24 +66,8 @@ test("AN UNKNOWN ASSESSMENT SAYS SO AND ASSERTS NO TAXABLE FIGURE", () => {
   assert.match(unknown!.detail, /€2,000/);
 });
 
-test("A MARRIED TAX CLASS WITH NO ANSWER LEAVES THE ASSESSMENT UNKNOWN, and the signal says the class suggests joint", () => {
-  const joint = DE.jointlyAssessed?.({ taxClass: "3" });
-  assert.equal(joint, undefined);
-  const suggests = DE.suggestsJointAssessment?.({ taxClass: "3" });
-  assert.equal(suggests, true);
-  assert.equal(DE.suggestsJointAssessment?.({ taxClass: "1" }), false);
-  assert.equal(DE.suggestsJointAssessment?.({ taxClass: "4", jointAssessment: false }), false,
-    "nothing is suggested once the reader has answered");
-
-  const out = allowanceSignals({
-    projected: 1_400, allowance: deAllowance, joint, suggestsJoint: suggests, currency: "EUR",
-  });
-  const unknown = out.find((s) => s.id === "allowance-status-unknown");
-  assert.ok(unknown);
-  assert.match(unknown!.detail, /tax class/i);
-  const without = allowanceSignals({ projected: 1_400, allowance: deAllowance, joint, currency: "EUR" })
-    .find((s) => s.id === "allowance-status-unknown");
-  assert.doesNotMatch(without!.detail, /tax class/i, "the hint appears only when the pack raises it");
+test("A MARRIED TAX CLASS WITH NO ANSWER LEAVES THE ASSESSMENT UNKNOWN", () => {
+  assert.equal(DE.jointlyAssessed?.({ taxClass: "3" }), undefined);
 });
 
 test("UNUSED ROOM IS NEVER CLAIMED FOR A TAX CLASS ALONE", () => {

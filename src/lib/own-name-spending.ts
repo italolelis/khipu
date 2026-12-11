@@ -1,6 +1,6 @@
 import type { Scope } from "@/lib/scope";
 import { lastDayOf } from "@/lib/income-links";
-import { norm } from "@/lib/text-match";
+import { isOwnName } from "@/lib/text-match";
 import type { OwnNameSpend } from "@/lib/own-transfers";
 
 /* ---------------------------------------------------------------------------
@@ -18,8 +18,7 @@ import type { OwnNameSpend } from "@/lib/own-transfers";
    walking every transaction the way the netting pass does: the Bucket filter already
    keeps internal moves out, so what comes back is what the month's Variable lines are
    made of, and a page that is about one month should read one month. The owner's name
-   is matched in TypeScript, since "every word is the owner's" has no SQL form worth
-   keeping in step with `transfers.ts`.
+   is matched by `isOwnName`, the same function netting uses.
 
    COUNTED, NOT SUMMED. The rows can be in any currency and the month's figures are in
    the base one; adding raw amounts across them is the number that means nothing and
@@ -27,19 +26,6 @@ import type { OwnNameSpend } from "@/lib/own-transfers";
 --------------------------------------------------------------------------- */
 
 const PAGE = 500;
-
-/**
- * Whether a counterparty is the owner's own name, read the way netting reads it
- * (`ownNameLegsOf` in `transfers.ts`): two or more words, every one of them a word of
- * the owner's name, accents and case ignored. `own-name-spending.test.ts` asks both
- * about the same row, so the two cannot drift apart unnoticed.
- */
-export function namesOwner(counterparty: string | null | undefined, ownerName: string): boolean {
-  if (!counterparty) return false;
-  const owner = new Set(norm(ownerName).split(" ").filter(Boolean));
-  const words = norm(counterparty).split(" ").filter(Boolean);
-  return owner.size > 0 && words.length >= 2 && words.every((w) => owner.has(w));
-}
 
 /**
  * The Variable Categories that hold payments to the owner's own name in `month`
@@ -60,7 +46,7 @@ export async function ownNameSpending(
   for (let offset = 0; ; offset += PAGE) {
     const rows = await scope.store.reports.transactionPage(query, PAGE, offset);
     for (const t of rows) {
-      if (t.categoryId && namesOwner(t.counterparty, owner)) {
+      if (t.categoryId && isOwnName(t.counterparty, owner)) {
         counts.set(t.categoryId, (counts.get(t.categoryId) ?? 0) + 1);
       }
     }
