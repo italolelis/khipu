@@ -35,11 +35,10 @@ const BUCKET_COLOR: Record<SpendBucket | "surplus", string> = {
   surplus: "var(--chart-4)",
 };
 /* THE CARD'S OWN WORDS FOR THE GROUPS (#117), used by all four readings so the
-   same money is not "Investment" in one and "Invested" in the next. */
+   same money is not "Investment" in one and "Invested" in the next. They are the
+   registry's `flow` words, which the Overview's month-by-month chart reads too. */
 const BUCKET_LABEL: Record<SpendBucket | "surplus", string> = {
-  fixed: "Fixed",
-  invest: "Invested",
-  variable: "Day-to-day",
+  ...(Object.fromEntries(SPEND_BUCKET_OPTIONS.map((b) => [b.value, b.flow])) as Record<SpendBucket, string>),
   surplus: "Left over",
 };
 const BUCKET_NOTE: Record<SpendBucket | "surplus", string> = {
