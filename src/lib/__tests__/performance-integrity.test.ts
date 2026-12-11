@@ -241,3 +241,15 @@ test("A TRADE WITH NO RATE WITHHOLDS WHAT WAS PAID IN, AND THE REASON STAYS ITS 
   assert.equal(p.curveWithheld, undefined, "an unconvertible trade is not a quantity gap");
   assert.equal(wire.current_value.status, "KNOWN");
 });
+
+test("A CLOSE OF ZERO IS NOT A QUOTE: the position keeps its last real close", async () => {
+  const ID = "TEST-INTEGRITY-GLITCH";
+  await instrument(ID, "Integrity Glitch Fund", "INTGLITCH.TEST", 10);
+  await shared.prices.record("INTGLITCH.TEST", [{ date: "2024-02-02", close: 0 }], "EUR");
+  const { scope, account } = await freshScope();
+  await trade(scope, account, ID, "2024-01-02", 10, -100);
+  const p = (await analysePerformance(scope))!;
+
+  assert.equal(p.curveWithheld, undefined);
+  assert.equal(p.currentValue, 100);
+});

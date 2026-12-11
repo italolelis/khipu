@@ -246,3 +246,17 @@ test("THE NAME FALLBACK READS A CLASS SUFFIX THE SAME ON THE PAYMENT AND THE HOL
   assert.equal(payer(s, "Suffix On Payment").open, true, "a held payer was dropped for its payment's suffix");
   assert.equal(payer(s, "Neither Held").open, false);
 });
+
+test("A HELD INSTRUMENT WITH NO ISIN IS MATCHED BY ITS EXACT NAME, though its dividends carry a ticker", async () => {
+  /* An export can name an instrument by ticker. The holding then has no ISIN and is
+     filed by its name, so the payment's key and the holding's can never agree. */
+  const { scope, account } = await freshScope();
+  await monthlyPayer(scope, account, "Ticker Works", "TKWK");
+  await monthlyPayer(scope, account, "Ticker Sold", "TKSD");
+  await scope.store.holdings.replace([account], [{
+    accountId: account, name: "Ticker Works", isin: null, value: 100, costBasis: 100, shares: 4,
+  }]);
+  const s = await analyseDividends(scope);
+  assert.equal(payer(s, "Ticker Works").open, true);
+  assert.equal(payer(s, "Ticker Sold").open, false);
+});

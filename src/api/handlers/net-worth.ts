@@ -29,6 +29,10 @@ const NOTHING_RECORDED: Withhold = {
   withheld: "nothing is recorded yet: no accounts, holdings, property, pensions or loans, so there is no total to state",
 };
 
+const ALL_COST_NOT_DERIVABLE: Withhold = {
+  withheld: "no position's cost is derivable from the imported history, so there is no total to state",
+};
+
 export function toWire(d: NetWorthData): WireNetWorth {
   const { netWorth: nw, currency, empty } = d;
   const named = (bucket?: NetWorthBucket) =>
@@ -47,7 +51,12 @@ export function toWire(d: NetWorthData): WireNetWorth {
     assets: total(nw.assets, ["liquid cash", "investments", "property", "pensions"]),
     liabilities: moneyFigure(empty ? NOTHING_RECORDED : nw.liabilities, currency, { derivedFrom: ["loan balances outstanding"] }),
     liquid: total(nw.liquid, ["liquid account balances"], "liquid"),
-    investments_cost_basis: total(nw.investments, ["position costs", "broker cash"], "investments"),
+    investments_cost_basis: moneyFigure(
+      empty ? NOTHING_RECORDED : nw.investments ?? ALL_COST_NOT_DERIVABLE, currency,
+      nw.costUnknownPositions.length
+        ? { derivedFrom: [`positions with a known cost; excludes ${nw.costUnknownPositions.join(", ")}`, "broker cash"] }
+        : source(["position costs", "broker cash"], "investments"),
+    ),
     // What `net` and `assets` count: market value per priced position, cost for the rest.
     investments_value: total(nw.investmentsValue, ["position values", "broker cash"], "investments"),
     // Upper-case on the wire: the API's enum rule (Zalando, `x-extensible-enum`) is UPPER_SNAKE_CASE.

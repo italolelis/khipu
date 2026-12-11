@@ -114,7 +114,7 @@ const domain = (over: Partial<NetWorthData["netWorth"]> = {}, empty = false): Ne
       { name: "Broker cash", currency: "EUR", balance: 700, bucket: "investments" },
     ],
     investmentsMarketValue: null, unpricedPositions: 2,
-    investmentsValue: 5400, brokerCash: 700, investmentsBasis: "mixed", costFallbackPositions: ["A", "B"],
+    investmentsValue: 5400, brokerCash: 700, costUnknownPositions: [], investmentsBasis: "mixed", costFallbackPositions: ["A", "B"],
     stalePositions: [], oldestPriceDate: undefined, ...over,
   },
 });
@@ -160,4 +160,13 @@ test("LEVERAGE OVER NO ASSETS IS WITHHELD, NOT ZERO; AND NaN FROM THE DOMAIN NEV
   assertNoHoles(broken);
   assert.equal((broken.net as Fig).status, "WITHHELD");
   assert.equal((broken.liquid as Fig).status, "WITHHELD");
+});
+
+test("A COST NOBODY KNOWS IS NOT IN THE COST BASIS", () => {
+  const some = toWire(domain({ costUnknownPositions: ["BTC"] })).investments_cost_basis as Fig & { derived_from?: string[] };
+  assert.equal(some.status, "KNOWN");
+  assert.match(some.derived_from?.join() ?? "", /excludes BTC/);
+  const none = toWire(domain({ investments: null, costUnknownPositions: ["BTC"] }));
+  assertNoHoles(none);
+  assert.equal((none.investments_cost_basis as Fig).status, "WITHHELD");
 });

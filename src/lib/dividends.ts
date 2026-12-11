@@ -236,8 +236,14 @@ async function computeDividends(scope: Scope, portfolioValue?: number): Promise<
     }
     g.payments.push({ date: r.date, amount: r.amount, payer: g.name });
   }
-  const stillHeld = (g: Group) =>
-    g.ids.size ? [...g.ids].some((id) => heldIds.has(id)) : heldNames.has(g.name.toLowerCase());
+  /* A HOLDING WITH NO ISIN IS FILED BY ITS NAME, so a payment that carries a ticker can
+     never agree with its key. Only such a holding is matched by name here. */
+  const heldWithoutIsin = new Set(
+    holdings.filter((h) => !h.isin && (h.shares == null || h.shares > 0)).map((h) => normalName(h.name).toLowerCase()),
+  );
+  const stillHeld = (g: Group) => g.ids.size
+    ? [...g.ids].some((id) => heldIds.has(id)) || heldWithoutIsin.has(g.name.toLowerCase())
+    : heldNames.has(g.name.toLowerCase());
 
   const today = Date.now();
   const payers: Payer[] = groups.map((group) => {

@@ -547,7 +547,8 @@ async function loadSeries(scope: Scope, securityIds: Set<string>): Promise<Map<s
   const series = await scope.shared.prices.histories([...new Set(wanted.map(([, s]) => s))]);
 
   for (const [id, symbol] of wanted) {
-    const rows = series.get(symbol);
+    // A close of zero or less is a feed glitch, not a quote; the last real close carries instead.
+    const rows = series.get(symbol)?.filter((r) => r.close > 0);
     if (!rows?.length) continue;
     out.set(id, {
       dates: rows.map((r) => r.date),
@@ -1048,7 +1049,7 @@ async function buildBenchmark(
      deliberately leaves open. `./market.ts` § PriceHistoryPoint: a distributing
      index compared on raw price alone reads every payout as a fall, which is
      why this is the one reader of the pair that prefers the adjusted figure. */
-  const rows = await scope.shared.prices.history(symbol);
+  const rows = (await scope.shared.prices.history(symbol)).filter((r) => r.close > 0);
   if (rows.length < 2) return undefined;
 
   const s: Series = {

@@ -1,4 +1,4 @@
-import { isPriced } from "./portfolio";
+import { isCostUnknown, isPriced } from "./portfolio";
 import { descendantIds, leavesFor, pathLabel, type Nestable } from "./category-tree";
 import { ownTransfersWithheld, type OwnTransfers } from "./own-transfers";
 import { DEFAULT_PREFERENCES, type Preferences } from "./preferences";
@@ -442,8 +442,11 @@ export const STALE_PRICE_DAYS = 5;
 
 export type NetWorth = {
   liquid: number;
-  /** COST, unchanged: the wire's `investments_cost_basis`. Net worth counts `investmentsValue`. */
-  investments: number;
+  /** COST, where it is known, plus broker cash: the wire's `investments_cost_basis`. Null when no
+      position's cost is. Net worth counts `investmentsValue`. */
+  investments: number | null;
+  /** The invested positions whose cost is unknown (`isCostUnknown`), which `investments` leaves out. */
+  costUnknownPositions: string[];
   property: number;
   pensions: number;
   assets: number;
@@ -684,7 +687,9 @@ export function netWorth(d: FinanceData, today = new Date().toISOString().slice(
   const liquid = liquidSum.total;
   const brokerCash = brokerSum.total;
   const investedHoldings = d.holdings.filter((h) => !heldInPension(h));
-  const investments = investedHoldings.reduce((s, h) => s + h.value, 0) + brokerCash;
+  const costUnknown = investedHoldings.filter(isCostUnknown);
+  const investments = costUnknown.length > 0 && costUnknown.length === investedHoldings.length ? null
+    : investedHoldings.reduce((s, h) => s + (isCostUnknown(h) ? 0 : h.value), 0) + brokerCash;
   /* Provider zero means no quote; a manual zero records a worthless position.
      Portfolio and net worth must apply the same rule. */
   const unpricedPositions = investedHoldings.filter((h) => !isPriced(h)).length;
@@ -776,6 +781,7 @@ export function netWorth(d: FinanceData, today = new Date().toISOString().slice(
     investmentsMarketValue,
     unpricedPositions,
     investmentsValue, brokerCash,
+    costUnknownPositions: costUnknown.map((h) => h.name),
     investmentsBasis: costFallbackPositions.length > 0 ? "mixed" : "market",
     costFallbackPositions,
     stalePositions,
