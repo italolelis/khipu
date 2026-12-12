@@ -3246,9 +3246,20 @@ test.describe("the page contract", () => {
        tells that apart from prose, so the author says which it is. Marking one
        is a claim that the string came from outside.
 
-       `data-format-example` IS THE THIRD, for the date-format picker alone: its
-       "Year first" option has to show an ISO date, and an `<option>` cannot
-       hold a `<time>`. */
+       `data-format-example` IS THE THIRD, for the date-format picker's "Year
+       first" option alone: it has to show an ISO date, and an `<option>` cannot
+       hold a `<time>`. Only that option carries it, so another option that
+       starts printing a raw ISO date is still caught. */
+    /* MANUAL, NOT IN CI, LIKE THE PRIVACY SWEEP BELOW. The demo household is
+       anchored to today's date (`scripts/seed-demo.ts`), so which notices,
+       deadlines and payouts exist depends on the day it runs; a page that shows
+       a raw date only inside some window would turn every open PR red on those
+       days with no code change. The dialogs and rows the sweep never opens are
+       guarded by the view tests (`equity.test.tsx`, `subscriptions.test.tsx`),
+       which are in the default run. Run it by hand on the demo household:
+
+         rm -f .tmp/demo.db* && KHIPU_DB=.tmp/demo.db npm run seed:demo -- --offline
+         KHIPU_DB=.tmp/demo.db PORT=3200 RUN_MUTATING=1 npx playwright test -g "date on screen" */
     /* TAGGED @mutates BECAUSE IT WRITES A REAL PREFERENCE, and locally this suite
        runs against the real database. The first version was not tagged, and it
        silently changed the owner's date format — a test reaching out of its own
@@ -3261,6 +3272,15 @@ test.describe("the page contract", () => {
        back. It fits in fifteen seconds when run alone and loses the race under
        parallel load, which is the least useful way for a sweep to fail. */
     test.setTimeout(45_000);
+
+    /* THE STORE IS ASKED, NOT THE ENVIRONMENT, as the privacy sweep does:
+       `RUN_MUTATING=1` is a normal mode, and without this a local run with no
+       `KHIPU_DB` rewrites the owner's real date format — and keeps the change if
+       the run dies before the `finally` below puts it back. */
+    await page.goto("/account");
+    await page.waitForLoadState("domcontentloaded");
+    test.skip(!(await page.content()).includes(DEMO_EMAIL),
+      `the date sweep writes a preference, so it runs only on the demo household (${DEMO_EMAIL}) — see the note above`);
 
     const before = await setDateFormat(page, "dmy-dot");
 
