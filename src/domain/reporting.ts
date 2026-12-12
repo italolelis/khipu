@@ -562,8 +562,8 @@ export type PerformanceIncome = {
  * rows and their "Dividend tax withheld" rows for one day, so a reversal cancels
  * what it reverses and a bulk restatement (credit, reversal, re-credit at other
  * amounts over two days) lands at what was actually paid. It can therefore be zero
- * or NEGATIVE; `computeDividends` takes rhythm from the positive days only and keeps
- * the sign in the totals. `./sql/dividend-payments.sql` holds the predicate.
+ * or NEGATIVE; `computeDividends` takes rhythm from the credits no reversal has taken
+ * back and keeps the sign in the totals. `./sql/dividend-payments.sql` holds the predicate.
  *
  * CURRENCY IS HERE, unlike the first version of this row: `computeDividends` now
  * converts each row at its own date with `toBase`, as `performance.ts` does for the
