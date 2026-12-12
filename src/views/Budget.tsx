@@ -1,5 +1,5 @@
 "use client";
-import { Fragment, useMemo, useState, useTransition } from "react";
+import { Fragment, startTransition, useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { ProposeBudgets } from "@/components/budget/ProposeBudgets";
 import { Callout, Empty, Section } from "@/components/ui/section";
@@ -8,8 +8,9 @@ import { acceptBudgets, saveBudget } from "@/app/categories/budget-actions";
 import { bucketColor, bucketLabel, isSpend } from "@/lib/buckets";
 import { Money, WithAmounts } from "@/components/ui/money";
 import { cn } from "@/lib/utils";
-import { childrenOf, flatten, PARENTS_PER_PAGE, pageByTopLevel, parentIn } from "@/lib/category-tree";
-import { isSubLimit, plannedTotal } from "@/lib/budget-limits";
+import { PARENTS_PER_PAGE, pageByTopLevel } from "@/lib/category-tree";
+import { isCapped, plannedTotal, unbudgetedTypical, unplannedMonthly } from "@/lib/budget-limits";
+import { sortRows, type Row } from "@/lib/budget-rows";
 import { PlannedBar } from "@/components/budget/PlannedBar";
 import { Button } from "@/components/ui/button";
 import type { BudgetPrefillRow, BudgetSummary, CategoryStats } from "@/lib/categories";
@@ -19,7 +20,8 @@ import { Hero } from "@/components/ui/hero";
 import { NumberInput } from "@/components/ui/number-input";
 import { Stat } from "@/components/ui/stat";
 import { currencySymbol } from "@/lib/format";
-import { amountOf } from "@/lib/money/parse";
+import { budgetEdit } from "@/lib/budget-edit";
+import { useRefresh } from "@/lib/use-refresh";
 import { Page } from "@/components/ui/page";
 import { Badge } from "@/components/ui/badge";
 import { AlertTriangle } from "lucide-react";
@@ -65,16 +67,30 @@ import { AlertTriangle } from "lucide-react";
    it. The one thing this screen must not do is look settled about it.
 --------------------------------------------------------------------------- */
 
-type Row = CategoryRow & {
-  typical: number;
-  months: number;
-  /** Depth 1 rows are Subcategories, drawn as sub-limits within the row above. */
-  depth: 0 | 1;
-  /** True when a budgeted parent already caps this row from above. */
-  cappedFromAbove: boolean;
-  /** So `typical` can say whose spending it rolled up, and a label can disambiguate. */
-  hasChildren: boolean;
-  parentName: string | null;
+
+
+/** What happened to a cell's last write. Absent is the ordinary case: nothing to say. */
+type RowState =
+  | { kind: "saving" }
+  | { kind: "saved" }
+  | { kind: "removed"; previous: number }
+  | { kind: "invalid" }
+  | { kind: "failed"; text: string };
+
+/** A figure in a cell as it would be typed: "258.40", never the float's "258.4". */
+const asTyped = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
+
+/** The sticky bar's sentence, which a staged cell points at for its description. */
+const PROPOSED_NOTE = "budget-proposed-note";
+
+/** How long "Saved" stays under a cell; long enough to be read after tabbing on. */
+const SAVED_FOR_MS = 4_000;
+
+const without = <T,>(o: Record<string, T>, id: string): Record<string, T> => {
+  if (!(id in o)) return o;
+  const next = { ...o };
+  delete next[id];
+  return next;
 };
 
 export function Budget({
@@ -98,14 +114,20 @@ export function Budget({
      unbudgeted Categories were counted: two figures for one question. */
   const unplanned = summary.projectedSurplus;
   const symbol = currencySymbol(cur);
+  /** The prefill's Save and Skip only. A cell's own write is tracked per row, in `rowState`. */
   const [saving, start] = useTransition();
   const [draft, setDraft] = useState<Record<string, string>>({});
+  const [rowState, setRowState] = useState<Record<string, RowState>>({});
+  /** The latest outcome, for the one live region: per-row text is not announced. */
+  const [said, setSaid] = useState("");
+  const [prefillFailed, setPrefillFailed] = useState<string | null>(null);
+  const refresh = useRefresh();
 
   const [page, setPage] = useState(0);
 
   /* THE PREFILL IS A PROPOSAL HELD HERE AND NOTHING ELSE. Pressing the button
      copies the 12-month averages into this map for Categories with no Budget;
-     nothing is written until "Save", and "Skip" empties it, so a reader who
+     nothing is written until "Save", and "Discard" empties it, so a reader who
      never presses either has written no Budgets (khipu-private#422). */
   const [proposal, setProposal] = useState<Record<string, number>>({});
   const offered = useMemo(() => {
@@ -123,50 +145,46 @@ export function Budget({
     () => new Map(prefill.flatMap((p) => ("withheld" in p ? [[p.categoryId, p.withheld] as const] : []))),
     [prefill],
   );
-  const planned = proposed === 0
-    ? summary.totalBudgeted
-    : plannedTotal(categories.map((c) => ({
-      id: c.id, parentId: c.parentId, budget: c.budget && c.budget > 0 ? c.budget : proposal[c.id] ?? null,
-    })));
+  /* ---------------------------------------------------------------------
+     WHAT THE PLAN WOULD BE IF THE STAGED AVERAGES WERE SAVED.
 
-  const rows = useMemo<Row[]>(() => {
-    const byId = new Map(stats.map((s) => [s.categoryId, s]));
-    // Income is not a cost to plan against, and its sign would invert every
-    // comparison on the screen. A Subcategory carries a copy of its parent's
-    // bucket, so a family is never split by this filter.
-    const spend = categories.filter((c) => isSpend(c.bucket));
+     THE BUTTON SAID THE READER SHOULD WATCH THE FIGURE MOVE, AND IT DID NOT.
+     Staging the averages changed only the planned bar; the hero and the two
+     tiles beside it kept the saved plan, so a reader deciding whether to press
+     Save could not see what Save would do to the one number the page leads with.
 
-    const of = (c: CategoryRow, depth: 0 | 1): Row => ({
-      ...c,
-      typical: byId.get(c.id)?.typical ?? 0,
-      months: byId.get(c.id)?.months ?? 0,
-      depth,
-      /* The server partitions its headline with this same predicate. */
-      cappedFromAbove: isSubLimit(spend, c),
-      hasChildren: childrenOf(spend, c.id).length > 0,
-      parentName: parentIn(spend, c)?.name ?? null,
-    });
+     THE HERO KEEPS THE SAVED FIGURE. It is the plan as it stands, and a
+     headline that changed before anything was written would report a plan
+     nobody has made. The "if saved" figure goes in the line under it and in the
+     tiles' notes, in words that say so.
 
-    /* Budgeted first, then by what they actually cost — a category with no
-       budget and no spending is not something to scroll past. */
-    const first = (a: Row, b: Row) =>
-      (b.budget != null ? 1 : 0) - (a.budget != null ? 1 : 0) || b.typical - a.typical;
+     THE SAME ARITHMETIC AS THE SERVER'S, not a second copy of it:
+     `plannedTotal`, `unbudgetedTypical` and `unplannedMonthly` are the three
+     functions `budgetSummary` computes the saved figures with, here applied to
+     the saved Budgets plus the staged ones. With nothing staged they give back
+     exactly the server's numbers, which `budget-limits.test.ts` asserts.
+  --------------------------------------------------------------------- */
+  const staged = useMemo(() => categories.map((c) => ({
+    id: c.id, parentId: c.parentId, budget: isCapped(c) ? c.budget : proposal[c.id] ?? null,
+  })), [categories, proposal]);
+  const ifSaved = proposed === 0 ? null : (() => {
+    const totalBudgeted = plannedTotal(staged);
+    const uncapped = unbudgetedTypical(staged, stats);
+    return {
+      totalBudgeted,
+      unbudgetedTypical: uncapped,
+      unplanned: unplannedMonthly({ expectedIncome: summary.expectedIncome, totalBudgeted, unbudgetedTypical: uncapped }),
+    };
+  })();
+  const planned = ifSaved?.totalBudgeted ?? summary.totalBudgeted;
 
-    /* SORTED WITHIN THE TREE RATHER THAN ACROSS IT. Ranking every row by cost
-       and then indenting would separate `Coffee` from `Food & drinks` by half a
-       table, and the indent would be pointing at nothing. `flatten` puts each
-       parent immediately above its own children; the groups are what gets
-       reordered, and each parent's children are reordered inside it. */
-    const groups: Array<{ parent: Row; children: Row[] }> = [];
-    for (const node of flatten(spend)) {
-      if (node.depth === 0) groups.push({ parent: of(node.category, 0), children: [] });
-      else groups.at(-1)?.children.push(of(node.category, 1));
-    }
-
-    return groups
-      .sort((a, b) => first(a.parent, b.parent))
-      .flatMap((g) => [g.parent, ...g.children.sort(first)]);
-  }, [categories, stats]);
+  /* THE ORDER IS FIXED FOR THE VISIT. Rows sort budgeted-first, so once a save
+     refreshes the page a row the reader has just budgeted jumped up the table and
+     one just cleared fell down it, possibly onto the next page, taking its
+     "Budget removed" and its Undo with it while focus had already moved on. The
+     first render's order is kept until the next load, which sorts afresh. */
+  const [rank] = useState(() => new Map(sortRows(categories, stats).map((r, i) => [r.id, i])));
+  const rows = useMemo(() => sortRows(categories, stats, rank), [categories, stats, rank]);
 
   /* ---------------------------------------------------------------------
      PAGED, BECAUSE THE TABLE HAD NO BOUND AND THE OWNER KEPT ADDING CATEGORIES.
@@ -188,21 +206,103 @@ export function Budget({
      indent pointing at nothing — see `pageByTopLevel`.
   --------------------------------------------------------------------- */
   const { shown, pages, at, tops } = pageByTopLevel(rows, page, PARENTS_PER_PAGE);
+  const proposedHere = shown.filter((r) => !isCapped(r) && proposal[r.id] != null).length;
+  const discardPrefill = () => { setProposal({}); setPrefillFailed(null); };
 
   const savePrefill = () => start(async () => {
     const r = await acceptBudgets(Object.entries(proposal).map(([categoryId, monthly]) => ({ categoryId, monthly })));
-    if (r.ok) setProposal({});
+    setPrefillFailed(r.ok ? null : r.message);
+    setSaid(r.message);
+    if (r.ok) startTransition(() => { setProposal({}); refresh(); });
   });
 
-  const commit = (id: string, raw: string) => {
-    const trimmed = raw.trim();
-    /* THE APP'S OWN PARSER, because the cell is a `NumberInput` (text, not
-       `type="number"`) and "1.500" or "1,5" has to read the way every other money
-       field reads it. */
-    const monthly = trimmed === "" ? null : amountOf(trimmed);
-    if (trimmed !== "" && (monthly === null || monthly < 0)) return;
-    start(async () => { await saveBudget(id, monthly); });
+  /* ---------------------------------------------------------------------
+     A WRITE THE READER CAN SEE, row by row.
+
+     THE ANSWER WAS THROWN AWAY. `saveBudget` returns `{ ok, message }` and the
+     cell awaited it and ignored it, so a refused save (an expired session, a
+     Category deleted in another tab) looked exactly like a saved one, and a
+     figure the parser could not read was dropped while its text stayed in the
+     box. Each row now carries its own state, printed under its input and spoken
+     through the one live region below the table.
+
+     AND THE PAGE DID NOT MOVE. The action revalidates other routes and the view
+     never re-read its own props, so after a save the hero and the three tiles
+     kept the figures from before it: the plan the reader had just changed,
+     reported as it no longer was (the trap `lib/use-refresh.ts` records). The
+     draft is cleared in the SAME transition as the refresh, so the cell keeps the
+     typed figure until the server's copy of it arrives, rather than flashing back.
+
+     ONLY THE ROW BEING SAVED IS DISABLED. The whole table was, through one shared
+     transition, so tabbing on from a cell landed focus in an input that was
+     disabled a moment later and dropped it.
+  --------------------------------------------------------------------- */
+  const write = async (r: Row, monthly: number | null, undoTo: number | null) => {
+    setRowState((s) => ({ ...s, [r.id]: { kind: "saving" } }));
+    let res: { ok: boolean; message: string };
+    try {
+      res = await saveBudget(r.id, monthly);
+    } catch {
+      res = { ok: false, message: "Not saved: the server did not answer. Try again." };
+    }
+    startTransition(() => {
+      if (!res.ok) {
+        setRowState((s) => ({ ...s, [r.id]: { kind: "failed", text: res.message } }));
+        setSaid(`${r.name}: ${res.message}`);
+        return;
+      }
+      setDraft((d) => without(d, r.id));
+      /* A ROW SAVED BY HAND LEAVES THE PROPOSAL, or "Save N budgets" would later
+         overwrite the figure just typed with the staged average. */
+      setProposal((p) => without(p, r.id));
+      setRowState((s) => ({
+        ...s,
+        [r.id]: monthly === null && undoTo != null ? { kind: "removed", previous: undoTo } : { kind: "saved" },
+      }));
+      setSaid(monthly === null ? `Budget for ${r.name} removed.` : `Budget for ${r.name} saved.`);
+      refresh();
+    });
   };
+
+  const commit = (r: Row) => {
+    const edit = budgetEdit(draft[r.id], r.budget);
+    switch (edit.kind) {
+      case "unchanged":
+        // Typed back to what was saved: drop the draft so the cell is the saved figure again.
+        if (r.id in draft) setDraft((d) => without(d, r.id));
+        return;
+      case "invalid":
+        setRowState((s) => ({ ...s, [r.id]: { kind: "invalid" } }));
+        setSaid(`${r.name}: not an amount. Type a figure such as 250, or clear the box to remove the budget.`);
+        return;
+      case "remove":
+        void write(r, null, r.budget);
+        return;
+      case "save":
+        void write(r, edit.monthly, null);
+    }
+  };
+
+  /** Put the saved figure back: Escape, or the Revert beside a refusal. */
+  const revert = (id: string) => {
+    setDraft((d) => without(d, id));
+    setRowState((s) => without(s, id));
+  };
+
+  /* "SAVED" IS A CONFIRMATION, NOT A STATE, so it goes after a few seconds; a
+     refusal and an undo stay until the reader acts on them. The timer is armed
+     here and never inside an updater, which StrictMode runs twice
+     (`react-hazards.test.ts`). */
+  useEffect(() => {
+    const done = Object.keys(rowState).filter((id) => rowState[id].kind === "saved");
+    if (done.length === 0) return;
+    const t = setTimeout(() => setRowState((s) => {
+      const next = { ...s };
+      for (const id of done) if (next[id]?.kind === "saved") delete next[id];
+      return next;
+    }), SAVED_FOR_MS);
+    return () => clearTimeout(t);
+  }, [rowState]);
 
   return (
     <Page
@@ -226,27 +326,23 @@ export function Budget({
             }
             : {
               value: <Money n={unplanned} currency={cur} />,
-              note: "income, less budgets, less typical spend with no budget",
+              /* While averages are staged the line under the figure is what Save
+                 would make it, and says so; the formula comes back after. */
+              note: ifSaved
+                ? <>Once the {proposed} proposed {proposed === 1 ? "budget is" : "budgets are"} saved:{" "}
+                  <span className="tnum font-medium text-foreground"><Money n={ifSaved.unplanned} currency={cur} /></span></>
+                : "income, less budgets, less typical spend with no budget",
             })}
         >
           {/* BESIDE THE FIGURE, because the button changes the figure's second
-              term and the reader should watch it do so, not scroll to a toolbar
-              under the chart. Offered, never applied: see `proposal`. */}
+              term and the reader should watch it do so, in the note under it.
+              Offered, never applied: see `proposal`. Save and Discard are at the
+              foot of the table, beside the cells they write. */}
           {Object.keys(offered).length > 0 && proposed === 0 && (
             <Button size="sm" variant="secondary" disabled={saving}
               onClick={() => setProposal(offered)}>
               Start from 12-month averages
             </Button>
-          )}
-          {proposed > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" disabled={saving} onClick={savePrefill}>
-                Save {proposed} budget{proposed === 1 ? "" : "s"}
-              </Button>
-              <Button size="sm" variant="ghost" disabled={saving} onClick={() => setProposal({})}>
-                Skip
-              </Button>
-            </div>
           )}
         </Hero>
       }
@@ -269,18 +365,22 @@ export function Budget({
         <Stat
           label="Budgeted"
           value={<Money n={summary.totalBudgeted} currency={cur} />}
-          note={<>
-            across {summary.budgetedCount} {summary.budgetedCount === 1 ? "category" : "categories"}
-            {summary.subLimits > 0 && <>
-              {", holding "}{summary.subLimits}{" "}
-              {summary.subLimits === 1 ? "sub-limit" : "sub-limits"}
+          note={ifSaved
+            ? <><Money n={ifSaved.totalBudgeted} currency={cur} /> once the proposed are saved</>
+            : <>
+              across {summary.budgetedCount} {summary.budgetedCount === 1 ? "category" : "categories"}
+              {summary.subLimits > 0 && <>
+                {", holding "}{summary.subLimits}{" "}
+                {summary.subLimits === 1 ? "sub-limit" : "sub-limits"}
+              </>}
             </>}
-          </>}
         />
         <Stat
           label="No budget, typical"
           value={<Money n={summary.unbudgetedTypical} currency={cur} />}
-          note={`${summary.unbudgeted.length} ${summary.unbudgeted.length === 1 ? "category" : "categories"}`}
+          note={ifSaved
+            ? <><Money n={ifSaved.unbudgetedTypical} currency={cur} /> once the proposed are saved</>
+            : `${summary.unbudgeted.length} ${summary.unbudgeted.length === 1 ? "category" : "categories"}`}
         />
       </>}
       /* ---------------------------------------------------------------------
@@ -408,6 +508,7 @@ export function Budget({
           <PlannedBar
             planned={planned}
             income={summary.incomeSource === "none" ? null : summary.expectedIncome}
+            source={summary.incomeSource === "profile" ? "profile" : "observed"}
             currency={cur}
           />
         </div>
@@ -433,8 +534,13 @@ export function Budget({
               <tbody>
                 {shown.map((r, i) => {
                   const value = draft[r.id]
-                    ?? (r.budget == null ? (proposal[r.id] != null ? String(proposal[r.id]) : "") : String(r.budget));
+                    ?? (r.budget == null ? (proposal[r.id] != null ? asTyped(proposal[r.id]) : "") : asTyped(r.budget));
                   const has = r.budget != null && r.budget > 0;
+                  const state = rowState[r.id];
+                  /* A STAGED AVERAGE LOOKS STAGED. It used to look exactly like a
+                     saved Budget, told apart only by a hover title, so a reader
+                     could not see which figures Save would write. */
+                  const isProposed = !isCapped(r) && proposal[r.id] != null && !(r.id in draft);
                   // Positive means the plan is tighter than reality.
                   const gap = has ? r.typical - r.budget! : null;
                   /* A RULE OPENS EACH FAMILY, which is the one place a line earns
@@ -499,8 +605,16 @@ export function Budget({
                             </span>
                           : /* Under three months a trimmed mean says nothing,
                                and printing one anyway is how a budget gets
-                               set from a single unusual month. */
-                            <span title={`${r.months} month${r.months === 1 ? "" : "s"} of history`}>—</span>}
+                               set from a single unusual month.
+
+                               THE REASON IS PRINTED, NOT HOVERED. It was a dash
+                               with the count in a `title`, out of reach of touch
+                               and keyboard, beside two more dashes on the same row
+                               that meant other things. A figure that is not there
+                               says why ("A figure that is not there says why"). */
+                            <span className="text-[12px]">
+                              {r.months === 0 ? "no spending yet" : `${r.months} month${r.months === 1 ? "" : "s"} so far`}
+                            </span>}
                       </td>
                       <td className={cn(cell, "text-right")}>
                         {/* AN INPUT AT REST, NOT A GHOST (#108). This was transparent
@@ -517,7 +631,9 @@ export function Budget({
                             absence of one — the same argument `Stat` makes about a
                             withheld figure needing a mark. */}
                         <NumberInput
-                          value={value} disabled={saving} prefix={symbol}
+                          value={value} disabled={state?.kind === "saving"} prefix={symbol}
+                          aria-invalid={state?.kind === "invalid" || state?.kind === "failed" || undefined}
+                          aria-describedby={state ? `budget-state-${r.id}` : isProposed ? PROPOSED_NOTE : undefined}
                           /* NAMED WITH ITS PARENT, because the same subcategory
                              name under two parents is legal and "Monthly budget
                              for Coffee" would then be two identical controls to
@@ -526,16 +642,22 @@ export function Budget({
                             ? `Monthly budget for ${r.name}, within ${r.parentName}`
                             : `Monthly budget for ${r.name}`}
                           placeholder="—"
-                          title={r.budget == null && proposal[r.id] != null
-                            ? "Average of its recent months, not saved yet"
-                            : withheldWhy.get(r.id)}
-                          className="w-28 py-1 text-[12.5px]"
+                          title={isProposed ? "12-month average, not saved yet" : withheldWhy.get(r.id)}
+                          /* The placeholder dash IS the "no budget" state (above), so it
+                             is held to text contrast: the browser's default grey was 3.3:1. */
+                          className={cn("w-28 py-1 text-[12.5px] placeholder:text-muted-foreground",
+                            isProposed && "border-dashed border-foreground/50")}
                           onValueChange={(v) => setDraft((d) => ({ ...d, [r.id]: v }))}
-                          onBlur={(e) => commit(r.id, e.target.value)}
+                          onBlur={() => commit(r)}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") e.currentTarget.blur();
+                            if (e.key === "Escape") revert(r.id);
                           }}
                         />
+                        {state && <CellState id={`budget-state-${r.id}`} state={state}
+                          onUndo={state.kind === "removed" ? () => void write(r, state.previous, null) : undefined}
+                          onRevert={state.kind === "invalid" || state.kind === "failed" ? () => revert(r.id) : undefined}
+                        />}
                       </td>
                       {/* THE PROPORTION IS DRAWN AND THE DIFFERENCE IS STILL A
                           NUMBER, which is the trade this column exists to make.
@@ -554,15 +676,41 @@ export function Budget({
                           negative tone — and the figure beside it says by how
                           much, so nothing is lost to the cap. */}
                       <td className={cn(cell, "px-2.5 text-right")}>
-                        <div className={cn(
-                          "tnum",
-                          gap == null ? "text-muted-foreground"
-                            : gap > 0 ? "text-destructive" : "text-[var(--pos)]",
-                        )}>
-                          {gap == null || r.months < 3
-                            ? "—"
-                            : <>{gap > 0 ? "+" : "−"}<Money n={Math.abs(gap)} currency={cur} /></>}
-                        </div>
+                        {/* ---------------------------------------------------
+                            A VERDICT ONLY WHERE THERE IS A FIGURE, AND IN WORDS.
+
+                            THE DASH WAS RED. Under three months the cell printed
+                            "—" but took its colour from the gap it refused to
+                            show, so a withheld comparison still delivered its
+                            verdict. It now says what it needs, in the muted tone.
+
+                            "+€126" IN RED MEANT OVER. The sign came from a
+                            subtraction the page never stated (typical − budget),
+                            a screen reader heard only "plus", and the AI
+                            proposal printed the opposite convention. "over" and
+                            "under" say it; the tone repeats it for the eye.
+
+                            NO BUDGET, NO VERDICT, AND NO MARK. The Budget cell
+                            beside it already says "no budget" with its dash, so a
+                            third dash on the row restated it.
+
+                            THE RED IS `--neg-text`, not `--neg`: the chart red is
+                            3.9:1 as 12.5px text on the light card, under AA, and
+                            this figure is text (globals.css).
+                        ---------------------------------------------------- */}
+                        {has && (
+                          <div className={cn(
+                            "tnum",
+                            r.months < 3 || gap == null || Math.abs(gap) < 0.5 ? "text-muted-foreground"
+                              : gap > 0 ? "text-[var(--neg-text)]" : "text-[var(--pos)]",
+                          )}>
+                            {r.months < 3
+                              ? "needs 3 months"
+                              : gap == null || Math.abs(gap) < 0.5
+                                ? "on plan"
+                                : <><Money n={Math.abs(gap)} currency={cur} /> {gap > 0 ? "over" : "under"}</>}
+                          </div>
+                        )}
                         {gap != null && r.months >= 3 && r.budget! > 0 && (
                           <div
                             /* THE TRACK IS `bg-border` AND NOT `bg-surface-2`, which
@@ -633,6 +781,59 @@ export function Budget({
             )}
           </div>
         )}
+        {/* ---------------------------------------------------------------
+            SAVE AND DISCARD SIT UNDER THE CELLS THEY WRITE, and stay in view.
+
+            They were in the hero, about 650px above the table at 1440×900,
+            so a reader checking the staged figures scrolled away from the
+            button that would save them, and "Save 13 budgets" counted rows on
+            the next page that nobody could see. The bar is sticky to the foot of
+            the viewport (above the phone's bottom bar) while the table is on
+            screen, and says how many of the staged rows this page shows.
+
+            IT NAMES BOTH AVERAGES, because they differ and a reader will see
+            them differ: the staged figure is a plain mean of the last twelve
+            complete months (`budgetPrefill`), and the Typical month column is a
+            trimmed mean (`categoryStats`), so an accepted average can still
+            show a small figure against plan.
+        --------------------------------------------------------------- */}
+        {proposed > 0 && (
+          <div
+            data-prefill-bar
+            className="sticky bottom-[var(--bottom-bar-clear)] z-10 mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border bg-card py-3"
+          >
+            <p id={PROPOSED_NOTE} className="min-w-0 flex-1 basis-80 text-[12.5px] leading-relaxed">
+              <span className="font-medium">
+                {proposed} proposed {proposed === 1 ? "budget" : "budgets"}
+              </span>{" "}
+              in dashed boxes, each its category&rsquo;s plain 12-month average, not saved yet
+              {proposedHere < proposed && <>; {proposedHere === 0 ? "none" : proposedHere} on this page</>}.
+              {" "}<span className="text-muted-foreground">
+                Typical month trims unusual months, so the two can differ.
+              </span>
+            </p>
+            <div className="flex items-center gap-2">
+              <Button size="sm" disabled={saving} onClick={savePrefill}>
+                Save {proposed} {proposed === 1 ? "budget" : "budgets"}
+              </Button>
+              <Button size="sm" variant="ghost" disabled={saving} onClick={discardPrefill}>
+                Discard
+              </Button>
+            </div>
+            {/* A REFUSED SAVE KEEPS THE PROPOSAL AND SAYS WHY, beside the button
+                that failed. */}
+            {prefillFailed && (
+              <p className="flex w-full items-center gap-1.5 text-[12px]">
+                <AlertTriangle aria-hidden className="size-3.5 shrink-0 text-destructive" />
+                {prefillFailed}
+              </p>
+            )}
+          </div>
+        )}
+        {/* ONE LIVE REGION FOR THE TABLE, present from the first render, because a
+            region that appears together with its text is not announced. Each row's
+            own line is for the eye; this is the same outcome, spoken once. */}
+        <p aria-live="polite" className="sr-only">{said}</p>
       </Section>
 
       {/* ---------------------------------------------------------------------
@@ -677,7 +878,7 @@ export function Budget({
             <div key={p.categoryId} className="rounded-lg bg-surface-2 px-3.5 py-3">
               <div className="flex flex-wrap items-baseline gap-x-2 text-[12.5px]">
                 <span className="font-medium">{p.name}</span>
-                <span className={cn("tnum", p.over > 0 && "text-[var(--neg)]")}>
+                <span className={cn("tnum", p.over > 0 && "text-[var(--neg-text)]")}>
                   <Money n={p.committed} currency={cur} /> a month of recurring charges filed here, against a <Money n={p.budget} currency={cur} /> budget
                 </span>
                 <span className="ml-auto tnum font-medium">
@@ -702,5 +903,39 @@ export function Budget({
       )}
 
     </Page>
+  );
+}
+
+/* ---------------------------------------------------------------------------
+   The line under a Budget cell that says what its last write did.
+
+   NOT COLOUR ALONE, AND NOT THE RED AS TEXT. The words carry the state; a
+   refusal adds the warning icon in the negative tone, because that red is 3.9:1
+   as small text on the light paper and only an icon may sit under 4.5:1. Undo and
+   Revert are real buttons, so a keyboard reaches them straight after the cell.
+--------------------------------------------------------------------------- */
+function CellState({ id, state, onUndo, onRevert }: {
+  id: string;
+  state: RowState;
+  onUndo?: () => void;
+  onRevert?: () => void;
+}) {
+  const action = "ml-1.5 rounded underline underline-offset-2 hover:text-foreground "
+    + "outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
+  return (
+    <p id={id} className="mt-1 flex items-center justify-end gap-1 text-[12px] text-muted-foreground">
+      {(state.kind === "invalid" || state.kind === "failed") && (
+        <AlertTriangle aria-hidden className="size-3.5 shrink-0 text-destructive" />
+      )}
+      <span className={cn((state.kind === "invalid" || state.kind === "failed") && "text-foreground")}>
+        {state.kind === "saving" && "Saving…"}
+        {state.kind === "saved" && "Saved"}
+        {state.kind === "removed" && "Budget removed."}
+        {state.kind === "invalid" && "Not an amount"}
+        {state.kind === "failed" && state.text}
+      </span>
+      {onUndo && <button type="button" className={action} onClick={onUndo}>Undo</button>}
+      {onRevert && <button type="button" className={action} onClick={onRevert}>Revert</button>}
+    </p>
   );
 }

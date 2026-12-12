@@ -12,10 +12,22 @@ import { TONE_VAR } from "@/components/ui/tone";
    WITHHELD WHEN THERE IS NO INCOME, with the reason, rather than a bar against
    zero: every plan would be infinitely over it. No bar is drawn then, and a
    test asserts it.
+
+   THE INCOME IS NAMED FOR WHERE IT CAME FROM. It read "typical monthly income"
+   whatever the source, beside a table whose "Typical month" is a trimmed mean of
+   spending and a button offering 12-month averages: three "typical"s, and this one
+   was usually the take-home pay the reader typed into Your situation, not anything
+   measured. A stated figure says so; only an inferred one is "typical".
 --------------------------------------------------------------------------- */
 export function PlannedBar({
-  planned, income, currency,
-}: { planned: number; income: number | null; currency: string }) {
+  planned, income, currency, source = "observed",
+}: {
+  planned: number;
+  income: number | null;
+  currency: string;
+  /** "profile" is the take-home pay the reader stated; "observed" is inferred from their accounts. */
+  source?: "profile" | "observed";
+}) {
   if (income == null || income <= 0) {
     return (
       <p className="text-[12.5px] text-muted-foreground">
@@ -28,7 +40,8 @@ export function PlannedBar({
     <div className="flex flex-col gap-1.5">
       <p className="text-[12.5px]">
         Planned <span className="tnum font-medium"><Money n={planned} currency={currency} /></span> of{" "}
-        <span className="tnum"><Money n={income} currency={currency} /></span> typical monthly income
+        <span className="tnum"><Money n={income} currency={currency} /></span>{" "}
+        {source === "profile" ? "take-home pay" : "typical monthly income, inferred from your accounts"}
         {over > 0 && <> — <span className="tnum"><Money n={over} currency={currency} /></span> more than comes in</>}
       </p>
       <div

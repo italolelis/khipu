@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isCapped, isSubLimit, unplannedMonthly, type Limited } from "@/lib/budget-limits";
+import { isCapped, isSubLimit, isUnbudgeted, plannedTotal, unbudgetedTypical, unplannedMonthly, type Limited } from "@/lib/budget-limits";
 
 /* ---------------------------------------------------------------------------
    The predicate that decides whether a Budget is money committed or money
@@ -95,4 +95,42 @@ test("IT IS ROUNDED TO THE CENT, SO FLOAT DUST NEVER REACHES A COMPARISON", () =
 
 test("NOTHING TO SUBTRACT IS NOT -0", () => {
   assert.equal(Object.is(unplannedMonthly({ expectedIncome: 100, totalBudgeted: 100, unbudgetedTypical: 0 }), 0), true);
+});
+
+/* ---------------------------------------------------------------------------
+   THE UNCAPPED TERM, which the server's headline and the screen's "if saved"
+   preview both read, so the preview cannot be a second definition of the hero.
+--------------------------------------------------------------------------- */
+
+const tree: Limited[] = [
+  { id: "food", parentId: null, budget: 600 },
+  { id: "coffee", parentId: "food", budget: null },
+  { id: "travel", parentId: null, budget: null },
+  { id: "rent", parentId: null, budget: null },
+];
+const own = [
+  { categoryId: "food", ownTypical: 500 },
+  { categoryId: "coffee", ownTypical: 40 },
+  { categoryId: "travel", ownTypical: 150.25 },
+  { categoryId: "rent", ownTypical: 0 },
+];
+
+test("A CHILD UNDER A BUDGETED PARENT IS NOT UNBUDGETED, because the parent's cap holds it", () => {
+  assert.equal(isUnbudgeted(tree, tree[1]), false);
+  assert.equal(isUnbudgeted(tree, tree[2]), true);
+  assert.equal(isUnbudgeted(tree, tree[0]), false);
+});
+
+test("the uncapped term counts each uncapped category's own month once, and nothing that spends nothing", () => {
+  assert.equal(unbudgetedTypical(tree, own), 150.25);
+});
+
+test("STAGING A BUDGET MOVES ITS SPEND FROM THE THIRD TERM TO THE SECOND, which is what the preview shows", () => {
+  const staged = tree.map((c) => (c.id === "travel" ? { ...c, budget: 200 } : c));
+  assert.equal(unbudgetedTypical(staged, own), 0);
+  assert.equal(plannedTotal(staged), 800);
+  assert.equal(
+    unplannedMonthly({ expectedIncome: 3_000, totalBudgeted: plannedTotal(staged), unbudgetedTypical: unbudgetedTypical(staged, own) }),
+    2_200,
+  );
 });

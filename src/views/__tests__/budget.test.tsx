@@ -5,6 +5,7 @@ import { all, attr, element, heroOf, mockNavigation, pageContract, privacyContra
 mockNavigation("/budget");
 
 const { Budget } = await import("@/views/Budget");
+import { sortRows } from "@/lib/budget-rows";
 import type { BudgetPrefillRow, BudgetSummary, CategoryRow, CategoryStats } from "@/lib/categories";
 import type { BudgetPressure } from "@/lib/planning";
 
@@ -257,13 +258,12 @@ test("a budget almost filled says that instead, with the share used", () => {
 });
 
 test("UNDER THREE MONTHS OF HISTORY PRINTS NO TYPICAL MONTH, because a mean of two says nothing", () => {
-  /* This is how a budget gets set from one unusual month. The dash is the mark
-     for a figure that cannot be computed, and it carries the count — in the
-     `title`, which is why this reads the markup rather than the text. */
+  /* This is how a budget gets set from one unusual month. The reason is printed,
+     not left in a `title` that touch and keyboard never reach. */
   const html = draw(summary(), [category({ budget: 600 })], [stats({ months: 2, typical: 1_900 })]);
 
   assert.doesNotMatch(reading(html), /€1,900/);
-  assert.match(html, /title="2 months of history"/);
+  assert.match(reading(html), /2 months so far/);
 });
 
 test("and the difference column stays empty too, rather than comparing against a mean of two", () => {
@@ -271,7 +271,20 @@ test("and the difference column stays empty too, rather than comparing against a
     summary(), [category({ budget: 600 })], [stats({ months: 2, typical: 1_900 })],
   ));
 
-  assert.doesNotMatch(read, /\+€1,300|of plan/);
+  assert.doesNotMatch(read, /€1,300|of plan/);
+  assert.match(read, /needs 3 months/, "the withheld comparison does not say what it needs");
+});
+
+test("A WITHHELD COMPARISON CARRIES NO VERDICT COLOUR, and a row with no budget no mark at all", () => {
+  /* The dash used to take its colour from the gap it refused to print: red on a
+     row whose comparison the page had just declined to make. */
+  const html = draw(
+    summary(),
+    [category({ budget: 600 }), category({ id: "c2", slug: "travel", name: "Travel", budget: null })],
+    [stats({ months: 2, typical: 1_900 }), stats({ categoryId: "c2", name: "Travel", months: 9, typical: 300, budget: null })],
+  );
+  assert.doesNotMatch(html, /tnum text-\[var\(--(neg-text|pos)\)\]/, "a row with no figure to compare still carries a verdict tone");
+  assert.doesNotMatch(reading(html), /€[\d,]+ (over|under)\b/);
 });
 
 test("a category with three months compares the plan against it, both ways round", () => {
@@ -288,8 +301,9 @@ test("a category with three months compares the plan against it, both ways round
   const over = reading(draw(summary(), [category({ budget: 600 })], [stats({ months: 4, typical: 640 })]));
   const under = reading(draw(summary(), [category({ budget: 600 })], [stats({ months: 4, typical: 520 })]));
 
-  assert.match(over, /\+€40/);
-  assert.match(under, /−€80/);
+  assert.match(over, /€40 over/);
+  assert.match(under, /€80 under/);
+  assert.doesNotMatch(over, /\+€40/, "the bare sign is back; it read as money left");
   assert.doesNotMatch(over, /% of plan/,
     "the percentage is back beside the figure it restates");
 });
@@ -537,6 +551,25 @@ test("THE FIRST PAGE IS TEN TOP-LEVEL CATEGORIES, BUDGETED ONES FIRST", () => {
     "the pager counted rows rather than the unit it pages in");
 });
 
+test("A ROW SAVED DURING THE VISIT STAYS WHERE IT WAS, rather than jumping to the budgeted end", () => {
+  /* After a save the page refreshes, and the natural sort puts budgeted rows first:
+     clearing `Groceries` would drop it below `Rent` and take its Undo with it. */
+  const cats = [category(), category({ id: "c2", slug: "rent", name: "Rent", budget: null })];
+  const st = [stats(), stats({ categoryId: "c2", name: "Rent", typical: 1_200, budget: null })];
+  const seen = new Map(sortRows(cats, st).map((r, i) => [r.id, i]));
+  assert.deepEqual([...seen.keys()], ["c1", "c2"], "the natural order is budgeted first");
+
+  const cleared = [category({ budget: null }), cats[1]];
+  assert.deepEqual(sortRows(cleared, st).map((r) => r.id), ["c2", "c1"],
+    "without the visit's order, a cleared row falls below the costlier one");
+  assert.deepEqual(sortRows(cleared, st, seen).map((r) => r.id), ["c1", "c2"],
+    "the visit's order did not hold the cleared row in place");
+
+  const added = [...cleared, category({ id: "c3", slug: "new", name: "New", budget: 50 })];
+  assert.deepEqual(sortRows(added, [...st, stats({ categoryId: "c3", name: "New" })], seen).map((r) => r.id),
+    ["c1", "c2", "c3"], "a category the visit had not seen goes after the ones it had");
+});
+
 /* ---------------------------------------------------------------------------
    PLANNED AGAINST TYPICAL INCOME (khipu-private#422). A bar of what is budgeted against what
    comes in, so a plan that outspends the income is seen at once, and withheld
@@ -545,7 +578,13 @@ test("THE FIRST PAGE IS TEN TOP-LEVEL CATEGORIES, BUDGETED ONES FIRST", () => {
 
 test("THE PLANNED BAR NAMES BOTH FIGURES IT COMPARES", () => {
   const read = reading(draw());
-  assert.match(read, /Planned.*€4,500.*of.*€6,000.*typical monthly income/s);
+  assert.match(read, /Planned.*€4,500.*of.*€6,000.*take-home pay/s);
+});
+
+test("…and an income inferred from the accounts says so, rather than borrowing the table's word typical", () => {
+  const read = reading(draw(summary({ incomeSource: "observed" })));
+  assert.match(read, /of.*€6,000.*inferred from your accounts/s);
+  assert.doesNotMatch(read, /of.{0,12}€6,000 take-home pay/s);
 });
 
 test("A PLAN ABOVE INCOME SAYS BY HOW MUCH", () => {
