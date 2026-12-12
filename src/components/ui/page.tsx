@@ -312,6 +312,12 @@ export function PageTitle({ children, description }: { children: ReactNode; desc
  * put the page at 3.81 phone screens against its 3.75 line, and four full-width
  * tiles of one row read as a list rather than as one figure each. Two pairs keep
  * them a row — the same move the overview's gauges were laid out with before.
+ *
+ * TWO OR THREE ARE A LIST ON A PHONE, one line each. Stacked as tiles they were
+ * three 110px slabs, and on /budget the figure, its three terms and one notice
+ * filled the whole first screen of a 390px phone before the table the route is
+ * named for began. Each tile becomes label and note on the left, figure on the
+ * right (`Stat` reads `data-phone`), which keeps every word and halves the height.
  */
 export function StatRow({ children, beside = false }: { children: ReactNode; beside?: boolean }) {
   const n = tileCount(children);
@@ -324,8 +330,9 @@ export function StatRow({ children, beside = false }: { children: ReactNode; bes
   }
 
   return (
-    <div className={cn(
-      "grid gap-3",
+    <div data-phone={n === 2 || n === 3 ? "list" : undefined} className={cn(
+      "group/stats grid gap-3",
+      (n === 2 || n === 3) && "max-sm:gap-2",
       n <= 1 ? "grid-cols-1"
         : n === 2 ? "sm:grid-cols-2"
         : n === 3 ? "sm:grid-cols-2 lg:grid-cols-3"

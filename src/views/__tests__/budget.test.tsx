@@ -648,6 +648,24 @@ test("THE CELL'S CURRENCY PREFIX COMES FROM THE DATA, NEVER A HARD-CODED EURO", 
   assert.deepEqual(prefixOf("GBP"), ["£"]);
 });
 
+/* ON A PHONE THE TABLE IS TWO COLUMNS, AND THE ONE IT KEEPS IS THE ONE THAT TYPES.
+   Four columns at 390px were a 498px table in a 302px scroller, and what was cut
+   off was the Budget input. The read-only columns hide below `sm` and their figures
+   come back on a line under the name, so nothing is lost but a column.
+   Breaking it: move `hidden` onto the Budget cell, or drop the line under the name. */
+test("ON A PHONE THE BUDGET CELL STAYS AND THE READ-ONLY FIGURES MOVE UNDER THE NAME", () => {
+  const html = draw(summary(), [category({ budget: 600 })], [stats({ months: 4, typical: 640 })]);
+  const cellsOf = [...html.matchAll(/<td class="([^"]*)"[^>]*>([\s\S]*?)<\/td>/g)];
+  assert.equal(cellsOf.length, 4);
+  const [name, typicalCell, budgetCell, planCell] = cellsOf;
+  assert.doesNotMatch(budgetCell![1]!, /(^|\s)hidden(\s|$)/, "the Budget input sits in a column a phone hides");
+  assert.match(budgetCell![2]!, /data-slot="number-input"/);
+  for (const c of [typicalCell!, planCell!]) assert.match(c[1]!, /(^|\s)hidden(\s|$).*sm:table-cell|sm:table-cell.*(^|\s)hidden(\s|$)/);
+  const phoneLine = name![2]!.match(/<span class="[^"]*sm:hidden[^"]*">([\s\S]*)<\/span>/);
+  assert.ok(phoneLine, "no line under the name for a phone");
+  assert.match(text(phoneLine[1]!), /€640 typical · €40 over/);
+});
+
 test("WITHOUT ANYTHING TO PREFILL THERE IS NO BUTTON TO OFFER", () => {
   assert.doesNotMatch(draw(), /12-month average/);
 });
