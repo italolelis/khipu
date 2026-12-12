@@ -339,7 +339,7 @@ export function Budget({
               Offered, never applied: see `proposal`. Save and Discard are at the
               foot of the table, beside the cells they write. */}
           {Object.keys(offered).length > 0 && proposed === 0 && (
-            <Button size="sm" variant="secondary" disabled={saving}
+            <Button size="sm" variant="secondary" disabled={saving} className="max-sm:h-10"
               onClick={() => setProposal(offered)}>
               Start from 12-month averages
             </Button>
@@ -468,7 +468,8 @@ export function Budget({
             warning beneath it came to disagree. */}
         {summary.unbudgeted.length > 0 && (
           <Callout variant={unplanned < 0 ? "danger" : "info"}>
-            {summary.unbudgeted.length} categories have no budget and typically cost{" "}
+            {summary.unbudgeted.length}{" "}
+            {summary.unbudgeted.length === 1 ? "category has" : "categories have"} no budget and typically cost{" "}
             <span className="tnum"><Money n={summary.unbudgetedTypical} currency={cur} /></span> a month;
             counting them,{" "}
             {unplanned < 0
@@ -526,9 +527,11 @@ export function Budget({
               <thead>
                 <tr className="border-b border-border text-[11.5px] font-medium text-muted-foreground">
                   <th className="px-2.5 pb-2 text-left font-medium">Category</th>
-                  <th className="px-2.5 pb-2 text-right font-medium">Typical month</th>
+                  {/* Two of the four columns are a line under the name on a phone:
+                      see the category cell. */}
+                  <th className="hidden px-2.5 pb-2 text-right font-medium sm:table-cell">Typical month</th>
                   <th className="px-2.5 pb-2 text-right font-medium">Budget</th>
-                  <th className="px-2.5 pb-2 text-right font-medium">Against plan</th>
+                  <th className="hidden px-2.5 pb-2 text-right font-medium sm:table-cell">Against plan</th>
                 </tr>
               </thead>
               <tbody>
@@ -549,6 +552,38 @@ export function Budget({
                      read as a second header. */
                   const opensGroup = r.depth === 0 && i > 0;
                   const cell = cn("px-2.5 py-2", opensGroup && "border-t border-border");
+                  /* ONCE, BECAUSE IT IS DRAWN TWICE: in its own column from `sm`
+                     up, and on the line under the name below it. */
+                  const typical = r.months >= 3
+                    ? /* A PARENT'S TYPICAL MONTH IS THE WHOLE AREA'S, which
+                         is the figure its budget is judged against and is
+                         not the sum of the rows beneath it — its own
+                         directly-filed spending is in there too. */
+                      <span title={r.hasChildren
+                        ? `Everything filed under ${r.name}, and on ${r.name} itself`
+                        : undefined}>
+                        <Money n={r.typical} currency={cur} />
+                      </span>
+                    : /* Under three months a trimmed mean says nothing,
+                         and printing one anyway is how a budget gets
+                         set from a single unusual month.
+
+                         THE REASON IS PRINTED, NOT HOVERED. It was a dash
+                         with the count in a `title`, out of reach of touch
+                         and keyboard, beside two more dashes on the same row
+                         that meant other things. A figure that is not there
+                         says why ("A figure that is not there says why"). */
+                      <span className="text-[12px]">
+                        {r.months === 0 ? "no spending yet" : `${r.months} month${r.months === 1 ? "" : "s"} so far`}
+                      </span>;
+                  const quiet = r.months < 3 || gap == null || Math.abs(gap) < 0.5;
+                  const verdictTone = quiet || gap == null ? "text-muted-foreground"
+                    : gap > 0 ? "text-[var(--neg-text)]" : "text-[var(--pos)]";
+                  const verdict = r.months < 3
+                    ? "needs 3 months"
+                    : gap == null || Math.abs(gap) < 0.5
+                      ? "on plan"
+                      : <><Money n={Math.abs(gap)} currency={cur} /> {gap > 0 ? "over" : "under"}</>;
                   return (
                     <tr key={r.id}>
                       <td className={cell}>
@@ -558,15 +593,21 @@ export function Budget({
                             chip is dropped on an indented row because a
                             subcategory carries a COPY of its parent's bucket and
                             repeating it beneath the parent's own says nothing. */}
+                        {/* THE NAME WRAPS AND THE LABEL FOLLOWS IT, rather than a
+                            flex row that truncates: a phone leaves this column
+                            about 170px, and "Pension (Riester)" beside "sub-limit"
+                            does not fit in that. Text wraps under itself, not
+                            under the swatch. */}
                         <span
-                          className="flex items-center gap-2"
+                          className="flex items-start gap-2"
                           style={r.depth ? { paddingLeft: "1.25rem" } : undefined}
                         >
                           <span
-                            aria-hidden className="size-2 shrink-0 rounded-[2px]"
+                            aria-hidden className="mt-[0.3em] size-2 shrink-0 rounded-[2px]"
                             style={{ background: bucketColor(r.bucket) }}
                           />
-                          <span className={cn("truncate", r.depth === 0 && "font-medium")}>
+                          <span className="min-w-0">
+                          <span className={cn(r.depth === 0 && "font-medium")}>
                             {r.name}
                           </span>
                           {/* THE BUCKET NAME STAYS ON A TOP-LEVEL ROW AND CANNOT GO,
@@ -584,37 +625,37 @@ export function Budget({
                               So it is labelled there, on about three rows, and
                               nowhere else. */}
                           {r.depth === 0 ? (
-                            <span className="text-[11px] text-muted-foreground">
+                            <span className="ml-2 text-[11px] whitespace-nowrap text-muted-foreground">
                               {bucketLabel(r.bucket)}
                             </span>
                           ) : has && r.cappedFromAbove ? (
-                            <span className="text-[11px] text-muted-foreground">sub-limit</span>
+                            <span className="ml-2 text-[11px] whitespace-nowrap text-muted-foreground">sub-limit</span>
                           ) : null}
+                          {/* ---------------------------------------------------
+                              THE OTHER TWO COLUMNS, ON A PHONE.
+
+                              Four columns at 390px made a 498px table in a 302px
+                              scroller, and what was cut off was the Budget input,
+                              the one cell on the page that can be changed. Two
+                              columns fit, so the read-only figures move under the
+                              name, in the same words. The bar does not come: the
+                              figure beside it already says by how much.
+
+                              Under three months the count stands alone, because
+                              "2 months so far · needs 3 months" says one thing
+                              twice.
+                          --------------------------------------------------- */}
+                          <span className="mt-0.5 block text-[12px] tnum text-muted-foreground sm:hidden">
+                            {/* Each half kept whole, so a narrow row breaks at the dot
+                                and never between a figure and its "over". */}
+                            <span className="whitespace-nowrap">{r.months >= 3 ? <>{typical} typical</> : typical}</span>
+                            {has && r.months >= 3 && <> · <span className={cn("whitespace-nowrap", verdictTone)}>{verdict}</span></>}
+                          </span>
+                          </span>
                         </span>
                       </td>
-                      <td className={cn(cell, "text-right tnum text-muted-foreground")}>
-                        {r.months >= 3
-                          ? /* A PARENT'S TYPICAL MONTH IS THE WHOLE AREA'S, which
-                               is the figure its budget is judged against and is
-                               not the sum of the rows beneath it — its own
-                               directly-filed spending is in there too. */
-                            <span title={r.hasChildren
-                              ? `Everything filed under ${r.name}, and on ${r.name} itself`
-                              : undefined}>
-                              <Money n={r.typical} currency={cur} />
-                            </span>
-                          : /* Under three months a trimmed mean says nothing,
-                               and printing one anyway is how a budget gets
-                               set from a single unusual month.
-
-                               THE REASON IS PRINTED, NOT HOVERED. It was a dash
-                               with the count in a `title`, out of reach of touch
-                               and keyboard, beside two more dashes on the same row
-                               that meant other things. A figure that is not there
-                               says why ("A figure that is not there says why"). */
-                            <span className="text-[12px]">
-                              {r.months === 0 ? "no spending yet" : `${r.months} month${r.months === 1 ? "" : "s"} so far`}
-                            </span>}
+                      <td className={cn(cell, "hidden text-right tnum text-muted-foreground sm:table-cell")}>
+                        {typical}
                       </td>
                       <td className={cn(cell, "text-right")}>
                         {/* AN INPUT AT REST, NOT A GHOST (#108). This was transparent
@@ -645,7 +686,11 @@ export function Budget({
                           title={isProposed ? "12-month average, not saved yet" : withheldWhy.get(r.id)}
                           /* The placeholder dash IS the "no budget" state (above), so it
                              is held to text contrast: the browser's default grey was 3.3:1. */
-                          className={cn("w-28 py-1 text-[12.5px] placeholder:text-muted-foreground",
+                          /* 40px TALL AND 16px ON A PHONE. The 29px box was a
+                             thumb target under the 40px floor, and iOS zooms the
+                             whole page into any field set under 16px, then leaves
+                             it zoomed. */
+                          className={cn("h-10 w-28 py-1 text-[16px] placeholder:text-muted-foreground sm:h-auto sm:text-[12.5px]",
                             isProposed && "border-dashed border-foreground/50")}
                           onValueChange={(v) => setDraft((d) => ({ ...d, [r.id]: v }))}
                           onBlur={() => commit(r)}
@@ -675,7 +720,7 @@ export function Budget({
                           bar is capped at 100% — over-plan is a full bar in the
                           negative tone — and the figure beside it says by how
                           much, so nothing is lost to the cap. */}
-                      <td className={cn(cell, "px-2.5 text-right")}>
+                      <td className={cn(cell, "hidden px-2.5 text-right sm:table-cell")}>
                         {/* ---------------------------------------------------
                             A VERDICT ONLY WHERE THERE IS A FIGURE, AND IN WORDS.
 
@@ -698,19 +743,7 @@ export function Budget({
                             3.9:1 as 12.5px text on the light card, under AA, and
                             this figure is text (globals.css).
                         ---------------------------------------------------- */}
-                        {has && (
-                          <div className={cn(
-                            "tnum",
-                            r.months < 3 || gap == null || Math.abs(gap) < 0.5 ? "text-muted-foreground"
-                              : gap > 0 ? "text-[var(--neg-text)]" : "text-[var(--pos)]",
-                          )}>
-                            {r.months < 3
-                              ? "needs 3 months"
-                              : gap == null || Math.abs(gap) < 0.5
-                                ? "on plan"
-                                : <><Money n={Math.abs(gap)} currency={cur} /> {gap > 0 ? "over" : "under"}</>}
-                          </div>
-                        )}
+                        {has && <div className={cn("tnum", verdictTone)}>{verdict}</div>}
                         {gap != null && r.months >= 3 && r.budget! > 0 && (
                           <div
                             /* THE TRACK IS `bg-border` AND NOT `bg-surface-2`, which
@@ -755,18 +788,19 @@ export function Budget({
                 to three different labels is the drift the design system exists to
                 stop, and the browser suite navigates by these. */}
             {pages > 1 && (
-              <div className="flex items-center gap-3 pt-3 text-[11.5px] text-muted-foreground">
+              /* 40px buttons on a phone; the 20px ones were a thumb's width short. */
+              <div className="flex flex-wrap items-center gap-3 pt-3 text-[11.5px] text-muted-foreground">
                 <button
                   type="button" aria-label="Previous page" disabled={at === 0}
                   onClick={() => setPage(at - 1)}
-                  className="rounded border border-border px-2 py-0.5 hover:bg-accent disabled:opacity-40"
+                  className="rounded border border-border px-2 py-0.5 hover:bg-accent disabled:opacity-40 max-sm:min-h-10 max-sm:px-4"
                 >
                   Previous
                 </button>
                 <button
                   type="button" aria-label="Next page" disabled={at >= pages - 1}
                   onClick={() => setPage(at + 1)}
-                  className="rounded border border-border px-2 py-0.5 hover:bg-accent disabled:opacity-40"
+                  className="rounded border border-border px-2 py-0.5 hover:bg-accent disabled:opacity-40 max-sm:min-h-10 max-sm:px-4"
                 >
                   Next
                 </button>
@@ -797,26 +831,52 @@ export function Budget({
             trimmed mean (`categoryStats`), so an accepted average can still
             show a small figure against plan.
         --------------------------------------------------------------- */}
-        {proposed > 0 && (
+        {/* ---------------------------------------------------------------
+            ON A PHONE THE BAR IS FIXED, NOT STICKY, AND SHORTER.
+
+            Sticky only holds while its table is on screen, and on a 390px phone
+            the table began about a screen and a half below the button that
+            stages the averages: pressed, the hero's note changed and there was
+            no Save anywhere in view. Fixed above the bottom bar it is in reach
+            of a thumb the moment there is something to save, and the hero stays
+            visible above it doing the arithmetic.
+
+            So it carries the claim and the buttons only. The two qualifiers,
+            how many are on this page and why the averages differ, are printed
+            in the flow under the table instead, where there is room for them;
+            the spacer keeps the last rows from sitting under the bar.
+        --------------------------------------------------------------- */}
+        {proposed > 0 && (<>
+          <p className="mt-3 text-[12px] leading-relaxed text-muted-foreground sm:hidden">
+            {proposedHere < proposed && <>{proposedHere === 0 ? "None" : proposedHere} of the {proposed} on this page. </>}
+            Each is a plain 12-month average; Typical month trims unusual months, so the two can differ.
+          </p>
+          <div aria-hidden className="h-32 sm:hidden" />
           <div
             data-prefill-bar
-            className="sticky bottom-[var(--bottom-bar-clear)] z-10 mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border bg-card py-3"
+            className={cn(
+              "z-10 mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border bg-card py-3",
+              "max-sm:fixed max-sm:inset-x-0 max-sm:bottom-[var(--bottom-bar-clear)] max-sm:mt-0 max-sm:px-4",
+              "max-sm:shadow-[0_-6px_16px_-8px_rgb(0_0_0/0.25)] sm:sticky sm:bottom-0",
+            )}
           >
             <p id={PROPOSED_NOTE} className="min-w-0 flex-1 basis-80 text-[12.5px] leading-relaxed">
               <span className="font-medium">
                 {proposed} proposed {proposed === 1 ? "budget" : "budgets"}
               </span>{" "}
-              in dashed boxes, each its category&rsquo;s plain 12-month average, not saved yet
-              {proposedHere < proposed && <>; {proposedHere === 0 ? "none" : proposedHere} on this page</>}.
-              {" "}<span className="text-muted-foreground">
-                Typical month trims unusual months, so the two can differ.
+              in dashed boxes<span className="max-sm:hidden">, each its category&rsquo;s plain 12-month average</span>, not saved yet
+              <span className="max-sm:hidden">
+                {proposedHere < proposed && <>; {proposedHere === 0 ? "none" : proposedHere} on this page</>}.
+                {" "}<span className="text-muted-foreground">
+                  Typical month trims unusual months, so the two can differ.
+                </span>
               </span>
             </p>
-            <div className="flex items-center gap-2">
-              <Button size="sm" disabled={saving} onClick={savePrefill}>
+            <div className="flex items-center gap-2 max-sm:w-full">
+              <Button size="sm" disabled={saving} onClick={savePrefill} className="max-sm:h-10 max-sm:flex-1">
                 Save {proposed} {proposed === 1 ? "budget" : "budgets"}
               </Button>
-              <Button size="sm" variant="ghost" disabled={saving} onClick={discardPrefill}>
+              <Button size="sm" variant="ghost" disabled={saving} onClick={discardPrefill} className="max-sm:h-10">
                 Discard
               </Button>
             </div>
@@ -829,7 +889,7 @@ export function Budget({
               </p>
             )}
           </div>
-        )}
+        </>)}
         {/* ONE LIVE REGION FOR THE TABLE, present from the first render, because a
             region that appears together with its text is not announced. Each row's
             own line is for the eye; this is the same outcome, spoken once. */}
@@ -920,10 +980,14 @@ function CellState({ id, state, onUndo, onRevert }: {
   onUndo?: () => void;
   onRevert?: () => void;
 }) {
+  /* 40px tall on a phone, by padding the hit area rather than the text. */
   const action = "ml-1.5 rounded underline underline-offset-2 hover:text-foreground "
-    + "outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
+    + "outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 max-sm:min-h-10 max-sm:px-2";
   return (
-    <p id={id} className="mt-1 flex items-center justify-end gap-1 text-[12px] text-muted-foreground">
+    /* AS WIDE AS THE BOX ABOVE IT, AND IT WRAPS. "Budget removed. Undo" is wider
+       than the 112px input, so the line used to widen the whole column and shift
+       every row's figures sideways for four seconds. */
+    <p id={id} className="mt-1 ml-auto flex w-28 flex-wrap items-center justify-end gap-x-1 text-right text-[12px] text-muted-foreground">
       {(state.kind === "invalid" || state.kind === "failed") && (
         <AlertTriangle aria-hidden className="size-3.5 shrink-0 text-destructive" />
       )}

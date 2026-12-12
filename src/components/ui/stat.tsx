@@ -148,6 +148,12 @@ export function Stat<W extends Reason = Reason>({
         data-slot="stat-value"
         className={cn(
         "mt-1.5 text-[22px] leading-tight font-semibold tracking-tight tnum",
+        /* In a phone's list (see `StatRow`) the figure moves to the right of its
+           label and note, across both lines, and steps down to 18px. */
+        !Icon && "max-sm:group-data-[phone=list]/stats:col-start-2 max-sm:group-data-[phone=list]/stats:row-span-2 "
+          + "max-sm:group-data-[phone=list]/stats:row-start-1 max-sm:group-data-[phone=list]/stats:mt-0 "
+          + "max-sm:group-data-[phone=list]/stats:self-center max-sm:group-data-[phone=list]/stats:text-right "
+          + "max-sm:group-data-[phone=list]/stats:text-[18px]",
         /* MUTED WHEN WITHHELD, whatever tone the caller asked for. A withheld
            figure is not good news or bad news; colouring it green or red would be
            a claim about a number that does not exist. */
@@ -198,7 +204,12 @@ export function Stat<W extends Reason = Reason>({
          beside the text from `sm` up: two tiles to a row on a phone leave about
          ninety pixels beside a badge, which is less than a five-figure amount needs, and a
          badge stacked above the text made every row of tiles 40px taller. */
-      className={cn("rounded-xl bg-surface-2 px-4 py-3.5", Icon && "sm:flex sm:items-start sm:gap-3")}
+      className={cn("rounded-xl bg-surface-2 px-4 py-3.5", Icon && "sm:flex sm:items-start sm:gap-3",
+        /* A LINE, NOT A SLAB, IN A PHONE'S LIST. Label and note on the left, the
+           figure on the right: about 56px a tile where the stacked tile took 110.
+           Not with an icon, whose text already sits in a column of its own. */
+        !Icon && "max-sm:group-data-[phone=list]/stats:grid max-sm:group-data-[phone=list]/stats:grid-cols-[minmax(0,1fr)_auto] "
+          + "max-sm:group-data-[phone=list]/stats:gap-x-3 max-sm:group-data-[phone=list]/stats:py-2.5")}
     >
       {Icon && (
         <span
