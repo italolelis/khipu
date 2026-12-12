@@ -9,8 +9,9 @@ import { NumberInput } from "@/components/ui/number-input";
 import { DateInput } from "@/components/ui/date-input";
 import { Callout } from "@/components/ui/section";
 import { Dt } from "@/components/ui/date-text";
+import { useDateFormat } from "@/components/ui/date-format";
 import { saveTranche, removeTranche } from "@/app/equity/actions";
-import { unitCount } from "@/lib/format";
+import { formatDate, unitCount } from "@/lib/format";
 import { useRefresh } from "@/lib/use-refresh";
 import type { Grant } from "@/lib/equity";
 
@@ -46,6 +47,7 @@ export function TrancheDialog({ grant, onClose, onSaved }: {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const refresh = useRefresh();
+  const dateFormat = useDateFormat();
 
   const scheduled = grant.stated.reduce((n, t) => n + t.units, 0);
   const short = grant.units - scheduled;
@@ -89,7 +91,7 @@ export function TrancheDialog({ grant, onClose, onSaved }: {
               <span className="ml-auto tnum">{unitCount(t.units)} units</span>
               <button
                 type="button"
-                aria-label={`Remove the tranche vesting on ${t.vestsOn}`}
+                aria-label={`Remove the tranche vesting on ${formatDate(t.vestsOn, dateFormat)}`}
                 disabled={pending}
                 onClick={() => void run(() => removeTranche(grant.id, t.vestsOn))}
                 className="text-muted-foreground hover:text-destructive disabled:opacity-55"
