@@ -93,12 +93,24 @@ COPY . .
 # exists in THIS stage, which is why the removal can happen at all.
 #
 # If a `next/image` ever appears in this app, this `rm` is what to delete.
+#
+# `better-sqlite3` IS REMOVED HERE TOO, because the proxy's trace ignores the
+# exclude. `src/proxy.ts` checks a session against the reader's sign-out cutoff
+# (ADR-0040), so it reaches `src/storage/index.ts` and, through its dynamic
+# `import("./sqlite")`, the SQLite driver. `outputFileTracingExcludes` in
+# next.config.ts applies to ROUTE traces only; the proxy's trace is written
+# without it, and the driver came back into the standalone output with its
+# native prebuilds. The build failed at the gate below, which is the gate doing
+# its job. The removal is safe for the reason next.config.ts gives: the image
+# runs Postgres, and the SQLite adapter refuses to load without its driver.
+# Checked by starting the pruned standalone server on Postgres: `/live` answers
+# and a proxied request reaches the Postgres adapter.
 # An empty directory to seed `./data` in the runtime stage, created here because
 # distroless has no shell to `mkdir` with. See the COPY that uses it.
 RUN mkdir -p /app/.docker-empty
 
 RUN npm run build \
-  && rm -rf .next/standalone/node_modules/@img \
+  && rm -rf .next/standalone/node_modules/@img .next/standalone/node_modules/better-sqlite3 \
   && find .next/standalone -name '*.node' -print | tee /tmp/natives.txt \
   && [ ! -s /tmp/natives.txt ]
 

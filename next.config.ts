@@ -140,6 +140,10 @@ const config: NextConfig = {
      pruning was "a place nobody reads and no test can see"; a prune whose
      result is asserted in the same layer cannot silently stop working, because
      the image does not build. */
+  /* Route traces only. The proxy's trace is written without this list, and the
+     proxy reaches the store for the sign-out cutoff, so the `Dockerfile` removes
+     the driver from the standalone output as well; its native-module gate fails
+     the build if either step ever stops working. */
   outputFileTracingExcludes: {
     "/**": ["node_modules/better-sqlite3/**"],
   },
