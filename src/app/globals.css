@@ -56,6 +56,11 @@
 
   --pos: #008300;
   --neg: #e34948;
+  /* THE LOSS RED AS TEXT. `--neg` is a mark colour, validated for bars and
+     lines, and as 12.5px text it is 3.9:1 on the card (3.7:1 on paper), under
+     AA. Same hue, darker: oklch(55% .183 26) against --neg's oklch(62% .191 25),
+     5.25:1 on the card, 4.98:1 on paper, 4.69:1 on surface-2. Text reads this; charts keep --neg. */
+  --neg-text: #c63432;
 
   /* ---------------------------------------------------------------------
      REGISTER GREEN. A ninth colour, not a borrowed chart slot.
@@ -144,6 +149,8 @@
 
   --pos: #3fa93f;
   --neg: #e66767;
+  /* Already 5.3:1 on the night card, so the text red is the mark red here. */
+  --neg-text: var(--neg);
 }
 
 /* ---------------------------------------------------------------------------

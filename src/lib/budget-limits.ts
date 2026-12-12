@@ -82,3 +82,34 @@ export const unplannedMonthly = (p: {
   unbudgetedTypical: number;
 }): number =>
   Math.round((p.expectedIncome - p.totalBudgeted - p.unbudgetedTypical) * 100) / 100 + 0;
+
+/* ---------------------------------------------------------------------------
+   THE OTHER SIDE OF THE PARTITION: what nothing caps.
+
+   A Category with no Budget of its own and no budgeted parent above it is
+   spending the plan does not hold to anything, and the hero's third term is its
+   typical month. The server's `unbudgeted` list and `unbudgetedTypical` read
+   this; so does the Budget screen's "if saved" preview while 12-month averages
+   are staged (khipu-private#422), which is the reason it is here. A preview that
+   worked the term out its own way would be a second definition of the hero, and
+   the comment on `unplannedMonthly` is the history of what that costs.
+
+   `ownTypical`, NOT `typical`: a parent's typical month rolls its children up,
+   so counting both would add the children's euros twice.
+--------------------------------------------------------------------------- */
+
+/** Spending nothing caps: no Budget here, and none on the parent above. */
+export const isUnbudgeted = (rows: Limited[], c: Limited): boolean => !isCapped(c) && !isSubLimit(rows, c);
+
+/** The hero's third term over `rows`: the typical month of every uncapped Category that spends. */
+export const unbudgetedTypical = (
+  rows: Limited[],
+  stats: Array<{ categoryId: string; ownTypical: number }>,
+): number => {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const sum = stats.reduce((n, s) => {
+    const row = byId.get(s.categoryId);
+    return row != null && isUnbudgeted(rows, row) && s.ownTypical > 0 ? n + s.ownTypical : n;
+  }, 0);
+  return Math.round(sum * 100) / 100;
+};

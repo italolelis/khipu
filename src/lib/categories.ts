@@ -5,7 +5,9 @@ import { getBaseCurrency, getProfile } from "@/lib/profile";
 import type { CategoryRecord } from "@/domain/store";
 import {
   canReparent, childrenOf, descendantIds, parentIn, pathLabel, slugOf, canTakeChildren } from "@/lib/category-tree";
-import { isCapped, isSubLimit, unplannedMonthly } from "@/lib/budget-limits";
+import {
+  isCapped, isSubLimit, isUnbudgeted, unbudgetedTypical as unbudgetedTypicalOf, unplannedMonthly,
+} from "@/lib/budget-limits";
 
 /** A credit below this is a refund, not earnings. Mirrors the rollup. */
 const INCOME_FLOOR = 500;
@@ -1103,14 +1105,15 @@ export async function budgetSummary(scope: Scope): Promise<BudgetSummary> {
   const unbudgeted = stats
     .filter((x) => {
       const row = byId.get(x.categoryId);
-      return row != null && !isCapped(row) && !isSubLimit(cats, row) && x.ownTypical > 0;
+      return row != null && isUnbudgeted(cats, row) && x.ownTypical > 0;
     })
     .map((x) => ({
       categoryId: x.categoryId,
       name: pathLabel(cats, x.categoryId),
       typical: x.ownTypical,
     }));
-  const unbudgetedTypical = Math.round(unbudgeted.reduce((n, x) => n + x.typical, 0) * 100) / 100;
+  /* THE SAME TERM THE BUDGET SCREEN PREVIEWS WITH, from one function (`lib/budget-limits`). */
+  const unbudgetedTypical = unbudgetedTypicalOf(cats, stats);
 
   const profile = (await getProfile(scope));
 
