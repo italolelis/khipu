@@ -1,0 +1,28 @@
+{
+  "/equity": {
+    "count": 49,
+    "examples": [
+      "[title] 2022-06-01 · 600 units · €6,780",
+      "[title] 2023-06-01 · 1,200 units · €13,560",
+      "[title] 2023-12-01 · 1,800 units · €20,340",
+      "[title] 2025-06-01 · 3,300 units · €39,690",
+      "[title] 2025-07-01 · 3,425 units · €41,303",
+      "[title] 2025-08-01 · 3,550 units · €42,915"
+    ]
+  },
+  "/equity?view=grants": {
+    "count": 49,
+    "examples": [
+      "[title] 2022-06-01 · 600 units · €6,780",
+      "[title] 2023-06-01 · 1,200 units · €13,560",
+      "[title] 2023-12-01 · 1,800 units · €20,340",
+      "[title] 2025-06-01 · 3,300 units · €39,690",
+      "[title] 2025-07-01 · 3,425 units · €41,303",
+      "[title] 2025-08-01 · 3,550 units · €42,915"
+    ]
+  },
+  "/subscriptions": {
+    "count": 0,
+    "examples": []
+  }
+}
