@@ -46,9 +46,25 @@ import type { FetchResult, RawAccount, RawTransaction, SourceAdapter } from "../
    description so a rule can still target one person's spending.
 --------------------------------------------------------------------------- */
 
-/** Amex's wording for "you paid us". Everything else negative is a refund. */
-const SETTLEMENT =
-  /(zahlung|überweisung|uberweisung).*(erhalten|dank)|payment\s+received|thank\s+you/i;
+/* Amex's wording for "you paid us". Everything else negative is a refund.
+
+   THREE PATTERNS AND A CUT, NOT ONE REGEX. This was `(zahlung|überweisung|uberweisung).*(erhalten|dank)`,
+   and `.*` runs to the end of the cell and backtracks once per occurrence of the first
+   group, so a megabyte of "zahlung zahlung …" with no "erhalten" cost O(n²) and held the
+   server's event loop for minutes (the cell is the uploader's, and only the 10 MB file limit
+   bounds it). The meaning is unchanged: a first-group word, then a second-group word
+   somewhere after it. The earliest first-group word leaves the longest tail, so testing
+   the tail after it is exactly equivalent, and each scan is linear. The text has been through
+   `tidy` by now, so there is no line break for `.` to stop at. */
+const PAYMENT_WORD = /zahlung|überweisung|uberweisung/i;
+const RECEIPT_WORD = /erhalten|dank/i;
+const SETTLEMENT_PHRASE = /payment\s+received|thank\s+you/i;
+
+function isSettlement(text: string): boolean {
+  const first = PAYMENT_WORD.exec(text);
+  if (first && RECEIPT_WORD.test(text.slice(first.index + first[0].length))) return true;
+  return SETTLEMENT_PHRASE.test(text);
+}
 
 /** Collapse the fixed-width padding Amex pads merchant names with. */
 const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -72,7 +88,7 @@ export const amexAdapter: SourceAdapter = {
     "americanexpress.com → Umsätze → pick the period → download → CSV. Web only; the app " +
     "does not export. Do not open it in Excel first.",
   // A settlement is flagged on the merchant text alone, so a stored row answers it.
-  flagsInternal: (row) => SETTLEMENT.test(tidy(row.counterparty ?? row.description)),
+  flagsInternal: (row) => isSettlement(tidy(row.counterparty ?? row.description)),
   capabilities: {
     /* `"derives"` IS TRUE OF THE EXPORT AND STILL PRODUCES NOTHING TODAY, and
        both halves are worth stating. A card statement is a complete ledger of its
@@ -143,7 +159,7 @@ export const amexAdapter: SourceAdapter = {
       const card = tidy(col(row, "Konto #", "Account #", "Kartennummer") ?? "");
       if (card) cards.add(card);
 
-      const settlement = SETTLEMENT.test(merchant);
+      const settlement = isSettlement(merchant);
       if (settlement) settlements++;
       else if (raw < 0) refunds++;
 

@@ -65,6 +65,12 @@ test("A CLEAN REPOSITORY PASSES (the control that gives every failure below its 
   assert.equal(adapterFiles(fake(GOOD)).length, 6);
 });
 
+test("THE PROXY IS AN ADAPTER: it is walked, and the scope and a hand-built context are refused in it", () => {
+  const proxy = `import { scopeFor } from "@/lib/scope";\nimport { sessionContext } from "@/services/operation";`;
+  const problems = checkAdapters(fake({ ...GOOD, "src/proxy.ts": proxy }), {});
+  assert.deepEqual(problems, ["src/proxy.ts: imports @/lib/scope; go through @/services instead"]);
+});
+
 /* ------------------------- the import, in every spelling ------------------- */
 
 for (const [name, line] of [
@@ -176,6 +182,7 @@ test("AND THE CHECK READ THE FILES IT CLAIMS TO, by class and by name", () => {
     "src/app/accounts/actions.ts", "src/app/(dashboard)/sources/(tabs)/page.tsx", "src/app/(dashboard)/layout.tsx",
     "src/app/internal/prices/refresh/route.ts", "src/app/ready/route.ts", "src/app/categories/budget-actions.ts",
     "src/api/handlers/accounts.ts", "scripts/import.ts", "scripts/_scope.ts", "scripts/migrate-data.ts",
+    "src/proxy.ts",
   ]) {
     assert.ok(read.includes(must), `${must} was not among the files checked`);
   }

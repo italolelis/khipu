@@ -55,6 +55,7 @@ import {
 import type { InstalmentProposal } from "@/lib/property/series";
 import { getCredentials, hasCredentials } from "@/lib/sources/credentials";
 import type { Scope } from "@/lib/scope";
+import { assertAiEnabled } from "./ai-switch";
 import { defineJobOperation, type JobView } from "./jobs";
 import {
   assertMay, defineOperation, OperationNotFound, OperationRefused, type Ctx, type RunOptions,
@@ -562,6 +563,7 @@ const researchJob = defineJobOperation<{ propertyId: number; sendAddress: boolea
   jobTarget: (i) => String(i.propertyId),
   phase: "Researching what this property might be worth…",
   work: async (scope, _beat, input) => {
+    await assertAiEnabled(scope); // the master switch (ai-switch.ts)
     const key = (await getCredentials(scope, "openrouter"))?.apiKey;
     if (!key) throw new Error("No OpenRouter key is connected. Settings → Providers.");
 
@@ -635,6 +637,7 @@ export async function requestValuationResearch(
   if (!(await property.listProperties(ctx.scope)).some((p) => p.id === input.propertyId)) {
     throw new OperationNotFound("No such property.");
   }
+  await assertAiEnabled(ctx.scope); // refuse at the request, not as a failed job
   return researchJob(ctx, input, options);
 }
 

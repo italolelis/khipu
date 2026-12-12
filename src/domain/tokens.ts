@@ -57,6 +57,8 @@ export interface TokenWrites {
   find(id: string): Promise<StoredToken | undefined>;
   /** Stamp `revokedAt`. Does nothing to a token already revoked, so the first time stands. */
   revoke(id: string, at: number): Promise<void>;
+  /** Stamp `revokedAt` on every token not already revoked (ADR-0040). How many it stamped. */
+  revokeAll(at: number): Promise<number>;
 }
 
 export interface TokenAuth {

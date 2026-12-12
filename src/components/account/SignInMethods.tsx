@@ -5,9 +5,8 @@ import { passkey } from "@auth0/nextjs-auth0/client";
 import { Button } from "@/components/ui/button";
 import { Dt } from "@/components/ui/date-text";
 import { Callout } from "@/components/ui/section";
-import {
-  passkeyAdded, removeSignInMethod, requestPasswordReset, startGoogleLink,
-} from "@/app/account/actions";
+import { removeSignInMethod, requestPasswordReset, startGoogleLink } from "@/app/account/actions";
+import { useRefresh } from "@/lib/use-refresh";
 import {
   addPasskey, PASSKEY_MESSAGE, type Credentials, type PasskeyClient,
 } from "@/lib/auth/passkey-flow";
@@ -70,6 +69,7 @@ export function SignInMethods({
   credentials?: Credentials;
 }) {
   const [pending, start] = useTransition();
+  const refresh = useRefresh();
   const [say, setSay] = useState<Said>(notice ? { ok: true, text: notice } : null);
   const { methods, readable, canEdit, canSetPassword, hasPassword } = data;
   const only = methods.length === 1;
@@ -86,8 +86,10 @@ export function SignInMethods({
       setSay({ ok: false, text: PASSKEY_MESSAGE[r.problem], ...(r.problem === "sign-in-again" ? { reauth: true } : {}) });
       return;
     }
-    const logged = await passkeyAdded();
-    setSay(said(logged));
+    /* The audit row is written by the proxy as the SDK enrols (X-2189e3ed8c), not asked for
+       from here: a page-triggered write was one any session could make, or skip. */
+    setSay({ ok: true, text: "Passkey added." });
+    refresh();
   });
 
   const linkGoogle = () => start(async () => {

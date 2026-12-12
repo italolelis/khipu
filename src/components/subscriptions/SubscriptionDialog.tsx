@@ -7,6 +7,7 @@ import { CurrencyPicker } from "@/components/currency-picker";
 import { DateInput } from "@/components/ui/date-input";
 import { saveSubscription } from "@/app/subscriptions/actions";
 import { CYCLES, CYCLE_ORDER, addCycle, addDays } from "@/lib/subscriptions/cadence";
+import { MAX_NOTICE_DAYS } from "@/lib/subscriptions/deadlines";
 import type { Subscription } from "@/lib/subscriptions";
 import type { CurrencyOption } from "@/lib/money/currency";
 import { Money } from "@/components/ui/money";
@@ -157,7 +158,11 @@ export function SubscriptionDialog({
     (c) => c.bucket === "fixed" || c.bucket === "variable" || c.id === existing?.categoryId,
   );
   const nextCharge = form.anchorOn ? addCycle(form.anchorOn, cycle) : null;
-  const decideBy = nextCharge && noticeDays > 0 ? addDays(nextCharge, -noticeDays) : null;
+  /* NO DEADLINE FROM A NOTICE NO CONTRACT HAS, the same reading `nextDecision` gives a
+     row stored before the bound: a billion days is a date `toISOString` throws on, and
+     the throw took down this dialog, which is the one place the value can be fixed. */
+  const decideBy = nextCharge && noticeDays > 0 && noticeDays <= MAX_NOTICE_DAYS
+    ? addDays(nextCharge, -noticeDays) : null;
 
   const submit = async () => {
     setError(null);

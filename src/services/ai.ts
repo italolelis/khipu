@@ -72,10 +72,12 @@ import type { Scope } from "@/lib/scope";
 import { finish as finishJob, recentJobs, start as startJob } from "@/lib/jobs";
 import { MODEL_RULE_PRIORITY } from "@/lib/rules";
 import { plural } from "@/lib/format";
+import { assertAiEnabled } from "./ai-switch";
 import { defineJobOperation, getJob, getJobResult, type JobView } from "./jobs";
+import { IDEMPOTENCY_TTL_SECONDS } from "./operation";
 import {
-  assertMay, defineOperation, systemContext, OperationNotFound, OperationRefused, PermissionDenied, type Ctx, type Operation,
-  type Permission, type RunOptions,
+  assertMay, defineOperation, systemContext, OperationNotFound, OperationRefused, PermissionDenied,
+  isFirstParty, type Ctx, type Operation, type Permission, type RunOptions,
 } from "./operation";
 
 /** The credential name of the model provider; Review asks the same question of it. */
@@ -117,6 +119,7 @@ export type StructureSuggestionResult = {
 
 /** The key, or a refusal a reader can act on. */
 export async function apiKeyOf(scope: Scope): Promise<string> {
+  await assertAiEnabled(scope); // the master switch, before the key is even read (ai-switch.ts)
   let creds;
   try { creds = await getCredentials(scope, AI); } catch (e) {
     throw new OperationRefused(e instanceof Error ? e.message : "OpenRouter's key cannot be read.");
@@ -510,11 +513,42 @@ const writeSort = defineOperation<SortPlan, SortOutcome>({
  * companions, and by the app after an import (`sortAfterSync`), where the Actor
  * is SYSTEM and the audit row says so.
  */
+/* ONE SORT PER USER AT A TIME, AND A RETRY IS THE STORED ANSWER (F-a3cce69c8c).
+   `planSort` is the paid half and runs before `writeSort`, whose wrapper is where
+   `Idempotency-Key` and the rollback live, so a retry used to pay for a second model
+   call before the replay was noticed, and a double click paid twice. Both are
+   decided HERE, before the call: the in-flight set refuses a second sort (as the
+   three suggestions' single flight does), and a stored key is answered from the
+   store. The set is also what keeps `sortAfterSync` from billing beside a sort the
+   reader or a token started.
+
+   SINGLE-FLIGHT IS PER PROCESS: the set lives in this process's memory, so two app
+   processes (two replicas, or a restart overlapping the old one) can each start a
+   sort for the same user and each pay for one model call. A cross-process guard would
+   need a shared store, which this install does not otherwise require. */
+const sortsInFlight = new Set<string>();
+
 export const sortUncategorised: Operation<void, SortOutcome> = Object.assign(
   async (ctx: Ctx, _input: void, options?: RunOptions): Promise<SortOutcome> => {
     assertMay(ctx, "sortUncategorised", "khipu.rules.write");
     for (const p of ["khipu.ai.write", ...READS] as const) assertMay(ctx, "sortUncategorised", p);
-    return writeSort(ctx, await planSort(ctx.scope), options);
+    if (sortsInFlight.has(ctx.scope.userId)) {
+      throw new OperationRefused("A sort is already running. Wait for it rather than starting another.");
+    }
+    sortsInFlight.add(ctx.scope.userId);
+    try {
+      const key = options?.idempotencyKey;
+      if (key !== undefined && !options?.dryRun) {
+        const stored = await ctx.scope.store.idempotency.find(writeSort.operationName, key);
+        if (stored && stored.createdAt > Math.floor(Date.now() / 1000) - IDEMPOTENCY_TTL_SECONDS) {
+          if (options?.report) options.report.replayed = true;
+          return JSON.parse(stored.response) as SortOutcome;
+        }
+      }
+      return await writeSort(ctx, await planSort(ctx.scope), options);
+    } finally {
+      sortsInFlight.delete(ctx.scope.userId);
+    }
   },
   {
     operationName: writeSort.operationName, permission: writeSort.permission, kind: writeSort.kind,
@@ -597,8 +631,23 @@ export const resolveHeldProposals = defineOperation<
  */
 const sorting = new Map<string, Promise<void>>();
 
-export function sortAfterSync(scope: Scope): void {
+/**
+ * AND ONLY ON BEHALF OF AN ACTOR THAT COULD HAVE ASKED FOR THE SORT (X-f8d9e507f3,
+ * X-fe5c75a864). The sort runs as SYSTEM, which holds every Permission, so the
+ * `caused` Actor is the only place the token's list is still known: a token that holds
+ * `khipu.imports.write` and not `khipu.rules.write` and `khipu.ai.write` must not be
+ * able to spend the owner's model budget and write Rules by importing a file whose
+ * text it chose. A session and the app itself always may.
+ */
+export function sortAfterSync(caused: Ctx): void {
+  const scope = caused.scope;
   if (sorting.has(scope.userId)) return;
+  try {
+    for (const p of ["khipu.rules.write", "khipu.ai.write", ...READS] as const) assertMay(caused, "sortUncategorised", p);
+  } catch (e) {
+    if (e instanceof PermissionDenied) return;
+    throw e;
+  }
   const run = (async () => {
     try {
       if (!(await getProfile(scope)).preferences.aiEnabled) return;
@@ -801,7 +850,7 @@ export const connectOpenRouter = Object.assign(
   async (
     ctx: Ctx, input: { apiKey: string }, options: RunOptions = {},
   ): Promise<{ label: string }> => {
-    if (ctx.actor.kind !== "SESSION" && ctx.actor.kind !== "SYSTEM") {
+    if (!isFirstParty(ctx.actor)) {
       throw new PermissionDenied("connectOpenRouter can only be done from a signed-in session.");
     }
     assertMay(ctx, "connectOpenRouter", "khipu.ai.write");

@@ -11,12 +11,12 @@
    returns carries the private key or anything derived from it, and the types
    below could not carry one: `BankApplicationView` has no field for it.
 
-   A DELETE answers the shared `{ deleted }` shape with what happened in `effects`
-   (counts) and `note` (what to do next), the way every other DELETE does.
+   REMOVING THE APPLICATION IS NOT HERE EITHER: it destroys the same key and ends every
+   bank session, so it is `sessionOnly` like making and replacing it.
 --------------------------------------------------------------------------- */
 import {
   getBankApplication as getBankApplicationOp, getBankApplicationPublicKey as getPublicKeyOp,
-  removeBankApplication as removeBankApplicationOp, saveBankApplicationId as saveIdOp,
+  saveBankApplicationId as saveIdOp,
   testBankApplication as testBankApplicationOp, type BankApplicationView, type ApplicationState,
 } from "@/services/bank-application";
 import { ApiProblem } from "../problem";
@@ -71,22 +71,6 @@ export const testBankApplication: Handler<"testBankApplication"> = async ({ ctx,
     body: {
       ok: out.ok, detail: out.detail, production: out.production, application_name: out.applicationName,
       bank_count: out.bankCount, country: out.country, application: toWire(out.application), ...w.marker(),
-    },
-    headers: w.headers(),
-  };
-};
-
-export const removeBankApplication: Handler<"removeBankApplication"> = async ({ ctx, query }) => {
-  const w = writeCall({ query, headers: {} });
-  const out = await removeBankApplicationOp(need(ctx), { force: query.force === true }, w.options);
-  return {
-    status: 200,
-    body: {
-      deleted: {
-        id: "bank-application", note: out.message,
-        effects: { ended_sessions: out.endedSessions, failed_sessions: out.failed.length, connections_kept: out.connectionsKept },
-      },
-      ...w.marker(),
     },
     headers: w.headers(),
   };

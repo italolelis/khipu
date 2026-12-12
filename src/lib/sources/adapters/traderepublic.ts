@@ -370,7 +370,7 @@ export const tradeRepublicAdapter: SourceAdapter = {
        that opened with shares and no cost would otherwise be reported at a
        cost basis of zero and read as entirely gain. */
     if (costless.length) {
-      const named = costless.map((p) => p.name).filter((n, i, a) => a.indexOf(n) === i);
+      const named = [...new Set(costless.map((p) => p.name))]; // a Set: indexOf per name was quadratic (F-f9a0917156)
       warnings.push(
         `${named.length} position${named.length === 1 ? "" : "s"} gained shares with no price and ` +
         `no cash behind them, so their cost basis is not known from this file and is understated: ` +

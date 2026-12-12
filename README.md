@@ -86,7 +86,7 @@ You need Docker with Compose.
 ```bash
 mkdir khipu && cd khipu
 curl -o compose.yaml https://raw.githubusercontent.com/italolelis/khipu/main/deploy/compose.yaml
-mkdir secrets && openssl rand -hex 24 > secrets/db_password && chmod 644 secrets/db_password
+mkdir -m 700 secrets && openssl rand -hex 24 > secrets/db_password && chmod 644 secrets/db_password
 docker compose up -d
 ```
 

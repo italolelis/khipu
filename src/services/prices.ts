@@ -27,13 +27,14 @@
    the network. Its caches moved here with the code that used them, unchanged in
    size and lifetime (see each).
 --------------------------------------------------------------------------- */
+import type { ClassConflict } from "@/domain/market";
 import { recordDailyScore } from "@/lib/health-score-read";
 import { loadFxRates } from "@/lib/money/currency";
 import { costOf } from "@/lib/portfolio";
 import { availableBenchmarks, defaultBenchmark, OVERRIDE_KEY, type Benchmark } from "@/lib/prices/benchmark";
-import { CRYPTO_PROVIDER, providerIdFor } from "@/lib/prices/routing";
+import { CRYPTO_PROVIDER } from "@/lib/prices/routing";
 import {
-  holdingSecurityIds, listSecurities, resolvedSymbols, securityKeyFor, setSymbol,
+  holdingSecurityIds, listSecurities, readerListings, resolvedSymbols, securityKeyFor, setSymbol,
   syncPrices, syncSecurities, type SyncReport,
 } from "@/lib/prices/sync";
 import { PRICE_JOB_KIND, PRICE_JOB_PHASE } from "@/lib/prices/refresh-job";
@@ -71,6 +72,8 @@ export type SecurityRow = {
   id: string; name: string; isin: string | null; symbol: string | null; currency: string | null;
   exchange: string | null; manualSymbol: boolean; resolveError: string | null;
   lastPrice: number | undefined; lastPriceDate: string | undefined; priceDays: number;
+  /** This reader's import says one class and pricing routes on another (ADR-0041). */
+  classConflict: ClassConflict | null;
 };
 
 export type SecuritiesData = {
@@ -90,6 +93,7 @@ export const getSecurities = defineOperation({
       id: x.id, name: x.name, isin: x.isin, symbol: x.symbol, currency: x.currency,
       exchange: x.exchange, manualSymbol: x.manualSymbol, resolveError: x.resolveError,
       lastPrice: x.lastPrice, lastPriceDate: x.lastPriceDate, priceDays: x.priceDays,
+      classConflict: x.classConflict,
     }));
     return {
       securities: rows,
@@ -317,22 +321,32 @@ export const getLivePrices = defineOperation({
        excluded. Filtering it out here made it vanish from a total that then read
        as the whole holding. */
     const holdings = await scope.store.holdings.list();
-    const symbols = await resolvedSymbols(scope);
-    const shared = new Map((await scope.shared.securities.list()).map((s) => [s.id, s]));
+    const routes = await readerListings(scope);
+    const heldName = new Map(holdings.map((h) => [securityKeyFor(h), h.name] as const));
 
     /* Only listings the STOCK provider prices. A coin resolves too — at the
-       crypto provider, under a pair symbol Yahoo has never heard of. */
-    const keys = [...new Set(holdings.map(securityKeyFor))].filter((key) =>
-      symbols.get(key) && providerIdFor(shared.get(key) ?? {}) !== CRYPTO_PROVIDER);
+       crypto provider, under a pair symbol Yahoo has never heard of.
+
+       ROUTED AS THIS READER'S LISTING IS, not as the shared row is
+       (`readerListings`). The shared row routes on the class another reader
+       filed first, so a stock ticker this reader set over a row filed as a coin
+       was dropped here as a coin, and the reverse would ask this feed for a
+       pair it has never heard of. */
+    const keys = [...new Set(holdings.map(securityKeyFor))].filter((key) => {
+      const listing = routes.get(key);
+      return listing && listing.providerId !== CRYPTO_PROVIDER;
+    });
     /* A NULL CURRENCY STAYS IN THE LIST, so the position is excluded for THAT
        reason rather than for having no listing, which would be false. */
     const listings: LiveSecurity[] = await pool(keys, LOOKUP_CONCURRENCY, async (key) => {
-      const symbol = symbols.get(key)!;
+      const symbol = routes.get(key)!.symbol;
       const [currency, stored] = await Promise.all([
         liveFeed.quoteCurrency(symbol),
         scope.shared.prices.latest(symbol),
       ]);
-      return { key, name: shared.get(key)?.name ?? "", symbol, currency, stored: stored?.close };
+      /* THE READER'S OWN NAME, off their holding: the shared row's came from
+         whichever reader filed the instrument (ADR-0041). */
+      return { key, name: heldName.get(key) ?? "", symbol, currency, stored: stored?.close };
     });
 
     const priced = listings.filter((l) => l.currency).map((l) => l.symbol);

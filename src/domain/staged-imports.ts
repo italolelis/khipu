@@ -39,4 +39,6 @@ export interface StagedImportWrites {
   remove(id: string): Promise<void>;
   /** Delete this user's rows whose `expiresAt` is at or before `now`; returns how many. */
   deleteExpired(now: number): Promise<number>;
+  /** How many of this user's rows are still live at `now`, that is `expiresAt` after it. The cap on holding them is the Service's. */
+  countLive(now: number): Promise<number>;
 }

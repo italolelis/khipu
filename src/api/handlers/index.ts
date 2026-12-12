@@ -73,7 +73,7 @@ import {
 import { createConnectionTest, createSync, disconnectSource, listConnections } from "./sources";
 // --- #81 bank application ---
 import {
-  getBankApplication, getBankApplicationPublicKey, removeBankApplication, saveBankApplicationId, testBankApplication,
+  getBankApplication, getBankApplicationPublicKey, saveBankApplicationId, testBankApplication,
 } from "./bank-application";
 // --- end #81 ---
 // --- #82 bank connections ---
@@ -127,7 +127,6 @@ export const handlers = {
   getBankApplicationPublicKey,
   saveBankApplicationId,
   testBankApplication,
-  removeBankApplication,
   // --- end #81 ---
   // --- #82 bank connections ---
   listBanks,

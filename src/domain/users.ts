@@ -46,6 +46,8 @@ export type User = {
   /** Seconds since the epoch. */
   createdAt: number;
   lastSeenAt: number | null;
+  /** Before this, no credential of the user counts (ADR-0040). Seconds; null when nothing was ended. */
+  sessionsValidAfter: number | null;
 };
 
 /** What a caller supplies for the scope's own user row. */
@@ -75,4 +77,11 @@ export interface UserWrites {
 
   /** Record that the scope's user was seen just now. */
   touch(at?: number): Promise<void>;
+
+  /**
+   * End every credential of the scope's user issued before `at` (ADR-0040): the
+   * cutoff `identities.bySub` hands back on every request. Never moves it backwards,
+   * so a second change with an older clock cannot revive what the first one ended.
+   */
+  endSessions(at: number): Promise<void>;
 }

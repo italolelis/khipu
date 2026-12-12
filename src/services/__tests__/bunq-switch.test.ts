@@ -409,13 +409,16 @@ test("THE SWITCH DAY IS NEVER BEFORE THE API'S LAST ROW AND NEVER IN THE FUTURE"
 
 test("REVOKING THE KEY WIPES IT BUT KEEPS THE READER'S OWN-IBANS SETTING, WHICH THE BANK CONNECTION STILL USES", async () => {
   const { scope, fake } = await inTrial({ transfer: true });
-  await saveCredentials(scope, SOURCE, { apiKey: "secret-key-1234", ownIbans: "DE00 0000 0000 0000 0000 77" });
+  await saveCredentials(scope, SOURCE, {
+    apiKey: "secret-key-1234", ownIbans: "DE00 0000 0000 0000 0000 77", _session: '{"sessionToken":"live-session-token"}',
+  });
   await withFake(fake, () => connectBunq(scope, fake));
   await seedPassingTrial(scope);
   await switchBankToConnection(ctxOf(scope), { sourceId: SOURCE, day: day(1) });
   await confirmBankKeyRevoked(ctxOf(scope), { sourceId: SOURCE });
   const creds = await getCredentials(scope, SOURCE);
   assert.equal(creds?.apiKey, undefined, "the key is gone");
+  assert.equal(creds?._session, undefined, "and so is the bunq session it opened: it is as good as the key until bunq expires it");
   assert.deepEqual([...await readerOwnIbans(scope, SOURCE)].filter((i) => i.endsWith("77")), ["DE00000000000000000077"]);
   assert.doesNotMatch((await scope.store.connections.find(SOURCE, "api"))?.secret ?? "", /secret-key/);
 });

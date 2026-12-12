@@ -22,6 +22,7 @@ export const PROBLEMS = {
   "not-found": { status: 404, title: "No such resource" },
   "method-not-allowed": { status: 405, title: "Method not allowed" },
   "invalid-request": { status: 400, title: "The request breaks the contract" },
+  "payload-too-large": { status: 413, title: "The request body is too large" },
   "unsupported-media-type": { status: 415, title: "Unsupported media type" },
   "unauthenticated": { status: 401, title: "Authentication required" },
   "forbidden": { status: 403, title: "Not permitted" },

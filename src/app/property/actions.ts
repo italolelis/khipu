@@ -2,7 +2,7 @@
 
 import { currentScope } from "@/lib/auth/current";
 import { JobBusy } from "@/services/jobs";
-import { sessionContext } from "@/services/operation";
+import { readerMessage, sessionContext } from "@/services/operation";
 import * as svc from "@/services/property";
 import type {
   CheckedValuation, CostInput, InstalmentKind, PropertyInput, ValuationInput,
@@ -22,10 +22,7 @@ import type {
 
 type Result = { ok: true; message: string; id?: number } | { ok: false; message: string };
 
-const fail = (e: unknown): Result => ({
-  ok: false,
-  message: e instanceof Error ? e.message : "Something went wrong. Nothing was changed.",
-});
+const fail = (e: unknown): Result => ({ ok: false, message: readerMessage(e) });
 
 /* ---------------------------------------------------------------------------
    NO `revalidatePath` IN THIS FILE, and that is deliberate.
@@ -188,7 +185,7 @@ export async function researchPropertyValue(
     return { ok: true, jobId: job.id };
   } catch (e) {
     if (e instanceof JobBusy) return { ok: false, message: "A lookup for this property is already running." };
-    return { ok: false, message: e instanceof Error ? e.message : "The lookup failed." };
+    return { ok: false, message: readerMessage(e, "The lookup failed.") };
   }
 }
 

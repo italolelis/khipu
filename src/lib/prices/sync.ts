@@ -1,12 +1,16 @@
-import { convert, loadFxRates, normaliseCurrency, type FxRates } from "@/lib/money/currency";
+import {
+  convert, isKnownCurrency, loadFxRates, normaliseCurrency, type FxRates,
+} from "@/lib/money/currency";
 import { normaliseSecurityId } from "@/lib/security-id";
 import { invalidate } from "@/lib/cache";
-import { globalScope, type GlobalScope, type Scope } from "@/lib/scope";
+import { type GlobalScope, type Scope } from "@/lib/scope";
 import { fetchFxSeries } from "./fx";
 import { figiCandidates } from "./openfigi";
-import { brokerTickerToSymbol, getProvider } from "./registry";
-import { CRYPTO_ASSET_CLASS, providerIdFor } from "./routing";
+import { PROVIDERS, brokerTickerToSymbol, getProvider } from "./registry";
+import { CRYPTO_ASSET_CLASS, providerIdFor, readerRoute } from "./routing";
 import type { Candle } from "./types";
+import type { ClassConflict } from "@/domain/market";
+import type { Security } from "@/domain/store";
 import { refreshDerivedHoldings } from "@/lib/sources/importer";
 
 /* ---------------------------------------------------------------------------
@@ -111,15 +115,30 @@ export async function holdingSecurityIds(scope: Scope): Promise<Set<string>> {
   return new Set((await scope.store.holdings.list()).map(securityKeyFor));
 }
 
+/**
+ * An asset class worth recording, or null.
+ *
+ * `unknown` IS AN ADAPTER SAYING IT DOES NOT KNOW, and it is a non-null string.
+ * Sent as-is it beat a known class in every coalesce it reached: the shared
+ * row's, where it erased another reader's `fund`, and a reader's own label,
+ * where a later file with an unmapped column erased the class an earlier one
+ * gave. Not knowing is null here, so a coalesce keeps what was known.
+ */
+export function knownAssetClass(assetClass: string | null | undefined): string | null {
+  const c = assetClass?.trim();
+  return c && c.toLowerCase() !== "unknown" ? c : null;
+}
+
 export async function syncSecurities(scope: Scope): Promise<number> {
   const seen = new Set<string>();
   let n = 0;
 
   const upsert = async (
-    id: string, isin: string | null, name: string, assetClass: string | null,
+    id: string, isin: string | null, name: string, rawClass: string | null,
   ) => {
     if (seen.has(id)) return;
     seen.add(id);
+    const assetClass = knownAssetClass(rawClass);
     /* THE SHARED STORE, BECAUSE `securities` HAS NO `user_id` AND MUST NOT. An
        ISIN-to-ticker mapping is knowledge everybody benefits from resolving
        once, and — decisively — `prices` joins `securities` on symbol, so had
@@ -138,6 +157,12 @@ export async function syncSecurities(scope: Scope): Promise<number> {
        `coalesce` in its own SQL rather than sharing a fragment typed for one of
        them. */
     await scope.shared.securities.upsert({ id, isin, name, assetClass });
+    /* AND WHAT THIS READER'S IMPORT SAYS, ON THIS READER'S SIDE (ADR-0041).
+       The shared row keeps the first name and class it was filed under, so
+       another reader's import cannot rename or reclassify this one's
+       instrument; the label is where this reader's own name and class live.
+       After the shared upsert, because the label's key references the row. */
+    await scope.store.securityLabels.record({ securityId: id, name, assetClass });
     n++;
   };
 
@@ -175,6 +200,87 @@ export async function syncSecurities(scope: Scope): Promise<number> {
   }
 
   return n;
+}
+
+/** A shared Security as ONE READER sees it: their name and class over the shared row. */
+export type ReaderSecurity = Security & {
+  /**
+   * The class THIS READER'S imports filed. `assetClass` (from the shared row) is
+   * the class that routes the SHARED ROW's pricing (`routing.ts`), and stays so:
+   * a listing is resolved once, for everybody, so `providerIdFor` reading
+   * `assetClass` off one of these routes the shared row correctly by
+   * construction. This one routes only the reader's OWN listing, through
+   * `readerRoute`, and only where it sends it to the other provider: never pass
+   * it to `providerIdFor`.
+   */
+  readerClass: string | null;
+  /**
+   * This reader's import says one class and pricing routes on another. Said
+   * rather than settled (ADR-0041): picking either would hide that the inputs
+   * disagree, and the reader is the one who can tell which is right.
+   */
+  classConflict: ClassConflict | null;
+};
+
+/** What a reader's own data says about each security they hold or traded: name, and the class their imports filed. */
+export type ReaderHolds = Map<string, { name: string; readerClass: string | null }>;
+
+/**
+ * The Securities THIS reader holds or has traded, each named and classed by
+ * what the reader's own imports said.
+ *
+ * THE ONE READ OF THE SHARED TABLE A READER-FACING SCREEN SHOULD MAKE
+ * (ADR-0041). `securities.list()` is every instrument any reader holds, and its
+ * name and class came from whichever reader filed it first; spreading it
+ * showed one reader another's instruments and labels. This narrows to the
+ * reader's own instruments and lays their name and class over it: a holding
+ * they have now first, then the label their last sync filed — which outlives a
+ * holding sold in full — then the name their trades carry.
+ *
+ * THE SHARED ROW STILL DECIDES THE SYMBOL, THE CURRENCY AND THE PROVIDER,
+ * which are facts about the listing, resolved once for everybody.
+ */
+export async function readerSecurities(scope: Scope, holds?: ReaderHolds): Promise<ReaderSecurity[]> {
+  const [shared, mine] = await Promise.all([scope.shared.securities.list(), holds ?? readerHolds(scope)]);
+  return shared.flatMap((sec) => {
+    const own = mine.get(sec.id);
+    if (!own) return [];
+    const routed = sec.assetClass;
+    return [{
+      ...sec,
+      name: own.name,
+      readerClass: own.readerClass,
+      classConflict: own.readerClass && routed && own.readerClass !== routed
+        ? { mine: own.readerClass, routed }
+        : null,
+    }];
+  });
+}
+
+/**
+ * The reader's side of `readerSecurities`: three reads of THEIR OWN data (the labels their syncs
+ * filed, their holdings, their trades), which a sync does not change between its steps, so one
+ * sync reads it once and hands it down (`syncPrices`). The shared rows are NOT in here: resolution
+ * rewrites their symbol and currency mid-sync, so each step that needs them lists them fresh.
+ */
+export async function readerHolds(scope: Scope): Promise<ReaderHolds> {
+  const [labels, holdings, traded] = await Promise.all([
+    scope.store.securityLabels.list(),
+    scope.store.holdings.list(),
+    scope.store.reports.tradedSecurities(),
+  ]);
+  const mine: ReaderHolds = new Map();
+  for (const t of traded) mine.set(normaliseSecurityId(t.id), { name: t.name, readerClass: null });
+  for (const l of labels) {
+    const prior = mine.get(l.securityId);
+    mine.set(l.securityId, { name: l.name, readerClass: l.assetClass ?? prior?.readerClass ?? null });
+  }
+  for (const h of holdings) {
+    const key = securityKeyFor(h);
+    const prior = mine.get(key);
+    mine.set(key, { name: h.name, readerClass: knownAssetClass(h.assetClass) ?? prior?.readerClass ?? null });
+  }
+  return mine;
 }
 
 /**
@@ -234,7 +340,7 @@ export async function resolvedSymbols(scope: Scope): Promise<Map<string, string>
  * like. `providerId` survives as the default for everything that has no
  * opinion, which is every security that is not a coin.
  */
-export async function resolveSymbols(scope: Scope, providerId?: string): Promise<{
+export async function resolveSymbols(scope: Scope, providerId?: string, holds?: ReaderHolds): Promise<{
   resolved: number; unresolved: SyncReport["unresolved"];
 }> {
   /* Only the caller's own securities. Walking every globally-unresolved row
@@ -248,7 +354,7 @@ export async function resolveSymbols(scope: Scope, providerId?: string): Promise
    * traded, and the disagreement was invisible because a security with no
    * quantity on any row cannot have been created by `syncSecurities` in the
    * first place. One definition, in `reports.tradedSecurities`. */
-  const mine = new Set((await scope.store.reports.tradedSecurities()).map((r) => r.id));
+  const heldOrTradedIds = new Set((await scope.store.reports.tradedSecurities()).map((r) => r.id));
   /* HOLDINGS THROUGH `securityKeyFor`, which is the same rule `syncSecurities`
      used to file them under. This was its own `UPPER(isin) … WHERE isin IS NOT
      NULL`, so it could not see a coin at all — reachable only because the
@@ -262,17 +368,39 @@ export async function resolveSymbols(scope: Scope, providerId?: string): Promise
      already falls into, without even an identifier to anchor it. Such holdings
      have never been resolved and still are not; they show as unpriced, which is
      the honest state until somebody sets the ticker by hand. */
-  for (const id of await holdingSecurityIds(scope)) if (!id.startsWith("name:")) mine.add(id);
+  for (const id of await holdingSecurityIds(scope)) if (!id.startsWith("name:")) heldOrTradedIds.add(id);
   /* THE WHOLE SHARED TABLE, FILTERED HERE RATHER THAN IN SQL, and that is a
      measured choice rather than laziness: `securities` is a few hundred rows
      read whole by three functions in this file, and a `symbol IS NULL`
      predicate on the port would be a read only this caller wants — while the
-     `mine` filter it is paired with cannot be expressed in a query against a
+     `heldOrTradedIds` filter it is paired with cannot be expressed in a query against a
      table that carries no user id at all. Splitting the condition across SQL
      and TypeScript would put half the rule where a reader cannot see the other
      half. */
-  const pending = (await scope.shared.securities.list())
-    .filter((sec) => !sec.symbol && mine.has(sec.id));
+  /* THE READER'S OWN SIDE: the name they gave each instrument, for the
+     provider's name search and for matching a holding with no ISIN, and the
+     class their imports filed, which routes THEIR listing where it routes
+     elsewhere than the shared row (`readerRoute`). The shared row's name came
+     from whichever reader filed the instrument first (ADR-0041). */
+  const readerSecById = new Map((await readerSecurities(scope, holds)).map((s) => [s.id, s]));
+  /* A READER WITH A LISTING OF THEIR OWN IS NOT PENDING. Their override is what
+     they are priced on whatever the shared row says, and every other holder's
+     sync resolves the shared row on its own, so asking again on this reader's
+     behalf could only repeat a search whose answer is already pinned.
+
+     AND A SHARED ROW RESOLVED WHERE THIS READER'S CLASS DOES NOT ROUTE IS
+     PENDING FOR THEM. Another reader filed the ISIN first under a class that
+     sent it to the other provider, and it resolved there; this reader's
+     position would otherwise be valued on that listing for ever
+     (F-2085e9813c). What they resolve stays on their side. */
+  const overridden = await symbolsFor(scope);
+  /* EACH WITH ITS ROUTE, worked out once: it decides whether the row is pending
+     and then where it is resolved. */
+  const pending = (await scope.shared.securities.list()).flatMap((sec) => {
+    if (!heldOrTradedIds.has(sec.id) || overridden.has(sec.id)) return [];
+    const route = readerRoute({ ...sec, readerClass: readerSecById.get(sec.id)?.readerClass }, providerId);
+    return !sec.symbol || route.ownRoute ? [{ sec, route }] : [];
+  });
   if (!pending.length) return { resolved: 0, unresolved: [] };
 
   // Ask openFIGI first, in one batch. It returns listings WITH exchange codes,
@@ -281,7 +409,7 @@ export async function resolveSymbols(scope: Scope, providerId?: string): Promise
   // routinely maps an ISIN to a London listing in USD or pence for a fund the
   // user actually holds on Xetra in euros.
   const figi = await figiCandidates(
-    pending.map((p) => p.isin).filter((x): x is string => !!x),
+    pending.map((p) => p.sec.isin).filter((x): x is string => !!x),
   );
 
   const unresolved: SyncReport["unresolved"] = [];
@@ -296,16 +424,20 @@ export async function resolveSymbols(scope: Scope, providerId?: string): Promise
      broker ticker, and a broker ticker encodes an exchange — yielding a
      correct-looking price in the wrong currency. The port makes an unscoped
      read of this table unwritable rather than merely discouraged. */
-  const mineHeld = await scope.store.holdings.list();
+  const readerHoldings = await scope.store.holdings.list();
 
-  for (const sec of pending) {
-    const provider = getProvider(providerIdFor(sec, providerId));
-    const isCoin = sec.assetClass === CRYPTO_ASSET_CLASS;
+  for (const { sec, route } of pending) {
+    const readerSec = readerSecById.get(sec.id);
+    /* ROUTED ON THE SHARED ROW, unless this reader's own class routes to the
+       other provider: then on theirs, and the answer is theirs alone. */
+    const provider = getProvider(route.providerId);
+    const isCoin = route.routedClass === CRYPTO_ASSET_CLASS;
 
     // The broker's own ticker, where a holding carries one, is the best hint —
     // it already encodes which exchange the position actually sits on.
-    const hint = mineHeld
-      .filter((h) => (sec.isin ? h.isin === sec.isin : h.name === sec.name))
+    const name = readerSec?.name ?? sec.name;
+    const hint = readerHoldings
+      .filter((h) => (sec.isin ? h.isin === sec.isin : h.name === name))
       .find((h) => !!h.symbolHint)?.symbolHint ?? null;
     /* A COIN'S HINT IS A TICKER, NOT A LISTING, so it is passed through
        untranslated. `brokerTickerToSymbol` reads Trading 212's exchange suffix
@@ -313,29 +445,62 @@ export async function resolveSymbols(scope: Scope, providerId?: string): Promise
        holding happens to be NAMED after its ticker, and the crypto provider
        falls back to the name. Name a coin "Bitcoin" and the hint is the only
        thing left that says BTC. */
-    const hints = isCoin
-      ? [hint].filter((x): x is string => !!x)
-      : [
-          brokerTickerToSymbol(hint ?? undefined),
-          ...(sec.isin ? figi.get(sec.isin) ?? [] : []),
-        ].filter((x): x is string => !!x);
+    const hints = (isCoin ? [hint] : [brokerTickerToSymbol(hint ?? undefined)])
+      .filter((x): x is string => !!x);
+    /* openFIGI's listings travel APART from the reader's hint, because they are
+       the identifier's evidence and the hint is the reader's text: the provider
+       can only say which one found the answer if it is told which is which. */
+    const listings = !isCoin && sec.isin ? figi.get(sec.isin) ?? [] : [];
 
     let r = null;
     let error: string | null = null;
     try {
       r = await provider.resolve({
-        isin: sec.isin ?? undefined, name: sec.name, hints, preferCurrency: BASE_CURRENCY,
+        isin: sec.isin ?? undefined, name, hints, listings, preferCurrency: BASE_CURRENCY,
       });
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
 
-    if (r) {
+    /* AN ANSWER ONLY THIS READER'S INPUT PRODUCED IS THIS READER'S, and is
+       pinned as their own listing rather than written to the row every reader
+       is valued on. Two ways to be one:
+
+       - it was resolved on this reader's own route (`readerRoute`), which the
+         shared row's class does not take;
+       - only this reader's own TEXT found it: a search for their NAME
+         (X-a464344600), or their ticker HINT with no ISIN-corroborated
+         candidate behind it (`matchedOn`). Both come from the file they
+         imported, which nothing checks against the ISIN, and another reader
+         of the same ISIN would otherwise be valued on whatever listing it
+         steered to. A row WITH NO ISIN is the exception, and not by its key's
+         spelling: it has no identifier besides the text its key was minted
+         from, so every reader of that row filed the same text (a coin by its
+         ticker).
+
+       The shared row stays unresolved for everybody else, and each of them
+       resolves it on their own sync. */
+    const personal = !!r && (route.ownRoute || (!!r.matchedOn && !!sec.isin));
+
+    if (r && personal) {
+      /* `pin`, so a correction this reader made by hand still outranks it. A
+         coin's pair pinned here reads as a listing of their own, which it is:
+         there is nowhere else on the reader's side to keep it. */
+      await scope.store.securityOverrides.pin(
+        sec.id, r.symbol, new Date().toISOString().slice(0, 10), provider.id,
+      );
+      resolved++;
+    } else if (r) {
       /* `resolve` CLEARS `resolveError` AND THE PORT DOES IT, not this call
          site. A security that has just resolved must not keep the sentence
          explaining why it could not — a screen reading both would show a symbol
          and a failure side by side, which is worse than either. It is in the
-         adapter so the two dialects cannot come to disagree about it. */
+         adapter so the two dialects cannot come to disagree about it.
+
+         AND IT WRITES ONLY WHILE THE ROW IS UNRESOLVED (F-da5c13f792). A sync
+         that lost the race to another reader's leaves the first answer in
+         place; nothing here needs the boolean, because a lost race is the
+         shared row already being resolved, which is the outcome either way. */
       await scope.shared.securities.resolve(sec.id, {
         symbol: r.symbol, currency: r.currency, exchange: r.exchange ?? null,
         provider: provider.id, resolvedAt: new Date().toISOString().slice(0, 10),
@@ -360,7 +525,7 @@ export async function resolveSymbols(scope: Scope, providerId?: string): Promise
            lives, so the next caller cannot reach for the replacing version by
            mistake. */
         await scope.store.securityOverrides.pin(
-          sec.id, r.symbol, new Date().toISOString().slice(0, 10),
+          sec.id, r.symbol, new Date().toISOString().slice(0, 10), provider.id,
         );
       }
       resolved++;
@@ -369,11 +534,61 @@ export async function resolveSymbols(scope: Scope, providerId?: string): Promise
       // `fail` touches only `resolve_error`, so a security that once resolved
       // and has since stopped keeps the symbol it had — the reader can still
       // see what it WAS while the sentence says what went wrong.
-      await scope.shared.securities.fail(sec.id, reason);
-      unresolved.push({ name: sec.name, isin: sec.isin ?? undefined, reason });
+      //
+      // NOT ON THIS READER'S OWN ROUTE: that failure is about a provider the
+      // shared row does not use, and written there it would be every reader's.
+      if (!route.ownRoute) await scope.shared.securities.fail(sec.id, reason);
+      unresolved.push({ name, isin: sec.isin ?? undefined, reason });
     }
   }
   return { resolved, unresolved };
+}
+
+/** One reader's listing of a security: the symbol they are priced on, and where. */
+export type ReaderListing = {
+  symbol: string;
+  /** The provider that prices `symbol`, or undefined for the registry's default. */
+  providerId: string | undefined;
+  /** The currency the shared row recorded; null for an override, which has no row of its own. */
+  currency: string | null;
+};
+
+/**
+ * Every security this reader holds or traded, by id, with the symbol they are
+ * priced on and the provider that prices it. Unresolved ones are absent.
+ *
+ * THE ONE ANSWER TO "WHERE IS THIS READER'S LISTING PRICED", because history
+ * (`fetchPrices`) and today's session (`getLivePrices`) each worked it out on
+ * their own and the second still routed on the shared row: a stock ticker a
+ * reader set over a row another reader filed as a coin was fetched at the
+ * securities provider for its closes and left out of the live view as a coin.
+ *
+ * - AN OVERRIDE IS PRICED WHERE IT WAS VERIFIED (`provider`, stored with it),
+ *   because a reader whose import named no class has no route of their own and
+ *   the shared row's route is another reader's filing. An override written
+ *   before that column existed falls back to the reader's route
+ *   (`readerRoute`), which is the shared row's unless their own class differs.
+ * - THE SHARED SYMBOL IS PRICED WHERE THE SHARED ROW ROUTES (`providerIdFor`),
+ *   which is where it was resolved.
+ */
+export async function readerListings(
+  scope: Scope, fallback?: string, holds?: ReaderHolds,
+): Promise<Map<string, ReaderListing>> {
+  const overrides = new Map((await scope.store.securityOverrides.list()).map((o) => [o.securityId, o]));
+  const listings = new Map<string, ReaderListing>();
+  for (const sec of await readerSecurities(scope, holds)) {
+    const override = overrides.get(sec.id);
+    if (override) {
+      listings.set(sec.id, {
+        symbol: override.symbol,
+        providerId: override.provider ?? readerRoute(sec, fallback).providerId,
+        currency: null,
+      });
+    } else if (sec.symbol) {
+      listings.set(sec.id, { symbol: sec.symbol, providerId: providerIdFor(sec, fallback), currency: sec.currency });
+    }
+  }
+  return listings;
 }
 
 /**
@@ -385,37 +600,27 @@ export async function resolveSymbols(scope: Scope, providerId?: string): Promise
  * correctly and then never gains a single close.
  */
 export async function fetchPrices(
-  g: GlobalScope,
+  scope: Scope,
   from = DEFAULT_HISTORY_FROM,
   providerId?: string,
-  /** `securityId` → the listing this user corrected it to. See `symbolsFor`. */
-  overrides: Map<string, string> = new Map(),
+  holds?: ReaderHolds,
 ): Promise<number> {
   /** The currency the global row believes a symbol quotes in, and who prices it. */
   type Wanted = { currency: string | null; providerId?: string };
   const wanted = new Map<string, Wanted>();
-  // The whole shared table, filtered here: `securities` is a few hundred rows
-  // and `resolveSymbols` above reads it whole for the same reason.
-  const securities = (await g.shared.securities.list()).filter((sec) => sec.symbol);
-  for (const sec of securities) {
-    if (sec.symbol) wanted.set(sec.symbol, {
-      currency: sec.currency, providerId: providerIdFor(sec, providerId),
-    });
-  }
 
-  /* An overridden symbol has no `securities` row of its OWN, so it contributes
-     no currency — and without being listed here the override would name a
-     ticker for which no price series is ever fetched, and the holding would
-     simply stop being valued. Its provider comes from the security it
-     overrides, which is the row that knows what the instrument is: a coin
-     corrected from BTCEUR to BTCUSDT is still priced at the exchange. */
-  const byId = new Map(securities.map((sec) => [sec.id, sec]));
-  for (const [securityId, symbol] of overrides) {
-    if (!symbol || wanted.has(symbol)) continue;
-    const sec = byId.get(securityId);
-    wanted.set(symbol, {
-      currency: null, providerId: sec ? providerIdFor(sec, providerId) : providerId,
-    });
+  /* THIS READER'S LISTINGS, NOT THE WHOLE SHARED TABLE (F-3613014123). Every
+     sync walked every security any reader held, each a paced history call and a
+     splits call, so one reader pressing refresh spent the shared upstream quota
+     on everybody's portfolio, and the cost grew with the install rather than
+     with the reader who asked. Each reader's own sync fetches their own
+     listings; the closes land in the shared `prices` table either way, so a
+     listing two readers hold is still fetched once by whichever syncs.
+
+     `readerListings` says which symbol each of them is priced on and where. */
+  for (const listing of (await readerListings(scope, providerId, holds)).values()) {
+    if (wanted.has(listing.symbol)) continue;
+    wanted.set(listing.symbol, { currency: listing.currency, providerId: listing.providerId });
   }
 
   let written = 0;
@@ -430,7 +635,7 @@ export async function fetchPrices(
     // exactly this reason — a date invented in the adapter would make the FIRST
     // fetch of an instrument incremental over five days of history it has never
     // had, and the value curve would start in the present with no gap to see.
-    const last = await g.shared.prices.lastDate(symbol);
+    const last = await scope.shared.prices.lastDate(symbol);
     const start = last
       ? new Date(Date.parse(last) - 5 * 86_400_000).toISOString().slice(0, 10)
       : from;
@@ -467,7 +672,7 @@ export async function fetchPrices(
        symbol quotes in one currency — putting it on every row would invite a
        batch that half changed its mind, and AGENTS.md's first rule about prices
        is that the currency travels with the quote rather than beside it. */
-    written += await g.shared.prices.record(symbol, candles, currency);
+    written += await scope.shared.prices.record(symbol, candles, currency);
 
     // Splits matter for the SHARE COUNT, not the price: a trade records the
     // quantity as it was, so without them a position bought before a 10-for-1
@@ -481,7 +686,7 @@ export async function fetchPrices(
     if (provider.splits) {
       try {
         const events = await provider.splits(symbol, from);
-        await g.shared.priceSplits.record(symbol, events);
+        await scope.shared.priceSplits.record(symbol, events);
       } catch { /* a missing split list must not fail the price sync */ }
     }
   }
@@ -517,38 +722,56 @@ export async function fetchPrices(
  * that an INSERT had worked — a tautology that would pass even if this list
  * dropped a table. It is the list that matters.
  */
-/* DELIBERATELY CROSS-USER, and this is the one place that is true.
+/* THIS READER'S CURRENCIES, AND IT USED TO BE EVERY READER'S (F-3613014123).
  *
- * It reads the currency column of every user's accounts, properties, loans and
- * instalments — which the isolation invariant would otherwise forbid — because
- * the table it feeds is `fx_rates`, and that table is shared. Scoping this to
- * one user would fetch rates for that user's currencies only, and the next
- * reader holding a Brazilian flat would find net worth quietly excluding it.
- *
- * What crosses the boundary is a set of ISO currency codes and nothing else:
- * no amounts, no names, no account ids. That is the whole reason it is
- * acceptable, so keep it that way — if this ever selects a second column,
- * it needs a Scope and a different design. */
-export async function trackedCurrencies(g: GlobalScope): Promise<Set<string>> {
-  /* THE FIVE TABLES ARE THE PORT'S LIST NOW, in `currencies.all()`, and the
-     ALIAS AND THE PIVOT STAY HERE. `src/domain/market.ts` § DeclaredCurrencies
-     says why the split falls there: this was its own copy of the pence rule, so
-     it knew GBp and not USDT — and a coin with no euro pair quotes in USDT.
-     `convert` would then ask for a USD rate that nothing ever went and fetched,
-     and the holding would be flagged unconvertible for ever with no way to
-     clear the flag. One alias, in `src/lib/money/currency.ts`, applied by the
-     caller rather than by an adapter that would have to apply it twice. */
+ * It read the currency column of every user's accounts, properties, loans and
+ * instalments, on the argument that `fx_rates` is shared and a scoped list would
+ * leave the next reader's Brazilian flat without a rate. But that reader's own
+ * sync asks for their own currencies, and every page load runs the automatic
+ * refresh for whoever is reading it. What the cross-user list bought instead
+ * was one reader paying for every other reader's currencies on every sync, and
+ * a junk code any reader could type adding a failing request to everybody's.
+ * The rates still land in the shared table, so a currency two readers hold is
+ * fetched once by whichever syncs.
+ */
+export async function trackedCurrencies(scope: Scope, holds?: ReaderHolds): Promise<Set<string>> {
+  /* THE FIVE PLACES A CURRENCY IS DECLARED: the reader's accounts, properties,
+     loans and instalments, and the quote currency of the listings they hold.
+     Properties and loans were missing once, so a flat bought in a currency the
+     reader holds no account in never had a rate fetched.
+
+     THE ALIAS AND THE PIVOT ARE APPLIED HERE, once. A coin with no euro pair
+     quotes in USDT, and `convert` reads that as USD; a list that knew GBp and
+     not USDT would never fetch the USD rate, and the holding would be flagged
+     unconvertible for ever. One alias, in `src/lib/money/currency.ts`. */
+  const [accounts, properties, loans, instalments, securities] = await Promise.all([
+    scope.store.accounts.list(),
+    scope.store.properties.list(),
+    scope.store.loans.list(),
+    scope.store.properties.instalments(),
+    readerSecurities(scope, holds),
+  ]);
+  const declared = [
+    ...accounts.map((r) => r.currency), ...properties.map((r) => r.currency),
+    ...loans.map((r) => r.currency), ...instalments.map((r) => r.currency),
+    ...securities.map((r) => r.currency),
+  ];
+  /* AND ONLY A REAL CURRENCY, AFTER THE ALIAS (X-6bbd3356c1). Property, loan
+     and instalment writes took any string until they were checked against ISO,
+     and the rows written before that are still stored. Each would be a failing
+     request on every sync, since a failed code stores no date to resume from. */
   return new Set(
-    (await g.shared.currencies.all())
-      .map((c) => normaliseCurrency(c))
-      .filter((c): c is string => !!c && c !== BASE_CURRENCY),
+    declared
+      .map((c) => (c ? normaliseCurrency(c) : null))
+      .filter((c): c is string => !!c && c !== BASE_CURRENCY && isKnownCurrency(c)),
   );
 }
 
 export async function fetchFx(
-  g: GlobalScope, from = DEFAULT_HISTORY_FROM,
+  scope: Scope, from = DEFAULT_HISTORY_FROM, holds?: ReaderHolds,
 ): Promise<number> {
-  const currencies = await trackedCurrencies(g);
+  const g: GlobalScope = scope;
+  const currencies = await trackedCurrencies(scope, holds);
 
   let written = 0;
   for (const quote of currencies) {
@@ -703,18 +926,18 @@ export async function syncPrices(
   scope: Scope, opts: { from?: string; provider?: string } = {},
 ): Promise<SyncReport> {
   const securities = await syncSecurities(scope);
-  const { resolved, unresolved } = await resolveSymbols(scope, opts.provider);
-  /* scope-audit: reaches the client directly because `fetchFx` feeds the
-     shared fx_rates table and discards the identity anyway — and passing
-     `scope` here would read as scoped work that is not. `fetchFx` feeds the
-     shared fx_rates table from EVERY user's declared currencies, so passing
-     this user's scope would read as scoped work and is not — see
-     `trackedCurrencies`. Handing it a scope with no identity is the honest
-     call site for a function that discards the identity anyway. */
-  const fxWritten = await fetchFx(globalScope(), opts.from);
-  const pricesWritten = await fetchPrices(
-    scope, opts.from, opts.provider, await symbolsFor(scope),
-  );
+  /* THE READER'S SIDE, READ ONCE FOR THE THREE STEPS THAT FOLLOW (it was read four times a
+     sync). It is their labels, holdings and trades: `syncSecurities` has just written the
+     labels and nothing before `refreshDerivedHoldings` changes the rest. The shared rows are
+     not in it, because resolution rewrites their symbol and currency. */
+  const holds = await readerHolds(scope);
+  const { resolved, unresolved } = await resolveSymbols(scope, opts.provider, holds);
+  /* THIS READER'S SCOPE, FOR BOTH. Each used to fetch for every reader of the
+     install: `fetchFx` with no identity, over every reader's currencies, and
+     `fetchPrices` over the whole shared symbol table (F-3613014123). Both still
+     WRITE to shared tables; what is scoped is what they ask the network for. */
+  const fxWritten = await fetchFx(scope, opts.from, holds);
+  const pricesWritten = await fetchPrices(scope, opts.from, opts.provider, holds);
   /* EVERY SYNC REBUILDS THIS USER'S DERIVED DEPOTS, because a split restates
      them and splits live in a SHARED table. On a fresh install the Statement
      lands before any symbol resolves, every split factor is then 1, and a
@@ -736,6 +959,16 @@ export async function syncPrices(
      that read up here and tonight's holdings are valued at yesterday's rate for
      the whole of the run that had just gone and fetched the right one. */
   const { valued, warnings, conflicts } = (await valueHoldings(scope));
+  /* A CLASS THIS READER'S IMPORT GIVES THAT PRICING DOES NOT ROUTE ON, said
+     rather than settled (ADR-0041): the listing is shared and keeps the first
+     class it learned, so another reader's import cannot reroute it, and this
+     reader is told their own disagrees. */
+  for (const sec of await readerSecurities(scope)) {
+    if (sec.classConflict) {
+      warnings.push(`${sec.name}: your import calls it ${sec.classConflict.mine}, `
+        + `but it is priced as ${sec.classConflict.routed}.`);
+    }
+  }
   invalidate();
   return {
     securities, resolved, unresolved, pricesWritten, fxWritten,
@@ -755,21 +988,48 @@ export async function setSymbol(scope: Scope, securityId: string, symbol: string
      coin — it makes one impossible to correct at all, with a refusal that
      names the symbol rather than the mismatch. Resolve-once-and-allow-a-
      correction is only true if the correction can be entered. */
-  const sec = await scope.shared.securities.find(securityId);
-  const provider = getProvider(providerIdFor(sec ?? {}));
-  const q = await provider.quote(symbol);
-  if (!q) return { ok: false as const, message: `${symbol} returns no data at ${provider.name}.` };
+  /* AND AT THE PROVIDER THE READER'S OWN CLASS ROUTES TO, where it routes
+     elsewhere than the shared row (F-2085e9813c). Another reader who filed a
+     stock ISIN first as a coin pinned the exchange on the shared row when it
+     matched some pair, and every correction was then verified there: a correct
+     stock ticker was refused, and the first filing had locked every later
+     reader out of their own price. The correction is stored as this reader's
+     own override. */
+  /* AND, FOR A READER WHOSE IMPORT NAMED NO CLASS, AT THE OTHER PROVIDER TOO.
+     They have no route of their own (a holding with no class, or a trade
+     alone), so the route above is the shared row's, which another reader's
+     first filing chose; verifying only there refused a correct stock ticker
+     over a row filed as a coin. A reader WITH a class is held to it: their own
+     import says what the instrument is, and a coin pair accepted over a stock
+     would price their position as the wrong asset.
 
-  /* `set` AND NOT `pin`, WHICH IS THE OTHER SIDE OF THE DISTINCTION
-     `resolveSymbols` uses. This is the reader typing a correction, and it must
-     REPLACE whatever was there — including an answer a previous sync pinned.
-     `resolveSymbols` pins and never replaces, because a sync's inference must
-     not overwrite a human's. Two methods, so neither call site can reach for
-     the other by accident; `src/domain/market.ts` § pin argues it. */
-  await scope.store.securityOverrides.set(
-    securityId, symbol, new Date().toISOString().slice(0, 10),
-  );
-  return { ok: true as const, message: `${symbol} — ${q.price} ${q.currency}` };
+     THE PROVIDER THAT VERIFIED IT IS STORED WITH IT, and prices it from then
+     on (`readerListings`). Re-deriving the route on the next sync would ask the
+     provider that had just refused it. */
+  const readerSec = (await readerSecurities(scope)).find((s) => s.id === securityId);
+  const sec = readerSec ?? await scope.shared.securities.find(securityId);
+  const routed = getProvider(readerRoute(sec ?? {}).providerId);
+  const candidates = readerSec?.readerClass ? [routed] : [routed, ...PROVIDERS.filter((p) => p !== routed)];
+  for (const provider of candidates) {
+    const q = await provider.quote(symbol);
+    if (!q) continue;
+    /* `set` AND NOT `pin`, WHICH IS THE OTHER SIDE OF THE DISTINCTION
+       `resolveSymbols` uses. This is the reader typing a correction, and it must
+       REPLACE whatever was there — including an answer a previous sync pinned.
+       `resolveSymbols` pins and never replaces, because a sync's inference must
+       not overwrite a human's. Two methods, so neither call site can reach for
+       the other by accident; `src/domain/market.ts` § pin argues it. */
+    await scope.store.securityOverrides.set(
+      securityId, symbol, new Date().toISOString().slice(0, 10), provider.id,
+    );
+    /* Named when it is not the route's own, so the reader sees where it priced. */
+    const where = provider === routed ? "" : ` at ${provider.name}`;
+    return { ok: true as const, message: `${symbol} — ${q.price} ${q.currency}${where}` };
+  }
+  return {
+    ok: false as const,
+    message: `${symbol} returns no data at ${candidates.map((p) => p.name).join(" or ")}.`,
+  };
 }
 
 /**
@@ -794,8 +1054,11 @@ export async function setSymbol(scope: Scope, securityId: string, symbol: string
 export async function securityCoverage(
   scope: Scope,
 ): Promise<{ resolved: number; total: number }> {
+  /* Over this reader's securities, the same set the table lists: counted over
+     the whole shared table, the hint beside the panel read every reader's
+     instruments into one reader's settings (ADR-0041). */
   const [securities, overrides] = await Promise.all([
-    scope.shared.securities.list(), symbolsFor(scope),
+    readerSecurities(scope), symbolsFor(scope),
   ]);
   return {
     resolved: securities.filter((s) => overrides.get(s.id) ?? s.symbol).length,
@@ -806,7 +1069,10 @@ export async function securityCoverage(
 /** Securities the UI needs to show: symbol, freshness, and any failure. */
 export async function listSecurities(scope: Scope) {
   const overrides = await symbolsFor(scope);   // securities are global, the override is this user's
-  const securities = await scope.shared.securities.list();
+  /* THIS READER'S SECURITIES, AS THEY NAMED THEM. The whole shared table showed
+     every reader every other reader's instruments, under whichever reader's
+     name was filed last (ADR-0041). */
+  const securities = await readerSecurities(scope);
 
   /* THREE STATEMENTS FOR THE WHOLE TABLE, AND IT USED TO BE TWO PER ROW. This
      loop awaited `prices.latest(symbol)` and then `prices.closes(symbol)` for

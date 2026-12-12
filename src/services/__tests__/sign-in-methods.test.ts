@@ -405,3 +405,38 @@ test("a login another user already holds is refused and the intent is spent; one
   assert.deepEqual(await completeGoogleLink({ kind: "SESSION" }, { secret: two.secret, sub: notGoogle }), { linked: false, why: "not-google" });
   assert.equal(await shared.identities.bySub(notGoogle), undefined);
 });
+
+/* X-edc7a27576: THE RETURN ROUTE IS A GET, so another site can send the victim's browser to it, with
+   their cookies, while they are mid-link. A session that is not Google's is not Auth0's answer, so it
+   must neither spend the pending intent nor end the session: the real return, a moment later, finishes. */
+test("a cross-site GET that carries a non-Google session spends nothing, and the real return still links", async () => {
+  const me = await userWith([sub("auth0")]);
+  const pending = await startGoogleLink(sessionContext(me.scope), { signIn: RECENT });
+
+  const own = (await shared.identities.signInsOf(me.id))[0]!.sub;
+  assert.deepEqual(await completeGoogleLink({ kind: "SESSION" }, { secret: pending.secret, sub: own }), { linked: false, why: "not-google" });
+
+  const google = sub("google-oauth2");
+  assert.deepEqual(await completeGoogleLink({ kind: "SESSION" }, { secret: pending.secret, sub: google }), { linked: true });
+  assert.equal((await shared.identities.bySub(google))?.id, me.id);
+});
+
+/* ADR-0040: A REMOVED GOOGLE LOGIN DOES NOT COME BACK BY ITSELF, AND THE LINK STILL BRINGS IT
+   BACK ON PURPOSE. Before, removal deleted one row and the same login's next sign-in matched
+   the owner's password Identity by email and re-attached itself, under "Google removed". */
+test("A REMOVED GOOGLE LOGIN SIGNING IN AGAIN IS REFUSED; LINKING IT AGAIN ON PURPOSE WORKS", async () => {
+  stub();
+  const email = `${randomUUID()}@example.invalid`;
+  const password = sub("auth0"), google = sub("google-oauth2");
+  const { scope, id } = await userWith([password, email], [google, email]);
+  listed = { [password]: [{ id: "pw", type: "password" }] };
+  const { resolveSignIn } = await import("@/lib/auth/sign-in");
+
+  await removeSignInMethod(sessionContext(scope), { signIn: RECENT, sub: password, key: `identity:${google}` });
+  assert.deepEqual(await resolveSignIn(google, { email, emailVerified: true }), { status: "removed" });
+  assert.equal(await shared.identities.bySub(google), undefined);
+
+  const { secret } = await startGoogleLink(sessionContext(scope), { signIn: { auth: "on", signedInAt: Math.floor(Date.now() / 1000) } });
+  assert.deepEqual(await completeGoogleLink({ kind: "SESSION" }, { secret, sub: google, email, emailVerified: true }), { linked: true });
+  assert.deepEqual(await resolveSignIn(google, { email, emailVerified: true }), { status: "signed-in", userId: id });
+});

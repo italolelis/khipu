@@ -93,6 +93,34 @@ authenticates. For anything reachable by others, configure
 [OIDC](oidc.md) (Authelia, Keycloak, Authentik and similar) or [Auth0](auth0.md).
 Configuring both is a startup error.
 
+**Single-user mode answers only to names you expect.** With no login, the name the
+browser used is the only check left, and a web page can point its own hostname at
+`127.0.0.1` (DNS rebinding) to read a loopback Khipu as you. So in this mode a request
+whose `Host` (or `X-Forwarded-Host`, or `Origin`) is not expected gets `421`, before
+any page runs. Expected: `localhost`, `127.0.0.1`, `::1`, the host of `APP_BASE_URL`,
+and every entry of `KHIPU_ALLOWED_HOSTS` (comma-separated hostnames, ports ignored).
+Reaching Khipu by a LAN name or IP, or behind a proxy that keeps the public `Host`,
+means listing that name, for example `KHIPU_ALLOWED_HOSTS=khipu.lan,192.168.1.20`; if
+the proxy sets `X-Forwarded-Host` too, list both. `/live`, `/ready` and `/api` are not
+checked, and the modes with a login are not affected.
+
+**Moving an existing single-user database to Auth0: name the owner first.** That
+database holds one user with all of the data and no sign-in. Auth0 hands it to the
+first sign-in that is the owner you name, and to nobody else:
+
+| Variable | Matches |
+|---|---|
+| `KHIPU_OWNER_EMAIL` | the email of a sign-in the provider has **verified**, case-insensitively |
+| `KHIPU_OWNER_SUB` | the provider subject exactly (`auth0\|...`, `google-oauth2\|...`); the sturdier of the two |
+
+Either matching is enough. With neither set, **no first sign-in is handed the data**
+(a sign-in that does not match gets a new, empty Khipu), and the server log says
+`neither KHIPU_OWNER_EMAIL nor KHIPU_OWNER_SUB is set`. Set the variable before the
+owner's first sign-in: the row is only ever handed over while it is the one row, so
+once another sign-in has made a second user the data stays where it is. Open
+registration (Auth0's database connection) is why: a verified address proves an
+inbox, not whose finances these are. OIDC never claims it (ADR-0018).
+
 ---
 
 ## State on disk: `/app/data` must be a volume
@@ -101,10 +129,14 @@ Configuring both is a startup error.
 lives in Postgres except what is under `/app/data`:
 
 - the credential **encryption keyfile** (`.keyfile`, mode 0600), generated on the
-  first run unless you provide `KHIPU_KEY`;
-- the **bunq** session context (`bunq-context.json`): the RSA keypair,
-  installation token and device registration that bunq's three-step flow
-  produces, which is expensive and rate-limited, so Khipu keeps it.
+  first run unless you provide `KHIPU_KEY`.
+
+The **bunq** session (RSA keypair, installation token, device registration and
+session token) is no longer a file here. It is kept per connection, sealed inside
+that connection's encrypted credential in the database, and deleted with it. An
+older release left a plaintext `bunq-context.json` in this directory; Khipu no
+longer reads it, so delete it. Each bunq connection registers once more, on its
+next sync.
 
 ```yaml
 volumes:
@@ -113,14 +145,11 @@ volumes:
 
 The image ships an empty `/app/data` owned by the `nonroot` user, and Docker
 seeds a fresh named volume from the image directory including its owner, so no
-init container or `chown` is needed. Without a writable directory there, bunq
-fails with `EACCES` and nothing else does. A container-local directory is
-discarded on restart, so bunq would re-register a device on every deploy against
-a rate-limited API.
+init container or `chown` is needed. A container-local directory is discarded on
+restart, and a keyfile generated afresh cannot open any stored credential.
 
-Both files are secrets: the first decrypts every stored connection, the second
-holds a private key. Move them the way you would a credential, and remove any
-temporary copy afterwards. [Backups](backups.md) covers keeping them with the
+The keyfile is a secret: it decrypts every stored connection. Move it the way you
+would a credential, and remove any temporary copy afterwards. [Backups](backups.md) covers keeping them with the
 database.
 
 ---
@@ -298,7 +327,8 @@ proxy in front of it (Caddy, nginx, Traefik, an ingress) and forward the usual
 - **Let `/live` and `/ready` through unauthenticated**, and do not put an
   authentication wall in front of them: an orchestrator cannot log in.
 - **Single-user mode has no login of its own.** If the proxy is what keeps
-  strangers out, it must authenticate every other path.
+  strangers out, it must authenticate every other path, and Khipu must be told
+  the name it is reached by: `KHIPU_ALLOWED_HOSTS` (see Sign-in above).
 
 ---
 

@@ -12,6 +12,7 @@
    Discovery and the issuer's signing keys are cached per process by openid-client;
    a failed discovery is dropped from the cache so the next request retries it.
 --------------------------------------------------------------------------- */
+import { nowSeconds } from "@/lib/clock";
 import * as oidc from "openid-client";
 import { EncryptJWT, jwtDecrypt, type JWTPayload } from "jose";
 import { createHash } from "node:crypto";
@@ -19,10 +20,17 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isLoopback, type OidcConfig } from "./config";
 import { safeReturnTo } from "./passwordless-flow";
 import { SIGN_IN_MAX_AGE_SECONDS } from "./recent-sign-in";
+import { credentialEnded } from "./access";
 
 type Config = OidcConfig;
 
 export const OIDC_COOKIE = "__Host-khipu-oidc";
+/* WHEN THIS BROWSER LAST SIGNED OUT (X-243fdca6c8). A request already in flight at logout can
+   still roll the session cookie, and its Set-Cookie, landing after logout's, put the session
+   back. The marker outlives that: a session created before it is no session, whichever order
+   the browser applied the two. Per browser, which is what logout means; ending every device
+   is the reader's cutoff (ADR-0040). Lives as long as any session it could outlive. */
+export const OIDC_SIGNED_OUT_COOKIE = "__Host-khipu-signed-out";
 /* ONE TRANSACTION COOKIE PER LOGIN, named by its state, as the Auth0 SDK's `__txn_<state>` is.
    When a session expires, a second tab or an RSC prefetch starts a login of its own; with one
    shared cookie the last to start overwrote the rest, their callbacks failed the state check,
@@ -89,7 +97,6 @@ type LoginTransaction = {
    be replayed as a session even though both are sealed with the same key. */
 type Purpose = "session" | "login";
 
-const nowSeconds = () => Math.floor(Date.now() / 1000);
 
 const discoveries = new Map<string, Promise<oidc.Configuration>>();
 
@@ -164,9 +171,19 @@ function parseTransaction(payload: JWTPayload): LoginTransaction {
   return { verifier, state, nonce, explicit, returnTo };
 }
 
+/** The marker is Unix seconds written by `nowSeconds()`: 10 digits until the year 2286. Twelve digits is
+ *  the most that is still a safe integer with room to spare (a 16-digit value could lose precision in
+ *  `Number`), and a longer or non-numeric cookie is somebody else's value, read as no marker. */
+const MAX_MARKER_DIGITS = 12;
+const SIGNED_OUT_MARKER = new RegExp(`^\\d{1,${MAX_MARKER_DIGITS}}$`);
+
+/** The marker's time, or null for none or anything that is not one. */
+const signedOutAtOf = (value: string | undefined): number | null =>
+  value && SIGNED_OUT_MARKER.test(value) ? Number(value) : null;
+
 /** The session in a cookie and when that cookie was sealed, or null for anything else. */
 async function readSealedSession(
-  config: Config, value: string | undefined,
+  config: Config, value: string | undefined, signedOut?: string,
 ): Promise<{ session: OidcSession; sealedAt: number } | null> {
   if (!value) return null;
   try {
@@ -174,14 +191,19 @@ async function readSealedSession(
     const session = parseSession(payload);
     // The cookie's own expiry rolls; the absolute limit is counted from sign-in.
     if (!session || session.createdAt + ABSOLUTE_SECONDS <= nowSeconds()) return null;
+    // Created before this browser signed out: a roll that landed late (X-243fdca6c8).
+    const signedOutAt = signedOutAtOf(signedOut);
+    if (signedOutAt !== null && session.createdAt <= signedOutAt) return null;
     return { session, sealedAt: typeof payload.iat === "number" ? payload.iat : 0 };
   } catch {
     return null;
   }
 }
 
-export async function readOidcSession(config: Config, value: string | undefined): Promise<OidcSession | null> {
-  return (await readSealedSession(config, value))?.session ?? null;
+export async function readOidcSession(
+  config: Config, value: string | undefined, signedOut?: string,
+): Promise<OidcSession | null> {
+  return (await readSealedSession(config, value, signedOut))?.session ?? null;
 }
 
 /** Email and subject alone cannot identify a user across independent issuers. */
@@ -226,6 +248,7 @@ async function logout(request: NextRequest, config: Config): Promise<NextRespons
     }
   } catch { /* An unreachable issuer must never prevent local sign-out. */ }
   const response = clearCookie(NextResponse.redirect(destination), OIDC_COOKIE);
+  response.cookies.set(OIDC_SIGNED_OUT_COOKIE, String(nowSeconds()), { ...COOKIE, maxAge: ABSOLUTE_SECONDS });
   // Any login still in flight ends with the session it would have created.
   for (const { name } of request.cookies.getAll()) {
     if (name.startsWith(TRANSACTION_PREFIX)) clearCookie(response, name);
@@ -323,9 +346,14 @@ async function callback(request: NextRequest, config: Config): Promise<NextRespo
   const claims = tokens.claims();
   if (!claims) throw new Error("No ID token in the token response");
   const now = nowSeconds();
-  // An omitted auth_time proves recency only after an explicitly forced login.
-  // An old one still signs in; the sensitive Operations are what enforce recency.
-  const signedInAt = typeof claims.auth_time === "number" ? claims.auth_time : transaction.explicit ? now : null;
+  /* AN OMITTED auth_time PROVES NOTHING, whatever the request asked for (X-cf56ff1970). This used
+     to read `now` after an explicit prompt=login, but `explicit` is the REQUEST's own parameter: a
+     provider that ignores prompt=login and max_age=0 silently signs a live single-sign-on session
+     back in and sends no auth_time, so a borrowed session could press "sign in again" and mint
+     tokens without a credential. Null is "no proof of a sign-in", which the step-up gate refuses
+     and the provider's own login screen fixes. An old one still signs in; the sensitive
+     Operations are what enforce recency. */
+  const signedInAt = typeof claims.auth_time === "number" ? claims.auth_time : null;
   const response = NextResponse.redirect(new URL(transaction.returnTo, config.appBaseUrl));
   await setSession(response, config, {
     /* The issuer the provider SIGNED, which openid-client has already checked against
@@ -335,6 +363,9 @@ async function callback(request: NextRequest, config: Config): Promise<NextRespo
     sub: claims.sub, issuer: claims.iss, createdAt: now, signedInAt,
     ...await profileClaims(client, tokens, claims),
   });
+  /* A sign-in ends any sign-out marker: this session postdates it. Cleared whether or not
+     the request carried one, which costs a header and needs no read of it. */
+  clearCookie(response, OIDC_SIGNED_OUT_COOKIE);
   return clearCookie(response, transactionCookie(state));
 }
 
@@ -392,7 +423,11 @@ const SIGN_IN_FAILED_PAGE = standalonePage("Sign-in unavailable", "Sign-in could
  * Every request outside the probes, the API and the public pages, under OIDC.
  * `proxy.ts` decides which requests those are, for both providers.
  */
-export async function oidcProxy(request: NextRequest, config: Config): Promise<NextResponse> {
+export async function oidcProxy(
+  request: NextRequest, config: Config,
+  /** Whether the reader ended this session (ADR-0040); a seam for tests of the cookie alone. */
+  ended: (key: string, createdAt: number) => Promise<boolean> = credentialEnded,
+): Promise<NextResponse> {
   const path = request.nextUrl.pathname.replace(/\/$/, "");
   if (path === "/signup") {
     // There is no registration form under OIDC: the provider decides who may enter.
@@ -417,17 +452,27 @@ export async function oidcProxy(request: NextRequest, config: Config): Promise<N
   // The Auth0 SDK's other routes (and its /me, /my-org proxies) are not mounted here.
   if (path.startsWith("/auth/")) return new NextResponse(null, { status: 404 });
 
-  const sealed = await readSealedSession(config, request.cookies.get(OIDC_COOKIE)?.value);
+  const cookie = request.cookies.get(OIDC_COOKIE)?.value;
+  let sealed = await readSealedSession(config, cookie, request.cookies.get(OIDC_SIGNED_OUT_COOKIE)?.value);
+  /* A SESSION THE READER ENDED IS NO SESSION (ADR-0040): created before their cutoff, it is
+     handled exactly as a missing one below, and its cookie cleared. One indexed read per
+     signed-in request: the cookie is stateless, and this is what lets one be ended. */
+  if (sealed && await ended(oidcIdentityKey(sealed.session.issuer, sealed.session.sub), sealed.session.createdAt)) {
+    sealed = null;
+  }
   if (!sealed) {
     const returnTo = safeReturnTo(request.nextUrl.pathname + request.nextUrl.search);
     // A navigation goes straight to the provider, so an expired session is renewed by its SSO
     // without a password (khipu-private#394 story 20).
-    if (isNavigation(request)) return redirectToLogin(config, returnTo);
+    /* A cookie that was presented and refused (expired, tampered, ended) is cleared, so the
+       browser stops offering it; one that was never there sets nothing. */
+    const withoutSession = (r: NextResponse) => (cookie ? clearCookie(r, OIDC_COOKIE) : r);
+    if (isNavigation(request)) return withoutSession(redirectToLogin(config, returnTo));
     /* A background request goes to Khipu's own /login, as under Auth0, and starts nothing: sent
        to /auth/login, each poll minted a transaction cookie it could never complete. */
     const url = new URL("/login", config.appBaseUrl);
     url.searchParams.set("returnTo", returnTo);
-    return NextResponse.redirect(url);
+    return withoutSession(NextResponse.redirect(url));
   }
   const response = NextResponse.next();
   if (nowSeconds() - sealed.sealedAt >= RESEAL_AFTER_SECONDS) await setSession(response, config, sealed.session);

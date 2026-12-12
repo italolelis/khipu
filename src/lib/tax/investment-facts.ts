@@ -23,6 +23,7 @@ import { convert, loadFxRates } from "@/lib/money/currency";
 import { getAdapter } from "@/lib/sources/registry";
 import { CRYPTO_ASSET_CLASS } from "@/lib/portfolio";
 import { isIsin } from "@/lib/security-id";
+import { readerSecurities } from "@/lib/prices/sync";
 import { buildTaxLedger, type LedgerTrade } from "./ledger";
 import { ownershipShare } from "./share";
 import type { FormsPack, InvestmentFacts, TaxPaymentFacts, TaxRewardFacts, TaxSecurityFacts } from "./types";
@@ -48,7 +49,7 @@ export async function investmentFacts(
   const [rates, accounts, securities, holdings, classifications, income, trades] = await Promise.all([
     loadFxRates(scope),
     scope.store.accounts.list(),
-    scope.shared.securities.list(),
+    readerSecurities(scope),
     scope.store.holdings.list(),
     scope.store.tax.classifications(jurisdiction.code),
     scope.store.reports.taxIncome(),
@@ -66,9 +67,13 @@ export async function investmentFacts(
     }];
   }));
 
-  /* THE ASSET CLASS A SOURCE SET, from the shared Security first and the reader's
-     own holding where the Security has none: it is the Source saying whether a
-     thing is a fund, and the only fact here that may be read as a classification. */
+  /* THE ASSET CLASS A SOURCE SET, AND ONLY THIS READER'S SOURCES: the class their
+     own imports filed (`readerSecurities`), then their holding. It is the Source
+     saying whether a thing is a fund, and the only fact here that may be read as
+     a classification. It was the SHARED row's class first, which any reader's
+     import could set, so another reader filing an ISIN as a coin moved this
+     reader's fund onto the crypto ledger and off Anlage KAP (ADR-0041). Nothing
+     shared decides `coin`: `assetClass` (the shared row's) is not read here. */
   const heldClass = new Map(holdings.filter((h) => h.isin && h.assetClass).map((h) => [h.isin!.toUpperCase(), h.assetClass!]));
   const byId = new Map(classifications.map((c) => [c.securityId, c]));
   const securityFacts = new Map<string, TaxSecurityFacts>();
@@ -88,7 +93,7 @@ export async function investmentFacts(
   for (const id of ids) {
     const s = known.get(id);
     const c = byId.get(id);
-    const assetClass = s?.assetClass ?? heldClass.get(id.toUpperCase()) ?? null;
+    const assetClass = s?.readerClass ?? heldClass.get(id.toUpperCase()) ?? null;
     const classification = c && (c.provenance !== "MODEL" || c.confirmed) ? { value: c.value, provenance: c.provenance } : null;
     /* A MODEL'S PROPOSAL FIRST, THEN THE SOURCE'S LABEL through the pack's map:
        both are proposals, pre-selected for the reader and counting for nothing

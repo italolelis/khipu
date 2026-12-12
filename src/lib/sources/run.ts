@@ -3,7 +3,7 @@ import type { Scope } from "@/lib/scope";
 import type { JobBeat, JobOutcome } from "@/lib/jobs";
 import { getAdapter } from "@/lib/sources/registry";
 import { isApiAdapter } from "@/lib/sources/types";
-import { getCredentials, markSynced, setStatus } from "@/lib/sources/credentials";
+import { getCredentials, markSynced, sessionSink, setStatus } from "@/lib/sources/credentials";
 import { ingest } from "@/lib/sources/importer";
 import { refreshAdviceAfterSync } from "@/lib/ai/advice";
 
@@ -45,7 +45,7 @@ export async function pullSource(
     if (!creds) throw new Error("No credentials stored for this source.");
 
     await beat({ phase: `Fetching from ${adapter.name}…` });
-    const result = await adapter.fetch(creds, { since: from });
+    const result = await adapter.fetch(creds, { since: from }, sessionSink(scope, sourceId, creds));
 
     await beat({ phase: "Filing what came back…", total: result.transactions.length });
     const sum = await ingest(scope, sourceId, result, { since: from, route: "api" });

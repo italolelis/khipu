@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mock, test } from "node:test";
+import { after, mock, test } from "node:test";
 import { randomUUID } from "node:crypto";
 
 /* ---------------------------------------------------------------------------
@@ -26,6 +26,10 @@ import { randomUUID } from "node:crypto";
 let permits = 0;
 const release = () => { permits++; };
 let calls = 0;
+/* A test that fails before its own `release()` would leave the held refresh polling
+   for ever, and the open timer keeps the process (and every file queued behind it)
+   alive until the runner gives up. Whatever happened, let the last one finish. */
+after(() => { permits = Number.MAX_SAFE_INTEGER; });
 /* Every OTHER export is the real one: the read model imports helpers from the
    same module, and a mock that offers only `syncPrices` breaks them at link time. */
 const realSync = await import("@/lib/prices/sync");
@@ -49,8 +53,11 @@ const { sessionContext } = await import("@/services/operation");
 
 const PROBLEMS = "https://khipu.money/problems/";
 
+/* `portfolio.read` because a job row carries the data of what it worked on: reading a
+   `prices` job's message or result, or dismissing it, needs the kind's own read
+   Permission beside `jobs.*` (JOB_KIND_ACCESS in services/jobs.ts). */
 async function owner(permissions: Parameters<typeof createToken>[1]["permissions"] =
-  ["khipu.jobs.read", "khipu.jobs.write", "khipu.portfolio.write"]) {
+  ["khipu.jobs.read", "khipu.jobs.write", "khipu.portfolio.write", "khipu.portfolio.read"]) {
   const scope = scopeFor(randomUUID());
   await scope.store.users.ensure({ email: `j-${scope.userId}@example.invalid` });
   const t = await createToken(sessionContext(scope), { signIn: { auth: "off" }, name: "agent", permissions });

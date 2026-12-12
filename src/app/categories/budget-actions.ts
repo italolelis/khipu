@@ -7,7 +7,7 @@ import {
   type BudgetPlanResult,
 } from "@/services/budgets";
 import { awaitJobResult } from "@/services/ai";
-import { OperationNotFound, OperationRefused, sessionContext } from "@/services/operation";
+import { readerMessage, sessionContext } from "@/services/operation";
 
 /* ---------------------------------------------------------------------------
    THE BUDGET ACTIONS, A CALLER OF THE SERVICE SINCE khipu-private#252 (ADR-0009). Each one
@@ -25,13 +25,7 @@ import { OperationNotFound, OperationRefused, sessionContext } from "@/services/
 
 type Result = { ok: true; message: string } | { ok: false; message: string };
 
-const fail = (e: unknown): Result => {
-  if (e instanceof OperationRefused || e instanceof OperationNotFound) return { ok: false, message: e.message };
-  return {
-    ok: false,
-    message: e instanceof Error ? e.message : "Something went wrong. Nothing was changed.",
-  };
-};
+const fail = (e: unknown): Result => ({ ok: false, message: readerMessage(e) });
 
 const paths = () => {
   revalidatePath("/");

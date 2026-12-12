@@ -29,6 +29,7 @@
 --------------------------------------------------------------------------- */
 
 import { addMonths, daysUntil } from "@/lib/holding-period";
+import { MAX_VESTING_MONTHS } from "@/lib/input-bounds";
 
 /**
  * What a Grant is made of, as the screens read it.
@@ -461,6 +462,10 @@ export function deriveTranches(units: number, terms: VestingTerms): Tranche[] {
   const { start, cliffMonths, totalMonths, intervalMonths } = terms;
   if (!(units > 0) || !(totalMonths > 0) || !(intervalMonths > 0)) return [];
   if (cliffMonths < 0 || cliffMonths > totalMonths) return [];
+  /* A STORED PERIOD PAST THE BOUND IS NOT WALKED. `checkTerms` refuses a new one,
+     but a grant written before it existed still derives here on every read, one
+     array entry per interval; "no schedule" is the stated silence for it. */
+  if (totalMonths > MAX_VESTING_MONTHS) return [];
 
   /* The elapsed-month count at each vesting date. The period's end is always the
      last one: a five-month interval on a four-year plan would otherwise vest its
@@ -583,7 +588,11 @@ export function vestingOf(grant: Grant, asOf: string): Vesting {
   const tranches = stated ?? (grant.vesting ? deriveTranches(grant.units, grant.vesting) : []);
   const source: Vesting["source"] = stated ? "stated" : grant.vesting ? "derived" : "none";
 
+  /* `addMonths` THROWS past about 3.3 million months, so a stored cliff beyond the
+     bound must not reach it: the tranches above are empty for such terms and the
+     early return below discards `cliff` anyway. */
   const cliff = grant.vesting && grant.vesting.cliffMonths > 0 && !stated
+    && grant.vesting.cliffMonths <= MAX_VESTING_MONTHS
     ? addMonths(grant.vesting.start, grant.vesting.cliffMonths)
     : null;
 

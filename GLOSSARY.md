@@ -79,8 +79,12 @@ asset class on top of an absence.
 A tradable instrument the app can price, identified by an opaque key. That key
 is an ISIN wherever one exists, because an ISIN is guaranteed by somebody else;
 where none exists it is a namespaced substitute and the guarantee is weaker.
-Global, not per-owner: an identifier-to-ticker mapping is shared knowledge, and
-only a correction to it is personal.
+Global, not per-owner: an identifier-to-ticker mapping is shared knowledge.
+What is personal sits beside it: a correction to the listing, and the name and
+asset class the reader's own imports gave it (ADR-0041). The shared row keeps
+the first class it learned, which routes the shared row's pricing; a reader
+whose own class routes to the other provider is priced there on a listing of
+their own.
 
 **Holding**:
 A quantity of one Security owned right now, in one account, with what was paid

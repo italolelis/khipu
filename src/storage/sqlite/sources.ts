@@ -40,7 +40,6 @@ import type {
   ConnectionPatch,
   ConnectionStore,
   ConnectionSummary,
-  DeclaredCurrencies,
   Holding,
   HoldingStore,
   ImportWrites,
@@ -58,6 +57,8 @@ import type {
   Resolution,
   Securities,
   Security,
+  SecurityLabel,
+  SecurityLabels,
   SecurityOverride,
   SecurityOverrides,
   SettingsStore,
@@ -371,23 +372,23 @@ export function sourceRepositories(userId: UserId) {
           .orderBy(asc(schema.securityOverrides.securityId)).all();
       },
 
-      async set(securityId: string, symbol: string, setAt: string): Promise<void> {
+      async set(securityId: string, symbol: string, setAt: string, provider: string): Promise<void> {
         db.insert(schema.securityOverrides)
-          .values({ userId, securityId, symbol, setAt })
+          .values({ userId, securityId, symbol, setAt, provider })
           .onConflictDoUpdate({
             target: [schema.securityOverrides.userId, schema.securityOverrides.securityId],
-            set: { symbol, setAt },
+            set: { symbol, setAt, provider },
           }).run();
       },
 
-      async pin(securityId: string, symbol: string, setAt: string): Promise<void> {
+      async pin(securityId: string, symbol: string, setAt: string, provider: string): Promise<void> {
         /* THE ONE IGNORED CONFLICT IN THIS FILE, AND IT IS NOT A MISTAKE.
            `../../domain/market.ts` § pin argues it: resolution pins the answer
            here when a broker ticker steered it, because that ticker is evidence
            about this reader's listing and nobody else's — but a pin is not a
            correction the reader made, so it must never replace one that is. */
         db.insert(schema.securityOverrides)
-          .values({ userId, securityId, symbol, setAt })
+          .values({ userId, securityId, symbol, setAt, provider })
           .onConflictDoNothing().run();
       },
 
@@ -398,6 +399,31 @@ export function sourceRepositories(userId: UserId) {
         )).run();
       },
     } satisfies SecurityOverrides,
+
+    securityLabels: {
+      async list(): Promise<SecurityLabel[]> {
+        return db.select().from(schema.securityLabels)
+          .where(eq(schema.securityLabels.userId, userId))
+          .orderBy(asc(schema.securityLabels.securityId)).all();
+      },
+
+      async record(
+        label: { securityId: string; name: string; assetClass: string | null },
+      ): Promise<void> {
+        db.insert(schema.securityLabels).values({ ...label, userId })
+          .onConflictDoUpdate({
+            target: [schema.securityLabels.userId, schema.securityLabels.securityId],
+            /* The class INCOMING over stored, on this reader's own row: the
+               trade-history pass carries none, and its null must not erase the
+               class this reader's holding once gave. `../../domain/market.ts`
+               § SecurityLabels.record. */
+            set: {
+              name: label.name,
+              assetClass: sql`coalesce(excluded.asset_class, ${schema.securityLabels.assetClass})`,
+            },
+          }).run();
+      },
+    } satisfies SecurityLabels,
 
     settings: {
       async get(key: string): Promise<string | undefined> {
@@ -646,29 +672,32 @@ export function marketRepositories() {
         db.insert(schema.securities).values(security)
           .onConflictDoUpdate({
             target: schema.securities.id,
-            /* ONLY THE DESCRIPTIVE FIELDS REFRESH, NEVER THE SYMBOL: a human
-               may have corrected the listing and an import must not quietly
-               undo that.
+            /* NEVER THE SYMBOL: a human may have corrected the listing and an
+               import must not quietly undo that.
 
-               AND NEVER A CLASS ALREADY KNOWN. The trade-history pass reaches
-               securities through `transactions`, which carry no asset class,
-               and writing its null over "crypto" is not cosmetic —
-               `asset_class` is what routes a coin to the crypto price provider.
-               A coin sold in full has no holding row left, so it arrives only
-               that way, and would then be re-resolved at the securities
-               provider against the symbol the crypto one gave it. */
+               NEVER THE NAME, AND NEVER A CLASS ALREADY KNOWN: STORED OVER
+               INCOMING. This row is every reader's, and `asset_class` routes a
+               coin to the crypto price provider. It was `coalesce(excluded,
+               stored)`, so any reader's non-null class won, `unknown` included,
+               and one reader's import could reroute another's pricing and flip
+               their tax treatment (ADR-0041). The first class learned stays; a
+               later one fills it only while it is null. What each reader's
+               import says lives in `security_labels`. */
             set: {
-              name: security.name,
-              assetClass: sql`coalesce(excluded.asset_class, ${schema.securities.assetClass})`,
+              assetClass: sql`coalesce(${schema.securities.assetClass}, excluded.asset_class)`,
             },
           }).run();
       },
 
-      async resolve(id: string, resolution: Resolution): Promise<void> {
+      async resolve(id: string, resolution: Resolution): Promise<boolean> {
         // `resolveError` is cleared here and nowhere else: a security that has
         // just resolved must not keep the sentence explaining why it could not.
-        db.update(schema.securities).set({ ...resolution, resolveError: null })
-          .where(eq(schema.securities.id, id)).run();
+        // Only while `symbol IS NULL`: the port's compare-and-set (F-da5c13f792).
+        // `changes` is honest here, unlike after an upsert: a plain UPDATE whose
+        // predicate matched nothing reports 0.
+        const r = db.update(schema.securities).set({ ...resolution, resolveError: null })
+          .where(and(eq(schema.securities.id, id), isNull(schema.securities.symbol))).run();
+        return r.changes > 0;
       },
 
       async fail(id: string, reason: string): Promise<void> {
@@ -676,41 +705,5 @@ export function marketRepositories() {
           .where(eq(schema.securities.id, id)).run();
       },
     } satisfies Securities,
-
-    currencies: {
-      async all(): Promise<string[]> {
-        /* FIVE READS AND A `Set`, NOT ONE `UNION`. Identical on both adapters
-           and therefore incapable of diverging, which is worth more here than
-           one round trip saved: this is the read that decides which FX rates
-           the app ever fetches, and a currency it misses is an account
-           permanently outside every total with a warning whose fix is
-           unreachable.
-
-           EVERY TABLE THAT HOLDS A CURRENCY. Properties, loans and instalments
-           were missing once, so a flat bought in a currency the reader holds no
-           account in never had a rate fetched.
-
-           DELIBERATELY CROSS-USER, which is what the absence of a user id in
-           this whole function says out loud. `src/lib/prices/sync.ts` §
-           trackedCurrencies carries the bargain: ISO codes cross the boundary
-           and nothing else, so nothing here may ever select a second column. */
-        const declared = [
-          ...await db.selectDistinct({ c: schema.securities.currency })
-            .from(schema.securities).all(),
-          ...await db.selectDistinct({ c: schema.accounts.currency })
-            .from(schema.accounts).all(),
-          ...await db.selectDistinct({ c: schema.properties.currency })
-            .from(schema.properties).all(),
-          ...await db.selectDistinct({ c: schema.loans.currency })
-            .from(schema.loans).all(),
-          ...await db.selectDistinct({ c: schema.propertyInstalments.currency })
-            .from(schema.propertyInstalments).all(),
-        ];
-
-        const found = new Set<string>();
-        for (const row of declared) if (row.c) found.add(row.c);
-        return [...found];
-      },
-    } satisfies DeclaredCurrencies,
   };
 }

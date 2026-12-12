@@ -29,6 +29,7 @@ import {
 } from "@/lib/transfers";
 import { rebuildInternalFlagsOf, type InternalFlagUpgrade } from "@/lib/internal-upgrade";
 import { checkPattern } from "@/lib/rules";
+import { DESCRIPTION_MAX_CHARS, MAX_SPLIT_PARTS, NOTE_MAX_CHARS } from "@/lib/input-bounds";
 import { refile } from "@/lib/refile";
 import { getSplits, setSplits, SplitError } from "@/db/allocations";
 import {
@@ -291,6 +292,16 @@ export const replaceTransactionSplits = defineOperation<
   kind: "write",
   target: (i) => `transaction:${i.id}`,
   run: async (ctx, { id, parts }) => {
+    /* FIRST, BEFORE A READ PER PART. The server action that calls this takes the
+       whole parts list from the browser, so only the request body bounded it: a few
+       hundred thousand parts made one category lookup each and then one synchronous
+       insert each on the one event loop. The REST schema's `maxItems` never saw it. */
+    if (parts.length > MAX_SPLIT_PARTS) {
+      throw new OperationRefused(`A transaction can be split into at most ${MAX_SPLIT_PARTS} parts.`);
+    }
+    if (parts.some((p) => (p.note?.length ?? 0) > NOTE_MAX_CHARS)) {
+      throw new OperationRefused(`A part's note is at most ${NOTE_MAX_CHARS} characters.`);
+    }
     if (!(await ctx.scope.store.transactions.find(id))) throw new OperationNotFound("No such transaction.");
     for (const p of parts) {
       if (p.categoryId && !(await ctx.scope.store.categories.find(p.categoryId))) {
@@ -347,6 +358,17 @@ export const createManualTransaction = defineOperation<
     }
     const description = input.description?.trim() ?? "";
     if (!description) throw new OperationRefused("Give it a description.");
+    /* The REST schema caps these (`TransactionCreate`), and the server action skips
+       that validator, so the Operation is where the limit holds for every caller. */
+    if (description.length > DESCRIPTION_MAX_CHARS) {
+      throw new OperationRefused(`The description is at most ${DESCRIPTION_MAX_CHARS} characters.`);
+    }
+    if ((input.counterparty?.trim().length ?? 0) > DESCRIPTION_MAX_CHARS) {
+      throw new OperationRefused(`The counterparty is at most ${DESCRIPTION_MAX_CHARS} characters.`);
+    }
+    if ((input.note?.trim().length ?? 0) > NOTE_MAX_CHARS) {
+      throw new OperationRefused(`The note is at most ${NOTE_MAX_CHARS} characters.`);
+    }
     if (!Number.isFinite(input.amount) || Math.round(input.amount * 100) === 0) {
       throw new OperationRefused("Give it a non-zero amount.");
     }

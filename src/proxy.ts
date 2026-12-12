@@ -1,9 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveAuthConfig } from "@/lib/auth/config";
+import { hostRefusal } from "@/lib/auth/hosts";
 import { oidcProxy } from "@/lib/auth/oidc";
 import { auth0, authEnabled } from "@/lib/auth0";
 import { safeReturnTo } from "@/lib/auth/passwordless-flow";
 import { isRecent, SIGN_IN_AGAIN, signedInAtOf } from "@/lib/auth/recent-sign-in";
+import { credentialEnded } from "@/lib/auth/access";
+import { recordPasskeyAddedFor } from "@/services/sign-in-methods";
+import { auth0SessionCreatedAt } from "@/lib/auth/sign-in";
 
 /* ---------------------------------------------------------------------------
    Next.js 16 renamed `middleware` to `proxy`. Same hook, new name.
@@ -127,10 +131,55 @@ const isUnusedSdkProxy = (path: string) =>
  * variables its own client reads, and compared after the same trailing-slash
  * normalisation the SDK applies.
  */
+const PASSKEY_VERIFY = sdkPath(process.env.NEXT_PUBLIC_PASSKEY_ENROLLMENT_VERIFY_ROUTE || "/auth/passkey/enrollment-verify");
 const PASSKEY_ENROLMENT = new Set([
   sdkPath(process.env.NEXT_PUBLIC_PASSKEY_ENROLLMENT_CHALLENGE_ROUTE || "/auth/passkey/enrollment-challenge"),
-  sdkPath(process.env.NEXT_PUBLIC_PASSKEY_ENROLLMENT_VERIFY_ROUTE || "/auth/passkey/enrollment-verify"),
+  PASSKEY_VERIFY,
 ]);
+
+/**
+ * A PASSKEY THE SDK ENROLLED IS AUDITED HERE, WHERE THE ENROLMENT PASSES (X-2189e3ed8c).
+ *
+ * The SDK's routes reach no Service, so the "sign-in method added" row used to come from a
+ * server action the account page called after its own enrolment: a borrowed session that
+ * posted to the routes directly left nothing in the log the owner reads, and any session
+ * could write a false row. Now it is written after the SDK answers the verify step with a
+ * success, for the session's own user, through the Operation that writes every such row.
+ * The challenge alone enrols nothing, and a refused verify records nothing.
+ */
+async function auditPasskeyEnrolment(request: NextRequest, response: Response): Promise<void> {
+  if (request.method !== "POST" || sdkPath(request.nextUrl.pathname) !== PASSKEY_VERIFY || !response.ok) return;
+  const sub = (await auth0.getSession(request))?.user?.sub;
+  if (sub) await recordPasskeyAddedFor(sub);
+}
+
+/**
+ * THE SDK ROUTES AN ENDED SESSION MAY STILL REACH: the ones that get out or start over. ADR-0040.
+ *
+ * The ended-session check used to run only for paths outside `/auth/`, so a cookie the owner had
+ * ended could still drive the SDK's own routes, and the passkey enrolment pair (open to a session
+ * that signed in a moment ago) enrolled a passkey and wrote its audit row for it. Every `/auth/`
+ * path now runs the check, EXCEPT these, each read from the SDK's route table and none of which
+ * acts on the session already held: sign out (how the cookie is cleared), sign in, the callback,
+ * the back-channel logout (a server call, no cookie), the passwordless code steps and the passkey
+ * SIGN-IN steps (register, challenge, get-token), which mint a new session. Everything else under
+ * `/auth/` (profile, the MFA routes, passkey ENROLMENT, federated-domain, connect) uses the held
+ * session and ends with it. A route moved by an environment variable falls out of this list and
+ * fails safe: the ended session is signed out first, then signs in with none.
+ */
+const SIGN_IN_AGAIN_PATHS = new Set([
+  "/auth/login", "/auth/logout", "/auth/callback", "/auth/backchannel-logout",
+  "/auth/passwordless/start", "/auth/passwordless/verify",
+  "/auth/passwordless/otp/challenge", "/auth/passwordless/otp/token",
+  "/auth/passkey/register", "/auth/passkey/challenge", "/auth/passkey/get-token",
+]);
+
+async function endedSdkSession(request: NextRequest): Promise<boolean> {
+  const path = sdkPath(request.nextUrl.pathname);
+  if (!path.startsWith("/auth/") || SIGN_IN_AGAIN_PATHS.has(path)) return false;
+  const session = await auth0.getSession(request);
+  return !!session && (await credentialEnded(session.user.sub, auth0SessionCreatedAt(session)));
+}
 
 async function refuseSdkRoute(request: NextRequest): Promise<NextResponse | null> {
   const path = sdkPath(request.nextUrl.pathname);
@@ -165,12 +214,27 @@ export async function proxy(request: NextRequest) {
   }
   if (isPublic) return NextResponse.next();
 
-  if (!authEnabled) return NextResponse.next();
+  /* SINGLE-USER MODE HAS NO LOGIN, SO THE NAME THE BROWSER USED IS CHECKED (X-b0ab212816). A page
+     that re-points its own hostname at a loopback Khipu (DNS rebinding) is otherwise same-origin
+     with it and reads the whole dashboard as the sole user. `lib/auth/hosts.ts` has the policy. */
+  if (!authEnabled) {
+    const refusal = hostRefusal({
+      /* nextUrl is built from the same header; the fallback is for a transport that carries the
+         authority another way (HTTP/2's :authority), where `host` can be absent. */
+      host: request.headers.get("host") ?? request.nextUrl.host,
+      forwardedHost: request.headers.get("x-forwarded-host"),
+      origin: request.headers.get("origin"),
+    }, process.env);
+    if (refusal) return new NextResponse(refusal, { status: 421, headers: { "content-type": "text/plain; charset=utf-8" } });
+    return NextResponse.next();
+  }
 
+  if (await endedSdkSession(request)) return NextResponse.redirect(new URL("/auth/logout", request.nextUrl.origin));
   const refused = await refuseSdkRoute(request);
   if (refused) return refused;
 
   const authResponse = await auth0.middleware(request);
+  await auditPasskeyEnrolment(request, authResponse);
 
   // Send an anonymous visitor to the login page instead of letting the page
   // render and throw. This is CONVENIENCE, not enforcement: skipping it would
@@ -188,6 +252,14 @@ export async function proxy(request: NextRequest) {
       const login = new URL("/login", request.nextUrl.origin);
       login.searchParams.set("returnTo", safeReturnTo(pathname + request.nextUrl.search));
       return NextResponse.redirect(login);
+    }
+    /* A SESSION THE OWNER ENDED IS SIGNED OUT HERE (ADR-0040), and this one IS
+       enforcement's partner rather than convenience: the cookie is the whole
+       session, so the SDK's own logout is the only thing that clears it, and a page
+       can only refuse. `current.ts` refuses too, for whatever gets past. One indexed
+       read per signed-in request, the price of a stateless cookie that can be ended. */
+    if (await credentialEnded(session.user.sub, auth0SessionCreatedAt(session))) {
+      return NextResponse.redirect(new URL("/auth/logout", request.nextUrl.origin));
     }
   }
 

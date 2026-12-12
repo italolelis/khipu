@@ -36,6 +36,9 @@ export function resolveAuthConfig(env?: AuthEnvironment, read: SecretFileReader 
   return processConfig ??= resolveEnvironment(process.env, read);
 }
 
+// What an Auth0 deployment must set for the web app to sign anyone in.
+const AUTH0_REQUIRED = ["AUTH0_DOMAIN", "AUTH0_CLIENT_ID", "AUTH0_CLIENT_SECRET"] as const;
+
 // Every variable an OIDC deployment must set, the two secrets in either form.
 const OIDC_REQUIRED = ["OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_SESSION_SECRET", "APP_BASE_URL"] as const;
 const OIDC_SECRETS: ReadonlySet<string> = new Set(["OIDC_CLIENT_SECRET", "OIDC_SESSION_SECRET"]);
@@ -74,8 +77,17 @@ function urlOf(env: AuthEnvironment, name: string, secure: boolean): string {
 
 /** Select one adapter or reject an incomplete/contradictory deployment. */
 function resolveEnvironment(env: AuthEnvironment, read: SecretFileReader): AuthConfig {
-  // Preserve Auth0's existing truthiness check, including partial configurations.
-  const auth0 = Boolean(env.AUTH0_DOMAIN && env.AUTH0_CLIENT_ID && env.AUTH0_CLIENT_SECRET);
+  /* A HALF-SET AUTH0 BLOCK STOPS THE APP, IT DOES NOT SWITCH SIGN-IN OFF (F-53147c6660). This used
+     to keep a truthiness check on all three and fall back to single-user mode, so a misspelled or
+     unmounted AUTH0_CLIENT_SECRET silently opened every page as the one stored user, the same
+     failure the OIDC branch below already refuses. The web app's own credentials, the client id
+     or secret, are what say sign-in was intended; AUTH0_DOMAIN alone is also read by the tenant
+     scripts and the Management API, so it is not an opt-in by itself. */
+  const set = (name: string) => Boolean(env[name]?.trim());
+  const auth0 = AUTH0_REQUIRED.every(set);
+  if (!auth0 && (set("AUTH0_CLIENT_ID") || set("AUTH0_CLIENT_SECRET"))) {
+    throw new Error(`Incomplete Auth0 configuration: missing ${AUTH0_REQUIRED.filter(name => !set(name)).join(", ")}.`);
+  }
   if (!OIDC_OPT_IN.some(name => env[name]?.trim())) return { mode: auth0 ? "auth0" : "single-user" };
 
   if (auth0) throw new Error("Auth0 and OIDC are both configured; unset one sign-in provider.");
@@ -114,4 +126,30 @@ function secret(env: AuthEnvironment, name: string, read: SecretFileReader): str
   }
   if (!contents) throw new Error(`${name}_FILE is empty.`);
   return contents;
+}
+
+/* ---------------------------------------------------------------------------
+   WHO THE OPERATOR SAYS OWNS THE UNCLAIMED SELF-HOSTED ROW (F-d3924c79d8).
+
+   A database that ran before sign-in was switched on holds one user with every row
+   of data and no Identity, and `resolveSignIn` hands that row to ONE first sign-in.
+   "The first verified sign-in" was the whole rule, so on an instance with registration
+   open (Auth0's database connection lets anyone register) an outsider arriving before
+   the owner took their finances. The operator now names the owner, either way:
+
+     KHIPU_OWNER_EMAIL   matched against a VERIFIED email, case-insensitively
+     KHIPU_OWNER_SUB     matched against the provider subject exactly, Auth0's
+                         `auth0|...` or `google-oauth2|...`; the sturdier of the two
+
+   Either one matching is enough. NEITHER SET MEANS NOBODY IS HANDED THE ROW (fail
+   closed): the sign-in gets a user of its own and the reason is logged, since an
+   owner who forgot the variable would otherwise see an empty Khipu with no message.
+   Read on each call, not at import, so a test and an operator can both set it.
+--------------------------------------------------------------------------- */
+export type OwnerClaim = { email: string | null; sub: string | null };
+
+export function resolveOwner(env: AuthEnvironment = process.env): OwnerClaim {
+  const email = env.KHIPU_OWNER_EMAIL?.trim().toLowerCase();
+  const sub = env.KHIPU_OWNER_SUB?.trim();
+  return { email: email || null, sub: sub || null };
 }

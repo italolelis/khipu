@@ -396,7 +396,7 @@ test("contradictory and incomplete startup configuration refuses requests", asyn
   process.env.OIDC_CLIENT_ID = "khipu";
 });
 
-test("missing auth_time is no recent proof except after explicit prompt=login", async () => {
+test("missing auth_time is no recent proof, even after an explicit prompt=login (X-cf56ff1970)", async () => {
   const { isRecent } = await import("@/lib/auth/recent-sign-in");
   claimsOverride = { auth_time: undefined };
   requestCookie = cookieOf(await login());
@@ -404,7 +404,10 @@ test("missing auth_time is no recent proof except after explicit prompt=login", 
   assert.equal(proof.auth === "on" && isRecent(proof.signedInAt), false);
   requestCookie = cookieOf(await login("/account", "&prompt=login"));
   proof = await current.currentSignInProof();
-  assert.equal(proof.auth === "on" && isRecent(proof.signedInAt), true);
+  /* A provider that ignores prompt=login and max_age=0 and sends no auth_time has shown nothing:
+     the request's own parameter is not proof the person typed a credential. */
+  assert.deepEqual(proof, { auth: "on", signedInAt: null });
+  assert.equal(proof.auth === "on" && isRecent(proof.signedInAt), false);
   const id = await current.currentUserId();
   const { globalScope } = await import("@/lib/scope");
   await globalScope().shared.identities.remove(id);
@@ -572,4 +575,79 @@ test("a protected page without a live session starts sign-in with its return pat
   const to = new URL(response.headers.get("location")!);
   assert.equal(to.pathname, "/auth/login");
   assert.equal(to.searchParams.get("returnTo"), "/goals?view=plan");
+});
+
+/* ENDING ACCESS ENDS IT UNDER OIDC TOO (ADR-0040). The sealed cookie is the whole session,
+   so nothing could end one before its three days were up: an owner who signed out
+   everywhere left every copied cookie working. The proxy now compares the cookie's
+   `createdAt` with the reader's cutoff and treats an older one as no session at all. */
+test("a session from before the reader ended access is signed out at the door, and signing in again works", async t => {
+  const response = await login();
+  const cookie = cookieOf(response);
+  requestCookie = cookie;
+  const id = await current.currentUserId();
+  const { globalScope, scopeFor } = await import("@/lib/scope");
+  const { signOutEverywhere } = await import("@/services/account");
+  const { sessionContext } = await import("@/services/operation");
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  try {
+    t.mock.timers.tick(60 * 1000);
+    await signOutEverywhere(sessionContext(scopeFor(id)));
+
+    const page = await visit("/account", cookie);
+    assert.equal(page.status, 307);
+    assert.match(page.headers.getSetCookie().join("\n"), /__Host-khipu-oidc=;.*Max-Age=0/i, "the cookie is cleared");
+    const poll = await visit("/internal/jobs", cookie, "cors");
+    assert.equal(new URL(poll.headers.get("location")!).pathname, "/login", "a poll is signed out, not a 500");
+    await assert.rejects(current.currentUserId(), current.NotAuthenticatedError, "and the page's own check refuses it");
+
+    t.mock.timers.tick(1000);
+    requestCookie = cookieOf(await login());
+    assert.equal(await current.currentUserId(), id, "a new sign-in is the same reader, and it stands");
+  } finally {
+    t.mock.timers.reset();
+    await globalScope().shared.identities.remove(id);
+  }
+});
+
+/* X-243fdca6c8: A ROLL THAT LANDS AFTER LOGOUT DOES NOT BRING THE SESSION BACK. A request
+   carrying a due cookie can still be in flight when the reader signs out; its response
+   re-sets the old session after logout cleared it. Logout now leaves a marker in THIS
+   browser, and a session created before it is no session: logout on one device signs that
+   device out, and only that one, as it always did. */
+test("a session cookie rolled by a request from before logout is refused after it", async t => {
+  const response = await login();
+  const cookie = cookieOf(response);
+  requestCookie = cookie;
+  const id = await current.currentUserId();
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  try {
+    t.mock.timers.tick(61 * 60 * 1000);
+    const inFlight = await visit("/account", cookie);
+    const late = cookieOf(inFlight);
+    assert.ok(late.includes("__Host-khipu-oidc="), "the control: the roll did re-issue the cookie");
+    const out = await visit("/auth/logout", cookie);
+    const { OIDC_SIGNED_OUT_COOKIE } = await import("@/lib/auth/oidc");
+    const marker = cookieOf(out).split("; ").filter((c) => c.startsWith(`${OIDC_SIGNED_OUT_COOKIE}=`) && c.length > OIDC_SIGNED_OUT_COOKIE.length + 1);
+    assert.equal(marker.length, 1, "logout left its marker");
+
+    /* The browser applies the late Set-Cookie after the logout's: the jar holds both. */
+    const jar = [late, ...marker].join("; ");
+    const after = await visit("/account", jar);
+    assert.equal(after.status, 307);
+    assert.match(after.headers.getSetCookie().join("\n"), /__Host-khipu-oidc=;.*Max-Age=0/i);
+    requestCookie = jar;
+    await assert.rejects(current.currentUserId(), current.NotAuthenticatedError);
+
+    /* Signing in again in that browser clears the marker and works. */
+    t.mock.timers.tick(1000);
+    const again = await login();
+    assert.match(again.headers.getSetCookie().join("\n"), new RegExp(`${marker[0]!.split("=")[0]}=;.*Max-Age=0`, "i"));
+    requestCookie = cookieOf(again);
+    assert.equal(await current.currentUserId(), id);
+  } finally {
+    t.mock.timers.reset();
+    const { globalScope } = await import("@/lib/scope");
+    await globalScope().shared.identities.remove(id);
+  }
 });

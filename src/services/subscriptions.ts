@@ -50,11 +50,13 @@ import {
   type Proposal, type Subscription, type SubscriptionInput,
 } from "@/lib/subscriptions";
 import { CYCLES, type Cycle } from "@/lib/subscriptions/cadence";
+import { MAX_NOTICE_DAYS, MAX_TERM_MONTHS } from "@/lib/subscriptions/deadlines";
 import { fetchLogo, isFetchableHost, type CachedLogo } from "@/lib/subscriptions/logo";
 import { cancellationLetter, type Letter } from "@/lib/subscriptions/letter";
 import { getAiConfig, recordCall } from "@/lib/ai/config";
 import { researchTerms } from "@/lib/ai/tasks";
-import { termsWorthOffering, validateTerms, type CheckedTerms } from "@/lib/ai/validate";
+import { termsWorthOffering, urlOnProviderDomain, validateTerms, type CheckedTerms } from "@/lib/ai/validate";
+import { URL_MAX_CHARS } from "@/lib/input-bounds";
 import {
   clampLimit, decodeCursor, encodeCursor, fingerprint, windowOf,
 } from "@/lib/pagination/cursor";
@@ -63,7 +65,8 @@ import { InvalidCursor } from "@/lib/pagination/cursor";
 import { apiKeyOf, guarded } from "./ai";
 import { defineJobOperation } from "./jobs";
 import {
-  defineOperation, OperationNotFound, OperationRefused, type Ctx, type Permission,
+  defineOperation, OperationNotFound, OperationRefused, PermissionDenied, isFirstParty, type Ctx,
+  type Permission,
 } from "./operation";
 
 export { InvalidCursor };
@@ -103,6 +106,8 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
  */
 async function checked(
   ctx: Ctx, input: Partial<SubscriptionInput>, mode: "create" | "patch",
+  /** The stored subscription a patch applies to: what it holds is the baseline for what "unchanged" means. */
+  existing?: Pick<Subscription, "domain" | "cancelUrl" | "noticeDays" | "minTermMonths">,
 ): Promise<Partial<SubscriptionInput>> {
   let name = input.name;
   if (mode === "create" || name !== undefined) {
@@ -131,18 +136,74 @@ async function checked(
       throw new OperationRefused(`The ${label} must be a positive number — the sign comes from it being a charge.`);
     }
   }
+  /* NOTICE AND TERM ARE BOUNDED (`MAX_NOTICE_DAYS`, `MAX_TERM_MONTHS`, argued in
+     `deadlines.ts`): an integer column holds a billion, and a billion days is a date
+     `toISOString` throws on, in every list of the owner's subscriptions. A value
+     sent back unchanged is not re-judged, so a row stored before the bound can still
+     have another field edited. */
   if (input.noticeDays !== undefined && (!Number.isInteger(input.noticeDays) || input.noticeDays < 0)) {
     throw new OperationRefused("Notice must be a whole number of days, or zero if there is none.");
+  }
+  if (input.noticeDays !== undefined && input.noticeDays > MAX_NOTICE_DAYS && input.noticeDays !== existing?.noticeDays) {
+    throw new OperationRefused(`Notice is at most ${MAX_NOTICE_DAYS} days.`);
   }
   if (input.minTermMonths !== undefined && input.minTermMonths !== null
     && (!Number.isInteger(input.minTermMonths) || input.minTermMonths < 0)) {
     throw new OperationRefused("The minimum term must be a whole number of months.");
+  }
+  if (input.minTermMonths != null && input.minTermMonths > MAX_TERM_MONTHS
+    && input.minTermMonths !== existing?.minTermMonths) {
+    throw new OperationRefused(`The minimum term is at most ${MAX_TERM_MONTHS} months.`);
   }
   for (const [label, value] of [
     ["anchor date", input.anchorOn], ["start date", input.startedOn],
     ["end date", input.endedOn], ["trial end date", input.trialEndsOn],
   ] as const) {
     if (value && !DATE.test(value)) throw new OperationRefused(`The ${label} must be a date, as YYYY-MM-DD.`);
+  }
+  /* A CANCELLATION LINK IS ONLY OFFERED ON THE PROVIDER'S OWN DOMAIN (docs/roadmap.md,
+     and `validateTerms` for the researched path). This generic edit is the other way
+     in, and it is reachable by an API token or an agent that is narrower than the
+     owner: a link off the provider's site, shown behind the "cancel" button, is a
+     phishing page the owner is invited to enter credentials into.
+
+     A LINK CANNOT BE VOUCHED FOR BY A WEBSITE ITS WRITER CHOSE. The first version
+     judged it against the `domain` in the same write, and then against the stored
+     one; but `domain` is itself a field the same narrow principal writes, so
+     `{domain: "evil.example", cancel_url: "https://evil.example/x"}` passed, and so
+     did the two writes one after the other. Judging a link against a website needs a
+     website somebody other than the link's author decided. The one such party is the
+     owner at the keyboard, so a NEW link is set by the SESSION only (and the SYSTEM,
+     which is Khipu's own code); a token may still clear one, resend the stored one
+     unchanged, or edit anything else. Rejected: "judge only against the stored
+     website", which the two-write form defeats; marking the whole Operation
+     `sessionOnly`, which ADR-0010 reserves for token management, Auth0 account
+     security and credential storage and which would also take every other edit
+     away from tokens.
+
+     What the session sets is judged against the website in the same write when it
+     carries one: that is the owner's own choice, in a dialog that shows both. And a
+     link already stored and sent back unchanged is not re-judged, so an edit of
+     another field never fails on a value written before this check existed. A change
+     of `domain` re-judges the stored link in `patchRow`, which is where it can say so. */
+  if (input.cancelUrl && input.cancelUrl !== existing?.cancelUrl) {
+    /* `PermissionDenied`, as every refusal by WHO is asking is (403): a 422 would tell
+       the client the link was wrong, and no link a token sends would be right. */
+    if (!isFirstParty(ctx.actor)) {
+      throw new PermissionDenied(
+        "A cancellation link can only be set from the Subscriptions page: it is shown as the provider's own, and a token is not trusted to say which website that is.",
+      );
+    }
+    if (input.cancelUrl.length > URL_MAX_CHARS) {
+      throw new OperationRefused(`The cancellation link is at most ${URL_MAX_CHARS} characters.`);
+    }
+    const site = input.domain !== undefined ? input.domain : existing?.domain ?? null;
+    if (!site) {
+      throw new OperationRefused("Record the subscription's website first: a cancellation link is only kept when it is on that website.");
+    }
+    if (!urlOnProviderDomain(input.cancelUrl, site)) {
+      throw new OperationRefused(`The cancellation link has to be an https link on ${site}.`);
+    }
   }
   /* An id the store would reject with a bare Error is a refusal here, and an id
      that is another user's reads the same as one that does not exist. */
@@ -358,7 +419,26 @@ export type SubscriptionUpdated = SubscriptionWritten & { changed: boolean };
 
 async function patchRow(ctx: Ctx, id: number, patch: Patch, message?: string): Promise<SubscriptionUpdated> {
   const existing = await mustFind(ctx, id);
-  const values = await checked(ctx, patch, "patch");
+  const values = await checked(ctx, patch, "patch", existing);
+  /* A CHANGE OF WEBSITE RE-JUDGES THE LINK THAT WAS KEPT FOR THE OLD ONE. Left alone, a
+     link stored on gym.example would sit behind a row whose website is now
+     evil.example, which is the state the check exists to make impossible. It is
+     cleared rather than refused, so the website can still be corrected, and the reply
+     says so.
+
+     THE STORED LINK, WHETHER OR NOT THE PATCH SENDS IT BACK. This first ran only when
+     the patch left `cancelUrl` out, so `{domain: <new>, cancel_url: <the stored
+     link>}` skipped it: `checked` does not judge a link sent back unchanged, and this
+     did not judge one that was sent at all. Only a link that DIFFERS from the stored
+     one was judged against the new website, in `checked`, and that is the one case
+     skipped here. */
+  let cleared = false;
+  const keptLink = values.cancelUrl === undefined || values.cancelUrl === existing.cancelUrl;
+  if (values.domain !== undefined && values.domain !== existing.domain && keptLink
+    && existing.cancelUrl && !urlOnProviderDomain(existing.cancelUrl, values.domain)) {
+    values.cancelUrl = null;
+    cleared = true;
+  }
   const set = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== undefined));
   /* AN EMPTY PATCH WRITES NOTHING, and `changed: false` keeps it out of the audit log. */
   if (!Object.keys(set).length) {
@@ -366,7 +446,9 @@ async function patchRow(ctx: Ctx, id: number, patch: Patch, message?: string): P
   }
   await updateRow(ctx.scope, id, set);
   return {
-    id, changed: true, message: message ?? `${values.name ?? existing.name} saved.`,
+    id, changed: true,
+    message: `${message ?? `${values.name ?? existing.name} saved.`}${cleared
+      ? " The cancellation link was removed because it is not on the new website." : ""}`,
     subscription: await rowOf(ctx, id),
   };
 }
@@ -595,6 +677,13 @@ export const applyTerms = defineOperation<{ id: number; terms: TermsInput }, Ter
     const terms = validateTerms({
       provider: sub.name, confidence: "low", ...input.terms, dropped: [],
     }, sub.domain);
+    /* A LINK IS THE OWNER'S TO SET (see `checked`): `input.terms` is whatever the caller
+       sent, and `sub.domain` is a field a token can write, so for a token the website
+       the link was just checked against proves nothing. The rest of the terms stand. */
+    if (terms.cancelUrl && !isFirstParty(ctx.actor)) {
+      terms.dropped.push("a cancellation link can only be set from the Subscriptions page");
+      terms.cancelUrl = null;
+    }
     if (!termsWorthOffering(terms)) {
       throw new OperationRefused(
         `Nothing in these terms survived the checks${terms.dropped.length ? `: ${terms.dropped.join("; ")}` : ""}.`,

@@ -27,6 +27,24 @@ export type Resolution = {
   exchange?: string;
   /** How many daily observations the provider has. Deeper history wins ties. */
   historyDays?: number;
+  /**
+   * What found this listing, when it was only the caller's own text:
+   *
+   * - `name`: a search for the free-text name the caller passed; no identifier,
+   *   listing or hint produced a candidate.
+   * - `hint`: one of the caller's `hints`, which neither the identifier search
+   *   nor `listings` returned. Nothing checked it against the identifier.
+   *
+   * Absent means the identifier did: its search, or a `listings` entry.
+   *
+   * ONLY THE PROVIDER KNOWS, so it says. A name or a hint is what ONE READER'S
+   * import called the instrument (the hint is a broker ticker read from a file
+   * they uploaded), and an answer found by it is evidence about that reader's
+   * listing and nobody else's; the caller keeps it off the row every reader is
+   * valued on (X-a464344600). From outside, an ISIN search that found nothing
+   * and fell back to the name looks exactly like one that found the listing.
+   */
+  matchedOn?: "name" | "hint";
 };
 
 export type Candle = {
@@ -64,8 +82,17 @@ export interface PriceProvider {
    */
   resolve(q: {
     isin?: string; name?: string;
-    /** Candidate symbols to try first, best guess first. */
+    /**
+     * The caller's own candidate symbols, tried first, best guess first. Text
+     * the caller supplied, so an answer only these found is `matchedOn: "hint"`.
+     */
     hints?: string[];
+    /**
+     * Symbols an identifier service mapped `isin` to (openFIGI). Tried after
+     * `hints`, and evidence of the identifier just as the provider's own ISIN
+     * search is.
+     */
+    listings?: string[];
     preferCurrency?: string; apiKey?: string;
   }): Promise<Resolution | null>;
 

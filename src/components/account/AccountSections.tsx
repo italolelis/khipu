@@ -1,6 +1,7 @@
 import { ManagedProfile } from "@/components/account/ManagedProfile";
 import { Profile } from "@/components/account/Profile";
 import { Security } from "@/components/account/Security";
+import { SignOutEverywhere } from "@/components/account/SignOutEverywhere";
 import { securityApplies } from "@/components/account/security-applies";
 import type { ProviderProfile } from "@/lib/auth/current";
 import { REAUTH_DONE, REAUTH_DONE_MANAGED } from "@/lib/auth/recent-sign-in";
@@ -42,10 +43,21 @@ export function AccountProfile({ signIn, account, signedInAgain }: {
   signedInAgain: boolean;
 }) {
   if (signIn.mode === "oidc") {
-    return <ManagedProfile account={account} providerUrl={signIn.home} provider={signIn.profile}
-      notice={signedInAgain ? REAUTH_DONE_MANAGED : null} />;
+    return (
+      <>
+        <ManagedProfile account={account} providerUrl={signIn.home} provider={signIn.profile}
+          notice={signedInAgain ? REAUTH_DONE_MANAGED : null} />
+        <SignOutEverywhere />
+      </>
+    );
   }
-  return <Profile account={account} notice={signedInAgain ? REAUTH_DONE : null} />;
+  /* Nobody signs in on a single-user Khipu, so there is no session to end there (ADR-0040). */
+  return (
+    <>
+      <Profile account={account} notice={signedInAgain ? REAUTH_DONE : null} />
+      {signIn.mode === "auth0" && <SignOutEverywhere />}
+    </>
+  );
 }
 
 /** The Security tab: how you get in. Nothing where `securityApplies` is false. */

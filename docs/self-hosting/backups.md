@@ -107,7 +107,6 @@ Postgres holds the history. Everything else lives in the app's `/app/data` volum
 | File | What it is | If you lose it |
 |---|---|---|
 | `.keyfile` | The master key for stored connection credentials (unless you set `KHIPU_KEY` instead) | The history restores, but every stored connection has to be entered again |
-| `bunq-context.json` | The bunq session: keypair, installation token, device registration | Khipu registers a new bunq device, which bunq rate-limits |
 
 Back the volume up with the database, to a place of equal care:
 
@@ -118,5 +117,6 @@ docker run --rm -v deploy_khipu-data:/data:ro -v "$PWD":/backup alpine \
 ```
 
 If you inject the key as `KHIPU_KEY` from a secret store, the store is the backup,
-and the volume holds only the bunq file. Read [Encryption](encryption.md) for what
+and the volume holds nothing you need. The bunq session is in the database, sealed
+with the connection's credential, so it restores with it. Read [Encryption](encryption.md) for what
 the key protects against and, as importantly, what it does not.

@@ -17,6 +17,7 @@ import type {
   NewHolding,
   NewImport,
   Security,
+  SecurityLabel,
   SecurityOverride,
   StoredConnection,
   StoredImport,
@@ -240,6 +241,17 @@ type _SqliteSecurityOverrideFromPort =
 type _PostgresSecurityOverrideFromPort =
   Satisfies<InferSelectModel<typeof postgres.securityOverrides>, SecurityOverride>;
 
+/* -- security labels (ADR-0041): keyed like the overrides, on (user, security) -- */
+
+type _SecurityLabelFromSqlite =
+  Satisfies<SecurityLabel, InferSelectModel<typeof sqlite.securityLabels>>;
+type _SecurityLabelFromPostgres =
+  Satisfies<SecurityLabel, InferSelectModel<typeof postgres.securityLabels>>;
+type _SqliteSecurityLabelFromPort =
+  Satisfies<InferSelectModel<typeof sqlite.securityLabels>, SecurityLabel>;
+type _PostgresSecurityLabelFromPort =
+  Satisfies<InferSelectModel<typeof postgres.securityLabels>, SecurityLabel>;
+
 /* -- khipu-private#145: equity, rules and budgets --------------------------------------- */
 
 /* FIVE EQUITY TABLES AND ONE RULE TABLE, and the forward direction is the one
@@ -461,6 +473,7 @@ test("every row type is asserted in BOTH directions, on BOTH dialects", () => {
     { row: "StoredImport", table: "imports" },
     { row: "Security", table: "securities" },
     { row: "SecurityOverride", table: "securityOverrides" },
+    { row: "SecurityLabel", table: "securityLabels" },
     /* --- khipu-private#145 --- The equity five and the rules. `budgets` is absent because
        the port declares no row for it — `src/domain/budgets.ts` says why — so
        there is nothing for the aliases above to compare.

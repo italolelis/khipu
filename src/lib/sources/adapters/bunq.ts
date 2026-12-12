@@ -1,5 +1,5 @@
 import { BunqClient } from "@/lib/bunq/client";
-import type { Credentials, FetchResult, SourceAdapter, TestResult } from "../types";
+import { SESSION_KEY, type Credentials, type FetchResult, type SessionSink, type SourceAdapter, type TestResult } from "../types";
 
 /**
  * bunq — first-party API. The only source here that can run unattended.
@@ -54,9 +54,9 @@ export const bunqAdapter: SourceAdapter = {
     },
   ],
 
-  async test(creds: Credentials): Promise<TestResult> {
+  async test(creds: Credentials, session?: SessionSink): Promise<TestResult> {
     try {
-      const c = new BunqClient(creds.apiKey!);
+      const c = clientFor(creds, session);
       const { userId } = await c.connect();
       const accounts = await c.accounts();
       return {
@@ -68,8 +68,8 @@ export const bunqAdapter: SourceAdapter = {
     }
   },
 
-  async fetch(creds: Credentials, opts: { since?: string }): Promise<FetchResult> {
-    const c = new BunqClient(creds.apiKey!);
+  async fetch(creds: Credentials, opts: { since?: string }, session?: SessionSink): Promise<FetchResult> {
+    const c = clientFor(creds, session);
     const remote = await c.accounts();
     const warnings: string[] = [];
 
@@ -114,6 +114,15 @@ export const bunqAdapter: SourceAdapter = {
     };
   },
 };
+
+/**
+ * THE CLIENT FOR ONE CONNECTION: its stored installation and session, and the way to put them back sealed.
+ * The state is read from the credentials this call was handed, which are this connection's and nobody's
+ * else, so there is no global slot for another reader to overwrite or collide with.
+ */
+function clientFor(creds: Credentials, session?: SessionSink): BunqClient {
+  return new BunqClient(creds.apiKey!, { state: creds[SESSION_KEY], save: session?.save.bind(session) });
+}
 
 /** IBANs treated as the user's own, for internal-transfer detection. */
 /**

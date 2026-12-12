@@ -127,6 +127,23 @@ export const revokeToken = defineOperation({
   },
 });
 
+/**
+ * Revoke every token the user holds (ADR-0040). Run by every account-security change,
+ * inside its transaction (`recordAccountChange`), because a token is a way in that a
+ * sign-in change does not touch: removing the Google login an intruder used left the
+ * token they minted with it working for up to a year. Its own audit row, so the log
+ * says the tokens went and not only that the sign-in changed; none when there were none.
+ */
+export const revokeAllTokens = defineOperation({
+  name: "revokeAllTokens",
+  permission: "khipu.profile.write",
+  kind: "write",
+  sessionOnly: true,
+  target: (_i: { at: number }, out: { revoked: number }) => `tokens:${out.revoked}`,
+  changed: (out: { revoked: number }) => out.revoked > 0,
+  run: async (ctx: Ctx, input: { at: number }) => ({ revoked: await ctx.scope.store.tokens.revokeAll(input.at) }),
+});
+
 export type CallerDescription = {
   kind: "PAT" | "AUTH0_TOKEN";
   /** A PAT's name; null for an Auth0 token, which has none. */

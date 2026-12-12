@@ -41,7 +41,6 @@
 
 /* khipu-private#146 — the market-data ports. See the block on `GlobalStore` below. */
 import type {
-  DeclaredCurrencies,
   PriceSplits,
   Prices,
   Securities,
@@ -181,18 +180,6 @@ export interface GlobalStore {
 
   /** One row per tradeable instrument, shared by everybody who holds it. */
   securities: Securities;
-
-  /**
-   * Every currency anybody has declared, so a rate gets fetched for it.
-   *
-   * THE ONE DELIBERATELY CROSS-USER READ IN THE APP, and it is on the store
-   * with no identity precisely because that is what it is. `./market.ts` §
-   * DeclaredCurrencies states the bargain: ISO codes cross the boundary and
-   * nothing else, because the table it feeds is shared and scoping it would
-   * leave the next reader's foreign account permanently unconvertible with a
-   * warning whose fix was unreachable.
-   */
-  currencies: DeclaredCurrencies;
 
   /**
    * Who is asking, answered before anybody is known.

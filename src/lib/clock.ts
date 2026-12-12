@@ -9,3 +9,6 @@
 --------------------------------------------------------------------------- */
 
 export const today = (): string => new Date().toISOString().slice(0, 10);
+
+/** Unix seconds now: the unit credentials, cutoffs and sessions are stamped in. */
+export const nowSeconds = (): number => Math.floor(Date.now() / 1000);

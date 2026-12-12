@@ -30,8 +30,8 @@ import { dirname } from "node:path";
    Ignoring is the correct answer rather than a convenient one. A keyfile is
    runtime state that this code CREATES on first use; it is not a build input,
    it must never be bundled, and on a fresh install it does not exist to be
-   traced. The same is true of the bunq session context in `bunq/client.ts`,
-   which had the identical shape and the identical effect.
+   traced. The bunq session context in `bunq/client.ts` once had the identical
+   shape and effect; it is no longer a file at all.
 --------------------------------------------------------------------------- */
 
 const KEYFILE = process.env.KHIPU_KEYFILE ?? "./data/.keyfile";
@@ -70,8 +70,17 @@ export function decrypt(payload: string): string {
   return Buffer.concat([d.update(Buffer.from(data, "base64")), d.final()]).toString("utf8");
 }
 
+/**
+ * A secret shorter than this shows none of itself. The ends are four characters
+ * each, which is a quarter of a 32-character secret and a third or more of anything
+ * shorter: for a 12-character password that is two thirds of it, stored in the clear
+ * beside the ciphertext (F-b60d7db6df). A long API key still shows its recognisable
+ * prefix and tail, which is what the fingerprint is for.
+ */
+const FINGERPRINT_MIN_REVEAL = 32;
+
 /** Safe to display and to store alongside the ciphertext. */
 export function fingerprint(secret: string): string {
-  if (secret.length <= 8) return "••••";
+  if (secret.length < FINGERPRINT_MIN_REVEAL) return "••••";
   return `${secret.slice(0, 4)}${"•".repeat(6)}${secret.slice(-4)}`;
 }

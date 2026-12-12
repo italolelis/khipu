@@ -262,6 +262,13 @@ export interface PriceSplits {
 /* ------------------------------- securities ------------------------------ */
 
 /** One tradeable instrument, shared by everybody who holds it. */
+/**
+ * This reader's import files a security under one class while pricing routes on
+ * another (ADR-0041): `mine` is the reader's, `routed` the shared row's. One type
+ * for the read (`readerSecurities`), the Operation's row and the settings card.
+ */
+export type ClassConflict = { mine: string; routed: string };
+
 export type Security = {
   /**
    * The ISIN, or a synthetic key namespaced by what it was derived from.
@@ -313,20 +320,38 @@ export interface Securities {
    * that — the correction changed the settings table and nothing else for long
    * enough that `resolvedSymbols` had to be written to fix it.
    *
-   * AND NEVER A CLASS ALREADY KNOWN. The trade-history pass in
-   * `src/lib/prices/sync.ts` reaches securities through transactions, which
-   * carry no asset class, and writing its null over `crypto` is not cosmetic:
-   * `assetClass` is what routes a coin to the crypto price provider. A coin
-   * sold in full has no holding row left, so it arrives only that way — and
-   * would then be re-resolved at the securities provider against the symbol the
-   * crypto one gave it. So the class is coalesced, incoming over stored, and
-   * each adapter spells that in its own dialect.
+   * AND NEVER A CLASS ALREADY KNOWN, WHOEVER SENDS ANOTHER. `assetClass` is
+   * what routes a coin to the crypto price provider, and this row is every
+   * reader's. It was coalesced INCOMING over stored, so any non-null class won,
+   * `unknown` included: one reader importing an ISIN another holds, as a coin,
+   * repointed the other's pricing, and the last reader to sync decided every
+   * reader's fund-or-share treatment (ADR-0041). Now it is STORED over
+   * incoming: the first class learned stays, a later import fills it only while
+   * it is null, and the caller sends null for `unknown`. A reader whose import
+   * says otherwise keeps their own class in `SecurityLabels` and is told the
+   * two disagree.
+   *
+   * AND NEVER THE NAME AFTER THE FIRST. What a reader calls an instrument is
+   * theirs and lives in `SecurityLabels`; the name here is the one it was first
+   * filed under, and no reader-facing read takes it.
    */
   upsert(security: { id: string; isin: string | null; name: string; assetClass: string | null }):
     Promise<void>;
 
-  /** Record a successful resolution, and clear any previous failure. */
-  resolve(id: string, resolution: Resolution): Promise<void>;
+  /**
+   * Record a successful resolution, and clear any previous failure, ONLY WHILE
+   * THE ROW IS UNRESOLVED. True when this call wrote it; false when the row
+   * already had a symbol and nothing was written.
+   *
+   * THE PORT PROMISES THE ANSWER, NOT THE CALLER'S FILTER. The price sync picks
+   * its pending rows in memory and then makes a network call per row, so two
+   * readers' syncs overlapping in that window both "resolve" the same shared
+   * row, and an unconditional UPDATE let the second replace the listing and
+   * currency every reader is priced on (F-da5c13f792). Compare-and-set on
+   * `symbol IS NULL` makes the first resolution stick whoever races it; a
+   * reader who needs another listing has `SecurityOverrides`, which is theirs.
+   */
+  resolve(id: string, resolution: Resolution): Promise<boolean>;
 
   /** Record why resolution failed, leaving everything else alone. */
   fail(id: string, reason: string): Promise<void>;
@@ -342,6 +367,12 @@ export type SecurityOverride = {
   symbol: string;
   /** `YYYY-MM-DD`, or null for an override written before the column existed. */
   setAt: string | null;
+  /**
+   * The provider that verified or resolved `symbol`, and so the one that prices
+   * it. Null for an override written before the column existed: priced where
+   * the reader's route sends it.
+   */
+  provider: string | null;
 };
 
 /**
@@ -362,7 +393,7 @@ export interface SecurityOverrides {
    * answer, and `DO NOTHING` would leave them staring at the first with no way
    * to change it.
    */
-  set(securityId: string, symbol: string, setAt: string): Promise<void>;
+  set(securityId: string, symbol: string, setAt: string, provider: string): Promise<void>;
 
   /**
    * Pin a correction only if this reader has none, and never overwrite one.
@@ -375,45 +406,55 @@ export interface SecurityOverrides {
    * in another currency. But a pin is not a correction the reader made, so it
    * must never replace one that is: `set` is the reader's, this is the sync's,
    * and the reader outranks the sync.
+   *
+   * Resolution also pins, instead of writing the shared row, an answer only
+   * this reader's input produced: one found on the reader's own route, or only
+   * by searching their own name (ADR-0041, Consequences).
    */
-  pin(securityId: string, symbol: string, setAt: string): Promise<void>;
+  pin(securityId: string, symbol: string, setAt: string, provider: string): Promise<void>;
 
   /** Forget a correction, so the next sync resolves the instrument again. */
   clear(securityId: string): Promise<void>;
 }
 
-/* ------------------------- the currencies to fetch ----------------------- */
+/* ------------------------------ the labels ------------------------------- */
+
+/** What one reader's imports say a security is. */
+export type SecurityLabel = {
+  userId: string;
+  securityId: string;
+  /** The name this reader's import gave it. */
+  name: string;
+  /** The class this reader's import gave it, or null when none ever said. */
+  assetClass: string | null;
+};
 
 /**
- * Every currency anybody has declared, so a rate gets fetched for it.
+ * One reader's name and class for each security. On the SCOPED store.
  *
- * DELIBERATELY CROSS-USER, AND THIS IS THE ONE PLACE IN THE APP THAT IS.
- * `src/lib/prices/sync.ts` § trackedCurrencies carries the full argument: the
- * table it feeds is `fx_rates`, which is shared, so scoping this to one user
- * would fetch rates for that user's currencies only — and the next reader
- * holding a Brazilian flat would find net worth quietly excluding it, with a
- * warning whose fix was unreachable because nothing in the system would have
- * gone and got the rate.
+ * THE SHARED ROW IS EVERY READER'S AND THIS IS ONE READER'S (ADR-0041). The
+ * shared `securities` row used to take both fields from whichever reader synced
+ * last, so a reader could rename another's instrument and reroute its pricing.
+ * Now the shared row keeps the first class it learned, for routing, and what a
+ * reader's import says lives here, where it changes that reader's view and no
+ * one else's.
  *
- * WHAT CROSSES THE BOUNDARY IS A SET OF ISO CODES AND NOTHING ELSE: no amounts,
- * no names, no account ids. That is the whole reason it is acceptable, and it
- * is why this is a method returning `string[]` rather than a read a caller
- * projects — a caller holding rows could add a second column. If this ever
- * needs one, it needs a `Scope` and a different design.
- *
- * EVERY TABLE THAT HOLDS A CURRENCY, not just the two it used to be. Properties
- * and loans were missing, so a flat bought in a currency the reader holds no
- * account in would never have a rate fetched.
+ * STORED RATHER THAN READ OFF `holdings` because a holding is a snapshot: a
+ * coin sold in full has no row left, and its class is a history the remaining
+ * trades cannot give back.
  */
-export interface DeclaredCurrencies {
+export interface SecurityLabels {
+  /** Every label this reader has. */
+  list(): Promise<SecurityLabel[]>;
+
   /**
-   * The distinct currency codes on every table that carries one.
+   * File what this reader's import says, replacing their earlier name.
    *
-   * UNNORMALISED AND UNFILTERED — the caller applies the currency alias and
-   * drops the pivot. `src/lib/prices/sync.ts` records why that must not happen
-   * here: the alias rule had its own copy in this read once, so it knew `GBp`
-   * and not `USDT`, and a coin with no euro pair quotes in USDT. One alias, in
-   * `src/lib/money/currency.ts`, applied by the caller.
+   * THE CLASS IS COALESCED, INCOMING OVER STORED, which is the rule the shared
+   * row used to have and is right here: the trade-history pass carries no
+   * class, and its null must not erase the class this reader's own holding
+   * once gave. Only this reader's own writes reach the row, so a later class
+   * is their own later import, not somebody else's.
    */
-  all(): Promise<string[]>;
+  record(label: { securityId: string; name: string; assetClass: string | null }): Promise<void>;
 }

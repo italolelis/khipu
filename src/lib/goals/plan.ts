@@ -1,4 +1,5 @@
-import { addMonths } from "@/lib/holding-period";
+import { addMonths, isIsoDate } from "@/lib/holding-period";
+import { inPlanYears } from "@/lib/input-bounds";
 import { readPace, type Pace, type PaceCredit } from "./pace";
 import { allocate, type CashContext, type Reach, type SetReach } from "./reach";
 
@@ -329,6 +330,11 @@ function funding(goal: GoalInput, progress: number, today: string) {
   if (met) return withhold("target reached — nothing more is needed");
   if (goal.targetDate === undefined) {
     return withhold("no target date, so there is no period to spread this over");
+  }
+  /* A DATE FROM BEFORE THE BOUND EXISTED. `saveGoal` refuses these now; one already
+     stored would walk the calendar to it (see `paymentsUntil`). */
+  if (!isIsoDate(goal.targetDate) || !inPlanYears(goal.targetDate)) {
+    return withhold("the target date is outside the years Khipu plans for, so there is no period to spread this over");
   }
   if (overdue) {
     return withhold("the target date has passed, so there are no months left to spread this over");

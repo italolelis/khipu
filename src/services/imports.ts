@@ -53,6 +53,7 @@ import { importCryptoTrades } from "@/lib/sources/crypto/import";
 import { encodeWarnings, gradeWarnings } from "@/lib/sources/warnings";
 import { describeLimit, MAX_STATEMENT_BYTES } from "@/lib/sources/upload-limit";
 import type { Scope } from "@/lib/scope";
+import { MAX_STAGED_IMPORTS } from "@/lib/input-bounds";
 import {
   assertMay, defineOperation, OperationNotFound, OperationRefused,
   type Ctx, type RunOptions,
@@ -240,6 +241,18 @@ const recordStagedImport = defineOperation({
  */
 export async function stageImport(ctx: Ctx, input: StageInput, options: RunOptions = {}): Promise<StagedImport> {
   assertMay(ctx, "stageImport", "khipu.imports.write");
+  /* A CAP ON WHAT ONE READER CAN PARK. Each Staged Import holds its whole file (up to
+     10 MB) in the database for an hour, and nothing counted them: a loop of uploads
+     filled storage for every user, and rows were pruned only when the same user
+     staged again. Counted BEFORE the parse, so a refused upload costs no preview.
+     Concurrent uploads can overshoot by the number in flight; the bound is a
+     ceiling on parked bytes, not a quota to the file. */
+  if (await ctx.scope.store.stagedImports.countLive(nowSeconds()) >= MAX_STAGED_IMPORTS) {
+    throw new OperationRefused(
+      `You already have ${MAX_STAGED_IMPORTS} files waiting to be imported. Commit or discard some, ` +
+      `or wait up to an hour for them to expire, then try again.`,
+    );
+  }
   const { adapter, result } = await parseStatement(input.bytes, input.fileName, input.sourceId);
   let preview: ImportPlan;
   try {
@@ -320,7 +333,7 @@ export async function commitStagedImport(
     const out = await applyStagedImport(ctx, input, options);
     if (!options.dryRun) {
       await refreshAdviceAfterSync(ctx.scope);
-      sortAfterSync(ctx.scope);
+      sortAfterSync(ctx);
     }
     return out;
   } finally {

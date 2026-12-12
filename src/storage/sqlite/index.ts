@@ -87,7 +87,7 @@ import type {
   GlobalStore,
   Identity,
   IdentityProfile,
-  SignInIdentity,
+  SignInIdentity, SubjectOwner,
   StoredLogo,
   Transaction,
   TransactionSplit,
@@ -430,6 +430,13 @@ export function createStore(userId: UserId): Store {
         // everywhere, and `src/lib/jobs.ts` compares columns like it against
         // `Date.now() / 1000`.
         db.update(schema.users).set({ lastSeenAt: at })
+          .where(eq(schema.users.id, userId)).run();
+      },
+
+      async endSessions(at: number): Promise<void> {
+        /* `max`, not a plain set: the port says the cutoff never moves backwards. */
+        db.update(schema.users)
+          .set({ sessionsValidAfter: sql`max(coalesce(${schema.users.sessionsValidAfter}, 0), ${at})` })
           .where(eq(schema.users.id, userId)).run();
       },
     },
@@ -2182,6 +2189,10 @@ export function createStore(userId: UserId): Store {
         return db.delete(schema.stagedImports)
           .where(and(eq(schema.stagedImports.userId, userId), lte(schema.stagedImports.expiresAt, now))).run().changes;
       },
+      async countLive(now: number): Promise<number> {
+        return db.select({ n: sql<number>`count(*)` }).from(schema.stagedImports)
+          .where(and(eq(schema.stagedImports.userId, userId), gt(schema.stagedImports.expiresAt, now))).get()?.n ?? 0;
+      },
     },
 
     /* ADR-0010. The owner's tokens. The hash goes in and never comes back out:
@@ -2212,6 +2223,11 @@ export function createStore(userId: UserId): Store {
             eq(schema.personalAccessTokens.id, id),
             isNull(schema.personalAccessTokens.revokedAt),
           )).run();
+      },
+      async revokeAll(at: number): Promise<number> {
+        return db.update(schema.personalAccessTokens).set({ revokedAt: at })
+          .where(and(eq(schema.personalAccessTokens.userId, userId), isNull(schema.personalAccessTokens.revokedAt)))
+          .run().changes;
       },
     },
   };
@@ -2334,12 +2350,13 @@ export function createGlobalStore(): GlobalStore {
         return db.select(IDENTITY).from(schema.users).all();
       },
 
-      async bySub(auth0Sub: string): Promise<Identity | undefined> {
+      async bySub(auth0Sub: string): Promise<SubjectOwner | undefined> {
         /* THROUGH `user_identities`, so a user's second and third sign-in resolve to
            the same row as the first (khipu-private#304). The subject returned is the one asked
            for, which is what a caller holding a session expects back. */
         const row = db.select({
           id: schema.users.id, email: schema.users.email, auth0Sub: schema.userIdentities.auth0Sub,
+          sessionsValidAfter: schema.users.sessionsValidAfter,
         }).from(schema.userIdentities)
           .innerJoin(schema.users, eq(schema.users.id, schema.userIdentities.userId))
           .where(eq(schema.userIdentities.auth0Sub, auth0Sub)).get();
@@ -2440,10 +2457,21 @@ export function createGlobalStore(): GlobalStore {
       },
 
       async attach(userId: string, identity: SignInIdentity): Promise<void> {
-        db.insert(schema.userIdentities).values({
-          auth0Sub: identity.sub, userId, email: identity.email,
-          emailVerified: identity.emailVerified,
-        }).run();
+        db.transaction((tx) => {
+          tx.insert(schema.userIdentities).values({
+            auth0Sub: identity.sub, userId, email: identity.email,
+            emailVerified: identity.emailVerified,
+          }).run();
+          tx.delete(schema.removedIdentities).where(and(
+            eq(schema.removedIdentities.userId, userId), eq(schema.removedIdentities.auth0Sub, identity.sub),
+          )).run();
+        });
+      },
+
+      async wasRemoved(userId: string, sub: string): Promise<boolean> {
+        return db.select({ sub: schema.removedIdentities.auth0Sub }).from(schema.removedIdentities)
+          .where(and(eq(schema.removedIdentities.userId, userId), eq(schema.removedIdentities.auth0Sub, sub)))
+          .get() !== undefined;
       },
 
       async detach(userId: string, sub: string): Promise<"removed" | "missing" | "last"> {
@@ -2457,6 +2485,9 @@ export function createGlobalStore(): GlobalStore {
           tx.delete(schema.userIdentities).where(and(
             eq(schema.userIdentities.userId, userId), eq(schema.userIdentities.auth0Sub, sub),
           )).run();
+          /* Remembered with the delete, so the subject cannot join back by email (ADR-0040). */
+          tx.insert(schema.removedIdentities).values({ userId, auth0Sub: sub })
+            .onConflictDoNothing().run();
           return "removed" as const;
         });
       },

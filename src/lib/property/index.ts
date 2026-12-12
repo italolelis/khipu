@@ -1,5 +1,6 @@
 import { matchInstalmentPayment, type PaymentCharge, type PaymentMatch } from "./payments";
 import { daysUntil, periodPassesOn } from "@/lib/holding-period";
+import { MAX_LOAN_TERM_MONTHS } from "@/lib/input-bounds";
 import { PROPERTY_CLAIM } from "@/db/allocations";
 import type {
   Loan,
@@ -16,6 +17,7 @@ import type { Scope } from "@/lib/scope";
 import { memo } from "@/lib/cache";
 import { daysBetween } from "@/lib/subscriptions/cadence";
 import { getJurisdiction } from "@/lib/tax/registry";
+import { isKnownCurrency } from "@/lib/money/currency";
 import { countryNameOf, treatyNoticeFor } from "@/lib/tax/geography";
 import { balanceAt, drawdowns, schedule, type LoanTerms, type Method } from "./schedule";
 import { addMonths } from "@/lib/holding-period";
@@ -450,7 +452,9 @@ function toTerms(loan: Loan, events: LoanEvent[]): LoanTerms {
  * one of them would eventually stop asking.
  */
 function schedulable(loan: Loan): boolean {
-  return (loan.termMonths ?? 0) > 0 && Boolean(loan.firstPaymentOn);
+  /* A TERM STORED BEFORE THE BOUND EXISTED IS NOT WALKED (`checkLoan`, `schedule`). */
+  return (loan.termMonths ?? 0) > 0 && (loan.termMonths ?? 0) <= MAX_LOAN_TERM_MONTHS
+    && Boolean(loan.firstPaymentOn);
 }
 
 function viewLoan(loan: Loan, events: LoanEvent[]): LoanView {
@@ -819,6 +823,23 @@ function isIsoDate(v: string): boolean {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
 }
 
+/**
+ * A currency the reader gave, checked against ISO 4217, or a refusal.
+ *
+ * THE THREE WRITES THAT FEED THE FX SYNC TOOK ANY STRING (X-6bbd3356c1). An
+ * account's currency was checked (`services/accounts.ts`) and a property's,
+ * a loan's and an instalment's were not, so each stored code became a rate
+ * request on the price sync. A failed code stores no date, so it was retried on
+ * every run, and a typo left the figure unconvertible for ever with a warning
+ * nothing could clear. Checked against the runtime's own ISO list rather than a
+ * copy kept here, so a real currency is never refused by a stale list.
+ */
+function checkCurrency(currency: string | undefined) {
+  if (currency !== undefined && !isKnownCurrency(currency)) {
+    throw new Error(`"${currency}" is not a currency code. Use the three-letter ISO code, such as EUR.`);
+  }
+}
+
 /** Validate the fields both writes share. `partial` skips what was not given. */
 function checkProperty(input: Partial<PropertyInput>, partial: boolean) {
   if (input.name !== undefined || !partial) {
@@ -832,6 +853,7 @@ function checkProperty(input: Partial<PropertyInput>, partial: boolean) {
        defaulted to the neutral pack's. A property is somewhere. */
     if (!input.countryCode?.trim()) throw new Error("A property needs a country.");
   }
+  checkCurrency(input.currency);
   if (input.purchasePrice !== undefined || !partial) {
     const p = input.purchasePrice;
     if (typeof p !== "number" || !Number.isFinite(p) || p <= 0) {
@@ -1209,6 +1231,7 @@ export type InstalmentInput = {
 };
 
 function checkInstalment(input: Partial<InstalmentInput>, partial: boolean) {
+  checkCurrency(input.currency);
   if (input.kind !== undefined || !partial) {
     if (!input.kind || !INSTALMENT_KINDS.includes(input.kind)) {
       throw new Error(
@@ -1465,6 +1488,7 @@ const LOAN_FIELDS = [
 ] as const satisfies ReadonlyArray<keyof LoanInput>;
 
 function checkLoan(input: Partial<LoanInput>, partial: boolean) {
+  checkCurrency(input.currency);
   if (input.name !== undefined || !partial) {
     if (!input.name?.trim()) throw new Error("A loan needs a name.");
   }
@@ -1491,6 +1515,23 @@ function checkLoan(input: Partial<LoanInput>, partial: boolean) {
   if (input.termMonths != null) {
     if (!Number.isInteger(input.termMonths) || input.termMonths <= 0) {
       throw new Error("The term has to be a whole number of months, or left empty.");
+    }
+    /* A BOUND, BECAUSE THE SCHEDULE HAS ONE ROW PER MONTH AND IS REBUILT SEVERAL
+       TIMES ON EVERY PROPERTY, NET-WORTH AND OVERVIEW READ. A term of two billion
+       months stored by one request kept all three slow until the loan was edited. */
+    if (input.termMonths > MAX_LOAN_TERM_MONTHS) {
+      throw new Error(`The term cannot be longer than ${MAX_LOAN_TERM_MONTHS} months (${MAX_LOAN_TERM_MONTHS / 12} years).`);
+    }
+  }
+  if (input.interestOnlyMonths != null) {
+    const io = input.interestOnlyMonths;
+    if (!Number.isInteger(io) || io < 0) {
+      throw new Error("The interest-only period has to be a whole number of months, or zero.");
+    }
+    /* Only checkable against a term this call supplies; an update that leaves the
+       term alone cannot compare, and the schedule clamps `amortMonths` at zero. */
+    if (io > MAX_LOAN_TERM_MONTHS || (input.termMonths != null && io > input.termMonths)) {
+      throw new Error("The interest-only period cannot be longer than the term.");
     }
   }
   for (const [key, label] of [

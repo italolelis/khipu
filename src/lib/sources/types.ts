@@ -294,6 +294,20 @@ export type TestResult =
 
 export type Credentials = Record<string, string>;
 
+/**
+ * THE ONE CREDENTIAL KEY AN ADAPTER'S OWN STATE LIVES UNDER, and the form never writes it.
+ *
+ * Some APIs hand back state worth keeping beside the key: bunq's installation, device and session, whose
+ * registration is rate-limited. It is kept in the connection's encrypted secret, so it is sealed with the
+ * key it belongs to, scoped to the one reader who owns it, and deleted when the connection is (a file
+ * beside the database was none of those). `connectSource` copies only the DECLARED `credentialFields`
+ * from the form, so a reader cannot plant a value here; only an adapter, through `SessionSink`, writes it.
+ */
+export const SESSION_KEY = "_session";
+
+/** Where an adapter puts its session state back. Absent when nothing stored could receive it (a script's env key). */
+export type SessionSink = { save(state: string): Promise<void> };
+
 /* ------------------------------ the port --------------------------------- */
 
 export interface SourceAdapter {
@@ -314,8 +328,8 @@ export interface SourceAdapter {
 
   /* --- api adapters --- */
   credentialFields?: CredentialField[];
-  test?(creds: Credentials): Promise<TestResult>;
-  fetch?(creds: Credentials, opts: { since?: string }): Promise<FetchResult>;
+  test?(creds: Credentials, session?: SessionSink): Promise<TestResult>;
+  fetch?(creds: Credentials, opts: { since?: string }, session?: SessionSink): Promise<FetchResult>;
 
   /**
    * Would this adapter have flagged the STORED row internal from its own structure?

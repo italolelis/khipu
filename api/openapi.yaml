@@ -1793,50 +1793,6 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-    delete:
-      operationId: removeBankApplication
-      summary: Remove your bank-connections application
-      description: |
-        Ends every bank session at the vendor first, then removes the application. Every
-        bank's Connection stays (now `EXPIRED`, its permission over) and so does every
-        account and transaction already imported. If a session will not end the removal is
-        refused (`422`), naming the bank, and nothing is removed; retry, or pass
-        `force=true` when the key itself no longer works, in which case the sessions that
-        could not be ended are named in `note` and are the vendor's console's to close.
-        Deleting the application in the vendor's console is still yours to do. A retry
-        after success is `404`: `Idempotency-Key` is not offered, because ending sessions
-        has an effect a replay must not hide. With `dry_run=true` nothing is ended or
-        removed and the answer is the one a real call would give. Needs `khipu.sources.write`.
-      tags: [Sources]
-      security:
-        - bearerAuth: [khipu.sources.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - name: force
-          in: query
-          required: false
-          description: Remove the application even when a session could not be ended.
-          schema:
-            type: boolean
-            default: false
-      responses:
-        "200":
-          description: |
-            The application is gone. `effects` counts `ended_sessions`, `failed_sessions`
-            and `connections_kept`; `note` says what to do next.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Deleted"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
   /bank-application/public-key:
     get:
       operationId: getBankApplicationPublicKey
@@ -4048,10 +4004,12 @@ paths:
         A `contradictions` entry is a parent whose sub-limits exceed it: neither figure
         is changed and one of them is wrong. `under_pressure` lists budgets that charges
         already committed (subscriptions, property) fill or exceed, which no month's
-        spending report can say. Needs `khipu.budgets.read` (or `khipu.read`).
+        spending report can say. The income and typical spend are worked out from your
+        transactions, so it also needs `khipu.transactions.read`, as suggesting budgets does.
+        Needs `khipu.budgets.read` and `khipu.transactions.read` (or `khipu.read`).
       tags: [Budgets]
       security:
-        - bearerAuth: [khipu.budgets.read]
+        - bearerAuth: [khipu.budgets.read, khipu.transactions.read]
       responses:
         "200":
           description: The budgets.
@@ -8178,6 +8136,7 @@ components:
         | `not-found` | 404 | No such path. |
         | `method-not-allowed` | 405 | The path exists, not for this method; `Allow` lists the ones it has. |
         | `invalid-request` | 400 | The parameters or body break the contract; see `errors`. |
+        | `payload-too-large` | 413 | The request body is larger than this operation accepts: 10 MB for a Statement upload, 1 MiB for any JSON body. |
         | `unsupported-media-type` | 415 | The body is in a format this operation does not read. |
         | `unauthenticated` | 401 | No usable credential. |
         | `forbidden` | 403 | The credential is valid and does not allow this. |
@@ -13716,10 +13675,14 @@ components:
           type: integer
           format: int32
           minimum: 0
+          maximum: 365
+          description: Days of notice, at most a year. A longer value is refused.
         min_term_months:
           type: [integer, "null"]
           format: int32
           minimum: 0
+          maximum: 120
+          description: Months of minimum term, at most ten years. A longer value is refused.
         cancel_at_term_only:
           type: boolean
         rollover:
@@ -13740,6 +13703,13 @@ components:
         cancel_url:
           type: [string, "null"]
           maxLength: 2000
+          description: |
+            An `https` link on the subscription's own website (its `domain`, or a subdomain).
+            Anything else is refused. Setting a new link needs the owner's session, and a
+            token's write is refused with 403 `forbidden`, because the website it would be
+            checked against is a field the token writes too. A token may send the stored link back unchanged or
+            clear it with `null`. Changing `domain` clears a stored link that is not on the
+            new website.
         reference:
           type: [string, "null"]
           maxLength: 200
@@ -13801,10 +13771,14 @@ components:
           type: integer
           format: int32
           minimum: 0
+          maximum: 365
+          description: Days of notice, at most a year. A longer value is refused.
         min_term_months:
           type: [integer, "null"]
           format: int32
           minimum: 0
+          maximum: 120
+          description: Months of minimum term, at most ten years. A longer value is refused.
         cancel_at_term_only:
           type: boolean
         rollover:
@@ -13825,6 +13799,13 @@ components:
         cancel_url:
           type: [string, "null"]
           maxLength: 2000
+          description: |
+            An `https` link on the subscription's own website (its `domain`, or a subdomain).
+            Anything else is refused. Setting a new link needs the owner's session, and a
+            token's write is refused with 403 `forbidden`, because the website it would be
+            checked against is a field the token writes too. A token may send the stored link back unchanged or
+            clear it with `null`. Changing `domain` clears a stored link that is not on the
+            new website.
         reference:
           type: [string, "null"]
           maxLength: 200
@@ -14498,7 +14479,8 @@ components:
           type: integer
           format: int32
           minimum: 1
-          description: Months from `start` to fully vested.
+          maximum: 600
+          description: Months from `start` to fully vested. At most 600 (fifty years).
         interval_months:
           type: integer
           format: int32
@@ -15534,6 +15516,7 @@ components:
           type: integer
           format: int32
           minimum: 1
+          maximum: 600
         first_payment_on:
           type: string
           format: date
@@ -15595,6 +15578,7 @@ components:
           type: [integer, "null"]
           format: int32
           minimum: 1
+          maximum: 600
         first_payment_on:
           type: [string, "null"]
           format: date

@@ -44,6 +44,7 @@
 --------------------------------------------------------------------------- */
 
 import { addMonths } from "@/lib/holding-period";
+import { MAX_LOAN_TERM_MONTHS } from "@/lib/input-bounds";
 
 export type Method = "annuity" | "constant-principal" | "bullet";
 
@@ -194,6 +195,11 @@ export function schedule(terms: LoanTerms): Instalment[] {
     annualRate, termMonths, firstPaymentOn, method,
     interestOnlyMonths = 0, monthlyFees = 0, commitmentRate = 0,
   } = terms;
+
+  /* NO SCHEDULE FOR A TERM PAST THE BOUND. `checkLoan` refuses to store one, but a
+     loan written before that existed would otherwise allocate a row per month on
+     every read; truncating instead would report a plausible, wrong balance. */
+  if (termMonths > MAX_LOAN_TERM_MONTHS) return [];
 
   const rate = annualRate / 100 / 12;
   const draws = drawdowns(terms);

@@ -56,8 +56,8 @@ import { describeJob, latestPerTarget, type JobLabel } from "@/lib/job-label";
 import { refreshPrices, PRICE_JOB_KIND, PRICE_JOB_PHASE } from "@/lib/prices/refresh-job";
 import type { Scope } from "@/lib/scope";
 import {
-  defineOperation, OperationNotFound, OperationRefused, type Ctx, type Operation, type Permission,
-  type RunOptions,
+  assertMay, defineOperation, OperationNotFound, OperationRefused, PermissionDenied, type Ctx, type Operation,
+  type Permission, type RunOptions,
 } from "./operation";
 
 export { JobBusy };
@@ -102,6 +102,63 @@ async function mustFind(scope: Scope, raw: string): Promise<Job> {
   return job;
 }
 
+/* ------------------ what a job's data is, and who may see it ----------------- */
+
+/* A JOB ROW CARRIES THE DATA OF THE RESOURCE IT WORKED ON, so `khipu.jobs.read`
+   alone must not open it (security audit F-8d7b5c8ab0, F-ef87fd4e2a, X-e32b06b322).
+   Starting an AI job already demands companion Permissions (`guarded`, ai.ts) because
+   its result names merchants, goals' living costs, holdings; reading the result back
+   or deleting the row must demand the same, or a token kept off those reads could
+   take them from the jobs feed. Each entry names the reads the row's `message` and
+   `result` stand for.
+
+   Kinds are literals, not the constants the services own, because those services
+   import this file; `job-permissions.test.ts` asserts every kind a service starts has
+   an entry. A kind with none needs `khipu.read`, every read at once: a job added
+   without a line here is closed to a narrow token and not open to it. `dismiss` is
+   what clearing the row ALSO needs: the held sort (`ai-sort`) is review state that
+   `resolveHeldProposals` guards with `khipu.rules.write`, and a lesser Permission must
+   not be able to delete it. */
+const TX_READS = ["khipu.transactions.read", "khipu.categories.read"] as const;
+
+export type JobAccess = { read: readonly Permission[]; dismiss?: readonly Permission[] };
+
+export const JOB_KIND_ACCESS: Readonly<Record<string, JobAccess>> = {
+  "ai-rules": { read: TX_READS },
+  "ai-categories": { read: TX_READS },
+  "ai-structure": { read: TX_READS },
+  "ai-sort": { read: [...TX_READS, "khipu.rules.read"], dismiss: ["khipu.rules.write"] },
+  "ai-goals": { read: ["khipu.goals.read"] },
+  "ai-budgets": { read: ["khipu.budgets.read", ...TX_READS] },
+  "ai-tax-classifications": { read: ["khipu.tax.read"] },
+  "ai-work-expenses": { read: ["khipu.tax.read", ...TX_READS] },
+  advice: { read: ["khipu.read"] },
+  "equity-news": { read: ["khipu.equity.read"] },
+  "subscription-terms": { read: ["khipu.subscriptions.read"] },
+  "property-valuation": { read: ["khipu.property.read"] },
+  prices: { read: ["khipu.portfolio.read"] },
+  sync: { read: ["khipu.sources.read"] },
+};
+
+export function accessFor(kind: string): JobAccess {
+  return JOB_KIND_ACCESS[kind] ?? { read: ["khipu.read"] };
+}
+
+function mayRead(ctx: Ctx, kind: string): boolean {
+  try {
+    for (const p of accessFor(kind).read) assertMay(ctx, "getJob", p);
+    return true;
+  } catch (e) {
+    if (e instanceof PermissionDenied) return false;
+    throw e;
+  }
+}
+
+/** The view a caller may have: the status always (it is what polling needs), the message only with the reads. */
+function visible<T extends { kind: string; message: string | null }>(ctx: Ctx, view: T): T {
+  return mayRead(ctx, view.kind) ? view : { ...view, message: null };
+}
+
 /* -------------------------------- the reads -------------------------------- */
 
 export const DEFAULT_JOB_LIMIT = 20;
@@ -114,7 +171,7 @@ export const listJobs = defineOperation({
   kind: "read",
   run: async (ctx: Ctx, input: { limit?: number }): Promise<JobView[]> => {
     const limit = Math.min(Math.max(input.limit ?? DEFAULT_JOB_LIMIT, 1), MAX_JOB_LIMIT);
-    return (await recentJobs(ctx.scope, limit)).map(toView);
+    return (await recentJobs(ctx.scope, limit)).map((j) => visible(ctx, toView(j)));
   },
 });
 
@@ -123,7 +180,7 @@ export const getJob = defineOperation({
   permission: "khipu.jobs.read",
   kind: "read",
   run: async (ctx: Ctx, input: { id: string }): Promise<JobView> =>
-    toView(await mustFind(ctx.scope, input.id)),
+    visible(ctx, toView(await mustFind(ctx.scope, input.id))),
 });
 
 /** The stored result of a finished job, parsed. Not found once it has expired. */
@@ -133,6 +190,7 @@ export const getJobResult = defineOperation({
   kind: "read",
   run: async (ctx: Ctx, input: { id: string }): Promise<{ kind: string; result: unknown }> => {
     const job = await mustFind(ctx.scope, input.id);
+    for (const p of accessFor(job.kind).read) assertMay(ctx, "getJobResult", p);
     if (job.result === null) {
       throw new OperationNotFound(
         job.status === "running"
@@ -155,7 +213,7 @@ export const getJobFeed = defineOperation({
     latestPerTarget(await recentJobs(ctx.scope, 20)).slice(0, 8).map((j) => {
       const { result: _r, resultExpiresAt: _e, ...rest } = j;
       void _r; void _e;
-      return { ...rest, ...describeJob(j) };
+      return visible(ctx, { ...rest, ...describeJob(j) });
     }),
 });
 
@@ -169,6 +227,9 @@ export const dismissJob = defineOperation({
   target: (i: { id: string }) => `job:${i.id}`,
   run: async (ctx: Ctx, input: { id: string }): Promise<{ id: string }> => {
     const job = await mustFind(ctx.scope, input.id);
+    /* What the row holds, and what clearing it takes from its owner: see JOB_KIND_ACCESS. */
+    const access = accessFor(job.kind);
+    for (const p of [...access.read, ...(access.dismiss ?? [])]) assertMay(ctx, "dismissJob", p);
     if (job.status === "running") {
       throw new OperationRefused("A running job cannot be dismissed. Wait for it to finish.");
     }
@@ -195,7 +256,8 @@ export const dismissFinishedJobs = defineOperation({
 
 /* ------------------------- the helper later tickets use -------------------- */
 
-export type JobWork<I> = (scope: Scope, beat: JobBeat, input: I) => Promise<JobOutcome>;
+/** `caused` is the Actor's Ctx that started the job: work that sets off FURTHER work (a sync's sort) must ask what that Actor may do. */
+export type JobWork<I> = (scope: Scope, beat: JobBeat, input: I, caused: Ctx) => Promise<JobOutcome>;
 
 export type JobOperationSpec<I> = {
   /** The Operation's name: in code, the audit log and the spec. */
@@ -245,7 +307,7 @@ export function defineJobOperation<I>(spec: JobOperationSpec<I>): Operation<I, J
     if (!options.dryRun && !report.replayed) {
       /* NOT AWAITED, AND NOT INSIDE THE CLAIM'S TRANSACTION: see the header. */
       const running = runJob(ctx.scope, Number(view.id), resolve(spec.workingPhase ?? spec.phase, input),
-        (beat) => spec.work(ctx.scope, beat, input));
+        (beat) => spec.work(ctx.scope, beat, input, ctx));
       /* HANDED BACK FOR A CALLER THAT MUST DO SOMETHING AFTER THE WORK, and never
          awaited here. "Sync everything, then revalue" is the one such caller. */
       report.settled = running.catch(() => undefined);

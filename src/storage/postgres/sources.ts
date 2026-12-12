@@ -40,7 +40,6 @@ import type {
   ConnectionPatch,
   ConnectionStore,
   ConnectionSummary,
-  DeclaredCurrencies,
   Holding,
   HoldingStore,
   ImportWrites,
@@ -58,6 +57,8 @@ import type {
   Resolution,
   Securities,
   Security,
+  SecurityLabel,
+  SecurityLabels,
   SecurityOverride,
   SecurityOverrides,
   SettingsStore,
@@ -356,24 +357,24 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
           .orderBy(asc(schema.securityOverrides.securityId)));
       },
 
-      async set(securityId: string, symbol: string, setAt: string): Promise<void> {
+      async set(securityId: string, symbol: string, setAt: string, provider: string): Promise<void> {
         await onClient(async (tx) => {
           await tx.insert(schema.securityOverrides)
-            .values({ userId, securityId, symbol, setAt })
+            .values({ userId, securityId, symbol, setAt, provider })
             .onConflictDoUpdate({
               target: [schema.securityOverrides.userId, schema.securityOverrides.securityId],
-              set: { symbol, setAt },
+              set: { symbol, setAt, provider },
             });
         });
       },
 
-      async pin(securityId: string, symbol: string, setAt: string): Promise<void> {
+      async pin(securityId: string, symbol: string, setAt: string, provider: string): Promise<void> {
         // The one ignored conflict in this file, and it is not a mistake:
         // `../../domain/market.ts` § pin argues that a pin must never replace a
         // correction the reader made by hand.
         await onClient(async (tx) => {
           await tx.insert(schema.securityOverrides)
-            .values({ userId, securityId, symbol, setAt })
+            .values({ userId, securityId, symbol, setAt, provider })
             .onConflictDoNothing();
         });
       },
@@ -387,6 +388,31 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
         });
       },
     } satisfies SecurityOverrides,
+
+    securityLabels: {
+      async list(): Promise<SecurityLabel[]> {
+        return onClient((tx) => tx.select().from(schema.securityLabels)
+          .where(eq(schema.securityLabels.userId, userId))
+          .orderBy(asc(schema.securityLabels.securityId)));
+      },
+
+      async record(
+        label: { securityId: string; name: string; assetClass: string | null },
+      ): Promise<void> {
+        // The class incoming over stored, on this reader's own row; the SQLite
+        // half and `../../domain/market.ts` § SecurityLabels.record say why.
+        await onClient(async (tx) => {
+          await tx.insert(schema.securityLabels).values({ ...label, userId })
+            .onConflictDoUpdate({
+              target: [schema.securityLabels.userId, schema.securityLabels.securityId],
+              set: {
+                name: sql`excluded.name`,
+                assetClass: sql`coalesce(excluded.asset_class, ${schema.securityLabels.assetClass})`,
+              },
+            });
+        });
+      },
+    } satisfies SecurityLabels,
 
     settings: {
       async get(key: string): Promise<string | undefined> {
@@ -648,24 +674,27 @@ export function marketRepositories(onClient: Runner) {
           await tx.insert(schema.securities).values(security)
             .onConflictDoUpdate({
               target: schema.securities.id,
-              // Only the descriptive fields refresh, never the symbol, and
-              // never a class already known — the SQLite half carries both
-              // arguments, and the second one is what routes a coin to the
-              // crypto price provider.
+              // Never the symbol, never the name, and never a class already
+              // known: STORED over incoming, because this row is every reader's
+              // and its class routes pricing. The SQLite half carries the
+              // argument (ADR-0041).
               set: {
-                name: sql`excluded.name`,
-                assetClass: sql`coalesce(excluded.asset_class, ${schema.securities.assetClass})`,
+                assetClass: sql`coalesce(${schema.securities.assetClass}, excluded.asset_class)`,
               },
             });
         });
       },
 
-      async resolve(id: string, resolution: Resolution): Promise<void> {
+      async resolve(id: string, resolution: Resolution): Promise<boolean> {
         // `resolveError` is cleared here and nowhere else: a security that has
         // just resolved must not keep the sentence explaining why it could not.
-        await onClient(async (tx) => {
-          await tx.update(schema.securities).set({ ...resolution, resolveError: null })
-            .where(eq(schema.securities.id, id));
+        // Only while `symbol IS NULL`: the port's compare-and-set (F-da5c13f792).
+        // `RETURNING` is the statement's own answer to whether it wrote.
+        return onClient(async (tx) => {
+          const written = await tx.update(schema.securities).set({ ...resolution, resolveError: null })
+            .where(and(eq(schema.securities.id, id), isNull(schema.securities.symbol)))
+            .returning({ id: schema.securities.id });
+          return written.length > 0;
         });
       },
 
@@ -676,38 +705,5 @@ export function marketRepositories(onClient: Runner) {
         });
       },
     } satisfies Securities,
-
-    currencies: {
-      async all(): Promise<string[]> {
-        /* FIVE READS AND A `Set`, NOT ONE `UNION`, spelled the same way as the
-           SQLite half on purpose. This is the read that decides which FX rates
-           the app ever fetches, and a currency it misses is an account
-           permanently outside every total with a warning whose fix is
-           unreachable — so the two adapters asking the question identically is
-           worth more than the four round trips a `UNION` would save.
-
-           DELIBERATELY CROSS-USER, which is what the absence of a user id says
-           out loud. ISO codes cross the boundary and nothing else; nothing here
-           may ever select a second column. */
-        return onClient(async (tx) => {
-          const declared = [
-            ...await tx.selectDistinct({ c: schema.securities.currency })
-              .from(schema.securities),
-            ...await tx.selectDistinct({ c: schema.accounts.currency })
-              .from(schema.accounts),
-            ...await tx.selectDistinct({ c: schema.properties.currency })
-              .from(schema.properties),
-            ...await tx.selectDistinct({ c: schema.loans.currency })
-              .from(schema.loans),
-            ...await tx.selectDistinct({ c: schema.propertyInstalments.currency })
-              .from(schema.propertyInstalments),
-          ];
-
-          const found = new Set<string>();
-          for (const row of declared) if (row.c) found.add(row.c);
-          return [...found];
-        });
-      },
-    } satisfies DeclaredCurrencies,
   };
 }

@@ -214,6 +214,48 @@ test("THE LAST REAL SECOND FACTOR CANNOT BE REMOVED, AND AUTH0 IS NEVER ASKED TO
   assert.ok((await scope.store.audit.list(10)).some((x) => x.target === "account:two-factor-removal"));
 });
 
+/* F-0b956b3f3e. `removeTwoFactor` took any method id Auth0 listed and counted every non-recovery
+   method as a "real" second step, so a session could delete the password or a passkey here,
+   past the guards `removeSignInMethod` holds for them, and a password made the only second step
+   look like one of two. And the list, check and delete were not serialised. */
+test("REMOVING A SECOND STEP CANNOT REMOVE A PASSKEY OR THE PASSWORD, AND AUTH0 IS NEVER ASKED TO", async () => {
+  stub();
+  const scope = await user();
+  methods = [{ id: "pw", type: "password" }, { id: "pk", type: "passkey" }, { id: "totp1", type: "totp" }, { id: "totp2", type: "totp" }];
+  for (const methodId of ["pw", "pk"]) {
+    await assert.rejects(removeTwoFactor(sessionContext(scope), { signIn: RECENT, sub: SUB, methodId }), plainly(/not on your Khipu/));
+  }
+  assert.ok(!calls.some((c) => c.startsWith("delete:")), "nothing was deleted");
+});
+
+test("A PASSWORD AND A PASSKEY DO NOT COUNT AS SECOND STEPS: the only real one is still refused", async () => {
+  stub();
+  const scope = await user();
+  methods = [{ id: "pw", type: "password" }, { id: "pk", type: "passkey" }, { id: "totp1", type: "totp" }, { id: "rc", type: "recovery-code" }];
+  await assert.rejects(removeTwoFactor(sessionContext(scope), { signIn: RECENT, sub: SUB, methodId: "totp1" }), plainly(/only second step/));
+  assert.ok(!calls.some((c) => c.startsWith("delete:")));
+});
+
+test("TWO REMOVALS AT ONCE OF THE LAST TWO SECOND STEPS: one wins, the other is refused", async () => {
+  /* Auth0's list is what a removal leaves: each delete takes the method off it. */
+  methods = [{ id: "totp1", type: "totp" }, { id: "key1", type: "webauthn-roaming" }];
+  stub({
+    listAuthMethods: async () => { await new Promise((r) => setTimeout(r, 5)); return [...methods]; },
+    deleteAuthMethod: async (_s: string, id: string) => {
+      await new Promise((r) => setTimeout(r, 5));
+      calls.push(`delete:${id}`);
+      methods = methods.filter((m) => m.id !== id);
+    },
+  });
+  const scope = await user();
+  const results = await Promise.allSettled([
+    removeTwoFactor(sessionContext(scope), { signIn: RECENT, sub: SUB, methodId: "totp1" }),
+    removeTwoFactor(sessionContext(scope), { signIn: RECENT, sub: SUB, methodId: "key1" }),
+  ]);
+  assert.deepEqual(results.map((r) => r.status).sort(), ["fulfilled", "rejected"]);
+  assert.equal(calls.filter((c) => c.startsWith("delete:")).length, 1, "one second step is left");
+});
+
 test("THE OVERVIEW SHOWS WHAT AUTH0 SAYS, AND DEGRADES TO THE LOCAL ROW WHEN AUTH0 CANNOT BE READ", async () => {
   methods = [{ id: "totp1", type: "totp" }];
   stub();

@@ -62,12 +62,12 @@ import { sortAfterSync } from "./ai";
 import { ADAPTERS, getAdapter } from "@/lib/sources/registry";
 import { ingest, type ImportSummary } from "@/lib/sources/importer";
 import {
-  CredentialsUnreadableError, deleteConnection, getCredentials, hasCredentials, saveCredentials, setStatus,
+  CredentialsUnreadableError, deleteConnection, getCredentials, hasCredentials, saveCredentials, sessionSink, setStatus,
 } from "@/lib/sources/credentials";
-import { isApiAdapter, type FetchResult } from "@/lib/sources/types";
+import { isApiAdapter, SESSION_KEY, type FetchResult } from "@/lib/sources/types";
 import type { Scope } from "@/lib/scope";
 import {
-  assertMay, defineOperation, OperationNotFound, OperationRefused, PermissionDenied,
+  assertMay, defineOperation, OperationNotFound, OperationRefused, PermissionDenied, isFirstParty,
   type Ctx, type RunOptions,
 } from "./operation";
 import { defineJobOperation, JobBusy, requestPriceRefresh, type JobView } from "./jobs";
@@ -187,7 +187,7 @@ export async function testConnection(
   }
   if (!creds) throw new OperationNotFound("This source is not connected.");
 
-  const verdict = await adapter.test(creds);
+  const verdict = await adapter.test(creds, sessionSink(ctx.scope, input.sourceId, creds));
   const detail = verdict.ok ? verdict.detail : verdict.error;
   /* The key is not forwarded: a test is naturally repeatable, and a replayed
      verdict would be a stale answer to "does it work now". */
@@ -293,7 +293,7 @@ export const requestSync = defineJobOperation<SyncRequest>({
     }
     await syncRoute(scope, i);
   },
-  work: async (scope, beat, i) => {
+  work: async (scope, beat, i, caused) => {
     const since = sinceFor(i.range ?? "recent");
     /* Resolved again rather than carried: `work` runs after the claim committed,
        and the precheck's answer is the same read of the same rows. */
@@ -308,7 +308,7 @@ export const requestSync = defineJobOperation<SyncRequest>({
       out = { ...out, message: `${out.message} · ${compared.sentence}` };
     }
     /* ADR-0008: new rows are the event that makes the gap. Never throws. */
-    sortAfterSync(scope);
+    sortAfterSync(caused);
     return out;
   },
 });
@@ -439,7 +439,7 @@ export const connectSource = Object.assign(
   async (
     ctx: Ctx, input: { sourceId: string; credentials: Record<string, string> }, options: RunOptions = {},
   ): Promise<{ sourceId: string; detail: string }> => {
-    if (ctx.actor.kind !== "SESSION" && ctx.actor.kind !== "SYSTEM") {
+    if (!isFirstParty(ctx.actor)) {
       throw new PermissionDenied("connectSource can only be done from a signed-in session.");
     }
     assertMay(ctx, "connectSource", "khipu.sources.write");
@@ -452,8 +452,13 @@ export const connectSource = Object.assign(
       if (v) creds[f.key] = v;
     }
 
-    const test = await adapter.test(creds);
+    /* NOTHING IS STORED YET, so the session state the test earns is carried into the envelope that is
+       sealed below, with the key it was opened with. A key that fails is never saved, and its half-built
+       registration dies with this call instead of replacing anyone's. */
+    let session: string | undefined;
+    const test = await adapter.test(creds, { save: async (state) => { session = state; } });
     if (!test.ok) throw new OperationRefused(`Could not connect: ${test.error}`);
+    if (session) creds[SESSION_KEY] = session;
 
     await saveConnection(ctx, { sourceId: input.sourceId, credentials: creds, detail: test.detail }, {
       dryRun: options.dryRun,
@@ -518,7 +523,10 @@ export async function pullSourceNow(
   const creds = (await getCredentials(ctx.scope, input.sourceId)) ?? input.fallbackCredentials ?? null;
   if (!creds) throw new OperationRefused(`${adapter.name} is not connected.`);
 
-  const result = await adapter.fetch(creds, { since: input.since });
+  const result = await adapter.fetch(
+    creds, { since: input.since },
+    sessionSink(ctx.scope, input.sourceId, creds),
+  );
   const summary = await ingestFetched(
     ctx, { sourceId: input.sourceId, result, since: input.since }, options,
   );

@@ -111,9 +111,14 @@ export function createApiClient(options: ApiOptions): Api {
         if (response.ok && data !== undefined) return { ok: true as const, data: data as T };
         return { ok: false as const, result: problemResult(response.status, error), status: response.status };
       } catch (e) {
+        /* THE DETAIL GOES TO THE OPERATOR'S STDERR, NOT INTO THE RESULT. Over HTTP the
+           result goes to a remote caller who holds only a token, and the address and the
+           connection error ("connect ECONNREFUSED 10.1.2.3:3000") map the network behind
+           it. stdout carries the stdio protocol, so only stderr is safe (F-018af2b30f). */
+        console.error(`khipu-mcp: could not reach Khipu at ${url}: ${e instanceof Error ? e.message : String(e)}`);
         return {
           ok: false as const,
-          result: failure(`Could not reach Khipu at ${url}: ${e instanceof Error ? e.message : String(e)}. Check that KHIPU_URL is right and Khipu is running.`),
+          result: failure("Could not reach Khipu. Check that KHIPU_URL is right and Khipu is running."),
         };
       }
     },

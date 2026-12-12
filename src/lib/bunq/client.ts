@@ -1,14 +1,27 @@
-import { createSign, generateKeyPairSync } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { createHash, createSign, generateKeyPairSync } from "node:crypto";
 
 /* ---------------------------------------------------------------------------
    bunq public API v1 client.
 
    The three-step context flow (installation → device-server → session-server)
    is expensive and rate-limited, so the resulting keypair, installation token
-   and device registration are persisted and reused. Only the session token is
+   and device registration are kept and reused. Only the session token is
    short-lived and refreshed on demand.
+
+   THE CONTEXT BELONGS TO ONE CONNECTION AND LEAVES THIS FILE ONLY AS A STRING.
+   It used to be one plaintext JSON file for the whole process, which was wrong
+   three ways at once: a copy of the data volume held a live session and the
+   signing key in the clear, beside a credential envelope that same volume could
+   not open, and disconnecting never removed it; any reader's connect attempt
+   (a junk key was enough, it is tried before it is validated) overwrote the one
+   slot and made every other reader re-register an installation against an API
+   that rate-limits that; and a key sharing its first four characters, last four
+   and length took over another reader's stored session without bunq ever seeing
+   it. Now the caller hands in the state it keeps for THIS connection and a
+   `save` that stores it back inside that connection's encrypted secret
+   (`lib/sources/credentials.ts`). Nothing here touches the disk, and a state is
+   bound to the SHA-256 of the key it was opened with, so one that does not match
+   is dropped rather than reused.
 
    Request signing: since April 2020 bunq only requires X-Bunq-Client-Signature
    on session creation and payment creation. The signature covers the raw
@@ -18,16 +31,6 @@ import { dirname } from "node:path";
 --------------------------------------------------------------------------- */
 
 const BASE = process.env.BUNQ_API_BASE ?? "https://api.bunq.com";
-/**
- * Where the reusable context lives.
- *
- * The `turbopackIgnore` comments on every read and write of this are the same
- * fix as in `lib/crypto.ts`, for the same reason: `process.env.BUNQ_CONTEXT ??
- * …` is a branch Turbopack's file tracer cannot evaluate, so it traced the
- * whole project instead. This file is runtime state the client writes for
- * itself — never a build input, and absent entirely until the first sync.
- */
-const CONTEXT_PATH = process.env.BUNQ_CONTEXT ?? "./data/bunq-context.json";
 const UA = "khipu/1.0";
 
 type Context = {
@@ -38,7 +41,17 @@ type Context = {
   sessionToken?: string;
   sessionExpiresAt?: number;
   userId?: number;
-  apiKeyFingerprint?: string;
+  /** SHA-256 of the API key this context was opened with, so it is never reused for another. */
+  apiKeyHash?: string;
+};
+
+/**
+ * What the caller keeps for one connection: the context as an opaque string, and where to put it back.
+ * `save` is awaited, because a state that was not stored is a registration bunq has and Khipu has forgotten.
+ */
+export type BunqSession = {
+  state?: string;
+  save?: (state: string) => Promise<void>;
 };
 
 export type BunqAccount = {
@@ -60,10 +73,7 @@ export type BunqPayment = {
   counterpartyIban: string | null;
 };
 
-function loadContext(): Context {
-  if (existsSync(/* turbopackIgnore: true */ CONTEXT_PATH)) {
-    return JSON.parse(readFileSync(/* turbopackIgnore: true */ CONTEXT_PATH, "utf8"));
-  }
+function freshContext(): Context {
   const { privateKey, publicKey } = generateKeyPairSync("rsa", {
     modulusLength: 2048,
     publicKeyEncoding: { type: "spki", format: "pem" },
@@ -72,24 +82,28 @@ function loadContext(): Context {
   return { privateKey, publicKey };
 }
 
-function saveContext(c: Context) {
-  mkdirSync(dirname(/* turbopackIgnore: true */ CONTEXT_PATH), { recursive: true });
-  writeFileSync(/* turbopackIgnore: true */ CONTEXT_PATH, JSON.stringify(c, null, 2), { mode: 0o600 });
-}
+/** The whole key, hashed: eight characters of it identified nothing a second reader could not reproduce. */
+const keyHash = (key: string) => createHash("sha256").update(key, "utf8").digest("hex");
 
-/** Cheap identity check so a rotated API key invalidates the stored context. */
-const fingerprint = (key: string) => `${key.slice(0, 4)}…${key.slice(-4)}:${key.length}`;
+/** A stored state that does not parse, or was opened with another key, is no state: a fresh installation follows. */
+function contextFor(apiKey: string, state: string | undefined): Context {
+  if (state) {
+    try {
+      const c = JSON.parse(state) as Context;
+      if (c && typeof c.privateKey === "string" && typeof c.publicKey === "string" && c.apiKeyHash === keyHash(apiKey)) return c;
+    } catch { /* unreadable: start again */ }
+  }
+  return { ...freshContext(), apiKeyHash: keyHash(apiKey) };
+}
 
 export class BunqClient {
   private ctx: Context;
-  constructor(private apiKey: string) {
-    this.ctx = loadContext();
-    if (this.ctx.apiKeyFingerprint && this.ctx.apiKeyFingerprint !== fingerprint(apiKey)) {
-      // Different key — the old installation and device belong to it, not this one.
-      const { privateKey, publicKey } = this.ctx;
-      this.ctx = { privateKey, publicKey };
-    }
-    this.ctx.apiKeyFingerprint = fingerprint(apiKey);
+  constructor(private apiKey: string, private session: BunqSession = {}) {
+    this.ctx = contextFor(apiKey, session.state);
+  }
+
+  private async persist() {
+    await this.session.save?.(JSON.stringify(this.ctx));
   }
 
   private sign(body: string) {
@@ -148,7 +162,7 @@ export class BunqClient {
       if (!tok) throw new Error("bunq installation returned no token");
       this.ctx.installationToken = tok;
       this.ctx.deviceRegistered = false;
-      saveContext(this.ctx);
+      await this.persist();
     }
 
     if (!this.ctx.deviceRegistered) {
@@ -162,7 +176,7 @@ export class BunqClient {
         if (!/already|exists/i.test(String(e))) throw e;
       }
       this.ctx.deviceRegistered = true;
-      saveContext(this.ctx);
+      await this.persist();
     }
 
     const r = await this.call<{ Response: Array<Record<string, unknown>> }>(
@@ -178,7 +192,7 @@ export class BunqClient {
     this.ctx.userId = user.id;
     // Auto-logout defaults to a week; refresh well before that.
     this.ctx.sessionExpiresAt = Date.now() + 6 * 24 * 3600 * 1000;
-    saveContext(this.ctx);
+    await this.persist();
     return { userId: user.id, reused: false };
   }
 

@@ -2,6 +2,7 @@ import { invalidate } from "@/lib/cache";
 import type { Verdict } from "@/lib/category-tree";
 import type { Scope } from "@/lib/scope";
 import { isBrokerEvent } from "@/lib/text-match";
+import { DESCRIPTION_MAX_CHARS } from "@/lib/input-bounds";
 import type { StoredRule } from "@/domain/store";
 import type { RuleAuthor } from "@/domain/rules";
 import type { Transaction } from "@/domain/transactions";
@@ -127,23 +128,413 @@ function haystacks(rule: StoredRule, tx: Matchable): string[] {
   return [tx.description ?? "", tx.counterparty ?? ""];
 }
 
+/* ---------------------------------------------------------------------------
+   A REGULAR EXPRESSION RUNS ON THE ONE EVENT LOOP, OVER EVERY TRANSACTION.
+
+   `/(a+)+$/` is a valid pattern, so `checkPattern` used to save it, and the next
+   import, edit or delete then backtracked exponentially on any description that
+   ended in the wrong character, blocking every user of the instance until the
+   Rule was found. The author is not always the reader: a token holding
+   `rules.write` writes them, and so does the categorisation model, whose prompt
+   is built from imported merchant text.
+
+   FOUR LIMITS, AND WHY NOT A LINEAR-TIME ENGINE. RE2 would remove the problem at
+   its root, and it is a native dependency this project has declined elsewhere for
+   the same reason as `better-sqlite3` (the install is `--omit=optional`). So the
+   cost is bounded instead, in four independent places:
+
+     1. LENGTH of the pattern;
+     2. SHAPE: a group that repeats (or is repeated many times) while holding a
+        quantifier or an alternation is the construction exponential backtracking
+        needs, and a back-reference has no bound at all, so both are refused;
+     3. INPUT: only the first MAX_MATCH_TEXT characters of a description are
+        matched, so a polynomial pattern is polynomial in a number somebody who
+        controls the text cannot grow. A real bank description is far shorter;
+     4. PATHS: how many ways the pattern can match any prefix of a 256-character
+        line, summed over every place a match can start (`matchPaths`). That is
+        the work a backtracking matcher does on a line it finally rejects, and
+        it is held under MAX_MATCH_PATHS.
+
+   THE FOURTH IS THE ONE THAT HOLDS; the counts before it give clearer reasons.
+   The first version stopped at counting shapes (open-ended repeats, quantifiers,
+   repeated groups), and a re-audit walked past it twice with shapes it did not
+   count: a chain of UNQUANTIFIED alternations, `(a|a)(a|a)…b`, each doubling the
+   ways to fail, and a run of BOUNDED repeats, `a{0,50}` four times over, which
+   the open-ended count never saw and which took 26 s on one line. A rule per
+   shape invites the next shape, so the path count measures the thing itself.
+
+   It is a GENERATING POLYNOMIAL over match length: an atom is `x`, a sequence
+   multiplies, an alternation adds (every branch assumed to match: the text is
+   the attacker's, so they get to choose it), a quantifier sums the powers of
+   its body, a lookaround is a zero-width factor carrying all of its inner ways.
+   Truncated at the 256 characters the matcher reads, so `a*a*` costs what two
+   repeats sharing 256 characters cost, not 257 squared. It over-counts (it
+   cannot see that `cat|dog` never both match), and that is the right side to
+   err on. Rejected alternatives: a stricter subset (no alternation in a group,
+   say) refuses `(netflix|spotify)`, which readers write; a time-bounded match
+   needs a worker per test or a V8 flag, and no runtime flag is allowed.
+
+   THE MATCHER APPLIES THE SAME TEST AS THE EDITOR. A Rule stored before these
+   limits existed is not run: it matches nothing, like a malformed one, which is
+   the matcher's standing way of forgiving a bad Rule so an import never breaks.
+   `checkPattern` is where it is refused with a reason.
+--------------------------------------------------------------------------- */
+
+/** A regular expression's source, in characters. Hand-written merchant patterns are tens; this is generous. */
+export const MAX_REGEX_SOURCE_CHARS = 200;
+/** A plain phrase. A transaction's description may be this long (`DESCRIPTION_MAX_CHARS`), and a Rule made from one is its text. */
+export const MAX_PLAIN_PATTERN_CHARS = DESCRIPTION_MAX_CHARS;
+/** How much of a description a regular expression reads. Bank descriptions run to about 140 characters. */
+export const MAX_MATCH_TEXT_CHARS = 256;
+/**
+ * Open-ended repeats (`*`, `+`, `{n,}`) a pattern may hold. Cost grows as the text
+ * length to this power plus one: measured at 256 characters, three of them took
+ * 1.7 s on one adversarial line, two take milliseconds.
+ */
+export const MAX_OPEN_REPEATS = 2;
+/** Quantifiers of any kind (`?` included, each doubles the ways to match). Real patterns hold a handful. */
+export const MAX_QUANTIFIERS = 8;
+/** A bounded repeat counts as open-ended above this, and a group repeated this often or more counts as repeating. */
+const LARGE_REPEAT = 4;
+/**
+ * The most backtracking paths (`matchPaths`) a pattern may have on one line. Two
+ * open-ended repeats over the whole line, `a*a*b`, the most `MAX_OPEN_REPEATS`
+ * promised, come to 2.83 million and take about 27 ms; the budget sits just
+ * above, so what that cap allowed still passes and nothing costlier does.
+ * Measured on V8 at 6 to 32 ns a path depending on shape (alternations of
+ * different lengths, `(a|aa)`, are the dearest), so the slowest pattern it
+ * admits takes about 95 ms on the worst line.
+ */
+export const MAX_MATCH_PATHS = 3_000_000;
+
+/** The slash form, `/source/flags`, or null for a plain phrase. */
+function regexForm(p: string): { source: string; flags: string } | null {
+  if (!(p.startsWith("/") && p.lastIndexOf("/") > 0)) return null;
+  const end = p.lastIndexOf("/");
+  return { source: p.slice(1, end), flags: p.slice(end + 1) || "i" };
+}
+
+type Quantifier = { length: number; repeats: boolean; open: boolean; counts: boolean; min: number; max: number };
+
+/** The quantifier starting at `i`, or null when the character there is not one. */
+function quantifierAt(src: string, i: number): Quantifier | null {
+  const c = src[i];
+  if (c === "*" || c === "+") {
+    return { length: 1, repeats: true, open: true, counts: true, min: c === "+" ? 1 : 0, max: Infinity };
+  }
+  if (c === "?") return { length: 1, repeats: false, open: false, counts: true, min: 0, max: 1 };
+  if (c !== "{") return null;
+  const m = /^\{(\d+)(?:(,)(\d*))?\}/.exec(src.slice(i, i + 24));
+  if (!m) return null; // a literal brace
+  const min = Number(m[1]);
+  const max = m[2] ? (m[3] === "" ? Infinity : Number(m[3])) : min;
+  return {
+    length: m[0].length,
+    repeats: max >= LARGE_REPEAT,
+    open: max === Infinity || max > 50,
+    counts: max > 1 || min !== max,
+    min,
+    max,
+  };
+}
+
+/* ---------------------------------------------------------------------------
+   THE PATTERN AS TOKENS. Both checks below read the same source the same way, so
+   the reading is done once: a group's own syntax (`(?:`, `(?=`, `(?<name>`) is
+   consumed here, so a `?` in it is never mistaken for a quantifier. Groups are
+   not matched up; each check keeps its own stack.
+--------------------------------------------------------------------------- */
+
+type Token =
+  /** One character (`width` 1) or an anchor that matches between them (0). */
+  | { kind: "atom"; width: 0 | 1 }
+  | { kind: "backref" }
+  | { kind: "open"; zeroWidth: boolean }
+  | { kind: "close" }
+  | { kind: "alt" }
+  | { kind: "quantifier"; q: Quantifier };
+
+function regexTokens(src: string): Token[] {
+  const tokens: Token[] = [];
+  for (let i = 0; i < src.length;) {
+    const c = src[i]!;
+    if (c === "\\") {
+      const n = src[i + 1] ?? "";
+      if (/[1-9]/.test(n) || n === "k") tokens.push({ kind: "backref" });
+      i += 2;
+      if (n === "x") i += 2;
+      else if (n === "c") i += 1;
+      else if ((n === "u" || n === "p" || n === "P") && src[i] === "{") { const e = src.indexOf("}", i); i = e < 0 ? src.length : e + 1; }
+      else if (n === "u") i += 4;
+      tokens.push({ kind: "atom", width: n === "b" || n === "B" ? 0 : 1 });
+      continue;
+    }
+    if (c === "[") {
+      i++; if (src[i] === "^") i++;
+      while (i < src.length && src[i] !== "]") i += src[i] === "\\" ? 2 : 1;
+      tokens.push({ kind: "atom", width: 1 }); i++; continue;
+    }
+    if (c === "(") {
+      i++;
+      /* THE `?` OF `(?:`, `(?=`, `(?<name>` BELONGS TO THE GROUP SYNTAX, not to a quantifier. */
+      let zeroWidth = false;
+      if (src[i] === "?") {
+        i++;
+        if (src[i] === "<" && src[i + 1] !== "=" && src[i + 1] !== "!") {
+          const gt = src.indexOf(">", i); i = gt < 0 ? src.length : gt + 1;
+        } else if (src[i] === "<") { zeroWidth = true; i += 2; }
+        else { zeroWidth = src[i] === "=" || src[i] === "!"; i++; }
+      }
+      tokens.push({ kind: "open", zeroWidth });
+      continue;
+    }
+    if (c === ")") { tokens.push({ kind: "close" }); i++; continue; }
+    if (c === "|") { tokens.push({ kind: "alt" }); i++; continue; }
+    const q = quantifierAt(src, i);
+    if (q) {
+      tokens.push({ kind: "quantifier", q });
+      i += q.length;
+      if (src[i] === "?") i++; // lazy
+      continue;
+    }
+    tokens.push({ kind: "atom", width: c === "^" || c === "$" ? 0 : 1 });
+    i++;
+  }
+  return tokens;
+}
+
+/**
+ * What the pattern's SHAPE rules out, or null: a back-reference, a repeated group
+ * that itself repeats or branches, and more quantifiers than real patterns hold.
+ * Null too for an unbalanced pattern, which the constructor refuses with its own
+ * message.
+ */
+function shapeProblem(tokens: readonly Token[]): string | null {
+  /** Whether a group, or anything nested in it, holds a quantifier or an alternation. */
+  type Group = { quant: boolean; alt: boolean };
+  const stack: Group[] = [{ quant: false, alt: false }];
+  const top = () => stack[stack.length - 1]!;
+  let open = 0;
+  let quantifiers = 0;
+  let closed: Group | null = null; // the group that ended just before this token
+  for (const t of tokens) {
+    switch (t.kind) {
+      case "backref":
+        return "A back-reference (like \\1) cannot be matched safely; spell the text out.";
+      case "open":
+        stack.push({ quant: false, alt: false }); closed = null; break;
+      case "close": {
+        if (stack.length === 1) return null; // unbalanced: the constructor says so
+        const g = stack.pop()!;
+        top().quant ||= g.quant; top().alt ||= g.alt;
+        closed = g; break;
+      }
+      case "alt":
+        top().alt = true; closed = null; break;
+      case "quantifier": {
+        const { q } = t;
+        if (closed && q.repeats && (closed.quant || closed.alt)) {
+          return "That pattern can backtrack catastrophically: a repeated group that itself repeats or " +
+            "branches, like (a+)+ or (a|b)*. Simplify it, or use plain text.";
+        }
+        if (q.counts) {
+          top().quant = true;
+          if (++quantifiers > MAX_QUANTIFIERS) {
+            return `That pattern has too many repeats (*, +, ? or {n,m}); at most ${MAX_QUANTIFIERS}.`;
+          }
+        }
+        if (q.open && ++open > MAX_OPEN_REPEATS) {
+          return `That pattern has too many open-ended repeats (*, + or {n,}); at most ${MAX_OPEN_REPEATS}.`;
+        }
+        closed = null; break;
+      }
+      case "atom":
+        closed = null; break;
+    }
+  }
+  return null;
+}
+
+/* ---------------------------------------------------------------------------
+   THE PATH COUNT. A polynomial is the number of ways to match each length, as a
+   dense array indexed by length and cut at the line the matcher reads: a way to
+   match more than MAX_MATCH_TEXT_CHARS characters can never be tried.
+--------------------------------------------------------------------------- */
+
+/** `ways[n]` is the number of ways to match exactly `n` characters, up to the line the matcher reads. */
+type Ways = Float64Array;
+
+/** No way to match anything. */
+const noWays = (): Ways => new Float64Array(MAX_MATCH_TEXT_CHARS + 1);
+
+/** Exactly one way to match, consuming `length` characters. */
+const oneWayOf = (length: number): Ways => { const w = noWays(); w[length] = 1; return w; };
+
+/** One thing or the other: an alternation's branches. */
+function eitherWays(a: Ways, b: Ways): Ways {
+  const out = noWays();
+  for (let i = 0; i <= MAX_MATCH_TEXT_CHARS; i++) out[i] = a[i]! + b[i]!;
+  return out;
+}
+
+/** One thing matched after another: every way of the first, then every way of the second. */
+function thenWays(a: Ways, b: Ways): Ways {
+  const out = noWays();
+  const bs: number[] = [];
+  for (let j = 0; j <= MAX_MATCH_TEXT_CHARS; j++) if (b[j]) bs.push(j);
+  for (let i = 0; i <= MAX_MATCH_TEXT_CHARS; i++) {
+    const ai = a[i]!;
+    if (!ai) continue; // skip zeros: Infinity × 0 is NaN, and NaN would compare as "within budget"
+    for (const j of bs) { if (i + j > MAX_MATCH_TEXT_CHARS) break; out[i + j] += ai * b[j]!; }
+  }
+  return out;
+}
+
+/** A body matched between `min` and `max` times: the sum of its powers. */
+function repeated(body: Ways, min: number, max: number): Ways {
+  if (max <= 0) return oneWayOf(0);
+  /* A body that can match nothing, repeated, has ways the engine cuts off by a
+     rule of its own; not worth modelling for a merchant pattern. Unbounded. */
+  if (body[0]! > 0 && max > 1) return noWays().fill(Infinity);
+  let first = oneWayOf(0);
+  for (let k = 0; k < min && first.some(Boolean); k++) first = thenWays(first, body);
+  // 1 + B + B² + … + B^(max−min), by Horner. Each round adds terms one body-length
+  // longer, so after MAX_MATCH_TEXT_CHARS rounds nothing below the cut changes.
+  let tail = oneWayOf(0);
+  for (let k = 0; k < Math.min(max - min, MAX_MATCH_TEXT_CHARS); k++) tail = eitherWays(oneWayOf(0), thenWays(body, tail));
+  return thenWays(first, tail);
+}
+
+/** Every way of a lookaround, at length zero: it consumes nothing. */
+function allAtZero(ways: Ways): Ways {
+  const out = noWays();
+  out[0] = ways.reduce((sum, v) => sum + v, 0);
+  return out;
+}
+
+/** Backtracking work on one line the pattern rejects: each length's ways, at every start that leaves room for it. */
+function linePaths(ways: Ways): number {
+  let paths = 0;
+  for (let len = 0; len <= MAX_MATCH_TEXT_CHARS; len++) if (ways[len]) paths += ways[len]! * (MAX_MATCH_TEXT_CHARS - len + 1);
+  return paths;
+}
+
+/**
+ * The backtracking paths the pattern can take on one line it rejects, or null for
+ * an unbalanced pattern (the constructor refuses it).
+ */
+function matchPaths(tokens: readonly Token[]): number | null {
+  /* `done` holds the finished branches of the group, `seq` the current branch up
+     to its last item, `last` that item, still open to a quantifier. */
+  type Frame = { zeroWidth: boolean; done: Ways; seq: Ways; last: Ways };
+  const frame = (zeroWidth: boolean): Frame =>
+    ({ zeroWidth, done: noWays(), seq: oneWayOf(0), last: oneWayOf(0) });
+  const stack: Frame[] = [frame(false)];
+  const top = () => stack[stack.length - 1]!;
+  /** A new item starts: the previous one can no longer be quantified, so it joins the branch. */
+  const item = (ways: Ways) => { const f = top(); f.seq = thenWays(f.seq, f.last); f.last = ways; };
+  const branch = (f: Frame) => eitherWays(f.done, thenWays(f.seq, f.last));
+  for (const t of tokens) {
+    switch (t.kind) {
+      case "atom": case "backref":
+        item(oneWayOf(t.kind === "atom" ? t.width : 1)); break;
+      case "open":
+        item(oneWayOf(0)); // the group's own ways arrive when it closes
+        stack.push(frame(t.zeroWidth)); break;
+      case "close": {
+        if (stack.length === 1) return null;
+        const f = stack.pop()!;
+        const inner = branch(f);
+        /* A lookaround consumes nothing, but every way inside it is tried each
+           time the outer match reaches it. */
+        top().last = f.zeroWidth ? allAtZero(inner) : inner;
+        break;
+      }
+      case "alt": {
+        const f = top(); f.done = branch(f); f.seq = oneWayOf(0); f.last = oneWayOf(0); break;
+      }
+      case "quantifier":
+        top().last = repeated(top().last, t.q.min, t.q.max); break;
+    }
+  }
+  if (stack.length !== 1) return null;
+  return linePaths(branch(top()));
+}
+
+/**
+ * Why a regular expression's source is unsafe to run, or null. Conservative on
+ * purpose: it refuses some harmless patterns (`(a|b)+`) because the editor can
+ * say so and the author can rewrite them, and a miss would cost every user a hang.
+ */
+function regexProblem(src: string): string | null {
+  if (src.length > MAX_REGEX_SOURCE_CHARS) {
+    return `A regular expression is at most ${MAX_REGEX_SOURCE_CHARS} characters; this one is ${src.length}.`;
+  }
+  const tokens = regexTokens(src);
+  const shape = shapeProblem(tokens);
+  if (shape) return shape;
+  const paths = matchPaths(tokens);
+  if (paths === null) return null; // unbalanced: the constructor says so
+  // `!(<=)` so a NaN, which no comparison passes, is refused rather than waved through.
+  if (!(paths <= MAX_MATCH_PATHS)) {
+    return "That pattern can match the same text in too many ways, so one long description could " +
+      "stall every import: usually a run of alternations like (a|b)(a|b)… or of repeats like " +
+      "a{0,50}a{0,50}. Simplify it, or use plain text.";
+  }
+  return null;
+}
+
+/* Compiled once per pattern: an import tests every Rule against every row, and
+   building the RegExp each time was most of what `ruleMatches` cost. Bounded so a
+   stream of one-off patterns (the editor's live check) cannot grow it. */
+const COMPILED = new Map<string, RegExp | null>();
+/** The most compiled patterns kept. A round figure that was chosen, not measured: an import tests every
+ *  Rule of a reader (hundreds at the most) and the editor's live check adds one-offs, so 2,000 holds the
+ *  Rules of several readers in this process with room over. The map is MODULE-LEVEL, so it is shared by
+ *  every request and every user. Its memory is bounded by this cap times a key (a pattern, at most
+ *  `MAX_PLAIN_PATTERN_CHARS` where a Rule is written) and one RegExp: about a megabyte at the limit.
+ *  At the limit it is emptied and refills, rather than growing. */
+const COMPILED_LIMIT = 2_000;
+
+/**
+ * The RegExp for a slash-form pattern, or null when it is malformed OR unsafe.
+ * Null is how the matcher forgives a bad Rule; `checkPattern` says why.
+ */
+function compileRegex(p: string): RegExp | null {
+  const hit = COMPILED.get(p);
+  if (hit !== undefined) return hit;
+  const form = regexForm(p);
+  let re: RegExp | null = null;
+  if (form && regexProblem(form.source) === null) {
+    try { re = new RegExp(form.source, form.flags); } catch { re = null; }
+  }
+  if (COMPILED.size >= COMPILED_LIMIT) COMPILED.clear();
+  COMPILED.set(p, re);
+  return re;
+}
+
+/**
+ * One pattern as a predicate over text: the same decision `ruleMatches` makes,
+ * for callers that test a pattern against bare strings (the model's proposals
+ * are checked against the corpus this way).
+ */
+export function patternMatcher(pattern: string): (text: string) => boolean {
+  if (regexForm(pattern)) {
+    const re = compileRegex(pattern);
+    if (!re) return () => false; // a malformed or unsafe pattern must not break the whole import
+    return (text) => {
+      re.lastIndex = 0; // a `g` or `y` flag keeps state between calls, and this RegExp is shared
+      return re.test(text.slice(0, MAX_MATCH_TEXT_CHARS));
+    };
+  }
+  const needle = pattern.toLowerCase();
+  return (text) => text.toLowerCase().includes(needle);
+}
+
 export function ruleMatches(rule: StoredRule, tx: Matchable): boolean {
   if (rule.accountId && rule.accountId !== tx.accountId) return false;
-  const p = rule.pattern;
-  const fields = haystacks(rule, tx).filter(Boolean);
-
-  if (p.startsWith("/") && p.lastIndexOf("/") > 0) {
-    const end = p.lastIndexOf("/");
-    let re: RegExp;
-    try {
-      re = new RegExp(p.slice(1, end), p.slice(end + 1) || "i");
-    } catch {
-      return false; // a malformed pattern must not break the whole import
-    }
-    return fields.some((h) => re.test(h));
-  }
-  const needle = p.toLowerCase();
-  return fields.some((h) => h.toLowerCase().includes(needle));
+  const matches = patternMatcher(rule.pattern);
+  return haystacks(rule, tx).filter(Boolean).some(matches);
 }
 
 /** 0 for the reader's Rules, 1 for the model's. The hand-set Category sits above both: callers skip `manualCategory` rows. */
@@ -312,16 +703,20 @@ export function checkPattern(pattern: string): Verdict {
   const p = pattern.trim();
   if (!p) return { ok: false, reason: "A pattern cannot be empty — it would match every transaction." };
 
-  if (p.startsWith("/") && p.lastIndexOf("/") > 0) {
-    const end = p.lastIndexOf("/");
+  const form = regexForm(p);
+  if (form) {
+    const unsafe = regexProblem(form.source);
+    if (unsafe) return { ok: false, reason: unsafe };
     try {
-      new RegExp(p.slice(1, end), p.slice(end + 1) || "i");
+      new RegExp(form.source, form.flags);
     } catch (e) {
       return {
         ok: false,
         reason: `That is not a valid regular expression: ${e instanceof Error ? e.message : "it could not be parsed"}.`,
       };
     }
+  } else if (p.length > MAX_PLAIN_PATTERN_CHARS) {
+    return { ok: false, reason: `A pattern is at most ${MAX_PLAIN_PATTERN_CHARS} characters; this one is ${p.length}.` };
   }
   return { ok: true };
 }

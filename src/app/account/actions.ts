@@ -5,13 +5,12 @@ import { currentAuth0Sub, currentScope, currentSignInProof } from "@/lib/auth/cu
 import {
   accountOverview as overview, changeEmail as changeEmailOp, changeName as changeNameOp,
   removeTwoFactor as removeTwoFactorOp, requestPasswordReset as requestPasswordResetOp,
-  startTwoFactorEnrolment as startEnrolmentOp,
+  signOutEverywhere as signOutEverywhereOp, startTwoFactorEnrolment as startEnrolmentOp,
 } from "@/services/account";
 import { OperationRefused, sessionContext } from "@/services/operation";
 import { SignInAgain } from "@/services/recent-sign-in";
 import {
-  recordPasskeyAdded as recordPasskeyAddedOp, removeSignInMethod as removeSignInMethodOp,
-  startGoogleLink as startGoogleLinkOp,
+  removeSignInMethod as removeSignInMethodOp, startGoogleLink as startGoogleLinkOp,
 } from "@/services/sign-in-methods";
 import { LINK_COOKIE, googleLoginUrl } from "@/lib/auth/link-google";
 
@@ -73,6 +72,17 @@ export async function requestPasswordReset(): Promise<Result> {
   }
 }
 
+/** End every session and token (ADR-0040). The card then sends this browser to sign out. */
+export async function signOutEverywhere(): Promise<Result> {
+  const scope = await currentScope();
+  try {
+    const r = await signOutEverywhereOp(sessionContext(scope));
+    return { ok: true, message: r.message };
+  } catch (e) {
+    return failed(e);
+  }
+}
+
 /** Start enrolling a factor. Returns a one-time Auth0 URL to redirect to. */
 export async function startTwoFactorEnrolment(): Promise<{ ok: true; url: string } | Refused> {
   // The session is resolved BEFORE a ticket is issued: refuse an unauthenticated request.
@@ -94,18 +104,6 @@ export async function removeSignInMethod(key: string): Promise<Result> {
     const r = await removeSignInMethodOp(sessionContext(scope), {
       sub: await currentAuth0Sub(), key, signIn: await currentSignInProof(),
     });
-    revalidatePath("/account");
-    return { ok: true, message: r.message };
-  } catch (e) {
-    return failed(e);
-  }
-}
-
-/** The browser saved a passkey; write it in the audit log. The saving itself is the SDK's. */
-export async function passkeyAdded(): Promise<Result> {
-  const scope = await currentScope();
-  try {
-    const r = await recordPasskeyAddedOp(sessionContext(scope));
     revalidatePath("/account");
     return { ok: true, message: r.message };
   } catch (e) {

@@ -2,7 +2,7 @@
 #
 #   mkdir khipu && cd khipu
 #   curl -o compose.yaml https://raw.githubusercontent.com/italolelis/khipu/main/deploy/compose.yaml
-#   mkdir secrets && openssl rand -hex 24 > secrets/db_password && chmod 644 secrets/db_password
+#   mkdir -m 700 secrets && openssl rand -hex 24 > secrets/db_password && chmod 644 secrets/db_password
 #   docker compose up -d
 #   open http://localhost:3000
 #
@@ -36,8 +36,13 @@
 # the path Docker Swarm and Kubernetes secrets arrive by too (DATABASE_PASSWORD_FILE
 # in src/db/config.ts). Use a URL-safe value (`openssl rand -hex 24`): the
 # migration job puts it inside a connection URL, and a `@` or `/` in it would
-# end the userinfo early. The app runs as uid 65532 (nonroot), so the file must
-# be readable by that user; file-based Compose secrets keep the host's mode.
+# end the userinfo early. Three different users read it (the app as uid 65532,
+# the Postgres image as its own `postgres` user, the migration job), and
+# file-based Compose secrets keep the host's owner and mode, so the FILE has to
+# be world-readable (644). THE DIRECTORY IS WHAT KEEPS IT PRIVATE: `mkdir -m 700`
+# means no other user on the host can reach the file through the path, while the
+# Docker daemon (root) still bind-mounts it. A `chown 65532` and `chmod 400`
+# would look tighter and would lock Postgres and the migration job out.
 #
 # STATE LIVES IN TWO NAMED VOLUMES. `khipu-postgres` is the database. `khipu-data`
 # is /app/data, which holds the credential encryption keyfile (generated on the

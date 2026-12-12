@@ -34,6 +34,7 @@
    many leading characters matched. A malformed header is refused by shape
    before any lookup, which reveals only that the shape was wrong.
 --------------------------------------------------------------------------- */
+import { isEnded } from "@/lib/auth/access";
 import { globalScope, scopeFor } from "@/lib/scope";
 import type { Ctx, Permission } from "@/services/operation";
 import { hashToken, TOKEN_PREFIX } from "@/services/tokens";
@@ -125,6 +126,10 @@ export function createAuthenticate(options: AuthenticateOptions = {}): Authentic
        user is found, and there is no scope until it has been. Read-only by design. */
     const identity = await globalScope().shared.identities.bySub(claims.sub);
     if (!identity) throw unauthenticated();
+    /* ISSUED BEFORE THE OWNER ENDED ACCESS (ADR-0040): the same 401 as any dead token.
+       The cutoff rides on the read above, so this costs no query. Before it, a copied
+       access token outlived every recovery step the owner took, until its own `exp`. */
+    if (isEnded(identity.sessionsValidAfter, claims.issuedAt)) throw unauthenticated();
 
     return {
       scope: scopeFor(identity.id),

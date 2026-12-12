@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CRYPTO_PROVIDER, providerIdFor } from "../routing";
+import { CRYPTO_PROVIDER, providerIdFor, readerRoute } from "../routing";
 import { getProvider } from "../registry";
 
 /* ---------------------------------------------------------------------------
@@ -64,4 +64,31 @@ test("THE CRYPTO PROVIDER ID NAMES A PROVIDER THAT EXISTS", () => {
      log — it routes every coin to the securities provider, where none of them
      resolve, and the only symptom is a portfolio that stays at cost. */
   assert.equal(getProvider(CRYPTO_PROVIDER).id, CRYPTO_PROVIDER);
+});
+
+test("A READER WHOSE OWN CLASS ROUTES ELSEWHERE IS PRICED WHERE THEIR CLASS ROUTES, on their own side", () => {
+  /* F-2085e9813c: another reader filed a stock ISIN first as a coin, it
+     resolved at the exchange, and the stored provider sent every reader's
+     correction there. The reader's own class routes the reader's own listing,
+     and is the class it reports routing on. */
+  assert.deepEqual(
+    readerRoute({ provider: CRYPTO_PROVIDER, assetClass: "crypto", readerClass: "etf" }),
+    { providerId: undefined, ownRoute: true, routedClass: "etf" },
+  );
+  assert.deepEqual(
+    readerRoute({ provider: "yahoo", assetClass: "etf", readerClass: "crypto" }),
+    { providerId: CRYPTO_PROVIDER, ownRoute: true, routedClass: "crypto" },
+  );
+});
+
+test("A CLASS THAT DIFFERS BUT ROUTES THE SAME WAY, OR NO CLASS AT ALL, FOLLOWS THE SHARED ROW", () => {
+  /* Fund and share both go to the securities provider: nothing to route
+     differently, and the shared row keeps resolving for everybody. A stored
+     `yahoo` and an undefined fallback are the same route. */
+  assert.deepEqual(readerRoute({ provider: "yahoo", assetClass: "etf", readerClass: "fund" }),
+    { providerId: "yahoo", ownRoute: false, routedClass: "etf" });
+  assert.deepEqual(readerRoute({ provider: CRYPTO_PROVIDER, assetClass: "crypto", readerClass: null }),
+    { providerId: CRYPTO_PROVIDER, ownRoute: false, routedClass: "crypto" });
+  assert.deepEqual(readerRoute({ assetClass: "crypto", readerClass: "crypto" }),
+    { providerId: CRYPTO_PROVIDER, ownRoute: false, routedClass: "crypto" });
 });

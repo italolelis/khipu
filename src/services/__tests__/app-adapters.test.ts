@@ -57,8 +57,11 @@ test("A READER WHO SWITCHED LOGO FETCHING OFF IS TOLD SO, NOT ASKED OVER THE NET
 
 test("A CACHED LOGO IS SERVED WITHOUT A FETCH", async () => {
   const { scope, ctx } = await fresh();
+  /* Real PNG signature bytes: a cached row is served only if its bytes sniff as a raster
+     image (`servable` in lib/subscriptions/logo.ts), whatever type the row claims. */
+  const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
   await scope.shared.logos.record({
-    domain: "example.com", data: Buffer.from("png").toString("base64"), contentType: "image/png",
+    domain: "example.com", data: Buffer.from(png).toString("base64"), contentType: "image/png",
     fetchedAt: 1, failedAt: null, failure: null,
   });
   const out = await getLogo(ctx, { domain: "example.com" });

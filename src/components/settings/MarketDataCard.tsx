@@ -9,13 +9,16 @@ import { setSecuritySymbol } from "@/app/prices/actions";
 import { DataTable } from "@/components/ui/data-table";
 import { Dt } from "@/components/ui/date-text";
 import { WithAmounts } from "@/components/ui/money";
+import { TONE_TEXT } from "@/components/ui/tone";
 import { useDeferredRead } from "@/lib/use-deferred-read";
+import type { ClassConflict } from "@/domain/market";
 
 export type SecurityView = {
   id: string; name: string; isin: string | null; symbol: string | null;
   currency: string | null; exchange: string | null; manualSymbol: boolean;
   resolveError: string | null;
   lastPrice?: number; lastPriceDate?: string; priceDays: number;
+  classConflict: ClassConflict | null;
 };
 
 /** A price older than this is stale enough to say so. */
@@ -95,7 +98,7 @@ export function MarketDataCard() {
             was stale — a figure that is no longer true and does not admit it,
             which is the exact failure `use-refresh.ts` was written about. */}
         {error && (
-          <p className="text-[12.5px] text-[var(--chart-4)]" data-slot="securities-failed">
+          <p className={`text-[12.5px] ${TONE_TEXT.warn}`} data-slot="securities-failed">
             Khipu could not read your instruments just now, so anything below is from before.
             Reload to try again.
           </p>
@@ -127,7 +130,15 @@ export function MarketDataCard() {
                     {sec.isin ?? "no ISIN"}{sec.exchange ? ` · ${sec.exchange}` : ""}
                   </div>
                   {sec.resolveError && (
-                    <div className="text-[10.5px] text-[var(--chart-4)]">{sec.resolveError}</div>
+                    <div className={`text-[10.5px] ${TONE_TEXT.warn}`}>{sec.resolveError}</div>
+                  )}
+                  {/* SAID, NOT SETTLED (ADR-0041): the listing is shared and routes
+                      on the first class it was filed under; this reader's import
+                      says another, and only the reader can tell which is right. */}
+                  {sec.classConflict && (
+                    <div className={`text-[10.5px] ${TONE_TEXT.warn}`}>
+                      Your import calls this {sec.classConflict.mine}; it is priced as {sec.classConflict.routed}.
+                    </div>
                   )}
                 </div>
               ),
