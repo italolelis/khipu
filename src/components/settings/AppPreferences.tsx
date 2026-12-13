@@ -109,9 +109,14 @@ export function AppPreferences({ preferences, currency: storedCurrency }: {
               <Select labelledBy={labelledBy} value={prefs.dateFormat}
                 onChange={(v) => save("dateFormat", v as Preferences["dateFormat"])}>
                 {/* The example IS the label's other half. "Day first" is a rule;
-                    "11/05/2026" is what the reader will actually be looking at. */}
+                    "11/05/2026" is what the reader will actually be looking at.
+                    `data-format-example` tells the date sweep that the ISO one
+                    is a spelling on show, not a date that escaped; no other
+                    option has it, so a raw date in one of them is still caught. */}
                 {DATE_FORMATS.map((f) => (
-                  <option key={f.key} value={f.key}>{f.label} — {f.example}</option>
+                  <option key={f.key} value={f.key} data-format-example={f.key === "iso" ? "" : undefined}>
+                    {f.label} — {f.example}
+                  </option>
                 ))}
               </Select>
             )}

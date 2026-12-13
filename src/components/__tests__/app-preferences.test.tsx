@@ -66,3 +66,13 @@ test("REPORTING CURRENCY IS OFFERED HERE, SELECTED, WITH THE RE-EXPRESSION NOTE 
   assert.match(html, /<option value="USD" selected=""/);
   assert.match(html, /every figure/i, "the note that every figure is re-expressed");
 });
+
+test("ONLY THE ISO DATE FORMAT IS EXEMPT FROM THE DATE SWEEP", () => {
+  /* `data-format-example` makes smoke.spec.ts's date sweep skip an option. It is
+     for "Year first", whose example IS an ISO date; on any other option it would
+     hide a raw date that escaped the reader's format. */
+  const options = [...draw().matchAll(/<option[^>]*value="([^"]+)"([^>]*)>/g)]
+    .filter(([, , rest]) => /data-format-example/.test(rest!))
+    .map(([, value]) => value);
+  assert.deepEqual(options, ["iso"]);
+});
