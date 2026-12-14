@@ -307,8 +307,8 @@ export function dividendsToWire(d: DividendsData): S["Dividends"] {
     ),
     payers: s.payers.map((p) => ({
       name: p.name, total: m(p.total), payment_count: p.count, recent_average: m(p.recentAverage),
-      cadence: upper(p.cadence), median_gap_days: p.medianGapDays, last_paid: p.lastPaid, open: p.open,
-      ...opt({ next_expected: p.nextExpected }), confidence: upper(p.confidence), outlier_count: p.outliers.length,
+      cadence: upper(p.cadence), median_gap_days: p.medianGapDays, open: p.open,
+      ...opt({ last_paid: p.lastPaid, next_expected: p.nextExpected }), confidence: upper(p.confidence), outlier_count: p.outliers.length,
     })),
     months: s.months.map((x) => ({ month: x.month, amount: m(x.amount), payment_count: x.count })),
     calendar: s.calendar.map((x) => ({

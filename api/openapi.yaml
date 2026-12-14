@@ -10975,7 +10975,6 @@ components:
         - recent_average
         - cadence
         - median_gap_days
-        - last_paid
         - open
         - confidence
         - outlier_count
@@ -10999,6 +10998,7 @@ components:
         last_paid:
           type: string
           format: date
+          description: Absent when every payment was reversed.
           example: "2024-03-01"
         open:
           type: boolean

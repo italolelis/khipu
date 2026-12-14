@@ -22,7 +22,7 @@ export type Cadence = "monthly" | "quarterly" | "semiannual" | "annual" | "irreg
 
 export type Payer = {
   name: string;
-  /** Days with a positive net: what rhythm, median and the forecast read. */
+  /** What reversals and re-bookings leave, per day: what rhythm, median and the forecast read. */
   payments: Payment[];
   /**
    * Every payer-day, SIGNED, reversals included. The payment list reads this, so
@@ -37,7 +37,8 @@ export type Payer = {
   cadence: Cadence;
   /** Median gap between payments, in days. */
   medianGapDays: number;
-  lastPaid: string;
+  /** Absent when every payment was reversed. */
+  lastPaid?: string;
   /** Payments far above the median — usually a settled backlog, not run-rate. */
   outliers: Payment[];
   /** False when the underlying position has been sold: no future payments. */
@@ -78,6 +79,15 @@ export type DividendSummary = {
 export const REVERSED_MONTH_NOTE = "reversals exceeded payments this month";
 
 const DAY = 86_400_000;
+/** A net smaller than this is nothing paid, or float residue from summing cents. */
+const HALF_CENT = 0.005;
+/** A credit this soon after a reversal re-books it. Brokers restate within days; the
+    shortest dividend rhythm is a month. */
+const RESTATEMENT_DAYS = 14;
+
+/** One payer-day-currency: `amount` in the reader's currency, `booked` in `currency`. */
+type Booked = { date: string; amount: number; currency: string; booked: number };
+
 const median = (xs: number[]) => {
   if (!xs.length) return 0;
   const s = [...xs].sort((a, b) => a - b);
@@ -97,6 +107,55 @@ function classifyCadence(gapDays: number, count: number): Cadence {
 const CADENCE_DAYS: Record<Cadence, number> = {
   monthly: 30, quarterly: 91, semiannual: 182, annual: 365, irregular: 0,
 };
+
+/**
+ * The payments left once reversals and re-bookings are applied, from rows in date
+ * order. The ledger does not name the payment a reversal reverses, so it takes the
+ * latest credit of exactly its size, and failing that the latest credits.
+ * Known limit: SQL nets -10 and +9 booked on one day to -1, which comes off the
+ * latest payment, not the one restated.
+ *
+ * A RE-BOOKING GOES BACK ON THE ORIGINAL DATES: counted as a new payment, a year
+ * restated in bulk became one payment of twelve months' size and lost its rhythm.
+ *
+ * NETTED IN THE CURRENCY BOOKED: converted at two days' rates, a full claw-back
+ * leaves the rate movement behind as a payment.
+ */
+function standing(rows: Booked[]): Booked[] {
+  const credits: Array<Booked & { rate: number }> = [];
+  const taken: Array<{ from: Booked; booked: number; on: string }> = [];
+  for (const r of rows) {
+    if (r.booked < 0) {
+      let owed = -r.booked;
+      const exact = (c: Booked) => Number(Math.abs(c.booked - owed) < HALF_CENT);
+      const order = credits.filter((c) => c.currency === r.currency).reverse()
+        .sort((a, b) => exact(b) - exact(a));
+      for (const from of order) {
+        const booked = Math.min(from.booked, owed);
+        from.booked -= booked;
+        owed -= booked;
+        taken.push({ from, booked, on: r.date });
+      }
+    } else {
+      let left = r.booked;
+      let rebooked: Booked | undefined;
+      for (const t of taken) {
+        if (t.from.currency !== r.currency
+          || Date.parse(r.date) - Date.parse(t.on) > RESTATEMENT_DAYS * DAY) continue;
+        const back = Math.min(t.booked, left);
+        if (back >= HALF_CENT) rebooked ??= t.from;
+        t.from.booked += back;
+        t.booked -= back;
+        left -= back;
+      }
+      // Re-booked higher, the excess is the same payment, not a second small one.
+      if (rebooked) rebooked.booked += left;
+      else credits.push({ ...r, rate: r.amount / r.booked });
+    }
+  }
+  return credits.filter((c) => c.booked >= HALF_CENT)
+    .map((c) => ({ ...c, amount: c.booked * c.rate }));
+}
 
 export function analyseDividends(scope: Scope, portfolioValue?: number): Promise<DividendSummary> {
   // Rounded: the value only scales the yield figure, and keying on a raw float
@@ -131,15 +190,17 @@ async function computeDividends(scope: Scope, portfolioValue?: number): Promise<
      payment-day with no rate is left out and counted, never added at 1:1 — which
      is what summing raw amounts did to a dollar dividend. */
   const rates = await loadFxRates(scope);
-  const rows: Array<{ date: string; amount: number; payer: string; description: string }> = [];
+  const rows: Array<Booked & { payer: string; description: string }> = [];
   let unconverted = 0;
   for (const r of stored) {
+    // Credited and taken back the same day: not part of the history at all.
+    if (Math.abs(r.amount) < HALF_CENT) continue;
     const amount = toBase(r.amount, r.currency, r.date, rates);
     if (amount === null) { unconverted++; continue; }
-    rows.push({ date: r.date, amount, payer: r.payer, description: r.description });
+    rows.push({ ...r, amount, booked: r.amount });
   }
 
-  const byPayer = new Map<string, Payment[]>();
+  const byPayer = new Map<string, Booked[]>();
   for (const r of rows) {
     // Strip the transaction-type prefix so "DIVIDEND Realty Income" groups with
     // any other spelling of the same payer.
@@ -154,26 +215,27 @@ async function computeDividends(scope: Scope, portfolioValue?: number): Promise<
       .replace(/\s*\((?:Class\s+)?[A-C]\)$/i, "")
       .trim() || "Dividend";
     if (!byPayer.has(name)) byPayer.set(name, []);
-    byPayer.get(name)!.push({ date: r.date, amount: r.amount, payer: name });
+    byPayer.get(name)!.push(r);
   }
 
   const today = Date.now();
   const payers: Payer[] = [...byPayer.entries()].map(([name, raw]) => {
-    raw.sort((a, b) => a.date.localeCompare(b.date));
+    // Credits before reversals within a day: two spellings of one payer are two rows.
+    raw.sort((a, b) => a.date.localeCompare(b.date) || b.booked - a.booked);
 
     // Brokers pay per lot, so one distribution can arrive as several rows on the
     // same date. Collapse by date before measuring rhythm — otherwise the median
     // gap is zero and every payer looks "monthly" regardless of its real cadence.
-    const perDate = new Map<string, number>();
-    for (const p of raw) perDate.set(p.date, (perDate.get(p.date) ?? 0) + p.amount);
-    const days: Payment[] = [...perDate.entries()]
-      .map(([date, amount]) => ({ date, amount, payer: name }))
-      .sort((a, b) => a.date.localeCompare(b.date));
-    // RHYTHM, MEDIAN AND FORECAST COME FROM THE POSITIVE NET DAYS ONLY. A day that
-    // netted to zero or below is a reversal (or a restatement's first leg), not a
-    // payment: as a "payment" it would pull the median to zero and the cadence to
-    // nonsense. It still counts in `total`, which is cash.
-    const payments: Payment[] = days.filter((p) => p.amount > 0);
+    const perDate = (list: Booked[]): Payment[] => {
+      const sums = new Map<string, number>();
+      for (const p of list) sums.set(p.date, (sums.get(p.date) ?? 0) + p.amount);
+      return [...sums].map(([date, amount]) => ({ date, amount, payer: name }));
+    };
+    const days = perDate(raw);
+    // RHYTHM, MEDIAN AND FORECAST COME FROM WHAT IS STILL STANDING. A reversal is
+    // not a payment: as one it would pull the median to zero and the cadence to
+    // nonsense. It still counts in `days` and `total`, which are cash.
+    const payments = perDate(standing(raw));
 
     const gaps: number[] = [];
     for (let i = 1; i < payments.length; i++) {
@@ -190,16 +252,14 @@ async function computeDividends(scope: Scope, portfolioValue?: number): Promise<
     // is exactly the behaviour you want from a forecast.
     const recent = payments.slice(-5).map((p) => p.amount);
     const recentAverage = median(recent);
-    // A payer whose every day netted to nothing has no payment to date; its last
-    // booked day stands in so the row can still say when it was last seen.
-    const lastPaid = (payments.at(-1) ?? days.at(-1)!).date;
+    const lastPaid = payments.at(-1)?.date;
 
     // Flag the anomaly rather than hiding it — a payment far above the median
     // is usually a catch-up, and the user should know it is not the run-rate.
     const outliers = payments.filter((p) => recentAverage > 0 && p.amount > recentAverage * 4);
 
     let nextExpected: string | undefined;
-    if (cadence !== "irregular") {
+    if (lastPaid && cadence !== "irregular") {
       const next = Date.parse(lastPaid) + CADENCE_DAYS[cadence] * DAY;
       // If the expected date has already passed, roll forward — a payment can be
       // late, but showing a date in the past as "expected" is just wrong.
