@@ -43,7 +43,9 @@ What the key protects against, and what it does not: [Encryption](../self-hostin
 
 No `AUTH0_*` and no `OIDC_*` variable set is **single-user mode**: no login page.
 Configure exactly one provider; both is a startup error, and a partial OIDC block
-names the missing variables instead of falling back. See [OIDC](../self-hosting/oidc.md)
+or a partial Auth0 block (`AUTH0_CLIENT_ID` or `AUTH0_CLIENT_SECRET` set without all
+three of `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET`) names the missing
+variables instead of falling back to single-user mode. See [OIDC](../self-hosting/oidc.md)
 and [Auth0](../self-hosting/auth0.md).
 
 | Variable | Meaning |
@@ -56,6 +58,8 @@ and [Auth0](../self-hosting/auth0.md).
 | `OIDC_LOGOUT_URL` | Where to send a reader to sign out when the provider advertises no `end_session_endpoint` (Authelia). |
 | `AUTH0_DOMAIN` | The Auth0 tenant's own domain (`<tenant>.eu.auth0.com`), never the custom one. |
 | `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET` | The Auth0 web application. |
+| `KHIPU_ALLOWED_HOSTS` | Single-user mode only. Extra hostnames this instance answers to, comma-separated (ports ignored), beside `localhost`, `127.0.0.1`, `::1` and the host of `APP_BASE_URL`. Any other `Host`, `X-Forwarded-Host` or `Origin` gets `421`. [Deploy](../self-hosting/deploy.md#sign-in). |
+| `KHIPU_OWNER_EMAIL`, `KHIPU_OWNER_SUB` | Auth0 only. Who may claim the one unclaimed single-user database on the first sign-in: a verified email, or a provider subject. Neither set means nobody claims it. [Deploy](../self-hosting/deploy.md#sign-in). |
 | `AUTH0_CUSTOM_DOMAIN` | The tenant's custom domain, where people sign in. Passkeys need it. |
 | `AUTH0_API_AUDIENCE` | The audience for the public API. With it, the API accepts Auth0 access tokens as well as Personal Access Tokens. |
 | `AUTH0_M2M_CLIENT_ID`, `AUTH0_M2M_CLIENT_SECRET` | The machine client the Account page uses, with its two read/update scopes. |
@@ -72,7 +76,6 @@ to set up a mail sender.
 |---|---|---|
 | `OWN_IBANS` | unset | Comma-separated IBANs you hold at institutions Khipu does not import. Payments to them count as transfers between your own accounts, not spending, so the same euro is not counted twice. |
 | `KHIPU_NO_AUTO_PRICES` | unset | `1` stops the automatic price refresh that a page load can trigger. `npm run preview` sets it. |
-| `BUNQ_CONTEXT` | `./data/bunq-context.json` | Where the bunq session context is kept. Must be on a volume in a container. |
 | `PORT`, `HOSTNAME` | `3000`, `0.0.0.0` (image) | The listening port and interface of the app image. |
 
 ## The MCP server

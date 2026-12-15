@@ -77,6 +77,33 @@ test("…and the date guard would fire if one were", () => {
   assert.ok(!/<input[^>]*type="date"/.test("<DateInput className={x} />"));
 });
 
+/* A class string that sets a figure large AND tabular. `tnum` gives Schibsted
+   Grotesk's comma a digit's advance, which is invisible in a column of 13px rows and
+   prints "€3 , 608" at 28px and up. A lone figure has no column to line up with. */
+const LARGE_TABULAR = /"[^"]*(?:\btnum\b[^"]*text-(?:\[(?:2[4-9]|[3-9]\d)px\]|[2-9]xl)|text-(?:\[(?:2[4-9]|[3-9]\d)px\]|[2-9]xl)[^"]*\btnum\b)[^"]*"/;
+
+test("A LONE LARGE FIGURE IS PROPORTIONAL, NOT `tnum`", () => {
+  /* The Hero dropped `tnum` for this (c9d8c0d) and six other figures at 26-40px kept
+     it: net worth and income on Overview, two tax figures, the Grant pair. Stat tiles
+     stay tabular at 22px, where they are read across a row. design.md § Type. */
+  const offenders = sources()
+    .flatMap((f) => read(f).split("\n")
+      .map((line, i) => ({ f, i, line }))
+      .filter(({ line }) => LARGE_TABULAR.test(line))
+      .map(({ f, i, line }) => `${f}:${i + 1}  ${line.trim().slice(0, 90)}`));
+
+  assert.deepEqual(offenders, [],
+    "a large figure is tabular again:\n  " + offenders.join("\n  "));
+});
+
+test("…and the figure guard would fire if one were", () => {
+  assert.match('className="tnum font-display text-[40px] leading-none"', LARGE_TABULAR);
+  assert.match('className="text-[28px] font-semibold tnum"', LARGE_TABULAR);
+  assert.match('className="text-3xl tnum"', LARGE_TABULAR);
+  assert.ok(!LARGE_TABULAR.test('className="mt-1.5 text-[22px] leading-tight tnum"'));
+  assert.ok(!LARGE_TABULAR.test('className="font-display text-[46px] leading-none"'));
+});
+
 test("A LONG EXPLANATION GOES BEHIND THE ICON, and a short one does not", () => {
   /* Every hint in the app is rendered by `Field`, so the rule lives in one
      comparison. Both halves matter: hiding all of them put nine icons down one

@@ -57,7 +57,7 @@ export async function connectSource(sourceId: string, fd: FormData): Promise<Act
     const r = refused(e);
     first = `connected, but the first sync could not start: ${r.message}`;
   }
-  revalidatePath("/settings"); revalidatePath("/");
+  revalidatePath("/sources/connections"); revalidatePath("/");
   return { ok: true, message: `${detail} · ${first}` };
 }
 
@@ -65,7 +65,7 @@ export async function testSource(sourceId: string): Promise<ActionResult> {
   const ctx = sessionContext(await currentScope());
   try {
     const r = await testConnection(ctx, { sourceId });
-    revalidatePath("/settings");
+    revalidatePath("/sources/connections");
     return { ok: r.ok, message: r.detail };
   } catch (e) { return refused(e); }
 }
@@ -80,7 +80,7 @@ export async function startSync(sourceId: string, range: SyncRange = "recent"): 
   const ctx = sessionContext(await currentScope());
   try {
     const job = await requestSync(ctx, { sourceId, range, psu: psuHeadersFrom(await headers()) });
-    revalidatePath("/"); revalidatePath("/settings");
+    revalidatePath("/"); revalidatePath("/sources/connections");
     return { ok: true, message: `Syncing ${job.label}…` };
   } catch (e) { return refused(e); }
 }
@@ -89,7 +89,7 @@ export async function disconnectSource(sourceId: string): Promise<ActionResult> 
   const ctx = sessionContext(await currentScope());
   try {
     await disconnectSourceOp(ctx, { sourceId });
-    revalidatePath("/settings");
+    revalidatePath("/sources/connections");
     return { ok: true, message: "Disconnected. Imported data was kept." };
   } catch (e) { return refused(e); }
 }
@@ -103,7 +103,7 @@ export async function startSyncAll(range: SyncRange = "recent"): Promise<ActionR
   const ctx = sessionContext(await currentScope());
   try {
     const out = await requestSyncAll(ctx, { range, withPrices: true, psu: psuHeadersFrom(await headers()) });
-    revalidatePath("/"); revalidatePath("/settings");
+    revalidatePath("/"); revalidatePath("/sources/connections");
     const names = out.skipped.join(", ");
     const started = out.jobs.length;
     if (!started) {

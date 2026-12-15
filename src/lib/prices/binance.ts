@@ -101,12 +101,17 @@ export const binanceProvider: PriceProvider = {
    * exchange agree on.
    */
   async resolve(q): Promise<Resolution | null> {
-    const coin = (q.hints?.[0] ?? q.name ?? "").trim();
+    const hinted = q.hints?.[0];
+    const coin = (hinted ?? q.name ?? "").trim();
     if (!coin) return null;
 
     const pair = pickPair(await symbols(), coin, q.preferCurrency ?? "EUR");
     if (!pair) return null;
-    return { symbol: pair.symbol, currency: pair.currency, name: coin.toUpperCase(), exchange: "Binance" };
+    const found = { symbol: pair.symbol, currency: pair.currency, name: coin.toUpperCase(), exchange: "Binance" };
+    /* EITHER WAY THE CALLER'S OWN TEXT: a coin has no identifier for the
+       exchange to check a ticker against, so the hint is the only input when
+       there is one, and the name when there is not. */
+    return { ...found, matchedOn: hinted != null ? "hint" as const : "name" as const };
   },
 
   async history(symbol: string, from: string): Promise<Candle[]> {

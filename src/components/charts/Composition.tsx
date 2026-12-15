@@ -6,14 +6,10 @@ import { cn } from "@/lib/utils";
 import type { ChartConfig } from "@/components/evilcharts/ui/recharts-chart";
 import { EvilBarChart } from "@/components/evilcharts/charts/recharts-bar-chart";
 import { Money, WithAmounts } from "@/components/ui/money";
+import { CompositionBar } from "./CompositionBar";
 import { useChartPrivacy } from "./privacy";
 
 const { Bar, XAxis, YAxis, Tooltip } = EvilBarChart;
-
-/* A slice narrower than this is drawn at this, so it stays visible and
-   hoverable; the tooltip label carries the true figure for exactly that
-   reason — the drawn length is not the value for the smallest parts. */
-const MIN_SHARE = 0.012;
 
 /* ---------------------------------------------------------------------------
    A single stacked bar: where the money is.
@@ -65,28 +61,10 @@ export function Composition({
   return (
     <div className="flex flex-col gap-3">
       {/* ONE ROW, one series per part, stacked to the whole. */}
-      <div style={{ height: 36 }}>
-        <EvilBarChart
-          data={[Object.fromEntries([["row", "assets"], ...live.map((x, i) => [`s${i}`, Math.max(x.value, sum * MIN_SHARE)])])]}
-          config={Object.fromEntries(live.map((x, i) => [`s${i}`, {
-            label: privateText(`${x.label} — ${money(x.value, currency)} · ${pct((x.value / sum) * 100, 0)}`),
-            colors: { light: [x.color], dark: [x.color] },
-          }])) as ChartConfig}
-          layout="horizontal"
-          stackType="stacked"
-          barRadius={0}
-          className="aspect-auto h-full w-full"
-          chartProps={{ margin: { top: 0, right: 0, bottom: 0, left: 0 }, onMouseLeave: () => setHover(null) }}
-          barCategoryGap={0}
-        >
-          <XAxis type="number" hide domain={[0, "dataMax"]} />
-          <YAxis type="category" dataKey="row" hide />
-          {live.map((x, i) => (
-            <Bar key={x.label} dataKey={`s${i}`} radius={6} enableHoverHighlight />
-          ))}
-          <Tooltip valueFormatter={() => ""} />
-        </EvilBarChart>
-      </div>
+      <CompositionBar
+        parts={live.map((x) => ({ key: x.label, label: x.label, value: x.value, color: x.color }))}
+        sum={sum} currency={currency} onLeave={() => setHover(null)}
+      />
 
       {/* Debt is a CLAIM on the bar above, not a slice of it.
           Showing gross assets beside a net-worth tile with no visible

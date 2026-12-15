@@ -21,7 +21,7 @@ rather than in an environment variable.
 git clone https://github.com/italolelis/khipu.git
 cd khipu
 
-mkdir -p deploy/secrets
+mkdir -p deploy/secrets && chmod 700 deploy/secrets
 openssl rand -hex 24 > deploy/secrets/db_password
 chmod 0644 deploy/secrets/db_password
 
@@ -34,6 +34,10 @@ The first start takes a little longer, because the migration job creates the
 schema before the app is allowed to report ready. `docker compose -f
 deploy/compose.yaml ps` shows `migrate` exiting with code 0 and `khipu` becoming
 healthy.
+
+`deploy/secrets` is mode 700 on purpose: Postgres, the migration job and the app
+each read the password file as a different user, so the file itself has to be
+world-readable, and the directory is what keeps other users on the host out.
 
 Three things about this file are worth knowing before you rely on it:
 

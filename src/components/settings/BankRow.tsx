@@ -1,5 +1,5 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useCallback, useState, useTransition } from "react";
 import { AlertCircle, CheckCircle2, Circle, Clock, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { confirmKeyRevoked, connectBank, disconnectBank, switchBank } from "@/ap
 import { useRefresh } from "@/lib/use-refresh";
 import { callAction } from "@/lib/call-action";
 import { notifyJobsChanged } from "@/lib/job-events";
+import { useSyncSettled } from "@/lib/use-sync-settled";
 import { BANK_STATE_LABEL, comparisonLines, sendsLines } from "./bank-model";
 import type { BankConnectionView } from "@/services/bank-connections";
 import { isoDay } from "@/lib/iso-day";
@@ -73,9 +74,17 @@ export function BankRow({ row, canConnect, fallbackCountry }: {
   /* Renewal is the answer to a notice or an ended permission, and to nothing else. */
   const renewable = expired || row.renewalNotice !== null;
 
-  const run = (fn: () => Promise<{ ok: boolean; message: string }>, then?: (ok: boolean) => void) =>
+  /* "Syncing X…" is the reply from when the job started: take it back once X has
+     stopped (`useSyncSettled`), and re-read the row so "Synced" moves. */
+  const [syncingSince, setSyncingSince] = useState<number | null>(null);
+  const settled = useCallback(() => { setMsg(null); setSyncingSince(null); refresh(); }, [refresh]);
+  useSyncSettled(row.sourceId, syncingSince, settled);
+
+  const run = (fn: () => Promise<{ ok: boolean; message: string }>, then?: (ok: boolean) => void, sync = false) =>
     start(async () => {
       const r = await callAction(fn);
+      // Only a sync that STARTED leaves a line to take back; any other reply clears the wait.
+      setSyncingSince(sync && r.kind === "done" && r.value.ok ? Date.now() : null);
       if (r.kind !== "done") { setMsg({ ok: false, text: r.message }); return; }
       setMsg({ ok: r.value.ok, text: r.value.message });
       then?.(r.value.ok);
@@ -136,7 +145,7 @@ export function BankRow({ row, canConnect, fallbackCountry }: {
             one word per line, which is how the first capture of this row read. */}
         <div className="flex shrink-0 flex-wrap gap-1.5 max-sm:basis-full">
           {!expired && (
-            <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => startSync(row.sourceId, "recent"))}>
+            <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => startSync(row.sourceId, "recent"), undefined, true)}>
               {pending ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />} Sync
             </Button>
           )}

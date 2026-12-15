@@ -64,10 +64,12 @@
 export const TITLE_ROUTES = [
   "/settings", "/account", "/privacy", "/login", "/signup",
   /* THE TABS OF THE TWO SECTIONS ON THE LIST (ADR-0030, khipu-private#413). A tab is a route and
-     the exemption is per route, so each of Settings' other four panels and Account's
+     the exemption is per route, so each of Settings' other two panels and Account's
      other two readings is named. Same reason as their first tabs: they change
-     configuration and report nothing. */
-  "/settings/rules", "/settings/providers", "/settings/financial-profile", "/settings/preferences",
+     configuration and report nothing. `/settings/rules` left this list when the page
+     became a Transactions tab (ADR-0038): a Rule is how a queue gets emptied, not
+     configuration, and the tab leads with the count of them. */
+  "/settings/situation", "/settings/preferences",
   "/account/security", "/account/tokens",
 ] as const;
 

@@ -2,7 +2,7 @@ import { LegacyHashRedirect } from "@/components/LegacyHashRedirect";
 import { Overview } from "@/views/Overview";
 import { currentScope } from "@/lib/auth/current";
 import { sessionContext } from "@/services/operation";
-import { getIncomeFlow, getMoneyFlow, getOnboarding, getOverview, parseIncomeChoice } from "@/services/overview";
+import { getMoneyFlow, getOnboarding, getOverview } from "@/services/overview";
 
 
 // Reads SQLite on every request — this is a local single-user tool, so there
@@ -24,9 +24,7 @@ export default async function OverviewPage(
   /* THE WINDOW THE PAGE OPENS ON, read beside the overview from the same request
      (its baseline and rollup are memoised, so this is a slice, not a second read).
      Every other window is asked for when it is picked. */
-  const [data, flow, income] = await Promise.all([
-    getOverview(ctx), getMoneyFlow(ctx, { query }), getIncomeFlow(ctx),
-  ]);
+  const [data, flow] = await Promise.all([getOverview(ctx), getMoneyFlow(ctx, { query })]);
   return (
     <>
       <LegacyHashRedirect />
@@ -39,8 +37,6 @@ export default async function OverviewPage(
         data={data}
         onboarding={(await getOnboarding(ctx))}
         flow={flow}
-        income={income}
-        incomeChoice={parseIncomeChoice(query)}
       />
     </>
   );

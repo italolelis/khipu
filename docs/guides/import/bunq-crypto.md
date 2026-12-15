@@ -12,7 +12,7 @@ Your **bunq bank accounts** come in through the [bunq connection](bunq.md). Your
 
 ## Then, in Khipu
 
-Open **Import** and drop the file in.
+Open **Sources → Import** and drop the file in.
 
 ## What Khipu does with it
 
@@ -20,4 +20,4 @@ When you buy crypto in bunq, the money leaving your bank account already shows u
 
 ## Not supported yet
 
-So far Khipu reads **buy** rows. If your export contains sells or swaps, those rows are skipped and listed on the Import page, so you can see what was left out. Nothing is silently guessed.
+So far Khipu reads **buy** rows. If your export contains sells or swaps, those rows are skipped and listed under Sources → Import, so you can see what was left out. Nothing is silently guessed.

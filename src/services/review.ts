@@ -28,6 +28,7 @@ import { createRule } from "./rules";
 import { AI_PROVIDER, heldProposals, type HeldProposal } from "./ai";
 import type { ReviewGroup } from "@/domain/store";
 import { listCategories } from "@/lib/categories";
+import { memo } from "@/lib/cache";
 import { plural } from "@/lib/format";
 import { READER_RULE_PRIORITY } from "@/lib/rules";
 import { hasCredentials } from "@/lib/sources/credentials";
@@ -76,6 +77,29 @@ export type ModelRuleReview = {
 
 const isUnconfirmedModel = (r: { author: string; confirmed: boolean }) => r.author === "model" && !r.confirmed;
 
+/**
+ * HOW MANY THINGS THE REVIEW QUEUE HOLDS: uncategorised rows plus the model's Rules
+ * awaiting the reader. The one definition of the figure, so the Transactions tab,
+ * the heroes and the rail's count (#102) cannot disagree.
+ *
+ * MEMOISED PER REQUEST, which is why the rail can afford it. On a Transactions
+ * route the frame's layout and the tab strip's layout both ask, and two layouts
+ * rendering in one request would otherwise each pay for the same two reads. It is
+ * per request and never across requests (`lib/cache.ts`): a count that outlived a
+ * categorisation would nag about work already done.
+ */
+export function reviewQueueCount(scope: Ctx["scope"]): Promise<{ uncategorised: number; reviewCount: number }> {
+  return memo(`review-queue-count:${scope.userId}`, async () => {
+    const [counts, rules] = await Promise.all([
+      scope.store.reports.transactionViewCounts(), scope.store.rules.list(),
+    ]);
+    return {
+      uncategorised: counts.uncategorised,
+      reviewCount: counts.uncategorised + rules.filter(isUnconfirmedModel).length,
+    };
+  });
+}
+
 export const getNeedsReview = defineOperation({
   name: "getNeedsReview",
   permission: "khipu.transactions.read",
@@ -86,12 +110,10 @@ export const getNeedsReview = defineOperation({
        groups, which carry it. `groupCount` is null then, and not 0, because the
        groups were not read and "none" would be a claim. */
     if (input.countOnly) {
-      const [counts, rules] = await Promise.all([
-        ctx.scope.store.reports.transactionViewCounts(), ctx.scope.store.rules.list(),
-      ]);
+      const { uncategorised, reviewCount } = await reviewQueueCount(ctx.scope);
       return {
-        groups: [], groupCount: null, rowCount: counts.uncategorised, modelRules: [], aiConnected: false, held: [],
-        reviewCount: counts.uncategorised + rules.filter(isUnconfirmedModel).length,
+        groups: [], groupCount: null, rowCount: uncategorised, modelRules: [], aiConnected: false, held: [],
+        reviewCount,
       };
     }
     const limit = Math.min(Math.max(Math.trunc(input.limit ?? REVIEW_GROUP_LIMIT) || REVIEW_GROUP_LIMIT, 1), MAX_REVIEW_GROUPS);

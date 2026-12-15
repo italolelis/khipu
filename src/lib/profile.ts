@@ -209,7 +209,7 @@ export function profileBrief(p: Profile): string {
   );
   bits.push(
     `They target a ${p.preferences.targetSavingsRate}% savings rate and an emergency fund ` +
-    `covering ${p.preferences.emergencyMonths} months of committed spending.`,
+    `covering ${p.preferences.emergencyMonths} months of living costs.`,
   );
   if (p.taxNotes) bits.push(`In their own words: ${p.taxNotes}`);
   return bits.join(" ");

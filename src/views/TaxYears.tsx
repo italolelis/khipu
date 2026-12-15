@@ -89,7 +89,7 @@ export function TaxYearsView({ years }: { years: TaxYears }) {
           : <Hero label="Tax" withheld={open?.reason ?? "No Tax year has a pack yet"} />}
       notices={!leading && why === "NO_RESIDENCE" ? (
         <Callout>
-          Set your country of residence in <Link href="/settings/financial-profile" className="underline">Settings</Link>, and
+          Set your country of residence in <Link href="/settings/situation" className="underline">Settings</Link>, and
           this year&apos;s forms appear here.
         </Callout>
       ) : !leading && why === "NO_FORMS" ? (

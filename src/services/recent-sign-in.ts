@@ -1,5 +1,5 @@
 import { isRecent, SIGN_IN_AGAIN, type SignInProof } from "@/lib/auth/recent-sign-in";
-import { OperationRefused, PermissionDenied, type Ctx } from "./operation";
+import { OperationRefused, PermissionDenied, isFirstParty, type Ctx } from "./operation";
 
 /* ---------------------------------------------------------------------------
    THE CHECK EVERY SENSITIVE ACCOUNT OPERATION MAKES FIRST (khipu-private#327).
@@ -26,8 +26,8 @@ export class SignInAgain extends OperationRefused {
 }
 
 export function assertRecentSignIn(ctx: Ctx, proof: SignInProof, now?: number): void {
+  if (!isFirstParty(ctx.actor)) throw new PermissionDenied("This can only be done from a signed-in session.");
   if (ctx.actor.kind === "SYSTEM") return;
-  if (ctx.actor.kind !== "SESSION") throw new PermissionDenied("This can only be done from a signed-in session.");
   if (proof.auth === "off") return;
   if (!isRecent(proof.signedInAt, now)) throw new SignInAgain();
 }

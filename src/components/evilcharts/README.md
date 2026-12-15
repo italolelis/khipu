@@ -25,6 +25,7 @@ find and carry them:
 | `charts/recharts-sankey-chart.tsx` | `initialDimension` prop | at Recharts' default 320×200 a dense Sankey's padding exceeds its height and the first frame draws negative heights — console errors on every load |
 | `ui/recharts-tooltip.tsx` | `linkLabel`: a link named `"n0 - n20"` reads as its two ends' labels | the Sankey's nodes are named by id, and a ribbon's tooltip printed the ids |
 | `charts/recharts-sankey-chart.tsx` | `NodeLabel inline` | two-line labels collided wherever small categories sat together |
+| `ui/recharts-tooltip.tsx`, `charts/recharts-sankey-chart.tsx` | amounts use `font-display` where upstream used `font-mono` | Register sets dates and provenance in the mono and never an amount (ADR-0039) |
 
 ## Lint and the colour guard
 

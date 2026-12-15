@@ -83,6 +83,35 @@ export const listRuleCategories = defineOperation({
     })),
 });
 
+/**
+ * The Categories and rules tab's read: the categories, the rules in the order they
+ * apply, and how many transactions there are (the table's "of N" denominator).
+ *
+ * IT WAS SETTINGS' `rules` PANEL, and moved here with the page (ADR-0038) so
+ * `getSettings` stays a read of configuration only. THE RULES ARE SORTED HERE FOR
+ * DISPLAY and not in the repository: `src/domain/rules.ts` § list returns INSERTION
+ * order on purpose, because `applyRules` sorts by priority itself over twelve
+ * thousand rows and an `ORDER BY priority` in the query would look like the
+ * guarantee and get that sort deleted. THE DRIFT IS NOT READ HERE, for the reason
+ * in `app/(dashboard)/transactions/(tabs)/rules/page.tsx`.
+ */
+export const getRulesPage = defineOperation({
+  name: "getRulesPage",
+  permission: "khipu.read",
+  kind: "read",
+  run: async (ctx: Ctx, _input: void) => {
+    const [categories, rules, counts] = await Promise.all([
+      listCategories(ctx.scope), listStored(ctx.scope), ctx.scope.store.reports.counts(),
+    ]);
+    return {
+      categories,
+      /* Priority, then id, as `listRules` above: two rules at one priority keep a stable order. */
+      rules: [...rules].sort((a, b) => a.priority - b.priority || a.id - b.id),
+      transactionCount: counts.transactions,
+    };
+  },
+});
+
 /* --------------------------------- writes --------------------------------- */
 
 export type RuleFields = {

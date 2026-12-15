@@ -51,7 +51,7 @@ import type { BalanceWrites, ImportWrites } from "./imports";
 /* --- wip/147-jobs --- */
 import type { JobWrites } from "./jobs";
 /* --- end wip/147-jobs --- */
-import type { SecurityOverrides } from "./market";
+import type { SecurityLabels, SecurityOverrides } from "./market";
 import type { RuleWrites } from "./rules";
 import type { SettingsStore } from "./settings";
 /* --- khipu-private#145 --- */
@@ -221,6 +221,9 @@ export interface Store {
 
   /** Which listing of an instrument THIS reader holds. `./market.ts` § split. */
   securityOverrides: SecurityOverrides;
+
+  /** What THIS reader's imports say each security is called and is. `./market.ts` § labels. */
+  securityLabels: SecurityLabels;
 
   /** The open key/value store for state that is data rather than code. */
   settings: SettingsStore;
@@ -400,7 +403,7 @@ export type StoreFactory = (userId: UserId) => Store;
 export type { Account, AccountWrites, NewAccount } from "./accounts";
 export type { Category, CategoryWrites, NewCategory } from "./categories";
 export type { Fx, FxRate, GlobalStore, GlobalStoreFactory } from "./global";
-export type { Identities, Identity, IdentityProfile, SignInIdentity } from "./identity";
+export type { Identities, Identity, IdentityProfile, SignInIdentity, SubjectOwner } from "./identity";
 export type { Logos, StoredLogo } from "./logos";
 export type { MetaPatch, MetaStore, StoredMeta } from "./meta";
 export type {
@@ -489,7 +492,6 @@ export type {
 } from "./imports";
 export type {
   Close,
-  DeclaredCurrencies,
   NewClose,
   /* -- wip/147-portfolio: performance.ts reads the whole price and split
      history rather than one row or a count. -- */
@@ -500,6 +502,8 @@ export type {
   PriceSummary,
   Resolution,
   Securities,
+  SecurityLabel,
+  SecurityLabels,
   SecurityOverride,
   SecurityOverrides,
   Security,
@@ -583,6 +587,7 @@ export type { StoredTaxClassification } from "./tax";
 /* --- end #46 --- */
 export type {
   AccountCounts,
+  AccountActivityRow,
   AccountOverviewRow,
   DailyNet,
   FundingCredit,

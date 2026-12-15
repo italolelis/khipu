@@ -155,6 +155,8 @@ export const users = pgTable("users", {
   wrappedDek: text("wrapped_dek"),
   createdAt: integer("created_at").notNull().default(now),
   lastSeenAt: integer("last_seen_at"),
+  /** Before this, no credential of the user counts (ADR-0040). `schema.ts` carries the argument. */
+  sessionsValidAfter: integer("sessions_valid_after"),
 });
 
 /**
@@ -181,6 +183,13 @@ export const linkIntents = pgTable("link_intents", {
   expiresAt: integer("expires_at").notNull(),
   createdAt: integer("created_at").notNull().default(now),
 }, (t) => [index("link_intents_user_idx").on(t.userId)]);
+
+/** A subject the user removed, so it cannot re-attach itself (ADR-0040). `schema.ts` carries the argument. */
+export const removedIdentities = pgTable("removed_identities", {
+  userId: userId(),
+  auth0Sub: text("auth0_sub").notNull(),
+  removedAt: integer("removed_at").notNull().default(now),
+}, (t) => [primaryKey({ columns: [t.userId, t.auth0Sub] })]);
 
 export const accounts = pgTable("accounts", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -577,6 +586,19 @@ export const securityOverrides = pgTable("security_overrides", {
     .references(() => securities.id, { onDelete: "cascade" }),
   symbol: text("symbol").notNull(),
   setAt: text("set_at"),
+  /** The provider that verified it. `schema.ts` carries the argument. */
+  provider: text("provider"),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.securityId] }),
+]);
+
+/** One reader's name and class for a security. `schema.ts` carries the argument (ADR-0041). */
+export const securityLabels = pgTable("security_labels", {
+  userId: userId(),
+  securityId: text("security_id").notNull()
+    .references(() => securities.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  assetClass: text("asset_class"),
 }, (t) => [
   primaryKey({ columns: [t.userId, t.securityId] }),
 ]);

@@ -881,20 +881,7 @@ export interface paths {
         get: operations["getBankApplication"];
         put?: never;
         post?: never;
-        /**
-         * Remove your bank-connections application
-         * @description Ends every bank session at the vendor first, then removes the application. Every
-         *     bank's Connection stays (now `EXPIRED`, its permission over) and so does every
-         *     account and transaction already imported. If a session will not end the removal is
-         *     refused (`422`), naming the bank, and nothing is removed; retry, or pass
-         *     `force=true` when the key itself no longer works, in which case the sessions that
-         *     could not be ended are named in `note` and are the vendor's console's to close.
-         *     Deleting the application in the vendor's console is still yours to do. A retry
-         *     after success is `404`: `Idempotency-Key` is not offered, because ending sessions
-         *     has an effect a replay must not hide. With `dry_run=true` nothing is ended or
-         *     removed and the answer is the one a real call would give. Needs `khipu.sources.write`.
-         */
-        delete: operations["removeBankApplication"];
+        delete?: never;
         options?: never;
         head?: never;
         /**
@@ -2255,7 +2242,9 @@ export interface paths {
          *     A `contradictions` entry is a parent whose sub-limits exceed it: neither figure
          *     is changed and one of them is wrong. `under_pressure` lists budgets that charges
          *     already committed (subscriptions, property) fill or exceed, which no month's
-         *     spending report can say. Needs `khipu.budgets.read` (or `khipu.read`).
+         *     spending report can say. The income and typical spend are worked out from your
+         *     transactions, so it also needs `khipu.transactions.read`, as suggesting budgets does.
+         *     Needs `khipu.budgets.read` and `khipu.transactions.read` (or `khipu.read`).
          */
         get: operations["getBudgets"];
         put?: never;
@@ -4374,6 +4363,7 @@ export interface components {
          *     | `not-found` | 404 | No such path. |
          *     | `method-not-allowed` | 405 | The path exists, not for this method; `Allow` lists the ones it has. |
          *     | `invalid-request` | 400 | The parameters or body break the contract; see `errors`. |
+         *     | `payload-too-large` | 413 | The request body is larger than this operation accepts: 10 MB for a Statement upload, 1 MiB for any JSON body. |
          *     | `unsupported-media-type` | 415 | The body is in a format this operation does not read. |
          *     | `unauthenticated` | 401 | No usable credential. |
          *     | `forbidden` | 403 | The credential is valid and does not allow this. |
@@ -7796,9 +7786,15 @@ export interface components {
              * @example 2026-01-05
              */
             ended_on?: string | null;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Days of notice, at most a year. A longer value is refused.
+             */
             notice_days?: number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Months of minimum term, at most ten years. A longer value is refused.
+             */
             min_term_months?: number | null;
             cancel_at_term_only?: boolean;
             rollover?: string;
@@ -7811,6 +7807,14 @@ export interface components {
             trial_amount?: number | null;
             /** Format: double */
             annual_price?: number | null;
+            /**
+             * @description An `https` link on the subscription's own website (its `domain`, or a subdomain).
+             *     Anything else is refused. Setting a new link needs the owner's session, and a
+             *     token's write is refused with 403 `forbidden`, because the website it would be
+             *     checked against is a field the token writes too. A token may send the stored link back unchanged or
+             *     clear it with `null`. Changing `domain` clears a stored link that is not on the
+             *     new website.
+             */
             cancel_url?: string | null;
             reference?: string | null;
             provider_contact?: string | null;
@@ -7847,9 +7851,15 @@ export interface components {
              * @example 2026-01-05
              */
             ended_on?: string | null;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Days of notice, at most a year. A longer value is refused.
+             */
             notice_days?: number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Months of minimum term, at most ten years. A longer value is refused.
+             */
             min_term_months?: number | null;
             cancel_at_term_only?: boolean;
             rollover?: string;
@@ -7862,6 +7872,14 @@ export interface components {
             trial_amount?: number | null;
             /** Format: double */
             annual_price?: number | null;
+            /**
+             * @description An `https` link on the subscription's own website (its `domain`, or a subdomain).
+             *     Anything else is refused. Setting a new link needs the owner's session, and a
+             *     token's write is refused with 403 `forbidden`, because the website it would be
+             *     checked against is a field the token writes too. A token may send the stored link back unchanged or
+             *     clear it with `null`. Changing `domain` clears a stored link that is not on the
+             *     new website.
+             */
             cancel_url?: string | null;
             reference?: string | null;
             provider_contact?: string | null;
@@ -8281,7 +8299,7 @@ export interface components {
             cliff_months: number;
             /**
              * Format: int32
-             * @description Months from `start` to fully vested.
+             * @description Months from `start` to fully vested. At most 600 (fifty years).
              */
             total_months: number;
             /**
@@ -8671,7 +8689,7 @@ export interface components {
         Preferences: {
             /**
              * Format: decimal
-             * @description Months of committed spend the emergency fund should cover.
+             * @description Months of living costs (fixed costs and day-to-day spending, not investing) the emergency fund should cover.
              */
             emergency_months: number;
             /**
@@ -8714,6 +8732,16 @@ export interface components {
              * @description A share price older than this many days is called old.
              */
             equity_price_age_days: number;
+            /**
+             * Format: int32
+             * @description A Source on sync whose newest day is older than this many days is called stale.
+             */
+            sync_stale_days: number;
+            /**
+             * Format: int32
+             * @description A Source read from files whose newest day is older than this many days is called stale.
+             */
+            file_stale_days: number;
             risk_tolerance: string;
             /** Format: decimal */
             horizon_years: number;
@@ -8788,6 +8816,10 @@ export interface components {
             concentration_warn?: number;
             /** Format: int32 */
             equity_price_age_days?: number;
+            /** Format: int32 */
+            sync_stale_days?: number;
+            /** Format: int32 */
+            file_stale_days?: number;
             risk_tolerance?: string;
             /** Format: decimal */
             horizon_years?: number;
@@ -11384,42 +11416,6 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    removeBankApplication: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-                /** @description Remove the application even when a session could not be ended. */
-                force?: boolean;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /**
-             * @description The application is gone. `effects` counts `ended_sessions`, `failed_sessions`
-             *     and `connections_kept`; `note` says what to do next.
-             */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Deleted"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

@@ -5,7 +5,7 @@ import type { CardPatch } from "@/lib/profile-cards";
 import { useRefresh } from "@/lib/use-refresh";
 
 /* ---------------------------------------------------------------------------
-   The one way a Financial profile card saves, and the input style they share (khipu-private#436).
+   The one way a card on Your situation saves, and the input style they share (khipu-private#436).
    Apart from `profile-card.tsx` only because a file that exports a hook beside its
    components cannot be hot-reloaded as one.
 

@@ -32,8 +32,9 @@
  * permanently at the only moment it has no data to lose; a port handing back a
  * connection would leave that race to each adapter to remember. And the row is
  * three columns, so the one deliberately cross-user read in the app cannot widen
- * into a cross-user read of anybody's finances — the same bargain `./market.ts`
- * § DeclaredCurrencies strikes for currency codes.
+ * into a cross-user read of anybody's finances. (A second one, every reader's
+ * currency codes for the FX sync, was removed with ADR-0041: each reader's sync
+ * now asks for their own.)
  *
  * THE CLI ASKS THE SAME QUESTIONS, which is why the answer carries an email.
  * `scripts/_scope.ts` is the exact twin of `src/lib/auth/current.ts` — a script
@@ -61,6 +62,16 @@ export type Identity = {
   auth0Sub: string | null;
   /** What an operator types after `--user`, and what the CLI prints back. */
   email: string | null;
+};
+
+/**
+ * The user a subject resolves to, with the one more thing a request needs to know
+ * about them: the moment before which none of their credentials counts (ADR-0040).
+ * Carried on the read that already finds the user, so checking it costs nothing.
+ */
+export type SubjectOwner = Identity & {
+  /** Seconds since the epoch; null when nothing has been ended. */
+  sessionsValidAfter: number | null;
 };
 
 /**
@@ -101,8 +112,15 @@ export interface Identities {
    */
   all(): Promise<Identity[]>;
 
-  /** The user holding this provider subject, on ANY of their Identities, or `undefined`. */
-  bySub(auth0Sub: string): Promise<Identity | undefined>;
+  /**
+   * The user holding this provider subject, on ANY of their Identities, or `undefined`.
+   * With the user's session cutoff (ADR-0040): the API's door and sign-in ride on this
+   * read at no extra cost. THE PROXY DOES NOT: it runs before any page and has found no
+   * user yet, so `credentialEnded` (and `oidcProxy`) make their own `bySub` read per
+   * signed-in request, a second indexed read beside sign-in's. Measured at about 0.1 ms
+   * on SQLite in the test store (ticket 02's report); a pool round trip on Postgres.
+   */
+  bySub(auth0Sub: string): Promise<SubjectOwner | undefined>;
 
   /**
    * The user an operator named, by id or by email, or `undefined`.
@@ -165,8 +183,19 @@ export interface Identities {
    */
   adoptLegacySub(sub: string, claims: { email: string | null; emailVerified: boolean }): Promise<Identity | undefined>;
 
-  /** Give an existing user one more sign-in Identity. */
+  /**
+   * Give an existing user one more sign-in Identity. Attaching a subject the user had
+   * removed forgets the removal (ADR-0040): the only callers that reach here with one are
+   * the deliberate ones, because the verified-email join refuses a removed subject first.
+   */
   attach(userId: string, identity: SignInIdentity): Promise<void>;
+
+  /**
+   * Whether this user removed this subject and has not linked it again (ADR-0040). The
+   * verified-email join asks before it joins: without the record, a detached subject
+   * signing in again matched the user's other Identity by email and re-attached itself.
+   */
+  wasRemoved(userId: string, sub: string): Promise<boolean>;
 
   /**
    * Take one sign-in Identity off a user (khipu-private#310). Scoped by BOTH the user and the subject,
@@ -177,6 +206,9 @@ export interface Identities {
    * Postgres, and a SQLite transaction is synchronous). A caller that read the list
    * first and deletes after can be interleaved by a second request doing the same, and
    * both would pass a check made outside; this is the check that cannot be.
+   *
+   * `"removed"` ALSO RECORDS THE REMOVAL, in the same transaction (ADR-0040), so the
+   * subject cannot join this user again by its email: see `wasRemoved`.
    */
   detach(userId: string, sub: string): Promise<"removed" | "missing" | "last">;
 

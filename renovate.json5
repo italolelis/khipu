@@ -93,10 +93,19 @@
     schedule: null,
     minimumReleaseAge: null,
     labels: ["dependencies", "security"],
-    // Green CI on a security patch is a merge, not a queue. A major still
-    // falls to the rule below, which is the right way round: an advisory is
-    // a reason to hurry, not a reason to skip reading a breaking change.
-    automerge: true,
+    /*
+      NO `automerge` KEY HERE, ON PURPOSE. This block used to say `automerge:
+      true`, and its comment claimed a major or a storage package still fell to
+      the `automerge: false` rules below. Renovate's docs do not say which of
+      the two wins when they both match an alert PR (the alert's options are
+      applied as their own rule, and nothing documents it ranking below
+      `packageRules`), so that claim rested on an ordering nobody could read.
+      Leaving the key out removes the question: a vulnerability fix inherits the
+      top-level `automerge: true`, which the major rule and the storage rule
+      then switch off, and nothing here can switch it back on. An advisory is a
+      reason to hurry (no schedule, no release-age delay, above), not a reason
+      to skip reading a breaking change or an adapter CI cannot see.
+    */
   },
 
   packageRules: [

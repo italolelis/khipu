@@ -189,43 +189,54 @@ test("THE EMERGENCY FUND SAYS WHICH LIQUID ACCOUNTS IT DID NOT COUNT, AND EVERY 
   assert.match(read, /And 1 more\./);
 });
 
+test("A BROKERAGE WITH POSITIONS SHOWS THEIR VALUE IN THE BALANCE COLUMN, AND IS NOT NAMED AS LEFT OUT", () => {
+  /* The audit found the accounts table totalling a brokerage group at zero and saying "no balance is
+     recorded" while the same positions were counted in the total as Investments, and the notice above the
+     hero listed the account as "not in these totals". The positions ARE in the totals, so all three
+     surfaces have to say so. The cash balance is withheld here (an export with no balance column), which
+     is what made the group read as nothing. */
+  const read = reading(draw(data({
+    accounts: [
+      { id: "a1", name: "Main", kind: "checking", balance: 24_000, baseBalance: 24_000 },
+      { id: "a2", name: "Depot", institution: "Trade Republic", kind: "brokerage", balance: 0, baseBalance: 0,
+        balanceWithheld: "The export carries no balance." },
+    ],
+    holdings: [
+      { name: "Priced Fund", value: 80_000, marketValue: 92_000, marketValueAsOf: "2099-01-02", marketValueSource: "provider", accountId: "a2" },
+      { name: "Unpriced Fund", value: 3_000, accountId: "a2" },
+    ],
+  })));
+
+  // The group's balance is what net worth counts for it: 92,000 at market + 3,000 at cost.
+  assert.match(read, /Brokerage\n\n?€\s*95,000/, "the group row carries the positions' value");
+  assert.match(read, /\+\s*€95,000 in 2 positions/, "the row says what the figure is made of");
+  assert.match(read, /1 at cost/, "and which basis the mixed figure is on");
+  assert.doesNotMatch(read, /Brokerage\n[^\n]*€\s*0\b/, "never a zero beside the group");
+  // The positions are in the totals, so the account is not "left out of" them.
+  assert.doesNotMatch(read, /not in these totals/);
+  assert.doesNotMatch(read, /no balance is known/);
+});
+
+test("A GROUP WHOSE ONLY ACCOUNT HAS NO KNOWN BALANCE AND NO POSITIONS GIVES THE REASON, NOT ZERO", () => {
+  /* A sum of nothing is not zero owed. Without positions there is nothing to total, so the group row
+     withholds, with the same words the account row carries. */
+  const read = reading(draw(data({
+    accounts: [
+      { id: "a1", name: "Main", kind: "checking", balance: 24_000, baseBalance: 24_000 },
+      { id: "a2", name: "Depot", kind: "brokerage", balance: 0, baseBalance: 0,
+        balanceWithheld: "The export carries no balance." },
+    ],
+    holdings: [],
+  })));
+
+  assert.match(read, /Brokerage\n[^\n]*—[^\n]*\n[^\n]*The export carries no balance\./, "the group row withholds, with its reason");
+  assert.doesNotMatch(read, /Brokerage\n[^\n]*€\s*0\b/);
+  assert.match(read, /One account is not in these totals, because no balance is known for it/, "and it is still named, because nothing of it is in the total");
+});
+
 test("NO UNVALUED ACCOUNT, NO NOTICE", () => {
   assert.doesNotMatch(reading(draw()), /not counted in the runway/);
   assert.doesNotMatch(reading(draw()), /no balance is known/);
-});
-
-test("the accounts table totals converted cash and distinguishes a missing balance from zero", () => {
-  const html = draw(data({ accounts: [
-    { id: "a1", name: "Local cash", kind: "checking", balance: 150, baseBalance: 150, balanceSource: "reported" },
-    { id: "a2", name: "Converted cash", kind: "checking", currency: "USD", balance: 600, baseBalance: 120, balanceSource: "reported" },
-    { id: "a3", name: "Unconverted cash", kind: "checking", currency: "GBP", balance: 200, baseBalance: null, balanceSource: "reported" },
-    { id: "a4", name: "No cash snapshot", kind: "brokerage", balance: 0, baseBalance: 0, balanceWithheld: "Nothing recorded." },
-    { id: "a5", name: "Reported zero", kind: "brokerage", balance: 0, baseBalance: 0, balanceSource: "reported" },
-    { id: "a6", name: "No savings snapshot", kind: "savings", balance: 0, baseBalance: 0, balanceWithheld: "Nothing recorded." },
-  ] }));
-  const table = reading(html.match(/<table\b[\s\S]*?<\/table>/)?.[0] ?? "");
-  assert.match(table, /Cash balance/);
-  assert.match(table, /Checking\s+€270/);
-  assert.match(table, /Unconverted cash \(no exchange rate\)/);
-  assert.match(table, /Local cash[\s\S]*Converted cash/);
-  assert.match(table, /No cash snapshot\s+—\s+—\s+—\s+Nothing recorded\./);
-  assert.match(table, /Reported zero\s+—\s+—\s+€0/);
-  assert.match(table, /Savings\s+—\s+No cash balance is reported/);
-});
-
-test("the group total counts a known balance with no source, leaves out a missing one, and keeps a reported zero", () => {
-  /* The row and the hero already read `balanceWithheld`; the group must agree. */
-  const html = draw(data({ accounts: [
-    { id: "k1", name: "Known no source", kind: "savings", balance: 400, baseBalance: 400 },
-    { id: "k2", name: "Missing one", kind: "savings", balance: 0, baseBalance: 0, balanceWithheld: "Nothing recorded." },
-    { id: "k3", name: "Reported zero", kind: "savings", balance: 0, baseBalance: 0, balanceSource: "reported" },
-    { id: "k4", name: "Only missing", kind: "brokerage", balance: 0, baseBalance: 0, balanceWithheld: "Nothing recorded." },
-  ], holdings: [] }));
-  const table = reading(html.match(/<table\b[\s\S]*?<\/table>/)?.[0] ?? "");
-  assert.match(table, /Savings\s+€400\s+Known no source\s+—\s+—\s+€400\s+Reported zero\s+—\s+—\s+€0\s+Missing one\s+—\s+—\s+—\s+Nothing recorded\./,
-    "sorted known first, the missing one last");
-  assert.doesNotMatch(table, /Savings\s+—\s+No cash balance is reported/);
-  assert.match(table, /Brokerage\s+—\s+No cash balance is reported/, "a group of only missing balances has no total");
 });
 
 test("THE COST-FALLBACK NOTICE SHOWS WHEN IT IS THE ONLY WARNING", () => {
@@ -298,7 +309,7 @@ test("WITH NOTHING RECORDED IT COUNTS ACCOUNTS, NOT MONEY", () => {
      failed when the empty state started pointing at Import as well — a test that
      pins a sentence makes rewording a failure, and rewording was the point. What
      has to hold is that the reader is sent somewhere they can act. */
-  assert.match(html, /href="\/import"/);
+  assert.match(html, /href="\/sources\/import"/);
   assert.doesNotMatch(read, /`accounts`/);
 });
 

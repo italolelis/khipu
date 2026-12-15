@@ -1,11 +1,11 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { startSyncAll } from "@/app/sources/actions";
 import { callAction } from "@/lib/call-action";
-import { notifyJobsChanged } from "@/lib/job-events";
+import { JOBS_FINISHED, notifyJobsChanged } from "@/lib/job-events";
 import { Section } from "@/components/ui/section";
 import { Info } from "@/components/ui/info";
 import { cn } from "@/lib/utils";
@@ -41,6 +41,7 @@ export function GettingStarted({
 }) {
   const [syncing, start] = useTransition();
   const [result, setResult] = useState<string | null>(null);
+  const [started, setStarted] = useState(false);
 
   /* THE BUTTON DOES THE THING. Someone with sources already connected was told
      to "connect or import" and handed a link to the settings page they had
@@ -50,8 +51,19 @@ export function GettingStarted({
     setResult(null);
     const r = await callAction(startSyncAll);
     setResult(r.kind === "done" ? r.value.message : r.message);
+    setStarted(r.kind === "done" && r.value.ok);
     notifyJobsChanged();
   });
+
+  /* "Syncing 3 sources…" is the reply from when they STARTED, and stayed on screen
+     after every one had finished. This button syncs everything, so it is taken back
+     when everything has stopped, which is exactly what `JOBS_FINISHED` says. */
+  useEffect(() => {
+    if (!started) return;
+    const clear = () => { setResult(null); setStarted(false); };
+    window.addEventListener(JOBS_FINISHED, clear);
+    return () => window.removeEventListener(JOBS_FINISHED, clear);
+  }, [started]);
 
   if (state.done === state.total) return null;
 

@@ -26,6 +26,14 @@ strictly in the future; the boundary with Transaction is today and nothing
 straddles it.
 _Avoid_: Forecast, projection, prediction
 
+**Commitment scope**:
+Which kind of Expectation a charge is: subscriptions, memberships and insurance (what a
+reader could cancel), other recurring costs (rent, utilities, childcare), or property
+(instalments, loan repayments, costs invoiced and unpaid). Declared by the source that emits
+the charge. "Committed" is never a bare word on a screen: a figure says which scopes it holds,
+and Cashflow's Committed tab adds them up from the same charges, so its rows sum to its total.
+_Avoid_: Category (that is the reader's filing), kind (a subscription's own `kind` is finer)
+
 **Balance**:
 What an account holds, at a stated date. Two provenances and they are not
 interchangeable — `reported`, which the institution said, and `derived`, which
@@ -71,8 +79,12 @@ asset class on top of an absence.
 A tradable instrument the app can price, identified by an opaque key. That key
 is an ISIN wherever one exists, because an ISIN is guaranteed by somebody else;
 where none exists it is a namespaced substitute and the guarantee is weaker.
-Global, not per-owner: an identifier-to-ticker mapping is shared knowledge, and
-only a correction to it is personal.
+Global, not per-owner: an identifier-to-ticker mapping is shared knowledge.
+What is personal sits beside it: a correction to the listing, and the name and
+asset class the reader's own imports gave it (ADR-0041). The shared row keeps
+the first class it learned, which routes the shared row's pricing; a reader
+whose own class routes to the other provider is priced there on a listing of
+their own.
 
 **Holding**:
 A quantity of one Security owned right now, in one account, with what was paid
@@ -747,6 +759,20 @@ money comes from: Salary, Dividends, Rent, Side work. Not a second thing beside
 the Category: a deposit is filed in exactly one place, so "income by stream" and
 "income by Category" can never disagree.
 _Avoid_: Income source (a Source is an institution), revenue line.
+
+**Left over**:
+Money in, less what was spent and what was invested, over a window of Closed
+months. The money that was given no job. Not the savings rate: investing counts
+toward saving and is already subtracted here, so a month can save a fifth of its
+income and leave nothing over.
+_Avoid_: Surplus, unallocated surplus, savings.
+
+**Living costs**:
+Fixed costs and day-to-day spending: what it costs to live for a month, without
+investing. What an emergency fund is measured in, and what the runway is divided
+by: contributions are the first thing a shock stops, so counting them would make
+the runway shorter the more a reader saves.
+_Avoid_: Committed spend (that is a Commitment scope, looking forward), expenses.
 
 ### How data gets in
 

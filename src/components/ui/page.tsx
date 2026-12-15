@@ -207,8 +207,18 @@ export function Page(props: PageProps) {
            that, which turns six tests red. */
         <div
           data-slot="hero-card"
+          data-band="ink"
           className={cn(
-            "flex flex-col gap-3.5 rounded-xl border border-border bg-card px-4 py-3.5 sm:gap-4 sm:px-6 sm:py-5",
+            /* THE INK BAND (ADR-0039). `dark` puts the night tokens on this element
+               and everything inside it, in EITHER theme: the band is ink on paper
+               in light mode and a raised surface in dark mode, so what sits in it
+               (the figure, the tiles, a callout, a chart's slots, `--pos` and
+               `--neg`) has to be the step validated for a dark surface, and the
+               `dark:` variants inside have to flip with it. The fill, the tile
+               step and the rules are `--band*` in `globals.css` § The ink band.
+               THE BORDER IS GONE: an ink slab needs none, and a raised surface in
+               dark mode is separated from the ground by lightness. */
+            "dark flex flex-col gap-3.5 rounded-xl px-4 py-3.5 sm:gap-4 sm:px-6 sm:py-5",
             /* BESIDE: a grid on a wide screen with the figure in the first column and
                the row in the second; anything else spans both, under them. */
             props.statsBeside && props.stats && "lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-center lg:gap-x-8",
@@ -302,6 +312,12 @@ export function PageTitle({ children, description }: { children: ReactNode; desc
  * put the page at 3.81 phone screens against its 3.75 line, and four full-width
  * tiles of one row read as a list rather than as one figure each. Two pairs keep
  * them a row — the same move the overview's gauges were laid out with before.
+ *
+ * TWO OR THREE ARE A LIST ON A PHONE, one line each. Stacked as tiles they were
+ * three 110px slabs, and on /budget the figure, its three terms and one notice
+ * filled the whole first screen of a 390px phone before the table the route is
+ * named for began. Each tile becomes label and note on the left, figure on the
+ * right (`Stat` reads `data-phone`), which keeps every word and halves the height.
  */
 export function StatRow({ children, beside = false }: { children: ReactNode; beside?: boolean }) {
   const n = tileCount(children);
@@ -314,8 +330,9 @@ export function StatRow({ children, beside = false }: { children: ReactNode; bes
   }
 
   return (
-    <div className={cn(
-      "grid gap-3",
+    <div data-phone={n === 2 || n === 3 ? "list" : undefined} className={cn(
+      "group/stats grid gap-3",
+      (n === 2 || n === 3) && "max-sm:gap-2",
       n <= 1 ? "grid-cols-1"
         : n === 2 ? "sm:grid-cols-2"
         : n === 3 ? "sm:grid-cols-2 lg:grid-cols-3"

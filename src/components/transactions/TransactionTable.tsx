@@ -281,8 +281,8 @@ export function TransactionTable({
       {rows.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border px-6 py-16 text-center text-[13px] text-muted-foreground">
           No transactions yet.{" "}
-          <Link href="/import" className="underline">Bring a statement in</Link>, connect a
-          source under <Link href="/settings" className="underline">Settings</Link> and hit
+          <Link href="/sources/import" className="underline">Bring a statement in</Link>, connect a
+          source under <Link href="/sources/connections" className="underline">Connections</Link> and hit
           Sync, or add one by hand.
         </div>
       ) : (
@@ -304,6 +304,16 @@ export function TransactionTable({
           },
           {
             key: "description", header: "Description",
+            /* THE FOOTER SAYS WHAT IT TOTALS (khipu-private#107). The figure under the
+               amount column is the server's sum over the whole filter, and a reader
+               on page 1 of 37 cannot tell that from the page's own: "Net of all 906
+               matches" names the set, from the same `total` the header counts. Net,
+               because the rows run both ways and the sum is money in less money out. */
+            total: () => (
+              <span data-slot="footer-scope" className="font-normal text-muted-foreground">
+                {total === 1 ? "Net of this match" : `Net of all ${total.toLocaleString()} matches`}
+              </span>
+            ),
             sort: (r) => r.counterparty ?? r.description,
             search: (r) => `${r.description} ${r.counterparty ?? ""} ${r.account}`,
             render: (r) => (
@@ -411,7 +421,21 @@ export function TransactionTable({
                   </button>
                 );
               }
-              if (r.isInternal) return <Badge variant="outline">internal</Badge>;
+              /* A MISSING CATEGORY IS A TASK AND AN INTERNAL ROW IS NOT SPENDING
+                 (khipu-private#107). The wording is the reader's, not the schema's:
+                 "Not sorted yet" is what the band above counts as left to sort, and
+                 "Between your accounts" says why the row is in no budget. Both stay
+                 buttons, because the drawer is where either is settled. */
+              if (r.isInternal) {
+                return (
+                  <button
+                    type="button" onClick={() => setOpenRow(r)} aria-haspopup="dialog"
+                    className="text-left text-[12px] text-muted-foreground hover:underline"
+                  >
+                    Between your accounts
+                  </button>
+                );
+              }
               const c = r.categoryId ? catById.get(r.categoryId) : null;
               return (
                 <div className="flex items-center gap-1.5">
@@ -423,7 +447,7 @@ export function TransactionTable({
                       !r.categoryId && "text-[var(--chart-4)]",
                     )}
                   >
-                    {c ? c.name : "\u2014 uncategorised \u2014"}
+                    {c ? c.name : "Not sorted yet"}
                   </button>
                   {r.manual && <Badge variant="secondary" className="font-normal">manual</Badge>}
                 </div>

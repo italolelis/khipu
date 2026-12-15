@@ -97,6 +97,16 @@ test("CREATE IS 201 WITH LOCATION, AUDITED WITH THE TOKEN, AND ITS FIGURES ARE N
   assert.equal((await callApi("GET", `/api/subscriptions/${sub.id}`, { headers })).status, 200);
 });
 
+test("A TOKEN SETTING A NEW CANCELLATION LINK IS 403 forbidden, NOT A 422 ABOUT THE LINK", async () => {
+  const { headers } = await person();
+  const made = (await callApi("POST", "/api/subscriptions", {
+    headers, json: { name: "Gym", amount: 30, cycle: "MONTHLY", domain: "gym.example" },
+  })).body as Wire;
+  const r = await merge(`/api/subscriptions/${made.id}`, headers, { cancel_url: "https://gym.example/cancel" });
+  assert.equal(r.status, 403);
+  assert.equal((r.body as { type: string }).type, "https://khipu.money/problems/forbidden");
+});
+
 test("A SUBSCRIPTION WITH NO PRICE WITHHOLDS ITS COST WITH A REASON, NEVER A ZERO", async () => {
   const { headers } = await person();
   const r = await callApi("POST", "/api/subscriptions", { headers, json: { name: "Mystery" } });

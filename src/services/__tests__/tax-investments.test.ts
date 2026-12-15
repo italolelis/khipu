@@ -62,10 +62,13 @@ const holding = (acct: string, isinOf: string, assetClass: string): RawHolding =
 
 async function load(ctx: Ctx, source: string, accounts: RawAccount[], transactions: RawTransaction[], holdings: RawHolding[] = []) {
   await ingest(ctx.scope, source, { accounts, transactions, holdings, warnings: [] });
-  /* The shared Security, as the price sync files it with the class the Source
-     stated: what survives once a position is sold and its holding is gone. */
+  /* The Security and this reader's label, as the price sync files them with the
+     class the Source stated: what survives once a position is sold and its
+     holding is gone. The LABEL is what the tax read takes, because the shared
+     row's class is whichever reader filed it first (ADR-0041). */
   for (const h of holdings) {
     await ctx.scope.shared.securities.upsert({ id: h.isin!, isin: h.isin!, name: h.name, assetClass: h.assetClass ?? null });
+    await ctx.scope.store.securityLabels.record({ securityId: h.isin!, name: h.name, assetClass: h.assetClass ?? null });
   }
 }
 

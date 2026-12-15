@@ -3,7 +3,7 @@ import type { Transaction } from "@/domain/transactions";
 import { isReward } from "@/lib/rewards";
 import { normaliseSecurityId } from "@/lib/security-id";
 import { CRYPTO_ASSET_CLASS, CRYPTO_PROVIDER } from "@/lib/prices/routing";
-import { securityKeyFor, symbolsFor } from "@/lib/prices/sync";
+import { readerSecurities, securityKeyFor, symbolsFor } from "@/lib/prices/sync";
 import { transact, type Scope } from "@/lib/scope";
 
 /* ---------------------------------------------------------------------------
@@ -119,15 +119,19 @@ export async function repairBinanceImportOf(scope: Scope, apply: boolean): Promi
   /* THE SECURITIES THIS READER OWNS, because `securities` is shared and a repair run for
      one user must not rewrite a row only another user trades. */
   const holdings = await scope.store.holdings.list();
-  /* THE FIRST HOLDING'S NAME, as `syncSecurities` takes it, or a sync and a repair rename each other. */
-  const heldName = new Map(holdings.map((h) => [securityKeyFor(h), h.name] as const).reverse());
+  /* THE LAST HOLDING'S NAME, as `readerSecurities` shows it, or a sync and a repair rename each other. */
+  const heldName = new Map(holdings.map((h) => [securityKeyFor(h), h.name] as const));
   const mine = new Set((await scope.store.reports.tradedSecurities()).map((r) => normaliseSecurityId(r.id)));
   for (const id of heldName.keys()) mine.add(id);
-  const coins = (await scope.shared.securities.list()).filter((s) => s.id.startsWith("coin:") && mine.has(s.id));
+  /* AS THIS READER SEES THEM (ADR-0041): the shared row keeps its first name, and the reader's own
+     name and class live in their label, which is what the repair writes. */
+  const coins = (await readerSecurities(scope)).filter((s) => s.id.startsWith("coin:") && mine.has(s.id));
 
   /* THE NAME `syncSecurities` WOULD GIVE IT NOW: the holding's own, else the coin's ticker. */
   const wantedName = (id: string) => heldName.get(id) ?? id.slice(5);
-  const toName = coins.filter((s) => s.name !== wantedName(s.id) || s.assetClass !== CRYPTO_ASSET_CLASS);
+  /* A SHARED ROW WITH NO CLASS takes the coin's: the one write to it an import may still make. */
+  const toName = coins.filter((s) => s.name !== wantedName(s.id) || s.assetClass == null
+    || (s.readerClass ?? s.assetClass) !== CRYPTO_ASSET_CLASS);
   /* A LISTING THE READER TYPED IS THEIRS. It was checked at the provider stored here, so clearing that
      would send their ticker to an exchange that may not know it. */
   const typed = await symbolsFor(scope);
@@ -195,9 +199,11 @@ export async function repairBinanceImportOf(scope: Scope, apply: boolean): Promi
         /* Else the sync's own row, which is already right. */
       }
       for (const s of toName) {
+        /* The shared row takes the class only while it has none; the label is this reader's. */
         await shared.securities.upsert({
           id: s.id, isin: s.isin, name: wantedName(s.id), assetClass: CRYPTO_ASSET_CLASS,
         });
+        await tx.store.securityLabels.record({ securityId: s.id, name: wantedName(s.id), assetClass: CRYPTO_ASSET_CLASS });
       }
       for (const s of toReroute) await shared.securities.unresolve(s.id);
       for (const h of toUnvalue) await tx.store.holdings.clearProviderValue(h.id);

@@ -411,3 +411,13 @@ test("a contract that genuinely renews for another term still repeats its cliff"
 test("a contract that simply ends demands no decision once its term is up", () => {
   assert.equal(nextDecision(contract({ rollover: "none" }), "2026-07-27"), null);
 });
+
+test("terms no contract has are no deadline, not a crash", () => {
+  const monster = { ...base, noticeDays: 1_000_000_000 };
+  assert.equal(nextDecision(monster, "2026-07-20"), null);
+  assert.equal(nextDecision({ ...monster, trialEndsOn: "2026-08-01" }, "2026-07-20"), null);
+  assert.equal(committedUntil({ ...base, minTermMonths: 1_000_000_000 }, "2026-07-20"), null);
+  assert.equal(
+    nextDecision({ ...base, minTermMonths: 1_000_000_000, cancelAtTermOnly: true }, "2026-07-20"), null,
+  );
+});

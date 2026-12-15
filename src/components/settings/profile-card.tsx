@@ -13,7 +13,7 @@ import { fieldClass } from "./profile-card-save";
 import { cn } from "@/lib/utils";
 
 /* ---------------------------------------------------------------------------
-   What the three Financial profile cards share (khipu-private#436): the input style, a numeric
+   What the three cards on Your situation share (khipu-private#436): the input style, a numeric
    row, a field's hint, and the one way a card saves.
 
    THE SAVE IS PER CARD, AND THAT IS THE POINT OF THE FILE. A card builds a patch of

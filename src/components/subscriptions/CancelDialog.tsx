@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Callout } from "@/components/ui/section";
 import { draftCancellation } from "@/app/subscriptions/actions";
 import type { Letter } from "@/lib/subscriptions/letter";
-import { Dt } from "@/components/ui/date-text";
+import { Dt, WithDates } from "@/components/ui/date-text";
 
 /* ---------------------------------------------------------------------------
    Help with the cancelling, which is the mechanical part people get wrong.
@@ -25,6 +25,15 @@ import { Dt } from "@/components/ui/date-text";
    document has to be read before the document, or it is read after the document
    has already been sent.
 --------------------------------------------------------------------------- */
+
+/* ITS OWN COMPONENT so a test can hand it warnings: the dialog fetches the
+   letter after mounting, so a server render of it has none (#35). The builder
+   writes ISO into these sentences. */
+export function CancelWarnings({ warnings }: { warnings: string[] }) {
+  return warnings.map((w) => (
+    <Callout key={w} variant="warn"><WithDates text={w} /></Callout>
+  ));
+}
 
 export function CancelDialog({
   id, name, cancelUrl, onClose,
@@ -92,9 +101,7 @@ export function CancelDialog({
         {error && <p className="text-[12px] text-destructive">{error}</p>}
 
         {/* Read before the letter, not after it has been sent. */}
-        {letter?.warnings.map((w) => (
-          <Callout key={w} variant="warn">{w}</Callout>
-        ))}
+        {letter && <CancelWarnings warnings={letter.warnings} />}
 
         {letter && (
           <>

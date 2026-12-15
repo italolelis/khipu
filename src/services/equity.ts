@@ -45,6 +45,7 @@ import { getProfile } from "@/lib/profile";
 import { getCredentials, hasCredentials } from "@/lib/sources/credentials";
 import { today } from "@/lib/subscriptions/cadence";
 import type { Scope } from "@/lib/scope";
+import { assertAiEnabled } from "./ai-switch";
 import { guarded } from "./ai";
 import { defineJobOperation } from "./jobs";
 import {
@@ -110,6 +111,7 @@ async function grantViewOf(ctx: Ctx, id: number): Promise<GrantView & { baseCurr
 
 /** The key, or a sentence a reader can act on. */
 async function apiKeyOf(scope: Scope): Promise<string> {
+  await assertAiEnabled(scope); // the master switch, before the key is even read (ai-switch.ts)
   let creds;
   try { creds = await getCredentials(scope, "openrouter"); } catch (e) {
     throw new OperationRefused(e instanceof Error ? e.message : "OpenRouter's key cannot be read.");

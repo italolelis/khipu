@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { mergedPeriods } from "@/db/rollup";
 import { providerIdFor } from "@/lib/prices/routing";
 import { applyRules, ruleGuard, SEED_RULES } from "@/lib/rules";
-import { securityCoverage, syncSecurities } from "@/lib/prices/sync";
+import { readerSecurities, securityCoverage, syncSecurities } from "@/lib/prices/sync";
 import { globalScope, scopeFor } from "@/lib/scope";
 import { repairBinanceImport } from "@/services/prices";
 import { systemContext } from "@/services/operation";
@@ -86,7 +86,7 @@ test("APPLY MARKS THE FILLS, FIXES THE COIN, AND SECOND APPLY FINDS NOTHING", as
   );
 
   const sec = await shared.securities.find(ID);
-  assert.equal(sec?.name, COIN);
+  assert.equal((await readerSecurities(scope)).find((s) => s.id === ID)?.name, COIN, "the reader's own name, in their label");
   assert.equal(sec?.assetClass, "crypto");
   assert.equal(sec?.provider, null, "a stored provider outranks the class, so it has to go with the symbol");
   assert.equal(sec?.symbol, null);
@@ -208,7 +208,7 @@ async function misrouted(label: string, name = "Binance") {
 test("A LISTING THE READER TYPED IS LEFT, WITH THE VALUE IT PRICED, AND IS NOT FLAGGED", async () => {
   const { own, id, value } = await misrouted("typed");
   const before = await securityCoverage(own);
-  await own.store.securityOverrides.set(id, "TYPEDQ-EUR", "2026-01-02");
+  await own.store.securityOverrides.set(id, "TYPEDQ-EUR", "2026-01-02", "yahoo");
   assert.equal((await securityCoverage(own)).misrouted, before.misrouted - 1);
 
   const n = await repairBinanceImport(systemContext(own), { apply: true });
@@ -259,7 +259,7 @@ test("ONE USER'S RUN CHANGES THE SHARED COIN FOR EVERYONE, AND NOTHING THAT IS A
     accountId: theirs.account.id, name: mine.coin, value: 10, shares: 1, assetClass: "crypto", symbolHint: mine.coin,
     marketValue: 777, marketValueAsOf: "2026-01-01", marketValueSource: "provider",
   }]);
-  await theirs.own.store.securityOverrides.set(mine.id, "TYPEDQ-EUR", "2026-01-02");
+  await theirs.own.store.securityOverrides.set(mine.id, "TYPEDQ-EUR", "2026-01-02", "yahoo");
   const stored = async () => ({
     transactions: await theirs.own.store.transactions.list(), holdings: await theirs.own.store.holdings.list(),
     typed: await theirs.own.store.securityOverrides.list(),

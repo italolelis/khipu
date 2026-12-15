@@ -30,7 +30,9 @@ function preferencesToWire(p: Preferences): WirePreferences {
     cash_benchmark_rate: p.cashBenchmarkRate,
     target_savings_rate: p.targetSavingsRate, net_monthly_income: p.netMonthlyIncome,
     concentration_warn: p.concentrationWarn,
-    equity_price_age_days: p.equityPriceAgeDays, risk_tolerance: word(p.riskTolerance),
+    equity_price_age_days: p.equityPriceAgeDays, 
+    sync_stale_days: p.syncStaleDays, file_stale_days: p.fileStaleDays,
+    risk_tolerance: word(p.riskTolerance),
     horizon_years: p.horizonYears, retirement_date: p.retirementDate,
     expected_real_return: p.expectedRealReturn, retirement_monthly_funding: p.retirementMonthlyFunding,
     target_retirement_income: p.targetRetirementIncome, withdrawal_rate: p.withdrawalRate,
@@ -68,6 +70,8 @@ function preferencesFromWire(w: WirePrefsPatch): Partial<Preferences> {
   set("netMonthlyIncome", w.net_monthly_income);
   set("concentrationWarn", w.concentration_warn);
   set("equityPriceAgeDays", w.equity_price_age_days);
+  set("syncStaleDays", w.sync_stale_days);
+  set("fileStaleDays", w.file_stale_days);
   set("riskTolerance", w.risk_tolerance === undefined ? undefined : unword(w.risk_tolerance));
   set("horizonYears", w.horizon_years);
   set("retirementDate", w.retirement_date);

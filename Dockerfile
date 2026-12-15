@@ -93,12 +93,24 @@ COPY . .
 # exists in THIS stage, which is why the removal can happen at all.
 #
 # If a `next/image` ever appears in this app, this `rm` is what to delete.
+#
+# `better-sqlite3` IS REMOVED HERE TOO, because the proxy's trace ignores the
+# exclude. `src/proxy.ts` checks a session against the reader's sign-out cutoff
+# (ADR-0040), so it reaches `src/storage/index.ts` and, through its dynamic
+# `import("./sqlite")`, the SQLite driver. `outputFileTracingExcludes` in
+# next.config.ts applies to ROUTE traces only; the proxy's trace is written
+# without it, and the driver came back into the standalone output with its
+# native prebuilds. The build failed at the gate below, which is the gate doing
+# its job. The removal is safe for the reason next.config.ts gives: the image
+# runs Postgres, and the SQLite adapter refuses to load without its driver.
+# Checked by starting the pruned standalone server on Postgres: `/live` answers
+# and a proxied request reaches the Postgres adapter.
 # An empty directory to seed `./data` in the runtime stage, created here because
 # distroless has no shell to `mkdir` with. See the COPY that uses it.
 RUN mkdir -p /app/.docker-empty
 
 RUN npm run build \
-  && rm -rf .next/standalone/node_modules/@img \
+  && rm -rf .next/standalone/node_modules/@img .next/standalone/node_modules/better-sqlite3 \
   && find .next/standalone -name '*.node' -print | tee /tmp/natives.txt \
   && [ ! -s /tmp/natives.txt ]
 
@@ -132,14 +144,13 @@ COPY --from=build --chown=nonroot:nonroot /app/docker/healthcheck.mjs ./healthch
 
 # A WRITABLE `./data`, OWNED BY THE USER THAT RUNS, AND IT IS NOT DECORATION.
 #
-# One adapter keeps state on disk: `src/lib/bunq/client.ts` persists the RSA
-# keypair, installation token and DEVICE REGISTRATION that bunq's three-step
-# context flow produces, because that flow is expensive and rate-limited. It
-# defaults to `./data/bunq-context.json` and `mkdir`s the directory on first
-# use — which failed in production with `EACCES: permission denied, mkdir
-# './data'`, because `/app` belongs to root and the process is `nonroot`. The
-# app reported it exactly and on the right connection; there was simply nowhere
-# to write.
+# The credential KEYFILE lives here (`src/lib/crypto.ts` creates `./data/.keyfile`
+# on first use unless KHIPU_KEY is set). bunq used to keep its session here too,
+# as `./data/bunq-context.json`; that now lives sealed inside each connection's
+# own secret in the database, and the file is no longer read or written. An
+# `mkdir` of `./data` failed in production with `EACCES: permission denied,
+# mkdir './data'`, because `/app` belongs to root and the process is `nonroot`:
+# the app reported it exactly, there was simply nowhere to write.
 #
 # `mkdir` CANNOT BE A `RUN` HERE, since distroless has no shell. So the
 # directory is created in the build stage and copied with its ownership — which
@@ -150,10 +161,9 @@ COPY --from=build --chown=nonroot:nonroot /app/docker/healthcheck.mjs ./healthch
 # and the same EACCES one layer further on.
 #
 # AND IT MUST BE A VOLUME IN PRODUCTION, not merely writable. A container-local
-# directory is discarded on restart, so bunq would run installation,
-# device-server and session registration again on every deploy — against a
-# rate-limited API, for a device that is already registered. `docs/self-hosting/deploy.md`
-# says which volume and what to seed it with.
+# directory is discarded on restart, and a keyfile generated afresh cannot open
+# any stored credential. `docs/self-hosting/deploy.md` says which volume and
+# what to seed it with.
 COPY --from=build --chown=nonroot:nonroot /app/.docker-empty ./data
 
 EXPOSE 3000

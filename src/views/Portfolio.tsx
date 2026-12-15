@@ -155,8 +155,8 @@ export function Portfolio({
     return (
       <NoData label="Portfolio" unit="holdings">
         <p>
-          <a href="/import" className="underline">Bring an export in</a>, or connect a
-          broker under <a href="/settings" className="underline">Settings</a>. Holdings are
+          <a href="/sources/import" className="underline">Bring an export in</a>, or connect a
+          broker under <a href="/sources/connections" className="underline">Connections</a>. Holdings are
           replaced per source on each import rather than appended, so re-importing an
           overlapping export is safe.
         </p>

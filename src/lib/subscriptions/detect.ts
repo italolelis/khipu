@@ -165,7 +165,12 @@ type Cluster = {
 function groupByMerchant(rows: ChargeRow[]): Map<string, ChargeRow[]> {
   const groups = new Map<string, ChargeRow[]>();
   for (const row of rows) {
-    groups.set(merchantOf(row), [...(groups.get(merchantOf(row)) ?? []), row]);
+    /* PUSHED, NOT REBUILT. This copied the whole group array on every row, which is O(n²) in
+       the charges under one merchant, and the merchant (and how many charges it has) is
+       whatever a statement says. */
+    const key = merchantOf(row);
+    const group = groups.get(key);
+    if (group) group.push(row); else groups.set(key, [row]);
   }
   return groups;
 }

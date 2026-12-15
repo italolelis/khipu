@@ -106,7 +106,8 @@ test("A PRICED HOLDING WORTH LESS THAN A CENT STAYS PRICED", async () => {
 
 test("A COIN PRICED BY A PROVIDER THAT IS NOT THE CRYPTO ONE IS FLAGGED, NOT COUNTED AS MATCHED", async () => {
   const coin = `TC${tag}`;
-  const scope = scopeFor(randomUUID());
+  /* Coverage counts this reader's securities only (ADR-0041), so the reader trades it. */
+  const { scope } = await userWithTrade(coin);
   const id = `coin:${coin}`;
   const before = await securityCoverage(scope);
   await shared.securities.upsert({ id, isin: null, name: "Binance", assetClass: null });
@@ -121,6 +122,8 @@ test("A COIN PRICED BY A PROVIDER THAT IS NOT THE CRYPTO ONE IS FLAGGED, NOT COU
   const row = (await listSecurities(scope)).find((s) => s.id === id)!;
   assert.equal(row.wrongProvider, true);
 
+  /* `resolve` writes only a row with no listing, so the wrong one is cleared first, as the repair does. */
+  await shared.securities.unresolve(id);
   await shared.securities.resolve(id, {
     symbol: `${coin}EUR`, currency: "EUR", exchange: null, provider: "binance", resolvedAt: "2026-01-02",
   });

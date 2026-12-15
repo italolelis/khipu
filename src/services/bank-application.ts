@@ -23,9 +23,11 @@
    replacing the key is "credential storage": a stolen token able to rotate it
    would lock the owner out of every bank until they uploaded a new public half.
    Those two (`generateBankApplicationKey`, `rotateBankApplicationKey`) are
-   `sessionOnly`. The application id is not a secret and the key never passes
-   through the caller, so setting the id, reading the application and its key's
-   age, downloading the public half, Test and removal are in the spec.
+   `sessionOnly`, and so is REMOVAL (security audit F-2f9b359863): it destroys the same
+   key and ends every bank session at the vendor, a lock-out stronger than rotation.
+   The application id is not a secret and the key never passes through the caller, so
+   setting the id, reading the application and its key's age, downloading the public
+   half and Test are in the spec.
 
    NETWORK CALLS STAY OUT OF TRANSACTIONS, as `connectOpenRouter` and
    `testConnection` do (khipu-private#175): Test and the ending of sessions call
@@ -61,7 +63,7 @@ import { getProfile as readProfile } from "@/lib/profile";
 import { institutionLabel } from "@/lib/sources/registry";
 import { SourceUnreachable } from "@/lib/sources/timeout";
 import {
-  assertMay, defineOperation, OperationNotFound, OperationRefused, PermissionDenied,
+  assertMay, defineOperation, OperationNotFound, OperationRefused, PermissionDenied, isFirstParty,
   type Ctx, type RunOptions,
 } from "./operation";
 import { AGGREGATOR_ROUTE } from "@/domain/connections";
@@ -235,7 +237,7 @@ async function makeKey(ctx: Ctx, mode: KeyMode, options: RunOptions): Promise<Ge
 }
 
 function sessionOnlyGuard(ctx: Ctx, name: string): void {
-  if (ctx.actor.kind !== "SESSION" && ctx.actor.kind !== "SYSTEM") {
+  if (!isFirstParty(ctx.actor)) {
     throw new PermissionDenied(`${name} can only be done from a signed-in session.`);
   }
   assertMay(ctx, name, "khipu.sources.write");
@@ -455,10 +457,9 @@ const REMOVED_MESSAGE =
  * whose sessions are then the vendor's console's to close. A retry after a refusal is safe: ending
  * is silent for a session that is already over.
  */
-export async function removeBankApplication(
-  ctx: Ctx, input: { force?: boolean }, options: RunOptions = {},
-): Promise<BankApplicationRemoval> {
-  assertMay(ctx, "removeBankApplication", "khipu.sources.write");
+export const removeBankApplication = Object.assign(
+  async (ctx: Ctx, input: { force?: boolean }, options: RunOptions = {}): Promise<BankApplicationRemoval> => {
+  sessionOnlyGuard(ctx, "removeBankApplication");
   const store = ctx.scope.store.aggregator;
   const app = await store.application();
   if (!app) throw new OperationNotFound("There is no application to remove.");
@@ -513,4 +514,9 @@ export async function removeBankApplication(
       ? `Application removed. ${failed.length} session${failed.length === 1 ? "" : "s"} could not be ended (${failed.map((f) => names.get(f.sourceId) ?? institutionLabel(f.sourceId)).join(", ")}): delete the application in the vendor's console to close them.`
       : REMOVED_MESSAGE,
   };
-}
+},
+  {
+    operationName: "removeBankApplication", permission: "khipu.sources.write" as const,
+    kind: "write" as const, sessionOnly: true,
+  },
+);

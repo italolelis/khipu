@@ -1,7 +1,7 @@
 "use server";
 
 import { currentScope } from "@/lib/auth/current";
-import { sessionContext } from "@/services/operation";
+import { readerMessage, sessionContext } from "@/services/operation";
 import * as svc from "@/services/property";
 import type {
   InstalmentInput, InstalmentSeriesInput, LoanEventInput, LoanInput, LoanScheduleView,
@@ -19,10 +19,7 @@ import type {
 
 type Result = { ok: true; message: string; id?: number } | { ok: false; message: string };
 
-const fail = (e: unknown): Result => ({
-  ok: false,
-  message: e instanceof Error ? e.message : "Something went wrong. Nothing was changed.",
-});
+const fail = (e: unknown): Result => ({ ok: false, message: readerMessage(e) });
 
 export async function saveLoan(id: number | null, input: LoanInput): Promise<Result> {
   try {
@@ -88,7 +85,7 @@ export async function fetchLoanSchedule(
   try {
     return await svc.getLoanSchedule(sessionContext(await currentScope()), { id: loanId, year });
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "Could not build the schedule." };
+    return { error: readerMessage(e, "Could not build the schedule.") };
   }
 }
 

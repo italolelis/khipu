@@ -2,7 +2,9 @@ import {
   bucketsAgree, canTakeChildren, findByName, isLeaf, slugOf, type Nestable
 } from "@/lib/category-tree";
 import { plural } from "@/lib/format";
+import { MAX_NOTICE_DAYS, MAX_TERM_MONTHS } from "@/lib/subscriptions/deadlines";
 import type { RuleProposal } from "./tasks";
+import { checkPattern, patternMatcher } from "@/lib/rules";
 import type { Finding } from "./advice";
 
 /* ---------------------------------------------------------------------------
@@ -29,20 +31,6 @@ export type Verdict = { ok: boolean; severity: "block" | "warn"; reason: string 
 /** Fraction of all descriptions a pattern may match before it looks too broad. */
 const OVER_MATCH_LIMIT = 0.25;
 
-function toMatcher(pattern: string): (s: string) => boolean {
-  if (pattern.startsWith("/") && pattern.lastIndexOf("/") > 0) {
-    const end = pattern.lastIndexOf("/");
-    try {
-      const re = new RegExp(pattern.slice(1, end), pattern.slice(end + 1) || "i");
-      return (s) => re.test(s);
-    } catch {
-      return () => false;
-    }
-  }
-  const p = pattern.toLowerCase();
-  return (s) => s.toLowerCase().includes(p);
-}
-
 /**
  * Check a proposed rule against the real corpus before it is offered.
  * `blocked` proposals are not shown; `warn` ones are shown but unchecked.
@@ -53,13 +41,12 @@ export function validateProposal(
 ): Verdict {
   if (!p.pattern.trim()) return { ok: false, severity: "block", reason: "Empty pattern." };
 
-  if (p.pattern.startsWith("/")) {
-    const end = p.pattern.lastIndexOf("/");
-    try { new RegExp(p.pattern.slice(1, end), p.pattern.slice(end + 1) || "i"); }
-    catch { return { ok: false, severity: "block", reason: "Not a valid regular expression." }; }
-  }
+  /* THE EDITOR'S OWN CHECK, so a model cannot get past here a pattern the reader
+     would be refused (a catastrophic one runs below, over the whole corpus). */
+  const safe = checkPattern(p.pattern);
+  if (!safe.ok) return { ok: false, severity: "block", reason: safe.reason };
 
-  const match = toMatcher(p.pattern);
+  const match = patternMatcher(p.pattern);
   const hits = corpus.filter(match).length;
 
   if (hits === 0) {
@@ -296,10 +283,6 @@ export type CheckedTerms = {
   dropped: string[];
 };
 
-/** Beyond this a "notice period" is not a notice period. */
-const MAX_NOTICE_DAYS = 365;
-const MAX_TERM_MONTHS = 120;
-
 /**
  * A URL is only offered when it is on the provider's OWN domain.
  *
@@ -315,7 +298,7 @@ const MAX_TERM_MONTHS = 120;
  * and the link is dropped — the search result is still described in `basis`,
  * which the reader can read and act on themselves.
  */
-function urlOnProviderDomain(url: string, domain: string | null): boolean {
+export function urlOnProviderDomain(url: string, domain: string | null): boolean {
   if (!domain) return false;
   let host: string;
   try {

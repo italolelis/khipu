@@ -92,7 +92,20 @@ const ROUTINE: RegExp[] = [
  * somebody debugging the parser, who has the file. Everything before it is
  * kept, so the row count survives.
  */
-const COLUMN_INVENTORY = /[,;]?\s*Columns:[\s\S]*$/;
+function withoutColumnInventory(raw: string): string {
+  /* BY `indexOf`, NOT THE REGEX `/[,;]?\s*Columns:[\s\S]*$/` it replaces. Unanchored, that
+     one starts a scan at every character of a whitespace run and each scan runs to the end
+     of the run before failing, so a cell with a million spaces in it (a warning quotes an
+     unfamiliar Buchungstext cell, and the uploader writes the cell) was quadratic on the
+     shared event loop. Same cut: from the first "Columns:", back over the whitespace before
+     it and one `,` or `;` before that. */
+  const at = raw.indexOf("Columns:");
+  if (at < 0) return raw;
+  let end = at;
+  while (end > 0 && /\s/.test(raw[end - 1]!)) end--;
+  if (end > 0 && (raw[end - 1] === "," || raw[end - 1] === ";")) end--;
+  return raw.slice(0, end);
+}
 
 /**
  * The adapter's warnings, ready to store.
@@ -109,7 +122,7 @@ const COLUMN_INVENTORY = /[,;]?\s*Columns:[\s\S]*$/;
 export function gradeWarnings(warnings: readonly string[]): ImportWarning[] {
   const times = new Map<string, number>();
   for (const raw of warnings) {
-    const text = raw.replace(COLUMN_INVENTORY, "").trim();
+    const text = withoutColumnInventory(raw).trim();
     if (!text) continue;
     times.set(text, (times.get(text) ?? 0) + 1);
   }

@@ -96,7 +96,7 @@ export function Crypto({
               it — every coin has been disposed of, or nothing has been imported into it
               yet.</>
           : <>No crypto imported yet. Export the statement from the bunq app and drop it
-              into <a href="/import" className="underline">Import</a>, where it is
+              into <a href="/sources/import" className="underline">Import</a>, where it is
               recognised on its own.</>}
       </Empty>
     );

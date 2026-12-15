@@ -1,5 +1,12 @@
 # Navigation: a flat rail, and a section's readings as tabs at routes
 
+> **Being revised by `docs/adr/0038-sources-is-where-data-gets-in-and-a-rule-lives-beside-its-queue.md`:**
+> Sources replaces Accounts and Import, Settings moves behind the avatar, and the rail
+> shows two counts that clear. This file describes what is built until those slices
+> land. Categories and rules has landed: it is Transactions' third tab, see below.
+> Sources has landed as a page (#103) and now has three tabs (#116), see "Sources is a
+> row above the groups" and "Sources is three tabs".
+
 > **Built (ADR-0030, khipu-private#407).** The rail lists sections only; a section's readings are
 > a tab strip under its title, each tab its own route. The rules that survived the
 > move: no third navigation, measure each reading after a split, a long table is
@@ -71,6 +78,15 @@ with every guard green. Anything new that is a record with tabs joins `CONTRACT_
 Portfolio was split into five readings, and two of the five — Holdings and Returns —
 were each still several questions on one scroll at 2.8 screens. Having split a route,
 measure its readings.
+
+**A STRIP THAT IS TOO LONG FOR A PHONE GETS A MORE MENU, NOT A SCROLL (ADR-0038).** A
+reading is marked `overflow: true` on its `SubSection` in `lib/navigation.ts`, and
+`splitTabs` hands `SectionTabs` the tabs and the readings behind the last control.
+Portfolio marks four (Today, By month, Crypto, Realised) and keeps Allocation,
+Positions, Returns and Income as tabs; no other section marks any. An overflow reading
+keeps its route, its `?view=` link and its place in the page-contract loop, and while
+it is active the trigger is the current tab and names it. The first reading is the bare
+route and is never overflow (`section-tabs.test.ts` asserts it).
 
 **And a long TABLE is a different defect with a different fix.** Its length is its
 page size, not several questions, so `DEFAULT_PAGE_SIZE` is the lever and a split is
@@ -154,9 +170,10 @@ because the totals are the selection's), Crypto and Today as before. Allocation,
 Positions, Returns and By month keep the portfolio total, with its coverage
 notice; the concentration tiles are Allocation's and Positions' only.
 
-## Transactions is two tabs (khipu-private#414)
+## Transactions is three tabs (khipu-private#414, ADR-0038)
 
-`/transactions` is All, `/transactions/review` is Review. The ledger's filters
+`/transactions` is All, `/transactions/review` is Review, `/transactions/rules` is
+Categories and rules (below). The ledger's filters
 (`view`, `q`, `category`, `account`, `from`, `to`, `direction`, `kind`, `page`,
 `size`) stay the All tab's query string, so an old `?view=uncategorised` link is
 already the ledger with that filter; nothing is carried to Review. The layout draws
@@ -165,8 +182,12 @@ the strip with a count on Review (`SectionTabs`' `counts` prop), read through
 
 ### Settings and Account are tabs at routes (khipu-private#413)
 
-Settings' five panels are `/settings`, `/settings/rules`, `/settings/providers`,
-`/settings/financial-profile` and `/settings/preferences`; Account's three readings
+Settings' three panels are `/settings` (Providers), `/settings/situation` (Your situation) and
+`/settings/preferences`. Your situation was called Financial profile until it was renamed to
+stop reading as a second Profile beside Account's; `/settings/financial-profile` redirects. Categories and rules was `/settings/rules` until ADR-0038 moved it
+(see the next section), and Connections was the bare `/settings` until #116 moved it to
+Sources (see "Sources is three tabs");
+Account's three readings
 are `/account`, `/account/security` and `/account/tokens`. `SectionTabs` draws the
 strip and the rail draws nothing under either row.
 
@@ -178,13 +199,34 @@ strip and the rail draws nothing under either row.
   reads and `expectPanel` narrows the result; the old single read built all five
   because a hash never reaches the server. `settings-cost.test.ts` scans every panel
   page for the expensive imports (`ruleDrift`, `listSecurities`, `previewSnapshot`).
-- **`/settings#rules` still lands.** A fragment cannot be redirected on the server, so
-  `SectionTabs` replaces it with the route in the browser.
+- **`/settings#hash` still lands, for the panels that are still Settings'.** A
+  fragment cannot be redirected on the server, so `SectionTabs` replaces it with the
+  route in the browser. `#rules` names no Settings panel any more and is left where
+  it is; the route `/settings/rules` redirects (below).
 - **Security is a tab that may not apply.** Under OIDC or with no sign-in there is
   nothing to secure, so `/account/security` redirects to `/account` and the strip does
   not draw the tab (`hiddenAccountTabs`, passed to `SectionTabs` as `hide`): a tab that
   bounces looks broken. The Google-link
   return (`linkDestination`) lands on `/account/security?link=…`, where the methods are.
+
+### Categories and rules is Transactions' third tab (ADR-0038)
+
+A Rule is how the Review queue gets emptied, so it lives one tab from the queue and
+the rows it filed: `/transactions`, `/transactions/review`, `/transactions/rules`,
+in that order in `TRANSACTIONS_VIEWS`. It left `SETTINGS_PANELS` (Settings is
+configuration only, ADR-0001) and its page moved, not copied.
+
+- **The old route redirects from one table.** `/settings/rules` is a line in
+  `MOVED_ROUTES` (`lib/moved-routes.ts`), answered with a 308 by `next.config.ts`
+  before the proxy, with the reader's query carried. No page keeps the old path
+  alive, and `moved-routes.test.ts` refuses a `from` that still has a page.
+- **It leads with a figure, not a title.** The page was on `TITLE_ROUTES` as Settings
+  configuration that reports nothing. Under Transactions it opens with its count of
+  rules, so `/settings/rules` left that list and `/transactions/rules` is walked by
+  the page-contract loop like the section's other tabs.
+- **Its read is `getRulesPage`** (`services/rules.ts`), not a `getSettings` panel, so
+  `getSettings` stays a read of configuration. `settings-cost.test.ts` still scans
+  this page for `ruleDrift`, which `RulesPanel` fetches on mount.
 
 ## The audit that closed khipu-private#407: which switches stayed switches (khipu-private#415)
 
@@ -199,4 +241,126 @@ figure; a switch redraws the same data and stays inside its card.** Outcomes:
 | Equity | Grants / Employers | tabs (khipu-private#409) | two lists of different records, each with its own count |
 | Equity | Grants award / vesting / scenario columns | stays a switch | the same grants, other columns |
 
-Nothing in Cashflow became a tab, so Cashflow has no strip.
+Nothing in Cashflow's Flow / Ranked / Figures switch became a tab. Cashflow does have a strip
+since ADR-0038 (below), for a different reason: Month, Trend and Committed are three questions
+with three figures, not one month drawn three ways.
+
+## Cashflow is Month, Trend and Committed (ADR-0038, #106)
+
+`/cashflow` is Month, `/cashflow/trend` is Trend and `/cashflow/committed` is Committed, the
+way Equity is wired: a `(tabs)` layout draws `SectionTabs`, each tab is a page that names its
+reading to `getCashflow` (`reading: "month" | "trend" | "committed"`) so it builds only what it
+draws. `CASHFLOW_NAV` is `carry: []`, because `?month=` describes one month and Trend (a window)
+and Committed (the future) would silently ignore it.
+
+- **Month opens on the last Closed month**, not the newest. `pickMonth` (`lib/cashflow-month.ts`)
+  takes `closedThrough` from `baseline()`, the one definition of a closed month, so a bare
+  `/cashflow` never lands on three days of spending whatever the date. A `?month=` that names a real
+  month is honoured, the running one included; one that does not exist falls back to the closed month.
+- **The month in progress is one line of pace** (`paceOf`): discretionary so far, and a projection only
+  from day `PACE_MIN_DAY`, linking to `/cashflow?month=<running>`. Viewing the running month itself
+  swaps the line for a notice that the figures are part of a month.
+- **Trend's figure is the window's typical month** (`moneyFlow` over the score's twelve closed
+  months, the same call the Overview's tiles make) and Committed's is the typical committed month.
+
+### Sources is a row above the groups, and its count is the page's figure (#103, ADR-0038)
+
+`SOURCES` sits in the ungrouped head of the rail beside Overview and Insights, where
+Import was; Accounts (last in Money) is gone as a row and `/accounts` is a line in
+`MOVED_ROUTES`. Import is not a rail row either: it is Sources' second tab (#116, below), so
+`IMPORT` is gone from `navigation.ts` and `/sources/import` is named by the app bar through the
+longest prefix, `/sources`. `frame.test.ts` holds the head of the rail as a named list.
+
+**One function decides "stale", and two things read it.** `lib/source-freshness.ts`
+takes each account's latest day, today and a threshold; the Sources hero reads its
+`headline` (the oldest Source and its age, or "All current" with the latest day) and
+`getFrame` reads its `stale.length` for the rail. Both reach it through the same
+mapping (`freshnessAccount` in `lib/accounts.ts`), so they cannot be asked different
+questions of the same accounts. The threshold depends on the Route:
+`preferences.syncStaleDays` (default 7) for a Source on sync and
+`preferences.fileStaleDays` (default 45) for one read from files, because a monthly
+Statement is routinely a month old and a single fourteen-day threshold called it
+stale for half of every month. A Source with any synced account is judged as sync.
+Both are defaults, not laws (`DEFAULT_STALE_DAYS`).
+
+**Rules inside it, each with its reason (the comments in the file carry the full argument):**
+
+- A Source is stale, not an account: it is as current as its newest account, because
+  one Statement or one sync covers the institution. Per account, a dormant pot would
+  sit in the rail for ever.
+- Stale means older than the threshold; exactly at it is current.
+- An account added by hand is never stale. No Route is late for it, and the reader
+  could only clear a count about it by inventing a transaction.
+- A Source with no day at all has no age. It is named (`undated`) and left out of the
+  count, rather than given an invented one.
+
+**The rail's count costs one narrow read on every route**, memoised per request like the
+Review count and run beside the frame's other reads: `scope.store.reports.accountActivity()`,
+one row per account with its institution, source key and newest day (one subquery per
+account; the Sources page's `accountOverview` is five). It reads no balance, position or
+rate. It was `accountOverview` first, called lean in a comment and unmeasured, and a page's
+read does not belong in every page's frame. If it ever shows up in a measurement, the fix is
+a narrower store read or none, not a cache across requests (AGENTS.md § Models, on `cache.ts`).
+
+**No balance is drawn on Sources.** The balance column, the converted and positions
+lines and the "summed from" note left with it; Net worth is the one place a balance is
+drawn. A route that carries a count needs its row in `RAIL_COUNT_ROWS`, and Insights
+still is not in it.
+
+### Sources is three tabs: Accounts, Import and Connections (#116, ADR-0038)
+
+`/sources` (Accounts, the table of every account with how it arrives and its latest day),
+`/sources/import` (upload a Statement and the import history) and `/sources/connections` (what
+Settings' first tab held), in `SOURCES_VIEWS`, one `SOURCES_NAV` entry in `SUB_NAVS`, a
+`sources/(tabs)/layout.tsx` that draws the strip, and `carry: []`. The first tab is called
+Accounts and not Sources: a strip reading "Sources, Import, Connections" under a Sources
+heading is the section naming itself.
+
+- **The old addresses redirect from one table.** `/import` to `/sources/import` is a line in
+  `MOVED_ROUTES`, 308 with the query kept. So is `/settings/providers` to `/settings`: **when a
+  section's first tab leaves, the first tab left takes the bare route** (`subHref` links the
+  first tab as the section's own path), so Providers moved to `settings/(tabs)/page.tsx` and its
+  old address is the moved one. `/settings` itself is not on the list, because it still has a
+  page and `moved-routes.test.ts` refuses a `from` with one: a bookmark to it lands on
+  Providers, not a 404.
+- **Settings keeps exactly Providers, Your situation (then Financial profile) and Preferences**, all title-led, so
+  `TITLE_ROUTES` lost `/settings/providers` (the page is gone). The Sources tabs lead with a
+  figure and are not on it: Connections' is its count of live connections, which it can defend,
+  so it is a `Hero` and not a `PageTitle`. Two source-reading tests hold the folders to the
+  tables both ways (`frame.test.ts`).
+- **The bank-consent callback is not a moved route.** `/banks/callback` is the redirect URI a
+  reader registered at the vendor and it did not move, so nothing the reader configured at the
+  vendor breaks. What moved is where the callback lands afterwards: `bankConsentReturnUrl` sends
+  the reader to `/sources/connections?bank=…&reason=…` (it said `/settings`), where the result
+  notice is, because on the bare `/settings` it would be on a tab that never draws it. Two
+  tests pin the landing (`bank-consent-callback.test.ts`, `bank-connections.test.ts`).
+- **The Providers step a bank needs is inline on Connections.** A bank is read through the
+  reader's own application at a vendor (ADR-0016) and until it passes Test there is no list of
+  banks to offer. `views/Connections.tsx` draws `BankApplicationCard`, the Providers panel's own
+  component and not a copy, in the place the list of banks goes, until the application is
+  `connected`; then it draws the list. The card stays on Providers, where it is managed. The
+  source scan in `bank-connections-ui.test.tsx` still holds the vendor's name to that one file.
+- **Links that said "Settings" and meant "connect a bank" now point at the tab**: the onboarding
+  step, the empty states of the money pages, the Cockpit's sync gap. Links that meant a key or a
+  model (stale prices, the unpriced portfolio) stay on `/settings`, which is Providers.
+
+## The command palette reads the same table (#112)
+
+⌘K or Ctrl+K anywhere, or the Search control in the bar (a magnifier on a phone), opens
+`chrome/command-palette.tsx`. ADR-0038 left it out of the redesign because a search box that
+did nothing was a claim the app could not keep; it is drawn now because every row in it goes
+somewhere.
+
+- **Its places are the navigation table**, built by `placeEntries` in `lib/command-palette.ts`:
+  every rail row, the avatar's two doors, and every tab of a static section at the address
+  `subHref` gives it. A record's readings (Property, a tax year) are left out, because they
+  need a record the palette cannot name. `command-palette.test.ts` walks `SUB_NAVS` and fails
+  if a tab is missing, so adding a tab adds it here with no list to edit.
+- **Accounts and Sources come from the frame** (`Frame.directory`), from the same memoised
+  `accountActivity` read as the stale count, so the palette costs no extra query. An account goes to
+  `/transactions?account=…`, the All tab's own filter; a Source goes to `/sources`.
+- **Searching transactions is a link, not a query.** The last row for any text is
+  `/transactions?q=…`, which the All tab's server query already reads and paginates. The
+  palette does not fetch rows, so there is no second search with its own ranking.
+- **The trigger is outside `app-bar-actions`**, like the Sources status: it opens a way to go
+  somewhere, and that cluster is a whitelist of actions on the app.

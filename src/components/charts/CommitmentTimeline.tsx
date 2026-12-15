@@ -73,7 +73,7 @@ const { Bar, Grid, XAxis, YAxis } = EvilBarChart;
    should not out-weigh the figures on the page that actually happened. */
 const CONFIG = {
   total: {
-    label: "Committed",
+    label: "Due",
     colors: {
       light: ["color-mix(in oklab, var(--brand) 78%, transparent)"],
       dark: ["color-mix(in oklab, var(--brand) 78%, transparent)"],
@@ -167,7 +167,7 @@ export function CommitmentTimeline({
           <>
             <div className="flex flex-wrap items-baseline gap-x-2">
               <span className="font-semibold">{monthLabel(`${active.month}-01`)}</span>
-              <span className="tabular-nums"><Money n={active.total} currency={currency} /> committed</span>
+              <span className="tabular-nums"><Money n={active.total} currency={currency} /> due</span>
               <span className="text-muted-foreground">
                 · {active.charges.length} charge{active.charges.length === 1 ? "" : "s"}
               </span>

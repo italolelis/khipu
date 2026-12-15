@@ -17,6 +17,15 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# LEAST PRIVILEGE BY DEFAULT. Without this block a job gets whatever the
+# repository's "default workflow permissions" setting says, which is read AND
+# WRITE on a repository that never changed it, and `npm ci` runs every
+# dependency's install script inside `check` and `browser`. A job that needs
+# more (`packages: write` to push an image) declares it itself below; a job-level
+# block replaces this one rather than adding to it.
+permissions:
+  contents: read
+
 env:
   # The shell here has no NODE_ENV set, unlike the machine this was written on,
   # where `NODE_ENV=development` leaked into builds and broke them.
@@ -42,6 +51,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Nothing in this job pushes, and `npm ci` below runs install scripts
+          # of every dependency: do not leave the token in `.git/config` for them.
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 26
@@ -83,6 +96,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Nothing in this job pushes, and `npm ci` below runs install scripts
+          # of every dependency: do not leave the token in `.git/config` for them.
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 26

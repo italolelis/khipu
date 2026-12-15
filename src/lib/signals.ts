@@ -17,7 +17,8 @@ import type { YearTotals } from "@/lib/baseline";
 import type { OwnTransfers } from "@/lib/own-transfers";
 import type { HealthScorePoint } from "@/domain/health-scores";
 import { defaultBenchmark } from "@/lib/prices/benchmark";
-import { committedForecast, listSubscriptions } from "@/lib/subscriptions";
+import { listSubscriptions } from "@/lib/subscriptions";
+import { committedOfScope } from "@/lib/planning";
 import { isPrimaryKind } from "@/lib/subscriptions/kinds";
 import { cliffPins, type Pin } from "@/lib/subscriptions/pins";
 import { money as fmtMoney, monthLabel } from "@/lib/format";
@@ -506,7 +507,7 @@ async function buildSignals(scope: Scope): Promise<SignalReport> {
         `${mismatches[0]!.deltaPct > 0 ? "+" : ""}${mismatches[0]!.deltaPct.toFixed(1)}%. ` +
         `Every return figure is built on these quantities.`,
       action: "Usually a missing corporate action or a partial export. Re-import the full history.",
-      href: "/import",
+      href: "/sources/import",
       severity: "critical",
       basedOn: mismatches.slice(0, 3).map(
         (x) => `${x.name}: ${x.reconstructed.toFixed(2)} vs ${x.actual.toFixed(2)}`),
@@ -773,6 +774,8 @@ export type Overview = {
   assets: Array<{ label: string; value: number }>;
   /** Committed spending, the next twelve months, and its notice cliffs. */
   committed: Array<{ month: string; total: number; charges: Array<{ name: string; date: string; amount: number }> }>;
+  /** Commitments in that scope with no exchange rate, so in no month. The figure is short by them. */
+  committedLeftOut: number;
   pins: Pin[];
   /** This month so far, against a typical one; absent before any closed month. */
   soFar?: {
@@ -810,9 +813,12 @@ async function overviewCharts(
 ) {
   const subs = await listSubscriptions(scope);
   const today = new Date().toISOString().slice(0, 10);
+  /* THE SAME LIST THE COMMITTED LADDER ADDS UP, narrowed to the scope the Overview names (#118). */
+  const ahead = await committedOfScope(scope, "subscriptions");
   return {
     assets: ownedByKind(nw, pf.byAssetClass),
-    committed: await committedForecast(scope),
+    committed: ahead.months,
+    committedLeftOut: ahead.leftOut,
     pins: cliffPins(subs.filter((x) => isPrimaryKind(x.kind)), today),
   };
 }

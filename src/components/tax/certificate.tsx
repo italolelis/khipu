@@ -50,7 +50,7 @@ export function CopyFromEntry({ year, currency, line, id, heading = true }: {
   return (
     <section id={id} className="flex min-w-0 flex-col gap-2">
       {heading
-        ? <h3 className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{title}</h3>
+        ? <h3 className="text-[11px] font-medium text-muted-foreground">{title}</h3>
         : <p className="text-[13px]">{title}</p>}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         {/* SIGNED: a net of gains and losses is negative in a year that lost. */}

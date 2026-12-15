@@ -116,3 +116,13 @@ test("READING THE PREFILL WRITES NO BUDGETS", async () => {
   await getBudgets(ctx, undefined);
   assert.equal((await scope.store.reports.budgetLines()).length, 0);
 });
+
+test("getBudgets NEEDS transactions.read, because it returns what was spent (F-fda9143376)", async () => {
+  const { scope } = await fresh();
+  const { PermissionDenied } = await import("@/services/operation");
+  const as = (permissions: string[]) =>
+    ({ scope, actor: { kind: "PAT" as const, id: "t", permissions } }) as Parameters<typeof getBudgets>[0];
+  await assert.rejects(getBudgets(as(["khipu.budgets.read"]), undefined), PermissionDenied);
+  const out = await getBudgets(as(["khipu.budgets.read", "khipu.transactions.read"]), undefined);
+  assert.ok(Array.isArray(out.stats));
+});

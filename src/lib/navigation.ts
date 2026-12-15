@@ -35,8 +35,16 @@ import {
   Tags, Target, Umbrella, UserRound, Wallet, ListChecks,
   type LucideIcon,
 } from "lucide-react";
+/* The three groups' own marks (#110), on their own line so a neighbouring edit to the list above does not meet this one. */
+import { Banknote, Compass, TrendingUp } from "lucide-react";
 
 export type NavStatus = "ready" | "soon";
+
+/* --- MOVED ROUTES (#114): paths that left for another section. The list and the
+   argument for where it redirects live in `moved-routes.ts`; re-exported so this
+   stays the one map of the app. --- */
+export { MOVED_ROUTES, type MovedRoute } from "./moved-routes";
+/* --- end MOVED ROUTES --- */
 
 export type NavItem = {
   /** The nav key, and the last segment of the route. */
@@ -74,6 +82,12 @@ export type NavItem = {
 export type NavGroup = {
   key: string;
   label: string;
+  /**
+   * The group's own mark, for the phone's bottom bar (#110), where a group is a button
+   * and needs one. On the group rather than borrowed from its first section for the
+   * reason `NavItem.icon` is on the item: a second list keyed on `key` can disagree.
+   */
+  icon: LucideIcon;
   items: NavItem[];
 };
 
@@ -103,7 +117,10 @@ export const OVERVIEW: NavItem = {
  * AND NO COUNT BADGE ON THE ROW. `docs/concepts/design.md` § Patterns to refuse names a
  * persistent badge that means nothing, with the review quote attached: "I have
  * to launch and close the app several times for the annoying red number to
- * disappear". The figure lives on the page, where it can be checked.
+ * disappear". The figure lives on the page, where it can be checked. The rail
+ * now DOES carry counts on other rows (`RAIL_COUNT_ROWS`), which is why the
+ * refusal is asserted rather than assumed: `rail-counts.test.ts` fails the day
+ * this key appears in that table.
  */
 export const INSIGHTS: NavItem = {
   key: "insights",
@@ -114,34 +131,34 @@ export const INSIGHTS: NavItem = {
   blurb: "What is worth doing, ranked by what it is worth a year.",
 };
 
-/**
- * How data gets in, at the top of the rail and outside the three groups.
- *
- * IT IS NOT ONE OF THE MONEY READINGS, it is how money reaches all four of them,
- * which is why it sits beside Overview rather than inside a group. Overview is
- * where things stand; this is the only row in the rail that is a thing the reader
- * DOES rather than a question they ask.
- *
- * IT USED TO BE THREE LEVELS DEEP INSIDE SETTINGS, which is the complaint this
- * whole effort started from. Five of the seven Sources arrive as a Statement the
- * reader exported themselves and the only reliably working Connection is one
- * broker, so upload is the primary way money enters this app — and it was the
- * hardest thing in it to find, while "Sync every connected source" was one click
- * from anywhere in the app bar. Those are the same intent and one of them was
- * hidden.
- */
-export const IMPORT: NavItem = {
-  key: "import",
-  label: "Import",
-  href: "/import",
+/* --- SOURCES (#103, ADR-0038). One delimited block, because other tickets edit this
+   file at the same time. -------------------------------------------------------
+
+   WHERE DATA GETS IN, AND HOW FRESH IT IS, at the head of the rail where Import was.
+   It answers "is my data current?" on one page: each Source, its accounts, each
+   account's Route and its latest day. It replaced TWO rows: Accounts, which sat last
+   in Money although everything it reports is a stock and its two columns that appear
+   nowhere else (how an account arrives, and its newest day) are exactly this
+   question, and Import, whose upload and history are Sources' second tab now
+   (`SOURCES_NAV`, #116). `/accounts` and `/import` redirect here (`MOVED_ROUTES`).
+
+   THE ONLY ROW THAT CARRIES THE `stale` COUNT (`RAIL_COUNT_ROWS`), read from
+   `lib/source-freshness.ts` through the frame, the same function the page's hero
+   reads, so the two cannot disagree. */
+export const SOURCES: NavItem = {
+  key: "sources",
+  label: "Sources",
+  href: "/sources",
   status: "ready",
-  icon: FileUp,
-  blurb: "Bring a statement in, and read what the last one did.",
+  icon: Landmark,
+  blurb: "Every account, how its data arrives and how fresh it is.",
 };
+/* --- end SOURCES --- */
 
 export const NAV_GROUPS: NavGroup[] = [
   {
     key: "money",
+    icon: Banknote,
     label: "Money",
     items: [
       { key: "cashflow", href: "/cashflow", label: "Cashflow", status: "ready", icon: ArrowLeftRight,
@@ -162,23 +179,11 @@ export const NAV_GROUPS: NavGroup[] = [
          exactly the set where a notice period is worth knowing. */
       { key: "subscriptions", href: "/subscriptions", label: "Subscriptions", status: "ready", icon: Repeat,
         blurb: "Subscriptions, memberships and policies — what they cost a year, and the last day you can stop each one." },
-      /* A TABLE YOU READ, SO IT IS NOT A SETTING. This was the second-largest
-         reading in the configuration rail and it configures nothing: it reports
-         what is at the other end of each Connection. It was there because that is
-         where it was built, and being there is also why nothing ever measured it —
-         eight of nine readings behind that rail were invisible to every length
-         check in the suite.
-
-         LAST IN THE GROUP, because the group is ordered by how often a reader
-         arrives wanting it and this is the one you set up once. Cashflow is asked
-         monthly; "which accounts does Khipu know about" is asked when something
-         looks wrong. */
-      { key: "accounts", href: "/accounts", label: "Accounts", status: "ready", icon: Landmark,
-        blurb: "Every account Khipu knows about — what is in it, and how its data gets here." },
     ],
   },
   {
     key: "wealth",
+    icon: TrendingUp,
     label: "Wealth",
     items: [
       { key: "networth", href: "/networth", label: "Net worth", status: "ready", icon: Scale,
@@ -215,6 +220,7 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     key: "plan",
+    icon: Compass,
     label: "Plan",
     items: [
       /* NO LONGER "SOON", and the blurb's promise of retirement is kept by the
@@ -237,23 +243,15 @@ export const NAV_GROUPS: NavGroup[] = [
 
 /** Every navigable section, flattened. */
 /**
- * Settings, at the foot of the rail rather than in a group.
+ * Settings, behind the avatar at the rail's foot (#102, ADR-0038).
  *
- * IT ONLY BECAME A RAIL DESTINATION WHEN THE RAIL BECAME THE ONLY NAVIGATION. It
- * used to be reachable solely from the account menu, which was right while the app
- * had a section menu it was deliberately not in — docs/concepts/design.md §4 files settings under
- * the avatar because every comparable does. With one rail carrying both levels of
- * navigation, a route with no row in it is a route whose own panels have nowhere to
- * be listed, and Settings has nine of them.
- *
- * SO THERE ARE NOW TWO DOORS TO IT, and that is a real cost rather than an
- * oversight: the avatar menu's "All settings" and this. They are not the sixty
- * pixels apart that made the old settings gear a duplication — one is persistent
- * navigation at the bottom left, the other is the account menu at the top right —
- * but if one of them has to go, it is the menu item, not the rail row.
- *
- * At the FOOT and outside the three groups, because it does not answer a question
- * about the reader's money. It configures the app that answers them.
+ * IT WAS A ROW AT THE FOOT OF THE RAIL, AND IS NOT ONE NOW. The rail lists only
+ * places that show money; Settings configures the app that shows it, so it is one
+ * of the two doors in `AVATAR_MENU` and no longer in `NAV_ITEMS`. The reason it
+ * was a row in the first place — a route with no row has nowhere to list its own
+ * nine panels — is answered by its tab strip (`SETTINGS_NAV`), which is drawn
+ * under the page title and never needed the rail to hold it. `NAMED_ROUTES` still
+ * names it, so the app bar does not go blank on `/settings`.
  */
 export const SETTINGS_SECTION: NavItem = {
   key: "settings",
@@ -265,24 +263,27 @@ export const SETTINGS_SECTION: NavItem = {
      three of those four had stopped being true: Sources is Connections, "the data
      behind every figure" was Accounts and Activity, and both have left. A blurb
      that describes the page as it was is worse than none — it is the menu
-     promising a destination that no longer exists. */
-  blurb: "Connections, categories and rules, provider keys, and how the app behaves.",
+     promising a destination that no longer exists. IT THEN SAID "Connections,
+     categories and rules, provider keys, ...", which was the second such version:
+     Connections left for Sources (#116) and rules for Transactions (ADR-0038), so
+     it names what is here, its three tabs (`SETTINGS_PANELS`). */
+  blurb: "Provider keys, your situation, and how the app behaves.",
 };
 
+/** Every row the rail draws: places that show money, and Sources. Not Settings or Account (`AVATAR_MENU`), and no Import or Connections row: they are Sources' tabs (`SOURCES_NAV`). */
 export const NAV_ITEMS: NavItem[] = [
-  OVERVIEW, INSIGHTS, IMPORT, ...NAV_GROUPS.flatMap((g) => g.items), SETTINGS_SECTION,
+  OVERVIEW, INSIGHTS, SOURCES, ...NAV_GROUPS.flatMap((g) => g.items),
 ];
 
 /**
  * Sign-in details, which is a route with no row in the rail.
  *
- * ONE DOOR, THE AVATAR MENU, and that is the point rather than an omission: the
- * Account reading left the configuration rail precisely because `docs/concepts/design.md` § 4
- * files account surfaces behind one avatar and the rail had been duplicating that
- * decision. Giving it a rail row would put the two doors back.
+ * BEHIND THE AVATAR WITH SETTINGS (`AVATAR_MENU`), and that is the point rather
+ * than an omission: docs/concepts/design.md § 4 files account surfaces behind one
+ * avatar, and a rail row would put the two doors back.
  *
  * IT STILL HAS TO BE NAMEABLE, WHICH IS WHY IT IS DECLARED AT ALL. The app bar's
- * `SectionName` reads the label for "where you are" out of `NAV_ITEMS` by longest
+ * `SectionName` reads the label for "where you are" out of `NAMED_ROUTES` by longest
  * prefix, so a route absent from every list renders an empty heading in the
  * chrome — silently, on the one route this change moved out of Settings, where it
  * had previously read "Settings". Not caught by any test, because nothing asserted
@@ -300,11 +301,133 @@ export const ACCOUNT_SECTION: NavItem = {
 /**
  * Every route the chrome can name, which is a longer list than the rail draws.
  *
- * SEPARATE FROM `NAV_ITEMS` IN BOTH DIRECTIONS. The rail must not draw Account —
- * one door — and the app bar must not go blank on it. Two lists with one purpose
- * each, rather than one list doing neither job properly.
+ * SEPARATE FROM `NAV_ITEMS` IN BOTH DIRECTIONS. The rail must not draw Settings or
+ * Account — they are behind the avatar — and the app bar must not go blank on them.
+ * Two lists with one purpose each, rather than one list doing neither job properly.
  */
-export const NAMED_ROUTES: NavItem[] = [...NAV_ITEMS, ACCOUNT_SECTION];
+export const NAMED_ROUTES: NavItem[] = [...NAV_ITEMS, SETTINGS_SECTION, ACCOUNT_SECTION];
+
+/* --- THE FRAME (#102): the avatar menu's destinations and the rail's counts. One
+   delimited block, because other tickets edit this file at the same time. ---------
+
+   THE AVATAR MENU'S TWO DESTINATIONS, in the order the menu lists them: who you are,
+   then how the app behaves. Sign out is an action, not a route, so it is not here.
+   Data rather than markup so a test can say what is behind the avatar and what is
+   not, and so the menu cannot grow a third door without a diff in this list. */
+export const AVATAR_MENU: NavItem[] = [ACCOUNT_SECTION, SETTINGS_SECTION];
+
+/**
+ * What the frame's own data can say is waiting, per kind of count.
+ *
+ * `review` is Transactions' Review queue: uncategorised rows plus the model's Rules
+ * not yet acted on, the SAME figure the Transactions tab and heroes show
+ * (`services/review.ts`). `stale` is how many Sources are stale
+ * (`lib/source-freshness.ts`, #103), the figure the Sources hero names. It is
+ * optional so the frame can be drawn without it.
+ */
+export type RailCounts = { review: number; stale?: number };
+export type RailCountSlot = keyof RailCounts;
+
+/** The tone a rail text is set in: a count reads as a quantity, a staleness as a warning. */
+export type RailTextTone = "muted" | "warn";
+/** What the rail, the sheet and the top bar print beside a row: its words and the tone they take. */
+export type RailText = { text: string; tone: RailTextTone };
+
+/**
+ * How each slot reads. A count says how many; a staleness says it in a word, in
+ * the warning tone, because "1" beside Sources would be a number with no meaning.
+ * Tone names come from `components/ui/tone.ts`; the colour is chosen there.
+ */
+export const RAIL_COUNT_SLOTS: Record<RailCountSlot, { tone: RailTextTone; text: (n: number) => string }> = {
+  review: { tone: "muted", text: (n) => String(n) },
+  stale: { tone: "warn", text: (n) => `${n} stale` },
+};
+
+/**
+ * WHICH ROWS MAY CARRY A COUNT, by nav key — and the absence of a row here is the rule.
+ *
+ * INSIGHTS IS DELIBERATELY NOT IN IT AND WILL NOT BE. The figure on that route lives
+ * on the page, where it can be checked; a persistent badge that means nothing is
+ * the one pattern the reviews are specific about ("I have to launch and close the
+ * app several times for the annoying red number to disappear" — design.md §
+ * Patterns to refuse). `rail-counts.test.ts` holds the refusal.
+ */
+export const RAIL_COUNT_ROWS: Readonly<Record<string, RailCountSlot>> = {
+  transactions: "review",
+  sources: "stale",
+};
+
+/**
+ * The count to draw beside a row, or null when there is none to draw.
+ *
+ * NULL AT ZERO, not "0": a count that is always there stops being read, and the
+ * Review queue's emptiness is the good news the rail should be quiet about. NULL
+ * too for a row with no slot, and for a slot the frame did not load, so "not loaded" never renders as "none".
+ *
+ * `rows` is a parameter only so a test can hand it a table of its own.
+ */
+export function railCount(
+  key: string, counts: RailCounts, rows: Readonly<Record<string, RailCountSlot>> = RAIL_COUNT_ROWS,
+): RailText | null {
+  const slot = rows[key];
+  if (!slot) return null;
+  const n = counts[slot];
+  if (!n || n <= 0) return null;
+  const { tone, text } = RAIL_COUNT_SLOTS[slot];
+  return { text: text(n), tone };
+}
+/* --- end THE FRAME --- */
+
+/* --- THE PHONE'S BOTTOM BAR (#110, ADR-0038). One delimited block, because other
+   tickets edit this file at the same time. ---------------------------------------
+
+   WHAT THE BAR HOLDS, AS DATA OFF THE TABLE THE SIDEBAR READS. Overview, then one
+   entry per `NAV_GROUPS` group, then Insights: the two rows the rail keeps above
+   and beside the groups, with the groups between them in the rail's own order. A
+   group is not a destination; it opens a sheet listing `group.items`, so a
+   section added to a group appears in the sidebar and in the sheet from the same
+   edit, and there is no second list to forget. Sources is not here, and not an
+   omission: it is the top bar's status link (`sourcesStatus`), and Settings and
+   Account are behind the avatar (`AVATAR_MENU`).
+
+   FIVE AT MOST, which is a test (`bottom-bar.test.ts`) rather than a hope: a bar
+   of six is a bar whose labels truncate at 412px, and the answer to a sixth group
+   is a decision about the groups, not a smaller font. */
+export type BarEntry =
+  | { kind: "link"; item: NavItem }
+  | { kind: "group"; group: NavGroup };
+
+export const BOTTOM_BAR: readonly BarEntry[] = [
+  { kind: "link", item: OVERVIEW },
+  ...NAV_GROUPS.map((group): BarEntry => ({ kind: "group", group })),
+  { kind: "link", item: INSIGHTS },
+];
+
+/** The most entries the bar may hold. */
+export const BOTTOM_BAR_MAX = 5;
+
+/**
+ * Whether the reader is inside a destination, by the same prefix test as the rail:
+ * `/property/12` is inside Property, and `/` is Overview only when it is exact.
+ */
+export const inItem = (item: NavItem, pathname: string) =>
+  item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+
+/**
+ * What the top bar's Sources link says, from the count the frame already loaded.
+ *
+ * NOT A SECOND FRESHNESS COMPUTATION: `counts.stale` is `staleSourceFreshness`'s
+ * answer, the figure the Sources hero and the sidebar's count read, so the three
+ * cannot disagree. A count the frame did not load says only "Sources": "not
+ * loaded" must never render as "current", the same rule `railCount` holds.
+ */
+export function sourcesStatus(counts: RailCounts): RailText {
+  if (counts.stale === undefined) return { text: SOURCES.label, tone: "muted" };
+  /* THE STALE BRANCH IS `railCount`'S, for the row that carries it: its words and its tone are
+     the sidebar's, from the one table, and zero (which it returns as nothing) is "current". */
+  return railCount(SOURCES.key, counts) ?? { text: "Data current", tone: "muted" };
+}
+/* --- end THE PHONE'S BOTTOM BAR --- */
 
 /** Which group a section sits in, for marking the open one in the menu. */
 export function groupOf(key: string): NavGroup | undefined {
@@ -355,6 +478,16 @@ export type SubSection = {
   icon: LucideIcon;
   /** One line, shown on the page beside the reading it names. */
   blurb: string;
+  /**
+   * Sits behind the strip's "More" menu instead of being a tab of its own (ADR-0038).
+   *
+   * A PROPERTY OF THE TABLE, NOT OF THE COMPONENT, so which readings a phone has
+   * room for is decided where the readings are named and asserted on that data
+   * (`splitTabs`). The route is untouched: an overflow reading keeps its address,
+   * its legacy `?view=` link and its place in the page-contract loop. The first
+   * reading is the bare route and may not be overflow.
+   */
+  overflow?: boolean;
 };
 
 export type SubNav = {
@@ -446,11 +579,11 @@ export const PORTFOLIO_VIEWS: SubSection[] = [
      Its own address because "how is it doing today" is a question a reader
      arrives with and nothing else here answers: every other reading is built
      from closes. Coins are not in it; they stream on Crypto. */
-  { key: "today", label: "Today", icon: Activity,
+  { key: "today", label: "Today", overflow: true, icon: Activity,
     blurb: "Your securities through today's session, at prices that say when they traded." },
   { key: "returns", label: "Returns", icon: LineChart,
     blurb: "What the investments did, time-weighted, against money paid in and a benchmark." },
-  { key: "months", label: "By month", icon: CalendarDays,
+  { key: "months", label: "By month", overflow: true, icon: CalendarDays,
     blurb: "Every month since inception, and what each year did — the same index the curve is drawn from, decomposed." },
   { key: "income", label: "Income", icon: Coins,
     blurb: "Dividends received, and what the held positions are expected to pay." },
@@ -458,23 +591,23 @@ export const PORTFOLIO_VIEWS: SubSection[] = [
      the total, the allocation bar, the concentration pair — so a sibling page
      would need a second hero quoting a number that overlaps the first. What it
      adds is a quantity in coin units under a heading that does not say "Shares". */
-  { key: "crypto", label: "Crypto", icon: Bitcoin,
+  { key: "crypto", label: "Crypto", overflow: true, icon: Bitcoin,
     blurb: "Coins held, in coin units, with what they cost and what they are worth now." },
-  { key: "realised", label: "Realised", icon: HandCoins,
+  { key: "realised", label: "Realised", overflow: true, icon: HandCoins,
     blurb: "Sales, what each one made against the lots it consumed, and the net." },
 ];
 
 /**
- * Settings' five configuration readings, ORDERED BY HOW OFTEN THEY ARE TOUCHED.
+ * Settings' three configuration readings, ORDERED BY HOW OFTEN THEY ARE TOUCHED.
  *
- * Connections and rules are visited constantly; the profile is set once and
- * forgotten. Putting the once-only thing first is the arrangement an
- * architecture diagram suggests and a reader never wants.
+ * Providers is visited when a key changes; the profile is set once and forgotten.
+ * Putting the once-only thing first is the arrangement an architecture diagram
+ * suggests and a reader never wants.
  *
- * FIVE, AND IT WAS NINE. Four of the nine were not configuration, and a rail of
+ * THREE, AND IT WAS NINE. Four of the nine were not configuration, and a rail of
  * nine mixed readings earns itself in a way a rail of five does not have to:
  *
- *   Accounts    a table you read, so it is a route in MONEY now
+ *   Accounts    a table you read, so it is Sources' own page now (#103)
  *   Activity    the record of an Import, so it sits with the Import that made it
  *   Account     an identity with almost nothing to change, so it is behind the
  *               avatar, where docs/concepts/design.md § 4 had already filed it
@@ -482,13 +615,10 @@ export const PORTFOLIO_VIEWS: SubSection[] = [
  *               credential and a choice of model — so two destinations for
  *               "paste an API key" are one Providers reading
  *
- * SOURCES IS CALLED CONNECTIONS, because that is what it holds. A Source is an
- * institution and a Connection is stored credentials for one; this reading manages
- * only the second, and once upload has a route of its own that is all it will ever
- * manage. Calling it Sources is how a headline count of "3 sources" came to appear
- * above a section reading "2 live" — the connection list also holds the model
- * provider and the price feed, and neither is a bank. See GLOSSARY.md § How data
- * gets in.
+ * CONNECTIONS LEFT FOR SOURCES (#116, ADR-0038), and took its name with it: the
+ * reading manages stored credentials, a Connection, while a Source is the institution
+ * (calling it Sources is how a headline count of "3 sources" came to appear above a
+ * section reading "2 live"). See `SOURCES_VIEWS` and GLOSSARY.md § How data gets in.
  *
  * THE LABELS AND BLURBS LIVE HERE RATHER THAN ON THE PAGE, which is the drift
  * this move closes: the page declared them beside each panel's content, the rail
@@ -497,21 +627,10 @@ export const PORTFOLIO_VIEWS: SubSection[] = [
  * and the id is typed against this list.
  */
 export const SETTINGS_PANELS: SubSection[] = [
-  /* THE PLUGS, AND ONLY THE PLUGS. Accounts — what is at the other end of one —
-     used to sit next to this with its own mark; it is a route now. The one line
-     about institutions that arrive as a Statement points at Import rather than
-     explaining upload here, which is where several paragraphs used to go. */
-  { key: "connections", label: "Connections", icon: Plug,
-    blurb: "Banks and brokers Khipu can fetch from on its own, unattended." },
-  /* THE DEFINITION WENT AND THE POINTER STAYED. "The labels your spending gets
-     sorted into — Groceries, Rent, Travel" tells an owner-first reader what a
-     category is, which is the one thing they certainly know; "how much each should
-     cost is set under Budget" tells them where something they came looking for
-     ISN'T, which they cannot work out. This reading also has the least room in the
-     app: 36 category names sit above the fold, so its word count grows with the
-     data and only these two sentences are anybody's to cut. */
-  { key: "rules", label: "Categories & rules", icon: Tags,
-    blurb: "Labels for your spending, and the rules that apply them. What each should cost is set under Budget." },
+  /* CONNECTIONS LEFT FOR SOURCES (#116, ADR-0038): stored credentials are how data
+     gets in, so the reading sits beside the Import and the accounts it feeds, and
+     "is my data current" is answered on one page. Providers is the first tab left and
+     so the bare `/settings`; `/settings/providers` redirects there (`MOVED_ROUTES`). */
   /* ONE READING, BECAUSE THEY WERE THE SAME SHAPE TWICE. Market data was a price
      feed and a symbol match; AI analysis was a model key and a choice of model.
      Both are "paste a key from somebody else's service and say what to do with
@@ -521,8 +640,14 @@ export const SETTINGS_PANELS: SubSection[] = [
     blurb: "Keys for the services Khipu borrows: share prices for your investments, and the optional model that turns findings into a written plan. It never does the arithmetic." },
   /* The second sentence — "this is what makes the figures yours rather than
      generic" — was a pitch for the reading to somebody already inside it. */
-  { key: "financial-profile", label: "Financial profile", icon: UserRound,
-    blurb: "Where you pay tax, what you take home, and what you are aiming at." },
+  /* "YOUR SITUATION", NOT "FINANCIAL PROFILE". Account has a Profile tab (a name and an
+     email), and two tabs called Profile read as one thing in two places; the question
+     was asked of exactly that. This tab is not about who the reader is but about the
+     facts and targets every figure is measured against, which is why it stays in
+     Settings and Account stays identity. The blurb names the three cards in their own
+     words. `/settings/financial-profile` redirects (`MOVED_ROUTES`). */
+  { key: "situation", label: "Your situation", icon: UserRound,
+    blurb: "Where you pay tax, what you take home, what you're aiming for, and when to flag something." },
   { key: "preferences", label: "Preferences", icon: SlidersHorizontal,
     blurb: "How the app behaves. Nothing here changes a number." },
 ];
@@ -546,8 +671,9 @@ export const SETTINGS_NAV: SubNav = {
   /* TABS AT ROUTES (ADR-0030, khipu-private#413). A hash never reaches the server, so the page
      awaited every panel's data before the browser said which one it wanted, and the
      only defence was route handlers for the two costly reads. A route per panel
-     reads exactly what it draws. `/settings#rules` still works: `SectionTabs`
-     replaces it with `/settings/rules` in the browser. */
+     reads exactly what it draws. (`/settings#rules` and the `/settings/rules` route
+     left with the Categories and rules panel, ADR-0038: the route redirects through
+     `MOVED_ROUTES`, and a fragment names no panel here any more, so it stays put.) */
   carry: [], items: SETTINGS_PANELS,
 };
 
@@ -679,7 +805,8 @@ export const GOALS_NAV: SubNav = {
 };
 
 /**
- * Transactions' readings: the ledger, and the queue of what has no Category (khipu-private#414).
+ * Transactions' readings: the ledger, the queue of what has no Category (khipu-private#414),
+ * and the Categories and Rules that empty it.
  *
  * `all` IS THE BARE ROUTE, so every existing `/transactions?view=uncategorised`
  * bookmark is still the ledger with that filter on; the filters (`view`, `q`,
@@ -693,6 +820,14 @@ export const TRANSACTIONS_VIEWS: SubSection[] = [
     blurb: "Every row, searchable and filterable: sort them, split them, write rules." },
   { key: "review", label: "Review", icon: ListChecks,
     blurb: "What has no Category yet, a merchant at a time: file it by hand, or file it for good with a rule." },
+  /* A RULE LIVES BESIDE THE QUEUE IT EMPTIES (ADR-0038). This was Settings' second
+     panel; a Rule written from Review is now one tab from the rows it filed. THE
+     BLURB IS THE OLD PANEL'S, pointer and all: "what each should cost is set under
+     Budget" tells a reader where something they came looking for ISN'T. The tab has
+     the least room in the app (36 category names sit above the fold), so its word
+     count grows with the data and only these two sentences are anybody's to cut. */
+  { key: "rules", label: "Categories & rules", icon: Tags,
+    blurb: "Labels for your spending, and the rules that apply them. What each should cost is set under Budget." },
 ];
 
 export const TRANSACTIONS_NAV: SubNav = {
@@ -732,8 +867,62 @@ export const TAX_NAV: SubNav = {
   carry: [], items: TAX_VIEWS,
 };
 
+/* ---- Cashflow's readings (#106, ADR-0038): begin ---- */
+/**
+ * Cashflow's readings: a month, the months in a row, and what is already spoken for.
+ *
+ * `month` IS THE BARE ROUTE AND OPENS ON THE LAST CLOSED MONTH (`lib/cashflow-month.ts`),
+ * so a link to `/cashflow` never lands on three days of spending. Its Flow / Ranked /
+ * Figures switch stays a switch: one month's rollup drawn three ways. `?month=` is
+ * Month's alone, so nothing is carried: Trend is a window of closed months and
+ * Committed looks forward, and a month carried to either would be a filter that
+ * silently does nothing there.
+ */
+export const CASHFLOW_VIEWS: SubSection[] = [
+  { key: "month", label: "Month", icon: CalendarDays,
+    blurb: "One closed month: what came in, where it went, and what is left over." },
+  { key: "trend", label: "Trend", icon: LineChart,
+    blurb: "The closed months in a row: income against what went out, month by month." },
+  { key: "committed", label: "Committed", icon: Repeat,
+    blurb: "What is already spoken for in the months ahead, from the contracts you have recorded." },
+];
+
+export const CASHFLOW_NAV: SubNav = {
+  section: "cashflow", label: "Cashflow", path: "/cashflow",
+  carry: [], items: CASHFLOW_VIEWS,
+};
+/* ---- Cashflow's readings: end ---- */
+
+/* ---- Sources' readings (#116, ADR-0038): begin ---- */
+/**
+ * Sources' three readings: the accounts and how fresh each is, a Statement brought in
+ * by hand, and the credentials Khipu fetches with on its own. Getting data in is one
+ * section, and the three are the three ways it arrives.
+ *
+ * THE FIRST TAB IS CALLED ACCOUNTS, NOT SOURCES. A strip reading "Sources, Import,
+ * Connections" under a heading that says Sources reads as the section naming itself;
+ * the page is the table of every account with its Route and latest day.
+ *
+ * NOTHING IS CARRIED. The accounts table's paging and filters are its own, and a
+ * parameter one tab reads and another ignores is a filter that silently does nothing.
+ */
+export const SOURCES_VIEWS: SubSection[] = [
+  { key: "accounts", label: "Accounts", icon: Landmark,
+    blurb: "Every account, how its data arrives and how fresh it is." },
+  { key: "import", label: "Import", icon: FileUp,
+    blurb: "Bring a statement in, and read what the last one did." },
+  { key: "connections", label: "Connections", icon: Plug,
+    blurb: "Banks and brokers Khipu can fetch from on its own, unattended." },
+];
+
+export const SOURCES_NAV: SubNav = {
+  section: "sources", label: "Sources", path: "/sources",
+  carry: [], items: SOURCES_VIEWS,
+};
+/* ---- Sources' readings: end ---- */
+
 export const SUB_NAVS: SubNav[] = [
-  PORTFOLIO_NAV, PROPERTY_NAV, EQUITY_NAV, GOALS_NAV, SETTINGS_NAV, ACCOUNT_NAV, TRANSACTIONS_NAV, TAX_NAV,
+  SOURCES_NAV, CASHFLOW_NAV, PORTFOLIO_NAV, PROPERTY_NAV, EQUITY_NAV, GOALS_NAV, SETTINGS_NAV, ACCOUNT_NAV, TRANSACTIONS_NAV, TAX_NAV,
 ];
 
 /**
@@ -756,6 +945,18 @@ export function subHref(
     for (const v of extra?.getAll(name) ?? []) kept.append(name, v);
   }
   return kept.size ? `${base}?${kept}` : base;
+}
+
+/**
+ * A section's readings, split into the tabs drawn and the ones behind More, in table
+ * order. `hide` removes readings from both halves: a reading whose route redirects
+ * away is drawn nowhere, not even in the menu.
+ */
+export function splitTabs(
+  nav: SubNav, hide: string[] = [],
+): { primary: SubSection[]; overflow: SubSection[] } {
+  const shown = nav.items.filter((i) => !hide.includes(i.key));
+  return { primary: shown.filter((i) => !i.overflow), overflow: shown.filter((i) => i.overflow) };
 }
 
 /**

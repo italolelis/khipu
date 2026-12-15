@@ -25,7 +25,7 @@ const ok = async () => ({ ok: true, message: "" });
 mock.module("@/app/account/actions", {
   [EXPORTS_KEY]: {
     changeEmail: ok, changeName: ok, removeTwoFactor: ok, requestPasswordReset: ok,
-    passkeyAdded: ok, removeSignInMethod: ok,
+    removeSignInMethod: ok, signOutEverywhere: ok,
     startTwoFactorEnrolment: async () => ({ ok: true, url: "/" }),
     startGoogleLink: async () => ({ ok: true, url: "/" }),
   },
@@ -263,7 +263,8 @@ test("the sign-in sections follow the configured provider", () => {
   const oidc = draw({ mode: "oidc", home: "https://id.example/", profile: { email: "ana@example.test", emailVerified: true } });
   assert.match(text(oidc), /managed by your sign-in provider/i);
   assert.doesNotMatch(text(oidc), /sign-in & security|second step|add a passkey|set a password/i);
-  assert.equal(oidc.match(/<button/g)?.length, 1, "one control: the name's Save");
+  assert.deepEqual([...oidc.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => text(m[1]!)),
+    ["Save", "Sign out everywhere"], "two controls: the name's Save, and ending every session (ADR-0040)");
 
   const auth0 = draw({ mode: "auth0" });
   assert.match(text(auth0), /sign-in & security/i);
@@ -279,4 +280,21 @@ test("the sign-in sections follow the configured provider", () => {
   const none = draw({ mode: "single-user" }, account({ authEnabled: false, canEdit: false }));
   assert.match(text(none), /no sign-in set up/i);
   assert.doesNotMatch(text(none), /sign-in & security/i);
+});
+
+/* SIGN OUT EVERYWHERE (ADR-0040) is offered wherever someone signs in, and says before it is
+   pressed that it reaches other devices and the tokens too; with no sign-in there is no session
+   to end, so it is not drawn. */
+test("sign out everywhere is offered wherever someone signs in, and says what it ends before it is pressed", () => {
+  const a = account({ factors: [totp, recovery] });
+  const m = methods([password, passkey, google]);
+  const draw = (signIn: Parameters<typeof AccountSections>[0]["signIn"], over = a) => text(render(
+    <AccountSections signIn={signIn} account={over} methods={m} status={securityStatus(m, over)} notice={null} signedInAgain={false} />));
+  for (const signIn of [{ mode: "auth0" as const }, { mode: "oidc" as const, home: "https://id.example/", profile: { email: "ana@example.test", emailVerified: true } }]) {
+    const page = draw(signIn);
+    assert.match(page, /sign out everywhere/i, signIn.mode);
+    assert.match(page, /every device, this one too/i, signIn.mode);
+    assert.match(page, /every access token/i, signIn.mode);
+  }
+  assert.doesNotMatch(draw({ mode: "single-user" }, account({ authEnabled: false, canEdit: false })), /sign out everywhere/i);
 });

@@ -74,6 +74,7 @@
    A key on a READ is an error: there is nothing to replay and a client sending
    one is confused about what it is calling.
 --------------------------------------------------------------------------- */
+import { JobBusy } from "@/lib/jobs";
 import { createHash } from "node:crypto";
 import { transact, type Scope } from "@/lib/scope";
 
@@ -126,6 +127,19 @@ export type Actor = SessionActor | SystemActor | PatActor | Auth0TokenActor;
 /** What a context carries into every Operation. */
 export type Ctx = { scope: Scope; actor: Actor };
 
+/**
+ * The owner at the keyboard (SESSION) or Khipu's own code (SYSTEM): the two Actors no
+ * token stands behind. What only they may do (ADR-0010's `sessionOnly`, a credential
+ * stored, a cancellation link set) is refused to everyone else with `PermissionDenied`.
+ *
+ * ONE PREDICATE, because the two-kind comparison was written out at nine call sites,
+ * and a third first-party kind, or a typo in one copy, would change who may do what at
+ * some of them and not the others.
+ */
+export function isFirstParty(actor: Actor): boolean {
+  return actor.kind === "SESSION" || actor.kind === "SYSTEM";
+}
+
 export const sessionContext = (scope: Scope): Ctx => ({ scope, actor: { kind: "SESSION" } });
 export const systemContext = (scope: Scope): Ctx => ({ scope, actor: { kind: "SYSTEM" } });
 
@@ -177,6 +191,24 @@ export class IdempotencyInFlight extends Error {}
  * indistinguishable from one that never existed.
  */
 export class OperationNotFound extends OperationRefused {}
+
+/** What a screen says when something broke that the reader cannot act on. */
+export const UNEXPECTED_MESSAGE = "Something went wrong. Nothing was changed.";
+
+/**
+ * THE SENTENCE A SERVER ACTION MAY HAND BACK AS A VALUE. A refusal (and its
+ * not-found kind) and a run already in flight carry prose a Service wrote for the
+ * reader, so they pass unchanged. Anything else is a driver, vendor or programming
+ * error whose text names tables, constraints or URLs: it is logged here, where only
+ * the operator reads it, and the reader gets a fixed sentence. Next redacts an
+ * error that is THROWN in production but not one returned as `{ ok: false, message }`,
+ * which is how three action files sent `e.message` to the browser (F-637e9bfd0b).
+ */
+export function readerMessage(e: unknown, fallback: string = UNEXPECTED_MESSAGE): string {
+  if (e instanceof OperationRefused || e instanceof JobBusy) return e.message;
+  console.error("[action] unexpected error withheld from the client:", e);
+  return fallback;
+}
 
 /** Thrown inside the transaction to unwind a dry run; never escapes the wrapper. */
 class DryRunUnwind extends Error {
@@ -275,7 +307,7 @@ export function defineOperation<I, O>(spec: OperationSpec<I, O>): Operation<I, O
 
   const call = async (ctx: Ctx, input: I, options: RunOptions = {}): Promise<O> => {
     /* 1. THE ACTOR. Before anything else, so a refused caller costs nothing. */
-    if (spec.sessionOnly && ctx.actor.kind !== "SESSION" && ctx.actor.kind !== "SYSTEM") {
+    if (spec.sessionOnly && !isFirstParty(ctx.actor)) {
       throw new PermissionDenied(`${spec.name} can only be done from a signed-in session.`);
     }
     const held = permissionsOf(ctx.actor);

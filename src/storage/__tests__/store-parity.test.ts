@@ -1764,7 +1764,9 @@ test("AN IDENTITY IS RESOLVED WITHOUT ONE, which is the port khipu-private#149 n
     "an Identity grew a column — `wrapped_dek` is one widening away");
   assert.equal(typeof made.id, "string");
 
-  assert.deepEqual(await shared.identities.bySub(sub), made);
+  /* `bySub` is the read a request authenticates by, so it also carries the moment before which
+     none of the user's credentials counts (ADR-0040): null until something ended them. */
+  assert.deepEqual(await shared.identities.bySub(sub), { ...made, sessionsValidAfter: null });
   /* BOTH SPELLINGS OF `--user`, AND THE ID ONE IS NOT DECORATION: on Postgres an
      `id` column declared `uuid` would make an email compared against it an
      invalid-input ERROR rather than a miss, so `--user ada@example.test` would

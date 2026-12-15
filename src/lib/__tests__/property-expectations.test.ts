@@ -479,7 +479,10 @@ test("a loan in a currency with no rate is left out rather than added at par", a
      currency nobody can convert is not worth 1,264 euros, and `expectedByMonth`
      would have summed it as though it were. */
   const id = await property("Foreign debt", "EUR");
-  const l = await loan(id, { currency: "XQZ" });
+  /* A REAL CODE WITH NO RATE STORED, not an invented one: a loan's currency is
+     checked against ISO at write (X-6bbd3356c1), and nothing records a rate for
+     the Mongolian tögrög. */
+  const l = await loan(id, { currency: "MNT" });
   assert.equal((await chargesFor("Foreign debt", "2026-01-15")).find((c) => c.ref === loanRef(l)), undefined);
   assert.ok(
     (await only(id)).debtExcluded.some((d) => d.id === l),

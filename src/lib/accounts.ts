@@ -1,12 +1,18 @@
 import { isFileAdapter } from "@/lib/sources/types";
 import { getAdapter, institutionLabel } from "@/lib/sources/registry";
 import { derivedBalances } from "@/lib/balances";
+import { positionsByAccount } from "@/lib/portfolio";
 import { mintedSourceLabel } from "@/lib/aggregators/identity";
 import { aggregatorBanks } from "@/lib/aggregators/banks";
 import { noBalanceReason } from "@/lib/aggregators/feed-report";
 import { convert, convertibleCurrencies, loadFxRates, normaliseCurrency } from "@/lib/money/currency";
 import type { BalanceSource } from "@/lib/schema";
+import { today } from "@/lib/clock";
+import { sourceFreshness, type Freshness, type FreshnessAccount, type StaleThresholds } from "@/lib/source-freshness";
 import type { Scope } from "@/lib/scope";
+import { memo } from "@/lib/cache";
+import { accountLabel } from "@/lib/transactions/account-label";
+import type { PaletteDirectory } from "@/lib/command-palette";
 
 /* ---------------------------------------------------------------------------
    Every account, and how it got here.
@@ -99,8 +105,8 @@ export type AccountOverview = {
    * A Kraken account that had spent its deposit on three coins read "€0" here —
    * accurate, and the reader's first question was whether the sync had failed.
    * Net worth counts the positions as holdings, so they are not added to the
-   * balance; they are stated beside it. Valued as `marketValue ?? value`, the
-   * rule `portfolio.ts` uses, so this page cannot disagree with Portfolio.
+   * balance; they are stated beside it. Valued by `positionsByAccount`, the one
+   * rule net worth counts them by, so this page cannot disagree with it.
    */
   positions: { count: number; value: number } | null;
   /** Unix seconds of the most recent import that touched this source. */
@@ -154,14 +160,7 @@ export async function accountsOverview(
      on connecting) and what their last fetch said about each account's balance. */
   const banks = await aggregatorBanks(scope);
 
-  const positions = new Map<string, { count: number; value: number }>();
-  for (const h of await scope.store.holdings.list()) {
-    if (!h.accountId) continue;
-    const p = positions.get(h.accountId) ?? { count: 0, value: 0 };
-    p.count++;
-    p.value += h.marketValue ?? h.value;
-    positions.set(h.accountId, p);
-  }
+  const positions = positionsByAccount(await scope.store.holdings.list());
 
   return rows.map((r) => {
     const d = derived.get(r.id);
@@ -189,7 +188,9 @@ export async function accountsOverview(
       balanceWithheld: balance == null
         ? noBalanceReason(r.institution ? banks.get(r.institution)?.feed ?? null : null, r.institution, r.sourceKey)
         : null,
-      positions: positions.get(r.id) ?? null,
+      /* WITHOUT `atCost`: this page states the figure and the count, and its fixtures and the API's shape
+         carry those two. */
+      positions: positions.has(r.id) ? { count: positions.get(r.id)!.count, value: positions.get(r.id)!.value } : null,
       // At the balance's OWN date. A March snapshot valued at today's rate is a
       // different number, and not one anybody asked for.
       baseBalance: balance == null ? null
@@ -197,6 +198,70 @@ export async function accountsOverview(
                   balanceAsOf ?? new Date().toISOString().slice(0, 10), rates),
     };
   });
+}
+
+/**
+ * An account, as `sourceFreshness` reads one. THE ONE MAPPING, so the page (which has
+ * the full `AccountOverview`) and the rail's count (which has the lean row) feed the
+ * function the same way and cannot disagree about what a Source is.
+ *
+ * A SOURCE IS ITS INSTITUTION, keyed on the adapter id and named by the label when
+ * there is one. The rail's count needs no name and passes the id for both.
+ */
+export function freshnessAccount(a: {
+  institution: string | null; institutionLabel?: string; origin: AccountOrigin; lastActivity: string | null;
+}): FreshnessAccount {
+  return {
+    source: a.institution ?? "", label: a.institutionLabel ?? a.institution ?? "",
+    route: a.origin, latest: a.lastActivity,
+  };
+}
+
+/**
+ * Which Sources are stale, for the rail (#103). The caller memoises it per request
+ * (`services/overview.ts`): this runs in the frame, on every route.
+ *
+ * IT READS `accountActivity`, NOT `accountOverview` (#113 review). It was called "one lean
+ * read" and was the page's own: five correlated subqueries per account, one of which
+ * freshness needs. The narrow read is the Source's key, its institution and its newest day,
+ * which is all `freshnessAccount` maps, and no balance, position or rate.
+ */
+export async function staleSourceFreshness(scope: Scope, thresholds: StaleThresholds): Promise<Freshness> {
+  const rows = await accountActivity(scope);
+  return sourceFreshness(
+    rows.map((r) => freshnessAccount({
+      institution: r.institution, origin: originOf(r.sourceKey, r.institution), lastActivity: r.lastActivity,
+    })),
+    today(), thresholds,
+  );
+}
+
+/**
+ * The frame's one read of the reader's accounts, MEMOISED PER REQUEST because two things
+ * in the frame read it: the stale count above and the palette's directory below. Two
+ * calls on every route would be the same query twice for the same answer.
+ */
+const accountActivity = (scope: Scope) =>
+  memo(`account-activity:${scope.userId}`, () => scope.store.reports.accountActivity());
+
+/**
+ * Every account and Source by the name a reader knows it by, for the command palette
+ * (#112). The account as Transactions' rows name it ("Wise EUR", `accountLabel`), and
+ * each Source once. An account added by hand has no Source, so it adds none.
+ */
+export async function accountDirectory(scope: Scope): Promise<PaletteDirectory> {
+  const rows = await accountActivity(scope);
+  const sourceName = (institution: string | null) => mintedSourceLabel(institution) ?? institutionLabel(institution);
+  const sources = new Map<string, string>();
+  for (const r of rows) {
+    if (r.institution && originOf(r.sourceKey, r.institution) !== "manual" && !sources.has(r.institution)) {
+      sources.set(r.institution, sourceName(r.institution));
+    }
+  }
+  return {
+    accounts: rows.map((r) => ({ id: r.id, label: accountLabel(sourceName(r.institution), r.name) })),
+    sources: [...sources].map(([key, label]) => ({ key, label })).sort((a, b) => a.label.localeCompare(b.label)),
+  };
 }
 
 /** What deleting an account would take with it. Shown before, never after. */

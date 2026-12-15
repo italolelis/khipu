@@ -359,7 +359,11 @@ test("A RATE IS FETCHED FOR WHAT A STABLECOIN QUOTE CONVERTS THROUGH", async () 
     provider: "binance", resolvedAt: "2020-01-01",
   });
 
-  const tracked = await trackedCurrencies(g);
+  /* A READER WHO HOLDS IT: the list is this reader's currencies, not every
+     reader's (F-3613014123), so the coin has to be one of theirs. */
+  const { scope } = await freshScope([]);
+  await scope.store.securityLabels.record({ securityId: "coin:TEST", name: "TEST", assetClass: "crypto" });
+  const tracked = await trackedCurrencies(scope);
 
   assert.ok(tracked.has("USD"), "no rate would ever be fetched for a USDT-quoted coin");
   assert.ok(!tracked.has("USDT"), "a rate was sought for a currency nobody publishes");

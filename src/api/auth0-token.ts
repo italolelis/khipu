@@ -50,7 +50,11 @@ export type Auth0Verifier = {
 };
 
 /** A verified token's claims that matter. `clientId` is `azp`. */
-export type Auth0Claims = { sub: string; clientId: string | null; permissions: Permission[]; expiresAt: number };
+export type Auth0Claims = {
+  sub: string; clientId: string | null; permissions: Permission[]; expiresAt: number;
+  /** `iat`, or null when the token has none: compared with the user's cutoff (ADR-0040). */
+  issuedAt: number | null;
+};
 
 /* Seconds jose waits before re-fetching a JWKS because of an unknown `kid`, and
    how long a fetch may take. jose's own defaults are 30s and 5s; they are
@@ -115,6 +119,7 @@ export async function verifyAuth0Token(token: string, v: Auth0Verifier): Promise
       permissions: [...new Set(scope.filter((s) => KNOWN.has(s)))] as Permission[],
       /* `exp` is a required claim, so a verified token always has it (khipu-private#270). */
       expiresAt: payload.exp as number,
+      issuedAt: typeof payload.iat === "number" ? payload.iat : null,
     };
   } catch {
     /* Expired, wrong audience, bad signature, unknown kid, JWKS unreachable: one

@@ -5,7 +5,7 @@ import { Callout } from "@/components/ui/section";
 /* ---------------------------------------------------------------------------
    WHAT THE BANK'S CALLBACK SAID, SHOWN ONCE (#83; the callback is #82).
 
-   THE CALLBACK REDIRECTS TO `/settings?bank=connected|refused&reason=<code>` because a
+   THE CALLBACK REDIRECTS TO `/sources/connections?bank=connected|refused&reason=<code>` because a
    redirect cannot carry state any other way. The reason is a code from a closed set
    (`lib/aggregators/consent-reason.ts`), and the page maps it to a fixed sentence
    (`resultNotice`). It is shown once: the parameters are stripped from the

@@ -7,7 +7,7 @@ mockNavigation("/login");
 const EXPORTS_KEY = Number(process.versions.node.split(".")[0]) >= 23 ? "exports" : "namedExports";
 mock.module("@/app/account/actions", {
   [EXPORTS_KEY]: {
-    passkeyAdded: async () => ({ ok: true, message: "" }), removeSignInMethod: async () => ({ ok: true, message: "" }),
+    removeSignInMethod: async () => ({ ok: true, message: "" }),
     requestPasswordReset: async () => ({ ok: true, message: "" }), startGoogleLink: async () => ({ ok: true, url: "/" }),
     changeEmail: async () => ({ ok: true, message: "" }), changeName: async () => ({ ok: true, message: "" }),
     removeTwoFactor: async () => ({ ok: true, message: "" }), startTwoFactorEnrolment: async () => ({ ok: true, url: "/" }),

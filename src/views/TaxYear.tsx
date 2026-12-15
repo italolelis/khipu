@@ -52,7 +52,7 @@ export function TaxYear({ pack }: { pack: TaxPack }) {
         hero={<Hero label={`Tax year ${pack.year}`} withheld={pack.reason} />}
         notices={!ended && pack.why === "NO_RESIDENCE" ? (
           <Callout>
-            Set your country of residence in <Link href="/settings/financial-profile" className="underline">Settings</Link>.
+            Set your country of residence in <Link href="/settings/situation" className="underline">Settings</Link>.
           </Callout>
         ) : pack.why === "NO_FORMS" ? (
           <Callout>

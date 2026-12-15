@@ -479,3 +479,16 @@ test("ONE READER'S APPLICATION IS INVISIBLE TO ANOTHER", async () => {
   assert.ok(await alice.store.aggregator.application(), "Bob removed Alice's application");
   assert.equal((await getBankApplication(ctxOf(alice), undefined)).hasKey, true);
 });
+
+test("THE APPLICATION CAN ONLY BE REMOVED FROM A SESSION: a token holding every Permission is refused and nothing is ended (F-2f9b359863)", async () => {
+  const scope = await user();
+  await seedApplication(scope);
+  const fake = fakeAggregator();
+  const all = patCtx(scope, ["khipu.sources.read", "khipu.sources.write", "khipu.read"]);
+  await assert.rejects(
+    withFake(fake, () => removeBankApplication(all, { force: true })), PermissionDenied,
+  );
+  assert.equal(fake.calls.length, 0, "the vendor was asked to end a session for a token");
+  assert.notEqual(await scope.store.aggregator.application(), undefined, "the key was destroyed for a token");
+  assert.equal(removeBankApplication.sessionOnly, true);
+});

@@ -78,6 +78,8 @@ const USER: Expected = {
   wrappedDek: ["string", "null"],
   createdAt: "number",
   lastSeenAt: ["number", "null"],
+  /* ADR-0040: seconds, null until the reader ends their other credentials. */
+  sessionsValidAfter: ["number", "null"],
 };
 
 /**

@@ -37,6 +37,19 @@ import { addMonths } from "@/lib/holding-period";
    rather than on whatever day the suite runs.
 --------------------------------------------------------------------------- */
 
+/* THE LARGEST NOTICE AND TERM A CONTRACT HAS. Beyond a year's notice or ten years' term
+   "notice" and "term" no longer describe a contract: the longest in the wild are
+   multi-year telecom and gym terms (two to three years) and German insurance notice of
+   three months. Both caps are the ones the researched path has always applied
+   (`validateTerms`), now shared with the hand-written one.
+
+   They are also what keeps the arithmetic below inside the Date range: a value of a
+   billion days makes `toISOString` throw, and the throw escapes `computeSubscriptions`
+   into every page that lists subscriptions. A row stored before the bound existed is
+   therefore read as "no deadline", never as a crash. */
+export const MAX_NOTICE_DAYS = 365;
+export const MAX_TERM_MONTHS = 120;
+
 /** What the deadline arithmetic needs. A subset of the stored row. */
 export type Terms = {
   amount: number | null;
@@ -198,6 +211,8 @@ function termCost(t: Terms, basis: Decision["basis"]): number {
  */
 export function nextDecision(t: Terms, asOf = today()): Decision | null {
   if (t.status === "ended" || t.status === "ignored") return null;
+  /* Terms no contract has give no deadline: an invented one would be worse than the blank. */
+  if (!(t.noticeDays <= MAX_NOTICE_DAYS) || (t.minTermMonths ?? 0) > MAX_TERM_MONTHS) return null;
 
   /* A TRIAL IS ITS OWN DEADLINE, and it outranks the billing cycle. The trial
      end date is when the reader starts paying, so it is the moment a decision
@@ -244,7 +259,7 @@ export function nextDecision(t: Terms, asOf = today()): Decision | null {
 
 /** When the minimum term runs out, if there is one and it has not. */
 export function committedUntil(t: Terms, asOf = today()): string | null {
-  if (!t.minTermMonths || !t.startedOn) return null;
+  if (!t.minTermMonths || !t.startedOn || t.minTermMonths > MAX_TERM_MONTHS) return null;
   const end = addMonths(t.startedOn, t.minTermMonths);
   return end > asOf ? end : null;
 }

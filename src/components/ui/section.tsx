@@ -101,7 +101,11 @@ export function Section({
               {titleRow}
             </button>
           ) : titleRow}
-          {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
+          {/* `flex-wrap justify-end`: three buttons and a switch are wider than a phone, and a
+              row that cannot wrap widens the PAGE, which on a phone widens the layout
+              viewport, so the fixed bottom bar slides while it is read and a tap on it misses
+              (Subscriptions, #113 review). */}
+          {actions && <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{actions}</div>}
         </div>
         {/* The description is prose about the section, so it goes when the
             section is shut. The summary is the section's own claim, so it

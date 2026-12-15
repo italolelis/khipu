@@ -9,7 +9,7 @@ import type { JobLabel } from "@/lib/job-label";
 /** A job as `/internal/jobs` serves it: named, not keyed. */
 type LabelledJob = Job & Partial<JobLabel>;
 import { cn } from "@/lib/utils";
-import { JOBS_CHANGED, JOBS_FINISHED } from "@/lib/job-events";
+import { JOBS_CHANGED, JOBS_FINISHED, JOBS_POLLED, type JobsPolled } from "@/lib/job-events";
 
 /* ---------------------------------------------------------------------------
    What the app is doing, when it is doing it somewhere you cannot see.
@@ -48,11 +48,15 @@ export function JobStatus() {
    * scoping, roughly a kilobyte. See src/app/internal/jobs/route.ts. */
   /** Returns what it fetched, so the caller can set the next interval from it. */
   const poll = useCallback(async (): Promise<Job[] | null> => {
+    // Taken BEFORE the request: a card believes only a poll asked after its sync began.
+    const askedAt = Date.now();
     try {
       const r = await fetch("/internal/jobs", { cache: "no-store" });
       if (!r.ok) return null;
       const next = await r.json() as Job[];
       setJobs(next);
+      const running = next.flatMap((j) => j.status === "running" && j.target ? [j.target] : []);
+      window.dispatchEvent(new CustomEvent<JobsPolled>(JOBS_POLLED, { detail: { askedAt, running } }));
       return next;
     } catch { return null; /* a poll that fails is not news */ }
   }, []);

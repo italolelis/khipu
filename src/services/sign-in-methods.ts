@@ -61,10 +61,11 @@ import { ManagementError } from "@/lib/auth/management-core";
 import { passkeyProvider, type PasskeyProvider } from "@/lib/auth/passkey-providers";
 import type { AuthMethod } from "@/lib/auth/management";
 import { canSetPassword, management, recordAccountChange } from "./account";
+import { inTurn } from "./in-turn";
 import type { SignInProof } from "@/lib/auth/recent-sign-in";
 import { assertRecentSignIn } from "./recent-sign-in";
 import {
-  assertMay, defineOperation, OperationRefused, PermissionDenied, sessionContext,
+  assertMay, defineOperation, OperationRefused, PermissionDenied, sessionContext, isFirstParty,
   type Actor, type Ctx,
 } from "./operation";
 
@@ -136,7 +137,7 @@ function syncsOf(m: AuthMethod): boolean | null {
 }
 
 function sessionOnly(actor: Actor, name: string): void {
-  if (actor.kind !== "SESSION" && actor.kind !== "SYSTEM") {
+  if (!isFirstParty(actor)) {
     throw new PermissionDenied(`${name} can only be done from a signed-in session.`);
   }
 }
@@ -234,23 +235,11 @@ export const removeSignInMethod = Object.assign(
   { operationName: "removeSignInMethod", ...META },
 );
 
-/**
- * ONE REMOVAL PER USER AT A TIME. The refusals below read the list and the delete comes
- * after, and a second request doing the same in between would pass the same check: two
- * removals of the last two methods would each see "two" and strip both. A passkey lives
- * at Auth0 and cannot join a database transaction, so the whole read, check and delete
- * waits its turn, and the second one reads the list the first one left. The Identity
- * delete is ALSO guarded inside the port's transaction (`detach`), which is what holds
- * across processes; this queue is what covers the passkeys within one.
- */
-const turns = new Map<string, Promise<unknown>>();
-function inTurn<T>(userId: string, run: () => Promise<T>): Promise<T> {
-  const next = (turns.get(userId) ?? Promise.resolve()).then(run, run);
-  const settled = next.catch(() => undefined);
-  turns.set(userId, settled);
-  void settled.then(() => { if (turns.get(userId) === settled) turns.delete(userId); });
-  return next;
-}
+/* ONE REMOVAL PER USER AT A TIME, in the queue second steps share (`inTurn`, in-turn.ts):
+   the refusals above read the list and the delete comes after, and two removals of the
+   last two methods would otherwise each see "two" and strip both. The Identity delete is
+   ALSO guarded inside the port's transaction (`detach`), which is what holds across
+   processes; the queue is what covers the passkeys within one. */
 
 async function removeOne(ctx: Ctx, input: { sub: string | null; key: string; signIn: SignInProof }): Promise<Done> {
     sessionOnly(ctx.actor, "removeSignInMethod");
@@ -291,7 +280,11 @@ async function removeOne(ctx: Ctx, input: { sub: string | null; key: string; sig
     return { message: target.kind === "passkey" ? "Passkey removed." : `${target.label} removed.` };
 }
 
-/** The browser saved a passkey through Auth0's own screens; record that it did. */
+/**
+ * A passkey was enrolled through the SDK's own routes; record that it was. Called by the
+ * proxy when the SDK answers the verify step with a success (X-2189e3ed8c), so the row is
+ * written where the enrolment happens and not on a page's say-so.
+ */
 export const recordPasskeyAdded = Object.assign(
   async (ctx: Ctx): Promise<Done> => {
     sessionOnly(ctx.actor, "recordPasskeyAdded");
@@ -301,6 +294,18 @@ export const recordPasskeyAdded = Object.assign(
   },
   { operationName: "recordPasskeyAdded", ...META },
 );
+
+/**
+ * The proxy's entry to `recordPasskeyAdded`: it holds a session's subject and no user, so the
+ * subject is resolved and the context built HERE, in the layer that may build one. The proxy
+ * used to import the scope and call `sessionContext` itself, around the Service (the import
+ * guard now walks it). A subject that belongs to nobody records nothing.
+ */
+export async function recordPasskeyAddedFor(sub: string): Promise<void> {
+  /* scope-audit: reaches the client directly because a subject is resolved to a user before a scope exists. */
+  const owner = await globalScope().shared.identities.bySub(sub);
+  if (owner) await recordPasskeyAdded(sessionContext(scopeFor(owner.id)));
+}
 
 const hashOf = (secret: string): string => createHash("sha256").update(secret).digest("hex");
 
@@ -329,7 +334,16 @@ export type LinkOutcome =
 
 /**
  * Google has sent the browser back: attach its subject to the user who started the link.
- * The secret is spent whatever happens next, so a refusal cannot be retried with it.
+ * Once it is redeemed the secret is spent whatever happens next, so a refusal cannot be
+ * retried with it.
+ *
+ * THE SESSION IS CHECKED BEFORE THE INTENT IS REDEEMED (X-edc7a27576). The return route is a
+ * GET and carries the SameSite=Lax cookies from another site, so a page the victim opens
+ * mid-link could send them here with their own session, which is not Google's. Redeeming
+ * first spent the intent and signed them out, and the real return then found nothing. A
+ * session that is not Google's is not Auth0's answer to this link: it is refused with the
+ * intent untouched. Auth0's own return cannot be told from an attacker's by `Sec-Fetch-Site`,
+ * since it is cross-site too, which is why the check is on what the session IS.
  */
 export const completeGoogleLink = Object.assign(
   async (
@@ -337,13 +351,13 @@ export const completeGoogleLink = Object.assign(
   ): Promise<LinkOutcome> => {
     sessionOnly(actor, "completeGoogleLink");
     if (!input.secret) return { linked: false, why: "no-intent" };
+    if (providerOf(input.sub) !== GOOGLE_CONNECTION) return { linked: false, why: "not-google" };
     const now = input.now ?? Math.floor(Date.now() / 1000);
     /* scope-audit: reaches the client directly because the session at this
        point is the GOOGLE one and names no user yet; the intent names the user. */
     const { shared } = globalScope();
     const userId = await shared.identities.redeemLink(hashOf(input.secret), now);
     if (userId === undefined) return { linked: false, why: "no-intent" };
-    if (providerOf(input.sub) !== GOOGLE_CONNECTION) return { linked: false, why: "not-google" };
 
     const owner = await shared.identities.bySub(input.sub);
     if (owner) return owner.id === userId ? { linked: true } : { linked: false, why: "held-by-another" };

@@ -27,7 +27,7 @@
    `internal-error`, not a crash, and it says which operation.
 
    ERRORS BECOME PROBLEMS HERE AND ONLY HERE:
-     ApiProblem        -> itself
+     ApiProblem        -> itself (a body over its limit is `payload-too-large`, 413)
      PermissionDenied  -> 403 `forbidden`
      OperationNotFound -> 404 `not-found` (an id that is not the caller's reads like one that is not there)
      OperationRefused  -> 422 `refused`   (the Service declined; `detail` says why)
@@ -44,6 +44,8 @@ import {
   IdempotencyInFlight, IdempotencyKeyReused, OperationNotFound, OperationRefused, PermissionDenied,
 } from "@/services/operation";
 import { authenticate as defaultAuthenticate, isPublic, type Authenticate } from "./authenticate";
+import { MAX_UPLOAD_BODY_BYTES } from "@/lib/sources/upload-limit";
+import { MAX_JSON_BODY_BYTES, readBody } from "./body";
 import { ApiProblem, BASE_HEADERS, problemResponse } from "./problem";
 import { buildRouter, type Route, type Router } from "./router";
 import type { OpenApiDocument } from "./spec";
@@ -148,9 +150,15 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
          become properties; a file becomes the `File` itself, which the handler gets,
          while the schema is checked against a copy where it is its file name — the
          schema says `format: binary`, and a string is what that validates as. */
+      /* READ THROUGH A LIMIT, then parsed: `formData()` alone buffers a body of any size before
+         anything of ours runs (src/api/body.ts). The read is outside the try below so that the
+         413 is not reported as a malformed form. */
+      const bytes = await readBody(request, MAX_UPLOAD_BODY_BYTES);
       let form: FormData;
       try {
-        form = await request.formData();
+        form = await new Response(bytes, {
+          headers: { "content-type": request.headers.get("content-type") ?? "" },
+        }).formData();
       } catch {
         throw new ApiProblem("invalid-request", "The body is not valid multipart/form-data.",
           { errors: [{ location: "body", message: "is not valid multipart/form-data" }] });
@@ -165,7 +173,7 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
       if (schema) problems.push(...valid.body(schema, checked).faults);
       body = real;
     } else if (declaredBody) {
-      const text = await request.text();
+      const text = new TextDecoder().decode(await readBody(request, MAX_JSON_BODY_BYTES));
       if (text === "") {
         if (declaredBody.required) problems.push({ location: "body", message: "is required" });
       } else {

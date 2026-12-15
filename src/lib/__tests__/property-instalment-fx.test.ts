@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { globalScope, scopeFor } from "@/lib/scope";
+import { scopeFor } from "@/lib/scope";
 import { addInstalment, createProperty } from "@/lib/property";
 import { trackedCurrencies } from "@/lib/prices/sync";
 
@@ -45,16 +45,16 @@ test("a plan in a currency the reader holds no account in still gets a rate fetc
     contractDate: "2024-11-02", currency: "BRL",
   });
   await addInstalment(scope, {
-    propertyId: id, kind: "handover", dueOn: "2099-06-30", baseAmount: 100_000, currency: "XQV",
+    propertyId: id, kind: "handover", dueOn: "2099-06-30", baseAmount: 100_000, currency: "BTN",
   });
 
   /* And asserted through the real list rather than by re-selecting the table. The
      first version inserted a row then asserted the table contained it — a
      tautology that would pass even if `fetchFx` never looked at instalments. */
-  assert.ok((await trackedCurrencies(globalScope())).has("XQV"),
+  assert.ok((await trackedCurrencies(scope)).has("BTN"),
     "the FX sync will go and get a rate for it");
   assert.ok(
-    !(await trackedCurrencies(globalScope())).has("ZZZ"),
+    !(await trackedCurrencies(scope)).has("ZZZ"),
     "and it is the declared currencies, not everything",
   );
 });

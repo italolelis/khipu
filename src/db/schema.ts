@@ -71,6 +71,18 @@ export const users = sqliteTable("users", {
   wrappedDek: text("wrapped_dek"),
   createdAt: integer("created_at").notNull().default(now),
   lastSeenAt: integer("last_seen_at"),
+  /**
+   * Seconds since the epoch before which no credential of this user counts
+   * (ADR-0040). A session cookie created, or an Auth0 access token issued, before
+   * it is signed out or refused. Null: nothing has been ended yet.
+   *
+   * A PER-USER CUTOFF AND NOT A SESSION TABLE, because the cookies are stateless
+   * and stay so: there is no list of sessions to strike one from, only a moment
+   * every older one predates. Raised by every account-security change and by
+   * "sign out everywhere" (`services/account.ts`); read where the user is already
+   * read per request (`identities.bySub`), so checking it costs no query there.
+   */
+  sessionsValidAfter: integer("sessions_valid_after"),
 });
 
 /**
@@ -120,6 +132,27 @@ export const linkIntents = sqliteTable("link_intents", {
   expiresAt: integer("expires_at").notNull(),
   createdAt: integer("created_at").notNull().default(now),
 }, (t) => [index("link_intents_user_idx").on(t.userId)]);
+
+/* ---------------------------------------------------------------------------
+   REMOVED SIGN-INS (ADR-0040): a provider subject this user took off their
+   Khipu, remembered so it cannot come back by itself.
+
+   Detaching deleted only the `user_identities` row, so the same subject signing
+   in again missed `bySub`, matched the user's other Identity by verified email,
+   and the join re-attached it: "Google removed" on screen, and Google still in.
+   A row here makes that join refuse. Linking the subject again ON PURPOSE (the
+   Google link, which proves the person is signed in) deletes it.
+
+   The key is the subject as Khipu stores it, which already names its issuer:
+   an Auth0 subject is unique within the one tenant, an OIDC one is
+   `oidc:<issuer>#<sub>`. Per user, because a subject removed by one user says
+   nothing about another. Cascades with the user.
+--------------------------------------------------------------------------- */
+export const removedIdentities = sqliteTable("removed_identities", {
+  userId: userId(),
+  auth0Sub: text("auth0_sub").notNull(),
+  removedAt: integer("removed_at").notNull().default(now),
+}, (t) => [primaryKey({ columns: [t.userId, t.auth0Sub] })]);
 
 export const accounts = sqliteTable(
   "accounts",
@@ -1182,6 +1215,45 @@ export const securityOverrides = sqliteTable(
     /** The listing this user actually holds. */
     symbol: text("symbol").notNull(),
     setAt: text("set_at"),
+    /**
+     * The provider that verified or resolved this listing, which is the one
+     * that prices it. Null for an override written before the column existed,
+     * which is priced where the reader's route sends it (`routing.ts`).
+     *
+     * STORED BECAUSE NOTHING ELSE KNOWS IT. A reader whose import named no
+     * class has no route of their own, and the shared row's route is whatever
+     * class another reader filed first; a stock ticker set over a row filed as
+     * a coin verifies only at the securities provider, and re-deriving the
+     * route on the next sync would fetch it at the exchange, find nothing, and
+     * leave the position unvalued with its correction apparently accepted.
+     */
+    provider: text("provider"),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.securityId] })],
+);
+
+/**
+ * What ONE READER'S imports say a security is: its name and its asset class.
+ *
+ * ADR-0041. The shared `securities` row took both from whichever reader synced
+ * last, so one reader's import renamed another's instrument, flipped its tax
+ * treatment between fund, share and coin, and — the class being what routes
+ * pricing — could send it to the crypto exchange. The shared row now keeps the
+ * first class it learned and never takes another; what each reader's import
+ * says lives here, and changes that reader's view and nobody else's.
+ *
+ * STORED, NOT DERIVED FROM `holdings` AT READ TIME, because a holding is a
+ * snapshot replaced on import: a coin sold in full has no row left, and its
+ * class is a history the remaining trades cannot give back.
+ */
+export const securityLabels = sqliteTable(
+  "security_labels",
+  {
+    userId: userId(),
+    securityId: text("security_id").notNull().references(() => securities.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** Null when this reader's imports never stated one; `unknown` is stored as null. */
+    assetClass: text("asset_class"),
   },
   (t) => [primaryKey({ columns: [t.userId, t.securityId] })],
 );

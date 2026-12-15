@@ -109,8 +109,8 @@ export async function pullBank(
     throw e instanceof AggregatorError && e.kind === "rate-limited" ? new Error(RATE_LIMITED_DETAIL) : e;
   } finally {
     try {
-      revalidatePath("/"); revalidatePath("/settings"); revalidatePath("/transactions");
-      revalidatePath("/accounts"); revalidatePath("/import");
+      revalidatePath("/"); revalidatePath("/sources/connections"); revalidatePath("/transactions");
+      revalidatePath("/accounts"); revalidatePath("/sources/import");
     } catch { /* nothing to revalidate outside a Next request */ }
   }
 }

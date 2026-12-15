@@ -60,3 +60,43 @@ export function providerIdFor(
   if (sec.assetClass === CRYPTO_ASSET_CLASS) return CRYPTO_PROVIDER;
   return fallback;
 }
+
+/**
+ * Where ONE READER'S own listing of a shared security is resolved and priced.
+ *
+ * `providerIdFor` answers for the shared row, which keeps the first class it
+ * was filed under (ADR-0041) and, once resolved, the provider that resolved it.
+ * That is right for the row and wrong for a reader whose own class routes
+ * elsewhere: a stock ISIN another reader filed first as a coin resolves at the
+ * exchange against whatever pair shares its first letters, the success pins
+ * the exchange on the row, and a reader verifying a stock ticker there is
+ * refused for ever (F-2085e9813c). The first filing locked every later reader
+ * out of their own price.
+ *
+ * So the reader's class routes the reader's OWN listing (their override), and
+ * only when it lands on a different provider: `ownRoute` says so, and a caller
+ * that sees it keeps whatever it resolves on the reader's side and never writes
+ * it to the shared row, which still routes on its own class. A class that
+ * differs but routes the same way (fund and share both go to the securities
+ * provider) changes nothing here; `classConflict` still says it.
+ *
+ * `routedClass` is the class that chose `providerId`: the reader's on their own
+ * route, the shared row's otherwise. A caller that needs to know whether it is
+ * resolving a coin reads it here rather than working the choice out again.
+ *
+ * COMPARED BY "IS IT THE CRYPTO PROVIDER", because there are two providers and
+ * the fallback is `undefined` until the registry turns it into the default: a
+ * stored `yahoo` and a fallback of `undefined` are the same route, and a
+ * comparison of ids would call them different.
+ */
+export function readerRoute(
+  sec: { assetClass?: string | null; provider?: string | null; readerClass?: string | null },
+  fallback?: string,
+): { providerId: string | undefined; ownRoute: boolean; routedClass: string | null } {
+  const shared = providerIdFor(sec, fallback);
+  const sharedRoute = { providerId: shared, ownRoute: false, routedClass: sec.assetClass ?? null };
+  if (!sec.readerClass) return sharedRoute;
+  const mine = providerIdFor({ assetClass: sec.readerClass }, fallback);
+  const ownRoute = (mine === CRYPTO_PROVIDER) !== (shared === CRYPTO_PROVIDER);
+  return ownRoute ? { providerId: mine, ownRoute, routedClass: sec.readerClass } : sharedRoute;
+}

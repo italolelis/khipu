@@ -19,13 +19,17 @@
    AGENTS.md warns about.
 --------------------------------------------------------------------------- */
 import { getDbStats } from "@/db/queries";
+import { accountDirectory, staleSourceFreshness } from "@/lib/accounts";
+import { staleThresholdsOf } from "@/lib/preferences";
+import { memo } from "@/lib/cache";
 import { onboarding, type Onboarding } from "@/lib/onboarding";
+import type { RailCounts } from "@/lib/navigation";
+import type { PaletteDirectory } from "@/lib/command-palette";
 import { getProfile, type Profile } from "@/lib/profile";
 import { computeOverview } from "@/lib/signals";
-import { incomeFlowRead } from "@/lib/income-flow-read";
-import type { IncomeFlows } from "@/lib/income-flow";
 import { moneyFlowWindow, type MoneyFlowWindow } from "@/lib/money-flow-read";
 import { defineOperation, type Ctx } from "./operation";
+import { reviewQueueCount } from "./review";
 
 export type Overview = Awaited<ReturnType<typeof computeOverview>>;
 export type { Onboarding };
@@ -53,21 +57,6 @@ export const getMoneyFlow = defineOperation({
     moneyFlowWindow(ctx.scope, input.query),
 });
 
-export type { IncomeFlows };
-export { parseIncomeChoice } from "@/lib/income-flow";
-
-/**
- * Income by stream and the cash-flow chain over year to date, last month and the
- * monthly average (khipu-private#420): all three windows, because a switch between them is a
- * state change in the browser. Closed months only.
- */
-export const getIncomeFlow = defineOperation({
-  name: "getIncomeFlow",
-  permission: "khipu.read",
-  kind: "read",
-  run: async (ctx: Ctx, _input: void): Promise<IncomeFlows> => incomeFlowRead(ctx.scope),
-});
-
 /** Where a new reader is in getting set up. */
 export const getOnboarding = defineOperation({
   name: "getOnboarding",
@@ -76,15 +65,46 @@ export const getOnboarding = defineOperation({
   run: async (ctx: Ctx, _input: void): Promise<Onboarding> => onboarding(ctx.scope),
 });
 
-export type Frame = { stats: Awaited<ReturnType<typeof getDbStats>>; profile: Profile };
+export type Frame = {
+  stats: Awaited<ReturnType<typeof getDbStats>>;
+  profile: Profile;
+  /** What the rail counts (#102). Only what the frame's own reads can answer; see `RailCounts`. */
+  counts: RailCounts;
+  /** Accounts and Sources by name, for the command palette (#112). The stale count's own read, memoised. */
+  directory: PaletteDirectory;
+};
 
-/** What the chrome around every dashboard route needs: the counts behind the Sync button, and the profile. */
+/**
+ * What the chrome around every dashboard route needs: the counts behind the Sync
+ * button, the profile, and the rail's Review count.
+ *
+ * THE STALE-SOURCES COUNT IS THE SECOND (#103), and it is `sourceFreshness` over the
+ * accounts' newest days, the function the Sources hero reads, so the rail and the page
+ * cannot disagree. Memoised per request like the Review count, keyed on the threshold
+ * too because it is a preference the same request has already read.
+ *
+ * THE REVIEW COUNT IS ONE EXTRA READ HERE, NEVER ONE PER PAGE, and never a poll:
+ * a client-side poll is a route handler, and a server action's reply re-renders
+ * the page (AGENTS.md § Performance). It is `reviewQueueCount`, the same figure the
+ * Transactions tab shows, memoised per request so that route does not pay twice.
+ */
 export const getFrame = defineOperation({
   name: "getFrame",
   permission: "khipu.read",
   kind: "read",
   run: async (ctx: Ctx, _input: void): Promise<Frame> => {
-    const [stats, profile] = await Promise.all([getDbStats(ctx.scope), getProfile(ctx.scope)]);
-    return { stats, profile };
+    /* THE STALE READ IS IN THE PARALLEL GROUP, and not after it (#113 review): it waited for the
+       profile only for the threshold, which `getProfile` returns, so the read is chained off
+       that one promise and the other two reads do not queue behind it. */
+    const profileRead = getProfile(ctx.scope);
+    const [stats, profile, review, freshness, directory] = await Promise.all([
+      getDbStats(ctx.scope), profileRead, reviewQueueCount(ctx.scope),
+      profileRead.then((p) => {
+        const t = staleThresholdsOf(p.preferences);
+        return memo(`stale-sources:${ctx.scope.userId}:${t.sync}:${t.file}`, () => staleSourceFreshness(ctx.scope, t));
+      }),
+      accountDirectory(ctx.scope),
+    ]);
+    return { stats, profile, counts: { review: review.reviewCount, stale: freshness.stale.length }, directory };
   },
 });

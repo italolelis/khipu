@@ -1,3 +1,4 @@
+import { nowSeconds } from "@/lib/clock";
 import type { Scope } from "@/lib/scope";
 import { consentInForce } from "@/domain/aggregator";
 import { AGGREGATOR_ROUTE, isRetired, type ConnectionState } from "@/domain/connections";
@@ -47,7 +48,6 @@ export type SwitchState = {
   verdict: ComparisonVerdict;
 };
 
-const nowSeconds = () => Math.floor(Date.now() / 1000);
 
 /** The Source's phase and, in the trial, its five conditions. `null` when the Source holds no API Connection beside its bank connection. */
 export async function readSwitch(scope: Scope, sourceId: string, now = nowSeconds()): Promise<SwitchState | null> {

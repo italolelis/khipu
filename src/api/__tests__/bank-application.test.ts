@@ -17,9 +17,9 @@ import { callApi } from "./harness";
 
    Pinned: what a token may read and do, that no response of any call carries a
    private key (the walk over every body below), that Test names the vendor's
-   error code, that DELETE ends the sessions and keeps the banks, and that one
-   reader's token sees none of another's application. Making or replacing the key
-   is not an operation of the API at all, which `operation-parity.test.ts` holds.
+   error code, that removing the application is not an operation of the API (a token
+   cannot end the sessions), and that one reader's token sees none of another's
+   application. Making or replacing the key is not one either, which `operation-parity.test.ts` holds.
 --------------------------------------------------------------------------- */
 
 const PAIR = generateApplicationKey();
@@ -126,8 +126,12 @@ test("TEST ANSWERS 200 WITH A VERDICT, AND A REFUSAL NAMES THE VENDOR'S ERROR CO
   assert.equal((bad.body as { application: { state: string } }).application.state, "ERROR");
 });
 
-test("DELETE ENDS EVERY SESSION AND KEEPS THE BANKS; A RETRY IS 404; A DRY RUN CHANGES NOTHING", async () => {
-  const { scope, headers } = await owner();
+test("A TOKEN CANNOT END THE SESSIONS: DELETE IS NOT A ROUTE, AND NOTHING IS ENDED, EVEN WITH EVERY PERMISSION (F-2f9b359863)", async () => {
+  /* Removing the application destroys the sealed key and ends every bank session at the vendor, a
+     lock-out stronger than the rotation already withheld from tokens, so it is session-only. What it
+     does (ends every session, keeps the banks, a retry is 404, a dry run changes nothing) is pinned
+     where a session can reach it, in `services/__tests__/bank-application.test.ts`. */
+  const { scope, headers } = await owner(["khipu.read", "khipu.sources.read", "khipu.sources.write"]);
   await seed(scope);
   const fake = fakeAggregator({ banks: [{ name: "Alpha Bank", country: "DE", accounts: [{ iban: "DE00API0000000001", balance: 1 }] }] });
   const state = randomUUID();
@@ -136,29 +140,20 @@ test("DELETE ENDS EVERY SESSION AND KEEPS THE BANKS; A RETRY IS 404; A DRY RUN C
   await scope.store.connections.save(done.sourceId, { status: "connected" }, "aggregator");
   await scope.store.aggregator.replaceConsent(done.sourceId, { sessionId: done.sessionId, validUntil: done.validUntil, accounts: done.accounts });
 
-  const dry = await withFake(fake, () => call("DELETE", "/api/bank-application?dry_run=true", { headers }));
-  assert.equal(dry.status, 200);
-  assert.equal(fake.calls.filter((c) => c.op === "endConsent").length, 0);
-  assert.ok(await scope.store.aggregator.application());
-
-  const r = await withFake(fake, () => call("DELETE", "/api/bank-application", { headers }));
-  assert.equal(r.status, 200);
-  const del = r.body as { deleted: { id: string; effects: Record<string, number> } };
-  assert.equal(del.deleted.id, "bank-application");
-  assert.deepEqual(del.deleted.effects, { ended_sessions: 1, failed_sessions: 0, connections_kept: 1 });
-  assert.deepEqual(fake.calls.filter((c) => c.op === "endConsent").map((c) => c.sessionId), [done.sessionId]);
-  assert.equal((await scope.store.connections.find(done.sourceId, "aggregator"))?.status, "expired");
-
-  const again = await withFake(fake, () => call("DELETE", "/api/bank-application", { headers }));
-  assert.equal(again.status, 404);
+  for (const path of ["/api/bank-application", "/api/bank-application?dry_run=true"]) {
+    const r = await withFake(fake, () => call("DELETE", path, { headers }));
+    assert.ok(r.status === 404 || r.status === 405, `DELETE ${path} answered ${r.status}`);
+  }
+  assert.equal(fake.calls.filter((c) => c.op === "endConsent").length, 0, "a token ended a bank session");
+  assert.ok(await scope.store.aggregator.application(), "a token destroyed the key");
+  assert.equal((await scope.store.connections.find(done.sourceId, "aggregator"))?.status, "connected");
 });
 
-test("A TOKEN WITHOUT sources.write CANNOT TEST OR REMOVE; ONE READER'S TOKEN SEES NONE OF ANOTHER'S", async () => {
+test("A TOKEN WITHOUT sources.write CANNOT TEST OR SAVE THE ID; ONE READER'S TOKEN SEES NONE OF ANOTHER'S", async () => {
   const alice = await owner(["khipu.sources.read"]);
   const bob = await owner();
   await seed(alice.scope);
   assert.equal((await call("POST", "/api/bank-application/tests", { headers: alice.headers, json: {} })).status, 403);
-  assert.equal((await call("DELETE", "/api/bank-application", { headers: alice.headers })).status, 403);
   assert.equal((await patch(alice.headers, { application_id: "x" })).status, 403);
   assert.equal(((await call("GET", "/api/bank-application", { headers: bob.headers })).body as { state: string }).state, "NONE");
   assert.equal((await call("GET", "/api/bank-application/public-key", { headers: bob.headers })).status, 404);

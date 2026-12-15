@@ -500,6 +500,7 @@ const NO_AMOUNTS: Record<string, string> = {
   Privacy: "the privacy notice, outside the frame, prose about data",
   ProviderSignIn: "the OIDC sign-in button, before sign-in; there is no household to show",
   SignIn: "before sign-in, there is no household to show",
+  Sources: "every account, its Route and its newest day (#103): the balance column left for Net worth, and `sources.test.tsx` asserts no amount is drawn",
   Stub: "an unbuilt route, which leads with a record count and not a sum",
   TaxDocuments: "a Tax year's documents checklist: names, reasons and the reader's notes, no figure",
   TaxYear: "a Tax year's Overview: its forms and how many lines of each are entered, never a figure (ADR-0036)",

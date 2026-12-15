@@ -29,6 +29,7 @@ generic problem for its status.
 | [`not-found`](#not-found) | 404 | No such resource |
 | [`method-not-allowed`](#method-not-allowed) | 405 | Method not allowed |
 | [`invalid-request`](#invalid-request) | 400 | The request breaks the contract |
+| [`payload-too-large`](#payload-too-large) | 413 | The request body is too large |
 | [`unsupported-media-type`](#unsupported-media-type) | 415 | Unsupported media type |
 | [`unauthenticated`](#unauthenticated) | 401 | Authentication required |
 | [`forbidden`](#forbidden) | 403 | Not permitted |
@@ -56,6 +57,12 @@ generic problem for its status.
 **400. The request breaks the contract.** A parameter or the body breaks the contract. The `errors` array has one entry per broken rule, each with a `location` such as `query.limit` or `body.name` and a `message`.
 
 *What to do:* Fix each entry in `errors` and send the request again.
+
+## payload-too-large
+
+**413. The request body is too large.** The body is over what the operation accepts: 10 MB of file for a Statement upload (a little more for the multipart framing around it), 1 MiB for any JSON body. The server stops reading at the limit.
+
+*What to do:* Send less. A Statement larger than 10 MB is an export of more history than one file should carry: export it in parts.
 
 ## unsupported-media-type
 

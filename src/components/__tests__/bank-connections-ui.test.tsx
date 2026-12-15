@@ -370,7 +370,7 @@ test("CONNECT: without a working application it points to the setup card instead
     const html = render(<ConnectBankPanel application={app({ state })} connect={{ ...HTTPS, available: true }} residence="DE" />);
     const t = text(html);
     assert.match(t, /needs your bank application/);
-    assert.match(html, /href="\/settings\/providers"/);
+    assert.match(html, /href="\/settings"/);
     assert.match(t, /Bank connections/);
     assert.doesNotMatch(html, /type="search"/);
   }

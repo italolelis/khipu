@@ -3,7 +3,7 @@
    the pattern every later one copies.
 
    WHAT MOVED HERE IS THE BODY OF `app/accounts/actions.ts`, UNCHANGED IN
-   BEHAVIOUR, plus the three reads `(dashboard)/accounts/page.tsx` made itself.
+   BEHAVIOUR, plus the three reads `(dashboard)/accounts/page.tsx` (now `sources/(tabs)/page.tsx`) made itself.
    The action keeps `currentScope()`, `revalidatePath` and the `{ ok, message }`
    shape the table reads, and nothing else: it is a caller. The same Operations
    are what the API will call, which is the point — a screen and an agent that
@@ -24,8 +24,11 @@
    still checked, because a sync can land between the preview and the button.
 --------------------------------------------------------------------------- */
 import {
-  accountImpact, accountsOverview, originOf, type AccountOverview,
+  accountImpact, accountsOverview, freshnessAccount, originOf, type AccountOverview,
 } from "@/lib/accounts";
+import { today } from "@/lib/clock";
+import { sourceFreshness, type Freshness } from "@/lib/source-freshness";
+import { staleThresholdsOf } from "@/lib/preferences";
 import {
   convertibleCurrencies, currencyOptions, isKnownCurrency, normaliseCurrency,
   type CurrencyOption,
@@ -47,19 +50,34 @@ export type AccountsPageData = {
   accounts: AccountOverview[];
   currencies: Awaited<ReturnType<typeof currencyOptions>>;
   baseCurrency: string;
+  /**
+   * Which Sources are stale, for the Sources page's hero (#103). The same
+   * `sourceFreshness` the rail's count reads (`getFrame`), over the same accounts and
+   * the reader's own threshold, so the two cannot disagree. Not on the API's wire:
+   * `handlers/accounts.ts` maps the fields it serves.
+   */
+  freshness: Freshness;
 };
 
-/** Everything the Accounts screen shows: the rows, the currencies on offer, and the reporting one. */
+/**
+ * Everything the Sources screen shows: the rows, the currencies on offer, the reporting
+ * one and how fresh each Source is. It is the Accounts read, moved (ADR-0038), and an
+ * API caller asking "what accounts do I have" still gets this Operation's accounts.
+ */
 export const getAccountsOverview = defineOperation({
   name: "getAccountsOverview",
   permission: "khipu.accounts.read",
   kind: "read",
   run: async (ctx: Ctx, _input: void): Promise<AccountsPageData> => {
     const profile = await getProfile(ctx.scope);
+    const accounts = await accountsOverview(ctx.scope, profile.currency);
     return {
-      accounts: await accountsOverview(ctx.scope, profile.currency),
+      accounts,
       currencies: await currencyOptions(ctx.scope),
       baseCurrency: profile.currency,
+      freshness: sourceFreshness(
+        accounts.map(freshnessAccount), today(), staleThresholdsOf(profile.preferences),
+      ),
     };
   },
 });

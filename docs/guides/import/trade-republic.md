@@ -17,7 +17,7 @@ These labels are from the English version of the app. If your app is in German, 
 
 ## Then, in Khipu
 
-Open **Import** and drop the file in. One file covers both your cash account and your securities.
+Open **Sources → Import** and drop the file in. One file covers both your cash account and your securities.
 
 ## Things that trip people up
 

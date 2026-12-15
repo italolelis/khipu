@@ -27,3 +27,12 @@ description = "Binance's published signing example, used as the signer's test ve
 matchCondition = "AND"
 paths = ['''^src/lib/sources/binance/__tests__/sign\.test\.ts$''']
 regexes = ['''NhqPtmdSJYdKjVHjA7PZj4Mge3R5YNiP1e3UZjInClVN65XAbvqqM6A7H5fATj0j''']
+
+[[allowlists]]
+description = "An invented string the fingerprint test masks"
+# BOTH conditions: the one made-up value, in the one test file. It is typed to
+# look like a key so the test can show how much of a real one the masked
+# fingerprint would reveal; it has never been a credential to anything.
+matchCondition = "AND"
+paths = ['''^src/lib/__tests__/crypto-fingerprint\.test\.ts$''']
+regexes = ['''k7Qz9mXpL2vB4nR8sT1wY6cD''']

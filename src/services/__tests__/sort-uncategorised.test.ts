@@ -34,7 +34,7 @@ mock.module("@/lib/ai/client", {
 } as Parameters<typeof mock.module>[1]);
 
 const { scopeFor } = await import("@/lib/scope");
-const { sessionContext, systemContext, PermissionDenied } = await import("@/services/operation");
+const { sessionContext, systemContext, PermissionDenied, OperationRefused } = await import("@/services/operation");
 const ai = await import("@/services/ai");
 const { saveCredentials } = await import("@/lib/sources/credentials");
 const { saveProfile } = await import("@/lib/profile");
@@ -160,18 +160,18 @@ test("AFTER AN IMPORT IT RUNS ONLY WHEN AI IS ON AND CONNECTED, AND A FAILURE NE
   answer = [p("COFFEE SHOP", "Coffee", "high", ["COFFEE SHOP 1"])];
 
   await saveProfile(scope, { preferences: { aiEnabled: false } });
-  ai.sortAfterSync(scope);
+  ai.sortAfterSync(sessionContext(scope));
   await ai.settledSorts();
   assert.equal(modelCalls, 0);
 
   await saveProfile(scope, { preferences: { aiEnabled: true } });
-  ai.sortAfterSync(scope);
+  ai.sortAfterSync(sessionContext(scope));
   await ai.settledSorts();
   assert.equal(modelCalls, 1);
   assert.equal((await scope.store.rules.list()).length, 1);
 
   // Nothing left to sort: no model call, no throw.
-  ai.sortAfterSync(scope);
+  ai.sortAfterSync(sessionContext(scope));
   await ai.settledSorts();
   assert.equal(modelCalls, 1);
 });
@@ -191,8 +191,8 @@ test("AN IMPORT NEVER WAITS ON THE MODEL: THE SORT STARTS, RETURNS, AND FINISHES
   let release!: () => void;
   gate = new Promise<void>((r) => { release = r; });
   try {
-    ai.sortAfterSync(scope); // returns at once although the model has not answered
-    ai.sortAfterSync(scope); // a second event while one runs is not a second bill
+    ai.sortAfterSync(sessionContext(scope)); // returns at once although the model has not answered
+    ai.sortAfterSync(sessionContext(scope)); // a second event while one runs is not a second bill
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(modelCalls, 1);
     assert.deepEqual(await scope.store.rules.list(), [], "nothing is written before the model answers");
@@ -243,4 +243,71 @@ test("A DRY RUN STORES NO RULE AND HOLDS NOTHING", async () => {
   assert.equal(out.proposals.length, 1);
   assert.deepEqual(await ai.heldProposals(scope), []);
   assert.deepEqual(await scope.store.rules.list(), []);
+});
+
+/* ------------- WHO MAY CAUSE A SORT, AND WHAT A RETRY COSTS (security audit) ------------- */
+
+const tokenCtx = (scope: Awaited<ReturnType<typeof fresh>>["scope"], permissions: string[]) =>
+  ({ scope, actor: { kind: "PAT" as const, id: "tok", permissions } }) as never;
+
+test("AN IMPORT OR SYNC STARTED BY A TOKEN SORTS ONLY IF THAT TOKEN COULD HAVE STARTED THE SORT (X-f8d9e507f3, X-fe5c75a864)", async () => {
+  const { scope, tx } = await fresh();
+  await tx("COFFEE SHOP 1", -5);
+  answer = [p("COFFEE SHOP", "Coffee", "high", ["COFFEE SHOP 1"])];
+  await saveProfile(scope, { preferences: { aiEnabled: true } });
+
+  for (const held of [
+    ["khipu.imports.write"],
+    ["khipu.sources.write"],
+    ["khipu.imports.write", "khipu.rules.write", "khipu.ai.write"],          // no model-input reads
+    ["khipu.imports.write", "khipu.ai.write", "khipu.transactions.read", "khipu.categories.read"], // no rules.write
+  ]) {
+    ai.sortAfterSync(tokenCtx(scope, held));
+    await ai.settledSorts();
+    assert.equal(modelCalls, 0, `${held.join(",")} caused a model call`);
+    assert.deepEqual(await scope.store.rules.list(), []);
+  }
+
+  ai.sortAfterSync(tokenCtx(scope, [
+    "khipu.imports.write", "khipu.rules.write", "khipu.ai.write", "khipu.transactions.read", "khipu.categories.read",
+  ]));
+  await ai.settledSorts();
+  assert.equal(modelCalls, 1, "a token that holds every Permission of the sort may cause it");
+  assert.equal((await scope.store.rules.list()).length, 1);
+});
+
+test("TWO SORTS AT ONCE ARE ONE MODEL CALL: the second is refused before it pays (F-a3cce69c8c)", async () => {
+  const { scope, tx } = await fresh();
+  await tx("COFFEE SHOP 1", -5);
+  answer = [p("COFFEE SHOP", "Coffee", "high", ["COFFEE SHOP 1"])];
+  let release!: () => void;
+  gate = new Promise<void>((r) => { release = r; });
+  try {
+    const first = ai.sortUncategorised(sessionContext(scope), undefined);
+    await new Promise((r) => setTimeout(r, 20));
+    await assert.rejects(ai.sortUncategorised(sessionContext(scope), undefined), OperationRefused);
+    /* …and so is the sort an import would start while one runs. */
+    ai.sortAfterSync(sessionContext(scope));
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(modelCalls, 1);
+    release();
+    await first;
+  } finally { gate = null; release(); }
+  // The guard is released: a later sort is allowed again.
+  await tx("COFFEE SHOP 2", -6);
+  await ai.sortUncategorised(sessionContext(scope), undefined);
+  assert.equal(modelCalls, 2);
+});
+
+test("A RETRY WITH THE SAME Idempotency-Key IS THE STORED ANSWER AND PAYS NOTHING (F-a3cce69c8c)", async () => {
+  const { scope, tx } = await fresh();
+  await tx("COFFEE SHOP 1", -5);
+  answer = [p("COFFEE SHOP", "Coffee", "high", ["COFFEE SHOP 1"])];
+  const report: { replayed?: boolean } = {};
+  const first = await ai.sortUncategorised(sessionContext(scope), undefined, { idempotencyKey: "k1" });
+  assert.equal(modelCalls, 1);
+  const again = await ai.sortUncategorised(sessionContext(scope), undefined, { idempotencyKey: "k1", report });
+  assert.equal(modelCalls, 1, "the retry asked the model again");
+  assert.equal(report.replayed, true);
+  assert.deepEqual(again, first);
 });

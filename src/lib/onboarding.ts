@@ -149,7 +149,7 @@ export async function onboarding(scope: Scope): Promise<Onboarding> {
       why: "Stored credentials let Khipu fetch new movements on its own, so the record keeps " +
         "itself current instead of waiting for your next export.",
       done: connected,
-      href: "/settings",
+      href: "/sources/connections",
       cta: connected ? "Add another" : "Connect a source",
       detail: connections > 0
         ? `${connections} connected${accounts ? `, ${accounts} accounts` : ""}`
@@ -200,7 +200,7 @@ export async function onboarding(scope: Scope): Promise<Onboarding> {
         "file you export yourself. It is read on this machine, and you see what would be " +
         "added before anything is written.",
       done: statements > 0,
-      href: "/import",
+      href: "/sources/import",
       cta: statements > 0 ? "Import another" : "Import a statement",
       detail: statements > 0
         ? `${statements} ${statements === 1 ? "statement" : "statements"} imported`
@@ -216,7 +216,7 @@ export async function onboarding(scope: Scope): Promise<Onboarding> {
         "show income in your words, and lets each deposit be filed under the stream it " +
         "belongs to instead of being counted as one lump.",
       done: streams > 0,
-      href: "/settings/rules",
+      href: "/transactions/rules",
       cta: streams > 0 ? "Add another" : "Name a stream",
       detail: streams > 0 ? `${streams} ${streams === 1 ? "stream" : "streams"} named` : undefined,
     },
@@ -266,7 +266,7 @@ export async function onboarding(scope: Scope): Promise<Onboarding> {
         "\"how much am I saving\" is measured against — without it, Khipu has to guess from " +
         "your deposits, and a bonus or a quiet month throws that off.",
       done: statedIncome,
-      href: "/settings/financial-profile",
+      href: "/settings/situation",
       cta: "Add take-home pay",
       detail: statedIncome ? "set" : "currently guessed from your deposits",
     },

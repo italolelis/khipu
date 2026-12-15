@@ -51,6 +51,7 @@ import type { Scope } from "@/lib/scope";
 import { residenceFor, residenceReads, type Residence, type ResidenceReads } from "@/lib/tax/residence";
 import type { StoredDocumentMark, StoredFiledSnapshot, StoredLineMark } from "@/domain/tax";
 import { today } from "@/lib/clock";
+import { MIN_TAX_YEAR, NOTE_MAX_CHARS } from "@/lib/input-bounds";
 import { defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";
 
 /** Why a year has no pack. Each names a different thing to do, or nothing. */
@@ -336,6 +337,7 @@ async function buildPack(
 function checkYear(year: number, openYear: number): void {
   if (!Number.isInteger(year)) throw new OperationNotFound("A Tax year is a whole year, such as 2025.");
   if (year > openYear) throw new OperationNotFound(`${year} has not begun, so it has no Tax pack.`);
+  if (year < MIN_TAX_YEAR) throw new OperationNotFound(`Khipu builds Tax packs from ${MIN_TAX_YEAR}; ${year} is before that.`);
 }
 
 /** The pack a write applies to, or a refusal naming why that year takes no marks. */
@@ -419,7 +421,9 @@ export const getTaxYears = defineOperation({
   run: async (ctx: Ctx, _input: undefined): Promise<TaxYears> => {
     const openYear = openYearOf();
     const span = await ctx.scope.store.reports.transactionSpan();
-    const first = Math.min(span.first ? taxYearOf(span.first) : openYear, openYear);
+    /* CLAMPED AT THE FLOOR. A transaction dated year 1 (a manual one accepts any
+       date) used to list two thousand years, one full pack build each. */
+    const first = Math.max(Math.min(span.first ? taxYearOf(span.first) : openYear, openYear), MIN_TAX_YEAR);
     const years: TaxYearRow[] = [];
     const reads = packReads(ctx.scope); // one read per table for every year listed
     for (let y = openYear; y >= first; y--) {
@@ -452,8 +456,8 @@ export const setTaxResidence = defineOperation<TaxResidenceInput, { year: number
   target: (input) => `tax-year:${input.year}`,
   run: async (ctx, input) => {
     const openYear = openYearOf();
-    if (!Number.isInteger(input.year) || input.year > openYear) {
-      throw new OperationRefused(`A residence is recorded for a Tax year that has begun, up to ${openYear}.`);
+    if (!Number.isInteger(input.year) || input.year > openYear || input.year < MIN_TAX_YEAR) {
+      throw new OperationRefused(`A residence is recorded for a Tax year from ${MIN_TAX_YEAR} that has begun, up to ${openYear}.`);
     }
     const country = input.country.trim().toUpperCase();
     if (!/^[A-Z]{2}$/.test(input.country.trim())) {
@@ -516,6 +520,9 @@ export const updateTaxDocument = defineOperation<
   run: async (ctx, { year, document, change }) => {
     if (change.gathered === undefined && change.note === undefined) {
       throw new OperationRefused("Say what to change: gathered, note, or both.");
+    }
+    if ((change.note?.trim().length ?? 0) > NOTE_MAX_CHARS) {
+      throw new OperationRefused(`A note is at most ${NOTE_MAX_CHARS} characters.`);
     }
     const { code, forms, facts } = await packForMarks(ctx.scope, year);
     /* The forms whose lines rest on the document: its instance is one of theirs. */

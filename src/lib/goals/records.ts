@@ -1,4 +1,6 @@
 import { requireOwned, type Scope } from "@/lib/scope";
+import { isIsoDate } from "@/lib/holding-period";
+import { inPlanYears, MAX_PLAN_YEAR, MIN_PLAN_YEAR } from "@/lib/input-bounds";
 import type { AccountKind } from "@/lib/schema";
 import { FUNDABLE_KINDS, FUNDING_REFUSAL } from "./kinds";
 
@@ -47,8 +49,18 @@ function validate(draft: GoalDraft): Refusal | { ok: true; value: {
      real state the reader needs to see; refusing it would mean deleting the Goal
      in order to record that it was missed. */
   const targetDate = draft.targetDate?.trim() || null;
-  if (targetDate && !/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+  if (targetDate && !isIsoDate(targetDate)) {
     return { ok: false, message: "A target date has to be a real date." };
+  }
+  /* A YEAR-9999 DATE IS A REAL DATE AND STILL A WRONG ONE. The monthly pace walks
+     the calendar to it, one step a month, and past December 9999 `addMonths`
+     returns a string that sorts BELOW the date, so the walk never met it and ran
+     to the end of the Date range before throwing. */
+  if (targetDate && !inPlanYears(targetDate)) {
+    return {
+      ok: false,
+      message: `A target date has to fall between ${MIN_PLAN_YEAR} and ${MAX_PLAN_YEAR}.`,
+    };
   }
   return { ok: true, value: { name, target: draft.target, targetDate } };
 }

@@ -189,6 +189,11 @@ export async function planImport(
   opts: { ownIbans?: Set<string>; fileName?: string; route?: RowRoute } = {},
 ): Promise<ImportPlan> {
   let plan: ImportPlan | null = null;
+  /* WHAT RUNS INSIDE THE TRANSACTION IS THE IMPORT, which is the point of this function,
+     so the only work done before it is what reads nothing: the file's date range.
+     Parsing happened before this call. Anything else that reads no database belongs
+     out here too, because everything inside holds the transaction for its whole run. */
+  const dates = result.transactions.map((t) => t.date).filter(Boolean).sort();
   try {
     await transact(scope, async (tx) => {
       /* READ INSIDE THE TRANSACTION, so "before" is the state this dry run is
@@ -212,7 +217,6 @@ export async function planImport(
       const { summary, covered } = await persist(tx, sourceId, result, opts);
       const after = await snapshotHoldings(tx, sourceId);
 
-      const dates = result.transactions.map((t) => t.date).filter(Boolean).sort();
       const names = new Set([...before.keys(), ...after.keys()]);
 
       plan = {
@@ -316,18 +320,21 @@ async function rebuildPositions(
      The names come from whoever knows one: this import first, because it has
      just read them from the source; then the holding already stored, so a
      position no longer mentioned in any recent file keeps the name it had;
-     then `securities`, which is where resolution puts them. An ISIN is the
-     last resort and an honest one — it is what the row actually says.
+     then the label this reader's last price sync filed. An ISIN is the last
+     resort and an honest one — it is what the row actually says.
 
-     `securities` COMES OFF THE SHARED STORE AND NOT THE SCOPED ONE, which is
-     the signature saying what it is: one row per instrument, carrying no
-     `user_id`, so everybody who holds an ETF shares its resolution rather than
-     paying to fetch the same history. `src/domain/market.ts` argues the split. */
+     THIS READER'S LABELS, NEVER THE SHARED ROW (ADR-0041). The shared
+     `securities` row is every reader's, and its name and class came from
+     whichever reader filed it: a reader whose file carried trades and no
+     holdings took another reader's name and class for their own position, and
+     the next sync filed that class as their own. The shared list is still read,
+     for the split calendar below, which needs symbols and nothing a reader
+     said. */
   const named = new Map<string, { name: string; assetClass?: string | null }>();
   const securities = await scope.shared.securities.list();
-  for (const security of securities) {
-    named.set(security.id.toUpperCase(), {
-      name: security.name, assetClass: security.assetClass,
+  for (const label of await scope.store.securityLabels.list()) {
+    named.set(label.securityId.toUpperCase(), {
+      name: label.name, assetClass: label.assetClass,
     });
   }
   for (const holding of await scope.store.holdings.list({ accountIds })) {

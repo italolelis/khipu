@@ -5,7 +5,7 @@ import { TargetsCard } from "./TargetsCard";
 import type { CardProps } from "./profile-card";
 
 /**
- * Settings → Financial profile: three read-first cards, each saving only its own
+ * Settings → Your situation: three read-first cards, each saving only its own
  * members (khipu-private#436, ADR-0033).
  *
  * IT WAS ONE FORM UNDER ONE SAVE, about thirty fields long, and an invalid drift
