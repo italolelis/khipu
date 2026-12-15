@@ -32,6 +32,7 @@
 import { db } from "./client";
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { APPLICATION_ROUTE } from "@/domain/aggregator";
+import { MARKET_HOLDER } from "@/domain/precomputed";
 import { DEFAULT_ROUTE, type Route } from "@/domain/connections";
 import * as schema from "@/db/schema";
 import type {
@@ -451,6 +452,20 @@ export function sourceRepositories(userId: UserId) {
    such column, and there is nothing here to write one with.
 ========================================================================== */
 
+/**
+ * Move the shared `market` counter on by one, on `tx`. ADR-0042, #132.
+ *
+ * EVERY SHARED WRITE A RESULT IS BUILT FROM CALLS THIS, inside its own
+ * transaction and once per call, never per row: a batch of three hundred
+ * closes is one change to the inputs, and a stored result is stale either way.
+ */
+export function advanceMarket(tx: Pick<typeof db, "insert">): void {
+  const pc = schema.precomputedCounters;
+  tx.insert(pc).values({ holder: MARKET_HOLDER, name: "market", value: 1 })
+    .onConflictDoUpdate({ target: [pc.holder, pc.name], set: { value: sql`${pc.value} + 1` } })
+    .run();
+}
+
 export function marketRepositories() {
   return {
     prices: {
@@ -628,6 +643,7 @@ export function marketRepositories() {
               set: { close: candle.close, adjClose: candle.adjClose ?? null, currency },
             }).run();
           }
+          advanceMarket(tx);
         });
         return closes.length;
       },
@@ -653,6 +669,7 @@ export function marketRepositories() {
                 set: { ratio: event.ratio },
               }).run();
           }
+          advanceMarket(tx);
         });
       },
     } satisfies PriceSplits,
@@ -669,24 +686,32 @@ export function marketRepositories() {
       async upsert(
         security: { id: string; isin: string | null; name: string; assetClass: string | null },
       ): Promise<void> {
-        db.insert(schema.securities).values(security)
-          .onConflictDoUpdate({
-            target: schema.securities.id,
-            /* NEVER THE SYMBOL: a human may have corrected the listing and an
-               import must not quietly undo that.
+        db.transaction((tx) => {
+          const written = tx.insert(schema.securities).values(security)
+            .onConflictDoUpdate({
+              target: schema.securities.id,
+              /* NEVER THE SYMBOL: a human may have corrected the listing and an
+                 import must not quietly undo that.
 
-               NEVER THE NAME, AND NEVER A CLASS ALREADY KNOWN: STORED OVER
-               INCOMING. This row is every reader's, and `asset_class` routes a
-               coin to the crypto price provider. It was `coalesce(excluded,
-               stored)`, so any reader's non-null class won, `unknown` included,
-               and one reader's import could reroute another's pricing and flip
-               their tax treatment (ADR-0041). The first class learned stays; a
-               later one fills it only while it is null. What each reader's
-               import says lives in `security_labels`. */
-            set: {
-              assetClass: sql`coalesce(${schema.securities.assetClass}, excluded.asset_class)`,
-            },
-          }).run();
+                 NEVER THE NAME, AND NEVER A CLASS ALREADY KNOWN: STORED OVER
+                 INCOMING. This row is every reader's, and `asset_class` routes a
+                 coin to the crypto price provider. It was `coalesce(excluded,
+                 stored)`, so any reader's non-null class won, `unknown` included,
+                 and one reader's import could reroute another's pricing and flip
+                 their tax treatment (ADR-0041). The first class learned stays; a
+                 later one fills it only while it is null. What each reader's
+                 import says lives in `security_labels`. */
+              set: {
+                assetClass: sql`coalesce(${schema.securities.assetClass}, excluded.asset_class)`,
+              },
+              /* ONLY WHEN THE CLASS IS NEW, which the `set` alone already
+                 guarantees for the row; the `where` makes a write that changes
+                 nothing report no change, so a sync re-filing every held Security
+                 does not advance the market counter (#132). */
+              setWhere: sql`${schema.securities.assetClass} is null and excluded.asset_class is not null`,
+            }).run();
+          if (written.changes > 0) advanceMarket(tx);
+        });
       },
 
       async resolve(id: string, resolution: Resolution): Promise<boolean> {
@@ -695,9 +720,12 @@ export function marketRepositories() {
         // Only while `symbol IS NULL`: the port's compare-and-set (F-da5c13f792).
         // `changes` is honest here, unlike after an upsert: a plain UPDATE whose
         // predicate matched nothing reports 0.
-        const r = db.update(schema.securities).set({ ...resolution, resolveError: null })
-          .where(and(eq(schema.securities.id, id), isNull(schema.securities.symbol))).run();
-        return r.changes > 0;
+        return db.transaction((tx) => {
+          const r = tx.update(schema.securities).set({ ...resolution, resolveError: null })
+            .where(and(eq(schema.securities.id, id), isNull(schema.securities.symbol))).run();
+          if (r.changes > 0) advanceMarket(tx);
+          return r.changes > 0;
+        });
       },
 
       async fail(id: string, reason: string): Promise<void> {

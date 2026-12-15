@@ -139,6 +139,7 @@ import { postgresReporting } from "./reporting";
 /* khipu-private#146 — the import and price repositories, in their own file so that this one
    keeps a spread per store rather than eleven more blocks. See that file. */
 import {
+  advanceMarket,
   marketRepositories,
   sourceRepositories,
   type Runner,
@@ -2749,12 +2750,13 @@ export function createGlobalStore(): GlobalStore {
            for the fsync rather than for the round trips.
            `DO UPDATE SET rate` for the reason that adapter states: a published
            rate can be revised, and `DO NOTHING` would freeze the first answer. */
-        await onClient(async (tx) => {
-          await tx.insert(schema.fxRates).values(rates).onConflictDoUpdate({
+        await onClient((tx) => tx.transaction(async (inner) => {
+          await inner.insert(schema.fxRates).values(rates).onConflictDoUpdate({
             target: [schema.fxRates.quote, schema.fxRates.date],
             set: { rate: sql`excluded.rate` },
           });
-        });
+          await advanceMarket(inner);
+        }));
       },
 
       async lastDate(quote: string): Promise<string | undefined> {

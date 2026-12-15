@@ -33,6 +33,7 @@ import type { drizzle } from "drizzle-orm/node-postgres";
 import type { PoolClient } from "pg";
 import * as schema from "@/db/schema.pg";
 import { APPLICATION_ROUTE } from "@/domain/aggregator";
+import { MARKET_HOLDER } from "@/domain/precomputed";
 import { DEFAULT_ROUTE, type Route } from "@/domain/connections";
 import type {
   BalanceWrites,
@@ -443,6 +444,20 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
    are a second store rather than more fields on the first.
 ========================================================================== */
 
+/**
+ * Move the shared `market` counter on by one, on `tx`. ADR-0042, #132.
+ *
+ * ON THE TRANSACTION THE WRITE IS IN, never through a second `onClient`: that
+ * is another checkout, outside the write's transaction, so a rolled-back write
+ * would still have advanced it. Once per call, never per row. The SQLite copy
+ * says why.
+ */
+export async function advanceMarket(tx: Pick<Tx, "insert">): Promise<void> {
+  const pc = schema.precomputedCounters;
+  await tx.insert(pc).values({ holder: MARKET_HOLDER, name: "market", value: 1 })
+    .onConflictDoUpdate({ target: [pc.holder, pc.name], set: { value: sql`${pc.value} + 1` } });
+}
+
 export function marketRepositories(onClient: Runner) {
   return {
     prices: {
@@ -613,8 +628,8 @@ export function marketRepositories(onClient: Runner) {
            `excluded` FOR ALL THREE COLUMNS, because the sync re-requests the
            last few days on every run precisely so a revised close lands, and
            `DO NOTHING` would freeze the first answer for ever. */
-        await onClient(async (tx) => {
-          await tx.insert(schema.prices).values(closes.map((candle) => ({
+        await onClient((tx) => tx.transaction(async (inner) => {
+          await inner.insert(schema.prices).values(closes.map((candle) => ({
             symbol, date: candle.date, close: candle.close,
             adjClose: candle.adjClose ?? null, currency,
           }))).onConflictDoUpdate({
@@ -625,7 +640,8 @@ export function marketRepositories(onClient: Runner) {
               currency: sql`excluded.currency`,
             },
           });
-        });
+          await advanceMarket(inner);
+        }));
         return closes.length;
       },
     } satisfies Prices,
@@ -642,14 +658,15 @@ export function marketRepositories(onClient: Runner) {
 
       async record(symbol: string, events: SplitEvent[]): Promise<void> {
         if (!events.length) return;
-        await onClient(async (tx) => {
-          await tx.insert(schema.splits)
+        await onClient((tx) => tx.transaction(async (inner) => {
+          await inner.insert(schema.splits)
             .values(events.map((event) => ({ symbol, date: event.date, ratio: event.ratio })))
             .onConflictDoUpdate({
               target: [schema.splits.symbol, schema.splits.date],
               set: { ratio: sql`excluded.ratio` },
             });
-        });
+          await advanceMarket(inner);
+        }));
       },
     } satisfies PriceSplits,
 
@@ -670,19 +687,21 @@ export function marketRepositories(onClient: Runner) {
       async upsert(
         security: { id: string; isin: string | null; name: string; assetClass: string | null },
       ): Promise<void> {
-        await onClient(async (tx) => {
-          await tx.insert(schema.securities).values(security)
+        await onClient((tx) => tx.transaction(async (inner) => {
+          const written = await inner.insert(schema.securities).values(security)
             .onConflictDoUpdate({
               target: schema.securities.id,
               // Never the symbol, never the name, and never a class already
               // known: STORED over incoming, because this row is every reader's
               // and its class routes pricing. The SQLite half carries the
-              // argument (ADR-0041).
+              // argument (ADR-0041), and why the `where` (#132).
               set: {
                 assetClass: sql`coalesce(${schema.securities.assetClass}, excluded.asset_class)`,
               },
-            });
-        });
+              setWhere: sql`${schema.securities.assetClass} is null and excluded.asset_class is not null`,
+            }).returning({ id: schema.securities.id });
+          if (written.length > 0) await advanceMarket(inner);
+        }));
       },
 
       async resolve(id: string, resolution: Resolution): Promise<boolean> {
@@ -690,12 +709,13 @@ export function marketRepositories(onClient: Runner) {
         // just resolved must not keep the sentence explaining why it could not.
         // Only while `symbol IS NULL`: the port's compare-and-set (F-da5c13f792).
         // `RETURNING` is the statement's own answer to whether it wrote.
-        return onClient(async (tx) => {
-          const written = await tx.update(schema.securities).set({ ...resolution, resolveError: null })
+        return onClient((tx) => tx.transaction(async (inner) => {
+          const written = await inner.update(schema.securities).set({ ...resolution, resolveError: null })
             .where(and(eq(schema.securities.id, id), isNull(schema.securities.symbol)))
             .returning({ id: schema.securities.id });
+          if (written.length > 0) await advanceMarket(inner);
           return written.length > 0;
-        });
+        }));
       },
 
       async fail(id: string, reason: string): Promise<void> {
