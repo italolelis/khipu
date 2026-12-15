@@ -1,6 +1,7 @@
 import { memo } from "@/lib/cache";
 import type { Scope } from "@/lib/scope";
-import { securityKeyFor, toBase } from "@/lib/prices/sync";
+import { BASE_CURRENCY, securityKeyFor, toBase } from "@/lib/prices/sync";
+import type { InputCounter, PrecomputedKey } from "@/domain/precomputed";
 import { loadFxRates, type FxRates } from "@/lib/money/currency";
 import { buildLots, type LotLedger, type LotRefusal, type LotTrade } from "@/lib/lots";
 import { isReward, rewardBasis } from "@/lib/rewards";
@@ -607,18 +608,71 @@ async function accountsHoldingUncoveredPositions(scope: Scope, trades: Trade[]):
   return [...new Set(uncovered.map((h) => h.account))];
 }
 
-export function analysePerformance(scope: Scope, opts: {
-  from?: string; benchmarkSymbol?: string; benchmarkLabel?: string;
-} = {}): Promise<Performance | null> {
+/**
+ * The version of the calculation below, and part of every stored result's key.
+ *
+ * BUMP IT WHENEVER `computePerformance`'S OUTPUT CHANGES, which makes every
+ * stored Precomputed result a miss (ADR-0042: the calculation's own version is
+ * an input too). `precomputed-performance.test.ts` pins the output on a fixed
+ * fixture against this number, so a changed output without a bump fails CI.
+ */
+export const PERFORMANCE_VERSION = 1;
+
+/**
+ * The inputs performance reads, by counter. A write to any of them makes a
+ * stored result stale. `src/db/schema.ts` § precomputedResults names the writes;
+ * #131 and #132 are what advance them.
+ */
+const PERFORMANCE_INPUTS: InputCounter[] = ["transactions", "holdings", "settings", "market"];
+
+type PerformanceOptions = { from?: string; benchmarkSymbol?: string; benchmarkLabel?: string };
+
+/**
+ * Where a result for these options is stored: the parameters, the valuation
+ * day and the calculation version. The reader is the store's own scope.
+ *
+ * THE REPORTING CURRENCY IS A PARAMETER though nothing passes it today: the
+ * figures are in `BASE_CURRENCY`, and a stored result in one currency must
+ * never answer for another. `benchmarkLabel` is in because it is in the output.
+ */
+export function performanceKey(opts: PerformanceOptions): PrecomputedKey {
+  return {
+    params: JSON.stringify([
+      opts.from ?? null, opts.benchmarkSymbol ?? null, opts.benchmarkLabel ?? null, BASE_CURRENCY,
+    ]),
+    day: iso(Date.now()),
+    version: PERFORMANCE_VERSION,
+  };
+}
+
+export function analysePerformance(scope: Scope, opts: PerformanceOptions = {}): Promise<Performance | null> {
   // The single most expensive computation in the app: two thousand days across
   // a hundred instruments, each with an as-of lookup and an FX conversion.
   return memo(`performance:${scope.userId}:${opts.from ?? ""}:${opts.benchmarkSymbol ?? ""}`,
-    () => computePerformance(scope, opts));
+    () => shadowed(scope, opts));
 }
 
-async function computePerformance(scope: Scope, opts: {
-  from?: string; benchmarkSymbol?: string; benchmarkLabel?: string;
-} = {}): Promise<Performance | null> {
+/**
+ * The fresh result, which is what every page shows — and, in SHADOW MODE (#130),
+ * also saved as a Precomputed result. Nothing reads the saved copy back for
+ * display yet; #133 is the switch.
+ *
+ * THE COUNTERS ARE READ BEFORE THE CALCULATION, never after: a write that lands
+ * while it runs moves a counter past the value read here, and the save is then
+ * refused rather than leaving a superseded result stored as current.
+ *
+ * A GRANT READING NEVER REACHES THE STORE (ADR-0042 § 2), in either direction.
+ */
+async function shadowed(scope: Scope, opts: PerformanceOptions): Promise<Performance | null> {
+  if (scope.grantedTo !== undefined) return computePerformance(scope, opts);
+  const key = performanceKey(opts);
+  const counters = await scope.store.precomputed.counters(PERFORMANCE_INPUTS);
+  const result = await computePerformance(scope, opts);
+  await scope.store.precomputed.saveIfUnchanged("performance", key, counters, JSON.stringify(result));
+  return result;
+}
+
+async function computePerformance(scope: Scope, opts: PerformanceOptions = {}): Promise<Performance | null> {
   const trades = await loadTrades(scope);
   const warnings: string[] = [];
   if (!trades.length) return null;

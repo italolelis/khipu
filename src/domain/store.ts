@@ -72,6 +72,7 @@ import type { OneOffStore } from "./oneoffs";
 import type { PensionStore } from "./pensions";
 import type { StateProvisionStore } from "./state-provisions";
 import type { HealthScoreStore } from "./health-scores";
+import type { PrecomputedStore } from "./precomputed";
 import type { AuditWrites } from "./audit";
 import type { TokenWrites } from "./tokens";
 import type { IdempotencyWrites } from "./idempotency";
@@ -365,6 +366,9 @@ export interface Store {
 
   /** The health score's daily snapshots. `./health-scores.ts`; ADR-0008. */
   healthScores: HealthScoreStore;
+
+  /** Precomputed results and their input counters. `./precomputed.ts`; ADR-0042. */
+  precomputed: PrecomputedStore;
 
   /** The audit log, appended to by the Operation wrapper only. `./audit.ts`; ADR-0010. */
   audit: AuditWrites;
