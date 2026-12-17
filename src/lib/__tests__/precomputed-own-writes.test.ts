@@ -165,3 +165,77 @@ test("ANOTHER READER'S WRITE LEAVES THIS READER'S SAVED RESULT CURRENT", async (
     other.scope.store.securityLabels.record({ securityId: other.security, name: "Theirs", assetClass: null }),
   ])), true);
 });
+
+/* ---------------------------------------------------------------------------
+   A WRITE THAT CHANGES NOTHING LEAVES THE SAVED RESULT CURRENT. Review of #129.
+
+   An import re-files every row it reads, and most of them are already there
+   exactly as read. Advancing on each made every sync — even one that found
+   nothing new — discard the reader's saved performance. Each test writes the
+   same thing twice; only the second, identical write is measured.
+--------------------------------------------------------------------------- */
+
+test("RE-IMPORTING AN UNCHANGED TRANSACTION LEAVES THE SAVED RESULT CURRENT", async () => {
+  const f = await readerWithATrade();
+  const row = {
+    accountId: f.accountId, date: "2024-02-01", amount: 30, currency: "EUR",
+    description: "Dividend from the own-writes fund", externalId: `${f.security}-div-again`,
+  };
+  await f.scope.store.transactions.upsert(row);
+  assert.equal(await currentAfter(f, async (s) => {
+    const again = await s.store.transactions.upsert(row);
+    assert.equal(again.inserted, false);
+    assert.equal(again.transaction.externalId, row.externalId, "a no-op upsert must still return the row");
+  }), true);
+});
+
+test("RE-IMPORTING A CHANGED TRANSACTION STILL MAKES IT STALE", async () => {
+  const f = await readerWithATrade();
+  const row = {
+    accountId: f.accountId, date: "2024-02-01", amount: 30, currency: "EUR",
+    description: "Dividend from the own-writes fund", externalId: `${f.security}-div-moved`,
+  };
+  await f.scope.store.transactions.upsert(row);
+  assert.equal(await currentAfter(f, (s) => s.store.transactions.upsert({ ...row, amount: 31 })), false);
+});
+
+test("RE-FILING AN UNCHANGED ACCOUNT LEAVES THE SAVED RESULT CURRENT", async () => {
+  const f = await readerWithATrade();
+  const account = { name: "Broker", kind: "brokerage", currency: "EUR" } as const;
+  await f.scope.store.accounts.upsertBySourceKey(`own-refiled-${f.security}`, account);
+  assert.equal(await currentAfter(f, async (s) => {
+    const row = await s.store.accounts.upsertBySourceKey(`own-refiled-${f.security}`, account);
+    assert.equal(row.name, "Broker", "a no-op upsert must still return the row");
+  }), true);
+});
+
+test("RE-FILING A CHANGED ACCOUNT STILL MAKES IT STALE", async () => {
+  const f = await readerWithATrade();
+  const account = { name: "Broker", kind: "brokerage", currency: "EUR" } as const;
+  await f.scope.store.accounts.upsertBySourceKey(`own-renamed-${f.security}`, account);
+  assert.equal(await currentAfter(f, (s) =>
+    s.store.accounts.upsertBySourceKey(`own-renamed-${f.security}`, { ...account, name: "Renamed" })), false);
+});
+
+test("RE-RECORDING AN UNCHANGED SECURITY LABEL LEAVES THE SAVED RESULT CURRENT", async () => {
+  const f = await readerWithATrade();
+  const label = { securityId: f.security, name: "My name for it", assetClass: "etf" };
+  await f.scope.store.securityLabels.record(label);
+  assert.equal(await currentAfter(f, (s) => s.store.securityLabels.record(label)), true);
+  /* A null class keeps the stored one, so it changes nothing either. */
+  assert.equal(await currentAfter(f, (s) => s.store.securityLabels.record({ ...label, assetClass: null })), true);
+});
+
+test("RE-VALUING A HOLDING AT THE SAME FIGURE LEAVES THE SAVED RESULT CURRENT", async () => {
+  const f = await readerWithATrade();
+  await f.scope.store.holdings.replaceAll([{
+    accountId: f.accountId, name: "Own-writes fund", value: 1_000, shares: 10,
+  }]);
+  const [holding] = await f.scope.store.holdings.list();
+  assert.ok(holding);
+  const valuation = { marketValue: 1_100, marketValueAsOf: "2024-03-01", marketValueSource: "test" };
+  await f.scope.store.holdings.value(holding.id, valuation);
+  assert.equal(await currentAfter(f, (s) => s.store.holdings.value(holding.id, valuation)), true);
+  assert.equal(await currentAfter(f, (s) =>
+    s.store.holdings.value(holding.id, { ...valuation, marketValue: 1_200 })), false);
+});

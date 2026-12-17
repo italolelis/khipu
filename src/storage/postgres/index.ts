@@ -1105,7 +1105,9 @@ export function createStore(userId: UserId, held?: Held): Store {
            already checked out, so the check runs against the same snapshot as the
            writes. The domain rules above this live in `src/db/allocations.ts` on
            both adapters. */
-        await writing(["transactions"], (tx) => tx.transaction(async (inner) => {
+        /* AN EMPTY REPLACE ADVANCES NOTHING, as on SQLite: it clears no category
+           (above) and so moves no figure performance reads. */
+        await writing(splits.length ? ["transactions"] : [], (tx) => tx.transaction(async (inner) => {
           const [parent] = await inner.select({ id: schema.transactions.id })
             .from(schema.transactions)
             .where(and(

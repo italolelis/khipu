@@ -154,7 +154,7 @@ import { gate } from "./serialise";
    keeps a spread per store rather than eleven more blocks. See that file. */
 import { advanceMarket, marketRepositories, sourceRepositories } from "./sources";
 import { aggregatorRepository } from "./aggregator";
-import { advanceCounters } from "./counters";
+import { advanceCounters, differs } from "./counters";
 /* --- wip/147-jobs --- */
 import { jobRepository } from "./jobs";
 /* --- end wip/147-jobs --- */
@@ -513,16 +513,21 @@ export function createStore(userId: UserId): Store {
           Object.entries(account).filter(([, value]) => value !== undefined),
         );
         return db.transaction(() => {
-          const row = db.insert(schema.accounts).values({ ...account, userId, sourceKey })
+          const written = db.insert(schema.accounts).values({ ...account, userId, sourceKey })
             .onConflictDoUpdate({
               target: [schema.accounts.userId, schema.accounts.sourceKey],
               // `set: {}` is a syntax error in the builder; re-setting the source
-              // key to the value it already holds is the no-op that keeps the
-              // statement legal and the `returning()` honest.
+              // key to the value it already holds keeps the statement legal.
               set: Object.keys(changes).length ? changes : { sourceKey },
+              /* ONLY WHEN SOMETHING DIFFERS, so a sync re-filing the same account
+                 advances nothing (`./counters.ts` § differs). It also means an
+                 unchanged row RETURNS NOTHING, hence the read below. */
+              setWhere: differs(schema.accounts, changes),
             }).returning().get();
-          advanceCounters(userId, ["accounts"]);
-          return row;
+          if (written) advanceCounters(userId, ["accounts"]);
+          return written ?? db.select().from(schema.accounts).where(and(
+            eq(schema.accounts.userId, userId), eq(schema.accounts.sourceKey, sourceKey),
+          )).get()!;
         });
       },
     },
@@ -560,23 +565,28 @@ export function createStore(userId: UserId): Store {
         requireOwnedAccount(incoming.accountId);
 
         return db.transaction(() => {
-          const before = db.select({ id: schema.transactions.id })
+          const before = db.select()
             .from(schema.transactions)
             .where(and(
               eq(schema.transactions.accountId, incoming.accountId),
               eq(schema.transactions.externalId, incoming.externalId),
             )).get();
 
-          const transaction = db.insert(schema.transactions)
+          const set = transactionConflictSet(incoming);
+          const written = db.insert(schema.transactions)
             .values({ ...incoming, userId })
             .onConflictDoUpdate({
               target: [schema.transactions.accountId, schema.transactions.externalId],
-              set: transactionConflictSet(incoming),
+              set,
+              /* ONLY WHEN SOMETHING DIFFERS: a re-import of a row exactly as
+                 stored writes nothing and advances nothing, and the row is the
+                 one read above (`./counters.ts` § differs). */
+              setWhere: differs(schema.transactions, set),
             })
             .returning().get();
-          advanceCounters(userId, ["transactions"]);
+          if (written) advanceCounters(userId, ["transactions"]);
 
-          return { transaction, inserted: before === undefined };
+          return { transaction: written ?? before!, inserted: before === undefined };
         });
       },
 

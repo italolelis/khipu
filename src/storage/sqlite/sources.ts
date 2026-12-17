@@ -30,7 +30,7 @@
    from. `./index.ts` says why the adapter reuses the connection `@/db` already
    owns rather than opening a second one. */
 import { db } from "./client";
-import { advanceCounters } from "./counters";
+import { advanceCounters, differs } from "./counters";
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { APPLICATION_ROUTE } from "@/domain/aggregator";
 import { MARKET_HOLDER } from "@/domain/precomputed";
@@ -307,11 +307,15 @@ export function sourceRepositories(userId: UserId) {
            write nothing for a position that no longer exists, not to abort a
            price run over it. */
         db.transaction(() => {
-          db.update(schema.holdings).set(valuation).where(and(
+          /* Only when the valuation differs: a price run re-values every
+             holding, and one at the figure it already had changes nothing
+             (`./counters.ts` § differs). A plain UPDATE's `changes` is honest. */
+          const r = db.update(schema.holdings).set(valuation).where(and(
             eq(schema.holdings.userId, userId),
             eq(schema.holdings.id, id),
+            differs(schema.holdings, valuation),
           )).run();
-          advanceCounters(userId, ["holdings"]);
+          if (r.changes > 0) advanceCounters(userId, ["holdings"]);
         });
       },
 
@@ -429,20 +433,23 @@ export function sourceRepositories(userId: UserId) {
       async record(
         label: { securityId: string; name: string; assetClass: string | null },
       ): Promise<void> {
+        const labelSet = {
+          name: label.name,
+          assetClass: sql`coalesce(excluded.asset_class, ${schema.securityLabels.assetClass})`,
+        };
         db.transaction(() => {
-          db.insert(schema.securityLabels).values({ ...label, userId })
+          const written = db.insert(schema.securityLabels).values({ ...label, userId })
             .onConflictDoUpdate({
               target: [schema.securityLabels.userId, schema.securityLabels.securityId],
               /* The class INCOMING over stored, on this reader's own row: the
                  trade-history pass carries none, and its null must not erase the
                  class this reader's holding once gave. `../../domain/market.ts`
                  § SecurityLabels.record. */
-              set: {
-                name: label.name,
-                assetClass: sql`coalesce(excluded.asset_class, ${schema.securityLabels.assetClass})`,
-              },
+              set: labelSet,
+              // Only when something differs (`./counters.ts` § differs).
+              setWhere: differs(schema.securityLabels, labelSet),
             }).run();
-          advanceCounters(userId, ["ownSecurities"]);
+          if (written.changes > 0) advanceCounters(userId, ["ownSecurities"]);
         });
       },
     } satisfies SecurityLabels,
