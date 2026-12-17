@@ -91,3 +91,18 @@ export interface PrecomputedStore {
    */
   advance(names: ReaderCounter[]): Promise<void>;
 }
+
+/**
+ * A stored counters column, parsed; null when it is not a JSON object of
+ * numbers. Pure, so both adapters read a corrupt row as the same miss.
+ */
+export function parsedCounters(stored: string): CounterValues | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(stored);
+  } catch {
+    return null;
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  return Object.values(value).every((v) => typeof v === "number") ? value as CounterValues : null;
+}

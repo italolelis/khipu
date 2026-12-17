@@ -58,7 +58,7 @@ import { db } from "./client";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { HealthScorePoint, NewHealthScore } from "@/domain/health-scores";
 import {
-  MARKET_HOLDER, type CounterValues, type InputCounter, type PrecomputedKey, type PrecomputedKind,
+  MARKET_HOLDER, parsedCounters, type CounterValues, type InputCounter, type PrecomputedKey, type PrecomputedKind,
   type ReaderCounter, type StoredPrecomputed,
 } from "@/domain/precomputed";
 import type { AuditEntry, NewAuditEntry } from "@/domain/audit";
@@ -2204,7 +2204,12 @@ export function createStore(userId: UserId): Store {
               eq(pr.userId, userId), eq(pr.kind, kind), eq(pr.params, key.params),
               eq(pr.valuationDay, key.day), eq(pr.version, key.version),
             )).get();
-          return row ? { counters: JSON.parse(row.counters) as CounterValues, result: row.result } : null;
+          if (!row) return null;
+          /* A CORRUPT ROW IS A MISS, as the port promises (`../../domain/precomputed.ts`):
+             the figure is worked out fresh and the save overwrites it. Throwing here
+             failed a page over a cache row. */
+          const counters = parsedCounters(row.counters);
+          return counters ? { counters, result: row.result } : null;
         },
         async counters<N extends InputCounter>(names: N[]): Promise<Record<N, number>> {
           return countersNow(names);
