@@ -14,11 +14,12 @@ import { db } from "./client";
  * and no caller has to remember. One connection, so inside an open port
  * transaction this is in that transaction too.
  *
- * AFTER THE WRITE IS SAFE HERE, AND ONLY HERE. On Postgres the advance after a
- * write deadlocked against a held import (`../postgres/counters.ts` § writer),
- * so there the counter is locked first. SQLite has one connection and one
- * writer at a time: no second transaction exists to take the locks in the
- * other order.
+ * AT ONCE, PER WRITE, IS SAFE HERE, AND ONLY HERE. On Postgres a counter is a
+ * row lock held to COMMIT, so per-write advances let two held units take them
+ * in opposite orders and deadlock; there a unit records its counters and
+ * advances them once, in one order, at COMMIT (`../postgres/counters.ts`).
+ * SQLite has one connection and one writer at a time: no second transaction
+ * exists to take the locks in the other order.
  */
 export function advanceCounters(userId: UserId, names: ReaderCounter[]): void {
   const pc = schema.precomputedCounters;
