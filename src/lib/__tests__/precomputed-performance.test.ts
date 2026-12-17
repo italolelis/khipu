@@ -136,3 +136,92 @@ test("PERFORMANCE'S OUTPUT IS PINNED TO ITS CALCULATION VERSION", async (t) => {
   assert.equal(sha256, PINNED.sha256,
     "performance's output changed: bump PERFORMANCE_VERSION in lib/performance.ts, then re-pin");
 });
+
+/* ---------------------------------------------------------------------------
+   THE SHADOW COPY CAN NEVER COST THE PAGE ITS FIGURE. Review of #129.
+
+   Nothing reads the saved copy back yet, so a store that cannot read its
+   counters or cannot save must leave the page exactly as it was without one.
+   The store is wrapped rather than broken for real: the failures that matter —
+   a lock timeout, a dropped connection — are not ones a fixture can provoke.
+--------------------------------------------------------------------------- */
+
+type Precomputed = Scope["store"]["precomputed"];
+
+/** This reader's scope, with some of the precomputed store's methods replaced. */
+function withPrecomputed(scope: Scope, replace: Partial<Precomputed>): Scope {
+  const real = scope.store.precomputed;
+  const precomputed = new Proxy(real, {
+    get: (target, name) => (name in replace ? replace[name as keyof Precomputed] : Reflect.get(target, name)),
+  });
+  const store = new Proxy(scope.store, {
+    get: (target, name) => (name === "precomputed" ? precomputed : Reflect.get(target, name)),
+  });
+  return { ...scope, store };
+}
+
+test("A SAVE THAT THROWS STILL LEAVES THE PAGE ITS FIGURE", async () => {
+  const scope = await reader();
+  await holdsOneFund(scope, `SHADOW-F-${RUN}`, `SHF.${RUN}`);
+  const expected = await analysePerformance(scope);
+
+  const failing = withPrecomputed(scope, {
+    saveIfUnchanged: () => Promise.reject(new Error("the store is down")),
+  });
+  assert.deepEqual(await analysePerformance(failing), expected);
+});
+
+test("A COUNTER READ THAT THROWS STILL LEAVES THE PAGE ITS FIGURE", async () => {
+  const scope = await reader();
+  await holdsOneFund(scope, `SHADOW-C-${RUN}`, `SHC.${RUN}`);
+  const expected = await analysePerformance(scope);
+
+  const failing = withPrecomputed(scope, {
+    counters: () => Promise.reject(new Error("the store is down")),
+  });
+  assert.deepEqual(await analysePerformance(failing), expected);
+});
+
+test("A RESULT ALREADY SAVED FROM THE SAME COUNTERS IS NOT SAVED AGAIN", async () => {
+  /* Two thousand points stringified and written on every render, to store what
+     is already there. */
+  const scope = await reader();
+  await holdsOneFund(scope, `SHADOW-S-${RUN}`, `SHS.${RUN}`);
+  await analysePerformance(scope);
+
+  let saves = 0;
+  const counting = withPrecomputed(scope, {
+    saveIfUnchanged: (...args) => { saves++; return scope.store.precomputed.saveIfUnchanged(...args); },
+  });
+  await analysePerformance(counting);
+  assert.equal(saves, 0, "an unchanged result was written again");
+
+  /* And a moved counter still saves: the skip is only for an identical row. */
+  await scope.store.settings.set("benchmark", "{}");
+  await analysePerformance(counting);
+  assert.equal(saves, 1, "a result built from moved counters was not saved");
+});
+
+test("THE CURVE ENDS ON THE DAY IT IS SAVED UNDER, even across midnight", async (t) => {
+  /* The key's day and the curve's last day were two reads of the clock. A
+     calculation straddling midnight saved tomorrow's curve under today's key. */
+  const scope = await reader();
+  await holdsOneFund(scope, `SHADOW-M-${RUN}`, `SHM.${RUN}`);
+
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2024-07-01T23:59:59Z") });
+  const ticking = withPrecomputed(scope, {
+    counters: async (names) => {
+      const out = await scope.store.precomputed.counters(names);
+      t.mock.timers.tick(2_000);
+      return out;
+    },
+  });
+  const shown = await analysePerformance(ticking);
+  mock.timers.reset();
+
+  const row = await scope.store.precomputed.read("performance", {
+    ...performanceKey({}), day: "2024-07-01",
+  });
+  assert.ok(row, "nothing was saved under the day the calculation started");
+  assert.equal(shown?.points.at(-1)?.date, "2024-07-01");
+});

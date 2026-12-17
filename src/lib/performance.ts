@@ -637,12 +637,12 @@ type PerformanceOptions = { from?: string; benchmarkSymbol?: string; benchmarkLa
  * figures are in `BASE_CURRENCY`, and a stored result in one currency must
  * never answer for another. `benchmarkLabel` is in because it is in the output.
  */
-export function performanceKey(opts: PerformanceOptions): PrecomputedKey {
+export function performanceKey(opts: PerformanceOptions, day = iso(Date.now())): PrecomputedKey {
   return {
     params: JSON.stringify([
       opts.from ?? null, opts.benchmarkSymbol ?? null, opts.benchmarkLabel ?? null, BASE_CURRENCY,
     ]),
-    day: iso(Date.now()),
+    day,
     version: PERFORMANCE_VERSION,
   };
 }
@@ -650,7 +650,12 @@ export function performanceKey(opts: PerformanceOptions): PrecomputedKey {
 export function analysePerformance(scope: Scope, opts: PerformanceOptions = {}): Promise<Performance | null> {
   // The single most expensive computation in the app: two thousand days across
   // a hundred instruments, each with an as-of lookup and an FX conversion.
-  return memo(`performance:${scope.userId}:${opts.from ?? ""}:${opts.benchmarkSymbol ?? ""}`,
+  //
+  // THE MEMO KEY IS THE STORED KEY'S PARAMETERS, not a second spelling of them.
+  // It was `from` and `benchmarkSymbol` only, so two callers in one request
+  // asking for the same symbol under different labels shared one result — and
+  // `benchmarkLabel` is in the output. One list of what identifies a result.
+  return memo(`performance:${scope.userId}:${performanceKey(opts).params}`,
     () => shadowed(scope, opts));
 }
 
@@ -666,15 +671,60 @@ export function analysePerformance(scope: Scope, opts: PerformanceOptions = {}):
  * A GRANT READING NEVER REACHES THE STORE (ADR-0042 § 2), in either direction.
  */
 async function shadowed(scope: Scope, opts: PerformanceOptions): Promise<Performance | null> {
-  if (scope.grantedTo !== undefined) return computePerformance(scope, opts);
-  const key = performanceKey(opts);
-  const counters = await scope.store.precomputed.counters(PERFORMANCE_INPUTS);
-  const result = await computePerformance(scope, opts);
-  await scope.store.precomputed.saveIfUnchanged("performance", key, counters, JSON.stringify(result));
+  /* ONE READING OF THE CLOCK, for the key and the curve both. They were two,
+     and a calculation that straddled midnight saved a curve running to
+     tomorrow under today's key. */
+  const day = iso(Date.now());
+  if (scope.grantedTo !== undefined) return computePerformance(scope, opts, day);
+  const key = performanceKey(opts, day);
+  const counters = await besideThePage("read its counters", () =>
+    scope.store.precomputed.counters(PERFORMANCE_INPUTS));
+  const result = await computePerformance(scope, opts, day);
+  if (counters) await besideThePage("save", () => saveUnlessStored(scope, key, counters, result));
   return result;
 }
 
-async function computePerformance(scope: Scope, opts: PerformanceOptions = {}): Promise<Performance | null> {
+/**
+ * Run one step of the shadow save, and never let it fail the page.
+ *
+ * THE SAVED COPY IS NEVER READ YET (#133 is the switch), so a store that cannot
+ * read its counters or cannot save — a lock timeout, a dropped connection —
+ * costs only the copy. Rejecting here took the whole page down over a row
+ * nothing shows. Logged, because a save that always fails is a #133 that would
+ * never hit.
+ */
+async function besideThePage<T>(what: string, step: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await step();
+  } catch (err) {
+    console.error(`[performance] the precomputed result could not ${what}; the page is unaffected:`, err);
+    return undefined;
+  }
+}
+
+/**
+ * Save the result unless the same key already holds one built from exactly
+ * these counters. Two thousand points stringified and written on every render,
+ * to store what was already stored, was the cost of shadow mode on a warm page.
+ *
+ * A HIT HERE STORES NOTHING NEW BY DEFINITION: same key, same counters, same
+ * calculation version means the stored result is this one (ADR-0042).
+ */
+async function saveUnlessStored(
+  scope: Scope, key: PrecomputedKey, counters: Record<InputCounter, number>, result: Performance | null,
+): Promise<void> {
+  const stored = await scope.store.precomputed.read("performance", key);
+  if (stored && PERFORMANCE_INPUTS.every((n) => stored.counters[n] === counters[n])) return;
+  /* A CACHE WRITE INSIDE A READ OPERATION, and allowed to be (ADR-0042 § A
+     Precomputed save is a cache write): it changes no figure the reader sees,
+     is rebuildable from the grain, and is refused if any input moved. So it
+     takes no transaction of the Operation's and writes no audit row. */
+  await scope.store.precomputed.saveIfUnchanged("performance", key, counters, JSON.stringify(result));
+}
+
+async function computePerformance(
+  scope: Scope, opts: PerformanceOptions, end: string,
+): Promise<Performance | null> {
   const trades = await loadTrades(scope);
   const warnings: string[] = [];
   if (!trades.length) return null;
@@ -747,7 +797,6 @@ async function computePerformance(scope: Scope, opts: PerformanceOptions = {}): 
   }
 
   const start = opts.from ?? trades[0]!.date;
-  const end = iso(Date.now());
 
   // One point per calendar day. Simpler than a trading calendar, and the
   // as-of lookup makes non-trading days flat rather than missing.
