@@ -9,6 +9,7 @@ import { refreshAdviceAfterSync } from "@/lib/ai/advice";
 import { aggregatorFor } from "@/lib/aggregators/registry";
 import { AggregatorError, type PsuHeaders } from "@/lib/aggregators/types";
 import { feedReport } from "@/lib/aggregators/feed-report";
+import { guaranteedSince } from "@/lib/aggregators/window";
 import { syncSummary } from "@/lib/sources/run";
 
 /* ---------------------------------------------------------------------------
@@ -78,11 +79,15 @@ export async function pullBank(
     if (!connection || !consent) throw new Error("This bank is not connected. Connect it from Settings.");
     const aggregator = aggregatorFor(await scope.store.aggregator.application());
 
+    /* THE DAYS A BANK WILL SERVE (`aggregators/window.ts`). The Aggregator caps the
+       request itself; capping here too is so the import record states the window that
+       was read, not the one the range picker asked for. */
+    const from = guaranteedSince(isoDay(Date.now() / 1000), since);
     await beat({ phase: `Fetching from ${name}…` });
-    const result = await aggregator.fetch(consent, { since, psu });
+    const result = await aggregator.fetch(consent, { since: from, psu });
 
     await beat({ phase: "Filing what came back…", total: result.transactions.length });
-    const sum = await ingest(scope, sourceId, result, { since, route: AGGREGATOR_ROUTE, ownIbans: await readerOwnIbans(scope, sourceId) });
+    const sum = await ingest(scope, sourceId, result, { since: from, route: AGGREGATOR_ROUTE, ownIbans: await readerOwnIbans(scope, sourceId) });
 
     /* An account no longer returned is named by what the reader already calls it. */
     const missingNames = await namesOfMissing(scope, sourceId, result.missingAccounts);
