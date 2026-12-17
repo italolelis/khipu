@@ -1,4 +1,5 @@
 import type { RouteComparison } from "@/domain/aggregator";
+import { earliestGuaranteed, GUARANTEED_DAYS } from "./window";
 
 /* ---------------------------------------------------------------------------
    THE ARITHMETIC OF COMPARING TWO ROUTES (#85, ADR-0016 condition 2, spec #73
@@ -58,17 +59,16 @@ import type { RouteComparison } from "@/domain/aggregator";
 export const PASS_MIN_COMPARISONS = 10;
 export const PASS_MIN_DAYS = 14;
 /** What a bank guarantees after the hour in which many give more (ADR-0016). */
-export const COMPARED_DAYS = 90;
+export const COMPARED_DAYS = GUARANTEED_DAYS;
 
 const DAY_MS = 86_400_000;
 const dayNumber = (iso: string) => Math.floor(Date.parse(`${iso}T00:00:00Z`) / DAY_MS);
-const isoOf = (n: number) => new Date(n * DAY_MS).toISOString().slice(0, 10);
 const cents = (n: number) => Math.round(n * 100) / 100;
 const exact = (n: number) => Math.round(n * 100);
 
 /** The days a run compares: `since` (when the sync named one) to today, at most the last 90. */
 export function comparisonWindow(today: string, since: string | undefined): { from: string; to: string } {
-  const earliest = isoOf(dayNumber(today) - (COMPARED_DAYS - 1));
+  const earliest = earliestGuaranteed(today);
   return { from: since && since > earliest ? since : earliest, to: today };
 }
 

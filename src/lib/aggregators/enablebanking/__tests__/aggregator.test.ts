@@ -236,6 +236,37 @@ test("A FULL FETCH ASKS FOR THE LONGEST HISTORY; A FETCH SINCE A DAY ASKS FROM T
   assert.notEqual(s.strategy, "longest");
 });
 
+test("A FETCH SINCE MORE THAN NINETY DAYS AGO ASKS FOR THE NINETY THE BANK GUARANTEES", async () => {
+  /* NOW is 2026-12-09. "Today minus 90" (2026-09-10) is 91 days with today in it,
+     which a bank refused as WRONG_TRANSACTIONS_PERIOD on every Sync press. */
+  const { agg, sent } = eb(twoAccounts());
+  await agg.fetch(consent(), { since: "2026-09-10" });
+  const q = queryOf(sent.find((r) => r.url.includes("/uid-1/transactions"))!);
+  assert.equal(q.date_from, "2026-09-11");
+  assert.notEqual(q.strategy, "longest");
+});
+
+test("A BANK THAT STILL REFUSES THE WINDOW IS ASKED ONCE MORE FOR ITS LONGEST, AND THE FETCH SUCCEEDS", async () => {
+  const refused = { status: 400, body: { code: 400, error: "WRONG_TRANSACTIONS_PERIOD", message: "Wrong transactions period requested" } };
+  const ok = { status: 200, body: { transactions: [row({ entry_reference: "e1" })], continuation_key: null } };
+  const { agg, sent } = eb(twoAccounts({ "GET /accounts/uid-1/transactions": [refused, ok] }));
+  const got = await agg.fetch(consent(), { since: "2026-11-01" });
+  const asked = sent.filter((r) => r.url.includes("/uid-1/transactions")).map(queryOf);
+  assert.equal(asked.length, 2);
+  assert.equal(asked[0].date_from, "2026-11-01");
+  assert.equal(asked[1].strategy, "longest");
+  assert.equal(asked[1].date_from, undefined);
+  assert.ok(got.transactions.length > 0);
+});
+
+test("ANY OTHER REFUSAL OF THE WINDOW IS NOT RETRIED", async () => {
+  const { agg, sent } = eb(twoAccounts({
+    "GET /accounts/uid-1/transactions": [{ status: 400, body: { code: 400, error: "WRONG_DATE_INTERVAL", message: "no" } }],
+  }));
+  await rejects(agg.fetch(consent(), { since: "2026-11-01" }), "request");
+  assert.equal(sent.filter((r) => r.url.includes("/uid-1/transactions")).length, 1);
+});
+
 test("AN ACCOUNT THE CONSENT COVERED AND THE FETCH DID NOT RETURN IS NAMED", async () => {
   const { agg } = eb(twoAccounts({ [`GET /sessions/${SESSION}`]: [{ status: 200, body: session(["uid-1"]) }] }));
   const got = await agg.fetch(consent(["DE00000000000000000001", "DE00000000000000000002"]));
