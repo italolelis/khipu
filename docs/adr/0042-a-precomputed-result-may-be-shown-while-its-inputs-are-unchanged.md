@@ -60,6 +60,14 @@ the figure out fresh.
 match at save time**, so a write that lands mid-calculation cannot leave a
 superseded result stored.
 
+**A Precomputed save is a cache write, and a read Operation may make it.**
+Saving a result changes no figure the reader sees, is rebuildable from the
+grain, and is refused when any input moved. So a `kind: "read"` Operation
+(`getPerformance`) may save one without the transaction, permission or audit
+row an Operation's write takes, and a failed save never fails the read: the
+figure is shown fresh and the save is logged and dropped. Restructuring every
+reader of a Precomputed result into a write Operation would audit a page view.
+
 The first Precomputed result is portfolio performance, which feeds the overview,
 Returns and the monthly reading.
 
