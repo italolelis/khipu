@@ -119,15 +119,17 @@ export const getCashPosition: Handler<"getCashPosition"> = async ({ ctx }) => {
     body: {
       base_currency: cur,
       runway: {
-        months: numberFigure(months),
+        months: numberFigure(months, { derivedFrom: ["liquid cash", "typical monthly living costs"] }),
         target_months: c.prefs.emergencyMonths,
-        liquid: moneyFigure(r ? r.liquid : NO_CLOSED_MONTH, cur),
-        living_costs_monthly: moneyFigure(!r ? NO_CLOSED_MONTH : c.living > 0 ? c.living : NO_LIVING_COSTS, cur),
+        liquid: moneyFigure(r ? r.liquid : NO_CLOSED_MONTH, cur, { derivedFrom: ["liquid account balances"] }),
+        living_costs_monthly: moneyFigure(!r ? NO_CLOSED_MONTH : c.living > 0 ? c.living : NO_LIVING_COSTS, cur, {
+          derivedFrom: ["living costs in closed months"],
+        }),
       },
       idle_cash: {
-        total: moneyFigure(c.idle.total, cur),
-        forgone_per_year: moneyFigure(c.idle.forgone, cur),
-        threshold_rate: c.prefs.idleCashRate,
+        total: moneyFigure(c.idle.total, cur, { derivedFrom: ["balances of accounts earning below the threshold"] }),
+        forgone_per_year: moneyFigure(c.idle.forgone, cur, { derivedFrom: ["idle cash balances", "account interest rates", "benchmark rate"] }),
+        threshold_rate: c.idle.threshold,
         benchmark_rate: c.idle.benchmarkRate,
         // `idleCash` keeps only accounts with a base balance above zero, so `baseBalance` is present.
         accounts: c.idle.accounts.map((a) => ({

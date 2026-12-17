@@ -109,10 +109,10 @@ const tree: Limited[] = [
   { id: "rent", parentId: null, budget: null },
 ];
 const own = [
-  { categoryId: "food", ownTypical: 500 },
-  { categoryId: "coffee", ownTypical: 40 },
-  { categoryId: "travel", ownTypical: 150.25 },
-  { categoryId: "rent", ownTypical: 0 },
+  { categoryId: "food", months: 12, ownTypical: 500 },
+  { categoryId: "coffee", months: 12, ownTypical: 40 },
+  { categoryId: "travel", months: 12, ownTypical: 150.25 },
+  { categoryId: "rent", months: 12, ownTypical: 0 },
 ];
 
 test("A CHILD UNDER A BUDGETED PARENT IS NOT UNBUDGETED, because the parent's cap holds it", () => {
@@ -123,6 +123,11 @@ test("A CHILD UNDER A BUDGETED PARENT IS NOT UNBUDGETED, because the parent's ca
 
 test("the uncapped term counts each uncapped category's own month once, and nothing that spends nothing", () => {
   assert.equal(unbudgetedTypical(tree, own), 150.25);
+});
+
+test("A CATEGORY WITH UNDER THREE MONTHS HAS NO TYPICAL MONTH, so it adds nothing to the term", () => {
+  const short = own.map((x) => (x.categoryId === "travel" ? { ...x, months: 2 } : x));
+  assert.equal(unbudgetedTypical(tree, short), 0);
 });
 
 test("STAGING A BUDGET MOVES ITS SPEND FROM THE THIRD TERM TO THE SECOND, which is what the preview shows", () => {

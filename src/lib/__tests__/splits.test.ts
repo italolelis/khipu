@@ -203,7 +203,8 @@ test("THE POINT: the cashflow rollup attributes each part to its own category", 
   assert.equal(invest, 1000, "the saving half was not counted as saving");
 });
 
-test("category statistics and history counts see the parts too", async () => {
+test("category statistics and history counts see the parts too", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2025-06-15T00:00:00Z") });
   const owner = "5b117bbb-8888-4888-8888-888888888888";
   const sc = scopeFor(owner);
   await sc.store.users.ensure({ email: "statsplit@example.invalid" });
@@ -217,7 +218,6 @@ test("category statistics and history counts see the parts too", async () => {
     name: "Other", slug: "ss-oth", bucket: "variable", sortOrder: 2,
   })).id;
 
-  // Three months, so the trimmed mean has something to say.
   let n = 0;
   for (const m of ["03", "04", "05"]) {
     const id = (await sc.store.transactions.create({
@@ -234,7 +234,7 @@ test("category statistics and history counts see the parts too", async () => {
   const potStats = stats.find((x) => x.categoryId === pot);
   assert.ok(potStats, "a category used only inside splits reported no history at all");
   assert.equal(potStats.months, 3);
-  assert.equal(potStats.typical, 1000, "the trimmed mean used the parent, not the part");
+  assert.equal(potStats.typical, 1000, "the average used the split part, not the whole transaction");
 
   // And the category list's history count, which drives "safe to delete?".
   const listed = (await listCategories(sc)).find((c) => c.id === pot)!;

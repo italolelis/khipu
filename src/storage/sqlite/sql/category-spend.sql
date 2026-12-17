@@ -47,7 +47,30 @@
 -- on the second one records that it had once been short a predicate the first
 -- had ("And here too, though the ticket named only the two above"). One read
 -- cannot be short a predicate the other has.
-with allocated as (
+with /* THE SPLITS THESE TWO READS TAKE BY THEIR PARTS. A split is checked when it is saved, but the importer can change
+   the parent afterwards (a corrected amount, or a credit that turns out to be a debit) and leave the parts as they
+   were. Parts that no longer add up to the parent are stale, and the row is then read as the parent, as in the
+   income reads. ADDING UP IS THE WRITER'S TEST (`src/db/allocations.ts`), DIGIT FOR DIGIT: `Math.round(amount *
+   100)` on each part, which is `floor(x * 100 + 0.5)`. SQL `round` is not: it takes a negative tie away from zero,
+   and Postgres takes a double's tie to even, so a split the writer accepted read as stale.
+
+   ONE EXCEPTION: a stale payment split into payments, with a property cost on one of its PARTS, keeps its parts.
+   Property still shows that cost against the part, so reading the corrected parent would count the money in both
+   places. The parts are read as they are, and the amount the correction added or removed is left unallocated.
+   The cost is matched through the part it names, because it need not name the transaction. */
+kept_splits as (
+  select sp.transaction_id
+    from transaction_splits sp
+    join transactions tx on tx.id = sp.transaction_id and tx.user_id = sp.user_id
+   where sp.user_id = @userId
+   group by sp.transaction_id, tx.amount
+  having sum(floor(sp.amount * 100 + 0.5)) = floor(tx.amount * 100 + 0.5)
+      or (tx.amount < 0 and max(sp.amount) < 0
+          and exists (select 1 from transaction_splits claimed
+                        join property_costs pc on pc.split_id = claimed.id and pc.user_id = claimed.user_id
+                       where claimed.user_id = @userId and claimed.transaction_id = sp.transaction_id))
+),
+allocated as (
   select
     c.id                             as category_id,
     c.name                           as name,
@@ -73,14 +96,42 @@ with allocated as (
       else t.currency
     end                              as quote,
     t.date                           as on_date
-  /* `movement` IS NOT ON THE ALLOCATIONS VIEW, so it is joined back from the
+  /* `movement` AND `quantity` ARE NOT ON THE ALLOCATIONS VIEW, so they are joined back from the
      transaction each part belongs to — one primary-key lookup per allocation, the
      transaction the view itself is built from. Adding it to the view instead would
      be a migration of both dialects' view bodies for one predicate. */
   from (
-    select al.*, tx.movement
+    /* NAMED, AND `claimed_by_id` LEFT OUT, because the union below keeps SQLite from flattening this and it would
+       then look up the claim's id on every allocation for a column nothing here reads. Measured: the read took half
+       again as long with `al.*`. */
+    select al.transaction_id, al.allocation_id, al.user_id, al.account_id, al.date, al.amount, al.currency,
+           al.category_id, al.is_internal, al.transfer_peer_account_id, al.description, al.counterparty,
+           al.security_id, al.is_split, al.claimed_by_kind, null as claimed_by_id, tx.movement, tx.quantity
       from transaction_allocations al
       join transactions tx on tx.id = al.transaction_id and tx.user_id = al.user_id
+     where al.is_split = 0 or al.transaction_id in (select transaction_id from kept_splits)
+    union all
+    /* A SPLIT THAT `kept_splits` LEAVES OUT IS ITS PARENT: the row as it is now, unsplit.
+       Its parts are stale and are left out above. A CLAIM ON THE WHOLE TRANSACTION STILL HOLDS: the four lookups
+       below are the view's own unsplit match (`src/db/allocations.ts`), so a claimed parent is not selected at all.
+       A cost bound to one part of a RECEIPT, or of a split whose sign the bank reversed, claims nothing here, as on an
+       unsplit row. */
+    select tx.id, null, tx.user_id, tx.account_id, tx.date, tx.amount, tx.currency, tx.category_id,
+           tx.is_internal, tx.transfer_peer_account_id, tx.description, tx.counterparty, tx.security_id, 0,
+           null, null, tx.movement, tx.quantity
+      from transactions tx
+     where tx.user_id = @userId
+       and tx.id in (select sp.transaction_id from transaction_splits sp where sp.user_id = @userId)
+       and tx.id not in (select transaction_id from kept_splits)
+       and not exists (select 1 from property_costs pc
+                        where pc.user_id = tx.user_id and pc.transaction_id = tx.id and pc.split_id is null)
+       and not exists (select 1 from property_instalments pi
+                        where pi.user_id = tx.user_id and pi.transaction_id = tx.id)
+       and not exists (select 1 from loan_events le
+                         join loans l on l.id = le.loan_id and l.user_id = le.user_id
+                        where le.user_id = tx.user_id and le.transaction_id = tx.id and l.property_id is not null)
+       and not exists (select 1 from liquidations lq
+                        where lq.user_id = tx.user_id and lq.transaction_id = tx.id)
   ) t
   /* BOTH JOINS ARE USER-SCOPED, NOT JUST THE WHERE CLAUSE. A transaction must
      not pick up another user's category name or bucket, which would re-bucket
@@ -100,7 +151,17 @@ with allocated as (
    /* Money out everywhere, PLUS every non-internal movement on a credit card. A
       positive on a card is a refund, never earnings, so it belongs here
       reducing the category it originally inflated. */
-   and (t.amount < 0 or a.kind = 'credit')
+   /* A CREDIT FILED UNDER A SPENDING CATEGORY IS A REFUND, on a bank account as on a
+      card: it reduces the Category it came out of rather than vanishing from here
+      and clearing the income floor (`./monthly-income.sql` leaves it out). It needs
+      a Category, because an unfiled credit is still judged by that floor, and it
+      cannot be a share row: a sale is the depot changing shape and is folded as a
+      trade or left out. A month where refunds exceed the Category's spending drops
+      the Category, as a card's already does (the HAVING keeps positive totals).
+      The Category's bucket is already known not to be income, so a credit under an
+      invest Category nets against saving in the same month. */
+   and (t.amount < 0 or a.kind = 'credit'
+        or (t.movement is null and t.quantity is null))
    /* A BROKER'S OWN DEPOSIT OR WITHDRAWAL IS NOT SPENDING. It is the owner moving
       own money between a bank and a broker, and a Withdrawal with no bank leg
       imported would otherwise sit here as an uncategorised outflow. Matched on the

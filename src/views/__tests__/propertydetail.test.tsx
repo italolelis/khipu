@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mockNavigation, pageContract, privacyContract, reading, render, tiles } from "./render";
+import { all, heroOf, mockNavigation, pageContract, privacyContract, reading, render, slotText, tiles } from "./render";
 
 mockNavigation("/property/12");
 
@@ -66,23 +66,13 @@ const property = (over: Partial<PropertyInBase> = {}): PropertyInBase => ({
 
   value: 452_000, valueBasis: "cost", valuations: [],
   loans: [], debt: 0, debtExcluded: [], equityAtCost: 452_000,
-  instalments: [], instalmentsOutstanding: 0, instalmentsExcluded: [],
+  instalments: [], paymentScheduleUnknown: false, instalmentsOutstanding: 0, instalmentsExcluded: [],
 
   baseValue: 452_000, baseAtCost: 452_000, baseDebt: 0,
   ...over,
 });
 
-/**
- * Two tiles that print a dash on purpose, and the argument is at the call site.
- *
- * `Outstanding` AND `Instalments outstanding` BOTH REFUSE €0, and both say why in
- * a `figure-audit: keeps its dash because` comment: a zero in the first reads as
- * "the loan is settled" on a property whose loan is merely in another currency,
- * and in the second as "every instalment is paid", which an index-linked balloon
- * cannot promise. The browser sweep's rule had no exemption and never met a
- * property with no loan, so nothing ever forced the two rules to agree.
- */
-const ARGUED_DASHES = ["Outstanding", "Instalments outstanding"];
+const ARGUED_DASHES = ["Instalments outstanding"];
 
 /* WHICH READING THE NEXT `draw` IS OF. Each reading is its own route beneath the
    record now (`/property/12/costs`, ADR-0030) and the page hands its view the key,
@@ -157,6 +147,19 @@ test("an unpaid cost is named on the tile as excluded, in the words that do not 
   const read = reading(draw({ property: property({ committedCosts: 5_400 }) }));
 
   assert.match(read, /€5,400 unpaid, so not counted/);
+  assert.doesNotMatch(read, /dateless legacy row|\/\*/);
+});
+
+test("a building with no payment plan shows the same contract price basis in the hero and tile", () => {
+  const html = draw({ property: property({
+    status: "building", paymentScheduleUnknown: true, acquisitionCosts: 0, atCost: 420_000, value: 420_000,
+  }) });
+  const costTile = all(html, "stat").find((t) => slotText(t, "stat-label") === "At cost");
+  assert.equal(heroOf(html)?.value, "€420,000");
+  assert.equal(tiles(html).find((t) => t.label === "At cost")?.value, "€420,000");
+  assert.match(slotText(html, "hero-meta") ?? "", /full contract price; payment schedule unknown/);
+  assert.match(reading(costTile ?? ""), /full contract price; payment schedule unknown/);
+  assert.doesNotMatch(reading(html), /nothing paid yet/);
 });
 
 test("OUTSTANDING COUNTS ONLY WHAT ITS OWN FIGURE COVERS", () => {

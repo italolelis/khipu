@@ -18,6 +18,7 @@ export type SecurityView = {
   currency: string | null; exchange: string | null; manualSymbol: boolean;
   resolveError: string | null;
   lastPrice?: number; lastPriceDate?: string; priceDays: number;
+  wrongProvider?: boolean;
   classConflict: ClassConflict | null;
 };
 
@@ -64,7 +65,7 @@ export function MarketDataCard() {
     return () => window.removeEventListener(JOBS_FINISHED, reload);
   }, [reload]);
 
-  const priced = securities?.filter((x) => x.symbol && x.priceDays > 0).length ?? 0;
+  const priced = securities?.filter((x) => x.symbol && x.priceDays > 0 && !x.wrongProvider).length ?? 0;
   const today = Date.now();
 
   return (
@@ -138,6 +139,11 @@ export function MarketDataCard() {
                   {sec.classConflict && (
                     <div className={`text-[10.5px] ${TONE_TEXT.warn}`}>
                       Your import calls this {sec.classConflict.mine}; it is priced as {sec.classConflict.routed}.
+                    </div>
+                  )}
+                  {sec.wrongProvider && (
+                    <div className="text-[10.5px] text-[var(--chart-4)]">
+                      A coin, matched by a provider that does not price coins. Its price is not this coin's.
                     </div>
                   )}
                 </div>

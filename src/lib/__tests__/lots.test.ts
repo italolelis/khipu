@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildLots, DISPOSAL_ORDER, type LotTrade } from "@/lib/lots";
+import { buildLots, DISPOSAL_ORDER, ledgerOverHolding, type LotTrade } from "@/lib/lots";
 
 /* ---------------------------------------------------------------------------
    Which coins did I sell?
@@ -93,6 +93,76 @@ test("A DISPOSAL LARGER THAN THE LOTS ON RECORD IS REFUSED, never a negative lot
   assert.equal(r.refusals[0]!.quantity, 2, "the unmatched quantity is reported, not swallowed");
   assert.match(r.refusals[0]!.reason, /more than/i);
   assert.ok(r.lots.every((l) => l.quantity > 0));
+});
+
+test("A REFUSAL'S QUANTITIES ARE FORMATTED, never a float's whole tail", () => {
+  /* Found in testing: the remainder of a subtraction, printed as the arithmetic
+     left it — "the 0.0003100000000000004 on record". Invented figures. */
+  const r = buildLots([
+    buy("2024-01-01", 0.00031, 100), sell("2024-02-01", 0.0052, 400),
+    { date: "2024-03-01", quantity: 0.1 + 0.2, amount: 0 },
+    { date: "2024-04-01", quantity: -(0.1 + 0.2) / 3, amount: 0, movement: "transfer" },
+  ]);
+  const reasons = r.refusals.map((x) => x.reason);
+  assert.equal(reasons.length, 3, JSON.stringify(reasons));
+  for (const reason of reasons) assert.doesNotMatch(reason, /\d\.\d{9,}/, `a raw float: ${reason}`);
+  assert.match(reasons[0]!, /0\.0052.*0\.00031/);
+});
+
+test("THE LEDGER IS ONLY OVER THE HOLDING WHEN IT EXCEEDS IT BEYOND ROUNDING", () => {
+  const lots = [{ date: "2024-01-01", quantity: 1.5, unitCost: 10 }, { date: "2024-02-01", quantity: 0.5, unitCost: 12 }];
+  assert.equal(ledgerOverHolding(lots, 2), undefined, "an exact match was refused");
+  assert.equal(ledgerOverHolding(lots, 2.00001), undefined);
+  assert.equal(ledgerOverHolding(lots, 1.995), undefined, "a half per cent of rounding was refused");
+  assert.equal(ledgerOverHolding(lots, 1e-8), 2, "a coin the exchange says is gone kept its lots");
+  assert.equal(ledgerOverHolding(lots, 3), undefined, "a holding LARGER than the lots is not this refusal");
+});
+
+test("AN ISIN CHANGE CARRIES THE LOTS OVER, with their own dates and costs", () => {
+  /* The out-leg consumes the old instrument's lots and the in-leg receives them,
+     rather than the first being refused as "left for nothing" and the second as
+     an acquisition with no cost. The dates are the ORIGINAL purchases': a holding
+     period does not restart because a broker renamed the line. */
+  const old = buildLots([
+    buy("2020-01-01", 20, 10), buy("2021-06-01", 10, 20),
+    { date: "2026-08-19", quantity: -30, amount: 0, movement: "transfer", continues: true },
+  ]);
+  assert.deepEqual(old.refusals, [], "a continuation was refused as a transfer out");
+  assert.deepEqual(old.lots, []);
+  assert.equal(old.continued?.length, 1);
+
+  const next = buildLots([{
+    date: "2026-08-19", quantity: 30, amount: 0, movement: "transfer",
+    carry: old.continued![0]!.consumed,
+  }]);
+  assert.deepEqual(next.refusals, []);
+  assert.deepEqual(remaining(next), [["2020-01-01", 20, 10], ["2021-06-01", 10, 20]]);
+});
+
+test("A CONTINUATION CARRIES ONLY WHAT THE LOTS ON RECORD COVER; the rest is refused as before", () => {
+  const old = buildLots([
+    buy("2020-01-01", 10, 10),
+    { date: "2026-08-19", quantity: -30, amount: 0, movement: "transfer", continues: true },
+  ]);
+  /* 20 of the 30 had no lot on record, so the old side says so... */
+  assert.deepEqual(old.refusals.map((r) => [r.kind, r.quantity]), [["unmatched", 20]]);
+  /* ...and the new side carries 10 and refuses 20 as having no cost. */
+  const next = buildLots([{
+    date: "2026-08-19", quantity: 30, amount: 0, movement: "transfer",
+    carry: old.continued![0]!.consumed,
+  }]);
+  assert.deepEqual(remaining(next), [["2020-01-01", 10, 10]]);
+  assert.deepEqual(next.refusals.map((r) => [r.kind, r.quantity]), [["uncosted", 20]]);
+});
+
+test("a carried lot keeps the queue in date order, so FIFO still takes the oldest first", () => {
+  const next = buildLots([
+    buy("2026-01-01", 5, 50),
+    { date: "2026-08-19", quantity: 10, amount: 0, movement: "transfer",
+      carry: [{ date: "2020-01-01", quantity: 10, unitCost: 10 }] },
+    sell("2026-09-01", 12, 60),
+  ]);
+  assert.deepEqual(remaining(next), [["2026-01-01", 3, 50]]);
 });
 
 test("PROCEEDS ARE PRORATED TO WHAT WAS MATCHED, or the row reports a gain it did not make", () => {

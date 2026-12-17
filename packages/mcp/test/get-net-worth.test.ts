@@ -47,7 +47,10 @@ test("A RECORDED BOOK IS KNOWN WITH ITS CURRENCY, ONE API CALL, AND A ONE-LINE S
     assert.notEqual(r.isError, true, textOf(r));
     const s = r.structuredContent as { base_currency: string; net: Fig; assets: Fig };
     assert.equal(s.base_currency, "EUR");
-    assert.deepEqual(s.net, { status: "KNOWN", value: { amount: 1234.5, currency: "EUR" }, provenance: "REPORTED" });
+    assert.deepEqual(s.net, {
+      status: "KNOWN", value: { amount: 1234.5, currency: "EUR" },
+      provenance: "DERIVED", derived_from: ["assets", "liabilities"],
+    });
     const summary = textOf(r);
     assert.ok(!summary.includes("\n"), "one line");
     assert.match(summary, /1,?234\.50/);

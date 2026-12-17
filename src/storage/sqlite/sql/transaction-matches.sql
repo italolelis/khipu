@@ -83,6 +83,15 @@ where t.user_id = @userId
            where peer.id = t.transfer_peer_account_id and peer.user_id = t.user_id
              and peer.kind in ('brokerage', 'pension')
         )
+        /* A SHARE TRADE IS NOT UNFILED WORK. Cashflow folds a trade by its movement and ignores its
+           Category, so filing one changes no figure — and the review queue offered an income
+           Category for a sale. A row that carries a quantity of shares is the same thing when
+           its adapter did not say `trade` and no money left: its proceeds are never income. A PAYMENT
+           with a quantity stays (a bank debit a crypto export matched to a coin): spending counts
+           it, so it has to be findable and fileable. A coupon names an ISIN and moves none.
+           Every copy of this predicate has the clause. */
+        and coalesce(t.movement, '') <> 'trade'
+        and (t.quantity is null or t.amount < 0)
       ))
   and (@view <> 'internal' or t.is_internal = 1)
   -- Both fields, because a reader searching "netflix" does not know or care
@@ -114,6 +123,8 @@ where t.user_id = @userId
                 where peer.id = t.transfer_peer_account_id and peer.user_id = t.user_id
                   and peer.kind in ('brokerage', 'pension')
              )
+             and coalesce(t.movement, '') <> 'trade'
+             and (t.quantity is null or t.amount < 0)
            ))
        or (@categoryId <> 'none' and t.category_id in (
              with recursive subtree(id) as (
@@ -140,5 +151,11 @@ where t.user_id = @userId
   and (@direction is null
        or (@direction = 'in' and t.amount > 0)
        or (@direction = 'out' and t.amount < 0))
+  /* A BUCKET OR A DIRECTION IS A QUESTION ABOUT MONEY THAT COUNTED, so it leaves out the legs
+     of a move between the reader's own accounts, which every figure the Overview tiles
+     link from leaves out too. Without this a "Discretionary" link listed transfers filed
+     under a variable Category and totalled more than the tile. The Internal tab keeps
+     them, narrowed or not, because that is where they are looked for. */
+  and (@view = 'internal' or (@bucket is null and @direction is null) or t.is_internal = 0)
 group by t.currency
 order by t.currency

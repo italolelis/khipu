@@ -48,6 +48,18 @@ export function basisNote(basis: "cost" | "valuation", methodLabel?: string): st
   return `${article} ${label} you chose to carry it at`;
 }
 
+export function outstandingNote({ debt, loans, excluded, hasDrawnLoan, noLoans = "no loan recorded" }: {
+  debt: number;
+  loans: number;
+  excluded: number;
+  hasDrawnLoan: boolean;
+  noLoans?: string;
+}): string {
+  if (!loans) return noLoans;
+  const state = debt === 0 ? (hasDrawnLoan ? ", nothing outstanding" : ", none of it drawn yet") : "";
+  return `${loans} loan${loans === 1 ? "" : "s"}${state}${excluded ? `, ${excluded} excluded` : ""}`;
+}
+
 /**
  * What a cost's purpose means, in words.
  *

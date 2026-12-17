@@ -1,5 +1,5 @@
 import { GENERIC, JURISDICTIONS } from "./jurisdictions";
-import type { Jurisdiction } from "./types";
+import type { Allowance, Jurisdiction } from "./types";
 
 export type { Jurisdiction, Allowance } from "./types";
 export { JURISDICTIONS, GENERIC } from "./jurisdictions";
@@ -62,4 +62,15 @@ export function jurisdictionOptions() {
     { code: GENERIC.code, name: "Not specified — no tax commentary" },
     ...JURISDICTIONS.map((j) => ({ code: j.code, name: j.name })),
   ];
+}
+
+/**
+ * The amount of an allowance that applies to this reader. Where a pack names a
+ * joint figure, it is the joint one only when the assessment is known to be
+ * joint; an unknown assessment gives `undefined`, and the caller says so.
+ */
+export function allowanceAmount(allowance: Allowance, joint: boolean | undefined): number | undefined {
+  if (allowance.jointAmount === undefined) return allowance.amount;
+  if (joint === undefined) return undefined;
+  return joint ? allowance.jointAmount : allowance.amount;
 }

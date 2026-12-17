@@ -127,7 +127,16 @@ export function accumulate(moves: PositionMove[]): Map<string, Position> {
       /* AN ISIN CHANGE'S OUT LEG HANDS ITS COST TO THE IN LEG, unless the cost it
          took was itself unknown. */
       const partnerIn = inOf.get(at);
-      if (partnerIn !== undefined && !p.costUnknown) carried.set(partnerIn, -leaves);
+      /* ONLY A LEG THAT CLOSES THE OLD POSITION IS A CHANGE. The label was written from
+         a day and a quantity, so a spin-off beside an unrelated transfer out of a parent
+         that stays held carries the same label; handing the parent's basis on would
+         put it on shares that were delivered, not renamed. Short of zero is fine and
+         below it too: a history that starts mid-life can only understate what was held,
+         so it never makes a parent look held. A same-day sale folded AFTER this leg is
+         not seen, which refuses the pair, and a refused pair is an unknown cost. */
+      if (partnerIn !== undefined && !p.costUnknown && p.shares + shares <= CLOSED) {
+        carried.set(partnerIn, -leaves);
+      }
     } else if (outOf.has(at)) {
       /* THE IN LEG OF A PAIRED ISIN CHANGE: the cost is whatever the out leg took
          with it, and nothing if it took none. An UNPAIRED leg falls through to
@@ -135,7 +144,9 @@ export function accumulate(moves: PositionMove[]): Map<string, Position> {
          came from is a confident wrong basis, and the old identifier is the only
          thing that knows what was paid. */
       const cost = carried.get(at);
-      if (cost === undefined) p.costUnknown = true;
+      // And only into a position that did not exist: shares joining one already held
+      // are not a renamed position, whatever the label says.
+      if (cost === undefined || p.shares > CLOSED) p.costUnknown = true;
       else p.cost += cost;
     } else p.costUnknown = true;
 

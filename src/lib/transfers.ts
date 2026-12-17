@@ -1,5 +1,5 @@
 import { applyRules, readRuleGuard, takesRuleFlag } from "@/lib/rules";
-import { isBrokerEvent, norm } from "@/lib/text-match";
+import { isBrokerEvent, isOwnName, norm } from "@/lib/text-match";
 import { ADAPTERS } from "@/lib/sources/registry";
 import {
   convert, loadFxRates, normaliseCurrency, PIVOT, rateDateOn, type FxRates,
@@ -631,8 +631,6 @@ export async function findOwnNameLegs(
 }
 
 function ownNameLegsOf(inputs: Inputs, skip: ReadonlySet<number>): OwnNameLeg[] {
-  const owner = new Set(norm(inputs.owner).split(" ").filter(Boolean));
-  if (!owner.size) return [];
   const { rules, guard } = inputs;
   const legs: OwnNameLeg[] = [];
   for (const t of inputs.stored) {
@@ -640,8 +638,7 @@ function ownNameLegsOf(inputs: Inputs, skip: ReadonlySet<number>): OwnNameLeg[] 
     if (t.manualCategory || t.securityId || t.movement) continue;
     // Internal for an author's reason is somebody else's decision.
     if (currentFlags(t, inputs).internal) continue;
-    const words = norm(t.counterparty).split(" ").filter(Boolean);
-    if (words.length < 2 || !words.every((w) => owner.has(w))) continue;
+    if (!isOwnName(t.counterparty, inputs.owner)) continue;
     /* A RULE THAT FILES THE LEG INTO A CATEGORY OUTRANKS THE NAME. Asked as the
        importer asks it — every rule, first match wins — so a higher-priority rule
        that marks the row internal ends the search and no Category exists to defend. */

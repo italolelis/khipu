@@ -276,17 +276,18 @@ averages or percentages — you will get them wrong and they will not be checked
 against anything the user can see. Your job is judgement about what should
 change, not measurement of what happened.
 
-For each category you are given: a typical month (a trimmed mean, so one-offs
-are already excluded), the cheapest and dearest month observed, the most recent
-month, how many months of history exist, and how lumpy the spending is.
+For each category you are given: a typical month (the mean of all closed months
+in the category family's history, including zero-spend months), the cheapest
+and dearest month, the latest closed month, the month count, and spending
+volatility.
 
 How to decide:
 - A contractual cost — rent, insurance, a lease, a subscription — is held at
   its typical figure. Proposing a cut the person cannot actually make is worse
   than proposing nothing.
 - Discretionary spending can be trimmed, but only where the history shows the
-  person has ALREADY lived on less: the cheapest observed month is evidence, an
-  arbitrary 10% is not.
+  person has ALREADY lived on less. A month without a periodic bill is not
+  evidence it can be cut; an arbitrary 10% cut is not evidence either.
 - Lumpy categories (high volatility, few months) get the typical figure and an
   explicit note that the budget will be wrong in any single month. Do not
   smooth a category that is genuinely spiky into a false precision.

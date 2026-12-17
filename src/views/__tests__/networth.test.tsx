@@ -239,6 +239,47 @@ test("NO UNVALUED ACCOUNT, NO NOTICE", () => {
   assert.doesNotMatch(reading(draw()), /no balance is known/);
 });
 
+test("THE COST-FALLBACK NOTICE SHOWS WHEN IT IS THE ONLY WARNING", () => {
+  const read = reading(draw(data({ holdings: [{ name: "Unpriced Fund", value: 3_000 }] })));
+  assert.match(read, /Held at cost, because no market price is stored: Unpriced Fund/);
+  assert.doesNotMatch(read, /Priced more than/);
+});
+
+test("THE STALE-PRICE NOTICE SHOWS WHEN IT IS THE ONLY WARNING", () => {
+  const read = reading(draw(data({ holdings: [
+    { name: "Priced Fund", value: 80_000, marketValue: 92_000, marketValueAsOf: "2020-01-02", marketValueSource: "provider" },
+  ] })));
+  assert.match(read, /Priced more than 5 days ago: Priced Fund \(2020-01-02\)/);
+  assert.doesNotMatch(read, /Held at cost/);
+});
+
+test("net worth qualifies off-plan property counted at contract price without changing the amount", () => {
+  const property = {
+    id: 1, name: "Off-plan flat", countryCode: null, use: "residential", status: "building",
+    currency: "EUR", atCost: 70_000, value: 70_000, valueBasis: "cost", debt: 0,
+    baseValue: 70_000, paymentScheduleUnknown: true,
+  };
+  const html = draw(data({ accounts: [], holdings: [], properties: [
+    property,
+    { ...property, id: 2, name: "Flat with plan", paymentScheduleUnknown: false },
+    { ...property, id: 3, name: "Appraised flat", valueBasis: "valuation" },
+  ] }));
+  assert.equal(heroOf(html)?.value, "€210,000");
+  assert.match(reading(html), /Off-plan flat: full contract price counted; payment schedule unknown/);
+  assert.doesNotMatch(reading(html), /(?:Flat with plan|Appraised flat): full contract price counted/);
+});
+
+test("the idle-cash section uses the configured threshold that qualified the balance", () => {
+  const read = reading(draw(data({
+    meta: { currency: "EUR", preferences: { idleCashRate: 1.75 } },
+    accounts: [{
+      id: "a1", name: "Cash", kind: "checking", balance: 800, baseBalance: 800, balanceSource: "reported", interestRate: 1.5,
+    }],
+  })));
+  assert.match(read, /Idle cash\s+Liquid accounts yielding under 1\.75%/);
+  assert.match(read, /€800 is earning/);
+});
+
 test("the stat row is four tiles, and gross assets is the one that went", () => {
   /* Five drew as three-then-two, and the hero's own note already says
      "€X of assets, less €Y owed" — the fifth tile repeated a number from four

@@ -1,5 +1,5 @@
 import type { Period } from "@/lib/schema";
-import type { MonthlyIncomeStream } from "@/domain/reporting";
+import type { MonthlyIncomeStream, SourceMonth } from "@/domain/reporting";
 import type { Scope } from "@/lib/scope";
 import { memo } from "@/lib/cache";
 import { getBaseCurrency } from "@/lib/profile";
@@ -7,7 +7,9 @@ import { findByName } from "@/lib/category-tree";
 import { isKnownCurrency, normaliseCurrency, PIVOT } from "@/lib/money/currency";
 import { money } from "@/lib/format";
 import { round2 } from "@/lib/utils";
-import { INVESTMENT_INSTITUTION_LIST } from "@/lib/transfers";
+import { INVESTMENT_INSTITUTIONS, INVESTMENT_INSTITUTION_LIST } from "@/lib/transfers";
+import { getAdapter } from "@/lib/sources/registry";
+import { AGGREGATOR_ROUTE, importingConnections, type ConnectionSummary } from "@/domain/connections";
 import { netTradesByMonth, type TradeDay } from "@/lib/net-sales";
 
 /* ---------------------------------------------------------------------------
@@ -194,6 +196,77 @@ function streamsOf(
     .sort((a, b) => b.amount - a.amount);
 }
 
+/* WHICH MONTHS EACH SPENDING SOURCE REACHES, from its own rows.
+
+   A spending source is a bank or a card: a broker's rows (a dividend, a sale) say
+   nothing about whether a month's spending was imported, and they were what made
+   months before the only bank's history look like months of no spending. A source
+   reaches a month from its first row to its last, and past its last while it is
+   still connected (a source that syncs has simply not been asked yet). A source's
+   months are its OWN ROW DATES (`sourceMonths`), not the months its rows sum to
+   something in: a month holding only a refund sums to nothing in spend and income
+   and used to vanish from the span, so a bank's last month read as "no bank data".
+   By MONTH, not day: a month holding a source's first row is only partly covered,
+   which is exactly what "partial" says. A source that has gone quiet and has no connection
+   is indistinguishable from one that was closed, so it is named rather than
+   assumed finished. CONNECTED MEANS BY EITHER ROUTE, over `listAll()`: a bank read
+   through the Aggregator needs no adapter, as in `sourceSyncsFor`. */
+export function spendingCoverage(
+  sourceMonths: readonly SourceMonth[], connections: readonly ConnectionSummary[],
+) {
+  const spendingSpan = new Map<string, { first: string; last: string }>();
+  for (const r of sourceMonths) {
+    if (INVESTMENT_INSTITUTIONS.has(r.institution)) continue;
+    const span = spendingSpan.get(r.institution);
+    if (!span) spendingSpan.set(r.institution, { first: r.month, last: r.month });
+    else {
+      if (r.month < span.first) span.first = r.month;
+      if (r.month > span.last) span.last = r.month;
+    }
+  }
+  const stillConnected = new Set(
+    importingConnections(connections)
+      .filter((c) => c.status !== "unconfigured" && (c.route === AGGREGATOR_ROUTE || getAdapter(c.sourceId)?.kind === "api"))
+      .map((c) => c.sourceId),
+  );
+  /* What stops a month being full, source by source, and whether NO source reaches it
+     at all. Only asked of a month built from transactions alone; an aggregate month
+     keeps the rule below. A reader with no spending source has no history that could
+     be short, so nothing is flagged for them. */
+  const spendingGap = (month: string) => {
+    const missing: string[] = [];
+    let reached = false;
+    for (const [src, { first, last }] of spendingSpan) {
+      const connected = stillConnected.has(src);
+      const name = getAdapter(src)?.name ?? src;
+      if (first <= month && (month <= last || connected)) reached = true;
+      if (first < month && (month < last || connected)) continue;
+      missing.push(
+        first > month ? `${name} has no rows before ${monthLabel(first)}`
+          : first === month ? `${name}'s history starts in this month`
+            : `${name} has no rows after ${monthLabel(last)} and is not connected`,
+      );
+    }
+    return { missing, noData: spendingSpan.size > 0 && !reached };
+  };
+  return { spendingGap, hasSpendingSource: spendingSpan.size > 0 };
+}
+
+/**
+ * Whether some spending source reaches `month`, for the figures that average over
+ * months (the Budget's typical month). The same rule as `Period.noSpendingData`, asked
+ * of ANY month rather than only a month the rollup has a row for: a month after a
+ * bank's last row with nothing else in it has no period, and is a gap all the same.
+ * True for a reader with no spending source at all, because nothing could be short.
+ */
+export async function spendingReach(scope: Scope): Promise<(month: string) => boolean> {
+  const [sourceMonths, connections] = await Promise.all([
+    scope.store.reports.sourceMonths(), scope.store.connections.listAll(),
+  ]);
+  const { spendingGap } = spendingCoverage(sourceMonths, connections);
+  return (month) => !spendingGap(month).noData;
+}
+
 export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = {}): Promise<Period[]> {
   /* ---------------------------------------------------------------------------
      EVERY AMOUNT BELOW IS CONVERTED, AT ITS OWN DATE, BEFORE IT IS SUMMED — AND
@@ -242,7 +315,7 @@ export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = 
      because this wants three letters, not a jurisdiction estimate. */
   const base = baseFor(await getBaseCurrency(scope));
 
-  const [txSpend, txIncome, txStreams, txPayers, txOwn, cats, periods, lines] = await Promise.all([
+  const [txSpend, txIncome, txStreams, txPayers, txOwn, sourceMonths, cats, periods, lines, connections] = await Promise.all([
     scope.store.reports.monthlySpend(base, INVESTMENT_INSTITUTION_LIST),
     scope.store.reports.monthlyIncome(base, INCOME_FLOOR, INVESTMENT_INSTITUTION_LIST),
     opts.streams ? scope.store.reports.monthlyIncomeStreams(base, INCOME_FLOOR, INVESTMENT_INSTITUTION_LIST) : Promise.resolve([]),
@@ -251,6 +324,9 @@ export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = 
        from an account Khipu does not hold. Named on the month so the rate is not
        read as if it saw them (`lib/own-transfers.ts`). */
     scope.store.reports.ownTransfers(base),
+    /* WHICH MONTHS EACH SOURCE HAS ROWS IN, for coverage. Not read off the sums above:
+       a month holding only a refund sums to nothing in all of them. */
+    scope.store.reports.sourceMonths(),
     /* WHICH CATEGORY A HAND-TYPED NAME MEANS (khipu-private#79).
 
        `period_lines` stores a category as free text and HAS NO ID COLUMN — not
@@ -265,6 +341,8 @@ export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = 
     scope.store.reports.categoryNodes(),
     scope.store.periods.list(),
     scope.store.periods.lines(),
+    /* WHICH SOURCES STILL FEED THE FIGURES, for a month's coverage below. */
+    scope.store.connections.listAll(),
   ]);
 
   /* ---------------------------------------------------------------------------
@@ -317,12 +395,21 @@ export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = 
   const out: Period[] = [];
   const nowMonth = new Date().toISOString().slice(0, 7);
 
+  const { spendingGap, hasSpendingSource } = spendingCoverage(sourceMonths, connections);
+
   /* Which institutions have real transactions in a given month.
    *
    * Used to decide whether a hand-reconstructed aggregate is still worth
    * preferring. It is not, once the importers cover the same ground. */
+  /* A REFUND IS NOT PROOF THAT A SOURCE'S MONTH WAS IMPORTED. The spend query returns a group
+     whatever it nets to, so a refund can net a charge elsewhere. Only a group that spent
+     something, one holding a DEBIT no rate converts, and a trade (it has a `day`; a Category merely
+     named like the trade row has none) count here: otherwise one imported refund retired a
+     reconstructed month and left nothing to show in its place. A refund no rate converts is still
+     counted in `unconverted`, which discloses it, but it is not a debit and proves nothing. */
   const sourcesWithTx = new Map<string, Set<string>>();
-  for (const r of [...txSpend, ...txIncome]) {
+  const spentRows = txSpend.filter((r) => r.day != null || r.unconvertedDebits > 0 || (r.amount ?? 0) > 0);
+  for (const r of [...spentRows, ...txIncome]) {
     const set = sourcesWithTx.get(r.month) ?? new Set<string>();
     set.add(r.institution);
     sourcesWithTx.set(r.month, set);
@@ -356,7 +443,9 @@ export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = 
      scanning every spend row for every month. */
   const tradeDays: TradeDay[] = [];
   for (const r of txSpend) {
-    if (r.category !== "Investments, net of sales" || coverage(r.month).covered.has(r.institution)) continue;
+    /* A TRADE IS A ROW WITH A `day`. Its label is only a name: a Category the reader called the same
+       would have been netted as a sale. */
+    if (r.day == null || coverage(r.month).covered.has(r.institution)) continue;
     tradeDays.push({ day: r.day ?? `${r.month}-01`, net: r.amount ?? 0 });
   }
   const tradeFigures = netTradesByMonth(tradeDays);
@@ -475,14 +564,27 @@ export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = 
     const trade = tradeFigures.get(month) ?? { amount: 0, netSales: 0 };
     const netSales = trade.netSales;
     if (trade.amount > 0.005) add("Investments, net of sales", "invest", trade.amount);
+    /* A CATEGORY IS NETTED ACROSS INSTITUTIONS BEFORE A NEGATIVE TOTAL IS DROPPED.
+       The query keeps an institution's subtotal whatever its sign, so a refund at one
+       bank reduces a charge at another here as it does in Budget (`categorySpend`
+       groups across institutions). Dropping each institution's negative subtotal
+       first read €100 where Budget read €40. A Category whose refunds exceed its
+       charges is dropped, as a card's always was. */
+    const spent = new Map<string, { category: string; bucket: string; amount: number; categoryId?: string | null }>();
     for (const r of txSpend) {
       /* A GROUP KEPT ONLY TO BE COUNTED IS NOT A LINE. Its amount is NULL — every
          row in it was unconvertible — and adding it would put a category on the
          chart with no figure in it, or worse, NaN through the arithmetic below.
          The coverage note is where it is accounted for. */
-      if (r.amount == null || r.category === "Investments, net of sales") continue;
+      if (r.amount == null || r.day != null) continue;
       if (r.month !== month || !additive.includes(r.institution)) continue;
-      if (r.amount > 0) add(r.category, r.bucket, r.amount, r.categoryId);
+      const key = r.categoryId ?? r.category;
+      const prev = spent.get(key);
+      if (prev) prev.amount += r.amount;
+      else spent.set(key, { category: r.category, bucket: r.bucket, amount: r.amount, categoryId: r.categoryId });
+    }
+    for (const s of spent.values()) {
+      if (s.amount > 0) add(s.category, s.bucket, s.amount, s.categoryId);
     }
 
     /* ONLY THE ADDITIVE SOURCES, like the income beside it: a shadowed institution's
@@ -504,6 +606,12 @@ export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = 
       .reduce((sum, r) => sum + (r.total ?? 0), 0);
     const netIncome = (agg?.netIncome ?? 0) + txInc;
 
+    /* A MONTH WHOSE REFUNDS COVER ITS SPENDING IS STILL A MONTH: a refund exists, and nothing it
+       netted against left a line. Dropped, it read as a month in which nothing happened. A ROW THAT
+       IS NOT A REFUND DOES NOT MAKE ONE: a lone zero has `refunds` 0, so it stays absent, as on `main`. */
+    const refundedAway = byCategory.size === 0 && !(unconverted.get(month) ?? 0) && txSpend.some((r) =>
+      r.month === month && r.day == null && additive.includes(r.institution) && r.refunds > 0);
+
     /* A month may legitimately have income and no spending. Only skip it when
        there is nothing at all to say — building the month list from spending
        alone made such a month disappear from the app rather than show as one
@@ -511,13 +619,14 @@ export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = 
 
        AND "NOTHING TO SAY" IS NOT THE SAME AS "NOTHING CONVERTED". A month whose
        only activity was in a currency with no published rate has no lines and no
-       income, and dropping it here put it back in exactly the hole the HAVING
-       clause was widened to keep it out of: absent from the app entirely, which
+       income, and dropping it here put it back in exactly the hole the spend
+       query returns its group to keep it out of: absent from the app entirely, which
        reads as a month in which nothing happened. It has one thing to say, and
        the note below is it. */
     if (
       byCategory.size === 0 && netIncome === 0 && !(unconverted.get(month) ?? 0)
       && trade.amount <= 0.005 && netSales <= 0.005 && ownIn === 0 && ownOut === 0 && ownUnconverted === 0
+      && !refundedAway
     ) continue;
 
     /* The same rows the total is built from, kept as a breakdown.
@@ -566,6 +675,19 @@ export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = 
     }
 
     const notes: string[] = [];
+    if (refundedAway) notes.push("Refunds cover this month's spending, so no spending is listed.");
+    /* THE SOURCES THAT DO NOT REACH THIS MONTH ARE NAMED. A month built from
+       transactions is full only when every spending source covers it, and a month
+       none of them reaches is not one of no spending: it is a gap in the data. */
+    const fromTransactions = !agg && !superseded && !isCurrent;
+    const gapNow = fromTransactions ? spendingGap(month) : undefined;
+    if (gapNow?.missing.length) {
+      notes.push(
+        gapNow.noData
+          ? `No bank or card has data for this month — a gap in the data, not a month of no spending: ${gapNow.missing.join("; ")}.`
+          : `Not every source reaches this month: ${gapNow.missing.join("; ")}.`,
+      );
+    }
     if (shadowed.length) {
       notes.push(
         `${shadowed.join(", ")} transactions exist for this month but are already inside the ` +
@@ -591,11 +713,18 @@ export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = 
        told it was left out rather than have to guess why a €2,000 credit is not
        among the earnings. Only the additive sources, exactly as the income above:
        a shadowed institution's rows are inside an aggregate already. */
-    const brokerDeposits = txIncome
-      .filter((r) => r.month === month && additive.includes(r.institution))
-      .reduce((n, r) => n + r.brokerDeposits, 0);
+    const brokerRows = txIncome.filter((r) => r.month === month && additive.includes(r.institution));
+    const brokerDeposits = brokerRows.reduce((n, r) => n + r.brokerDeposits, 0);
+    const brokerAmount = brokerRows.reduce((n, r) => n + (r.brokerDepositsAmount ?? 0), 0);
     if (brokerDeposits > 0) {
-      notes.push(`Broker deposits without a bank leg: ${brokerDeposits}, excluded.`);
+      /* AN AMOUNT AND A DIRECTION, NOT A BARE COUNT: "1, excluded" gave the reader
+         nothing to check against the broker's statement. These are credits to the
+         broker's account, so the money arrived there. */
+      notes.push(
+        `Broker deposits without a bank leg: ${brokerDeposits}`
+        + `${brokerAmount > 0.005 ? `, ${money(Math.round(brokerAmount), base)} arriving at the broker` : ""}`
+        + ` — left out of income and spending.`,
+      );
     }
     if (isCurrent) notes.push("Current month, still in progress.");
 
@@ -605,7 +734,11 @@ export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = 
       id: month,
       label: monthLabel(month),
       shortLabel: monthLabel(month).split(" ")[0]!.slice(0, 3),
-      coverage: ((agg || superseded) && !isCurrent ? "full" : "partial") as "full" | "partial",
+      coverage: (agg || superseded
+        ? !isCurrent
+        : fromTransactions && hasSpendingSource && gapNow!.missing.length === 0
+      ) ? "full" : "partial",
+      ...(gapNow?.noData ? { noSpendingData: true as const } : {}),
       coverageNote: [...notesFirst, ...notes].length || parts.length
         ? `${parts.join(" · ")}${[...notesFirst, ...notes].length ? (parts.length ? " — " : "") + [...notesFirst, ...notes].join(" ") : ""}`
         : undefined,

@@ -85,6 +85,7 @@ const draw = (opts: {
   pace?: Pace;
   months?: MonthRef[];
   closedThrough?: string | undefined;
+  ownNameSpending?: { categoryId: string; category: string; count: number }[];
 } = {}) => render(
   <Cashflow
     data={opts.data ?? data()}
@@ -93,6 +94,7 @@ const draw = (opts: {
     period={"period" in opts ? opts.period : period()}
     categories={opts.categories ?? categories()}
     pace={opts.pace}
+    ownNameSpending={opts.ownNameSpending ?? []}
   />,
 );
 
@@ -106,6 +108,32 @@ test("THE PAGE CONTRACT: with a month and with none", () => {
   pageContract(draw(), "/cashflow");
   pageContract(draw({ pace }), "/cashflow, with the month running as a line");
   pageContract(draw({ period: undefined }), "/cashflow, nothing imported");
+});
+
+test("A VARIABLE CATEGORY HOLDING THE OWNER'S OWN NAME IS NAMED, and a month without one has no such notice", () => {
+  /* ADR-0029 lets a Rule outrank the own-name guess, so the payments are spending; the
+     page says which Category and how many. Asserted on the data the notice carries, not on
+     its wording. */
+  const withNote = draw({ ownNameSpending: [{ categoryId: "c9", category: "Self transfers", count: 7 }] });
+  assert.match(reading(withNote), /Self transfers[^.]*\b7\b/);
+  assert.doesNotMatch(reading(draw()), /Self transfers/);
+  pageContract(withNote, "/cashflow, with an own-name Category");
+});
+
+test("THE DISCRETIONARY TILE DOES NOT CLAIM 'ALL CHOICE' WHEN OWN-NAME PAYMENTS SIT IN A VARIABLE CATEGORY", () => {
+  /* Those payments are inside the Discretionary figure, and they are the owner moving their own
+     money, so "all choice" would be a claim the month does not support. The tile names how many. */
+  const discretionaryNote = (html: string) => {
+    const tile = all(html, "stat").find((el) => slotText(el, "stat-label") === "Discretionary");
+    assert.ok(tile, "the Discretionary tile rendered");
+    return text(tile);
+  };
+
+  const withOwn = discretionaryNote(draw({ ownNameSpending: [{ categoryId: "c9", category: "Self transfers", count: 7 }] }));
+  assert.doesNotMatch(withOwn, /all choice/);
+  assert.match(withOwn, /7 own-name payments/);
+
+  assert.match(discretionaryNote(draw()), /all choice/);
 });
 
 test("THE HERO IS THE MONTH'S INCOME AND ITS SURPLUS IS THE DELTA", () => {

@@ -48,11 +48,13 @@ test("a property in another currency is converted, not counted at par", async ()
 
   const brl = (await scope.store.properties.create({
     name: "Somewhere abroad", currency: "BRL", purchasePrice: 500_000,
+    handoverDate: "2099-01-01",
   })).id;
 
   const d = await getFinanceData(scope);
   const p = d.properties.find((x) => x.id === brl)!;
   assert.equal(p.value, 500_000, "the property keeps its own currency");
+  assert.equal(p.paymentScheduleUnknown, true, "the read model must carry the qualification beside that value");
   assert.ok(p.baseValue != null, "a BRL rate exists, so it should convert");
   assert.ok(p.baseValue! < 200_000, `converted to ${p.baseValue} — that looks like par, not a rate`);
 

@@ -9,6 +9,7 @@ import { signalToWire } from "../handlers/cashflow";
 import type { Signal } from "@/lib/signals";
 import { callApi } from "./harness";
 import { assertNoHoles } from "./figure-guard";
+import type { components } from "../generated/openapi";
 
 /* ---------------------------------------------------------------------------
    SIGNALS, THE CASH POSITION AND BUDGET VARIANCE OVER HTTP (spec stories 25/26,
@@ -66,16 +67,36 @@ test("THE CASH POSITION AGREES WITH THE IDLE-CASH SIGNAL IT UNDERPINS, AND A RUN
   const c = r.body as {
     runway: { months: { status: string; reason?: string }; liquid: { status: string } };
     idle_cash: {
-      total: { value: { amount: number; currency: string } }; forgone_per_year: { value: { amount: number } };
+      total: { provenance: string; value: { amount: number; currency: string } };
+      forgone_per_year: { provenance: string; value: { amount: number } };
       accounts: Array<{ name: string; balance: { amount: number }; interest_rate?: number }>;
     };
   };
   assert.equal(c.runway.months.status, "WITHHELD");
   assert.match(c.runway.months.reason ?? "", /no month has closed/);
   assert.equal(c.idle_cash.total.value.amount, 5000);
+  assert.equal(c.idle_cash.total.provenance, "DERIVED");
+  assert.equal(c.idle_cash.forgone_per_year.provenance, "DERIVED");
   assert.deepEqual(c.idle_cash.accounts.map((a) => [a.name, a.balance.amount, a.interest_rate]), [["Everyday", 5000, 0]]);
   const idle = sig.worth_money.find((s) => s.id === "idle-cash")!;
   assert.equal(c.idle_cash.forgone_per_year.value.amount, idle.annual_value!.amount);
+});
+
+test("A KNOWN RUNWAY AND ITS INPUT TOTALS ARE DERIVED", async () => {
+  const { scope, headers } = await owner();
+  await scope.store.periods.create(
+    { key: "2024-01", label: "January 2024", netIncome: 1500, source: "manual" },
+    [{ category: "Rent", bucket: "fixed", amount: 1000 }],
+  );
+  const r = await callApi("GET", "/api/cash-position", { headers });
+  assert.equal(r.status, 200);
+  const { runway } = r.body as components["schemas"]["CashPosition"];
+  assert.deepEqual(runway.months, {
+    status: "KNOWN", value: 5, provenance: "DERIVED", derived_from: ["liquid cash", "typical monthly living costs"],
+  });
+  assert.ok(runway.liquid.status === "KNOWN" && runway.living_costs_monthly.status === "KNOWN");
+  assert.equal(runway.liquid.provenance, "DERIVED");
+  assert.equal(runway.living_costs_monthly.provenance, "DERIVED");
 });
 
 test("A MONTH CARRIES EACH BUDGET'S LIMIT AGAINST WHAT IT SPENT", async () => {

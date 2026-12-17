@@ -60,7 +60,7 @@ const spend = async (categoryId: string, month: string, amount: number) => {
   });
 };
 
-/** Four months of the same figure — enough for a trimmed mean to say something. */
+/** Four closed months of the same figure. */
 const fourMonths = async (categoryId: string, amount: number) => {
   for (const m of ["2024-01", "2024-02", "2024-03", "2024-04"]) {
     await spend(categoryId, m, amount);
@@ -71,6 +71,66 @@ const statFor = async (id: string) =>
   (await categoryStats(scope)).find((c) => c.categoryId === id);
 const rowFor = async (id: string) => (await listCategories(scope)).find((c) => c.id === id)!;
 
+test("typical spend includes quiet closed months and excludes both running and unsynced months", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2024-08-15T00:00:00Z") });
+  const sc = scopeFor("99999999-9999-4999-8999-999999999978");
+  await sc.store.users.ensure({ email: "budget-closed@example.invalid" });
+  const acct = (await sc.store.accounts.create({
+    sourceKey: "budget-closed", name: "Current", institution: "bunq", kind: "checking",
+  })).id;
+  await sc.store.connections.save("bunq", {
+    status: "error", lastSyncedAt: Date.parse("2024-07-12T00:00:00Z") / 1000,
+  });
+  const area = await createCategory(sc, "Equipment", "variable");
+  const part = await createCategory(sc, "Repairs", "variable", area.id);
+  const annual = await createCategory(sc, "Annual fee", "fixed");
+  const current = await createCategory(sc, "New charge", "fixed");
+  for (const [c, month, amount] of [
+    [area, "2024-01", 120], [annual, "2024-01", 600],
+    [part, "2024-06", 600], [part, "2024-07", 9000],
+    [part, "2024-08", 9000], [current, "2024-08", 9000],
+  ] as const) {
+    await sc.store.transactions.create({
+      accountId: acct, date: `${month}-05`, amount: -amount, currency: "EUR",
+      description: "spend", externalId: `${c.id}-${month}`, categoryId: c.id,
+    });
+  }
+
+  const stats = new Map((await categoryStats(sc)).map((r) => [r.categoryId, r]));
+  const parent = stats.get(area.id)!;
+  const child = stats.get(part.id)!;
+  const fee = stats.get(annual.id)!;
+  assert.deepEqual([fee.months, fee.typical, fee.low, fee.high, fee.latest], [6, 100, 0, 600, 0]);
+  assert.deepEqual([child.months, child.typical, child.latest], [6, 100, 600]);
+  assert.deepEqual([parent.months, parent.typical, parent.ownTypical], [6, 120, 20]);
+  assert.ok(!stats.has(current.id), "open rows are not evidence of closed-month spending");
+});
+
+test("the unbudgeted headline uses the table's three-closed-month floor", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2024-07-15T00:00:00Z") });
+  const sc = scopeFor("99999999-9999-4999-8999-999999999979");
+  await sc.store.users.ensure({ email: "budget-floor@example.invalid" });
+  const acct = (await sc.store.accounts.create({
+    sourceKey: "budget-floor", name: "Current", institution: "bank", kind: "checking",
+  })).id;
+  const established = await createCategory(sc, "Maintenance", "variable");
+  const recent = await createCategory(sc, "New service", "fixed");
+  for (const [c, month, amount] of [
+    [established, "2024-04", 120], [established, "2024-06", 180],
+    [recent, "2024-05", 200], [recent, "2024-06", 200],
+  ] as const) {
+    await sc.store.transactions.create({
+      accountId: acct, date: `${month}-05`, amount: -amount, currency: "EUR",
+      description: "spend", externalId: `${c.id}-${month}`, categoryId: c.id,
+    });
+  }
+
+  const summary = await budgetSummary(sc);
+  assert.deepEqual(summary.unbudgeted.map((r) => [r.categoryId, r.typical]), [[established.id, 100]]);
+  assert.equal(summary.unbudgetedTypical, 100);
+  assert.equal(summary.projectedSurplus, summary.unallocated - 100);
+});
+
 /* The tree every test below reads against: one parent with two children and
    spending of its own, and one ordinary childless category beside it. */
 const food = (await createCategory(scope, "Food & drinks", "variable"));
@@ -78,6 +138,9 @@ const coffee = (await createCategory(scope, "Coffee", "variable", food.id));
 const groceries = (await createCategory(scope, "Groceries", "variable", food.id));
 const rent = (await createCategory(scope, "Rent", "fixed"));
 
+await scope.store.connections.save("bunq", {
+  status: "connected", lastSyncedAt: Date.parse("2024-05-01T00:00:00Z") / 1000,
+});
 await fourMonths(coffee.id, 60);
 await fourMonths(groceries.id, 300);
 await fourMonths(food.id, 40);  // filed directly on the parent

@@ -29,6 +29,9 @@ export type Limited = {
 /** A budget that actually caps something. Zero and null are both "no cap". */
 export const isCapped = (c: Limited): boolean => c.budget != null && c.budget > 0;
 
+/** A shorter history does not support a typical month in the table or headline. */
+export const TYPICAL_MIN_MONTHS = 3;
+
 /**
  * Is this Category's cap already contained by its parent's?
  *
@@ -101,15 +104,17 @@ export const unplannedMonthly = (p: {
 /** Spending nothing caps: no Budget here, and none on the parent above. */
 export const isUnbudgeted = (rows: Limited[], c: Limited): boolean => !isCapped(c) && !isSubLimit(rows, c);
 
-/** The hero's third term over `rows`: the typical month of every uncapped Category that spends. */
+/** The hero's third term over `rows`: the typical month of every uncapped Category that spends,
+ *  over at least `TYPICAL_MIN_MONTHS`, the same rows the server lists as unbudgeted. */
 export const unbudgetedTypical = (
   rows: Limited[],
-  stats: Array<{ categoryId: string; ownTypical: number }>,
+  stats: Array<{ categoryId: string; ownTypical: number; months: number }>,
 ): number => {
   const byId = new Map(rows.map((r) => [r.id, r]));
   const sum = stats.reduce((n, s) => {
     const row = byId.get(s.categoryId);
-    return row != null && isUnbudgeted(rows, row) && s.ownTypical > 0 ? n + s.ownTypical : n;
+    return row != null && isUnbudgeted(rows, row) && s.months >= TYPICAL_MIN_MONTHS && s.ownTypical > 0
+      ? n + s.ownTypical : n;
   }, 0);
   return Math.round(sum * 100) / 100;
 };

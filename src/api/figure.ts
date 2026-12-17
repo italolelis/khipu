@@ -20,10 +20,8 @@
        (`FigureError`). Those are the caller's mistake and a 500 surfaces it;
        papering over them would put back the silence this layer exists to remove.
 
-   PROVENANCE IS ABOUT INPUTS. `REPORTED` means every input was stated by an
-   institution or by the owner; `DERIVED` means Khipu worked out at least one from
-   the transactions (`lib/balances.ts`), and `derived_from` names which. A figure
-   Khipu merely summed from reported inputs is still `REPORTED`.
+   `REPORTED` is where no derivation is named; `DERIVED` names what Khipu worked
+   out or the inputs to the calculation, even when those inputs were reported.
 --------------------------------------------------------------------------- */
 import type { components } from "./generated/openapi";
 
@@ -40,7 +38,7 @@ export type Withhold = { withheld: string };
 export type DomainFigure = number | Withhold;
 
 export type FigureSource = {
-  /** Names of what Khipu worked out; non-empty makes the figure `DERIVED`. */
+  /** Names of derived inputs or of inputs to a calculation; non-empty makes the figure `DERIVED`. */
   derivedFrom?: readonly string[];
 };
 

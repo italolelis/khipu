@@ -44,6 +44,7 @@ import {
 } from "@/lib/prices/yahoo-live";
 import { getBaseCurrency } from "@/lib/profile";
 import { normaliseSecurityId } from "@/lib/security-id";
+import { repairBinanceImportOf, type BinanceRepair } from "@/lib/binance-repair";
 import { RANGE_KEYS, type RangeKey } from "@/lib/time-range";
 import { refreshDecision, type RefreshDecision } from "@/lib/prices/freshness";
 import {
@@ -72,6 +73,8 @@ export type SecurityRow = {
   id: string; name: string; isin: string | null; symbol: string | null; currency: string | null;
   exchange: string | null; manualSymbol: boolean; resolveError: string | null;
   lastPrice: number | undefined; lastPriceDate: string | undefined; priceDays: number;
+  /** A coin matched by a provider that is not the crypto one: a listing, but not the coin's. */
+  wrongProvider: boolean;
   /** This reader's import says one class and pricing routes on another (ADR-0041). */
   classConflict: ClassConflict | null;
 };
@@ -93,6 +96,7 @@ export const getSecurities = defineOperation({
       id: x.id, name: x.name, isin: x.isin, symbol: x.symbol, currency: x.currency,
       exchange: x.exchange, manualSymbol: x.manualSymbol, resolveError: x.resolveError,
       lastPrice: x.lastPrice, lastPriceDate: x.lastPriceDate, priceDays: x.priceDays,
+      wrongProvider: x.wrongProvider,
       classConflict: x.classConflict,
     }));
     return {
@@ -100,6 +104,25 @@ export const getSecurities = defineOperation({
       coverage: { resolved: rows.filter((r) => r.symbol).length, total: rows.length },
     };
   },
+});
+
+/**
+ * Repair rows a Binance import left under its older mapping: fills with no `movement`,
+ * and coin securities priced by the wrong provider (`src/lib/binance-repair.ts`).
+ *
+ * `apply: false` CHANGES NO ROW and only counts, which is not the wrapper's `dryRun`: it never
+ * opens a write. Every write an apply makes, the shared securities included, joins the
+ * operation's transaction and its audit row (`Store.sharedTables`). Run by `scripts/repair-binance-import.ts` as SYSTEM; no screen and no token
+ * calls it, so it is not in the spec.
+ */
+export const repairBinanceImport = defineOperation<{ apply: boolean }, BinanceRepair>({
+  name: "repairBinanceImport",
+  permission: "khipu.transactions.write",
+  kind: "write",
+  target: () => "binance-import",
+  changed: (out) => out.applied
+    && out.fills + out.securitiesNamed + out.securitiesRerouted + out.holdingsUnvalued + out.fillsRehomed > 0,
+  run: (ctx, input) => repairBinanceImportOf(ctx.scope, input.apply),
 });
 
 export type SymbolResult = { id: string; ok: true; message: string; manualSymbol: boolean };

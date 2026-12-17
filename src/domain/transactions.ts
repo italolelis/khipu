@@ -267,6 +267,36 @@ export interface TransactionWrites {
   }): Promise<void>;
 
   /**
+   * Move a transaction to another account and external id, or restate what it books, keeping the row.
+   *
+   * FOR A REPAIR THAT MUST NOT CHANGE WHICH ROW IT IS. The id is what the lot ledger breaks a
+   * same-day tie by, and the reader's splits, manual filing, rule and subscription hang off
+   * it, so delete-and-insert would reorder the first and cascade away the rest. Only the
+   * columns an import decides are written: where the row lives, the source's key for it, and the
+   * money, trade and internal facts that follow from a different mapping. An optional column left
+   * out is left as it is. Nothing the reader set is touched.
+   *
+   * THE (accountId, externalId) KEY IS THE CALLER'S TO CLEAR. Another row already holding it
+   * makes this reject, as `create` does, rather than merge: which of two rows survives is a
+   * decision about what a reader has done to each, and not one a storage method can make.
+   *
+   * REJECTS ON A ROW OR AN ACCOUNT THIS SCOPE DOES NOT OWN, for `reclassify`'s reason.
+   */
+  rehome(id: number, to: {
+    accountId: string;
+    externalId: string;
+    amount: number;
+    currency: string;
+    pricePerShare: number | null;
+    movement: ShareMovement | null;
+    description: string;
+    securityId?: string | null;
+    quantity?: number | null;
+    isInternal?: boolean;
+    internalReason?: InternalReason | null;
+  }): Promise<void>;
+
+  /**
    * Restate what a transaction COUNTS AS, for both halves of a transfer. khipu-private#146.
    *
    * FOUR COLUMNS, AND NOT A GENERAL `update`. `src/lib/transfers.ts` is the
