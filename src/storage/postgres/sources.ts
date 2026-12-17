@@ -32,7 +32,7 @@ import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { drizzle } from "drizzle-orm/node-postgres";
 import type { PoolClient } from "pg";
 import * as schema from "@/db/schema.pg";
-import { differs, writer } from "./counters";
+import { advanceInOrder, differs, writer, type Pending } from "./counters";
 import { APPLICATION_ROUTE } from "@/domain/aggregator";
 import { MARKET_HOLDER } from "@/domain/precomputed";
 import { DEFAULT_ROUTE, type Route } from "@/domain/connections";
@@ -108,9 +108,9 @@ const summaryColumns = {
 };
 
 /** The scoped half: everything keyed on a user id. */
-export function sourceRepositories(userId: UserId, onClient: Runner) {
+export function sourceRepositories(userId: UserId, onClient: Runner, pending?: Pending) {
   /* ADR-0042, #131: a write to this reader's own data advances its counters. */
-  const writing = writer(onClient, userId);
+  const writing = writer(onClient, userId, pending);
   return {
     connections: {
       async find(sourceId: string, route: Route = DEFAULT_ROUTE): Promise<StoredConnection | undefined> {
@@ -458,9 +458,9 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
  * says why.
  */
 export async function advanceMarket(tx: Pick<Tx, "insert">): Promise<void> {
-  const pc = schema.precomputedCounters;
-  await tx.insert(pc).values({ holder: MARKET_HOLDER, name: "market", value: 1 })
-    .onConflictDoUpdate({ target: [pc.holder, pc.name], set: { value: sql`${pc.value} + 1` } });
+  // AS THE LAST STATEMENT of the write's transaction, through the one lock
+  // order: `./counters.ts` says why a counter is always the last lock taken.
+  await advanceInOrder(tx, [{ holder: MARKET_HOLDER, name: "market" }]);
 }
 
 export function marketRepositories(onClient: Runner) {

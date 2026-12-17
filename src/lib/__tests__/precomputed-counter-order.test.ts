@@ -55,7 +55,7 @@ test("AN IMPORT AND A SYNC TAKING COUNTERS IN OPPOSITE ORDERS BOTH COMMIT", asyn
     description: `Trade ${tag}`, externalId: `order-${tag}-${randomUUID()}`,
   });
   const holding = (name: string) => ({
-    accountId, name, isin: null, quantity: 1, value: 100, currency: "EUR",
+    accountId, name, isin: null, shares: 1, value: 100,
   });
 
   // The importer's order: transactions, then holdings.
@@ -102,7 +102,7 @@ test("A SAVEPOINT THAT ROLLS BACK ADVANCES NOTHING; THE ENCLOSING UNIT STILL DOE
   await transact(scope, async (tx) => {
     await assert.rejects(transact(tx, async (inner) => {
       await inner.store.holdings.replace([], [{
-        accountId, name: "Undone", isin: null, quantity: 1, value: 1, currency: "EUR",
+        accountId, name: "Undone", isin: null, shares: 1, value: 1,
       }]);
       throw new Error("inner");
     }), /inner/);

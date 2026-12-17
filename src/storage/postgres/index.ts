@@ -145,7 +145,7 @@ import {
   type Runner,
 } from "./sources";
 import { aggregatorRepository } from "./aggregator";
-import { differs, writer } from "./counters";
+import { advanceCounters, differs, writer, type Pending } from "./counters";
 /* --- wip/147-jobs --- */
 import { jobRepository } from "./jobs";
 /* --- end wip/147-jobs --- */
@@ -206,6 +206,13 @@ type Held = {
    * correct by construction.
    */
   tx: Tx;
+  /**
+   * The reader's input counters this unit's writes touched, advanced once, in
+   * one order, as the last statement before COMMIT. A savepoint has its own,
+   * merged into its parent's only when it succeeds. `./counters.ts` says why a
+   * write inside a unit only records them.
+   */
+  pending: Pending;
 };
 
 /**
@@ -354,7 +361,7 @@ export function createStore(userId: UserId, held?: Held): Store {
      everywhere except inside a transaction and catastrophic inside one. */
   const onClient: Runner = held ? boundTo(held.tx) : checkedOut;
   /* ADR-0042, #131: a write to this reader's own data advances its counters. */
-  const writing = writer(onClient, userId);
+  const writing = writer(onClient, userId, held?.pending);
   /* AND THE READ SIDE TAKES THE SAME CONNECTION. A report issued inside a
      transaction through an independent checkout cannot see the transaction's
      own uncommitted rows under read-committed — `./reporting.ts` § run carries
@@ -1503,7 +1510,7 @@ export function createStore(userId: UserId, held?: Held): Store {
     /* ==================== khipu-private#146 — IMPORT AND PRICES ======================
        ONE SPREAD RATHER THAN SEVEN BLOCKS, and the runner is passed so that a
        transaction's client reaches all of them. `./sources.ts` argues both. */
-    ...sourceRepositories(userId, onClient),
+    ...sourceRepositories(userId, onClient, held?.pending),
 
     /* --- #79 --- the Aggregator's application, Consents and consent states. */
     aggregator: aggregatorRepository(userId, onClient),
@@ -1529,8 +1536,14 @@ export function createStore(userId: UserId, held?: Held): Store {
          raw-SQL read side keeps the same `client`: a savepoint is the same
          backend. */
       if (held) {
-        return held.tx.transaction((savepoint) =>
-          run(createStore(userId, { client: held.client, tx: savepoint as unknown as Tx })));
+        /* ITS OWN PENDING SET, handed up only once the savepoint is released:
+           a rolled-back savepoint's writes are gone, so its counters must not
+           advance with the enclosing unit. */
+        const pending: Pending = new Set();
+        const result = await held.tx.transaction((savepoint) =>
+          run(createStore(userId, { client: held.client, tx: savepoint as unknown as Tx, pending })));
+        for (const name of pending) held.pending.add(name);
+        return result;
       }
 
       /* THE TRANSACTION IS OPENED BY DRIZZLE AND NOT BY A RAW `BEGIN`, which is
@@ -1556,7 +1569,15 @@ export function createStore(userId: UserId, held?: Held): Store {
              `PgTransaction` has. Narrowing `Tx` to omit `$client` was the
              alternative and it would loosen the UNBOUND path, which does have
              one, for the sake of the bound one. */
-          run(createStore(userId, { client, tx: tx as unknown as Tx }))));
+          (async () => {
+            const pending: Pending = new Set();
+            const result = await run(createStore(userId, { client, tx: tx as unknown as Tx, pending }));
+            /* THE LAST STATEMENT BEFORE COMMIT, in the one lock order
+               (`./counters.ts`): the unit's counters, once each. A throw above
+               skips it, and the rollback takes the writes with it. */
+            await advanceCounters(tx as unknown as Tx, userId, pending);
+            return result;
+          })()));
     },
 
     /* =======================================================================
@@ -2549,12 +2570,10 @@ export function createStore(userId: UserId, held?: Held): Store {
           }));
         },
         async advance(names: ReaderCounter[]): Promise<void> {
-          await onClient(async (tx) => {
-            for (const name of new Set(names)) {
-              await tx.insert(pc).values({ holder: userId, name, value: 1 })
-                .onConflictDoUpdate({ target: [pc.holder, pc.name], set: { value: sql`${pc.value} + 1` } });
-            }
-          });
+          /* Inside a unit, recorded for COMMIT like any write's; outside one, at
+             once and in the one order. `./counters.ts`. */
+          if (held) { for (const name of names) held.pending.add(name); return; }
+          await onClient((tx) => advanceCounters(tx, userId, names));
         },
       };
     })(),
