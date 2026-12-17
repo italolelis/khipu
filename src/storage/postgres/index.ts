@@ -145,6 +145,7 @@ import {
   type Runner,
 } from "./sources";
 import { aggregatorRepository } from "./aggregator";
+import { writer } from "./counters";
 /* --- wip/147-jobs --- */
 import { jobRepository } from "./jobs";
 /* --- end wip/147-jobs --- */
@@ -352,6 +353,8 @@ export function createStore(userId: UserId, held?: Held): Store {
      transaction; `checkedOut` takes its own connection, which is correct
      everywhere except inside a transaction and catastrophic inside one. */
   const onClient: Runner = held ? boundTo(held.tx) : checkedOut;
+  /* ADR-0042, #131: a write to this reader's own data advances its counters. */
+  const writing = writer(onClient, userId);
   /* AND THE READ SIDE TAKES THE SAME CONNECTION. A report issued inside a
      transaction through an independent checkout cannot see the transaction's
      own uncommitted rows under read-committed — `./reporting.ts` § run carries
@@ -522,7 +525,7 @@ export function createStore(userId: UserId, held?: Held): Store {
 
     accounts: {
       async create(account: NewAccount): Promise<Account> {
-        return onClient(async (tx) => {
+        return writing(["accounts"], async (tx) => {
           const [row] = await tx.insert(schema.accounts)
             .values({ ...account, userId }).returning();
           return row!;
@@ -533,7 +536,7 @@ export function createStore(userId: UserId, held?: Held): Store {
         // The user id is in the WHERE clause rather than checked beforehand,
         // and the throw rather than an undefined is deliberate; the SQLite
         // adapter carries the argument, which is `src/lib/scope.ts`'s.
-        return onClient(async (tx) => {
+        return writing(["accounts"], async (tx) => {
           const [row] = await tx.update(schema.accounts).set(changes)
             .where(ownedAccount(id)).returning();
           if (!row) {
@@ -560,7 +563,7 @@ export function createStore(userId: UserId, held?: Held): Store {
       },
 
       async remove(id: string): Promise<void> {
-        await onClient(async (tx) => {
+        await writing(["accounts", "transactions", "holdings"], async (tx) => {
           await tx.delete(schema.accounts).where(ownedAccount(id));
         });
       },
@@ -575,7 +578,7 @@ export function createStore(userId: UserId, held?: Held): Store {
         const changes = Object.fromEntries(
           Object.entries(account).filter(([, value]) => value !== undefined),
         );
-        return onClient(async (tx) => {
+        return writing(["accounts"], async (tx) => {
           const insert = tx.insert(schema.accounts).values({ ...account, userId, sourceKey });
           const [row] = Object.keys(changes).length
             ? await insert.onConflictDoUpdate({
@@ -599,7 +602,7 @@ export function createStore(userId: UserId, held?: Held): Store {
 
     transactions: {
       async create(transaction: NewTransaction): Promise<Transaction> {
-        return onClient(async (tx) => {
+        return writing(["transactions"], async (tx) => {
           await requireOwnedAccount(tx, transaction.accountId);
           const [row] = await tx.insert(schema.transactions)
             .values({ ...transaction, userId }).returning();
@@ -633,7 +636,7 @@ export function createStore(userId: UserId, held?: Held): Store {
            the standard answer to this exact question. khipu-private#146 re-proves the
            idempotency claim on Postgres rather than assuming it carries over,
            and this is the line it will be re-proving. */
-        return onClient(async (tx) => {
+        return writing(["transactions"], async (tx) => {
           await requireOwnedAccount(tx, incoming.accountId);
           const [row] = await tx.insert(schema.transactions)
             .values({ ...incoming, userId })
@@ -709,7 +712,7 @@ export function createStore(userId: UserId, held?: Held): Store {
            carries the argument for why an absent row resolves rather than
            throwing, and for why what may be deleted at all is the caller's
            decision and not this method's. */
-        await onClient((tx) => tx.delete(schema.transactions).where(and(
+        await writing(["transactions"], (tx) => tx.delete(schema.transactions).where(and(
           eq(schema.transactions.userId, userId),
           eq(schema.transactions.id, id),
         )));
@@ -724,7 +727,7 @@ export function createStore(userId: UserId, held?: Held): Store {
            one that matters: these are exactly the three `IMPORTER_OWNS`
            refuses to touch, so widening that list destroys this enrichment on
            the next bank sync. */
-        await onClient(async (tx) => {
+        await writing(["transactions"], async (tx) => {
           const [row] = await tx.update(schema.transactions).set(facts).where(and(
             eq(schema.transactions.userId, userId),
             eq(schema.transactions.id, id),
@@ -755,7 +758,7 @@ export function createStore(userId: UserId, held?: Held): Store {
           changes.internalReason = null;
         }
 
-        await onClient(async (tx) => {
+        await writing(["transactions"], async (tx) => {
           /* khipu-private#146. THE PEER ACCOUNT IS CHECKED, AND ON THE CALLER'S CLIENT.
              `transfer_peer_account_id` is a foreign key to `accounts.id`, so it
              says the account EXISTS and nothing about whose it is — the same gap
@@ -792,7 +795,7 @@ export function createStore(userId: UserId, held?: Held): Store {
       /* --- khipu-private#145 --- */
       async recategorise(fromIds: string[], intoId: string | null): Promise<void> {
         if (!fromIds.length) return;
-        await onClient(async (tx) => {
+        await writing(["transactions"], async (tx) => {
           await tx.update(schema.transactions).set({ categoryId: intoId }).where(and(
             eq(schema.transactions.userId, userId),
             inArray(schema.transactions.categoryId, fromIds),
@@ -819,7 +822,7 @@ export function createStore(userId: UserId, held?: Held): Store {
            THE TRANSACTION IS THE POINT, NOT THE BATCHING. A half-applied sweep
            leaves rows filed by a rule that no longer covers them, and nothing
            on any screen distinguishes that from a rule that never fired. */
-        await onClient((tx) => tx.transaction(async (inner) => {
+        await writing(["transactions"], (tx) => tx.transaction(async (inner) => {
           for (const change of changes) {
             await inner.update(schema.transactions)
               .set({ categoryId: change.categoryId, ruleId: change.ruleId })
@@ -835,7 +838,7 @@ export function createStore(userId: UserId, held?: Held): Store {
       /* --- wip/147-subs: the three subscription-attach writes ------------ */
       async attachToSubscription(subscriptionId: number, transactionIds: number[]): Promise<void> {
         if (!transactionIds.length) return;
-        await onClient(async (tx) => {
+        await writing(["transactions"], async (tx) => {
           await tx.update(schema.transactions)
             .set({ subscriptionId })
             .where(and(
@@ -854,7 +857,7 @@ export function createStore(userId: UserId, held?: Held): Store {
         // ALWAYS LOCKS, EVEN WHEN DETACHING. `null` is a reader saying "not
         // this one", which the automatic matcher must respect exactly as much
         // as an attachment.
-        await onClient(async (tx) => {
+        await writing(["transactions"], async (tx) => {
           await tx.update(schema.transactions)
             .set({ subscriptionId, subscriptionLocked: true })
             .where(and(
@@ -869,7 +872,7 @@ export function createStore(userId: UserId, held?: Held): Store {
         // survive as ordinary bank history rather than staying locked against a
         // tracker that no longer exists — `ON DELETE SET NULL` clears the id on
         // its own but cannot clear the lock.
-        await onClient(async (tx) => {
+        await writing(["transactions"], async (tx) => {
           await tx.update(schema.transactions)
             .set({ subscriptionId: null, subscriptionLocked: false })
             .where(and(
@@ -1072,7 +1075,7 @@ export function createStore(userId: UserId, held?: Held): Store {
           Object.entries(patch).filter(([, value]) => value !== undefined),
         );
 
-        return onClient(async (tx) => {
+        return writing(["settings"], async (tx) => {
           const [row] = await tx.insert(schema.meta).values({ ...changes, userId })
             .onConflictDoUpdate({
               target: schema.meta.userId,
@@ -1102,7 +1105,7 @@ export function createStore(userId: UserId, held?: Held): Store {
            already checked out, so the check runs against the same snapshot as the
            writes. The domain rules above this live in `src/db/allocations.ts` on
            both adapters. */
-        await onClient((tx) => tx.transaction(async (inner) => {
+        await writing(["transactions"], (tx) => tx.transaction(async (inner) => {
           const [parent] = await inner.select({ id: schema.transactions.id })
             .from(schema.transactions)
             .where(and(

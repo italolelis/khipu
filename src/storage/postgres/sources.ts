@@ -32,6 +32,7 @@ import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { drizzle } from "drizzle-orm/node-postgres";
 import type { PoolClient } from "pg";
 import * as schema from "@/db/schema.pg";
+import { writer } from "./counters";
 import { APPLICATION_ROUTE } from "@/domain/aggregator";
 import { MARKET_HOLDER } from "@/domain/precomputed";
 import { DEFAULT_ROUTE, type Route } from "@/domain/connections";
@@ -108,6 +109,8 @@ const summaryColumns = {
 
 /** The scoped half: everything keyed on a user id. */
 export function sourceRepositories(userId: UserId, onClient: Runner) {
+  /* ADR-0042, #131: a write to this reader's own data advances its counters. */
+  const writing = writer(onClient, userId);
   return {
     connections: {
       async find(sourceId: string, route: Route = DEFAULT_ROUTE): Promise<StoredConnection | undefined> {
@@ -215,7 +218,7 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
            statement per position is a function call, and here it is a round
            trip per position inside a held transaction. A rebuilt depot is
            dozens of rows. */
-        await onClient((tx) => tx.transaction(async (inner) => {
+        await writing(["holdings"], (tx) => tx.transaction(async (inner) => {
           if (accountIds.length) {
             // Scoped on `user_id` as well as on the account set. This is the
             // method that deletes; the SQLite half says why belt and braces
@@ -265,7 +268,7 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
         // argue why this is a second method rather than `replace([], rows)`.
         // One multi-row insert rather than a loop, for the round-trip reason
         // `replace` above gives.
-        await onClient((tx) => tx.transaction(async (inner) => {
+        await writing(["holdings"], (tx) => tx.transaction(async (inner) => {
           await inner.delete(schema.holdings).where(eq(schema.holdings.userId, userId));
           if (holdings.length) {
             await inner.insert(schema.holdings)
@@ -278,7 +281,7 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
         // Ownership in the WHERE clause, and no throw on no-row: the SQLite
         // half argues why a position replaced mid-sync should be skipped rather
         // than abort a price run.
-        await onClient(async (tx) => {
+        await writing(["holdings"], async (tx) => {
           await tx.update(schema.holdings).set(valuation).where(and(
             eq(schema.holdings.userId, userId),
             eq(schema.holdings.id, id),
@@ -290,7 +293,7 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
       async setManualValue(id: number, valuation: Valuation | null): Promise<void> {
         // `null` nulls all three columns. The SQLite half argues why this is a
         // second method rather than a wider parameter on `value` above.
-        await onClient(async (tx) => {
+        await writing(["holdings"], async (tx) => {
           await tx.update(schema.holdings).set(valuation ?? {
             marketValue: null, marketValueAsOf: null, marketValueSource: null,
           }).where(and(
@@ -359,7 +362,7 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
       },
 
       async set(securityId: string, symbol: string, setAt: string, provider: string): Promise<void> {
-        await onClient(async (tx) => {
+        await writing(["ownSecurities"], async (tx) => {
           await tx.insert(schema.securityOverrides)
             .values({ userId, securityId, symbol, setAt, provider })
             .onConflictDoUpdate({
@@ -373,7 +376,7 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
         // The one ignored conflict in this file, and it is not a mistake:
         // `../../domain/market.ts` § pin argues that a pin must never replace a
         // correction the reader made by hand.
-        await onClient(async (tx) => {
+        await writing(["ownSecurities"], async (tx) => {
           await tx.insert(schema.securityOverrides)
             .values({ userId, securityId, symbol, setAt, provider })
             .onConflictDoNothing();
@@ -381,7 +384,7 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
       },
 
       async clear(securityId: string): Promise<void> {
-        await onClient(async (tx) => {
+        await writing(["ownSecurities"], async (tx) => {
           await tx.delete(schema.securityOverrides).where(and(
             eq(schema.securityOverrides.userId, userId),
             eq(schema.securityOverrides.securityId, securityId),
@@ -402,7 +405,7 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
       ): Promise<void> {
         // The class incoming over stored, on this reader's own row; the SQLite
         // half and `../../domain/market.ts` § SecurityLabels.record say why.
-        await onClient(async (tx) => {
+        await writing(["ownSecurities"], async (tx) => {
           await tx.insert(schema.securityLabels).values({ ...label, userId })
             .onConflictDoUpdate({
               target: [schema.securityLabels.userId, schema.securityLabels.securityId],
@@ -427,7 +430,7 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
       },
 
       async set(key: string, value: string): Promise<void> {
-        await onClient(async (tx) => {
+        await writing(["settings"], async (tx) => {
           await tx.insert(schema.appSettings).values({ userId, key, value })
             .onConflictDoUpdate({
               target: [schema.appSettings.userId, schema.appSettings.key],

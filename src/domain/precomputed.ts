@@ -23,8 +23,12 @@
    only the caller knows whose data it is reading and for whom.
 --------------------------------------------------------------------------- */
 
-/** The counters on one reader's own data. #131 advances them from every write. */
-export type ReaderCounter = "transactions" | "holdings" | "settings";
+/**
+ * The counters on one reader's own data. #131 advances them from every write.
+ * `ownSecurities` is the reader's own Security labels and symbol overrides
+ * (ADR-0041); the shared Security rows are `market`'s.
+ */
+export type ReaderCounter = "transactions" | "holdings" | "accounts" | "settings" | "ownSecurities";
 
 /** Every input counter. `market` is shared by all readers; #132 advances it. */
 export type InputCounter = ReaderCounter | "market";

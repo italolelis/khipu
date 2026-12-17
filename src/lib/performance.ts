@@ -623,7 +623,9 @@ export const PERFORMANCE_VERSION = 1;
  * stored result stale. `src/db/schema.ts` § precomputedResults names the writes;
  * #131 and #132 are what advance them.
  */
-const PERFORMANCE_INPUTS: InputCounter[] = ["transactions", "holdings", "settings", "market"];
+const PERFORMANCE_INPUTS: InputCounter[] = [
+  "transactions", "holdings", "accounts", "settings", "ownSecurities", "market",
+];
 
 type PerformanceOptions = { from?: string; benchmarkSymbol?: string; benchmarkLabel?: string };
 

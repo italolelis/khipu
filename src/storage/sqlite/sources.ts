@@ -30,6 +30,7 @@
    from. `./index.ts` says why the adapter reuses the connection `@/db` already
    owns rather than opening a second one. */
 import { db } from "./client";
+import { advanceCounters } from "./counters";
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { APPLICATION_ROUTE } from "@/domain/aggregator";
 import { MARKET_HOLDER } from "@/domain/precomputed";
@@ -278,6 +279,7 @@ export function sourceRepositories(userId: UserId) {
           for (const holding of holdings) {
             tx.insert(schema.holdings).values({ ...holding, userId }).run();
           }
+          advanceCounters(userId, ["holdings"]);
         });
       },
 
@@ -292,6 +294,7 @@ export function sourceRepositories(userId: UserId) {
           for (const holding of holdings) {
             tx.insert(schema.holdings).values({ ...holding, userId }).run();
           }
+          advanceCounters(userId, ["holdings"]);
         });
       },
 
@@ -303,10 +306,13 @@ export function sourceRepositories(userId: UserId) {
            replaced under it mid-sync — and the honest response to that is to
            write nothing for a position that no longer exists, not to abort a
            price run over it. */
-        db.update(schema.holdings).set(valuation).where(and(
-          eq(schema.holdings.userId, userId),
-          eq(schema.holdings.id, id),
-        )).run();
+        db.transaction(() => {
+          db.update(schema.holdings).set(valuation).where(and(
+            eq(schema.holdings.userId, userId),
+            eq(schema.holdings.id, id),
+          )).run();
+          advanceCounters(userId, ["holdings"]);
+        });
       },
 
       /* -- wip/147-portfolio -- */
@@ -314,12 +320,15 @@ export function sourceRepositories(userId: UserId) {
         // `null` nulls all three columns; `value` above has no such case.
         // See `../../domain/holdings.ts` for why this is a second method
         // rather than a wider parameter on that one.
-        db.update(schema.holdings).set(valuation ?? {
-          marketValue: null, marketValueAsOf: null, marketValueSource: null,
-        }).where(and(
-          eq(schema.holdings.userId, userId),
-          eq(schema.holdings.id, id),
-        )).run();
+        db.transaction(() => {
+          db.update(schema.holdings).set(valuation ?? {
+            marketValue: null, marketValueAsOf: null, marketValueSource: null,
+          }).where(and(
+            eq(schema.holdings.userId, userId),
+            eq(schema.holdings.id, id),
+          )).run();
+          advanceCounters(userId, ["holdings"]);
+        });
       },
       /* -- end wip/147-portfolio -- */
     } satisfies HoldingStore,
@@ -374,12 +383,15 @@ export function sourceRepositories(userId: UserId) {
       },
 
       async set(securityId: string, symbol: string, setAt: string, provider: string): Promise<void> {
-        db.insert(schema.securityOverrides)
-          .values({ userId, securityId, symbol, setAt, provider })
-          .onConflictDoUpdate({
-            target: [schema.securityOverrides.userId, schema.securityOverrides.securityId],
-            set: { symbol, setAt, provider },
-          }).run();
+        db.transaction(() => {
+          db.insert(schema.securityOverrides)
+            .values({ userId, securityId, symbol, setAt, provider })
+            .onConflictDoUpdate({
+              target: [schema.securityOverrides.userId, schema.securityOverrides.securityId],
+              set: { symbol, setAt, provider },
+            }).run();
+          advanceCounters(userId, ["ownSecurities"]);
+        });
       },
 
       async pin(securityId: string, symbol: string, setAt: string, provider: string): Promise<void> {
@@ -388,16 +400,22 @@ export function sourceRepositories(userId: UserId) {
            here when a broker ticker steered it, because that ticker is evidence
            about this reader's listing and nobody else's — but a pin is not a
            correction the reader made, so it must never replace one that is. */
-        db.insert(schema.securityOverrides)
-          .values({ userId, securityId, symbol, setAt, provider })
-          .onConflictDoNothing().run();
+        db.transaction(() => {
+          db.insert(schema.securityOverrides)
+            .values({ userId, securityId, symbol, setAt, provider })
+            .onConflictDoNothing().run();
+          advanceCounters(userId, ["ownSecurities"]);
+        });
       },
 
       async clear(securityId: string): Promise<void> {
-        db.delete(schema.securityOverrides).where(and(
-          eq(schema.securityOverrides.userId, userId),
-          eq(schema.securityOverrides.securityId, securityId),
-        )).run();
+        db.transaction(() => {
+          db.delete(schema.securityOverrides).where(and(
+            eq(schema.securityOverrides.userId, userId),
+            eq(schema.securityOverrides.securityId, securityId),
+          )).run();
+          advanceCounters(userId, ["ownSecurities"]);
+        });
       },
     } satisfies SecurityOverrides,
 
@@ -411,18 +429,21 @@ export function sourceRepositories(userId: UserId) {
       async record(
         label: { securityId: string; name: string; assetClass: string | null },
       ): Promise<void> {
-        db.insert(schema.securityLabels).values({ ...label, userId })
-          .onConflictDoUpdate({
-            target: [schema.securityLabels.userId, schema.securityLabels.securityId],
-            /* The class INCOMING over stored, on this reader's own row: the
-               trade-history pass carries none, and its null must not erase the
-               class this reader's holding once gave. `../../domain/market.ts`
-               § SecurityLabels.record. */
-            set: {
-              name: label.name,
-              assetClass: sql`coalesce(excluded.asset_class, ${schema.securityLabels.assetClass})`,
-            },
-          }).run();
+        db.transaction(() => {
+          db.insert(schema.securityLabels).values({ ...label, userId })
+            .onConflictDoUpdate({
+              target: [schema.securityLabels.userId, schema.securityLabels.securityId],
+              /* The class INCOMING over stored, on this reader's own row: the
+                 trade-history pass carries none, and its null must not erase the
+                 class this reader's holding once gave. `../../domain/market.ts`
+                 § SecurityLabels.record. */
+              set: {
+                name: label.name,
+                assetClass: sql`coalesce(excluded.asset_class, ${schema.securityLabels.assetClass})`,
+              },
+            }).run();
+          advanceCounters(userId, ["ownSecurities"]);
+        });
       },
     } satisfies SecurityLabels,
 
@@ -435,11 +456,14 @@ export function sourceRepositories(userId: UserId) {
       },
 
       async set(key: string, value: string): Promise<void> {
-        db.insert(schema.appSettings).values({ userId, key, value })
-          .onConflictDoUpdate({
-            target: [schema.appSettings.userId, schema.appSettings.key],
-            set: { value },
-          }).run();
+        db.transaction(() => {
+          db.insert(schema.appSettings).values({ userId, key, value })
+            .onConflictDoUpdate({
+              target: [schema.appSettings.userId, schema.appSettings.key],
+              set: { value },
+            }).run();
+          advanceCounters(userId, ["settings"]);
+        });
       },
     } satisfies SettingsStore,
   };

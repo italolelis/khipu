@@ -1023,13 +1023,26 @@ export const healthScores = sqliteTable(
  * WHICH WRITES CHANGE EACH KIND'S INPUTS, as ADR-0008 requires:
  *
  *   performance  (`lib/performance.ts`, analysePerformance) — counters
- *                `transactions` (trades, dividends, transfer and internal
- *                flags), `holdings` (the uncovered-position warning), `settings`
- *                (benchmark), and the shared `market` counter (closing prices,
- *                FX rates, splits, Security changes). Its parameters are the
- *                window start, the benchmark and the reporting currency; the
+ *                `transactions` (every write to the table: trades, dividends,
+ *                transfer and internal flags, and the category and
+ *                subscription writes, which over-invalidate rather than risk
+ *                missing one; removing an account too), `holdings` (every
+ *                write; the uncovered-position warning), `accounts` (create,
+ *                update, remove, upsert: names appear in warnings and
+ *                currencies drive conversion), `settings` (every
+ *                `app_settings` write, so the benchmark; and `meta.save`, the
+ *                reporting currency), `ownSecurities` (the reader's own
+ *                `security_labels` and `security_overrides`, ADR-0041), and
+ *                the shared `market` counter (closing prices, FX rates,
+ *                splits, Security changes). Its parameters are the window
+ *                start, the benchmark and the reporting currency; the
  *                valuation day is today. #130 saves it in shadow mode only:
  *                nothing reads it back for display yet.
+ *
+ *                THE ADAPTER ADVANCES THE READER COUNTERS (#131), inside each
+ *                write method and in the write's own transaction, so a new
+ *                caller cannot forget and a rolled-back write moves nothing.
+ *                A NEW WRITE METHOD ON ONE OF THOSE TABLES MUST DO THE SAME.
  */
 export const precomputedResults = sqliteTable(
   "precomputed_results",
