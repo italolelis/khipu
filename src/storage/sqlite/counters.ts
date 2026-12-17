@@ -13,6 +13,12 @@ import { db } from "./client";
  * same `db.transaction`, so a write that rolls back takes its advance with it
  * and no caller has to remember. One connection, so inside an open port
  * transaction this is in that transaction too.
+ *
+ * AFTER THE WRITE IS SAFE HERE, AND ONLY HERE. On Postgres the advance after a
+ * write deadlocked against a held import (`../postgres/counters.ts` § writer),
+ * so there the counter is locked first. SQLite has one connection and one
+ * writer at a time: no second transaction exists to take the locks in the
+ * other order.
  */
 export function advanceCounters(userId: UserId, names: ReaderCounter[]): void {
   const pc = schema.precomputedCounters;

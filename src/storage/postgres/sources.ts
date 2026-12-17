@@ -32,7 +32,7 @@ import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { drizzle } from "drizzle-orm/node-postgres";
 import type { PoolClient } from "pg";
 import * as schema from "@/db/schema.pg";
-import { writer } from "./counters";
+import { differs, writer } from "./counters";
 import { APPLICATION_ROUTE } from "@/domain/aggregator";
 import { MARKET_HOLDER } from "@/domain/precomputed";
 import { DEFAULT_ROUTE, type Route } from "@/domain/connections";
@@ -281,12 +281,13 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
         // Ownership in the WHERE clause, and no throw on no-row: the SQLite
         // half argues why a position replaced mid-sync should be skipped rather
         // than abort a price run.
-        await writing(["holdings"], async (tx) => {
-          await tx.update(schema.holdings).set(valuation).where(and(
-            eq(schema.holdings.userId, userId),
-            eq(schema.holdings.id, id),
-          ));
-        });
+        // Only when the valuation differs (`./counters.ts` § differs): a price
+        // run re-values every holding, most at the figure they already had.
+        await writing(["holdings"], async (tx) => tx.update(schema.holdings).set(valuation).where(and(
+          eq(schema.holdings.userId, userId),
+          eq(schema.holdings.id, id),
+          differs(schema.holdings, valuation),
+        )).returning({ id: schema.holdings.id }), (rows) => rows.length > 0);
       },
 
       /* -- wip/147-portfolio -- */
@@ -405,16 +406,17 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
       ): Promise<void> {
         // The class incoming over stored, on this reader's own row; the SQLite
         // half and `../../domain/market.ts` § SecurityLabels.record say why.
-        await writing(["ownSecurities"], async (tx) => {
-          await tx.insert(schema.securityLabels).values({ ...label, userId })
-            .onConflictDoUpdate({
-              target: [schema.securityLabels.userId, schema.securityLabels.securityId],
-              set: {
-                name: sql`excluded.name`,
-                assetClass: sql`coalesce(excluded.asset_class, ${schema.securityLabels.assetClass})`,
-              },
-            });
-        });
+        const set = {
+          name: sql`excluded.name`,
+          assetClass: sql`coalesce(excluded.asset_class, ${schema.securityLabels.assetClass})`,
+        };
+        await writing(["ownSecurities"], async (tx) => tx.insert(schema.securityLabels).values({ ...label, userId })
+          .onConflictDoUpdate({
+            target: [schema.securityLabels.userId, schema.securityLabels.securityId],
+            set,
+            // Only when something differs (`./counters.ts` § differs).
+            setWhere: differs(schema.securityLabels, set),
+          }).returning({ id: schema.securityLabels.securityId }), (rows) => rows.length > 0);
       },
     } satisfies SecurityLabels,
 

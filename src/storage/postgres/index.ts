@@ -145,7 +145,7 @@ import {
   type Runner,
 } from "./sources";
 import { aggregatorRepository } from "./aggregator";
-import { writer } from "./counters";
+import { differs, writer } from "./counters";
 /* --- wip/147-jobs --- */
 import { jobRepository } from "./jobs";
 /* --- end wip/147-jobs --- */
@@ -578,25 +578,24 @@ export function createStore(userId: UserId, held?: Held): Store {
         const changes = Object.fromEntries(
           Object.entries(account).filter(([, value]) => value !== undefined),
         );
-        return writing(["accounts"], async (tx) => {
-          const insert = tx.insert(schema.accounts).values({ ...account, userId, sourceKey });
-          const [row] = Object.keys(changes).length
-            ? await insert.onConflictDoUpdate({
+        /* ONLY WHEN SOMETHING DIFFERS (`./counters.ts` § differs), so a sync
+           re-filing the same account advances nothing. An unchanged row returns
+           nothing from the upsert — `DO NOTHING` would not either — and the
+           caller still needs it to write transactions against, so it is read. */
+        const { row } = await writing(["accounts"], async (tx) => {
+          const [written] = await tx.insert(schema.accounts).values({ ...account, userId, sourceKey })
+            .onConflictDoUpdate({
               target: [schema.accounts.userId, schema.accounts.sourceKey],
-              set: changes,
-            }).returning()
-            /* NOTHING TO UPDATE STILL HAS TO RETURN THE ROW. `DO NOTHING`
-               returns no rows at all on a conflict, so the caller would get
-               `undefined` for an account that plainly exists and then write
-               transactions against a missing id. Setting the source key to
-               itself is the no-op that still returns — the same shape
-               `users.ensure` above needed for the same reason. */
-            : await insert.onConflictDoUpdate({
-              target: [schema.accounts.userId, schema.accounts.sourceKey],
-              set: { sourceKey },
+              set: Object.keys(changes).length ? changes : { sourceKey },
+              setWhere: differs(schema.accounts, changes),
             }).returning();
-          return row!;
-        });
+          if (written) return { row: written, changed: true };
+          const [stored] = await tx.select().from(schema.accounts).where(and(
+            eq(schema.accounts.userId, userId), eq(schema.accounts.sourceKey, sourceKey),
+          )).limit(1);
+          return { row: stored!, changed: false };
+        }, (r) => r.changed);
+        return row;
       },
     },
 
@@ -636,13 +635,18 @@ export function createStore(userId: UserId, held?: Held): Store {
            the standard answer to this exact question. khipu-private#146 re-proves the
            idempotency claim on Postgres rather than assuming it carries over,
            and this is the line it will be re-proving. */
-        return writing(["transactions"], async (tx) => {
+        /* ONLY WHEN SOMETHING DIFFERS (`./counters.ts` § differs): a re-import
+           of a row exactly as stored updates nothing, RETURNS nothing, and is
+           read back instead, with `inserted` false and no counter moved. */
+        const set = transactionConflictSet(incoming);
+        const upserted = await writing(["transactions"], async (tx) => {
           await requireOwnedAccount(tx, incoming.accountId);
           const [row] = await tx.insert(schema.transactions)
             .values({ ...incoming, userId })
             .onConflictDoUpdate({
               target: [schema.transactions.accountId, schema.transactions.externalId],
-              set: transactionConflictSet(incoming),
+              set,
+              setWhere: differs(schema.transactions, set),
             })
             .returning({
               id: schema.transactions.id,
@@ -676,9 +680,18 @@ export function createStore(userId: UserId, held?: Held): Store {
               inserted: sql<boolean>`xmax = 0`,
             });
 
-          const { inserted, ...transaction } = row!;
-          return { transaction, inserted };
-        });
+          if (row) {
+            const { inserted, ...transaction } = row;
+            return { transaction, inserted, changed: true };
+          }
+          const [stored] = await tx.select().from(schema.transactions).where(and(
+            eq(schema.transactions.userId, userId),
+            eq(schema.transactions.accountId, incoming.accountId),
+            eq(schema.transactions.externalId, incoming.externalId),
+          )).limit(1);
+          return { transaction: stored!, inserted: false, changed: false };
+        }, (r) => r.changed);
+        return { transaction: upserted.transaction, inserted: upserted.inserted };
       },
 
       async find(id: number): Promise<Transaction | undefined> {
