@@ -32,7 +32,9 @@ import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { drizzle } from "drizzle-orm/node-postgres";
 import type { PoolClient } from "pg";
 import * as schema from "@/db/schema.pg";
+import { advanceInOrder, differs, writer, type Pending } from "./counters";
 import { APPLICATION_ROUTE } from "@/domain/aggregator";
+import { MARKET_HOLDER } from "@/domain/precomputed";
 import { DEFAULT_ROUTE, type Route } from "@/domain/connections";
 import type {
   BalanceWrites,
@@ -106,7 +108,9 @@ const summaryColumns = {
 };
 
 /** The scoped half: everything keyed on a user id. */
-export function sourceRepositories(userId: UserId, onClient: Runner) {
+export function sourceRepositories(userId: UserId, onClient: Runner, pending?: Pending) {
+  /* ADR-0042, #131: a write to this reader's own data advances its counters. */
+  const writing = writer(onClient, userId, pending);
   return {
     connections: {
       async find(sourceId: string, route: Route = DEFAULT_ROUTE): Promise<StoredConnection | undefined> {
@@ -214,7 +218,7 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
            statement per position is a function call, and here it is a round
            trip per position inside a held transaction. A rebuilt depot is
            dozens of rows. */
-        await onClient((tx) => tx.transaction(async (inner) => {
+        await writing(["holdings"], (tx) => tx.transaction(async (inner) => {
           if (accountIds.length) {
             // Scoped on `user_id` as well as on the account set. This is the
             // method that deletes; the SQLite half says why belt and braces
@@ -264,7 +268,7 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
         // argue why this is a second method rather than `replace([], rows)`.
         // One multi-row insert rather than a loop, for the round-trip reason
         // `replace` above gives.
-        await onClient((tx) => tx.transaction(async (inner) => {
+        await writing(["holdings"], (tx) => tx.transaction(async (inner) => {
           await inner.delete(schema.holdings).where(eq(schema.holdings.userId, userId));
           if (holdings.length) {
             await inner.insert(schema.holdings)
@@ -277,19 +281,20 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
         // Ownership in the WHERE clause, and no throw on no-row: the SQLite
         // half argues why a position replaced mid-sync should be skipped rather
         // than abort a price run.
-        await onClient(async (tx) => {
-          await tx.update(schema.holdings).set(valuation).where(and(
-            eq(schema.holdings.userId, userId),
-            eq(schema.holdings.id, id),
-          ));
-        });
+        // Only when the valuation differs (`./counters.ts` § differs): a price
+        // run re-values every holding, most at the figure they already had.
+        await writing(["holdings"], async (tx) => tx.update(schema.holdings).set(valuation).where(and(
+          eq(schema.holdings.userId, userId),
+          eq(schema.holdings.id, id),
+          differs(schema.holdings, valuation),
+        )).returning({ id: schema.holdings.id }), (rows) => rows.length > 0);
       },
 
       /* -- wip/147-portfolio -- */
       async setManualValue(id: number, valuation: Valuation | null): Promise<void> {
         // `null` nulls all three columns. The SQLite half argues why this is a
         // second method rather than a wider parameter on `value` above.
-        await onClient(async (tx) => {
+        await writing(["holdings"], async (tx) => {
           await tx.update(schema.holdings).set(valuation ?? {
             marketValue: null, marketValueAsOf: null, marketValueSource: null,
           }).where(and(
@@ -358,7 +363,7 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
       },
 
       async set(securityId: string, symbol: string, setAt: string, provider: string): Promise<void> {
-        await onClient(async (tx) => {
+        await writing(["ownSecurities"], async (tx) => {
           await tx.insert(schema.securityOverrides)
             .values({ userId, securityId, symbol, setAt, provider })
             .onConflictDoUpdate({
@@ -372,7 +377,7 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
         // The one ignored conflict in this file, and it is not a mistake:
         // `../../domain/market.ts` § pin argues that a pin must never replace a
         // correction the reader made by hand.
-        await onClient(async (tx) => {
+        await writing(["ownSecurities"], async (tx) => {
           await tx.insert(schema.securityOverrides)
             .values({ userId, securityId, symbol, setAt, provider })
             .onConflictDoNothing();
@@ -380,7 +385,7 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
       },
 
       async clear(securityId: string): Promise<void> {
-        await onClient(async (tx) => {
+        await writing(["ownSecurities"], async (tx) => {
           await tx.delete(schema.securityOverrides).where(and(
             eq(schema.securityOverrides.userId, userId),
             eq(schema.securityOverrides.securityId, securityId),
@@ -401,16 +406,17 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
       ): Promise<void> {
         // The class incoming over stored, on this reader's own row; the SQLite
         // half and `../../domain/market.ts` § SecurityLabels.record say why.
-        await onClient(async (tx) => {
-          await tx.insert(schema.securityLabels).values({ ...label, userId })
-            .onConflictDoUpdate({
-              target: [schema.securityLabels.userId, schema.securityLabels.securityId],
-              set: {
-                name: sql`excluded.name`,
-                assetClass: sql`coalesce(excluded.asset_class, ${schema.securityLabels.assetClass})`,
-              },
-            });
-        });
+        const set = {
+          name: sql`excluded.name`,
+          assetClass: sql`coalesce(excluded.asset_class, ${schema.securityLabels.assetClass})`,
+        };
+        await writing(["ownSecurities"], async (tx) => tx.insert(schema.securityLabels).values({ ...label, userId })
+          .onConflictDoUpdate({
+            target: [schema.securityLabels.userId, schema.securityLabels.securityId],
+            set,
+            // Only when something differs (`./counters.ts` § differs).
+            setWhere: differs(schema.securityLabels, set),
+          }).returning({ id: schema.securityLabels.securityId }), (rows) => rows.length > 0);
       },
     } satisfies SecurityLabels,
 
@@ -426,7 +432,7 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
       },
 
       async set(key: string, value: string): Promise<void> {
-        await onClient(async (tx) => {
+        await writing(["settings"], async (tx) => {
           await tx.insert(schema.appSettings).values({ userId, key, value })
             .onConflictDoUpdate({
               target: [schema.appSettings.userId, schema.appSettings.key],
@@ -442,6 +448,20 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
    NO IDENTITY, AND NONE TO BE HAD. `../../domain/global.ts` argues why these
    are a second store rather than more fields on the first.
 ========================================================================== */
+
+/**
+ * Move the shared `market` counter on by one, on `tx`. ADR-0042, #132.
+ *
+ * ON THE TRANSACTION THE WRITE IS IN, never through a second `onClient`: that
+ * is another checkout, outside the write's transaction, so a rolled-back write
+ * would still have advanced it. Once per call, never per row. The SQLite copy
+ * says why.
+ */
+export async function advanceMarket(tx: Pick<Tx, "insert">): Promise<void> {
+  // AS THE LAST STATEMENT of the write's transaction, through the one lock
+  // order: `./counters.ts` says why a counter is always the last lock taken.
+  await advanceInOrder(tx, [{ holder: MARKET_HOLDER, name: "market" }]);
+}
 
 export function marketRepositories(onClient: Runner) {
   return {
@@ -613,8 +633,8 @@ export function marketRepositories(onClient: Runner) {
            `excluded` FOR ALL THREE COLUMNS, because the sync re-requests the
            last few days on every run precisely so a revised close lands, and
            `DO NOTHING` would freeze the first answer for ever. */
-        await onClient(async (tx) => {
-          await tx.insert(schema.prices).values(closes.map((candle) => ({
+        await onClient((tx) => tx.transaction(async (inner) => {
+          await inner.insert(schema.prices).values(closes.map((candle) => ({
             symbol, date: candle.date, close: candle.close,
             adjClose: candle.adjClose ?? null, currency,
           }))).onConflictDoUpdate({
@@ -625,7 +645,8 @@ export function marketRepositories(onClient: Runner) {
               currency: sql`excluded.currency`,
             },
           });
-        });
+          await advanceMarket(inner);
+        }));
         return closes.length;
       },
     } satisfies Prices,
@@ -642,14 +663,15 @@ export function marketRepositories(onClient: Runner) {
 
       async record(symbol: string, events: SplitEvent[]): Promise<void> {
         if (!events.length) return;
-        await onClient(async (tx) => {
-          await tx.insert(schema.splits)
+        await onClient((tx) => tx.transaction(async (inner) => {
+          await inner.insert(schema.splits)
             .values(events.map((event) => ({ symbol, date: event.date, ratio: event.ratio })))
             .onConflictDoUpdate({
               target: [schema.splits.symbol, schema.splits.date],
               set: { ratio: sql`excluded.ratio` },
             });
-        });
+          await advanceMarket(inner);
+        }));
       },
     } satisfies PriceSplits,
 
@@ -670,19 +692,21 @@ export function marketRepositories(onClient: Runner) {
       async upsert(
         security: { id: string; isin: string | null; name: string; assetClass: string | null },
       ): Promise<void> {
-        await onClient(async (tx) => {
-          await tx.insert(schema.securities).values(security)
+        await onClient((tx) => tx.transaction(async (inner) => {
+          const written = await inner.insert(schema.securities).values(security)
             .onConflictDoUpdate({
               target: schema.securities.id,
               // Never the symbol, never the name, and never a class already
               // known: STORED over incoming, because this row is every reader's
               // and its class routes pricing. The SQLite half carries the
-              // argument (ADR-0041).
+              // argument (ADR-0041), and why the `where` (#132).
               set: {
                 assetClass: sql`coalesce(${schema.securities.assetClass}, excluded.asset_class)`,
               },
-            });
-        });
+              setWhere: sql`${schema.securities.assetClass} is null and excluded.asset_class is not null`,
+            }).returning({ id: schema.securities.id });
+          if (written.length > 0) await advanceMarket(inner);
+        }));
       },
 
       async resolve(id: string, resolution: Resolution): Promise<boolean> {
@@ -690,12 +714,13 @@ export function marketRepositories(onClient: Runner) {
         // just resolved must not keep the sentence explaining why it could not.
         // Only while `symbol IS NULL`: the port's compare-and-set (F-da5c13f792).
         // `RETURNING` is the statement's own answer to whether it wrote.
-        return onClient(async (tx) => {
-          const written = await tx.update(schema.securities).set({ ...resolution, resolveError: null })
+        return onClient((tx) => tx.transaction(async (inner) => {
+          const written = await inner.update(schema.securities).set({ ...resolution, resolveError: null })
             .where(and(eq(schema.securities.id, id), isNull(schema.securities.symbol)))
             .returning({ id: schema.securities.id });
+          if (written.length > 0) await advanceMarket(inner);
           return written.length > 0;
-        });
+        }));
       },
 
       async fail(id: string, reason: string): Promise<void> {

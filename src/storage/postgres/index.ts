@@ -41,6 +41,10 @@
  */
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { HealthScorePoint, NewHealthScore } from "@/domain/health-scores";
+import {
+  MARKET_HOLDER, parsedCounters, type CounterValues, type InputCounter, type PrecomputedKey, type PrecomputedKind,
+  type ReaderCounter, type StoredPrecomputed,
+} from "@/domain/precomputed";
 import type { AuditEntry, NewAuditEntry } from "@/domain/audit";
 import type { StoredIdempotency } from "@/domain/idempotency";
 import type { NewStagedImport, StoredStagedImport } from "@/domain/staged-imports";
@@ -135,11 +139,13 @@ import { postgresReporting } from "./reporting";
 /* khipu-private#146 — the import and price repositories, in their own file so that this one
    keeps a spread per store rather than eleven more blocks. See that file. */
 import {
+  advanceMarket,
   marketRepositories,
   sourceRepositories,
   type Runner,
 } from "./sources";
 import { aggregatorRepository } from "./aggregator";
+import { advanceCounters, differs, writer, type Pending } from "./counters";
 /* --- wip/147-jobs --- */
 import { jobRepository } from "./jobs";
 /* --- end wip/147-jobs --- */
@@ -200,6 +206,13 @@ type Held = {
    * correct by construction.
    */
   tx: Tx;
+  /**
+   * The reader's input counters this unit's writes touched, advanced once, in
+   * one order, as the last statement before COMMIT. A savepoint has its own,
+   * merged into its parent's only when it succeeds. `./counters.ts` says why a
+   * write inside a unit only records them.
+   */
+  pending: Pending;
 };
 
 /**
@@ -347,6 +360,8 @@ export function createStore(userId: UserId, held?: Held): Store {
      transaction; `checkedOut` takes its own connection, which is correct
      everywhere except inside a transaction and catastrophic inside one. */
   const onClient: Runner = held ? boundTo(held.tx) : checkedOut;
+  /* ADR-0042, #131: a write to this reader's own data advances its counters. */
+  const writing = writer(onClient, userId, held?.pending);
   /* AND THE READ SIDE TAKES THE SAME CONNECTION. A report issued inside a
      transaction through an independent checkout cannot see the transaction's
      own uncommitted rows under read-committed — `./reporting.ts` § run carries
@@ -517,7 +532,7 @@ export function createStore(userId: UserId, held?: Held): Store {
 
     accounts: {
       async create(account: NewAccount): Promise<Account> {
-        return onClient(async (tx) => {
+        return writing(["accounts"], async (tx) => {
           const [row] = await tx.insert(schema.accounts)
             .values({ ...account, userId }).returning();
           return row!;
@@ -528,7 +543,7 @@ export function createStore(userId: UserId, held?: Held): Store {
         // The user id is in the WHERE clause rather than checked beforehand,
         // and the throw rather than an undefined is deliberate; the SQLite
         // adapter carries the argument, which is `src/lib/scope.ts`'s.
-        return onClient(async (tx) => {
+        return writing(["accounts"], async (tx) => {
           const [row] = await tx.update(schema.accounts).set(changes)
             .where(ownedAccount(id)).returning();
           if (!row) {
@@ -555,7 +570,7 @@ export function createStore(userId: UserId, held?: Held): Store {
       },
 
       async remove(id: string): Promise<void> {
-        await onClient(async (tx) => {
+        await writing(["accounts", "transactions", "holdings"], async (tx) => {
           await tx.delete(schema.accounts).where(ownedAccount(id));
         });
       },
@@ -570,31 +585,30 @@ export function createStore(userId: UserId, held?: Held): Store {
         const changes = Object.fromEntries(
           Object.entries(account).filter(([, value]) => value !== undefined),
         );
-        return onClient(async (tx) => {
-          const insert = tx.insert(schema.accounts).values({ ...account, userId, sourceKey });
-          const [row] = Object.keys(changes).length
-            ? await insert.onConflictDoUpdate({
+        /* ONLY WHEN SOMETHING DIFFERS (`./counters.ts` § differs), so a sync
+           re-filing the same account advances nothing. An unchanged row returns
+           nothing from the upsert — `DO NOTHING` would not either — and the
+           caller still needs it to write transactions against, so it is read. */
+        const { row } = await writing(["accounts"], async (tx) => {
+          const [written] = await tx.insert(schema.accounts).values({ ...account, userId, sourceKey })
+            .onConflictDoUpdate({
               target: [schema.accounts.userId, schema.accounts.sourceKey],
-              set: changes,
-            }).returning()
-            /* NOTHING TO UPDATE STILL HAS TO RETURN THE ROW. `DO NOTHING`
-               returns no rows at all on a conflict, so the caller would get
-               `undefined` for an account that plainly exists and then write
-               transactions against a missing id. Setting the source key to
-               itself is the no-op that still returns — the same shape
-               `users.ensure` above needed for the same reason. */
-            : await insert.onConflictDoUpdate({
-              target: [schema.accounts.userId, schema.accounts.sourceKey],
-              set: { sourceKey },
+              set: Object.keys(changes).length ? changes : { sourceKey },
+              setWhere: differs(schema.accounts, changes),
             }).returning();
-          return row!;
-        });
+          if (written) return { row: written, changed: true };
+          const [stored] = await tx.select().from(schema.accounts).where(and(
+            eq(schema.accounts.userId, userId), eq(schema.accounts.sourceKey, sourceKey),
+          )).limit(1);
+          return { row: stored!, changed: false };
+        }, (r) => r.changed);
+        return row;
       },
     },
 
     transactions: {
       async create(transaction: NewTransaction): Promise<Transaction> {
-        return onClient(async (tx) => {
+        return writing(["transactions"], async (tx) => {
           await requireOwnedAccount(tx, transaction.accountId);
           const [row] = await tx.insert(schema.transactions)
             .values({ ...transaction, userId }).returning();
@@ -628,13 +642,18 @@ export function createStore(userId: UserId, held?: Held): Store {
            the standard answer to this exact question. khipu-private#146 re-proves the
            idempotency claim on Postgres rather than assuming it carries over,
            and this is the line it will be re-proving. */
-        return onClient(async (tx) => {
+        /* ONLY WHEN SOMETHING DIFFERS (`./counters.ts` § differs): a re-import
+           of a row exactly as stored updates nothing, RETURNS nothing, and is
+           read back instead, with `inserted` false and no counter moved. */
+        const set = transactionConflictSet(incoming);
+        const upserted = await writing(["transactions"], async (tx) => {
           await requireOwnedAccount(tx, incoming.accountId);
           const [row] = await tx.insert(schema.transactions)
             .values({ ...incoming, userId })
             .onConflictDoUpdate({
               target: [schema.transactions.accountId, schema.transactions.externalId],
-              set: transactionConflictSet(incoming),
+              set,
+              setWhere: differs(schema.transactions, set),
             })
             .returning({
               id: schema.transactions.id,
@@ -668,9 +687,18 @@ export function createStore(userId: UserId, held?: Held): Store {
               inserted: sql<boolean>`xmax = 0`,
             });
 
-          const { inserted, ...transaction } = row!;
-          return { transaction, inserted };
-        });
+          if (row) {
+            const { inserted, ...transaction } = row;
+            return { transaction, inserted, changed: true };
+          }
+          const [stored] = await tx.select().from(schema.transactions).where(and(
+            eq(schema.transactions.userId, userId),
+            eq(schema.transactions.accountId, incoming.accountId),
+            eq(schema.transactions.externalId, incoming.externalId),
+          )).limit(1);
+          return { transaction: stored!, inserted: false, changed: false };
+        }, (r) => r.changed);
+        return { transaction: upserted.transaction, inserted: upserted.inserted };
       },
 
       async find(id: number): Promise<Transaction | undefined> {
@@ -704,7 +732,7 @@ export function createStore(userId: UserId, held?: Held): Store {
            carries the argument for why an absent row resolves rather than
            throwing, and for why what may be deleted at all is the caller's
            decision and not this method's. */
-        await onClient((tx) => tx.delete(schema.transactions).where(and(
+        await writing(["transactions"], (tx) => tx.delete(schema.transactions).where(and(
           eq(schema.transactions.userId, userId),
           eq(schema.transactions.id, id),
         )));
@@ -719,7 +747,7 @@ export function createStore(userId: UserId, held?: Held): Store {
            one that matters: these are exactly the three `IMPORTER_OWNS`
            refuses to touch, so widening that list destroys this enrichment on
            the next bank sync. */
-        await onClient(async (tx) => {
+        await writing(["transactions"], async (tx) => {
           const [row] = await tx.update(schema.transactions).set(facts).where(and(
             eq(schema.transactions.userId, userId),
             eq(schema.transactions.id, id),
@@ -750,7 +778,7 @@ export function createStore(userId: UserId, held?: Held): Store {
           changes.internalReason = null;
         }
 
-        await onClient(async (tx) => {
+        await writing(["transactions"], async (tx) => {
           /* khipu-private#146. THE PEER ACCOUNT IS CHECKED, AND ON THE CALLER'S CLIENT.
              `transfer_peer_account_id` is a foreign key to `accounts.id`, so it
              says the account EXISTS and nothing about whose it is — the same gap
@@ -787,7 +815,7 @@ export function createStore(userId: UserId, held?: Held): Store {
       /* --- khipu-private#145 --- */
       async recategorise(fromIds: string[], intoId: string | null): Promise<void> {
         if (!fromIds.length) return;
-        await onClient(async (tx) => {
+        await writing(["transactions"], async (tx) => {
           await tx.update(schema.transactions).set({ categoryId: intoId }).where(and(
             eq(schema.transactions.userId, userId),
             inArray(schema.transactions.categoryId, fromIds),
@@ -814,7 +842,7 @@ export function createStore(userId: UserId, held?: Held): Store {
            THE TRANSACTION IS THE POINT, NOT THE BATCHING. A half-applied sweep
            leaves rows filed by a rule that no longer covers them, and nothing
            on any screen distinguishes that from a rule that never fired. */
-        await onClient((tx) => tx.transaction(async (inner) => {
+        await writing(["transactions"], (tx) => tx.transaction(async (inner) => {
           for (const change of changes) {
             await inner.update(schema.transactions)
               .set({ categoryId: change.categoryId, ruleId: change.ruleId })
@@ -830,7 +858,7 @@ export function createStore(userId: UserId, held?: Held): Store {
       /* --- wip/147-subs: the three subscription-attach writes ------------ */
       async attachToSubscription(subscriptionId: number, transactionIds: number[]): Promise<void> {
         if (!transactionIds.length) return;
-        await onClient(async (tx) => {
+        await writing(["transactions"], async (tx) => {
           await tx.update(schema.transactions)
             .set({ subscriptionId })
             .where(and(
@@ -849,7 +877,7 @@ export function createStore(userId: UserId, held?: Held): Store {
         // ALWAYS LOCKS, EVEN WHEN DETACHING. `null` is a reader saying "not
         // this one", which the automatic matcher must respect exactly as much
         // as an attachment.
-        await onClient(async (tx) => {
+        await writing(["transactions"], async (tx) => {
           await tx.update(schema.transactions)
             .set({ subscriptionId, subscriptionLocked: true })
             .where(and(
@@ -864,7 +892,7 @@ export function createStore(userId: UserId, held?: Held): Store {
         // survive as ordinary bank history rather than staying locked against a
         // tracker that no longer exists — `ON DELETE SET NULL` clears the id on
         // its own but cannot clear the lock.
-        await onClient(async (tx) => {
+        await writing(["transactions"], async (tx) => {
           await tx.update(schema.transactions)
             .set({ subscriptionId: null, subscriptionLocked: false })
             .where(and(
@@ -1067,7 +1095,7 @@ export function createStore(userId: UserId, held?: Held): Store {
           Object.entries(patch).filter(([, value]) => value !== undefined),
         );
 
-        return onClient(async (tx) => {
+        return writing(["settings"], async (tx) => {
           const [row] = await tx.insert(schema.meta).values({ ...changes, userId })
             .onConflictDoUpdate({
               target: schema.meta.userId,
@@ -1097,7 +1125,9 @@ export function createStore(userId: UserId, held?: Held): Store {
            already checked out, so the check runs against the same snapshot as the
            writes. The domain rules above this live in `src/db/allocations.ts` on
            both adapters. */
-        await onClient((tx) => tx.transaction(async (inner) => {
+        /* AN EMPTY REPLACE ADVANCES NOTHING, as on SQLite: it clears no category
+           (above) and so moves no figure performance reads. */
+        await writing(splits.length ? ["transactions"] : [], (tx) => tx.transaction(async (inner) => {
           const [parent] = await inner.select({ id: schema.transactions.id })
             .from(schema.transactions)
             .where(and(
@@ -1480,7 +1510,7 @@ export function createStore(userId: UserId, held?: Held): Store {
     /* ==================== khipu-private#146 — IMPORT AND PRICES ======================
        ONE SPREAD RATHER THAN SEVEN BLOCKS, and the runner is passed so that a
        transaction's client reaches all of them. `./sources.ts` argues both. */
-    ...sourceRepositories(userId, onClient),
+    ...sourceRepositories(userId, onClient, held?.pending),
 
     /* --- #79 --- the Aggregator's application, Consents and consent states. */
     aggregator: aggregatorRepository(userId, onClient),
@@ -1506,8 +1536,14 @@ export function createStore(userId: UserId, held?: Held): Store {
          raw-SQL read side keeps the same `client`: a savepoint is the same
          backend. */
       if (held) {
-        return held.tx.transaction((savepoint) =>
-          run(createStore(userId, { client: held.client, tx: savepoint as unknown as Tx })));
+        /* ITS OWN PENDING SET, handed up only once the savepoint is released:
+           a rolled-back savepoint's writes are gone, so its counters must not
+           advance with the enclosing unit. */
+        const pending: Pending = new Set();
+        const result = await held.tx.transaction((savepoint) =>
+          run(createStore(userId, { client: held.client, tx: savepoint as unknown as Tx, pending })));
+        for (const name of pending) held.pending.add(name);
+        return result;
       }
 
       /* THE TRANSACTION IS OPENED BY DRIZZLE AND NOT BY A RAW `BEGIN`, which is
@@ -1533,7 +1569,15 @@ export function createStore(userId: UserId, held?: Held): Store {
              `PgTransaction` has. Narrowing `Tx` to omit `$client` was the
              alternative and it would loosen the UNBOUND path, which does have
              one, for the sake of the bound one. */
-          run(createStore(userId, { client, tx: tx as unknown as Tx }))));
+          (async () => {
+            const pending: Pending = new Set();
+            const result = await run(createStore(userId, { client, tx: tx as unknown as Tx, pending }));
+            /* THE LAST STATEMENT BEFORE COMMIT, in the one lock order
+               (`./counters.ts`): the unit's counters, once each. A throw above
+               skips it, and the rollback takes the writes with it. */
+            await advanceCounters(tx as unknown as Tx, userId, pending);
+            return result;
+          })()));
     },
 
     /* =======================================================================
@@ -2464,6 +2508,76 @@ export function createStore(userId: UserId, held?: Held): Store {
       },
     },
 
+    /* ADR-0042. The SQLite adapter's sibling; `../../domain/precomputed.ts`
+       carries the contract. A counter with no row is 0, so nothing is seeded. */
+    precomputed: (() => {
+      const pc = schema.precomputedCounters;
+      const pr = schema.precomputedResults;
+      /* ON THE CLIENT IN HAND, so `saveIfUnchanged` compares and writes on the
+         same backend inside one transaction. `value` is `integer`, which `pg`
+         returns as a number; a `bigint` here would come back as a string and
+         every comparison below would be false. */
+      async function countersOn<N extends InputCounter>(tx: Tx, names: N[]): Promise<Record<N, number>> {
+        const own = names.filter((n) => n !== "market");
+        const rows = await tx.select({ holder: pc.holder, name: pc.name, value: pc.value }).from(pc)
+          .where(or(
+            own.length ? and(eq(pc.holder, userId), inArray(pc.name, own)) : sql`false`,
+            names.includes("market" as N) ? and(eq(pc.holder, MARKET_HOLDER), eq(pc.name, "market")) : sql`false`,
+          ));
+        const out = Object.fromEntries(names.map((n) => [n, 0])) as Record<N, number>;
+        for (const r of rows) out[r.name as N] = r.value;
+        return out;
+      }
+      return {
+        async read(kind: PrecomputedKind, key: PrecomputedKey): Promise<StoredPrecomputed | null> {
+          return onClient(async (tx) => {
+            const [row] = await tx.select({ counters: pr.counters, result: pr.result }).from(pr)
+              .where(and(
+                eq(pr.userId, userId), eq(pr.kind, kind), eq(pr.params, key.params),
+                eq(pr.valuationDay, key.day), eq(pr.version, key.version),
+              )).limit(1);
+            if (!row) return null;
+            /* A CORRUPT ROW IS A MISS, as the port promises (`../../domain/precomputed.ts`):
+               the figure is worked out fresh and the save overwrites it. Throwing here
+               failed a page over a cache row. */
+            const counters = parsedCounters(row.counters);
+            return counters ? { counters, result: row.result } : null;
+          });
+        },
+        async counters<N extends InputCounter>(names: N[]): Promise<Record<N, number>> {
+          return onClient((tx) => countersOn(tx, names));
+        },
+        async saveIfUnchanged(
+          kind: PrecomputedKind, key: PrecomputedKey, counters: CounterValues, result: string,
+        ): Promise<boolean> {
+          /* NO ROW LOCK, AND NONE IS NEEDED. Under read-committed a write that
+             advances a counter and has not committed yet is invisible here, so
+             this save can land beside it. What it stores is the counters it was
+             BUILT from, which that write has already moved past — so the row is
+             a miss on its first read. The check here keeps superseded rows out;
+             the check on read is what keeps them off a page (ADR-0042). */
+          return onClient((tx) => tx.transaction(async (inner) => {
+            const names = Object.keys(counters) as InputCounter[];
+            const now = await countersOn(inner as unknown as Tx, names);
+            if (names.some((n) => now[n] !== counters[n])) return false;
+            const row = {
+              valuationDay: key.day, version: key.version,
+              counters: JSON.stringify(counters), result, recordedAt: Math.floor(Date.now() / 1000),
+            };
+            await inner.insert(pr).values({ ...row, userId, kind, params: key.params })
+              .onConflictDoUpdate({ target: [pr.userId, pr.kind, pr.params], set: row });
+            return true;
+          }));
+        },
+        async advance(names: ReaderCounter[]): Promise<void> {
+          /* Inside a unit, recorded for COMMIT like any write's; outside one, at
+             once and in the one order. `./counters.ts`. */
+          if (held) { for (const name of names) held.pending.add(name); return; }
+          await onClient((tx) => advanceCounters(tx, userId, names));
+        },
+      };
+    })(),
+
     audit: {
       async record(entry: NewAuditEntry): Promise<void> {
         await onClient(async (tx) => {
@@ -2678,12 +2792,13 @@ export function createGlobalStore(): GlobalStore {
            for the fsync rather than for the round trips.
            `DO UPDATE SET rate` for the reason that adapter states: a published
            rate can be revised, and `DO NOTHING` would freeze the first answer. */
-        await onClient(async (tx) => {
-          await tx.insert(schema.fxRates).values(rates).onConflictDoUpdate({
+        await onClient((tx) => tx.transaction(async (inner) => {
+          await inner.insert(schema.fxRates).values(rates).onConflictDoUpdate({
             target: [schema.fxRates.quote, schema.fxRates.date],
             set: { rate: sql`excluded.rate` },
           });
-        });
+          await advanceMarket(inner);
+        }));
       },
 
       async lastDate(quote: string): Promise<string | undefined> {
