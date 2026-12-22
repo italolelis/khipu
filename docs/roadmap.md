@@ -611,7 +611,7 @@ pages reduced to calls into them — and finished by khipu-private#258: every dr
 (actions, pages, route handlers, API handlers, scripts) reaches logic only through
 `src/services`, guarded by tests that walk adapters by class. The MCP server comes
 next, in its own package, authenticating with a token — designed in ADR-0012: a thin
-client of the API in `packages/mcp`, stdio then Streamable HTTP, 42 curated
+client of the API in `packages/mcp`, stdio then Streamable HTTP, 46 curated
 tools (each named by a ticket, not one per operation) filtered by the token's Permissions, and every write dry-run first then
 confirmed with a signed, single-use handle.
 
