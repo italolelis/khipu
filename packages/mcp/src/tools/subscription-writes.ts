@@ -28,7 +28,8 @@
 import { z } from "zod/v4";
 import { dropNulls } from "../compact.js";
 import { writeParams } from "../write-params.js";
-import { defineWriteTool } from "../write.js";
+import type { Api, Outcome } from "../api.js";
+import { defineWriteTool, type WriteCall } from "../write.js";
 import { Subscription } from "./subscriptions.js";
 
 type Wire = z.infer<typeof Subscription> & { dry_run?: boolean };
@@ -38,15 +39,26 @@ const asResult = ({ dry_run: _dryRun, ...row }: Wire) => ({ subscription: dropNu
 
 const Result = z.object({ subscription: Subscription });
 
-/* THE ARGUMENTS ARE DESCRIBED, NOT VALIDATED, HERE. Cycle and currency are checked by the
-   API, which is where the app's own form is checked too, and a refusal names the field
-   (`errors.ts`). Copying the cycle list into a zod enum would make it a second list that
-   refuses a cycle the API has since learned. */
+/** `PATCH /subscriptions/{id}` with a merge patch: both update and end are one. */
+async function patch(api: Api, w: WriteCall, id: number, body: Record<string, unknown>): Promise<Outcome<z.infer<typeof Result>>> {
+  const r = await api.request<Wire>((c) => c.PATCH("/subscriptions/{id}", {
+    params: { path: { id }, ...writeParams(w) },
+    headers: { "content-type": "application/merge-patch+json" },
+    body,
+  }));
+  return r.ok ? { ok: true, data: asResult(r.data) } : r;
+}
+
+/* THE ARGUMENTS ARE DESCRIBED, NOT VALIDATED, HERE. Cycle, currency, dates and the price
+   are checked by the API, which is where the app's own form is checked too, and a refusal
+   names the field (`errors.ts`). Copying the cycle list into a zod enum would make it a
+   second list that refuses a cycle the API has since learned; a stricter price rule (this
+   first said `positive()`) refused the free plan the app accepts. */
 const SubscriptionId = z.number().int().positive().describe("The subscription's `id`, as list_subscriptions returns it.");
 const CYCLES = "WEEKLY, FORTNIGHTLY, MONTHLY, QUARTERLY, HALF_YEARLY, YEARLY, TWO_YEARLY or THREE_YEARLY";
-const arg = {
+const field = {
   name: z.string().min(1).describe("What the owner calls it, e.g. the provider's name."),
-  amount: z.number().positive().describe("The price of ONE charge, in `currency` (for a YEARLY cycle, the yearly price)."),
+  amount: z.number().min(0).describe("The price of ONE charge, in `currency` (for a YEARLY cycle, the yearly price). 0 for a free plan."),
   currency: z.string().describe("ISO 4217 code in capitals, e.g. EUR or USD. It need not be the reporting currency."),
   cycle: z.string().describe(`How often it charges: ${CYCLES}.`),
   anchor_on: z.string().describe("YYYY-MM-DD: the date of one charge, past or future. Renewals are counted from it."),
@@ -63,9 +75,9 @@ export const createSubscription = defineWriteTool({
     + "Changes Khipu's record only: nothing is charged, no provider is contacted. Answers with the stored subscription and its `id`. "
     + "Calling it again adds a second subscription. Needs the khipu.subscriptions.write Permission.",
   inputSchema: z.object({
-    name: arg.name, amount: arg.amount, currency: arg.currency, cycle: arg.cycle, anchor_on: arg.anchor_on,
-    category_id: arg.category_id.optional(),
-    note: arg.note.optional(),
+    name: field.name, amount: field.amount, currency: field.currency, cycle: field.cycle, anchor_on: field.anchor_on,
+    category_id: field.category_id.optional(),
+    note: field.note.optional(),
   }),
   resultSchema: Result,
   annotations: { destructiveHint: false, idempotentHint: false },
@@ -82,26 +94,22 @@ export const updateSubscription = defineWriteTool({
   permissions: ["khipu.subscriptions.write"],
   title: "Change a tracked subscription",
   description:
-    "Change a tracked subscription's name, price, currency, billing cycle, billing anchor, Category or note, by its `subscription_id`. Send only what changes; what is left out stays as stored. "
+    "Change a tracked subscription's name, price, currency, billing cycle, billing anchor, Category or note, by its `subscription_id`. Send only what changes; what is left out stays as stored, and null clears the Category or the note. "
     + "Changes Khipu's record only: the provider is not told and nothing is charged. Same arguments always leave the same state. "
     + "Needs the khipu.subscriptions.write Permission.",
   inputSchema: z.object({
     subscription_id: SubscriptionId,
-    name: arg.name.optional(), amount: arg.amount.optional(), currency: arg.currency.optional(),
-    cycle: arg.cycle.optional(), anchor_on: arg.anchor_on.optional(),
-    category_id: arg.category_id.optional(), note: arg.note.optional(),
+    name: field.name.optional(), amount: field.amount.optional(), currency: field.currency.optional(),
+    cycle: field.cycle.optional(), anchor_on: field.anchor_on.optional(),
+    category_id: field.category_id.nullable().optional().describe("A Category id, or null to leave it unfiled."),
+    note: field.note.nullable().optional().describe("New text, or null to clear the note."),
   }),
   resultSchema: Result,
   annotations: { destructiveHint: false, idempotentHint: true },
   async send(args, api, w) {
-    const { subscription_id, ...patch } = args;
-    const r = await api.request<Wire>((c) => c.PATCH("/subscriptions/{id}", {
-      params: { path: { id: subscription_id }, ...writeParams(w) },
-      headers: { "content-type": "application/merge-patch+json" },
-      body: Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)),
-    }));
-    if (!r.ok) return r;
-    return { ok: true, data: asResult(r.data) };
+    const { subscription_id, ...changes } = args;
+    // Undefined is "left out"; null is kept, because in a merge patch it means "clear".
+    return patch(api, w, subscription_id, Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined)));
   },
   summarise: (r) => `subscription "${r.subscription.name}" (${r.subscription.id}) is updated.`,
 });
@@ -121,13 +129,7 @@ export const endSubscription = defineWriteTool({
   resultSchema: Result,
   annotations: { destructiveHint: false, idempotentHint: true },
   async send(args, api, w) {
-    const r = await api.request<Wire>((c) => c.PATCH("/subscriptions/{id}", {
-      params: { path: { id: args.subscription_id }, ...writeParams(w) },
-      headers: { "content-type": "application/merge-patch+json" },
-      body: { status: "ENDED", ended_on: args.ended_on },
-    }));
-    if (!r.ok) return r;
-    return { ok: true, data: asResult(r.data) };
+    return patch(api, w, args.subscription_id, { status: "ENDED", ended_on: args.ended_on });
   },
   summarise: (r) => `subscription "${r.subscription.name}" (${r.subscription.id}) is recorded as ended on ${r.subscription.ended_on}; its charges and history stay. The provider has not been told.`,
 });

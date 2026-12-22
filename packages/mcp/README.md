@@ -19,7 +19,7 @@ and audit trail apply. Why it is built that way: `docs/adr/0012-the-mcp-server-i
 | `list_goals` | Goals with progress, remaining and required per month (withheld without a funding account). | `khipu.goals.read` |
 | `list_subscriptions` | Recurring commitments, most expensive first; an unpriced one has its cost withheld. | `khipu.subscriptions.read` |
 | `create_subscription` | Track a recurring commitment: name, price per charge, currency, billing cycle, billing anchor (`anchor_on`), optional Category and note. Answers with its `id`. Preview, then confirm. | `khipu.subscriptions.write` |
-| `update_subscription` | Change those terms by `subscription_id`; what is left out stays as stored. | `khipu.subscriptions.write` |
+| `update_subscription` | Change those terms by `subscription_id`; what is left out stays as stored, and `null` clears the Category or the note. | `khipu.subscriptions.write` |
 | `end_subscription` | Mark it ended on `ended_on`. Its charges and price history stay, and it stays listed as ENDED. | `khipu.subscriptions.write` |
 | `categorise_transaction` | Set or clear one Transaction's Category (a hand decision no rule overwrites). Preview, then confirm. | `khipu.transactions.write` |
 | `create_rule` | Add a categorisation rule and re-file history by it. The preview says how many rows it would move. | `khipu.rules.write` |

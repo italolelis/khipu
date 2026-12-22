@@ -119,6 +119,26 @@ test("end_subscription: ENDED ON THE DATE GIVEN, WITH ITS ATTACHED CHARGES AND T
   } finally { await mcp.close(); }
 });
 
+test("update_subscription: null CLEARS THE CATEGORY OR THE NOTE; A FREE ONE (amount 0) IS ACCEPTED, AS IN THE APP", async () => {
+  const mcp = await startMcp({ permissions: [...WRITE.permissions] });
+  try {
+    const software = (await createCategory(mcp.scope, `Software ${mcp.scope.userId}`, "fixed")).id;
+    const id = (await commit(mcp, "create_subscription", {
+      name: "Code host", amount: 120, currency: "USD", cycle: "YEARLY", anchor_on: "2026-03-14", category_id: software, note: "team plan",
+    })).id as number;
+
+    await commit(mcp, "update_subscription", { subscription_id: id, category_id: null, note: null, amount: 0 });
+
+    const row = await listed(mcp, id);
+    assert.ok(row);
+    assert.equal(row.category_id, undefined, "the Category is cleared");
+    assert.equal(row.note, undefined, "the note is cleared");
+    assert.equal(row.anchor_on, "2026-03-14", "what was not sent stays");
+    assert.equal(row.amount.status, "KNOWN");
+    assert.equal(row.amount.value?.amount, 0);
+  } finally { await mcp.close(); }
+});
+
 const WRITES = ["create_subscription", "update_subscription", "end_subscription"];
 
 test("A READ-ONLY TOKEN IS SHOWN list_subscriptions AND NONE OF THE WRITES; A WRITER SEES ALL FOUR", async () => {
