@@ -93,6 +93,12 @@ export type Performance = {
    * withholds `maxDrawdown` and `volatility` with this reason.
    */
   tradesWithheld?: string;
+  /**
+   * The accounts holding positions no trade rebuilds (`uncoveredHoldingAccounts`), by id
+   * and name: the ones `warnings` names. Read from TODAY's holdings, the only ones stored,
+   * so a caller with a window of its own decides which of them it covers (Wrapped).
+   */
+  uncoveredAccounts?: Array<{ id: string; name: string }>;
   /** Coverage caveats the UI must show rather than bury. */
   warnings: string[];
   benchmark?: BenchmarkSeries;
@@ -553,6 +559,11 @@ const COVERAGE_TOLERANCE = 0.01;
  * position.
  */
 export async function accountsHoldingUncoveredPositions(scope: Scope, trades: Trade[]): Promise<string[]> {
+  return [...new Set((await uncoveredHoldingAccounts(scope, trades)).map((a) => a.name))];
+}
+
+/** The accounts `accountsHoldingUncoveredPositions` names, with their ids, once each. */
+export async function uncoveredHoldingAccounts(scope: Scope, trades: Trade[]): Promise<Array<{ id: string; name: string }>> {
   const rebuilt = new Map<string, number>();
   for (const t of trades) rebuilt.set(t.securityId, (rebuilt.get(t.securityId) ?? 0) + t.quantity);
 
@@ -603,8 +614,10 @@ export async function accountsHoldingUncoveredPositions(scope: Scope, trades: Tr
 
   // Named rather than listed by id: an account created by the app rather than
   // by an import has a uuid for an id, and "9e24e0be-… holds positions" is a
-  // sentence nobody can act on.
-  return [...new Set(uncovered.map((h) => h.account))];
+  // sentence nobody can act on. The id travels beside it for a caller that has
+  // to date the account (Wrapped).
+  const byId = new Map(uncovered.map((h) => [h.accountId, { id: h.accountId, name: h.account }]));
+  return [...byId.values()];
 }
 
 /**
@@ -688,7 +701,8 @@ async function computePerformance(scope: Scope, opts: PerformanceWindow = {}): P
   // contributes to today's portfolio and to nothing here. Saying so matters: a
   // curve labelled "your portfolio" that silently covers 80% of it is a more
   // convincing lie than no curve.
-  const uncovered = await accountsHoldingUncoveredPositions(scope, trades);
+  const uncoveredAccounts = await uncoveredHoldingAccounts(scope, trades);
+  const uncovered = [...new Set(uncoveredAccounts.map((a) => a.name))];
   if (uncovered.length) {
     warnings.push(
       `${uncovered.join(", ")} hold positions the trade history cannot rebuild, so those ` +
@@ -843,6 +857,7 @@ async function computePerformance(scope: Scope, opts: PerformanceWindow = {}): P
     absoluteGain: currentValue - totalInvested + dividendsReceived,
     dividendsReceived,
     ...(tradesWithheld ? { tradesWithheld } : {}),
+    ...(uncoveredAccounts.length ? { uncoveredAccounts } : {}),
     warnings, benchmark: indexBroken ? undefined : benchmark,
     byMonth: indexBroken ? [] : monthlyReturns(points),
     /* The comparison walks the two series it is handed and nothing else — no

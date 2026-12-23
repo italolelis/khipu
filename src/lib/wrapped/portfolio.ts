@@ -27,11 +27,23 @@
        broken on that day;
      - on any day of the window a held investment had no price: that day's value
        is part of the portfolio, and a return over it describes only part;
-     - an account holds positions no trade rebuilds: they are absent from the
-       curve, and a figure called "your portfolio" would silently be a subset.
+     - an account of the year holds positions no trade rebuilds: they are absent
+       from the curve, and a figure called "your portfolio" would silently be a
+       subset.
    The last is stricter than the Portfolio page, which shows the return under a
    warning. A story card has no room for that warning, and § 2 asks the story to
    say only what it can stand behind.
+
+   EACH REFUSAL IS JUDGED ON THE WINDOW, NOT ON TODAY. A reader wraps in January;
+   a dividend with no rate paid on 28 December, or a broker whose positions moved
+   in on 2 January, is not the year's and once withheld it all the same, because
+   both checks read the whole history as it stands today. Dividends now count only
+   the unconverted payments dated in the window. Holdings are a snapshot of today
+   and have no past, so the one dated fact about an uncovered account is when its
+   rows begin: an account whose first row is after the cutoff was not part of the
+   year and is let go. One with no rows at all cannot be dated and still withholds.
+   The uncovered accounts come from the performance walk already made
+   (`Performance.uncoveredAccounts`), so the trades are not loaded a second time.
 
    DIVIDENDS BY DAY, NOT BY MONTH. `analyseDividends().months` buckets by
    calendar month, and the window ends on the 22nd; summing December's bucket
@@ -41,7 +53,7 @@
    cancels what it reverses.
 --------------------------------------------------------------------------- */
 import type { Scope } from "@/lib/scope";
-import { accountsHoldingUncoveredPositions, analysePerformance, loadTrades } from "@/lib/performance";
+import { analysePerformance } from "@/lib/performance";
 import { analyseDividends } from "@/lib/dividends";
 
 /** One month's time-weighted return, as a percentage. */
@@ -96,7 +108,12 @@ export async function portfolioFacts(
     );
   }
 
-  const uncovered = await accountsHoldingUncoveredPositions(scope, await loadTrades(scope));
+  const candidates = perf.uncoveredAccounts ?? [];
+  const began = new Map((candidates.length ? await scope.store.reports.firstTransactions(candidates.map((a) => a.id)) : [])
+    .map((f) => [f.accountId, f.date]));
+  const uncovered = [...new Set(candidates
+    .filter((a) => !began.has(a.id) || began.get(a.id)! <= window.through)
+    .map((a) => a.name))];
   if (uncovered.length) {
     return withheld(
       `${uncovered.join(", ")} ${uncovered.length === 1 ? "holds" : "hold"} positions the trade history cannot rebuild, `
@@ -120,11 +137,12 @@ export async function portfolioFacts(
 
   const div = await analyseDividends(scope);
   const days = div.payers.flatMap((p) => p.days).filter((d) => d.date >= window.from && d.date <= window.through);
-  const dividends: DividendFacts = div.unconverted
+  const missing = (div.unconvertedOn ?? []).filter((d) => d >= window.from && d <= window.through).length;
+  const dividends: DividendFacts = missing
     ? {
       kind: "withheld",
-      reason: `${div.unconverted} dividend payment${div.unconverted === 1 ? " has" : "s have"} no exchange rate on `
-        + "its day, so the year's total would be short by an amount Khipu cannot know",
+      reason: `${missing} dividend payment${missing === 1 ? " has" : "s have"} no exchange rate on `
+        + `${missing === 1 ? "its" : "their"} day, so the year's total would be short by an amount Khipu cannot know`,
     }
     : {
       kind: "known",

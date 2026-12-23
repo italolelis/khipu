@@ -1288,3 +1288,54 @@ test("THE READER WHO PRESSES WRAP IS PRESENT: THEIR PSU HEADERS REACH THE BANK, 
     restore();
   }
 });
+
+test("A DIVIDEND WITH NO RATE OUTSIDE THE WINDOW DOES NOT WITHHOLD THE YEAR'S DIVIDENDS; ONE INSIDE IT DOES", async () => {
+  const o = await owner();
+  await broker(o.scope);
+  const account = (await o.scope.store.accounts.list()).find((a) => a.name === "Broker")!;
+  const dividend = (date: string) => o.scope.store.transactions.create({
+    accountId: account.id, date, amount: 7, currency: NO_RATE, description: "Dividend Wrapped test fund", externalId: `wrb-x-${randomUUID()}`,
+  });
+  await dividend("2025-05-02");
+  await dividend("2026-12-27");
+  assertYear(portfolioOf(await wrap(o.headers)));
+
+  const p = await owner();
+  await broker(p.scope);
+  const inside = (await p.scope.store.accounts.list()).find((a) => a.name === "Broker")!;
+  await p.scope.store.transactions.create({
+    accountId: inside.id, date: "2026-06-02", amount: 7, currency: NO_RATE, description: "Dividend Wrapped test fund", externalId: `wrb-x-${randomUUID()}`,
+  });
+  const pp = portfolioOf(await wrap(p.headers));
+  assert.equal(pp?.status, "KNOWN");
+  assert.equal((pp as { dividends: { status: string } }).dividends.status, "WITHHELD");
+});
+
+test("AN ACCOUNT THAT BEGAN AFTER THE CUTOFF, HOLDING WHAT NO TRADE REBUILDS, DOES NOT WITHHOLD THE YEAR'S RETURN", async () => {
+  /* Positions moved in on 2 January: they were not part of the year, whatever today's snapshot holds. */
+  const later = async (firstDay: string | null) => {
+    const o = await owner();
+    await broker(o.scope);
+    const account = await o.scope.store.accounts.create({
+      name: "New broker", sourceKey: `new-broker-${o.scope.userId}`, institution: "scalable", kind: "brokerage", currency: "EUR",
+    });
+    await o.scope.store.holdings.replace([account.id], [{ accountId: account.id, name: "Moved-in fund", isin: "IE00TESTWRAP1", value: 500, shares: 5 }]);
+    if (firstDay) {
+      await o.scope.store.transactions.create({
+        accountId: account.id, date: firstDay, amount: 1, currency: "EUR", description: "Interest", externalId: `wrb-n-${randomUUID()}`,
+      });
+    }
+    return portfolioOf(await wrap(o.headers));
+  };
+  TODAY = "2027-01-03";
+  try {
+    assertYear(await later("2027-01-02"));
+    const during = await later("2026-05-01");
+    assert.equal(during?.status, "WITHHELD", "an account of the year holding what no trade rebuilds still withholds it");
+    assert.match((during as { reason: string }).reason, /New broker/);
+    const undated = await later(null);
+    assert.equal(undated?.status, "WITHHELD", "an account with no rows cannot be dated, so it still withholds it");
+  } finally {
+    TODAY = "2026-12-23";
+  }
+});
