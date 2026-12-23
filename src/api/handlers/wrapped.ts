@@ -17,6 +17,9 @@ import {
   type WrappedSnapshot,
 } from "@/services/wrapped";
 import type { Figure } from "@/lib/wrapped/facts";
+/* --- #154 --- */
+import type { CategoryChange } from "@/lib/wrapped/facts";
+/* --- end #154 --- */
 /* --- #158 --- */
 import type { Personality } from "@/lib/wrapped/personality";
 import type { WrappedBenchmarks } from "@/lib/wrapped/benchmarks";
@@ -87,6 +90,23 @@ export function wrappedToWire(w: WrappedSnapshot): S["Wrapped"] {
       last_year_savings_rate: figure(facts.money.lastYearSavingsRate),
       months_spent_over_income: facts.money.monthsSpentOverIncome,
     },
+    /* --- #154 --- */
+    ...(facts.categories ? {
+      categories: {
+        top: facts.categories.top.map((c) => ({ category: c.name, amount: money(c.amount, cur), share: c.share })),
+        uncategorised: money(facts.categories.uncategorised, cur),
+        biggest_change: changeToWire(facts.categories.biggestChange),
+      },
+    } : {}),
+    ...(facts.months ? {
+      months: {
+        spend: facts.months.spend.map((m) => ({ month: m.month, amount: money(m.amount, cur), partial: m.partial })),
+        ranked: facts.months.ranked.kind === "known"
+          ? { status: "KNOWN" as const, biggest: facts.months.ranked.biggest, quietest: facts.months.ranked.quietest }
+          : { status: "WITHHELD" as const, reason: facts.months.ranked.reason },
+      },
+    } : {}),
+    /* --- end #154 --- */
     sync_failures: w.syncFailures,
     /* --- #158 --- */
     ...(facts.personality ? { personality: personalityToWire(facts.personality) } : {}),
@@ -94,6 +114,13 @@ export function wrappedToWire(w: WrappedSnapshot): S["Wrapped"] {
     /* --- end #158 --- */
   };
 }
+
+/* --- #154 --- */
+const changeToWire = (c: CategoryChange): NonNullable<S["Wrapped"]["categories"]>["biggest_change"] =>
+  c.kind === "known" ? { status: "KNOWN", category: c.name, rise: c.rise }
+    : c.kind === "none-rose" ? { status: "NONE_ROSE" }
+    : { status: "WITHHELD", reason: c.reason };
+/* --- end #154 --- */
 
 /** The Service's three Wrapped failures as their own problem types; anything else is the dispatcher's. */
 function problemOf(e: unknown): never {

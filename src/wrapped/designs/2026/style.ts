@@ -57,6 +57,10 @@ export const css = `
 @media (prefers-reduced-motion: reduce) {
   .wr-card, .wr-card * { animation: none !important; }
 }
+/* --- #154 --- */
+.wr-fl.l { transform: none; text-align: left; }
+/* --- end #154 --- */
+
 
 /* --- #158 --- the personality reveal and the animals */
 .wr-personality { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }

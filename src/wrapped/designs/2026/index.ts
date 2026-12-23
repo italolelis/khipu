@@ -1,6 +1,10 @@
 import type { WrappedDesign } from "@/wrapped/types";
 import { intro } from "./cards/intro";
 import { money } from "./cards/money";
+/* --- #154 --- */
+import { categories } from "./cards/categories";
+import { months } from "./cards/months";
+/* --- end #154 --- */
 /* --- #158 --- */
 import { personality } from "./cards/personality";
 /* --- end #158 --- */
@@ -20,7 +24,10 @@ export const design2026: WrappedDesign = {
   version: "2026",
   css,
   cards: [
-    intro, money,
+    intro,
+    money,
+    /* --- #154 --- */ categories, /* --- end #154 --- */
+    /* --- #154 --- */ months, /* --- end #154 --- */
     /* --- #158 --- second to last: the summary (#160) closes the story after it */
     personality,
     /* --- end #158 --- */

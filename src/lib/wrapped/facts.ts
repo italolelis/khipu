@@ -39,6 +39,9 @@ import { mergedPeriods } from "@/db/rollup";
 import { getBaseCurrency } from "@/lib/profile";
 import { cashflowMetrics, bucketTotals } from "@/lib/selectors";
 import { institutionLabel } from "@/lib/sources/registry";
+/* --- #154 --- */
+import { parentIn } from "@/lib/category-tree";
+/* --- end #154 --- */
 import { wrappedWindow, type WrappedCutoff } from "./cutoff";
 /* --- #158 --- */
 import { investedShareOf, personalityOf, spendChangeOf, type Personality } from "./personality";
@@ -81,11 +84,50 @@ export type WrappedFacts = {
     /** Whole months where spending was larger than money in, as `YYYY-MM`. */
     monthsSpentOverIncome: string[];
   };
+  /* --- #154 --- */
+  /** Where the money went (absent from a snapshot wrapped before the card existed). */
+  categories?: {
+    /**
+     * The five top-level Categories in the spend Buckets that the most went to, largest
+     * first. A Subcategory counts toward its parent. `share` is a percentage of
+     * `money.spent`, so the five need not add up to 100.
+     */
+    top: { name: string; amount: number; share: number }[];
+    /** Spending with no Category: inside `money.spent`, never ranked as one. */
+    uncategorised: number;
+    /** Which of `top` rose most against last year's same window, by percentage. */
+    biggestChange: CategoryChange;
+  };
+  /** The year month by month (absent from a snapshot wrapped before the card existed). */
+  months?: {
+    /**
+     * Spending (fixed plus variable) in each month the story counts, in order. A whole
+     * month with no rows at all is not listed: that is a gap in the data, not a month in
+     * which nothing was spent. The cutoff's month, when counted, is last and `partial`.
+     */
+    spend: { month: string; amount: number; partial: boolean }[];
+    /** The biggest and quietest month, among WHOLE months only, or why none is named. */
+    ranked: { kind: "known"; biggest: string; quietest: string } | { kind: "withheld"; reason: string };
+  };
+  /* --- end #154 --- */
   /* --- #158 --- */
   /** The money personality: three axes and the animal, or the Egg naming what was missing (`./personality.ts`). */
   personality?: Personality;
   /* --- end #158 --- */
 };
+
+/* --- #154 --- */
+/**
+ * The biggest rise among the top five against last year's same window.
+ * `none-rose` is a fact about the finances (the years compare, and nothing in the top
+ * five that was also bought last year cost more); `withheld` is a gap in the data
+ * (the years are not like for like), and its reason is the shared like-for-like one.
+ */
+export type CategoryChange =
+  | { kind: "known"; name: string; rise: number }
+  | { kind: "none-rose" }
+  | { kind: "withheld"; reason: string };
+/* --- end #154 --- */
 
 /** The facts as a reader of `version` understands them. Throws for a version this Khipu cannot read. */
 export function readFacts(version: number, raw: unknown): WrappedFacts {
@@ -203,9 +245,13 @@ export async function computeFacts(
     ? await countWindow(scope, window.from, countedThrough)
     : { transactions: 0, sources: new Map<string, string[]>() };
 
-  const lastYearSavingsRate = await lastYear();
+  /* ONE LIKE-FOR-LIKE TEST FOR EVERY COMPARISON WITH LAST YEAR (the savings rate, and
+     #154's biggest change): last year's counted months, or why there are none. */
+  const lastYearWindow = await lastYear();
+  const lastYearSavingsRate: Figure = lastYearWindow.kind === "withheld"
+    ? lastYearWindow : rateOf(combine(lastYearWindow.periods, currency));
 
-  async function lastYear(): Promise<Figure> {
+  async function lastYear(): Promise<{ kind: "comparable"; periods: Period[] } | { kind: "withheld"; reason: string }> {
     /* EVERY CONTRIBUTING SOURCE MUST HAVE BEEN THERE A WHOLE YEAR EARLIER. */
     const firsts = await scope.store.reports.firstTransactions([...rows.sources.values()].flat());
     const firstOf = new Map(firsts.map((f) => [f.accountId, f.date]));
@@ -236,8 +282,27 @@ export async function computeFacts(
       ...lastWhole.filter((p): p is Period => p !== undefined),
       ...(lastPartial && !leftOut ? [lastPartial] : []),
     ];
-    return rateOf(combine(lastCounted, currency));
+    return { kind: "comparable", periods: lastCounted };
   }
+
+  /* --- #154 --- */
+  const categoryRows: CategoryRow[] = (await scope.store.reports.categoryRows())
+    .map((r) => ({ id: r.id, name: r.name, bucket: r.bucket, parentId: r.parentId }));
+  const spentTotal = t.fixed + t.variable;
+  const thisYear = spendByCategory(counted, categoryRows);
+  const ranked = [...thisYear.totals.entries()]
+    .filter(([, c]) => c.amount > 0.005)
+    .sort(([, a], [, b]) => b.amount - a.amount || a.name.localeCompare(b.name))
+    .slice(0, 5);
+  const top = ranked
+    .map(([, c]) => ({ name: c.name, amount: round2(c.amount), share: spentTotal > 0 ? round2((c.amount / spentTotal) * 100) : 0 }));
+  const biggestChange = changeOf(ranked, lastYearWindow, categoryRows);
+  const spentIn = (p: Period) => { const b = bucketTotals(p); return round2(b.fixed + b.variable); };
+  const monthSpend = [
+    ...whole.map((p) => ({ month: p.id, amount: spentIn(p), partial: false })),
+    ...(partial && !leftOut ? [{ month: partial.id, amount: spentIn(partial), partial: true }] : []),
+  ];
+  /* --- end #154 --- */
 
   const facts: WrappedFacts = {
     currency,
@@ -255,6 +320,10 @@ export async function computeFacts(
       lastYearSavingsRate,
       monthsSpentOverIncome: tight,
     },
+    /* --- #154 --- */
+    categories: { top, uncategorised: round2(thisYear.uncategorised), biggestChange },
+    months: { spend: monthSpend, ranked: rankMonths(monthSpend.filter((m) => !m.partial)) },
+    /* --- end #154 --- */
     /* --- #158 --- */
     personality: personalityOf(
       savingsRate,
@@ -267,9 +336,93 @@ export async function computeFacts(
   /* THE INPUTS, NOT THE OUTPUT: the months and counts the facts were computed from,
      the way `advice.inputs_hash` names what advice was generated over. */
   const inputsHash = createHash("sha256")
-    .update(JSON.stringify({ year, cutoff: cutoff.text, currency, counted, rows: rows.transactions }))
+    .update(JSON.stringify({
+      year, cutoff: cutoff.text, currency, counted, rows: rows.transactions,
+      /* --- #154 --- */ categoryRows, /* --- end #154 --- */
+    }))
     .digest("hex");
   return { facts, inputsHash };
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100 || 0;
+
+/* --- #154 --- */
+/* ------------------------------- categories ------------------------------- */
+
+type CategoryRow = { id: string; name: string; bucket: string; parentId: string | null };
+
+/**
+ * Spending (fixed and variable lines) of `periods`, by top-level Category, and what
+ * had no Category at all.
+ *
+ * THE LINES ARE THE MONTHS' OWN, the ones `money.spent` adds up, so a share can never
+ * be of a total the money card does not show, and a month an aggregate shadows
+ * counts its typed lines and not the transactions inside it (`coversSources`).
+ *
+ * A LINE WITH NO CATEGORY ID IS ONE OF TWO THINGS. A line typed off a statement whose
+ * name matches no Category is still a Category the reader named, so it ranks under
+ * that name. A line summed from transactions with no id is the rollup's
+ * "Uncategorised": counted in the total, never ranked, because "Uncategorised" in a
+ * top five is a gap in the data presented as a place the money went.
+ */
+function spendByCategory(periods: Period[], rows: CategoryRow[]) {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const totals = new Map<string, { name: string; amount: number }>();
+  let uncategorised = 0;
+  for (const l of periods.flatMap((p) => p.lines)) {
+    if (l.bucket !== "fixed" && l.bucket !== "variable") continue;
+    if (!l.categoryId && !l.reconstructed) { uncategorised += l.amount; continue; }
+    const row = l.categoryId ? byId.get(l.categoryId) : undefined;
+    const top = row ? parentIn(rows, row) ?? row : undefined;
+    const key = top ? `id:${top.id}` : `name:${l.category}`;
+    const prev = totals.get(key) ?? { name: top?.name ?? l.category, amount: 0 };
+    prev.amount += l.amount;
+    totals.set(key, prev);
+  }
+  return { totals, uncategorised };
+}
+
+/**
+ * The biggest and quietest of the WHOLE months.
+ *
+ * THE PARTIAL MONTH IS NEVER A CANDIDATE: 22 days of December would win "quietest"
+ * nearly every year, and say something about the calendar rather than the reader. Ties
+ * go to the earlier month. A year whose whole months all cost the same has no biggest
+ * month to name, so it is withheld rather than naming one month as both.
+ */
+function rankMonths(whole: { month: string; amount: number }[]): NonNullable<WrappedFacts["months"]>["ranked"] {
+  if (whole.length < 2) {
+    return { kind: "withheld", reason: "fewer than two whole months were counted, so no month is named the biggest or the quietest" };
+  }
+  const biggest = whole.reduce((a, b) => (b.amount > a.amount ? b : a));
+  const quietest = whole.reduce((a, b) => (b.amount < a.amount ? b : a));
+  if (biggest.amount - quietest.amount < 0.005) {
+    return { kind: "withheld", reason: "every whole month cost the same, so no month is named the biggest or the quietest" };
+  }
+  return { kind: "known", biggest: biggest.month, quietest: quietest.month };
+}
+
+/**
+ * The top-five Category that rose most, as a percentage of last year's spending on it.
+ *
+ * A CATEGORY WITH NOTHING SPENT IN LAST YEAR'S WINDOW IS NOT RANKED: a rise from zero
+ * has no percentage, and "infinitely more on Clothes" is not a figure. Ties go to the
+ * larger Category, the one higher in the top five.
+ */
+function changeOf(
+  ranked: [string, { name: string; amount: number }][],
+  last: { kind: "comparable"; periods: Period[] } | { kind: "withheld"; reason: string },
+  rows: CategoryRow[],
+): CategoryChange {
+  if (last.kind === "withheld") return last;
+  const before = spendByCategory(last.periods, rows).totals;
+  let best: { name: string; rise: number } | null = null;
+  for (const [key, c] of ranked) {
+    const was = before.get(key)?.amount ?? 0;
+    if (was <= 0.005) continue;
+    const rise = ((c.amount - was) / was) * 100;
+    if (rise > 0.005 && (!best || rise > best.rise)) best = { name: c.name, rise };
+  }
+  return best ? { kind: "known", name: best.name, rise: round2(best.rise) } : { kind: "none-rose" };
+}
+/* --- end #154 --- */
