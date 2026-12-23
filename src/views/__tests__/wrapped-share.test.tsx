@@ -138,3 +138,14 @@ test("the story offers Share only when the design draws an image, and only the i
   assert.match(html, /data-share-items="[^"]*money\.savingsRate\.value/);
   assert.doesNotMatch(html, /data-share-items="[^"]*travel\.countries\.count/, "no travel card, no country count to offer");
 });
+
+test("every animal draws on the share image through Satori, which refuses what a browser forgives", async () => {
+  const { shareImage } = await import("@/views/WrappedShare");
+  const animals = ["beaver", "squirrel", "owl", "camel", "bee", "otter", "fox", "dolphin"] as const;
+  for (const animal of animals) {
+    const s = wrapped({ personality: { ...BEAVER, result: { kind: "animal", animal, traits: ["keeper", "steady", "grower"] } } });
+    const res = (await shareImage({ designVersion: "2026", inputs: shareInputs(s, DEFAULT) }, "square"))!;
+    const png = Buffer.from(await res.arrayBuffer());
+    assert.equal(png.subarray(1, 4).toString("latin1"), "PNG", animal);
+  }
+});
