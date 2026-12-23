@@ -234,6 +234,8 @@ const IMPORTER_OWNS = [
   "taxOf", "taxCountry", "paidOn",
   // #150: where the Source states the payment was made, read off the same row.
   "country",
+  // #151: what a foreign payment charged, read off the same row.
+  "originalAmount", "originalCurrency",
 ] as const satisfies readonly (keyof NewTransaction)[];
 
 /** A stored row as the port states it: the key columns dropped, the two enums narrowed (the columns are text). */
@@ -667,6 +669,8 @@ export function createStore(userId: UserId, held?: Held): Store {
               taxCountry: schema.transactions.taxCountry,
               paidOn: schema.transactions.paidOn,
               country: schema.transactions.country,
+              originalAmount: schema.transactions.originalAmount,
+              originalCurrency: schema.transactions.originalCurrency,
               route: schema.transactions.route,
               inserted: sql<boolean>`xmax = 0`,
             });

@@ -113,6 +113,12 @@ export type Transaction = {
   /** ISO 3166-1 alpha-2, only when the Source stated where the payment was made. `db/schema.ts` § country. */
   country: string | null;
   /* --- end #150 --- */
+  /* --- #151 --- */
+  /** What a foreign payment charged, signed as `amount`, in `originalCurrency`. Both or neither. `db/schema.ts` § originalAmount. */
+  originalAmount: number | null;
+  /** ISO 4217, never the row's own `currency`. */
+  originalCurrency: string | null;
+  /* --- end #151 --- */
   /**
    * The Route that delivered it (#84). NULL on rows from before the column, which
    * read as the Source adapter's own Route; `lib/sources/spans.ts` resolves it.
@@ -158,6 +164,10 @@ export type NewTransaction = {
   /* --- #150 --- */
   country?: string | null;
   /* --- end #150 --- */
+  /* --- #151 --- */
+  originalAmount?: number | null;
+  originalCurrency?: string | null;
+  /* --- end #151 --- */
   /** Set on insert only; the conflict clause never rewrites it. */
   route?: RowRoute | null;
 };
