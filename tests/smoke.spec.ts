@@ -4678,3 +4678,69 @@ test.describe("the command palette", () => {
     await expect(page).toHaveURL(/\/transactions\?q=zzqx$/);
   });
 });
+
+/* --- #160 --- */
+/* ---------------------------------------------------------------------------
+   WRAPPED'S SHARE SHEET, WHERE THE BROWSER CANNOT SHARE FILES (proposal § 11).
+
+   Most desktops and Firefox have no `navigator.canShare({ files })`, so the sheet
+   offers "Copy image" and "Download". This drives both against the server's PNG.
+
+   IT WRAPS 2026 ONLY ON A THROWAWAY DATABASE. A wrap is a last sync of every
+   Source and a snapshot that is never deleted (ADR-0042), so against the real
+   database this test uses a year already wrapped and otherwise skips, saying why.
+   CI's empty `.tmp/test.db` has no Sources, so its wrap is quick and syncs nothing.
+--------------------------------------------------------------------------- */
+const THROWAWAY_DB = (process.env.KHIPU_DB ?? "").startsWith(".tmp/");
+
+test.describe("Wrapped share sheet", () => {
+  test("without canShare, the sheet copies the image and downloads it, and offers no link", async ({ page, context }) => {
+    test.setTimeout(45_000);
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    /* The fallback path: this browser, like Firefox, cannot share files. */
+    await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, "canShare", { value: undefined, configurable: true }); });
+    await page.goto("/insights/wrapped/2026");
+    await page.waitForLoadState("domcontentloaded");
+
+    const wrap = page.getByRole("button", { name: "Wrap 2026" });
+    if (await wrap.isVisible()) {
+      test.skip(!THROWAWAY_DB, "2026 is not wrapped, and wrapping syncs every Source: only on a throwaway database");
+      await wrap.click();
+      await expect(page.getByRole("tablist", { name: "Cards" })).toBeVisible({ timeout: 30_000 });
+    }
+
+    await page.getByRole("button", { name: "Pause" }).click();
+    await page.getByRole("tab", { name: /Money in, money out/ }).click();
+    await page.locator('[data-slot="wrapped-share"]').click();
+
+    const sheet = page.getByRole("dialog", { name: "Share your year" });
+    await expect(sheet).toBeVisible();
+    await expect(sheet.getByRole("button", { name: "Share…" })).toHaveCount(0);
+    await expect(sheet.locator("a[href]")).toHaveCount(0);
+    for (const unticked of ["Countries", "Top category"]) {
+      const box = sheet.getByRole("checkbox", { name: unticked });
+      if (await box.count()) await expect(box).not.toBeChecked();
+    }
+    const preview = sheet.locator('[data-slot="share-preview"]');
+    await expect.poll(() => preview.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(1080);
+
+    await sheet.getByRole("button", { name: "Copy image" }).click();
+    await expect(sheet.getByRole("status")).toHaveText("Image copied.");
+    const types = await page.evaluate(async () => (await navigator.clipboard.read()).flatMap((i) => [...i.types]));
+    expect(types).toContain("image/png");
+
+    await sheet.getByRole("button", { name: "Post 1:1" }).click();
+    const download = page.waitForEvent("download");
+    await sheet.getByRole("button", { name: "Download" }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe("khipu-wrapped-2026-square.png");
+    const { readFile } = await import("node:fs/promises");
+    const png = await readFile((await file.path())!);
+    expect(png.subarray(1, 4).toString("latin1")).toBe("PNG");
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1080, 1080]);
+
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+  });
+});
+/* --- end #160 --- */

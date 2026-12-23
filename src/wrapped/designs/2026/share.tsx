@@ -1,4 +1,4 @@
-import { renderToStaticMarkup } from "react-dom/server";
+import { createElement, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
 import type { AnimalKey, Trait } from "@/lib/wrapped/personality";
 import type { ShareInputs } from "@/lib/wrapped/share";
 import type { ShareDesign, ShareSize } from "@/wrapped/types";
@@ -25,10 +25,13 @@ import { NAMES, TRAIT_NAMES } from "./cards/personality";
    upright cord, one equal pendant per value, the value beside its knot: a ledger
    that reads the same with one value or five.
 
-   THE ANIMAL IS AN SVG IMAGE. The drawings are React components that take their
-   ids from `useId`, and Satori calls components without React's dispatcher, so
-   the frame and the animal are rendered to SVG markup here, with fixed ids (one
-   drawing per image), and handed to Satori as a data URI.
+   THE ANIMAL IS EXPANDED BEFORE SATORI SEES IT. Satori draws an inline <svg> but
+   refuses a component inside one ("Only intrinsic elements are supported inside
+   <svg>"), and Next refuses `react-dom/server` in app code, so `intrinsic` calls
+   the kit's components (`Part`, `Eye`, the drawing itself: plain functions, no
+   hooks) down to plain elements. The ids are fixed, one drawing per image, since
+   `AnimalSvg` and `WeaveFrame` take theirs from `useId`. A nested <svg> is drawn
+   twice and at the wrong scale by Satori, so the animal sits in a scaled <g>.
 
    FIRST PERSON, because the reader is the one posting it: "My 2026 in money".
 --------------------------------------------------------------------------- */
@@ -59,19 +62,29 @@ function line(path: string, v: ShareInputs["facts"][string], year: number): { va
   }
 }
 
-/** The weave frame and the animal (or the Egg), as one SVG, as a data URI Satori can draw. */
-function artUri(animal: AnimalKey | null): string {
-  const { art } = artFor(animal);
-  const { Drawing } = art;
-  const svg = renderToStaticMarkup(
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="600" height="600">
+/** `node` with every component called and every fragment flattened: only elements Satori can draw inside an <svg>. */
+function intrinsic(node: ReactNode): ReactNode {
+  if (Array.isArray(node)) return node.map(intrinsic);
+  if (!isValidElement(node)) return node;
+  const el = node as ReactElement<{ children?: ReactNode; className?: string }>;
+  if (typeof el.type === "function") return intrinsic((el.type as (props: unknown) => ReactNode)(el.props));
+  if ((el.type as unknown) === Fragment) return intrinsic(el.props.children);
+  /* The class names are the story's motion (`wr-breathe`, `wr-eye`), which a still image has no use for. */
+  const { children, className: _motion, ...rest } = el.props;
+  return createElement(el.type as string, { ...rest, key: el.key }, ...[children].flat().map(intrinsic));
+}
+
+/** The weave frame and the animal (or the Egg), as one inline SVG of `px` square. */
+function Art({ animal, px }: { animal: AnimalKey | null; px: number }) {
+  const { Drawing } = artFor(animal).art;
+  return intrinsic(
+    <svg width={px} height={px} viewBox="0 0 100 100">
       <WeaveBand uid="share-weave" />
-      <svg x="7" y="7" width="86" height="86" viewBox="0 0 240 240">
+      <g transform={`translate(7 7) scale(${86 / 240})`}>
         <Drawing uid="share-animal" />
-      </svg>
+      </g>
     </svg>,
-  );
-  return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+  ) as ReactElement;
 }
 
 /** One upright cord with an equal pendant per value, each value beside its knot. */
@@ -112,7 +125,6 @@ function Image({ inputs, size }: { inputs: ShareInputs; size: ShareSize }) {
   const traitKeys = f["personality.result.traits"];
   const traits = animal && Array.isArray(traitKeys) ? traitKeys.map((t) => TRAIT_NAMES[t as Trait] ?? t).join(" · ") : "";
   const lines = Object.keys(ITEMS).map((p) => line(p, f[p], year)).filter((l): l is { value: string; label: string } => l !== null);
-  const art = hasAnimal ? artUri(animal) : null;
   const page = { display: "flex", flexDirection: "column" as const, width: "100%", height: "100%", background: SHARE.bg, color: SHARE.fg, fontFamily: SANS };
   const footer = <div style={{ display: "flex", fontFamily: SANS, fontWeight: 600, color: SHARE.muted, fontSize: size === "story" ? 30 : 26 }}>Khipu Wrapped</div>;
 
@@ -121,7 +133,7 @@ function Image({ inputs, size }: { inputs: ShareInputs; size: ShareSize }) {
     return (
       <div style={{ ...page, padding: 70 }}>
         <div style={{ display: "flex", alignItems: "center" }}>
-          {art ? <img src={art} width={360} height={360} alt="" style={{ marginRight: 48 }} /> : null}
+          {hasAnimal ? <div style={{ display: "flex", marginRight: 48 }}><Art animal={animal} px={360} /></div> : null}
           <div style={{ display: "flex", flexDirection: "column" }}>
             <div style={{ display: "flex", fontWeight: 600, fontSize: 34, color: SHARE.muted }}>{`My ${year} in money`}</div>
             {hasAnimal ? <div style={{ display: "flex", fontFamily: DISPLAY, fontWeight: 600, fontSize: 96, lineHeight: 0.95, letterSpacing: "-0.03em", marginTop: 14 }}>{name}</div> : null}
@@ -139,7 +151,7 @@ function Image({ inputs, size }: { inputs: ShareInputs; size: ShareSize }) {
   return (
     <div style={{ ...page, padding: "120px 90px 56px", alignItems: "center" }}>
       <div style={{ display: "flex", fontWeight: 600, fontSize: 40, color: SHARE.muted }}>{`My ${year} in money`}</div>
-      {art ? <img src={art} width={560} height={560} alt="" style={{ marginTop: 48 }} /> : null}
+      {hasAnimal ? <div style={{ display: "flex", marginTop: 48 }}><Art animal={animal} px={560} /></div> : null}
       {hasAnimal ? <div style={{ display: "flex", fontFamily: DISPLAY, fontWeight: 600, fontSize: 136, lineHeight: 0.95, letterSpacing: "-0.03em", marginTop: 48 }}>{name}</div> : null}
       {traits ? <div style={{ display: "flex", fontWeight: 500, fontSize: 46, color: SHARE.muted, marginTop: 18 }}>{traits}</div> : null}
       <div style={{ display: "flex", flex: 1, alignItems: "center" }}>

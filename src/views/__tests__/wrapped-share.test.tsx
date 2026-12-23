@@ -32,9 +32,9 @@ const poisoned = () => wrapped({
   travel: { home: "ES", days: [{ country: "ES", days: 180 }, { country: "PT", days: 3 }], noCountry: ["Secret Bank"] },
 });
 
-/** The image's words, without the embedded drawing (a base64 SVG that spells nothing). */
+/** The image's words. */
 const drawn = (on: string[], size: "story" | "square" = "story") =>
-  text(renderToStaticMarkup(<Image inputs={shareInputs(poisoned(), on)} size={size} />).replace(/src="data:[^"]*"/g, ""));
+  text(renderToStaticMarkup(<Image inputs={shareInputs(poisoned(), on)} size={size} />));
 
 const NEVER = ["Secret Merchant", "Secret subscription", "Second secret category", "Secret Bank",
   "Spain", "Portugal", "ES", "PT", "987", "876", "765", "654", "321", "210", "€", "EUR"];
@@ -55,9 +55,11 @@ test("with the sheet's defaults, the top Category and the country count are not 
   for (const s of [...NEVER, "Secret category", "countries I paid in"]) assert.ok(!t.includes(s), `${s} reached the image: ${t}`);
 });
 
-test("the animal is drawn as an image, and the Egg is named when there is no animal", () => {
+test("the animal is drawn inline, still and without components, and the Egg is named when there is no animal", () => {
   const html = renderToStaticMarkup(<Image inputs={shareInputs(poisoned(), DEFAULT)} size="story" />);
-  assert.match(html, /<img[^>]*src="data:image\/svg\+xml;base64,/);
+  assert.match(html, /<svg width="560" height="560" viewBox="0 0 100 100">/);
+  assert.match(html, /clip-path="url\(#share-animal-body\)"/, "the beaver's parts, under the image's fixed ids");
+  assert.doesNotMatch(html, /class="wr-/, "no motion classes on a still image");
   const egg = shareInputs(wrapped({ personality: { ...BEAVER, result: { kind: "egg", missing: ["spendChange"] } } }), DEFAULT);
   assert.ok(text(renderToStaticMarkup(<Image inputs={egg} size="square" />)).includes("The Egg"));
 });
