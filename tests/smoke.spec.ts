@@ -4744,3 +4744,114 @@ test.describe("Wrapped share sheet", () => {
   });
 });
 /* --- end #160 --- */
+
+/* --- #161 --- */
+/* ---------------------------------------------------------------------------
+   WRAPPED'S PLAYER, END TO END ON A WRAPPED YEAR (#161, proposal § 10).
+
+   What a render test cannot see: the keys, a tap's position, a hold's length, the
+   close back to Insights and the reduced-motion stylesheet all live in the
+   browser. Tagged `@mutates` because a year with no story is wrapped first, and a
+   wrapped year is never unwrapped (ADR-0042); like the share sheet's test it wraps
+   only on a throwaway database and otherwise uses a year already wrapped.
+--------------------------------------------------------------------------- */
+test.describe("Wrapped player", () => {
+  /** Open 2026's story, wrapping it first on a throwaway database. */
+  const openStory = async (page: Page) => {
+    await page.goto("/insights/wrapped/2026");
+    await page.waitForLoadState("domcontentloaded");
+    const wrap = page.getByRole("button", { name: "Wrap 2026" });
+    if (await wrap.isVisible()) {
+      test.skip(!THROWAWAY_DB, "2026 is not wrapped, and wrapping syncs every Source: only on a throwaway database");
+      await wrap.click();
+    }
+    await expect(page.getByRole("tablist", { name: "Cards" })).toBeVisible({ timeout: 30_000 });
+    return page.getByRole("region", { name: /2026/ });
+  };
+  const current = (page: Page) => page.locator('[role="tab"][aria-selected="true"]');
+  const live = (page: Page) => page.locator('.wr-story [aria-live="polite"]');
+
+  test("keys, taps, a hold and the close button all do what they say @mutates", async ({ page }) => {
+    test.setTimeout(60_000);
+    const story = await openStory(page);
+    const tabs = page.getByRole("tab");
+    const n = await tabs.count();
+    test.skip(n < 2, "a story of one card has nothing to step through");
+    await page.getByRole("button", { name: "Pause" }).click();
+    await expect(current(page)).toHaveAttribute("aria-label", /^Card 1:/);
+
+    /* KEYS. The arrows step, space plays and pauses, and the live region says where you are. */
+    await story.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(current(page)).toHaveAttribute("aria-label", /^Card 2:/);
+    await expect(live(page)).toHaveText(new RegExp(`^Card 2 of ${n}:`));
+    await page.keyboard.press("ArrowLeft");
+    await expect(current(page)).toHaveAttribute("aria-label", /^Card 1:/);
+    await page.keyboard.press(" ");
+    await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
+    await page.keyboard.press(" ");
+    await expect(page.getByRole("button", { name: "Play" })).toBeVisible();
+
+    /* TAPS. The right of the story goes on, its left 30% goes back. */
+    const box = (await story.boundingBox())!;
+    const mid = box.y + box.height / 2;
+    await page.mouse.click(box.x + box.width * 0.8, mid);
+    await expect(current(page)).toHaveAttribute("aria-label", /^Card 2:/);
+    await page.mouse.click(box.x + box.width * 0.1, mid);
+    await expect(current(page)).toHaveAttribute("aria-label", /^Card 1:/);
+
+    /* A HOLD PAUSES, AND ITS RELEASE IS NOT A TAP. Playing, the bar fills; held, it stops. */
+    await page.getByRole("button", { name: "Play" }).click();
+    const fill = current(page).locator("i");
+    const width = () => fill.evaluate((el: HTMLElement) => parseFloat(el.style.width));
+    await page.mouse.move(box.x + box.width * 0.8, mid);
+    await page.mouse.down();
+    await expect(story).toHaveAttribute("data-held", "");
+    const held = await width();
+    await page.waitForTimeout(600);
+    expect(await width(), "a held story's bar does not move").toBe(held);
+    await page.mouse.up();
+    await expect(story).not.toHaveAttribute("data-held", "");
+    await expect(current(page), "letting go of a hold stays on the card").toHaveAttribute("aria-label", /^Card 1:/);
+    await expect.poll(width, { message: "released, it plays on" }).toBeGreaterThan(held);
+
+    /* CLOSE. Escape and the close button both go back to Insights, which lists the year as wrapped. */
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(/\/insights$/);
+    const listed = page.locator('[data-slot="wrapped-years"] a[href="/insights/wrapped/2026"]');
+    await expect(listed).toContainText("Wrapped");
+    await listed.click();
+    await page.getByRole("link", { name: "Close Wrapped" }).click();
+    await expect(page).toHaveURL(/\/insights$/);
+  });
+
+  test("with reduced motion nothing on a card animates; without it, something does @mutates", async ({ page }) => {
+    test.setTimeout(45_000);
+    const moving = () => page.locator('[data-slot="wrapped-card"]:not([hidden])').evaluate((card) =>
+      [card, ...card.querySelectorAll("*")].filter((el) => getComputedStyle(el).animationName !== "none").length);
+    await openStory(page);
+    expect(await moving(), "the check has reach: the first card animates").toBeGreaterThan(0);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.reload();
+    await page.waitForLoadState("domcontentloaded");
+    await expect(page.getByRole("tablist", { name: "Cards" })).toBeVisible();
+    expect(await moving(), "under reduced motion every element is still").toBe(0);
+  });
+});
+
+/* THE OVERVIEW'S WRAPPED NOTICE STAYS DISMISSED (#161). Whether it shows is tested
+   against the clock in `wrapped-release.test.ts`; this is the press and the reload. */
+test("the Overview's Wrapped notice, once dismissed, stays dismissed @mutates", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForLoadState("domcontentloaded");
+  const notice = page.locator('[data-slot="wrapped-notice"]');
+  test.skip(!(await notice.isVisible()), "no Wrapped notice here: no year ready, already wrapped or dismissed, or nothing imported");
+  test.skip(!THROWAWAY_DB, "dismissing writes a setting: only on a throwaway database");
+  await notice.getByRole("button", { name: "Dismiss" }).click();
+  await expect(notice).toHaveCount(0);
+  await page.reload();
+  await page.waitForLoadState("domcontentloaded");
+  await expect(page.locator('[data-slot="hero-card"]')).toBeVisible();
+  await expect(page.locator('[data-slot="wrapped-notice"]')).toHaveCount(0);
+});
+/* --- end #161 --- */
