@@ -71,7 +71,39 @@ export type BunqPayment = {
   description: string;
   counterpartyName: string | null;
   counterpartyIban: string | null;
+  /**
+   * Where the payment was made (#150), or null when bunq does not say. `payments()`
+   * argues where it comes from; it is never derived from coordinates.
+   */
+  country: string | null;
 };
+
+/**
+ * THE COUNTRY OF A PAYMENT MADE SOMEWHERE, AS bunq STATES IT.
+ *
+ * bunq's `geolocation` is four numbers (latitude, longitude, altitude, radius)
+ * and carries no country, whatever a reading of the field name suggests. The
+ * country bunq states is the counterparty's, `counterparty_alias.country`
+ * (ISO 3166-1 alpha-2). For a payment made at a terminal the counterparty is the
+ * merchant, so its country is where the card was used. For a transfer it is
+ * where the recipient banks: the reader was not there, and a payment to a
+ * friend's Spanish IBAN is not a trip to Spain.
+ *
+ * So the geolocation decides WHETHER the payment happened at a place, and the
+ * counterparty says WHERE. A geolocation of zeros is what a request with no
+ * position sends (this client sends one itself), so it states no place.
+ * Coordinates are never turned into a country: that would be Khipu naming a
+ * place the bank did not.
+ */
+// `any`: the Payment as bunq returned it, untyped like the rest of `payments()`'s reading.
+function countryOf(p: any): string | null {
+  const g = p.geolocation;
+  const located = g != null && (Number(g.latitude) !== 0 || Number(g.longitude) !== 0);
+  if (!located) return null;
+  const c = p.counterparty_alias?.country;
+  // bunq writes "000" for an unknown country on a user label; anything not alpha-2 is not a country.
+  return typeof c === "string" && /^[A-Za-z]{2}$/.test(c) ? c.toUpperCase() : null;
+}
 
 function freshContext(): Context {
   const { privateKey, publicKey } = generateKeyPairSync("rsa", {
@@ -240,6 +272,7 @@ export class BunqClient {
           counterpartyIban: p.counterparty_alias?.iban
             ?? p.counterparty_alias?.alias?.find?.((x: any) => x.type === "IBAN")?.value
             ?? null,
+          country: countryOf(p),
         });
       }
       path = r.Pagination?.older_url ?? null;

@@ -440,6 +440,29 @@ export const transactions = sqliteTable(
     taxCountry: text("tax_country"),
     paidOn: text("paid_on"),
     /* --- end #47 --- */
+    /* --- #150 WHERE AND IN WHAT THE PAYMENT WAS MADE, AS THE SOURCE STATES IT ---
+       `country` is the ISO 3166-1 alpha-2 country the Source states the payment
+       was made in. ONLY WHEN THE SOURCE STATES IT: never inferred from a
+       merchant's name, a currency or an IBAN, and null is "not stated", never
+       "home". A fact the adapter read, so a re-import refreshes it like the
+       others (`IMPORTER_OWNS`), and that is also how a statement imported again
+       fills it. Nothing backfills it: rows from before the column stay null.
+       Added in place, nullable with no default, so no table is recreated. --- */
+    country: text("country"),
+    /* --- end #150 --- */
+    /* --- #151 WHAT A FOREIGN PAYMENT ACTUALLY CHARGED, AS THE SOURCE STATES IT ---
+       `originalAmount` in `originalCurrency` is the figure the payment was made
+       in, beside `amount`, which stays the account's own. BOTH OR NEITHER, and
+       ONLY WHEN THE SOURCE STATES THEM: never `amount ÷ rate`, and never a copy
+       of `amount` on a domestic row (N26 repeats it there; the adapter drops
+       it). Signed as `amount` is, whatever sign the export wrote, so a payment
+       out is negative in both currencies. Never summed with `amount`: a
+       currency travels with it. Facts the adapter read, so a re-import
+       refreshes them (`IMPORTER_OWNS`) and that is how an older statement gets
+       them; nothing backfills. Added in place, nullable, no default. --- */
+    originalAmount: real("original_amount"),
+    originalCurrency: text("original_currency"),
+    /* --- end #151 --- */
     /**
      * WHICH ROUTE DELIVERED THE ROW: `api` | `aggregator` | `statement` (#84,
      * ADR-0015). One bank can arrive by more than one Route, and each Route owns
@@ -2349,6 +2372,47 @@ export const taxFiledSnapshots = sqliteTable("tax_filed_snapshots", {
   /* --- end #61 --- */
 }, (t) => [uniqueIndex("tax_filed_snapshots_user_pack").on(t.userId, t.jurisdiction, t.year)]);
 /* --- end #51 --- */
+
+/* --- #152 WRAPPED SNAPSHOTS (ADR-0042) ------------------------------------------
+   A reader's Wrapped year, computed once when they press Wrap and never again.
+
+   THE ONE WRITER IS WRAP. ADR-0008 asks every stored derived result to name the
+   events that write it, and this table's list has one entry: `wrapYear`
+   (`src/services/wrapped.ts`), which inserts a row and never updates one. No
+   import, sync, Rule change or settings change refreshes it, on purpose: this is
+   the HISTORY side of ADR-0008 ("what the score was that day"), not a cache. A
+   story a reader shared in December says the same thing in March, and a second
+   Wrap of a wrapped year is a conflict (409), not a re-wrap. Deleting a row loses
+   that year's story and nothing the app cannot recompute from the grain.
+
+   `tax_filed_snapshots` is the precedent; the difference is that a Filed pack can
+   be unfiled, and a Wrapped year cannot be unwrapped.
+
+   The row carries what it was made with, so a later Khipu can still read it:
+     cutoff          the Wrapped cutoff (`MM-DD`) in force when it was wrapped
+     generated_at    unix seconds, when the reader pressed Wrap
+     facts_version   which shape `facts` has; a new shape is a new version and the
+                     reader for every version in use stays (ADR-0042, consequences)
+     design_version  which design folder draws it, normally the year
+     benchmarks      JSON, the population figures in force from the reader's pack
+                     (`lib/wrapped/benchmarks.ts`); `{}` when it has none
+     inputs_hash     over the facts' inputs, like `advice.inputs_hash`
+     facts           JSON, every figure and the reason for each one withheld
+     sync_failures   JSON, the Sources whose last sync failed, for the intro caveat */
+export const wrappedSnapshots = sqliteTable("wrapped_snapshots", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  year: integer("year").notNull(),
+  cutoff: text("cutoff").notNull(),
+  generatedAt: integer("generated_at").notNull(),
+  factsVersion: integer("facts_version").notNull(),
+  designVersion: text("design_version").notNull(),
+  benchmarks: text("benchmarks").notNull(),
+  inputsHash: text("inputs_hash").notNull(),
+  facts: text("facts").notNull(),
+  syncFailures: text("sync_failures").notNull(),
+}, (t) => [uniqueIndex("wrapped_snapshots_user_year").on(t.userId, t.year)]);
+/* --- end #152 --- */
 
 /* --- #61 THE YEAR'S OCCUPATION (ADR-0037) -------------------------------------
    What the reader confirmed they did for a living IN one Tax year. The profile's

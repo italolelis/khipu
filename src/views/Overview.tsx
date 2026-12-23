@@ -13,6 +13,7 @@ import { Owned } from "@/components/overview/Owned";
 import { Timeframe } from "@/components/overview/Timeframe";
 import { Greeting } from "@/components/overview/Greeting";
 import { IncomeStreams } from "@/components/overview/IncomeStreams";
+import { WrappedNotice } from "@/components/overview/WrappedNotice";
 import { choiceQuery, phraseOf, spanOf, type PeriodChoice } from "@/lib/overview-period";
 import type { MoneyFlowWindow } from "@/lib/overview-period";
 import { Section } from "@/components/ui/section";
@@ -71,7 +72,7 @@ import type { Overview as OverviewData } from "@/lib/signals";
 
 
 export function Overview({
-  data, onNavigate, onboarding, flow: initialFlow,
+  data, onNavigate, onboarding, flow: initialFlow, wrappedNotice,
 }: {
   data: OverviewData;
   /** The timeframe the page opens on, read on the server from `?period=` or `?from=&to=`. */
@@ -86,6 +87,11 @@ export function Overview({
    */
   onNavigate?: (tab: string) => void;
   onboarding: Onboarding;
+  /**
+   * The Wrapped year ready to wrap, or null (#161). Not drawn on a fresh install:
+   * a year with nothing imported has nothing to wrap, and getting-started is the page.
+   */
+  wrappedNotice?: number | null;
 }) {
   const router = useRouter();
   const go = onNavigate ?? ((key: string) => router.push(navItem(key)?.href ?? "/"));
@@ -171,6 +177,7 @@ export function Overview({
      nothing then), so the row of three would leave a hole in its middle; it is a
      row of two instead. */
   const monthCard = !!data.soFar && !data.soFar.incompleteBecause;
+  const middle = monthCard || wrappedNotice != null;
   const over = "ids" in chosen ? chosen.span : undefined;
   const span = "withheld" in chosen ? chosen : { year: view.year };
 
@@ -210,9 +217,18 @@ export function Overview({
           lead figure: three things about now, none of which follows the timeframe.
           What needs you is first and widest, because it is the list a reader acts
           on. */}
-      <div data-slot="cockpit" className={cn("grid items-start gap-5", monthCard ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
+      <div data-slot="cockpit" className={cn("grid items-start gap-5", middle ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
         <Attention data={data} />
-        <MonthSoFar data={data} />
+        {/* THE WRAPPED NOTICE (#161) SITS UNDER THE MONTH IN FLIGHT, in the column
+            the two taller cards beside it leave empty. As a row of its own it made
+            the page 2.54 screens tall on the demo household against a 2.5 ceiling;
+            here it costs a wide screen no height at all. */}
+        {middle && (
+          <div className="flex min-w-0 flex-col gap-5">
+            <MonthSoFar data={data} />
+            {wrappedNotice != null && <WrappedNotice year={wrappedNotice} />}
+          </div>
+        )}
         <Owned data={data} />
       </div>
 

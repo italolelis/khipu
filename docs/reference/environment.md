@@ -75,6 +75,7 @@ to set up a mail sender.
 | Variable | Default | Meaning |
 |---|---|---|
 | `OWN_IBANS` | unset | Comma-separated IBANs you hold at institutions Khipu does not import. Payments to them count as transfers between your own accounts, not spending, so the same euro is not counted twice. |
+| `KHIPU_WRAPPED_CUTOFF` | `12-22` | The Wrapped cutoff, as `MM-DD`: the last day of the year a Wrapped story covers, the same for every reader on the instance. A year opens the day after it. An invalid value, or `02-29`, stops start-up and names the variable. |
 | `KHIPU_NO_AUTO_PRICES` | unset | `1` stops the automatic price refresh that a page load can trigger. `npm run preview` sets it. |
 | `PORT`, `HOSTNAME` | `3000`, `0.0.0.0` (image) | The listening port and interface of the app image. |
 

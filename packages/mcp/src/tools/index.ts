@@ -36,6 +36,9 @@ import { whoami } from "./whoami.js";
 // --- #46 tax pack ---
 import { getTaxPack } from "./tax.js";
 // --- end #46 ---
+// --- #152 wrapped ---
+import { getWrapped, wrapYear } from "./wrapped.js";
+// --- end #152 ---
 // --- #145 subscription writes ---
 import { createSubscription, updateSubscription, endSubscription } from "./subscription-writes.js";
 // --- end #145 ---
@@ -62,6 +65,9 @@ export const TOOLS: ToolDefinition[] = [
   // --- #46 tax pack ---
   getTaxPack,
   // --- end #46 ---
+  // --- #152 wrapped ---
+  getWrapped, wrapYear,
+  // --- end #152 ---
   // --- #145 subscription writes ---
   createSubscription, updateSubscription, endSubscription,
   // --- end #145 ---
