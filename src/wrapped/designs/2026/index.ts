@@ -20,6 +20,7 @@ import { subscriptions } from "./cards/subscriptions";
 /* --- end #155 --- */
 /* --- #160 --- */
 import { summary } from "./cards/summary";
+import { share } from "./share";
 /* --- end #160 --- */
 import { css } from "./style";
 
@@ -56,4 +57,7 @@ export const design2026: WrappedDesign = {
     summary,
     /* --- end #160 --- */
   ],
+  /* --- #160 --- */
+  share,
+  /* --- end #160 --- */
 };

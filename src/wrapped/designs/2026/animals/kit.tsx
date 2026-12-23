@@ -85,6 +85,18 @@ export function WeaveFrame({ children }: { children: ReactNode }) {
   return (
     <div className="wr-weave">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        <WeaveBand uid={uid} />
+      </svg>
+      <div className="wr-weave-in">{children}</div>
+    </div>
+  );
+}
+
+/* --- #160 --- */
+/** The frame's band on a 100-unit square, for an SVG of its own: the share image draws it with no HTML around it. */
+export function WeaveBand({ uid }: { uid: string }) {
+  return (
+    <>
         <defs>
           <pattern id={uid} width={8} height={5} patternUnits="userSpaceOnUse">
             <rect width={8} height={5} fill={WEAVE.band} />
@@ -96,8 +108,7 @@ export function WeaveFrame({ children }: { children: ReactNode }) {
         </defs>
         <rect width={100} height={100} fill={WEAVE.ground} />
         <path d="M0 0 H100 V100 H0 Z M5 5 V95 H95 V5 Z" fill={`url(#${uid})`} fillRule="evenodd" />
-      </svg>
-      <div className="wr-weave-in">{children}</div>
-    </div>
+    </>
   );
 }
+/* --- end #160 --- */

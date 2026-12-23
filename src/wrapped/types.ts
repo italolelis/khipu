@@ -1,8 +1,11 @@
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 import type { WrappedFacts } from "@/lib/wrapped/facts";
 /* --- #158 --- */
 import type { WrappedBenchmarks } from "@/lib/wrapped/benchmarks";
 /* --- end #158 --- */
+/* --- #160 --- */
+import type { ShareInputs } from "@/lib/wrapped/share";
+/* --- end #160 --- */
 
 /* ---------------------------------------------------------------------------
    The contract between a year's design and the story player (#152, proposal § 10).
@@ -76,4 +79,28 @@ export type WrappedDesign = {
   css: string;
   /** The cards in story order; a builder that returns null is left out. */
   cards: readonly CardBuilder[];
+  /* --- #160 --- */
+  /** How this design draws a share image; a design without one offers no Share. */
+  share?: ShareDesign;
+  /* --- end #160 --- */
 };
+
+/* --- #160 --- */
+/** The two images the share sheet offers (proposal § 11), in pixels. */
+export const SHARE_SIZES = { story: { width: 1080, height: 1920 }, square: { width: 1080, height: 1080 } } as const;
+export type ShareSize = keyof typeof SHARE_SIZES;
+
+/**
+ * A design's share image. Drawn on the server by `next/og` (Satori), which reads
+ * TTF, OTF or WOFF and never woff2, so a design ships TTF copies of its fonts in
+ * its own `fonts/` folder, licences beside them.
+ */
+export type ShareDesign = {
+  /** Files in the design's `fonts/` folder, and the family and weight each is. */
+  fonts: ReadonlyArray<{ family: string; file: string; weight: 400 | 500 | 600 }>;
+  /** The sheet's checkbox label for each allow-listed path, in the order the sheet and the image list them. */
+  items: Readonly<Record<string, string>>;
+  /** The image, from the allow-listed inputs only. Satori's subset of HTML and CSS. */
+  Image: (props: { inputs: ShareInputs; size: ShareSize }) => ReactElement;
+};
+/* --- end #160 --- */

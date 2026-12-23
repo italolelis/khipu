@@ -62,6 +62,9 @@ import { AGGREGATOR_ROUTE, importingConnections } from "@/domain/connections";
 /* --- #158 --- */
 import { benchmarksFor, readBenchmarks, type WrappedBenchmarks } from "@/lib/wrapped/benchmarks";
 /* --- end #158 --- */
+/* --- #160 --- */
+import { shareInputs, type ShareInputs } from "@/lib/wrapped/share";
+/* --- end #160 --- */
 
 /** The job kind a Wrap runs as; its row is read with `khipu.wrapped.read` (`JOB_KIND_ACCESS`). */
 export const WRAP_JOB_KIND = "wrap";
@@ -107,20 +110,46 @@ export const getWrapped = defineOperation({
   name: "getWrapped",
   permission: "khipu.wrapped.read",
   kind: "read",
-  run: async (ctx: Ctx, input: { year: number }): Promise<WrappedSnapshot> => {
-    assertOpen(input.year);
-    const row = await ctx.scope.store.wrapped.snapshot(input.year);
-    if (!row) throw new NotWrapped(input.year);
-    return {
-      year: row.year, cutoff: row.cutoff, wrappedAt: row.generatedAt, factsVersion: row.factsVersion,
-      designVersion: row.designVersion, facts: readFacts(row.factsVersion, row.facts),
-      syncFailures: Array.isArray(row.syncFailures) ? (row.syncFailures as string[]) : [],
-      /* --- #158 --- */
-      benchmarks: readBenchmarks(row.benchmarks),
-      /* --- end #158 --- */
-    };
+  run: (ctx: Ctx, input: { year: number }): Promise<WrappedSnapshot> => snapshotOf(ctx, input.year),
+});
+
+/** The reader's frozen year, or the not-found that says why there is none. */
+async function snapshotOf(ctx: Ctx, year: number): Promise<WrappedSnapshot> {
+  assertOpen(year);
+  const row = await ctx.scope.store.wrapped.snapshot(year);
+  if (!row) throw new NotWrapped(year);
+  return {
+    year: row.year, cutoff: row.cutoff, wrappedAt: row.generatedAt, factsVersion: row.factsVersion,
+    designVersion: row.designVersion, facts: readFacts(row.factsVersion, row.facts),
+    syncFailures: Array.isArray(row.syncFailures) ? (row.syncFailures as string[]) : [],
+    /* --- #158 --- */
+    benchmarks: readBenchmarks(row.benchmarks),
+    /* --- end #158 --- */
+  };
+}
+
+/* --- #160 --- */
+/**
+ * What a share image of the reader's year is drawn from (proposal § 11): the
+ * allow-listed values the reader ticked (`on`), the animal, and the design that
+ * draws them. Never the snapshot itself, so the route that renders the image has
+ * nothing else to reach for. A year not wrapped, or not open, is the same
+ * not-found `getWrapped` answers; another reader's year is one this reader has not
+ * wrapped, because the scope decides whose row is read.
+ *
+ * UI-ONLY (`operation-parity.test.ts`): an agent has no device share sheet, and
+ * every value here is in `GET /wrapped/{year}` already.
+ */
+export const getWrappedShare = defineOperation({
+  name: "getWrappedShare",
+  permission: "khipu.wrapped.read",
+  kind: "read",
+  run: async (ctx: Ctx, input: { year: number; on: readonly string[] }): Promise<{ designVersion: string; inputs: ShareInputs }> => {
+    const snapshot = await snapshotOf(ctx, input.year);
+    return { designVersion: snapshot.designVersion, inputs: shareInputs(snapshot, input.on) };
   },
 });
+/* --- end #160 --- */
 
 /* --- #153 --- */
 /** How often the wrap looks again at a job it did not start and so cannot await. */

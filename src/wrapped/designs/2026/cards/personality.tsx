@@ -40,7 +40,7 @@ export const NAMES: Record<AnimalKey, string> = {
   bee: "Bee", otter: "Otter", fox: "Fox", dolphin: "Dolphin",
 };
 
-const TRAIT_NAMES: Record<Trait, string> = {
+export const TRAIT_NAMES: Record<Trait, string> = {
   keeper: "Keeper", flow: "Flow", steady: "Steady", seasonal: "Seasonal", grower: "Grower", holder: "Holder",
 };
 

@@ -56,3 +56,10 @@ export const MATERIALS = {
    A woven border, not an emblem; the chakana it replaced is a sacred symbol. */
 export const WEAVE = { band: "#C4532C", step: C.gold, ground: C.cream } as const;
 /* --- end #158 --- */
+
+/* --- #160 --- */
+/* THE SHARE IMAGE: the ink surface, with the three cords the indigo card hangs
+   (cream, gold, coral), each checked on ink: cream 13.2:1, gold 8.1:1, coral
+   6.3:1, muted 7.1:1, so a value and its label read at the image's smallest size. */
+export const SHARE = { ...SURFACES.ink, cords: SURFACES.indigo.cords } as const;
+/* --- end #160 --- */
