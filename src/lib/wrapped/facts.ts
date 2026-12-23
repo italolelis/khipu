@@ -376,7 +376,14 @@ export async function computeFacts(
   const wholeMonths = wholeMonthsOf(year, cutoff);
   const whole = wholeMonths.map((m) => byId.get(m)).filter((p): p is Period => p !== undefined);
   const partial = bounded.find((p) => p.id === cutoffMonth);
-  const leftOut = partial?.covers !== undefined
+  /* LEFT OUT ONLY WHEN THE AGGREGATE CLAIMS A SOURCE THAT HAS ROWS IN THE PARTIAL MONTH
+     (proposal § 3): only then are those rows inside a whole month's figure that cannot be
+     cut. This once left the month out for ANY stored aggregate, so one claiming nothing
+     dropped December and wrote a caveat naming an empty list of Sources. */
+  const claimed = partial?.covers?.length
+    ? (await countWindow(scope, `${cutoffMonth}-01`, window.through)).sources
+    : undefined;
+  const leftOut = partial?.covers && claimed && partial.covers.some((src) => claimed.has(src))
     ? { month: cutoffMonth, coveredBy: partial.covers.map((s) => institutionLabel(s)) }
     : undefined;
   const counted = [...whole, ...(partial && !leftOut ? [partial] : [])];

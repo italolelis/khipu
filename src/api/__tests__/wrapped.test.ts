@@ -1123,3 +1123,32 @@ test("A LINE WITH NO RATE IN INCOME OR INVESTING WITHHOLDS THE RATE, AND THE PER
   assert.equal(w.personality!.animal, null, "a Keeper read off a rate that is missing income is not a Keeper");
   assert.ok(w.personality!.missing.includes("SAVINGS_RATE"));
 });
+
+test("A MONTH ENTERED BY HAND LEAVES THE PARTIAL MONTH OUT ONLY WHEN IT CLAIMS ONE OF THAT MONTH'S SOURCES", async () => {
+  /* It claims nothing: nothing it holds is also a row, so December is counted, and there is no caveat naming nobody. */
+  const a = await owner();
+  const ha = await household(a.scope);
+  await ha.tx("2026-01-02", 3000, ha.c.salary);
+  await ha.tx("2026-12-01", 2000, ha.c.salary);
+  await a.scope.store.periods.create(
+    { key: "2026-12", label: "December 2026", netIncome: 0, source: "manual", isDerived: false, coversSources: "" },
+    [{ category: "Rent", bucket: "fixed", amount: 1200 }],
+  );
+  const wa = await wrap(a.headers);
+  assert.equal(wa.window.partial_month, "2026-12");
+  assert.equal(wa.intro.partial_month_left_out, undefined);
+  assert.deepEqual(wa.money.money_in, { amount: 5000, currency: "EUR" });
+
+  /* It claims American Express, which has no December rows: ING's December is still its own rows. */
+  const b = await owner();
+  const hb = await household(b.scope);
+  await hb.tx("2026-01-02", 3000, hb.c.salary);
+  await hb.tx("2026-12-01", 2000, hb.c.salary);
+  await b.scope.store.periods.create(
+    { key: "2026-12", label: "December 2026", netIncome: 0, source: "manual", isDerived: false, coversSources: "amex" },
+    [{ category: "Rent", bucket: "fixed", amount: 1200 }],
+  );
+  const wb = await wrap(b.headers);
+  assert.equal(wb.window.partial_month, "2026-12");
+  assert.equal(wb.intro.partial_month_left_out, undefined);
+});
