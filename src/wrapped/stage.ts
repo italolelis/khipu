@@ -59,4 +59,31 @@ export const STAGE_CSS = `
 .wr-pre .wr-pre-sources li { font-size: 15px; line-height: 1.45; color: #5A4C40; }
 .wr-pre .wr-pre-sources strong { display: block; color: #2A211B; font-weight: 600; }
 /* --- end #153 --- */
+/* --- #160 --- the Share button and the share sheet */
+.wr-pill { min-height: 44px; margin-left: auto; display: inline-flex; align-items: center; gap: 8px; padding: 0 18px 0 14px; border: 0; border-radius: 999px;
+  font: inherit; font-weight: 600; cursor: pointer; background: color-mix(in srgb, var(--wr-fg) 14%, transparent); color: var(--wr-fg); }
+.wr-pill[hidden] { display: none; }
+.wr-pill svg { width: 20px; height: 20px; }
+.wr-sheet { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; padding: 20px;
+  background: rgba(15,11,9,.97); color: #F3EAD9; font-family: var(--face-sans), system-ui, sans-serif; overflow: auto; }
+.wr-sheet::backdrop { background: rgba(15,11,9,.6); }
+.wr-sheet-inner { min-height: 100%; display: flex; gap: 28px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.wr-sheet-preview { height: min(calc(100dvh - 140px), 780px); max-width: calc(100vw - 40px); border-radius: 14px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.6); background: #2A211B; }
+.wr-sheet-preview img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.wr-sheet-controls { width: 300px; max-width: 100%; }
+.wr-sheet-controls h2 { margin: 0 0 6px; font-family: var(--face-display), system-ui, sans-serif; font-size: 24px; font-weight: 600; outline: none; }
+.wr-sheet-muted { color: #B8AC9A; font-size: 14px; line-height: 1.45; margin: 0; }
+.wr-sheet-small { font-size: 13px; margin-top: 8px; }
+.wr-sheet-sizes, .wr-sheet-handoff { display: flex; gap: 6px; margin: 14px 0; }
+.wr-sheet button { min-height: 44px; border: 1px solid #5A4C40; background: #2A211B; color: #F3EAD9; border-radius: 10px; padding: 10px 13px; font: inherit; cursor: pointer; }
+.wr-sheet button[aria-pressed="true"], .wr-sheet .wr-sheet-primary { background: #F3EAD9; color: #2A211B; border-color: #F3EAD9; font-weight: 600; }
+.wr-sheet button:disabled { opacity: .6; cursor: progress; }
+.wr-sheet button:focus-visible, .wr-sheet input:focus-visible { outline: 2.5px solid #E8B04A; outline-offset: 2px; }
+.wr-sheet-items { list-style: none; padding: 0; margin: 0 0 4px; display: grid; gap: 4px; font-size: 15px; }
+.wr-sheet-items label { display: flex; gap: 10px; align-items: center; min-height: 44px; cursor: pointer; }
+.wr-sheet-items input { width: 20px; height: 20px; accent-color: #E8B04A; }
+.wr-sheet-status { min-height: 1.4em; font-size: 14px; margin: 10px 0 0; color: #F3EAD9; }
+.wr-sheet .wr-sheet-close { margin-top: 10px; width: 100%; }
+@media (max-width: 560px) { .wr-sheet-preview { height: 46dvh; } }
+/* --- end #160 --- */
 `;

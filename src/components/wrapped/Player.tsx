@@ -4,6 +4,9 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Poin
 import { useRouter } from "next/navigation";
 import type { WrappedCard } from "@/wrapped/types";
 import { STAGE_CSS } from "@/wrapped/stage";
+/* --- #160 --- */
+import { ShareSheet, type ShareItem } from "./ShareSheet";
+/* --- end #160 --- */
 
 /* ---------------------------------------------------------------------------
    The story player (#152, proposal § 10): the mechanics, and nothing visual.
@@ -40,6 +43,9 @@ const HOLD_MS = 220;
 const ICON = {
   pause: <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.2" /><rect x="14" y="5" width="4" height="14" rx="1.2" /></svg>,
   play: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" /></svg>,
+  /* --- #160 --- */
+  share: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4l4 4M6 12v6.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none" /></svg>,
+  /* --- end #160 --- */
   close: <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" fill="none" /></svg>,
   how: <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" fill="none" /><path d="M12 11v6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /><circle cx="12" cy="7.6" r="1.3" /></svg>,
 };
@@ -48,19 +54,26 @@ const surfaceVars = (c: WrappedCard) => ({
   "--wr-bg": c.surface.bg, "--wr-fg": c.surface.fg, "--wr-muted": c.surface.muted, "--wr-accent": c.surface.accent,
 }) as CSSProperties;
 
-export function Player({ cards, label, closeHref, designCss, designVersion }: {
+export function Player({ cards, label, closeHref, designCss, designVersion, share }: {
   cards: WrappedCard[];
   /** The story's accessible name: "Your 2026, wrapped". */
   label: string;
   closeHref: string;
   designCss: string;
   designVersion: string;
+  /* --- #160 --- */
+  /** The share sheet's year and items; absent when the design draws no share image. */
+  share?: { year: number; items: ShareItem[] };
+  /* --- end #160 --- */
 }) {
   const router = useRouter();
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [how, setHow] = useState(false);
   const [held, setHeld] = useState(false);
+  /* --- #160 --- */
+  const [sharing, setSharing] = useState(false);
+  /* --- end #160 --- */
   const story = useRef<HTMLDivElement>(null);
   const fills = useRef<(HTMLElement | null)[]>([]);
   const elapsed = useRef(0);
@@ -92,7 +105,7 @@ export function Player({ cards, label, closeHref, designCss, designVersion }: {
 
   /* The clock. Runs only while playing, not held and not reading "How we know". */
   useEffect(() => {
-    if (!playing || held || how) return;
+    if (!playing || held || how || sharing) return;
     const dwell = card.dwell ?? DWELL_MS;
     let last = performance.now();
     let frame = requestAnimationFrame(function step(now) {
@@ -104,13 +117,16 @@ export function Player({ cards, label, closeHref, designCss, designVersion }: {
       else frame = requestAnimationFrame(step);
     });
     return () => cancelAnimationFrame(frame);
-  }, [playing, held, how, index, card, go]);
+  }, [playing, held, how, sharing, index, card, go]);
 
   /* Keys, on the document, so they work wherever focus is inside the page. */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target?.closest?.("input, textarea, select, [contenteditable]")) return;
+      /* --- #160 --- the sheet owns the keys while it is open; it closes itself on Escape */
+      if (sharing) return;
+      /* --- end #160 --- */
       if (e.key === "ArrowRight") go(1);
       else if (e.key === "ArrowLeft") go(-1);
       else if (e.key === " " && !target?.closest?.("button, a")) { e.preventDefault(); setPlaying((p) => !p); }
@@ -118,7 +134,7 @@ export function Player({ cards, label, closeHref, designCss, designVersion }: {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [go, how, router, closeHref]);
+  }, [go, how, router, closeHref, sharing]);
 
   /* Focus the story so the arrow keys work at once, without a focus ring nobody
      asked for: `focusVisible: false` is a hint browsers honour or ignore. */
@@ -182,9 +198,24 @@ export function Player({ cards, label, closeHref, designCss, designVersion }: {
             aria-controls={`wr-how-${card.id}`} onClick={() => setHow((h) => !h)}>{ICON.how}</button>
           <button type="button" className="wr-icon" aria-label={playing ? "Pause" : "Play"}
             onClick={() => setPlaying((p) => !p)}>{playing ? ICON.pause : ICON.play}</button>
+          {/* --- #160 --- */}
+          {share ? (
+            <button type="button" className="wr-pill" data-slot="wrapped-share" hidden={!card.shareable}
+              data-share-items={share.items.map((i) => i.fact).join(" ")}
+              aria-haspopup="dialog" onClick={() => { setHow(false); setSharing(true); }}>
+              {ICON.share}<span>Share</span>
+            </button>
+          ) : null}
+          {/* --- end #160 --- */}
         </div>
         <p className="sr-only" aria-live="polite">{`Card ${index + 1} of ${cards.length}: ${card.title}`}</p>
       </div>
+      {/* --- #160 --- outside the story, so a press on the sheet is not a tap that turns the card */}
+      {share && sharing ? (
+        <ShareSheet year={share.year} items={share.items}
+          onClose={() => { setSharing(false); story.current?.focus({ preventScroll: true }); }} />
+      ) : null}
+      {/* --- end #160 --- */}
     </div>
   );
 }

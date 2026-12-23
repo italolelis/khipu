@@ -81,3 +81,58 @@ test("the sheet's labels: one per allow-listed path, in the proposal's order", (
   ]);
   assert.deepEqual(Object.keys(design2026.share!.items).sort(), [...ALL].sort());
 });
+
+/* ---- the sheet ---------------------------------------------------------- */
+
+const { mockNavigation, render: renderView, element, attr, all } = await import("./render");
+mockNavigation("/insights/wrapped/2026");
+const { ShareSheet } = await import("@/components/wrapped/ShareSheet");
+const { WrappedStory } = await import("@/views/Wrapped");
+
+/* In the design's order, ticked as the allow-list says: how `WrappedStory` builds them. */
+const ITEMS = Object.entries(design2026.share!.items)
+  .map(([fact, label]) => ({ fact, label, ticked: SHARE_ALLOW_LIST.find((s) => s.fact === fact)!.ticked }));
+
+test("the sheet lists the five items, the top Category and the country count unticked", () => {
+  const html = renderView(<ShareSheet year={2026} items={ITEMS} onClose={() => {}} />);
+  const boxes = all(html, "share-item").map((li) => ({
+    label: text(li), checked: /<input[^>]*checked=""/.test(li),
+  }));
+  assert.deepEqual(boxes, [
+    { label: "Savings rate", checked: true },
+    { label: "Savings rate last year", checked: true },
+    { label: "Investment return", checked: true },
+    { label: "Countries", checked: false },
+    { label: "Top category", checked: false },
+  ]);
+  assert.match(html, /<dialog[^>]*aria-labelledby="wr-sheet-title"/);
+});
+
+test("the preview is the server's image of exactly what is ticked, at the chosen size", () => {
+  const html = renderView(<ShareSheet year={2026} items={ITEMS} onClose={() => {}} />);
+  const src = attr(element(html, 'data-slot="share-preview"')!, "src")!.replace(/&amp;/g, "&");
+  const url = new URL(src, "http://khipu.test");
+  assert.equal(url.pathname, "/insights/wrapped/2026/share");
+  assert.equal(url.searchParams.get("size"), "story");
+  assert.deepEqual(url.searchParams.get("on")!.split(","), ["money.savingsRate.value", "money.lastYearSavingsRate.value", "portfolio.twr"]);
+});
+
+test("where the browser cannot share files, the sheet offers Copy image and Download, and never a link", () => {
+  const html = renderView(<ShareSheet year={2026} items={ITEMS} onClose={() => {}} />);
+  const t = text(html);
+  assert.match(t, /Copy image/);
+  assert.match(t, /Download/);
+  assert.doesNotMatch(t, /Share…|link|URL/i);
+  assert.doesNotMatch(html, /<a [^>]*href="http/);
+});
+
+test("the story offers Share only when the design draws an image, and only the items this year has", () => {
+  const s = wrapped({ personality: BEAVER, travel: undefined });
+  const html = renderView(<WrappedStory snapshot={s} />);
+  const button = element(html, 'data-slot="wrapped-share"');
+  assert.ok(button, "a Share button");
+  /* The first card is the intro, which is not shareable: the button is there, hidden. */
+  assert.notEqual(attr(button, "hidden"), null);
+  assert.match(html, /data-share-items="[^"]*money\.savingsRate\.value/);
+  assert.doesNotMatch(html, /data-share-items="[^"]*travel\.countries\.count/, "no travel card, no country count to offer");
+});

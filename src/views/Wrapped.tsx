@@ -3,6 +3,10 @@ import { Player } from "@/components/wrapped/Player";
 import { PreWrap } from "@/components/wrapped/PreWrap";
 import type { WrappedSnapshot } from "@/services/wrapped";
 import { cardsFor, designFor } from "@/wrapped/designs";
+/* --- #160 --- */
+import { SHARE_ALLOW_LIST } from "@/lib/wrapped/facts";
+import { shareInputs } from "@/lib/wrapped/share";
+/* --- end #160 --- */
 
 /* ---------------------------------------------------------------------------
    /insights/wrapped/{year}: a year's story, or the screen before it is wrapped.
@@ -36,10 +40,21 @@ export function WrappedStory({ snapshot, privacy = false }: { snapshot: WrappedS
     /* --- end #158 --- */
   });
   const label = `Your ${snapshot.year}, wrapped`;
+  /* --- #160 --- */
+  /* The sheet offers what this year HAS: an item whose figure is withheld, or whose
+     card is absent, would tick nothing onto the image, so it is not listed. */
+  const has = shareInputs(snapshot, SHARE_ALLOW_LIST.map((s) => s.fact)).facts;
+  const share = design.share ? {
+    year: snapshot.year,
+    items: Object.entries(design.share.items)
+      .filter(([fact]) => has[fact] !== undefined)
+      .map(([fact, label]) => ({ fact, label, ticked: SHARE_ALLOW_LIST.find((s) => s.fact === fact)?.ticked ?? false })),
+  } : undefined;
+  /* --- end #160 --- */
   const story = (
     <main data-privacy={privacy ? "" : undefined}>
       <h1 className="sr-only">{label}</h1>
-      <Player cards={cards} label={label} closeHref="/insights" designCss={design.css} designVersion={design.version} />
+      <Player cards={cards} label={label} closeHref="/insights" designCss={design.css} designVersion={design.version} share={share} />
     </main>
   );
   /* Only when on: an outer provider (a render test's) is not overridden with "off". */
