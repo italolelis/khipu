@@ -56,6 +56,7 @@ snapshot that is never recomputed.**
    content hash of every released design, so an edit to the 2026 design fails
    the build instead of silently changing old stories.
 6. **The share image is drawn from the snapshot**, never from live data.
+   (Amended 2026-12-23: it is not part of the pinned design. See below.)
 
 ## Consequences
 
@@ -83,3 +84,44 @@ Rejected alternatives:
   is meant to be neither once it is released.
 - **Allow re-wrapping.** It turns the story into a report with an extra button,
   and a reader cannot tell which version a friend saw.
+
+## Amendment, 2026-12-23: the share image is not part of the design
+
+Status: Accepted, by the owner, after v0.16.0.
+
+**What changed.** At release, every shareable card shared the same image: the
+animal, plus whichever of five allow-listed figures the year had. For the owner's
+own year most of those were withheld, so the sheet showed one checkbox, and the
+money and portfolio cards shared a picture of an animal. Each shareable card
+(money, portfolio, personality, summary) now draws its own image, and the
+allow-list grew by four facts (months within income, the biggest and quietest
+month, the subscription count, the month-to-month change in spending). The list
+names which card's image each fact may go on (`SHARE_ALLOW_LIST`,
+`src/lib/wrapped/facts.ts`).
+
+**Why this is not a change to a released design.** Decision 5 pins a design so that
+a story looks the same years later. The story is the cards; the snapshot freezes
+their facts, and the folder freezes how they are drawn. A share image is neither:
+it is drawn on request from the snapshot and stored nowhere, so the one a reader
+posted in December is already a file on their device, and drawing the next one
+differently changes no story and no figure. Its layout had been in the design
+folder because it was written with the design, not because anything depended on
+it staying the same.
+
+**Decision.** The share image and its fonts moved from
+`src/wrapped/designs/2026/` to `src/wrapped/share/` (`2026.tsx`, `fonts/2026/`),
+outside the pin, beside the player, which is app code for the same reason. It
+still imports the design's colours, animals and words, which reads the pinned
+files and changes none. The 2026 pin moved once, in the commit that removed those
+files and the two lines in `index.ts` that named them, and nothing else in the
+folder changed. Decision 6 stands: the image is drawn from the snapshot only.
+
+**What this does not allow.** A change to a card, an animal, the copy or the
+styles of a released design is still refused by the pin. Re-pinning to get one
+past it is still the thing the pin exists to stop. A later year's share image
+goes in `src/wrapped/share/<year>.tsx` and a line in `SHARES`.
+
+Rejected: shipping per-card images as a new 2026 design version. Only stories
+wrapped from then on would have had them, so the owner's own 2026 (the one that
+prompted the change) would have kept one checkbox, and two 2026 designs would
+have differed only in something no story shows.

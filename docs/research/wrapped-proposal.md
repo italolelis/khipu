@@ -267,6 +267,11 @@ The prototype is the reference. In short:
 
 ## 11. Sharing
 
+> Changed after release: each shareable card now draws its own image, the
+> allow-list grew, and the image moved out of the pinned design folder. See
+> ADR-0042's amendment and `docs/concepts/wrapped.md` § Sharing. What follows is
+> the proposal as it was approved.
+
 - **Shareable cards**: money, portfolio, personality, summary.
 - **Allow-list**: savings rate, last year's rate, investment return, country
   count, top Category. The last two start unticked. Never an amount, a merchant,

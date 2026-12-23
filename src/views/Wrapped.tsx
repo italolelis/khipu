@@ -5,8 +5,7 @@ import { designVersionFor } from "@/lib/wrapped/designs";
 import type { WrappedSnapshot } from "@/services/wrapped";
 import { cardsFor, designFor } from "@/wrapped/designs";
 /* --- #160 --- */
-import { SHARE_ALLOW_LIST } from "@/lib/wrapped/facts";
-import { shareInputs } from "@/lib/wrapped/share";
+import { shareCardsFor } from "@/wrapped/share";
 /* --- end #160 --- */
 
 /* ---------------------------------------------------------------------------
@@ -40,6 +39,7 @@ export function PreWrap(props: Omit<Parameters<typeof PreWrapScreen>[0], "stage"
   return <PreWrapScreen {...props} stage={design.stage} />;
 }
 
+
 export function WrappedStory({ snapshot, privacy = false }: { snapshot: WrappedSnapshot; privacy?: boolean }) {
   const design = designFor(snapshot.designVersion);
   if (!design) throw new Error(`Wrapped ${snapshot.year} names design ${snapshot.designVersion}, which this Khipu does not carry.`);
@@ -51,15 +51,7 @@ export function WrappedStory({ snapshot, privacy = false }: { snapshot: WrappedS
   });
   const label = `Your ${snapshot.year}, wrapped`;
   /* --- #160 --- */
-  /* The sheet offers what this year HAS: an item whose figure is withheld, or whose
-     card is absent, would tick nothing onto the image, so it is not listed. */
-  const has = shareInputs(snapshot, SHARE_ALLOW_LIST.map((s) => s.fact)).facts;
-  const share = design.share ? {
-    year: snapshot.year,
-    items: Object.entries(design.share.items)
-      .filter(([fact]) => has[fact] !== undefined)
-      .map(([fact, label]) => ({ fact, label, ticked: SHARE_ALLOW_LIST.find((s) => s.fact === fact)?.ticked ?? false })),
-  } : undefined;
+  const share = shareCardsFor(snapshot, cards);
   /* --- end #160 --- */
   const story = (
     <main data-privacy={privacy ? "" : undefined}>

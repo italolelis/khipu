@@ -111,6 +111,7 @@ export function wrappedToWire(w: WrappedSnapshot): S["Wrapped"] {
       savings_rate: figure(facts.money.savingsRate),
       last_year_savings_rate: figure(facts.money.lastYearSavingsRate),
       months_spent_over_income: facts.money.monthsSpentOverIncome,
+      ...(facts.money.monthsWithData ? { months_with_data: facts.money.monthsWithData } : {}),
     },
     /* --- #154 --- */
     ...(facts.categories ? {

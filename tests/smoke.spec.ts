@@ -4715,18 +4715,23 @@ test.describe("Wrapped share sheet", () => {
     }
 
     await page.getByRole("button", { name: "Pause" }).click();
-    await page.getByRole("tab", { name: /Money in, money out/ }).click();
-    await page.locator('[data-slot="wrapped-share"]').click();
+    const share = page.locator('[data-slot="wrapped-share"]');
 
+    /* The summary always has its animal to draw, so it always shares: the hand-off is
+       tested there. A money card can have nothing to share (no income, no month with
+       data, as on an empty database), and then it offers no Share at all. */
+    await page.getByRole("tab", { name: /Your 2026, wrapped/ }).click();
+    await share.click();
     const sheet = page.getByRole("dialog", { name: "Share your year" });
     await expect(sheet).toBeVisible();
     await expect(sheet.getByRole("button", { name: "Share…" })).toHaveCount(0);
     await expect(sheet.locator("a[href]")).toHaveCount(0);
-    for (const unticked of ["Countries", "Top category"]) {
+    for (const unticked of ["Countries", "Top category", "Subscriptions", "Biggest and quietest month"]) {
       const box = sheet.getByRole("checkbox", { name: unticked });
       if (await box.count()) await expect(box).not.toBeChecked();
     }
     const preview = sheet.locator('[data-slot="share-preview"]');
+    await expect(preview).toHaveAttribute("src", /[?&]card=summary(&|$)/);
     await expect.poll(() => preview.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth)).toBe(1080);
 
     await sheet.getByRole("button", { name: "Copy image" }).click();
@@ -4738,7 +4743,7 @@ test.describe("Wrapped share sheet", () => {
     const download = page.waitForEvent("download");
     await sheet.getByRole("button", { name: "Download" }).click();
     const file = await download;
-    expect(file.suggestedFilename()).toBe("khipu-wrapped-2026-square.png");
+    expect(file.suggestedFilename()).toBe("khipu-wrapped-2026-summary-square.png");
     const { readFile } = await import("node:fs/promises");
     const png = await readFile((await file.path())!);
     expect(png.subarray(1, 4).toString("latin1")).toBe("PNG");
@@ -4746,6 +4751,25 @@ test.describe("Wrapped share sheet", () => {
 
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
+
+    /* The money card's sheet is its own, when it has anything to share. */
+    await page.getByRole("tab", { name: /Money in, money out/ }).click();
+    if (await share.isVisible()) {
+      await share.click();
+      const money = page.getByRole("dialog", { name: "Share this card" });
+      await expect(money).toBeVisible();
+      await expect(money.getByRole("checkbox", { name: "Top category" })).toHaveCount(0);
+      await expect(money.locator('[data-slot="share-preview"]')).toHaveAttribute("src", /[?&]card=money(&|$)/);
+      await page.keyboard.press("Escape");
+    } else {
+      await expect(share).toHaveAttribute("data-share-items", "");
+    }
+    /* A card that never shares, the merchant's, offers nothing. */
+    const merchant = page.getByRole("tab", { name: /Where you went/ });
+    if (await merchant.count()) {
+      await merchant.first().click();
+      await expect(share).toBeHidden();
+    }
   });
 });
 /* --- end #160 --- */

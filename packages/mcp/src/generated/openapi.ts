@@ -5267,6 +5267,8 @@ export interface components {
             last_year_savings_rate: Omit<components["schemas"]["NumberFigure"], "status">;
             /** @description Whole months in which spending was larger than money in. */
             months_spent_over_income: string[];
+            /** @description Whole months with any transaction at all, the months `months_spent_over_income` was looked for in. A whole month missing here is a gap in the data, not a month within income. Absent on a year wrapped before it was recorded. */
+            months_with_data?: string[];
         };
         /**
          * @description Where the money went: the top-level Categories in the fixed and variable Buckets,

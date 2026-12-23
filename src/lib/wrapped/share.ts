@@ -10,10 +10,15 @@
    remembers to forbid it.
 
    TWO LISTS. `SHARE_ALLOW_LIST` (in `./facts.ts`, beside the shape it points into)
-   is what the reader ticks on the sheet: ratios, a count, and the one name, the top
-   Category, which starts unticked. `SHARE_FRAME` is what every image carries, the
-   animal and its traits: Khipu's reading of the year, never a word the reader's
+   is what the reader ticks on the sheet: ratios, counts, month names, and the one
+   name the reader wrote, the top Category, which starts unticked. `SHARE_FRAME` is
+   the animal and its traits: Khipu's reading of the year, never a word the reader's
    own data wrote, and no figure.
+
+   ONE IMAGE PER SHAREABLE CARD. Each item names the cards whose image may carry it,
+   and `SHARE_CARDS` says which images carry the frame: the personality's and the
+   summary's, where the animal is the subject. A money card shared with a beaver on
+   it says something the card did not.
 
    NEVER AN AMOUNT, A MERCHANT, AN ACCOUNT OR A COUNTRY NAME. Nothing on either
    list points at one, `share.test.ts` poisons every other corner of a snapshot to
@@ -25,20 +30,34 @@
    withheld Figure does not have, so the path resolves to nothing and the image has
    one line fewer. Never a dash and never a zero on a picture someone else will see.
 --------------------------------------------------------------------------- */
-import { READER_NAMED, SHARE_ALLOW_LIST, type WrappedFacts } from "./facts";
+import { READER_NAMED, SHARE_ALLOW_LIST, type ShareCard, type WrappedFacts } from "./facts";
 
-/** Paths every share image carries: the animal (or the Egg) and its traits. */
+export type { ShareCard };
+
+/** Paths the personality's and the summary's images carry: the animal (or the Egg) and its traits. */
 export const SHARE_FRAME = [
   "personality.result.kind",
   "personality.result.animal",
   "personality.result.traits",
 ] as const;
 
+/** The cards that share an image, and whether that image carries the frame. */
+export const SHARE_CARDS: Readonly<Record<ShareCard, { frame: boolean }>> = {
+  money: { frame: false },
+  portfolio: { frame: false },
+  personality: { frame: true },
+  summary: { frame: true },
+};
+
+export const isShareCard = (s: string): s is ShareCard => Object.hasOwn(SHARE_CARDS, s);
+
 /** A value the image may hold: one figure, one name, a qualifier ("at least"), or a list of trait keys. */
 export type ShareValue = number | string | boolean | readonly string[];
 
 export type ShareInputs = {
   year: number;
+  /** Which card's image this is. */
+  card: ShareCard;
   /** Each allow-listed path that resolved to a value, keyed by the path. Nothing else. */
   facts: Partial<Record<string, ShareValue>>;
 };
@@ -65,17 +84,24 @@ export function readerNamed(path: string): boolean {
     new RegExp(`^${pattern.replace(/\./g, "\\.").replace(/\*/g, "\\d+")}$`).test(path));
 }
 
+/** The allow-list items `card`'s image may carry, in the list's order. */
+export const shareItemsFor = (card: ShareCard) => SHARE_ALLOW_LIST.filter((s) => s.cards.includes(card));
+
 /**
- * What the share image for `snapshot` is drawn from: the frame, plus each path on
- * the allow-list that `on` names. A name in `on` that is not on the list is ignored.
+ * What `card`'s share image for `snapshot` is drawn from: the frame when that card
+ * carries it, plus each path on the card's allow-list that `on` names. A name in
+ * `on` that is not on the list, or not on this card's part of it, is ignored.
  */
-export function shareInputs(snapshot: { year: number; facts: WrappedFacts }, on: readonly string[]): ShareInputs {
+export function shareInputs(snapshot: { year: number; facts: WrappedFacts }, card: ShareCard, on: readonly string[]): ShareInputs {
   const ticked = new Set(on);
-  const paths = [...SHARE_FRAME, ...SHARE_ALLOW_LIST.filter((s) => ticked.has(s.fact)).flatMap((s) => [s.fact, ...(s.with ?? [])])];
+  const paths = [
+    ...(SHARE_CARDS[card].frame ? SHARE_FRAME : []),
+    ...shareItemsFor(card).filter((s) => ticked.has(s.fact)).flatMap((s) => [s.fact, ...(s.with ?? [])]),
+  ];
   const facts: ShareInputs["facts"] = {};
   for (const path of paths) {
     const v = at(snapshot.facts, path);
     if (leaf(v)) facts[path] = Array.isArray(v) ? [...v] : v;
   }
-  return { year: snapshot.year, facts };
+  return { year: snapshot.year, card, facts };
 }

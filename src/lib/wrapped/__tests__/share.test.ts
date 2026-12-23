@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { READER_NAMED, SHARE_ALLOW_LIST } from "@/lib/wrapped/facts";
-import { SHARE_FRAME, shareInputs, readerNamed } from "@/lib/wrapped/share";
+import { SHARE_CARDS, SHARE_FRAME, shareInputs, shareItemsFor, readerNamed } from "@/lib/wrapped/share";
 import { BEAVER, known, withheld, wrapped } from "@/views/__tests__/wrapped-fixture";
 
 /* ---------------------------------------------------------------------------
@@ -13,6 +13,10 @@ import { BEAVER, known, withheld, wrapped } from "@/views/__tests__/wrapped-fixt
    amount nobody would write twice, and assert that none of it comes out. A field
    a later card adds to the facts is out of the image until someone puts its path
    on the list, which is the direction a privacy rule has to fail in.
+
+   ONE IMAGE PER SHAREABLE CARD: each card's image carries its own part of the list,
+   the summary's carries all of it, and only the personality's and the summary's
+   carry the animal.
 --------------------------------------------------------------------------- */
 
 const MERCHANT = "Secret Merchant GmbH";
@@ -44,24 +48,42 @@ const NEVER = [MERCHANT, SUBSCRIPTION, OTHER_CATEGORY, SOURCE, COUNTRY, "YY", "X
   "987654", "876543", "765432", "654321", "543210", "432109", "321098", "210987"];
 const ALL = SHARE_ALLOW_LIST.map((s) => s.fact);
 
-test("the sheet's five items, in the proposal's order: the three rates ticked, the country count and the top Category not", () => {
-  assert.deepEqual(SHARE_ALLOW_LIST.map((s) => [s.fact, s.ticked]).sort(), [
-    ["categories.top.0.name", false],
-    ["money.lastYearSavingsRate.value", true],
-    ["money.savingsRate.value", true],
-    ["portfolio.twr", true],
-    ["travel.countries.count", false],
+test("the sheet's items, which cards each may go on, and which start ticked: the names and the counts that say most do not", () => {
+  assert.deepEqual(SHARE_ALLOW_LIST.map((s) => [s.fact, s.ticked, s.cards.join(" ")]).sort(), [
+    ["categories.top.0.name", false, "summary"],
+    ["money.lastYearSavingsRate.value", true, "money summary"],
+    ["money.monthsWithData", true, "money summary"],
+    ["money.savingsRate.value", true, "money personality summary"],
+    ["months.ranked.biggest", false, "money summary"],
+    ["personality.spendChange.value", true, "personality summary"],
+    ["portfolio.twr", true, "portfolio summary"],
+    ["subscriptions.count", false, "summary"],
+    ["travel.countries.count", false, "summary"],
   ]);
 });
 
-test("everything ticked: the image carries the allow-listed values and the animal, and no amount, merchant, account, country or other Category", () => {
-  const inputs = shareInputs(poisoned(), ALL);
+test("the summary's image carries every item; every other card's, a part of it", () => {
+  assert.deepEqual(shareItemsFor("summary").map((s) => s.fact), ALL);
+  for (const card of ["money", "portfolio", "personality"] as const) {
+    assert.ok(shareItemsFor(card).length < ALL.length, card);
+  }
+});
+
+test("everything ticked on the summary: the allow-listed values and the animal, and no amount, merchant, account, country or other Category", () => {
+  const inputs = shareInputs(poisoned(), "summary", ALL);
   assert.deepEqual(inputs, {
     year: 2026,
+    card: "summary",
     facts: {
       "money.savingsRate.value": 28,
       "money.lastYearSavingsRate.value": 15,
+      "money.monthsWithData": wrapped().facts.money.monthsWithData,
+      "money.monthsSpentOverIncome": ["2026-02"],
+      "months.ranked.biggest": "2026-08",
+      "months.ranked.quietest": "2026-11",
       "portfolio.twr": 6.4,
+      "personality.spendChange.value": 17,
+      "subscriptions.count": 9,
       "travel.countries.count": 5,
       "travel.countries.atLeast": true,
       "categories.top.0.name": CATEGORY,
@@ -74,15 +96,43 @@ test("everything ticked: the image carries the allow-listed values and the anima
   for (const s of NEVER) assert.ok(!json.includes(s), `${s} reached the image`);
 });
 
-test("the defaults: the top Category's name and the country count stay off until the reader ticks them", () => {
+test("everything ticked on another card: only that card's items, and the animal only on the personality's", () => {
+  const keys = (card: keyof typeof SHARE_CARDS) => Object.keys(shareInputs(poisoned(), card, ALL).facts).sort();
+  assert.deepEqual(keys("money"), [
+    "money.lastYearSavingsRate.value", "money.monthsSpentOverIncome", "money.monthsWithData", "money.savingsRate.value",
+    "months.ranked.biggest", "months.ranked.quietest",
+  ]);
+  assert.deepEqual(keys("portfolio"), ["portfolio.twr"]);
+  assert.deepEqual(keys("personality"), [
+    "money.savingsRate.value", "personality.result.animal", "personality.result.kind",
+    "personality.result.traits", "personality.spendChange.value",
+  ]);
+  for (const card of Object.keys(SHARE_CARDS) as (keyof typeof SHARE_CARDS)[]) {
+    const json = JSON.stringify(shareInputs(poisoned(), card, ALL));
+    for (const s of NEVER) assert.ok(!json.includes(s), `${s} reached the ${card} image`);
+  }
+});
+
+test("the defaults: the names and the counts that say most stay off until the reader ticks them", () => {
   const ticked = SHARE_ALLOW_LIST.filter((s) => s.ticked).map((s) => s.fact);
-  const json = JSON.stringify(shareInputs(poisoned(), ticked));
+  const facts = shareInputs(poisoned(), "summary", ticked).facts;
+  const json = JSON.stringify(facts);
   for (const s of [...NEVER, CATEGORY]) assert.ok(!json.includes(s), `${s} reached the image`);
-  assert.ok(!("travel.countries.count" in shareInputs(poisoned(), ticked).facts));
+  for (const p of ["travel.countries.count", "subscriptions.count", "months.ranked.biggest", "months.ranked.quietest"]) {
+    assert.ok(!(p in facts), p);
+  }
+});
+
+test("the ranked months go together or not at all, and a withheld ranking puts neither on the image", () => {
+  assert.ok(!("months.ranked.quietest" in shareInputs(poisoned(), "money", ["months.ranked.quietest"]).facts));
+  const s = poisoned();
+  s.facts.months = { ...s.facts.months!, ranked: { kind: "withheld", reason: "too few whole months" } };
+  const facts = shareInputs(s, "money", ALL).facts;
+  assert.ok(!("months.ranked.biggest" in facts) && !("months.ranked.quietest" in facts));
 });
 
 test("a path the request names that is not on the list is ignored, however it is spelled", () => {
-  const inputs = shareInputs(poisoned(), ["money.moneyIn", "merchant.mostVisited.name", "categories.top.1.name",
+  const inputs = shareInputs(poisoned(), "summary", ["money.moneyIn", "merchant.mostVisited.name", "categories.top.1.name",
     "travel.days", "categories", "", "constructor", "__proto__"]);
   assert.deepEqual(Object.keys(inputs.facts).sort(), [...SHARE_FRAME].sort());
 });
@@ -91,25 +141,25 @@ test("a path that leads to a whole section rather than one value is never copied
   /* A list entry pointing at an object would hand the image a subtree; the copy takes leaves only. */
   const s = poisoned();
   (s.facts as unknown as { money: { savingsRate: unknown } }).money.savingsRate = { value: { name: MERCHANT } };
-  const json = JSON.stringify(shareInputs(s, ALL));
+  const json = JSON.stringify(shareInputs(s, "summary", ALL));
   assert.ok(!json.includes(MERCHANT));
-  assert.ok(!("money.savingsRate.value" in shareInputs(s, ALL).facts));
+  assert.ok(!("money.savingsRate.value" in shareInputs(s, "summary", ALL).facts));
 });
 
 test("a withheld figure is left off the image rather than drawn as a dash or a zero", () => {
   const s = wrapped({
     money: { savingsRate: withheld("no income"), lastYearSavingsRate: withheld("not like for like") },
-    personality: BEAVER,
+    personality: { ...BEAVER, spendChange: withheld("too few months") },
   });
   /* Whole, not merged: the fixture merges one level, and a withheld portfolio has no `twr` left over. */
   s.facts.portfolio = { kind: "withheld", reason: "nothing held" };
-  const facts = shareInputs(s, ALL).facts;
-  for (const p of ["money.savingsRate.value", "money.lastYearSavingsRate.value", "portfolio.twr"]) assert.ok(!(p in facts), p);
+  const facts = shareInputs(s, "summary", ALL).facts;
+  for (const p of ["money.savingsRate.value", "money.lastYearSavingsRate.value", "portfolio.twr", "personality.spendChange.value"]) assert.ok(!(p in facts), p);
   assert.equal(facts["travel.countries.count"], 5);
 });
 
 test("a year wrapped before the personality existed has no animal to put on the image", () => {
-  const facts = shareInputs(wrapped(), ALL).facts;
+  const facts = shareInputs(wrapped(), "summary", ALL).facts;
   assert.ok(!Object.keys(facts).some((k) => k.startsWith("personality.")));
 });
 
@@ -122,12 +172,12 @@ test("Category names are the reader's: on READER_NAMED, and the top one is the o
 });
 
 test("the country count carries its 'at least' with it, so a floor is never shared as an exact count", () => {
-  const ticked = shareInputs(poisoned(), ["travel.countries.count"]).facts;
+  const ticked = shareInputs(poisoned(), "summary", ["travel.countries.count"]).facts;
   assert.equal(ticked["travel.countries.count"], 5);
   assert.equal(ticked["travel.countries.atLeast"], true);
   const exact = wrapped({ travel: { countries: { count: 2, atLeast: false } } });
-  assert.equal(shareInputs(exact, ["travel.countries.count"]).facts["travel.countries.atLeast"], false);
+  assert.equal(shareInputs(exact, "summary", ["travel.countries.count"]).facts["travel.countries.atLeast"], false);
   /* It rides with the count and is never an item of its own. */
-  assert.ok(!("travel.countries.atLeast" in shareInputs(poisoned(), ["travel.countries.atLeast"]).facts));
-  assert.ok(!("travel.countries.atLeast" in shareInputs(poisoned(), []).facts));
+  assert.ok(!("travel.countries.atLeast" in shareInputs(poisoned(), "summary", ["travel.countries.atLeast"]).facts));
+  assert.ok(!("travel.countries.atLeast" in shareInputs(poisoned(), "summary", []).facts));
 });

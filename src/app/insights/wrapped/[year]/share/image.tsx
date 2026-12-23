@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import type { ShareInputs } from "@/lib/wrapped/share";
-import { designFor } from "@/wrapped/designs";
+import { shareFor } from "@/wrapped/share";
 import { SHARE_SIZES, type ShareDesign, type ShareSize } from "@/wrapped/types";
 
 /* ---------------------------------------------------------------------------
@@ -14,10 +14,10 @@ import { SHARE_SIZES, type ShareDesign, type ShareSize } from "@/wrapped/types";
    listed there as "rendering no amount", a guard written for something else.
 
    THE ROUTE HANDS THIS THE INPUTS, NEVER THE SNAPSHOT. `getWrappedShare` has
-   already cut the year down to the allow-listed values the reader ticked, so the
-   design's `Image` is drawn from those and nothing else.
+   already cut the year down to the allow-listed values the reader ticked for one
+   card, so the `Image` (`src/wrapped/share/`) is drawn from those and nothing else.
 
-   THE FONTS ARE READ FROM THE DESIGN'S OWN FOLDER, once per process, relative to
+   THE FONTS ARE READ FROM `src/wrapped/share/fonts/<version>/`, once per process, relative to
    the working directory, as `next/og`'s own guide does. A computed path is one
    the tracer cannot follow, hence the `turbopackIgnore` (`src/lib/crypto.ts`
    argues it at length) and the `outputFileTracingIncludes` entry in
@@ -36,7 +36,7 @@ function fontsOf(version: string, share: ShareDesign): Promise<Font[]> {
   let fonts = loaded.get(version);
   if (!fonts) {
     fonts = Promise.all(share.fonts.map(async (f) => {
-      const path = join(process.cwd(), "src/wrapped/designs", version, "fonts", f.file);
+      const path = join(process.cwd(), "src/wrapped/share/fonts", version, f.file);
       const b = await readFile(/* turbopackIgnore: true */ path);
       return { name: f.family, data: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, weight: f.weight, style: "normal" as const };
     }));
@@ -49,9 +49,9 @@ function fontsOf(version: string, share: ShareDesign): Promise<Font[]> {
 
 export const isShareSize = (s: string): s is ShareSize => Object.hasOwn(SHARE_SIZES, s);
 
-/** The PNG for one year's share, in one of the sheet's sizes. Null when the design draws no share image. */
+/** The PNG of one card's share image, in one of the sheet's sizes. Null when the design is not shared. */
 export async function shareImage(share: { designVersion: string; inputs: ShareInputs }, size: ShareSize): Promise<Response | null> {
-  const design = designFor(share.designVersion)?.share;
+  const design = shareFor(share.designVersion);
   if (!design) return null;
   const { Image } = design;
   return new ImageResponse(<Image inputs={share.inputs} size={size} />, {

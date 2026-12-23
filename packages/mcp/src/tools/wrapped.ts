@@ -54,6 +54,7 @@ export const Wrapped = z.object({
     money_in: Money, spent: Money, invested: Money,
     savings_rate: NumberFigure, last_year_savings_rate: NumberFigure,
     months_spent_over_income: z.array(Month),
+    months_with_data: z.array(Month).optional(),
   }),
   /* --- #154 --- */
   categories: z.object({

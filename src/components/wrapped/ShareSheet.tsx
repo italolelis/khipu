@@ -5,11 +5,15 @@ import { useEffect, useRef, useState } from "react";
    The share sheet (#160, proposal § 11): what goes on the image, its size, and
    how it leaves.
 
+   ONE CARD'S IMAGE. The sheet opens on the card the reader was on and offers that
+   card's items only (`SHARE_ALLOW_LIST` names the cards each may go on); the
+   summary's sheet offers them all.
+
    THE IMAGE IS THE SERVER'S. The preview is the PNG the route draws
-   (`/insights/wrapped/{year}/share`), from the allow-listed paths ticked here and
-   nothing else, so what the reader sees is exactly what they would send. The
-   items come from the design (labels) and the snapshot (only what this year has);
-   the top Category and the country count start unticked (`SHARE_ALLOW_LIST`).
+   (`/insights/wrapped/{year}/share?card=…`), from the allow-listed paths ticked
+   here and nothing else, so what the reader sees is exactly what they would send.
+   The items come from `src/wrapped/share/` (labels) and the snapshot (only what
+   this year has); the names and the counts that say most start unticked.
 
    IT LEAVES THROUGH THE READER'S DEVICE, NEVER A LINK. Where the browser can share
    files (`navigator.canShare({ files })`, phones mostly), one button opens the
@@ -39,7 +43,7 @@ function canShareFiles(): boolean {
   }
 }
 
-export function ShareSheet({ year, items, onClose }: { year: number; items: ShareItem[]; onClose: () => void }) {
+export function ShareSheet({ year, card, items, onClose }: { year: number; card: string; items: ShareItem[]; onClose: () => void }) {
   const [size, setSize] = useState<Size>("story");
   const [on, setOn] = useState<Set<string>>(() => new Set(items.filter((i) => i.ticked).map((i) => i.fact)));
   const [native] = useState(canShareFiles);
@@ -57,9 +61,9 @@ export function ShareSheet({ year, items, onClose }: { year: number; items: Shar
   }, []);
 
   const ticked = items.filter((i) => on.has(i.fact)).map((i) => i.fact);
-  const query = new URLSearchParams({ size, on: ticked.join(",") });
+  const query = new URLSearchParams({ card, size, on: ticked.join(",") });
   const src = `/insights/wrapped/${year}/share?${query.toString().replace(/%2C/g, ",")}`;
-  const name = `khipu-wrapped-${year}-${size}.png`;
+  const name = `khipu-wrapped-${year}-${card}-${size}.png`;
   const dims = SIZES.find((s) => s.size === size)!;
 
   const png = async (): Promise<Blob> => {
@@ -122,20 +126,20 @@ export function ShareSheet({ year, items, onClose }: { year: number; items: Shar
           <img data-slot="share-preview" src={src} alt={`The image you would share, ${dims.label}`} width={dims.width} height={dims.height} />
         </div>
         <div className="wr-sheet-controls">
-          <h2 id="wr-sheet-title" ref={heading} tabIndex={-1}>Share your year</h2>
+          <h2 id="wr-sheet-title" ref={heading} tabIndex={-1}>{card === "summary" ? "Share your year" : "Share this card"}</h2>
           <p className="wr-sheet-muted">Only what you tick goes on the image. Never an amount, a merchant or an account.</p>
           <div className="wr-sheet-sizes" role="group" aria-label="Size">
             {SIZES.map((s) => (
               <button key={s.size} type="button" aria-pressed={size === s.size} onClick={() => setSize(s.size)}>{s.label}</button>
             ))}
           </div>
-          <ul className="wr-sheet-items">
+          {items.length ? <ul className="wr-sheet-items">
             {items.map((i) => (
               <li key={i.fact} data-slot="share-item">
                 <label><input type="checkbox" checked={on.has(i.fact)} onChange={() => toggle(i.fact)} /> {i.label}</label>
               </li>
             ))}
-          </ul>
+          </ul> : null}
           {native ? (
             <>
               <button type="button" className="wr-sheet-primary" disabled={busy} onClick={share}>Share…</button>

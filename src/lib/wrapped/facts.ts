@@ -109,6 +109,13 @@ export type WrappedFacts = {
     lastYearSavingsRate: Figure;
     /** Whole months where spending was larger than money in, as `YYYY-MM`. */
     monthsSpentOverIncome: string[];
+    /**
+     * Whole months with any row at all, as `YYYY-MM`: the months `monthsSpentOverIncome`
+     * was looked for in. A whole month missing here is a gap in the data, not a month
+     * within income, so a share image counts against this and not `window.wholeMonths`.
+     * Absent on a row wrapped before it was recorded; the image then says nothing.
+     */
+    monthsWithData?: string[];
   };
   /* --- #154 --- */
   /** Where the money went (absent from a snapshot wrapped before the card existed). */
@@ -190,33 +197,55 @@ export type TravelFacts = {
 };
 /* --- end #157 --- */
 
+/** The cards whose Share draws an image of its own: the four `shareable` cards of every design. */
+export type ShareCard = "money" | "portfolio" | "personality" | "summary";
+
 /**
- * What a share image may carry (proposal § 11), as paths into the facts, and
- * whether each starts ticked. The share sheet (#160) reads this list and nothing
- * else. NEVER an amount, a merchant, an account or a country name: a count is a
- * figure about the reader, a name is where they were.
+ * What a share image may carry (proposal § 11), as paths into the facts, which
+ * card's image each may go on, and whether each starts ticked. The share sheet
+ * (#160) reads this list and nothing else. NEVER an amount, a merchant, an account
+ * or a country name: a count is a figure about the reader, a name is where they were.
+ *
+ * ONE IMAGE PER CARD. A fact goes on the image of the card that tells it, and on the
+ * summary's, which closes the story with all of them. The list was one image for
+ * every card until the owner found a sheet with one checkbox on it: most of the year's
+ * shareable figures were on cards that could not share.
  */
 export const SHARE_ALLOW_LIST: ReadonlyArray<{
   fact: string;
   ticked: boolean;
+  /** The cards whose image may carry it. */
+  cards: readonly ShareCard[];
   /** Paths copied WITH the fact when it is ticked, never on their own: what qualifies it. */
   with?: readonly string[];
 }> = [
   /* --- #157 --- */
   /* The count's "at least" rides with it: shared alone, a floor read as an exact count
      ("5 countries I paid in" when it was at least 5). A boolean names no place. */
-  { fact: "travel.countries.count", ticked: false, with: ["travel.countries.atLeast"] },
+  { fact: "travel.countries.count", ticked: false, cards: ["summary"], with: ["travel.countries.atLeast"] },
   /* --- end #157 --- */
   /* --- #160 --- */
   /* A rate is the `value` inside its Figure, so a withheld one resolves to nothing
      and is left off the image; the return is `twr` on a known portfolio only. The
      top Category is the one NAME on the list (it is on READER_NAMED too): a
      Category can say more than its owner would post, so it starts unticked. */
-  { fact: "money.savingsRate.value", ticked: true },
-  { fact: "money.lastYearSavingsRate.value", ticked: true },
-  { fact: "portfolio.twr", ticked: true },
-  { fact: "categories.top.0.name", ticked: false },
+  { fact: "money.savingsRate.value", ticked: true, cards: ["money", "personality", "summary"] },
+  { fact: "money.lastYearSavingsRate.value", ticked: true, cards: ["money", "summary"] },
+  { fact: "portfolio.twr", ticked: true, cards: ["portfolio", "summary"] },
+  { fact: "categories.top.0.name", ticked: false, cards: ["summary"] },
   /* --- end #160 --- */
+  /* Month keys, `YYYY-MM`, and the image draws only how many of the months with data were
+     not over income. Counted against `monthsWithData`, never every whole month: a month
+     with no rows would otherwise be shared as a month within income. A row wrapped
+     before the field existed resolves to nothing, and the item is not offered. */
+  { fact: "money.monthsWithData", ticked: true, cards: ["money", "summary"], with: ["money.monthsSpentOverIncome"] },
+  /* Month names, never what was spent in them. Both or neither: one ranked month alone
+     reads as a superlative the other half qualified. Withheld ranks resolve to nothing. */
+  { fact: "months.ranked.biggest", ticked: false, cards: ["money", "summary"], with: ["months.ranked.quietest"] },
+  /* A count, never a name: the newest subscription's name is READER_NAMED. */
+  { fact: "subscriptions.count", ticked: false, cards: ["summary"] },
+  /* The Steady / Seasonal axis, a percentage; withheld, it is left off like a rate. */
+  { fact: "personality.spendChange.value", ticked: true, cards: ["personality", "summary"] },
 ];
 /* --- #155 --- */
 export type WrappedMerchant = {
@@ -557,6 +586,7 @@ export async function computeFacts(
       savingsRate,
       lastYearSavingsRate,
       monthsSpentOverIncome: tight,
+      monthsWithData: whole.map((p) => p.id).sort(),
     },
     /* --- #154 --- */
     categories: { top, uncategorised: round2(thisYear.uncategorised), biggestChange },

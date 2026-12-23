@@ -9599,6 +9599,16 @@ components:
           items:
             type: string
             pattern: "^[0-9]{4}-[0-9]{2}$"
+        months_with_data:
+          type: array
+          description: >-
+            Whole months with any transaction at all, the months
+            `months_spent_over_income` was looked for in. A whole month missing
+            here is a gap in the data, not a month within income. Absent on a year
+            wrapped before it was recorded.
+          items:
+            type: string
+            pattern: "^[0-9]{4}-[0-9]{2}$"
     # --- end #152 ---
 
     # --- #154 ---

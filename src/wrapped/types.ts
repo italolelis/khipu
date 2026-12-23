@@ -52,7 +52,7 @@ export type WrappedCard = {
   /** How long it plays, in ms, when it is longer than the player's default. */
   dwell?: number;
   /* --- #160 --- */
-  /** Whether the player offers Share on this card (proposal § 11: money, portfolio, personality, summary). */
+  /** Whether the player offers Share on this card (proposal § 11: money, portfolio, personality, summary). Its id is then a `ShareCard`. */
   shareable?: boolean;
   /* --- end #160 --- */
 };
@@ -105,10 +105,6 @@ export type WrappedDesign = {
   cards: readonly CardBuilder[];
   /** The frame's colours, before a year is wrapped and in the share sheet. */
   stage: StageColours;
-  /* --- #160 --- */
-  /** How this design draws a share image; a design without one offers no Share. */
-  share?: ShareDesign;
-  /* --- end #160 --- */
 };
 
 /* --- #160 --- */
@@ -117,12 +113,13 @@ export const SHARE_SIZES = { story: { width: 1080, height: 1920 }, square: { wid
 export type ShareSize = keyof typeof SHARE_SIZES;
 
 /**
- * A design's share image. Drawn on the server by `next/og` (Satori), which reads
- * TTF, OTF or WOFF and never woff2, so a design ships TTF copies of its fonts in
- * its own `fonts/` folder, licences beside them.
+ * How the share images of one design's stories are drawn (`src/wrapped/share/`,
+ * outside the pinned design: ADR-0042, amended). Drawn on the server by `next/og`
+ * (Satori), which reads TTF, OTF or WOFF and never woff2, so each ships TTF copies
+ * of its fonts in `src/wrapped/share/fonts/<version>/`, licences beside them.
  */
 export type ShareDesign = {
-  /** Files in the design's `fonts/` folder, and the family and weight each is. */
+  /** Files in `src/wrapped/share/fonts/<version>/`, and the family and weight each is. */
   fonts: ReadonlyArray<{ family: string; file: string; weight: 400 | 500 | 600 }>;
   /** The sheet's checkbox label for each allow-listed path, in the order the sheet and the image list them. */
   items: Readonly<Record<string, string>>;

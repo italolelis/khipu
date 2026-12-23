@@ -71,7 +71,7 @@ import type { PsuHeaders } from "@/lib/aggregators/types";
 import { benchmarksFor, readBenchmarks, type WrappedBenchmarks } from "@/lib/wrapped/benchmarks";
 /* --- end #158 --- */
 /* --- #160 --- */
-import { shareInputs, type ShareInputs } from "@/lib/wrapped/share";
+import { isShareCard, shareInputs, type ShareInputs } from "@/lib/wrapped/share";
 /* --- end #160 --- */
 
 /** The job kind a Wrap runs as; its row is read with `khipu.wrapped.read` (`JOB_KIND_ACCESS`). */
@@ -138,8 +138,9 @@ async function snapshotOf(ctx: Ctx, year: number): Promise<WrappedSnapshot> {
 
 /* --- #160 --- */
 /**
- * What a share image of the reader's year is drawn from (proposal § 11): the
- * allow-listed values the reader ticked (`on`), the animal, and the design that
+ * What a shareable card's image of the reader's year is drawn from (proposal § 11):
+ * the allow-listed values the reader ticked (`on`) that the card may carry, the
+ * animal when the card carries it, and the design that
  * draws them. Never the snapshot itself, so the route that renders the image has
  * nothing else to reach for. A year not wrapped, or not open, is the same
  * not-found `getWrapped` answers; another reader's year is one this reader has not
@@ -152,9 +153,11 @@ export const getWrappedShare = defineOperation({
   name: "getWrappedShare",
   permission: "khipu.wrapped.read",
   kind: "read",
-  run: async (ctx: Ctx, input: { year: number; on: readonly string[] }): Promise<{ designVersion: string; inputs: ShareInputs }> => {
+  run: async (ctx: Ctx, input: { year: number; card: string; on: readonly string[] }): Promise<{ designVersion: string; inputs: ShareInputs }> => {
+    /* A card with no image of its own (the merchant's, the intro's) is an image that does not exist. */
+    if (!isShareCard(input.card)) throw new OperationNotFound(`The ${input.card || "unnamed"} card has no share image.`);
     const snapshot = await snapshotOf(ctx, input.year);
-    return { designVersion: snapshot.designVersion, inputs: shareInputs(snapshot, input.on) };
+    return { designVersion: snapshot.designVersion, inputs: shareInputs(snapshot, input.card, input.on) };
   },
 });
 /* --- end #160 --- */
