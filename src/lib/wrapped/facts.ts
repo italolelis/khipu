@@ -40,6 +40,9 @@ import { getBaseCurrency } from "@/lib/profile";
 import { cashflowMetrics, bucketTotals } from "@/lib/selectors";
 import { institutionLabel } from "@/lib/sources/registry";
 import { wrappedWindow, type WrappedCutoff } from "./cutoff";
+/* --- #156 --- */
+import { portfolioFacts, type PortfolioFacts } from "./portfolio";
+/* --- end #156 --- */
 
 /** Which shape `facts` has. Bump it when a field is removed or renamed, never when one is added. */
 export const FACTS_VERSION = 1;
@@ -78,6 +81,10 @@ export type WrappedFacts = {
     /** Whole months where spending was larger than money in, as `YYYY-MM`. */
     monthsSpentOverIncome: string[];
   };
+  /* --- #156 --- */
+  /** The portfolio card: the year's time-weighted return, or why there is none. Absent on a row wrapped before #156. */
+  portfolio?: PortfolioFacts;
+  /* --- end #156 --- */
 };
 
 /** The facts as a reader of `version` understands them. Throws for a version this Khipu cannot read. */
@@ -232,6 +239,10 @@ export async function computeFacts(
     return rateOf(combine(lastCounted, currency));
   }
 
+  /* --- #156 --- */
+  const portfolio = await portfolioFacts(scope, window, wholeMonths);
+  /* --- end #156 --- */
+
   const facts: WrappedFacts = {
     currency,
     window: { ...window, wholeMonths, partialMonth: leftOut ? null : cutoffMonth },
@@ -248,12 +259,20 @@ export async function computeFacts(
       lastYearSavingsRate,
       monthsSpentOverIncome: tight,
     },
+    /* --- #156 --- */
+    portfolio: portfolio.facts,
+    /* --- end #156 --- */
   };
 
   /* THE INPUTS, NOT THE OUTPUT: the months and counts the facts were computed from,
      the way `advice.inputs_hash` names what advice was generated over. */
   const inputsHash = createHash("sha256")
-    .update(JSON.stringify({ year, cutoff: cutoff.text, currency, counted, rows: rows.transactions }))
+    .update(JSON.stringify({
+      year, cutoff: cutoff.text, currency, counted, rows: rows.transactions,
+      /* --- #156 --- */
+      portfolio: portfolio.inputs,
+      /* --- end #156 --- */
+    }))
     .digest("hex");
   return { facts, inputsHash };
 }

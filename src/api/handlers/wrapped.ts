@@ -18,7 +18,10 @@ import {
 } from "@/services/wrapped";
 import type { Figure } from "@/lib/wrapped/facts";
 import type { components } from "../generated/openapi";
-import { money, numberFigure } from "../figure";
+import { money, numberFigure, withheld } from "../figure";
+/* --- #156 --- */
+import type { PortfolioFacts } from "@/lib/wrapped/portfolio";
+/* --- end #156 --- */
 import { need, type Handler } from "../handler-types";
 import { ApiProblem } from "../problem";
 import { acceptedJob } from "./jobs";
@@ -28,6 +31,20 @@ type S = components["schemas"];
 
 const figure = (f: Figure): S["NumberFigure"] =>
   numberFigure(f.kind === "known" ? f.value : { withheld: f.reason });
+
+/* --- #156 --- */
+const portfolioToWire = (p: PortfolioFacts, cur: string): S["WrappedPortfolio"] => {
+  if (p.kind === "withheld") return withheld(p.reason);
+  return {
+    status: "KNOWN",
+    time_weighted_return: p.twr,
+    best_month: p.bestMonth, worst_month: p.worstMonth,
+    dividends: p.dividends.kind === "withheld"
+      ? withheld(p.dividends.reason)
+      : { status: "KNOWN", count: p.dividends.count, total: money(p.dividends.total, cur) },
+  };
+};
+/* --- end #156 --- */
 
 export function wrappedToWire(w: WrappedSnapshot): S["Wrapped"] {
   const { facts } = w;
@@ -57,6 +74,9 @@ export function wrappedToWire(w: WrappedSnapshot): S["Wrapped"] {
       months_spent_over_income: facts.money.monthsSpentOverIncome,
     },
     sync_failures: w.syncFailures,
+    /* --- #156 --- */
+    ...(facts.portfolio ? { portfolio: portfolioToWire(facts.portfolio, cur) } : {}),
+    /* --- end #156 --- */
   };
 }
 

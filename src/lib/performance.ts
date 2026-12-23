@@ -552,7 +552,7 @@ const COVERAGE_TOLERANCE = 0.01;
  * the old test passed, and the curve was short by the whole of the other
  * position.
  */
-async function accountsHoldingUncoveredPositions(scope: Scope, trades: Trade[]): Promise<string[]> {
+export async function accountsHoldingUncoveredPositions(scope: Scope, trades: Trade[]): Promise<string[]> {
   const rebuilt = new Map<string, number>();
   for (const t of trades) rebuilt.set(t.securityId, (rebuilt.get(t.securityId) ?? 0) + t.quantity);
 
