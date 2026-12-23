@@ -140,3 +140,28 @@ export const GERMAN_BENCHMARKS: WrappedSnapshot["benchmarks"] = {
   },
 };
 /* --- end #158 --- */
+
+/* --- #159 --- */
+/* The other five animals (the Camel is above), one per cell of the proposal's
+   table (§ 8). Round figures on the right side of each threshold. */
+export const SQUIRREL: P = {
+  savingsRate: known(26), spendChange: known(14), investedShare: known(22),
+  result: { kind: "animal", animal: "squirrel", traits: ["keeper", "steady", "holder"] },
+};
+export const OWL: P = {
+  savingsRate: known(31), spendChange: known(38), investedShare: known(72),
+  result: { kind: "animal", animal: "owl", traits: ["keeper", "seasonal", "grower"] },
+};
+export const BEE: P = {
+  savingsRate: known(9), spendChange: known(12), investedShare: known(80),
+  result: { kind: "animal", animal: "bee", traits: ["flow", "steady", "grower"] },
+};
+export const FOX: P = {
+  savingsRate: known(15), spendChange: known(44), investedShare: known(58),
+  result: { kind: "animal", animal: "fox", traits: ["flow", "seasonal", "grower"] },
+};
+export const DOLPHIN: P = {
+  savingsRate: known(6), spendChange: known(52), investedShare: known(18),
+  result: { kind: "animal", animal: "dolphin", traits: ["flow", "seasonal", "holder"] },
+};
+/* --- end #159 --- */
