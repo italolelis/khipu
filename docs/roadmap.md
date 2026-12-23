@@ -585,6 +585,19 @@ reason, and "forecast" is on its avoid list. The view must show the agreed kind
 and the hoped-for kind apart, and never fold either into a figure presented as
 known.
 
+### 2.17 Khipu Wrapped — PROPOSED
+
+A yearly story of the reader's money in cards, frozen once wrapped. Designed in
+`docs/research/wrapped-proposal.md`, decided in ADR-0042, prototyped on the
+`prototype/wrapped-designs` branch.
+
+**The hard part is that it must not restate.** Every other figure in Khipu is a
+projection of the grain and moves when a Rule does; a story the reader shared
+has to keep saying what it said. So the facts come from the same selectors as
+Cashflow on the day of wrapping, and are then never recomputed. The travel card
+also needs a country on transactions, which no adapter records yet, and which
+ships first as its own change.
+
 ---
 
 ## 3. Platform
