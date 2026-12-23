@@ -193,9 +193,9 @@ const IMPORTER_OWNS = [
   "originalAmount", "originalCurrency",
 ] as const satisfies readonly (keyof NewTransaction)[];
 
-/** A stored row as the port states it: the key columns dropped, the two enums narrowed (the columns are text). */
 /* --- #152 --- A Wrapped snapshot's JSON columns, parsed and serialised in one place
    per adapter so the port speaks in objects (`../../domain/wrapped.ts`). */
+/** A stored snapshot as the port states it: its JSON columns parsed, nothing narrowed. */
 function wrappedFromRow(r: typeof schema.wrappedSnapshots.$inferSelect): StoredWrappedSnapshot {
   return {
     year: r.year, cutoff: r.cutoff, generatedAt: r.generatedAt, factsVersion: r.factsVersion,
@@ -204,6 +204,7 @@ function wrappedFromRow(r: typeof schema.wrappedSnapshots.$inferSelect): StoredW
   };
 }
 
+/** The row a snapshot is inserted as: its objects serialised into the JSON columns. */
 function wrappedToRow(w: StoredWrappedSnapshot) {
   return {
     year: w.year, cutoff: w.cutoff, generatedAt: w.generatedAt, factsVersion: w.factsVersion,
@@ -213,6 +214,7 @@ function wrappedToRow(w: StoredWrappedSnapshot) {
 }
 /* --- end #152 --- */
 
+/** A stored row as the port states it: the key columns dropped, the two enums narrowed (the columns are text). */
 function storedWorkExpense(r: typeof schema.workExpenses.$inferSelect, date: string): StoredWorkExpense {
   return {
     /* THE YEAR IS THE TRANSACTION'S, READ OFF ITS DATE NOW: `work_expenses.year` is a copy taken when the row was
