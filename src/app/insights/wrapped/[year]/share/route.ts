@@ -1,7 +1,7 @@
 import { currentScope } from "@/lib/auth/current";
 import { OperationNotFound, sessionContext } from "@/services/operation";
 import { getWrappedShare } from "@/services/wrapped";
-import { isShareSize, shareImage } from "@/views/WrappedShare";
+import { isShareSize, shareImage } from "./image";
 
 /* ---------------------------------------------------------------------------
    /insights/wrapped/{year}/share?size=story|square&on=<path>,<path>: the share

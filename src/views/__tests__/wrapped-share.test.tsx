@@ -140,7 +140,7 @@ test("the story offers Share only when the design draws an image, and only the i
 });
 
 test("every animal draws on the share image through Satori, which refuses what a browser forgives", async () => {
-  const { shareImage } = await import("@/views/WrappedShare");
+  const { shareImage } = await import("@/app/insights/wrapped/[year]/share/image");
   const animals = ["beaver", "squirrel", "owl", "camel", "bee", "otter", "fox", "dolphin"] as const;
   for (const animal of animals) {
     const s = wrapped({ personality: { ...BEAVER, result: { kind: "animal", animal, traits: ["keeper", "steady", "grower"] } } });

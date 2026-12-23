@@ -8,6 +8,11 @@ import { SHARE_SIZES, type ShareDesign, type ShareSize } from "@/wrapped/types";
 /* ---------------------------------------------------------------------------
    A Wrapped year's share image, as a PNG (#160, proposal § 11).
 
+   BESIDE ITS ROUTE, NOT IN `views/`. A view draws markup from data it is handed;
+   this reads font files from disk, keeps them in a module-level cache and answers
+   with a `Response`, which is a route handler's work. It lived in `views/` and was
+   listed there as "rendering no amount", a guard written for something else.
+
    THE ROUTE HANDS THIS THE INPUTS, NEVER THE SNAPSHOT. `getWrappedShare` has
    already cut the year down to the allow-listed values the reader ticked, so the
    design's `Image` is drawn from those and nothing else.
@@ -43,11 +48,6 @@ function fontsOf(version: string, share: ShareDesign): Promise<Font[]> {
 }
 
 export const isShareSize = (s: string): s is ShareSize => Object.hasOwn(SHARE_SIZES, s);
-
-/** The design's share labels, in its order, or null when the design draws no share image. */
-export function shareItemsFor(version: string): Readonly<Record<string, string>> | null {
-  return designFor(version)?.share?.items ?? null;
-}
 
 /** The PNG for one year's share, in one of the sheet's sizes. Null when the design draws no share image. */
 export async function shareImage(share: { designVersion: string; inputs: ShareInputs }, size: ShareSize): Promise<Response | null> {
