@@ -4275,8 +4275,12 @@ export interface paths {
         /**
          * Wrap a year
          * @description Starts the wrap and answers `202 Accepted` at once, with `Location` at the job.
-         *     The job computes the year's facts over 1 January to the Wrapped cutoff and stores
-         *     them; when it is `done`, `GET /wrapped/{year}` returns them. A year is wrapped
+         *     The job first syncs every connected Source over the recent range (never a
+         *     backfill), when the token also holds `khipu.sources.write`, and then refreshes
+         *     prices, when it holds `khipu.portfolio.write`; a Source whose sync fails is named
+         *     in `sync_failures` and does not stop the wrap. Then it computes the year's facts
+         *     over 1 January to the Wrapped cutoff and stores them; the job's `phase` says which
+         *     step it is on. When it is `done`, `GET /wrapped/{year}` returns them. A year is wrapped
          *     once: a second request answers `409` `already-wrapped`, and nothing is
          *     recomputed. Before the Wrapped cutoff the answer is `404` `wrapped-not-open`.
          *     Needs `khipu.wrapped.write`; follow the job with `khipu.jobs.read`.
