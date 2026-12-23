@@ -38,6 +38,24 @@ export const Wrapped = z.object({
     savings_rate: NumberFigure, last_year_savings_rate: NumberFigure,
     months_spent_over_income: z.array(Month),
   }),
+  /* --- #154 --- */
+  categories: z.object({
+    top: z.array(z.object({ category: z.string(), amount: Money, share: z.number() })),
+    uncategorised: Money,
+    biggest_change: z.discriminatedUnion("status", [
+      z.object({ status: z.literal("KNOWN"), category: z.string(), rise: z.number() }),
+      z.object({ status: z.literal("NONE_ROSE") }),
+      z.object({ status: z.literal("WITHHELD"), reason: z.string() }),
+    ]),
+  }).optional(),
+  months: z.object({
+    spend: z.array(z.object({ month: Month, amount: Money, partial: z.boolean() })),
+    ranked: z.discriminatedUnion("status", [
+      z.object({ status: z.literal("KNOWN"), biggest: Month, quietest: Month }),
+      z.object({ status: z.literal("WITHHELD"), reason: z.string() }),
+    ]),
+  }).optional(),
+  /* --- end #154 --- */
   sync_failures: z.array(z.string()),
 });
 
@@ -52,7 +70,8 @@ export const getWrapped = defineTool({
   description:
     "The owner's year in money as it was computed the day they wrapped it: how many transactions and Sources it rests on, "
     + "money in, spending, the savings rate (ADR-0028's, the same as Cashflow's) beside last year's when the two years are like for like, "
-    + "and the months spending was larger than money in. A wrapped year is FROZEN: later imports do not move it, so it can differ from "
+    + "and the months spending was larger than money in; the top five Categories with their shares and the one that rose most "
+    + "against last year (like for like only); each month's spending with the biggest and quietest whole month. A wrapped year is FROZEN: later imports do not move it, so it can differ from "
     + "Cashflow for the same months, and neither is wrong. A year before the Wrapped cutoff has no Wrapped; an open year that is not wrapped "
     + "yet can be wrapped with wrap_year. Needs the khipu.wrapped.read Permission.",
   permissions: ["khipu.wrapped.read"],
@@ -69,6 +88,11 @@ export const getWrapped = defineTool({
       describeFigure("last year's", w.money.last_year_savings_rate),
     ];
     if (w.intro.partial_month_left_out) parts.push(`${w.intro.partial_month_left_out.month} left out`);
+    /* --- #154 --- */
+    const lead = w.categories?.top[0];
+    if (lead) parts.push(`top Category ${lead.category} (${Math.round(lead.share)}% of spending)`);
+    if (w.months?.ranked.status === "KNOWN") parts.push(`most spent in ${w.months.ranked.biggest}, least in ${w.months.ranked.quietest}`);
+    /* --- end #154 --- */
     return success(w, `${parts.join("; ")}.`);
   },
 });

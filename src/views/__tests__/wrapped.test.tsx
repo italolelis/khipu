@@ -30,6 +30,8 @@ const srList = (card: string) => {
   const list = card.match(/<ul class="sr-only"[^>]*>([\s\S]*?)<\/ul>/)?.[1] ?? "";
   return [...list.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => text(m[1] ?? ""));
 };
+const cardIds = (html: string) => [...html.matchAll(/data-card="([^"]+)"/g)].map((m) => m[1]!);
+const STORY_ORDER = ["intro", "money", "categories", "merchant", "travel", "months", "subscriptions", "portfolio", "personality", "summary"];
 const howOf = (card: string) => text(element(card, "data-how") ?? "");
 /** What a sighted reader sees on the card's face: not its sr-only list, not "How we know". */
 const face = (card: string) => reading(card.replace(/<ul class="sr-only"[\s\S]*?<\/ul>/g, "")
@@ -37,7 +39,9 @@ const face = (card: string) => reading(card.replace(/<ul class="sr-only"[\s\S]*?
 
 test("the story plays the intro and the money card, in that order, each with its own list", () => {
   const html = render(<WrappedStory snapshot={wrapped()} />);
-  assert.deepEqual([...html.matchAll(/data-card="([^"]+)"/g)].map((m) => m[1]), ["intro", "money"]);
+  /* The story's order (proposal § 4); a later card ticket adds its id to STORY_ORDER. */
+  assert.deepEqual(cardIds(html), STORY_ORDER.filter((id) => cardIds(html).includes(id)));
+  assert.deepEqual(cardIds(html).slice(0, 2), ["intro", "money"]);
 
   const intro = cardOf(html, "intro")!;
   assert.deepEqual(srList(intro), [
@@ -64,7 +68,8 @@ test("the story plays the intro and the money card, in that order, each with its
 test("only the first card is showing before the player starts; the others are hidden, not missing", () => {
   const html = render(<WrappedStory snapshot={wrapped()} />);
   const panels = all(html, "wrapped-card");
-  assert.equal(panels.length, 2);
+  assert.equal(panels.length, cardIds(html).length);
+  assert.ok(panels.length >= 2);
   assert.equal(attr(panels[0]!, "hidden"), null);
   assert.notEqual(attr(panels[1]!, "hidden"), null);
 });
@@ -72,11 +77,11 @@ test("only the first card is showing before the player starts; the others are hi
 test("the player: a tab per card, a polite live region, a close that leads back to Insights", () => {
   const html = render(<WrappedStory snapshot={wrapped()} />);
   const tabs = [...html.matchAll(/<button[^>]*role="tab"[^>]*>/g)].map((m) => m[0]);
-  assert.equal(tabs.length, 2);
+  assert.equal(tabs.length, cardIds(html).length);
   assert.match(tabs[0]!, /aria-selected="true"/);
   assert.match(tabs[1]!, /aria-selected="false"/);
   assert.match(html, /role="tablist"/);
-  assert.match(html, /aria-live="polite"[^>]*>Card 1 of 2: Your year in money</);
+  assert.match(html, new RegExp(`aria-live="polite"[^>]*>Card 1 of ${cardIds(html).length}: Your year in money<`));
   const close = element(html, 'aria-label="Close Wrapped"')!;
   assert.equal(attr(close, "href"), "/insights");
   assert.match(html, /aria-label="Pause"/);
@@ -196,3 +201,98 @@ test("before the reader wraps: each Source and how fresh it is, in plain words, 
   assert.doesNotMatch(html, FORBIDDEN);
 });
 /* --- end #153 --- */
+
+/* --- #154 --- */
+test("the categories card: the top five with their shares, and the biggest rise against last year", () => {
+  const html = render(<WrappedStory snapshot={wrapped()} />);
+  const card = cardOf(html, "categories")!;
+  assert.deepEqual(srList(card), [
+    "1. Housing, 35% of what you spent",
+    "2. Groceries, 15% of what you spent",
+    "3. Travel, 10% of what you spent",
+    "4. Eating out, 8% of what you spent",
+    "5. Transport, 5% of what you spent",
+    "You spent 42% more on Travel than in 2025",
+  ]);
+  assert.match(face(card), /You spent the most on Housing\./);
+  assert.match(face(card), /You spent 42% more on Travel than in 2025\./);
+  assert.match(howOf(card), /share of everything you spent/);
+  assert.match(howOf(card), /no category/, "the uncategorised spending is named in How we know");
+});
+
+test("the categories card: a change that is not like for like is left out, its reason behind How we know", () => {
+  const reason = "ING (DE) has no transactions on or before 1 January 2025, so last year cannot be compared like for like";
+  const html = render(<WrappedStory snapshot={wrapped({ categories: { biggestChange: withheld(reason) } })} />);
+  const card = cardOf(html, "categories")!;
+  assert.doesNotMatch(face(card), /2025|more on/);
+  assert.doesNotMatch(face(card), /—|–/, "a left-out line is not a dash");
+  assert.ok(!srList(card).some((l) => l.includes("2025")));
+  assert.ok(howOf(card).includes(reason), howOf(card));
+});
+
+test("the categories card: when nothing rose the face says nothing about last year, and How we know says why", () => {
+  const html = render(<WrappedStory snapshot={wrapped({ categories: { biggestChange: { kind: "none-rose" } } })} />);
+  const card = cardOf(html, "categories")!;
+  assert.doesNotMatch(face(card), /2025/);
+  assert.match(howOf(card), /None of your top five that you also spent on in 2025 cost more/);
+});
+
+test("the categories card is skipped when no spending had a Category, and when the snapshot predates it", () => {
+  for (const snapshot of [
+    wrapped({ categories: { top: [], biggestChange: { kind: "none-rose" } } }),
+    wrapped({ categories: undefined }),
+  ]) {
+    const html = render(<WrappedStory snapshot={snapshot} />);
+    assert.equal(cardOf(html, "categories"), null);
+    assert.ok(cardIds(html).includes("money"));
+  }
+});
+
+test("the months card: every month's spending, December drawn unfinished and never ranked", () => {
+  const html = render(<WrappedStory snapshot={wrapped()} />);
+  const card = cardOf(html, "months")!;
+  assert.deepEqual(srList(card), [
+    "January: €3,100", "February: €4,400", "March: €2,900", "April: €3,000", "May: €3,200", "June: €3,300",
+    "July: €3,600", "August: €5,200", "September: €2,800", "October: €3,000", "November: €2,400",
+    "December, to 22 December: €2,000",
+    "You spent the most in August and the least in November",
+  ]);
+  assert.match(face(card), /You spent the most in August and the least in November\./);
+  assert.match(face(card), /December is counted to 22 December, so it is not ranked\./);
+  assert.match(howOf(card), /frayed/);
+});
+
+test("the months card: with fewer than two whole months it names no biggest or quietest, and says why", () => {
+  const reason = "fewer than two whole months were counted, so no month is named the biggest or the quietest";
+  const html = render(<WrappedStory snapshot={wrapped({
+    months: {
+      spend: [{ month: "2026-11", amount: 2400, partial: false }, { month: "2026-12", amount: 2000, partial: true }],
+      ranked: withheld(reason),
+    },
+  })} />);
+  const card = cardOf(html, "months")!;
+  assert.doesNotMatch(face(card), /the most|the least|biggest|quietest/);
+  assert.doesNotMatch(face(card), /—|–/);
+  assert.deepEqual(srList(card), ["November: €2,400", "December, to 22 December: €2,000"]);
+  assert.ok(howOf(card).includes(reason), howOf(card));
+});
+
+test("the months card is skipped when there is no month to draw, and when the snapshot predates it", () => {
+  for (const snapshot of [
+    wrapped({ months: { spend: [], ranked: withheld("fewer than two whole months were counted") } }),
+    wrapped({ months: undefined }),
+  ]) {
+    assert.equal(cardOf(render(<WrappedStory snapshot={snapshot} />), "months"), null);
+  }
+});
+
+test("no NaN, undefined or Infinity on the categories and months cards, at their edges", () => {
+  for (const snapshot of [
+    wrapped({ categories: { top: [{ name: "Rent", amount: 0, share: 0 }], uncategorised: 0 } }),
+    wrapped({ months: { spend: [{ month: "2026-01", amount: 0, partial: false }, { month: "2026-02", amount: 0, partial: false }], ranked: withheld("x") } }),
+    wrapped({ months: { spend: [{ month: "2026-01", amount: 1_250_000, partial: false }, { month: "2026-02", amount: 3, partial: false }], ranked: { kind: "known", biggest: "2026-01", quietest: "2026-02" } } }),
+  ]) {
+    assert.doesNotMatch(render(<WrappedStory snapshot={snapshot} />), FORBIDDEN);
+  }
+});
+/* --- end #154 --- */

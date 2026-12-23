@@ -54,4 +54,7 @@ export const css = `
 @media (prefers-reduced-motion: reduce) {
   .wr-card, .wr-card * { animation: none !important; }
 }
+/* --- #154 --- */
+.wr-fl.l { transform: none; text-align: left; }
+/* --- end #154 --- */
 `;
