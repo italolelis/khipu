@@ -54,4 +54,9 @@ export const STAGE_CSS = `
 .wr-pre button:disabled { opacity: .6; cursor: progress; }
 .wr-pre a { color: #9E3B1B; font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }
 .wr-pre [role="status"]:empty { display: none; }
+/* --- #153 --- */
+.wr-pre .wr-pre-sources { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 10px; }
+.wr-pre .wr-pre-sources li { font-size: 15px; line-height: 1.45; color: #5A4C40; }
+.wr-pre .wr-pre-sources strong { display: block; color: #2A211B; font-weight: 600; }
+/* --- end #153 --- */
 `;

@@ -390,4 +390,36 @@ test("A RATE-LIMITED BANK IS RECORDED AS IT IS TODAY, ASKED ONCE, AND NAMED ON T
     restore();
   }
 });
+test("BEFORE A YEAR IS WRAPPED, EACH SOURCE IS LISTED WITH ITS LAST SUCCESSFUL SYNC, OR ITS NEWEST FILE DAY", async () => {
+  const { getWrapReadiness, WrappedNotOpen } = await import("@/services/wrapped");
+  const { markSynced } = await import("@/lib/sources/credentials");
+  const o = await owner(SYNCING);
+  const ctx = sessionContext(o.scope);
+  const h = await household(o.scope);
+  await h.tx("2026-03-02", 3000, h.c.salary);
+  const synced = await source(o.scope);
+  await markSynced(o.scope, synced.id);
+  const never = await source(o.scope);
+  const broken = await source(o.scope);
+  await setStatus(o.scope, broken.id, "error", "bad key");
+
+  const r = await getWrapReadiness(ctx, { year: 2026 });
+  assert.equal(r.today, "2026-12-23");
+  const byName = new Map(r.sources.map((x) => [x.name, x]));
+  assert.deepEqual(byName.get(synced.name), {
+    name: synced.name, route: "sync", willSync: true, lastSynced: new Date().toISOString().slice(0, 10), latest: null,
+  });
+  assert.equal(byName.get(never.name)?.lastSynced, null, "never synced is not a date");
+  assert.equal(byName.get(broken.name)?.willSync, false, "a Connection in error is not synced by the wrap");
+  assert.deepEqual(byName.get("ING (DE)"), {
+    name: "ING (DE)", route: "file", willSync: false, lastSynced: null, latest: "2026-03-02",
+  });
+
+  TODAY = "2026-12-22";
+  try {
+    await assert.rejects(getWrapReadiness(ctx, { year: 2026 }), WrappedNotOpen);
+  } finally {
+    TODAY = "2026-12-23";
+  }
+});
 /* --- end #153 --- */

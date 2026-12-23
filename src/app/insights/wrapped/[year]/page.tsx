@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { currentScope } from "@/lib/auth/current";
 import { OperationNotFound, sessionContext } from "@/services/operation";
 import { getProfile } from "@/services/profile";
-import { getWrapped, NotWrapped, type WrappedSnapshot } from "@/services/wrapped";
+import { getWrapped, getWrapReadiness, NotWrapped, type WrappedSnapshot } from "@/services/wrapped";
 import { PreWrap, WrappedStory } from "@/views/Wrapped";
 
 export const metadata: Metadata = { title: "Wrapped · Khipu" };
@@ -20,8 +20,9 @@ export const dynamic = "force-dynamic";
 
    THREE ANSWERS, ALL FROM `getWrapped`. A year that is not open yet (before the
    Wrapped cutoff, before 2026, or not a year at all) is a 404, exactly as `GET
-   /wrapped/{year}` answers. An open year the reader has not wrapped shows the
-   Wrap button. A wrapped year plays its story from the frozen snapshot.
+   /wrapped/{year}` answers. An open year the reader has not wrapped shows each
+   Source's freshness (`getWrapReadiness`) and the Wrap button. A wrapped year
+   plays its story from the frozen snapshot.
 --------------------------------------------------------------------------- */
 
 export default async function WrappedPage({ params }: { params: Promise<{ year: string }> }) {
@@ -33,7 +34,11 @@ export default async function WrappedPage({ params }: { params: Promise<{ year: 
   try {
     snapshot = await getWrapped(ctx, { year });
   } catch (e) {
-    if (e instanceof NotWrapped) return <PreWrap year={year} />;
+    if (e instanceof NotWrapped) {
+      /* #153: each Source and how fresh it is, before the reader presses Wrap. */
+      const { today, sources } = await getWrapReadiness(ctx, { year });
+      return <PreWrap year={year} today={today} sources={sources} />;
+    }
     if (e instanceof OperationNotFound) notFound();
     throw e;
   }

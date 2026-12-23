@@ -53,6 +53,11 @@ import { holdingSecurityIds } from "@/lib/prices/sync";
 import { PRICE_JOB_KIND } from "@/lib/prices/refresh-job";
 import { institutionLabel } from "@/lib/sources/registry";
 import { requestSyncAll } from "./sources";
+import { staleSourceFreshness } from "@/lib/accounts";
+import { DEFAULT_STALE_DAYS } from "@/lib/source-freshness";
+import { isoDay } from "@/lib/iso-day";
+import { getAdapter } from "@/lib/sources/registry";
+import { AGGREGATOR_ROUTE, importingConnections } from "@/domain/connections";
 /* --- end #153 --- */
 
 /** The job kind a Wrap runs as; its row is read with `khipu.wrapped.read` (`JOB_KIND_ACCESS`). */
@@ -173,6 +178,62 @@ async function lastPrices(caused: Ctx): Promise<void> {
   await report.settled;
 }
 /* --- end #153 --- */
+
+/** One Source as the freshness screen names it, before a year is wrapped. */
+export type WrapSource = {
+  name: string;
+  /** `sync`: a Connection Khipu fetches from. `file`: imported from Statements, which a wrap cannot fetch. */
+  route: "sync" | "file";
+  /** Whether pressing Wrap syncs it: a Connection that is `connected`. */
+  willSync: boolean;
+  /** The day of the last SUCCESSFUL sync, `YYYY-MM-DD` (UTC), or null when it never synced. */
+  lastSynced: string | null;
+  /** The newest transaction day it has delivered, or null when none. */
+  latest: string | null;
+};
+
+export type WrapReadiness = { today: string; sources: WrapSource[] };
+
+/**
+ * What the screen before a Wrap shows: each Source and how fresh it is (#153). A page-only
+ * read: an agent reads the same from the Connections and accounts it may already read.
+ *
+ * `lastSyncedAt` IS ONLY WRITTEN BY A SYNC THAT SUCCEEDED (`markSynced`, `pullBank`), so a
+ * failing Connection shows the day it last worked, which is the day the story would rest on.
+ */
+export const getWrapReadiness = defineOperation({
+  name: "getWrapReadiness",
+  permission: "khipu.wrapped.read",
+  kind: "read",
+  run: async (ctx: Ctx, input: { year: number }): Promise<WrapReadiness> => {
+    assertOpen(input.year);
+    const scope = ctx.scope;
+    const [connections, freshness] = await Promise.all([
+      scope.store.connections.listAll(), staleSourceFreshness(scope, DEFAULT_STALE_DAYS),
+    ]);
+    const latestOf = new Map(freshness.sources.map((f) => [f.source, f.latest]));
+    const synced: WrapSource[] = importingConnections(connections).flatMap((c) => {
+      const adapter = getAdapter(c.sourceId);
+      /* An API row also exists for OpenRouter, a model provider that feeds no figure; a bank row needs no adapter. */
+      if (c.route !== AGGREGATOR_ROUTE && (!adapter || adapter.kind !== "api")) return [];
+      if (c.status === "unconfigured") return [];
+      return [{
+        name: adapter?.name ?? c.label ?? institutionLabel(c.sourceId), route: "sync", willSync: c.status === "connected",
+        lastSynced: c.lastSyncedAt === null ? null : isoDay(c.lastSyncedAt), latest: latestOf.get(c.sourceId) ?? null,
+      }];
+    });
+    /* `staleSourceFreshness` labels a Source by its key (the rail names it elsewhere), and an
+       undated one is listed by that key alone, so both are named here and matched by key. */
+    const fetched = new Set(importingConnections(connections).map((c) => c.sourceId));
+    const files: WrapSource[] = [
+      ...freshness.sources.filter((f) => f.route === "file" && !fetched.has(f.source))
+        .map((f) => ({ key: f.source, latest: f.latest as string | null })),
+      ...freshness.undated.filter((key) => !fetched.has(key)).map((key) => ({ key, latest: null })),
+    ].map((f) => ({ name: institutionLabel(f.key), route: "file", willSync: false, lastSynced: null, latest: f.latest }));
+    const byName = (a: WrapSource, b: WrapSource) => a.name.localeCompare(b.name);
+    return { today: today(), sources: [...synced.sort(byName), ...files.sort(byName)] };
+  },
+});
 
 /** Sync, refresh prices, then compute the year's facts and store them, once. The work a Wrap job runs. */
 async function wrap(
