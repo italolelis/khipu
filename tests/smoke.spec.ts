@@ -4690,11 +4690,16 @@ test.describe("the command palette", () => {
    Source and a snapshot that is never deleted (ADR-0042), so against the real
    database this test uses a year already wrapped and otherwise skips, saying why.
    CI's empty `.tmp/test.db` has no Sources, so its wrap is quick and syncs nothing.
+
+   AND IT IS `@mutates`, so it runs only with RUN_MUTATING=1. It ran by default,
+   because "it skips on the real database" looked like enough; but a wrap writes a
+   snapshot that is never deleted, and the suite's rule is that a test that writes
+   says so in its name, whatever database it expects to find.
 --------------------------------------------------------------------------- */
 const THROWAWAY_DB = (process.env.KHIPU_DB ?? "").startsWith(".tmp/");
 
 test.describe("Wrapped share sheet", () => {
-  test("without canShare, the sheet copies the image and downloads it, and offers no link", async ({ page, context }) => {
+  test("without canShare, the sheet copies the image and downloads it, and offers no link @mutates", async ({ page, context }) => {
     test.setTimeout(45_000);
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     /* The fallback path: this browser, like Firefox, cannot share files. */
