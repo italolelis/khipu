@@ -852,6 +852,8 @@ export type TransactionRecord = {
   isManual: boolean;
   note: string | null;
   subscriptionId: number | null;
+  /** #150: ISO 3166-1 alpha-2, only where the Source stated where it was paid. */
+  country: string | null;
 };
 
 /**

@@ -33,7 +33,8 @@ select
   t.manual_category as "manualCategory",
   t.is_manual       as "isManual",
   t.note            as "note",
-  t.subscription_id as "subscriptionId"
+  t.subscription_id as "subscriptionId",
+  t.country         as "country"
 from transactions t
 where t.user_id = $1
   and ($2 <> 'uncategorised' or (

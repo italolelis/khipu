@@ -212,7 +212,7 @@ const toRow = (t: Transaction, workExpenseYear: number | null): TransactionRow =
   id: t.id, date: t.date, amount: t.amount, currency: t.currency, description: t.description,
   counterparty: t.counterparty, categoryId: t.categoryId, accountId: t.accountId,
   isInternal: t.isInternal, manualCategory: t.manualCategory, isManual: t.isManual,
-  note: t.note, subscriptionId: t.subscriptionId, workExpenseYear,
+  note: t.note, subscriptionId: t.subscriptionId, country: t.country, workExpenseYear,
 });
 
 const markerOf = async (ctx: Ctx, id: number): Promise<number | null> =>

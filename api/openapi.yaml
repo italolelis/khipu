@@ -8482,6 +8482,7 @@ components:
         - note
         - subscription_id
         - work_expense_year
+        - country
       properties:
         id:
           type: integer
@@ -8525,6 +8526,15 @@ components:
           description: |
             The Tax year of the Work expense this transaction is, or null. Only a confirmed
             Work expense counts; see `POST /transactions/{id}/work-expense`.
+        country:
+          type: [string, "null"]
+          pattern: "^[A-Z]{2}$"
+          example: "NL"
+          description: |
+            The ISO 3166-1 alpha-2 country the Source states the payment was made in, or
+            null when it states none. Never inferred from a merchant's name, a currency or
+            an IBAN, so null means "not stated", not the owner's home country. Recorded
+            from the version that added it onwards; earlier rows are not backfilled.
     # --- khipu-private#244 transaction writes ---
     TransactionPatch:
       type: object

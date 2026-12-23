@@ -43,6 +43,7 @@ export function toWire(t: TransactionRow): WireTransaction {
     note: t.note,
     subscription_id: t.subscriptionId,
     work_expense_year: t.workExpenseYear,
+    country: t.country,
   };
 }
 

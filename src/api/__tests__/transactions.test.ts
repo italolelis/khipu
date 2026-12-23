@@ -131,3 +131,21 @@ test("A TOKEN WITHOUT THE PERMISSION IS REFUSED, AND NOBODY SEES ANOTHER USER'S 
   assert.ok(seen.every((id) => b.ids.includes(id)));
   assert.ok(!seen.some((id) => a.ids.includes(id)));
 });
+
+test("A TRANSACTION CARRIES THE COUNTRY ITS SOURCE STATED, AND NULL WHERE IT STATED NONE (#150)", async () => {
+  const o = await owner();
+  const abroad = await o.scope.store.transactions.create({
+    accountId: o.account, date: "2024-06-10", amount: -4.5, currency: "EUR",
+    description: "Coffee bar", externalId: "abroad", country: "NL",
+  });
+  const h = { headers: bearer(await o.token(["khipu.transactions.read"])) };
+  const page = (await callApi("GET", "/api/transactions?from=2024-06-01", h)).body as {
+    items: Array<{ id: number; country: string | null }>;
+  };
+  assert.deepEqual(page.items.map((i) => [i.id, i.country]), [[abroad.id, "NL"]]);
+
+  const unstated = (await callApi("GET", "/api/transactions?limit=1&to=2024-05-31", h)).body as {
+    items: Array<{ country: string | null }>;
+  };
+  assert.equal(unstated.items[0]!.country, null, "a row with no stated country says null, not a home country");
+});
