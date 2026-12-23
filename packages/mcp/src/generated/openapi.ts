@@ -5174,6 +5174,7 @@ export interface components {
             window: components["schemas"]["WrappedWindow"];
             intro: components["schemas"]["WrappedIntro"];
             money: components["schemas"]["WrappedMoney"];
+            categories?: components["schemas"]["WrappedCategories"];
             /** @description Sources whose last sync failed when the year was wrapped, by name. Their latest rows are missing. */
             sync_failures: string[];
         };
@@ -5242,6 +5243,31 @@ export interface components {
             last_year_savings_rate: Omit<components["schemas"]["NumberFigure"], "status">;
             /** @description Whole months in which spending was larger than money in. */
             months_spent_over_income: string[];
+        };
+        /**
+         * @description Where the money went: the top-level Categories in the fixed and variable Buckets,
+         *     over the window's months. A Subcategory counts toward its parent. Absent from a
+         *     year wrapped before this section existed.
+         */
+        WrappedCategories: {
+            /** @description The five Categories the most went to, largest first. Empty when no spending had a Category. */
+            top: components["schemas"]["WrappedCategoryShare"][];
+            /** @description Spending with no Category. It is inside `money.spent`, and never ranked as a Category. */
+            uncategorised: components["schemas"]["Money"];
+        };
+        WrappedCategoryShare: {
+            /**
+             * @description The top-level Category's name, as it was when the year was wrapped.
+             * @example Groceries
+             */
+            category: string;
+            amount: components["schemas"]["Money"];
+            /**
+             * Format: double
+             * @description The Category's percentage of `money.spent`.
+             * @example 23.5
+             */
+            share: number;
         };
         /**
          * @description The job a slow operation started. On a dry run this is the job the real call

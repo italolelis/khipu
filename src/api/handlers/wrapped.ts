@@ -56,6 +56,14 @@ export function wrappedToWire(w: WrappedSnapshot): S["Wrapped"] {
       last_year_savings_rate: figure(facts.money.lastYearSavingsRate),
       months_spent_over_income: facts.money.monthsSpentOverIncome,
     },
+    /* --- #154 --- */
+    ...(facts.categories ? {
+      categories: {
+        top: facts.categories.top.map((c) => ({ category: c.name, amount: money(c.amount, cur), share: c.share })),
+        uncategorised: money(facts.categories.uncategorised, cur),
+      },
+    } : {}),
+    /* --- end #154 --- */
     sync_failures: w.syncFailures,
   };
 }

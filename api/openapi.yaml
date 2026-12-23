@@ -9458,6 +9458,10 @@ components:
           $ref: "#/components/schemas/WrappedIntro"
         money:
           $ref: "#/components/schemas/WrappedMoney"
+        # --- #154 ---
+        categories:
+          $ref: "#/components/schemas/WrappedCategories"
+        # --- end #154 ---
         sync_failures:
           type: array
           description: Sources whose last sync failed when the year was wrapped, by name. Their latest rows are missing.
@@ -9556,6 +9560,45 @@ components:
             type: string
             pattern: "^[0-9]{4}-[0-9]{2}$"
     # --- end #152 ---
+
+    # --- #154 ---
+    WrappedCategories:
+      type: object
+      description: |
+        Where the money went: the top-level Categories in the fixed and variable Buckets,
+        over the window's months. A Subcategory counts toward its parent. Absent from a
+        year wrapped before this section existed.
+      required: [top, uncategorised]
+      properties:
+        top:
+          type: array
+          description: The five Categories the most went to, largest first. Empty when no spending had a Category.
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/WrappedCategoryShare"
+        uncategorised:
+          description: Spending with no Category. It is inside `money.spent`, and never ranked as a Category.
+          allOf:
+            - $ref: "#/components/schemas/Money"
+
+    WrappedCategoryShare:
+      type: object
+      required: [category, amount, share]
+      properties:
+        category:
+          type: string
+          description: The top-level Category's name, as it was when the year was wrapped.
+          examples: [Groceries]
+        amount:
+          $ref: "#/components/schemas/Money"
+        share:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+          description: The Category's percentage of `money.spent`.
+          examples: [23.5]
+    # --- end #154 ---
 
     JobStarted:
       description: |

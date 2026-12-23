@@ -39,6 +39,9 @@ import { mergedPeriods } from "@/db/rollup";
 import { getBaseCurrency } from "@/lib/profile";
 import { cashflowMetrics, bucketTotals } from "@/lib/selectors";
 import { institutionLabel } from "@/lib/sources/registry";
+/* --- #154 --- */
+import { parentIn } from "@/lib/category-tree";
+/* --- end #154 --- */
 import { wrappedWindow, type WrappedCutoff } from "./cutoff";
 
 /** Which shape `facts` has. Bump it when a field is removed or renamed, never when one is added. */
@@ -78,6 +81,19 @@ export type WrappedFacts = {
     /** Whole months where spending was larger than money in, as `YYYY-MM`. */
     monthsSpentOverIncome: string[];
   };
+  /* --- #154 --- */
+  /** Where the money went (absent from a snapshot wrapped before the card existed). */
+  categories?: {
+    /**
+     * The five top-level Categories in the spend Buckets that the most went to, largest
+     * first. A Subcategory counts toward its parent. `share` is a percentage of
+     * `money.spent`, so the five need not add up to 100.
+     */
+    top: { name: string; amount: number; share: number }[];
+    /** Spending with no Category: inside `money.spent`, never ranked as one. */
+    uncategorised: number;
+  };
+  /* --- end #154 --- */
 };
 
 /** The facts as a reader of `version` understands them. Throws for a version this Khipu cannot read. */
@@ -232,6 +248,18 @@ export async function computeFacts(
     return rateOf(combine(lastCounted, currency));
   }
 
+  /* --- #154 --- */
+  const categoryRows: CategoryRow[] = (await scope.store.reports.categoryRows())
+    .map((r) => ({ id: r.id, name: r.name, bucket: r.bucket, parentId: r.parentId }));
+  const spentTotal = t.fixed + t.variable;
+  const thisYear = spendByCategory(counted, categoryRows);
+  const top = [...thisYear.totals.values()]
+    .filter((c) => c.amount > 0.005)
+    .sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name))
+    .slice(0, 5)
+    .map((c) => ({ name: c.name, amount: round2(c.amount), share: spentTotal > 0 ? round2((c.amount / spentTotal) * 100) : 0 }));
+  /* --- end #154 --- */
+
   const facts: WrappedFacts = {
     currency,
     window: { ...window, wholeMonths, partialMonth: leftOut ? null : cutoffMonth },
@@ -248,14 +276,57 @@ export async function computeFacts(
       lastYearSavingsRate,
       monthsSpentOverIncome: tight,
     },
+    /* --- #154 --- */
+    categories: { top, uncategorised: round2(thisYear.uncategorised) },
+    /* --- end #154 --- */
   };
 
   /* THE INPUTS, NOT THE OUTPUT: the months and counts the facts were computed from,
      the way `advice.inputs_hash` names what advice was generated over. */
   const inputsHash = createHash("sha256")
-    .update(JSON.stringify({ year, cutoff: cutoff.text, currency, counted, rows: rows.transactions }))
+    .update(JSON.stringify({
+      year, cutoff: cutoff.text, currency, counted, rows: rows.transactions,
+      /* --- #154 --- */ categoryRows, /* --- end #154 --- */
+    }))
     .digest("hex");
   return { facts, inputsHash };
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100 || 0;
+
+/* --- #154 --- */
+/* ------------------------------- categories ------------------------------- */
+
+type CategoryRow = { id: string; name: string; bucket: string; parentId: string | null };
+
+/**
+ * Spending (fixed and variable lines) of `periods`, by top-level Category, and what
+ * had no Category at all.
+ *
+ * THE LINES ARE THE MONTHS' OWN, the ones `money.spent` adds up, so a share can never
+ * be of a total the money card does not show, and a month an aggregate shadows
+ * counts its typed lines and not the transactions inside it (`coversSources`).
+ *
+ * A LINE WITH NO CATEGORY ID IS ONE OF TWO THINGS. A line typed off a statement whose
+ * name matches no Category is still a Category the reader named, so it ranks under
+ * that name. A line summed from transactions with no id is the rollup's
+ * "Uncategorised": counted in the total, never ranked, because "Uncategorised" in a
+ * top five is a gap in the data presented as a place the money went.
+ */
+function spendByCategory(periods: Period[], rows: CategoryRow[]) {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const totals = new Map<string, { name: string; amount: number }>();
+  let uncategorised = 0;
+  for (const l of periods.flatMap((p) => p.lines)) {
+    if (l.bucket !== "fixed" && l.bucket !== "variable") continue;
+    if (!l.categoryId && !l.reconstructed) { uncategorised += l.amount; continue; }
+    const row = l.categoryId ? byId.get(l.categoryId) : undefined;
+    const top = row ? parentIn(rows, row) ?? row : undefined;
+    const key = top ? `id:${top.id}` : `name:${l.category}`;
+    const prev = totals.get(key) ?? { name: top?.name ?? l.category, amount: 0 };
+    prev.amount += l.amount;
+    totals.set(key, prev);
+  }
+  return { totals, uncategorised };
+}
+/* --- end #154 --- */

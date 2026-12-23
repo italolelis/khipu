@@ -235,3 +235,71 @@ test("PERMISSIONS: wrapped.read CANNOT WRAP, khipu.read COVERS THE READ", async 
   const g = await callApi("GET", "/api/wrapped/2026", { headers: broad.headers });
   assert.equal(g.status, 404, "allowed to ask, and told the year is not wrapped");
 });
+
+/* --- #154 --- */
+/* THE CATEGORIES AND MONTHS CARDS. Every figure below is worked by hand from the rows
+   each test seeds; a share is a Category's spending over the year's spending (fixed
+   plus variable), and a Subcategory counts toward its parent. */
+type Change =
+  | { status: "KNOWN"; category: string; rise: number }
+  | { status: "NONE_ROSE" }
+  | { status: "WITHHELD"; reason: string };
+type Cards = {
+  categories?: {
+    top: { category: string; amount: { amount: number; currency: string }; share: number }[];
+    uncategorised: { amount: number; currency: string };
+    biggest_change: Change;
+  };
+  months?: {
+    spend: { month: string; amount: { amount: number; currency: string }; partial: boolean }[];
+    ranked: { status: "KNOWN"; biggest: string; quietest: string } | { status: "WITHHELD"; reason: string };
+  };
+};
+
+/** Six top-level spend Categories, one Subcategory, and a row with no Category at all. */
+async function spending(scope: Scope, h: Awaited<ReturnType<typeof household>>) {
+  const cat = async (name: string, bucket: "fixed" | "variable", parentId: string | null = null) =>
+    (await scope.store.categories.create({ name, slug: name.toLowerCase(), bucket, parentId })).id;
+  const c = {
+    rent: await cat("Rent", "fixed"), travel: await cat("Travel", "variable"), fun: await cat("Fun", "variable"),
+    clothes: await cat("Clothes", "variable"), health: await cat("Health", "variable"),
+    groceries: await cat("Groceries", "variable", h.c.food),
+  };
+  let n = 0;
+  const loose = (date: string, amount: number) => scope.store.transactions.create({
+    accountId: h.account.id, date, amount, currency: "EUR", description: `loose ${n}`, externalId: `wr-loose-${n++}`, categoryId: null,
+  });
+  return { c, loose };
+}
+
+test("THE TOP FIVE CATEGORIES: TOP-LEVEL, SPEND BUCKETS ONLY, SUBCATEGORIES ROLLED UP, SHARES OF WHAT WAS SPENT", async () => {
+  const o = await owner();
+  const h = await household(o.scope);
+  const s = await spending(o.scope, h);
+  await h.tx("2026-01-02", 3000, h.c.salary);
+  await h.tx("2026-01-03", -1000, s.c.rent);
+  await h.tx("2026-01-04", -300, s.c.groceries);
+  await h.tx("2026-02-04", -100, h.c.food);
+  await h.tx("2026-03-04", -500, s.c.travel);
+  await h.tx("2026-03-05", -200, s.c.fun);
+  await h.tx("2026-04-05", -150, s.c.clothes);
+  await h.tx("2026-04-06", -50, s.c.health);
+  await h.tx("2026-04-07", -600, h.c.invest);
+  await s.loose("2026-05-01", -100);
+  /* The partial month counts; the day after the Wrapped cutoff does not. */
+  await h.tx("2026-12-10", -100, s.c.fun);
+  await h.tx("2026-12-23", -5000, s.c.health);
+
+  const w = await wrap(o.headers) as Wrapped & Cards;
+  const eur = (amount: number) => ({ amount, currency: "EUR" });
+  assert.deepEqual(w.money.spent, eur(2500), "1000 + 400 + 500 + 300 + 150 + 50 + 100 uncategorised; investing is not spending");
+  assert.deepEqual(w.categories!.top, [
+    { category: "Rent", amount: eur(1000), share: 40 },
+    { category: "Travel", amount: eur(500), share: 20 },
+    { category: "Food", amount: eur(400), share: 16 },
+    { category: "Fun", amount: eur(300), share: 12 },
+    { category: "Clothes", amount: eur(150), share: 6 },
+  ]);
+  assert.deepEqual(w.categories!.uncategorised, eur(100), "in the total, never ranked as a Category");
+});
+/* --- end #154 --- */
