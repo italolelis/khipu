@@ -347,17 +347,19 @@ test("travel, exact: no 'at least' and no caveat when every Source records a cou
   assert.equal(heading(true, false), "You paid in 3 currencies and at least 5 countries");
 });
 
-test("travel, home: every recorded country is home, said plainly, with the caveat when a Source cannot record one", () => {
+test("travel, home as a floor: every recorded country is home, with no claim about the whole year, and the caveat", () => {
   const travel = cardOf(render(<WrappedStory snapshot={wrapped({
     travel: {
       countries: { count: 1, atLeast: true }, currencies: { codes: ["EUR"], atLeast: true },
       days: [{ country: "DE", days: 212 }],
     },
   })} />), "travel")!;
-  assert.match(face(travel), /1\s*country all year: Germany\./);
+  /* A Source that did not record every payment may have paid abroad: "all year" is not known. */
+  assert.match(face(travel), /You paid in at least 1 country: Germany\./);
+  assert.doesNotMatch(travel, /all year/);
   assert.doesNotMatch(face(travel), /Outside|abroad|currenc/, "one currency at home is not worth a line");
   assert.deepEqual(srList(travel), [
-    "1 country all year: Germany",
+    "You paid in at least 1 country: Germany",
     "Germany: 212 days with a payment",
     "Some of your Sources did not record where every payment was made, so there may be more",
   ]);
@@ -369,6 +371,7 @@ test("travel, home with a second currency: the currencies get their own line, wi
   })} />), "travel")!;
   assert.match(face(travel), /You paid in at least 2 currencies\./);
   assert.doesNotMatch(face(travel), /may be more/, "every Source records a country");
+  assert.match(face(travel), /1\s*country all year: Germany\./, "an exact home year is the whole year");
 });
 
 test("travel, absent: no recorded country leaves the card out of the story", () => {

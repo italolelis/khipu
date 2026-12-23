@@ -11,7 +11,10 @@ import { countryName, dayMonth, lastCounted, listOf } from "../copy";
    THREE VERSIONS, CHOSEN BY THE FACTS, NEVER BY A GUESS:
      - abroad: a recorded country that is not home. The counts lead, and the
        country abroad with the most days is named;
-     - home: every recorded country is home ("1 country all year: Germany");
+     - home: every recorded country is home ("1 country all year: Germany"). When
+       the count is a floor, a Source may have paid abroad unrecorded, so the card
+       says what is known ("You paid in at least 1 country: Germany") and makes no
+       claim about the whole year;
      - none: no payment had a recorded country, so the facts carry no `travel`
        and the card is left out. A home year on no evidence is a claim the data
        cannot make.
@@ -86,6 +89,8 @@ export const travel: CardBuilder = ({ year, facts }) => {
 
   if (homeYear) {
     const homeDays = t.days[0]!.days;
+    const floor = t.countries.atLeast;
+    const lead = floor ? `You paid in at least 1 country: ${home}` : `1 country all year: ${home}`;
     /* One currency at home is the reporting currency itself: not worth a line. */
     const more = t.currencies.codes.length > 1
       ? `You paid in ${t.currencies.atLeast ? "at least " : ""}${currencies(t.currencies.codes.length)}` : null;
@@ -95,8 +100,14 @@ export const travel: CardBuilder = ({ year, facts }) => {
       surface: s,
       body: (
         <>
-          <div className="wr-fig wr-rise" style={{ fontSize: "44cqw", color: s.accent }}>1</div>
-          <h2 className="wr-rise" style={rise(0.1)}>country all year: {home}.</h2>
+          {floor ? (
+            <h2 className="wr-rise">{lead}.</h2>
+          ) : (
+            <>
+              <div className="wr-fig wr-rise" style={{ fontSize: "44cqw", color: s.accent }}>1</div>
+              <h2 className="wr-rise" style={rise(0.1)}>country all year: {home}.</h2>
+            </>
+          )}
           <Figure w={100} h={30} labels={[{ x: 2, y: 4, t: `${home}, home`, a: "l" }]}>
             <Primary x1={2} y={16} x2={98} color={s.fg} ply={s.bg} />
           </Figure>
@@ -105,7 +116,7 @@ export const travel: CardBuilder = ({ year, facts }) => {
           {caveat ? <p className="wr-small wr-foot wr-rise" style={rise(1.1)}>{caveat}.</p> : null}
         </>
       ),
-      srList: [`1 country all year: ${home}`, `${home}: ${days(homeDays)} with a payment`, ...(more ? [more] : []), ...(caveat ? [caveat] : [])],
+      srList: [lead, `${home}: ${days(homeDays)} with a payment`, ...(more ? [more] : []), ...(caveat ? [caveat] : [])],
       how: howOf(year, facts, t, 0, 0, null),
     };
   }
