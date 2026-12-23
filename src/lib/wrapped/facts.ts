@@ -55,6 +55,10 @@ import { portfolioFacts, type PortfolioFacts } from "./portfolio";
 /* --- #158 --- */
 import { investedShareOf, personalityOf, spendChangeOf, type Personality } from "./personality";
 /* --- end #158 --- */
+/* --- #155 --- */
+import { merchantFacts } from "./merchants";
+import { subscriptionFacts } from "./subscriptions";
+/* --- end #155 --- */
 
 /** Which shape `facts` has. Bump it when a field is removed or renamed, never when one is added. */
 export const FACTS_VERSION = 1;
@@ -131,6 +135,12 @@ export type WrappedFacts = {
   /** The money personality: three axes and the animal, or the Egg naming what was missing (`./personality.ts`). */
   personality?: Personality;
   /* --- end #158 --- */
+  /* --- #155 --- */
+  /** Where the money went, by merchant. Absent when nothing was spent in the window. */
+  merchant?: WrappedMerchant;
+  /** The tracked subscriptions active in the window. Absent when none were. */
+  subscriptions?: WrappedSubscriptions;
+  /* --- end #155 --- */
 };
 
 /* --- #154 --- */
@@ -174,6 +184,40 @@ export const SHARE_ALLOW_LIST: ReadonlyArray<{ fact: string; ticked: boolean }> 
   { fact: "travel.countries.count", ticked: false },
   /* --- end #157 --- */
 ];
+/* --- #155 --- */
+export type WrappedMerchant = {
+  /** The merchant paid on the most distinct days, named by the normaliser's `displayName`. */
+  mostVisited: { name: string; days: number };
+  /** The merchant with the largest spending over the window, in `currency`. */
+  mostSpent: { kind: "known"; name: string; amount: number } | { kind: "withheld"; reason: string };
+  /** Spending lines left out of the amounts because their currency had no rate on their day. */
+  unconverted: number;
+};
+
+export type WrappedSubscriptions = {
+  /** Tracked subscriptions whose life overlaps the window. */
+  count: number;
+  /** What they cost a year (`perYear`, summed), in `currency`, at the cutoff. */
+  costPerYear: Figure;
+  /** Counted, but with no price yet, so not in `costPerYear`. */
+  unpriced: number;
+  /** The one that started last, and when. */
+  newest: { name: string; since: string };
+};
+
+/**
+ * EVERY PATH IN THE FACTS THAT HOLDS A NAME THE READER'S OWN DATA GAVE IT: a
+ * merchant as the bank printed it, a subscription as the reader named it. The
+ * story's face may show them; a shared image never may (proposal § 11), so the
+ * share allow-list (#160) is checked against this list, and the API harness
+ * asserts no such name sits anywhere else in a snapshot.
+ */
+export const READER_NAMED = [
+  "merchant.mostVisited.name",
+  "merchant.mostSpent.name",
+  "subscriptions.newest.name",
+] as const;
+/* --- end #155 --- */
 
 /** The facts as a reader of `version` understands them. Throws for a version this Khipu cannot read. */
 export function readFacts(version: number, raw: unknown): WrappedFacts {
@@ -300,6 +344,12 @@ export async function computeFacts(
   const travel = countedThrough >= window.from ? await travelFacts(scope, window.from, countedThrough, currency) : undefined;
   /* --- end #157 --- */
 
+  /* --- #155 --- */
+  /* Over the days the intro counts: a partial month left out is left out here too. */
+  const merchant = await merchantFacts(scope, currency, window.from, countedThrough);
+  const subscriptions = await subscriptionFacts(scope, currency, window.from, window.through);
+  /* --- end #155 --- */
+
   async function lastYear(): Promise<{ kind: "comparable"; periods: Period[] } | { kind: "withheld"; reason: string }> {
     /* EVERY CONTRIBUTING SOURCE MUST HAVE BEEN THERE A WHOLE YEAR EARLIER. */
     const firsts = await scope.store.reports.firstTransactions([...rows.sources.values()].flat());
@@ -389,6 +439,10 @@ export async function computeFacts(
       investedShareOf({ moneyIn: total.netIncome, spent: t.fixed + t.variable, invested: t.invest }),
     ),
     /* --- end #158 --- */
+    /* --- #155 --- */
+    ...(merchant.facts ? { merchant: merchant.facts } : {}),
+    ...(subscriptions.facts ? { subscriptions: subscriptions.facts } : {}),
+    /* --- end #155 --- */
   };
 
   /* THE INPUTS, NOT THE OUTPUT: the months and counts the facts were computed from,
@@ -402,6 +456,9 @@ export async function computeFacts(
       portfolio: portfolio.inputs,
       /* --- end #156 --- */
     }))
+    /* --- #155 --- */
+    .update(JSON.stringify({ merchantLines: merchant.lines, subscriptions: subscriptions.inputs }))
+    /* --- end #155 --- */
     .digest("hex");
   return { facts, inputsHash };
 }

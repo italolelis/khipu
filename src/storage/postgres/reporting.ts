@@ -84,6 +84,7 @@ import type {
   /* --- wip/147-ai-goals --- */
   AiSpend,
   TransactionText,
+  WindowSpendLine, // #155
   UncategorisedTransaction,
   /* --- end wip/147-ai-goals --- */
 } from "@/domain/store";
@@ -653,5 +654,11 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
     },
 
     /* --- end wip/147-portfolio --- */
+
+    /* --- #155 --- */
+    async windowSpend(brokers: readonly string[], from: string, through: string): Promise<WindowSpendLine[]> {
+      return read<WindowSpendLine>(queries("window-spend"), [userId, [...brokers], from, through]);
+    },
+    /* --- end #155 --- */
   };
 }

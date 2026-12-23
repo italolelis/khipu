@@ -929,3 +929,140 @@ test("THE POPULATION LINE: GERMANY'S DATED, SOURCED SAVING RATE IS FROZEN INTO T
   }
 });
 /* --- end #158 --- */
+
+/* --- #155 --- */
+/* THE MERCHANT AND SUBSCRIPTIONS CARDS' FACTS. A merchant is grouped by the
+   subscriptions normaliser's `merchantKey` and named by its `displayName`; a visit
+   is a distinct day paid, not a transaction. Figures worked by hand from the rows. */
+type MerchantWire = {
+  most_visited: { name: string; days: number };
+  most_spent: { status: "KNOWN"; name: string; amount: { amount: number; currency: string } } | { status: "WITHHELD"; reason: string };
+  unconverted: number;
+};
+type SubscriptionsWire = {
+  count: number;
+  cost_per_year: { status: "KNOWN"; value: { amount: number; currency: string } } | { status: "WITHHELD"; reason: string };
+  unpriced: number;
+  newest: { name: string; since: string };
+};
+const merchantOf = (w: Wrapped) => (w as Wrapped & { merchant?: MerchantWire }).merchant;
+const subscriptionsOf = (w: Wrapped) => (w as Wrapped & { subscriptions?: SubscriptionsWire }).subscriptions;
+
+/** A payment at a merchant: the description is what the bank printed. */
+async function pay(scope: Scope, accountId: string, categoryId: string, date: string, amount: number, description: string) {
+  await scope.store.transactions.create({
+    accountId, date, amount, currency: "EUR", description, externalId: `wr-m-${randomUUID()}`, categoryId,
+  });
+}
+
+test("THE MOST-VISITED PLACE COUNTS DISTINCT DAYS PAID, AND THE PLACE WITH THE MOST SPEND IS ITS OWN FIGURE", async () => {
+  const o = await owner();
+  const h = await household(o.scope);
+  await h.tx("2026-01-02", 3000, h.c.salary);
+  /* Four payments at the café, three of them on one day: two days. */
+  for (const amount of [-4, -5, -6]) await pay(o.scope, h.account.id, h.c.food, "2026-03-07", amount, "CAFE KANTE");
+  await pay(o.scope, h.account.id, h.c.food, "2026-03-09", -200, "CAFE KANTE");
+  /* Three payments at the bakery on three days: three days, less money. */
+  for (const date of ["2026-04-01", "2026-04-02", "2026-04-03"]) await pay(o.scope, h.account.id, h.c.food, date, -3, "BAECKEREI KRAUS");
+  /* Outside the window: the day after the cutoff. */
+  for (const date of ["2026-12-23", "2026-12-24"]) await pay(o.scope, h.account.id, h.c.food, date, -1, "CAFE KANTE");
+
+  const m = merchantOf(await wrap(o.headers));
+  assert.ok(m, "a year with spending has a merchant card");
+  assert.deepEqual(m.most_visited, { name: "Baeckerei Kraus", days: 3 }, "three days beat four payments on two");
+  assert.deepEqual(m.most_spent, { status: "KNOWN", name: "Cafe Kante", amount: { amount: 215, currency: "EUR" } });
+  assert.equal(m.unconverted, 0);
+});
+
+test("TWO DESCRIPTIONS OF ONE MERCHANT ARE ONE PLACE, NAMED BY THE FORM THE BANK SENDS MOST", async () => {
+  const o = await owner();
+  const h = await household(o.scope);
+  /* The legal form is stripped by the merchant key, so these are one place. */
+  await pay(o.scope, h.account.id, h.c.food, "2026-05-01", -10, "REWE Markt GmbH");
+  await pay(o.scope, h.account.id, h.c.food, "2026-05-02", -10, "REWE MARKT");
+  await pay(o.scope, h.account.id, h.c.food, "2026-05-03", -10, "REWE MARKT");
+  await pay(o.scope, h.account.id, h.c.food, "2026-05-04", -25, "KIOSK AM ECK");
+  await pay(o.scope, h.account.id, h.c.food, "2026-05-05", -25, "KIOSK AM ECK");
+
+  const m = merchantOf(await wrap(o.headers))!;
+  assert.deepEqual(m.most_visited, { name: "Rewe Markt", days: 3 });
+  assert.deepEqual(m.most_spent, { status: "KNOWN", name: "Kiosk Am Eck", amount: { amount: 50, currency: "EUR" } });
+});
+
+test("MONEY IN, MONEY INVESTED AND MONEY MOVED BETWEEN OWN ACCOUNTS ARE NOT A MERCHANT; NO SPENDING, NO CARD", async () => {
+  const o = await owner();
+  const h = await household(o.scope);
+  await h.tx("2026-02-01", 3000, h.c.salary);
+  await h.tx("2026-02-02", -500, h.c.invest);
+  await o.scope.store.transactions.create({
+    accountId: h.account.id, date: "2026-02-03", amount: -700, currency: "EUR", description: "To savings",
+    externalId: `wr-m-${randomUUID()}`, isInternal: true,
+  });
+  const w = await wrap(o.headers);
+  assert.equal(merchantOf(w), undefined, "the merchant card is left out when nothing was spent");
+});
+
+test("SUBSCRIPTIONS: THOSE ACTIVE AT ANY POINT IN THE WINDOW, WHAT THEY COST A YEAR, AND THE NEWEST", async () => {
+  const o = await owner();
+  const h = await household(o.scope);
+  await h.tx("2026-01-02", 3000, h.c.salary);
+  const sub = (s: Parameters<Scope["store"]["subscriptions"]["create"]>[0]) => o.scope.store.subscriptions.create(s);
+  /* Counted: 12 a month since 2025 (144 a year), 60 a year since March, and one that
+     ended in May (5 a month, 60 a year): the cost a year is what each costs a year. */
+  await sub({ name: "Streaming", amount: 12, currency: "EUR", cycle: "monthly", startedOn: "2025-06-01", status: "active" });
+  await sub({ name: "Cloud storage", amount: 60, currency: "EUR", cycle: "yearly", startedOn: "2026-03-03", status: "active" });
+  await sub({ name: "Gym", amount: 5, currency: "EUR", cycle: "monthly", startedOn: "2024-01-01", endedOn: "2026-05-31", status: "ended" });
+  /* Not counted: ended before the window, ignored, and started after the cutoff. */
+  await sub({ name: "Old magazine", amount: 8, currency: "EUR", cycle: "monthly", startedOn: "2023-01-01", endedOn: "2025-11-30", status: "ended" });
+  await sub({ name: "Not a subscription", amount: 99, currency: "EUR", cycle: "monthly", startedOn: "2026-02-01", status: "ignored" });
+  await sub({ name: "Next year's", amount: 7, currency: "EUR", cycle: "monthly", startedOn: "2026-12-23", status: "active" });
+
+  const s = subscriptionsOf(await wrap(o.headers));
+  assert.ok(s, "a year with tracked subscriptions has the card");
+  assert.equal(s.count, 3);
+  assert.deepEqual(s.cost_per_year, { status: "KNOWN", value: { amount: 264, currency: "EUR" }, provenance: "REPORTED" });
+  assert.equal(s.unpriced, 0);
+  assert.deepEqual(s.newest, { name: "Cloud storage", since: "2026-03-03" });
+});
+
+test("SUBSCRIPTIONS: ONE WITH NO PRICE IS COUNTED AND NAMED AS UNPRICED, NOT PRICED AT ZERO; NONE TRACKED, NO CARD", async () => {
+  const none = await owner();
+  const a = await household(none.scope);
+  await a.tx("2026-01-02", 3000, a.c.salary);
+  assert.equal(subscriptionsOf(await wrap(none.headers)), undefined);
+
+  const o = await owner();
+  const h = await household(o.scope);
+  await h.tx("2026-01-02", 3000, h.c.salary);
+  await o.scope.store.subscriptions.create({ name: "Streaming", amount: 10, currency: "EUR", cycle: "monthly", startedOn: "2025-01-01", status: "active" });
+  await o.scope.store.subscriptions.create({ name: "Phone", amount: null, currency: "EUR", cycle: "monthly", startedOn: "2025-01-01", status: "active" });
+  const s = subscriptionsOf(await wrap(o.headers))!;
+  assert.equal(s.count, 2);
+  assert.equal(s.unpriced, 1);
+  assert.deepEqual(s.cost_per_year, { status: "KNOWN", value: { amount: 120, currency: "EUR" }, provenance: "REPORTED" });
+});
+
+test("MERCHANT AND SUBSCRIPTION NAMES ARE THE READER'S DATA: THEY SIT ONLY AT THE PATHS NAMED AS NEVER SHARED", async () => {
+  const { READER_NAMED } = await import("@/lib/wrapped/facts");
+  const { getWrapped } = await import("@/services/wrapped");
+  const o = await owner();
+  const h = await household(o.scope);
+  await h.tx("2026-01-02", 3000, h.c.salary);
+  await pay(o.scope, h.account.id, h.c.food, "2026-06-01", -9, "UNIQUE PLACE ONE");
+  await pay(o.scope, h.account.id, h.c.food, "2026-06-02", -9, "UNIQUE PLACE ONE");
+  await pay(o.scope, h.account.id, h.c.food, "2026-06-03", -90, "UNIQUE PLACE TWO");
+  await o.scope.store.subscriptions.create({ name: "Unique subscription", amount: 3, currency: "EUR", cycle: "monthly", startedOn: "2026-01-01", status: "active" });
+  await wrap(o.headers);
+  const snapshot = await getWrapped(sessionContext(o.scope), { year: 2026 });
+
+  /* Every string in the facts that holds one of those names, by its path. */
+  const found: string[] = [];
+  const walk = (v: unknown, path: string) => {
+    if (typeof v === "string" && /unique/i.test(v)) found.push(path);
+    else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, path ? `${path}.${k}` : k);
+  };
+  walk(snapshot.facts, "");
+  assert.deepEqual(found.sort(), [...READER_NAMED].sort(),
+    "a name reached a path the share allow-list (#160) does not know to keep out");
+});
+/* --- end #155 --- */

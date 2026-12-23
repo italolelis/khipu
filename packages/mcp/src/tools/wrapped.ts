@@ -15,7 +15,7 @@
    assistant follows it with `wait_for_job`, then reads the year with `get_wrapped`.
 --------------------------------------------------------------------------- */
 import { z } from "zod/v4";
-import { Money, NumberFigure, Withheld, describeFigure } from "../figures.js";
+import { Money, MoneyFigure, NumberFigure, Withheld, describeFigure } from "../figures.js";
 import { dropNulls } from "../compact.js";
 import { defineTool, success } from "../tool.js";
 import { Job } from "./job.js";
@@ -101,6 +101,19 @@ export const Wrapped = z.object({
     }).optional(),
   }).optional(),
   /* --- end #158 --- */
+  /* --- #155 --- */
+  merchant: z.object({
+    most_visited: z.object({ name: z.string(), days: z.number() }),
+    most_spent: z.discriminatedUnion("status", [
+      z.object({ status: z.literal("KNOWN"), name: z.string(), amount: Money }), Withheld,
+    ]),
+    unconverted: z.number(),
+  }).optional(),
+  subscriptions: z.object({
+    count: z.number(), cost_per_year: MoneyFigure, unpriced: z.number(),
+    newest: z.object({ name: z.string(), since: z.string() }),
+  }).optional(),
+  /* --- end #155 --- */
 });
 
 type WrappedWire = z.infer<typeof Wrapped>;
@@ -160,6 +173,10 @@ export const getWrapped = defineTool({
         : `personality: the Egg, missing ${p.missing.join(", ")}`);
     }
     /* --- end #158 --- */
+    /* --- #155 --- */
+    if (w.merchant) parts.push(`most visited: ${w.merchant.most_visited.name} on ${w.merchant.most_visited.days} days`);
+    if (w.subscriptions) parts.push(`${w.subscriptions.count} subscriptions, ${describeFigure("cost a year", w.subscriptions.cost_per_year)}`);
+    /* --- end #155 --- */
     return success(w, `${parts.join("; ")}.`);
   },
 });

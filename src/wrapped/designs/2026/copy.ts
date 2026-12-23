@@ -75,3 +75,9 @@ export function signedPercent(n: number): string {
   return `${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(r).toFixed(1)}%`;
 }
 /* --- end #156 --- */
+/* --- #155 --- */
+const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+
+/** 3 → "three": a small count in a sentence reads as a word. Above ten, digits. */
+export const numberWord = (n: number) => WORDS[n] ?? n.toLocaleString("en-GB");
+/* --- end #155 --- */

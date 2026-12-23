@@ -43,6 +43,9 @@ export const css = `
 /* --- #157 --- */
 .wr-fl.l { transform: none; }
 /* --- end #157 --- */
+/* --- #155 --- */
+.wr-fl.l { transform: translate(0, -50%); }
+/* --- end #155 --- */
 
 @keyframes wr-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes wr-fade { from { opacity: 0; } }
