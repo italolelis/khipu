@@ -43,6 +43,12 @@ import { institutionLabel } from "@/lib/sources/registry";
 import { parentIn } from "@/lib/category-tree";
 /* --- end #154 --- */
 import { wrappedWindow, type WrappedCutoff } from "./cutoff";
+/* --- #157 --- */
+import { getAdapter } from "@/lib/sources/registry";
+import { legacyRoute } from "@/lib/sources/spans";
+import type { RowRoute } from "@/domain/transactions";
+import type { TransactionRecord } from "@/domain/reporting";
+/* --- end #157 --- */
 
 /** Which shape `facts` has. Bump it when a field is removed or renamed, never when one is added. */
 export const FACTS_VERSION = 1;
@@ -107,6 +113,10 @@ export type WrappedFacts = {
     ranked: { kind: "known"; biggest: string; quietest: string } | { kind: "withheld"; reason: string };
   };
   /* --- end #154 --- */
+  /* --- #157 --- */
+  /** Where the year's payments were made. Absent when no Source in the window recorded a country. */
+  travel?: TravelFacts;
+  /* --- end #157 --- */
 };
 
 /* --- #154 --- */
@@ -121,6 +131,35 @@ export type CategoryChange =
   | { kind: "none-rose" }
   | { kind: "withheld"; reason: string };
 /* --- end #154 --- */
+
+/* --- #157 --- */
+export type TravelFacts = {
+  /** The reader's country of residence (ISO 3166-1 alpha-2), or null when it is not set: then nothing is home or abroad. */
+  home: string | null;
+  /** Distinct countries with a payment, home included. `atLeast` when a Source in the window cannot record one. */
+  countries: { count: number; atLeast: boolean };
+  /** The currencies payments were made in, plus the reporting currency, sorted. `atLeast` as for countries. */
+  currencies: { codes: string[]; atLeast: boolean };
+  /** Distinct dates with a payment in each country, most first, then by code. */
+  days: Array<{ country: string; days: number }>;
+  /** The Sources in the window that cannot record a country, by name: why `countries.atLeast`. */
+  noCountry: string[];
+  /** The Sources in the window that cannot record what a foreign payment charged: why `currencies.atLeast`. */
+  noOriginalAmount: string[];
+};
+/* --- end #157 --- */
+
+/**
+ * What a share image may carry (proposal § 11), as paths into the facts, and
+ * whether each starts ticked. The share sheet (#160) reads this list and nothing
+ * else. NEVER an amount, a merchant, an account or a country name: a count is a
+ * figure about the reader, a name is where they were.
+ */
+export const SHARE_ALLOW_LIST: ReadonlyArray<{ fact: string; ticked: boolean }> = [
+  /* --- #157 --- */
+  { fact: "travel.countries.count", ticked: false },
+  /* --- end #157 --- */
+];
 
 /** The facts as a reader of `version` understands them. Throws for a version this Khipu cannot read. */
 export function readFacts(version: number, raw: unknown): WrappedFacts {
@@ -243,6 +282,9 @@ export async function computeFacts(
   const lastYearWindow = await lastYear();
   const lastYearSavingsRate: Figure = lastYearWindow.kind === "withheld"
     ? lastYearWindow : rateOf(combine(lastYearWindow.periods, currency));
+  /* --- #157 --- */
+  const travel = countedThrough >= window.from ? await travelFacts(scope, window.from, countedThrough, currency) : undefined;
+  /* --- end #157 --- */
 
   async function lastYear(): Promise<{ kind: "comparable"; periods: Period[] } | { kind: "withheld"; reason: string }> {
     /* EVERY CONTRIBUTING SOURCE MUST HAVE BEEN THERE A WHOLE YEAR EARLIER. */
@@ -317,6 +359,9 @@ export async function computeFacts(
     categories: { top, uncategorised: round2(thisYear.uncategorised), biggestChange },
     months: { spend: monthSpend, ranked: rankMonths(monthSpend.filter((m) => !m.partial)) },
     /* --- end #154 --- */
+    /* --- #157 --- */
+    ...(travel ? { travel } : {}),
+    /* --- end #157 --- */
   };
 
   /* THE INPUTS, NOT THE OUTPUT: the months and counts the facts were computed from,
@@ -325,6 +370,7 @@ export async function computeFacts(
     .update(JSON.stringify({
       year, cutoff: cutoff.text, currency, counted, rows: rows.transactions,
       /* --- #154 --- */ categoryRows, /* --- end #154 --- */
+      /* --- #157 --- */ travel, /* --- end #157 --- */
     }))
     .digest("hex");
   return { facts, inputsHash };
@@ -412,3 +458,77 @@ function changeOf(
   return best ? { kind: "known", name: best.name, rise: round2(best.rise) } : { kind: "none-rose" };
 }
 /* --- end #154 --- */
+/* --- #157 ----------------------------------------------------------------------
+   TRAVEL (proposal § 9): where the year's payments were made, from the country a
+   Source recorded on each one (#150) and the currency it was made in (#151).
+
+   A PAYMENT is a row that is not internal and moves money out. A refund is not a
+   place you paid, and an own-account move, a currency conversion between your own
+   Wise balances among them, is not a payment at all.
+
+   "AT LEAST" IS DECIDED BY WHAT EACH SOURCE'S ADAPTER DECLARES (`capabilities.
+   countries`, `capabilities.originalAmounts`), for the Route its rows came by,
+   never by whether its rows happen to carry a country: a Source that cannot record
+   one and a reader who stayed home look the same in the table. bunq read through
+   an Aggregator is not bunq's API, and records nothing. A row typed in by hand
+   records neither.
+
+   NO CARD WITHOUT EVIDENCE. When no payment in the window has a country there is
+   no section at all, rather than a home year the data cannot support.
+--------------------------------------------------------------------------- */
+
+/** Whether rows of `institution` that came by `route` can carry `what`, as its adapter declares. */
+function declares(institution: string | null, route: RowRoute, what: "countries" | "originalAmounts"): boolean {
+  const adapter = institution ? getAdapter(institution) : undefined;
+  if (!adapter) return false;
+  const own: RowRoute = adapter.kind === "api" ? "api" : "statement";
+  return route === own && adapter.capabilities[what] === "records";
+}
+
+const BY_HAND = "transactions you added by hand";
+const PAGE = 1000;
+
+async function travelFacts(scope: Scope, from: string, to: string, currency: string): Promise<TravelFacts | undefined> {
+  const payments: TransactionRecord[] = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const page = await scope.store.reports.transactionPage({
+      view: "all", q: null, categoryId: null, accountId: null, from, to, direction: "out", kind: null, bucket: null,
+    }, PAGE, offset);
+    payments.push(...page.filter((r) => !r.isInternal && r.amount < 0));
+    if (page.length < PAGE) break;
+  }
+
+  /* Which Source, by which Route, delivered the payments: the days each Route
+     delivered to each paying account. Manual rows are not in `routeDays`. */
+  const paying = [...new Set(payments.filter((r) => !r.isManual).map((r) => r.accountId))];
+  const routes = new Map<string, { institution: string | null; route: RowRoute }>();
+  for (const d of await scope.store.reports.routeDays(paying, from, to)) {
+    const route = d.route ?? legacyRoute(d.institution);
+    routes.set(`${d.institution}\n${route}`, { institution: d.institution, route });
+  }
+  const missing = (what: "countries" | "originalAmounts") => [
+    ...new Set([...routes.values()].filter((r) => !declares(r.institution, r.route, what)).map((r) => institutionLabel(r.institution))),
+  ].sort().concat(payments.some((r) => r.isManual) ? [BY_HAND] : []);
+
+  const dates = new Map<string, Set<string>>();
+  for (const r of payments) {
+    if (!r.country) continue;
+    dates.set(r.country, (dates.get(r.country) ?? new Set()).add(r.date));
+  }
+  if (dates.size === 0) return undefined;
+
+  const days = [...dates].map(([country, ds]) => ({ country, days: ds.size }))
+    .sort((a, b) => b.days - a.days || a.country.localeCompare(b.country));
+  const codes = [...new Set([currency, ...payments.map((r) => r.originalCurrency ?? r.currency)])].sort();
+  const noCountry = missing("countries");
+  const noOriginalAmount = missing("originalAmounts");
+  return {
+    home: (await scope.store.meta.read())?.residence ?? null,
+    countries: { count: days.length, atLeast: noCountry.length > 0 },
+    currencies: { codes, atLeast: noOriginalAmount.length > 0 },
+    days,
+    noCountry,
+    noOriginalAmount,
+  };
+}
+/* --- end #157 --- */

@@ -37,6 +37,9 @@ export const css = `
 .wr-fl.r { transform: translate(-100%, -50%); }
 .wr-fl.c { transform: translate(-50%, 0); text-align: center; }
 .wr-fl.b { font-weight: 600; color: var(--wr-fg); }
+/* --- #157 --- */
+.wr-fl.l { transform: none; }
+/* --- end #157 --- */
 
 @keyframes wr-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes wr-fade { from { opacity: 0; } }

@@ -39,6 +39,12 @@ export const bunqAdapter: SourceAdapter = {
     "key cannot be switched afterwards — create a new one.",
   capabilities: {
     accounts: true, transactions: true, balances: "reports", holdings: false, incremental: true,
+    /* --- #157 --- */
+    /* #150: the counterparty's country, for a payment bunq geolocated (made at a
+       place). A transfer has none because it was made nowhere, not because bunq
+       could not say. bunq states no original amount, so `originalAmounts` is absent. */
+    countries: "records",
+    /* --- end #157 --- */
   },
   backfill: { speed: "quick" },
   credentialFields: [

@@ -57,6 +57,16 @@ type Wrapped = {
     savings_rate: Fig; last_year_savings_rate: Fig; months_spent_over_income: string[];
   };
   sync_failures: string[];
+  /* --- #157 --- */
+  travel?: {
+    home: string | null;
+    countries: { count: number; at_least: boolean };
+    currencies: { codes: string[]; at_least: boolean };
+    days: Array<{ country: string; days: number }>;
+    no_country: string[];
+    no_original_amount: string[];
+  };
+  /* --- end #157 --- */
 };
 type Job = { id: string; status: string; message: string | null };
 const PROBLEM = "https://khipu.money/problems/";
@@ -586,3 +596,112 @@ test("A MONTH ENTERED BY HAND COUNTS ITS OWN LINES, NOT THE ROWS IT COVERS, IN T
   assert.deepEqual(w.months!.spend.map((m) => [m.month, m.amount.amount]), [["2026-02", 300], ["2026-03", 1240]]);
 });
 /* --- end #154 --- */
+/* --- #157 --- */
+/* THE TRAVEL CARD'S FACTS. A country counts only where a Source recorded it, and
+   whether a Source CAN record one is what its adapter declares (bunq's API does,
+   for payments made at a place), never whether its rows happen to carry one. */
+
+/** A second account at `institution`, its rows arriving by `route`, with the payments given. */
+async function travelSource(scope: Scope, institution: string, route: "api" | "statement" | "aggregator" | null = null) {
+  const account = await scope.store.accounts.create({
+    name: institution, sourceKey: `${institution}-${randomUUID()}`, institution, kind: "checking", currency: "EUR",
+  });
+  let n = 0;
+  return (date: string, amount: number, extra: {
+    country?: string; originalAmount?: number; originalCurrency?: string; isInternal?: boolean; isManual?: boolean;
+  } = {}) => scope.store.transactions.create({
+    accountId: account.id, date, amount, currency: "EUR", description: `${institution} ${n}`,
+    externalId: `${institution}-${n++}`, route: extra.isManual ? null : route, ...extra,
+  });
+}
+
+test("TRAVEL: COUNTRIES AND DAYS FROM THE SOURCE THAT RECORDS THEM, AND 'AT LEAST' NAMING THE ONE THAT CANNOT", async () => {
+  const o = await owner();
+  await o.scope.store.meta.save({ residence: "DE" });
+  const bunq = await travelSource(o.scope, "bunq", "api");
+  const ing = await travelSource(o.scope, "ing", "statement");
+  /* Spain on two dates (two payments on the 3rd count once), Portugal on one, home on one. */
+  await bunq("2026-07-03", -12, { country: "ES" });
+  await bunq("2026-07-03", -40, { country: "ES" });
+  await bunq("2026-07-04", -9, { country: "ES" });
+  await bunq("2026-07-10", -20, { country: "PT" });
+  await bunq("2026-03-01", -5, { country: "DE" });
+  /* A refund is not a payment, and a row outside the window is not the year's. */
+  await bunq("2026-07-11", 20, { country: "FR" });
+  await bunq("2026-12-23", -20, { country: "IT" });
+  /* A transfer bunq sent with no place: the Source can record a country, this row has none. */
+  await bunq("2026-05-01", -100);
+  await ing("2026-06-01", -30);
+
+  const w = await wrap(o.headers);
+  assert.ok(w.travel, "bunq can record a country, so the year has a travel card");
+  assert.equal(w.travel.home, "DE");
+  assert.deepEqual(w.travel.countries, { count: 3, at_least: true });
+  assert.deepEqual(w.travel.days, [
+    { country: "ES", days: 2 }, { country: "DE", days: 1 }, { country: "PT", days: 1 },
+  ]);
+  assert.deepEqual(w.travel.no_country, ["ING (DE)"], "ING's statement cannot record a country");
+});
+test("TRAVEL: A SOURCE THAT ONLY RECEIVED MONEY IS NOT A GAP, SO A HOME YEAR FROM BUNQ ALONE IS EXACT", async () => {
+  const o = await owner();
+  await o.scope.store.meta.save({ residence: "DE" });
+  const bunq = await travelSource(o.scope, "bunq", "api");
+  const ing = await travelSource(o.scope, "ing", "statement");
+  await bunq("2026-02-01", -5, { country: "DE" });
+  await bunq("2026-02-02", -5, { country: "DE" });
+  /* ING only paid the salary in: no payment there could have been abroad. */
+  await ing("2026-02-01", 3000);
+  const w = await wrap(o.headers);
+  assert.deepEqual(w.travel?.countries, { count: 1, at_least: false });
+  assert.deepEqual(w.travel?.days, [{ country: "DE", days: 2 }]);
+  assert.deepEqual(w.travel?.no_country, []);
+});
+
+test("TRAVEL: NO CARD WHEN NO PAYMENT HAS A RECORDED COUNTRY, AND BUNQ THROUGH AN AGGREGATOR CANNOT RECORD ONE", async () => {
+  const none = await owner();
+  const ing = await travelSource(none.scope, "ing", "statement");
+  await ing("2026-06-01", -30);
+  assert.equal((await wrap(none.headers)).travel, undefined, "ING alone cannot record a country");
+
+  const placeless = await owner();
+  const bunq = await travelSource(placeless.scope, "bunq", "api");
+  await bunq("2026-06-01", -30);
+  assert.equal((await wrap(placeless.headers)).travel, undefined, "bunq could have, and recorded nothing: no home year on no evidence");
+
+  const mixed = await owner();
+  const api = await travelSource(mixed.scope, "bunq", "api");
+  const via = await travelSource(mixed.scope, "bunq", "aggregator");
+  await api("2026-06-01", -30, { country: "NL" });
+  await via("2026-06-02", -30);
+  const w = await wrap(mixed.headers);
+  assert.deepEqual(w.travel?.countries, { count: 1, at_least: true });
+  assert.deepEqual(w.travel?.no_country, ["bunq"], "the Aggregator's Route records no country");
+});
+test("TRAVEL: CURRENCIES ARE WHAT PAYMENTS WERE MADE IN PLUS THE REPORTING CURRENCY, AND AN OWN CONVERSION IS NOT ONE", async () => {
+  const o = await owner();
+  const bunq = await travelSource(o.scope, "bunq", "api");
+  const tr = await travelSource(o.scope, "traderepublic", "statement");
+  await bunq("2026-08-01", -30, { country: "GB" });
+  /* Trade Republic records what a foreign payment charged: two in GBP, one in CHF. */
+  await tr("2026-08-01", -23, { originalAmount: -20, originalCurrency: "GBP" });
+  await tr("2026-08-02", -11, { originalAmount: -10, originalCurrency: "GBP" });
+  await tr("2026-09-01", -52, { originalAmount: -50, originalCurrency: "CHF" });
+  /* Moving money into your own USD balance is internal: not a payment in dollars. */
+  await tr("2026-09-02", -100, { originalAmount: -108, originalCurrency: "USD", isInternal: true });
+  const w = await wrap(o.headers);
+  assert.deepEqual(w.travel?.currencies, { codes: ["CHF", "EUR", "GBP"], at_least: true });
+  assert.deepEqual(w.travel?.no_original_amount, ["bunq"], "bunq states no original amount");
+  assert.deepEqual(w.travel?.no_country, ["Trade Republic"]);
+});
+
+test("TRAVEL: A PAYMENT TYPED IN BY HAND RECORDS NEITHER A COUNTRY NOR A CURRENCY, AND IS NAMED AS SUCH", async () => {
+  const o = await owner();
+  const bunq = await travelSource(o.scope, "bunq", "api");
+  await bunq("2026-08-01", -30, { country: "GB" });
+  await bunq("2026-08-03", -12, { isManual: true });
+  const w = await wrap(o.headers);
+  assert.deepEqual(w.travel?.countries, { count: 1, at_least: true });
+  assert.deepEqual(w.travel?.no_country, ["transactions you added by hand"]);
+  assert.deepEqual(w.travel?.no_original_amount, ["bunq", "transactions you added by hand"]);
+});
+/* --- end #157 --- */

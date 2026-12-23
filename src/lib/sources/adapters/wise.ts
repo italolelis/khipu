@@ -159,6 +159,11 @@ export const wiseAdapter: SourceAdapter = {
     "personal accounts, so the file is the only route.",
   capabilities: {
     accounts: true, transactions: true, balances: "reports", holdings: false, incremental: false,
+    /* --- #157 --- */
+    /* #151: money out into another currency carries `Exchange To`; a payment from a
+       balance already in that currency is in it, so the row's own currency says so. */
+    originalAmounts: "records",
+    /* --- end #157 --- */
   },
 
   detect(fileName, head) {

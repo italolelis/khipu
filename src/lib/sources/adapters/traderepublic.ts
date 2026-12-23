@@ -124,6 +124,10 @@ export const tradeRepublicAdapter: SourceAdapter = {
        (docs/research/tax-germany-research.md § Sources). Its income is Anlage
        KAP Zeile 7's, built from these rows; only the tax lines stay withheld. */
     taxAtSource: { payments: "gross", deductsFor: [{ country: "DE" }], breakdown: "lump" },
+    /* --- #157 --- */
+    /* #151: a card payment abroad carries the export's own original_amount/_currency. */
+    originalAmounts: "records",
+    /* --- end #157 --- */
   },
 
   detect(fileName, head) {

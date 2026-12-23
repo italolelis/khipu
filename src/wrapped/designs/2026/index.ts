@@ -5,6 +5,9 @@ import { money } from "./cards/money";
 import { categories } from "./cards/categories";
 import { months } from "./cards/months";
 /* --- end #154 --- */
+/* --- #157 --- */
+import { travel } from "./cards/travel";
+/* --- end #157 --- */
 import { css } from "./style";
 
 /* ---------------------------------------------------------------------------
@@ -24,6 +27,9 @@ export const design2026: WrappedDesign = {
     intro,
     money,
     /* --- #154 --- */ categories, /* --- end #154 --- */
+    /* --- #157 --- */
+    travel,
+    /* --- end #157 --- */
     /* --- #154 --- */ months, /* --- end #154 --- */
   ],
 };

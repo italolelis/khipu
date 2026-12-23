@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { all, attr, element, FORBIDDEN, mockNavigation, privacyContract, reading, render, text } from "./render";
 import { wrapped, withheld } from "./wrapped-fixture";
+/* --- #157 --- */
+import { SHARE_ALLOW_LIST } from "@/lib/wrapped/facts";
+/* --- end #157 --- */
 
 mockNavigation("/insights/wrapped/2026");
 
@@ -296,3 +299,102 @@ test("no NaN, undefined or Infinity on the categories and months cards, at their
   }
 });
 /* --- end #154 --- */
+/* --- #157 --- */
+/* THE TRAVEL CARD. Three versions, chosen by the facts: abroad (a recorded country
+   that is not home), home (every recorded country is home), and none at all (no
+   travel section, because no payment had a recorded country). */
+
+test("travel, abroad: the counts lead, the country abroad with the most days is named, and 'at least' when a Source cannot record one", () => {
+  const travel = cardOf(render(<WrappedStory snapshot={wrapped()} />), "travel")!;
+  assert.match(face(travel), /You paid in at least 5 countries and 3 currencies\./);
+  assert.match(face(travel), /Outside Germany, you paid on the most days in Spain: 11\./);
+  assert.match(face(travel), /Some of your Sources do not record where you paid, so there may be more\./);
+  assert.deepEqual(srList(travel), [
+    "You paid in at least 5 countries and 3 currencies",
+    "Germany, home: 180 days with a payment",
+    "Spain: 11 days with a payment",
+    "Portugal: 6 days with a payment",
+    "United Kingdom: 4 days with a payment",
+    "Switzerland: 2 days with a payment",
+    "Outside Germany, you paid on the most days in Spain: 11",
+    "Some of your Sources do not record where you paid, so there may be more",
+  ]);
+  assert.match(howOf(travel), /ING \(DE\) does not record where a payment was made/);
+  assert.match(howOf(travel), /bunq does not record what a payment in another currency charged/);
+  assert.match(howOf(travel), /never works it out from a shop's name/);
+});
+
+test("travel, exact: no 'at least' and no caveat when every Source records a country, and 'at least' sits where it belongs", () => {
+  const exact = cardOf(render(<WrappedStory snapshot={wrapped({
+    travel: { countries: { count: 5, atLeast: false }, currencies: { codes: ["CHF", "EUR", "GBP"], atLeast: false }, noCountry: [], noOriginalAmount: [] },
+  })} />), "travel")!;
+  assert.match(face(exact), /You paid in 5 countries and 3 currencies\./);
+  assert.doesNotMatch(face(exact), /at least|may be more/);
+  assert.doesNotMatch(howOf(exact), /does not record/);
+
+  const heading = (countries: boolean, currencies: boolean) => srList(cardOf(render(<WrappedStory snapshot={wrapped({
+    travel: { countries: { count: 5, atLeast: countries }, currencies: { codes: ["CHF", "EUR", "GBP"], atLeast: currencies } },
+  })} />), "travel")!)[0];
+  assert.equal(heading(false, true), "You paid in 5 countries and at least 3 currencies");
+  assert.equal(heading(true, false), "You paid in 3 currencies and at least 5 countries");
+});
+
+test("travel, home: every recorded country is home, said plainly, with the caveat when a Source cannot record one", () => {
+  const travel = cardOf(render(<WrappedStory snapshot={wrapped({
+    travel: {
+      countries: { count: 1, atLeast: true }, currencies: { codes: ["EUR"], atLeast: true },
+      days: [{ country: "DE", days: 212 }],
+    },
+  })} />), "travel")!;
+  assert.match(face(travel), /1\s*country all year: Germany\./);
+  assert.doesNotMatch(face(travel), /Outside|abroad|currenc/, "one currency at home is not worth a line");
+  assert.deepEqual(srList(travel), [
+    "1 country all year: Germany",
+    "Germany: 212 days with a payment",
+    "Some of your Sources do not record where you paid, so there may be more",
+  ]);
+});
+
+test("travel, home with a second currency: the currencies get their own line, with 'at least' when it is a floor", () => {
+  const travel = cardOf(render(<WrappedStory snapshot={wrapped({
+    travel: { countries: { count: 1, atLeast: false }, currencies: { codes: ["EUR", "USD"], atLeast: true }, days: [{ country: "DE", days: 40 }] },
+  })} />), "travel")!;
+  assert.match(face(travel), /You paid in at least 2 currencies\./);
+  assert.doesNotMatch(face(travel), /may be more/, "every Source records a country");
+});
+
+test("travel, absent: no recorded country leaves the card out of the story", () => {
+  const snapshot = wrapped();
+  delete (snapshot.facts as { travel?: unknown }).travel;
+  const html = render(<WrappedStory snapshot={snapshot} />);
+  assert.equal(cardOf(html, "travel"), null);
+  assert.ok(!/data-card="travel"/.test(html));
+});
+
+test("travel, residence not set: no country is called home or abroad, and none is named as the most visited", () => {
+  const travel = cardOf(render(<WrappedStory snapshot={wrapped({ travel: { home: null } })} />), "travel")!;
+  assert.match(face(travel), /You paid in at least 5 countries and 3 currencies\./);
+  assert.doesNotMatch(face(travel), /home|Outside|most days/);
+  assert.ok(srList(travel).includes("Germany: 180 days with a payment"));
+  assert.match(howOf(travel), /country of residence is not set/);
+});
+
+test("travel: no NaN, undefined or Infinity on any version", () => {
+  for (const travel of [
+    {}, { home: null }, { days: [{ country: "DE", days: 1 }], countries: { count: 1, atLeast: false } },
+    { days: [{ country: "ES", days: 1 }], countries: { count: 1, atLeast: false } },
+  ]) {
+    assert.doesNotMatch(render(<WrappedStory snapshot={wrapped({ travel })} />), FORBIDDEN);
+  }
+});
+
+test("the share allow-list carries the country count, unticked, and never a country", () => {
+  const facts = wrapped().facts as unknown as Record<string, unknown>;
+  const at = (path: string) => path.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], facts);
+  const travel = SHARE_ALLOW_LIST.filter((s) => s.fact.startsWith("travel."));
+  assert.deepEqual(travel, [{ fact: "travel.countries.count", ticked: false }]);
+  for (const s of SHARE_ALLOW_LIST) {
+    assert.equal(typeof at(s.fact), "number", `${s.fact} is a figure, not a name`);
+  }
+});
+/* --- end #157 --- */

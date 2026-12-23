@@ -60,6 +60,19 @@ export const FACTS: WrappedFacts = {
     ranked: { kind: "known", biggest: "2026-08", quietest: "2026-11" },
   },
   /* --- end #154 --- */
+  /* --- #157 --- */
+  travel: {
+    home: "DE",
+    countries: { count: 5, atLeast: true },
+    currencies: { codes: ["CHF", "EUR", "GBP"], atLeast: true },
+    days: [
+      { country: "DE", days: 180 }, { country: "ES", days: 11 }, { country: "PT", days: 6 },
+      { country: "GB", days: 4 }, { country: "CH", days: 2 },
+    ],
+    noCountry: ["ING (DE)"],
+    noOriginalAmount: ["bunq"],
+  },
+  /* --- end #157 --- */
 };
 
 /** The 2026 snapshot, with any section of its facts replaced. */

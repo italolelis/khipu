@@ -80,3 +80,30 @@ test("GET_WRAPPED NAMES THE TOP CATEGORY AND THE BIGGEST AND QUIETEST MONTH IN I
   } finally { await mcp.close(); }
 });
 /* --- end #154 --- */
+
+/* --- #157 --- */
+test("THE SUMMARY COUNTS COUNTRIES AND SAYS 'AT LEAST' WHEN A SOURCE CANNOT RECORD ONE", async () => {
+  const scope = await owner();
+  const bunq = await scope.store.accounts.create({
+    name: "bunq", sourceKey: `bunq-${scope.userId}`, institution: "bunq", kind: "checking", currency: "EUR",
+  });
+  const ing = (await scope.store.accounts.list()).find((a) => a.institution === "ing")!;
+  await scope.store.transactions.create({
+    accountId: bunq.id, date: "2026-07-03", amount: -12, currency: "EUR", description: "cafe", externalId: "b1", country: "ES", route: "api",
+  });
+  await scope.store.transactions.create({
+    accountId: ing.id, date: "2026-07-04", amount: -30, currency: "EUR", description: "shop", externalId: "i1",
+  });
+  const mcp = await startMcp({ permissions: ["khipu.wrapped.read", "khipu.wrapped.write", "khipu.jobs.read"], scope });
+  try {
+    const started = await mcp.callTool("wrap_year", { year: 2026 });
+    const id = (started.structuredContent as { job: { id: string } }).job.id;
+    await mcp.callTool("wait_for_job", { id, max_seconds: 10 });
+    const r = await mcp.callTool("get_wrapped", { year: 2026 });
+    assert.notEqual(r.isError, true, textOf(r));
+    const w = r.structuredContent as { travel?: { countries: { count: number; at_least: boolean } } };
+    assert.deepEqual(w.travel?.countries, { count: 1, at_least: true });
+    assert.match(textOf(r), /paid in at least 1 country/);
+  } finally { await mcp.close(); }
+});
+/* --- end #157 --- */
