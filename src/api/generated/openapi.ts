@@ -5300,7 +5300,10 @@ export interface components {
             /** @description The subscription that started last. */
             newest: {
                 name: string;
-                /** Format: date */
+                /**
+                 * Format: date
+                 * @example 2026-03-03
+                 */
                 since: string;
             };
         };

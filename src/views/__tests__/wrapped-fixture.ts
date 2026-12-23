@@ -15,7 +15,9 @@ export const known = (value: number) => ({ kind: "known", value }) as const;
 export const withheld = (reason: string) => ({ kind: "withheld", reason }) as const;
 
 type Over = {
-  [K in keyof WrappedFacts]?: WrappedFacts[K] extends object ? Partial<WrappedFacts[K]> : WrappedFacts[K];
+  /* NonNullable, so an optional section (#155) is still overridden by a partial, and `undefined` drops it. */
+  [K in keyof WrappedFacts]?: NonNullable<WrappedFacts[K]> extends object
+    ? Partial<NonNullable<WrappedFacts[K]>> | undefined : WrappedFacts[K];
 };
 
 export const FACTS: WrappedFacts = {
@@ -36,6 +38,19 @@ export const FACTS: WrappedFacts = {
     lastYearSavingsRate: known(15),
     monthsSpentOverIncome: ["2026-02"],
   },
+  /* --- #155 --- */
+  merchant: {
+    mostVisited: { name: "Baeckerei Kraus", days: 148 },
+    mostSpent: { kind: "known", name: "Rewe Markt", amount: 2310 },
+    unconverted: 0,
+  },
+  subscriptions: {
+    count: 9,
+    costPerYear: known(1240),
+    unpriced: 0,
+    newest: { name: "Cloud storage", since: "2026-03-03" },
+  },
+  /* --- end #155 --- */
 };
 
 /** The 2026 snapshot, with any section of its facts replaced. */

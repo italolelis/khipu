@@ -9649,6 +9649,7 @@ components:
             since:
               type: string
               format: date
+              example: "2026-03-03"
     # --- end #155 ---
 
     JobStarted:
