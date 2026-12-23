@@ -705,3 +705,105 @@ test("TRAVEL: A PAYMENT TYPED IN BY HAND RECORDS NEITHER A COUNTRY NOR A CURRENC
   assert.deepEqual(w.travel?.no_original_amount, ["bunq", "transactions you added by hand"]);
 });
 /* --- end #157 --- */
+/* --- #156 --- */
+/* THE PORTFOLIO CARD'S FACTS. One fund in euros at a broker, round closes:
+   10 shares bought at 100 in 2025, 110 at the end of January, 99 from the end of
+   February, 50 from the day after the Wrapped cutoff. Two dividends of 20 inside
+   the window, one before it and one after it. Worked by hand:
+     - January +10%, February -10%, March to November flat except the two
+       dividend days, each worth 20 on a holding of 990: 1010 / 990 - 1 = 2.0202%.
+     - The year: 0.99 × (1010 / 990)² - 1 = 1020100 / 990000 - 1 = 3.040404%.
+   The fall to 50 on 23 December is after the cutoff, so it is in no figure. */
+type Portfolio =
+  | { status: "WITHHELD"; reason: string }
+  | {
+    status: "KNOWN"; time_weighted_return: number; months: { month: string; pct: number }[];
+    best_month: { month: string; pct: number } | null; worst_month: { month: string; pct: number } | null;
+    dividends: { status: "KNOWN"; count: number; total: { amount: number; currency: string } } | { status: "WITHHELD"; reason: string };
+  };
+const portfolioOf = (w: Wrapped) => (w as Wrapped & { portfolio?: Portfolio }).portfolio;
+
+async function broker(scope: Scope, priced = true) {
+  const account = await scope.store.accounts.create({
+    name: "Broker", sourceKey: `broker-${scope.userId}`, institution: "trade_republic", kind: "brokerage", currency: "EUR",
+  });
+  const shared = (await import("@/lib/scope")).globalScope().shared;
+  const tag = scope.userId.slice(0, 8);
+  const fund = { id: `TEST-WR-${tag}`, symbol: `WR${tag}.TEST` };
+  await shared.securities.upsert({ id: fund.id, isin: null, name: "Wrapped test fund", assetClass: null });
+  await shared.securities.resolve(fund.id, {
+    symbol: fund.symbol, currency: "EUR", exchange: null, provider: "test", resolvedAt: "2025-06-02",
+  });
+  await shared.prices.record(fund.symbol, [
+    { date: "2025-06-02", close: 100 },
+    { date: "2026-01-31", close: 110 },
+    { date: "2026-02-28", close: 99 },
+    { date: "2026-12-23", close: 50 },
+  ], "EUR");
+  let n = 0;
+  const row = (r: { date: string; amount: number; description: string; securityId?: string; quantity?: number }) =>
+    scope.store.transactions.create({ accountId: account.id, currency: "EUR", externalId: `wrb-${n++}`, ...r });
+  await row({ date: "2025-06-02", amount: -1000, description: `Buy ${fund.id}`, securityId: fund.id, quantity: 10 });
+  for (const date of ["2025-11-14", "2026-04-15", "2026-07-15", "2026-12-28"]) {
+    await row({ date, amount: 20, description: "Dividend Wrapped test fund" });
+  }
+  if (!priced) {
+    /* A second instrument nobody ever priced: the portfolio is part-priced from the day it is bought. */
+    const unpriced = `TEST-WR-UNPRICED-${tag}`;
+    await shared.securities.upsert({ id: unpriced, isin: null, name: "Fund with no prices", assetClass: null });
+    await row({ date: "2026-03-02", amount: -500, description: `Buy ${unpriced}`, securityId: unpriced, quantity: 5 });
+  }
+}
+
+const FACTS_MONTHS = Array.from({ length: 11 }, (_, i) => `2026-${String(i + 1).padStart(2, "0")}`);
+
+function assertYear(p: Portfolio | undefined) {
+  assert.ok(p, "the snapshot has no portfolio section");
+  assert.equal(p.status, "KNOWN", p.status === "WITHHELD" ? p.reason : "");
+  if (p.status !== "KNOWN") return;
+  assert.ok(Math.abs(p.time_weighted_return - 3.040404) < 1e-5, String(p.time_weighted_return));
+  assert.deepEqual(p.months.map((m) => m.month), FACTS_MONTHS, "every whole month held, December not among them");
+  assert.ok(Math.abs(p.months[3]!.pct - (1010 / 990 - 1) * 100) < 1e-9, "April carries a dividend day");
+  assert.equal(p.months[2]!.pct, 0, "March did not move");
+  assert.equal(p.best_month?.month, "2026-01");
+  assert.ok(Math.abs(p.best_month!.pct - 10) < 1e-9, String(p.best_month!.pct));
+  assert.equal(p.worst_month?.month, "2026-02");
+  assert.ok(Math.abs(p.worst_month!.pct - -10) < 1e-9, String(p.worst_month!.pct));
+  assert.deepEqual(p.dividends, { status: "KNOWN", count: 2, total: { amount: 40, currency: "EUR" } },
+    "the November 2025 and 28 December payments are outside the window");
+}
+
+test("THE PORTFOLIO: THE YEAR'S TIME-WEIGHTED RETURN, THE BEST AND WORST MONTH, THE DIVIDENDS IN THE WINDOW", async () => {
+  const o = await owner();
+  await broker(o.scope);
+  assertYear(portfolioOf(await wrap(o.headers)));
+});
+
+test("A WRAP MADE AFTER THE CUTOFF MEASURES TO THE CUTOFF, NOT TO TODAY", async () => {
+  const o = await owner();
+  await broker(o.scope);
+  TODAY = "2027-01-03";
+  try {
+    assertYear(portfolioOf(await wrap(o.headers)));
+  } finally {
+    TODAY = "2026-12-23";
+  }
+});
+
+test("A PART-PRICED PORTFOLIO LEAVES THE CARD OUT, AND THE SNAPSHOT SAYS WHY", async () => {
+  const o = await owner();
+  await broker(o.scope, false);
+  const p = portfolioOf(await wrap(o.headers));
+  assert.equal(p?.status, "WITHHELD");
+  assert.match((p as { reason: string }).reason, /no price/);
+});
+
+test("NO INVESTMENTS: THE PORTFOLIO IS WITHHELD WITH A REASON, NOT ESTIMATED", async () => {
+  const o = await owner();
+  const h = await household(o.scope);
+  await h.tx("2026-03-02", 3000, h.c.salary);
+  const p = portfolioOf(await wrap(o.headers));
+  assert.equal(p?.status, "WITHHELD");
+  assert.match((p as { reason: string }).reason, /no investments/);
+});
+/* --- end #156 --- */

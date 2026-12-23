@@ -5183,6 +5183,7 @@ export interface components {
             /** @description Sources whose last sync failed when the year was wrapped, by name. Their latest rows are missing. */
             sync_failures: string[];
             travel?: components["schemas"]["WrappedTravel"];
+            portfolio?: components["schemas"]["WrappedPortfolio"];
         };
         /**
          * @description The days the year covers: 1 January to the Wrapped cutoff, inclusive. The months
@@ -5375,6 +5376,64 @@ export interface components {
             no_country: string[];
             /** @description The Sources in the window that cannot record what a foreign payment charged, by name. */
             no_original_amount: string[];
+        };
+        /**
+         * @description The year's investments, or why Khipu will not report them. Withheld when nothing
+         *     was held in the window, when a held investment had no price on some day of it,
+         *     when a trade's money could not be converted, or when an account holds positions
+         *     the trade history cannot rebuild: the story leaves the card out rather than
+         *     estimate. Absent on a year wrapped before Khipu computed it. Branch on `status`.
+         */
+        WrappedPortfolio: components["schemas"]["WrappedPortfolioKnown"] | components["schemas"]["Withheld"];
+        WrappedPortfolioKnown: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "KNOWN";
+            /**
+             * Format: double
+             * @description The time-weighted return from 1 January to the Wrapped cutoff, as a percentage.
+             *     Money paid in or taken out does not move it; dividends count as return.
+             */
+            time_weighted_return: number;
+            /**
+             * @description Each whole month of the window in which you held something, in order, with its
+             *     time-weighted return. The Wrapped cutoff's own month is partial and not listed.
+             */
+            months: components["schemas"]["WrappedMonthReturn"][];
+            /** @description The whole month with the highest time-weighted return. `null` with fewer than two months held. */
+            best_month: components["schemas"]["WrappedMonthReturn"] | null;
+            /** @description The whole month with the lowest time-weighted return. `null` with fewer than two months held. */
+            worst_month: components["schemas"]["WrappedMonthReturn"] | null;
+            dividends: components["schemas"]["WrappedDividends"];
+        };
+        WrappedMonthReturn: {
+            month: string;
+            /**
+             * Format: double
+             * @description The month's time-weighted return, as a percentage.
+             */
+            pct: number;
+        };
+        /**
+         * @description Dividends received in the window, by payment day. Withheld when a payment has
+         *     no exchange rate on its day, because the total would be short. Branch on `status`.
+         */
+        WrappedDividends: components["schemas"]["WrappedDividendsKnown"] | components["schemas"]["Withheld"];
+        WrappedDividendsKnown: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "KNOWN";
+            /**
+             * Format: int32
+             * @description Days a payer paid you a dividend, net of any reversal.
+             */
+            count: number;
+            /** @description What they paid, net of tax withheld where the broker reports it, and signed. */
+            total: components["schemas"]["Money"];
         };
         /**
          * @description The job a slow operation started. On a dry run this is the job the real call

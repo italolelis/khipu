@@ -8,6 +8,9 @@ import { months } from "./cards/months";
 /* --- #157 --- */
 import { travel } from "./cards/travel";
 /* --- end #157 --- */
+/* --- #156 --- */
+import { portfolio } from "./cards/portfolio";
+/* --- end #156 --- */
 import { css } from "./style";
 
 /* ---------------------------------------------------------------------------
@@ -31,5 +34,8 @@ export const design2026: WrappedDesign = {
     travel,
     /* --- end #157 --- */
     /* --- #154 --- */ months, /* --- end #154 --- */
+    /* --- #156 --- */
+    portfolio,
+    /* --- end #156 --- */
   ],
 };

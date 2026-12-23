@@ -61,3 +61,17 @@ export function countryName(code: string): string {
   }
 }
 /* --- end #157 --- */
+/* --- #156 --- */
+/**
+ * A return to one decimal, signed: "+3.2%", "−3.4%", "0.0%".
+ *
+ * ONE DECIMAL, NOT `percent`'s whole number: a month's return is usually a few
+ * percent, and rounding 0.4% and -0.4% both to "0%" would draw two cords of
+ * different direction under the same figure. The sign is a true minus (U+2212),
+ * and rounding happens BEFORE the sign is chosen, so -0.04 reads "0.0%", never "−0.0%".
+ */
+export function signedPercent(n: number): string {
+  const r = Math.round(n * 10) / 10;
+  return `${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(r).toFixed(1)}%`;
+}
+/* --- end #156 --- */

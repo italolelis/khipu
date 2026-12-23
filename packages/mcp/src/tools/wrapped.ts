@@ -15,12 +15,29 @@
    assistant follows it with `wait_for_job`, then reads the year with `get_wrapped`.
 --------------------------------------------------------------------------- */
 import { z } from "zod/v4";
-import { Money, NumberFigure, describeFigure } from "../figures.js";
+import { Money, NumberFigure, Withheld, describeFigure } from "../figures.js";
 import { dropNulls } from "../compact.js";
 import { defineTool, success } from "../tool.js";
 import { Job } from "./job.js";
 
 const Month = z.string();
+
+/* --- #156 --- */
+const MonthReturn = z.object({ month: Month, pct: z.number() });
+const Portfolio = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("KNOWN"),
+    time_weighted_return: z.number(),
+    months: z.array(MonthReturn),
+    // Optional rather than nullable: `dropNulls` takes a null month out before the schema sees it.
+    best_month: MonthReturn.optional(), worst_month: MonthReturn.optional(),
+    dividends: z.discriminatedUnion("status", [
+      z.object({ status: z.literal("KNOWN"), count: z.number(), total: Money }), Withheld,
+    ]),
+  }),
+  Withheld,
+]);
+/* --- end #156 --- */
 
 export const Wrapped = z.object({
   year: z.number(),
@@ -68,6 +85,9 @@ export const Wrapped = z.object({
     no_original_amount: z.array(z.string()),
   }).optional(),
   /* --- end #157 --- */
+  /* --- #156 --- */
+  portfolio: Portfolio.optional(),
+  /* --- end #156 --- */
 });
 
 type WrappedWire = z.infer<typeof Wrapped>;
@@ -112,6 +132,13 @@ export const getWrapped = defineTool({
       parts.push(`paid in ${c.at_least ? "at least " : ""}${c.count} ${c.count === 1 ? "country" : "countries"}`);
     }
     /* --- end #157 --- */
+    /* --- #156 --- */
+    if (w.portfolio) {
+      parts.push(w.portfolio.status === "KNOWN"
+        ? `time-weighted return ${w.portfolio.time_weighted_return.toFixed(1)}%`
+        : `portfolio withheld: ${w.portfolio.reason}`);
+    }
+    /* --- end #156 --- */
     return success(w, `${parts.join("; ")}.`);
   },
 });
