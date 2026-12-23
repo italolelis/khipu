@@ -15,7 +15,10 @@ export const known = (value: number) => ({ kind: "known", value }) as const;
 export const withheld = (reason: string) => ({ kind: "withheld", reason }) as const;
 
 type Over = {
-  [K in keyof WrappedFacts]?: WrappedFacts[K] extends object ? Partial<WrappedFacts[K]> : WrappedFacts[K];
+  /* NonNullable, so an optional section a card ticket adds is partial-overridable too,
+     and `undefined` stands for a snapshot wrapped before that section existed. */
+  [K in keyof WrappedFacts]?: NonNullable<WrappedFacts[K]> extends object
+    ? Partial<NonNullable<WrappedFacts[K]>> | undefined : WrappedFacts[K];
 };
 
 export const FACTS: WrappedFacts = {
@@ -36,6 +39,27 @@ export const FACTS: WrappedFacts = {
     lastYearSavingsRate: known(15),
     monthsSpentOverIncome: ["2026-02"],
   },
+  /* --- #154 --- */
+  categories: {
+    top: [
+      { name: "Housing", amount: 13600, share: 35 },
+      { name: "Groceries", amount: 5800, share: 15 },
+      { name: "Travel", amount: 3900, share: 10 },
+      { name: "Eating out", amount: 3100, share: 8 },
+      { name: "Transport", amount: 1900, share: 5 },
+    ],
+    uncategorised: 400,
+    biggestChange: { kind: "known", name: "Travel", rise: 42 },
+  },
+  months: {
+    spend: [
+      ["2026-01", 3100], ["2026-02", 4400], ["2026-03", 2900], ["2026-04", 3000], ["2026-05", 3200],
+      ["2026-06", 3300], ["2026-07", 3600], ["2026-08", 5200], ["2026-09", 2800], ["2026-10", 3000],
+      ["2026-11", 2400], ["2026-12", 2000],
+    ].map(([month, amount]) => ({ month: month as string, amount: amount as number, partial: month === "2026-12" })),
+    ranked: { kind: "known", biggest: "2026-08", quietest: "2026-11" },
+  },
+  /* --- end #154 --- */
 };
 
 /** The 2026 snapshot, with any section of its facts replaced. */
