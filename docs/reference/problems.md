@@ -38,6 +38,9 @@ generic problem for its status.
 | [`idempotency-in-flight`](#idempotency-in-flight) | 409 | A request with this Idempotency-Key is still being processed |
 | [`already-running`](#already-running) | 409 | That is already running |
 | [`upstream-unavailable`](#upstream-unavailable) | 502 | A feed this operation reads did not answer |
+| [`wrapped-not-open`](#wrapped-not-open) | 404 | The year has no Wrapped yet |
+| [`not-wrapped`](#not-wrapped) | 404 | You have not wrapped this year |
+| [`already-wrapped`](#already-wrapped) | 409 | The year is wrapped already |
 | [`internal-error`](#internal-error) | 500 | Something went wrong on our side |
 
 ## not-found
@@ -111,6 +114,24 @@ generic problem for its status.
 **502. A feed this operation reads did not answer.** A feed the operation reads from (a price provider, an exchange-rate source) did not answer. Nothing is wrong with the request.
 
 *What to do:* Retry shortly.
+
+## wrapped-not-open
+
+**404. The year has no Wrapped yet.** The year has not reached the instance's Wrapped cutoff (`KHIPU_WRAPPED_CUTOFF`, default `12-22`), or it is before 2026, the first year with a story. A year opens on the day after its cutoff.
+
+*What to do:* Ask again from the day after the cutoff.
+
+## not-wrapped
+
+**404. You have not wrapped this year.** The year is open, and there is no story for it until you wrap it.
+
+*What to do:* `POST /wrapped/{year}` wraps it, then read it again when the job is done.
+
+## already-wrapped
+
+**409. The year is wrapped already.** A wrapped year is frozen and is never wrapped again, so nothing was recomputed.
+
+*What to do:* Read it with `GET /wrapped/{year}`.
 
 ## internal-error
 
