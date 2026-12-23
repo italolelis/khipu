@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
 import { Page, PageTitle } from "@/components/ui/page";
-import { GREETING_ROUTES, TITLE_ROUTES } from "@/lib/page-contract";
+import { FRAMELESS_ROUTES, GREETING_ROUTES, TITLE_ROUTES } from "@/lib/page-contract";
 import { NAMED_ROUTES, NAV_ITEMS } from "@/lib/navigation";
 import { pageContract, render } from "../../views/__tests__/render";
 
@@ -428,6 +428,20 @@ test("A ROUTE THAT GREETS ABOVE ITS FIGURE IS ON THE NAMED LIST", () => {
   assert.deepEqual(greeting.map((r) => r.route).sort(), [...GREETING_ROUTES].sort(),
     "the routes that greet above their figure are not the ones named in GREETING_ROUTES");
   assert.ok(greets('<Page greeting={<Greeting />} hero={<Hero />}>'), "the scanner cannot see a greeting");
+});
+
+test("A ROUTE OUTSIDE THE FRAME WITH NO PAGE SHELL IS ON THE NAMED LIST", () => {
+  /* Outside `(dashboard)` is legal (the front door, the printout, the Wrapped
+     story), and so is a surface with no `Page`; together they are the one place
+     a screen can skip the contract without a hero or a title, so who may do it is
+     declared. Both directions: a new frameless route fails until it is named with
+     its reason, and a named route that grew a shell, or went away, fails too. */
+  const outside = routeShells().filter((r) => !r.files[0]!.includes("/(dashboard)/"));
+  assert.ok(outside.some((r) => r.route === "/login"), "the walk cannot see the routes outside the frame");
+  const bare = outside.filter((r) => !r.files.some((f) => pageTags(read(f)).length > 0));
+  assert.deepEqual(bare.map((r) => r.route).sort(), [...FRAMELESS_ROUTES].sort(),
+    "the routes outside the frame that render no Page are not the ones named in "
+    + "FRAMELESS_ROUTES (src/lib/page-contract.ts). Use the Page shell, or name the route with its reason.");
 });
 
 test("…and the route mapping is proved on a literal, not only on the tree", () => {

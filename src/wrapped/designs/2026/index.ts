@@ -1,0 +1,20 @@
+import type { WrappedDesign } from "@/wrapped/types";
+import { intro } from "./cards/intro";
+import { money } from "./cards/money";
+import { css } from "./style";
+
+/* ---------------------------------------------------------------------------
+   The 2026 design: the cords, the earth-dye surfaces, the cards in story order.
+
+   A CARD TICKET ADDS ONE FILE UNDER `cards/` AND ONE LINE BELOW. Its builder
+   reads `facts.<its section>`, returns null when that section is absent (a
+   snapshot wrapped before the card existed), and draws with the kit in
+   `cords.tsx` on a surface from `surfaces.ts`. The order here is the order the
+   story plays (proposal § 4); the summary card (#160) closes it.
+--------------------------------------------------------------------------- */
+
+export const design2026: WrappedDesign = {
+  version: "2026",
+  css,
+  cards: [intro, money],
+};

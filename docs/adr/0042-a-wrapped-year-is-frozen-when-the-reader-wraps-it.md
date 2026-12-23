@@ -2,8 +2,10 @@
 
 Date: 2026-12-23
 
-Status: Proposed. Settled in a grilling session with the owner; the design is in
-`docs/research/wrapped-proposal.md`. Builds on ADR-0008 (precomputed results)
+Status: Accepted. Implemented in migration 000035 (`wrapped_snapshots`), the
+`getWrapped` and `wrapYear` Operations (`src/services/wrapped.ts`) and the facts in
+`src/lib/wrapped/facts.ts` (#152). Settled in a grilling session with the owner;
+the design is in `docs/research/wrapped-proposal.md`. Builds on ADR-0008 (precomputed results)
 and follows the precedent of `tax_filed_snapshots`.
 
 ## Context

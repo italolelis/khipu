@@ -1,0 +1,50 @@
+/* ---------------------------------------------------------------------------
+   The words the 2026 cards share: month names, day names and lists.
+
+   PLAIN SECOND-PERSON FACTS (proposal § 5, Copy). Every line on a card is a
+   template over the snapshot's facts: "You spent the most in August". No
+   taglines, no fragments in pairs, no idioms, no shaming words ("just",
+   "splurged", "too much").
+
+   DATES ARE WRITTEN OUT, in UTC, whatever the server's zone. A story says "22
+   December", not a date in the reader's table format: it is prose, and an ISO
+   date in a sentence reads as a log line. UTC because the facts' dates are
+   calendar days, and a zone west of Greenwich would turn 1 January into 31
+   December.
+--------------------------------------------------------------------------- */
+
+const at = (iso: string) => new Date(`${iso}T00:00:00Z`);
+
+/** "2026-02" → "February". */
+export const monthName = (month: string) =>
+  at(`${month}-01`).toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" });
+
+/** "2026-12-22" → "22 December". */
+export const dayMonth = (iso: string) =>
+  at(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+
+/** "2026-12" → "2026-11-30": the last day of the month. */
+export function lastDayOf(month: string): string {
+  const [y, m] = month.split("-").map(Number) as [number, number];
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+}
+
+/** ["a", "b", "c"] → "a, b and c". */
+export function listOf(items: readonly string[]): string {
+  if (items.length <= 1) return items[0] ?? "";
+  return `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+}
+
+/** `count(3, "source")` → "3 sources", with the thousands separated. */
+export const count = (n: number, noun: string) =>
+  `${n.toLocaleString("en-GB")} ${noun}${n === 1 ? "" : "s"}`;
+
+/** A rate as a whole percentage: a story's figure, not a table's. */
+export const percent = (n: number) => `${Math.round(n)}%`;
+
+/** The last day the story counts: the cutoff, or the end of the last whole month when the partial month was left out. */
+export function lastCounted(window: { through: string; wholeMonths: string[]; partialMonth: string | null }): string | null {
+  if (window.partialMonth) return window.through;
+  const last = window.wholeMonths.at(-1);
+  return last ? lastDayOf(last) : null;
+}

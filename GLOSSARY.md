@@ -1155,8 +1155,9 @@ import or Rule change restates Cashflow, never a Wrapped year.
 _Avoid_: Report, review, summary — each suggests something kept current.
 
 **Wrapped cutoff**:
-The day of the year, set once for the instance, on which a year's Wrapped
-window ends and wrapping becomes possible. Always written in full, because ADR-0040's
+The day of the year, set once for the instance (`KHIPU_WRAPPED_CUTOFF`, `MM-DD`,
+default 22 December), on which a year's Wrapped window ends. Wrapping opens the
+day after, so the cutoff's own day is in the story. Always written in full, because ADR-0040's
 cutoff is a per-user timestamp for ending sessions.
 _Avoid_: Cutoff on its own, deadline, release date.
 
