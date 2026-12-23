@@ -16,6 +16,25 @@
    computes the facts and inserts the row; the insert is the real guard, decided by
    the unique index in one statement, so two Wraps racing cannot both land.
 
+   ONE LAST SYNC, THEN PRICES, THEN THE FACTS (#153). The job's work runs the
+   existing sync-all loop over the RECENT range, never a backfill: a backfill is
+   slow, rate-limited at an Aggregator, and the year's earlier months are already
+   in. Each Source is its own sync job, single-flight as any other; a Source
+   already syncing is waited for rather than started twice. Only when every pull
+   has ended are prices refreshed (an import replaces positions, so a revaluation
+   before it would be overwritten), and only then are the facts computed.
+
+   A SOURCE THAT FAILS DOES NOT STOP THE WRAP. Its sync job fails the way it always
+   has (a rate-limited bank is dated on its Connection by `recordFailure` and not
+   asked again), and its name is stored on the snapshot for the intro card's caveat.
+   The story then rests on what that Source delivered before, which the freshness
+   screen showed the reader before they pressed Wrap.
+
+   WITH THE ACTOR'S AUTHORITY, NEVER MORE. The sync and the price refresh are the
+   Operations a reader would call, with the Wrap's own Ctx: a token that may wrap
+   but not sync wraps what is already there, and the job's message says so. A
+   Wrap must not be a way round `khipu.sources.write` or `khipu.portfolio.write`.
+
    THE SNAPSHOT IS NEVER WRITTEN AGAIN (ADR-0042). There is no Operation that
    updates or deletes one, and the store has no method that could.
 --------------------------------------------------------------------------- */
@@ -24,8 +43,22 @@ import type { Scope } from "@/lib/scope";
 import { isWrappable, wrappedCutoff } from "@/lib/wrapped/cutoff";
 import { designVersionFor } from "@/lib/wrapped/designs";
 import { computeFacts, FACTS_VERSION, readFacts, type WrappedFacts } from "@/lib/wrapped/facts";
-import { defineJobOperation } from "./jobs";
-import { defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";
+import { defineJobOperation, JobBusy, requestPriceRefresh } from "./jobs";
+import {
+  defineOperation, OperationNotFound, OperationRefused, PermissionDenied, type Ctx, type RunOptions,
+} from "./operation";
+/* --- #153 --- */
+import { activeJobs, findJob, type JobBeat } from "@/lib/jobs";
+import { holdingSecurityIds } from "@/lib/prices/sync";
+import { PRICE_JOB_KIND } from "@/lib/prices/refresh-job";
+import { institutionLabel } from "@/lib/sources/registry";
+import { requestSyncAll } from "./sources";
+import { staleSourceFreshness } from "@/lib/accounts";
+import { DEFAULT_STALE_DAYS } from "@/lib/source-freshness";
+import { isoDay } from "@/lib/iso-day";
+import { getAdapter } from "@/lib/sources/registry";
+import { AGGREGATOR_ROUTE, importingConnections } from "@/domain/connections";
+/* --- end #153 --- */
 
 /** The job kind a Wrap runs as; its row is read with `khipu.wrapped.read` (`JOB_KIND_ACCESS`). */
 export const WRAP_JOB_KIND = "wrap";
@@ -54,7 +87,7 @@ export type WrappedSnapshot = {
   factsVersion: number;
   designVersion: string;
   facts: WrappedFacts;
-  /** The Sources whose last sync failed, by name, for the intro caveat. Empty until #153. */
+  /** The Sources whose last sync failed when it was wrapped, by name, for the intro caveat (#153). */
   syncFailures: string[];
 };
 
@@ -79,17 +112,150 @@ export const getWrapped = defineOperation({
   },
 });
 
-/** Compute the year's facts and store them, once. The work a Wrap job runs. */
-async function wrap(scope: Scope, year: number): Promise<{ message: string; result: { year: number } }> {
+/* --- #153 --- */
+/** How often the wrap looks again at a job it did not start and so cannot await. */
+const WAIT_MS = 250;
+
+/** Wait until each job has ended, however it ended. A dead one is swept to `interrupted` by `findJob`. */
+async function untilEnded(scope: Scope, ids: readonly number[]): Promise<void> {
+  for (const id of ids) {
+    while ((await findJob(scope, id))?.status === "running") await new Promise((r) => setTimeout(r, WAIT_MS));
+  }
+}
+
+/** A Source as the reader knows it: the Connection's stored bank name, else the adapter's. */
+async function sourceName(scope: Scope, sourceId: string): Promise<string> {
+  const stored = (await scope.store.connections.listAll()).find((c) => c.sourceId === sourceId && c.label);
+  return stored?.label ?? institutionLabel(sourceId);
+}
+
+/**
+ * One last sync of every connected Source over the RECENT range, waited for. Answers
+ * the Sources whose sync failed, by name, or `null` when the Actor may not sync.
+ */
+async function lastSync(caused: Ctx): Promise<string[] | null> {
+  const scope = caused.scope;
+  const report: NonNullable<RunOptions["report"]> = {};
+  /* Started outside a Next request: there is no reader present to forward, so no PSU headers. */
+  let watch: number[] = [];
+  let waitForAllSyncs = false;
+  try {
+    const out = await requestSyncAll(caused, { range: "recent" }, { report });
+    watch = out.jobs.map((j) => Number(j.id));
+    /* Already syncing: that pull is the last sync, so it is waited for, not started again. */
+    const busy = new Set(out.skipped);
+    watch.push(...(await activeJobs(scope)).filter((j) => j.kind === "sync" && busy.has(j.target ?? "")).map((j) => j.id));
+  } catch (e) {
+    if (e instanceof PermissionDenied) return null;
+    if (e instanceof JobBusy) waitForAllSyncs = true;
+    /* Nothing connected, or a Source refused before it started: a refusal is not the Wrap's to fail on. */
+    else if (!(e instanceof OperationRefused)) throw e;
+  }
+  if (waitForAllSyncs) watch = (await activeJobs(scope)).filter((j) => j.kind === "sync").map((j) => j.id);
+  await report.settled;
+  await untilEnded(scope, watch);
+
+  const failed: string[] = [];
+  for (const id of watch) {
+    const job = await findJob(scope, id);
+    if (job && job.status !== "done" && job.target) failed.push(await sourceName(scope, job.target));
+  }
+  return [...new Set(failed)].sort((a, b) => a.localeCompare(b));
+}
+
+/** Refresh prices once the Sources have settled, waited for. Best effort, with the Actor's authority. */
+async function lastPrices(caused: Ctx): Promise<void> {
+  if ((await holdingSecurityIds(caused.scope)).size === 0) return;
+  const report: NonNullable<RunOptions["report"]> = {};
+  try {
+    await requestPriceRefresh(caused, undefined, { report });
+  } catch (e) {
+    if (e instanceof PermissionDenied) return;
+    if (!(e instanceof JobBusy)) throw e;
+    /* One is running already: its closes are the ones the facts should see. */
+    await untilEnded(caused.scope, (await activeJobs(caused.scope)).filter((j) => j.kind === PRICE_JOB_KIND).map((j) => j.id));
+  }
+  await report.settled;
+}
+/* --- end #153 --- */
+
+/** One Source as the freshness screen names it, before a year is wrapped. */
+export type WrapSource = {
+  name: string;
+  /** `sync`: a Connection Khipu fetches from. `file`: imported from Statements, which a wrap cannot fetch. */
+  route: "sync" | "file";
+  /** Whether pressing Wrap syncs it: a Connection that is `connected`. */
+  willSync: boolean;
+  /** The day of the last SUCCESSFUL sync, `YYYY-MM-DD` (UTC), or null when it never synced. */
+  lastSynced: string | null;
+  /** The newest transaction day it has delivered, or null when none. */
+  latest: string | null;
+};
+
+export type WrapReadiness = { today: string; sources: WrapSource[] };
+
+/**
+ * What the screen before a Wrap shows: each Source and how fresh it is (#153). A page-only
+ * read: an agent reads the same from the Connections and accounts it may already read.
+ *
+ * `lastSyncedAt` IS ONLY WRITTEN BY A SYNC THAT SUCCEEDED (`markSynced`, `pullBank`), so a
+ * failing Connection shows the day it last worked, which is the day the story would rest on.
+ */
+export const getWrapReadiness = defineOperation({
+  name: "getWrapReadiness",
+  permission: "khipu.wrapped.read",
+  kind: "read",
+  run: async (ctx: Ctx, input: { year: number }): Promise<WrapReadiness> => {
+    assertOpen(input.year);
+    const scope = ctx.scope;
+    const [connections, freshness] = await Promise.all([
+      scope.store.connections.listAll(), staleSourceFreshness(scope, DEFAULT_STALE_DAYS),
+    ]);
+    const latestOf = new Map(freshness.sources.map((f) => [f.source, f.latest]));
+    const synced: WrapSource[] = importingConnections(connections).flatMap((c) => {
+      const adapter = getAdapter(c.sourceId);
+      /* An API row also exists for OpenRouter, a model provider that feeds no figure; a bank row needs no adapter. */
+      if (c.route !== AGGREGATOR_ROUTE && (!adapter || adapter.kind !== "api")) return [];
+      if (c.status === "unconfigured") return [];
+      return [{
+        name: adapter?.name ?? c.label ?? institutionLabel(c.sourceId), route: "sync", willSync: c.status === "connected",
+        lastSynced: c.lastSyncedAt === null ? null : isoDay(c.lastSyncedAt), latest: latestOf.get(c.sourceId) ?? null,
+      }];
+    });
+    /* `staleSourceFreshness` labels a Source by its key (the rail names it elsewhere), and an
+       undated one is listed by that key alone, so both are named here and matched by key. */
+    const fetched = new Set(importingConnections(connections).map((c) => c.sourceId));
+    const files: WrapSource[] = [
+      ...freshness.sources.filter((f) => f.route === "file" && !fetched.has(f.source))
+        .map((f) => ({ key: f.source, latest: f.latest as string | null })),
+      ...freshness.undated.filter((key) => !fetched.has(key)).map((key) => ({ key, latest: null })),
+    ].map((f) => ({ name: institutionLabel(f.key), route: "file", willSync: false, lastSynced: null, latest: f.latest }));
+    const byName = (a: WrapSource, b: WrapSource) => a.name.localeCompare(b.name);
+    return { today: today(), sources: [...synced.sort(byName), ...files.sort(byName)] };
+  },
+});
+
+/** Sync, refresh prices, then compute the year's facts and store them, once. The work a Wrap job runs. */
+async function wrap(
+  scope: Scope, beat: JobBeat, year: number, caused: Ctx,
+): Promise<{ message: string; result: { year: number } }> {
+  /* --- #153 --- */
+  await beat({ phase: "Syncing your sources…" });
+  const failures = await lastSync(caused);
+  await beat({ phase: "Refreshing prices…" });
+  await lastPrices(caused);
+  await beat({ phase: `Counting your ${year}…` });
+  /* --- end #153 --- */
   const cutoff = wrappedCutoff();
   const { facts, inputsHash } = await computeFacts(scope, year, cutoff);
   const stored = await scope.store.wrapped.insert({
     year, cutoff: cutoff.text, generatedAt: nowSeconds(), factsVersion: FACTS_VERSION,
-    designVersion: designVersionFor(year), benchmarks: [], inputsHash, facts, syncFailures: [],
+    designVersion: designVersionFor(year), benchmarks: [], inputsHash, facts, syncFailures: failures ?? [],
   });
   /* A second Wrap that passed the precheck while the first was computing. */
   if (!stored) throw new AlreadyWrapped(year);
-  return { message: `Your ${year} is wrapped.`, result: { year } };
+  const unsynced = failures === null ? " Your sources were not synced first: this token may not start a sync." : "";
+  return { message: `Your ${year} is wrapped.${unsynced}`, result: { year } };
 }
 
 /** Wrap a year: a job that computes the facts and stores the snapshot. 202 with the job. */
@@ -103,5 +269,5 @@ export const wrapYear = defineJobOperation<{ year: number }>({
     assertOpen(input.year);
     if (await scope.store.wrapped.snapshot(input.year)) throw new AlreadyWrapped(input.year);
   },
-  work: (scope, _beat, input) => wrap(scope, input.year),
+  work: (scope, beat, input, caused) => wrap(scope, beat, input.year, caused),
 });

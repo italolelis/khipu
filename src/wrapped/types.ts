@@ -48,7 +48,14 @@ export type WrappedCard = {
 };
 
 /** What a card builder reads: the year and its frozen facts, never live data. */
-export type CardInput = { year: number; facts: WrappedFacts };
+export type CardInput = {
+  year: number;
+  facts: WrappedFacts;
+  /* --- #153 --- */
+  /** The Sources whose last sync failed when the year was wrapped, by name: stored on the snapshot, not in the facts. */
+  syncFailures?: readonly string[];
+  /* --- end #153 --- */
+};
 
 export type CardBuilder = (input: CardInput) => WrappedCard | null;
 
