@@ -5,7 +5,8 @@ import { wrapMyYear } from "@/app/insights/wrapped/actions";
 import { callAction } from "@/lib/call-action";
 import { useRefresh } from "@/lib/use-refresh";
 import type { WrapSource } from "@/services/wrapped";
-import { STAGE_CSS } from "@/wrapped/stage";
+import { STAGE_CSS, stageVars } from "@/wrapped/stage";
+import type { StageColours } from "@/wrapped/types";
 
 /* ---------------------------------------------------------------------------
    The screen before a year is wrapped: each Source and how fresh it is, what
@@ -57,8 +58,10 @@ function freshness(s: WrapSource, today: string): string {
   return s.willSync ? last : `${last} It is not connected, so wrapping cannot sync it.`;
 }
 
-export function PreWrap({ year, today, sources, closeHref = "/insights" }: {
+export function PreWrap({ year, today, sources, stage, closeHref = "/insights" }: {
   year: number;
+  /** The frame's colours, from the design this year will be wrapped under. */
+  stage: StageColours;
   /** The server's day, `YYYY-MM-DD`, that each Source's age is read against. */
   today: string;
   sources: readonly WrapSource[];
@@ -100,7 +103,7 @@ export function PreWrap({ year, today, sources, closeHref = "/insights" }: {
   };
 
   return (
-    <div className="wr-stage">
+    <div className="wr-stage" style={stageVars(stage)}>
       <style href="wrapped-stage" precedence="default">{STAGE_CSS}</style>
       <section className="wr-pre" aria-labelledby="wr-pre-title">
         <h1 id="wr-pre-title">Your {year} is ready to wrap.</h1>

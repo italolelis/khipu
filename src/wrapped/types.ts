@@ -73,12 +73,38 @@ export type CardInput = {
 
 export type CardBuilder = (input: CardInput) => WrappedCard | null;
 
+/**
+ * The colours of the frame around a story (`../stage.ts`): the screen before a year is
+ * wrapped, and the share sheet. A design names them so they are pinned with it; the
+ * stage's stylesheet reads them as `--wr-stage-*` variables and names none itself.
+ */
+export type StageColours = {
+  /** Behind the story. */
+  backdrop: string;
+  /** The focus ring and the sheet's ticked boxes. */
+  focus: string;
+  /** The pre-wrap card's surface, and the share sheet's text. */
+  paper: string;
+  /** Text on `paper`, and the sheet's buttons. */
+  ink: string;
+  /** Secondary text on `paper`, and the sheet's button borders. */
+  inkSoft: string;
+  /** A link on `paper`. */
+  link: string;
+  /** The share sheet's backdrop, drawn at 97% over the story. */
+  scrim: string;
+  /** Secondary text on `scrim`. */
+  scrimSoft: string;
+};
+
 export type WrappedDesign = {
   version: string;
   /** The design's stylesheet, scoped to its own class names. */
   css: string;
   /** The cards in story order; a builder that returns null is left out. */
   cards: readonly CardBuilder[];
+  /** The frame's colours, before a year is wrapped and in the share sheet. */
+  stage: StageColours;
   /* --- #160 --- */
   /** How this design draws a share image; a design without one offers no Share. */
   share?: ShareDesign;

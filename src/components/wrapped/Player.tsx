@@ -2,8 +2,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { useRouter } from "next/navigation";
-import type { WrappedCard } from "@/wrapped/types";
-import { STAGE_CSS } from "@/wrapped/stage";
+import type { StageColours, WrappedCard } from "@/wrapped/types";
+import { STAGE_CSS, stageVars } from "@/wrapped/stage";
 /* --- #160 --- */
 import { ShareSheet, type ShareItem } from "./ShareSheet";
 /* --- end #160 --- */
@@ -54,13 +54,15 @@ const surfaceVars = (c: WrappedCard) => ({
   "--wr-bg": c.surface.bg, "--wr-fg": c.surface.fg, "--wr-muted": c.surface.muted, "--wr-accent": c.surface.accent,
 }) as CSSProperties;
 
-export function Player({ cards, label, closeHref, designCss, designVersion, share }: {
+export function Player({ cards, label, closeHref, designCss, designVersion, stage, share }: {
   cards: WrappedCard[];
   /** The story's accessible name: "Your 2026, wrapped". */
   label: string;
   closeHref: string;
   designCss: string;
   designVersion: string;
+  /** The design's frame colours: the stage's sheet names none of its own. */
+  stage: StageColours;
   /* --- #160 --- */
   /** The share sheet's year and items; absent when the design draws no share image. */
   share?: { year: number; items: ShareItem[] };
@@ -163,7 +165,7 @@ export function Player({ cards, label, closeHref, designCss, designVersion, shar
   };
 
   return (
-    <div className="wr-stage">
+    <div className="wr-stage" style={stageVars(stage)}>
       <style href="wrapped-stage" precedence="default">{STAGE_CSS}</style>
       <style href={`wrapped-design-${designVersion}`} precedence="default">{designCss}</style>
       <div ref={story} className="wr-story" role="region" aria-roledescription="story" aria-label={label}

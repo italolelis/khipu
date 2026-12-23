@@ -808,3 +808,15 @@ test("the big figures count up, and the server's markup is already the final fig
   assert.equal(counts("merchant").length, 1);
   assert.equal(counts("subscriptions").length, 1);
 });
+
+test("the frame takes its colours from the design, before and after the wrap, and the shared stage names none", async () => {
+  /* Review of #160: the stage's sheet named the 2026 dyes outside the pinned folder. */
+  const { readFileSync } = await import("node:fs");
+  const { STAGE } = await import("@/wrapped/designs/2026/surfaces");
+  for (const html of [render(<WrappedStory snapshot={wrapped()} />), render(<PreWrap year={2026} today="2026-12-23" sources={[]} />)]) {
+    const stage = html.match(/<div class="wr-stage" style="([^"]*)"/)?.[1] ?? "";
+    assert.ok(stage.includes(`--wr-stage-paper:${STAGE.paper}`), stage);
+    assert.ok(stage.includes(`--wr-stage-backdrop:${STAGE.backdrop}`), stage);
+  }
+  assert.doesNotMatch(readFileSync("src/wrapped/stage.ts", "utf8"), /#[0-9a-f]{6}\b|rgba?\((?!0,0,0)/i);
+});

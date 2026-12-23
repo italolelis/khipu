@@ -19,6 +19,16 @@ import { DESIGN_VERSIONS } from "@/lib/wrapped/designs";
    same on every machine and a rename is a change. Raw bytes, never decoded text: a
    font is binary, and a normalised line ending would be a change the pin missed.
 
+   WHAT THE PIN DOES NOT COVER, ON PURPOSE. The player (`components/wrapped/`),
+   the stage's sheet (`wrapped/stage.ts`), the count-up and the shared formatters
+   (`lib/format`, `components/ui/money`) are app code every year's story runs on.
+   Pinning them would freeze the app around its oldest story: a fix to the
+   player's keyboard handling, or to how privacy masks an amount, has to reach
+   2026's story as much as 2027's. What makes a year LOOK like itself is in its
+   folder, and a design names its colours there, the frame's included
+   (`StageColours`), so the pinned bytes are the ones a reader would notice
+   changing.
+
    A NEW YEAR GETS A NEW FOLDER, `src/wrapped/designs/<year>/`, a line in
    `DESIGN_VERSIONS`, and a pin here when it is released. Re-pinning a released year
    to get a change past this test is the one thing it exists to stop.

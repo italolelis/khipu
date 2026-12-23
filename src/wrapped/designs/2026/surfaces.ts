@@ -1,4 +1,4 @@
-import type { Surface } from "@/wrapped/types";
+import type { StageColours, Surface } from "@/wrapped/types";
 
 /* ---------------------------------------------------------------------------
    The 2026 palette: earth dyes on undyed cotton, the colours a khipu's cords were.
@@ -26,6 +26,38 @@ export const SURFACES = {
   rose: { bg: C.rose, fg: C.ink, muted: "#5A3328", accent: C.terraDeep, cords: [C.ink, C.terraDeep, C.indigo] },
   ink: { bg: C.ink, fg: C.cream, muted: "#B8AC9A", accent: C.gold, cords: [C.cream, C.gold] },
 } as const satisfies Record<string, Surface>;
+
+/*
+   THE CORDS, AGAINST THE PALETTE SCRIPT ("dataviz/scripts/validate_palette.js", AGENTS.md).
+   Run on each surface's cords, once per surface, in the mode of its background: a
+   story's surfaces are the same in both app themes, so each has one mode, not two.
+
+   Every pair of cords that tells the reader two things apart PASSES the separation
+   and contrast checks: money in against money out (cream and coral on indigo, ΔE
+   23.8, CVD 21.1), the most visited country against the rest (cream and gold on
+   indigo, 18.5 / 17.8), a month that rose against one that fell (cream and coral on
+   sage, 23.8 / 21.1), the biggest and quietest month against the others (ink, terra
+   and indigo on rose, 23.6 / 16.3), and the merchant's knots against their cord
+   (gold and cream on terra, 18.5 / 17.8). All are 3:1 or more against their surface.
+
+   What FAILS does not apply, and here is why. The lightness band and chroma floor
+   fail on every surface, because the cream and ink cords are undyed and dark
+   thread, deliberately near neutral: the checks are for a series palette drawn
+   from ramps, and this is a set of dyes. Whole-surface adjacency fails where no
+   card puts the two colours side by side to mean different things: the categories
+   card's five ochre rows (worst #6B3E14 against sage, ΔE 7.7) are each named and
+   ranked by position, the intro's months and the subscriptions' cords all mean the
+   same thing, and colour identifies none of them.
+*/
+
+/* --- review of #160 --- */
+/** The frame around the story: the dyes above, plus the stage's near-black. */
+export const STAGE: StageColours = {
+  backdrop: "#17120F", focus: C.gold,
+  paper: C.cream, ink: C.ink, inkSoft: SURFACES.cream.muted, link: C.terraDeep,
+  scrim: "#0F0B09", scrimSoft: SURFACES.ink.muted,
+};
+/* --- end review of #160 --- */
 
 /* --- #158 --- */
 /* THE ANIMALS' MATERIALS (prototype `animals.js`): each material has exactly three

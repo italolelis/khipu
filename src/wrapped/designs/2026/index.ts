@@ -1,4 +1,5 @@
 import type { WrappedDesign } from "@/wrapped/types";
+import { STAGE } from "./surfaces";
 import { intro } from "./cards/intro";
 import { money } from "./cards/money";
 /* --- #154 --- */
@@ -37,6 +38,7 @@ import { css } from "./style";
 export const design2026: WrappedDesign = {
   version: "2026",
   css,
+  stage: STAGE,
   cards: [
     intro,
     money,

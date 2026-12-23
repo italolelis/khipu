@@ -1,6 +1,7 @@
 import { PrivacyProvider } from "@/components/ui/money";
 import { Player } from "@/components/wrapped/Player";
-import { PreWrap } from "@/components/wrapped/PreWrap";
+import { PreWrap as PreWrapScreen } from "@/components/wrapped/PreWrap";
+import { designVersionFor } from "@/lib/wrapped/designs";
 import type { WrappedSnapshot } from "@/services/wrapped";
 import { cardsFor, designFor } from "@/wrapped/designs";
 /* --- #160 --- */
@@ -28,7 +29,16 @@ import { shareInputs } from "@/lib/wrapped/share";
    everywhere.
 --------------------------------------------------------------------------- */
 
-export { PreWrap };
+/**
+ * The screen before a year is wrapped, framed in the colours of the design the year
+ * will be wrapped under. Chosen here, on the server, so the client screen imports no
+ * design: the registry would carry every card of every year into its bundle.
+ */
+export function PreWrap(props: Omit<Parameters<typeof PreWrapScreen>[0], "stage">) {
+  const design = designFor(designVersionFor(props.year));
+  if (!design) throw new Error(`Wrapped ${props.year} has no design in this Khipu.`);
+  return <PreWrapScreen {...props} stage={design.stage} />;
+}
 
 export function WrappedStory({ snapshot, privacy = false }: { snapshot: WrappedSnapshot; privacy?: boolean }) {
   const design = designFor(snapshot.designVersion);
@@ -54,7 +64,7 @@ export function WrappedStory({ snapshot, privacy = false }: { snapshot: WrappedS
   const story = (
     <main data-privacy={privacy ? "" : undefined}>
       <h1 className="sr-only">{label}</h1>
-      <Player cards={cards} label={label} closeHref="/insights" designCss={design.css} designVersion={design.version} share={share} />
+      <Player cards={cards} label={label} closeHref="/insights" designCss={design.css} designVersion={design.version} stage={design.stage} share={share} />
     </main>
   );
   /* Only when on: an outer provider (a render test's) is not overridden with "off". */
