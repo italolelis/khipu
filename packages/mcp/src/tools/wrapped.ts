@@ -47,7 +47,7 @@ export const Wrapped = z.object({
   currency: z.string(),
   window: z.object({ from: z.string(), through: z.string(), whole_months: z.array(Month), partial_month: Month.nullable() }),
   intro: z.object({
-    transactions: z.number(), sources: z.number(), unconverted: z.number(),
+    transactions: z.number(), sources: z.number(), unconverted: z.number(), sync_skipped: z.boolean(),
     partial_month_left_out: z.object({ month: Month, covered_by: z.array(z.string()) }).optional(),
   }),
   money: z.object({
@@ -149,6 +149,7 @@ export const getWrapped = defineTool({
       describeFigure("last year's", w.money.last_year_savings_rate),
     ];
     if (w.intro.partial_month_left_out) parts.push(`${w.intro.partial_month_left_out.month} left out`);
+    if (w.intro.sync_skipped) parts.push("sources not synced before wrapping");
     if (w.intro.unconverted) parts.push(`${w.intro.unconverted} transaction${w.intro.unconverted === 1 ? "" : "s"} with no exchange rate left out`);
     /* --- #154 --- */
     const lead = w.categories?.top[0];

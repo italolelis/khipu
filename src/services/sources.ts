@@ -319,6 +319,8 @@ export type SyncAllOutcome = {
   skipped: string[];
   /** What happened to market prices: only ever anything but `none` when asked for with `withPrices`. */
   prices: "none" | "after-sources" | "started" | "already-running";
+  /** Sources refused before their sync started, by id. Only filled when asked for with `tolerateRefusals`. */
+  refused?: string[];
 };
 
 /**
@@ -327,7 +329,19 @@ export type SyncAllOutcome = {
  * Source already running (`JobBusy`: poll the jobs you have).
  */
 export async function requestSyncAll(
-  ctx: Ctx, input: { range?: SyncRange; withPrices?: boolean; psu?: PsuHeaders }, options: RunOptions = {},
+  ctx: Ctx,
+  input: {
+    range?: SyncRange; withPrices?: boolean; psu?: PsuHeaders;
+    /**
+     * A Source refused before its sync starts (an ended consent, credentials gone) is
+     * collected in `refused` and the loop goes on, instead of the refusal ending the call.
+     * FOR A WRAP (#153), which must sync every other Source and name the refused one. The
+     * Sync button and `POST /syncs` leave it off: their caller is told about the refusal
+     * as it always has been.
+     */
+    tolerateRefusals?: boolean;
+  },
+  options: RunOptions = {},
 ): Promise<SyncAllOutcome> {
   assertMay(ctx, "requestSyncAll", "khipu.sources.write");
   /* Every connected bank on either route, ONE CLAIM PER SOURCE: a bank connected
@@ -349,6 +363,7 @@ export async function requestSyncAll(
 
   const jobs: JobView[] = [];
   const skipped: string[] = [];
+  const refused: string[] = [];
   const settled: Promise<void>[] = [];
   for (const c of connected) {
     const report: NonNullable<RunOptions["report"]> = {};
@@ -366,6 +381,10 @@ export async function requestSyncAll(
       }));
       if (report.settled) settled.push(report.settled);
     } catch (e) {
+      if (input.tolerateRefusals && e instanceof OperationRefused) {
+        refused.push(c.sourceId);
+        continue;
+      }
       if (!(e instanceof JobBusy)) throw e;
       skipped.push(c.sourceId);
     }
@@ -375,15 +394,16 @@ export async function requestSyncAll(
      started has ended, however each ended: a Wrap computes its facts after (#153). */
   if (options.report) options.report.settled = Promise.allSettled(settled).then(() => undefined);
 
-  if (!jobs.length && !holds) {
+  const said = input.tolerateRefusals ? { refused } : {};
+  if (!jobs.length && !holds && skipped.length) {
     throw new JobBusy(`Already syncing ${skipped.join(", ")}.`);
   }
-  if (!holds) return { jobs, skipped, prices: "none" };
-  if (!jobs.length) return { jobs, skipped, prices: await startPrices(ctx) };
+  if (!holds) return { jobs, skipped, prices: "none", ...said };
+  if (!jobs.length) return { jobs, skipped, prices: await startPrices(ctx), ...said };
 
   /* NOT AWAITED: the reply does not wait for a pull. */
   void Promise.allSettled(settled).then(() => startPrices(ctx));
-  return { jobs, skipped, prices: "after-sources" };
+  return { jobs, skipped, prices: "after-sources", ...said };
 }
 
 /** Best effort and with the CALLER'S authority: a token that may not revalue simply does not. */

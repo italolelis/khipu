@@ -38,6 +38,10 @@ export const intro: CardBuilder = ({ year, facts, syncFailures = [] }) => {
     : null;
   /* A total short by lines it could not convert is a coverage gap like the two above (#152 review). */
   const unconverted = unconvertedLine(i.unconverted);
+  /* The Actor could not sync (review of #153): the whole story rests on the last sync before it. */
+  const skipped = i.syncSkipped
+    ? "Your sources were not synced when you wrapped your year, so each is counted up to its last sync."
+    : null;
 
   return {
     id: "intro",
@@ -64,6 +68,7 @@ export const intro: CardBuilder = ({ year, facts, syncFailures = [] }) => {
         <div className="wr-foot wr-rise" style={rise(0.95)}>
           {counted ? <p className="wr-small">{counted}.</p> : null}
           {caveat ? <p className="wr-small">{caveat}</p> : null}
+          {skipped ? <p className="wr-small">{skipped}</p> : null}
           {unsynced ? <p className="wr-small">{unsynced}</p> : null}
           {unconverted ? <p className="wr-small">{unconverted}</p> : null}
         </div>
@@ -74,6 +79,7 @@ export const intro: CardBuilder = ({ year, facts, syncFailures = [] }) => {
       basis,
       ...(counted ? [counted] : []),
       ...(caveat ? [caveat.replace(/\.$/, "")] : []),
+      ...(skipped ? [skipped.replace(/\.$/, "")] : []),
       ...(unsynced ? [unsynced.replace(/\.$/, "")] : []),
       ...(unconverted ? [unconverted.replace(/\.$/, "")] : []),
     ],

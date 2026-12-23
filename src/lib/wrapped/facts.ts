@@ -91,6 +91,12 @@ export type WrappedFacts = {
      * counted; 0 when nothing was left out.
      */
     unconverted?: number;
+    /**
+     * True when the Actor that wrapped the year could not sync (a token without
+     * `khipu.sources.write`) and there was a connected Source to sync: the story rests
+     * on whatever each had delivered before. Set by the wrap, not by `computeFacts`.
+     */
+    syncSkipped?: boolean;
   };
   money: {
     moneyIn: number;

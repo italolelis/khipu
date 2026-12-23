@@ -5223,6 +5223,12 @@ export interface components {
              */
             unconverted: number;
             /**
+             * @description True when whoever wrapped the year could not sync (a token without
+             *     `khipu.sources.write`) and a Source was connected: each Source is counted up to
+             *     its last sync before the wrap. The intro names it as a caveat.
+             */
+            sync_skipped: boolean;
+            /**
              * Format: int32
              * @description Sources with at least one of those transactions.
              */

@@ -1219,3 +1219,72 @@ test("TRAVEL'S HOME IS THE YEAR'S RESIDENCE, THE SAME COUNTRY THE POPULATION LIN
   const w = await wrap(o.headers);
   assert.equal(w.travel?.home, "ES", "one home country for the whole story");
 });
+
+test("A SOURCE REFUSED BEFORE ITS SYNC STARTS DOES NOT STOP THE WRAP: IT IS NAMED, AND THE OTHERS ARE STILL SYNCED", async () => {
+  const o = await owner(SYNCING);
+  const h = await household(o.scope);
+  await h.tx("2026-03-02", 3000, h.c.salary);
+  /* Connected, but its credentials are gone: `requestSync` refuses it in the precheck, before any job. */
+  const refused = await source(o.scope);
+  await o.scope.store.connections.patch(refused.id, { secret: null });
+  const good = await source(o.scope);
+  const w = await wrap(o.headers);
+  assert.equal(good.asked.length, 1, "the Source after the refused one is synced all the same");
+  assert.deepEqual(w.sync_failures, [refused.name]);
+});
+
+test("A CONNECTION IN ERROR OR EXPIRED IS NOT SYNCED BY THE WRAP, AND IS NAMED AS NOT SYNCED", async () => {
+  const o = await owner(SYNCING);
+  const h = await household(o.scope);
+  await h.tx("2026-03-02", 3000, h.c.salary);
+  const broken = await source(o.scope);
+  await setStatus(o.scope, broken.id, "error", "bad key");
+  const lapsed = await source(o.scope);
+  await setStatus(o.scope, lapsed.id, "expired", "consent ended");
+  const fine = await source(o.scope);
+  const w = await wrap(o.headers);
+  assert.equal(broken.asked.length + lapsed.asked.length, 0);
+  assert.equal(fine.asked.length, 1);
+  assert.deepEqual(w.sync_failures, [broken.name, lapsed.name].sort((a, b) => a.localeCompare(b)));
+});
+
+test("WRAPPING WITHOUT PERMISSION TO SYNC LEAVES A MARK ON THE FROZEN STORY, NOT ONLY ON THE JOB", async () => {
+  const o = await owner();
+  const h = await household(o.scope);
+  await h.tx("2026-03-02", 3000, h.c.salary);
+  await source(o.scope);
+  const w = await wrap(o.headers) as Wrapped & { intro: { sync_skipped?: boolean } };
+  assert.equal(w.intro.sync_skipped, true);
+
+  /* With permission, nothing is skipped. */
+  const p = await owner(SYNCING);
+  const hp = await household(p.scope);
+  await hp.tx("2026-03-02", 3000, hp.c.salary);
+  const wp = await wrap(p.headers) as Wrapped & { intro: { sync_skipped?: boolean } };
+  assert.equal(wp.intro.sync_skipped, false);
+});
+
+test("THE READER WHO PRESSES WRAP IS PRESENT: THEIR PSU HEADERS REACH THE BANK, AS THE SYNC BUTTON'S DO", async () => {
+  const { wrapYear } = await import("@/services/wrapped");
+  const { findJob } = await import("@/lib/jobs");
+  const o = await owner(SYNCING);
+  await o.scope.store.aggregator.saveApplication({ secret: "sealed", appId: "app-1", keyAlgorithm: "RS256", status: "connected" });
+  const fake = fakeAggregator({ banks: [{ name: "Example Bank", country: "DE", accounts: [{ iban: "DE00000000000000000002", name: "Current", balance: 1, rows: [] }] }] });
+  const restore = installAggregator(() => fake);
+  process.env.APP_BASE_URL ??= "https://khipu.example.invalid";
+  try {
+    const ctx = sessionContext(o.scope);
+    const started = await startBankConsent(ctx, { bank: { name: "Example Bank", country: "DE" } });
+    const state = new URL(started.url ?? "about:blank").searchParams.get("state")!;
+    const done = await completeBankConsent(ctx, { state, code: fake.codeFor(state) });
+    if (done.job) await settled(o.headers, done.job.id);
+    const psu = { "Psu-Ip-Address": "203.0.113.9", "Psu-User-Agent": "Test browser" };
+    const job = await wrapYear(ctx, { year: 2026, psu });
+    for (let i = 0; i < 300 && (await findJob(o.scope, Number(job.id)))?.status === "running"; i++) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    assert.deepEqual(fake.calls.filter((c) => c.op === "fetch").at(-1)?.psu, psu);
+  } finally {
+    restore();
+  }
+});

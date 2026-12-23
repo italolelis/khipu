@@ -773,3 +773,11 @@ test("lines with no exchange rate are the intro's caveat, on its face and in its
   const none = render(<WrappedStory snapshot={wrapped({ intro: { unconverted: 0 } })} />);
   assert.doesNotMatch(none, /no exchange rate/);
 });
+
+test("a year wrapped without a sync says so on the intro, on its face and in its list", () => {
+  const intro = cardOf(render(<WrappedStory snapshot={wrapped({ intro: { syncSkipped: true } })} />), "intro")!;
+  const said = "Your sources were not synced when you wrapped your year, so each is counted up to its last sync.";
+  assert.ok(face(intro).includes(said), face(intro));
+  assert.ok(srList(intro).includes(said.replace(/\.$/, "")));
+  assert.doesNotMatch(render(<WrappedStory snapshot={wrapped({ intro: { syncSkipped: false } })} />), /were not synced/);
+});

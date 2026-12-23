@@ -28,7 +28,15 @@
    has (a rate-limited bank is dated on its Connection by `recordFailure` and not
    asked again), and its name is stored on the snapshot for the intro card's caveat.
    The story then rests on what that Source delivered before, which the freshness
-   screen showed the reader before they pressed Wrap.
+   screen showed the reader before they pressed Wrap. So does a Source REFUSED before
+   its sync starts (an ended consent): the loop is asked to collect refusals
+   (`tolerateRefusals`) rather than stop at the first, which once left every Source
+   after it unsynced and unnamed. A Connection in `error` or `expired`, which the loop
+   never tries, is named too: it was not synced either.
+
+   THE READER IS PRESENT. They pressed Wrap, so the server action forwards their PSU
+   headers exactly as the Sync button does (ADR-0017), and the job hands them to the
+   sync. A Wrap started through the API sends none, as an API sync sends none.
 
    WITH THE ACTOR'S AUTHORITY, NEVER MORE. The sync and the price refresh are the
    Operations a reader would call, with the Wrap's own Ctx: a token that may wrap
@@ -58,6 +66,7 @@ import { DEFAULT_STALE_DAYS } from "@/lib/source-freshness";
 import { isoDay } from "@/lib/iso-day";
 import { getAdapter } from "@/lib/sources/registry";
 import { AGGREGATOR_ROUTE, importingConnections } from "@/domain/connections";
+import type { PsuHeaders } from "@/lib/aggregators/types";
 /* --- end #153 --- */
 /* --- #158 --- */
 import { benchmarksFor, readBenchmarks, type WrappedBenchmarks } from "@/lib/wrapped/benchmarks";
@@ -162,44 +171,57 @@ async function untilEnded(scope: Scope, ids: readonly number[]): Promise<void> {
   }
 }
 
-/** A Source as the reader knows it: the Connection's stored bank name, else the adapter's. */
-async function sourceName(scope: Scope, sourceId: string): Promise<string> {
-  const stored = (await scope.store.connections.listAll()).find((c) => c.sourceId === sourceId && c.label);
-  return stored?.label ?? institutionLabel(sourceId);
-}
+/** What the last sync left the story with: the Sources not synced, by name, and whether the Actor could sync at all. */
+type LastSync = { failures: string[]; skipped: boolean };
 
 /**
- * One last sync of every connected Source over the RECENT range, waited for. Answers
- * the Sources whose sync failed, by name, or `null` when the Actor may not sync.
+ * One last sync of every connected Source over the RECENT range, waited for. Answers the
+ * Sources that were not synced, by name: a failed job, a refusal before one started, a
+ * Connection in `error` or `expired` that the loop never tries. `skipped` when the Actor
+ * may not sync and there was a Source to sync.
  */
-async function lastSync(caused: Ctx): Promise<string[] | null> {
+async function lastSync(caused: Ctx, psu: PsuHeaders | undefined): Promise<LastSync> {
   const scope = caused.scope;
+  /* READ ONCE: every name below comes from this list. It was read again for each failure. */
+  const connections = await scope.store.connections.listAll();
+  const nameOf = (sourceId: string) =>
+    connections.find((c) => c.sourceId === sourceId && c.label)?.label ?? institutionLabel(sourceId);
+  /* The Connections a sync reads from, as the freshness screen lists them: a bank, by either Route. */
+  const banks = importingConnections(connections).filter((c) =>
+    c.route === AGGREGATOR_ROUTE || getAdapter(c.sourceId)?.kind === "api");
+  const unsynced = banks.filter((c) => c.status === "error" || c.status === "expired").map((c) => c.sourceId);
+  const names = (ids: readonly string[]) => [...new Set(ids.map(nameOf))].sort((a, b) => a.localeCompare(b));
+
   const report: NonNullable<RunOptions["report"]> = {};
-  /* Started outside a Next request: there is no reader present to forward, so no PSU headers. */
   let watch: number[] = [];
+  let refused: string[] = [];
   let waitForAllSyncs = false;
   try {
-    const out = await requestSyncAll(caused, { range: "recent" }, { report });
+    /* The reader's headers when they pressed Wrap; none for a Wrap started through the API. */
+    const out = await requestSyncAll(caused, { range: "recent", tolerateRefusals: true, ...(psu ? { psu } : {}) }, { report });
     watch = out.jobs.map((j) => Number(j.id));
+    refused = out.refused ?? [];
     /* Already syncing: that pull is the last sync, so it is waited for, not started again. */
     const busy = new Set(out.skipped);
     watch.push(...(await activeJobs(scope)).filter((j) => j.kind === "sync" && busy.has(j.target ?? "")).map((j) => j.id));
   } catch (e) {
-    if (e instanceof PermissionDenied) return null;
+    if (e instanceof PermissionDenied) {
+      return { failures: names(unsynced), skipped: banks.some((c) => c.status === "connected") };
+    }
     if (e instanceof JobBusy) waitForAllSyncs = true;
-    /* Nothing connected, or a Source refused before it started: a refusal is not the Wrap's to fail on. */
+    /* Nothing connected: there was nothing to sync, and nothing to name. */
     else if (!(e instanceof OperationRefused)) throw e;
   }
   if (waitForAllSyncs) watch = (await activeJobs(scope)).filter((j) => j.kind === "sync").map((j) => j.id);
   await report.settled;
   await untilEnded(scope, watch);
 
-  const failed: string[] = [];
+  const failed: string[] = [...refused, ...unsynced];
   for (const id of watch) {
     const job = await findJob(scope, id);
-    if (job && job.status !== "done" && job.target) failed.push(await sourceName(scope, job.target));
+    if (job && job.status !== "done" && job.target) failed.push(job.target);
   }
-  return [...new Set(failed)].sort((a, b) => a.localeCompare(b));
+  return { failures: names(failed), skipped: false };
 }
 
 /** Refresh prices once the Sources have settled, waited for. Best effort, with the Actor's authority. */
@@ -276,32 +298,36 @@ export const getWrapReadiness = defineOperation({
 
 /** Sync, refresh prices, then compute the year's facts and store them, once. The work a Wrap job runs. */
 async function wrap(
-  scope: Scope, beat: JobBeat, year: number, caused: Ctx,
+  scope: Scope, beat: JobBeat, year: number, caused: Ctx, psu: PsuHeaders | undefined,
 ): Promise<{ message: string; result: { year: number } }> {
   /* --- #153 --- */
   await beat({ phase: "Syncing your sources…" });
-  const failures = await lastSync(caused);
+  const sync = await lastSync(caused, psu);
   await beat({ phase: "Refreshing prices…" });
   await lastPrices(caused);
   await beat({ phase: `Counting your ${year}…` });
   /* --- end #153 --- */
   const cutoff = wrappedCutoff();
-  const { facts, inputsHash } = await computeFacts(scope, year, cutoff);
+  const computed = await computeFacts(scope, year, cutoff);
+  /* A WRAP THAT COULD NOT SYNC SAYS SO IN THE STORY, not only in a job message the reader
+     never sees again: the intro names it as a caveat for as long as the year is kept. */
+  const facts = { ...computed.facts, intro: { ...computed.facts.intro, syncSkipped: sync.skipped } };
+  const inputsHash = computed.inputsHash;
   /* --- #158 --- */
   const benchmarks = await benchmarksFor(scope, year);
   /* --- end #158 --- */
   const stored = await scope.store.wrapped.insert({
     year, cutoff: cutoff.text, generatedAt: nowSeconds(), factsVersion: FACTS_VERSION,
-    designVersion: designVersionFor(year), benchmarks, inputsHash, facts, syncFailures: failures ?? [],
+    designVersion: designVersionFor(year), benchmarks, inputsHash, facts, syncFailures: sync.failures,
   });
   /* A second Wrap that passed the precheck while the first was computing. */
   if (!stored) throw new AlreadyWrapped(year);
-  const unsynced = failures === null ? " Your sources were not synced first: this token may not start a sync." : "";
+  const unsynced = sync.skipped ? " Your sources were not synced first: this token may not start a sync." : "";
   return { message: `Your ${year} is wrapped.${unsynced}`, result: { year } };
 }
 
 /** Wrap a year: a job that computes the facts and stores the snapshot. 202 with the job. */
-export const wrapYear = defineJobOperation<{ year: number }>({
+export const wrapYear = defineJobOperation<{ year: number; psu?: PsuHeaders }>({
   name: "wrapYear",
   permission: "khipu.wrapped.write",
   jobKind: WRAP_JOB_KIND,
@@ -311,7 +337,7 @@ export const wrapYear = defineJobOperation<{ year: number }>({
     assertOpen(input.year);
     if (await scope.store.wrapped.snapshot(input.year)) throw new AlreadyWrapped(input.year);
   },
-  work: (scope, beat, input, caused) => wrap(scope, beat, input.year, caused),
+  work: (scope, beat, input, caused) => wrap(scope, beat, input.year, caused, input.psu),
 });
 
 /* --- #161 --- */

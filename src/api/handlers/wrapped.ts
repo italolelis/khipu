@@ -103,6 +103,7 @@ export function wrappedToWire(w: WrappedSnapshot): S["Wrapped"] {
       transactions: facts.intro.transactions,
       sources: facts.intro.sources,
       unconverted: facts.intro.unconverted ?? 0,
+      sync_skipped: facts.intro.syncSkipped ?? false,
       ...(left ? { partial_month_left_out: { month: left.month, covered_by: left.coveredBy } } : {}),
     },
     money: {

@@ -9522,7 +9522,7 @@ components:
     WrappedIntro:
       type: object
       description: What the story rests on, and the one caveat about coverage.
-      required: [transactions, sources, unconverted]
+      required: [transactions, sources, unconverted, sync_skipped]
       properties:
         transactions:
           type: integer
@@ -9537,6 +9537,12 @@ components:
             Of those, the transactions left out of every amount because their currency had no
             published rate on the day. When any of them is income or investing, the savings
             rate is withheld; when only spending is, the amounts spent are short by them.
+        sync_skipped:
+          type: boolean
+          description: |
+            True when whoever wrapped the year could not sync (a token without
+            `khipu.sources.write`) and a Source was connected: each Source is counted up to
+            its last sync before the wrap. The intro names it as a caveat.
         sources:
           type: integer
           format: int32
