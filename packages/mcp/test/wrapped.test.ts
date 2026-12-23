@@ -56,3 +56,23 @@ test("WRAP, WAIT, READ: THE YEAR COMES BACK FROZEN, AND A SECOND WRAP IS REFUSED
     assert.match(textOf(again), /409/);
   } finally { await mcp.close(); }
 });
+
+/* --- #158 --- */
+test("THE SUMMARY NAMES THE PERSONALITY, OR THE EGG AND WHAT IT IS MISSING", async () => {
+  /* One month of rows: the savings rate (0%) and the invested share are known, the
+     month-to-month change is not, so the year is the Egg, missing SPEND_CHANGE. */
+  const mcp = await startMcp({
+    permissions: ["khipu.wrapped.read", "khipu.wrapped.write", "khipu.jobs.read"], scope: await owner(),
+  });
+  try {
+    const started = await mcp.callTool("wrap_year", { year: 2026 });
+    const id = (started.structuredContent as { job: { id: string } }).job.id;
+    await mcp.callTool("wait_for_job", { id, max_seconds: 10 });
+    const r = await mcp.callTool("get_wrapped", { year: 2026 });
+    const w = r.structuredContent as { personality?: { animal: string | null; missing: string[] } };
+    assert.equal(w.personality?.animal ?? null, null);
+    assert.deepEqual(w.personality?.missing, ["SPEND_CHANGE"]);
+    assert.match(textOf(r), /personality: the Egg, missing SPEND_CHANGE/);
+  } finally { await mcp.close(); }
+});
+/* --- end #158 --- */

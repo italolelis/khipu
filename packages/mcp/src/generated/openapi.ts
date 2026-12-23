@@ -5306,6 +5306,7 @@ export interface components {
                 /**
                  * Format: date
                  * @description When that page published or last revised the figure.
+                 * @example 2026-08-25
                  */
                 published: string;
                 /** @description What the figure divides by what. */
