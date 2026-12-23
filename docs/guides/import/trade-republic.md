@@ -27,3 +27,5 @@ Open **Sources → Import** and drop the file in. One file covers both your cash
 ## What Khipu does with it
 
 Buying shares doesn't count as spending: it moves money into an investment. Dividends and interest count as income. Your positions are built from your trade history, so Khipu can show what each one cost you.
+
+A payment in another currency is stored at the euro amount that left your account. Where the export gives the amount and currency you paid in, those are kept beside it.

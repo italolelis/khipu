@@ -91,6 +91,8 @@ export const bunqAdapter: SourceAdapter = {
           description: p.description,
           counterparty: p.counterpartyName,
           counterpartyIban: p.counterpartyIban,
+          // #150: only where bunq states it; `BunqClient.payments` argues which payments do.
+          country: p.country ?? undefined,
         });
       }
       if (!a.iban) warnings.push(`Account "${a.description}" has no IBAN — transfers to it cannot be auto-detected as internal.`);

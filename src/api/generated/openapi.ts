@@ -4648,6 +4648,29 @@ export interface components {
              *     Work expense counts; see `POST /transactions/{id}/work-expense`.
              */
             work_expense_year: number | null;
+            /**
+             * @description The ISO 3166-1 alpha-2 country the Source states the payment was made in, or
+             *     null when it states none. Never inferred from a merchant's name, a currency or
+             *     an IBAN, so null means "not stated", not the owner's home country. Recorded
+             *     from the version that added it onwards; earlier rows are not backfilled.
+             * @example NL
+             */
+            country: string | null;
+            /**
+             * Format: double
+             * @description What a payment in another currency charged, in `original_currency`, beside
+             *     `amount`, which stays in the account's currency. Signed as `amount` is. Only
+             *     where the Source states it, and null on a payment in the account's own
+             *     currency. Never worked out from a rate. Null with `original_currency`, or set
+             *     with it. Re-importing a statement fills it on rows already imported.
+             * @example -23
+             */
+            original_amount: number | null;
+            /**
+             * @description The ISO 4217 currency of `original_amount`, never the row's own `currency`; null with it.
+             * @example USD
+             */
+            original_currency: string | null;
         };
         /** @description A JSON Merge Patch. A member left out is unchanged; `category_id` may be `null` to clear. */
         TransactionPatch: {

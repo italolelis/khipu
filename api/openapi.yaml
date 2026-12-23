@@ -8566,6 +8566,9 @@ components:
         - note
         - subscription_id
         - work_expense_year
+        - country
+        - original_amount
+        - original_currency
       properties:
         id:
           type: integer
@@ -8609,6 +8612,30 @@ components:
           description: |
             The Tax year of the Work expense this transaction is, or null. Only a confirmed
             Work expense counts; see `POST /transactions/{id}/work-expense`.
+        country:
+          type: [string, "null"]
+          pattern: "^[A-Z]{2}$"
+          example: "NL"
+          description: |
+            The ISO 3166-1 alpha-2 country the Source states the payment was made in, or
+            null when it states none. Never inferred from a merchant's name, a currency or
+            an IBAN, so null means "not stated", not the owner's home country. Recorded
+            from the version that added it onwards; earlier rows are not backfilled.
+        original_amount:
+          type: [number, "null"]
+          format: double
+          example: -23.0
+          description: |
+            What a payment in another currency charged, in `original_currency`, beside
+            `amount`, which stays in the account's currency. Signed as `amount` is. Only
+            where the Source states it, and null on a payment in the account's own
+            currency. Never worked out from a rate. Null with `original_currency`, or set
+            with it. Re-importing a statement fills it on rows already imported.
+        original_currency:
+          type: [string, "null"]
+          pattern: "^[A-Z]{3}$"
+          example: "USD"
+          description: The ISO 4217 currency of `original_amount`, never the row's own `currency`; null with it.
     # --- khipu-private#244 transaction writes ---
     TransactionPatch:
       type: object

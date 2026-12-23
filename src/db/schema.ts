@@ -440,6 +440,29 @@ export const transactions = sqliteTable(
     taxCountry: text("tax_country"),
     paidOn: text("paid_on"),
     /* --- end #47 --- */
+    /* --- #150 WHERE AND IN WHAT THE PAYMENT WAS MADE, AS THE SOURCE STATES IT ---
+       `country` is the ISO 3166-1 alpha-2 country the Source states the payment
+       was made in. ONLY WHEN THE SOURCE STATES IT: never inferred from a
+       merchant's name, a currency or an IBAN, and null is "not stated", never
+       "home". A fact the adapter read, so a re-import refreshes it like the
+       others (`IMPORTER_OWNS`), and that is also how a statement imported again
+       fills it. Nothing backfills it: rows from before the column stay null.
+       Added in place, nullable with no default, so no table is recreated. --- */
+    country: text("country"),
+    /* --- end #150 --- */
+    /* --- #151 WHAT A FOREIGN PAYMENT ACTUALLY CHARGED, AS THE SOURCE STATES IT ---
+       `originalAmount` in `originalCurrency` is the figure the payment was made
+       in, beside `amount`, which stays the account's own. BOTH OR NEITHER, and
+       ONLY WHEN THE SOURCE STATES THEM: never `amount ÷ rate`, and never a copy
+       of `amount` on a domestic row (N26 repeats it there; the adapter drops
+       it). Signed as `amount` is, whatever sign the export wrote, so a payment
+       out is negative in both currencies. Never summed with `amount`: a
+       currency travels with it. Facts the adapter read, so a re-import
+       refreshes them (`IMPORTER_OWNS`) and that is how an older statement gets
+       them; nothing backfills. Added in place, nullable, no default. --- */
+    originalAmount: real("original_amount"),
+    originalCurrency: text("original_currency"),
+    /* --- end #151 --- */
     /**
      * WHICH ROUTE DELIVERED THE ROW: `api` | `aggregator` | `statement` (#84,
      * ADR-0015). One bank can arrive by more than one Route, and each Route owns

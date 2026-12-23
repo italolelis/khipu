@@ -287,6 +287,13 @@ export const transactions = pgTable("transactions", {
   taxCountry: text("tax_country"),
   paidOn: text("paid_on"),
   /* --- end #47 --- */
+  /* --- #150 Where and in what the payment was made, as the Source states it. The SQLite declaration carries the argument. --- */
+  country: text("country"),
+  /* --- end #150 --- */
+  /* --- #151 What a foreign payment charged, as the Source states it. The SQLite declaration carries the argument. --- */
+  originalAmount: doublePrecision("original_amount"),
+  originalCurrency: text("original_currency"),
+  /* --- end #151 --- */
   /** Which Route delivered the row (#84). The SQLite declaration carries the argument. */
   route: text("route").$type<RowRoute>(),
 }, (t) => [

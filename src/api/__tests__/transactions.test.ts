@@ -131,3 +131,41 @@ test("A TOKEN WITHOUT THE PERMISSION IS REFUSED, AND NOBODY SEES ANOTHER USER'S 
   assert.ok(seen.every((id) => b.ids.includes(id)));
   assert.ok(!seen.some((id) => a.ids.includes(id)));
 });
+
+test("A TRANSACTION CARRIES THE COUNTRY ITS SOURCE STATED, AND NULL WHERE IT STATED NONE (#150)", async () => {
+  const o = await owner();
+  const abroad = await o.scope.store.transactions.create({
+    accountId: o.account, date: "2024-06-10", amount: -4.5, currency: "EUR",
+    description: "Coffee bar", externalId: "abroad", country: "NL",
+  });
+  const h = { headers: bearer(await o.token(["khipu.transactions.read"])) };
+  const page = (await callApi("GET", "/api/transactions?from=2024-06-01", h)).body as {
+    items: Array<{ id: number; country: string | null }>;
+  };
+  assert.deepEqual(page.items.map((i) => [i.id, i.country]), [[abroad.id, "NL"]]);
+
+  const unstated = (await callApi("GET", "/api/transactions?limit=1&to=2024-05-31", h)).body as {
+    items: Array<{ country: string | null }>;
+  };
+  assert.equal(unstated.items[0]!.country, null, "a row with no stated country says null, not a home country");
+});
+
+test("A TRANSACTION CARRIES WHAT A FOREIGN PAYMENT CHARGED, AND NULLS WHERE NOTHING WAS STATED (#151)", async () => {
+  const o = await owner();
+  const abroad = await o.scope.store.transactions.create({
+    accountId: o.account, date: "2024-07-10", amount: -21.37, currency: "EUR",
+    description: "Bookshop New York", externalId: "charged-abroad",
+    originalAmount: -23, originalCurrency: "USD",
+  });
+  const h = { headers: bearer(await o.token(["khipu.transactions.read"])) };
+  type Item = { id: number; amount: number; original_amount: number | null; original_currency: string | null };
+  const page = (await callApi("GET", "/api/transactions?from=2024-07-01", h)).body as { items: Item[] };
+  assert.deepEqual(
+    page.items.map((i) => [i.id, i.amount, i.original_amount, i.original_currency]),
+    [[abroad.id, -21.37, -23, "USD"]],
+  );
+
+  const domestic = (await callApi("GET", "/api/transactions?limit=1&to=2024-05-31", h)).body as { items: Item[] };
+  assert.equal(domestic.items[0]!.original_amount, null, "a domestic row is not a copy of its own amount");
+  assert.equal(domestic.items[0]!.original_currency, null);
+});
