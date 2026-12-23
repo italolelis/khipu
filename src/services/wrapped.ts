@@ -24,6 +24,9 @@ import type { Scope } from "@/lib/scope";
 import { isWrappable, wrappedCutoff } from "@/lib/wrapped/cutoff";
 import { designVersionFor } from "@/lib/wrapped/designs";
 import { computeFacts, FACTS_VERSION, readFacts, type WrappedFacts } from "@/lib/wrapped/facts";
+/* --- #158 --- */
+import { benchmarksFor, readBenchmarks, type WrappedBenchmarks } from "@/lib/wrapped/benchmarks";
+/* --- end #158 --- */
 import { defineJobOperation } from "./jobs";
 import { defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";
 
@@ -56,6 +59,10 @@ export type WrappedSnapshot = {
   facts: WrappedFacts;
   /** The Sources whose last sync failed, by name, for the intro caveat. Empty until #153. */
   syncFailures: string[];
+  /* --- #158 --- */
+  /** The population figures from the reader's pack, frozen with the year: `{}` when the pack has none. */
+  benchmarks: WrappedBenchmarks;
+  /* --- end #158 --- */
 };
 
 function assertOpen(year: number): void {
@@ -75,6 +82,9 @@ export const getWrapped = defineOperation({
       year: row.year, cutoff: row.cutoff, wrappedAt: row.generatedAt, factsVersion: row.factsVersion,
       designVersion: row.designVersion, facts: readFacts(row.factsVersion, row.facts),
       syncFailures: Array.isArray(row.syncFailures) ? (row.syncFailures as string[]) : [],
+      /* --- #158 --- */
+      benchmarks: readBenchmarks(row.benchmarks),
+      /* --- end #158 --- */
     };
   },
 });
@@ -83,9 +93,12 @@ export const getWrapped = defineOperation({
 async function wrap(scope: Scope, year: number): Promise<{ message: string; result: { year: number } }> {
   const cutoff = wrappedCutoff();
   const { facts, inputsHash } = await computeFacts(scope, year, cutoff);
+  /* --- #158 --- */
+  const benchmarks = await benchmarksFor(scope, year);
+  /* --- end #158 --- */
   const stored = await scope.store.wrapped.insert({
     year, cutoff: cutoff.text, generatedAt: nowSeconds(), factsVersion: FACTS_VERSION,
-    designVersion: designVersionFor(year), benchmarks: [], inputsHash, facts, syncFailures: [],
+    designVersion: designVersionFor(year), benchmarks, inputsHash, facts, syncFailures: [],
   });
   /* A second Wrap that passed the precheck while the first was computing. */
   if (!stored) throw new AlreadyWrapped(year);

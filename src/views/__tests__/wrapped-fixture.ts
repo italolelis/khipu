@@ -54,5 +54,8 @@ export function wrapped(over: Over = {}): WrappedSnapshot {
     designVersion: "2026",
     facts: facts as WrappedFacts,
     syncFailures: [],
+    /* --- #158 --- */
+    benchmarks: {},
+    /* --- end #158 --- */
   };
 }

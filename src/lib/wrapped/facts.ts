@@ -40,6 +40,9 @@ import { getBaseCurrency } from "@/lib/profile";
 import { cashflowMetrics, bucketTotals } from "@/lib/selectors";
 import { institutionLabel } from "@/lib/sources/registry";
 import { wrappedWindow, type WrappedCutoff } from "./cutoff";
+/* --- #158 --- */
+import { investedShareOf, personalityOf, spendChangeOf, type Personality } from "./personality";
+/* --- end #158 --- */
 
 /** Which shape `facts` has. Bump it when a field is removed or renamed, never when one is added. */
 export const FACTS_VERSION = 1;
@@ -78,6 +81,10 @@ export type WrappedFacts = {
     /** Whole months where spending was larger than money in, as `YYYY-MM`. */
     monthsSpentOverIncome: string[];
   };
+  /* --- #158 --- */
+  /** The money personality: three axes and the animal, or the Egg naming what was missing (`./personality.ts`). */
+  personality?: Personality;
+  /* --- end #158 --- */
 };
 
 /** The facts as a reader of `version` understands them. Throws for a version this Khipu cannot read. */
@@ -248,6 +255,13 @@ export async function computeFacts(
       lastYearSavingsRate,
       monthsSpentOverIncome: tight,
     },
+    /* --- #158 --- */
+    personality: personalityOf(
+      savingsRate,
+      spendChangeOf(whole.map((p) => { const b = bucketTotals(p); return { month: p.id, spent: b.fixed + b.variable }; })),
+      investedShareOf({ moneyIn: total.netIncome, spent: t.fixed + t.variable, invested: t.invest }),
+    ),
+    /* --- end #158 --- */
   };
 
   /* THE INPUTS, NOT THE OUTPUT: the months and counts the facts were computed from,
