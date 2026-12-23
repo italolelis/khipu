@@ -381,4 +381,20 @@ test("THE MONTHS: FEWER THAN TWO WHOLE MONTHS NAMES NO BIGGEST OR QUIETEST, AND 
   assert.equal(w.months!.ranked.status, "WITHHELD");
   assert.match((w.months!.ranked as { reason: string }).reason, /fewer than two whole months/);
 });
+test("A MONTH ENTERED BY HAND COUNTS ITS OWN LINES, NOT THE ROWS IT COVERS, IN THE CATEGORIES AND THE MONTHS", async () => {
+  const o = await owner();
+  const h = await household(o.scope);
+  const s = await spending(o.scope, h);
+  await h.tx("2026-02-03", -300, s.c.travel);
+  /* March is typed off statements covering ING and Amex: its Rent line is 1200, and ING's own
+     March row of 1000 is inside it already. "Gym" matches no Category and still ranks. */
+  await h.tx("2026-03-03", -1000, s.c.rent);
+  await o.scope.store.periods.create(
+    { key: "2026-03", label: "March 2026", netIncome: 0, source: "manual", isDerived: false, coversSources: "ing,amex" },
+    [{ category: "Rent", bucket: "fixed", amount: 1200 }, { category: "Gym", bucket: "variable", amount: 40 }],
+  );
+  const w = await wrap(o.headers) as Wrapped & Cards;
+  assert.deepEqual(w.categories!.top.map((c) => [c.category, c.amount.amount]), [["Rent", 1200], ["Travel", 300], ["Gym", 40]]);
+  assert.deepEqual(w.months!.spend.map((m) => [m.month, m.amount.amount]), [["2026-02", 300], ["2026-03", 1240]]);
+});
 /* --- end #154 --- */
