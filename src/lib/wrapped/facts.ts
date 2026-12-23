@@ -46,6 +46,7 @@ import { wrappedWindow, type WrappedCutoff } from "./cutoff";
 /* --- #157 --- */
 import { getAdapter } from "@/lib/sources/registry";
 import { legacyRoute } from "@/lib/sources/spans";
+import { residenceFor } from "@/lib/tax/residence";
 import type { RowRoute } from "@/domain/transactions";
 import type { TransactionRecord } from "@/domain/reporting";
 /* --- end #157 --- */
@@ -164,7 +165,7 @@ export type CategoryChange =
 
 /* --- #157 --- */
 export type TravelFacts = {
-  /** The reader's country of residence (ISO 3166-1 alpha-2), or null when it is not set: then nothing is home or abroad. */
+  /** The year's residence (ISO 3166-1 alpha-2), as `residenceFor` reads it, or null when none is known: then nothing is home or abroad. */
   home: string | null;
   /** Distinct countries with a payment, home included. `atLeast` when a Source in the window cannot record one. */
   countries: { count: number; atLeast: boolean };
@@ -409,7 +410,11 @@ export async function computeFacts(
   const lastYearSavingsRate: Figure = lastYearWindow.kind === "withheld"
     ? lastYearWindow : rateOf(combine(lastYearWindow.periods, currency));
   /* --- #157 --- */
-  const travel = countedThrough >= window.from ? await travelFacts(scope, window.from, countedThrough, currency) : undefined;
+  /* ONE HOME FOR THE WHOLE STORY: the year's residence, the question `benchmarksFor`
+     asks for the population line, so travel cannot call one country home while the
+     money card compares the reader with another's households. */
+  const home = (await residenceFor(scope, year, year)).country;
+  const travel = countedThrough >= window.from ? await travelFacts(scope, window.from, countedThrough, currency, home) : undefined;
   /* --- end #157 --- */
 
   /* --- #155 --- */
@@ -644,7 +649,9 @@ function declares(institution: string | null, route: RowRoute, what: "countries"
 const BY_HAND = "transactions you added by hand";
 const PAGE = 1000;
 
-async function travelFacts(scope: Scope, from: string, to: string, currency: string): Promise<TravelFacts | undefined> {
+async function travelFacts(
+  scope: Scope, from: string, to: string, currency: string, home: string | null,
+): Promise<TravelFacts | undefined> {
   const payments: TransactionRecord[] = [];
   for (let offset = 0; ; offset += PAGE) {
     const page = await scope.store.reports.transactionPage({
@@ -679,7 +686,7 @@ async function travelFacts(scope: Scope, from: string, to: string, currency: str
   const noCountry = missing("countries");
   const noOriginalAmount = missing("originalAmounts");
   return {
-    home: (await scope.store.meta.read())?.residence ?? null,
+    home,
     countries: { count: days.length, atLeast: noCountry.length > 0 },
     currencies: { codes, atLeast: noOriginalAmount.length > 0 },
     days,

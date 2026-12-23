@@ -1179,3 +1179,14 @@ test("THE PLACE WITH THE MOST SPEND IS WITHHELD WHEN A PAYMENT WITH NO RATE AT A
   assert.equal(mp.most_spent.status, "KNOWN");
   assert.equal((mp.most_spent as { name: string }).name, "Cafe Kante");
 });
+
+test("TRAVEL'S HOME IS THE YEAR'S RESIDENCE, THE SAME COUNTRY THE POPULATION LINE IS FROM", async () => {
+  const o = await owner();
+  /* The profile says where the reader lives now; the year's own record says Spain. */
+  await o.scope.store.meta.save({ residence: "DE" });
+  await o.scope.store.tax.setResidence({ year: 2026, country: "ES", changedResidence: true });
+  const bunq = await travelSource(o.scope, "bunq", "api");
+  await bunq("2026-02-01", -5, { country: "ES" });
+  const w = await wrap(o.headers);
+  assert.equal(w.travel?.home, "ES", "one home country for the whole story");
+});
