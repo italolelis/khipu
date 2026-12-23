@@ -99,8 +99,17 @@ export const FACTS: WrappedFacts = {
   /* --- end #155 --- */
 };
 
-/** The 2026 snapshot, with any section of its facts replaced. */
+/**
+ * The 2026 snapshot, with any section of its facts replaced.
+ *
+ * A PERSONALITY BRINGS ITS SAVINGS RATE TO THE MONEY CARD, as `computeFacts` reads
+ * both from one rate. Without this a Beaver (a Keeper, 20% or more) sat beside "You
+ * saved 18%" on the summary and the share image, a story Khipu cannot tell. A test
+ * that sets `money.savingsRate` itself keeps what it set.
+ */
 export function wrapped(over: Over = {}): WrappedSnapshot {
+  const rate = over.personality?.savingsRate;
+  if (rate && !(over.money && "savingsRate" in over.money)) over = { ...over, money: { ...over.money, savingsRate: rate } };
   const facts = { ...FACTS } as Record<string, unknown>;
   for (const [k, v] of Object.entries(over)) {
     const base = FACTS[k as keyof WrappedFacts];

@@ -710,14 +710,14 @@ test("the summary closes the story: the animal, the top Categories, the year in 
   assert.deepEqual(srList(card), [
     "Your 2026, wrapped: the Beaver",
     "Your top categories: Housing, Groceries, Travel, Eating out and Transport",
-    "You saved 18% of what you earned",
+    "You saved 28% of what you earned",
     "Your investments returned +6.4%",
     "You paid in at least 5 countries",
     "You had 9 subscriptions",
     "You paid at Baeckerei Kraus on 148 days",
   ]);
   const f = face(card);
-  for (const s of ["The Beaver", "2026", "Housing", "Transport", "18%", "+6.4%", "at least 5", "9", "148", "Baeckerei Kraus"]) {
+  for (const s of ["The Beaver", "2026", "Housing", "Transport", "28%", "+6.4%", "at least 5", "9", "148", "Baeckerei Kraus"]) {
     assert.ok(f.includes(s), `${s} is not on the face: ${f}`);
   }
   assert.match(card, /data-art="beaver"/);

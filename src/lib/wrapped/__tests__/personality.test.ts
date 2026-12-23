@@ -25,3 +25,14 @@ test("three changes are enough wherever they fall in the year, with no four mont
   const f = spendChangeOf(months({ "2026-01": 1000, "2026-02": 1200, "2026-04": 1000, "2026-05": 1000, "2026-07": 1000, "2026-08": 1100 }));
   assert.deepEqual(f, { kind: "known", value: 10 });
 });
+
+test("the story fixtures obey the rules: each animal is what its figures make, and the money card shows the rate the animal was read from", async () => {
+  /* Review of #158: the share and summary fixtures drew a Beaver (a Keeper, 20% or
+     more) beside "You saved 18%", so a test could pass on a story Khipu cannot tell. */
+  const { personalityOf } = await import("@/lib/wrapped/personality");
+  const f = await import("@/views/__tests__/wrapped-fixture");
+  for (const p of [f.BEAVER, f.OTTER, f.CAMEL, f.EGG, f.SQUIRREL, f.OWL, f.BEE, f.FOX, f.DOLPHIN]) {
+    assert.deepEqual(personalityOf(p.savingsRate, p.spendChange, p.investedShare), p);
+    assert.deepEqual(f.wrapped({ personality: p }).facts.money.savingsRate, p.savingsRate);
+  }
+});

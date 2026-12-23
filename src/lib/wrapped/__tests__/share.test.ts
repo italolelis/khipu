@@ -24,7 +24,7 @@ const COUNTRY = "ZZ";
 
 /** A year with every name and amount the image must never carry, each one unlikely enough to grep for. */
 const poisoned = () => wrapped({
-  money: { moneyIn: 987654.32, spent: 876543.21, invested: 765432.1, savingsRate: known(18), lastYearSavingsRate: known(15) },
+  money: { moneyIn: 987654.32, spent: 876543.21, invested: 765432.1, savingsRate: known(28), lastYearSavingsRate: known(15) },
   categories: {
     top: [{ name: CATEGORY, amount: 654321.09, share: 35 }, { name: OTHER_CATEGORY, amount: 543210.98, share: 15 }],
     uncategorised: 432109.87,
@@ -59,7 +59,7 @@ test("everything ticked: the image carries the allow-listed values and the anima
   assert.deepEqual(inputs, {
     year: 2026,
     facts: {
-      "money.savingsRate.value": 18,
+      "money.savingsRate.value": 28,
       "money.lastYearSavingsRate.value": 15,
       "portfolio.twr": 6.4,
       "travel.countries.count": 5,

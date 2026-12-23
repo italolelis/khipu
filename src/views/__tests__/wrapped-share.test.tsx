@@ -42,7 +42,7 @@ const NEVER = ["Secret Merchant", "Secret subscription", "Second secret category
 for (const size of ["story", "square"] as const) {
   test(`${size}: with every item ticked, the image says the rates, the return, the count and the top Category, and nothing else`, () => {
     const t = drawn(ALL, size);
-    for (const s of ["My 2026 in money", "The Beaver", "Keeper · Steady · Grower", "18%", "15%", "saved in 2025", "+6.4%", "at least 5", "countries I paid in", "Secret category", "Khipu Wrapped"]) {
+    for (const s of ["My 2026 in money", "The Beaver", "Keeper · Steady · Grower", "28%", "15%", "saved in 2025", "+6.4%", "at least 5", "countries I paid in", "Secret category", "Khipu Wrapped"]) {
       assert.ok(t.includes(s), `${s} is missing from: ${t}`);
     }
     for (const s of NEVER) assert.ok(!t.includes(s), `${s} reached the image: ${t}`);
@@ -51,7 +51,7 @@ for (const size of ["story", "square"] as const) {
 
 test("with the sheet's defaults, the top Category and the country count are not on the image", () => {
   const t = drawn(DEFAULT);
-  assert.ok(t.includes("18%") && t.includes("+6.4%"));
+  assert.ok(t.includes("28%") && t.includes("+6.4%"));
   for (const s of [...NEVER, "Secret category", "countries I paid in"]) assert.ok(!t.includes(s), `${s} reached the image: ${t}`);
 });
 
