@@ -10,7 +10,8 @@ import { count, dayMonth, lastCounted, listOf, monthName } from "../copy";
    HOW MANY TRANSACTIONS AND SOURCES, AND THE ONE CAVEAT. A reader who knows the
    story counts 1,284 transactions from three sources can judge every card after
    it. The caveat is the partial month left out because a monthly total claims it
-   (`facts.intro.partialMonthLeftOut`); #153 adds the Sources whose sync failed.
+   (`facts.intro.partialMonthLeftOut`), and the Sources whose last sync failed when
+   the year was wrapped (#153): the story counts each of those up to the sync before.
 
    THE CORDS ARE ALL ONE LENGTH. The prototype hung each month's spending here,
    to scale, but version 1 of the facts holds no month-by-month series, and a cord
@@ -21,7 +22,7 @@ import { count, dayMonth, lastCounted, listOf, monthName } from "../copy";
 
 const rise = (d: number) => ({ "--d": `${d}s` }) as CSSProperties;
 
-export const intro: CardBuilder = ({ year, facts }) => {
+export const intro: CardBuilder = ({ year, facts, syncFailures = [] }) => {
   const s = SURFACES.cream;
   const { intro: i, window: w } = facts;
   const months = [...w.wholeMonths, ...(w.partialMonth ? [w.partialMonth] : [])];
@@ -31,6 +32,9 @@ export const intro: CardBuilder = ({ year, facts }) => {
   const left = i.partialMonthLeftOut;
   const caveat = left
     ? `${monthName(left.month)} is left out: ${listOf(left.coveredBy)} ${left.coveredBy.length === 1 ? "gives" : "give"} it as one monthly total, which cannot be cut at ${dayMonth(w.through)}.`
+    : null;
+  const unsynced = syncFailures.length
+    ? `${listOf(syncFailures)} could not be synced when you wrapped your year, so ${syncFailures.length === 1 ? "it is counted up to its" : "they are counted up to their"} last sync.`
     : null;
 
   return {
@@ -58,6 +62,7 @@ export const intro: CardBuilder = ({ year, facts }) => {
         <div className="wr-foot wr-rise" style={rise(0.95)}>
           {counted ? <p className="wr-small">{counted}.</p> : null}
           {caveat ? <p className="wr-small">{caveat}</p> : null}
+          {unsynced ? <p className="wr-small">{unsynced}</p> : null}
         </div>
       </>
     ),
@@ -66,6 +71,7 @@ export const intro: CardBuilder = ({ year, facts }) => {
       basis,
       ...(counted ? [counted] : []),
       ...(caveat ? [caveat.replace(/\.$/, "")] : []),
+      ...(unsynced ? [unsynced.replace(/\.$/, "")] : []),
     ],
     how: `Every transaction dated from ${dayMonth(w.from)} to ${dayMonth(last ?? w.through)} ${year}, from every source you have connected or imported. `
       + "Each cord at the top is one month. They are all the same length, because this card counts months and does not measure them."

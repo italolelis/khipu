@@ -141,7 +141,7 @@ test("no NaN, undefined or Infinity reaches any card, on any of the fixtures", (
 });
 
 test("before the reader wraps, the page says what pressing Wrap does and offers the button", () => {
-  const html = render(<PreWrap year={2026} />);
+  const html = render(<PreWrap year={2026} today="2026-12-23" sources={[]} />);
   assert.match(html, /<button[^>]*>Wrap 2026<\/button>/);
   assert.match(reading(html), /stays as it is/);
   assert.match(html, /href="\/insights"/);
@@ -154,6 +154,48 @@ test("privacy mode masks every amount on every card, and the reader's own settin
   assert.match(html, /<main data-privacy=""/);
   assert.match(html, /data-slot="money" tabindex="0"/);
 });
+
+/* --- #153 --- */
+test("a Source whose last sync failed is named on the intro, on its face and in its list", () => {
+  const caveat = (names: string[]) => {
+    const intro = cardOf(render(<WrappedStory snapshot={{ ...wrapped(), syncFailures: names }} />), "intro")!;
+    return { face: face(intro), list: srList(intro) };
+  };
+  const one = caveat(["bunq"]);
+  const said = "bunq could not be synced when you wrapped your year, so it is counted up to its last sync.";
+  assert.ok(one.face.includes(said), one.face);
+  assert.ok(one.list.includes(said.replace(/\.$/, "")));
+  const two = caveat(["bunq", "N26"]);
+  assert.ok(two.face.includes("bunq and N26 could not be synced when you wrapped your year, so they are counted up to their last sync."), two.face);
+  assert.doesNotMatch(caveat([]).face, /could not be synced/);
+});
+
+test("before the reader wraps: each Source and how fresh it is, in plain words, and nothing from the story", () => {
+  const html = render(<PreWrap year={2026} today="2026-12-23" sources={[
+    { name: "bunq", route: "sync", willSync: true, lastSynced: "2026-12-23", latest: "2026-12-22" },
+    { name: "N26", route: "sync", willSync: true, lastSynced: "2026-12-22", latest: "2026-12-21" },
+    { name: "Trade Republic", route: "sync", willSync: true, lastSynced: "2026-11-30", latest: "2026-11-29" },
+    { name: "Wise", route: "sync", willSync: true, lastSynced: null, latest: null },
+    { name: "Example Bank", route: "sync", willSync: false, lastSynced: "2026-10-02", latest: "2026-10-01" },
+    { name: "American Express", route: "file", willSync: false, lastSynced: null, latest: "2026-11-28" },
+    { name: "ING (DE)", route: "file", willSync: false, lastSynced: null, latest: null },
+  ]} />);
+  const items = [...html.matchAll(/<li[^>]*>([\s\S]*?)<\/li>/g)].map((m) => reading(m[1] ?? ""));
+  assert.deepEqual(items, [
+    "bunq Last synced today.",
+    "N26 Last synced yesterday.",
+    "Trade Republic Last synced on 30 November.",
+    "Wise Not synced yet.",
+    "Example Bank Last synced on 2 October. It is not connected, so wrapping cannot sync it.",
+    "American Express Imported from files. The newest transaction is from 28 November.",
+    "ING (DE) Imported from files. No transactions yet.",
+  ]);
+  assert.match(reading(html), /syncs your sources one last time/);
+  assert.match(html, /<button[^>]*>Wrap 2026<\/button>/);
+  assert.doesNotMatch(html, /data-card=/, "no card of the story before it is wrapped");
+  assert.doesNotMatch(html, FORBIDDEN);
+});
+/* --- end #153 --- */
 
 /* --- #158 --- */
 const { BEAVER, OTTER, CAMEL, EGG, GERMAN_BENCHMARKS } = await import("./wrapped-fixture");

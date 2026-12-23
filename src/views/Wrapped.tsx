@@ -30,7 +30,7 @@ export function WrappedStory({ snapshot, privacy = false }: { snapshot: WrappedS
   const design = designFor(snapshot.designVersion);
   if (!design) throw new Error(`Wrapped ${snapshot.year} names design ${snapshot.designVersion}, which this Khipu does not carry.`);
   const cards = cardsFor(design, {
-    year: snapshot.year, facts: snapshot.facts,
+    year: snapshot.year, facts: snapshot.facts, syncFailures: snapshot.syncFailures,
     /* --- #158 --- */
     benchmarks: snapshot.benchmarks,
     /* --- end #158 --- */

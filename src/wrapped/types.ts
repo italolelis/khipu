@@ -54,6 +54,10 @@ export type WrappedCard = {
 export type CardInput = {
   year: number;
   facts: WrappedFacts;
+  /* --- #153 --- */
+  /** The Sources whose last sync failed when the year was wrapped, by name: stored on the snapshot, not in the facts. */
+  syncFailures?: readonly string[];
+  /* --- end #153 --- */
   /* --- #158 --- */
   /** The population figures frozen with the year (the money card's population line); absent means none. */
   benchmarks?: WrappedBenchmarks;

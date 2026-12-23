@@ -98,7 +98,9 @@ export const wrapYear = defineTool({
   name: "wrap_year",
   title: "Wrap a year",
   description:
-    "Wrap the owner's year: compute its facts over 1 January to the Wrapped cutoff and freeze them for good. Returns the job at once; "
+    "Wrap the owner's year: sync every connected Source over the recent range and refresh prices (when the token also holds "
+    + "khipu.sources.write and khipu.portfolio.write), then compute its facts over 1 January to the Wrapped cutoff and freeze them for good. "
+    + "A Source whose sync fails is named in sync_failures and does not stop the wrap. Returns the job at once; "
     + "follow it with wait_for_job, then read the year with get_wrapped. A year is wrapped ONCE and never again, so ask the owner before "
     + "wrapping: an already wrapped year is refused, and a year before the Wrapped cutoff has no Wrapped. Needs the khipu.wrapped.write Permission.",
   permissions: ["khipu.wrapped.write"],
