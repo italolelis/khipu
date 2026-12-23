@@ -6,8 +6,8 @@ session with the owner on 2026-12-23 and checked against a clickable prototype
 on the `prototype/wrapped-designs` branch (`prototypes/wrapped/`, an invented
 household). The decision to freeze each year is ADR-0042.
 
-It is written to be approved, amended or refused before code. Section 13 lists
-what is still open, and section 14 is the build order.
+It is written to be approved, amended or refused before code. Section 13 records
+the questions settled after the session, and section 14 is the build order.
 
 ---
 
@@ -106,7 +106,7 @@ as everywhere else.
 | Travel | countries, currencies, days per country | § 9 | the card is left out entirely when no Source in the window records a country |
 | Months | per-month spend | the months above, December partial | — |
 | Months | biggest, quietest | among whole months only | fewer than two whole months |
-| Subscriptions | count, cost, newest | tracked subscriptions active at any point in the window; cost is `listSubscriptions`'s `perYear` | none tracked: the card is left out |
+| Subscriptions | count, cost, newest | tracked subscriptions active at any point in the window; cost is `listSubscriptions`'s `perYear`, worded "a year" | none tracked: the card is left out |
 | Portfolio | return | time-weighted, `computePerformance` over the window | no holdings, or `analysePerformance` refuses (a part-priced portfolio) |
 | Portfolio | best, worst month | monthly time-weighted returns in the window | — |
 | Portfolio | dividends | count and sum of `analyseDividends().months` in the window | — |
@@ -257,7 +257,7 @@ The prototype is the reference. In short:
   readers, a polite live region announces each card change, keyboard focus is
   visible, touch targets are at least 44px, and nothing sits under the buttons.
 - **Full screen**: a route outside the `(dashboard)` group (like `/login`), so
-  it has no frame, while the URL stays under `/insights`. The page contract's
+  it has no frame, while the URL stays under `/insights` (§ 13.3). The page contract's
   smoke loop does not walk dynamic routes. The route is listed with its reason
   wherever the contract guards need it.
 - **Motion** is `motion`, already a dependency: cords draw, knots cinch, figures
@@ -295,24 +295,27 @@ The prototype is the reference. In short:
 - **Environment**: `KHIPU_WRAPPED_CUTOFF` in `.env.example` and
   `docs/reference/environment.md`.
 
-## 13. Open questions
+## 13. Questions settled after the session
 
-1. **What the subscriptions card counts.** `perYear` is what the tracked
-   subscriptions cost per year at today's price, not what was paid in the
-   window. The copy says "a year", not "this year". Do we want actual payments
-   instead? That needs a link from subscription to transactions.
-2. **"You saved 28%" uses ADR-0028's rate, which counts only what was
-   invested.** A reader who left a lot over in cash reads a low rate on the
-   money card, but Holder on the personality card. This matches Cashflow. Is the
-   money card's label right, or should it also name Left over?
-3. **Can a route outside `(dashboard)` share the `insights` segment** with
-   `src/app/(dashboard)/insights/page.tsx`? This needs checking against this
-   Next version (`node_modules/next/dist/docs/`). The fallback is a layout
-   switch inside the group.
-4. **Brazil's population line.** It needs a sourced, dated household saving
-   rate (IBGE) before the BR pack can carry one.
-5. **Household (roadmap 2.10).** v1 wraps one reader. A household Wrapped waits
-   for households.
+Answered by the owner on 2026-12-23, after the first draft:
+
+1. **The subscriptions card shows what they cost**: `perYear` for the tracked
+   subscriptions, worded "a year", not what was paid in the window.
+2. **The money card shows the savings rate only.** It is ADR-0028's rate, the
+   same as Cashflow's, and the card does not add Left over beside it. A reader
+   who kept their surplus in cash sees it on the personality card instead, as a
+   Holder.
+3. **The story's route sits outside `(dashboard)` and still shares the
+   `insights` segment**: `src/app/insights/wrapped/[year]/page.tsx` beside
+   `src/app/(dashboard)/insights/page.tsx`. Next refuses only two groups that
+   resolve to the SAME path (`node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/route-groups.md`,
+   "Conflicting paths"), and these are `/insights` and `/insights/wrapped/2026`.
+   Confirm with a build when the route lands.
+4. **No population line for Brazil** until the pack carries a sourced, dated
+   household saving rate (IBGE). The line is simply absent, as for any pack
+   without one.
+5. **One reader per Wrapped.** A household Wrapped waits for households (roadmap
+   2.10).
 
 ## 14. Build order
 
