@@ -5217,6 +5217,13 @@ export interface components {
             transactions: number;
             /**
              * Format: int32
+             * @description Of those, the transactions left out of every amount because their currency had no
+             *     published rate on the day. When any of them is income or investing, the savings
+             *     rate is withheld; when only spending is, the amounts spent are short by them.
+             */
+            unconverted: number;
+            /**
+             * Format: int32
              * @description Sources with at least one of those transactions.
              */
             sources: number;

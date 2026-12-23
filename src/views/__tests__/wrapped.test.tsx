@@ -753,3 +753,18 @@ test("the money, portfolio, personality and summary cards can be shared, and no 
   assert.deepEqual(shareable, ["money", "portfolio", "personality", "summary"]);
 });
 /* --- end #160 --- */
+
+/* --- review fixes --- */
+test("lines with no exchange rate are the intro's caveat, on its face and in its list, and the money card's How names them", () => {
+  const html = render(<WrappedStory snapshot={wrapped({ intro: { unconverted: 3 } })} />);
+  const intro = cardOf(html, "intro")!;
+  const said = "3 transactions are in a currency with no exchange rate on their day, so every amount leaves them out.";
+  assert.ok(face(intro).includes(said), face(intro));
+  assert.ok(srList(intro).includes(said.replace(/\.$/, "")));
+  assert.match(howOf(cardOf(html, "money")!), /leave out 3 transactions in a currency with no exchange rate/);
+
+  const one = cardOf(render(<WrappedStory snapshot={wrapped({ intro: { unconverted: 1 } })} />), "intro")!;
+  assert.ok(face(one).includes("1 transaction is in a currency with no exchange rate on its day, so every amount leaves it out."), face(one));
+  const none = render(<WrappedStory snapshot={wrapped({ intro: { unconverted: 0 } })} />);
+  assert.doesNotMatch(none, /no exchange rate/);
+});

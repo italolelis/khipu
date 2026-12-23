@@ -505,6 +505,18 @@ export async function mergedPeriods(
       ownUnconverted += r.unconverted;
     }
 
+    /* WHAT THE FIGURES BELOW ARE SHORT BY, BY BUCKET, from the additive Sources only: a
+       shadowed Source's rows are inside the aggregate already, so a missing rate there
+       leaves no total short. The note further down counts every row, as it always has. */
+    const short = { income: 0, spend: 0, invest: 0 };
+    for (const r of txSpend) {
+      if (r.month !== month || !r.unconverted || !additive.includes(r.institution)) continue;
+      short[r.bucket === "invest" ? "invest" : "spend"] += r.unconverted;
+    }
+    for (const r of txIncome) {
+      if (r.month === month && r.unconverted && additive.includes(r.institution)) short.income += r.unconverted;
+    }
+
     const txInc = txIncome
       .filter((r) => r.month === month && additive.includes(r.institution))
       // Same reason as the spending loop above: a NULL total is a group kept to
@@ -585,11 +597,11 @@ export async function mergedPeriods(
        silently omits an unpriceable currency is indistinguishable from one that
        covers everything — and it is the same defect as adding it unconverted,
        only smaller and harder to notice. */
-    const short = unconverted.get(month) ?? 0;
-    if (short > 0) {
+    const noRate = unconverted.get(month) ?? 0;
+    if (noRate > 0) {
       notes.push(
-        `${short === 1 ? "One transaction is" : `${short} transactions are`} in a currency with `
-        + `no published rate on the day, so ${short === 1 ? "it is" : "they are"} not in these `
+        `${noRate === 1 ? "One transaction is" : `${noRate} transactions are`} in a currency with `
+        + `no published rate on the day, so ${noRate === 1 ? "it is" : "they are"} not in these `
         + `figures. Everything else is converted at the rate on its own date.`,
       );
     }
@@ -635,6 +647,7 @@ export async function mergedPeriods(
          claims: an aggregate is a whole month's figure and cannot be cut at a date. */
       ...(agg ? { covers: [...covered] } : {}),
       ...(netSales > 0.005 ? { netSales: Math.round(netSales * 100) / 100 } : {}),
+      ...(short.income + short.spend + short.invest > 0 ? { unconverted: short } : {}),
       ...(ownIn + ownOut > 0.005 || ownUnconverted > 0
         ? { ownTransfers: { in: Math.round(ownIn * 100) / 100, out: Math.round(ownOut * 100) / 100, currency: base, ...(ownUnconverted ? { unconverted: ownUnconverted } : {}) } }
         : {}),

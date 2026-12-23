@@ -81,3 +81,17 @@ const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "e
 /** 3 → "three": a small count in a sentence reads as a word. Above ten, digits. */
 export const numberWord = (n: number) => WORDS[n] ?? n.toLocaleString("en-GB");
 /* --- end #155 --- */
+
+/* --- review fixes --- */
+/**
+ * The intro's sentence for transactions no amount could include, or null when there
+ * are none: "3 transactions are in a currency with no exchange rate on their day, so
+ * every amount leaves them out."
+ */
+export function unconvertedLine(n: number | undefined): string | null {
+  if (!n) return null;
+  return n === 1
+    ? "1 transaction is in a currency with no exchange rate on its day, so every amount leaves it out."
+    : `${count(n, "transaction")} are in a currency with no exchange rate on their day, so every amount leaves them out.`;
+}
+/* --- end review fixes --- */

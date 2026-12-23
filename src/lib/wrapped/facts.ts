@@ -84,6 +84,12 @@ export type WrappedFacts = {
     sources: number;
     /** The one coverage caveat, when the cutoff's month had to be left out. */
     partialMonthLeftOut?: { month: string; coveredBy: string[] };
+    /**
+     * Transactions in the counted months left out of every amount because their
+     * currency had no published rate on the day. Absent on a row wrapped before it was
+     * counted; 0 when nothing was left out.
+     */
+    unconverted?: number;
   };
   money: {
     moneyIn: number;
@@ -258,13 +264,24 @@ function endOfMonthBefore(month: string): string {
   return new Date(Date.UTC(y, m - 1, 0)).toISOString().slice(0, 10);
 }
 
-/** The window's months added together, as one period, so `cashflowMetrics` can read a year as it reads a month. */
+/**
+ * The window's months added together, as one period, so `cashflowMetrics` can read a year as it reads a month.
+ *
+ * WHAT EACH MONTH COULD NOT CONVERT IS ADDED UP TOO. This once stamped the window
+ * "full" and dropped every month's count, so a year missing a foreign salary read as
+ * a complete year: the rate, the shares and the personality all came out of totals
+ * short by lines nothing on screen mentioned.
+ */
 function combine(periods: Period[], currency: string): Period {
   let ownIn = 0, ownOut = 0, ownUnconverted = 0;
+  const short = { income: 0, spend: 0, invest: 0 };
   for (const p of periods) {
     ownIn += p.ownTransfers?.in ?? 0;
     ownOut += p.ownTransfers?.out ?? 0;
     ownUnconverted += p.ownTransfers?.unconverted ?? 0;
+    short.income += p.unconverted?.income ?? 0;
+    short.spend += p.unconverted?.spend ?? 0;
+    short.invest += p.unconverted?.invest ?? 0;
   }
   return {
     id: "window", label: "window", coverage: "full", derived: true,
@@ -273,10 +290,29 @@ function combine(periods: Period[], currency: string): Period {
     ...(ownIn + ownOut > 0 || ownUnconverted > 0
       ? { ownTransfers: { in: ownIn, out: ownOut, currency, ...(ownUnconverted ? { unconverted: ownUnconverted } : {}) } }
       : {}),
+    ...(short.income + short.spend + short.invest > 0 ? { unconverted: short } : {}),
   } as Period;
 }
 
+const unconvertedIn = (p: Period) => (p.unconverted?.income ?? 0) + (p.unconverted?.spend ?? 0) + (p.unconverted?.invest ?? 0);
+
+/**
+ * ADR-0028's rate over the window, or why there is none.
+ *
+ * A LINE OF INCOME OR INVESTING WITH NO RATE WITHHOLDS IT: the rate is invest ÷ income,
+ * and either side short by an amount Khipu cannot know is a rate Khipu cannot state.
+ * A spending line with no rate leaves it standing, because the rate does not read
+ * spending; the intro names that line instead.
+ */
 function rateOf(period: Period): Figure {
+  const touching = (period.unconverted?.income ?? 0) + (period.unconverted?.invest ?? 0);
+  if (touching > 0) {
+    return {
+      kind: "withheld",
+      reason: `${touching === 1 ? "one transaction" : `${touching} transactions`} of income or investing `
+        + `${touching === 1 ? "is" : "are"} in a currency with no published rate on the day, so the rate would rest on totals short by an amount Khipu cannot know`,
+    };
+  }
   const m = cashflowMetrics(period);
   return m.savingsWithheld ? { kind: "withheld", reason: m.savingsWithheld } : { kind: "known", value: m.savingsRate };
 }
@@ -429,6 +465,7 @@ export async function computeFacts(
       transactions: rows.transactions,
       sources: rows.sources.size,
       ...(leftOut ? { partialMonthLeftOut: leftOut } : {}),
+      unconverted: unconvertedIn(total),
     },
     money: {
       moneyIn: round2(total.netIncome),

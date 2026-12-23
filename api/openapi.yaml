@@ -9522,13 +9522,21 @@ components:
     WrappedIntro:
       type: object
       description: What the story rests on, and the one caveat about coverage.
-      required: [transactions, sources]
+      required: [transactions, sources, unconverted]
       properties:
         transactions:
           type: integer
           format: int32
           minimum: 0
           description: Transactions dated in the months the story counts.
+        unconverted:
+          type: integer
+          format: int32
+          minimum: 0
+          description: |
+            Of those, the transactions left out of every amount because their currency had no
+            published rate on the day. When any of them is income or investing, the savings
+            rate is withheld; when only spending is, the amounts spent are short by them.
         sources:
           type: integer
           format: int32

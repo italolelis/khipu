@@ -4,7 +4,7 @@ import { money as moneyText } from "@/lib/format";
 import type { CardBuilder } from "@/wrapped/types";
 import { SURFACES } from "../surfaces";
 import { digitsOf, Figure, Knots, knotRows, Pendant, placesFor, Primary } from "../cords";
-import { dayMonth, lastCounted, listOf, monthName, percent } from "../copy";
+import { count, dayMonth, lastCounted, listOf, monthName, percent } from "../copy";
 
 /* ---------------------------------------------------------------------------
    Card 2: money in, money out, and the savings rate (proposal § 5, Money).
@@ -79,6 +79,9 @@ export const money: CardBuilder = ({ year, facts, benchmarks }) => {
     `Money in is what reached your income categories from ${dayMonth(w.from)} to ${dayMonth(last)} ${year}.`,
     "Spent is your fixed and everyday spending over the same days; what you moved into savings and investments is not in it.",
     "Your savings rate is what went into savings and investments divided by money in, the same rate Cashflow shows for a month.",
+    ...(facts.intro.unconverted
+      ? [`These amounts leave out ${count(facts.intro.unconverted, "transaction")} in a currency with no exchange rate on ${facts.intro.unconverted === 1 ? "its" : "their"} day.`]
+      : []),
     ...(m.savingsRate.kind === "withheld" ? [`There is no savings rate for ${year}: ${m.savingsRate.reason}.`] : []),
     ...(rate && m.lastYearSavingsRate.kind === "withheld" ? [`${year - 1}'s rate is left out: ${m.lastYearSavingsRate.reason}.`] : []),
     ...(top > 0 ? ["The two cords are drawn to the same scale, and the knots spell each figure to its first two digits."] : []),

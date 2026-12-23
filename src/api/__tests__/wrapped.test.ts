@@ -830,6 +830,7 @@ async function fourMonths(scope: Scope, income: number, invest: number, spend: n
     if (invest) await h.tx(`${m}-05`, -invest, h.c.invest);
     if (s) await h.tx(`${m}-15`, -s, h.c.food);
   }
+  return h;
 }
 
 const near = (f: Fig, value: number, what: string) => {
@@ -1076,3 +1077,46 @@ test("MERCHANT AND SUBSCRIPTION NAMES ARE THE READER'S DATA: THEY SIT ONLY AT TH
     "a name reached a path the share allow-list (#160) does not know to keep out");
 });
 /* --- end #155 --- */
+
+/* --- review fixes --- */
+/* ---------------------------------------------------------------------------
+   THE REVIEW PASS over feat/wrapped. Each test names what was wrong; the expected
+   figures are worked by hand from the rows it seeds.
+--------------------------------------------------------------------------- */
+type Reviewed = WithPersonality & { intro: Wrapped["intro"] & { unconverted: number } };
+
+/** A row in a currency the test store has no rate for, on any day. */
+const NO_RATE = "XAF";
+
+async function foreign(scope: Scope, h: Awaited<ReturnType<typeof household>>, date: string, amount: number, categoryId: string) {
+  return scope.store.transactions.create({
+    accountId: h.account.id, date, amount, currency: NO_RATE, description: `foreign ${date}`,
+    externalId: `wr-x-${randomUUID()}`, categoryId,
+  });
+}
+
+test("A LINE WITH NO RATE ON ITS DAY IS COUNTED AND NAMED, AND A SPENDING-ONLY GAP LEAVES THE RATE STANDING", async () => {
+  const o = await owner();
+  const h = await household(o.scope);
+  await h.tx("2026-01-02", 3000, h.c.salary);
+  await h.tx("2026-01-05", -300, h.c.invest);
+  await h.tx("2026-01-15", -1000, h.c.food);
+  await foreign(o.scope, h, "2026-01-20", -5000, h.c.food);
+  const w = await wrap(o.headers) as Reviewed;
+  assert.equal(w.intro.unconverted, 1, "one line is short from the totals");
+  assert.deepEqual(w.money.spent, { amount: 1000, currency: "EUR" }, "the foreign line is not added unconverted");
+  /* 300 of 3000: the rate reads neither spending line. */
+  near(w.money.savings_rate, 10, "savings rate");
+});
+
+test("A LINE WITH NO RATE IN INCOME OR INVESTING WITHHOLDS THE RATE, AND THE PERSONALITY IS THE EGG", async () => {
+  const o = await owner();
+  const h = await fourMonths(o.scope, 3000, 1500, [1000, 1100, 1000, 1100]);
+  await foreign(o.scope, h, "2026-02-03", 4000, h.c.salary);
+  const w = await wrap(o.headers) as Reviewed;
+  assert.equal(w.intro.unconverted, 1);
+  assert.equal(w.money.savings_rate.status, "WITHHELD");
+  assert.match(w.money.savings_rate.reason!, /no published rate/);
+  assert.equal(w.personality!.animal, null, "a Keeper read off a rate that is missing income is not a Keeper");
+  assert.ok(w.personality!.missing.includes("SAVINGS_RATE"));
+});

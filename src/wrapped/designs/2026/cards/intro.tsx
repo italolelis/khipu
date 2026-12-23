@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import type { CardBuilder } from "@/wrapped/types";
 import { SURFACES } from "../surfaces";
 import { Figure, Fray, Pendant, Primary } from "../cords";
-import { count, dayMonth, lastCounted, listOf, monthName } from "../copy";
+import { count, dayMonth, lastCounted, listOf, monthName, unconvertedLine } from "../copy";
 
 /* ---------------------------------------------------------------------------
    Card 1: what the story rests on (proposal § 5, Intro).
@@ -36,6 +36,8 @@ export const intro: CardBuilder = ({ year, facts, syncFailures = [] }) => {
   const unsynced = syncFailures.length
     ? `${listOf(syncFailures)} could not be synced when you wrapped your year, so ${syncFailures.length === 1 ? "it is counted up to its" : "they are counted up to their"} last sync.`
     : null;
+  /* A total short by lines it could not convert is a coverage gap like the two above (#152 review). */
+  const unconverted = unconvertedLine(i.unconverted);
 
   return {
     id: "intro",
@@ -63,6 +65,7 @@ export const intro: CardBuilder = ({ year, facts, syncFailures = [] }) => {
           {counted ? <p className="wr-small">{counted}.</p> : null}
           {caveat ? <p className="wr-small">{caveat}</p> : null}
           {unsynced ? <p className="wr-small">{unsynced}</p> : null}
+          {unconverted ? <p className="wr-small">{unconverted}</p> : null}
         </div>
       </>
     ),
@@ -72,6 +75,7 @@ export const intro: CardBuilder = ({ year, facts, syncFailures = [] }) => {
       ...(counted ? [counted] : []),
       ...(caveat ? [caveat.replace(/\.$/, "")] : []),
       ...(unsynced ? [unsynced.replace(/\.$/, "")] : []),
+      ...(unconverted ? [unconverted.replace(/\.$/, "")] : []),
     ],
     how: `Every transaction dated from ${dayMonth(w.from)} to ${dayMonth(last ?? w.through)} ${year}, from every source you have connected or imported. `
       + "Each cord at the top is one month. They are all the same length, because this card counts months and does not measure them."
