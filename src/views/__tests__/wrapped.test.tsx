@@ -402,6 +402,8 @@ test("the share allow-list carries the country count, unticked, and never a coun
   const travel = SHARE_ALLOW_LIST.filter((s) => s.fact.startsWith("travel."));
   assert.deepEqual(travel, [{ fact: "travel.countries.count", ticked: false }]);
   for (const s of SHARE_ALLOW_LIST) {
+    /* #160: the top Category is the one name on the list, opt-in (`lib/wrapped/__tests__/share.test.ts`). */
+    if (s.fact === "categories.top.0.name") continue;
     assert.equal(typeof at(s.fact), "number", `${s.fact} is a figure, not a name`);
   }
 });

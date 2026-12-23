@@ -1052,6 +1052,15 @@ test("MERCHANT AND SUBSCRIPTION NAMES ARE THE READER'S DATA: THEY SIT ONLY AT TH
   await pay(o.scope, h.account.id, h.c.food, "2026-06-02", -9, "UNIQUE PLACE ONE");
   await pay(o.scope, h.account.id, h.c.food, "2026-06-03", -90, "UNIQUE PLACE TWO");
   await o.scope.store.subscriptions.create({ name: "Unique subscription", amount: 3, currency: "EUR", cycle: "monthly", startedOn: "2026-01-01", status: "active" });
+  /* --- #160 --- */
+  /* A Category the reader named, spent in both years (and the account open before
+     last year began) so it is ranked AND is the year's biggest rise. */
+  const unique = (await o.scope.store.categories.create({ name: "Unique category", slug: "unique-category", bucket: "variable" })).id;
+  await h.tx("2024-12-30", 3000, h.c.salary);
+  await h.tx("2025-01-02", 3000, h.c.salary);
+  await pay(o.scope, h.account.id, unique, "2025-06-01", -10, "UNIQUE PLACE TWO");
+  await pay(o.scope, h.account.id, unique, "2026-06-01", -500, "UNIQUE PLACE TWO");
+  /* --- end #160 --- */
   await wrap(o.headers);
   const snapshot = await getWrapped(sessionContext(o.scope), { year: 2026 });
 
@@ -1062,7 +1071,8 @@ test("MERCHANT AND SUBSCRIPTION NAMES ARE THE READER'S DATA: THEY SIT ONLY AT TH
     else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, path ? `${path}.${k}` : k);
   };
   walk(snapshot.facts, "");
-  assert.deepEqual(found.sort(), [...READER_NAMED].sort(),
+  /* #160: a list index is `*` on READER_NAMED. */
+  assert.deepEqual([...new Set(found.map((p) => p.replace(/\.\d+\./g, ".*.")))].sort(), [...READER_NAMED].sort(),
     "a name reached a path the share allow-list (#160) does not know to keep out");
 });
 /* --- end #155 --- */

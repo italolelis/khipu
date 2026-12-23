@@ -183,6 +183,16 @@ export const SHARE_ALLOW_LIST: ReadonlyArray<{ fact: string; ticked: boolean }> 
   /* --- #157 --- */
   { fact: "travel.countries.count", ticked: false },
   /* --- end #157 --- */
+  /* --- #160 --- */
+  /* A rate is the `value` inside its Figure, so a withheld one resolves to nothing
+     and is left off the image; the return is `twr` on a known portfolio only. The
+     top Category is the one NAME on the list (it is on READER_NAMED too): a
+     Category can say more than its owner would post, so it starts unticked. */
+  { fact: "money.savingsRate.value", ticked: true },
+  { fact: "money.lastYearSavingsRate.value", ticked: true },
+  { fact: "portfolio.twr", ticked: true },
+  { fact: "categories.top.0.name", ticked: false },
+  /* --- end #160 --- */
 ];
 /* --- #155 --- */
 export type WrappedMerchant = {
@@ -216,6 +226,12 @@ export const READER_NAMED = [
   "merchant.mostVisited.name",
   "merchant.mostSpent.name",
   "subscriptions.newest.name",
+  /* --- #160 --- */
+  /* A Category is named by the reader ("Therapy", a child's name), so it is theirs
+     too. `*` stands for any index in a list. */
+  "categories.top.*.name",
+  "categories.biggestChange.name",
+  /* --- end #160 --- */
 ] as const;
 /* --- end #155 --- */
 
