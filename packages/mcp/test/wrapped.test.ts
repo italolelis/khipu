@@ -56,3 +56,27 @@ test("WRAP, WAIT, READ: THE YEAR COMES BACK FROZEN, AND A SECOND WRAP IS REFUSED
     assert.match(textOf(again), /409/);
   } finally { await mcp.close(); }
 });
+
+/* --- #154 --- */
+test("GET_WRAPPED NAMES THE TOP CATEGORY AND THE BIGGEST AND QUIETEST MONTH IN ITS SUMMARY", async () => {
+  const scope = await owner();
+  const [account] = await scope.store.accounts.list();
+  const rent = (await scope.store.categories.create({ name: "Rent", slug: "rent", bucket: "fixed" })).id;
+  let n = 0;
+  for (const [date, amount] of [["2026-01-03", -900], ["2026-02-03", -1200], ["2026-12-03", -10]] as const) {
+    await scope.store.transactions.create({
+      accountId: account!.id, date, amount, currency: "EUR", description: "rent", externalId: `r${n++}`, categoryId: rent,
+    });
+  }
+  const mcp = await startMcp({ permissions: ["khipu.wrapped.read", "khipu.wrapped.write", "khipu.jobs.read"], scope });
+  try {
+    const started = await mcp.callTool("wrap_year", { year: 2026 });
+    const id = (started.structuredContent as { job: { id: string } }).job.id;
+    await mcp.callTool("wait_for_job", { id, max_seconds: 10 });
+    const r = await mcp.callTool("get_wrapped", { year: 2026 });
+    assert.notEqual(r.isError, true, textOf(r));
+    assert.match(textOf(r), /top Category Rent \(100% of spending\)/);
+    assert.match(textOf(r), /most spent in 2026-02, least in 2026-03/, "March has income and no spending; December is partial");
+  } finally { await mcp.close(); }
+});
+/* --- end #154 --- */
