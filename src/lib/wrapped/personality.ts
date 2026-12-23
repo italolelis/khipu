@@ -25,6 +25,15 @@
 --------------------------------------------------------------------------- */
 import type { Figure } from "./facts";
 
+/*
+   CONSTANTS, NOT PREFERENCES, against AGENTS.md's "thresholds are defaults, not laws".
+   These three are the 2026 design's published yardsticks, frozen with it (ADR-0042):
+   "a Keeper saves 20% or more" is printed on the card and in How we know, and a
+   2026 story has to read the same years later. A threshold a reader could move
+   would turn a Beaver into an Otter after the snapshot froze it, and make two
+   readers' animals mean different things. A later year that wants other lines
+   ships them with its own design.
+*/
 /** The 50/30/20 rule: 20% of income to savings (Warren and Tyagi, All Your Worth, 2005). */
 export const KEEPER_RATE = 20;
 /** JPMorgan Chase Institute: a typical household's spending moves about 29% month to month. */
