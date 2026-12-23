@@ -2003,3 +2003,28 @@ test("RECLASSIFYING A ROW BACK TO COUNTABLE CLEARS WHO FLAGGED IT", async () => 
   assert.equal((await owner.store.transactions.find(row.id))?.internalReason, "own_name",
     "a patch that does not name the flag changed its author");
 });
+
+/* --- #155 --- */
+test("THE WINDOW'S SPENDING LINES: money out in the spend Buckets, with its text, and nothing else", async () => {
+  /* A scope of its own, so the rows the tests above write are not in the window. */
+  const s = scopeFor(randomUUID());
+  await s.store.users.ensure({ name: "Window spend" });
+  const account = await s.store.accounts.create({ name: "Current", institution: "parity", kind: "checking", currency: "EUR" });
+  const food = (await s.store.categories.create({ name: "Food", slug: "food", bucket: "variable" })).id;
+  const pay = await s.store.categories.create({ name: "Salary", slug: "salary", bucket: "income" });
+  const row = (date: string, amount: number, description: string, extra: Record<string, unknown> = {}) =>
+    s.store.transactions.create({
+      accountId: account.id, date, amount, currency: "EUR", description, externalId: `ws-${randomUUID()}`, ...extra,
+    });
+  await row("2026-03-01", -12.5, "CAFE", { categoryId: food, counterparty: "Cafe Kante" });
+  await row("2026-03-02", 3000, "SALARY", { categoryId: pay.id });
+  await row("2026-03-03", -700, "To savings", { isInternal: true });
+  await row("2026-02-28", -1, "BEFORE");
+  await row("2026-04-01", -1, "AFTER");
+
+  const lines = await s.store.reports.windowSpend([], "2026-03-01", "2026-03-31");
+  assert.deepEqual(lines, [
+    { date: "2026-03-01", description: "CAFE", counterparty: "Cafe Kante", spent: 12.5, currency: "EUR" },
+  ]);
+});
+/* --- end #155 --- */
