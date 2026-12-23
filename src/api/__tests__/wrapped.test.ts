@@ -347,4 +347,38 @@ test("THE BIGGEST CHANGE IS LEFT OUT, WITH ITS REASON, WHEN THE YEARS ARE NOT LI
   const w2 = await wrap(fell.headers) as Wrapped & Cards;
   assert.deepEqual(w2.categories!.biggest_change, { status: "NONE_ROSE" });
 });
+test("THE MONTHS: EACH MONTH'S SPENDING, DECEMBER DRAWN AS PARTIAL AND NEVER RANKED, EVEN WHEN IT IS THE SMALLEST", async () => {
+  const o = await owner();
+  const h = await household(o.scope);
+  const s = await spending(o.scope, h);
+  /* January 1000 + 200 invested (not spending); February 400; March 100; no row at all
+     in April..November; December 50 by the 22nd, the smallest month, and 900 after it. */
+  await h.tx("2026-01-03", -1000, s.c.rent);
+  await h.tx("2026-01-04", -200, h.c.invest);
+  await h.tx("2026-02-03", -400, s.c.fun);
+  await h.tx("2026-03-02", -100, s.c.fun);
+  await h.tx("2026-12-03", -50, s.c.fun);
+  await h.tx("2026-12-24", -900, s.c.fun);
+
+  const w = await wrap(o.headers) as Wrapped & Cards;
+  const eur = (amount: number) => ({ amount, currency: "EUR" });
+  assert.deepEqual(w.months!.spend, [
+    { month: "2026-01", amount: eur(1000), partial: false },
+    { month: "2026-02", amount: eur(400), partial: false },
+    { month: "2026-03", amount: eur(100), partial: false },
+    { month: "2026-12", amount: eur(50), partial: true },
+  ], "a month with no rows at all is a gap in the data, not a month of no spending, so it is not listed");
+  assert.deepEqual(w.months!.ranked, { status: "KNOWN", biggest: "2026-01", quietest: "2026-03" });
+});
+
+test("THE MONTHS: FEWER THAN TWO WHOLE MONTHS NAMES NO BIGGEST OR QUIETEST, AND SAYS WHY", async () => {
+  const o = await owner();
+  const h = await household(o.scope);
+  await h.tx("2026-06-03", -100, h.c.food);
+  await h.tx("2026-12-03", -5, h.c.food);
+  const w = await wrap(o.headers) as Wrapped & Cards;
+  assert.equal(w.months!.spend.length, 2);
+  assert.equal(w.months!.ranked.status, "WITHHELD");
+  assert.match((w.months!.ranked as { reason: string }).reason, /fewer than two whole months/);
+});
 /* --- end #154 --- */

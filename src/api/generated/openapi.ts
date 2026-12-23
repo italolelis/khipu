@@ -5175,6 +5175,7 @@ export interface components {
             intro: components["schemas"]["WrappedIntro"];
             money: components["schemas"]["WrappedMoney"];
             categories?: components["schemas"]["WrappedCategories"];
+            months?: components["schemas"]["WrappedMonths"];
             /** @description Sources whose last sync failed when the year was wrapped, by name. Their latest rows are missing. */
             sync_failures: string[];
         };
@@ -5285,6 +5286,37 @@ export interface components {
              * @enum {string}
              */
             status: "NONE_ROSE";
+        };
+        /** @description The year month by month. Absent from a year wrapped before this section existed. */
+        WrappedMonths: {
+            /**
+             * @description Fixed and variable spending in each month the story counts, in order. A month
+             *     with no transactions at all is not listed: that is a gap in the data, not a
+             *     month in which nothing was spent. The Wrapped cutoff's month, when counted,
+             *     is last and `partial`.
+             */
+            spend: components["schemas"]["WrappedMonthSpend"][];
+            /**
+             * @description The biggest and quietest month, chosen among whole months only, so the partial
+             *     month is never either. Withheld with fewer than two whole months, or when every
+             *     whole month cost the same.
+             */
+            ranked: components["schemas"]["WrappedMonthsRanked"] | components["schemas"]["Withheld"];
+        };
+        WrappedMonthSpend: {
+            month: string;
+            amount: components["schemas"]["Money"];
+            /** @description The Wrapped cutoff's month, counted only up to the cutoff. */
+            partial: boolean;
+        };
+        WrappedMonthsRanked: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "KNOWN";
+            biggest: string;
+            quietest: string;
         };
         WrappedCategoryShare: {
             /**

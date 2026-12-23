@@ -95,6 +95,17 @@ export type WrappedFacts = {
     /** Which of `top` rose most against last year's same window, by percentage. */
     biggestChange: CategoryChange;
   };
+  /** The year month by month (absent from a snapshot wrapped before the card existed). */
+  months?: {
+    /**
+     * Spending (fixed plus variable) in each month the story counts, in order. A whole
+     * month with no rows at all is not listed: that is a gap in the data, not a month in
+     * which nothing was spent. The cutoff's month, when counted, is last and `partial`.
+     */
+    spend: { month: string; amount: number; partial: boolean }[];
+    /** The biggest and quietest month, among WHOLE months only, or why none is named. */
+    ranked: { kind: "known"; biggest: string; quietest: string } | { kind: "withheld"; reason: string };
+  };
   /* --- end #154 --- */
 };
 
@@ -279,6 +290,11 @@ export async function computeFacts(
   const top = ranked
     .map(([, c]) => ({ name: c.name, amount: round2(c.amount), share: spentTotal > 0 ? round2((c.amount / spentTotal) * 100) : 0 }));
   const biggestChange = changeOf(ranked, lastYearWindow, categoryRows);
+  const spentIn = (p: Period) => { const b = bucketTotals(p); return round2(b.fixed + b.variable); };
+  const monthSpend = [
+    ...whole.map((p) => ({ month: p.id, amount: spentIn(p), partial: false })),
+    ...(partial && !leftOut ? [{ month: partial.id, amount: spentIn(partial), partial: true }] : []),
+  ];
   /* --- end #154 --- */
 
   const facts: WrappedFacts = {
@@ -299,6 +315,7 @@ export async function computeFacts(
     },
     /* --- #154 --- */
     categories: { top, uncategorised: round2(thisYear.uncategorised), biggestChange },
+    months: { spend: monthSpend, ranked: rankMonths(monthSpend.filter((m) => !m.partial)) },
     /* --- end #154 --- */
   };
 
@@ -349,6 +366,26 @@ function spendByCategory(periods: Period[], rows: CategoryRow[]) {
     totals.set(key, prev);
   }
   return { totals, uncategorised };
+}
+
+/**
+ * The biggest and quietest of the WHOLE months.
+ *
+ * THE PARTIAL MONTH IS NEVER A CANDIDATE: 22 days of December would win "quietest"
+ * nearly every year, and say something about the calendar rather than the reader. Ties
+ * go to the earlier month. A year whose whole months all cost the same has no biggest
+ * month to name, so it is withheld rather than naming one month as both.
+ */
+function rankMonths(whole: { month: string; amount: number }[]): NonNullable<WrappedFacts["months"]>["ranked"] {
+  if (whole.length < 2) {
+    return { kind: "withheld", reason: "fewer than two whole months were counted, so no month is named the biggest or the quietest" };
+  }
+  const biggest = whole.reduce((a, b) => (b.amount > a.amount ? b : a));
+  const quietest = whole.reduce((a, b) => (b.amount < a.amount ? b : a));
+  if (biggest.amount - quietest.amount < 0.005) {
+    return { kind: "withheld", reason: "every whole month cost the same, so no month is named the biggest or the quietest" };
+  }
+  return { kind: "known", biggest: biggest.month, quietest: quietest.month };
 }
 
 /**

@@ -67,6 +67,14 @@ export function wrappedToWire(w: WrappedSnapshot): S["Wrapped"] {
         biggest_change: changeToWire(facts.categories.biggestChange),
       },
     } : {}),
+    ...(facts.months ? {
+      months: {
+        spend: facts.months.spend.map((m) => ({ month: m.month, amount: money(m.amount, cur), partial: m.partial })),
+        ranked: facts.months.ranked.kind === "known"
+          ? { status: "KNOWN" as const, biggest: facts.months.ranked.biggest, quietest: facts.months.ranked.quietest }
+          : { status: "WITHHELD" as const, reason: facts.months.ranked.reason },
+      },
+    } : {}),
     /* --- end #154 --- */
     sync_failures: w.syncFailures,
   };
