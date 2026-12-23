@@ -5178,6 +5178,8 @@ export interface components {
             window: components["schemas"]["WrappedWindow"];
             intro: components["schemas"]["WrappedIntro"];
             money: components["schemas"]["WrappedMoney"];
+            categories?: components["schemas"]["WrappedCategories"];
+            months?: components["schemas"]["WrappedMonths"];
             /** @description Sources whose last sync failed when the year was wrapped, by name. Their latest rows are missing. */
             sync_failures: string[];
             merchant?: components["schemas"]["WrappedMerchant"];
@@ -5248,6 +5250,93 @@ export interface components {
             last_year_savings_rate: Omit<components["schemas"]["NumberFigure"], "status">;
             /** @description Whole months in which spending was larger than money in. */
             months_spent_over_income: string[];
+        };
+        /**
+         * @description Where the money went: the top-level Categories in the fixed and variable Buckets,
+         *     over the window's months. A Subcategory counts toward its parent. Absent from a
+         *     year wrapped before this section existed.
+         */
+        WrappedCategories: {
+            /** @description The five Categories the most went to, largest first. Empty when no spending had a Category. */
+            top: components["schemas"]["WrappedCategoryShare"][];
+            /** @description Spending with no Category. It is inside `money.spent`, and never ranked as a Category. */
+            uncategorised: components["schemas"]["Money"];
+            /**
+             * @description The Category in `top` that rose most against last year's same window, by
+             *     percentage. `NONE_ROSE` when the years compare and nothing in `top` that also
+             *     had spending last year cost more; a Category with no spending last year has
+             *     no percentage and is not ranked. Withheld when the two years are not like
+             *     for like, for the same reasons as `money.last_year_savings_rate`.
+             */
+            biggest_change: components["schemas"]["WrappedCategoryRise"] | components["schemas"]["WrappedNoRise"] | components["schemas"]["Withheld"];
+        };
+        WrappedCategoryRise: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "KNOWN";
+            /** @example Travel */
+            category: string;
+            /**
+             * Format: double
+             * @description The percentage more spent than in last year's same window.
+             * @example 42.5
+             */
+            rise: number;
+        };
+        /** @description The two years compare, and nothing in the top five cost more than last year. */
+        WrappedNoRise: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "NONE_ROSE";
+        };
+        /** @description The year month by month. Absent from a year wrapped before this section existed. */
+        WrappedMonths: {
+            /**
+             * @description Fixed and variable spending in each month the story counts, in order. A month
+             *     with no transactions at all is not listed: that is a gap in the data, not a
+             *     month in which nothing was spent. The Wrapped cutoff's month, when counted,
+             *     is last and `partial`.
+             */
+            spend: components["schemas"]["WrappedMonthSpend"][];
+            /**
+             * @description The biggest and quietest month, chosen among whole months only, so the partial
+             *     month is never either. Withheld with fewer than two whole months, or when every
+             *     whole month cost the same.
+             */
+            ranked: components["schemas"]["WrappedMonthsRanked"] | components["schemas"]["Withheld"];
+        };
+        WrappedMonthSpend: {
+            month: string;
+            amount: components["schemas"]["Money"];
+            /** @description The Wrapped cutoff's month, counted only up to the cutoff. */
+            partial: boolean;
+        };
+        WrappedMonthsRanked: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "KNOWN";
+            biggest: string;
+            quietest: string;
+        };
+        WrappedCategoryShare: {
+            /**
+             * @description The top-level Category's name, as it was when the year was wrapped.
+             * @example Groceries
+             */
+            category: string;
+            amount: components["schemas"]["Money"];
+            /**
+             * Format: double
+             * @description The Category's percentage of `money.spent`.
+             * @example 23.5
+             */
+            share: number;
         };
         /**
          * @description Where the money went, by merchant: the place paid on the most days and the place

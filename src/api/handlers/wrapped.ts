@@ -17,6 +17,9 @@ import {
   type WrappedSnapshot,
 } from "@/services/wrapped";
 import type { Figure } from "@/lib/wrapped/facts";
+/* --- #154 --- */
+import type { CategoryChange } from "@/lib/wrapped/facts";
+/* --- end #154 --- */
 import type { WrappedMerchant, WrappedSubscriptions } from "@/lib/wrapped/facts"; // #155
 import type { components } from "../generated/openapi";
 import { money, numberFigure } from "../figure";
@@ -58,6 +61,23 @@ export function wrappedToWire(w: WrappedSnapshot): S["Wrapped"] {
       last_year_savings_rate: figure(facts.money.lastYearSavingsRate),
       months_spent_over_income: facts.money.monthsSpentOverIncome,
     },
+    /* --- #154 --- */
+    ...(facts.categories ? {
+      categories: {
+        top: facts.categories.top.map((c) => ({ category: c.name, amount: money(c.amount, cur), share: c.share })),
+        uncategorised: money(facts.categories.uncategorised, cur),
+        biggest_change: changeToWire(facts.categories.biggestChange),
+      },
+    } : {}),
+    ...(facts.months ? {
+      months: {
+        spend: facts.months.spend.map((m) => ({ month: m.month, amount: money(m.amount, cur), partial: m.partial })),
+        ranked: facts.months.ranked.kind === "known"
+          ? { status: "KNOWN" as const, biggest: facts.months.ranked.biggest, quietest: facts.months.ranked.quietest }
+          : { status: "WITHHELD" as const, reason: facts.months.ranked.reason },
+      },
+    } : {}),
+    /* --- end #154 --- */
     sync_failures: w.syncFailures,
     /* --- #155 --- */
     ...(facts.merchant ? { merchant: merchantToWire(facts.merchant, cur) } : {}),
@@ -65,6 +85,13 @@ export function wrappedToWire(w: WrappedSnapshot): S["Wrapped"] {
     /* --- end #155 --- */
   };
 }
+
+/* --- #154 --- */
+const changeToWire = (c: CategoryChange): NonNullable<S["Wrapped"]["categories"]>["biggest_change"] =>
+  c.kind === "known" ? { status: "KNOWN", category: c.name, rise: c.rise }
+    : c.kind === "none-rose" ? { status: "NONE_ROSE" }
+    : { status: "WITHHELD", reason: c.reason };
+/* --- end #154 --- */
 
 /* --- #155 --- */
 function merchantToWire(m: WrappedMerchant, cur: string): S["WrappedMerchant"] {

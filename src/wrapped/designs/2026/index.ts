@@ -1,6 +1,10 @@
 import type { WrappedDesign } from "@/wrapped/types";
 import { intro } from "./cards/intro";
 import { money } from "./cards/money";
+/* --- #154 --- */
+import { categories } from "./cards/categories";
+import { months } from "./cards/months";
+/* --- end #154 --- */
 /* --- #155 --- */
 import { merchant } from "./cards/merchant";
 import { subscriptions } from "./cards/subscriptions";
@@ -20,5 +24,12 @@ import { css } from "./style";
 export const design2026: WrappedDesign = {
   version: "2026",
   css,
-  cards: [intro, money, /* --- #155 --- */ merchant, subscriptions /* --- end #155 --- */],
+  cards: [
+    intro,
+    money,
+    /* --- #154 --- */ categories, /* --- end #154 --- */
+    /* --- #155 --- */ merchant, /* --- end #155 --- */
+    /* --- #154 --- */ months, /* --- end #154 --- */
+    /* --- #155 --- */ subscriptions, /* --- end #155 --- */
+  ],
 };

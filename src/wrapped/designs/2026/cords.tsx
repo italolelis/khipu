@@ -25,7 +25,7 @@ const STEP = 2.2; // knot to knot, in figure units
 const delay = (d: number) => ({ "--d": `${d}s` }) as CSSProperties;
 
 /** A cord that draws itself, its ply a dashed twist in the surface's own tone. */
-function Cord({ d, color, w, at, ply }: { d: string; color: string; w: number; at: number; ply: string }) {
+export function Cord({ d, color, w, at, ply }: { d: string; color: string; w: number; at: number; ply: string }) {
   return (
     <g className="wr-cord" style={delay(at)}>
       <path d={d} stroke={color} strokeWidth={w} fill="none" strokeLinecap="round" pathLength={1} />
@@ -113,8 +113,8 @@ export function Figure({ w, h, children, labels = [] }: {
   return (
     <div className="wr-figure" style={{ aspectRatio: `${w} / ${h}` }}>
       <svg viewBox={`0 0 ${w} ${h}`} aria-hidden="true" focusable="false">{children}</svg>
-      {labels.map((l) => (
-        <span key={l.t} aria-hidden="true" className={`wr-fl ${l.a ?? ""}`}
+      {labels.map((l, i) => (
+        <span key={`${i}-${l.t}`} aria-hidden="true" className={`wr-fl ${l.a ?? ""}`}
           style={{ left: `${(l.x / w) * 100}%`, top: `${(l.y / h) * 100}%` }}>{l.t}</span>
       ))}
     </div>

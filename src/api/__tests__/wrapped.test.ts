@@ -424,6 +424,169 @@ test("BEFORE A YEAR IS WRAPPED, EACH SOURCE IS LISTED WITH ITS LAST SUCCESSFUL S
 });
 /* --- end #153 --- */
 
+/* --- #154 --- */
+/* THE CATEGORIES AND MONTHS CARDS. Every figure below is worked by hand from the rows
+   each test seeds; a share is a Category's spending over the year's spending (fixed
+   plus variable), and a Subcategory counts toward its parent. */
+type Change =
+  | { status: "KNOWN"; category: string; rise: number }
+  | { status: "NONE_ROSE" }
+  | { status: "WITHHELD"; reason: string };
+type Cards = {
+  categories?: {
+    top: { category: string; amount: { amount: number; currency: string }; share: number }[];
+    uncategorised: { amount: number; currency: string };
+    biggest_change: Change;
+  };
+  months?: {
+    spend: { month: string; amount: { amount: number; currency: string }; partial: boolean }[];
+    ranked: { status: "KNOWN"; biggest: string; quietest: string } | { status: "WITHHELD"; reason: string };
+  };
+};
+
+/** Six top-level spend Categories, one Subcategory, and a row with no Category at all. */
+async function spending(scope: Scope, h: Awaited<ReturnType<typeof household>>) {
+  const cat = async (name: string, bucket: "fixed" | "variable", parentId: string | null = null) =>
+    (await scope.store.categories.create({ name, slug: name.toLowerCase(), bucket, parentId })).id;
+  const c = {
+    rent: await cat("Rent", "fixed"), travel: await cat("Travel", "variable"), fun: await cat("Fun", "variable"),
+    clothes: await cat("Clothes", "variable"), health: await cat("Health", "variable"),
+    groceries: await cat("Groceries", "variable", h.c.food),
+  };
+  let n = 0;
+  const loose = (date: string, amount: number) => scope.store.transactions.create({
+    accountId: h.account.id, date, amount, currency: "EUR", description: `loose ${n}`, externalId: `wr-loose-${n++}`, categoryId: null,
+  });
+  return { c, loose };
+}
+
+test("THE TOP FIVE CATEGORIES: TOP-LEVEL, SPEND BUCKETS ONLY, SUBCATEGORIES ROLLED UP, SHARES OF WHAT WAS SPENT", async () => {
+  const o = await owner();
+  const h = await household(o.scope);
+  const s = await spending(o.scope, h);
+  await h.tx("2026-01-02", 3000, h.c.salary);
+  await h.tx("2026-01-03", -1000, s.c.rent);
+  await h.tx("2026-01-04", -300, s.c.groceries);
+  await h.tx("2026-02-04", -100, h.c.food);
+  await h.tx("2026-03-04", -500, s.c.travel);
+  await h.tx("2026-03-05", -200, s.c.fun);
+  await h.tx("2026-04-05", -150, s.c.clothes);
+  await h.tx("2026-04-06", -50, s.c.health);
+  await h.tx("2026-04-07", -600, h.c.invest);
+  await s.loose("2026-05-01", -100);
+  /* The partial month counts; the day after the Wrapped cutoff does not. */
+  await h.tx("2026-12-10", -100, s.c.fun);
+  await h.tx("2026-12-23", -5000, s.c.health);
+
+  const w = await wrap(o.headers) as Wrapped & Cards;
+  const eur = (amount: number) => ({ amount, currency: "EUR" });
+  assert.deepEqual(w.money.spent, eur(2500), "1000 + 400 + 500 + 300 + 150 + 50 + 100 uncategorised; investing is not spending");
+  assert.deepEqual(w.categories!.top, [
+    { category: "Rent", amount: eur(1000), share: 40 },
+    { category: "Travel", amount: eur(500), share: 20 },
+    { category: "Food", amount: eur(400), share: 16 },
+    { category: "Fun", amount: eur(300), share: 12 },
+    { category: "Clothes", amount: eur(150), share: 6 },
+  ]);
+  assert.deepEqual(w.categories!.uncategorised, eur(100), "in the total, never ranked as a Category");
+});
+test("THE BIGGEST CHANGE: THE TOP-FIVE CATEGORY THAT ROSE MOST AGAINST LAST YEAR'S SAME WINDOW", async () => {
+  const o = await owner();
+  const h = await household(o.scope);
+  const s = await spending(o.scope, h);
+  /* ING has a row before 1 January 2025, so the two years are like for like. */
+  await h.tx("2024-12-15", -10, s.c.health);
+  /* 2025's window: Rent 1000, Travel 250, Food 400, Fun 100 (on 20 December, inside
+     last year's window); Fun's 23 December row is outside it. No Clothes. */
+  await h.tx("2025-01-03", -1000, s.c.rent);
+  await h.tx("2025-02-03", -250, s.c.travel);
+  await h.tx("2025-03-03", -400, s.c.groceries);
+  await h.tx("2025-12-20", -100, s.c.fun);
+  await h.tx("2025-12-23", -1000, s.c.fun);
+  /* 2026: Rent 1000 (+0%), Travel 500 (+100%), Food 400 (+0%), Fun 300 (+200%),
+     Clothes 150 (no 2025 spending, so no percentage to rank). */
+  await h.tx("2026-01-03", -1000, s.c.rent);
+  await h.tx("2026-02-03", -500, s.c.travel);
+  await h.tx("2026-03-03", -400, h.c.food);
+  await h.tx("2026-04-03", -300, s.c.fun);
+  await h.tx("2026-05-03", -150, s.c.clothes);
+
+  const w = await wrap(o.headers) as Wrapped & Cards;
+  assert.deepEqual(w.categories!.top.map((c) => c.category), ["Rent", "Travel", "Food", "Fun", "Clothes"]);
+  assert.deepEqual(w.categories!.biggest_change, { status: "KNOWN", category: "Fun", rise: 200 });
+});
+
+test("THE BIGGEST CHANGE IS LEFT OUT, WITH ITS REASON, WHEN THE YEARS ARE NOT LIKE FOR LIKE; NONE_ROSE WHEN NOTHING ROSE", async () => {
+  const late = await owner();
+  const a = await household(late.scope);
+  const sa = await spending(late.scope, a);
+  await a.tx("2025-06-03", -1000, sa.c.rent);
+  await a.tx("2026-01-03", -2000, sa.c.rent);
+  const w1 = await wrap(late.headers) as Wrapped & Cards;
+  assert.equal(w1.categories!.biggest_change.status, "WITHHELD");
+  assert.match((w1.categories!.biggest_change as { reason: string }).reason, /ING.*like for like/);
+
+  const fell = await owner();
+  const b = await household(fell.scope);
+  const sb = await spending(fell.scope, b);
+  await b.tx("2024-12-15", -10, sb.c.health);
+  await b.tx("2025-01-03", -1000, sb.c.rent);
+  await b.tx("2026-01-03", -800, sb.c.rent);
+  const w2 = await wrap(fell.headers) as Wrapped & Cards;
+  assert.deepEqual(w2.categories!.biggest_change, { status: "NONE_ROSE" });
+});
+test("THE MONTHS: EACH MONTH'S SPENDING, DECEMBER DRAWN AS PARTIAL AND NEVER RANKED, EVEN WHEN IT IS THE SMALLEST", async () => {
+  const o = await owner();
+  const h = await household(o.scope);
+  const s = await spending(o.scope, h);
+  /* January 1000 + 200 invested (not spending); February 400; March 100; no row at all
+     in April..November; December 50 by the 22nd, the smallest month, and 900 after it. */
+  await h.tx("2026-01-03", -1000, s.c.rent);
+  await h.tx("2026-01-04", -200, h.c.invest);
+  await h.tx("2026-02-03", -400, s.c.fun);
+  await h.tx("2026-03-02", -100, s.c.fun);
+  await h.tx("2026-12-03", -50, s.c.fun);
+  await h.tx("2026-12-24", -900, s.c.fun);
+
+  const w = await wrap(o.headers) as Wrapped & Cards;
+  const eur = (amount: number) => ({ amount, currency: "EUR" });
+  assert.deepEqual(w.months!.spend, [
+    { month: "2026-01", amount: eur(1000), partial: false },
+    { month: "2026-02", amount: eur(400), partial: false },
+    { month: "2026-03", amount: eur(100), partial: false },
+    { month: "2026-12", amount: eur(50), partial: true },
+  ], "a month with no rows at all is a gap in the data, not a month of no spending, so it is not listed");
+  assert.deepEqual(w.months!.ranked, { status: "KNOWN", biggest: "2026-01", quietest: "2026-03" });
+});
+
+test("THE MONTHS: FEWER THAN TWO WHOLE MONTHS NAMES NO BIGGEST OR QUIETEST, AND SAYS WHY", async () => {
+  const o = await owner();
+  const h = await household(o.scope);
+  await h.tx("2026-06-03", -100, h.c.food);
+  await h.tx("2026-12-03", -5, h.c.food);
+  const w = await wrap(o.headers) as Wrapped & Cards;
+  assert.equal(w.months!.spend.length, 2);
+  assert.equal(w.months!.ranked.status, "WITHHELD");
+  assert.match((w.months!.ranked as { reason: string }).reason, /fewer than two whole months/);
+});
+test("A MONTH ENTERED BY HAND COUNTS ITS OWN LINES, NOT THE ROWS IT COVERS, IN THE CATEGORIES AND THE MONTHS", async () => {
+  const o = await owner();
+  const h = await household(o.scope);
+  const s = await spending(o.scope, h);
+  await h.tx("2026-02-03", -300, s.c.travel);
+  /* March is typed off statements covering ING and Amex: its Rent line is 1200, and ING's own
+     March row of 1000 is inside it already. "Gym" matches no Category and still ranks. */
+  await h.tx("2026-03-03", -1000, s.c.rent);
+  await o.scope.store.periods.create(
+    { key: "2026-03", label: "March 2026", netIncome: 0, source: "manual", isDerived: false, coversSources: "ing,amex" },
+    [{ category: "Rent", bucket: "fixed", amount: 1200 }, { category: "Gym", bucket: "variable", amount: 40 }],
+  );
+  const w = await wrap(o.headers) as Wrapped & Cards;
+  assert.deepEqual(w.categories!.top.map((c) => [c.category, c.amount.amount]), [["Rent", 1200], ["Travel", 300], ["Gym", 40]]);
+  assert.deepEqual(w.months!.spend.map((m) => [m.month, m.amount.amount]), [["2026-02", 300], ["2026-03", 1240]]);
+});
+/* --- end #154 --- */
+
 /* --- #155 --- */
 /* THE MERCHANT AND SUBSCRIPTIONS CARDS' FACTS. A merchant is grouped by the
    subscriptions normaliser's `merchantKey` and named by its `displayName`; a visit
