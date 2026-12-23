@@ -21,6 +21,25 @@ mock.module("@/lib/clock", {
   namedExports: { today: () => TODAY, nowSeconds: () => Math.floor(Date.now() / 1000) },
 });
 
+/* --- #153 --- */
+/* THE PRICE STEP IS STUBBED, NEVER A PROVIDER: a wrap refreshes prices before it computes
+   the facts, and a test that holds `syncPrices` open can stand between the two. Every other
+   export is the real one, because the read model imports helpers from the same module. */
+let pricesHeld = false;
+const order: string[] = [];
+const realPrices = await import("@/lib/prices/sync");
+mock.module("@/lib/prices/sync", {
+  namedExports: {
+    ...realPrices,
+    syncPrices: async () => {
+      order.push("prices");
+      while (pricesHeld) await new Promise((r) => setTimeout(r, 5));
+      return { securities: 1, resolved: 0, unresolved: [], pricesWritten: 0, fxWritten: 0, holdingsValued: 1, warnings: [], conflicts: [] };
+    },
+  },
+} as Parameters<typeof mock.module>[1]);
+/* --- end #153 --- */
+
 const { callApi } = await import("./harness");
 const { scopeFor } = await import("@/lib/scope");
 const { createToken } = await import("@/services/tokens");
@@ -235,6 +254,175 @@ test("PERMISSIONS: wrapped.read CANNOT WRAP, khipu.read COVERS THE READ", async 
   const g = await callApi("GET", "/api/wrapped/2026", { headers: broad.headers });
   assert.equal(g.status, 404, "allowed to ask, and told the year is not wrapped");
 });
+
+/* --- #153 --- */
+/* ---------------------------------------------------------------------------
+   THE LAST SYNC (#153). Wrapping syncs every connected Source over the RECENT range
+   through the sync-all loop, then refreshes prices, then computes the facts. NO TEST
+   HERE REACHES A BANK: the Sources are stubs pushed into the registry, and the bank
+   connection is the in-process fake Aggregator.
+--------------------------------------------------------------------------- */
+const { ADAPTERS } = await import("@/lib/sources/registry");
+const { saveCredentials, setStatus } = await import("@/lib/sources/credentials");
+const { useAggregator: installAggregator } = await import("@/lib/aggregators/registry");
+const { fakeAggregator } = await import("@/lib/aggregators/__tests__/fake-aggregator");
+const { startBankConsent, completeBankConsent } = await import("@/services/bank-connections");
+type SourceAdapter = import("@/lib/sources/types").SourceAdapter;
+
+const SYNCING: Parameters<typeof owner>[0] = [
+  "khipu.wrapped.read", "khipu.wrapped.write", "khipu.jobs.read", "khipu.sources.write", "khipu.portfolio.write",
+];
+
+/** A connected Source whose fetch records the `since` it was asked for, or fails. */
+async function source(scope: Scope, fails = false) {
+  const id = `stub-${randomUUID().slice(0, 8)}`;
+  const asked: Array<string> = [];
+  const adapter: SourceAdapter = {
+    id, name: `Bank ${id}`, kind: "api", category: "bank",
+    capabilities: {} as SourceAdapter["capabilities"], description: "A stub", setupHint: "",
+    credentialFields: [{ key: "apiKey", label: "Key", type: "secret", required: true }],
+    test: async () => ({ ok: true, detail: "Stub account" }),
+    fetch: async (_c, o) => {
+      asked.push(o.since ?? "all");
+      order.push("fetch");
+      if (fails) throw new Error("The bank answered 503.");
+      return { accounts: [], transactions: [], holdings: [], warnings: [] };
+    },
+  };
+  ADAPTERS.push(adapter);
+  await saveCredentials(scope, id, { apiKey: "secret-key-1234" });
+  await setStatus(scope, id, "connected", "ok", true);
+  return { id, name: adapter.name, asked };
+}
+
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+
+test("WRAPPING SYNCS EVERY CONNECTED SOURCE OVER THE RECENT RANGE, AND NEVER REQUESTS A BACKFILL", async () => {
+  const o = await owner(SYNCING);
+  const h = await household(o.scope);
+  await h.tx("2026-03-02", 3000, h.c.salary);
+  const a = await source(o.scope);
+  const b = await source(o.scope);
+  await wrap(o.headers);
+  for (const s of [a, b]) {
+    assert.equal(s.asked.length, 1, `${s.name} is synced once`);
+    assert.notEqual(s.asked[0], "all", "no lower bound is a full-history backfill");
+    /* "recent" is the last ninety days; a year, year to date or all would reach further back. */
+    assert.ok(s.asked[0]! >= daysAgo(91), `${s.asked[0]} is inside the recent range`);
+  }
+});
+
+test("A SOURCE WHOSE SYNC FAILS DOES NOT STOP THE WRAP: IT IS STORED ON THE SNAPSHOT BY NAME", async () => {
+  const o = await owner(SYNCING);
+  const h = await household(o.scope);
+  await h.tx("2026-03-02", 3000, h.c.salary);
+  const good = await source(o.scope);
+  const bad = await source(o.scope, true);
+  const w = await wrap(o.headers);
+  assert.deepEqual(w.sync_failures, [bad.name]);
+  assert.equal(good.asked.length, 1);
+  assert.deepEqual(w.money.money_in, { amount: 3000, currency: "EUR" }, "the facts are computed all the same");
+});
+test("PRICES ARE REFRESHED AFTER THE SOURCES HAVE SYNCED AND BEFORE THE FACTS ARE COMPUTED", async () => {
+  const o = await owner(SYNCING);
+  const h = await household(o.scope);
+  await h.tx("2026-03-02", 3000, h.c.salary);
+  await o.scope.store.holdings.replace([h.account.id], [{ accountId: h.account.id, name: "World fund", value: 100, shares: 1 }]);
+  await source(o.scope);
+  order.length = 0;
+  pricesHeld = true;
+  try {
+    const post = await callApi("POST", "/api/wrapped/2026", { headers: o.headers });
+    assert.equal(post.status, 202);
+    for (let i = 0; i < 300 && !order.includes("prices"); i++) await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(order, ["fetch", "prices"], "the Source first, then prices");
+    /* Held inside the price refresh: nothing is wrapped yet. */
+    const during = await callApi("GET", "/api/wrapped/2026", { headers: o.headers });
+    assert.equal((during.body as { type: string }).type, `${PROBLEM}not-wrapped`);
+    pricesHeld = false;
+    const job = await settled(o.headers, (post.body as Job).id);
+    assert.equal(job.status, "done", job.message ?? "");
+    assert.equal((await callApi("GET", "/api/wrapped/2026", { headers: o.headers })).status, 200);
+  } finally {
+    pricesHeld = false;
+  }
+});
+
+test("A TOKEN THAT MAY WRAP BUT NOT SYNC WRAPS WHAT IS THERE, AND THE JOB SAYS SO", async () => {
+  const o = await owner();
+  const h = await household(o.scope);
+  await h.tx("2026-03-02", 3000, h.c.salary);
+  const s = await source(o.scope);
+  const post = await callApi("POST", "/api/wrapped/2026", { headers: o.headers });
+  const job = await settled(o.headers, (post.body as Job).id);
+  assert.equal(job.status, "done");
+  assert.match(job.message ?? "", /not synced/);
+  assert.equal(s.asked.length, 0, "no sync without khipu.sources.write");
+});
+
+test("A RATE-LIMITED BANK IS RECORDED AS IT IS TODAY, ASKED ONCE, AND NAMED ON THE SNAPSHOT", async () => {
+  const o = await owner(SYNCING);
+  await o.scope.store.aggregator.saveApplication({ secret: "sealed", appId: "app-1", keyAlgorithm: "RS256", status: "connected" });
+  const h = await household(o.scope);
+  await h.tx("2026-03-02", 3000, h.c.salary);
+  const fake = fakeAggregator({ banks: [{ name: "Example Bank", country: "DE", accounts: [{ iban: "DE00000000000000000001", name: "Current", balance: 1, rows: [] }] }] });
+  const restore = installAggregator(() => fake);
+  process.env.APP_BASE_URL ??= "https://khipu.example.invalid";
+  try {
+    const ctx = sessionContext(o.scope);
+    const started = await startBankConsent(ctx, { bank: { name: "Example Bank", country: "DE" } });
+    const state = new URL(started.url ?? "about:blank").searchParams.get("state")!;
+    const done = await completeBankConsent(ctx, { state, code: fake.codeFor(state) });
+    if (done.job) await settled(o.headers, done.job.id);
+    const fetches = () => fake.calls.filter((c) => c.op === "fetch");
+    const before = fetches().length;
+    fake.failNext("fetch", "rate-limited");
+
+    const w = await wrap(o.headers);
+    assert.deepEqual(w.sync_failures, ["Example Bank"]);
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(fetches().length, before + 1, "asked once, never again on its own");
+    assert.ok(fetches().at(-1)!.since! >= daysAgo(91), "the recent range, never a backfill");
+    const row = (await o.scope.store.connections.listAll()).find((c) => c.sourceId === done.sourceId);
+    assert.ok(row?.rateLimitedAt, "the refusal is dated on the Connection, as a sync dates it");
+    assert.equal(row?.status, "connected", "the bank said not now, not broken");
+  } finally {
+    restore();
+  }
+});
+test("BEFORE A YEAR IS WRAPPED, EACH SOURCE IS LISTED WITH ITS LAST SUCCESSFUL SYNC, OR ITS NEWEST FILE DAY", async () => {
+  const { getWrapReadiness, WrappedNotOpen } = await import("@/services/wrapped");
+  const { markSynced } = await import("@/lib/sources/credentials");
+  const o = await owner(SYNCING);
+  const ctx = sessionContext(o.scope);
+  const h = await household(o.scope);
+  await h.tx("2026-03-02", 3000, h.c.salary);
+  const synced = await source(o.scope);
+  await markSynced(o.scope, synced.id);
+  const never = await source(o.scope);
+  const broken = await source(o.scope);
+  await setStatus(o.scope, broken.id, "error", "bad key");
+
+  const r = await getWrapReadiness(ctx, { year: 2026 });
+  assert.equal(r.today, "2026-12-23");
+  const byName = new Map(r.sources.map((x) => [x.name, x]));
+  assert.deepEqual(byName.get(synced.name), {
+    name: synced.name, route: "sync", willSync: true, lastSynced: new Date().toISOString().slice(0, 10), latest: null,
+  });
+  assert.equal(byName.get(never.name)?.lastSynced, null, "never synced is not a date");
+  assert.equal(byName.get(broken.name)?.willSync, false, "a Connection in error is not synced by the wrap");
+  assert.deepEqual(byName.get("ING (DE)"), {
+    name: "ING (DE)", route: "file", willSync: false, lastSynced: null, latest: "2026-03-02",
+  });
+
+  TODAY = "2026-12-22";
+  try {
+    await assert.rejects(getWrapReadiness(ctx, { year: 2026 }), WrappedNotOpen);
+  } finally {
+    TODAY = "2026-12-23";
+  }
+});
+/* --- end #153 --- */
 
 /* --- #155 --- */
 /* THE MERCHANT AND SUBSCRIPTIONS CARDS' FACTS. A merchant is grouped by the
