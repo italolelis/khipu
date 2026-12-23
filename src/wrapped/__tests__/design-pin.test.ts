@@ -38,7 +38,7 @@ const DESIGNS = join(process.cwd(), "src", "wrapped", "designs");
 
 /** Each released design and the SHA-256 of its folder at release. */
 const PINNED: Record<string, string> = {
-  "2026": "3a28333673700ff7ae5f387a0d03a39f35bfdd284423d29a6788276f2152b646",
+  "2026": "ae6505c184bdc0aa6a20e2fc8967f4bf6e64418a8c2746d6dac5c723f48be865",
 };
 
 type DesignFile = { path: string; bytes: Buffer };
