@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { Money } from "@/components/ui/money";
 import { money as moneyText } from "@/lib/format";
+import { CountUp } from "@/components/wrapped/CountUp";
 import type { CardBuilder } from "@/wrapped/types";
 import { SURFACES } from "../surfaces";
 import { Figure, Knots, knotRows, Pendant } from "../cords";
@@ -89,7 +90,7 @@ export const merchant: CardBuilder = ({ year, facts }) => {
             <Knots x={12} rows={rows} digits={digits} color={s.cords[1]} ring={s.bg} at={0.3} w={1.6} />
           </Figure>
           <div className="wr-stack">
-            <div className="wr-fig wr-rise" style={{ ...rise(0.4), fontSize: "34cqw", color: s.accent }}>{days.toLocaleString("en-GB")}</div>
+            <div className="wr-fig wr-rise" style={{ ...rise(0.4), fontSize: "34cqw", color: s.accent }}><CountUp text={days.toLocaleString("en-GB")} delay={0.4} /></div>
             <p className="wr-lede wr-rise" style={rise(0.6)}>
               {days === 1 ? "day" : "days"} you paid there{rhythm ? `, ${rhythm}` : ""}.
             </p>

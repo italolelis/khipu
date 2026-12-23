@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { Money } from "@/components/ui/money";
 import { money as moneyText } from "@/lib/format";
+import { CountUp } from "@/components/wrapped/CountUp";
 import type { CardBuilder } from "@/wrapped/types";
 import { SURFACES } from "../surfaces";
 import { Figure, Pendant, Primary } from "../cords";
@@ -75,7 +76,7 @@ export const portfolio: CardBuilder = ({ year, facts }) => {
     body: (
       <>
         <h2 className="wr-rise">Your investments returned</h2>
-        <div className="wr-fig wr-rise" style={{ ...rise(0.15), fontSize: "25cqw", color: s.accent, marginTop: "2cqh" }}>{twr}</div>
+        <div className="wr-fig wr-rise" style={{ ...rise(0.15), fontSize: "25cqw", color: s.accent, marginTop: "2cqh" }}><CountUp text={twr} delay={0.15} /></div>
         {p.months.length ? (
           <div style={{ marginTop: "3cqh" }}>
             <Figure w={100} h={84} labels={p.months.map((m, i) => ({ x: xOf(i), y: 76, t: short(m.month), a: "c" }))}>

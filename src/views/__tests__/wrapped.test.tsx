@@ -797,3 +797,14 @@ test("no card names the day of the cutoff, on its face, in its list or behind Ho
   assert.match(face(intro), /Counted from 1 January to the Wrapped cutoff\./);
   assert.match(howOf(intro), /from 1 January to the Wrapped cutoff/);
 });
+
+test("the big figures count up, and the server's markup is already the final figure", () => {
+  /* Proposal § 10. The count is drawn on the client over the text the server sent;
+     a reader with no script or with reduced motion reads the real value. */
+  const html = render(<WrappedStory snapshot={wrapped()} />);
+  const counts = (id: string) => [...(cardOf(html, id) ?? "").matchAll(/<span data-count-up="">([^<]*)<\/span>/g)].map((m) => m[1]);
+  assert.deepEqual(counts("money"), ["18%"]);
+  assert.deepEqual(counts("portfolio"), ["+6.4%"]);
+  assert.equal(counts("merchant").length, 1);
+  assert.equal(counts("subscriptions").length, 1);
+});

@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { Money } from "@/components/ui/money";
 import { money as moneyText } from "@/lib/format";
+import { CountUp } from "@/components/wrapped/CountUp";
 import type { CardBuilder } from "@/wrapped/types";
 import { SURFACES } from "../surfaces";
 import { digitsOf, Figure, Knots, knotRows, Pendant, placesFor, Primary } from "../cords";
@@ -115,7 +116,7 @@ export const money: CardBuilder = ({ year, facts, benchmarks }) => {
             {rate ? (
               <>
                 <p className="wr-lede wr-rise" style={rise(0.9)}>You saved</p>
-                <div className="wr-fig wr-rise" style={{ ...rise(0.95), fontSize: "23cqw", color: s.accent }}>{rate}</div>
+                <div className="wr-fig wr-rise" style={{ ...rise(0.95), fontSize: "23cqw", color: s.accent }}><CountUp text={rate} delay={0.95} /></div>
                 <p className="wr-lede wr-rise" style={rise(1.1)}>
                   of what you earned.{before ? ` In ${year - 1} it was ${before}.` : ""}
                 </p>
