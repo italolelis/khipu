@@ -6,10 +6,6 @@ import { Ground, Part, type AnimalArt } from "./kit";
    Drawn to the same kit (`kit.tsx`), so it sits in the frame at the animals'
    scale and under their light: a speckled egg in a low nest of straw.
 
-   It also stands in for an animal whose drawing has not landed yet (#159), with
-   that animal's name beside it, so a year that lands on one is never drawn as
-   another animal.
-
    Motion: one slow rock about its base (`wr-rock`). It has no eyes to blink and
    nothing to do; anything livelier would suggest it is about to hatch into an
    answer it does not have.

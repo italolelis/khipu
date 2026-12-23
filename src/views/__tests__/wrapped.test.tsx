@@ -544,14 +544,6 @@ test("the Egg: not enough of the year to tell, naming the missing measure, its r
   assert.doesNotMatch(face(card), /—|–/);
 });
 
-test("a year on an undrawn animal is named and described, drawn as the Egg until its drawing lands", () => {
-  const card = cardOf(render(<WrappedStory snapshot={wrapped({ personality: CAMEL })} />), "personality")!;
-  assert.ok(element(card, 'data-art="egg"'), "the Egg's drawing stands in");
-  assert.match(face(card), /The Camel/);
-  assert.match(face(card), /You save a lot, spend more in some months than others and keep most of your savings in cash\./);
-  assert.equal(srList(card)[0], "Your money personality is the Camel");
-});
-
 test("a snapshot without a personality plays no personality card", () => {
   const html = render(<WrappedStory snapshot={wrapped()} />);
   assert.equal(cardOf(html, "personality"), null);
@@ -571,6 +563,59 @@ test("the population line: Germany's figure under the money card, with its sourc
   assert.doesNotMatch(howOf(none), /Destatis/);
 });
 /* --- end #158 --- */
+
+/* --- #159 --- */
+const { SQUIRREL, OWL, BEE, FOX, DOLPHIN } = await import("./wrapped-fixture");
+
+/* The six animals #159 draws, each with the sentence its traits make (proposal § 8)
+   and the classes of its three loops: breathing, the blink, its signature act. */
+const SIX = [
+  { animal: "squirrel", p: SQUIRREL, name: "The Squirrel", traits: "Keeper, Steady and Holder",
+    line: "You save a lot, spend evenly and keep most of your savings in cash", breathe: "wr-breathe", move: "wr-flick" },
+  { animal: "owl", p: OWL, name: "The Owl", traits: "Keeper, Seasonal and Grower",
+    line: "You save a lot, spend more in some months than others and invest most of your savings", breathe: "wr-breathe", move: "wr-turn" },
+  { animal: "camel", p: CAMEL, name: "The Camel", traits: "Keeper, Seasonal and Holder",
+    line: "You save a lot, spend more in some months than others and keep most of your savings in cash", breathe: "wr-breathe", move: "wr-chew" },
+  { animal: "bee", p: BEE, name: "The Bee", traits: "Flow, Steady and Grower",
+    line: "You save a little, spend evenly and invest most of your savings", breathe: "wr-hover", move: "wr-buzz" },
+  { animal: "fox", p: FOX, name: "The Fox", traits: "Flow, Seasonal and Grower",
+    line: "You save a little, spend more in some months than others and invest most of your savings", breathe: "wr-breathe", move: "wr-twitch" },
+  { animal: "dolphin", p: DOLPHIN, name: "The Dolphin", traits: "Flow, Seasonal and Holder",
+    line: "You save a little, spend more in some months than others and keep most of your savings in cash", breathe: "wr-bob", move: "wr-leap" },
+] as const;
+
+for (const a of SIX) {
+  test(`${a.name}: its own drawing, hidden from a screen reader, with its name, sentence and traits`, () => {
+    const card = cardOf(render(<WrappedStory snapshot={wrapped({ personality: a.p })} />), "personality")!;
+    const art = element(card, `data-art="${a.animal}"`);
+    assert.ok(art, `${a.animal} is drawn, not the Egg`);
+    assert.match(art!, /aria-hidden="true"/);
+    assert.match(art!, /viewBox="0 0 240 240"/);
+    assert.match(face(card), new RegExp(a.name));
+    assert.ok(face(card).includes(`${a.line}.`), face(card));
+    assert.deepEqual(srList(card), [`Your money personality is the${a.name.slice(3)}`, a.traits, a.line]);
+    assert.doesNotMatch(card, FORBIDDEN);
+  });
+
+  test(`${a.name} breathes, blinks and makes one signature move, each of them animated`, () => {
+    const art = element(cardOf(render(<WrappedStory snapshot={wrapped({ personality: a.p })} />), "personality")!, `data-art="${a.animal}"`)!;
+    for (const cls of [a.breathe, "wr-eye", a.move]) {
+      assert.match(art, new RegExp(`class="${cls}"`), `${a.animal}: ${cls}`);
+      assert.match(design2026.css, new RegExp(`\\.wr-animal \\.${cls}[^{]*\\{[^}]*animation:`), `${cls} is animated`);
+    }
+  });
+}
+
+test("the eight animals each have a drawing of their own, so only a missing personality draws the Egg", () => {
+  const arts = [BEAVER, OTTER, ...SIX.map((a) => a.p)].map((p) =>
+    attr(element(cardOf(render(<WrappedStory snapshot={wrapped({ personality: p })} />), "personality")!, "data-art=")!, "data-art"));
+  assert.deepEqual(arts, ["beaver", "otter", "squirrel", "owl", "camel", "bee", "fox", "dolphin"]);
+  /* Two drawings on one page keep their clip paths apart: every id is the drawing's own. */
+  const ids = [...render(<>{SIX.map((a) => <WrappedStory key={a.animal} snapshot={wrapped({ personality: a.p })} />)}</>)
+    .matchAll(/<clipPath id="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, ids.length, "no clip path id repeats");
+});
+/* --- end #159 --- */
 
 /* --- #155 --- */
 test("the merchant card: the place paid on the most days, how often, and the place with the most spend", () => {

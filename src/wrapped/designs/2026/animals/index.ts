@@ -1,18 +1,23 @@
 import type { AnimalKey } from "@/lib/wrapped/personality";
 import { beaver } from "./beaver";
+import { bee } from "./bee";
+import { camel } from "./camel";
+import { dolphin } from "./dolphin";
 import { egg } from "./egg";
+import { fox } from "./fox";
 import type { AnimalArt } from "./kit";
 import { otter } from "./otter";
+import { owl } from "./owl";
+import { squirrel } from "./squirrel";
 
 /* ---------------------------------------------------------------------------
    THE ANIMALS' REGISTRY (#158). Which drawing draws which animal, and the motion
    they all share.
 
-   ADDING AN ANIMAL IS ONE FILE PLUS ONE LINE (#159). Draw it in `<animal>.tsx`
-   with the kit (`kit.tsx`), export an `AnimalArt`, and add it to `ART` below. Its
-   name, sentence and traits are already in the personality card's copy, and the
-   snapshot already stores it, so nothing else changes. Until its line is here, the
-   Egg's drawing stands in under the animal's own name.
+   ALL EIGHT ARE DRAWN (#159), and `ART` is a full `Record` so the type says so: a
+   ninth animal added to `AnimalKey` fails the build here until it has a drawing,
+   rather than quietly playing the Egg under its name. An animal is one file drawn
+   with the kit (`kit.tsx`), exporting an `AnimalArt`, plus its line below.
 
    THE SHARED LOOPS live here: the breathing (`wr-breathe`) and the blink
    (`wr-eye`) every animal has. An animal's signature act is in its own file. All
@@ -20,15 +25,22 @@ import { otter } from "./otter";
    (`style.ts`, `[data-held]`).
 --------------------------------------------------------------------------- */
 
-const ART: Partial<Record<AnimalKey, AnimalArt>> = {
+const ART: Record<AnimalKey, AnimalArt> = {
   beaver,
   otter,
+  /* --- #159 --- */
+  squirrel,
+  owl,
+  camel,
+  bee,
+  fox,
+  dolphin,
+  /* --- end #159 --- */
 };
 
-/** The drawing for an animal, or the Egg while its drawing has not landed; `null` asks for the Egg. */
+/** The drawing for an animal; `null`, a year that could not be told, asks for the Egg. */
 export function artFor(animal: AnimalKey | null): { name: AnimalKey | "egg"; art: AnimalArt } {
-  const art = animal ? ART[animal] : undefined;
-  return art && animal ? { name: animal, art } : { name: "egg", art: egg };
+  return animal ? { name: animal, art: ART[animal] } : { name: "egg", art: egg };
 }
 
 export const animalCss = `

@@ -50,6 +50,26 @@ export const MATERIALS = {
   eye: "#1E1612",
   glint: "#FFF8EC",
   shadow: C.ink,
+  /* --- #159 --- */
+  squirrel: { hi: "#DB8A4C", base: "#C46A30", lo: "#8F451C" },
+  squirrelBelly: { hi: "#FBF0DC", base: "#F0DCBA", lo: "#D3B98F" },
+  acorn: { hi: "#C99A55", base: "#A87533", lo: "#7A5220" },
+  acornCap: { base: "#6E5634", lo: "#4E3B22", line: "#8A6F47" },
+  owl: { hi: "#E2B57A", base: "#C99556", lo: "#9A6A35" },
+  owlFace: { hi: "#FFFBF3", base: "#F4EADB", lo: "#DCCDB6" },
+  log: { hi: "#A88A62", base: "#8A6C47", lo: "#644B2E", cut: "#E2CB9C", ring: "#B8996A" },
+  camel: { hi: "#EAC58C", base: "#D4A766", lo: "#A67C42" },
+  blanket: { base: "#C4532C", lo: "#9E3B1B", step: C.gold },
+  bee: { hi: "#F8CD5E", base: "#E9A936", lo: "#BD7E1C" },
+  fuzz: { hi: "#8A6A48", base: "#6B4E33", lo: "#4A3422" },
+  wing: { base: "#EAF1F2", lo: "#CFDDE2", line: "#A9BEC6" },
+  petal: { hi: "#F4A884", base: "#EE8A62", lo: "#CC6840" },
+  fox: { hi: "#F2994C", base: "#DE7630", lo: "#A9531A" },
+  foxWhite: { hi: "#FFFAF0", base: "#F5E8D3", lo: "#D9C5A6" },
+  sock: "#3B2A21",
+  dolphin: { hi: "#AEBCCB", base: "#8C9DB0", lo: "#67788C" },
+  dolphinBelly: { base: "#EDE8DD", lo: "#CFC8B9" },
+  /* --- end #159 --- */
 } as const;
 
 /* The stepped-weave frame around an animal: terracotta band, gold steps, on cream.
