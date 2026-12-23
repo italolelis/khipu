@@ -83,6 +83,9 @@ import type { TaxStore } from "./tax";
 /* --- #58 --- */
 import type { WorkExpenseStore } from "./work-expenses";
 /* --- end #58 --- */
+/* --- #152 --- */
+import type { WrappedStore } from "./wrapped";
+/* --- end #152 --- */
 
 /**
  * The identity everything is keyed on, restated here so this layer imports
@@ -345,6 +348,10 @@ export interface Store {
   /** Work expenses and the model's proposals about them, one row per Transaction. See `./work-expenses.ts`. */
   workExpenses: WorkExpenseStore;
   /* --- end #58 --- */
+  /* --- #152 --- */
+  /** Each Wrapped year, frozen when the reader wrapped it and never updated. See `./wrapped.ts`. */
+  wrapped: WrappedStore;
+  /* --- end #152 --- */
 
   /* --- wip/147-ai-goals ---------------------------------------------------
      GOALS, AND THE AI INFRASTRUCTURE TABLES.

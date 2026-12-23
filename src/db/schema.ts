@@ -2350,6 +2350,46 @@ export const taxFiledSnapshots = sqliteTable("tax_filed_snapshots", {
 }, (t) => [uniqueIndex("tax_filed_snapshots_user_pack").on(t.userId, t.jurisdiction, t.year)]);
 /* --- end #51 --- */
 
+/* --- #152 WRAPPED SNAPSHOTS (ADR-0042) ------------------------------------------
+   A reader's Wrapped year, computed once when they press Wrap and never again.
+
+   THE ONE WRITER IS WRAP. ADR-0008 asks every stored derived result to name the
+   events that write it, and this table's list has one entry: `wrapYear`
+   (`src/services/wrapped.ts`), which inserts a row and never updates one. No
+   import, sync, Rule change or settings change refreshes it, on purpose: this is
+   the HISTORY side of ADR-0008 ("what the score was that day"), not a cache. A
+   story a reader shared in December says the same thing in March, and a second
+   Wrap of a wrapped year is a conflict (409), not a re-wrap. Deleting a row loses
+   that year's story and nothing the app cannot recompute from the grain.
+
+   `tax_filed_snapshots` is the precedent; the difference is that a Filed pack can
+   be unfiled, and a Wrapped year cannot be unwrapped.
+
+   The row carries what it was made with, so a later Khipu can still read it:
+     cutoff          the Wrapped cutoff (`MM-DD`) in force when it was wrapped
+     generated_at    unix seconds, when the reader pressed Wrap
+     facts_version   which shape `facts` has; a new shape is a new version and the
+                     reader for every version in use stays (ADR-0042, consequences)
+     design_version  which design folder draws it, normally the year
+     benchmarks      JSON, the population figures in force (empty until #158)
+     inputs_hash     over the facts' inputs, like `advice.inputs_hash`
+     facts           JSON, every figure and the reason for each one withheld
+     sync_failures   JSON, the Sources whose last sync failed, for the intro caveat */
+export const wrappedSnapshots = sqliteTable("wrapped_snapshots", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  year: integer("year").notNull(),
+  cutoff: text("cutoff").notNull(),
+  generatedAt: integer("generated_at").notNull(),
+  factsVersion: integer("facts_version").notNull(),
+  designVersion: text("design_version").notNull(),
+  benchmarks: text("benchmarks").notNull(),
+  inputsHash: text("inputs_hash").notNull(),
+  facts: text("facts").notNull(),
+  syncFailures: text("sync_failures").notNull(),
+}, (t) => [uniqueIndex("wrapped_snapshots_user_year").on(t.userId, t.year)]);
+/* --- end #152 --- */
+
 /* --- #61 THE YEAR'S OCCUPATION (ADR-0037) -------------------------------------
    What the reader confirmed they did for a living IN one Tax year. The profile's
    `occupation` is today's answer and moves whenever they edit it; this is the
