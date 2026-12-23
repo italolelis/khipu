@@ -477,7 +477,8 @@ export async function computeFacts(
      asks for the population line, so travel cannot call one country home while the
      money card compares the reader with another's households. */
   const home = (await residenceFor(scope, year, year)).country;
-  const travel = countedThrough >= window.from ? await travelFacts(scope, window.from, countedThrough, currency, home) : undefined;
+  const travelRead = countedThrough >= window.from ? await travelFacts(scope, window.from, countedThrough, currency, home) : undefined;
+  const travel = travelRead?.facts;
   /* --- end #157 --- */
 
   /* --- #155 --- */
@@ -588,7 +589,9 @@ export async function computeFacts(
     .update(JSON.stringify({
       year, cutoff: cutoff.text, currency, counted, rows: rows.transactions,
       /* --- #154 --- */ categoryRows, /* --- end #154 --- */
-      /* --- #157 --- */ travel, /* --- end #157 --- */
+      /* --- #157 --- what travel was read from, never the travel facts themselves */
+      travel: travelRead?.inputs ?? null,
+      /* --- end #157 --- */
       /* --- #156 --- */
       portfolio: portfolio.inputs,
       /* --- end #156 --- */
@@ -720,9 +723,14 @@ function declares(institution: string | null, route: RowRoute, what: "countries"
 const BY_HAND = "transactions you added by hand";
 const PAGE = 1000;
 
+/**
+ * The year's travel facts, and what they were read from for `inputsHash`. The hash once
+ * took the facts themselves, an OUTPUT: two years whose payments differed only where
+ * the facts do not look (a second payment on a day already counted) hashed alike.
+ */
 async function travelFacts(
   scope: Scope, from: string, to: string, currency: string, home: string | null,
-): Promise<TravelFacts | undefined> {
+): Promise<{ facts: TravelFacts | undefined; inputs: unknown }> {
   const payments: TransactionRecord[] = [];
   for (let offset = 0; ; offset += PAGE) {
     const page = await scope.store.reports.transactionPage({
@@ -739,7 +747,8 @@ async function travelFacts(
   /* Which Source and Route delivered each account's day, so a payment can be put to one. */
   const delivered = new Map<string, Set<string>>();
   const keyOf = (institution: string | null, route: RowRoute) => `${institution}\n${route}`;
-  for (const d of await scope.store.reports.routeDays(paying, from, to)) {
+  const routeDays = await scope.store.reports.routeDays(paying, from, to);
+  for (const d of routeDays) {
     const route = d.route ?? legacyRoute(d.institution);
     routes.set(keyOf(d.institution, route), { institution: d.institution, route });
     const day = `${d.accountId}\n${d.date}`;
@@ -772,7 +781,11 @@ async function travelFacts(
     if (!r.country) continue;
     dates.set(r.country, (dates.get(r.country) ?? new Set()).add(r.date));
   }
-  if (dates.size === 0) return undefined;
+  const inputs = {
+    home, currency, routeDays, since,
+    payments: payments.map((p) => [p.accountId, p.date, p.country, p.originalCurrency ?? p.currency, p.isManual]),
+  };
+  if (dates.size === 0) return { facts: undefined, inputs };
 
   const days = [...dates].map(([country, ds]) => ({ country, days: ds.size }))
     .sort((a, b) => b.days - a.days || a.country.localeCompare(b.country));
@@ -780,12 +793,15 @@ async function travelFacts(
   const noCountry = missing("countries");
   const noOriginalAmount = missing("originalAmounts");
   return {
-    home,
-    countries: { count: days.length, atLeast: noCountry.length > 0 },
-    currencies: { codes, atLeast: noOriginalAmount.length > 0 },
-    days,
-    noCountry,
-    noOriginalAmount,
+    facts: {
+      home,
+      countries: { count: days.length, atLeast: noCountry.length > 0 },
+      currencies: { codes, atLeast: noOriginalAmount.length > 0 },
+      days,
+      noCountry,
+      noOriginalAmount,
+    },
+    inputs,
   };
 }
 /* --- end #157 --- */
