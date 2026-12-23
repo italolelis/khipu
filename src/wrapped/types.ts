@@ -48,6 +48,10 @@ export type WrappedCard = {
   how: string;
   /** How long it plays, in ms, when it is longer than the player's default. */
   dwell?: number;
+  /* --- #160 --- */
+  /** Whether the player offers Share on this card (proposal § 11: money, portfolio, personality, summary). */
+  shareable?: boolean;
+  /* --- end #160 --- */
 };
 
 /** What a card builder reads: the year and its frozen facts, never live data. */

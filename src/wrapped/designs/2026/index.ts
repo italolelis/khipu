@@ -18,6 +18,9 @@ import { personality } from "./cards/personality";
 import { merchant } from "./cards/merchant";
 import { subscriptions } from "./cards/subscriptions";
 /* --- end #155 --- */
+/* --- #160 --- */
+import { summary } from "./cards/summary";
+/* --- end #160 --- */
 import { css } from "./style";
 
 /* ---------------------------------------------------------------------------
@@ -49,5 +52,8 @@ export const design2026: WrappedDesign = {
     /* --- #158 --- second to last: the summary (#160) closes the story after it */
     personality,
     /* --- end #158 --- */
+    /* --- #160 --- last: it closes the story */
+    summary,
+    /* --- end #160 --- */
   ],
 };

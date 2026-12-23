@@ -480,7 +480,8 @@ const { design2026 } = await import("@/wrapped/designs/2026");
 test("the personality card plays after the money card: the reveal, then the Beaver, its sentence and three traits", () => {
   const html = render(<WrappedStory snapshot={wrapped({ personality: BEAVER })} />);
   const ids = [...html.matchAll(/data-card="([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(ids.at(-1), "personality", "second to last once the summary (#160) lands; last until then");
+  /* #160: the summary closes the story, so the personality is second to last. */
+  assert.deepEqual(ids.slice(-2), ["personality", "summary"]);
   assert.ok(ids.indexOf("money") < ids.indexOf("personality"));
   const card = cardOf(html, "personality")!;
   assert.match(card, /Your money personality is…/);
@@ -651,3 +652,59 @@ test("no NaN, undefined or Infinity on the merchant and subscriptions cards, at 
   }
 });
 /* --- end #155 --- */
+/* --- #160 --- */
+test("the summary closes the story: the animal, the top Categories, the year in counts, the savings rate and the return", () => {
+  const html = render(<WrappedStory snapshot={wrapped({ personality: BEAVER })} />);
+  assert.equal(cardIds(html).at(-1), "summary");
+  const card = cardOf(html, "summary")!;
+  assert.deepEqual(srList(card), [
+    "Your 2026, wrapped: the Beaver",
+    "Your top categories: Housing, Groceries, Travel, Eating out and Transport",
+    "You saved 18% of what you earned",
+    "Your investments returned +6.4%",
+    "You paid in at least 5 countries",
+    "You had 9 subscriptions",
+    "You paid at Baeckerei Kraus on 148 days",
+  ]);
+  const f = face(card);
+  for (const s of ["The Beaver", "2026", "Housing", "Transport", "18%", "+6.4%", "at least 5", "9", "148", "Baeckerei Kraus"]) {
+    assert.ok(f.includes(s), `${s} is not on the face: ${f}`);
+  }
+  assert.match(card, /data-art="beaver"/);
+  assert.match(howOf(card), /appears earlier in the story/);
+});
+
+test("the summary is skipped on a snapshot without a personality, since it opens with the animal", () => {
+  const html = render(<WrappedStory snapshot={wrapped()} />);
+  assert.equal(cardOf(html, "summary"), null);
+});
+
+test("the summary leaves out a line whose figure is withheld or whose card is absent, with no dash in its place", () => {
+  const s = wrapped({
+    personality: EGG, money: { savingsRate: withheld("no income") },
+    travel: undefined, categories: undefined, merchant: undefined, subscriptions: undefined,
+  });
+  s.facts.portfolio = { kind: "withheld", reason: "nothing held" };
+  const card = cardOf(render(<WrappedStory snapshot={s} />), "summary")!;
+  assert.deepEqual(srList(card), ["Your 2026, wrapped: the Egg"]);
+  assert.doesNotMatch(face(card), /—|–|%|countries|subscriptions|categories/);
+  assert.doesNotMatch(card, FORBIDDEN);
+});
+
+test("one country, one subscription and one day are singular; an exact country count says no 'at least'", () => {
+  const card = cardOf(render(<WrappedStory snapshot={wrapped({
+    personality: OTTER, travel: { countries: { count: 1, atLeast: false } }, subscriptions: { count: 1 },
+    merchant: { mostVisited: { name: "Kiosk", days: 1 } },
+  })} />), "summary")!;
+  const list = srList(card);
+  assert.ok(list.includes("You paid in 1 country"), list.join(" | "));
+  assert.ok(list.includes("You had 1 subscription"));
+  assert.ok(list.includes("You paid at Kiosk on 1 day"));
+});
+
+test("the money, portfolio, personality and summary cards can be shared, and no other", () => {
+  const html = render(<WrappedStory snapshot={wrapped({ personality: BEAVER })} />);
+  const shareable = [...html.matchAll(/data-card="([^"]+)"[^>]*data-shareable=""/g)].map((m) => m[1]);
+  assert.deepEqual(shareable, ["money", "portfolio", "personality", "summary"]);
+});
+/* --- end #160 --- */

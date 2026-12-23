@@ -91,6 +91,7 @@ export const money: CardBuilder = ({ year, facts, benchmarks }) => {
   return {
     id: "money",
     title: "Money in, money out",
+    /* --- #160 --- */ shareable: true, /* --- end #160 --- */
     surface: s,
     body: (
       <>

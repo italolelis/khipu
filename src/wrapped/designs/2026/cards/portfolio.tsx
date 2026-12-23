@@ -70,6 +70,7 @@ export const portfolio: CardBuilder = ({ year, facts }) => {
   return {
     id: "portfolio",
     title: "Your investments",
+    /* --- #160 --- */ shareable: true, /* --- end #160 --- */
     surface: s,
     body: (
       <>

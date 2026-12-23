@@ -167,6 +167,7 @@ export function Player({ cards, label, closeHref, designCss, designVersion }: {
         {cards.map((c, i) => (
           <section key={c.id} id={`wr-card-${c.id}`} data-slot="wrapped-card" data-card={c.id}
             role="tabpanel" aria-labelledby={`wr-tab-${c.id}`} hidden={i !== index}
+            data-shareable={c.shareable ? "" : undefined}
             className={`wr-card wr-card-${c.id}`} style={surfaceVars(c)}>
             {c.body}
             <ul className="sr-only">{c.srList.map((l) => <li key={l}>{l}</li>)}</ul>

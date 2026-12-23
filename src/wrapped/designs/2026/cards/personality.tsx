@@ -35,7 +35,7 @@ import { AnimalSvg, WeaveFrame } from "../animals/kit";
 
 const at = (d: number) => ({ "--d": `${d}s` }) as CSSProperties;
 
-const NAMES: Record<AnimalKey, string> = {
+export const NAMES: Record<AnimalKey, string> = {
   beaver: "Beaver", squirrel: "Squirrel", owl: "Owl", camel: "Camel",
   bee: "Bee", otter: "Otter", fox: "Fox", dolphin: "Dolphin",
 };
@@ -120,6 +120,7 @@ export const personality: CardBuilder = ({ year, facts }) => {
   return {
     id: "personality",
     title: "Your money personality",
+    /* --- #160 --- */ shareable: true, /* --- end #160 --- */
     surface: s,
     dwell: 12000,
     body: (

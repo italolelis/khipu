@@ -19,7 +19,7 @@
 
    FONTS ARE THE APP'S OWN (`--face-display`, `--face-sans`, set on <html> by the
    root layout), so the story makes no font request of its own. The share image
-   (#160) needs TTF copies for Satori; those land in this folder then.
+   (#160) needs TTF copies for Satori: `fonts/`, with their licences.
 --------------------------------------------------------------------------- */
 /* --- #158 --- */
 import { animalCss } from "./animals";
@@ -83,4 +83,16 @@ export const css = `
 @keyframes wr-reveal { 0% { opacity: 0; visibility: visible; } 18%, 72% { opacity: 1; visibility: visible; } 100% { opacity: 0; visibility: hidden; } }
 ${animalCss}
 /* --- end #158 --- */
+/* --- #160 --- the summary */
+.wr-sum-head { display: grid; grid-template-columns: 34cqw 1fr; gap: 5cqw; align-items: center; }
+.wr-sum-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 5cqw; margin-top: 4cqh; }
+.wr-sum-cols .wr-small { margin: 0; font-weight: 600; }
+.wr-sum-cols ol, .wr-sum-cols ul { margin: 1cqh 0 0; padding: 0; list-style: none; display: grid; gap: 1.1cqh; font-size: 4.4cqw; line-height: 1.2; }
+.wr-sum-cols ol { counter-reset: wr-n; }
+.wr-sum-cols ol li { counter-increment: wr-n; }
+.wr-sum-cols ol li::before { content: counter(wr-n); display: inline-block; width: 5cqw; font-weight: 600; color: var(--wr-accent); }
+.wr-sum-cols b { font-weight: 600; }
+.wr-sum-big { padding-top: 3cqh; border-top: 2px solid color-mix(in srgb, var(--wr-fg) 18%, transparent); }
+.wr-sum-big .wr-fig { font-size: 15cqw; margin-top: 1cqh; color: var(--wr-accent); }
+/* --- end #160 --- */
 `;
