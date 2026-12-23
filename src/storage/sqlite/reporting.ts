@@ -95,6 +95,7 @@ import type {
   /* --- wip/147-ai-goals --- */
   AiSpend,
   TransactionText,
+  WindowSpendLine, // #155
   UncategorisedTransaction,
   /* --- end wip/147-ai-goals --- */
 } from "@/domain/store";
@@ -674,5 +675,12 @@ export function sqliteReporting(userId: UserId): Reporting {
     },
 
     /* --- end wip/147-portfolio --- */
+
+    /* --- #155 --- */
+    async windowSpend(brokers: readonly string[], from: string, through: string): Promise<WindowSpendLine[]> {
+      return db.$client.prepare(queries("window-spend"))
+        .all({ userId, brokers: JSON.stringify(brokers), from, through }) as WindowSpendLine[];
+    },
+    /* --- end #155 --- */
   };
 }

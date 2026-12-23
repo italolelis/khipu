@@ -5176,6 +5176,8 @@ export interface components {
             money: components["schemas"]["WrappedMoney"];
             /** @description Sources whose last sync failed when the year was wrapped, by name. Their latest rows are missing. */
             sync_failures: string[];
+            merchant?: components["schemas"]["WrappedMerchant"];
+            subscriptions?: components["schemas"]["WrappedSubscriptions"];
         };
         /**
          * @description The days the year covers: 1 January to the Wrapped cutoff, inclusive. The months
@@ -5242,6 +5244,61 @@ export interface components {
             last_year_savings_rate: Omit<components["schemas"]["NumberFigure"], "status">;
             /** @description Whole months in which spending was larger than money in. */
             months_spent_over_income: string[];
+        };
+        /**
+         * @description Where the money went, by merchant: the place paid on the most days and the place
+         *     with the most spending. A merchant is grouped and named the way subscriptions are
+         *     detected, so two spellings of one shop are one place. Absent from a year in which
+         *     nothing was spent. The names are your data and never go on a shared image.
+         */
+        WrappedMerchant: {
+            /** @description The merchant you paid on the most distinct days. Several payments on one day are one visit. */
+            most_visited: {
+                name: string;
+                /** Format: int32 */
+                days: number;
+            };
+            /** @description The merchant with the most fixed and everyday spending over the window. */
+            most_spent: components["schemas"]["WrappedMerchantSpend"] | components["schemas"]["Withheld"];
+            /**
+             * Format: int32
+             * @description Spending lines left out of the amounts because their currency had no exchange rate on their day.
+             */
+            unconverted: number;
+        };
+        WrappedMerchantSpend: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "KNOWN";
+            name: string;
+            amount: components["schemas"]["Money"];
+        };
+        /**
+         * @description The tracked subscriptions active at any point in the window. Absent from a year
+         *     with none. The newest one's name is your data and never goes on a shared image.
+         */
+        WrappedSubscriptions: {
+            /** Format: int32 */
+            count: number;
+            /**
+             * @description What they cost a year, each one's yearly price summed, converted at the
+             *     Wrapped cutoff. Not what was paid in the window. Leaves out the ones in
+             *     `unpriced`; withheld when a currency has no exchange rate.
+             */
+            cost_per_year: Omit<components["schemas"]["MoneyFigure"], "status">;
+            /**
+             * Format: int32
+             * @description Subscriptions counted that have no price yet, so are not in `cost_per_year`.
+             */
+            unpriced: number;
+            /** @description The subscription that started last. */
+            newest: {
+                name: string;
+                /** Format: date */
+                since: string;
+            };
         };
         /**
          * @description The job a slow operation started. On a dry run this is the job the real call

@@ -17,8 +17,10 @@ import {
   type WrappedSnapshot,
 } from "@/services/wrapped";
 import type { Figure } from "@/lib/wrapped/facts";
+import type { WrappedMerchant, WrappedSubscriptions } from "@/lib/wrapped/facts"; // #155
 import type { components } from "../generated/openapi";
 import { money, numberFigure } from "../figure";
+import { moneyFigure, withheld } from "../figure"; // #155
 import { need, type Handler } from "../handler-types";
 import { ApiProblem } from "../problem";
 import { acceptedJob } from "./jobs";
@@ -57,8 +59,33 @@ export function wrappedToWire(w: WrappedSnapshot): S["Wrapped"] {
       months_spent_over_income: facts.money.monthsSpentOverIncome,
     },
     sync_failures: w.syncFailures,
+    /* --- #155 --- */
+    ...(facts.merchant ? { merchant: merchantToWire(facts.merchant, cur) } : {}),
+    ...(facts.subscriptions ? { subscriptions: subscriptionsToWire(facts.subscriptions, cur) } : {}),
+    /* --- end #155 --- */
   };
 }
+
+/* --- #155 --- */
+function merchantToWire(m: WrappedMerchant, cur: string): S["WrappedMerchant"] {
+  return {
+    most_visited: { name: m.mostVisited.name, days: m.mostVisited.days },
+    most_spent: m.mostSpent.kind === "known"
+      ? { status: "KNOWN", name: m.mostSpent.name, amount: money(m.mostSpent.amount, cur) }
+      : withheld(m.mostSpent.reason),
+    unconverted: m.unconverted,
+  };
+}
+
+function subscriptionsToWire(s: WrappedSubscriptions, cur: string): S["WrappedSubscriptions"] {
+  return {
+    count: s.count,
+    cost_per_year: moneyFigure(s.costPerYear.kind === "known" ? s.costPerYear.value : { withheld: s.costPerYear.reason }, cur),
+    unpriced: s.unpriced,
+    newest: { name: s.newest.name, since: s.newest.since },
+  };
+}
+/* --- end #155 --- */
 
 /** The Service's three Wrapped failures as their own problem types; anything else is the dispatcher's. */
 function problemOf(e: unknown): never {
