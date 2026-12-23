@@ -249,6 +249,19 @@ export type RawTransaction = {
    */
   country?: string;
   /* --- end #150 --- */
+  /* --- #151 WHAT A FOREIGN PAYMENT ACTUALLY CHARGED, AS THE SOURCE STATES IT --- */
+  /**
+   * The figure in the currency the payment was made in, when that is not the
+   * row's `currency`. SIGNED AS `amount` IS, whatever sign the Source wrote it
+   * with: N26 writes it unsigned, and a positive figure beside a payment out
+   * would read as money arriving. Both or neither: an adapter that has one
+   * without the other states neither. Never computed from a rate, and never
+   * set to a copy of `amount` on a domestic row.
+   */
+  originalAmount?: number;
+  /** ISO 4217, upper case, and never the row's own `currency`. */
+  originalCurrency?: string;
+  /* --- end #151 --- */
 };
 
 export type RawHolding = {

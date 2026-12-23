@@ -169,6 +169,7 @@ export const tradeRepublicAdapter: SourceAdapter = {
       const cpIban = col(r, "counterparty_iban", "counterpartyIban");
       const reference = col(r, "payment_reference", "description", "Description");
       const origCcy = col(r, "original_currency");
+      const origAmount = num(col(r, "original_amount"));
 
       const isBuy = TYPE.BUY.test(type), isSell = TYPE.SELL.test(type);
       const isTrade = isBuy || isSell;
@@ -262,6 +263,17 @@ export const tradeRepublicAdapter: SourceAdapter = {
          their own, shorter synthetic inputs: changing them would re-key rows
          already imported, and an import is idempotent only on unchanged ids. */
       const externalId = nativeId ?? syntheticId([d, type, symbol, shares, amount], i);
+      /* #151: what a payment in another currency charged, as the export states
+         it. Both columns or neither, and never on a row in the account's own
+         currency, where `original_amount` would only repeat `amount`. Its own
+         sign is not trusted: no foreign row has yet been catalogued out of a real
+         export, so the direction is the booked row's, which the rules above
+         settle. A zero booked amount moved no money and has none to give. */
+      const foreignCcy = (origCcy ?? "").trim().toUpperCase();
+      const original = /^[A-Z]{3}$/.test(foreignCcy) && foreignCcy !== currency
+        && origAmount !== undefined && signed !== 0
+        ? { originalAmount: Math.sign(signed) * Math.abs(origAmount), originalCurrency: foreignCcy }
+        : {};
       transactions.push({
         externalId,
         accountExternalId: account,
@@ -286,6 +298,7 @@ export const tradeRepublicAdapter: SourceAdapter = {
           movement: isTrade ? "trade" as const : "transfer" as const,
         } : {}),
         ...(paidOn ? { paidOnIsin: paidOn } : {}),
+        ...original,
       });
 
       if (fee > 0) {
@@ -387,7 +400,7 @@ export const tradeRepublicAdapter: SourceAdapter = {
     if (fxRows) {
       warnings.push(
         `${fxRows} rows were originally in a different currency. The settled ${"EUR"} amount is ` +
-        `used; FX rate and original amount are not yet stored.`,
+        `used, and the original amount and currency are kept beside it where the file states both.`,
       );
     }
     if (undirected.size) {

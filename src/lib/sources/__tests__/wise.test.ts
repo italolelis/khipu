@@ -178,3 +178,41 @@ test("a renamed file falls back to the currency and says that it did", async () 
   assert.equal(accounts[0]!.externalId, "cur-EUR");
   assert.ok(warnings.some((w) => w.includes("identified by its currency")));
 });
+
+/* ---------------------- #151: what a foreign payment charged ---------------------- */
+
+test("#151: a payment out in another currency records the Exchange To figure, signed as the row is", async () => {
+  const { transactions } = await wiseAdapter.parse!(eur(), EUR_NAME);
+  const sent = transactions.find((t) => t.externalId === "TRANSFER-1700000001")!;
+  /* Wise writes `Exchange To Amount` unsigned (5174.29 beside -900.00). The
+     figure is Wise's; the direction is the row's, so a payment out stays out. */
+  assert.equal(sent.originalAmount, -5174.29);
+  assert.equal(sent.originalCurrency, "BRL");
+});
+
+test("#151: a card payment abroad records what the merchant charged", async () => {
+  const card =
+    `CARD-2500001,18-07-2026,18-07-2026 14:22:10.000,-21.37,EUR,"Card transaction of 23.00 USD issued by Bookshop New York",,278.63,EUR,USD,1.07627,,,,"Bookshop New York",0000,"A. Example",,,0.00,23.00,DEBIT,CARD`;
+  const { transactions } = await wiseAdapter.parse!(eur([card]), EUR_NAME);
+  assert.equal(transactions[0]!.amount, -21.37, "the booked amount is still the balance's own");
+  assert.equal(transactions[0]!.originalAmount, -23);
+  assert.equal(transactions[0]!.originalCurrency, "USD");
+});
+
+test("#151: a domestic row leaves the original empty", async () => {
+  const { transactions } = await wiseAdapter.parse!(eur(), EUR_NAME);
+  const deposit = transactions.find((t) => t.externalId === "TRANSFER-1700000002")!;
+  assert.equal(deposit.originalAmount, undefined);
+  assert.equal(deposit.originalCurrency, undefined);
+});
+
+test("#151: money converted INTO this balance states no original, rather than one worked out from the rate", async () => {
+  /* Exchange From USD, Exchange To EUR: the file states the EUR side only. The
+     USD figure would be Amount ÷ rate, which is arithmetic Khipu did, not a fact
+     Wise stated, so both fields stay empty. */
+  const incoming =
+    `TRANSFER-1700000009,20-07-2026,20-07-2026 10:00:00.000,92.10,EUR,"Received money from Example Inc",,392.10,USD,EUR,0.92100,"Example Inc",,,,,,,,0.00,92.10,CREDIT,DEPOSIT`;
+  const { transactions } = await wiseAdapter.parse!(eur([incoming]), EUR_NAME);
+  assert.equal(transactions[0]!.originalAmount, undefined);
+  assert.equal(transactions[0]!.originalCurrency, undefined);
+});
