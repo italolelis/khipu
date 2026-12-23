@@ -128,9 +128,11 @@ export const getWrapped = defineTool({
     "The owner's year in money as it was computed the day they wrapped it: how many transactions and Sources it rests on, "
     + "money in, spending, the savings rate (ADR-0028's, the same as Cashflow's) beside last year's when the two years are like for like, "
     + "and the months spending was larger than money in; the top five Categories with their shares and the one that rose most "
-    + "against last year (like for like only); each month's spending with the biggest and quietest whole month. A wrapped year is FROZEN: later imports do not move it, so it can differ from "
-    + "and the months spending was larger than money in; where payments were made (countries, currencies and days per country, "
-    + "\"at least\" when a Source cannot record a country, absent when none was recorded). A wrapped year is FROZEN: later imports do not move it, so it can differ from "
+    + "against last year (like for like only); each month's spending with the biggest and quietest whole month; the most visited and "
+    + "the costliest merchant; how many subscriptions ran, their cost a year and the newest; where payments were made (countries, currencies and days "
+    + "per country, \"at least\" when a Source cannot record a country, absent when none was recorded); the portfolio's return and "
+    + "dividends, or why they are withheld; and the money personality with the measures behind it. A wrapped year is FROZEN: later "
+    + "imports do not move it, so it can differ from "
     + "Cashflow for the same months, and neither is wrong. A year before the Wrapped cutoff has no Wrapped; an open year that is not wrapped "
     + "yet can be wrapped with wrap_year. Needs the khipu.wrapped.read Permission.",
   permissions: ["khipu.wrapped.read"],
