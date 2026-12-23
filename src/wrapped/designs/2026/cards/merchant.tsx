@@ -44,7 +44,7 @@ function rhythmOf(days: number, from: string, to: string): string | null {
   return perMonth >= 2 ? `about ${numberWord(perMonth)} a month` : null;
 }
 
-export const merchant: CardBuilder = ({ year, facts }) => {
+export const merchant: CardBuilder = ({ facts }) => {
   const m = facts.merchant;
   if (!m) return null;
   const s = SURFACES.terra;
