@@ -1053,7 +1053,10 @@ test("SUBSCRIPTIONS: THOSE ACTIVE AT ANY POINT IN THE WINDOW, WHAT THEY COST A Y
   const s = subscriptionsOf(await wrap(o.headers));
   assert.ok(s, "a year with tracked subscriptions has the card");
   assert.equal(s.count, 3);
-  assert.deepEqual(s.cost_per_year, { status: "KNOWN", value: { amount: 264, currency: "EUR" }, provenance: "REPORTED" });
+  /* A year's cost is each subscription's price spread over its cycle: worked out, as `GET /subscriptions` says of `per_year`. */
+  assert.deepEqual(s.cost_per_year, {
+    status: "KNOWN", value: { amount: 264, currency: "EUR" }, provenance: "DERIVED", derived_from: ["amount", "cycle"],
+  });
   assert.equal(s.unpriced, 0);
   assert.deepEqual(s.newest, { name: "Cloud storage", since: "2026-03-03" });
 });
@@ -1072,7 +1075,7 @@ test("SUBSCRIPTIONS: ONE WITH NO PRICE IS COUNTED AND NAMED AS UNPRICED, NOT PRI
   const s = subscriptionsOf(await wrap(o.headers))!;
   assert.equal(s.count, 2);
   assert.equal(s.unpriced, 1);
-  assert.deepEqual(s.cost_per_year, { status: "KNOWN", value: { amount: 120, currency: "EUR" }, provenance: "REPORTED" });
+  assert.deepEqual(s.cost_per_year, { status: "KNOWN", value: { amount: 120, currency: "EUR" }, provenance: "DERIVED", derived_from: ["amount", "cycle"] });
 });
 
 test("MERCHANT AND SUBSCRIPTION NAMES ARE THE READER'S DATA: THEY SIT ONLY AT THE PATHS NAMED AS NEVER SHARED", async () => {
@@ -1338,4 +1341,18 @@ test("AN ACCOUNT THAT BEGAN AFTER THE CUTOFF, HOLDING WHAT NO TRADE REBUILDS, DO
   } finally {
     TODAY = "2026-12-23";
   }
+});
+
+test("PROVENANCE FOLLOWS THE OTHER HANDLERS: A RATE OVER STATED ROWS IS REPORTED, A READING KHIPU WORKS OUT IS DERIVED", async () => {
+  const o = await owner();
+  await fourMonths(o.scope, 3000, 1500, [1000, 1100, 1000, 1100]);
+  const w = await wrap(o.headers) as Reviewed;
+  const p = w.personality as unknown as Record<string, { provenance?: string; derived_from?: string[] }>;
+  /* Cashflow's rate is REPORTED (`handlers/cashflow.ts`): invest over income, both sums of stated rows. */
+  assert.equal((w.money.savings_rate as { provenance?: string }).provenance, "REPORTED");
+  assert.equal(p.savings_rate!.provenance, "REPORTED");
+  assert.equal(p.invested_share!.provenance, "REPORTED");
+  /* The month-to-month change is a reading no institution states: Khipu works it out. */
+  assert.equal(p.spend_change!.provenance, "DERIVED");
+  assert.deepEqual(p.spend_change!.derived_from, ["each whole month's spending, month to month"]);
 });

@@ -10,7 +10,15 @@
    (404) and `already-wrapped` (409), each listed in the spec's `ProblemType`.
 
    A WITHHELD RATE IS A `NumberFigure` WITH ITS REASON, never `null` and never 0.
-   Its provenance is REPORTED: every input is a transaction an institution stated.
+
+   PROVENANCE IS SET AS THE OTHER HANDLERS SET IT (`../figure.ts`: it is about
+   INPUTS). The savings rate is Cashflow's rate over the same rows, a sum of stated
+   transactions over another, so it is REPORTED as Cashflow's is; so is the
+   personality's invested share, the same kind of ratio. What Khipu works out is
+   DERIVED and names what it was worked out from: a subscription's cost a year is
+   its price spread over its cycle (`GET /subscriptions` says the same of
+   `per_year`), and the month-to-month change in spending is a reading no
+   institution states. This comment once said every input was REPORTED.
 --------------------------------------------------------------------------- */
 import {
   AlreadyWrapped, getWrapped as getWrappedOp, NotWrapped, WrappedNotOpen, wrapYear as wrapYearOp,
@@ -41,8 +49,8 @@ import { writeCall } from "./writes";
 
 type S = components["schemas"];
 
-const figure = (f: Figure): S["NumberFigure"] =>
-  numberFigure(f.kind === "known" ? f.value : { withheld: f.reason });
+const figure = (f: Figure, derivedFrom?: readonly string[]): S["NumberFigure"] =>
+  numberFigure(f.kind === "known" ? f.value : { withheld: f.reason }, derivedFrom ? { derivedFrom } : {});
 
 /* --- #156 --- */
 const portfolioToWire = (p: PortfolioFacts, cur: string): S["WrappedPortfolio"] => {
@@ -66,7 +74,7 @@ function personalityToWire(p: Personality): S["WrappedPersonality"] {
   const r = p.result;
   return {
     savings_rate: figure(p.savingsRate),
-    spend_change: figure(p.spendChange),
+    spend_change: figure(p.spendChange, ["each whole month's spending, month to month"]),
     invested_share: figure(p.investedShare),
     animal: r.kind === "animal" ? upper(r.animal) : null,
     traits: r.kind === "animal" ? r.traits.map(upper) : [],
@@ -180,7 +188,9 @@ function merchantToWire(m: WrappedMerchant, cur: string): S["WrappedMerchant"] {
 function subscriptionsToWire(s: WrappedSubscriptions, cur: string): S["WrappedSubscriptions"] {
   return {
     count: s.count,
-    cost_per_year: moneyFigure(s.costPerYear.kind === "known" ? s.costPerYear.value : { withheld: s.costPerYear.reason }, cur),
+    cost_per_year: moneyFigure(
+      s.costPerYear.kind === "known" ? s.costPerYear.value : { withheld: s.costPerYear.reason }, cur, { derivedFrom: ["amount", "cycle"] },
+    ),
     unpriced: s.unpriced,
     newest: { name: s.newest.name, since: s.newest.since },
   };
