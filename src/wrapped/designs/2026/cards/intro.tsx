@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import type { CardBuilder } from "@/wrapped/types";
 import { SURFACES } from "../surfaces";
 import { Figure, Fray, Pendant, Primary } from "../cords";
-import { count, dayMonth, lastCounted, listOf, monthName, unconvertedLine } from "../copy";
+import { count, CUTOFF, listOf, monthName, unconvertedLine, windowWords } from "../copy";
 
 /* ---------------------------------------------------------------------------
    Card 1: what the story rests on (proposal § 5, Intro).
@@ -27,11 +27,11 @@ export const intro: CardBuilder = ({ year, facts, syncFailures = [] }) => {
   const { intro: i, window: w } = facts;
   const months = [...w.wholeMonths, ...(w.partialMonth ? [w.partialMonth] : [])];
   const basis = `${count(i.transactions, "transaction")} from ${count(i.sources, "source")}`;
-  const last = lastCounted(w);
-  const counted = last ? `Counted from ${dayMonth(w.from)} to ${dayMonth(last)} ${year}` : null;
+  /* No date on the card (proposal decision 7): the window is named, the cutoff is not dated. */
+  const counted = months.length ? `Counted ${windowWords(w)}` : null;
   const left = i.partialMonthLeftOut;
   const caveat = left
-    ? `${monthName(left.month)} is left out: ${listOf(left.coveredBy)} ${left.coveredBy.length === 1 ? "gives" : "give"} it as one monthly total, which cannot be cut at ${dayMonth(w.through)}.`
+    ? `${monthName(left.month)} is left out: ${listOf(left.coveredBy)} ${left.coveredBy.length === 1 ? "gives" : "give"} it as one monthly total, which cannot be cut at ${CUTOFF}.`
     : null;
   const unsynced = syncFailures.length
     ? `${listOf(syncFailures)} could not be synced when you wrapped your year, so ${syncFailures.length === 1 ? "it is counted up to its" : "they are counted up to their"} last sync.`
@@ -83,8 +83,8 @@ export const intro: CardBuilder = ({ year, facts, syncFailures = [] }) => {
       ...(unsynced ? [unsynced.replace(/\.$/, "")] : []),
       ...(unconverted ? [unconverted.replace(/\.$/, "")] : []),
     ],
-    how: `Every transaction dated from ${dayMonth(w.from)} to ${dayMonth(last ?? w.through)} ${year}, from every source you have connected or imported. `
+    how: `Every transaction dated ${windowWords(w)}, from every source you have connected or imported. `
       + "Each cord at the top is one month. They are all the same length, because this card counts months and does not measure them."
-      + (w.partialMonth ? ` The frayed cord is ${monthName(w.partialMonth)}, counted to ${dayMonth(w.through)}.` : ""),
+      + (w.partialMonth ? ` The frayed cord is ${monthName(w.partialMonth)}, counted to ${CUTOFF}.` : ""),
   };
 };

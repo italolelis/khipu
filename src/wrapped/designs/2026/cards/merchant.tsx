@@ -4,7 +4,7 @@ import { money as moneyText } from "@/lib/format";
 import type { CardBuilder } from "@/wrapped/types";
 import { SURFACES } from "../surfaces";
 import { Figure, Knots, knotRows, Pendant } from "../cords";
-import { dayMonth, lastCounted, numberWord } from "../copy";
+import { lastCounted, numberWord, windowWords } from "../copy";
 
 /* ---------------------------------------------------------------------------
    Card 4: the place you went most, and the place you spent the most (#155,
@@ -69,7 +69,7 @@ export const merchant: CardBuilder = ({ year, facts }) => {
     "A visit is a day you paid there, however many payments you made that day.",
     "Places are grouped the way Subscriptions groups merchants, so two spellings of one shop count as one.",
     `The cord's knots spell ${days}: ${knotted}.`,
-    `The place you spent the most at is ranked on your fixed and everyday spending from ${dayMonth(w.from)} to ${dayMonth(last)} ${year}, the spending the money card counts.`,
+    `The place you spent the most at is ranked on your fixed and everyday spending ${windowWords(w)}, the spending the money card counts.`,
     ...(m.mostSpent.kind === "withheld" ? [`No place is named for the most money: ${m.mostSpent.reason}.`] : []),
     ...(spent && m.unconverted > 0
       ? [`${m.unconverted} ${m.unconverted === 1 ? "payment is" : "payments are"} left out of the amounts, because ${m.unconverted === 1 ? "its currency" : "their currencies"} had no exchange rate on the day.`]

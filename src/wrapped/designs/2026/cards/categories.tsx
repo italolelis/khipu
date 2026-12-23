@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import type { CardBuilder } from "@/wrapped/types";
 import { SURFACES } from "../surfaces";
 import { Cord, Figure } from "../cords";
-import { dayMonth, lastCounted, percent } from "../copy";
+import { percent, windowWords } from "../copy";
 
 /* ---------------------------------------------------------------------------
    Card 3: where the money went (proposal § 5, Categories; #154).
@@ -41,9 +41,8 @@ export const categories: CardBuilder = ({ year, facts }) => {
   const rows = c.top.map((t, i) => ({ ...t, y: 13 + i * 24, len: max > 0 ? (t.share / max) * L : 0 }));
   const height = 13 + (rows.length - 1) * 24 + 9;
 
-  const last = lastCounted(w) ?? w.through;
   const how = [
-    `Your five biggest top-level categories from ${dayMonth(w.from)} to ${dayMonth(last)} ${year}, each as a share of everything you spent: fixed and everyday spending, not what you moved into savings and investments.`,
+    `Your five biggest top-level categories ${windowWords(w)}, each as a share of everything you spent: fixed and everyday spending, not what you moved into savings and investments.`,
     "A subcategory counts toward its parent.",
     ...(c.uncategorised > 0.005 ? ["Some of your spending has no category: it counts toward the total and is not ranked."] : []),
     ...(max > 0 ? ["Each cord's length is that category's share, drawn to scale against the largest."] : []),

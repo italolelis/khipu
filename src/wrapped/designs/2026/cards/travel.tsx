@@ -3,7 +3,7 @@ import type { TravelFacts } from "@/lib/wrapped/facts";
 import type { CardBuilder } from "@/wrapped/types";
 import { SURFACES } from "../surfaces";
 import { digitsOf, Figure, Knots, knotRows, Pendant, placesFor, Primary } from "../cords";
-import { countryName, dayMonth, lastCounted, listOf } from "../copy";
+import { countryName, listOf, windowWords } from "../copy";
 
 /* ---------------------------------------------------------------------------
    Card 5: where you paid (proposal § 9, #157).
@@ -61,10 +61,9 @@ const CAVEAT = "Some of your Sources did not record where every payment was made
 function howOf(
   year: number, facts: Parameters<CardBuilder>[0]["facts"], t: TravelFacts, drawn: number, abroad: number, topDays: number | null,
 ): string {
-  const last = lastCounted(facts.window) ?? facts.window.through;
   return [
     "A country counts only when your bank records where you paid. Khipu never works it out from a shop's name or a currency.",
-    `A day counts when you made at least one payment in that country, from ${dayMonth(facts.window.from)} to ${dayMonth(last)} ${year}. Refunds and moves between your own accounts are not payments.`,
+    `A day counts when you made at least one payment in that country, ${windowWords(facts.window)}. Refunds and moves between your own accounts are not payments.`,
     `Currencies are the ones your payments were made in, plus ${facts.currency}, the currency Khipu reports in.`,
     ...(t.noCountry.length ? [`${listOf(t.noCountry)} did not record where every payment was made, so there may be more countries.`] : []),
     ...(t.noOriginalAmount.length

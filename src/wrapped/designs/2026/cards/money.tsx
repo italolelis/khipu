@@ -4,7 +4,7 @@ import { money as moneyText } from "@/lib/format";
 import type { CardBuilder } from "@/wrapped/types";
 import { SURFACES } from "../surfaces";
 import { digitsOf, Figure, Knots, knotRows, Pendant, placesFor, Primary } from "../cords";
-import { count, dayMonth, lastCounted, listOf, monthName, percent } from "../copy";
+import { count, listOf, monthName, percent, windowWords } from "../copy";
 
 /* ---------------------------------------------------------------------------
    Card 2: money in, money out, and the savings rate (proposal § 5, Money).
@@ -68,7 +68,6 @@ export const money: CardBuilder = ({ year, facts, benchmarks }) => {
   const lin = top > 0 ? (m.moneyIn / top) * L : 0;
   const lout = top > 0 ? (m.spent / top) * L : 0;
 
-  const last = lastCounted(w) ?? w.through;
   /* --- #158 --- */
   const pop = benchmarks?.householdSavingRate;
   const population = pop
@@ -76,7 +75,7 @@ export const money: CardBuilder = ({ year, facts, benchmarks }) => {
     : null;
   /* --- end #158 --- */
   const how = [
-    `Money in is what reached your income categories from ${dayMonth(w.from)} to ${dayMonth(last)} ${year}.`,
+    `Money in is what reached your income categories ${windowWords(w)}.`,
     "Spent is your fixed and everyday spending over the same days; what you moved into savings and investments is not in it.",
     "Your savings rate is what went into savings and investments divided by money in, the same rate Cashflow shows for a month.",
     ...(facts.intro.unconverted

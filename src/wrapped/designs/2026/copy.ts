@@ -11,6 +11,11 @@
    date in a sentence reads as a log line. UTC because the facts' dates are
    calendar days, and a zone west of Greenwich would turn 1 January into 31
    December.
+
+   THE CUTOFF IS NEVER ONE OF THEM (decision 7). Cards once said "Counted from 1
+   January to 22 December" and "the year was wrapped on 22 December", which was
+   also false: that is the cutoff, not the day anyone pressed Wrap. A window is
+   `windowWords`, and the cutoff is `CUTOFF`, by name.
 --------------------------------------------------------------------------- */
 
 const at = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -41,6 +46,24 @@ export const count = (n: number, noun: string) =>
 
 /** A rate as a whole percentage: a story's figure, not a table's. */
 export const percent = (n: number) => `${Math.round(n)}%`;
+
+/**
+ * The cutoff, named and never dated (proposal decision 7: "the cutoff is stored,
+ * not shown"). The story is about the year, not the day it was cut, and a date on
+ * a card reads as the day the reader pressed Wrap, which it is not.
+ */
+export const CUTOFF = "the Wrapped cutoff";
+
+/**
+ * The window a card counts, in words: "from 1 January to the Wrapped cutoff", or
+ * "from 1 January to the end of November" when the cutoff's month is not counted
+ * (left out because a monthly total claims it, or a cutoff on a month's last day).
+ * A month's end is not the day of the cut, so it may be named.
+ */
+export function windowWords(window: { from: string; wholeMonths: string[]; partialMonth: string | null }): string {
+  const last = window.wholeMonths.at(-1);
+  return `from ${dayMonth(window.from)} to ${window.partialMonth || !last ? CUTOFF : `the end of ${monthName(last)}`}`;
+}
 
 /** The last day the story counts: the cutoff, or the end of the last whole month when the partial month was left out. */
 export function lastCounted(window: { through: string; wholeMonths: string[]; partialMonth: string | null }): string | null {

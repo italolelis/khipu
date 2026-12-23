@@ -52,7 +52,7 @@ test("the story plays the intro and the money card, in that order, each with its
   assert.deepEqual(srList(intro), [
     "Your 2026 in money",
     "1,284 transactions from 3 sources",
-    "Counted from 1 January to 22 December 2026",
+    "Counted from 1 January to the Wrapped cutoff",
   ]);
   assert.match(face(intro), /Your year in money\./);
   assert.match(face(intro), /Based on 1,284 transactions from 3 sources\./);
@@ -127,10 +127,10 @@ test("a left-out partial month is the intro's one caveat, on its face and in its
     intro: { partialMonthLeftOut: { month: "2026-12", coveredBy: ["ING (DE)", "American Express"] } },
   })} />);
   const intro = cardOf(html, "intro")!;
-  const caveat = "December is left out: ING (DE) and American Express give it as one monthly total, which cannot be cut at 22 December.";
+  const caveat = "December is left out: ING (DE) and American Express give it as one monthly total, which cannot be cut at the Wrapped cutoff.";
   assert.ok(face(intro).includes(caveat), face(intro));
   assert.ok(srList(intro).includes(caveat.replace(/\.$/, "")));
-  assert.ok(srList(intro).includes("Counted from 1 January to 30 November 2026"));
+  assert.ok(srList(intro).includes("Counted from 1 January to the end of November"));
 });
 
 test("the months spent over income are named plainly, however many there are", () => {
@@ -265,11 +265,11 @@ test("the months card: every month's spending, December drawn unfinished and nev
   assert.deepEqual(srList(card), [
     "January: €3,100", "February: €4,400", "March: €2,900", "April: €3,000", "May: €3,200", "June: €3,300",
     "July: €3,600", "August: €5,200", "September: €2,800", "October: €3,000", "November: €2,400",
-    "December, to 22 December: €2,000",
+    "December, to the Wrapped cutoff: €2,000",
     "You spent the most in August and the least in November",
   ]);
   assert.match(face(card), /You spent the most in August and the least in November\./);
-  assert.match(face(card), /December is counted to 22 December, so it is not ranked\./);
+  assert.match(face(card), /December was not over at the Wrapped cutoff, so it is not ranked\./);
   assert.match(howOf(card), /frayed/);
 });
 
@@ -284,7 +284,7 @@ test("the months card: with fewer than two whole months it names no biggest or q
   const card = cardOf(html, "months")!;
   assert.doesNotMatch(face(card), /the most|the least|biggest|quietest/);
   assert.doesNotMatch(face(card), /—|–/);
-  assert.deepEqual(srList(card), ["November: €2,400", "December, to 22 December: €2,000"]);
+  assert.deepEqual(srList(card), ["November: €2,400", "December, to the Wrapped cutoff: €2,000"]);
   assert.ok(howOf(card).includes(reason), howOf(card));
 });
 
@@ -420,7 +420,7 @@ test("the portfolio card: the year's return, every month as a cord, the best and
   assert.ok(ids.indexOf("portfolio") > ids.indexOf("money"), "investments come after the money card");
   const card = cardOf(html, "portfolio")!;
   assert.deepEqual(srList(card), [
-    "Your investments returned +6.4% from 1 January to 22 December",
+    "Your investments returned +6.4% from 1 January to the Wrapped cutoff",
     "January: +2.1%", "February: −3.4%", "March: +1.2%", "April: +0.8%", "May: +2.5%", "June: −1.1%",
     "July: +3.2%", "August: −0.6%", "September: +1.4%", "October: +0.9%", "November: −0.4%",
     "Your best month was July, +3.2%",
@@ -780,4 +780,20 @@ test("a year wrapped without a sync says so on the intro, on its face and in its
   assert.ok(face(intro).includes(said), face(intro));
   assert.ok(srList(intro).includes(said.replace(/\.$/, "")));
   assert.doesNotMatch(render(<WrappedStory snapshot={wrapped({ intro: { syncSkipped: false } })} />), /were not synced/);
+});
+
+test("no card names the day of the cutoff, on its face, in its list or behind How we know: the cutoff is stored, not shown", () => {
+  /* Proposal decision 7. The story is about the year, not the day it was cut; a
+     window that has to be described is "to the Wrapped cutoff". */
+  for (const snapshot of [
+    wrapped(),
+    wrapped({ window: { partialMonth: null }, intro: { partialMonthLeftOut: { month: "2026-12", coveredBy: ["ING (DE)"] } } }),
+  ]) {
+    const html = render(<WrappedStory snapshot={snapshot} />);
+    assert.ok(cardIds(html).length >= 8, "the fixture plays most of the story");
+    assert.doesNotMatch(text(html), /22 December/);
+  }
+  const intro = cardOf(render(<WrappedStory snapshot={wrapped()} />), "intro")!;
+  assert.match(face(intro), /Counted from 1 January to the Wrapped cutoff\./);
+  assert.match(howOf(intro), /from 1 January to the Wrapped cutoff/);
 });

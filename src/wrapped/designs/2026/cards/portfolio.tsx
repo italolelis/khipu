@@ -4,7 +4,7 @@ import { money as moneyText } from "@/lib/format";
 import type { CardBuilder } from "@/wrapped/types";
 import { SURFACES } from "../surfaces";
 import { Figure, Pendant, Primary } from "../cords";
-import { count, dayMonth, monthName, signedPercent } from "../copy";
+import { count, CUTOFF, dayMonth, monthName, signedPercent } from "../copy";
 
 /* ---------------------------------------------------------------------------
    Card 8: the investments (proposal § 5, Portfolio; #156).
@@ -56,11 +56,11 @@ export const portfolio: CardBuilder = ({ year, facts }) => {
 
   const cutoffMonth = w.through.slice(0, 7);
   const how = [
-    `This is a time-weighted return from ${dayMonth(w.from)} to ${dayMonth(w.through)} ${year}:`,
+    `This is a time-weighted return from ${dayMonth(w.from)} to ${CUTOFF}:`,
     "money you paid in or took out does not count as growth, and dividends count as return.",
     ...(p.months.length
       ? ["Each cord is a month you held investments, drawn to the same scale: above the line they rose that month, below it they fell.",
-        `${monthName(cutoffMonth)} is not drawn, because the year stops on ${dayMonth(w.through)}.`]
+        `${monthName(cutoffMonth)} is not drawn, because the year stops at ${CUTOFF}.`]
       : []),
     d.kind === "known"
       ? "Dividends count each day a payer paid you, net of tax withheld where your broker reports it."
@@ -98,7 +98,7 @@ export const portfolio: CardBuilder = ({ year, facts }) => {
       </>
     ),
     srList: [
-      `Your investments returned ${twr} from ${dayMonth(w.from)} to ${dayMonth(w.through)}`,
+      `Your investments returned ${twr} from ${dayMonth(w.from)} to ${CUTOFF}`,
       ...p.months.map((m) => `${monthName(m.month)}: ${signedPercent(m.pct)}`),
       ...(p.bestMonth && p.worstMonth ? [
         `Your best month was ${monthName(p.bestMonth.month)}, ${signedPercent(p.bestMonth.pct)}`,

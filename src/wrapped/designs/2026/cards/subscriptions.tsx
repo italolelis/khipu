@@ -4,7 +4,7 @@ import { money as moneyText } from "@/lib/format";
 import type { CardBuilder } from "@/wrapped/types";
 import { SURFACES } from "../surfaces";
 import { Figure, Pendant, Primary } from "../cords";
-import { count, dayMonth, lastCounted } from "../copy";
+import { count, CUTOFF, dayMonth, windowWords } from "../copy";
 
 /* ---------------------------------------------------------------------------
    Card 7: the subscriptions you track (#155, proposal § 5 and § 13.1).
@@ -48,8 +48,8 @@ export const subscriptions: CardBuilder = ({ year, facts }) => {
   const cords = n <= MAX_CORDS;
 
   const how = [
-    `The subscriptions you keep track of on the Subscriptions page that were running at any point from ${dayMonth(w.from)} to ${dayMonth(lastCounted(w) ?? w.through)} ${year}, including any that ended during the year.`,
-    `The cost is what they cost a year, not what you paid during it: each one's price over a year, added together, in ${currency} at ${dayMonth(w.through)}.`,
+    `The subscriptions you keep track of on the Subscriptions page that were running at any point ${windowWords(w)}, including any that ended during the year.`,
+    `The cost is what they cost a year, not what you paid during it: each one's price over a year, added together, in ${currency} at ${CUTOFF}.`,
     ...(sub.costPerYear.kind === "withheld" ? [`There is no cost a year: ${sub.costPerYear.reason}.`] : []),
     ...(sub.unpriced > 0 && cost !== null ? [`${count(sub.unpriced, "subscription")} with no price yet ${sub.unpriced === 1 ? "is" : "are"} counted and not costed.`] : []),
     ...(cords ? ["Each cord is one subscription. They are all the same length, because this card counts them and does not measure them."] : []),

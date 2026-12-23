@@ -4,7 +4,7 @@ import { money as moneyText } from "@/lib/format";
 import type { CardBuilder } from "@/wrapped/types";
 import { SURFACES } from "../surfaces";
 import { digitsOf, Figure, Fray, Knots, knotRows, Pendant, placesFor, Primary } from "../cords";
-import { dayMonth, monthName } from "../copy";
+import { CUTOFF, monthName } from "../copy";
 
 /* ---------------------------------------------------------------------------
    Card 6: the year month by month (proposal § 5, Months; #154).
@@ -39,7 +39,7 @@ export const months: CardBuilder = ({ facts }) => {
     ? `You spent the most in ${monthName(ranked.biggest)} and the least in ${monthName(ranked.quietest)}`
     : null;
   const label = (x: { month: string; partial: boolean }) =>
-    x.partial ? `${monthName(x.month)}, to ${dayMonth(w.through)}` : monthName(x.month);
+    x.partial ? `${monthName(x.month)}, to ${CUTOFF}` : monthName(x.month);
 
   /* Cords hang from one primary cord, evenly spaced across twelve slots. */
   const H = 84;
@@ -51,7 +51,7 @@ export const months: CardBuilder = ({ facts }) => {
   const how = [
     "What you spent each month, fixed and everyday spending, with each cord drawn to scale against the largest.",
     ...(partial
-      ? [`${monthName(partial.month)}'s cord is frayed because the year was wrapped on ${dayMonth(w.through)}, before the month ended. It is never named the biggest or the quietest month.`]
+      ? [`${monthName(partial.month)}'s cord is frayed because the month was not over at ${CUTOFF}. It is never named the biggest or the quietest month.`]
       : []),
     ...(m.spend.filter((x) => !x.partial).length < w.wholeMonths.length ? ["A month with no transactions at all is not drawn."] : []),
     ...(m.ranked.kind === "withheld" ? [`No month is named the biggest or the quietest: ${m.ranked.reason}.`] : []),
@@ -97,7 +97,7 @@ export const months: CardBuilder = ({ facts }) => {
         ) : null}
         {ranked && partial ? (
           <p className="wr-small wr-rise" style={rise(1.2)}>
-            {monthName(partial.month)} is counted to {dayMonth(w.through)}, so it is not ranked.
+            {monthName(partial.month)} was not over at {CUTOFF}, so it is not ranked.
           </p>
         ) : null}
       </>
