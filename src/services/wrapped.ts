@@ -59,6 +59,9 @@ import { isoDay } from "@/lib/iso-day";
 import { getAdapter } from "@/lib/sources/registry";
 import { AGGREGATOR_ROUTE, importingConnections } from "@/domain/connections";
 /* --- end #153 --- */
+/* --- #158 --- */
+import { benchmarksFor, readBenchmarks, type WrappedBenchmarks } from "@/lib/wrapped/benchmarks";
+/* --- end #158 --- */
 
 /** The job kind a Wrap runs as; its row is read with `khipu.wrapped.read` (`JOB_KIND_ACCESS`). */
 export const WRAP_JOB_KIND = "wrap";
@@ -89,6 +92,10 @@ export type WrappedSnapshot = {
   facts: WrappedFacts;
   /** The Sources whose last sync failed when it was wrapped, by name, for the intro caveat (#153). */
   syncFailures: string[];
+  /* --- #158 --- */
+  /** The population figures from the reader's pack, frozen with the year: `{}` when the pack has none. */
+  benchmarks: WrappedBenchmarks;
+  /* --- end #158 --- */
 };
 
 function assertOpen(year: number): void {
@@ -108,6 +115,9 @@ export const getWrapped = defineOperation({
       year: row.year, cutoff: row.cutoff, wrappedAt: row.generatedAt, factsVersion: row.factsVersion,
       designVersion: row.designVersion, facts: readFacts(row.factsVersion, row.facts),
       syncFailures: Array.isArray(row.syncFailures) ? (row.syncFailures as string[]) : [],
+      /* --- #158 --- */
+      benchmarks: readBenchmarks(row.benchmarks),
+      /* --- end #158 --- */
     };
   },
 });
@@ -248,9 +258,12 @@ async function wrap(
   /* --- end #153 --- */
   const cutoff = wrappedCutoff();
   const { facts, inputsHash } = await computeFacts(scope, year, cutoff);
+  /* --- #158 --- */
+  const benchmarks = await benchmarksFor(scope, year);
+  /* --- end #158 --- */
   const stored = await scope.store.wrapped.insert({
     year, cutoff: cutoff.text, generatedAt: nowSeconds(), factsVersion: FACTS_VERSION,
-    designVersion: designVersionFor(year), benchmarks: [], inputsHash, facts, syncFailures: failures ?? [],
+    designVersion: designVersionFor(year), benchmarks, inputsHash, facts, syncFailures: failures ?? [],
   });
   /* A second Wrap that passed the precheck while the first was computing. */
   if (!stored) throw new AlreadyWrapped(year);

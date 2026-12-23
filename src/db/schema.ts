@@ -2394,7 +2394,8 @@ export const taxFiledSnapshots = sqliteTable("tax_filed_snapshots", {
      facts_version   which shape `facts` has; a new shape is a new version and the
                      reader for every version in use stays (ADR-0042, consequences)
      design_version  which design folder draws it, normally the year
-     benchmarks      JSON, the population figures in force (empty until #158)
+     benchmarks      JSON, the population figures in force from the reader's pack
+                     (`lib/wrapped/benchmarks.ts`); `{}` when it has none
      inputs_hash     over the facts' inputs, like `advice.inputs_hash`
      facts           JSON, every figure and the reason for each one withheld
      sync_failures   JSON, the Sources whose last sync failed, for the intro caveat */

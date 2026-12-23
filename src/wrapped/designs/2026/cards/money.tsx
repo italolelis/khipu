@@ -40,7 +40,18 @@ function overLine(over: string[], whole: string[]): string | null {
   return `You spent more than you earned in ${over.length} months`;
 }
 
-export const money: CardBuilder = ({ year, facts }) => {
+/* --- #158 --- */
+/* THE POPULATION LINE (proposal § 8) is a national statistic from the reader's
+   jurisdiction pack, frozen with the year. It measures saving differently from
+   Khipu (saving over disposable income, not investing over money in), so it sits
+   under the figures as a rough comparison, and "How we know" says so. No pack
+   figure, no line: never a placeholder. */
+const longDate = (iso: string) => new Date(`${iso}T00:00:00Z`)
+  .toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const oneDecimal = (n: number) => `${n.toLocaleString("en-GB", { maximumFractionDigits: 1 })}%`;
+/* --- end #158 --- */
+
+export const money: CardBuilder = ({ year, facts, benchmarks }) => {
   const s = SURFACES.indigo;
   const { money: m, currency, window: w } = facts;
   const rate = m.savingsRate.kind === "known" ? percent(m.savingsRate.value) : null;
@@ -58,6 +69,12 @@ export const money: CardBuilder = ({ year, facts }) => {
   const lout = top > 0 ? (m.spent / top) * L : 0;
 
   const last = lastCounted(w) ?? w.through;
+  /* --- #158 --- */
+  const pop = benchmarks?.householdSavingRate;
+  const population = pop
+    ? `Households in ${pop.countryName} saved ${oneDecimal(pop.value)} of their disposable income in ${pop.period}, according to ${pop.source}`
+    : null;
+  /* --- end #158 --- */
   const how = [
     `Money in is what reached your income categories from ${dayMonth(w.from)} to ${dayMonth(last)} ${year}.`,
     "Spent is your fixed and everyday spending over the same days; what you moved into savings and investments is not in it.",
@@ -65,6 +82,10 @@ export const money: CardBuilder = ({ year, facts }) => {
     ...(m.savingsRate.kind === "withheld" ? [`There is no savings rate for ${year}: ${m.savingsRate.reason}.`] : []),
     ...(rate && m.lastYearSavingsRate.kind === "withheld" ? [`${year - 1}'s rate is left out: ${m.lastYearSavingsRate.reason}.`] : []),
     ...(top > 0 ? ["The two cords are drawn to the same scale, and the knots spell each figure to its first two digits."] : []),
+    /* --- #158 --- */
+    ...(pop ? [`The ${pop.countryName} figure is ${pop.source}'s for ${pop.period}, published ${longDate(pop.published)} (${pop.url}): ${pop.measures}.`
+      + " It measures saving differently from your savings rate, so treat it as a rough comparison."] : []),
+    /* --- end #158 --- */
   ].join(" ");
 
   return {
@@ -100,6 +121,9 @@ export const money: CardBuilder = ({ year, facts }) => {
             {over ? <p className="wr-lede wr-rise" style={rise(1.2)}>{over}.</p> : null}
           </div>
         </div>
+        {/* --- #158 --- */}
+        {population ? <p className="wr-small wr-foot wr-rise" style={rise(1.3)}>{population}.</p> : null}
+        {/* --- end #158 --- */}
       </>
     ),
     srList: [
@@ -108,6 +132,9 @@ export const money: CardBuilder = ({ year, facts }) => {
       ...(rate ? [`You saved ${rate} of what you earned`] : []),
       ...(before ? [`In ${year - 1} it was ${before}`] : []),
       ...(over ? [over] : []),
+      /* --- #158 --- */
+      ...(population ? [population] : []),
+      /* --- end #158 --- */
     ],
     how,
   };

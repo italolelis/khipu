@@ -470,3 +470,101 @@ test("the portfolio card: no NaN, undefined or Infinity, and a flat year reads 0
   }
 });
 /* --- end #156 --- */
+
+/* --- #158 --- */
+const { BEAVER, OTTER, CAMEL, EGG, GERMAN_BENCHMARKS } = await import("./wrapped-fixture");
+const { design2026 } = await import("@/wrapped/designs/2026");
+
+test("the personality card plays after the money card: the reveal, then the Beaver, its sentence and three traits", () => {
+  const html = render(<WrappedStory snapshot={wrapped({ personality: BEAVER })} />);
+  const ids = [...html.matchAll(/data-card="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(ids.at(-1), "personality", "second to last once the summary (#160) lands; last until then");
+  assert.ok(ids.indexOf("money") < ids.indexOf("personality"));
+  const card = cardOf(html, "personality")!;
+  assert.match(card, /Your money personality is…/);
+  assert.match(face(card), /The Beaver/);
+  assert.match(face(card), /You save a lot, spend evenly and invest most of your savings\./);
+  assert.match(face(card), /Keeper[\s\S]*Steady[\s\S]*Grower/);
+  assert.deepEqual(srList(card), [
+    "Your money personality is the Beaver",
+    "Keeper, Steady and Grower",
+    "You save a lot, spend evenly and invest most of your savings",
+  ]);
+  /* The drawing is decoration to a screen reader; the list says what it shows. */
+  const art = element(card, 'data-art="beaver"')!;
+  assert.match(art, /aria-hidden="true"/);
+  assert.match(howOf(card), /You saved 28% of your income/);
+  assert.match(howOf(card), /50\/30\/20/);
+  assert.match(howOf(card), /JPMorgan Chase Institute/);
+  assert.match(howOf(card), /ECB/);
+  assert.doesNotMatch(html, FORBIDDEN);
+});
+
+test("the Otter: its own drawing, sentence and traits", () => {
+  const card = cardOf(render(<WrappedStory snapshot={wrapped({ personality: OTTER })} />), "personality")!;
+  assert.ok(element(card, 'data-art="otter"'));
+  assert.match(face(card), /The Otter/);
+  assert.match(face(card), /You save a little, spend evenly and keep most of your savings in cash\./);
+  assert.deepEqual(srList(card).slice(1), ["Flow, Steady and Holder",
+    "You save a little, spend evenly and keep most of your savings in cash"]);
+  assert.match(howOf(card), /69% of what was left after spending stayed in cash/);
+});
+
+test("the Beaver and the Otter breathe, blink and make one signature move, and all of it stops under reduced motion", () => {
+  const beaver = cardOf(render(<WrappedStory snapshot={wrapped({ personality: BEAVER })} />), "personality")!;
+  const otter = cardOf(render(<WrappedStory snapshot={wrapped({ personality: OTTER })} />), "personality")!;
+  for (const [name, card, breathe, move] of [["beaver", beaver, "wr-breathe", "wr-slap"], ["otter", otter, "wr-float", "wr-tap"]] as const) {
+    const art = element(card, `data-art="${name}"`)!;
+    assert.match(art, new RegExp(`class="${breathe}"`), `${name} breathes`);
+    assert.match(art, /class="wr-eye"/, `${name} blinks`);
+    assert.match(art, new RegExp(`class="${move}"`), `${name}'s signature move`);
+    for (const cls of [breathe, "wr-eye", move]) {
+      assert.match(design2026.css, new RegExp(`\\.wr-animal \\.${cls}[^{]*\\{[^}]*animation:`), `${cls} is animated`);
+    }
+  }
+  const reduced = design2026.css.match(/@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\}\s*\}/g) ?? [];
+  assert.ok(reduced.some((r) => /\.wr-animal[^{]*\*[^{]*\{\s*animation: none/.test(r)), "the animals hold still under reduced motion");
+});
+
+test("the Egg: not enough of the year to tell, naming the missing measure, its reason behind How we know", () => {
+  const card = cardOf(render(<WrappedStory snapshot={wrapped({ personality: EGG })} />), "personality")!;
+  assert.ok(element(card, 'data-art="egg"'));
+  assert.match(face(card), /Not enough of the year to tell yet\./);
+  assert.match(face(card), /how much your spending changed from month to month/);
+  assert.doesNotMatch(face(card), /Keeper|Flow|Steady|Seasonal|Grower|Holder/);
+  assert.deepEqual(srList(card), [
+    "Your money personality is not ready yet",
+    "Not enough of the year to tell yet",
+    "There is no measure of how much your spending changed from month to month",
+  ]);
+  assert.match(howOf(card), /fewer than four whole months/);
+  assert.doesNotMatch(face(card), /—|–/);
+});
+
+test("a year on an undrawn animal is named and described, drawn as the Egg until its drawing lands", () => {
+  const card = cardOf(render(<WrappedStory snapshot={wrapped({ personality: CAMEL })} />), "personality")!;
+  assert.ok(element(card, 'data-art="egg"'), "the Egg's drawing stands in");
+  assert.match(face(card), /The Camel/);
+  assert.match(face(card), /You save a lot, spend more in some months than others and keep most of your savings in cash\./);
+  assert.equal(srList(card)[0], "Your money personality is the Camel");
+});
+
+test("a snapshot without a personality plays no personality card", () => {
+  const html = render(<WrappedStory snapshot={wrapped()} />);
+  assert.equal(cardOf(html, "personality"), null);
+});
+
+test("the population line: Germany's figure under the money card, with its source and date, and none without a pack figure", () => {
+  const de = cardOf(render(<WrappedStory snapshot={{ ...wrapped(), benchmarks: GERMAN_BENCHMARKS }} />), "money")!;
+  const line = "Households in Germany saved 10.1% of their disposable income in 2025, according to Destatis";
+  assert.ok(face(de).includes(`${line}.`), face(de));
+  assert.ok(srList(de).includes(line));
+  assert.match(howOf(de), /published 25 August 2026/);
+  assert.match(howOf(de), /rough comparison/);
+
+  const none = cardOf(render(<WrappedStory snapshot={wrapped()} />), "money")!;
+  assert.doesNotMatch(face(none), /Households/);
+  assert.ok(!srList(none).some((l) => l.includes("Households")));
+  assert.doesNotMatch(howOf(none), /Destatis/);
+});
+/* --- end #158 --- */

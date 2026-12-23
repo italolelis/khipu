@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
 import type { WrappedFacts } from "@/lib/wrapped/facts";
+/* --- #158 --- */
+import type { WrappedBenchmarks } from "@/lib/wrapped/benchmarks";
+/* --- end #158 --- */
 
 /* ---------------------------------------------------------------------------
    The contract between a year's design and the story player (#152, proposal § 10).
@@ -55,6 +58,10 @@ export type CardInput = {
   /** The Sources whose last sync failed when the year was wrapped, by name: stored on the snapshot, not in the facts. */
   syncFailures?: readonly string[];
   /* --- end #153 --- */
+  /* --- #158 --- */
+  /** The population figures frozen with the year (the money card's population line); absent means none. */
+  benchmarks?: WrappedBenchmarks;
+  /* --- end #158 --- */
 };
 
 export type CardBuilder = (input: CardInput) => WrappedCard | null;

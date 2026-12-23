@@ -102,5 +102,41 @@ export function wrapped(over: Over = {}): WrappedSnapshot {
     designVersion: "2026",
     facts: facts as WrappedFacts,
     syncFailures: [],
+    /* --- #158 --- */
+    benchmarks: {},
+    /* --- end #158 --- */
   };
 }
+
+/* --- #158 --- */
+/* THE PERSONALITY IS NOT IN `FACTS`, so the cards every other test counts stay the
+   same; a test passes one of these: `wrapped({ personality: BEAVER })`. Figures are
+   round and read off here, never recomputed. */
+type P = NonNullable<WrappedFacts["personality"]>;
+export const BEAVER: P = {
+  savingsRate: known(28), spendChange: known(17), investedShare: known(64),
+  result: { kind: "animal", animal: "beaver", traits: ["keeper", "steady", "grower"] },
+};
+export const OTTER: P = {
+  savingsRate: known(12), spendChange: known(19), investedShare: known(31),
+  result: { kind: "animal", animal: "otter", traits: ["flow", "steady", "holder"] },
+};
+export const CAMEL: P = {
+  savingsRate: known(24), spendChange: known(41), investedShare: known(30),
+  result: { kind: "animal", animal: "camel", traits: ["keeper", "seasonal", "holder"] },
+};
+export const EGG: P = {
+  savingsRate: known(18),
+  spendChange: withheld("there are fewer than four whole months of spending in a row, so there is no month-to-month change to measure"),
+  investedShare: known(40),
+  result: { kind: "egg", missing: ["spendChange"] },
+};
+/** Germany's population line, as the pack freezes it into the snapshot. */
+export const GERMAN_BENCHMARKS: WrappedSnapshot["benchmarks"] = {
+  householdSavingRate: {
+    country: "DE", countryName: "Germany", value: 10.1, period: "2025", source: "Destatis",
+    url: "https://www.destatis.de/example", published: "2026-08-25",
+    measures: "household saving divided by disposable income, both including occupational pension claims",
+  },
+};
+/* --- end #158 --- */

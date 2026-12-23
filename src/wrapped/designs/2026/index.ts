@@ -11,6 +11,9 @@ import { travel } from "./cards/travel";
 /* --- #156 --- */
 import { portfolio } from "./cards/portfolio";
 /* --- end #156 --- */
+/* --- #158 --- */
+import { personality } from "./cards/personality";
+/* --- end #158 --- */
 import { css } from "./style";
 
 /* ---------------------------------------------------------------------------
@@ -37,5 +40,8 @@ export const design2026: WrappedDesign = {
     /* --- #156 --- */
     portfolio,
     /* --- end #156 --- */
+    /* --- #158 --- second to last: the summary (#160) closes the story after it */
+    personality,
+    /* --- end #158 --- */
   ],
 };

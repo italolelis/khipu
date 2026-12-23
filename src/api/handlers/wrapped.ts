@@ -23,6 +23,10 @@ import type { CategoryChange } from "@/lib/wrapped/facts";
 /* --- #157 --- */
 import type { TravelFacts } from "@/lib/wrapped/facts";
 /* --- end #157 --- */
+/* --- #158 --- */
+import type { Personality } from "@/lib/wrapped/personality";
+import type { WrappedBenchmarks } from "@/lib/wrapped/benchmarks";
+/* --- end #158 --- */
 import type { components } from "../generated/openapi";
 import { money, numberFigure, withheld } from "../figure";
 /* --- #156 --- */
@@ -52,6 +56,32 @@ const portfolioToWire = (p: PortfolioFacts, cur: string): S["WrappedPortfolio"] 
   };
 };
 /* --- end #156 --- */
+/* --- #158 --- */
+/** camelCase to the wire's UPPER_SNAKE: "investedShare" → "INVESTED_SHARE". */
+const upper = (s: string) => s.replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase();
+
+function personalityToWire(p: Personality): S["WrappedPersonality"] {
+  const r = p.result;
+  return {
+    savings_rate: figure(p.savingsRate),
+    spend_change: figure(p.spendChange),
+    invested_share: figure(p.investedShare),
+    animal: r.kind === "animal" ? upper(r.animal) : null,
+    traits: r.kind === "animal" ? r.traits.map(upper) : [],
+    missing: r.kind === "egg" ? r.missing.map(upper) : [],
+  };
+}
+
+function benchmarksToWire(b: WrappedBenchmarks): S["WrappedBenchmarks"] {
+  const r = b.householdSavingRate;
+  return r ? {
+    household_saving_rate: {
+      country: r.country, country_name: r.countryName, value: r.value, period: r.period,
+      source: r.source, url: r.url, published: r.published, measures: r.measures,
+    },
+  } : {};
+}
+/* --- end #158 --- */
 
 export function wrappedToWire(w: WrappedSnapshot): S["Wrapped"] {
   const { facts } = w;
@@ -104,6 +134,10 @@ export function wrappedToWire(w: WrappedSnapshot): S["Wrapped"] {
     /* --- #156 --- */
     ...(facts.portfolio ? { portfolio: portfolioToWire(facts.portfolio, cur) } : {}),
     /* --- end #156 --- */
+    /* --- #158 --- */
+    ...(facts.personality ? { personality: personalityToWire(facts.personality) } : {}),
+    benchmarks: benchmarksToWire(w.benchmarks),
+    /* --- end #158 --- */
   };
 }
 

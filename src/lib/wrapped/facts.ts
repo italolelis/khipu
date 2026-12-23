@@ -52,6 +52,9 @@ import type { TransactionRecord } from "@/domain/reporting";
 /* --- #156 --- */
 import { portfolioFacts, type PortfolioFacts } from "./portfolio";
 /* --- end #156 --- */
+/* --- #158 --- */
+import { investedShareOf, personalityOf, spendChangeOf, type Personality } from "./personality";
+/* --- end #158 --- */
 
 /** Which shape `facts` has. Bump it when a field is removed or renamed, never when one is added. */
 export const FACTS_VERSION = 1;
@@ -124,6 +127,10 @@ export type WrappedFacts = {
   /** The portfolio card: the year's time-weighted return, or why there is none. Absent on a row wrapped before #156. */
   portfolio?: PortfolioFacts;
   /* --- end #156 --- */
+  /* --- #158 --- */
+  /** The money personality: three axes and the animal, or the Egg naming what was missing (`./personality.ts`). */
+  personality?: Personality;
+  /* --- end #158 --- */
 };
 
 /* --- #154 --- */
@@ -375,6 +382,13 @@ export async function computeFacts(
     /* --- #156 --- */
     portfolio: portfolio.facts,
     /* --- end #156 --- */
+    /* --- #158 --- */
+    personality: personalityOf(
+      savingsRate,
+      spendChangeOf(whole.map((p) => { const b = bucketTotals(p); return { month: p.id, spent: b.fixed + b.variable }; })),
+      investedShareOf({ moneyIn: total.netIncome, spent: t.fixed + t.variable, invested: t.invest }),
+    ),
+    /* --- end #158 --- */
   };
 
   /* THE INPUTS, NOT THE OUTPUT: the months and counts the facts were computed from,

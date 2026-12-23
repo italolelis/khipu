@@ -5184,6 +5184,8 @@ export interface components {
             sync_failures: string[];
             travel?: components["schemas"]["WrappedTravel"];
             portfolio?: components["schemas"]["WrappedPortfolio"];
+            personality?: components["schemas"]["WrappedPersonality"];
+            benchmarks?: components["schemas"]["WrappedBenchmarks"];
         };
         /**
          * @description The days the year covers: 1 January to the Wrapped cutoff, inclusive. The months
@@ -5434,6 +5436,74 @@ export interface components {
             count: number;
             /** @description What they paid, net of tax withheld where the broker reports it, and signed. */
             total: components["schemas"]["Money"];
+        };
+        /**
+         * @description The money personality: three axes, each measured against a published yardstick
+         *     rather than against other readers. Together they name one of eight animals. When
+         *     any axis cannot be measured, `animal` is `null` (the Egg) and `missing` names
+         *     which measures were missing; each one's reason is on its own figure.
+         */
+        WrappedPersonality: {
+            /** @description Keeper at 20% or more (the 50/30/20 rule), Flow below. The same figure as `money.savings_rate`. */
+            savings_rate: Omit<components["schemas"]["NumberFigure"], "status">;
+            /**
+             * @description Steady below 29% (JPMorgan Chase Institute: a typical household's spending moves
+             *     about 29% month to month), Seasonal at 29% or more. The median change in spending
+             *     between calendar-adjacent whole months, as a percentage. Withheld with fewer than
+             *     four whole months in a row.
+             */
+            spend_change: Omit<components["schemas"]["NumberFigure"], "status">;
+            /**
+             * @description Grower at 50% or more (ECB household financial flows, 2025), Holder below. What was
+             *     invested as a percentage of what was left after spending (invested plus Left over).
+             *     Withheld when nothing was left.
+             */
+            invested_share: Omit<components["schemas"]["NumberFigure"], "status">;
+            /** @description The animal the three traits give, or `null` for the Egg. */
+            animal: string | null;
+            /** @description Keeper or Flow, Steady or Seasonal, Grower or Holder, in that order. Empty for the Egg. */
+            traits: string[];
+            /** @description The measures that could not be taken, for the Egg. Empty when there is an animal. */
+            missing: string[];
+        };
+        /**
+         * @description Population figures from your jurisdiction pack, frozen with the year, each with its
+         *     source and date. Empty when the pack carries none or your residence is unknown. A
+         *     national statistic measures saving differently from Khipu, so it is a rough comparison.
+         */
+        WrappedBenchmarks: {
+            household_saving_rate?: {
+                /** @example DE */
+                country: string;
+                /** @example Germany */
+                country_name: string;
+                /**
+                 * Format: double
+                 * @description The rate as a percentage, as the source states it.
+                 * @example 10.1
+                 */
+                value: number;
+                /**
+                 * @description The period the figure measures.
+                 * @example 2025
+                 */
+                period: string;
+                /** @example Destatis */
+                source: string;
+                /**
+                 * Format: uri
+                 * @description The page that states the figure.
+                 */
+                url: string;
+                /**
+                 * Format: date
+                 * @description When that page published or last revised the figure.
+                 * @example 2026-08-25
+                 */
+                published: string;
+                /** @description What the figure divides by what. */
+                measures: string;
+            };
         };
         /**
          * @description The job a slow operation started. On a dry run this is the job the real call

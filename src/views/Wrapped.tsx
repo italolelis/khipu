@@ -29,7 +29,12 @@ export { PreWrap };
 export function WrappedStory({ snapshot, privacy = false }: { snapshot: WrappedSnapshot; privacy?: boolean }) {
   const design = designFor(snapshot.designVersion);
   if (!design) throw new Error(`Wrapped ${snapshot.year} names design ${snapshot.designVersion}, which this Khipu does not carry.`);
-  const cards = cardsFor(design, { year: snapshot.year, facts: snapshot.facts, syncFailures: snapshot.syncFailures });
+  const cards = cardsFor(design, {
+    year: snapshot.year, facts: snapshot.facts, syncFailures: snapshot.syncFailures,
+    /* --- #158 --- */
+    benchmarks: snapshot.benchmarks,
+    /* --- end #158 --- */
+  });
   const label = `Your ${snapshot.year}, wrapped`;
   const story = (
     <main data-privacy={privacy ? "" : undefined}>

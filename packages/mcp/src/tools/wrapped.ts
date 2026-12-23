@@ -88,6 +88,19 @@ export const Wrapped = z.object({
   /* --- #156 --- */
   portfolio: Portfolio.optional(),
   /* --- end #156 --- */
+  /* --- #158 --- */
+  personality: z.object({
+    savings_rate: NumberFigure, spend_change: NumberFigure, invested_share: NumberFigure,
+    /* `null` (the Egg) is dropped by `dropNulls`, so absent means the Egg too. */
+    animal: z.string().nullish(), traits: z.array(z.string()), missing: z.array(z.string()),
+  }).optional(),
+  benchmarks: z.object({
+    household_saving_rate: z.object({
+      country: z.string(), country_name: z.string(), value: z.number(), period: z.string(),
+      source: z.string(), url: z.string(), published: z.string(), measures: z.string(),
+    }).optional(),
+  }).optional(),
+  /* --- end #158 --- */
 });
 
 type WrappedWire = z.infer<typeof Wrapped>;
@@ -139,6 +152,14 @@ export const getWrapped = defineTool({
         : `portfolio withheld: ${w.portfolio.reason}`);
     }
     /* --- end #156 --- */
+    /* --- #158 --- */
+    const p = w.personality;
+    if (p) {
+      parts.push(p.animal
+        ? `personality: ${p.animal} (${p.traits.join(", ")})`
+        : `personality: the Egg, missing ${p.missing.join(", ")}`);
+    }
+    /* --- end #158 --- */
     return success(w, `${parts.join("; ")}.`);
   },
 });

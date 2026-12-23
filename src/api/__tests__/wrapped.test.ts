@@ -807,3 +807,125 @@ test("NO INVESTMENTS: THE PORTFOLIO IS WITHHELD WITH A REASON, NOT ESTIMATED", a
   assert.match((p as { reason: string }).reason, /no investments/);
 });
 /* --- end #156 --- */
+
+/* --- #158 --- */
+/* THE MONEY PERSONALITY (#158, proposal § 8): three axes, each against a published
+   yardstick, giving one of eight animals, or the Egg naming what could not be measured.
+   Every expected figure below is worked by hand from the rows each test seeds. */
+type Personality = {
+  savings_rate: Fig; spend_change: Fig; invested_share: Fig;
+  animal: string | null; traits: string[]; missing: string[];
+};
+type WithPersonality = Wrapped & {
+  personality?: Personality;
+  benchmarks: { household_saving_rate?: Record<string, unknown> };
+};
+
+/** Four whole months, January to April: `income` and `invest` each month, and `spend[i]` on food in month i. */
+async function fourMonths(scope: Scope, income: number, invest: number, spend: number[]) {
+  const h = await household(scope);
+  for (const [i, s] of spend.entries()) {
+    const m = `2026-0${i + 1}`;
+    if (income) await h.tx(`${m}-02`, income, h.c.salary);
+    if (invest) await h.tx(`${m}-05`, -invest, h.c.invest);
+    if (s) await h.tx(`${m}-15`, -s, h.c.food);
+  }
+}
+
+const near = (f: Fig, value: number, what: string) => {
+  assert.equal(f.status, "KNOWN", `${what}: ${f.reason}`);
+  assert.ok(Math.abs(f.value! - value) < 1e-6, `${what}: ${f.value} is not ${value}`);
+};
+
+test("A KEEPER, STEADY, GROWER YEAR IS THE BEAVER, WITH EACH MEASURE STORED", async () => {
+  const o = await owner();
+  /* 12,000 in, 6,000 invested: a rate of 50%. Spend 1,000/1,100/1,000/1,100 moves
+     10%, 9.09%, 10%: a median of 10%. Kept 12,000 − 4,200 = 7,800, of which 6,000
+     invested: 76.92%. */
+  await fourMonths(o.scope, 3000, 1500, [1000, 1100, 1000, 1100]);
+  const p = (await wrap(o.headers) as WithPersonality).personality!;
+  near(p.savings_rate, 50, "savings rate");
+  near(p.spend_change, 10, "spend change");
+  near(p.invested_share, 6000 / 7800 * 100, "invested share");
+  assert.equal(p.animal, "BEAVER");
+  assert.deepEqual(p.traits, ["KEEPER", "STEADY", "GROWER"]);
+  assert.deepEqual(p.missing, []);
+});
+
+test("A FLOW, STEADY, HOLDER YEAR IS THE OTTER", async () => {
+  const o = await owner();
+  /* 12,000 in, 1,200 invested: 10%. The same steady spend. 1,200 of 7,800 kept: 15.38%. */
+  await fourMonths(o.scope, 3000, 300, [1000, 1100, 1000, 1100]);
+  const p = (await wrap(o.headers) as WithPersonality).personality!;
+  near(p.savings_rate, 10, "savings rate");
+  near(p.invested_share, 1200 / 7800 * 100, "invested share");
+  assert.equal(p.animal, "OTTER");
+  assert.deepEqual(p.traits, ["FLOW", "STEADY", "HOLDER"]);
+});
+
+test("A YEAR ON AN UNDRAWN ANIMAL IS STORED AS THAT ANIMAL: KEEPER, SEASONAL, HOLDER IS THE CAMEL", async () => {
+  const o = await owner();
+  /* 12,000 in, 2,400 invested: 20%, exactly the line, so Keeper. Spend 1,000/2,000/1,000/2,000
+     moves 100%, 50%, 100%: a median of 100%, Seasonal. Kept 6,000, 2,400 invested: 40%, Holder. */
+  await fourMonths(o.scope, 3000, 600, [1000, 2000, 1000, 2000]);
+  const p = (await wrap(o.headers) as WithPersonality).personality!;
+  near(p.spend_change, 100, "spend change");
+  near(p.invested_share, 40, "invested share");
+  assert.equal(p.animal, "CAMEL");
+  assert.deepEqual(p.traits, ["KEEPER", "SEASONAL", "HOLDER"]);
+});
+
+test("THE EGG: THE SAVINGS RATE WITHHELD, WITH ITS REASON, AND THE MEASURE NAMED", async () => {
+  const o = await owner();
+  /* No income at all: no savings rate, and nothing kept to invest. */
+  await fourMonths(o.scope, 0, 0, [1000, 1100, 1000, 1100]);
+  const p = (await wrap(o.headers) as WithPersonality).personality!;
+  assert.deepEqual(p.savings_rate, { status: "WITHHELD", reason: NO_INCOME_FOR_RATE });
+  assert.equal(p.animal, null);
+  assert.deepEqual(p.traits, []);
+  assert.deepEqual(p.missing, ["SAVINGS_RATE", "INVESTED_SHARE"]);
+});
+
+test("THE EGG: FEWER THAN FOUR WHOLE MONTHS OF SPENDING", async () => {
+  const o = await owner();
+  await fourMonths(o.scope, 3000, 1500, [1000, 1100, 1000]);
+  const p = (await wrap(o.headers) as WithPersonality).personality!;
+  assert.equal(p.spend_change.status, "WITHHELD");
+  assert.match(p.spend_change.reason!, /four whole months/);
+  assert.equal(p.animal, null);
+  assert.deepEqual(p.missing, ["SPEND_CHANGE"]);
+});
+
+test("THE EGG: NOTHING KEPT, SO THERE IS NO SHARE OF IT TO INVEST", async () => {
+  const o = await owner();
+  /* 12,000 in, 12,200 spent: nothing left, and nothing invested (a rate of 0%, which is known). */
+  await fourMonths(o.scope, 3000, 0, [3000, 3100, 3000, 3100]);
+  const p = (await wrap(o.headers) as WithPersonality).personality!;
+  near(p.savings_rate, 0, "savings rate");
+  assert.equal(p.invested_share.status, "WITHHELD");
+  assert.match(p.invested_share.reason!, /nothing was left/);
+  assert.deepEqual(p.missing, ["INVESTED_SHARE"]);
+});
+
+test("THE POPULATION LINE: GERMANY'S DATED, SOURCED SAVING RATE IS FROZEN INTO THE SNAPSHOT; NO PACK, OR XX, CARRIES NONE", async () => {
+  const de = await owner();
+  await de.scope.store.meta.save({ residence: "DE" });
+  await fourMonths(de.scope, 3000, 1500, [1000, 1100, 1000, 1100]);
+  const w = await wrap(de.headers) as WithPersonality;
+  const b = w.benchmarks.household_saving_rate!;
+  assert.equal(b.country, "DE");
+  assert.equal(b.value, 10.1);
+  assert.equal(b.period, "2025");
+  assert.equal(b.source, "Destatis");
+  assert.match(String(b.url), /^https:\/\/www\.destatis\.de\//);
+  assert.match(String(b.published), /^\d{4}-\d{2}-\d{2}$/);
+
+  for (const residence of [null, "BR"]) {
+    const o = await owner();
+    if (residence) await o.scope.store.meta.save({ residence });
+    await fourMonths(o.scope, 3000, 1500, [1000]);
+    const x = await wrap(o.headers) as WithPersonality;
+    assert.deepEqual(x.benchmarks, {}, `${residence}: no pack figure, no line`);
+  }
+});
+/* --- end #158 --- */
