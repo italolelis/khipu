@@ -1,0 +1,86 @@
+/* ---------------------------------------------------------------------------
+   WRAPPED OVER HTTP (#152, ADR-0042), over the Operations the story's page calls
+   (`src/services/wrapped.ts`). Nothing here computes: the facts are the frozen
+   snapshot's, said on the wire in snake_case.
+
+   THREE FAILURES, THREE PROBLEM TYPES (user story 71). The Service throws a
+   not-found for "not open" and for "not wrapped", and a refusal for "already
+   wrapped"; the dispatcher would answer all three with a generic `not-found` or
+   `refused`, so they are mapped here to `wrapped-not-open` (404), `not-wrapped`
+   (404) and `already-wrapped` (409), each listed in the spec's `ProblemType`.
+
+   A WITHHELD RATE IS A `NumberFigure` WITH ITS REASON, never `null` and never 0.
+   Its provenance is REPORTED: every input is a transaction an institution stated.
+--------------------------------------------------------------------------- */
+import {
+  AlreadyWrapped, getWrapped as getWrappedOp, NotWrapped, WrappedNotOpen, wrapYear as wrapYearOp,
+  type WrappedSnapshot,
+} from "@/services/wrapped";
+import type { Figure } from "@/lib/wrapped/facts";
+import type { components } from "../generated/openapi";
+import { money, numberFigure } from "../figure";
+import { need, type Handler } from "../handler-types";
+import { ApiProblem } from "../problem";
+import { acceptedJob } from "./jobs";
+import { writeCall } from "./writes";
+
+type S = components["schemas"];
+
+const figure = (f: Figure): S["NumberFigure"] =>
+  numberFigure(f.kind === "known" ? f.value : { withheld: f.reason });
+
+export function wrappedToWire(w: WrappedSnapshot): S["Wrapped"] {
+  const { facts } = w;
+  const cur = facts.currency;
+  const left = facts.intro.partialMonthLeftOut;
+  return {
+    year: w.year,
+    wrapped_at: new Date(w.wrappedAt * 1000).toISOString(),
+    facts_version: w.factsVersion,
+    design_version: w.designVersion,
+    currency: cur,
+    window: {
+      from: facts.window.from, through: facts.window.through,
+      whole_months: facts.window.wholeMonths, partial_month: facts.window.partialMonth,
+    },
+    intro: {
+      transactions: facts.intro.transactions,
+      sources: facts.intro.sources,
+      ...(left ? { partial_month_left_out: { month: left.month, covered_by: left.coveredBy } } : {}),
+    },
+    money: {
+      money_in: money(facts.money.moneyIn, cur),
+      spent: money(facts.money.spent, cur),
+      invested: money(facts.money.invested, cur),
+      savings_rate: figure(facts.money.savingsRate),
+      last_year_savings_rate: figure(facts.money.lastYearSavingsRate),
+      months_spent_over_income: facts.money.monthsSpentOverIncome,
+    },
+    sync_failures: w.syncFailures,
+  };
+}
+
+/** The Service's three Wrapped failures as their own problem types; anything else is the dispatcher's. */
+function problemOf(e: unknown): never {
+  if (e instanceof WrappedNotOpen) throw new ApiProblem("wrapped-not-open", e.message);
+  if (e instanceof NotWrapped) throw new ApiProblem("not-wrapped", e.message);
+  if (e instanceof AlreadyWrapped) throw new ApiProblem("already-wrapped", e.message);
+  throw e;
+}
+
+export const getWrapped: Handler<"getWrapped"> = async ({ ctx, path }) => {
+  try {
+    return { status: 200, body: wrappedToWire(await getWrappedOp(need(ctx), { year: path.year })) };
+  } catch (e) {
+    return problemOf(e);
+  }
+};
+
+export const wrapYear: Handler<"wrapYear"> = async ({ request, ctx, path, query, headers }) => {
+  const w = writeCall({ query, headers });
+  try {
+    return acceptedJob(request, w, await wrapYearOp(need(ctx), { year: path.year }, w.options));
+  } catch (e) {
+    return problemOf(e);
+  }
+};

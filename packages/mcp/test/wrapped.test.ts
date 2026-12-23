@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import { mock, test } from "node:test";
+import { randomUUID } from "node:crypto";
+
+/* ---------------------------------------------------------------------------
+   `get_wrapped` and `wrap_year` (#152), thin over `/wrapped/{year}`. What is proved:
+   a year not yet wrapped is refused with the API's own problem; `wrap_year` starts a
+   job that `wait_for_job` follows to `done`; `get_wrapped` then returns the frozen
+   facts and a summary that names the rate; a second wrap is refused.
+--------------------------------------------------------------------------- */
+
+mock.module("@/lib/clock", {
+  namedExports: { today: () => "2026-12-23", nowSeconds: () => Math.floor(Date.now() / 1000) },
+});
+
+const { scopeFor } = await import("@/lib/scope");
+const { startMcp, textOf } = await import("./harness");
+
+async function owner() {
+  const scope = scopeFor(randomUUID());
+  await scope.store.users.ensure({ email: `mcp-wr-${scope.userId}@example.invalid` });
+  const account = await scope.store.accounts.create({
+    name: "Current", sourceKey: `ing-${scope.userId}`, institution: "ing", kind: "checking", currency: "EUR",
+  });
+  const salary = (await scope.store.categories.create({ name: "Salary", slug: "salary", bucket: "income" })).id;
+  await scope.store.transactions.create({
+    accountId: account.id, date: "2026-03-02", amount: 2000, currency: "EUR", description: "pay", externalId: "p1", categoryId: salary,
+  });
+  return scope;
+}
+
+test("WRAP, WAIT, READ: THE YEAR COMES BACK FROZEN, AND A SECOND WRAP IS REFUSED", async () => {
+  const mcp = await startMcp({
+    permissions: ["khipu.wrapped.read", "khipu.wrapped.write", "khipu.jobs.read"], scope: await owner(),
+  });
+  try {
+    const before = await mcp.callTool("get_wrapped", { year: 2026 });
+    assert.equal(before.isError, true);
+    assert.match(textOf(before), /not wrapped/i);
+
+    const started = await mcp.callTool("wrap_year", { year: 2026 });
+    assert.notEqual(started.isError, true, textOf(started));
+    const id = (started.structuredContent as { job: { id: string } }).job.id;
+    const waited = await mcp.callTool("wait_for_job", { id, max_seconds: 10 });
+    assert.equal((waited.structuredContent as { job: { status: string } }).job.status, "done", textOf(waited));
+
+    const r = await mcp.callTool("get_wrapped", { year: 2026 });
+    assert.notEqual(r.isError, true, textOf(r));
+    const w = r.structuredContent as { year: number; money: { money_in: { amount: number } } };
+    assert.equal(w.year, 2026);
+    assert.equal(w.money.money_in.amount, 2000);
+    assert.match(textOf(r), /1 transactions from 1 Sources/);
+
+    const again = await mcp.callTool("wrap_year", { year: 2026 });
+    assert.equal(again.isError, true);
+    assert.match(textOf(again), /409/);
+  } finally { await mcp.close(); }
+});

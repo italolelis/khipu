@@ -4250,6 +4250,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/wrapped/{year}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The year, such as 2026. */
+                year: components["parameters"]["WrappedYear"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a wrapped year
+         * @description The year's facts as they were computed the day you wrapped it. A wrapped year is
+         *     frozen (ADR-0042): a later import, sync or Rule change does not move it, so these
+         *     figures can differ from what Cashflow says for the same months today.
+         *
+         *     Before the instance's Wrapped cutoff the year does not exist and the answer is
+         *     `404` `wrapped-not-open`, as it is for a year before 2026. An open year you have
+         *     not wrapped is `404` `not-wrapped`. Needs `khipu.wrapped.read` (or `khipu.read`).
+         */
+        get: operations["getWrapped"];
+        put?: never;
+        /**
+         * Wrap a year
+         * @description Starts the wrap and answers `202 Accepted` at once, with `Location` at the job.
+         *     The job computes the year's facts over 1 January to the Wrapped cutoff and stores
+         *     them; when it is `done`, `GET /wrapped/{year}` returns them. A year is wrapped
+         *     once: a second request answers `409` `already-wrapped`, and nothing is
+         *     recomputed. Before the Wrapped cutoff the answer is `404` `wrapped-not-open`.
+         *     Needs `khipu.wrapped.write`; follow the job with `khipu.jobs.read`.
+         *
+         *     `dry_run=true` claims and rolls back the job: nothing is computed or stored.
+         */
+        post: operations["wrapYear"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4371,6 +4411,9 @@ export interface components {
          *     | `idempotency-in-flight` | 409 | Another request with the same `Idempotency-Key` is still being processed; retry. |
          *     | `already-running` | 409 | A job of this kind is already running; wait for it rather than starting another. |
          *     | `upstream-unavailable` | 502 | A feed this operation reads from did not answer; nothing is wrong with the request, retry shortly. |
+         *     | `wrapped-not-open` | 404 | The year has not reached the Wrapped cutoff, or is before 2026, so it has no Wrapped yet. |
+         *     | `not-wrapped` | 404 | The year is open and you have not wrapped it; `POST /wrapped/{year}` wraps it. |
+         *     | `already-wrapped` | 409 | The year is wrapped already, and a wrapped year is never wrapped again. |
          *     | `internal-error` | 500 | A bug. Nothing about it is the caller's to fix. |
          *
          *     The prefix is `https://khipu.money/problems/`. The set is open: a
@@ -5073,6 +5116,109 @@ export interface components {
         };
         JobList: {
             items: components["schemas"]["Job"][];
+        };
+        /**
+         * @description A wrapped year: its facts as computed the day it was wrapped, never recomputed.
+         *     Amounts are in `currency`, converted at each transaction's own date.
+         */
+        Wrapped: {
+            /**
+             * Format: int32
+             * @example 2026
+             */
+            year: number;
+            /**
+             * Format: date-time
+             * @description When the year was wrapped.
+             * @example 2026-12-23T09:30:00Z
+             */
+            wrapped_at: string;
+            /**
+             * Format: int32
+             * @description Which shape the facts were computed in. A later Khipu still reads every version it wrote.
+             */
+            facts_version: number;
+            /**
+             * @description Which year's design draws the story, normally the year itself.
+             * @example 2026
+             */
+            design_version: string;
+            /**
+             * Format: iso-4217
+             * @example EUR
+             */
+            currency: string;
+            window: components["schemas"]["WrappedWindow"];
+            intro: components["schemas"]["WrappedIntro"];
+            money: components["schemas"]["WrappedMoney"];
+            /** @description Sources whose last sync failed when the year was wrapped, by name. Their latest rows are missing. */
+            sync_failures: string[];
+        };
+        /**
+         * @description The days the year covers: 1 January to the Wrapped cutoff, inclusive. The months
+         *     before the cutoff's are whole; the cutoff's own month is partial, or `null` when it
+         *     had to be left out (see `intro.partial_month_left_out`).
+         */
+        WrappedWindow: {
+            /**
+             * Format: date
+             * @example 2026-01-01
+             */
+            from: string;
+            /**
+             * Format: date
+             * @example 2026-12-22
+             */
+            through: string;
+            whole_months: string[];
+            partial_month: string | null;
+        };
+        /** @description What the story rests on, and the one caveat about coverage. */
+        WrappedIntro: {
+            /**
+             * Format: int32
+             * @description Transactions dated in the months the story counts.
+             */
+            transactions: number;
+            /**
+             * Format: int32
+             * @description Sources with at least one of those transactions.
+             */
+            sources: number;
+            /**
+             * @description Present when the Wrapped cutoff's month was left out because a month you entered
+             *     by hand covers it: a whole month's figure cannot be cut at the cutoff, and its
+             *     Sources' rows are already inside it.
+             */
+            partial_month_left_out?: {
+                month: string;
+                /** @description The Sources the hand-entered month accounts for, by name. */
+                covered_by: string[];
+            };
+        };
+        /**
+         * @description What came in, what was spent and the savings rate, over the window's months.
+         *     `spent` is fixed and variable spending; investing is not spending.
+         */
+        WrappedMoney: {
+            money_in: components["schemas"]["Money"];
+            spent: components["schemas"]["Money"];
+            invested: components["schemas"]["Money"];
+            /**
+             * @description ADR-0028's savings rate as a percentage, invested over money in, the same
+             *     measure Cashflow uses. Withheld for the same reasons Cashflow withholds a
+             *     month's.
+             */
+            savings_rate: Omit<components["schemas"]["NumberFigure"], "status">;
+            /**
+             * @description The same rate over last year's same window, recomputed from your transactions
+             *     when the year was wrapped. Withheld when the two years are not like for like:
+             *     a Source behind this year's figure started after 1 January of last year, or a
+             *     month entered by hand is in one window and not the other.
+             */
+            last_year_savings_rate: Omit<components["schemas"]["NumberFigure"], "status">;
+            /** @description Whole months in which spending was larger than money in. */
+            months_spent_over_income: string[];
         };
         /**
          * @description The job a slow operation started. On a dry run this is the job the real call
@@ -9823,6 +9969,8 @@ export interface components {
          *     percent-encode it.
          */
         ProposalKey: string;
+        /** @description The year, such as 2026. */
+        WrappedYear: number;
         /** @description The Tax year, such as 2025. */
         TaxYear: number;
         /**
@@ -17757,6 +17905,82 @@ export interface operations {
                     "application/json": components["schemas"]["WorkExpenseWritten"];
                 };
             };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getWrapped: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The year, such as 2026. */
+                year: components["parameters"]["WrappedYear"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The wrapped year. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Wrapped"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    wrapYear: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: {
+                /**
+                 * @description Makes a retry safe. The same key with the same request replays the first
+                 *     response without repeating the effect, and says so with
+                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
+                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
+                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
+                 *     owner and to one operation, is kept 24 hours, and a refused request does not
+                 *     keep its key, so the corrected request may reuse it.
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                /** @description The year, such as 2026. */
+                year: components["parameters"]["WrappedYear"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The wrap was accepted and is running. */
+            202: {
+                headers: {
+                    /** @description The job, to poll. */
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobStarted"];
+                };
+            };
+            400: components["responses"]["Problem"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];

@@ -1,0 +1,93 @@
+/* ---------------------------------------------------------------------------
+   `get_wrapped` and `wrap_year` (#152, ADR-0042): `GET` and `POST /wrapped/{year}`,
+   thin over the API (ADR-0012). Nothing here computes; the facts are the frozen
+   snapshot's.
+
+   A WRAPPED YEAR IS FROZEN, AND THE DESCRIPTION SAYS SO, because an assistant that
+   compares it with Cashflow will find a different figure for the same months once
+   anything has been imported since, and must not "correct" either one.
+
+   THE THREE REFUSALS ARE THE API'S OWN, passed through: `wrapped-not-open` (the year
+   has no Wrapped yet), `not-wrapped` (call `wrap_year`) and `already-wrapped` (read it
+   instead). Each names what to do next in its detail.
+
+   `wrap_year` STARTS A JOB, like `refresh_prices`: it returns the job at once and the
+   assistant follows it with `wait_for_job`, then reads the year with `get_wrapped`.
+--------------------------------------------------------------------------- */
+import { z } from "zod/v4";
+import { Money, NumberFigure, describeFigure } from "../figures.js";
+import { dropNulls } from "../compact.js";
+import { defineTool, success } from "../tool.js";
+import { Job } from "./job.js";
+
+const Month = z.string();
+
+export const Wrapped = z.object({
+  year: z.number(),
+  wrapped_at: z.string(),
+  facts_version: z.number(),
+  design_version: z.string(),
+  currency: z.string(),
+  window: z.object({ from: z.string(), through: z.string(), whole_months: z.array(Month), partial_month: Month.nullable() }),
+  intro: z.object({
+    transactions: z.number(), sources: z.number(),
+    partial_month_left_out: z.object({ month: Month, covered_by: z.array(z.string()) }).optional(),
+  }),
+  money: z.object({
+    money_in: Money, spent: Money, invested: Money,
+    savings_rate: NumberFigure, last_year_savings_rate: NumberFigure,
+    months_spent_over_income: z.array(Month),
+  }),
+  sync_failures: z.array(z.string()),
+});
+
+type WrappedWire = z.infer<typeof Wrapped>;
+type JobWire = z.infer<typeof Job>;
+
+const Year = z.number().int().describe("The year, such as 2026.");
+
+export const getWrapped = defineTool({
+  name: "get_wrapped",
+  title: "Get a wrapped year",
+  description:
+    "The owner's year in money as it was computed the day they wrapped it: how many transactions and Sources it rests on, "
+    + "money in, spending, the savings rate (ADR-0028's, the same as Cashflow's) beside last year's when the two years are like for like, "
+    + "and the months spending was larger than money in. A wrapped year is FROZEN: later imports do not move it, so it can differ from "
+    + "Cashflow for the same months, and neither is wrong. A year before the Wrapped cutoff has no Wrapped; an open year that is not wrapped "
+    + "yet can be wrapped with wrap_year. Needs the khipu.wrapped.read Permission.",
+  permissions: ["khipu.wrapped.read"],
+  inputSchema: z.object({ year: Year }),
+  outputSchema: Wrapped,
+  annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  async run(args, api) {
+    const r = await api.request<WrappedWire>((c) => c.GET("/wrapped/{year}", { params: { path: { year: args.year } } }));
+    if (!r.ok) return r.result;
+    const w = dropNulls(r.data) as WrappedWire;
+    const parts = [
+      `${w.year}: ${w.intro.transactions} transactions from ${w.intro.sources} Sources`,
+      describeFigure("savings rate", w.money.savings_rate),
+      describeFigure("last year's", w.money.last_year_savings_rate),
+    ];
+    if (w.intro.partial_month_left_out) parts.push(`${w.intro.partial_month_left_out.month} left out`);
+    return success(w, `${parts.join("; ")}.`);
+  },
+});
+
+export const wrapYear = defineTool({
+  name: "wrap_year",
+  title: "Wrap a year",
+  description:
+    "Wrap the owner's year: compute its facts over 1 January to the Wrapped cutoff and freeze them for good. Returns the job at once; "
+    + "follow it with wait_for_job, then read the year with get_wrapped. A year is wrapped ONCE and never again, so ask the owner before "
+    + "wrapping: an already wrapped year is refused, and a year before the Wrapped cutoff has no Wrapped. Needs the khipu.wrapped.write Permission.",
+  permissions: ["khipu.wrapped.write"],
+  inputSchema: z.object({ year: Year }),
+  outputSchema: z.object({ job: Job }),
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  async run(args, api) {
+    const r = await api.request<JobWire>((c) => c.POST("/wrapped/{year}", { params: { path: { year: args.year } } }));
+    if (!r.ok) return r.result;
+    const job = dropNulls(r.data);
+    return success({ job }, `Started job ${job.id} (${job.label}). Follow it with wait_for_job (id ${job.id}), then read it with get_wrapped.`);
+  },
+});
