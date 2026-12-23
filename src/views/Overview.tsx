@@ -13,6 +13,7 @@ import { Owned } from "@/components/overview/Owned";
 import { Timeframe } from "@/components/overview/Timeframe";
 import { Greeting } from "@/components/overview/Greeting";
 import { IncomeStreams } from "@/components/overview/IncomeStreams";
+import { WrappedNotice } from "@/components/overview/WrappedNotice";
 import { choiceQuery, phraseOf, spanOf, type PeriodChoice } from "@/lib/overview-period";
 import type { MoneyFlowWindow } from "@/lib/overview-period";
 import { Section } from "@/components/ui/section";
@@ -71,7 +72,7 @@ import type { Overview as OverviewData } from "@/lib/signals";
 
 
 export function Overview({
-  data, onNavigate, onboarding, flow: initialFlow,
+  data, onNavigate, onboarding, flow: initialFlow, wrappedNotice,
 }: {
   data: OverviewData;
   /** The timeframe the page opens on, read on the server from `?period=` or `?from=&to=`. */
@@ -86,6 +87,11 @@ export function Overview({
    */
   onNavigate?: (tab: string) => void;
   onboarding: Onboarding;
+  /**
+   * The Wrapped year ready to wrap, or null (#161). Not drawn on a fresh install:
+   * a year with nothing imported has nothing to wrap, and getting-started is the page.
+   */
+  wrappedNotice?: number | null;
 }) {
   const router = useRouter();
   const go = onNavigate ?? ((key: string) => router.push(navItem(key)?.href ?? "/"));
@@ -206,6 +212,9 @@ export function Overview({
       /* THE THREE TERMS OF THE LEAD FIGURE, over the window the greeting names. */
       stats={moneyFlowTiles(span, data.savingsTarget, c, { pending })}
     >
+      {/* THE WRAPPED NOTICE (#161), first under the figures and only while a year is ready. */}
+      {wrappedNotice != null && <WrappedNotice year={wrappedNotice} />}
+
       {/* WHAT NEEDS YOU, THE MONTH IN FLIGHT AND WHAT YOU OWN, in one row under the
           lead figure: three things about now, none of which follows the timeframe.
           What needs you is first and widest, because it is the list a reader acts

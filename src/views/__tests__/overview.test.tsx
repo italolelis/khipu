@@ -152,11 +152,15 @@ const draw = (opts: {
   data?: OverviewData;
   onboarding?: Onboarding;
   flow?: MoneyFlowWindow;
+  /* --- #161 --- */
+  wrappedNotice?: number | null;
+  /* --- end #161 --- */
 } = {}) => render(
   <Overview
     data={opts.data ?? data()}
     onboarding={opts.onboarding ?? onboarding()}
     flow={opts.flow ?? windowFor()}
+    wrappedNotice={opts.wrappedNotice}
   />,
 );
 
@@ -747,3 +751,34 @@ test("A WINDOW WITH NOTHING CLOSED IN IT IS NOT AN INCOME FIGURE EITHER", () => 
   assert.equal(element(html, 'data-slot="income-total"'), null);
   assert.match(reading(html), /no closed month in this window yet/);
 });
+
+/* --- #161 --- */
+/* THE WRAPPED NOTICE (#161). Whether there is one is the service's decision
+   (`getWrappedYears`, tested against the clock in `wrapped-release.test.ts`); what is
+   claimed here is the drawing: one notice, a way in, a way to dismiss it, and the
+   page still in its contract with the words it adds counted. */
+const notice = (html: string) => element(html, 'data-slot="wrapped-notice"');
+
+test("WRAPPED: a ready year is one notice under the figures, with a way in and a Dismiss", () => {
+  const html = draw({ wrappedNotice: 2026 });
+  const n = notice(html);
+  assert.ok(n, "the notice is drawn");
+  assert.match(text(n), /Your 2026 is ready to wrap/);
+  assert.match(n, /href="\/insights\/wrapped\/2026"/);
+  assert.match(n, /<button[^>]*>[^]*Dismiss/);
+  assert.ok(html.indexOf('data-slot="hero-card"') < html.indexOf('data-slot="wrapped-notice"'),
+    "under the figure, never above it");
+  assert.equal(element(element(html, 'data-slot="hero-card"') ?? "", 'data-slot="wrapped-notice"'), null,
+    "outside the lead card, which carries no notice (the owner's call)");
+  /* THE 160-WORD BUDGET: what the notice adds above the fold, bounded here because a
+     view render cannot see the fold. The smoke loop measures the page itself. */
+  assert.ok(text(n).split(/\s+/).filter(Boolean).length <= 10, `the notice is ${text(n)}`);
+  pageContract(html, "/ with the Wrapped notice");
+});
+
+test("WRAPPED: no ready year, no notice; and none on a fresh install, which has nothing to wrap", () => {
+  assert.equal(notice(draw()), null);
+  assert.equal(notice(draw({ wrappedNotice: null })), null);
+  assert.equal(notice(draw({ wrappedNotice: 2026, onboarding: onboarding({ empty: true }) })), null);
+});
+/* --- end #161 --- */
