@@ -507,7 +507,7 @@ export type {
 export type {
   CoinPosition,
   MatchCandidate,
-  RouteDayRow, RouteSpanRow, SecurityMove,
+  RecordingSinceRow, RouteDayRow, RouteSpanRow, SecurityMove,
   SourceHolding,
   TradedSecurity,
 } from "./reporting";

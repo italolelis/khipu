@@ -397,6 +397,26 @@ export type RouteDayRow = {
   internal: number;
 };
 
+/* --- review fixes --- */
+/**
+ * The first day one account's rows by one stored Route carried a country, and the first
+ * day they carried what a foreign payment charged, as `Reporting.recordingSince` reads
+ * them. Null when no row ever did. Wrapped's travel card asks it, over all history: a
+ * Source whose adapter can record a country did not do so for rows imported before it
+ * was read, so "can record" is not "recorded all year".
+ */
+export type RecordingSinceRow = {
+  accountId: string;
+  /** The account's Source id, for resolving a NULL `route` as `RouteSpanRow` does. */
+  institution: string | null;
+  route: RowRoute | null;
+  /** `YYYY-MM-DD` of the earliest row with a `country`, or null. */
+  country: string | null;
+  /** `YYYY-MM-DD` of the earliest row with an `original_currency`, or null. */
+  originalAmount: string | null;
+};
+/* --- end review fixes --- */
+
 export type SecurityMove = {
   securityId: string;
   accountId: string;
@@ -1972,6 +1992,14 @@ export interface Reporting {
    * still a row the bank sent. An empty list returns no rows.
    */
   routeDays(accountIds: string[], from: string, to: string): Promise<RouteDayRow[]>;
+  /* --- review fixes --- */
+  /**
+   * When each of these accounts' rows, per stored Route, first carried a country and
+   * first carried an original amount, over ALL history. Manual rows are left out, as
+   * `routeDays` leaves them. An account with no rows is absent; an empty list returns none.
+   */
+  recordingSince(accountIds: string[]): Promise<RecordingSinceRow[]>;
+  /* --- end review fixes --- */
   /** The balance stored for each of these accounts on one day, where there is one (#85). */
   balancesOn(accountIds: string[], day: string): Promise<Array<{ accountId: string; balance: number }>>;
   /* --- end #84 --- */

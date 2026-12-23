@@ -5354,11 +5354,12 @@ export interface components {
          *     and the currency it was made in. Absent when no payment in the window has a
          *     recorded country, so no home year is claimed on no evidence. A country is never
          *     inferred from a merchant's name. Whether a Source can record a country is what its
-         *     adapter declares, for the Route its rows came by.
+         *     adapter declares, for the Route its rows came by; one that can is still a gap when it
+         *     made a payment in the window before the first row it ever stored with a country.
          */
         WrappedTravel: {
             /**
-             * @description Your country of residence when the year was wrapped, or `null` when it was not set. Then nothing is home or abroad.
+             * @description Your residence for the year (the year's recorded tax residence, else your profile's), or `null` when none is known. Then nothing is home or abroad.
              * @example DE
              */
             home: string | null;
@@ -5368,13 +5369,13 @@ export interface components {
                  * @description Distinct countries with a payment, home included.
                  */
                 count: number;
-                /** @description The count is a lower bound, because a Source in the window cannot record a country (`no_country`). */
+                /** @description The count is a lower bound, because a Source in the window did not record a country on every payment (`no_country`). */
                 at_least: boolean;
             };
             currencies: {
                 /** @description The currencies payments were made in, plus the reporting currency, sorted. */
                 codes: string[];
-                /** @description The list may be short, because a Source in the window cannot record what a foreign payment charged (`no_original_amount`). */
+                /** @description The list may be short, because a Source in the window did not record what every foreign payment charged (`no_original_amount`). */
                 at_least: boolean;
             };
             /** @description Distinct dates with a payment in each country, most first. */
@@ -5383,9 +5384,12 @@ export interface components {
                 /** Format: int32 */
                 days: number;
             }[];
-            /** @description The Sources in the window that cannot record a country, by name. */
+            /**
+             * @description The Sources in the window whose payments may not all carry a country, by name: their
+             *     adapter cannot record one, or they made a payment before they first recorded one.
+             */
             no_country: string[];
-            /** @description The Sources in the window that cannot record what a foreign payment charged, by name. */
+            /** @description The same for what a foreign payment charged, by name. */
             no_original_amount: string[];
         };
         /**

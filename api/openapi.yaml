@@ -9740,13 +9740,14 @@ components:
         and the currency it was made in. Absent when no payment in the window has a
         recorded country, so no home year is claimed on no evidence. A country is never
         inferred from a merchant's name. Whether a Source can record a country is what its
-        adapter declares, for the Route its rows came by.
+        adapter declares, for the Route its rows came by; one that can is still a gap when it
+        made a payment in the window before the first row it ever stored with a country.
       required: [home, countries, currencies, days, no_country, no_original_amount]
       properties:
         home:
           type: [string, "null"]
           pattern: "^[A-Z]{2}$"
-          description: Your country of residence when the year was wrapped, or `null` when it was not set. Then nothing is home or abroad.
+          description: Your residence for the year (the year's recorded tax residence, else your profile's), or `null` when none is known. Then nothing is home or abroad.
           examples: [DE]
         countries:
           type: object
@@ -9759,7 +9760,7 @@ components:
               description: Distinct countries with a payment, home included.
             at_least:
               type: boolean
-              description: The count is a lower bound, because a Source in the window cannot record a country (`no_country`).
+              description: The count is a lower bound, because a Source in the window did not record a country on every payment (`no_country`).
         currencies:
           type: object
           required: [codes, at_least]
@@ -9772,7 +9773,7 @@ components:
                 format: iso-4217
             at_least:
               type: boolean
-              description: The list may be short, because a Source in the window cannot record what a foreign payment charged (`no_original_amount`).
+              description: The list may be short, because a Source in the window did not record what every foreign payment charged (`no_original_amount`).
         days:
           type: array
           description: Distinct dates with a payment in each country, most first.
@@ -9789,12 +9790,14 @@ components:
                 minimum: 1
         no_country:
           type: array
-          description: The Sources in the window that cannot record a country, by name.
+          description: |
+            The Sources in the window whose payments may not all carry a country, by name: their
+            adapter cannot record one, or they made a payment before they first recorded one.
           items:
             type: string
         no_original_amount:
           type: array
-          description: The Sources in the window that cannot record what a foreign payment charged, by name.
+          description: The same for what a foreign payment charged, by name.
           items:
             type: string
     # --- end #157 ---

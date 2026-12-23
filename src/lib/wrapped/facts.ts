@@ -167,15 +167,19 @@ export type CategoryChange =
 export type TravelFacts = {
   /** The year's residence (ISO 3166-1 alpha-2), as `residenceFor` reads it, or null when none is known: then nothing is home or abroad. */
   home: string | null;
-  /** Distinct countries with a payment, home included. `atLeast` when a Source in the window cannot record one. */
+  /** Distinct countries with a payment, home included. `atLeast` when a Source in the window cannot record one, or did not for part of it. */
   countries: { count: number; atLeast: boolean };
   /** The currencies payments were made in, plus the reporting currency, sorted. `atLeast` as for countries. */
   currencies: { codes: string[]; atLeast: boolean };
   /** Distinct dates with a payment in each country, most first, then by code. */
   days: Array<{ country: string; days: number }>;
-  /** The Sources in the window that cannot record a country, by name: why `countries.atLeast`. */
+  /**
+   * The Sources in the window whose payments may not all carry a country, by name: why
+   * `countries.atLeast`. Either their adapter cannot record one, or they made a payment
+   * before the first row they ever stored with one.
+   */
   noCountry: string[];
-  /** The Sources in the window that cannot record what a foreign payment charged: why `currencies.atLeast`. */
+  /** The same for what a foreign payment charged: why `currencies.atLeast`. */
   noOriginalAmount: string[];
 };
 /* --- end #157 --- */
@@ -634,6 +638,14 @@ function changeOf(
    an Aggregator is not bunq's API, and records nothing. A row typed in by hand
    records neither.
 
+   AND BY WHEN IT STARTED RECORDING. A Source that can record a country did not for
+   the rows imported before the country was read (#150, never backfilled), so a
+   capability alone called a bunq year exact while its spring carried no country at
+   all. A declaring Source is a floor too when it made a payment in the window before
+   the first row it ever stored with a country (`recordingSince`, over all history),
+   or stored none. A payment without one AFTER that day is a transfer with no place,
+   not a gap. The same rule holds for original amounts (#151).
+
    NO CARD WITHOUT EVIDENCE. When no payment in the window has a country there is
    no section at all, rather than a home year the data cannot support.
 --------------------------------------------------------------------------- */
@@ -665,12 +677,35 @@ async function travelFacts(
      delivered to each paying account. Manual rows are not in `routeDays`. */
   const paying = [...new Set(payments.filter((r) => !r.isManual).map((r) => r.accountId))];
   const routes = new Map<string, { institution: string | null; route: RowRoute }>();
+  /* Which Source and Route delivered each account's day, so a payment can be put to one. */
+  const delivered = new Map<string, Set<string>>();
+  const keyOf = (institution: string | null, route: RowRoute) => `${institution}\n${route}`;
   for (const d of await scope.store.reports.routeDays(paying, from, to)) {
     const route = d.route ?? legacyRoute(d.institution);
-    routes.set(`${d.institution}\n${route}`, { institution: d.institution, route });
+    routes.set(keyOf(d.institution, route), { institution: d.institution, route });
+    const day = `${d.accountId}\n${d.date}`;
+    delivered.set(day, (delivered.get(day) ?? new Set()).add(keyOf(d.institution, route)));
   }
+  const since = await scope.store.reports.recordingSince(paying);
+  /** The first day `source` stored `what` on any row, or null when it never has. */
+  const firstOf = (source: string, what: "countries" | "originalAmounts"): string | null => {
+    const days = since
+      .filter((r) => keyOf(r.institution, r.route ?? legacyRoute(r.institution)) === source)
+      .map((r) => (what === "countries" ? r.country : r.originalAmount))
+      .filter((d): d is string => d !== null)
+      .sort();
+    return days[0] ?? null;
+  };
+  /** Whether `source` made a payment in the window before it ever recorded `what`. */
+  const late = (source: string, what: "countries" | "originalAmounts"): boolean => {
+    const first = firstOf(source, what);
+    return payments.some((p) => !p.isManual && (first === null || p.date < first)
+      && (delivered.get(`${p.accountId}\n${p.date}`)?.has(source) ?? false));
+  };
   const missing = (what: "countries" | "originalAmounts") => [
-    ...new Set([...routes.values()].filter((r) => !declares(r.institution, r.route, what)).map((r) => institutionLabel(r.institution))),
+    ...new Set([...routes.entries()]
+      .filter(([key, r]) => !declares(r.institution, r.route, what) || late(key, what))
+      .map(([, r]) => institutionLabel(r.institution))),
   ].sort().concat(payments.some((r) => r.isManual) ? [BY_HAND] : []);
 
   const dates = new Map<string, Set<string>>();

@@ -16,8 +16,8 @@ import { countryName, dayMonth, lastCounted, listOf } from "../copy";
        and the card is left out. A home year on no evidence is a claim the data
        cannot make.
 
-   "AT LEAST" IS THE FACTS' `atLeast`, which a Source's adapter decided (it cannot
-   record a country, or what a foreign payment charged). It is said once, next to
+   "AT LEAST" IS THE FACTS' `atLeast`: a Source cannot record a country, or what a
+   foreign payment charged, or only started to partway through the year. It is said once, next to
    the count it qualifies, so "at least 5 countries and 3 currencies" never makes
    an exact currency count read as a floor, or the reverse.
 
@@ -40,7 +40,6 @@ const L = 66;
 const countries = (n: number) => `${n.toLocaleString("en-GB")} ${n === 1 ? "country" : "countries"}`;
 const currencies = (n: number) => `${n.toLocaleString("en-GB")} ${n === 1 ? "currency" : "currencies"}`;
 const days = (n: number) => `${n.toLocaleString("en-GB")} ${n === 1 ? "day" : "days"}`;
-const does = (names: string[]) => `${listOf(names)} ${names.length === 1 ? "does" : "do"}`;
 
 /** The heading's counts, with "at least" against the count it qualifies and nowhere else. */
 function counts(t: TravelFacts): string {
@@ -51,7 +50,10 @@ function counts(t: TravelFacts): string {
   return `You paid in ${c} and ${k}`;
 }
 
-const CAVEAT = "Some of your Sources do not record where you paid, so there may be more";
+/* "DID NOT RECORD EVERY", NOT "CANNOT RECORD": a Source on the list either cannot, or only
+   started recording partway through the year (`facts.ts`, travel). Both leave payments with
+   no country, and that is all the sentence claims. */
+const CAVEAT = "Some of your Sources did not record where every payment was made, so there may be more";
 
 function howOf(
   year: number, facts: Parameters<CardBuilder>[0]["facts"], t: TravelFacts, drawn: number, abroad: number, topDays: number | null,
@@ -61,9 +63,9 @@ function howOf(
     "A country counts only when your bank records where you paid. Khipu never works it out from a shop's name or a currency.",
     `A day counts when you made at least one payment in that country, from ${dayMonth(facts.window.from)} to ${dayMonth(last)} ${year}. Refunds and moves between your own accounts are not payments.`,
     `Currencies are the ones your payments were made in, plus ${facts.currency}, the currency Khipu reports in.`,
-    ...(t.noCountry.length ? [`${does(t.noCountry)} not record where a payment was made, so there may be more countries.`] : []),
+    ...(t.noCountry.length ? [`${listOf(t.noCountry)} did not record where every payment was made, so there may be more countries.`] : []),
     ...(t.noOriginalAmount.length
-      ? [`${does(t.noOriginalAmount)} not record what a payment in another currency charged, so there may be more currencies.`] : []),
+      ? [`${listOf(t.noOriginalAmount)} did not record what every payment in another currency charged, so there may be more currencies.`] : []),
     ...(t.home === null ? ["Your country of residence is not set, so no country is called home or abroad."] : []),
     ...(abroad > 0 ? [
       "Each cord is a country, its length the days you paid there, to scale.",

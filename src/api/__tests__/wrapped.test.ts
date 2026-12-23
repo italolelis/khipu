@@ -645,11 +645,14 @@ test("TRAVEL: COUNTRIES AND DAYS FROM THE SOURCE THAT RECORDS THEM, AND 'AT LEAS
   ]);
   assert.deepEqual(w.travel.no_country, ["ING (DE)"], "ING's statement cannot record a country");
 });
-test("TRAVEL: A SOURCE THAT ONLY RECEIVED MONEY IS NOT A GAP, SO A HOME YEAR FROM BUNQ ALONE IS EXACT", async () => {
+test("TRAVEL: A SOURCE THAT ONLY RECEIVED MONEY IS NOT A GAP, SO A HOME YEAR FROM A BUNQ ALREADY RECORDING IS EXACT", async () => {
   const o = await owner();
   await o.scope.store.meta.save({ residence: "DE" });
   const bunq = await travelSource(o.scope, "bunq", "api");
   const ing = await travelSource(o.scope, "ing", "statement");
+  /* bunq recorded a country before the year opened, so a 2026 payment without one is a transfer, not a gap. */
+  await bunq("2025-11-20", -5, { country: "DE" });
+  await bunq("2026-01-05", -50);
   await bunq("2026-02-01", -5, { country: "DE" });
   await bunq("2026-02-02", -5, { country: "DE" });
   /* ING only paid the salary in: no payment there could have been abroad. */
@@ -658,6 +661,32 @@ test("TRAVEL: A SOURCE THAT ONLY RECEIVED MONEY IS NOT A GAP, SO A HOME YEAR FRO
   assert.deepEqual(w.travel?.countries, { count: 1, at_least: false });
   assert.deepEqual(w.travel?.days, [{ country: "DE", days: 2 }]);
   assert.deepEqual(w.travel?.no_country, []);
+});
+
+test("TRAVEL: A BUNQ-ONLY YEAR WHOSE FIRST COUNTRY IS MID-YEAR IS 'AT LEAST': ITS EARLIER PAYMENTS PREDATE THE RECORDING", async () => {
+  const o = await owner();
+  await o.scope.store.meta.save({ residence: "DE" });
+  const bunq = await travelSource(o.scope, "bunq", "api");
+  /* Rows imported before bunq's country was read (#150) carry none, wherever they were paid. */
+  await bunq("2026-02-10", -40);
+  await bunq("2026-06-01", -5, { country: "DE" });
+  const w = await wrap(o.headers);
+  assert.deepEqual(w.travel?.countries, { count: 1, at_least: true });
+  assert.deepEqual(w.travel?.no_country, ["bunq"]);
+});
+
+test("TRAVEL: CURRENCIES FOLLOW THE SAME RULE: A SOURCE THAT STARTED RECORDING ORIGINAL AMOUNTS MID-YEAR IS A FLOOR", async () => {
+  const o = await owner();
+  const bunq = await travelSource(o.scope, "bunq", "api");
+  const tr = await travelSource(o.scope, "traderepublic", "statement");
+  await bunq("2025-12-01", -1, { country: "DE" });
+  await bunq("2026-08-01", -30, { country: "GB", originalAmount: -26, originalCurrency: "GBP" });
+  /* Trade Republic: a payment in March with nothing recorded, then its first original amount in September. */
+  await tr("2026-03-01", -23);
+  await tr("2026-09-01", -52, { originalAmount: -50, originalCurrency: "CHF" });
+  const w = await wrap(o.headers);
+  assert.equal(w.travel?.currencies.at_least, true);
+  assert.ok(w.travel?.no_original_amount.includes("Trade Republic"), String(w.travel?.no_original_amount));
 });
 
 test("TRAVEL: NO CARD WHEN NO PAYMENT HAS A RECORDED COUNTRY, AND BUNQ THROUGH AN AGGREGATOR CANNOT RECORD ONE", async () => {

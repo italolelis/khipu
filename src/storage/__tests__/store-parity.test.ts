@@ -2028,3 +2028,25 @@ test("THE WINDOW'S SPENDING LINES: money out in the spend Buckets, with its text
   ]);
 });
 /* --- end #155 --- */
+
+/* --- review fixes --- */
+test("WHEN A ROUTE FIRST RECORDED A COUNTRY AND AN ORIGINAL AMOUNT, over all history, manual rows left out", async () => {
+  const s = scopeFor(randomUUID());
+  await s.store.users.ensure({ name: "Recording since" });
+  const account = await s.store.accounts.create({ name: "Current", institution: "bunq", kind: "checking", currency: "EUR" });
+  const row = (date: string, extra: Record<string, unknown> = {}) => s.store.transactions.create({
+    accountId: account.id, date, amount: -1, currency: "EUR", description: date, externalId: `rs-${randomUUID()}`, ...extra,
+  });
+  await row("2025-01-01", { route: "api" });
+  await row("2025-03-01", { route: "api", country: "DE" });
+  await row("2025-02-01", { route: "api", country: "ES", isManual: true });
+  await row("2025-06-01", { route: "api", originalAmount: -2, originalCurrency: "GBP" });
+  await row("2024-12-01", { route: "statement" });
+
+  assert.deepEqual(await s.store.reports.recordingSince([account.id]), [
+    { accountId: account.id, institution: "bunq", route: "api", country: "2025-03-01", originalAmount: "2025-06-01" },
+    { accountId: account.id, institution: "bunq", route: "statement", country: null, originalAmount: null },
+  ]);
+  assert.deepEqual(await s.store.reports.recordingSince([]), []);
+});
+/* --- end review fixes --- */

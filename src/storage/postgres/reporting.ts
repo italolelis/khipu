@@ -53,7 +53,7 @@ import type {
   OwnTransfer,
   MonthlySpend,
   Reporting,
-  RouteDayRow, RouteSpanRow, SecurityMove,
+  RecordingSinceRow, RouteDayRow, RouteSpanRow, SecurityMove,
   SourceHolding,
   SpareCharge,
   StoreCounts,
@@ -596,6 +596,12 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
     async routeDays(accountIds: string[], from: string, to: string): Promise<RouteDayRow[]> {
       return read<RouteDayRow>(queries("route-days"), [userId, accountIds, from, to]);
     },
+
+    /* --- review fixes --- */
+    async recordingSince(accountIds: string[]): Promise<RecordingSinceRow[]> {
+      return read<RecordingSinceRow>(queries("recording-since"), [userId, accountIds]);
+    },
+    /* --- end review fixes --- */
 
     async balancesOn(accountIds: string[], day: string): Promise<Array<{ accountId: string; balance: number }>> {
       return read<{ accountId: string; balance: number }>(queries("balances-on"), [userId, accountIds, day]);

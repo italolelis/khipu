@@ -316,7 +316,7 @@ test("travel, abroad: the counts lead, the country abroad with the most days is 
   const travel = cardOf(render(<WrappedStory snapshot={wrapped()} />), "travel")!;
   assert.match(face(travel), /You paid in at least 5 countries and 3 currencies\./);
   assert.match(face(travel), /Outside Germany, you paid on the most days in Spain: 11\./);
-  assert.match(face(travel), /Some of your Sources do not record where you paid, so there may be more\./);
+  assert.match(face(travel), /Some of your Sources did not record where every payment was made, so there may be more\./);
   assert.deepEqual(srList(travel), [
     "You paid in at least 5 countries and 3 currencies",
     "Germany, home: 180 days with a payment",
@@ -325,10 +325,10 @@ test("travel, abroad: the counts lead, the country abroad with the most days is 
     "United Kingdom: 4 days with a payment",
     "Switzerland: 2 days with a payment",
     "Outside Germany, you paid on the most days in Spain: 11",
-    "Some of your Sources do not record where you paid, so there may be more",
+    "Some of your Sources did not record where every payment was made, so there may be more",
   ]);
-  assert.match(howOf(travel), /ING \(DE\) does not record where a payment was made/);
-  assert.match(howOf(travel), /bunq does not record what a payment in another currency charged/);
+  assert.match(howOf(travel), /ING \(DE\) did not record where every payment was made/);
+  assert.match(howOf(travel), /bunq did not record what every payment in another currency charged/);
   assert.match(howOf(travel), /never works it out from a shop's name/);
 });
 
@@ -338,7 +338,7 @@ test("travel, exact: no 'at least' and no caveat when every Source records a cou
   })} />), "travel")!;
   assert.match(face(exact), /You paid in 5 countries and 3 currencies\./);
   assert.doesNotMatch(face(exact), /at least|may be more/);
-  assert.doesNotMatch(howOf(exact), /does not record/);
+  assert.doesNotMatch(howOf(exact), /did not record/);
 
   const heading = (countries: boolean, currencies: boolean) => srList(cardOf(render(<WrappedStory snapshot={wrapped({
     travel: { countries: { count: 5, atLeast: countries }, currencies: { codes: ["CHF", "EUR", "GBP"], atLeast: currencies } },
@@ -359,7 +359,7 @@ test("travel, home: every recorded country is home, said plainly, with the cavea
   assert.deepEqual(srList(travel), [
     "1 country all year: Germany",
     "Germany: 212 days with a payment",
-    "Some of your Sources do not record where you paid, so there may be more",
+    "Some of your Sources did not record where every payment was made, so there may be more",
   ]);
 });
 

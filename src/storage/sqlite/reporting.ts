@@ -64,7 +64,7 @@ import type {
   OwnTransfer,
   MonthlySpend,
   Reporting,
-  RouteDayRow, RouteSpanRow, SecurityMove,
+  RecordingSinceRow, RouteDayRow, RouteSpanRow, SecurityMove,
   SourceHolding,
   SpareCharge,
   StoreCounts,
@@ -610,6 +610,13 @@ export function sqliteReporting(userId: UserId): Reporting {
       return db.$client.prepare(queries("route-days"))
         .all({ userId, accountIds: JSON.stringify(accountIds), from, to }) as RouteDayRow[];
     },
+
+    /* --- review fixes --- */
+    async recordingSince(accountIds: string[]): Promise<RecordingSinceRow[]> {
+      return db.$client.prepare(queries("recording-since"))
+        .all({ userId, accountIds: JSON.stringify(accountIds) }) as RecordingSinceRow[];
+    },
+    /* --- end review fixes --- */
 
     async balancesOn(accountIds: string[], day: string): Promise<Array<{ accountId: string; balance: number }>> {
       return db.$client.prepare(queries("balances-on"))
