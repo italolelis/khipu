@@ -605,3 +605,7 @@ export type {
   UncategorisedSpend,
 } from "./reporting";
 /* --- end wip/147-portfolio --- */
+
+/* --- #155 --- */
+export type { WindowSpendLine } from "./reporting";
+/* --- end #155 --- */

@@ -84,6 +84,19 @@ export const FACTS: WrappedFacts = {
     dividends: { kind: "known", count: 14, total: 612 },
   },
   /* --- end #156 --- */
+  /* --- #155 --- */
+  merchant: {
+    mostVisited: { name: "Baeckerei Kraus", days: 148 },
+    mostSpent: { kind: "known", name: "Rewe Markt", amount: 2310 },
+    unconverted: 0,
+  },
+  subscriptions: {
+    count: 9,
+    costPerYear: known(1240),
+    unpriced: 0,
+    newest: { name: "Cloud storage", since: "2026-03-03" },
+  },
+  /* --- end #155 --- */
 };
 
 /** The 2026 snapshot, with any section of its facts replaced. */

@@ -14,6 +14,10 @@ import { portfolio } from "./cards/portfolio";
 /* --- #158 --- */
 import { personality } from "./cards/personality";
 /* --- end #158 --- */
+/* --- #155 --- */
+import { merchant } from "./cards/merchant";
+import { subscriptions } from "./cards/subscriptions";
+/* --- end #155 --- */
 import { css } from "./style";
 
 /* ---------------------------------------------------------------------------
@@ -33,10 +37,12 @@ export const design2026: WrappedDesign = {
     intro,
     money,
     /* --- #154 --- */ categories, /* --- end #154 --- */
+    /* --- #155 --- */ merchant, /* --- end #155 --- */
     /* --- #157 --- */
     travel,
     /* --- end #157 --- */
     /* --- #154 --- */ months, /* --- end #154 --- */
+    /* --- #155 --- */ subscriptions, /* --- end #155 --- */
     /* --- #156 --- */
     portfolio,
     /* --- end #156 --- */

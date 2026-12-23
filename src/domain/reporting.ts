@@ -2033,7 +2033,32 @@ export interface Reporting {
    * account on the same day, and the trend unlocked on data that did not exist.
    */
   multiAccountBalanceDates(): Promise<number>;
+
+  /* --- #155 --- */
+  /**
+   * Every fixed and variable spending line dated in `[from, through]`, one per
+   * allocation, in its own currency (#155, the Wrapped merchant card).
+   *
+   * THE SAME LINES `monthlySpend` CALLS SPENDING, ungrouped, with the text they
+   * were printed with, because the merchant is decided by `merchantKey` in
+   * TypeScript. Unconverted: the caller converts each at its own date with
+   * `convert`. `./sql/window-spend.sql` carries the predicate's argument.
+   */
+  windowSpend(brokers: readonly string[], from: string, through: string): Promise<WindowSpendLine[]>;
+  /* --- end #155 --- */
 }
+
+/* --- #155 --- */
+/** One spending line, as `Reporting.windowSpend` returns it. */
+export type WindowSpendLine = {
+  date: string;
+  description: string;
+  counterparty: string | null;
+  /** Positive for money out; a refund on a credit card is negative. In `currency`, unconverted. */
+  spent: number;
+  currency: string;
+};
+/* --- end #155 --- */
 
 /** One purchase a proposal run may send: what a model is shown of it, and nothing more (#62). */
 export type WorkExpenseCandidate = {

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { all, attr, element, FORBIDDEN, mockNavigation, privacyContract, reading, render, text } from "./render";
-import { wrapped, withheld } from "./wrapped-fixture";
 /* --- #157 --- */
 import { SHARE_ALLOW_LIST } from "@/lib/wrapped/facts";
 /* --- end #157 --- */
+import { known, wrapped, withheld } from "./wrapped-fixture";
 
 mockNavigation("/insights/wrapped/2026");
 
@@ -568,3 +568,84 @@ test("the population line: Germany's figure under the money card, with its sourc
   assert.doesNotMatch(howOf(none), /Destatis/);
 });
 /* --- end #158 --- */
+
+/* --- #155 --- */
+test("the merchant card: the place paid on the most days, how often, and the place with the most spend", () => {
+  const html = render(<WrappedStory snapshot={wrapped()} />);
+  const card = cardOf(html, "merchant")!;
+  assert.ok(card, "the fixture's year has a merchant card");
+  assert.deepEqual(srList(card), [
+    "Your most visited place was Baeckerei Kraus",
+    "You paid there on 148 days, about three a week",
+    "You spent the most at Rewe Markt: €2,310",
+  ]);
+  assert.match(face(card), /Your most visited place was Baeckerei Kraus\./);
+  assert.match(face(card), /148/);
+  assert.match(face(card), /You spent the most at Rewe Markt: €2,310\./);
+  assert.match(howOf(card), /A visit is a day you paid there/);
+  assert.match(howOf(card), /1 hundred, 4 tens and 8 ones/);
+});
+
+test("the merchant card: one place both ways is said once; a withheld amount leaves the face and its reason is behind How we know", () => {
+  const same = cardOf(render(<WrappedStory snapshot={wrapped({
+    merchant: { mostSpent: { kind: "known", name: "Baeckerei Kraus", amount: 900 } },
+  })} />), "merchant")!;
+  assert.ok(srList(same).includes("It is also where you spent the most: €900"));
+
+  const reason = "3 of your payments are in a currency with no exchange rate into EUR on their day, so no place can be named as the one you spent the most at";
+  const card = cardOf(render(<WrappedStory snapshot={wrapped({
+    merchant: { mostSpent: { kind: "withheld", reason }, unconverted: 3 },
+  })} />), "merchant")!;
+  assert.doesNotMatch(face(card), /spent the most|—/);
+  assert.ok(!srList(card).some((l) => /spent the most/.test(l)));
+  assert.match(howOf(card), /no exchange rate into EUR/);
+});
+
+test("the merchant card is skipped when the year has no spending; the subscriptions card when none are tracked", () => {
+  const html = render(<WrappedStory snapshot={wrapped({ merchant: undefined, subscriptions: undefined })} />);
+  assert.equal(cardOf(html, "merchant"), null);
+  assert.equal(cardOf(html, "subscriptions"), null);
+  assert.ok(cardOf(html, "intro") && cardOf(html, "money"), "the rest of the story still plays");
+});
+
+test("the subscriptions card: how many, what they cost a year, and the newest", () => {
+  const html = render(<WrappedStory snapshot={wrapped()} />);
+  const card = cardOf(html, "subscriptions")!;
+  assert.ok(card);
+  assert.deepEqual(srList(card), [
+    "9 subscriptions were active in 2026",
+    "Together they cost €1,240 a year",
+    "The newest is Cloud storage, since 3 March",
+  ]);
+  assert.match(face(card), /subscriptions were active in 2026\./);
+  assert.match(face(card), /Together they cost €1,240 a year\./);
+  assert.match(face(card), /The newest is Cloud storage, since 3 March\./);
+  assert.match(howOf(card), /a year, not what you paid/);
+});
+
+test("the subscriptions card: one with no price is named as left out; a withheld cost leaves the face; an older start says its year", () => {
+  const unpriced = cardOf(render(<WrappedStory snapshot={wrapped({
+    subscriptions: { count: 1, unpriced: 1, costPerYear: withheld("none of them has a price yet"), newest: { name: "Phone", since: "2024-05-02" } },
+  })} />), "subscriptions")!;
+  assert.deepEqual(srList(unpriced), [
+    "1 subscription was active in 2026",
+    "1 has no price yet",
+    "The newest is Phone, since 2 May 2024",
+  ]);
+  assert.doesNotMatch(face(unpriced), /cost|—/);
+  assert.match(howOf(unpriced), /none of them has a price yet/);
+
+  const some = cardOf(render(<WrappedStory snapshot={wrapped({ subscriptions: { unpriced: 2 } })} />), "subscriptions")!;
+  assert.ok(srList(some).includes("That leaves out 2 with no price yet"));
+});
+
+test("no NaN, undefined or Infinity on the merchant and subscriptions cards, at their edges", () => {
+  for (const snapshot of [
+    wrapped({ merchant: { mostVisited: { name: "A", days: 1 }, mostSpent: { kind: "known", name: "A", amount: 0.5 } } }),
+    wrapped({ merchant: { mostVisited: { name: "A", days: 366 } } }),
+    wrapped({ subscriptions: { count: 140, costPerYear: known(0) } }),
+  ]) {
+    assert.doesNotMatch(render(<WrappedStory snapshot={snapshot} />), FORBIDDEN);
+  }
+});
+/* --- end #155 --- */

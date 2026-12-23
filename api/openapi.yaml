@@ -9487,6 +9487,12 @@ components:
         benchmarks:
           $ref: "#/components/schemas/WrappedBenchmarks"
         # --- end #158 ---
+        # --- #155 ---
+        merchant:
+          $ref: "#/components/schemas/WrappedMerchant"
+        subscriptions:
+          $ref: "#/components/schemas/WrappedSubscriptions"
+        # --- end #155 ---
 
     WrappedWindow:
       type: object
@@ -9964,6 +9970,91 @@ components:
               type: string
               description: What the figure divides by what.
     # --- end #158 ---
+
+    # --- #155 ---
+    WrappedMerchant:
+      type: object
+      description: |
+        Where the money went, by merchant: the place paid on the most days and the place
+        with the most spending. A merchant is grouped and named the way subscriptions are
+        detected, so two spellings of one shop are one place. Absent from a year in which
+        nothing was spent. The names are your data and never go on a shared image.
+      required: [most_visited, most_spent, unconverted]
+      properties:
+        most_visited:
+          type: object
+          description: The merchant you paid on the most distinct days. Several payments on one day are one visit.
+          required: [name, days]
+          properties:
+            name:
+              type: string
+            days:
+              type: integer
+              format: int32
+              minimum: 1
+        most_spent:
+          description: The merchant with the most fixed and everyday spending over the window.
+          oneOf:
+            - $ref: "#/components/schemas/WrappedMerchantSpend"
+            - $ref: "#/components/schemas/Withheld"
+          discriminator:
+            propertyName: status
+            mapping:
+              KNOWN: "#/components/schemas/WrappedMerchantSpend"
+              WITHHELD: "#/components/schemas/Withheld"
+        unconverted:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Spending lines left out of the amounts because their currency had no exchange rate on their day.
+
+    WrappedMerchantSpend:
+      type: object
+      required: [status, name, amount]
+      properties:
+        status:
+          type: string
+          const: KNOWN
+        name:
+          type: string
+        amount:
+          $ref: "#/components/schemas/Money"
+
+    WrappedSubscriptions:
+      type: object
+      description: |
+        The tracked subscriptions active at any point in the window. Absent from a year
+        with none. The newest one's name is your data and never goes on a shared image.
+      required: [count, cost_per_year, unpriced, newest]
+      properties:
+        count:
+          type: integer
+          format: int32
+          minimum: 1
+        cost_per_year:
+          description: |
+            What they cost a year, each one's yearly price summed, converted at the
+            Wrapped cutoff. Not what was paid in the window. Leaves out the ones in
+            `unpriced`; withheld when a currency has no exchange rate.
+          allOf:
+            - $ref: "#/components/schemas/MoneyFigure"
+        unpriced:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Subscriptions counted that have no price yet, so are not in `cost_per_year`.
+        newest:
+          type: object
+          description: The subscription that started last.
+          required: [name, since]
+          properties:
+            name:
+              type: string
+            since:
+              type: string
+              format: date
+              example: "2026-03-03"
+    # --- end #155 ---
 
     JobStarted:
       description: |

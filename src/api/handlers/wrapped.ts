@@ -32,6 +32,8 @@ import { money, numberFigure, withheld } from "../figure";
 /* --- #156 --- */
 import type { PortfolioFacts } from "@/lib/wrapped/portfolio";
 /* --- end #156 --- */
+import type { WrappedMerchant, WrappedSubscriptions } from "@/lib/wrapped/facts"; // #155
+import { moneyFigure } from "../figure"; // #155
 import { need, type Handler } from "../handler-types";
 import { ApiProblem } from "../problem";
 import { acceptedJob } from "./jobs";
@@ -138,6 +140,10 @@ export function wrappedToWire(w: WrappedSnapshot): S["Wrapped"] {
     ...(facts.personality ? { personality: personalityToWire(facts.personality) } : {}),
     benchmarks: benchmarksToWire(w.benchmarks),
     /* --- end #158 --- */
+    /* --- #155 --- */
+    ...(facts.merchant ? { merchant: merchantToWire(facts.merchant, cur) } : {}),
+    ...(facts.subscriptions ? { subscriptions: subscriptionsToWire(facts.subscriptions, cur) } : {}),
+    /* --- end #155 --- */
   };
 }
 
@@ -157,6 +163,27 @@ const travelToWire = (t: TravelFacts): S["WrappedTravel"] => ({
   no_original_amount: t.noOriginalAmount,
 });
 /* --- end #157 --- */
+
+/* --- #155 --- */
+function merchantToWire(m: WrappedMerchant, cur: string): S["WrappedMerchant"] {
+  return {
+    most_visited: { name: m.mostVisited.name, days: m.mostVisited.days },
+    most_spent: m.mostSpent.kind === "known"
+      ? { status: "KNOWN", name: m.mostSpent.name, amount: money(m.mostSpent.amount, cur) }
+      : withheld(m.mostSpent.reason),
+    unconverted: m.unconverted,
+  };
+}
+
+function subscriptionsToWire(s: WrappedSubscriptions, cur: string): S["WrappedSubscriptions"] {
+  return {
+    count: s.count,
+    cost_per_year: moneyFigure(s.costPerYear.kind === "known" ? s.costPerYear.value : { withheld: s.costPerYear.reason }, cur),
+    unpriced: s.unpriced,
+    newest: { name: s.newest.name, since: s.newest.since },
+  };
+}
+/* --- end #155 --- */
 
 /** The Service's three Wrapped failures as their own problem types; anything else is the dispatcher's. */
 function problemOf(e: unknown): never {

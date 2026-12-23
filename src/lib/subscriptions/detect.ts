@@ -175,8 +175,14 @@ function groupByMerchant(rows: ChargeRow[]): Map<string, ChargeRow[]> {
   return groups;
 }
 
-/** The raw string a row should be grouped and named by, before normalising. */
-function merchantSource(row: ChargeRow): string {
+/**
+ * The raw string a row should be grouped and named by, before normalising.
+ *
+ * Exported for the Wrapped merchant card (#155), which groups a year's spending
+ * by the same merchant a subscription is detected under, so "the place you went
+ * most" and a tracked subscription cannot name one merchant two ways.
+ */
+export function merchantSource(row: Pick<ChargeRow, "counterparty" | "description">): string {
   const counterparty = row.counterparty ?? row.description;
   if (!isAggregatorEntity(merchantKey(counterparty))) return counterparty;
   // The counterparty is the payment processor, not who was paid.
