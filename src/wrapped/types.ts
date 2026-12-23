@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
 import type { WrappedFacts } from "@/lib/wrapped/facts";
+/* --- #158 --- */
+import type { WrappedBenchmarks } from "@/lib/wrapped/benchmarks";
+/* --- end #158 --- */
 
 /* ---------------------------------------------------------------------------
    The contract between a year's design and the story player (#152, proposal § 10).
@@ -48,7 +51,14 @@ export type WrappedCard = {
 };
 
 /** What a card builder reads: the year and its frozen facts, never live data. */
-export type CardInput = { year: number; facts: WrappedFacts };
+export type CardInput = {
+  year: number;
+  facts: WrappedFacts;
+  /* --- #158 --- */
+  /** The population figures frozen with the year (the money card's population line); absent means none. */
+  benchmarks?: WrappedBenchmarks;
+  /* --- end #158 --- */
+};
 
 export type CardBuilder = (input: CardInput) => WrappedCard | null;
 

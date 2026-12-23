@@ -21,6 +21,9 @@
    root layout), so the story makes no font request of its own. The share image
    (#160) needs TTF copies for Satori; those land in this folder then.
 --------------------------------------------------------------------------- */
+/* --- #158 --- */
+import { animalCss } from "./animals";
+/* --- end #158 --- */
 
 export const css = `
 .wr-card { background: var(--wr-bg); color: var(--wr-fg); font-family: var(--face-sans), system-ui, sans-serif; padding: 9cqh 7cqw 14cqh; display: flex; flex-direction: column; }
@@ -54,4 +57,20 @@ export const css = `
 @media (prefers-reduced-motion: reduce) {
   .wr-card, .wr-card * { animation: none !important; }
 }
+
+/* --- #158 --- the personality reveal and the animals */
+.wr-personality { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.wr-personality h2 { font-size: 13cqw; margin-top: 3cqh; }
+.wr-personality .wr-lede { max-width: 72cqw; }
+.wr-portrait { width: 64cqw; }
+.wr-weave { position: relative; aspect-ratio: 1; }
+.wr-weave > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wr-weave-in { position: absolute; inset: 7%; display: grid; place-items: center; }
+.wr-traits { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 2cqw; margin: 2.4cqh 0 0; padding: 0; }
+.wr-traits li { border: 1px solid var(--wr-muted); border-radius: 999px; padding: .7cqh 3.4cqw; font-size: 3.8cqw; font-weight: 600; }
+.wr-reveal { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; font-family: var(--face-display), system-ui, sans-serif; font-weight: 600; font-size: 9cqw; letter-spacing: -.02em; opacity: 0; visibility: hidden; animation: wr-reveal 1.9s ease both; }
+.wr-revealed { animation: wr-rise .8s cubic-bezier(.16,1,.3,1) calc(1.6s + var(--d, 0s)) both; }
+@keyframes wr-reveal { 0% { opacity: 0; visibility: visible; } 18%, 72% { opacity: 1; visibility: visible; } 100% { opacity: 0; visibility: hidden; } }
+${animalCss}
+/* --- end #158 --- */
 `;
