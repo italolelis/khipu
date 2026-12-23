@@ -77,3 +77,13 @@ test("the choice survives a save and is read back", async () => {
   (await saveProfile(scope, { preferences: { compactNumbers: true } }));
   assert.equal((await getProfile(scope)).preferences.dateFormat, "dmy-dot", "still set after another patch");
 });
+
+test("spelledDate writes the month out, from the string, so no zone can move the day", async () => {
+  /* Wrapped's prose (review of #152): three copies of an en-GB `toLocaleDateString`
+     became this one. It reads the parts off the string, as formatDate does. */
+  const { spelledDate } = await import("@/lib/format");
+  assert.equal(spelledDate("2025-01-01"), "1 January 2025");
+  assert.equal(spelledDate("2026-08-25"), "25 August 2026");
+  assert.equal(spelledDate("2026-12-31"), "31 December 2026");
+  assert.equal(spelledDate("not a date"), "not a date");
+});

@@ -36,6 +36,7 @@ import { createHash } from "node:crypto";
 import type { Period } from "@/lib/schema";
 import type { Scope } from "@/lib/scope";
 import { mergedPeriods } from "@/db/rollup";
+import { spelledDate } from "@/lib/format";
 import { getBaseCurrency } from "@/lib/profile";
 import { cashflowMetrics, bucketTotals, NO_INCOME_FOR_RATE } from "@/lib/selectors";
 import { getAdapter, institutionLabel } from "@/lib/sources/registry";
@@ -319,9 +320,6 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const wholeMonthsOf = (year: number, cutoff: WrappedCutoff): string[] =>
   Array.from({ length: cutoff.month - 1 }, (_, i) => `${year}-${pad(i + 1)}`);
 
-const longDate = (iso: string) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-
 /** The last day of the month before `month` (`YYYY-MM`), as an ISO date. */
 function endOfMonthBefore(month: string): string {
   const [y, m] = month.split("-").map(Number) as [number, number];
@@ -498,7 +496,7 @@ export async function computeFacts(
     if (late.length) {
       return {
         kind: "withheld",
-        reason: `${late.join(", ")} ${late.length === 1 ? "has" : "have"} no transactions on or before ${longDate(last.from)}, `
+        reason: `${late.join(", ")} ${late.length === 1 ? "has" : "have"} no transactions on or before ${spelledDate(last.from)}, `
           + "so last year cannot be compared like for like",
       };
     }

@@ -52,6 +52,7 @@
    count the Dividends page gives a payer; the total is signed, so a reversal
    cancels what it reverses.
 --------------------------------------------------------------------------- */
+import { spelledDate } from "@/lib/format";
 import type { Scope } from "@/lib/scope";
 import { analysePerformance } from "@/lib/performance";
 import { analyseDividends } from "@/lib/dividends";
@@ -77,8 +78,6 @@ export type PortfolioFacts =
     dividends: DividendFacts;
   };
 
-const longDate = (iso: string) =>
-  new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 const dayBefore = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 
@@ -89,7 +88,8 @@ const dayBefore = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) - 86_
 export async function portfolioFacts(
   scope: Scope, window: { from: string; through: string }, wholeMonths: string[],
 ): Promise<{ facts: PortfolioFacts; inputs: unknown }> {
-  const span = `between ${longDate(window.from)} and ${longDate(window.through)}`;
+  /* The cutoff by name, never its day (proposal decision 7): this reason reaches the story. */
+  const span = `between ${spelledDate(window.from)} and the Wrapped cutoff`;
   const withheld = (reason: string) => ({ facts: { kind: "withheld" as const, reason }, inputs: { withheld: reason } });
 
   const perf = await analysePerformance(scope, { from: dayBefore(window.from), to: window.through });

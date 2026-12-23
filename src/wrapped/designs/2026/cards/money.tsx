@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { Money } from "@/components/ui/money";
-import { money as moneyText } from "@/lib/format";
+import { money as moneyText, spelledDate } from "@/lib/format";
 import { CountUp } from "@/components/wrapped/CountUp";
 import type { CardBuilder } from "@/wrapped/types";
 import { SURFACES } from "../surfaces";
@@ -47,8 +47,6 @@ function overLine(over: string[], whole: string[]): string | null {
    Khipu (saving over disposable income, not investing over money in), so it sits
    under the figures as a rough comparison, and "How we know" says so. No pack
    figure, no line: never a placeholder. */
-const longDate = (iso: string) => new Date(`${iso}T00:00:00Z`)
-  .toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const oneDecimal = (n: number) => `${n.toLocaleString("en-GB", { maximumFractionDigits: 1 })}%`;
 /* --- end #158 --- */
 
@@ -86,7 +84,7 @@ export const money: CardBuilder = ({ year, facts, benchmarks }) => {
     ...(rate && m.lastYearSavingsRate.kind === "withheld" ? [`${year - 1}'s rate is left out: ${m.lastYearSavingsRate.reason}.`] : []),
     ...(top > 0 ? ["The two cords are drawn to the same scale, and the knots spell each figure to its first two digits."] : []),
     /* --- #158 --- */
-    ...(pop ? [`The ${pop.countryName} figure is ${pop.source}'s for ${pop.period}, published ${longDate(pop.published)} (${pop.url}): ${pop.measures}.`
+    ...(pop ? [`The ${pop.countryName} figure is ${pop.source}'s for ${pop.period}, published ${spelledDate(pop.published)} (${pop.url}): ${pop.measures}.`
       + " It measures saving differently from your savings rate, so treat it as a rough comparison."] : []),
     /* --- end #158 --- */
   ].join(" ");
