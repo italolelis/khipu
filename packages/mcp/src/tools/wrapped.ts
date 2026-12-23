@@ -39,6 +39,17 @@ export const Wrapped = z.object({
     months_spent_over_income: z.array(Month),
   }),
   sync_failures: z.array(z.string()),
+  /* --- #157 --- */
+  travel: z.object({
+    /* Absent (dropped null): the reader had set no country of residence, so nothing is home or abroad. */
+    home: z.string().optional(),
+    countries: z.object({ count: z.number(), at_least: z.boolean() }),
+    currencies: z.object({ codes: z.array(z.string()), at_least: z.boolean() }),
+    days: z.array(z.object({ country: z.string(), days: z.number() })),
+    no_country: z.array(z.string()),
+    no_original_amount: z.array(z.string()),
+  }).optional(),
+  /* --- end #157 --- */
 });
 
 type WrappedWire = z.infer<typeof Wrapped>;
@@ -52,7 +63,8 @@ export const getWrapped = defineTool({
   description:
     "The owner's year in money as it was computed the day they wrapped it: how many transactions and Sources it rests on, "
     + "money in, spending, the savings rate (ADR-0028's, the same as Cashflow's) beside last year's when the two years are like for like, "
-    + "and the months spending was larger than money in. A wrapped year is FROZEN: later imports do not move it, so it can differ from "
+    + "and the months spending was larger than money in; where payments were made (countries, currencies and days per country, "
+    + "\"at least\" when a Source cannot record a country, absent when none was recorded). A wrapped year is FROZEN: later imports do not move it, so it can differ from "
     + "Cashflow for the same months, and neither is wrong. A year before the Wrapped cutoff has no Wrapped; an open year that is not wrapped "
     + "yet can be wrapped with wrap_year. Needs the khipu.wrapped.read Permission.",
   permissions: ["khipu.wrapped.read"],
@@ -69,6 +81,12 @@ export const getWrapped = defineTool({
       describeFigure("last year's", w.money.last_year_savings_rate),
     ];
     if (w.intro.partial_month_left_out) parts.push(`${w.intro.partial_month_left_out.month} left out`);
+    /* --- #157 --- */
+    if (w.travel) {
+      const c = w.travel.countries;
+      parts.push(`paid in ${c.at_least ? "at least " : ""}${c.count} ${c.count === 1 ? "country" : "countries"}`);
+    }
+    /* --- end #157 --- */
     return success(w, `${parts.join("; ")}.`);
   },
 });
