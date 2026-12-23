@@ -48,3 +48,16 @@ export function lastCounted(window: { through: string; wholeMonths: string[]; pa
   const last = window.wholeMonths.at(-1);
   return last ? lastDayOf(last) : null;
 }
+
+/* --- #157 --- */
+const REGIONS = new Intl.DisplayNames(["en-GB"], { type: "region" });
+
+/** "ES" → "Spain"; a code the runtime cannot name stays a code rather than vanishing. */
+export function countryName(code: string): string {
+  try {
+    return REGIONS.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+/* --- end #157 --- */

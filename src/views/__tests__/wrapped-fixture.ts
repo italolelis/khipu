@@ -15,7 +15,8 @@ export const known = (value: number) => ({ kind: "known", value }) as const;
 export const withheld = (reason: string) => ({ kind: "withheld", reason }) as const;
 
 type Over = {
-  [K in keyof WrappedFacts]?: WrappedFacts[K] extends object ? Partial<WrappedFacts[K]> : WrappedFacts[K];
+  /* NonNullable: a card's section is optional (#157), and `T | undefined` extends no object. */
+  [K in keyof WrappedFacts]?: NonNullable<WrappedFacts[K]> extends object ? Partial<NonNullable<WrappedFacts[K]>> : WrappedFacts[K];
 };
 
 export const FACTS: WrappedFacts = {
@@ -36,6 +37,19 @@ export const FACTS: WrappedFacts = {
     lastYearSavingsRate: known(15),
     monthsSpentOverIncome: ["2026-02"],
   },
+  /* --- #157 --- */
+  travel: {
+    home: "DE",
+    countries: { count: 5, atLeast: true },
+    currencies: { codes: ["CHF", "EUR", "GBP"], atLeast: true },
+    days: [
+      { country: "DE", days: 180 }, { country: "ES", days: 11 }, { country: "PT", days: 6 },
+      { country: "GB", days: 4 }, { country: "CH", days: 2 },
+    ],
+    noCountry: ["ING (DE)"],
+    noOriginalAmount: ["bunq"],
+  },
+  /* --- end #157 --- */
 };
 
 /** The 2026 snapshot, with any section of its facts replaced. */

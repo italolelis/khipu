@@ -107,6 +107,18 @@ export type TravelFacts = {
 };
 /* --- end #157 --- */
 
+/**
+ * What a share image may carry (proposal § 11), as paths into the facts, and
+ * whether each starts ticked. The share sheet (#160) reads this list and nothing
+ * else. NEVER an amount, a merchant, an account or a country name: a count is a
+ * figure about the reader, a name is where they were.
+ */
+export const SHARE_ALLOW_LIST: ReadonlyArray<{ fact: string; ticked: boolean }> = [
+  /* --- #157 --- */
+  { fact: "travel.countries.count", ticked: false },
+  /* --- end #157 --- */
+];
+
 /** The facts as a reader of `version` understands them. Throws for a version this Khipu cannot read. */
 export function readFacts(version: number, raw: unknown): WrappedFacts {
   if (version === 1) return raw as WrappedFacts;
