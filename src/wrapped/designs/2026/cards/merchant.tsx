@@ -85,7 +85,7 @@ export const merchant: CardBuilder = ({ year, facts }) => {
       <>
         <h2 className="wr-rise">Your most visited place was {name}.</h2>
         <div className="wr-split" style={{ gridTemplateColumns: "30% 1fr", marginTop: "3cqh" }}>
-          <Figure w={30} h={124} labels={rows.mid.map((y, i) => ({ x: 17, y, t: places[i]![2], a: "l" }))}>
+          <Figure w={30} h={124} labels={rows.mid.map((y, i) => ({ x: 17, y, t: places[i]![2], a: "lm" }))}>
             <Pendant x={12} y0={0} len={122} color={s.cords[0]} w={1.6} at={0.1} ply={s.bg} />
             <Knots x={12} rows={rows} digits={digits} color={s.cords[1]} ring={s.bg} at={0.3} w={1.6} />
           </Figure>

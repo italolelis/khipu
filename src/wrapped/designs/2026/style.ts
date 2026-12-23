@@ -40,12 +40,13 @@ export const css = `
 .wr-fl.r { transform: translate(-100%, -50%); }
 .wr-fl.c { transform: translate(-50%, 0); text-align: center; }
 .wr-fl.b { font-weight: 600; color: var(--wr-fg); }
-/* --- #157 --- */
-.wr-fl.l { transform: none; }
-/* --- end #157 --- */
-/* --- #155 --- */
-.wr-fl.l { transform: translate(0, -50%); }
-/* --- end #155 --- */
+/* Two left anchors, because the cards meant two things by one. The travel and
+   categories labels hang from their point ("l"); the merchant's knot rows are
+   centred on it ("lm"), as "r" centres the money card's. Three lanes each wrote
+   ".wr-fl.l", the last one in the file won, and the merchant's labels sat half
+   a line below their knots. */
+.wr-fl.l { transform: none; text-align: left; }
+.wr-fl.lm { transform: translate(0, -50%); text-align: left; }
 
 @keyframes wr-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes wr-fade { from { opacity: 0; } }
@@ -63,10 +64,6 @@ export const css = `
 @media (prefers-reduced-motion: reduce) {
   .wr-card, .wr-card * { animation: none !important; }
 }
-/* --- #154 --- */
-.wr-fl.l { transform: none; text-align: left; }
-/* --- end #154 --- */
-
 
 /* --- #158 --- the personality reveal and the animals */
 .wr-personality { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
