@@ -44,6 +44,8 @@ export function toWire(t: TransactionRow): WireTransaction {
     subscription_id: t.subscriptionId,
     work_expense_year: t.workExpenseYear,
     country: t.country,
+    original_amount: t.originalAmount,
+    original_currency: t.originalCurrency,
   };
 }
 

@@ -34,7 +34,9 @@ select
   t.is_manual       as "isManual",
   t.note            as "note",
   t.subscription_id as "subscriptionId",
-  t.country         as "country"
+  t.country         as "country",
+  t.original_amount   as "originalAmount",
+  t.original_currency as "originalCurrency"
 from transactions t
 where t.user_id = $1
   and ($2 <> 'uncategorised' or (
