@@ -371,6 +371,10 @@ export async function requestSyncAll(
     }
   }
 
+  /* HANDED BACK, NEVER AWAITED HERE, for a caller that must act once every pull it
+     started has ended, however each ended: a Wrap computes its facts after (#153). */
+  if (options.report) options.report.settled = Promise.allSettled(settled).then(() => undefined);
+
   if (!jobs.length && !holds) {
     throw new JobBusy(`Already syncing ${skipped.join(", ")}.`);
   }
