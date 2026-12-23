@@ -1152,3 +1152,30 @@ test("A MONTH ENTERED BY HAND LEAVES THE PARTIAL MONTH OUT ONLY WHEN IT CLAIMS O
   assert.equal(wb.window.partial_month, "2026-12");
   assert.equal(wb.intro.partial_month_left_out, undefined);
 });
+
+test("THE PLACE WITH THE MOST SPEND IS WITHHELD WHEN A PAYMENT WITH NO RATE AT ANOTHER PLACE COULD OUTRANK IT", async () => {
+  const o = await owner();
+  const h = await household(o.scope);
+  await pay(o.scope, h.account.id, h.c.food, "2026-03-07", -100, "CAFE KANTE");
+  await o.scope.store.transactions.create({
+    accountId: h.account.id, date: "2026-03-08", amount: -50, currency: NO_RATE, description: "HOTEL ABROAD",
+    externalId: `wr-m-${randomUUID()}`, categoryId: h.c.food,
+  });
+  const m = merchantOf(await wrap(o.headers))!;
+  assert.equal(m.most_spent.status, "WITHHELD", "the hotel's amount is unknown, so it may be the biggest");
+  assert.match((m.most_spent as { reason: string }).reason, /no exchange rate/);
+  assert.equal(m.unconverted, 1);
+
+  /* The only unconverted payment is at the winner: it can only add to the winner's lead. */
+  const p = await owner();
+  const hp = await household(p.scope);
+  await pay(p.scope, hp.account.id, hp.c.food, "2026-03-07", -100, "CAFE KANTE");
+  await pay(p.scope, hp.account.id, hp.c.food, "2026-03-09", -20, "BAECKEREI KRAUS");
+  await p.scope.store.transactions.create({
+    accountId: hp.account.id, date: "2026-03-08", amount: -50, currency: NO_RATE, description: "CAFE KANTE",
+    externalId: `wr-m-${randomUUID()}`, categoryId: hp.c.food,
+  });
+  const mp = merchantOf(await wrap(p.headers))!;
+  assert.equal(mp.most_spent.status, "KNOWN");
+  assert.equal((mp.most_spent as { name: string }).name, "Cafe Kante");
+});

@@ -34,7 +34,7 @@ import { displayName, merchantKey } from "@/lib/subscriptions/normalise";
 import { INVESTMENT_INSTITUTION_LIST } from "@/lib/transfers";
 import type { WrappedMerchant } from "./facts";
 
-type Group = { raws: string[]; days: Set<string>; amount: number };
+type Group = { raws: string[]; days: Set<string>; amount: number; unconverted: number };
 
 /** Below this a converted sum is rounding, not spending. */
 const CENT = 0.005;
@@ -52,16 +52,18 @@ export async function merchantFacts(
   for (const line of lines) {
     const raw = merchantSource(line);
     const key = merchantKey(raw);
-    const g = groups.get(key) ?? { raws: [], days: new Set<string>(), amount: 0 };
+    const g = groups.get(key) ?? { raws: [], days: new Set<string>(), amount: 0, unconverted: 0 };
     groups.set(key, g);
     g.raws.push(raw);
     if (line.spent > 0) g.days.add(line.date);
     const v = convert(line.spent, line.currency, base, line.date, rates);
-    if (v === null) unconverted++;
+    if (v === null) { unconverted++; g.unconverted++; }
     else g.amount += v;
   }
 
-  const named = [...groups.values()].map((g) => ({ name: displayName(g.raws), days: g.days.size, amount: g.amount }));
+  const named = [...groups.values()].map((g) => ({
+    name: displayName(g.raws), days: g.days.size, amount: g.amount, unconverted: g.unconverted,
+  }));
   /* Ties are broken by the other measure, then by name, so the same rows always name the same place. */
   const byVisits = named.filter((g) => g.days > 0)
     .sort((a, b) => b.days - a.days || b.amount - a.amount || a.name.localeCompare(b.name));
@@ -71,13 +73,23 @@ export async function merchantFacts(
   const bySpend = named.filter((g) => g.amount > CENT)
     .sort((a, b) => b.amount - a.amount || b.days - a.days || a.name.localeCompare(b.name));
   const spent = bySpend[0];
+  /* A PAYMENT WITH NO RATE AT ANOTHER PLACE COULD OUTRANK THE WINNER: its amount is
+     unknown, so the ranking is. One at the winner can only widen its lead, and leaves
+     it standing. This once named the winner whatever the unconverted lines were. */
+  const rival = spent ? named.filter((g) => g !== spent && g.unconverted > 0).reduce((n, g) => n + g.unconverted, 0) : 0;
 
   return {
     lines,
     facts: {
       mostVisited: { name: visited.name, days: visited.days },
-      mostSpent: spent
+      mostSpent: spent && rival === 0
         ? { kind: "known", name: spent.name, amount: Math.round(spent.amount * 100) / 100 }
+        : spent
+        ? {
+          kind: "withheld",
+          reason: `${rival} ${rival === 1 ? "payment" : "payments"} at other places ${rival === 1 ? "is" : "are"} in a currency with no exchange rate into ${base} on ${rival === 1 ? "its" : "their"} day, `
+            + "so one of them could be the place you spent the most at",
+        }
         : {
           kind: "withheld",
           reason: unconverted > 0
