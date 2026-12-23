@@ -5254,6 +5254,37 @@ export interface components {
             top: components["schemas"]["WrappedCategoryShare"][];
             /** @description Spending with no Category. It is inside `money.spent`, and never ranked as a Category. */
             uncategorised: components["schemas"]["Money"];
+            /**
+             * @description The Category in `top` that rose most against last year's same window, by
+             *     percentage. `NONE_ROSE` when the years compare and nothing in `top` that also
+             *     had spending last year cost more; a Category with no spending last year has
+             *     no percentage and is not ranked. Withheld when the two years are not like
+             *     for like, for the same reasons as `money.last_year_savings_rate`.
+             */
+            biggest_change: components["schemas"]["WrappedCategoryRise"] | components["schemas"]["WrappedNoRise"] | components["schemas"]["Withheld"];
+        };
+        WrappedCategoryRise: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "KNOWN";
+            /** @example Travel */
+            category: string;
+            /**
+             * Format: double
+             * @description The percentage more spent than in last year's same window.
+             * @example 42.5
+             */
+            rise: number;
+        };
+        /** @description The two years compare, and nothing in the top five cost more than last year. */
+        WrappedNoRise: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "NONE_ROSE";
         };
         WrappedCategoryShare: {
             /**

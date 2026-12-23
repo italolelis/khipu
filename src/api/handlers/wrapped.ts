@@ -17,6 +17,9 @@ import {
   type WrappedSnapshot,
 } from "@/services/wrapped";
 import type { Figure } from "@/lib/wrapped/facts";
+/* --- #154 --- */
+import type { CategoryChange } from "@/lib/wrapped/facts";
+/* --- end #154 --- */
 import type { components } from "../generated/openapi";
 import { money, numberFigure } from "../figure";
 import { need, type Handler } from "../handler-types";
@@ -61,12 +64,20 @@ export function wrappedToWire(w: WrappedSnapshot): S["Wrapped"] {
       categories: {
         top: facts.categories.top.map((c) => ({ category: c.name, amount: money(c.amount, cur), share: c.share })),
         uncategorised: money(facts.categories.uncategorised, cur),
+        biggest_change: changeToWire(facts.categories.biggestChange),
       },
     } : {}),
     /* --- end #154 --- */
     sync_failures: w.syncFailures,
   };
 }
+
+/* --- #154 --- */
+const changeToWire = (c: CategoryChange): NonNullable<S["Wrapped"]["categories"]>["biggest_change"] =>
+  c.kind === "known" ? { status: "KNOWN", category: c.name, rise: c.rise }
+    : c.kind === "none-rose" ? { status: "NONE_ROSE" }
+    : { status: "WITHHELD", reason: c.reason };
+/* --- end #154 --- */
 
 /** The Service's three Wrapped failures as their own problem types; anything else is the dispatcher's. */
 function problemOf(e: unknown): never {

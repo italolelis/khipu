@@ -302,4 +302,49 @@ test("THE TOP FIVE CATEGORIES: TOP-LEVEL, SPEND BUCKETS ONLY, SUBCATEGORIES ROLL
   ]);
   assert.deepEqual(w.categories!.uncategorised, eur(100), "in the total, never ranked as a Category");
 });
+test("THE BIGGEST CHANGE: THE TOP-FIVE CATEGORY THAT ROSE MOST AGAINST LAST YEAR'S SAME WINDOW", async () => {
+  const o = await owner();
+  const h = await household(o.scope);
+  const s = await spending(o.scope, h);
+  /* ING has a row before 1 January 2025, so the two years are like for like. */
+  await h.tx("2024-12-15", -10, s.c.health);
+  /* 2025's window: Rent 1000, Travel 250, Food 400, Fun 100 (on 20 December, inside
+     last year's window); Fun's 23 December row is outside it. No Clothes. */
+  await h.tx("2025-01-03", -1000, s.c.rent);
+  await h.tx("2025-02-03", -250, s.c.travel);
+  await h.tx("2025-03-03", -400, s.c.groceries);
+  await h.tx("2025-12-20", -100, s.c.fun);
+  await h.tx("2025-12-23", -1000, s.c.fun);
+  /* 2026: Rent 1000 (+0%), Travel 500 (+100%), Food 400 (+0%), Fun 300 (+200%),
+     Clothes 150 (no 2025 spending, so no percentage to rank). */
+  await h.tx("2026-01-03", -1000, s.c.rent);
+  await h.tx("2026-02-03", -500, s.c.travel);
+  await h.tx("2026-03-03", -400, h.c.food);
+  await h.tx("2026-04-03", -300, s.c.fun);
+  await h.tx("2026-05-03", -150, s.c.clothes);
+
+  const w = await wrap(o.headers) as Wrapped & Cards;
+  assert.deepEqual(w.categories!.top.map((c) => c.category), ["Rent", "Travel", "Food", "Fun", "Clothes"]);
+  assert.deepEqual(w.categories!.biggest_change, { status: "KNOWN", category: "Fun", rise: 200 });
+});
+
+test("THE BIGGEST CHANGE IS LEFT OUT, WITH ITS REASON, WHEN THE YEARS ARE NOT LIKE FOR LIKE; NONE_ROSE WHEN NOTHING ROSE", async () => {
+  const late = await owner();
+  const a = await household(late.scope);
+  const sa = await spending(late.scope, a);
+  await a.tx("2025-06-03", -1000, sa.c.rent);
+  await a.tx("2026-01-03", -2000, sa.c.rent);
+  const w1 = await wrap(late.headers) as Wrapped & Cards;
+  assert.equal(w1.categories!.biggest_change.status, "WITHHELD");
+  assert.match((w1.categories!.biggest_change as { reason: string }).reason, /ING.*like for like/);
+
+  const fell = await owner();
+  const b = await household(fell.scope);
+  const sb = await spending(fell.scope, b);
+  await b.tx("2024-12-15", -10, sb.c.health);
+  await b.tx("2025-01-03", -1000, sb.c.rent);
+  await b.tx("2026-01-03", -800, sb.c.rent);
+  const w2 = await wrap(fell.headers) as Wrapped & Cards;
+  assert.deepEqual(w2.categories!.biggest_change, { status: "NONE_ROSE" });
+});
 /* --- end #154 --- */

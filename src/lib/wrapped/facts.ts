@@ -92,9 +92,24 @@ export type WrappedFacts = {
     top: { name: string; amount: number; share: number }[];
     /** Spending with no Category: inside `money.spent`, never ranked as one. */
     uncategorised: number;
+    /** Which of `top` rose most against last year's same window, by percentage. */
+    biggestChange: CategoryChange;
   };
   /* --- end #154 --- */
 };
+
+/* --- #154 --- */
+/**
+ * The biggest rise among the top five against last year's same window.
+ * `none-rose` is a fact about the finances (the years compare, and nothing in the top
+ * five that was also bought last year cost more); `withheld` is a gap in the data
+ * (the years are not like for like), and its reason is the shared like-for-like one.
+ */
+export type CategoryChange =
+  | { kind: "known"; name: string; rise: number }
+  | { kind: "none-rose" }
+  | { kind: "withheld"; reason: string };
+/* --- end #154 --- */
 
 /** The facts as a reader of `version` understands them. Throws for a version this Khipu cannot read. */
 export function readFacts(version: number, raw: unknown): WrappedFacts {
@@ -212,9 +227,13 @@ export async function computeFacts(
     ? await countWindow(scope, window.from, countedThrough)
     : { transactions: 0, sources: new Map<string, string[]>() };
 
-  const lastYearSavingsRate = await lastYear();
+  /* ONE LIKE-FOR-LIKE TEST FOR EVERY COMPARISON WITH LAST YEAR (the savings rate, and
+     #154's biggest change): last year's counted months, or why there are none. */
+  const lastYearWindow = await lastYear();
+  const lastYearSavingsRate: Figure = lastYearWindow.kind === "withheld"
+    ? lastYearWindow : rateOf(combine(lastYearWindow.periods, currency));
 
-  async function lastYear(): Promise<Figure> {
+  async function lastYear(): Promise<{ kind: "comparable"; periods: Period[] } | { kind: "withheld"; reason: string }> {
     /* EVERY CONTRIBUTING SOURCE MUST HAVE BEEN THERE A WHOLE YEAR EARLIER. */
     const firsts = await scope.store.reports.firstTransactions([...rows.sources.values()].flat());
     const firstOf = new Map(firsts.map((f) => [f.accountId, f.date]));
@@ -245,7 +264,7 @@ export async function computeFacts(
       ...lastWhole.filter((p): p is Period => p !== undefined),
       ...(lastPartial && !leftOut ? [lastPartial] : []),
     ];
-    return rateOf(combine(lastCounted, currency));
+    return { kind: "comparable", periods: lastCounted };
   }
 
   /* --- #154 --- */
@@ -253,11 +272,13 @@ export async function computeFacts(
     .map((r) => ({ id: r.id, name: r.name, bucket: r.bucket, parentId: r.parentId }));
   const spentTotal = t.fixed + t.variable;
   const thisYear = spendByCategory(counted, categoryRows);
-  const top = [...thisYear.totals.values()]
-    .filter((c) => c.amount > 0.005)
-    .sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name))
-    .slice(0, 5)
-    .map((c) => ({ name: c.name, amount: round2(c.amount), share: spentTotal > 0 ? round2((c.amount / spentTotal) * 100) : 0 }));
+  const ranked = [...thisYear.totals.entries()]
+    .filter(([, c]) => c.amount > 0.005)
+    .sort(([, a], [, b]) => b.amount - a.amount || a.name.localeCompare(b.name))
+    .slice(0, 5);
+  const top = ranked
+    .map(([, c]) => ({ name: c.name, amount: round2(c.amount), share: spentTotal > 0 ? round2((c.amount / spentTotal) * 100) : 0 }));
+  const biggestChange = changeOf(ranked, lastYearWindow, categoryRows);
   /* --- end #154 --- */
 
   const facts: WrappedFacts = {
@@ -277,7 +298,7 @@ export async function computeFacts(
       monthsSpentOverIncome: tight,
     },
     /* --- #154 --- */
-    categories: { top, uncategorised: round2(thisYear.uncategorised) },
+    categories: { top, uncategorised: round2(thisYear.uncategorised), biggestChange },
     /* --- end #154 --- */
   };
 
@@ -328,5 +349,29 @@ function spendByCategory(periods: Period[], rows: CategoryRow[]) {
     totals.set(key, prev);
   }
   return { totals, uncategorised };
+}
+
+/**
+ * The top-five Category that rose most, as a percentage of last year's spending on it.
+ *
+ * A CATEGORY WITH NOTHING SPENT IN LAST YEAR'S WINDOW IS NOT RANKED: a rise from zero
+ * has no percentage, and "infinitely more on Clothes" is not a figure. Ties go to the
+ * larger Category, the one higher in the top five.
+ */
+function changeOf(
+  ranked: [string, { name: string; amount: number }][],
+  last: { kind: "comparable"; periods: Period[] } | { kind: "withheld"; reason: string },
+  rows: CategoryRow[],
+): CategoryChange {
+  if (last.kind === "withheld") return last;
+  const before = spendByCategory(last.periods, rows).totals;
+  let best: { name: string; rise: number } | null = null;
+  for (const [key, c] of ranked) {
+    const was = before.get(key)?.amount ?? 0;
+    if (was <= 0.005) continue;
+    const rise = ((c.amount - was) / was) * 100;
+    if (rise > 0.005 && (!best || rise > best.rise)) best = { name: c.name, rise };
+  }
+  return best ? { kind: "known", name: best.name, rise: round2(best.rise) } : { kind: "none-rose" };
 }
 /* --- end #154 --- */
