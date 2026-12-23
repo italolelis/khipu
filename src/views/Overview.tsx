@@ -177,6 +177,7 @@ export function Overview({
      nothing then), so the row of three would leave a hole in its middle; it is a
      row of two instead. */
   const monthCard = !!data.soFar && !data.soFar.incompleteBecause;
+  const middle = monthCard || wrappedNotice != null;
   const over = "ids" in chosen ? chosen.span : undefined;
   const span = "withheld" in chosen ? chosen : { year: view.year };
 
@@ -212,16 +213,22 @@ export function Overview({
       /* THE THREE TERMS OF THE LEAD FIGURE, over the window the greeting names. */
       stats={moneyFlowTiles(span, data.savingsTarget, c, { pending })}
     >
-      {/* THE WRAPPED NOTICE (#161), first under the figures and only while a year is ready. */}
-      {wrappedNotice != null && <WrappedNotice year={wrappedNotice} />}
-
       {/* WHAT NEEDS YOU, THE MONTH IN FLIGHT AND WHAT YOU OWN, in one row under the
           lead figure: three things about now, none of which follows the timeframe.
           What needs you is first and widest, because it is the list a reader acts
           on. */}
-      <div data-slot="cockpit" className={cn("grid items-start gap-5", monthCard ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
+      <div data-slot="cockpit" className={cn("grid items-start gap-5", middle ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
         <Attention data={data} />
-        <MonthSoFar data={data} />
+        {/* THE WRAPPED NOTICE (#161) SITS UNDER THE MONTH IN FLIGHT, in the column
+            the two taller cards beside it leave empty. As a row of its own it made
+            the page 2.54 screens tall on the demo household against a 2.5 ceiling;
+            here it costs a wide screen no height at all. */}
+        {middle && (
+          <div className="flex min-w-0 flex-col gap-5">
+            <MonthSoFar data={data} />
+            {wrappedNotice != null && <WrappedNotice year={wrappedNotice} />}
+          </div>
+        )}
         <Owned data={data} />
       </div>
 

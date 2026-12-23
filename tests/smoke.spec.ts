@@ -4844,6 +4844,8 @@ test.describe("Wrapped player", () => {
 test("the Overview's Wrapped notice, once dismissed, stays dismissed @mutates", async ({ page }) => {
   await page.goto("/");
   await page.waitForLoadState("domcontentloaded");
+  /* SETTLED FIRST: asked before the lead card was up, the notice read as absent and the test skipped. */
+  await expect(page.locator('[data-slot="hero-card"]')).toBeVisible();
   const notice = page.locator('[data-slot="wrapped-notice"]');
   test.skip(!(await notice.isVisible()), "no Wrapped notice here: no year ready, already wrapped or dismissed, or nothing imported");
   test.skip(!THROWAWAY_DB, "dismissing writes a setting: only on a throwaway database");

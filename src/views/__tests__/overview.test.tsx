@@ -773,6 +773,8 @@ test("WRAPPED: a ready year is one notice under the figures, with a way in and a
   /* THE 160-WORD BUDGET: what the notice adds above the fold, bounded here because a
      view render cannot see the fold. The smoke loop measures the page itself. */
   assert.ok(text(n).split(/\s+/).filter(Boolean).length <= 10, `the notice is ${text(n)}`);
+  assert.ok(element(html, 'data-slot="cockpit"')?.includes('data-slot="wrapped-notice"'),
+    "in the cockpit's middle column, which costs a wide screen no height");
   pageContract(html, "/ with the Wrapped notice");
 });
 

@@ -16,8 +16,8 @@ import { dismissWrappedNoticeAction } from "@/app/insights/wrapped/actions";
 
    UNDER THE FIGURES AND OUTSIDE THE LEAD CARD. The owner moved every notice out of
    the score card ("way too verbose"), and the page contract puts nothing above the
-   figure. It is a card of its own, one line, so it costs the 160-word budget about
-   seven words and no figure moves.
+   figure. It is a card of its own, one line, in the cockpit's middle column (see
+   `Overview`), so it costs the 160-word budget about seven words and no figure moves.
 
    DISMISS HIDES IT AT ONCE AND WRITES THE DISMISSAL. No refresh: re-rendering the
    whole Overview to take one card away would be the cost AGENTS.md § Performance
