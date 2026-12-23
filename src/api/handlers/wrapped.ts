@@ -38,6 +38,7 @@ const portfolioToWire = (p: PortfolioFacts, cur: string): S["WrappedPortfolio"] 
   return {
     status: "KNOWN",
     time_weighted_return: p.twr,
+    months: p.months,
     best_month: p.bestMonth, worst_month: p.worstMonth,
     dividends: p.dividends.kind === "withheld"
       ? withheld(p.dividends.reason)

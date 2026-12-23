@@ -5264,6 +5264,11 @@ export interface components {
              *     Money paid in or taken out does not move it; dividends count as return.
              */
             time_weighted_return: number;
+            /**
+             * @description Each whole month of the window in which you held something, in order, with its
+             *     time-weighted return. The Wrapped cutoff's own month is partial and not listed.
+             */
+            months: components["schemas"]["WrappedMonthReturn"][];
             /** @description The whole month with the highest time-weighted return. `null` with fewer than two months held. */
             best_month: components["schemas"]["WrappedMonthReturn"] | null;
             /** @description The whole month with the lowest time-weighted return. `null` with fewer than two months held. */

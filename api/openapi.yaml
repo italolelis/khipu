@@ -9580,7 +9580,7 @@ components:
 
     WrappedPortfolioKnown:
       type: object
-      required: [status, time_weighted_return, best_month, worst_month, dividends]
+      required: [status, time_weighted_return, months, best_month, worst_month, dividends]
       properties:
         status:
           type: string
@@ -9591,6 +9591,13 @@ components:
           description: |
             The time-weighted return from 1 January to the Wrapped cutoff, as a percentage.
             Money paid in or taken out does not move it; dividends count as return.
+        months:
+          type: array
+          description: |
+            Each whole month of the window in which you held something, in order, with its
+            time-weighted return. The Wrapped cutoff's own month is partial and not listed.
+          items:
+            $ref: "#/components/schemas/WrappedMonthReturn"
         best_month:
           description: The whole month with the highest time-weighted return. `null` with fewer than two months held.
           oneOf:

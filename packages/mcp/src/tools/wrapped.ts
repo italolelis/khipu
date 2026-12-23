@@ -28,6 +28,7 @@ const Portfolio = z.discriminatedUnion("status", [
   z.object({
     status: z.literal("KNOWN"),
     time_weighted_return: z.number(),
+    months: z.array(MonthReturn),
     // Optional rather than nullable: `dropNulls` takes a null month out before the schema sees it.
     best_month: MonthReturn.optional(), worst_month: MonthReturn.optional(),
     dividends: z.discriminatedUnion("status", [

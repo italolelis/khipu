@@ -57,7 +57,9 @@ export type PortfolioFacts =
     kind: "known";
     /** Time-weighted return from 1 January to the Wrapped cutoff, as a percentage. */
     twr: number;
-    /** The best and worst whole month in which something was held. Null with fewer than two such months. */
+    /** Each whole month of the window in which something was held, in order, with its time-weighted return. */
+    months: MonthMove[];
+    /** The best and worst of `months`. Null with fewer than two: one month is not a best and a worst. */
     bestMonth: MonthMove | null;
     worstMonth: MonthMove | null;
     dividends: DividendFacts;
@@ -133,6 +135,7 @@ export async function portfolioFacts(
   const facts: PortfolioFacts = {
     kind: "known",
     twr: perf.twr,
+    months,
     bestMonth: enough ? ranked[0]! : null,
     worstMonth: enough ? ranked.at(-1)! : null,
     dividends,

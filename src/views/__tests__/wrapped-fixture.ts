@@ -36,6 +36,17 @@ export const FACTS: WrappedFacts = {
     lastYearSavingsRate: known(15),
     monthsSpentOverIncome: ["2026-02"],
   },
+  /* --- #156 --- */
+  portfolio: {
+    kind: "known",
+    twr: 6.4,
+    months: [2.1, -3.4, 1.2, 0.8, 2.5, -1.1, 3.2, -0.6, 1.4, 0.9, -0.4]
+      .map((pct, i) => ({ month: `2026-${String(i + 1).padStart(2, "0")}`, pct })),
+    bestMonth: { month: "2026-07", pct: 3.2 },
+    worstMonth: { month: "2026-02", pct: -3.4 },
+    dividends: { kind: "known", count: 14, total: 612 },
+  },
+  /* --- end #156 --- */
 };
 
 /** The 2026 snapshot, with any section of its facts replaced. */

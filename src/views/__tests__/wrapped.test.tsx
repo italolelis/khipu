@@ -37,7 +37,8 @@ const face = (card: string) => reading(card.replace(/<ul class="sr-only"[\s\S]*?
 
 test("the story plays the intro and the money card, in that order, each with its own list", () => {
   const html = render(<WrappedStory snapshot={wrapped()} />);
-  assert.deepEqual([...html.matchAll(/data-card="([^"]+)"/g)].map((m) => m[1]), ["intro", "money"]);
+  // The first two in story order; each later card's own test places it (a card ticket adds one without editing this line).
+  assert.deepEqual([...html.matchAll(/data-card="([^"]+)"/g)].map((m) => m[1]).slice(0, 2), ["intro", "money"]);
 
   const intro = cardOf(html, "intro")!;
   assert.deepEqual(srList(intro), [
@@ -64,7 +65,7 @@ test("the story plays the intro and the money card, in that order, each with its
 test("only the first card is showing before the player starts; the others are hidden, not missing", () => {
   const html = render(<WrappedStory snapshot={wrapped()} />);
   const panels = all(html, "wrapped-card");
-  assert.equal(panels.length, 2);
+  assert.ok(panels.length >= 2);
   assert.equal(attr(panels[0]!, "hidden"), null);
   assert.notEqual(attr(panels[1]!, "hidden"), null);
 });
@@ -72,11 +73,12 @@ test("only the first card is showing before the player starts; the others are hi
 test("the player: a tab per card, a polite live region, a close that leads back to Insights", () => {
   const html = render(<WrappedStory snapshot={wrapped()} />);
   const tabs = [...html.matchAll(/<button[^>]*role="tab"[^>]*>/g)].map((m) => m[0]);
-  assert.equal(tabs.length, 2);
+  const cards = [...html.matchAll(/data-card="/g)].length;
+  assert.equal(tabs.length, cards, "one tab per card");
   assert.match(tabs[0]!, /aria-selected="true"/);
   assert.match(tabs[1]!, /aria-selected="false"/);
   assert.match(html, /role="tablist"/);
-  assert.match(html, /aria-live="polite"[^>]*>Card 1 of 2: Your year in money</);
+  assert.match(html, new RegExp(`aria-live="polite"[^>]*>Card 1 of ${cards}: Your year in money<`));
   const close = element(html, 'aria-label="Close Wrapped"')!;
   assert.equal(attr(close, "href"), "/insights");
   assert.match(html, /aria-label="Pause"/);
@@ -154,3 +156,68 @@ test("privacy mode masks every amount on every card, and the reader's own settin
   assert.match(html, /<main data-privacy=""/);
   assert.match(html, /data-slot="money" tabindex="0"/);
 });
+
+/* --- #156 --- */
+test("the portfolio card: the year's return, every month as a cord, the best and worst month, the dividends", () => {
+  const html = render(<WrappedStory snapshot={wrapped()} />);
+  const ids = [...html.matchAll(/data-card="([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(ids.indexOf("portfolio") > ids.indexOf("money"), "investments come after the money card");
+  const card = cardOf(html, "portfolio")!;
+  assert.deepEqual(srList(card), [
+    "Your investments returned +6.4% from 1 January to 22 December",
+    "January: +2.1%", "February: −3.4%", "March: +1.2%", "April: +0.8%", "May: +2.5%", "June: −1.1%",
+    "July: +3.2%", "August: −0.6%", "September: +1.4%", "October: +0.9%", "November: −0.4%",
+    "Your best month was July, +3.2%",
+    "Your worst month was February, −3.4%",
+    "You received 14 dividend payments, €612 in total",
+  ]);
+  assert.match(face(card), /Your investments returned/);
+  assert.match(face(card), /\+6\.4%/);
+  assert.match(face(card), /Your best month was July \(\+3\.2%\) and your worst was February \(−3\.4%\)\./);
+  assert.match(face(card), /You received 14 dividend payments, €612 in total\./);
+  assert.match(howOf(card), /time-weighted/);
+  assert.match(howOf(card), /paid in/);
+  assert.equal([...card.matchAll(/class="wr-cord"/g)].length, 12, "the primary cord and one pendant per month");
+});
+
+test("a withheld or absent portfolio leaves the card out of the story, never shown empty", () => {
+  const reason = "on 40 days up to 1 of your investments had no price, so a return would describe only part of the portfolio";
+  for (const portfolio of [withheld(reason), undefined]) {
+    const html = render(<WrappedStory snapshot={wrapped({ portfolio })} />);
+    assert.equal(cardOf(html, "portfolio"), null);
+    assert.doesNotMatch(html, /Your investments returned/);
+  }
+});
+
+test("withheld dividends, no dividends, and one month held: each line says only what it can", () => {
+  const base = wrapped().facts.portfolio as Extract<NonNullable<ReturnType<typeof wrapped>["facts"]["portfolio"]>, { kind: "known" }>;
+  const reason = "2 dividend payments have no exchange rate on its day, so the year's total would be short by an amount Khipu cannot know";
+  const card = (over: Partial<typeof base>) =>
+    cardOf(render(<WrappedStory snapshot={wrapped({ portfolio: { ...base, ...over } })} />), "portfolio")!;
+
+  const short = card({ dividends: withheld(reason) });
+  assert.doesNotMatch(face(short), /dividend/i);
+  assert.ok(!srList(short).some((l) => /dividend/i.test(l)));
+  assert.match(howOf(short), /no exchange rate/);
+
+  const none = card({ dividends: { kind: "known", count: 0, total: 0 } });
+  assert.ok(srList(none).includes("You received no dividends"));
+
+  const one = card({ months: [{ month: "2026-11", pct: 1.5 }], bestMonth: null, worstMonth: null });
+  assert.doesNotMatch(face(one), /best month|worst/);
+  assert.ok(srList(one).includes("November: +1.5%"));
+});
+
+test("the portfolio card: no NaN, undefined or Infinity, and a flat year reads 0.0%", () => {
+  const base = wrapped().facts.portfolio as Extract<NonNullable<ReturnType<typeof wrapped>["facts"]["portfolio"]>, { kind: "known" }>;
+  for (const over of [
+    { twr: 0, months: [], bestMonth: null, worstMonth: null },
+    { months: base.months.map((m) => ({ ...m, pct: 0 })) },
+    { twr: -0.04 },
+  ]) {
+    const html = render(<WrappedStory snapshot={wrapped({ portfolio: { ...base, ...over } })} />);
+    assert.doesNotMatch(html, FORBIDDEN);
+    if (over.twr !== undefined) assert.ok(srList(cardOf(html, "portfolio")!)[0]!.includes(" 0.0% "), "no signed zero");
+  }
+});
+/* --- end #156 --- */

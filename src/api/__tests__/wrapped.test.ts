@@ -248,7 +248,7 @@ test("PERMISSIONS: wrapped.read CANNOT WRAP, khipu.read COVERS THE READ", async 
 type Portfolio =
   | { status: "WITHHELD"; reason: string }
   | {
-    status: "KNOWN"; time_weighted_return: number;
+    status: "KNOWN"; time_weighted_return: number; months: { month: string; pct: number }[];
     best_month: { month: string; pct: number } | null; worst_month: { month: string; pct: number } | null;
     dividends: { status: "KNOWN"; count: number; total: { amount: number; currency: string } } | { status: "WITHHELD"; reason: string };
   };
@@ -286,11 +286,16 @@ async function broker(scope: Scope, priced = true) {
   }
 }
 
+const FACTS_MONTHS = Array.from({ length: 11 }, (_, i) => `2026-${String(i + 1).padStart(2, "0")}`);
+
 function assertYear(p: Portfolio | undefined) {
   assert.ok(p, "the snapshot has no portfolio section");
   assert.equal(p.status, "KNOWN", p.status === "WITHHELD" ? p.reason : "");
   if (p.status !== "KNOWN") return;
   assert.ok(Math.abs(p.time_weighted_return - 3.040404) < 1e-5, String(p.time_weighted_return));
+  assert.deepEqual(p.months.map((m) => m.month), FACTS_MONTHS, "every whole month held, December not among them");
+  assert.ok(Math.abs(p.months[3]!.pct - (1010 / 990 - 1) * 100) < 1e-9, "April carries a dividend day");
+  assert.equal(p.months[2]!.pct, 0, "March did not move");
   assert.equal(p.best_month?.month, "2026-01");
   assert.ok(Math.abs(p.best_month!.pct - 10) < 1e-9, String(p.best_month!.pct));
   assert.equal(p.worst_month?.month, "2026-02");
