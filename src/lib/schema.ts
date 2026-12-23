@@ -107,6 +107,8 @@ export const periodSchema = z.object({
   })).optional(),
   /** Set true for a synthesised period such as an average of other periods. */
   derived: z.boolean().default(false),
+  /** The Sources a stored aggregate in this month accounts for; absent when the month is built from transactions alone (#152). */
+  covers: z.array(z.string()).optional(),
   /**
    * What the month's share trades sold over and above what they bought, when it
    * is more than nothing. A net sale is neither income nor saving: it leaves the

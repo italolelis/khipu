@@ -194,7 +194,15 @@ function streamsOf(
     .sort((a, b) => b.amount - a.amount);
 }
 
-export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = {}): Promise<Period[]> {
+/**
+ * `through` (#152) reads only rows dated on or before it, inclusive. It is how the
+ * Wrapped cutoff's month is summed as a PARTIAL month by the same reads and the
+ * same shadowing as every whole one; a caller passing it must not memoise the
+ * result under the shared key, which `allPeriods` keeps for the full history.
+ */
+export async function mergedPeriods(
+  scope: Scope, opts: { streams?: boolean; through?: string } = {},
+): Promise<Period[]> {
   /* ---------------------------------------------------------------------------
      EVERY AMOUNT BELOW IS CONVERTED, AT ITS OWN DATE, BEFORE IT IS SUMMED — AND
      SINCE khipu-private#143 THE CONVERSION IS IN THE QUERY FILES RATHER THAN IN THIS ONE.
@@ -243,14 +251,14 @@ export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = 
   const base = baseFor(await getBaseCurrency(scope));
 
   const [txSpend, txIncome, txStreams, txPayers, txOwn, cats, periods, lines] = await Promise.all([
-    scope.store.reports.monthlySpend(base, INVESTMENT_INSTITUTION_LIST),
-    scope.store.reports.monthlyIncome(base, INCOME_FLOOR, INVESTMENT_INSTITUTION_LIST),
-    opts.streams ? scope.store.reports.monthlyIncomeStreams(base, INCOME_FLOOR, INVESTMENT_INSTITUTION_LIST) : Promise.resolve([]),
-    scope.store.reports.monthlyPayers(base, INCOME_FLOOR, INVESTMENT_INSTITUTION_LIST),
+    scope.store.reports.monthlySpend(base, INVESTMENT_INSTITUTION_LIST, opts.through),
+    scope.store.reports.monthlyIncome(base, INCOME_FLOOR, INVESTMENT_INSTITUTION_LIST, opts.through),
+    opts.streams ? scope.store.reports.monthlyIncomeStreams(base, INCOME_FLOOR, INVESTMENT_INSTITUTION_LIST, opts.through) : Promise.resolve([]),
+    scope.store.reports.monthlyPayers(base, INCOME_FLOOR, INVESTMENT_INSTITUTION_LIST, opts.through),
     /* THE LEGS NO READ ABOVE INCLUDES, because they are internal: money moved to or
        from an account Khipu does not hold. Named on the month so the rate is not
        read as if it saw them (`lib/own-transfers.ts`). */
-    scope.store.reports.ownTransfers(base),
+    scope.store.reports.ownTransfers(base, opts.through),
     /* WHICH CATEGORY A HAND-TYPED NAME MEANS (khipu-private#79).
 
        `period_lines` stores a category as free text and HAS NO ID COLUMN — not
@@ -622,6 +630,10 @@ export async function mergedPeriods(scope: Scope, opts: { streams?: boolean } = 
       income: income.length ? income : undefined,
       ...(opts.streams ? { streams: streamsOf(txStreams, month, additive) } : {}),
       derived: false,
+      /* WHICH SOURCES A STORED AGGREGATE IN THIS MONTH ALREADY ACCOUNTS FOR (#152), present
+         only when one was used. Wrapped reads it to refuse a partial month an aggregate
+         claims: an aggregate is a whole month's figure and cannot be cut at a date. */
+      ...(agg ? { covers: [...covered] } : {}),
       ...(netSales > 0.005 ? { netSales: Math.round(netSales * 100) / 100 } : {}),
       ...(ownIn + ownOut > 0.005 || ownUnconverted > 0
         ? { ownTransfers: { in: Math.round(ownIn * 100) / 100, out: Math.round(ownOut * 100) / 100, currency: base, ...(ownUnconverted ? { unconverted: ownUnconverted } : {}) } }

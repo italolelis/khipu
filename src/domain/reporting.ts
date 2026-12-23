@@ -1337,13 +1337,18 @@ export interface Reporting {
    * converts every row to nothing, so it is worth validating rather than
    * passing through. `baseCurrency()` above is the supported way to get one.
    *
+   * `through` (#152), here and on the four reads below, is an inclusive ISO date:
+   * rows dated after it are not read. Absent, every row is. It exists for the
+   * Wrapped cutoff, whose month is a PARTIAL month summed by these same reads, so
+   * the partial month and a whole one cannot disagree about what spending is.
+   *
    * `brokers` (here, `categorySpend` and `uncategorisedSpend`) is the set of
    * broker and pension institutions, as `monthlyIncome` below describes: a
    * Deposit or Withdrawal on one of their accounts is the owner moving own money
    * and is not spending. The same predicate is in all three reads, because
    * Cashflow and Categories show their totals side by side.
    */
-  monthlySpend(base: string, brokers: readonly string[]): Promise<MonthlySpend[]>;
+  monthlySpend(base: string, brokers: readonly string[], through?: string): Promise<MonthlySpend[]>;
 
   /**
    * Income per month, per institution, converted into `base`.
@@ -1367,7 +1372,7 @@ export interface Reporting {
    * from is not the storage layer's to import. The two readers below take it on
    * the same terms.
    */
-  monthlyIncome(base: string, floor: number, brokers: readonly string[]): Promise<MonthlyIncome[]>;
+  monthlyIncome(base: string, floor: number, brokers: readonly string[], through?: string): Promise<MonthlyIncome[]>;
 
   /**
    * What moved to or from accounts Khipu does not hold, per month and institution,
@@ -1375,13 +1380,13 @@ export interface Reporting {
    * includes. Named beside every savings rate, and the rate is withheld when it is
    * most of a month's income (`lib/own-transfers.ts`).
    */
-  ownTransfers(base: string): Promise<OwnTransfer[]>;
+  ownTransfers(base: string, through?: string): Promise<OwnTransfer[]>;
 
   /** The same income as `monthlyIncome`, grouped by Category. See `MonthlyIncomeStream`. */
-  monthlyIncomeStreams(base: string, floor: number, brokers: readonly string[]): Promise<MonthlyIncomeStream[]>;
+  monthlyIncomeStreams(base: string, floor: number, brokers: readonly string[], through?: string): Promise<MonthlyIncomeStream[]>;
 
   /** The same income as `monthlyIncome`, broken down by who paid. */
-  monthlyPayers(base: string, floor: number, brokers: readonly string[]): Promise<MonthlyPayer[]>;
+  monthlyPayers(base: string, floor: number, brokers: readonly string[], through?: string): Promise<MonthlyPayer[]>;
 
   /** Every category this scope owns, flat, enough of each to place a name. */
   categoryNodes(): Promise<CategoryNode[]>;
