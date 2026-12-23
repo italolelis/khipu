@@ -241,6 +241,14 @@ export type RawTransaction = {
   /** The Security a dividend or distribution was paid on, when the Source names it. */
   paidOnIsin?: string;
   /* --- end #47 --- */
+  /* --- #150 WHERE THE PAYMENT WAS MADE, AS THE SOURCE STATES IT --- */
+  /**
+   * The ISO 3166-1 alpha-2 country the Source states the payment was made in,
+   * upper case. ONLY WHEN THE SOURCE STATES IT: never inferred from a merchant's
+   * name, a currency or an IBAN, and unset means "not stated", never "home".
+   */
+  country?: string;
+  /* --- end #150 --- */
 };
 
 export type RawHolding = {
