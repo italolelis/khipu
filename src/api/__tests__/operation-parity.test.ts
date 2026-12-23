@@ -180,6 +180,9 @@ const UI_ONLY: Record<string, string> = {
   /* --- #160 --- */
   getWrappedShare: "The PNG behind Wrapped's share sheet, for the reader's own device share sheet, clipboard or download: an agent has no share sheet, and every value the image can carry (the rates, the return, the country count, the top Category, the animal) is in `GET /wrapped/{year}` already.",
   /* --- end #160 --- */
+  /* --- #161 --- */
+  dismissWrappedNotice: "Hides the Overview's notice that a Wrapped year is ready, for that year: a screen's notice, which an agent never sees. Whether a year is open or wrapped is in `GET /wrapped/{year}`, whose two 404s say which.",
+  /* --- end #161 --- */
 };
 
 const DIRECTIVE = "use server";

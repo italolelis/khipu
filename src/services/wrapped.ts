@@ -40,7 +40,7 @@
 --------------------------------------------------------------------------- */
 import { nowSeconds, today } from "@/lib/clock";
 import type { Scope } from "@/lib/scope";
-import { isWrappable, wrappedCutoff } from "@/lib/wrapped/cutoff";
+import { FIRST_WRAPPED_YEAR, isWrappable, wrappedCutoff } from "@/lib/wrapped/cutoff";
 import { designVersionFor } from "@/lib/wrapped/designs";
 import { computeFacts, FACTS_VERSION, readFacts, type WrappedFacts } from "@/lib/wrapped/facts";
 import { defineJobOperation, JobBusy, requestPriceRefresh } from "./jobs";
@@ -313,3 +313,80 @@ export const wrapYear = defineJobOperation<{ year: number }>({
   },
   work: (scope, beat, input, caused) => wrap(scope, beat, input.year, caused),
 });
+
+/* --- #161 --- */
+/* ---------------------------------------------------------------------------
+   THE RELEASE (#161): which years a reader can open, and the one notice saying a
+   year is ready.
+
+   EVERY OPEN YEAR IS LISTED, NEWEST FIRST, WRAPPED OR NOT. A year opens the day
+   after its Wrapped cutoff and never closes (`lib/wrapped/cutoff.ts`), so the list
+   is every year from 2026 to the newest open one, and the store says which of them
+   this reader froze. Before 2026's cutoff the list is empty and Insights shows no
+   group at all: Wrapped is a surprise until the day it opens (proposal § 2).
+
+   THE NOTICE NAMES THE NEWEST OPEN YEAR, AND ONLY WHILE IT IS READY TO WRAP. A
+   wrapped year is no longer ready to wrap, so the sentence would be false; the
+   Insights list is the way back to its story.
+
+   A DISMISSAL IS FOR THE YEAR IT NAMED, kept in the reader's `settings` (an open
+   key/value set "written by whoever needs a scrap of state", `domain/settings.ts`),
+   so it follows the account rather than the browser, as the rail's state does.
+   2027 opening brings 2027's notice: the reader dismissed 2026's.
+
+   UI-ONLY (`operation-parity.test.ts`): a notice is a screen's, and an agent reads
+   a year with `GET /wrapped/{year}`, whose 404s already say open or not.
+--------------------------------------------------------------------------- */
+
+/** The key under which the newest dismissed notice's year is kept. */
+const NOTICE_DISMISSED_KEY = "wrapped.notice.dismissed";
+
+export type WrappedYear = { year: number; wrapped: boolean };
+export type WrappedYears = {
+  /** Every open year, newest first. Empty before the first Wrapped cutoff has passed. */
+  years: WrappedYear[];
+  /** The year the Overview's notice names, or null when there is nothing to say. */
+  notice: number | null;
+};
+
+/** The newest year open on `day`, or null before 2026 has opened. */
+function newestOpenYear(day: string): number | null {
+  const cutoff = wrappedCutoff();
+  const year = Number(day.slice(0, 4));
+  if (isWrappable(year, day, cutoff)) return year;
+  return isWrappable(year - 1, day, cutoff) ? year - 1 : null;
+}
+
+/** The reader's open Wrapped years and the notice, as Insights and the Overview draw them. */
+export const getWrappedYears = defineOperation({
+  name: "getWrappedYears",
+  permission: "khipu.wrapped.read",
+  kind: "read",
+  run: async (ctx: Ctx, _input: void): Promise<WrappedYears> => {
+    const newest = newestOpenYear(today());
+    if (newest === null) return { years: [], notice: null };
+    const [frozen, dismissed] = await Promise.all([
+      ctx.scope.store.wrapped.years(), ctx.scope.store.settings.get(NOTICE_DISMISSED_KEY),
+    ]);
+    const done = new Set(frozen);
+    const years: WrappedYear[] = [];
+    for (let y = newest; y >= FIRST_WRAPPED_YEAR; y--) years.push({ year: y, wrapped: done.has(y) });
+    /* A hand-edited or unreadable value reads as "never dismissed": the cost is one notice shown again. */
+    const hidden = Number(dismissed) === newest;
+    return { years, notice: done.has(newest) || hidden ? null : newest };
+  },
+});
+
+/** Hide the notice for `year`. Not an audited change: see the block above, and `setRailState`. */
+export const dismissWrappedNotice = defineOperation({
+  name: "dismissWrappedNotice",
+  permission: "khipu.wrapped.write",
+  kind: "write",
+  changed: () => false,
+  run: async (ctx: Ctx, input: { year: number }): Promise<{ year: number }> => {
+    assertOpen(input.year);
+    await ctx.scope.store.settings.set(NOTICE_DISMISSED_KEY, String(input.year));
+    return { year: input.year };
+  },
+});
+/* --- end #161 --- */
