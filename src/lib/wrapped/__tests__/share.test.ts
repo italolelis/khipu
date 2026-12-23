@@ -63,6 +63,7 @@ test("everything ticked: the image carries the allow-listed values and the anima
       "money.lastYearSavingsRate.value": 15,
       "portfolio.twr": 6.4,
       "travel.countries.count": 5,
+      "travel.countries.atLeast": true,
       "categories.top.0.name": CATEGORY,
       "personality.result.kind": "animal",
       "personality.result.animal": "beaver",
@@ -118,4 +119,15 @@ test("Category names are the reader's: on READER_NAMED, and the top one is the o
   const named = [...ALL, ...SHARE_FRAME].filter(readerNamed);
   assert.deepEqual(named, ["categories.top.0.name"]);
   assert.equal(SHARE_ALLOW_LIST.find((s) => s.fact === "categories.top.0.name")?.ticked, false);
+});
+
+test("the country count carries its 'at least' with it, so a floor is never shared as an exact count", () => {
+  const ticked = shareInputs(poisoned(), ["travel.countries.count"]).facts;
+  assert.equal(ticked["travel.countries.count"], 5);
+  assert.equal(ticked["travel.countries.atLeast"], true);
+  const exact = wrapped({ travel: { countries: { count: 2, atLeast: false } } });
+  assert.equal(shareInputs(exact, ["travel.countries.count"]).facts["travel.countries.atLeast"], false);
+  /* It rides with the count and is never an item of its own. */
+  assert.ok(!("travel.countries.atLeast" in shareInputs(poisoned(), ["travel.countries.atLeast"]).facts));
+  assert.ok(!("travel.countries.atLeast" in shareInputs(poisoned(), []).facts));
 });

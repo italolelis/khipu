@@ -33,7 +33,7 @@ import { countryName, dayMonth, lastCounted, listOf } from "../copy";
    Only the named country carries knots, because only it has a figure in the
    caption; the four with the most days are drawn, so the labels stay legible,
    and the list holds every one. Country names are on the face and in the list,
-   never on a share image (`SHARE_ALLOW_LIST` holds the count only).
+   never on a share image (`SHARE_ALLOW_LIST` holds the count and its "at least" only).
 --------------------------------------------------------------------------- */
 
 const rise = (d: number) => ({ "--d": `${d}s` }) as CSSProperties;

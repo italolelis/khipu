@@ -42,7 +42,7 @@ const NEVER = ["Secret Merchant", "Secret subscription", "Second secret category
 for (const size of ["story", "square"] as const) {
   test(`${size}: with every item ticked, the image says the rates, the return, the count and the top Category, and nothing else`, () => {
     const t = drawn(ALL, size);
-    for (const s of ["My 2026 in money", "The Beaver", "Keeper · Steady · Grower", "18%", "15%", "saved in 2025", "+6.4%", "5", "countries I paid in", "Secret category", "Khipu Wrapped"]) {
+    for (const s of ["My 2026 in money", "The Beaver", "Keeper · Steady · Grower", "18%", "15%", "saved in 2025", "+6.4%", "at least 5", "countries I paid in", "Secret category", "Khipu Wrapped"]) {
       assert.ok(t.includes(s), `${s} is missing from: ${t}`);
     }
     for (const s of NEVER) assert.ok(!t.includes(s), `${s} reached the image: ${t}`);
@@ -148,4 +148,11 @@ test("every animal draws on the share image through Satori, which refuses what a
     const png = Buffer.from(await res.arrayBuffer());
     assert.equal(png.subarray(1, 4).toString("latin1"), "PNG", animal);
   }
+});
+
+test("an exact country count is shared without 'at least'", () => {
+  const exact = wrapped({ personality: BEAVER, travel: { countries: { count: 3, atLeast: false } } });
+  const t = text(renderToStaticMarkup(<Image inputs={shareInputs(exact, ["travel.countries.count"])} size="story" />));
+  assert.ok(t.includes("3") && t.includes("countries I paid in"), t);
+  assert.ok(!t.includes("at least"), t);
 });

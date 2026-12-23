@@ -190,9 +190,16 @@ export type TravelFacts = {
  * else. NEVER an amount, a merchant, an account or a country name: a count is a
  * figure about the reader, a name is where they were.
  */
-export const SHARE_ALLOW_LIST: ReadonlyArray<{ fact: string; ticked: boolean }> = [
+export const SHARE_ALLOW_LIST: ReadonlyArray<{
+  fact: string;
+  ticked: boolean;
+  /** Paths copied WITH the fact when it is ticked, never on their own: what qualifies it. */
+  with?: readonly string[];
+}> = [
   /* --- #157 --- */
-  { fact: "travel.countries.count", ticked: false },
+  /* The count's "at least" rides with it: shared alone, a floor read as an exact count
+     ("5 countries I paid in" when it was at least 5). A boolean names no place. */
+  { fact: "travel.countries.count", ticked: false, with: ["travel.countries.atLeast"] },
   /* --- end #157 --- */
   /* --- #160 --- */
   /* A rate is the `value` inside its Figure, so a withheld one resolves to nothing

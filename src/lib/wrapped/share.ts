@@ -17,8 +17,8 @@
 
    NEVER AN AMOUNT, A MERCHANT, AN ACCOUNT OR A COUNTRY NAME. Nothing on either
    list points at one, `share.test.ts` poisons every other corner of a snapshot to
-   prove it, and a path must end at ONE value (a number, a string, or a list of
-   strings): a path naming a whole section is dropped rather than copied, so a
+   prove it, and a path must end at ONE value (a number, a string, a boolean, or a
+   list of strings): a path naming a whole section is dropped rather than copied, so a
    typo on the list cannot hand the image a subtree.
 
    A WITHHELD FIGURE IS LEFT OFF. A rate is listed as its Figure's `value`, which a
@@ -35,8 +35,8 @@ export const SHARE_FRAME = [
   "personality.result.traits",
 ] as const;
 
-/** A value the image may hold: one figure, one name, or a list of trait keys. */
-export type ShareValue = number | string | readonly string[];
+/** A value the image may hold: one figure, one name, a qualifier ("at least"), or a list of trait keys. */
+export type ShareValue = number | string | boolean | readonly string[];
 
 export type ShareInputs = {
   year: number;
@@ -57,6 +57,7 @@ function at(facts: WrappedFacts, path: string): unknown {
 const leaf = (v: unknown): v is ShareValue =>
   (typeof v === "number" && Number.isFinite(v))
   || typeof v === "string"
+  || typeof v === "boolean"
   || (Array.isArray(v) && v.every((x) => typeof x === "string"));
 
 /** Whether a path is one READER_NAMED lists, `*` matching any index. */
@@ -71,7 +72,7 @@ export function readerNamed(path: string): boolean {
  */
 export function shareInputs(snapshot: { year: number; facts: WrappedFacts }, on: readonly string[]): ShareInputs {
   const ticked = new Set(on);
-  const paths = [...SHARE_FRAME, ...SHARE_ALLOW_LIST.filter((s) => ticked.has(s.fact)).map((s) => s.fact)];
+  const paths = [...SHARE_FRAME, ...SHARE_ALLOW_LIST.filter((s) => ticked.has(s.fact)).flatMap((s) => [s.fact, ...(s.with ?? [])])];
   const facts: ShareInputs["facts"] = {};
   for (const path of paths) {
     const v = at(snapshot.facts, path);

@@ -49,14 +49,19 @@ const ITEMS: Record<string, string> = {
 };
 
 /** A value on the image, and the words beside it. */
-function line(path: string, v: ShareInputs["facts"][string], year: number): { value: string; label: string } | null {
+function line(path: string, f: ShareInputs["facts"], year: number): { value: string; label: string } | null {
+  const v = f[path];
   if (v === undefined) return null;
   switch (path) {
     case "money.savingsRate.value": return typeof v === "number" ? { value: percent(v), label: "of my income saved" } : null;
     case "money.lastYearSavingsRate.value": return typeof v === "number" ? { value: percent(v), label: `saved in ${year - 1}` } : null;
     case "portfolio.twr": return typeof v === "number" ? { value: signedPercent(v), label: "return on my investments" } : null;
     case "travel.countries.count":
-      return typeof v === "number" ? { value: v.toLocaleString("en-GB"), label: v === 1 ? "country I paid in" : "countries I paid in" } : null;
+      /* A floor says so on the image, as it does on the card: "at least 5". */
+      return typeof v === "number" ? {
+        value: `${f["travel.countries.atLeast"] === true ? "at least " : ""}${v.toLocaleString("en-GB")}`,
+        label: v === 1 ? "country I paid in" : "countries I paid in",
+      } : null;
     case "categories.top.0.name": return typeof v === "string" ? { value: v, label: "top category" } : null;
     default: return null;
   }
@@ -124,7 +129,7 @@ function Image({ inputs, size }: { inputs: ShareInputs; size: ShareSize }) {
   const name = animal ? `The ${NAMES[animal] ?? animal}` : "The Egg";
   const traitKeys = f["personality.result.traits"];
   const traits = animal && Array.isArray(traitKeys) ? traitKeys.map((t) => TRAIT_NAMES[t as Trait] ?? t).join(" · ") : "";
-  const lines = Object.keys(ITEMS).map((p) => line(p, f[p], year)).filter((l): l is { value: string; label: string } => l !== null);
+  const lines = Object.keys(ITEMS).map((p) => line(p, f, year)).filter((l): l is { value: string; label: string } => l !== null);
   const page = { display: "flex", flexDirection: "column" as const, width: "100%", height: "100%", background: SHARE.bg, color: SHARE.fg, fontFamily: SANS };
   const footer = <div style={{ display: "flex", fontFamily: SANS, fontWeight: 600, color: SHARE.muted, fontSize: size === "story" ? 30 : 26 }}>Khipu Wrapped</div>;
 
