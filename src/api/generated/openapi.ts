@@ -5468,8 +5468,8 @@ export interface components {
             /**
              * @description Steady below 29% (JPMorgan Chase Institute: a typical household's spending moves
              *     about 29% month to month), Seasonal at 29% or more. The median change in spending
-             *     between calendar-adjacent whole months, as a percentage. Withheld with fewer than
-             *     four whole months in a row.
+             *     between calendar-adjacent whole months, as a percentage. Withheld when fewer than
+             *     three whole months can be compared with a whole month before them that had spending.
              */
             spend_change: Omit<components["schemas"]["NumberFigure"], "status">;
             /**

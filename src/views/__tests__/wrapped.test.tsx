@@ -545,7 +545,7 @@ test("the Egg: not enough of the year to tell, naming the missing measure, its r
     "Not enough of the year to tell yet",
     "There is no measure of how much your spending changed from month to month",
   ]);
-  assert.match(howOf(card), /fewer than four whole months/);
+  assert.match(howOf(card), /fewer than three whole months can be compared/);
   assert.doesNotMatch(face(card), /—|–/);
 });
 

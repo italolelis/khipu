@@ -140,7 +140,7 @@ export const CAMEL: P = {
 };
 export const EGG: P = {
   savingsRate: known(18),
-  spendChange: withheld("there are fewer than four whole months of spending in a row, so there is no month-to-month change to measure"),
+  spendChange: withheld("fewer than three whole months can be compared with a whole month before them that had spending, so there is no month-to-month change to measure"),
   investedShare: known(40),
   result: { kind: "egg", missing: ["spendChange"] },
 };

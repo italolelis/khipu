@@ -919,12 +919,12 @@ test("THE EGG: THE SAVINGS RATE WITHHELD, WITH ITS REASON, AND THE MEASURE NAMED
   assert.deepEqual(p.missing, ["SAVINGS_RATE", "INVESTED_SHARE"]);
 });
 
-test("THE EGG: FEWER THAN FOUR WHOLE MONTHS OF SPENDING", async () => {
+test("THE EGG: FEWER THAN THREE MONTH-TO-MONTH CHANGES IN SPENDING", async () => {
   const o = await owner();
   await fourMonths(o.scope, 3000, 1500, [1000, 1100, 1000]);
   const p = (await wrap(o.headers) as WithPersonality).personality!;
   assert.equal(p.spend_change.status, "WITHHELD");
-  assert.match(p.spend_change.reason!, /four whole months/);
+  assert.match(p.spend_change.reason!, /fewer than three whole months can be compared/);
   assert.equal(p.animal, null);
   assert.deepEqual(p.missing, ["SPEND_CHANGE"]);
 });

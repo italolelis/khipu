@@ -32,10 +32,15 @@ export const STEADY_CHANGE = 29;
 /** ECB household financial flows, 2025: euro-area households put more into deposits than funds; half is the line. */
 export const GROWER_SHARE = 50;
 /** Three month-to-month changes are the fewest a median of them can be read from. */
-export const MIN_WHOLE_MONTHS = 4;
+export const MIN_CHANGES = 3;
 
-export const FEWER_THAN_FOUR_MONTHS =
-  "there are fewer than four whole months of spending in a row, so there is no month-to-month change to measure";
+/**
+ * Says exactly what `spendChangeOf` counts. It once said "fewer than four whole months
+ * of spending in a row", which a January-to-April with an empty February has, and
+ * which three pairs of months scattered over the year (measured) do not.
+ */
+export const TOO_FEW_CHANGES =
+  "fewer than three whole months can be compared with a whole month before them that had spending, so there is no month-to-month change to measure";
 export const NOTHING_KEPT =
   "nothing was left after spending, so there is no share of it to invest";
 
@@ -90,9 +95,8 @@ export function spendChangeOf(months: { month: string; spent: number }[]): Figur
     if (nextMonth(prev.month) !== cur.month || !(prev.spent > 0)) continue;
     changes.push((Math.abs(cur.spent - prev.spent) / prev.spent) * 100);
   }
-  if (sorted.length < MIN_WHOLE_MONTHS || changes.length < MIN_WHOLE_MONTHS - 1) {
-    return { kind: "withheld", reason: FEWER_THAN_FOUR_MONTHS };
-  }
+  /* Three changes need at least four months, so the changes are the whole condition. */
+  if (changes.length < MIN_CHANGES) return { kind: "withheld", reason: TOO_FEW_CHANGES };
   return { kind: "known", value: median(changes) };
 }
 
