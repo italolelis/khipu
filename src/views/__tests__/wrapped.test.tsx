@@ -154,3 +154,19 @@ test("privacy mode masks every amount on every card, and the reader's own settin
   assert.match(html, /<main data-privacy=""/);
   assert.match(html, /data-slot="money" tabindex="0"/);
 });
+
+/* --- #153 --- */
+test("a Source whose last sync failed is named on the intro, on its face and in its list", () => {
+  const caveat = (names: string[]) => {
+    const intro = cardOf(render(<WrappedStory snapshot={{ ...wrapped(), syncFailures: names }} />), "intro")!;
+    return { face: face(intro), list: srList(intro) };
+  };
+  const one = caveat(["bunq"]);
+  const said = "bunq could not be synced when you wrapped your year, so it is counted up to its last sync.";
+  assert.ok(one.face.includes(said), one.face);
+  assert.ok(one.list.includes(said.replace(/\.$/, "")));
+  const two = caveat(["bunq", "N26"]);
+  assert.ok(two.face.includes("bunq and N26 could not be synced when you wrapped your year, so they are counted up to their last sync."), two.face);
+  assert.doesNotMatch(caveat([]).face, /could not be synced/);
+});
+/* --- end #153 --- */
