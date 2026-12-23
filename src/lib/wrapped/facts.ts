@@ -38,13 +38,12 @@ import type { Scope } from "@/lib/scope";
 import { mergedPeriods } from "@/db/rollup";
 import { getBaseCurrency } from "@/lib/profile";
 import { cashflowMetrics, bucketTotals, NO_INCOME_FOR_RATE } from "@/lib/selectors";
-import { institutionLabel } from "@/lib/sources/registry";
+import { getAdapter, institutionLabel } from "@/lib/sources/registry";
 /* --- #154 --- */
 import { parentIn } from "@/lib/category-tree";
 /* --- end #154 --- */
 import { wrappedWindow, type WrappedCutoff } from "./cutoff";
 /* --- #157 --- */
-import { getAdapter } from "@/lib/sources/registry";
 import { legacyRoute } from "@/lib/sources/spans";
 import { residenceFor } from "@/lib/tax/residence";
 import type { RowRoute } from "@/domain/transactions";

@@ -25,8 +25,7 @@
    withheld Figure does not have, so the path resolves to nothing and the image has
    one line fewer. Never a dash and never a zero on a picture someone else will see.
 --------------------------------------------------------------------------- */
-import { READER_NAMED, SHARE_ALLOW_LIST } from "./facts";
-import type { WrappedFacts } from "./facts";
+import { READER_NAMED, SHARE_ALLOW_LIST, type WrappedFacts } from "./facts";
 
 /** Paths every share image carries: the animal (or the Egg) and its traits. */
 export const SHARE_FRAME = [

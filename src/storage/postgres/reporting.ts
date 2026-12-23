@@ -96,7 +96,6 @@ import { sourcePrefix, sqlIn } from "../sql";
    the whole history and the Wrapped cutoff's partial month. */
 const EVERY_DAY = "9999-12-31";
 
-
 /**
  * The nine filter parameters, in the order the three `.sql` files number them.
  *

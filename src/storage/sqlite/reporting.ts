@@ -106,7 +106,6 @@ import { sourcePrefix, sqlIn } from "../sql";
    the whole history and the Wrapped cutoff's partial month. */
 const EVERY_DAY = "9999-12-31";
 
-
 /* ===========================================================================
    khipu-private#145: THE THREE READS THAT NEED A COERCION, AND WHY IT IS NOT A MAPPER.
 

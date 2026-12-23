@@ -59,12 +59,11 @@ import {
 import { activeJobs, findJob, type JobBeat } from "@/lib/jobs";
 import { holdingSecurityIds } from "@/lib/prices/sync";
 import { PRICE_JOB_KIND } from "@/lib/prices/refresh-job";
-import { institutionLabel } from "@/lib/sources/registry";
+import { getAdapter, institutionLabel } from "@/lib/sources/registry";
 import { requestSyncAll } from "./sources";
 import { staleSourceFreshness } from "@/lib/accounts";
 import { DEFAULT_STALE_DAYS } from "@/lib/source-freshness";
 import { isoDay } from "@/lib/iso-day";
-import { getAdapter } from "@/lib/sources/registry";
 import { AGGREGATOR_ROUTE, importingConnections } from "@/domain/connections";
 import type { PsuHeaders } from "@/lib/aggregators/types";
 /* --- end #153 --- */

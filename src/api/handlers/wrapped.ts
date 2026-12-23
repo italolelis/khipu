@@ -24,24 +24,14 @@ import {
   AlreadyWrapped, getWrapped as getWrappedOp, NotWrapped, WrappedNotOpen, wrapYear as wrapYearOp,
   type WrappedSnapshot,
 } from "@/services/wrapped";
-import type { Figure } from "@/lib/wrapped/facts";
-/* --- #154 --- */
-import type { CategoryChange } from "@/lib/wrapped/facts";
-/* --- end #154 --- */
-/* --- #157 --- */
-import type { TravelFacts } from "@/lib/wrapped/facts";
-/* --- end #157 --- */
-/* --- #158 --- */
+import type {
+  CategoryChange, Figure, TravelFacts, WrappedMerchant, WrappedSubscriptions,
+} from "@/lib/wrapped/facts";
 import type { Personality } from "@/lib/wrapped/personality";
 import type { WrappedBenchmarks } from "@/lib/wrapped/benchmarks";
-/* --- end #158 --- */
-import type { components } from "../generated/openapi";
-import { money, numberFigure, withheld } from "../figure";
-/* --- #156 --- */
 import type { PortfolioFacts } from "@/lib/wrapped/portfolio";
-/* --- end #156 --- */
-import type { WrappedMerchant, WrappedSubscriptions } from "@/lib/wrapped/facts"; // #155
-import { moneyFigure } from "../figure"; // #155
+import type { components } from "../generated/openapi";
+import { money, moneyFigure, numberFigure, withheld } from "../figure";
 import { need, type Handler } from "../handler-types";
 import { ApiProblem } from "../problem";
 import { acceptedJob } from "./jobs";
