@@ -607,18 +607,26 @@ async function accountsHoldingUncoveredPositions(scope: Scope, trades: Trade[]):
   return [...new Set(uncovered.map((h) => h.account))];
 }
 
-export function analysePerformance(scope: Scope, opts: {
-  from?: string; benchmarkSymbol?: string; benchmarkLabel?: string;
-} = {}): Promise<Performance | null> {
+/**
+ * The window a performance walk covers. `from` defaults to the first trade and
+ * `to` to today; both are inclusive ISO dates.
+ *
+ * `to` EXISTS FOR WRAPPED (#156): a year wrapped on 3 January still measures
+ * 1 January to the Wrapped cutoff, so "ends today" cannot be the only end. Every
+ * other caller passes none and gets exactly the walk it always had.
+ */
+export type PerformanceWindow = {
+  from?: string; to?: string; benchmarkSymbol?: string; benchmarkLabel?: string;
+};
+
+export function analysePerformance(scope: Scope, opts: PerformanceWindow = {}): Promise<Performance | null> {
   // The single most expensive computation in the app: two thousand days across
   // a hundred instruments, each with an as-of lookup and an FX conversion.
-  return memo(`performance:${scope.userId}:${opts.from ?? ""}:${opts.benchmarkSymbol ?? ""}`,
+  return memo(`performance:${scope.userId}:${opts.from ?? ""}:${opts.to ?? ""}:${opts.benchmarkSymbol ?? ""}`,
     () => computePerformance(scope, opts));
 }
 
-async function computePerformance(scope: Scope, opts: {
-  from?: string; benchmarkSymbol?: string; benchmarkLabel?: string;
-} = {}): Promise<Performance | null> {
+async function computePerformance(scope: Scope, opts: PerformanceWindow = {}): Promise<Performance | null> {
   const trades = await loadTrades(scope);
   const warnings: string[] = [];
   if (!trades.length) return null;
@@ -691,7 +699,12 @@ async function computePerformance(scope: Scope, opts: {
   }
 
   const start = opts.from ?? trades[0]!.date;
-  const end = iso(Date.now());
+  const end = opts.to ?? iso(Date.now());
+  /* A FLOW AFTER `to` IS NOT IN THE WINDOW. The day loop below never reaches
+     one, but the XIRR flows are filtered by date rather than walked, so they say
+     so here. Only when `to` is given: without it the filter is the old one, and a
+     trade dated after today (a pending settlement) is still a flow as it was. */
+  const inWindow = (date: string) => date >= start && (opts.to === undefined || date <= end);
 
   // One point per calendar day. Simpler than a trading calendar, and the
   // as-of lookup makes non-trading days flat rather than missing.
@@ -797,10 +810,10 @@ async function computePerformance(scope: Scope, opts: {
   const currentValue = points.at(-1)!.value;
   const totalInvested = points.at(-1)!.invested;
 
-  // XIRR over real cash flows, closed out with today's value as a final inflow.
+  // XIRR over real cash flows, closed out with the end date's value as a final inflow.
   const flows: Array<{ date: string; amount: number }> = [
-    ...priced.filter((t) => t.date >= start).map((t) => ({ date: t.date, amount: t.amount })),
-    ...income.filter((i) => i.date >= start).map((i) => ({ date: i.date, amount: i.amount })),
+    ...priced.filter((t) => inWindow(t.date)).map((t) => ({ date: t.date, amount: t.amount })),
+    ...income.filter((i) => inWindow(i.date)).map((i) => ({ date: i.date, amount: i.amount })),
     { date: points.at(-1)!.date, amount: currentValue },
   ].sort((a, b) => a.date.localeCompare(b.date));
 
