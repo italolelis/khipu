@@ -400,16 +400,19 @@ test("travel: no NaN, undefined or Infinity on any version", () => {
 });
 
 test("the share allow-list carries the country count, unticked, and never a country", () => {
-  const facts = wrapped().facts as unknown as Record<string, unknown>;
+  const facts = wrapped({ personality: BEAVER }).facts as unknown as Record<string, unknown>;
   const at = (path: string) => path.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], facts);
   const travel = SHARE_ALLOW_LIST.filter((s) => s.fact.startsWith("travel."));
   /* Its "at least" rides with it (review fix), a boolean that names no place. */
-  assert.deepEqual(travel, [{ fact: "travel.countries.count", ticked: false, with: ["travel.countries.atLeast"] }]);
+  assert.deepEqual(travel, [{ fact: "travel.countries.count", ticked: false, cards: ["summary"], with: ["travel.countries.atLeast"] }]);
   assert.equal(typeof at("travel.countries.atLeast"), "boolean");
   for (const s of SHARE_ALLOW_LIST) {
     /* #160: the top Category is the one name on the list, opt-in (`lib/wrapped/__tests__/share.test.ts`). */
     if (s.fact === "categories.top.0.name") continue;
-    assert.equal(typeof at(s.fact), "number", `${s.fact} is a figure, not a name`);
+    /* A month is a `YYYY-MM` key, never what was spent in it; everything else is a figure. */
+    const v = at(s.fact);
+    const month = (x: unknown) => typeof x === "string" && /^\d{4}-\d{2}$/.test(x);
+    assert.ok(typeof v === "number" || month(v) || (Array.isArray(v) && v.every(month)), `${s.fact} is a figure or a month, not a name`);
   }
 });
 /* --- end #157 --- */

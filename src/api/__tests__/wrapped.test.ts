@@ -56,7 +56,7 @@ type Wrapped = {
   intro: { transactions: number; sources: number; partial_month_left_out?: { month: string; covered_by: string[] } };
   money: {
     money_in: { amount: number; currency: string }; spent: { amount: number; currency: string };
-    savings_rate: Fig; last_year_savings_rate: Fig; months_spent_over_income: string[];
+    savings_rate: Fig; last_year_savings_rate: Fig; months_spent_over_income: string[]; months_with_data?: string[];
   };
   sync_failures: string[];
   /* --- #157 --- */
@@ -192,6 +192,9 @@ test("THE YEAR'S FACTS: THE WINDOW, THE PARTIAL MONTH, MONEY IN AND OUT, THE RAT
   assert.equal(w.money.last_year_savings_rate.status, "KNOWN", w.money.last_year_savings_rate.reason);
   assert.ok(Math.abs(w.money.last_year_savings_rate.value! - 10) < 1e-9);
   assert.deepEqual(w.money.months_spent_over_income, ["2026-02"]);
+  /* Only January and February have rows: nine empty whole months are a gap in the data,
+     and an image counting against `whole_months` would have shared "10 of 11". */
+  assert.deepEqual(w.money.months_with_data, ["2026-01", "2026-02"]);
   assert.deepEqual(w.sync_failures, []);
 });
 

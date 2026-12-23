@@ -11,9 +11,8 @@ import { DESIGN_VERSIONS } from "@/lib/wrapped/designs";
    A snapshot freezes the FACTS; the design folder draws them. A 2026 story opened
    in 2030 must look as it did the day it was wrapped, so once a year's design is
    released its folder is pinned here by a SHA-256 over every file in it: the cards,
-   the animals, the copy, the styles, the share image and the TTF fonts the share
-   image is drawn with (#160). Any byte changed, any file added, removed or renamed,
-   fails this test.
+   the animals, the copy and the styles. Any byte changed, any file added, removed
+   or renamed, fails this test.
 
    THE HASH IS OVER PATH AND BYTES, sorted by path with `/` separators, so it is the
    same on every machine and a rename is a change. Raw bytes, never decoded text: a
@@ -29,6 +28,11 @@ import { DESIGN_VERSIONS } from "@/lib/wrapped/designs";
    (`StageColours`), so the pinned bytes are the ones a reader would notice
    changing.
 
+   THE SHARE IMAGE IS NOT A DESIGN FILE (ADR-0042, amended). It was, and it moved to
+   `src/wrapped/share/` when each shareable card got an image of its own: nothing
+   stores a share image, so changing how one is drawn restates no story. The 2026
+   pin moved once, with that change, and the ADR records why.
+
    A NEW YEAR GETS A NEW FOLDER, `src/wrapped/designs/<year>/`, a line in
    `DESIGN_VERSIONS`, and a pin here when it is released. Re-pinning a released year
    to get a change past this test is the one thing it exists to stop.
@@ -38,7 +42,9 @@ const DESIGNS = join(process.cwd(), "src", "wrapped", "designs");
 
 /** Each released design and the SHA-256 of its folder at release. */
 const PINNED: Record<string, string> = {
-  "2026": "ae6505c184bdc0aa6a20e2fc8967f4bf6e64418a8c2746d6dac5c723f48be865",
+  /* Re-pinned ONCE, when the share image and its fonts left the folder and nothing
+     else in it changed (ADR-0042, amended). It was ae6505c1…8be865 at release. */
+  "2026": "c29e5422c7e40b262a8bd24b2440cd0bf4cfd8211dccd9166166ebb2836287c5",
 };
 
 type DesignFile = { path: string; bytes: Buffer };
@@ -80,8 +86,8 @@ for (const [year, pin] of Object.entries(PINNED)) {
 
 test("THE PIN SEES EVERY FILE: changing, adding or renaming any one of them changes the hash", () => {
   const files = filesOf(join(DESIGNS, "2026"));
-  /* ITS REACH FIRST: the fonts and the share drawing are in it (#160), not only the cards. */
-  for (const must of ["index.ts", "share.tsx", "fonts/instrument-sans-latin-500-normal.ttf", "animals/index.ts"]) {
+  /* ITS REACH FIRST: the cards, the animals and the frame, not only the index. */
+  for (const must of ["index.ts", "cards/money.tsx", "surfaces.ts", "animals/index.ts"]) {
     assert.ok(files.some((f) => f.path === must), `the pin reads ${must}`);
   }
   const base = hashOf(files);

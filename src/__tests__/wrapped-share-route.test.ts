@@ -92,10 +92,25 @@ test("A YEAR THIS READER HAS NOT WRAPPED IS A 404, AND SO IS ANOTHER READER'S", 
 test("THE DRAWING IS HANDED ONLY THE ALLOW-LISTED INPUTS, AND ONLY THE ONES THE READER TICKED", async () => {
   scope = await wrappedReader();
   const share = await getWrappedShare(sessionContext(scope), {
-    year: 2026, on: ["money.savingsRate.value", "money.moneyIn", "merchant.mostVisited.name"],
+    year: 2026, card: "summary", on: ["money.savingsRate.value", "money.moneyIn", "merchant.mostVisited.name"],
   });
   assert.equal(share.designVersion, "2026");
   assert.deepEqual(Object.keys(share.inputs.facts).sort(), [
     "money.savingsRate.value", "personality.result.animal", "personality.result.kind", "personality.result.traits",
   ]);
+  /* The portfolio's image is handed neither the savings rate nor the animal. */
+  const portfolio = await getWrappedShare(sessionContext(scope), { year: 2026, card: "portfolio", on: ["money.savingsRate.value", "portfolio.twr"] });
+  assert.deepEqual(Object.keys(portfolio.inputs.facts), ["portfolio.twr"]);
+});
+
+test("EACH SHAREABLE CARD DRAWS ITS OWN IMAGE, AND A CARD THAT DOES NOT SHARE HAS NONE: A 404", async () => {
+  scope = await wrappedReader();
+  for (const card of ["money", "portfolio", "personality", "summary"]) {
+    const res = await visit("2026", `?card=${card}&size=square&on=money.savingsRate.value`);
+    assert.equal(res.status, 200, card);
+    assert.deepEqual(await pngSize(res), [1080, 1080], card);
+  }
+  for (const card of ["merchant", "intro", "__proto__", ""]) {
+    assert.equal((await visit("2026", `?card=${card}`)).status, 404, card || "empty");
+  }
 });

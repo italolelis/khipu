@@ -38,19 +38,33 @@ why.
 ## A released design never changes
 
 Each year's look lives in its own folder, `src/wrapped/designs/<year>/`, with its
-cards, animals, words, styles, share image and fonts. The snapshot records which
+cards, animals, words and styles. The snapshot records which
 design drew it, so a 2026 story still looks like 2026 after 2027 ships. A test pins
 the SHA-256 of each released folder. Changing any file in it fails the test, and
 the failure says to put a new year in a new folder.
 
+The share images are not in that folder. They live in `src/wrapped/share/`, with
+their fonts, because nothing stores a share image: changing how one is drawn
+changes no one's story (ADR-0042, amended).
+
 ## Sharing
 
-The share sheet draws an image of your animal and the figures you tick, at
-1080×1920 or 1080×1080, from the stored year only. You can tick the savings rate,
-last year's rate and your investment return, which start ticked, and the number of
-countries you paid in and your top Category, which start unticked. Nothing else
-can reach the image. It leaves through your own device's share sheet, or as a copy
-or a download. Khipu never makes a public link.
+Four cards can be shared: money, portfolio, personality and the summary. Each one
+draws its own image of the figures you tick, at 1080×1920 or 1080×1080, from the
+stored year only.
+
+| Card | What you can tick | Animal on it |
+|---|---|---|
+| Money | savings rate, last year's rate, months you spent no more than you earned, your biggest and quietest month | no |
+| Portfolio | investment return | no |
+| Personality | savings rate, how much your spending moved month to month | yes |
+| Summary | all of the above, plus your subscription count, the number of countries you paid in and your top Category | yes |
+
+The month names, the counts and your top Category start unticked. A figure Khipu
+withheld for your year is not offered, and a card with nothing to put on its image
+offers no Share. Nothing else can reach an image: never an amount, a merchant, an
+account or a country name. It leaves through your own device's share sheet, or as
+a copy or a download. Khipu never makes a public link.
 
 ## For agents
 

@@ -86,10 +86,10 @@ const config: NextConfig = {
     "/api/**": ["./api/openapi.yaml"],
     "/api/docs/**": ["./api/vendor/redoc/redoc.standalone.js"],
     /* --- #160 --- */
-    /* THE SHARE IMAGE'S FONTS, read with `readFile` by `src/views/WrappedShare.tsx`:
+    /* THE SHARE IMAGE'S FONTS, read with `readFile` by the share route's `image.tsx`:
        TTF copies of the design's OFL faces, because Satori cannot read woff2. Same
        reason as above; without them every share fails with ENOENT in the image. */
-    "/insights/wrapped/**": ["./src/wrapped/designs/*/fonts/*.ttf"],
+    "/insights/wrapped/**": ["./src/wrapped/share/fonts/*/*.ttf"],
     /* --- end #160 --- */
   },
 

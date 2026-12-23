@@ -64,8 +64,8 @@ export function Player({ cards, label, closeHref, designCss, designVersion, stag
   /** The design's frame colours: the stage's sheet names none of its own. */
   stage: StageColours;
   /* --- #160 --- */
-  /** The share sheet's year and items; absent when the design draws no share image. */
-  share?: { year: number; items: ShareItem[] };
+  /** The share sheet's year, and each card's items by card id: a card absent here has no image to share. */
+  share?: { year: number; cards: Readonly<Record<string, ShareItem[]>> };
   /* --- end #160 --- */
 }) {
   const router = useRouter();
@@ -82,6 +82,9 @@ export function Player({ cards, label, closeHref, designCss, designVersion, stag
   const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const holding = useRef(false);
   const card = cards[index]!;
+  /* --- #160 --- */
+  const shareItems = card.shareable ? share?.cards[card.id] : undefined;
+  /* --- end #160 --- */
 
   const go = useCallback((delta: number) => {
     setHow(false);
@@ -202,8 +205,9 @@ export function Player({ cards, label, closeHref, designCss, designVersion, stag
             onClick={() => setPlaying((p) => !p)}>{playing ? ICON.pause : ICON.play}</button>
           {/* --- #160 --- */}
           {share ? (
-            <button type="button" className="wr-pill" data-slot="wrapped-share" hidden={!card.shareable}
-              data-share-items={share.items.map((i) => i.fact).join(" ")}
+            <button type="button" className="wr-pill" data-slot="wrapped-share" hidden={!shareItems}
+              data-share-card={shareItems ? card.id : undefined}
+              data-share-items={(shareItems ?? []).map((i) => i.fact).join(" ")}
               aria-haspopup="dialog" onClick={() => { setHow(false); setSharing(true); }}>
               {ICON.share}<span>Share</span>
             </button>
@@ -213,8 +217,8 @@ export function Player({ cards, label, closeHref, designCss, designVersion, stag
         <p className="sr-only" aria-live="polite">{`Card ${index + 1} of ${cards.length}: ${card.title}`}</p>
       </div>
       {/* --- #160 --- outside the story, so a press on the sheet is not a tap that turns the card */}
-      {share && sharing ? (
-        <ShareSheet year={share.year} items={share.items}
+      {share && shareItems && sharing ? (
+        <ShareSheet key={card.id} year={share.year} card={card.id} items={shareItems}
           onClose={() => { setSharing(false); story.current?.focus({ preventScroll: true }); }} />
       ) : null}
       {/* --- end #160 --- */}
