@@ -850,6 +850,11 @@ async function persist(
         taxCountry: t.taxCountry ?? null,
         paidOn: t.paidOnIsin ? normaliseSecurityId(t.paidOnIsin) : null,
         /* --- end #47 --- */
+        /* --- #150 --- NULL when the adapter states none, for the same reason as
+           the #47 facts: it is the adapter's reading of this row, so a re-import
+           that no longer states a country clears it rather than keeping a stale one. */
+        country: t.country ?? null,
+        /* --- end #150 --- */
         // #84: which Route delivered it. Insert only; the conflict clause skips it.
         route,
       });

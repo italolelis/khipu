@@ -186,6 +186,8 @@ const IMPORTER_OWNS = [
   "date", "amount", "currency", "description", "counterparty", "isInternal", "internalReason", "movement",
   // #47: Tax at source and what a payment was paid on are facts the adapter read off the statement.
   "taxOf", "taxCountry", "paidOn",
+  // #150: where the Source states the payment was made, read off the same row.
+  "country",
 ] as const satisfies readonly (keyof NewTransaction)[];
 
 /** A stored row as the port states it: the key columns dropped, the two enums narrowed (the columns are text). */

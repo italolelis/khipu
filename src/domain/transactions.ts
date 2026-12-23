@@ -109,6 +109,10 @@ export type Transaction = {
   /** The Security a dividend or distribution was paid on. Never a share movement. */
   paidOn: string | null;
   /* --- end #47 --- */
+  /* --- #150 --- */
+  /** ISO 3166-1 alpha-2, only when the Source stated where the payment was made. `db/schema.ts` § country. */
+  country: string | null;
+  /* --- end #150 --- */
   /**
    * The Route that delivered it (#84). NULL on rows from before the column, which
    * read as the Source adapter's own Route; `lib/sources/spans.ts` resolves it.
@@ -151,6 +155,9 @@ export type NewTransaction = {
   taxCountry?: string | null;
   paidOn?: string | null;
   /* --- end #47 --- */
+  /* --- #150 --- */
+  country?: string | null;
+  /* --- end #150 --- */
   /** Set on insert only; the conflict clause never rewrites it. */
   route?: RowRoute | null;
 };

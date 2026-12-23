@@ -440,6 +440,16 @@ export const transactions = sqliteTable(
     taxCountry: text("tax_country"),
     paidOn: text("paid_on"),
     /* --- end #47 --- */
+    /* --- #150 WHERE AND IN WHAT THE PAYMENT WAS MADE, AS THE SOURCE STATES IT ---
+       `country` is the ISO 3166-1 alpha-2 country the Source states the payment
+       was made in. ONLY WHEN THE SOURCE STATES IT: never inferred from a
+       merchant's name, a currency or an IBAN, and null is "not stated", never
+       "home". A fact the adapter read, so a re-import refreshes it like the
+       others (`IMPORTER_OWNS`), and that is also how a statement imported again
+       fills it. Nothing backfills it: rows from before the column stay null.
+       Added in place, nullable with no default, so no table is recreated. --- */
+    country: text("country"),
+    /* --- end #150 --- */
     /**
      * WHICH ROUTE DELIVERED THE ROW: `api` | `aggregator` | `statement` (#84,
      * ADR-0015). One bank can arrive by more than one Route, and each Route owns
