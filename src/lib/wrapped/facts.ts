@@ -37,7 +37,7 @@ import type { Period } from "@/lib/schema";
 import type { Scope } from "@/lib/scope";
 import { mergedPeriods } from "@/db/rollup";
 import { getBaseCurrency } from "@/lib/profile";
-import { cashflowMetrics, bucketTotals } from "@/lib/selectors";
+import { cashflowMetrics, bucketTotals, NO_INCOME_FOR_RATE } from "@/lib/selectors";
 import { institutionLabel } from "@/lib/sources/registry";
 /* --- #154 --- */
 import { parentIn } from "@/lib/category-tree";
@@ -294,6 +294,14 @@ function combine(periods: Period[], currency: string): Period {
   } as Period;
 }
 
+/**
+ * Cashflow's "no income" reason, said of the year's window. Cashflow's own says "in this
+ * month", which on a year's card is false; the condition is the same one `cashflowMetrics`
+ * decides, so only the words change, and Cashflow's are left alone.
+ */
+export const NO_INCOME_IN_YEAR =
+  "no income landed between 1 January and the Wrapped cutoff, so a share of it cannot be stated (this is not a savings rate of zero)";
+
 const unconvertedIn = (p: Period) => (p.unconverted?.income ?? 0) + (p.unconverted?.spend ?? 0) + (p.unconverted?.invest ?? 0);
 
 /**
@@ -314,7 +322,8 @@ function rateOf(period: Period): Figure {
     };
   }
   const m = cashflowMetrics(period);
-  return m.savingsWithheld ? { kind: "withheld", reason: m.savingsWithheld } : { kind: "known", value: m.savingsRate };
+  if (!m.savingsWithheld) return { kind: "known", value: m.savingsRate };
+  return { kind: "withheld", reason: m.savingsWithheld === NO_INCOME_FOR_RATE ? NO_INCOME_IN_YEAR : m.savingsWithheld };
 }
 
 /* ------------------------------ what was read ------------------------------ */

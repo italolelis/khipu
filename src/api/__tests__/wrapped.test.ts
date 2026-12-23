@@ -44,7 +44,9 @@ const { callApi } = await import("./harness");
 const { scopeFor } = await import("@/lib/scope");
 const { createToken } = await import("@/services/tokens");
 const { sessionContext } = await import("@/services/operation");
-const { NO_INCOME_FOR_RATE, INVESTED_MORE_THAN_INCOME } = await import("@/lib/selectors");
+const { INVESTED_MORE_THAN_INCOME } = await import("@/lib/selectors");
+/* A year has its own "no income" reason: Cashflow's says "in this month" (review fix). */
+const { NO_INCOME_IN_YEAR } = await import("@/lib/wrapped/facts");
 
 type Scope = ReturnType<typeof scopeFor>;
 type Fig = { status: "KNOWN" | "WITHHELD"; value?: number; reason?: string };
@@ -220,12 +222,13 @@ test("A STORED AGGREGATE THAT CLAIMS A SOURCE OF THE PARTIAL MONTH LEAVES THAT M
   assert.equal(w.intro.transactions, 1, "the story rests on the rows it counted");
 });
 
-test("THE RATE IS WITHHELD FOR CASHFLOW'S REASONS: NO INCOME, AND INVESTING MORE THAN CAME IN", async () => {
+test("THE RATE IS WITHHELD FOR CASHFLOW'S REASONS, SAID OF A YEAR: NO INCOME, AND INVESTING MORE THAN CAME IN", async () => {
   const none = await owner();
   const a = await household(none.scope);
   await a.tx("2026-04-04", -50, a.c.food);
   const w1 = await wrap(none.headers);
-  assert.deepEqual(w1.money.savings_rate, { status: "WITHHELD", reason: NO_INCOME_FOR_RATE });
+  assert.deepEqual(w1.money.savings_rate, { status: "WITHHELD", reason: NO_INCOME_IN_YEAR });
+  assert.doesNotMatch(NO_INCOME_IN_YEAR, /month/, "the window is a year, not a month");
 
   const over = await owner();
   const b = await household(over.scope);
@@ -881,7 +884,7 @@ test("THE EGG: THE SAVINGS RATE WITHHELD, WITH ITS REASON, AND THE MEASURE NAMED
   /* No income at all: no savings rate, and nothing kept to invest. */
   await fourMonths(o.scope, 0, 0, [1000, 1100, 1000, 1100]);
   const p = (await wrap(o.headers) as WithPersonality).personality!;
-  assert.deepEqual(p.savings_rate, { status: "WITHHELD", reason: NO_INCOME_FOR_RATE });
+  assert.deepEqual(p.savings_rate, { status: "WITHHELD", reason: NO_INCOME_IN_YEAR });
   assert.equal(p.animal, null);
   assert.deepEqual(p.traits, []);
   assert.deepEqual(p.missing, ["SAVINGS_RATE", "INVESTED_SHARE"]);
@@ -1085,8 +1088,8 @@ test("MERCHANT AND SUBSCRIPTION NAMES ARE THE READER'S DATA: THEY SIT ONLY AT TH
 --------------------------------------------------------------------------- */
 type Reviewed = WithPersonality & { intro: Wrapped["intro"] & { unconverted: number } };
 
-/** A row in a currency the test store has no rate for, on any day. */
-const NO_RATE = "XAF";
+/** A row in a currency the test store has no rate for on any day: other suites seed rates for real codes into the same store. */
+const NO_RATE = "QZR";
 
 async function foreign(scope: Scope, h: Awaited<ReturnType<typeof household>>, date: string, amount: number, categoryId: string) {
   return scope.store.transactions.create({
