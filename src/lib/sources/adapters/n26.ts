@@ -173,6 +173,10 @@ export const n26Adapter: SourceAdapter = {
     "its name.",
   capabilities: {
     accounts: true, transactions: true, balances: "derives", holdings: false, incremental: false,
+    /* --- #157 --- */
+    /* #151: the export's Original Amount column. */
+    originalAmounts: "records",
+    /* --- end #157 --- */
   },
 
   detect(fileName, head) {

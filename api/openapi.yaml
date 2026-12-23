@@ -9463,6 +9463,10 @@ components:
           description: Sources whose last sync failed when the year was wrapped, by name. Their latest rows are missing.
           items:
             type: string
+        # --- #157 ---
+        travel:
+          $ref: "#/components/schemas/WrappedTravel"
+        # --- end #157 ---
 
     WrappedWindow:
       type: object
@@ -9556,6 +9560,73 @@ components:
             type: string
             pattern: "^[0-9]{4}-[0-9]{2}$"
     # --- end #152 ---
+
+    # --- #157 ---
+    WrappedTravel:
+      type: object
+      description: |
+        Where the year's payments were made: the country a Source recorded on each payment
+        and the currency it was made in. Absent when no payment in the window has a
+        recorded country, so no home year is claimed on no evidence. A country is never
+        inferred from a merchant's name. Whether a Source can record a country is what its
+        adapter declares, for the Route its rows came by.
+      required: [home, countries, currencies, days, no_country, no_original_amount]
+      properties:
+        home:
+          type: [string, "null"]
+          pattern: "^[A-Z]{2}$"
+          description: Your country of residence when the year was wrapped, or `null` when it was not set. Then nothing is home or abroad.
+          examples: [DE]
+        countries:
+          type: object
+          required: [count, at_least]
+          properties:
+            count:
+              type: integer
+              format: int32
+              minimum: 1
+              description: Distinct countries with a payment, home included.
+            at_least:
+              type: boolean
+              description: The count is a lower bound, because a Source in the window cannot record a country (`no_country`).
+        currencies:
+          type: object
+          required: [codes, at_least]
+          properties:
+            codes:
+              type: array
+              description: The currencies payments were made in, plus the reporting currency, sorted.
+              items:
+                type: string
+                format: iso-4217
+            at_least:
+              type: boolean
+              description: The list may be short, because a Source in the window cannot record what a foreign payment charged (`no_original_amount`).
+        days:
+          type: array
+          description: Distinct dates with a payment in each country, most first.
+          items:
+            type: object
+            required: [country, days]
+            properties:
+              country:
+                type: string
+                pattern: "^[A-Z]{2}$"
+              days:
+                type: integer
+                format: int32
+                minimum: 1
+        no_country:
+          type: array
+          description: The Sources in the window that cannot record a country, by name.
+          items:
+            type: string
+        no_original_amount:
+          type: array
+          description: The Sources in the window that cannot record what a foreign payment charged, by name.
+          items:
+            type: string
+    # --- end #157 ---
 
     JobStarted:
       description: |

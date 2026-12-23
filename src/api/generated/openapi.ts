@@ -5176,6 +5176,7 @@ export interface components {
             money: components["schemas"]["WrappedMoney"];
             /** @description Sources whose last sync failed when the year was wrapped, by name. Their latest rows are missing. */
             sync_failures: string[];
+            travel?: components["schemas"]["WrappedTravel"];
         };
         /**
          * @description The days the year covers: 1 January to the Wrapped cutoff, inclusive. The months
@@ -5242,6 +5243,45 @@ export interface components {
             last_year_savings_rate: Omit<components["schemas"]["NumberFigure"], "status">;
             /** @description Whole months in which spending was larger than money in. */
             months_spent_over_income: string[];
+        };
+        /**
+         * @description Where the year's payments were made: the country a Source recorded on each payment
+         *     and the currency it was made in. Absent when no payment in the window has a
+         *     recorded country, so no home year is claimed on no evidence. A country is never
+         *     inferred from a merchant's name. Whether a Source can record a country is what its
+         *     adapter declares, for the Route its rows came by.
+         */
+        WrappedTravel: {
+            /**
+             * @description Your country of residence when the year was wrapped, or `null` when it was not set. Then nothing is home or abroad.
+             * @example DE
+             */
+            home: string | null;
+            countries: {
+                /**
+                 * Format: int32
+                 * @description Distinct countries with a payment, home included.
+                 */
+                count: number;
+                /** @description The count is a lower bound, because a Source in the window cannot record a country (`no_country`). */
+                at_least: boolean;
+            };
+            currencies: {
+                /** @description The currencies payments were made in, plus the reporting currency, sorted. */
+                codes: string[];
+                /** @description The list may be short, because a Source in the window cannot record what a foreign payment charged (`no_original_amount`). */
+                at_least: boolean;
+            };
+            /** @description Distinct dates with a payment in each country, most first. */
+            days: {
+                country: string;
+                /** Format: int32 */
+                days: number;
+            }[];
+            /** @description The Sources in the window that cannot record a country, by name. */
+            no_country: string[];
+            /** @description The Sources in the window that cannot record what a foreign payment charged, by name. */
+            no_original_amount: string[];
         };
         /**
          * @description The job a slow operation started. On a dry run this is the job the real call

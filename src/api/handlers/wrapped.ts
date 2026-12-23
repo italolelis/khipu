@@ -17,6 +17,9 @@ import {
   type WrappedSnapshot,
 } from "@/services/wrapped";
 import type { Figure } from "@/lib/wrapped/facts";
+/* --- #157 --- */
+import type { TravelFacts } from "@/lib/wrapped/facts";
+/* --- end #157 --- */
 import type { components } from "../generated/openapi";
 import { money, numberFigure } from "../figure";
 import { need, type Handler } from "../handler-types";
@@ -57,8 +60,22 @@ export function wrappedToWire(w: WrappedSnapshot): S["Wrapped"] {
       months_spent_over_income: facts.money.monthsSpentOverIncome,
     },
     sync_failures: w.syncFailures,
+    /* --- #157 --- */
+    ...(facts.travel ? { travel: travelToWire(facts.travel) } : {}),
+    /* --- end #157 --- */
   };
 }
+
+/* --- #157 --- */
+const travelToWire = (t: TravelFacts): S["WrappedTravel"] => ({
+  home: t.home,
+  countries: { count: t.countries.count, at_least: t.countries.atLeast },
+  currencies: { codes: t.currencies.codes, at_least: t.currencies.atLeast },
+  days: t.days,
+  no_country: t.noCountry,
+  no_original_amount: t.noOriginalAmount,
+});
+/* --- end #157 --- */
 
 /** The Service's three Wrapped failures as their own problem types; anything else is the dispatcher's. */
 function problemOf(e: unknown): never {

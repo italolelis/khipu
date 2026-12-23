@@ -88,6 +88,25 @@ export type Capabilities = {
    */
   taxAtSource?: TaxAtSource;
   /* --- end #47 --- */
+  /* --- #157 --- */
+  /**
+   * WHETHER THIS SOURCE CAN SAY WHERE A PAYMENT WAS MADE (`RawTransaction.country`).
+   * `"records"`: it states the country of a payment made at a place, so a payment
+   * of its with no country was not made at one. ABSENT MEANS IT CANNOT, and a count
+   * of countries over its rows is only a floor: the Wrapped travel card says "at
+   * least" for as long as such a Source is in the year. Declared here, not read off
+   * the rows, because a Source that never records a country and one whose reader
+   * stayed home look the same in the table.
+   */
+  countries?: "records";
+  /**
+   * WHETHER THIS SOURCE CAN SAY WHAT A FOREIGN PAYMENT CHARGED
+   * (`RawTransaction.originalAmount`/`originalCurrency`). Absent means it cannot,
+   * and a payment it made in another currency reads as one in the account's own,
+   * so a count of currencies over its rows is only a floor.
+   */
+  originalAmounts?: "records";
+  /* --- end #157 --- */
 };
 
 /* --- #47 ---------------------------------------------------------------------
