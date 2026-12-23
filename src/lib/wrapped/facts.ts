@@ -259,10 +259,57 @@ export const READER_NAMED = [
 ] as const;
 /* --- end #155 --- */
 
-/** The facts as a reader of `version` understands them. Throws for a version this Khipu cannot read. */
+/**
+ * The facts as a reader of `version` understands them. Throws for a version this Khipu
+ * cannot read, and for a row that does not have its version's shape.
+ *
+ * A STORED ROW IS READ, NOT TRUSTED. This was a bare cast, so a row with a key missing
+ * or an amount stored as text reached the cards, which print what they are given:
+ * "NaN%", "undefined transactions". The check is LIGHT: the keys every card reads, and
+ * each optional card section being an object when present. Each section's own reader
+ * already withholds what it cannot state; this only refuses a row that is not facts.
+ * A refusal is an ordinary `Error`, so the caller's answer is a server error naming
+ * the path, not a story with a hole in it.
+ */
 export function readFacts(version: number, raw: unknown): WrappedFacts {
-  if (version === 1) return raw as WrappedFacts;
+  if (version === 1) return checkedV1(raw);
   throw new Error(`Wrapped facts version ${version} has no reader in this Khipu.`);
+}
+
+const OPTIONAL_SECTIONS = ["categories", "months", "travel", "portfolio", "personality", "merchant", "subscriptions"] as const;
+
+function checkedV1(raw: unknown): WrappedFacts {
+  const fail = (path: string, what: string): never => {
+    throw new Error(`The stored Wrapped facts are not version 1's shape: \`${path}\` ${what}.`);
+  };
+  const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+  const object = (v: unknown, path: string) => (isObject(v) ? v : fail(path, "is not an object"));
+  const finite = (v: unknown, path: string) => { if (typeof v !== "number" || !Number.isFinite(v)) fail(path, "is not a finite number"); };
+  const text = (v: unknown, path: string) => { if (typeof v !== "string") fail(path, "is not text"); };
+  const figure = (v: unknown, path: string) => {
+    const f = object(v, path);
+    if (f.kind === "known" && typeof f.value === "number" && Number.isFinite(f.value)) return;
+    if (f.kind === "withheld" && typeof f.reason === "string") return;
+    fail(path, "is neither a known number nor a withheld reason");
+  };
+
+  const facts = object(raw, "facts");
+  text(facts.currency, "currency");
+  const window = object(facts.window, "window");
+  text(window.from, "window.from");
+  text(window.through, "window.through");
+  if (!Array.isArray(window.wholeMonths)) fail("window.wholeMonths", "is not a list");
+  if (window.partialMonth !== null) text(window.partialMonth, "window.partialMonth");
+  const intro = object(facts.intro, "intro");
+  finite(intro.transactions, "intro.transactions");
+  finite(intro.sources, "intro.sources");
+  const money = object(facts.money, "money");
+  for (const k of ["moneyIn", "spent", "invested"]) finite(money[k], `money.${k}`);
+  figure(money.savingsRate, "money.savingsRate");
+  figure(money.lastYearSavingsRate, "money.lastYearSavingsRate");
+  if (!Array.isArray(money.monthsSpentOverIncome)) fail("money.monthsSpentOverIncome", "is not a list");
+  for (const k of OPTIONAL_SECTIONS) if (facts[k] !== undefined) object(facts[k], k);
+  return facts as unknown as WrappedFacts;
 }
 
 /* --------------------------------- months --------------------------------- */

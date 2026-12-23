@@ -1356,3 +1356,17 @@ test("PROVENANCE FOLLOWS THE OTHER HANDLERS: A RATE OVER STATED ROWS IS REPORTED
   assert.equal(p.spend_change!.provenance, "DERIVED");
   assert.deepEqual(p.spend_change!.derived_from, ["each whole month's spending, month to month"]);
 });
+
+test("A STORED YEAR WHOSE FACTS ARE NOT THEIR VERSION'S SHAPE IS A 500, NEVER A STORY WITH NaN IN IT", async () => {
+  const o = await owner();
+  await o.scope.store.wrapped.insert({
+    year: 2026, cutoff: "12-22", generatedAt: 1_798_000_000, factsVersion: 1, designVersion: "2026",
+    benchmarks: null, inputsHash: "x", syncFailures: [],
+    facts: { currency: "EUR", window: { from: "2026-01-01", through: "2026-12-22", wholeMonths: [], partialMonth: null },
+      intro: { transactions: 1, sources: 1 }, money: { moneyIn: "3000" } },
+  });
+  const r = await callApi("GET", "/api/wrapped/2026", { headers: o.headers });
+  assert.equal(r.status, 500);
+  assert.equal((r.body as { type: string }).type, `${PROBLEM}internal-error`);
+  assert.doesNotMatch(JSON.stringify(r.body), /NaN|3000/);
+});
