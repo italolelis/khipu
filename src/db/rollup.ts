@@ -1,5 +1,5 @@
 import type { Period } from "@/lib/schema";
-import type { MonthlyIncomeStream, SourceMonth } from "@/domain/reporting";
+import type { MonthlyIncomeStream, MonthlySpend, SourceMonth } from "@/domain/reporting";
 import type { Scope } from "@/lib/scope";
 import { memo } from "@/lib/cache";
 import { getBaseCurrency } from "@/lib/profile";
@@ -212,8 +212,11 @@ function streamsOf(
    assumed finished. CONNECTED MEANS BY EITHER ROUTE, over `listAll()`: a bank read
    through the Aggregator needs no adapter, as in `sourceSyncsFor`. */
 export function spendingCoverage(
-  sourceMonths: readonly SourceMonth[], connections: readonly ConnectionSummary[],
+  sourceMonths: readonly SourceMonth[], connections: readonly ConnectionSummary[], spend: readonly MonthlySpend[],
 ) {
+  // A broker card proves spending in that month alone. Trades do not extend its reach.
+  const cardMonths = new Set(spend.filter((r) => INVESTMENT_INSTITUTIONS.has(r.institution)
+    && r.day == null && r.bucket !== "invest" && (r.amount ?? 0) > 0).map((r) => r.month));
   const spendingSpan = new Map<string, { first: string; last: string }>();
   for (const r of sourceMonths) {
     if (INVESTMENT_INSTITUTIONS.has(r.institution)) continue;
@@ -235,7 +238,7 @@ export function spendingCoverage(
      be short, so nothing is flagged for them. */
   const spendingGap = (month: string) => {
     const missing: string[] = [];
-    let reached = false;
+    let reached = cardMonths.has(month);
     for (const [src, { first, last }] of spendingSpan) {
       const connected = stillConnected.has(src);
       const name = getAdapter(src)?.name ?? src;
@@ -260,10 +263,12 @@ export function spendingCoverage(
  * True for a reader with no spending source at all, because nothing could be short.
  */
 export async function spendingReach(scope: Scope): Promise<(month: string) => boolean> {
-  const [sourceMonths, connections] = await Promise.all([
+  const base = baseFor(await getBaseCurrency(scope));
+  const [sourceMonths, connections, txSpend] = await Promise.all([
     scope.store.reports.sourceMonths(), scope.store.connections.listAll(),
+    scope.store.reports.monthlySpend(base, INVESTMENT_INSTITUTION_LIST),
   ]);
-  const { spendingGap } = spendingCoverage(sourceMonths, connections);
+  const { spendingGap } = spendingCoverage(sourceMonths, connections, txSpend);
   return (month) => !spendingGap(month).noData;
 }
 
@@ -403,7 +408,7 @@ export async function mergedPeriods(
   const out: Period[] = [];
   const nowMonth = new Date().toISOString().slice(0, 7);
 
-  const { spendingGap, hasSpendingSource } = spendingCoverage(sourceMonths, connections);
+  const { spendingGap, hasSpendingSource } = spendingCoverage(sourceMonths, connections, txSpend);
 
   /* Which institutions have real transactions in a given month.
    *

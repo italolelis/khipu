@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { scopeFor } from "@/lib/scope";
-import { mergedPeriods } from "@/db/rollup";
+import { mergedPeriods, spendingReach } from "@/db/rollup";
 
 /* ---------------------------------------------------------------------------
    A MONTH THE SPENDING SOURCES DO NOT REACH IS A GAP IN THE DATA, AND SAYS SO.
@@ -101,4 +101,18 @@ test("A READER WITH NO SPENDING SOURCE AT ALL HAS NO MONTH FLAGGED AS A GAP", as
   await w.row(broker, "2025-02-10", 8, "Dividend — Example Realty", "Example Realty");
   const feb = byId(await mergedPeriods(w.scope), "2025-02");
   assert.ok(!feb.noSpendingData, "with no bank at all there is no source whose history could be short");
+});
+
+test("broker card spending reaches only the months it occurs in", async () => {
+  const w = await bankStartsMidYear();
+  const card = await w.account("Card", "traderepublic", "checking");
+  await w.row(card, "2025-01-02", -900, "Groceries", "Shop");
+  const p = byId(await mergedPeriods(w.scope), "2025-01");
+  assert.equal(p.lines[0].amount, 900);
+  assert.equal(p.noSpendingData, undefined);
+  assert.equal(p.coverage, "partial");
+  assert.match(p.coverageNote ?? "", /bunq/i);
+  const reaches = await spendingReach(w.scope);
+  assert.equal(reaches("2025-01"), true);
+  assert.equal(reaches("2025-02"), false);
 });
