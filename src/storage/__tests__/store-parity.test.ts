@@ -2061,11 +2061,14 @@ test("A BATCH LEAVES EXACTLY WHAT ONE UPSERT PER ROW WOULD, counts and order inc
      field is independently absent, null or set, keys repeat, and some rows were already
      there with a flag a person set. The generator is seeded, so a failure repeats. */
   let seed = 137;
-  const next = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % 65536 % n;
+  /* The HIGH bits of a 32-bit LCG, multiplied with `Math.imul`: the low ones cycle in a
+     few hundred steps, and a float product of these two numbers drops the digits that differ. */
+  const next = (n: number) => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) >>> 16) % n;
   const pick = <T,>(values: readonly T[]): T => values[next(values.length)]!;
   const category = await owner.store.categories.create({
     name: "B batch", slug: `b-batch-${randomUUID()}`, bucket: "variable",
   });
+  const subscription = await owner.store.subscriptions.create({ name: "B batch" });
   const optional = {
     currency: ["EUR", "USD"], counterparty: ["A shop", null], categoryId: [category.id, null],
     isInternal: [true, false], internalReason: ["manual", "adapter", "rule", null],
@@ -2075,6 +2078,9 @@ test("A BATCH LEAVES EXACTLY WHAT ONE UPSERT PER ROW WOULD, counts and order inc
     note: ["a note", null], taxOf: ["pay-1", null], taxCountry: ["US", null], paidOn: ["US0000000137", null],
     country: ["NL", "PT", null], originalAmount: [-12.5, null], originalCurrency: ["GBP", null],
     route: ["api", "statement", null],
+    subscriptionId: [subscription.id, null],
+    // Small, so a row that left it to the database's clock is told apart below.
+    importedAt: [1, 2, 3],
   } as const;
   const generate = (keys: number) => ({
     date: `2026-04-0${1 + next(9)}`, amount: -next(1000) / 4, description: `row ${next(1000)}`,
@@ -2090,11 +2096,16 @@ test("A BATCH LEAVES EXACTLY WHAT ONE UPSERT PER ROW WOULD, counts and order inc
   const batched = await owner.store.accounts.create({ name: "B batched" });
   const stored = async (accountId: string) =>
     (await owner.store.transactions.list({ accountId })).sort((a, b) => a.id - b.id)
-      .map(({ id: _id, accountId: _accountId, importedAt: _importedAt, ...rest }) => rest);
+      .map(({ id: _id, accountId: _accountId, importedAt, ...rest }) =>
+        // The clock's own value differs between the two paths; a supplied one may not.
+        ({ ...rest, importedAt: importedAt <= 3 ? importedAt : "clock" }));
 
   // Few keys: mostly repeats. Many: mostly new rows, over more than one statement.
   for (const [size, keys] of [[60, 12], [60, 12], [1300, 2000], [1300, 2000]] as const) {
     const rows = Array.from({ length: size }, () => generate(keys));
+    // The fixture has to reach what it claims to: a second statement, and an explicit clear.
+    if (size > 1000) assert.ok(new Set(rows.map((r) => r.externalId)).size > 500, "too few distinct keys");
+    assert.ok(rows.some((r) => (r as { originalAmount?: unknown }).originalAmount === null) || size < 1000);
     let inserted = 0;
     for (const row of rows) {
       const one = await owner.store.transactions.upsert({ ...row, accountId: oneByOne.id });
@@ -2104,6 +2115,60 @@ test("A BATCH LEAVES EXACTLY WHAT ONE UPSERT PER ROW WOULD, counts and order inc
     assert.deepEqual(many, { inserted, updated: size - inserted });
     assert.deepEqual(await stored(batched.id), await stored(oneByOne.id));
   }
+});
+
+test("A BATCH CORRECTS THE CURRENCY AND CLEARS THE FOREIGN AMOUNT IT IS TOLD TO", async () => {
+  /* STATED OUTRIGHT, not compared with `upsert`: the two share one conflict clause, so a
+     column dropped from it leaves both equally stale and the comparison above still passes. */
+  const account = await owner.store.accounts.create({ name: "B batch restated" });
+  const base = { accountId: account.id, date: "2026-04-01", amount: -1, description: "x", externalId: "restated" };
+  await owner.store.transactions.upsertMany([
+    { ...base, currency: "EUR", originalAmount: -2, originalCurrency: "GBP" },
+  ]);
+  await owner.store.transactions.upsertMany([
+    { ...base, currency: "USD", originalAmount: null, originalCurrency: null },
+  ]);
+  const [row] = await owner.store.transactions.list({ accountId: account.id });
+  assert.deepEqual([row?.currency, row?.originalAmount, row?.originalCurrency], ["USD", null, null]);
+});
+
+test("TWO KEYS THE DATABASE STORES AS ONE ARE ONE ROW, and the later one wins", async () => {
+  /* Text is stored as UTF-8, where a lone surrogate becomes U+FFFD: two strings here, one key there. */
+  for (const [name, later] of [
+    ["same fields", { amount: -2 }],
+    ["different fields", { amount: -2, counterparty: "Second" }],
+  ] as const) {
+    const account = await owner.store.accounts.create({ name: `B surrogate, ${name}` });
+    const base = { accountId: account.id, date: "2026-04-01", amount: -1, description: "x" };
+    const counts = await owner.store.transactions.upsertMany([
+      { ...base, externalId: "k\uD800" },
+      { ...base, ...later, externalId: "k\uFFFD" },
+    ]);
+    assert.deepEqual(counts, { inserted: 1, updated: 1 }, name);
+    assert.deepEqual((await owner.store.transactions.list({ accountId: account.id })).map((t) => t.amount), [-2], name);
+  }
+});
+
+test("A BATCH IS CHECKED FOR OWNERSHIP PAST ONE STATEMENT'S WORTH OF ACCOUNTS", async () => {
+  const s = scopeFor(randomUUID());
+  await s.store.users.ensure({ name: "Many accounts" });
+  const rowIn = (accountId: string) =>
+    ({ accountId, date: "2026-04-01", amount: -1, description: "x", externalId: "many" });
+  const mine: string[] = [];
+  for (let i = 0; i < 501; i++) mine.push((await s.store.accounts.create({ name: `Many ${i}` })).id);
+  const theirs = await neighbour.store.accounts.create({ name: "B batch past a statement" });
+
+  await assert.rejects(
+    () => s.store.transactions.upsertMany([...mine, theirs.id].map(rowIn)),
+    /not yours/i,
+  );
+  assert.deepEqual(await s.store.transactions.list(), [], "written before the last account was checked");
+  assert.deepEqual(await neighbour.store.transactions.list({ accountId: theirs.id }), []);
+  assert.deepEqual(await s.store.transactions.upsertMany(mine.map(rowIn)), { inserted: 501, updated: 0 });
+
+  // Postgres counts bound parameters in 16 bits, and the user id takes one of them.
+  const unknown = Array.from({ length: 65_535 }, () => randomUUID());
+  await assert.rejects(() => s.store.transactions.upsertMany(unknown.map(rowIn)), /not yours/i);
 });
 
 test("A BATCH NAMING ANOTHER READER'S ACCOUNT IS REFUSED WHOLE, on both adapters", async () => {

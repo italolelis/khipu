@@ -447,9 +447,15 @@ export function createStore(userId: UserId, held?: Held): Store {
   }
 
   async function requireOwnedAccount(tx: Tx, ...accountIds: string[]): Promise<void> {
-    const rows = await tx.select({ id: schema.accounts.id }).from(schema.accounts)
-      .where(and(inArray(schema.accounts.id, accountIds), eq(schema.accounts.userId, userId)));
-    const owned = new Set(rows.map((r) => r.id));
+    const owned = new Set<string>();
+    // In slices: one bound parameter per id, and the protocol counts them in 16 bits.
+    for (let at = 0; at < accountIds.length; at += UPSERT_BATCH) {
+      const rows = await tx.select({ id: schema.accounts.id }).from(schema.accounts).where(and(
+        inArray(schema.accounts.id, accountIds.slice(at, at + UPSERT_BATCH)),
+        eq(schema.accounts.userId, userId),
+      ));
+      for (const row of rows) owned.add(row.id);
+    }
     for (const accountId of accountIds) {
       if (owned.has(accountId)) continue;
       throw new Error(
@@ -726,7 +732,11 @@ export function createStore(userId: UserId, held?: Held): Store {
       async upsertMany(incoming: readonly NewTransaction[]): Promise<{ inserted: number; updated: number }> {
         if (!incoming.length) return { inserted: 0, updated: 0 };
         const t = schema.transactions;
-        const key = (r: { accountId: string; externalId: string }) => JSON.stringify([r.accountId, r.externalId]);
+        /* THE KEY AS THE DATABASE WILL STORE IT. Text goes over as UTF-8, where a lone
+           surrogate becomes U+FFFD: two strings here can be one row there, and comparing
+           them as written puts both in one statement, or keeps the earlier one. */
+        const key = (r: { accountId: string; externalId: string }) =>
+          JSON.stringify([r.accountId, r.externalId.toWellFormed()]);
 
         /* A KEY MAY APPEAR ONCE PER STATEMENT: `ON CONFLICT DO UPDATE` refuses to
            touch a row twice (21000). So the nth appearance of a key goes in the nth
