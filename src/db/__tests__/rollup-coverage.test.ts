@@ -103,16 +103,20 @@ test("A READER WITH NO SPENDING SOURCE AT ALL HAS NO MONTH FLAGGED AS A GAP", as
   assert.ok(!feb.noSpendingData, "with no bank at all there is no source whose history could be short");
 });
 
-test("broker card spending reaches only the months it occurs in", async () => {
+test("A MONTH LISTING ONLY A BROKER'S SPENDING IS NOT CALLED A MONTH WITH NO DATA, and stays out of averages", async () => {
+  /* The broker's card purchase is real spending, and a trade's fee looks the same in the
+     rows. Neither says what the bank spent, so neither makes the month one to average. */
   const w = await bankStartsMidYear();
-  const card = await w.account("Card", "traderepublic", "checking");
-  await w.row(card, "2025-01-02", -900, "Groceries", "Shop");
-  const p = byId(await mergedPeriods(w.scope), "2025-01");
-  assert.equal(p.lines[0].amount, 900);
-  assert.equal(p.noSpendingData, undefined);
-  assert.equal(p.coverage, "partial");
-  assert.match(p.coverageNote ?? "", /bunq/i);
-  const reaches = await spendingReach(w.scope);
-  assert.equal(reaches("2025-01"), true);
-  assert.equal(reaches("2025-02"), false);
+  const broker = await w.account("Broker", "traderepublic", "checking");
+  await w.row(broker, "2025-01-02", -900, "Groceries", "Shop");
+  await w.row(broker, "2025-02-02", -1, "Fee — Example Fund", "Trade Republic");
+  const [periods, reaches] = [await mergedPeriods(w.scope), await spendingReach(w.scope)];
+  for (const [id, listed] of [["2025-01", 900], ["2025-02", 1]] as const) {
+    const p = byId(periods, id);
+    assert.equal(p.lines.find((l) => l.bucket !== "invest")?.amount, listed, id);
+    assert.doesNotMatch(p.coverageNote ?? "", /no spending|has data/i, id);
+    assert.match(p.coverageNote ?? "", /only part of it and averages leave it out: bunq/i, id);
+    assert.equal(p.noSpendingData, true, id);
+    assert.equal(reaches(id), false, id);
+  }
 });

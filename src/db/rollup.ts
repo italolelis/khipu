@@ -1,5 +1,5 @@
 import type { Period } from "@/lib/schema";
-import type { MonthlyIncomeStream, MonthlySpend, SourceMonth } from "@/domain/reporting";
+import type { MonthlyIncomeStream, SourceMonth } from "@/domain/reporting";
 import type { Scope } from "@/lib/scope";
 import { memo } from "@/lib/cache";
 import { getBaseCurrency } from "@/lib/profile";
@@ -212,11 +212,8 @@ function streamsOf(
    assumed finished. CONNECTED MEANS BY EITHER ROUTE, over `listAll()`: a bank read
    through the Aggregator needs no adapter, as in `sourceSyncsFor`. */
 export function spendingCoverage(
-  sourceMonths: readonly SourceMonth[], connections: readonly ConnectionSummary[], spend: readonly MonthlySpend[],
+  sourceMonths: readonly SourceMonth[], connections: readonly ConnectionSummary[],
 ) {
-  // A broker card proves spending in that month alone. Trades do not extend its reach.
-  const cardMonths = new Set(spend.filter((r) => INVESTMENT_INSTITUTIONS.has(r.institution)
-    && r.day == null && r.bucket !== "invest" && (r.amount ?? 0) > 0).map((r) => r.month));
   const spendingSpan = new Map<string, { first: string; last: string }>();
   for (const r of sourceMonths) {
     if (INVESTMENT_INSTITUTIONS.has(r.institution)) continue;
@@ -238,7 +235,7 @@ export function spendingCoverage(
      be short, so nothing is flagged for them. */
   const spendingGap = (month: string) => {
     const missing: string[] = [];
-    let reached = cardMonths.has(month);
+    let reached = false;
     for (const [src, { first, last }] of spendingSpan) {
       const connected = stillConnected.has(src);
       const name = getAdapter(src)?.name ?? src;
@@ -263,12 +260,10 @@ export function spendingCoverage(
  * True for a reader with no spending source at all, because nothing could be short.
  */
 export async function spendingReach(scope: Scope): Promise<(month: string) => boolean> {
-  const base = baseFor(await getBaseCurrency(scope));
-  const [sourceMonths, connections, txSpend] = await Promise.all([
+  const [sourceMonths, connections] = await Promise.all([
     scope.store.reports.sourceMonths(), scope.store.connections.listAll(),
-    scope.store.reports.monthlySpend(base, INVESTMENT_INSTITUTION_LIST),
   ]);
-  const { spendingGap } = spendingCoverage(sourceMonths, connections, txSpend);
+  const { spendingGap } = spendingCoverage(sourceMonths, connections);
   return (month) => !spendingGap(month).noData;
 }
 
@@ -408,7 +403,7 @@ export async function mergedPeriods(
   const out: Period[] = [];
   const nowMonth = new Date().toISOString().slice(0, 7);
 
-  const { spendingGap, hasSpendingSource } = spendingCoverage(sourceMonths, connections, txSpend);
+  const { spendingGap, hasSpendingSource } = spendingCoverage(sourceMonths, connections);
 
   /* Which institutions have real transactions in a given month.
    *
@@ -710,8 +705,13 @@ export async function mergedPeriods(
     const gapNow = fromTransactions ? spendingGap(month) : undefined;
     if (gapNow?.missing.length) {
       notes.push(
+        /* A BROKER'S LINES CAN BE LISTED IN SUCH A MONTH, a card purchase or a trade's fee
+           (no row says which), and "no data" above them was false. They do not show the
+           bank's spending, so the month stays out of the averages either way. */
         gapNow.noData
-          ? `No bank or card has data for this month — a gap in the data, not a month of no spending: ${gapNow.missing.join("; ")}.`
+          ? byCategory.size
+            ? `No bank or card history reaches this month, so what is listed is only part of it and averages leave it out: ${gapNow.missing.join("; ")}.`
+            : `No bank or card has data for this month — a gap in the data, not a month of no spending: ${gapNow.missing.join("; ")}.`
           : `Not every source reaches this month: ${gapNow.missing.join("; ")}.`,
       );
     }
