@@ -132,3 +132,14 @@ test("A COIN PRICED BY A PROVIDER THAT IS NOT THE CRYPTO ONE IS FLAGGED, NOT COU
   assert.equal(after.misrouted, before.misrouted);
   assert.equal((await listSecurities(scope)).find((s) => s.id === id)!.wrongProvider, false);
 });
+
+test("a misrouted coin without a symbol cannot reduce the matched count", async () => {
+  const coin = `UN${tag}`;
+  const { scope } = await userWithTrade(coin);
+  const id = `coin:${coin}`;
+  await shared.securities.upsert({ id, isin: null, name: "Test Coin", assetClass: null });
+  await shared.securities.resolve(id, {
+    symbol: "", currency: "USD", exchange: null, provider: "yahoo", resolvedAt: "2026-01-01",
+  });
+  assert.deepEqual(await securityCoverage(scope), { resolved: 0, total: 1, misrouted: 1 });
+});

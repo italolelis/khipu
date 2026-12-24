@@ -1095,7 +1095,7 @@ export async function securityCoverage(
   /* A LISTING THE READER TYPED IS NOT FLAGGED: it is theirs, and the repair leaves it. */
   const misrouted = securities.filter((s) => !overrides.has(s.id) && isMisroutedCoin(s)).length;
   return {
-    resolved: securities.filter((s) => overrides.get(s.id) ?? s.symbol).length - misrouted,
+    resolved: securities.filter((s) => overrides.get(s.id) ?? (s.symbol && !isMisroutedCoin(s))).length,
     total: securities.length,
     misrouted,
   };
