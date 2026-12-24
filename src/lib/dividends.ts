@@ -143,10 +143,8 @@ async function computeDividends(scope: Scope, portfolioValue?: number): Promise<
   // matched every payer containing that letter, and payers that had been sold
   // were projected anyway. A holding is filed under `securityKeyFor` and a
   // dividend row carries the same key, so the two are compared as what they are.
-  const holdings = await scope.store.holdings.list();
-  const heldIds = new Set(
-    holdings.filter((h) => h.shares == null || h.shares > 0).map(securityKeyFor),
-  );
+  const holdings = (await scope.store.holdings.list()).filter((h) => h.shares == null || h.shares > 0);
+  const heldIds = new Set(holdings.map(securityKeyFor));
   // Only for a payer whose rows name no instrument: an EXACT name, never a part of
   // one, normalised as the payment's is (`normalName`).
   const heldNames = new Set(holdings.map((h) => normalName(h.name).toLowerCase()));
@@ -245,7 +243,7 @@ async function computeDividends(scope: Scope, portfolioValue?: number): Promise<
   /* A HOLDING WITH NO ISIN IS FILED BY ITS NAME, so a payment that carries a ticker can
      never agree with its key. Only such a holding is matched by name here. */
   const heldWithoutIsin = new Set(
-    holdings.filter((h) => !h.isin && (h.shares == null || h.shares > 0)).map((h) => normalName(h.name).toLowerCase()),
+    holdings.filter((h) => !h.isin).map((h) => normalName(h.name).toLowerCase()),
   );
   const stillHeld = (g: Group) => g.ids.size
     ? [...g.ids].some((id) => heldIds.has(id)) || heldWithoutIsin.has(g.name.toLowerCase())

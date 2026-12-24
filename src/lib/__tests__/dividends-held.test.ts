@@ -260,3 +260,12 @@ test("A HELD INSTRUMENT WITH NO ISIN IS MATCHED BY ITS EXACT NAME, though its di
   assert.equal(payer(s, "Ticker Works").open, true);
   assert.equal(payer(s, "Ticker Sold").open, false);
 });
+
+test("a name alone cannot keep a zero-share payer open", async () => {
+  const { scope, account } = await freshScope();
+  await monthlyPayer(scope, account, "Sold Fund", undefined);
+  await scope.store.holdings.replace([account], [
+    { accountId: account, name: "Sold Fund", value: 0, shares: 0 },
+  ]);
+  assert.equal(payer(await analyseDividends(scope), "Sold Fund").open, false);
+});
