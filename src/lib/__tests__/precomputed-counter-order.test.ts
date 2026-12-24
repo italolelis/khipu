@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
+import pg from "pg";
 import { scopeFor, transact, type Scope } from "@/lib/scope";
 
 /* ---------------------------------------------------------------------------
@@ -114,4 +115,26 @@ test("A SAVEPOINT THAT ROLLS BACK ADVANCES NOTHING; THE ENCLOSING UNIT STILL DOE
   const after = await scope.store.precomputed.counters(["transactions", "holdings"]);
   assert.equal(after.transactions, before.transactions + 1);
   assert.equal(after.holdings, before.holdings, "the rolled-back savepoint's holdings write counted");
+});
+
+test("A WRITE INSIDE A HELD UNIT OPENS NO SAVEPOINT OF ITS OWN", async (t) => {
+  /* It did, to pair the write with a counter it no longer advances there: two more
+     round trips for every row, and a Postgres import half as slow again. Nothing
+     about the stored rows showed it. SQLite sends nothing through `pg`, so this
+     passes there trivially. */
+  const { scope, accountId } = await readerWithAnAccount();
+  const query = t.mock.method(pg.Client.prototype, "query");
+  await transact(scope, async (tx) => {
+    for (const n of [1, 2, 3]) {
+      await tx.store.transactions.upsert({
+        accountId, date: "2024-02-01", amount: -n, currency: "EUR",
+        description: "Imported", externalId: `row-${n}`,
+      });
+    }
+  });
+  const sent = query.mock.calls.map((c) => {
+    const first: unknown = c.arguments[0];
+    return typeof first === "string" ? first : (first as { text?: string }).text ?? "";
+  });
+  assert.equal(sent.filter((q) => /savepoint/i.test(q)).length, 0);
 });

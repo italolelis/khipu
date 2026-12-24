@@ -75,24 +75,39 @@ export function advanceCounters(tx: Pick<Tx, "insert">, userId: UserId, names: I
  * A write method's `onClient`, with this reader's named counters counted.
  *
  * `pending` is the held unit's set when there is one: the write runs and its
- * counters are only RECORDED, for `Store.transaction` to advance at COMMIT.
- * Without one the write and the advance are one transaction, the advance last.
- * A write that throws records and advances nothing.
+ * counters are only RECORDED, for `Store.transaction` to advance at COMMIT. It
+ * runs directly on the unit, with NO SAVEPOINT of its own: that was two more
+ * round trips on every imported row, for an advance that does not happen here.
+ * So a write that throws part-way may have left rows behind for a caller that
+ * catches it, and its counters are recorded all the same. Counting too much
+ * costs one recalculation; counting too little shows a wrong figure.
+ *
+ * Without a unit the write and the advance are one transaction, the advance
+ * last, and a write that throws leaves neither.
  *
  * `changed`, when given, says from the result whether the write altered any
  * row; nothing is counted unless it did, so a re-import of an unchanged row
  * moves nothing.
  */
 export function writer(onClient: Runner, userId: UserId, pending?: Pending) {
-  return <T>(names: ReaderCounter[], run: (tx: Tx) => Promise<T>, changed?: (result: T) => boolean): Promise<T> =>
-    onClient((outer) => outer.transaction(async (inner) => {
+  return async <T>(names: ReaderCounter[], run: (tx: Tx) => Promise<T>, changed?: (result: T) => boolean): Promise<T> => {
+    if (pending) {
+      let untouched = false;
+      try {
+        const result = await onClient(run);
+        untouched = changed !== undefined && !changed(result);
+        return result;
+      } finally {
+        if (!untouched) for (const name of names) pending.add(name);
+      }
+    }
+    return onClient((outer) => outer.transaction(async (inner) => {
       const tx = inner as unknown as Tx;
       const result = await run(tx);
-      if (changed && !changed(result)) return result;
-      if (pending) for (const name of names) pending.add(name);
-      else await advanceCounters(tx, userId, names);
+      if (!changed || changed(result)) await advanceCounters(tx, userId, names);
       return result;
     }));
+  };
 }
 
 /**
