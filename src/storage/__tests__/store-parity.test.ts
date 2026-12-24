@@ -2050,3 +2050,163 @@ test("WHEN A ROUTE FIRST RECORDED A COUNTRY AND AN ORIGINAL AMOUNT, over all his
   assert.deepEqual(await s.store.reports.recordingSince([]), []);
 });
 /* --- end review fixes --- */
+
+/* --- #137: the batched upsert, held to the one-row upsert it replaced in the importer --- */
+
+test("A BATCH LEAVES EXACTLY WHAT ONE UPSERT PER ROW WOULD, counts and order included", async () => {
+  /* THE ONE-ROW `upsert` IS THE SPECIFICATION HERE, so the same rows go through both,
+     into two accounts, and the accounts have to match column for column. What is being
+     hunted is absence: a field left out keeps the stored value, a null clears it, and a
+     statement writing many rows has one SET clause for all of them. So each optional
+     field is independently absent, null or set, keys repeat, and some rows were already
+     there with a flag a person set. The generator is seeded, so a failure repeats. */
+  let seed = 137;
+  /* The HIGH bits of a 32-bit LCG, multiplied with `Math.imul`: the low ones cycle in a
+     few hundred steps, and a float product of these two numbers drops the digits that differ. */
+  const next = (n: number) => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) >>> 16) % n;
+  const pick = <T,>(values: readonly T[]): T => values[next(values.length)]!;
+  const category = await owner.store.categories.create({
+    name: "B batch", slug: `b-batch-${randomUUID()}`, bucket: "variable",
+  });
+  const subscription = await owner.store.subscriptions.create({ name: "B batch" });
+  const optional = {
+    currency: ["EUR", "USD"], counterparty: ["A shop", null], categoryId: [category.id, null],
+    isInternal: [true, false], internalReason: ["manual", "adapter", "rule", null],
+    transferPeerAccountId: ["peer", null], securityId: ["IE00TEST0137", null], quantity: [2.5, null],
+    pricePerShare: [10, null], movement: ["trade", "transfer", null], ruleId: [7, null],
+    manualCategory: [true, false], isManual: [true, false], subscriptionLocked: [true, false],
+    note: ["a note", null], taxOf: ["pay-1", null], taxCountry: ["US", null], paidOn: ["US0000000137", null],
+    country: ["NL", "PT", null], originalAmount: [-12.5, null], originalCurrency: ["GBP", null],
+    route: ["api", "statement", null],
+    subscriptionId: [subscription.id, null],
+    // Small, so a row that left it to the database's clock is told apart below.
+    importedAt: [1, 2, 3],
+  } as const;
+  const generate = (keys: number) => ({
+    date: `2026-04-0${1 + next(9)}`, amount: -next(1000) / 4, description: `row ${next(1000)}`,
+    externalId: `k${next(keys)}`,
+    // Now and then a key present and `undefined`, which must read as absent too.
+    ...Object.fromEntries(Object.entries(optional).flatMap(([key, values]) => {
+      const dice = next(5);
+      return dice < 2 ? [] : [[key, dice === 2 ? undefined : pick<unknown>(values)]];
+    })),
+  });
+
+  const oneByOne = await owner.store.accounts.create({ name: "B one by one" });
+  const batched = await owner.store.accounts.create({ name: "B batched" });
+  const stored = async (accountId: string) =>
+    (await owner.store.transactions.list({ accountId })).sort((a, b) => a.id - b.id)
+      .map(({ id: _id, accountId: _accountId, importedAt, ...rest }) =>
+        // The clock's own value differs between the two paths; a supplied one may not.
+        ({ ...rest, importedAt: importedAt <= 3 ? importedAt : "clock" }));
+
+  // Few keys: mostly repeats. Many: mostly new rows, over more than one statement.
+  for (const [size, keys] of [[60, 12], [60, 12], [1300, 2000], [1300, 2000]] as const) {
+    const rows = Array.from({ length: size }, () => generate(keys));
+    // The fixture has to reach what it claims to: a second statement, and an explicit clear.
+    if (size > 1000) assert.ok(new Set(rows.map((r) => r.externalId)).size > 500, "too few distinct keys");
+    assert.ok(rows.some((r) => (r as { originalAmount?: unknown }).originalAmount === null) || size < 1000);
+    let inserted = 0;
+    for (const row of rows) {
+      const one = await owner.store.transactions.upsert({ ...row, accountId: oneByOne.id });
+      if (one.inserted) inserted++;
+    }
+    const many = await owner.store.transactions.upsertMany(rows.map((row) => ({ ...row, accountId: batched.id })));
+    assert.deepEqual(many, { inserted, updated: size - inserted });
+    assert.deepEqual(await stored(batched.id), await stored(oneByOne.id));
+  }
+});
+
+test("A BATCH CORRECTS THE CURRENCY AND CLEARS THE FOREIGN AMOUNT IT IS TOLD TO", async () => {
+  /* STATED OUTRIGHT, not compared with `upsert`: the two share one conflict clause, so a
+     column dropped from it leaves both equally stale and the comparison above still passes. */
+  const account = await owner.store.accounts.create({ name: "B batch restated" });
+  const base = { accountId: account.id, date: "2026-04-01", amount: -1, description: "x", externalId: "restated" };
+  await owner.store.transactions.upsertMany([
+    { ...base, currency: "EUR", originalAmount: -2, originalCurrency: "GBP" },
+  ]);
+  await owner.store.transactions.upsertMany([
+    { ...base, currency: "USD", originalAmount: null, originalCurrency: null },
+  ]);
+  const [row] = await owner.store.transactions.list({ accountId: account.id });
+  assert.deepEqual([row?.currency, row?.originalAmount, row?.originalCurrency], ["USD", null, null]);
+});
+
+test("TWO KEYS THE DATABASE STORES AS ONE ARE ONE ROW, and the later one wins", async () => {
+  /* Text is stored as UTF-8, where a lone surrogate becomes U+FFFD: two strings here, one key there. */
+  for (const [name, later] of [
+    ["same fields", { amount: -2 }],
+    ["different fields", { amount: -2, counterparty: "Second" }],
+  ] as const) {
+    const account = await owner.store.accounts.create({ name: `B surrogate, ${name}` });
+    const base = { accountId: account.id, date: "2026-04-01", amount: -1, description: "x" };
+    const counts = await owner.store.transactions.upsertMany([
+      { ...base, externalId: "k\uD800" },
+      { ...base, ...later, externalId: "k\uFFFD" },
+    ]);
+    assert.deepEqual(counts, { inserted: 1, updated: 1 }, name);
+    assert.deepEqual((await owner.store.transactions.list({ accountId: account.id })).map((t) => t.amount), [-2], name);
+  }
+});
+
+test("A BATCH IS CHECKED FOR OWNERSHIP PAST ONE STATEMENT'S WORTH OF ACCOUNTS", async () => {
+  const s = scopeFor(randomUUID());
+  await s.store.users.ensure({ name: "Many accounts" });
+  const rowIn = (accountId: string) =>
+    ({ accountId, date: "2026-04-01", amount: -1, description: "x", externalId: "many" });
+  const mine: string[] = [];
+  for (let i = 0; i < 501; i++) mine.push((await s.store.accounts.create({ name: `Many ${i}` })).id);
+  const theirs = await neighbour.store.accounts.create({ name: "B batch past a statement" });
+
+  await assert.rejects(
+    () => s.store.transactions.upsertMany([...mine, theirs.id].map(rowIn)),
+    /not yours/i,
+  );
+  assert.deepEqual(await s.store.transactions.list(), [], "written before the last account was checked");
+  assert.deepEqual(await neighbour.store.transactions.list({ accountId: theirs.id }), []);
+  assert.deepEqual(await s.store.transactions.upsertMany(mine.map(rowIn)), { inserted: 501, updated: 0 });
+
+  // Postgres counts bound parameters in 16 bits, and the user id takes one of them.
+  const unknown = Array.from({ length: 65_535 }, () => randomUUID());
+  await assert.rejects(() => s.store.transactions.upsertMany(unknown.map(rowIn)), /not yours/i);
+});
+
+test("A BATCH NAMING ANOTHER READER'S ACCOUNT IS REFUSED WHOLE, on both adapters", async () => {
+  const mine = await owner.store.accounts.create({ name: "B batch mine" });
+  const theirs = await neighbour.store.accounts.create({ name: "B batch theirs" });
+  const base = { date: "2026-04-01", amount: -1, description: "theirs", externalId: "shared" };
+  await neighbour.store.transactions.upsert({ ...base, accountId: theirs.id });
+
+  await assert.rejects(
+    () => owner.store.transactions.upsertMany([
+      { ...base, accountId: mine.id, description: "mine" },
+      { ...base, accountId: theirs.id, description: "rewritten" },
+    ]),
+    /not yours/i,
+  );
+  assert.deepEqual(await owner.store.transactions.list({ accountId: mine.id }), [], "half the batch was written");
+  const [kept] = await neighbour.store.transactions.list({ accountId: theirs.id });
+  assert.equal(kept?.description, "theirs", "a batch rewrote another reader's row");
+});
+
+test("ONE KEY IN TWO ACCOUNTS IS TWO ROWS, and an empty batch is no work", async () => {
+  const a = await owner.store.accounts.create({ name: "B batch a" });
+  const b = await owner.store.accounts.create({ name: "B batch b" });
+  const base = { date: "2026-04-01", amount: -1, description: "x", externalId: "same" };
+  assert.deepEqual(
+    await owner.store.transactions.upsertMany([{ ...base, accountId: a.id }, { ...base, accountId: b.id }]),
+    { inserted: 2, updated: 0 },
+  );
+  assert.deepEqual(await owner.store.transactions.upsertMany([]), { inserted: 0, updated: 0 });
+});
+
+test("A BATCH THAT FAILS PARTWAY WRITES NONE OF IT, even outside a unit of work", async () => {
+  const account = await owner.store.accounts.create({ name: "B batch atomic" });
+  const rows = Array.from({ length: 700 }, (_, i) => ({
+    accountId: account.id, date: "2026-04-01", amount: -1, externalId: `r${i}`,
+    description: i === 650 ? null as unknown as string : "x",
+  }));
+  await assert.rejects(owner.store.transactions.upsertMany(rows));
+  assert.deepEqual(await owner.store.transactions.list({ accountId: account.id }), []);
+});
+/* --- end #137 --- */

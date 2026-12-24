@@ -272,13 +272,31 @@ function storedWorkExpense(r: typeof schema.workExpenses.$inferSelect, date: str
   };
 }
 
-function importerFacts(incoming: NewTransaction): Partial<NewTransaction> {
-  const facts: Record<string, unknown> = {};
-  for (const key of IMPORTER_OWNS) {
-    if (incoming[key] !== undefined) facts[key] = incoming[key];
-  }
-  return facts as Partial<NewTransaction>;
+/** The facts this row states. A key left out, or `undefined`, is "no opinion". */
+function statedFacts(incoming: NewTransaction) {
+  return IMPORTER_OWNS.filter((key) => incoming[key] !== undefined);
 }
+
+/** Rows that state the same facts, together, and so can share one conflict clause. */
+function byStatedFacts(rows: NewTransaction[]): NewTransaction[][] {
+  const groups = new Map<string, NewTransaction[]>();
+  for (const row of rows) {
+    const stated = statedFacts(row).join();
+    const group = groups.get(stated);
+    if (group) group.push(row);
+    else groups.set(stated, [row]);
+  }
+  return [...groups.values()];
+}
+
+/**
+ * How many Transactions one upsert statement carries. #137.
+ *
+ * Bounded by the protocol, which counts bound parameters in 16 bits: a row binds at
+ * most one per column, so 500 stays far below 65,535 however many fields it states.
+ * No larger size was measured; at 500 the round trips are already a rounding error.
+ */
+const UPSERT_BATCH = 500;
 
 /**
  * THE CONFLICT CLAUSE OF A TRANSACTION UPSERT: the importer's facts, EXCEPT that a
@@ -303,17 +321,18 @@ function importerFacts(incoming: NewTransaction): Partial<NewTransaction> {
  * protects, and `setWhere` would be wrong because it skips the whole update — a
  * manual row would then stop refreshing its amount and description too.
  *
- * `excluded` IS THE INCOMING ROW, already encoded by the builder for this driver,
- * which is why it is referenced rather than the raw value re-bound: a JavaScript
- * boolean cannot be bound to a better-sqlite3 statement and the column's own encoder
- * is the one place that knows. Only keys the caller supplied are written
- * (`undefined` means "no opinion"), so a caller that never passes a reason cannot
- * clear one. The other adapter carries the same clause; `store-parity.test.ts` runs
- * it against both.
+ * `excluded` IS THE INCOMING ROW, whichever of a batch's rows conflicted, already
+ * encoded by the builder for this driver. So one clause serves every row that states
+ * the same facts (`byStatedFacts`), and nothing is bound twice. Only keys the caller
+ * supplied are written (`undefined` means "no opinion"), so a caller that never passes
+ * a reason cannot clear one. The other adapter carries the same clause;
+ * `store-parity.test.ts` runs it against both.
  */
 function transactionConflictSet(incoming: NewTransaction): Record<string, unknown> {
-  const set: Record<string, unknown> = { ...importerFacts(incoming) };
   const t = schema.transactions;
+  const set: Record<string, unknown> = Object.fromEntries(
+    statedFacts(incoming).map((key) => [key, sql`excluded.${sql.identifier(t[key].name)}`]),
+  );
   const handSet = sql`(${t.internalReason} = 'manual' or (${t.internalReason} is null and ${t.isInternal} and ${t.manualCategory} and ${t.categoryId} is null))`;
   const guarded = (column: { name: string }) =>
     sql`case when ${handSet} then ${column} else excluded.${sql.identifier(column.name)} end`;
@@ -427,10 +446,18 @@ export function createStore(userId: UserId, held?: Held): Store {
     }
   }
 
-  async function requireOwnedAccount(tx: Tx, accountId: string): Promise<void> {
-    const [owned] = await tx.select({ id: schema.accounts.id }).from(schema.accounts)
-      .where(ownedAccount(accountId)).limit(1);
-    if (!owned) {
+  async function requireOwnedAccount(tx: Tx, ...accountIds: string[]): Promise<void> {
+    const owned = new Set<string>();
+    // In slices: one bound parameter per id, and the protocol counts them in 16 bits.
+    for (let at = 0; at < accountIds.length; at += UPSERT_BATCH) {
+      const rows = await tx.select({ id: schema.accounts.id }).from(schema.accounts).where(and(
+        inArray(schema.accounts.id, accountIds.slice(at, at + UPSERT_BATCH)),
+        eq(schema.accounts.userId, userId),
+      ));
+      for (const row of rows) owned.add(row.id);
+    }
+    for (const accountId of accountIds) {
+      if (owned.has(accountId)) continue;
       throw new Error(
         `Not found, or not yours. Scope ${userId} attempted to write a transaction `
         + `into account ${accountId}.`,
@@ -700,6 +727,65 @@ export function createStore(userId: UserId, held?: Held): Store {
           const { inserted, ...transaction } = row!;
           return { transaction, inserted };
         });
+      },
+
+      async upsertMany(incoming: readonly NewTransaction[]): Promise<{ inserted: number; updated: number }> {
+        if (!incoming.length) return { inserted: 0, updated: 0 };
+        const t = schema.transactions;
+        /* THE KEY AS THE DATABASE WILL STORE IT. Text goes over as UTF-8, where a lone
+           surrogate becomes U+FFFD: two strings here can be one row there, and comparing
+           them as written puts both in one statement, or keeps the earlier one. */
+        const key = (r: { accountId: string; externalId: string }) =>
+          JSON.stringify([r.accountId, r.externalId.toWellFormed()]);
+
+        /* A KEY MAY APPEAR ONCE PER STATEMENT: `ON CONFLICT DO UPDATE` refuses to
+           touch a row twice (21000). So the nth appearance of a key goes in the nth
+           pass. Folding the repeats together here instead would mean restating the
+           conflict clause, hand-set flags and all, in TypeScript. */
+        const passes: NewTransaction[][] = [];
+        const seen = new Map<string, number>();
+        for (const row of incoming) {
+          const nth = seen.get(key(row)) ?? 0;
+          seen.set(key(row), nth + 1);
+          (passes[nth] ??= []).push(row);
+        }
+
+        return onClient((outer) => outer.transaction(async (inner) => {
+          const tx = inner as unknown as Tx;
+          await requireOwnedAccount(tx, ...new Set(incoming.map((r) => r.accountId)));
+
+          let inserted = 0;
+          for (const pass of passes) {
+            for (let at = 0; at < pass.length; at += UPSERT_BATCH) {
+              let rows = pass.slice(at, at + UPSERT_BATCH);
+              /* ONE STATEMENT HAS ONE `SET`, AND WHAT IT MAY SET DEPENDS ON THE ROW:
+                 a fact left out keeps the stored value. So rows stating different
+                 facts cannot share the update. But updating them group by group
+                 would also INSERT group by group and number a day's new rows out of
+                 order, so a mixed batch inserts its new rows first, all together;
+                 only the rows that already exist are then split. */
+              if (byStatedFacts(rows).length > 1) {
+                const fresh = await tx.insert(t).values(rows.map((r) => ({ ...r, userId })))
+                  .onConflictDoNothing({ target: [t.accountId, t.externalId] })
+                  .returning({ accountId: t.accountId, externalId: t.externalId });
+                inserted += fresh.length;
+                const written = new Set(fresh.map(key));
+                rows = rows.filter((r) => !written.has(key(r)));
+              }
+              for (const group of byStatedFacts(rows)) {
+                const written = await tx.insert(t).values(group.map((r) => ({ ...r, userId })))
+                  .onConflictDoUpdate({
+                    target: [t.accountId, t.externalId],
+                    set: transactionConflictSet(group[0]!),
+                  })
+                  // `upsert` above argues `xmax = 0`.
+                  .returning({ inserted: sql<boolean>`xmax = 0` });
+                inserted += written.filter((r) => r.inserted).length;
+              }
+            }
+          }
+          return { inserted, updated: incoming.length - inserted };
+        }));
       },
 
       async find(id: number): Promise<Transaction | undefined> {

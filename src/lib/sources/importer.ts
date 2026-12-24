@@ -1,5 +1,5 @@
 import type { NewHolding } from "@/domain/store";
-import type { InternalReason } from "@/domain/transactions";
+import type { InternalReason, NewTransaction } from "@/domain/transactions";
 import { invalidate } from "@/lib/cache";
 import { transact, type Scope } from "@/lib/scope";
 import { applyRules, ruleGuard } from "@/lib/rules";
@@ -785,6 +785,7 @@ async function persist(
       if (mayDeliver(spansOf(b.accountId), route, b.date)) await tx.store.balances.record(b);
     }
 
+    const rows: NewTransaction[] = [];
     for (const t of result.transactions) {
       const accountId = rowAccount(t);
       /* ANOTHER ROUTE'S DAY: left out, counted and named, never compared. */
@@ -832,7 +833,7 @@ async function persist(
          re-import never touches them either way; passing `undefined` says
          honestly that a bank statement has no opinion about them rather than
          that it asserts they are empty. */
-      const upserted = await tx.store.transactions.upsert({
+      rows.push({
         accountId, date: t.date, amount: t.amount, currency: t.currency,
         description: t.description, counterparty: t.counterparty ?? null,
         externalId: t.externalId, categoryId, isInternal, internalReason,
@@ -865,9 +866,13 @@ async function persist(
         // #84: which Route delivered it. Insert only; the conflict clause skips it.
         route,
       });
-      if (upserted.inserted) summary.inserted++;
-      else summary.existing++;
     }
+    /* ONE CALL FOR THE WHOLE STATEMENT (#137): a call per row was two round trips
+       per row, and a full history is tens of thousands of them. The port promises
+       the result is the row-by-row one, repeated keys included. */
+    const written = await tx.store.transactions.upsertMany(rows);
+    summary.inserted = written.inserted;
+    summary.existing = written.updated;
 
     /* WHOSE SNAPSHOT IS IT, THOUGH. Holdings are replaced per source rather
        than appended to, which is right when the source REPORTS its positions —
