@@ -85,7 +85,7 @@ re-books, so both are inferred:
   and failing that out of the latest credits.
 - A credit re-books a reversal only when the reversal took back whole payments, the
   credit follows within five days, and it is within half of what was taken back. It
-  goes back on the original dates, in proportion. Any other credit is a payment of its
+  goes back on the original dates, in proportion and in whole cents. Any other credit is a payment of its
   own, on its own day.
 - Several reversals within those days are pooled, unless the credit is exactly the
   size of one of them. The first credit that qualifies closes what it re-books, so a

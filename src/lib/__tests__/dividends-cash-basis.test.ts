@@ -210,20 +210,26 @@ await eur("2023-08-03", -0.004, "Example Specks");
 await eur("2023-08-04", -0.001, "Example Specks");
 await eur("2023-08-05", 0.004, "Example Specks");
 
-/* 2 re-booked over three payments is 0.6667 each; the cent-rounded reversal of one
-   of them leaves a third of a cent that belongs to nobody. */
+/* 2 re-booked over three payments is 0.67, 0.66 and 0.67, so taking one back in whole
+   cents finds it and leaves the others alone. The same in small change. */
 for (const date of ["2023-01-01", "2023-02-01", "2023-03-01"]) await eur(date, 1, "Example Thirds");
 await eur("2023-03-10", -3, "Example Thirds");
 await eur("2023-03-11", 2, "Example Thirds");
 await eur("2023-06-01", 5, "Example Thirds");
 await eur("2023-07-01", -0.67, "Example Thirds");
-
-/* The same in small change, where the rounding is a twentieth of the amount. */
 for (const date of ["2023-01-01", "2023-02-01", "2023-03-01"]) await eur(date, 0.1, "Example Change");
 await eur("2023-03-10", -0.3, "Example Change");
 await eur("2023-03-11", 0.2, "Example Change");
 await eur("2023-06-01", 5, "Example Change");
 await eur("2023-07-01", -0.07, "Example Change");
+
+/* Restated over three payments, then taken back one by one until nothing is left. */
+for (const date of ["2023-01-01", "2023-02-01", "2023-03-01"]) await eur(date, 10, "Example Emptied");
+await eur("2023-03-10", -30, "Example Emptied");
+await eur("2023-03-11", 20, "Example Emptied");
+await eur("2023-04-01", -6.67, "Example Emptied");
+await eur("2023-04-02", -6.67, "Example Emptied");
+await eur("2023-04-03", -6.66, "Example Emptied");
 
 /* NOT PAYMENTS. A SELL of a fund called "Dividend Growth Fund" (movement), a
    reinvestment (a purchase) and cash interest. */
@@ -249,7 +255,7 @@ test(`the figures below are the ${adapter} adapter's`, () => {
 test("only dividends are payers: a SELL of a dividend-named fund, a reinvestment and interest are not", () => {
   assert.deepEqual(
     summary.payers.map((p) => p.name).sort(),
-    ["Example Bank", "Example Change", "Example Corrected", "Example Dual", "Example Ended", "Example Fifth", "Example Foods",
+    ["Example Bank", "Example Change", "Example Corrected", "Example Dual", "Example Emptied", "Example Ended", "Example Fifth", "Example Foods",
       "Example Lapsed", "Example Larger", "Example Limit", "Example Lowered", "Example Monthly", "Example Mover",
       "Example Netted", "Example Once", "Example Overdrawn", "Example Partly", "Example Raised",
       "Example Realty", "Example Rebook", "Example Regular", "Example Restated", "Example Sixth",
@@ -369,19 +375,19 @@ test("a reversal of more than was credited cannot be re-booked", () => {
   assert.deepEqual(paid("Example Overdrawn"), [["2023-07-03", 10]]);
 });
 
-test("AMOUNTS UNDER HALF A CENT ARE TOLD APART, and a rounding remainder is not a payment", () => {
+test("AMOUNTS UNDER HALF A CENT ARE TOLD APART", () => {
   const sliver = payer("Example Sliver").payments;
   assert.deepEqual(sliver.map((p) => p.date), ["2023-08-01", "2023-08-02"]);
   near(sliver[1]!.amount, 0.003, "what is left of the small one");
   assert.deepEqual(paid("Example Specks"), [["2023-08-02", 0.004]]);
-  const thirds = payer("Example Thirds").payments;
-  assert.deepEqual(thirds.map((p) => p.date), ["2023-01-01", "2023-02-01", "2023-06-01"]);
-  near(thirds[1]!.amount, 2 / 3, "the payment before is not nibbled");
-  near(thirds[2]!.amount, 5, "nor the one after");
-  const change = payer("Example Change").payments;
-  assert.deepEqual(change.map((p) => p.date), ["2023-01-01", "2023-02-01", "2023-06-01"]);
-  near(change[1]!.amount, 0.2 / 3, "the payment before is not nibbled, in small change");
-  near(change[2]!.amount, 5, "nor the one after, in small change");
+});
+
+test("A RE-BOOKING IS SHARED IN WHOLE CENTS, so the payments still add up to the cash", () => {
+  const cents = (name: string) => payer(name).payments.map((p) => [p.date, Math.round(p.amount * 1e6) / 1e6]);
+  assert.deepEqual(cents("Example Thirds"), [["2023-01-01", 0.67], ["2023-02-01", 0.66], ["2023-06-01", 5]]);
+  assert.deepEqual(cents("Example Change"), [["2023-01-01", 0.07], ["2023-02-01", 0.06], ["2023-06-01", 5]]);
+  assert.deepEqual(cents("Example Emptied"), []);
+  assert.equal(payer("Example Emptied").lastPaid, undefined);
 });
 
 test("A PAYER WITH NO PAYMENT LEFT HAS NO LAST PAYMENT", () => {

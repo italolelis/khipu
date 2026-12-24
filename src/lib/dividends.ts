@@ -84,16 +84,10 @@ export type DividendSummary = {
 export const REVERSED_MONTH_NOTE = "reversals exceeded payments this month";
 
 const DAY = 86_400_000;
-/** How close two amounts are to be read as the same, when matching a reversal: a
-    broker books whole cents, and a re-booking shared over payments does not. */
-const HALF_CENT = 0.005;
-/** What summing floats leaves of nothing (0.1 + 0.2 - 0.3), and the slack a limit is
-    compared with. NOT `HALF_CENT`: a payment under half a cent is still cash. */
+/** What summing floats leaves of nothing (0.1 + 0.2 - 0.3): two amounts this close are
+    the same one. Not half a cent, because a payment of 0.004 is still cash. */
 const FLOAT_RESIDUE = 1e-9;
-/** Under a cent there is no rounding to allow for, and half a cent calls 0.004 and
-    0.001 equal. */
-const same = (a: number, b: number) =>
-  Math.abs(a - b) < (Math.max(Math.abs(a), Math.abs(b)) < 0.01 ? FLOAT_RESIDUE : HALF_CENT);
+const same = (a: number, b: number) => Math.abs(a - b) <= FLOAT_RESIDUE;
 /** A credit this soon after a reversal can re-book it: the next working days, over a
     long weekend. Longer, and the next ordinary payment starts to fall inside. */
 const RESTATEMENT_DAYS = 5;
@@ -142,9 +136,9 @@ const CADENCE_DAYS: Record<Cadence, number> = {
  * reversed one, and the rhythm and the forecast went with it. What is left to guess is
  * an ordinary payment of about the same size landing within those days.
  *
- * A RE-BOOKING GOES BACK ON THE ORIGINAL DATES, in proportion: counted as a new
- * payment, a year restated in bulk became one payment of twelve months' size and lost
- * its rhythm.
+ * A RE-BOOKING GOES BACK ON THE ORIGINAL DATES, in proportion and in whole cents:
+ * counted as a new payment, a year restated in bulk became one payment of twelve
+ * months' size and lost its rhythm.
  *
  * Known limit: -10 and +9 booked on one day net to -1 before they reach here, which
  * comes off the latest payment, not the one restated.
@@ -159,22 +153,20 @@ function standing(rows: Booked[]): Booked[] {
   for (const r of rows) {
     if (r.booked < 0) {
       let owed = -r.booked;
-      const settled = () => same(-r.booked - owed, -r.booked);
       const exact = (c: Booked) => Number(same(c.booked, -r.booked));
       const order = credits.filter((c) => c.currency === r.currency && c.booked > FLOAT_RESIDUE).reverse()
         .sort((a, b) => exact(b) - exact(a));
       const taken: Array<{ from: Booked; booked: number }> = [];
       let whole = true;
       for (const from of order) {
-        if (settled()) break;
+        if (same(owed, 0)) break;
         const booked = Math.min(from.booked, owed);
-        // Zeroed here, since the last filter keeps any amount that is not nothing.
-        from.booked = same(from.booked, booked) ? 0 : from.booked - booked;
+        from.booked -= booked;
         owed -= booked;
-        whole &&= from.booked === 0;
+        whole &&= same(from.booked, 0);
         taken.push({ from, booked });
       }
-      if (whole && settled()) open.push({ on: r.date, currency: r.currency, taken });
+      if (whole && same(owed, 0)) open.push({ on: r.date, currency: r.currency, taken });
       continue;
     }
     const near = open.filter((o) => o.currency === r.currency
@@ -186,7 +178,17 @@ function standing(rows: Booked[]): Booked[] {
     const taken = used.flatMap((o) => o.taken);
     const total = sizeOf(taken);
     if (total > 0 && Math.abs(r.booked / total - 1) <= RESTATEMENT_RANGE + FLOAT_RESIDUE) {
-      for (const t of taken) t.from.booked += (t.booked * r.booked) / total;
+      /* IN WHOLE CENTS, as a broker books them, the last taking what is left. Shared
+         as fractions, 20 over three was 6.6667 each, a later reversal of 6.67 matched
+         none of them, and every tolerance for that lost or invented money elsewhere. */
+      let upTo = 0, given = 0;
+      taken.forEach((t, i) => {
+        upTo += t.booked;
+        const next = i === taken.length - 1 ? r.booked
+          : Math.min(r.booked, Math.round((upTo * r.booked * 100) / total) / 100);
+        t.from.booked += next - given;
+        given = next;
+      });
       open = open.filter((o) => !used.includes(o));
     } else {
       credits.push({ ...r, rate: r.amount / r.booked });
