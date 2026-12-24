@@ -33,11 +33,8 @@ payment's own date.**
   never a dividend of its own.
 - Conversion uses the rate on the payment date, never today's rate, as for any
   valuation.
-- Rhythm and the forecast read the payments left after reversals, and a reversal
-  is not a payment date. One booked on a later day comes out of the latest credit
-  of exactly its size in the same currency, failing that the latest credits. A
-  credit within 14 days of it re-books what it took, on the original dates. The
-  cash totals keep every row on its own day.
+- Rhythm and the forecast read only the days whose net is positive. A reversal
+  is not a payment date.
 - A row with a share movement is never a dividend and never income.
 
 **One predicate decides what is a dividend**: `DIVIDEND_TYPED`. The description
@@ -73,3 +70,22 @@ Rejected alternatives:
   or `Ausschüttung` drops out of dividends and income, and nothing fails. The
   target is also the same: the adapter declares the row a dividend, and the
   queries read that fact. One follow-up covers both.
+
+## Amendment (#31): a reversal on a later day, and a re-booking after it
+
+Rhythm and the forecast read only the days whose net is positive, so a credit
+reversed on a later day still stood as a payment, and its re-booking as a second one.
+They now read the payments left after both are applied. The cash totals are unchanged
+and keep every row on its own day.
+
+The ledger names neither the payment a reversal reverses nor the reversal a credit
+re-books, so both are inferred:
+
+- A reversal comes out of the latest credit of exactly its size in the same currency,
+  and failing that out of the latest credits.
+- A credit re-books a reversal only when the reversal took back whole payments, the
+  credit follows within five days, and it is within half of what was taken back. It
+  goes back on the original dates, in proportion. Any other credit is a payment of its
+  own, on its own day.
+- An amount put back is converted at the original payment's rate, so in the reader's
+  currency the payments need not add up to the cash total.

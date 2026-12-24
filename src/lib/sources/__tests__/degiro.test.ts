@@ -296,7 +296,7 @@ test("A REVERSED DIVIDEND IS NAMED IN A WARNING, so a reader knows a credit was 
 
   const said = result.warnings.join(" ");
   assert.match(said, /1 reversed dividend payment/);
-  assert.match(said, /net each reversal/);
+  assert.match(said, /does not say which payment a reversal belongs to/);
 });
 
 test("a reversed COUPON is not a dividend reversal, so the dividend warning does not count it", async () => {

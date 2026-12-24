@@ -118,6 +118,45 @@ await eur("2024-03-06", 10, "Example Raised");
 await eur("2024-03-07", -10, "Example Raised");
 await eur("2024-03-08", 11, "Example Raised");
 
+/* Trimmed by a correction, then the next ordinary payment eleven days later. */
+await eur("2024-04-30", 10, "Example Corrected");
+await eur("2024-05-03", -2, "Example Corrected");
+await eur("2024-05-14", 10, "Example Corrected");
+
+/* Taken back whole, then the regular payment ten days later, of the same size. */
+await eur("2024-01-15", 10, "Example Regular");
+await eur("2024-02-05", -10, "Example Regular");
+await eur("2024-02-15", 10, "Example Regular");
+
+/* The last day a credit is still a re-booking, and the first it is not. */
+await eur("2024-03-07", 10, "Example Fifth");
+await eur("2024-03-11", -10, "Example Fifth");
+await eur("2024-03-16", 10, "Example Fifth");
+await eur("2024-03-08", 10, "Example Sixth");
+await eur("2024-03-11", -10, "Example Sixth");
+await eur("2024-03-17", 10, "Example Sixth");
+
+/* A year re-booked in bulk at a tenth less. */
+for (const date of MONTHLY) await eur(date, 10, "Example Lowered");
+await eur("2025-01-20", -120, "Example Lowered");
+await eur("2025-01-21", 108, "Example Lowered");
+
+/* A quarter taken back for good, and one ordinary payment two days later. */
+for (const date of MONTHLY.slice(0, 3)) await eur(date, 10, "Example Ended");
+await eur("2024-03-25", -30, "Example Ended");
+await eur("2024-03-27", 10, "Example Ended");
+
+/* Re-booked once; the payment after it, inside the window, is not a second re-booking. */
+await eur("2024-03-09", 10, "Example Once");
+await eur("2024-03-10", -10, "Example Once");
+await eur("2024-03-11", 9, "Example Once");
+await eur("2024-03-13", 10, "Example Once");
+
+/* Two spellings of one payer: taken back under one and re-booked under the other, the same day. */
+await eur("2024-03-10", 10, "Example Spelled (A)");
+await eur("2024-06-10", -10, "Example Spelled (A)");
+await eur("2024-06-10", 10, "Example Spelled");
+
 /* NOT PAYMENTS. A SELL of a fund called "Dividend Growth Fund" (movement), a
    reinvestment (a purchase) and cash interest. */
 await row(t212, "2026-05-05", 100, "Dividend Growth Fund", "Dividend Growth Fund",
@@ -142,8 +181,10 @@ test(`the figures below are the ${adapter} adapter's`, () => {
 test("only dividends are payers: a SELL of a dividend-named fund, a reinvestment and interest are not", () => {
   assert.deepEqual(
     summary.payers.map((p) => p.name).sort(),
-    ["Example Bank", "Example Dual", "Example Foods", "Example Lapsed", "Example Monthly", "Example Mover",
-      "Example Raised", "Example Realty", "Example Rebook", "Example Restated", "Example Trim", "Example Utility"],
+    ["Example Bank", "Example Corrected", "Example Dual", "Example Ended", "Example Fifth", "Example Foods",
+      "Example Lapsed", "Example Lowered", "Example Monthly", "Example Mover", "Example Once", "Example Raised",
+      "Example Realty", "Example Rebook", "Example Regular", "Example Restated", "Example Sixth", "Example Spelled",
+      "Example Trim", "Example Utility"],
   );
 });
 
@@ -201,6 +242,36 @@ test("a payment long after a reversal is its own, not a re-booking", () => {
   assert.deepEqual(paid("Example Lapsed"), [["2024-06-04", 10]]);
 });
 
+test("A PAYMENT AFTER A PART-REVERSAL IS ITS OWN, not the reversed part coming back", () => {
+  assert.deepEqual(paid("Example Corrected"), [["2024-04-30", 8], ["2024-05-14", 10]]);
+});
+
+test("THE NEXT REGULAR PAYMENT AFTER A CLAW-BACK KEEPS ITS OWN DATE", () => {
+  assert.deepEqual(paid("Example Regular"), [["2024-02-15", 10]]);
+  assert.equal(payer("Example Regular").lastPaid, "2024-02-15");
+});
+
+test("a re-booking comes within five days of the reversal", () => {
+  assert.deepEqual(paid("Example Fifth"), [["2024-03-07", 10]]);
+  assert.deepEqual(paid("Example Sixth"), [["2024-03-17", 10]]);
+});
+
+test("A YEAR RE-BOOKED LOWER IS TWELVE LOWER PAYMENTS, none of them dropped", () => {
+  assert.deepEqual(paid("Example Lowered"), MONTHLY.map((date) => [date, 9]));
+});
+
+test("one ordinary payment does not bring back a quarter that was taken away", () => {
+  assert.deepEqual(paid("Example Ended"), [["2024-03-27", 10]]);
+});
+
+test("a reversal is re-booked once", () => {
+  assert.deepEqual(paid("Example Once"), [["2024-03-09", 9], ["2024-03-13", 10]]);
+});
+
+test("a reversal and re-booking on one day net, whichever spelling each carries", () => {
+  assert.deepEqual(paid("Example Spelled"), [["2024-03-10", 10]]);
+});
+
 test("A PAYER WITH NO PAYMENT LEFT HAS NO LAST PAYMENT", () => {
   assert.equal(payer("Example Utility").lastPaid, undefined);
 });
@@ -238,7 +309,8 @@ test("TRADING 212'S NO-DASH WORDING IS A DIVIDEND, in euros, with nothing to sub
 
 test("the total is cash: signed, converted, and counted once", () => {
   // Mover's 2 is the currency movement: 10 EUR came in and 8 EUR went back out.
-  near(summary.totalReceived, 8 + 9 + 0 + 3 + 10 + 2 + (120 + 39 + 35 + 47 + 10 + 11), "totalReceived");
+  near(summary.totalReceived, 8 + 9 + 0 + 3 + 10 + 2 + (120 + 39 + 35 + 47 + 10 + 11)
+    + (18 + 10 + 10 + 10 + 108 + 10 + 19 + 10), "totalReceived");
   assert.equal(summary.unconverted, undefined, "every currency here has a rate");
 });
 

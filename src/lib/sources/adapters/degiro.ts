@@ -510,7 +510,8 @@ function parseAccountStatement(rows: string[][], fileName: string): FetchResult 
   if (reversals) {
     warnings.push(
       `${plural(reversals, "reversed dividend payment")} imported. Cash nets to what was paid, ` +
-      `and the dividend figures net each reversal against the payment it reverses.`,
+      `and so does the dividend total. The Statement does not say which payment a reversal belongs to, so the ` +
+      `list of payments takes it from the one of the same size, or else the latest.`,
     );
   }
   if (unknown.size) {

@@ -86,9 +86,12 @@ export const REVERSED_MONTH_NOTE = "reversals exceeded payments this month";
 const DAY = 86_400_000;
 /** A net smaller than this is nothing paid, or float residue from summing cents. */
 const HALF_CENT = 0.005;
-/** A credit this soon after a reversal re-books it. Brokers restate within days; the
-    shortest dividend rhythm is a month. */
-const RESTATEMENT_DAYS = 14;
+/** A credit this soon after a reversal can re-book it: the next working days, over a
+    long weekend. Longer, and the next ordinary payment starts to fall inside. */
+const RESTATEMENT_DAYS = 5;
+/** How far a re-booking may differ from what was taken back. The usual cause is
+    withholding tax put right, and going from 30% to none raises a net payment by 43%. */
+const RESTATEMENT_RANGE = 0.5;
 
 /** One payer-day-currency: `amount` in the reader's currency, `booked` in `currency`. */
 type Booked = { date: string; amount: number; currency: string; booked: number };
@@ -114,52 +117,76 @@ const CADENCE_DAYS: Record<Cadence, number> = {
 };
 
 /**
- * The payments left once reversals and re-bookings are applied, from rows in date
- * order. The ledger does not name the payment a reversal reverses, so it takes the
- * latest credit of exactly its size, and failing that the latest credits.
- * Known limit: SQL nets -10 and +9 booked on one day to -1, which comes off the
- * latest payment, not the one restated.
+ * The payments left once reversals and re-bookings are applied, from one row per day
+ * and currency in date order. THE LEDGER NAMES NEITHER THE PAYMENT A REVERSAL REVERSES
+ * NOR THE REVERSAL A CREDIT RE-BOOKS, so both are inferred, and only `days` and `total`
+ * are cash. A reversal takes the latest credit of exactly its size, and failing that
+ * the latest credits.
  *
- * A RE-BOOKING GOES BACK ON THE ORIGINAL DATES: counted as a new payment, a year
- * restated in bulk became one payment of twelve months' size and lost its rhythm.
+ * A CREDIT IS A PAYMENT OF ITS OWN UNLESS ALL OF IT SAYS RE-BOOKING: the reversal took
+ * back whole payments, the credit follows within `RESTATEMENT_DAYS`, and it is of
+ * comparable size. Anything looser moved the next ordinary payment onto the date of a
+ * reversed one, and the rhythm and the forecast went with it. What is left to guess is
+ * an ordinary payment of about the same size landing within those days.
+ *
+ * A RE-BOOKING GOES BACK ON THE ORIGINAL DATES, in proportion: counted as a new
+ * payment, a year restated in bulk became one payment of twelve months' size and lost
+ * its rhythm.
+ *
+ * Known limit: -10 and +9 booked on one day net to -1 before they reach here, which
+ * comes off the latest payment, not the one restated.
  *
  * NETTED IN THE CURRENCY BOOKED: converted at two days' rates, a full claw-back
  * leaves the rate movement behind as a payment.
  */
 function standing(rows: Booked[]): Booked[] {
   const credits: Array<Booked & { rate: number }> = [];
-  const taken: Array<{ from: Booked; booked: number; on: string }> = [];
+  /** Reversals of whole payments that nothing has re-booked yet. */
+  let open: Array<{ on: string; currency: string; taken: Array<{ from: Booked; booked: number }> }> = [];
   for (const r of rows) {
     if (r.booked < 0) {
       let owed = -r.booked;
-      const exact = (c: Booked) => Number(Math.abs(c.booked - owed) < HALF_CENT);
-      const order = credits.filter((c) => c.currency === r.currency).reverse()
+      const exact = (c: Booked) => Number(Math.abs(c.booked + r.booked) < HALF_CENT);
+      const order = credits.filter((c) => c.currency === r.currency && c.booked >= HALF_CENT).reverse()
         .sort((a, b) => exact(b) - exact(a));
+      const taken: Array<{ from: Booked; booked: number }> = [];
+      let whole = true;
       for (const from of order) {
+        if (owed < HALF_CENT) break;
         const booked = Math.min(from.booked, owed);
         from.booked -= booked;
         owed -= booked;
-        taken.push({ from, booked, on: r.date });
+        whole &&= from.booked < HALF_CENT;
+        taken.push({ from, booked });
       }
+      if (whole && owed < HALF_CENT) open.push({ on: r.date, currency: r.currency, taken });
+      continue;
+    }
+    const near = open.filter((o) => o.currency === r.currency
+      && Date.parse(r.date) - Date.parse(o.on) <= RESTATEMENT_DAYS * DAY);
+    const taken = near.flatMap((o) => o.taken);
+    const total = taken.reduce((sum, t) => sum + t.booked, 0);
+    if (total > 0 && Math.abs(r.booked / total - 1) <= RESTATEMENT_RANGE) {
+      for (const t of taken) t.from.booked += (t.booked * r.booked) / total;
+      open = open.filter((o) => !near.includes(o));
     } else {
-      let left = r.booked;
-      let rebooked: Booked | undefined;
-      for (const t of taken) {
-        if (t.from.currency !== r.currency
-          || Date.parse(r.date) - Date.parse(t.on) > RESTATEMENT_DAYS * DAY) continue;
-        const back = Math.min(t.booked, left);
-        if (back >= HALF_CENT) rebooked ??= t.from;
-        t.from.booked += back;
-        t.booked -= back;
-        left -= back;
-      }
-      // Re-booked higher, the excess is the same payment, not a second small one.
-      if (rebooked) rebooked.booked += left;
-      else credits.push({ ...r, rate: r.amount / r.booked });
+      credits.push({ ...r, rate: r.amount / r.booked });
     }
   }
   return credits.filter((c) => c.booked >= HALF_CENT)
     .map((c) => ({ ...c, amount: c.booked * c.rate }));
+}
+
+/** One row per day and currency: two spellings of one payer arrive as two. */
+function perDayAndCurrency(rows: Booked[]): Booked[] {
+  const sums = new Map<string, Booked>();
+  for (const { date, amount, currency, booked } of rows) {
+    const key = `${date}/${currency}`;
+    const prev = sums.get(key);
+    if (prev) { prev.amount += amount; prev.booked += booked; }
+    else sums.set(key, { date, amount, currency, booked });
+  }
+  return [...sums.values()].filter((r) => Math.abs(r.booked) >= HALF_CENT);
 }
 
 export function analyseDividends(scope: Scope, portfolioValue?: number): Promise<DividendSummary> {
@@ -226,8 +253,7 @@ async function computeDividends(scope: Scope, portfolioValue?: number): Promise<
 
   const today = Date.now();
   const payers: Payer[] = [...byPayer.entries()].map(([name, raw]) => {
-    // Credits before reversals within a day: two spellings of one payer are two rows.
-    raw.sort((a, b) => a.date.localeCompare(b.date) || b.booked - a.booked);
+    raw.sort((a, b) => a.date.localeCompare(b.date));
 
     // Brokers pay per lot, so one distribution can arrive as several rows on the
     // same date. Collapse by date before measuring rhythm — otherwise the median
@@ -241,7 +267,7 @@ async function computeDividends(scope: Scope, portfolioValue?: number): Promise<
     // RHYTHM, MEDIAN AND FORECAST COME FROM WHAT IS STILL STANDING. A reversal is
     // not a payment: as one it would pull the median to zero and the cadence to
     // nonsense. It still counts in `days` and `total`, which are cash.
-    const payments = perDate(standing(raw));
+    const payments = perDate(standing(perDayAndCurrency(raw)));
 
     const gaps: number[] = [];
     for (let i = 1; i < payments.length; i++) {
