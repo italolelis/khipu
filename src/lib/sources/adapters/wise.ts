@@ -1,4 +1,4 @@
-import { col, num, parseCsv, date as toDate } from "../csv";
+import { col, num, parseCsv, date as toDate, type Row } from "../csv";
 import type { FetchResult, RawAccount, RawTransaction, SourceAdapter } from "../types";
 
 /* ---------------------------------------------------------------------------
@@ -115,6 +115,28 @@ function instant(day: string, dateTime: string | undefined): string {
  */
 const tidy = (s: string) => s.replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim();
 
+/**
+ * WHAT A FOREIGN PAYMENT CHARGED, from the Exchange columns (#151).
+ *
+ * Only `Exchange To Amount` is a figure in the other currency: the file has no
+ * `Exchange From Amount`. So a payment OUT of this balance into another currency
+ * (a card payment abroad, a transfer to a BRL account) states what was charged,
+ * and money converted INTO this balance states nothing — `Exchange To` is then
+ * this balance's own currency. The other side would be `Amount ÷ Exchange Rate`,
+ * a figure Khipu worked out rather than one Wise stated, so it is not stored.
+ *
+ * `Exchange To Amount` is net of `Total fees` on a transfer (what the recipient
+ * got) and unsigned, so it takes the row's direction, as every original amount
+ * does (`RawTransaction.originalAmount`).
+ */
+function original(row: Row, rowCurrency: string, amount: number):
+  Pick<RawTransaction, "originalAmount" | "originalCurrency"> {
+  const to = (col(row, "Exchange To") ?? "").trim().toUpperCase();
+  const toAmount = num(col(row, "Exchange To Amount"));
+  if (!/^[A-Z]{3}$/.test(to) || to === rowCurrency || toAmount === undefined || amount === 0) return {};
+  return { originalAmount: Math.sign(amount) * Math.abs(toAmount), originalCurrency: to };
+}
+
 export const wiseAdapter: SourceAdapter = {
   id: "wise",
   name: "Wise",
@@ -137,6 +159,11 @@ export const wiseAdapter: SourceAdapter = {
     "personal accounts, so the file is the only route.",
   capabilities: {
     accounts: true, transactions: true, balances: "reports", holdings: false, incremental: false,
+    /* --- #157 --- */
+    /* #151: money out into another currency carries `Exchange To`; a payment from a
+       balance already in that currency is in it, so the row's own currency says so. */
+    originalAmounts: "records",
+    /* --- end #157 --- */
   },
 
   detect(fileName, head) {
@@ -227,6 +254,7 @@ export const wiseAdapter: SourceAdapter = {
       const payee = tidy(col(row, "Payee Name") ?? "");
       const payer = tidy(col(row, "Payer Name") ?? "");
       const counterparty = merchant || (amount < 0 ? payee : payer) || null;
+      const rowCurrency = (col(row, "Currency") ?? currency).toUpperCase();
 
       transactions.push({
         externalId: id,
@@ -235,7 +263,7 @@ export const wiseAdapter: SourceAdapter = {
         /* Wise's own figure, gross of fees. `Total fees` is a separate column and
            deliberately not subtracted — see note 3 at the top. */
         amount,
-        currency: (col(row, "Currency") ?? currency).toUpperCase(),
+        currency: rowCurrency,
         description: tidy(col(row, "Description") ?? "") || detailType || "Wise transaction",
         counterparty,
         /* Not an IBAN outside SEPA — a row can read "(260) 12345678-9", a
@@ -244,6 +272,7 @@ export const wiseAdapter: SourceAdapter = {
            carries, so it goes here rather than nowhere. */
         counterpartyIban: col(row, "Payee Account Number") ?? null,
         ...(OWN_MOVEMENT.has(detailType) ? { isInternal: true } : {}),
+        ...original(row, rowCurrency, amount),
       });
     }
 

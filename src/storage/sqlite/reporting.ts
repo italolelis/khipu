@@ -64,7 +64,7 @@ import type {
   OwnTransfer,
   MonthlySpend,
   Reporting,
-  RouteDayRow, RouteSpanRow, SecurityMove,
+  RecordingSinceRow, RouteDayRow, RouteSpanRow, SecurityMove,
   SourceHolding,
   SpareCharge,
   StoreCounts,
@@ -95,10 +95,16 @@ import type {
   /* --- wip/147-ai-goals --- */
   AiSpend,
   TransactionText,
+  WindowSpendLine, // #155
   UncategorisedTransaction,
   /* --- end wip/147-ai-goals --- */
 } from "@/domain/store";
 import { sourcePrefix, sqlIn } from "../sql";
+
+/* EVERY ROW, FOR A READ ASKED WITHOUT A `through` (#152). A date no transaction can
+   carry, bound rather than left out of the statement, so one query text serves both
+   the whole history and the Wrapped cutoff's partial month. */
+const EVERY_DAY = "9999-12-31";
 
 /* ===========================================================================
    khipu-private#145: THE THREE READS THAT NEED A COERCION, AND WHY IT IS NOT A MAPPER.
@@ -226,33 +232,33 @@ export function sqliteReporting(userId: UserId): Reporting {
       return rows.map((row) => row.currency);
     },
 
-    async monthlySpend(base: string, brokers: readonly string[]): Promise<MonthlySpend[]> {
+    async monthlySpend(base: string, brokers: readonly string[], through = EVERY_DAY): Promise<MonthlySpend[]> {
       /* NAMED PARAMETERS, WHICH IS WHAT LETS THE BASE CURRENCY BE BOUND AT ALL.
          `toBaseSql` inlines it because better-sqlite3 refuses to mix named
          parameters with positional ones, and its callers were positional. These
          queries are named throughout, so the expression can name `@base` three
          times and bind it once — see `./sql/monthly-spend.sql`. */
       return db.$client.prepare(queries("monthly-spend"))
-        .all({ userId, base, brokers: JSON.stringify(brokers) }) as MonthlySpend[];
+        .all({ userId, base, brokers: JSON.stringify(brokers), through }) as MonthlySpend[];
     },
 
-    async monthlyIncome(base: string, floor: number, brokers: readonly string[]): Promise<MonthlyIncome[]> {
+    async monthlyIncome(base: string, floor: number, brokers: readonly string[], through = EVERY_DAY): Promise<MonthlyIncome[]> {
       return db.$client.prepare(queries("monthly-income"))
-        .all({ userId, base, floor, brokers: JSON.stringify(brokers) }) as MonthlyIncome[];
+        .all({ userId, base, floor, brokers: JSON.stringify(brokers), through }) as MonthlyIncome[];
     },
 
-    async monthlyIncomeStreams(base: string, floor: number, brokers: readonly string[]): Promise<MonthlyIncomeStream[]> {
+    async monthlyIncomeStreams(base: string, floor: number, brokers: readonly string[], through = EVERY_DAY): Promise<MonthlyIncomeStream[]> {
       return db.$client.prepare(queries("income-streams"))
-        .all({ userId, base, floor, brokers: JSON.stringify(brokers) }) as MonthlyIncomeStream[];
+        .all({ userId, base, floor, brokers: JSON.stringify(brokers), through }) as MonthlyIncomeStream[];
     },
 
-    async ownTransfers(base: string): Promise<OwnTransfer[]> {
-      return db.$client.prepare(queries("own-transfers")).all({ userId, base }) as OwnTransfer[];
+    async ownTransfers(base: string, through = EVERY_DAY): Promise<OwnTransfer[]> {
+      return db.$client.prepare(queries("own-transfers")).all({ userId, base, through }) as OwnTransfer[];
     },
 
-    async monthlyPayers(base: string, floor: number, brokers: readonly string[]): Promise<MonthlyPayer[]> {
+    async monthlyPayers(base: string, floor: number, brokers: readonly string[], through = EVERY_DAY): Promise<MonthlyPayer[]> {
       return db.$client.prepare(queries("monthly-payers"))
-        .all({ userId, base, floor, brokers: JSON.stringify(brokers) }) as MonthlyPayer[];
+        .all({ userId, base, floor, brokers: JSON.stringify(brokers), through }) as MonthlyPayer[];
     },
 
     async categoryNodes(): Promise<CategoryNode[]> {
@@ -604,6 +610,13 @@ export function sqliteReporting(userId: UserId): Reporting {
         .all({ userId, accountIds: JSON.stringify(accountIds), from, to }) as RouteDayRow[];
     },
 
+    /* --- review fixes --- */
+    async recordingSince(accountIds: string[]): Promise<RecordingSinceRow[]> {
+      return db.$client.prepare(queries("recording-since"))
+        .all({ userId, accountIds: JSON.stringify(accountIds) }) as RecordingSinceRow[];
+    },
+    /* --- end review fixes --- */
+
     async balancesOn(accountIds: string[], day: string): Promise<Array<{ accountId: string; balance: number }>> {
       return db.$client.prepare(queries("balances-on"))
         .all({ userId, accountIds: JSON.stringify(accountIds), day }) as Array<{ accountId: string; balance: number }>;
@@ -668,5 +681,12 @@ export function sqliteReporting(userId: UserId): Reporting {
     },
 
     /* --- end wip/147-portfolio --- */
+
+    /* --- #155 --- */
+    async windowSpend(brokers: readonly string[], from: string, through: string): Promise<WindowSpendLine[]> {
+      return db.$client.prepare(queries("window-spend"))
+        .all({ userId, brokers: JSON.stringify(brokers), from, through }) as WindowSpendLine[];
+    },
+    /* --- end #155 --- */
   };
 }

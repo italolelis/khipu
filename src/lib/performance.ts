@@ -94,6 +94,12 @@ export type Performance = {
    * withholds `maxDrawdown` and `volatility` with this reason.
    */
   tradesWithheld?: string;
+  /**
+   * The accounts holding positions no trade rebuilds (`uncoveredHoldingAccounts`), by id
+   * and name: the ones `warnings` names. Read from TODAY's holdings, the only ones stored,
+   * so a caller with a window of its own decides which of them it covers (Wrapped).
+   */
+  uncoveredAccounts?: Array<{ id: string; name: string }>;
   /** Coverage caveats the UI must show rather than bury. */
   warnings: string[];
   benchmark?: BenchmarkSeries;
@@ -553,7 +559,12 @@ const COVERAGE_TOLERANCE = 0.01;
  * the old test passed, and the curve was short by the whole of the other
  * position.
  */
-async function accountsHoldingUncoveredPositions(scope: Scope, trades: Trade[]): Promise<string[]> {
+export async function accountsHoldingUncoveredPositions(scope: Scope, trades: Trade[]): Promise<string[]> {
+  return [...new Set((await uncoveredHoldingAccounts(scope, trades)).map((a) => a.name))];
+}
+
+/** The accounts `accountsHoldingUncoveredPositions` names, with their ids, once each. */
+export async function uncoveredHoldingAccounts(scope: Scope, trades: Trade[]): Promise<Array<{ id: string; name: string }>> {
   const rebuilt = new Map<string, number>();
   for (const t of trades) rebuilt.set(t.securityId, (rebuilt.get(t.securityId) ?? 0) + t.quantity);
 
@@ -604,19 +615,21 @@ async function accountsHoldingUncoveredPositions(scope: Scope, trades: Trade[]):
 
   // Named rather than listed by id: an account created by the app rather than
   // by an import has a uuid for an id, and "9e24e0be-… holds positions" is a
-  // sentence nobody can act on.
-  return [...new Set(uncovered.map((h) => h.account))];
+  // sentence nobody can act on. The id travels beside it for a caller that has
+  // to date the account (Wrapped).
+  const byId = new Map(uncovered.map((h) => [h.accountId, { id: h.accountId, name: h.account }]));
+  return [...byId.values()];
 }
 
 /**
  * The version of the calculation below, and part of every stored result's key.
  *
  * BUMP IT WHENEVER `computePerformance`'S OUTPUT CHANGES, which makes every
- * stored Precomputed result a miss (ADR-0042: the calculation's own version is
+ * stored Precomputed result a miss (ADR-0043: the calculation's own version is
  * an input too). `precomputed-performance.test.ts` pins the output on a fixed
  * fixture against this number, so a changed output without a bump fails CI.
  */
-export const PERFORMANCE_VERSION = 1;
+export const PERFORMANCE_VERSION = 2;
 
 /**
  * The inputs performance reads, by counter. A write to any of them makes a
@@ -627,7 +640,17 @@ const PERFORMANCE_INPUTS: InputCounter[] = [
   "transactions", "holdings", "accounts", "settings", "ownSecurities", "market",
 ];
 
-type PerformanceOptions = { from?: string; benchmarkSymbol?: string; benchmarkLabel?: string };
+/**
+ * The window a performance walk covers. `from` defaults to the first trade and
+ * `to` to today; both are inclusive ISO dates.
+ *
+ * `to` EXISTS FOR WRAPPED (#156): a year wrapped on 3 January still measures
+ * 1 January to the Wrapped cutoff, so "ends today" cannot be the only end. Every
+ * other caller passes none and gets exactly the walk it always had.
+ */
+export type PerformanceWindow = {
+  from?: string; to?: string; benchmarkSymbol?: string; benchmarkLabel?: string;
+};
 
 /**
  * Where a result for these options is stored: the parameters, the valuation
@@ -636,18 +659,21 @@ type PerformanceOptions = { from?: string; benchmarkSymbol?: string; benchmarkLa
  * THE REPORTING CURRENCY IS A PARAMETER though nothing passes it today: the
  * figures are in `BASE_CURRENCY`, and a stored result in one currency must
  * never answer for another. `benchmarkLabel` is in because it is in the output.
+ * `to` is in because a walk ending at the Wrapped cutoff is not the one ending
+ * today: without it the two share one key, and one is stored as the other.
  */
-export function performanceKey(opts: PerformanceOptions, day = iso(Date.now())): PrecomputedKey {
+export function performanceKey(opts: PerformanceWindow, day = iso(Date.now())): PrecomputedKey {
   return {
     params: JSON.stringify([
-      opts.from ?? null, opts.benchmarkSymbol ?? null, opts.benchmarkLabel ?? null, BASE_CURRENCY,
+      opts.from ?? null, opts.to ?? null,
+      opts.benchmarkSymbol ?? null, opts.benchmarkLabel ?? null, BASE_CURRENCY,
     ]),
     day,
     version: PERFORMANCE_VERSION,
   };
 }
 
-export function analysePerformance(scope: Scope, opts: PerformanceOptions = {}): Promise<Performance | null> {
+export function analysePerformance(scope: Scope, opts: PerformanceWindow = {}): Promise<Performance | null> {
   // The single most expensive computation in the app: two thousand days across
   // a hundred instruments, each with an as-of lookup and an FX conversion.
   //
@@ -668,9 +694,9 @@ export function analysePerformance(scope: Scope, opts: PerformanceOptions = {}):
  * while it runs moves a counter past the value read here, and the save is then
  * refused rather than leaving a superseded result stored as current.
  *
- * A GRANT READING NEVER REACHES THE STORE (ADR-0042 § 2), in either direction.
+ * A GRANT READING NEVER REACHES THE STORE (ADR-0043 § 2), in either direction.
  */
-async function shadowed(scope: Scope, opts: PerformanceOptions): Promise<Performance | null> {
+async function shadowed(scope: Scope, opts: PerformanceWindow): Promise<Performance | null> {
   /* ONE READING OF THE CLOCK, for the key and the curve both. They were two,
      and a calculation that straddled midnight saved a curve running to
      tomorrow under today's key. */
@@ -708,14 +734,14 @@ async function besideThePage<T>(what: string, step: () => Promise<T>): Promise<T
  * to store what was already stored, was the cost of shadow mode on a warm page.
  *
  * A HIT HERE STORES NOTHING NEW BY DEFINITION: same key, same counters, same
- * calculation version means the stored result is this one (ADR-0042).
+ * calculation version means the stored result is this one (ADR-0043).
  */
 async function saveUnlessStored(
   scope: Scope, key: PrecomputedKey, counters: Record<InputCounter, number>, result: Performance | null,
 ): Promise<void> {
   const stored = await scope.store.precomputed.read("performance", key);
   if (stored && PERFORMANCE_INPUTS.every((n) => stored.counters[n] === counters[n])) return;
-  /* A CACHE WRITE INSIDE A READ OPERATION, and allowed to be (ADR-0042 § A
+  /* A CACHE WRITE INSIDE A READ OPERATION, and allowed to be (ADR-0043 § A
      Precomputed save is a cache write): it changes no figure the reader sees,
      is rebuildable from the grain, and is refused if any input moved. So it
      takes no transaction of the Operation's and writes no audit row. */
@@ -723,7 +749,7 @@ async function saveUnlessStored(
 }
 
 async function computePerformance(
-  scope: Scope, opts: PerformanceOptions, end: string,
+  scope: Scope, opts: PerformanceWindow, day: string,
 ): Promise<Performance | null> {
   const trades = await loadTrades(scope);
   const warnings: string[] = [];
@@ -786,7 +812,8 @@ async function computePerformance(
   // contributes to today's portfolio and to nothing here. Saying so matters: a
   // curve labelled "your portfolio" that silently covers 80% of it is a more
   // convincing lie than no curve.
-  const uncovered = await accountsHoldingUncoveredPositions(scope, trades);
+  const uncoveredAccounts = await uncoveredHoldingAccounts(scope, trades);
+  const uncovered = [...new Set(uncoveredAccounts.map((a) => a.name))];
   if (uncovered.length) {
     warnings.push(
       `${uncovered.join(", ")} hold positions the trade history cannot rebuild, so those ` +
@@ -797,6 +824,12 @@ async function computePerformance(
   }
 
   const start = opts.from ?? trades[0]!.date;
+  const end = opts.to ?? day;
+  /* A FLOW AFTER `to` IS NOT IN THE WINDOW. The day loop below never reaches
+     one, but the XIRR flows are filtered by date rather than walked, so they say
+     so here. Only when `to` is given: without it the filter is the old one, and a
+     trade dated after today (a pending settlement) is still a flow as it was. */
+  const inWindow = (date: string) => date >= start && (opts.to === undefined || date <= end);
 
   // One point per calendar day. Simpler than a trading calendar, and the
   // as-of lookup makes non-trading days flat rather than missing.
@@ -902,10 +935,10 @@ async function computePerformance(
   const currentValue = points.at(-1)!.value;
   const totalInvested = points.at(-1)!.invested;
 
-  // XIRR over real cash flows, closed out with today's value as a final inflow.
+  // XIRR over real cash flows, closed out with the end date's value as a final inflow.
   const flows: Array<{ date: string; amount: number }> = [
-    ...priced.filter((t) => t.date >= start).map((t) => ({ date: t.date, amount: t.amount })),
-    ...income.filter((i) => i.date >= start).map((i) => ({ date: i.date, amount: i.amount })),
+    ...priced.filter((t) => inWindow(t.date)).map((t) => ({ date: t.date, amount: t.amount })),
+    ...income.filter((i) => inWindow(i.date)).map((i) => ({ date: i.date, amount: i.amount })),
     { date: points.at(-1)!.date, amount: currentValue },
   ].sort((a, b) => a.date.localeCompare(b.date));
 
@@ -935,6 +968,7 @@ async function computePerformance(
     absoluteGain: currentValue - totalInvested + dividendsReceived,
     dividendsReceived,
     ...(tradesWithheld ? { tradesWithheld } : {}),
+    ...(uncoveredAccounts.length ? { uncoveredAccounts } : {}),
     warnings, benchmark: indexBroken ? undefined : benchmark,
     byMonth: indexBroken ? [] : monthlyReturns(points),
     /* The comparison walks the two series it is handed and nothing else — no

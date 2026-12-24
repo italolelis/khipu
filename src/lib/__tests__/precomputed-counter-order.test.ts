@@ -6,7 +6,7 @@ import { scopeFor, transact, type Scope } from "@/lib/scope";
 /* ---------------------------------------------------------------------------
    TWO HELD TRANSACTIONS NEVER DEADLOCK ON A READER'S INPUT COUNTERS. #129.
 
-   ADR-0042: a write advances the reader's counters in its own transaction. On
+   ADR-0043: a write advances the reader's counters in its own transaction. On
    Postgres an advanced counter is a row lock held until COMMIT, so a held unit
    of work that advanced one counter per write call took them in the order its
    writes ran. An import writes transactions and then holdings; a price sync

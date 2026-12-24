@@ -2003,3 +2003,50 @@ test("RECLASSIFYING A ROW BACK TO COUNTABLE CLEARS WHO FLAGGED IT", async () => 
   assert.equal((await owner.store.transactions.find(row.id))?.internalReason, "own_name",
     "a patch that does not name the flag changed its author");
 });
+
+/* --- #155 --- */
+test("THE WINDOW'S SPENDING LINES: money out in the spend Buckets, with its text, and nothing else", async () => {
+  /* A scope of its own, so the rows the tests above write are not in the window. */
+  const s = scopeFor(randomUUID());
+  await s.store.users.ensure({ name: "Window spend" });
+  const account = await s.store.accounts.create({ name: "Current", institution: "parity", kind: "checking", currency: "EUR" });
+  const food = (await s.store.categories.create({ name: "Food", slug: "food", bucket: "variable" })).id;
+  const pay = await s.store.categories.create({ name: "Salary", slug: "salary", bucket: "income" });
+  const row = (date: string, amount: number, description: string, extra: Record<string, unknown> = {}) =>
+    s.store.transactions.create({
+      accountId: account.id, date, amount, currency: "EUR", description, externalId: `ws-${randomUUID()}`, ...extra,
+    });
+  await row("2026-03-01", -12.5, "CAFE", { categoryId: food, counterparty: "Cafe Kante" });
+  await row("2026-03-02", 3000, "SALARY", { categoryId: pay.id });
+  await row("2026-03-03", -700, "To savings", { isInternal: true });
+  await row("2026-02-28", -1, "BEFORE");
+  await row("2026-04-01", -1, "AFTER");
+
+  const lines = await s.store.reports.windowSpend([], "2026-03-01", "2026-03-31");
+  assert.deepEqual(lines, [
+    { date: "2026-03-01", description: "CAFE", counterparty: "Cafe Kante", spent: 12.5, currency: "EUR" },
+  ]);
+});
+/* --- end #155 --- */
+
+/* --- review fixes --- */
+test("WHEN A ROUTE FIRST RECORDED A COUNTRY AND AN ORIGINAL AMOUNT, over all history, manual rows left out", async () => {
+  const s = scopeFor(randomUUID());
+  await s.store.users.ensure({ name: "Recording since" });
+  const account = await s.store.accounts.create({ name: "Current", institution: "bunq", kind: "checking", currency: "EUR" });
+  const row = (date: string, extra: Record<string, unknown> = {}) => s.store.transactions.create({
+    accountId: account.id, date, amount: -1, currency: "EUR", description: date, externalId: `rs-${randomUUID()}`, ...extra,
+  });
+  await row("2025-01-01", { route: "api" });
+  await row("2025-03-01", { route: "api", country: "DE" });
+  await row("2025-02-01", { route: "api", country: "ES", isManual: true });
+  await row("2025-06-01", { route: "api", originalAmount: -2, originalCurrency: "GBP" });
+  await row("2024-12-01", { route: "statement" });
+
+  assert.deepEqual(await s.store.reports.recordingSince([account.id]), [
+    { accountId: account.id, institution: "bunq", route: "api", country: "2025-03-01", originalAmount: "2025-06-01" },
+    { accountId: account.id, institution: "bunq", route: "statement", country: null, originalAmount: null },
+  ]);
+  assert.deepEqual(await s.store.reports.recordingSince([]), []);
+});
+/* --- end review fixes --- */

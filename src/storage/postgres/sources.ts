@@ -109,7 +109,7 @@ const summaryColumns = {
 
 /** The scoped half: everything keyed on a user id. */
 export function sourceRepositories(userId: UserId, onClient: Runner, pending?: Pending) {
-  /* ADR-0042, #131: a write to this reader's own data advances its counters. */
+  /* ADR-0043, #131: a write to this reader's own data advances its counters. */
   const writing = writer(onClient, userId, pending);
   return {
     connections: {
@@ -450,7 +450,7 @@ export function sourceRepositories(userId: UserId, onClient: Runner, pending?: P
 ========================================================================== */
 
 /**
- * Move the shared `market` counter on by one, on `tx`. ADR-0042, #132.
+ * Move the shared `market` counter on by one, on `tx`. ADR-0043, #132.
  *
  * ON THE TRANSACTION THE WRITE IS IN, never through a second `onClient`: that
  * is another checkout, outside the write's transaction, so a rolled-back write

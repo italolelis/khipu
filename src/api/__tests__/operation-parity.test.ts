@@ -177,6 +177,12 @@ const UI_ONLY: Record<string, string> = {
   switchBankToConnection: "Moves bunq from its API to the bank connection: irreversible, made after reading five conditions on the screen, and followed by revoking a key in another application. The Operation refuses unless every condition holds, so an agent could add nothing but the click, which is the reader's.",
   confirmBankKeyRevoked: "Ends the reminder to revoke the retired API key in the bunq app. Only the reader knows whether they did, in an application an agent cannot see.",
   startBankConsent: "Starts a permission at the reader's bank: its answer is a URL the reader must open in their own browser, sign in at the bank and return through the callback under their session. An agent could only hand the URL to the owner, who starts it from Settings; the banks and their state are served by `GET /banks` and `GET /bank-connections`.",
+  /* --- #160 --- */
+  getWrappedShare: "The PNG behind Wrapped's share sheet, for the reader's own device share sheet, clipboard or download: an agent has no share sheet, and every value the image can carry (the rates, the return, the country count, the top Category, the animal) is in `GET /wrapped/{year}` already.",
+  /* --- end #160 --- */
+  /* --- #161 --- */
+  dismissWrappedNotice: "Hides the Overview's notice that a Wrapped year is ready, for that year: a screen's notice, which an agent never sees. Whether a year is open or wrapped is in `GET /wrapped/{year}`, whose two 404s say which.",
+  /* --- end #161 --- */
 };
 
 const DIRECTIVE = "use server";

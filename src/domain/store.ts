@@ -84,6 +84,9 @@ import type { TaxStore } from "./tax";
 /* --- #58 --- */
 import type { WorkExpenseStore } from "./work-expenses";
 /* --- end #58 --- */
+/* --- #152 --- */
+import type { WrappedStore } from "./wrapped";
+/* --- end #152 --- */
 
 /**
  * The identity everything is keyed on, restated here so this layer imports
@@ -346,6 +349,10 @@ export interface Store {
   /** Work expenses and the model's proposals about them, one row per Transaction. See `./work-expenses.ts`. */
   workExpenses: WorkExpenseStore;
   /* --- end #58 --- */
+  /* --- #152 --- */
+  /** Each Wrapped year, frozen when the reader wrapped it and never updated. See `./wrapped.ts`. */
+  wrapped: WrappedStore;
+  /* --- end #152 --- */
 
   /* --- wip/147-ai-goals ---------------------------------------------------
      GOALS, AND THE AI INFRASTRUCTURE TABLES.
@@ -367,7 +374,7 @@ export interface Store {
   /** The health score's daily snapshots. `./health-scores.ts`; ADR-0008. */
   healthScores: HealthScoreStore;
 
-  /** Precomputed results and their input counters. `./precomputed.ts`; ADR-0042. */
+  /** Precomputed results and their input counters. `./precomputed.ts`; ADR-0043. */
   precomputed: PrecomputedStore;
 
   /** The audit log, appended to by the Operation wrapper only. `./audit.ts`; ADR-0010. */
@@ -504,7 +511,7 @@ export type {
 export type {
   CoinPosition,
   MatchCandidate,
-  RouteDayRow, RouteSpanRow, SecurityMove,
+  RecordingSinceRow, RouteDayRow, RouteSpanRow, SecurityMove,
   SourceHolding,
   TradedSecurity,
 } from "./reporting";
@@ -602,3 +609,7 @@ export type {
   UncategorisedSpend,
 } from "./reporting";
 /* --- end wip/147-portfolio --- */
+
+/* --- #155 --- */
+export type { WindowSpendLine } from "./reporting";
+/* --- end #155 --- */

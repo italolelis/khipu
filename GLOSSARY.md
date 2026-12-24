@@ -1152,3 +1152,29 @@ API marks every figure either known or withheld, and a withheld one names the
 condition that would let it be stated.
 _Avoid_: Missing, unavailable, null — each says only that something is absent,
 which the reader already knows.
+
+### The year, wrapped
+
+Proposed with Khipu Wrapped (`docs/research/wrapped-proposal.md`, ADR-0042).
+Settled here first because "cutoff" is already taken by ADR-0040.
+
+**Wrapped**:
+A reader's year told as a story of cards, computed once when they press Wrap and
+frozen from then on. It is what the year was on the day it was wrapped: a later
+import or Rule change restates Cashflow, never a Wrapped year.
+_Avoid_: Report, review, summary — each suggests something kept current.
+
+**Wrapped cutoff**:
+The day of the year, set once for the instance (`KHIPU_WRAPPED_CUTOFF`, `MM-DD`,
+default 22 December), on which a year's Wrapped window ends. Wrapping opens the
+day after, so the cutoff's own day is in the story. Always written in full, because ADR-0040's
+cutoff is a per-user timestamp for ending sessions.
+_Avoid_: Cutoff on its own, deadline, release date.
+
+**Money personality**:
+The animal a Wrapped year gives the reader, from three measures the app already
+states (the savings rate, how much spending moved month to month, and how much of
+what was kept was invested), each against a published yardstick, never against
+other readers. Every animal is a compliment. When a measure cannot be taken, the
+reader gets the Egg, which says which one.
+_Avoid_: Score, rating, type — each reads as a grade.

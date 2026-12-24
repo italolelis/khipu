@@ -88,6 +88,25 @@ export type Capabilities = {
    */
   taxAtSource?: TaxAtSource;
   /* --- end #47 --- */
+  /* --- #157 --- */
+  /**
+   * WHETHER THIS SOURCE CAN SAY WHERE A PAYMENT WAS MADE (`RawTransaction.country`).
+   * `"records"`: it states the country of a payment made at a place, so a payment
+   * of its with no country was not made at one. ABSENT MEANS IT CANNOT, and a count
+   * of countries over its rows is only a floor: the Wrapped travel card says "at
+   * least" for as long as such a Source is in the year. Declared here, not read off
+   * the rows, because a Source that never records a country and one whose reader
+   * stayed home look the same in the table.
+   */
+  countries?: "records";
+  /**
+   * WHETHER THIS SOURCE CAN SAY WHAT A FOREIGN PAYMENT CHARGED
+   * (`RawTransaction.originalAmount`/`originalCurrency`). Absent means it cannot,
+   * and a payment it made in another currency reads as one in the account's own,
+   * so a count of currencies over its rows is only a floor.
+   */
+  originalAmounts?: "records";
+  /* --- end #157 --- */
 };
 
 /* --- #47 ---------------------------------------------------------------------
@@ -241,6 +260,27 @@ export type RawTransaction = {
   /** The Security a dividend or distribution was paid on, when the Source names it. */
   paidOnIsin?: string;
   /* --- end #47 --- */
+  /* --- #150 WHERE THE PAYMENT WAS MADE, AS THE SOURCE STATES IT --- */
+  /**
+   * The ISO 3166-1 alpha-2 country the Source states the payment was made in,
+   * upper case. ONLY WHEN THE SOURCE STATES IT: never inferred from a merchant's
+   * name, a currency or an IBAN, and unset means "not stated", never "home".
+   */
+  country?: string;
+  /* --- end #150 --- */
+  /* --- #151 WHAT A FOREIGN PAYMENT ACTUALLY CHARGED, AS THE SOURCE STATES IT --- */
+  /**
+   * The figure in the currency the payment was made in, when that is not the
+   * row's `currency`. SIGNED AS `amount` IS, whatever sign the Source wrote it
+   * with: N26 writes it unsigned, and a positive figure beside a payment out
+   * would read as money arriving. Both or neither: an adapter that has one
+   * without the other states neither. Never computed from a rate, and never
+   * set to a copy of `amount` on a domestic row.
+   */
+  originalAmount?: number;
+  /** ISO 4217, upper case, and never the row's own `currency`. */
+  originalCurrency?: string;
+  /* --- end #151 --- */
 };
 
 export type RawHolding = {

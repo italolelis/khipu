@@ -6,7 +6,7 @@ import { scopeFor, transact } from "@/lib/scope";
 
 /* ---------------------------------------------------------------------------
    THE PRECOMPUTED RESULT STORE'S ONE PROMISE: SAVE ONLY IF NOTHING MOVED.
-   ADR-0042, #130.
+   ADR-0043, #130.
 
    The store-parity shape — the adapter comes from `DATABASE_ADAPTER`, so
    `npm run test:unit` runs this on SQLite and `npm run test:pg` on Postgres,
@@ -72,7 +72,7 @@ test("A SAVE IS REFUSED WHEN ANY NAMED COUNTER MOVED SINCE IT WAS READ", async (
 });
 
 test("A COUNTER THE RESULT DOES NOT NAME DOES NOT REFUSE IT", async () => {
-  /* ADR-0042: each kind names the counters it depends on, so a renamed Category
+  /* ADR-0043: each kind names the counters it depends on, so a renamed Category
      does not discard portfolio performance. */
   const scope = await reader();
   const counters = await scope.store.precomputed.counters(["transactions"]);
@@ -115,7 +115,7 @@ test("A READER'S COUNTERS AND RESULTS ARE THEIR OWN", async () => {
 });
 
 test("A ROLLED-BACK ADVANCE MOVES NOTHING", async () => {
-  /* The counter moves in the write's own transaction (ADR-0042), so a write
+  /* The counter moves in the write's own transaction (ADR-0043), so a write
      that unwinds takes its advance with it. #131 builds every write path on
      this; it is checked here, on the primitive, on both adapters. */
   const scope = await reader();

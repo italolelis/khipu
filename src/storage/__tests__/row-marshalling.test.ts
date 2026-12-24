@@ -150,6 +150,9 @@ const TRANSACTION: Expected = {
   taxCountry: ["string", "null"],
   paidOn: ["string", "null"],
   /* --- end #47 --- */
+  country: ["string", "null"], // #150: ISO 3166-1 alpha-2, where the Source stated it
+  originalAmount: ["number", "null"], // #151: what a foreign payment charged
+  originalCurrency: ["string", "null"], // #151: ISO 4217, its currency
   route: ["string", "null"], // #84: which Route delivered it
 };
 

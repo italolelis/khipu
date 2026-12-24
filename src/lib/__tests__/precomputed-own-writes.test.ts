@@ -7,7 +7,7 @@ import { analysePerformance, performanceKey } from "@/lib/performance";
 /* ---------------------------------------------------------------------------
    A WRITE TO THE READER'S OWN DATA MAKES THEIR SAVED PERFORMANCE STALE. #131.
 
-   ADR-0042: a Precomputed result is current only while the counters it was
+   ADR-0043: a Precomputed result is current only while the counters it was
    built from are unchanged, and the storage adapter advances them in the same
    database transaction as the write — so no write path can forget. Each test
    here saves a result through `analysePerformance`, makes one kind of write
@@ -197,6 +197,43 @@ test("RE-IMPORTING A CHANGED TRANSACTION STILL MAKES IT STALE", async () => {
   };
   await f.scope.store.transactions.upsert(row);
   assert.equal(await currentAfter(f, (s) => s.store.transactions.upsert({ ...row, amount: 31 })), false);
+});
+
+test("A RE-IMPORT THAT FILLS IN WHERE OR IN WHAT A PAYMENT WAS MADE MAKES IT STALE, once", async () => {
+  /* #150, #151. Performance reads neither fact, so this over-invalidates on
+     purpose: the counter is the table's, and a list of columns performance does
+     not read is one a new read would silently outgrow. The second import of the
+     same facts changes nothing and must cost nothing. */
+  const f = await readerWithATrade();
+  const row = {
+    accountId: f.accountId, date: "2024-02-01", amount: -30, currency: "EUR",
+    description: "Card payment abroad", externalId: `${f.security}-abroad`,
+  };
+  await f.scope.store.transactions.upsert(row);
+
+  const located = { ...row, country: "US" };
+  assert.equal(await currentAfter(f, (s) => s.store.transactions.upsert(located)), false);
+  assert.equal(await currentAfter(f, (s) => s.store.transactions.upsert(located)), true);
+
+  const stated = { ...located, originalAmount: -33.5, originalCurrency: "USD" };
+  assert.equal(await currentAfter(f, (s) => s.store.transactions.upsert(stated)), false);
+  assert.equal(await currentAfter(f, async (s) => {
+    const { transaction } = await s.store.transactions.upsert(stated);
+    assert.equal(transaction.country, "US");
+    assert.equal(transaction.originalAmount, -33.5, "a no-op upsert must still return the stored facts");
+  }), true);
+});
+
+test("FREEZING A WRAPPED YEAR LEAVES THE SAVED RESULT CURRENT", async () => {
+  /* #152. A snapshot is a copy of the reader's figures, and performance never
+     reads it back, so storing one moves no input. */
+  const f = await readerWithATrade();
+  assert.equal(await currentAfter(f, async (s) => {
+    assert.equal(await s.store.wrapped.insert({
+      year: 2026, cutoff: "12-22", generatedAt: 0, factsVersion: 1, designVersion: "2026",
+      benchmarks: {}, inputsHash: "none", facts: {}, syncFailures: [],
+    }), true);
+  }), true);
 });
 
 test("RE-FILING AN UNCHANGED ACCOUNT LEAVES THE SAVED RESULT CURRENT", async () => {

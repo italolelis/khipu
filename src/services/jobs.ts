@@ -138,6 +138,7 @@ export const JOB_KIND_ACCESS: Readonly<Record<string, JobAccess>> = {
   "property-valuation": { read: ["khipu.property.read"] },
   prices: { read: ["khipu.portfolio.read"] },
   sync: { read: ["khipu.sources.read"] },
+  wrap: { read: ["khipu.wrapped.read"] },
 };
 
 export function accessFor(kind: string): JobAccess {

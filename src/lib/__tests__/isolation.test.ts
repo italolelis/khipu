@@ -696,3 +696,21 @@ test("one reader's Aggregator application, Consents and consent states are invis
   assert.equal((await alice.store.aggregator.consent("iso-bank"))?.sessionId, "alice-session");
   assert.deepEqual(await alice.store.aggregator.consumeConsentState(aliceState, NOW), { sourceId: "iso-bank" });
 });
+
+test("one reader's Wrapped year is invisible to another, and the same year coexists for both (#152)", async () => {
+  /* THE STORE, NOT THE SERVICE: `src/api/__tests__/wrapped.test.ts` proves the Service end to end,
+     and this is the gate every table passes. Two readers wrap the same year with figures of
+     wildly different size, so a leak shows as a wrong number rather than a missing row. */
+  const row = (year: number, moneyIn: number) => ({
+    year, cutoff: "12-22", generatedAt: 1_800_000_000, factsVersion: 1, designVersion: "2026",
+    benchmarks: [], inputsHash: "h", facts: { moneyIn }, syncFailures: [],
+  });
+  assert.equal(await alice.store.wrapped.insert(row(2026, 500_000)), true);
+  assert.equal(await bob.store.wrapped.insert(row(2026, 7)), true, "the same year is Bob's to wrap too");
+  assert.deepEqual((await alice.store.wrapped.snapshot(2026))?.facts, { moneyIn: 500_000 });
+  assert.deepEqual((await bob.store.wrapped.snapshot(2026))?.facts, { moneyIn: 7 });
+  assert.deepEqual(await bob.store.wrapped.years(), [2026]);
+  assert.equal(await alice.store.wrapped.insert(row(2026, 1)), false, "a wrapped year is never written again");
+  assert.deepEqual((await alice.store.wrapped.snapshot(2026))?.facts, { moneyIn: 500_000 });
+  assert.equal(await bob.store.wrapped.snapshot(2025), null);
+});

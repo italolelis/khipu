@@ -20,6 +20,7 @@ with legs as (
   from transactions t
   join accounts a on a.id = t.account_id and a.user_id = t.user_id
  where t.user_id = $1
+   and t.date <= $3
    and t.is_internal = true
    and t.internal_reason = 'own_name'
    and not (a.kind = 'credit' and t.amount > 0)

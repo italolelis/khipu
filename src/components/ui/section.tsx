@@ -62,7 +62,12 @@ export function Section({
   badges?: ReactNode;
   /** Pushed to the right of the header row. */
   actions?: ReactNode;
-  children: ReactNode;
+  /**
+   * The body. Optional for a card whose header IS the whole claim, such as the
+   * Overview's Wrapped notice (#161): an empty body still drew its padding and the
+   * card's gap, a blank band under a one-line card.
+   */
+  children?: ReactNode;
   className?: string;
   collapsible?: boolean;
   defaultOpen?: boolean;
@@ -117,7 +122,7 @@ export function Section({
           <p className="text-[13px] leading-relaxed text-foreground">{summary}</p>
         )}
       </CardHeader>
-      {shown && <CardContent className="flex flex-col gap-3">{children}</CardContent>}
+      {shown && children != null && <CardContent className="flex flex-col gap-3">{children}</CardContent>}
     </Card>
   );
 }

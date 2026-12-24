@@ -88,6 +88,10 @@ export const PERMISSION_RESOURCES = [
   /* #46: the Tax pack. Its own family, because a token that may read the
      portfolio is not thereby one that may read what the reader files. */
   "tax",
+  /* #152: Wrapped. Its own family, because the year's story is a summary of
+     everything else, and a token that may read one feature is not thereby one that
+     may read the year. */
+  "wrapped",
 ] as const;
 
 export type PermissionResource = (typeof PERMISSION_RESOURCES)[number];

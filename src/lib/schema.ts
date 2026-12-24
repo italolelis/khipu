@@ -107,6 +107,8 @@ export const periodSchema = z.object({
   })).optional(),
   /** Set true for a synthesised period such as an average of other periods. */
   derived: z.boolean().default(false),
+  /** The Sources a stored aggregate in this month accounts for; absent when the month is built from transactions alone (#152). */
+  covers: z.array(z.string()).optional(),
   /**
    * What the month's share trades sold over and above what they bought, when it
    * is more than nothing. A net sale is neither income nor saving: it leaves the
@@ -122,6 +124,18 @@ export const periodSchema = z.object({
    * income (`lib/own-transfers.ts`). Absent when there were none.
    */
   ownTransfers: z.object({ in: money, out: money, currency: z.string().min(3), unconverted: z.number().int().nonnegative().optional() }).optional(),
+  /**
+   * Transactions of the month's ADDITIVE Sources left out of its figures because their
+   * currency had no published rate on the day, by what they would have been: income,
+   * spending (fixed and variable) or investing. Absent when there were none. The
+   * coverage note says the same in words; this is the count a caller sums over months
+   * (Wrapped, which must withhold a rate whose income or investing is short).
+   */
+  unconverted: z.object({
+    income: z.number().int().nonnegative(),
+    spend: z.number().int().nonnegative(),
+    invest: z.number().int().nonnegative(),
+  }).optional(),
   lines: z.array(lineSchema).min(1),
 });
 

@@ -7,7 +7,7 @@ import type { UserId } from "@/domain/store";
 import { db } from "./client";
 
 /**
- * Move one reader's input counters on by one. ADR-0042, #131.
+ * Move one reader's input counters on by one. ADR-0043, #131.
  *
  * CALLED BY THE ADAPTER'S OWN WRITE METHODS, after their write and inside the
  * same `db.transaction`, so a write that rolls back takes its advance with it

@@ -121,7 +121,7 @@ export const getPerformance = defineOperation({
   name: "getPerformance",
   permission: "khipu.portfolio.read",
   /* STILL A READ, though `analysePerformance` saves a Precomputed result: that
-     save is a cache write (ADR-0042 § A Precomputed save is a cache write) —
+     save is a cache write (ADR-0043 § A Precomputed save is a cache write) —
      no figure changes, it is rebuildable, and a failure never fails the read. */
   kind: "read",
   run: async (ctx: Ctx, _input: void): Promise<PerformanceData> => {
