@@ -728,7 +728,7 @@ async function besideThePage<T>(what: string, step: () => Promise<T>): Promise<T
     const code = cause instanceof Error && "code" in cause ? cause.code : undefined;
     console.error(`[performance] the precomputed result could not ${what}`,
       err instanceof Error ? err.constructor.name : "Unknown",
-      typeof code === "string" && /^(?:[A-Z0-9]{5}|SQLITE_[A-Z_]+)$/.test(code) ? code : "");
+      typeof code === "string" && /^[A-Z0-9_]{5,40}$/.test(code) ? code : "");
     return undefined;
   }
 }

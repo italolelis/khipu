@@ -189,17 +189,21 @@ test("A SAVE THAT THROWS STILL LEAVES THE PAGE ITS FIGURE", async (t) => {
 
   const log = t.mock.method(console, "error", () => {});
   const marker = "private-result";
-  const cause = Object.assign(new Error(marker), { code: "23505" });
-  const failure = Object.assign(new Error(marker, { cause }), { params: [marker] });
-  const failing = withPrecomputed(scope, {
-    read: async () => null,
-    saveIfUnchanged: () => Promise.reject(failure),
-  });
-  assert.deepEqual(await analysePerformance(failing), expected);
-  assert.equal(log.mock.callCount(), 1);
-  const output = inspect(log.mock.calls[0].arguments);
-  assert.ok(!output.includes(marker));
-  assert.match(output, /23505/);
+  // A database's code, and the one a dropped connection carries.
+  for (const code of ["23505", "ECONNREFUSED"]) {
+    const cause = Object.assign(new Error(marker), { code });
+    const failure = Object.assign(new Error(marker, { cause }), { params: [marker] });
+    const failing = withPrecomputed(scope, {
+      read: async () => null,
+      saveIfUnchanged: () => Promise.reject(failure),
+    });
+    log.mock.resetCalls();
+    assert.deepEqual(await analysePerformance(failing), expected);
+    assert.equal(log.mock.callCount(), 1);
+    const output = inspect(log.mock.calls[0].arguments);
+    assert.ok(!output.includes(marker));
+    assert.match(output, new RegExp(code));
+  }
 });
 
 test("A COUNTER READ THAT THROWS STILL LEAVES THE PAGE ITS FIGURE", async () => {
