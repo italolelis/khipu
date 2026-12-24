@@ -123,6 +123,11 @@ await eur("2024-04-30", 10, "Example Corrected");
 await eur("2024-05-03", -2, "Example Corrected");
 await eur("2024-05-14", 10, "Example Corrected");
 
+/* Most of a payment taken back, then one of comparable size two days later. */
+await eur("2024-04-10", 10, "Example Partly");
+await eur("2024-04-12", -8, "Example Partly");
+await eur("2024-04-14", 10, "Example Partly");
+
 /* Taken back whole, then the regular payment ten days later, of the same size. */
 await eur("2024-01-15", 10, "Example Regular");
 await eur("2024-02-05", -10, "Example Regular");
@@ -182,7 +187,7 @@ test("only dividends are payers: a SELL of a dividend-named fund, a reinvestment
   assert.deepEqual(
     summary.payers.map((p) => p.name).sort(),
     ["Example Bank", "Example Corrected", "Example Dual", "Example Ended", "Example Fifth", "Example Foods",
-      "Example Lapsed", "Example Lowered", "Example Monthly", "Example Mover", "Example Once", "Example Raised",
+      "Example Lapsed", "Example Lowered", "Example Monthly", "Example Mover", "Example Once", "Example Partly", "Example Raised",
       "Example Realty", "Example Rebook", "Example Regular", "Example Restated", "Example Sixth", "Example Spelled",
       "Example Trim", "Example Utility"],
   );
@@ -244,6 +249,7 @@ test("a payment long after a reversal is its own, not a re-booking", () => {
 
 test("A PAYMENT AFTER A PART-REVERSAL IS ITS OWN, not the reversed part coming back", () => {
   assert.deepEqual(paid("Example Corrected"), [["2024-04-30", 8], ["2024-05-14", 10]]);
+  assert.deepEqual(paid("Example Partly"), [["2024-04-10", 2], ["2024-04-14", 10]]);
 });
 
 test("THE NEXT REGULAR PAYMENT AFTER A CLAW-BACK KEEPS ITS OWN DATE", () => {
@@ -310,7 +316,7 @@ test("TRADING 212'S NO-DASH WORDING IS A DIVIDEND, in euros, with nothing to sub
 test("the total is cash: signed, converted, and counted once", () => {
   // Mover's 2 is the currency movement: 10 EUR came in and 8 EUR went back out.
   near(summary.totalReceived, 8 + 9 + 0 + 3 + 10 + 2 + (120 + 39 + 35 + 47 + 10 + 11)
-    + (18 + 10 + 10 + 10 + 108 + 10 + 19 + 10), "totalReceived");
+    + (18 + 10 + 10 + 10 + 108 + 10 + 19 + 10 + 12), "totalReceived");
   assert.equal(summary.unconverted, undefined, "every currency here has a rate");
 });
 
