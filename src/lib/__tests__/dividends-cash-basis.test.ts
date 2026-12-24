@@ -390,6 +390,26 @@ test("A RE-BOOKING IS SHARED IN WHOLE CENTS, so the payments still add up to the
   assert.equal(payer("Example Emptied").lastPaid, undefined);
 });
 
+test("A YEAR OF LARGE PAYMENTS RESTATED IN BULK KEEPS ITS MONTHS, whatever adding them up drifts by", async () => {
+  // A reader of their own: millions would swamp the cent-exact totals above.
+  const large = scopeFor("d17d0000-0001-4001-8001-0000000000d2");
+  await large.store.users.ensure({ email: "div-large@example.invalid" });
+  const accountId = (await large.store.accounts.create({
+    sourceKey: "div-large", name: "Large", institution: "trading212", kind: "brokerage", currency: "EUR",
+  })).id;
+  const months = Array.from({ length: 12 }, (_, i) => `2023-${String(i + 1).padStart(2, "0")}-05`);
+  const booked = [...months.map((date) => [date, 299_600.01] as const),
+    ["2023-12-20", -3_595_200.12], ["2023-12-21", 3_595_200.12]] as const;
+  for (const [i, [date, amount]] of booked.entries()) {
+    await large.store.transactions.create({
+      accountId, date, amount, currency: "EUR", description: "Dividend Example Weighty",
+      counterparty: "Example Weighty", externalId: `div-large-${i}`,
+    });
+  }
+  const [weighty] = (await analyseDividends(large)).payers;
+  assert.deepEqual(weighty!.payments.map((p) => p.date), months);
+});
+
 test("A PAYER WITH NO PAYMENT LEFT HAS NO LAST PAYMENT", () => {
   assert.equal(payer("Example Utility").lastPaid, undefined);
 });

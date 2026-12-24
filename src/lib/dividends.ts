@@ -85,8 +85,9 @@ export const REVERSED_MONTH_NOTE = "reversals exceeded payments this month";
 
 const DAY = 86_400_000;
 /** What summing floats leaves of nothing (0.1 + 0.2 - 0.3): two amounts this close are
-    the same one. Not half a cent, because a payment of 0.004 is still cash. */
-const FLOAT_RESIDUE = 1e-9;
+    the same one. Far under half a cent, because a payment of 0.004 is still cash, and
+    far over the drift of a year of payments in the millions (about 1e-8). */
+const FLOAT_RESIDUE = 1e-5;
 const same = (a: number, b: number) => Math.abs(a - b) <= FLOAT_RESIDUE;
 /** A credit this soon after a reversal can re-book it: the next working days, over a
     long weekend. Longer, and the next ordinary payment starts to fall inside. */
