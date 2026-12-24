@@ -199,6 +199,43 @@ test("RE-IMPORTING A CHANGED TRANSACTION STILL MAKES IT STALE", async () => {
   assert.equal(await currentAfter(f, (s) => s.store.transactions.upsert({ ...row, amount: 31 })), false);
 });
 
+test("A RE-IMPORT THAT FILLS IN WHERE OR IN WHAT A PAYMENT WAS MADE MAKES IT STALE, once", async () => {
+  /* #150, #151. Performance reads neither fact, so this over-invalidates on
+     purpose: the counter is the table's, and a list of columns performance does
+     not read is one a new read would silently outgrow. The second import of the
+     same facts changes nothing and must cost nothing. */
+  const f = await readerWithATrade();
+  const row = {
+    accountId: f.accountId, date: "2024-02-01", amount: -30, currency: "EUR",
+    description: "Card payment abroad", externalId: `${f.security}-abroad`,
+  };
+  await f.scope.store.transactions.upsert(row);
+
+  const located = { ...row, country: "US" };
+  assert.equal(await currentAfter(f, (s) => s.store.transactions.upsert(located)), false);
+  assert.equal(await currentAfter(f, (s) => s.store.transactions.upsert(located)), true);
+
+  const stated = { ...located, originalAmount: -33.5, originalCurrency: "USD" };
+  assert.equal(await currentAfter(f, (s) => s.store.transactions.upsert(stated)), false);
+  assert.equal(await currentAfter(f, async (s) => {
+    const { transaction } = await s.store.transactions.upsert(stated);
+    assert.equal(transaction.country, "US");
+    assert.equal(transaction.originalAmount, -33.5, "a no-op upsert must still return the stored facts");
+  }), true);
+});
+
+test("FREEZING A WRAPPED YEAR LEAVES THE SAVED RESULT CURRENT", async () => {
+  /* #152. A snapshot is a copy of the reader's figures, and performance never
+     reads it back, so storing one moves no input. */
+  const f = await readerWithATrade();
+  assert.equal(await currentAfter(f, async (s) => {
+    assert.equal(await s.store.wrapped.insert({
+      year: 2026, cutoff: "12-22", generatedAt: 0, factsVersion: 1, designVersion: "2026",
+      benchmarks: {}, inputsHash: "none", facts: {}, syncFailures: [],
+    }), true);
+  }), true);
+});
+
 test("RE-FILING AN UNCHANGED ACCOUNT LEAVES THE SAVED RESULT CURRENT", async () => {
   const f = await readerWithATrade();
   const account = { name: "Broker", kind: "brokerage", currency: "EUR" } as const;

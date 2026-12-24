@@ -29,8 +29,8 @@ async function reader(): Promise<Scope> {
   return scope;
 }
 
-/** One purchase of a priced security, enough for a curve. */
-async function holdsOneFund(scope: Scope, security: string, symbol: string): Promise<void> {
+/** One purchase of a priced security, enough for a curve. Returns the account it sits in. */
+async function holdsOneFund(scope: Scope, security: string, symbol: string): Promise<string> {
   const shared = globalScope().shared;
   await shared.securities.upsert({ id: security, isin: null, name: "Shadow test fund", assetClass: null });
   await shared.securities.resolve(security, {
@@ -56,6 +56,7 @@ async function holdsOneFund(scope: Scope, security: string, symbol: string): Pro
     accountId, date: "2024-05-02", amount: 12, currency: "EUR",
     description: "Dividend from the shadow test fund", externalId: `${security}-div`,
   });
+  return accountId;
 }
 
 /** What the store holds for this reader and these options, parsed; undefined when nothing. */
@@ -84,6 +85,19 @@ test("THE PARAMETERS ARE PART OF THE KEY: a window is saved apart from the whole
   const windowed = await analysePerformance(scope, { from: "2024-03-01" });
   assert.deepEqual(await stored(scope), asSaved(plain));
   assert.deepEqual(await stored(scope, { from: "2024-03-01" }), asSaved(windowed));
+});
+
+test("THE END OF THE WINDOW IS PART OF THE KEY: a wrapped year is saved apart from a walk ending today", async () => {
+  /* #156: Wrapped passes `to`. Same start, same day, two different curves. */
+  const scope = await reader();
+  await holdsOneFund(scope, `SHADOW-T-${RUN}`, `SHT.${RUN}`);
+  const year = { from: "2024-03-01", to: "2024-05-31" };
+
+  const today = await analysePerformance(scope, { from: year.from });
+  const wrapped = await analysePerformance(scope, year);
+  assert.equal(wrapped?.points.at(-1)?.date, year.to);
+  assert.deepEqual(await stored(scope, { from: year.from }), asSaved(today));
+  assert.deepEqual(await stored(scope, year), asSaved(wrapped));
 });
 
 test("A READER WITH NO TRADES IS SHOWN NOTHING, as before, and that is what is saved", async () => {
@@ -116,21 +130,28 @@ test("A READING THROUGH A GRANT NEVER WRITES TO THE STORE", async () => {
 
    THE CLOCK IS FIXED because the curve runs to today: without it the output,
    and the hash, would change every night.
+
+   THE FIXTURE HOLDS A POSITION NO TRADE REBUILDS, because the pin sees only
+   what its fixture reaches: `uncoveredAccounts` joined the output (#156) and a
+   fixture without one hashed the same. The account's id is a fresh uuid, so it
+   is replaced by a word before hashing.
 --------------------------------------------------------------------------- */
-const PINNED = { version: 1, sha256: "b65d7551002914a9d693c512de5f2f365d3a59820fad3aa0ef0e5ccc968db7f0" };
+const PINNED = { version: 2, sha256: "9d234726e1e1d4825916a207c57156099535cceb9f2e9ccbddf0683f9da43706" };
 
 test("PERFORMANCE'S OUTPUT IS PINNED TO ITS CALCULATION VERSION", async (t) => {
   const scope = await reader();
   /* Fixed ids, not per-run ones: account names and security ids reach the
      output. The prices are rewritten each run, to the same values. */
-  await holdsOneFund(scope, "SHADOW-PIN", "SHPIN.TEST");
+  const accountId = await holdsOneFund(scope, "SHADOW-PIN", "SHPIN.TEST");
+  await scope.store.holdings.replaceAll([{ accountId, name: "Untraded pin fund", value: 500, shares: 5 }]);
 
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2024-07-01T12:00:00Z") });
   const output = await analysePerformance(scope);
   mock.timers.reset();
   assert.ok(output?.points.length, "the pinned fixture produced no curve, so the pin would pin nothing");
+  assert.ok(output.uncoveredAccounts?.length, "the pinned fixture no longer reaches the uncovered accounts");
 
-  const sha256 = createHash("sha256").update(JSON.stringify(output)).digest("hex");
+  const sha256 = createHash("sha256").update(JSON.stringify(output).replaceAll(accountId, "ACCOUNT")).digest("hex");
   assert.equal(PINNED.version, PERFORMANCE_VERSION,
     "PERFORMANCE_VERSION moved: re-pin `sha256` below to the new output, and `version` to match");
   assert.equal(sha256, PINNED.sha256,

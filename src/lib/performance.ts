@@ -629,7 +629,7 @@ export async function uncoveredHoldingAccounts(scope: Scope, trades: Trade[]): P
  * an input too). `precomputed-performance.test.ts` pins the output on a fixed
  * fixture against this number, so a changed output without a bump fails CI.
  */
-export const PERFORMANCE_VERSION = 1;
+export const PERFORMANCE_VERSION = 2;
 
 /**
  * The inputs performance reads, by counter. A write to any of them makes a
