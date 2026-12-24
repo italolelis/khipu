@@ -693,3 +693,14 @@ for (const [name, before, after, income, lines] of [
     assert.deepEqual(await budgetRows(w), lines);
   });
 }
+
+test("an unfiled card payment cannot refund spending at another institution", async () => {
+  const w = await world();
+  const card = await w.scope.store.accounts.create({
+    sourceKey: randomUUID(), name: "Card", institution: "amex", kind: "credit", currency: "EUR",
+  });
+  await w.row(1000, { accountId: card.id, categoryId: null, description: "Payment received" });
+  assert.doesNotMatch((await w.month())?.coverageNote ?? "", /Refunds cover/);
+  await w.row(-400, { categoryId: null });
+  assert.equal((await w.month())?.lines[0]?.amount, 400);
+});

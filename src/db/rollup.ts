@@ -586,6 +586,8 @@ export async function mergedPeriods(
          The coverage note is where it is accounted for. */
       if (r.amount == null || r.day != null) continue;
       if (r.month !== month || !additive.includes(r.institution)) continue;
+      // Unfiled card credits can only offset charges in their own institution subtotal.
+      if (r.categoryId == null && r.amount <= 0) continue;
       const key = r.categoryId ?? r.category;
       const prev = spent.get(key);
       if (prev) prev.amount += r.amount;
@@ -630,7 +632,7 @@ export async function mergedPeriods(
        netted against left a line. Dropped, it read as a month in which nothing happened. A ROW THAT
        IS NOT A REFUND DOES NOT MAKE ONE: a lone zero has `refunds` 0, so it stays absent, as on `main`. */
     const refundedAway = byCategory.size === 0 && !(unconverted.get(month) ?? 0) && txSpend.some((r) =>
-      r.month === month && r.day == null && additive.includes(r.institution) && r.refunds > 0);
+      r.month === month && r.day == null && additive.includes(r.institution) && r.categoryId != null && r.refunds > 0);
 
     /* A month may legitimately have income and no spending. Only skip it when
        there is nothing at all to say — building the month list from spending
