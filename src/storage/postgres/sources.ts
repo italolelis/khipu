@@ -446,36 +446,34 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
 export function marketRepositories(onClient: Runner) {
   return {
     prices: {
-      async latest(symbol: string): Promise<Close | undefined> {
-        return onClient(async (tx) => {
-          const [row] = await tx.select({
-            date: schema.prices.date,
-            close: schema.prices.close,
-            currency: schema.prices.currency,
-          }).from(schema.prices)
-            .where(eq(schema.prices.symbol, symbol))
-            .orderBy(desc(schema.prices.date)).limit(1);
-          return row;
-        });
+      /* THE LIST IS ONE ARRAY PARAMETER (`sql.param`, or the template spreads
+         it into one placeholder each, and 65,535 is the wire's limit). One
+         lateral top-one per symbol walks the `(symbol, date)` primary key
+         backwards to a single row, where grouping would read every close. */
+      async latestMany(symbols: string[]): Promise<Map<string, Close>> {
+        if (!symbols.length) return new Map();
+        const { rows } = await onClient((tx) => tx.execute<Close & { symbol: string }>(sql`
+          select asked.symbol, newest.date, newest.close, newest.currency
+          from unnest(${sql.param(symbols)}::text[]) as asked(symbol)
+          cross join lateral (
+            select ${schema.prices.date}, ${schema.prices.close}, ${schema.prices.currency}
+            from ${schema.prices} where ${schema.prices.symbol} = asked.symbol
+            order by ${schema.prices.date} desc limit 1
+          ) as newest`));
+        return new Map(rows.map(({ symbol, ...close }) => [symbol, close]));
       },
 
-      async lastDate(symbol: string): Promise<string | undefined> {
-        /* `max` OVER `text` IS `text`, NOT A `bigint`, so this needs no cast —
-           the trap `./sql/counts.sql` records reaches `count` and sums over
-           integers. Dates are stored as text on both adapters, so `max` is a
-           string comparison and `YYYY-MM-DD` sorts correctly as one.
-
-           `?? undefined` IS A TYPE CONVERSION AND NOT A FALLBACK. `max` over no
-           rows is null and the aggregate still returns one row; the port says
-           `undefined` for "no series", because a date the caller did not ask
-           for would make the first fetch incremental over a history that was
-           never there. */
-        return onClient(async (tx) => {
-          const [row] = await tx
-            .select({ d: sql<string | null>`max(${schema.prices.date})` })
-            .from(schema.prices).where(eq(schema.prices.symbol, symbol));
-          return row?.d ?? undefined;
-        });
+      async lastDates(symbols: string[]): Promise<Map<string, string>> {
+        if (!symbols.length) return new Map();
+        const { rows } = await onClient((tx) => tx.execute<{ symbol: string; date: string }>(sql`
+          select asked.symbol, newest.date
+          from unnest(${sql.param(symbols)}::text[]) as asked(symbol)
+          cross join lateral (
+            select ${schema.prices.date}
+            from ${schema.prices} where ${schema.prices.symbol} = asked.symbol
+            order by ${schema.prices.date} desc limit 1
+          ) as newest`));
+        return new Map(rows.map((row) => [row.symbol, row.date]));
       },
 
       async closes(symbol: string): Promise<number> {
