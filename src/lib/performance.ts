@@ -834,18 +834,17 @@ async function computePerformance(scope: Scope, opts: PerformanceWindow = {}): P
   const namesOf = (accounts: Array<{ id: string; name: string }>) => [...new Set(accounts.map((a) => a.name))].join(", ");
   if (uncovered.absent.length) {
     warnings.push(
-      `${namesOf(uncovered.absent)} hold positions the trade history cannot rebuild, so those ` +
-      `positions are absent from the curve and from every return figure here — though they ` +
-      `are still counted in the portfolio totals above. Import a full transaction export ` +
-      `for them to include them.`,
+      `${namesOf(uncovered.absent)} hold positions the trade history cannot rebuild. They are ` +
+      `counted in the portfolio totals above, but absent from the curve and every return figure ` +
+      `here. Import a full transaction export to include them.`,
     );
   }
   if (uncovered.partial.length) {
     warnings.push(
-      `${namesOf(uncovered.partial)} hold positions the trade history only partly rebuilds ` +
-      `(it sold more than it bought, or bought less than is held), so those positions are ` +
-      `partly present in the curve and in every return figure here, at the quantity the trades ` +
-      `give rather than the quantity held. Import a full transaction export to complete them.`,
+      `${namesOf(uncovered.partial)} hold positions the trade history only partly rebuilds (more ` +
+      `sold than bought, or fewer bought than held). They are partly present in the curve and ` +
+      `every return figure here, at the quantity the trades give. Import a full transaction ` +
+      `export to complete them.`,
     );
   }
 
