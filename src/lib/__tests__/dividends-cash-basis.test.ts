@@ -218,6 +218,13 @@ await eur("2023-03-11", 2, "Example Thirds");
 await eur("2023-06-01", 5, "Example Thirds");
 await eur("2023-07-01", -0.67, "Example Thirds");
 
+/* The same in small change, where the rounding is a twentieth of the amount. */
+for (const date of ["2023-01-01", "2023-02-01", "2023-03-01"]) await eur(date, 0.1, "Example Change");
+await eur("2023-03-10", -0.3, "Example Change");
+await eur("2023-03-11", 0.2, "Example Change");
+await eur("2023-06-01", 5, "Example Change");
+await eur("2023-07-01", -0.07, "Example Change");
+
 /* NOT PAYMENTS. A SELL of a fund called "Dividend Growth Fund" (movement), a
    reinvestment (a purchase) and cash interest. */
 await row(t212, "2026-05-05", 100, "Dividend Growth Fund", "Dividend Growth Fund",
@@ -242,7 +249,7 @@ test(`the figures below are the ${adapter} adapter's`, () => {
 test("only dividends are payers: a SELL of a dividend-named fund, a reinvestment and interest are not", () => {
   assert.deepEqual(
     summary.payers.map((p) => p.name).sort(),
-    ["Example Bank", "Example Corrected", "Example Dual", "Example Ended", "Example Fifth", "Example Foods",
+    ["Example Bank", "Example Change", "Example Corrected", "Example Dual", "Example Ended", "Example Fifth", "Example Foods",
       "Example Lapsed", "Example Larger", "Example Limit", "Example Lowered", "Example Monthly", "Example Mover",
       "Example Netted", "Example Once", "Example Overdrawn", "Example Partly", "Example Raised",
       "Example Realty", "Example Rebook", "Example Regular", "Example Restated", "Example Sixth",
@@ -369,7 +376,12 @@ test("AMOUNTS UNDER HALF A CENT ARE TOLD APART, and a rounding remainder is not 
   assert.deepEqual(paid("Example Specks"), [["2023-08-02", 0.004]]);
   const thirds = payer("Example Thirds").payments;
   assert.deepEqual(thirds.map((p) => p.date), ["2023-01-01", "2023-02-01", "2023-06-01"]);
-  near(thirds[2]!.amount, 5, "the next payment is not nibbled");
+  near(thirds[1]!.amount, 2 / 3, "the payment before is not nibbled");
+  near(thirds[2]!.amount, 5, "nor the one after");
+  const change = payer("Example Change").payments;
+  assert.deepEqual(change.map((p) => p.date), ["2023-01-01", "2023-02-01", "2023-06-01"]);
+  near(change[1]!.amount, 0.2 / 3, "the payment before is not nibbled, in small change");
+  near(change[2]!.amount, 5, "nor the one after, in small change");
 });
 
 test("A PAYER WITH NO PAYMENT LEFT HAS NO LAST PAYMENT", () => {
@@ -412,7 +424,7 @@ test("the total is cash: signed, converted, and counted once", () => {
   near(summary.totalReceived, 8 + 9 + 0 + 3 + 10 + 2 + (120 + 39 + 35 + 47 + 10 + 11)
     + (18 + 10 + 10 + 10 + 108 + 10 + 19 + 10 + 12)
     + (0.012 + 0 + 0.27 + 100 + 10 + 30 - 5)
-    + (100.003 + 0.004 + 6.33), "totalReceived");
+    + (100.003 + 0.004 + 6.33 + 5.13), "totalReceived");
   assert.equal(summary.unconverted, undefined, "every currency here has a rate");
 });
 

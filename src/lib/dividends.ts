@@ -84,14 +84,16 @@ export type DividendSummary = {
 export const REVERSED_MONTH_NOTE = "reversals exceeded payments this month";
 
 const DAY = 86_400_000;
-/** How close two amounts are to be read as the same, when matching a reversal. */
+/** How close two amounts are to be read as the same, when matching a reversal: a
+    broker books whole cents, and a re-booking shared over payments does not. */
 const HALF_CENT = 0.005;
-/** Within half a cent AND a hundredth: half a cent alone calls 0.004 and 0.001 equal. */
-const same = (a: number, b: number) =>
-  Math.abs(a - b) < Math.min(HALF_CENT, Math.max(Math.abs(a), Math.abs(b)) / 100);
 /** What summing floats leaves of nothing (0.1 + 0.2 - 0.3), and the slack a limit is
     compared with. NOT `HALF_CENT`: a payment under half a cent is still cash. */
 const FLOAT_RESIDUE = 1e-9;
+/** Under a cent there is no rounding to allow for, and half a cent calls 0.004 and
+    0.001 equal. */
+const same = (a: number, b: number) =>
+  Math.abs(a - b) < (Math.max(Math.abs(a), Math.abs(b)) < 0.01 ? FLOAT_RESIDUE : HALF_CENT);
 /** A credit this soon after a reversal can re-book it: the next working days, over a
     long weekend. Longer, and the next ordinary payment starts to fall inside. */
 const RESTATEMENT_DAYS = 5;
