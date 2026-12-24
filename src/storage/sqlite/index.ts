@@ -369,6 +369,26 @@ export function createStore(userId: UserId): Store {
     }
   }
 
+  /** The upsert itself, for a row whose account has already passed `requireOwnedAccount`. */
+  function upsertOwned(incoming: NewTransaction): Upserted {
+    const before = db.select({ id: schema.transactions.id })
+      .from(schema.transactions)
+      .where(and(
+        eq(schema.transactions.accountId, incoming.accountId),
+        eq(schema.transactions.externalId, incoming.externalId),
+      )).get();
+
+    const transaction = db.insert(schema.transactions)
+      .values({ ...incoming, userId })
+      .onConflictDoUpdate({
+        target: [schema.transactions.accountId, schema.transactions.externalId],
+        set: transactionConflictSet(incoming),
+      })
+      .returning().get();
+
+    return { transaction, inserted: before === undefined };
+  }
+
   /* ---------------------------------------------------------------------
      khipu-private#144: the property and loan aggregates. Six tables, one predicate each.
 
@@ -556,25 +576,23 @@ export function createStore(userId: UserId): Store {
            depends on, and `replicas: 1` is a correctness constraint ADR-0004
            states and dates. The `inserted` FLAG can be stale under a second
            writer; the ROW cannot, because the unique index is what enforces
-           idempotency and it is doing that in the statement below. */
+           idempotency and it is doing that in `upsertOwned`. */
         requireOwnedAccount(incoming.accountId);
 
-        const before = db.select({ id: schema.transactions.id })
-          .from(schema.transactions)
-          .where(and(
-            eq(schema.transactions.accountId, incoming.accountId),
-            eq(schema.transactions.externalId, incoming.externalId),
-          )).get();
+        return upsertOwned(incoming);
+      },
 
-        const transaction = db.insert(schema.transactions)
-          .values({ ...incoming, userId })
-          .onConflictDoUpdate({
-            target: [schema.transactions.accountId, schema.transactions.externalId],
-            set: transactionConflictSet(incoming),
-          })
-          .returning().get();
-
-        return { transaction, inserted: before === undefined };
+      async upsertMany(incoming: readonly NewTransaction[]): Promise<{ inserted: number; updated: number }> {
+        /* A LOOP, AND NOT A SMALLER VERSION OF THE POSTGRES BATCH. What that one
+           saves is the round trip, and there is none here: the driver is in this
+           process. So this side stays the plain statement of what the port
+           promises, which is what makes it worth comparing the other one to. */
+        for (const accountId of new Set(incoming.map((t) => t.accountId))) requireOwnedAccount(accountId);
+        return db.transaction(() => {
+          let inserted = 0;
+          for (const transaction of incoming) if (upsertOwned(transaction).inserted) inserted++;
+          return { inserted, updated: incoming.length - inserted };
+        });
       },
 
       async find(id: number): Promise<Transaction | undefined> {

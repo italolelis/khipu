@@ -2050,3 +2050,98 @@ test("WHEN A ROUTE FIRST RECORDED A COUNTRY AND AN ORIGINAL AMOUNT, over all his
   assert.deepEqual(await s.store.reports.recordingSince([]), []);
 });
 /* --- end review fixes --- */
+
+/* --- #137: the batched upsert, held to the one-row upsert it replaced in the importer --- */
+
+test("A BATCH LEAVES EXACTLY WHAT ONE UPSERT PER ROW WOULD, counts and order included", async () => {
+  /* THE ONE-ROW `upsert` IS THE SPECIFICATION HERE, so the same rows go through both,
+     into two accounts, and the accounts have to match column for column. What is being
+     hunted is absence: a field left out keeps the stored value, a null clears it, and a
+     statement writing many rows has one SET clause for all of them. So each optional
+     field is independently absent, null or set, keys repeat, and some rows were already
+     there with a flag a person set. The generator is seeded, so a failure repeats. */
+  let seed = 137;
+  const next = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % 65536 % n;
+  const pick = <T,>(values: readonly T[]): T => values[next(values.length)]!;
+  const category = await owner.store.categories.create({
+    name: "B batch", slug: `b-batch-${randomUUID()}`, bucket: "variable",
+  });
+  const optional = {
+    currency: ["EUR", "USD"], counterparty: ["A shop", null], categoryId: [category.id, null],
+    isInternal: [true, false], internalReason: ["manual", "adapter", "rule", null],
+    transferPeerAccountId: ["peer", null], securityId: ["IE00TEST0137", null], quantity: [2.5, null],
+    pricePerShare: [10, null], movement: ["trade", "transfer", null], ruleId: [7, null],
+    manualCategory: [true, false], isManual: [true, false], subscriptionLocked: [true, false],
+    note: ["a note", null], taxOf: ["pay-1", null], taxCountry: ["US", null], paidOn: ["US0000000137", null],
+    country: ["NL", "PT", null], originalAmount: [-12.5, null], originalCurrency: ["GBP", null],
+    route: ["api", "statement", null],
+  } as const;
+  const generate = (keys: number) => ({
+    date: `2026-04-0${1 + next(9)}`, amount: -next(1000) / 4, description: `row ${next(1000)}`,
+    externalId: `k${next(keys)}`,
+    // Now and then a key present and `undefined`, which must read as absent too.
+    ...Object.fromEntries(Object.entries(optional).flatMap(([key, values]) => {
+      const dice = next(5);
+      return dice < 2 ? [] : [[key, dice === 2 ? undefined : pick<unknown>(values)]];
+    })),
+  });
+
+  const oneByOne = await owner.store.accounts.create({ name: "B one by one" });
+  const batched = await owner.store.accounts.create({ name: "B batched" });
+  const stored = async (accountId: string) =>
+    (await owner.store.transactions.list({ accountId })).sort((a, b) => a.id - b.id)
+      .map(({ id: _id, accountId: _accountId, importedAt: _importedAt, ...rest }) => rest);
+
+  // Few keys: mostly repeats. Many: mostly new rows, over more than one statement.
+  for (const [size, keys] of [[60, 12], [60, 12], [1300, 2000], [1300, 2000]] as const) {
+    const rows = Array.from({ length: size }, () => generate(keys));
+    let inserted = 0;
+    for (const row of rows) {
+      const one = await owner.store.transactions.upsert({ ...row, accountId: oneByOne.id });
+      if (one.inserted) inserted++;
+    }
+    const many = await owner.store.transactions.upsertMany(rows.map((row) => ({ ...row, accountId: batched.id })));
+    assert.deepEqual(many, { inserted, updated: size - inserted });
+    assert.deepEqual(await stored(batched.id), await stored(oneByOne.id));
+  }
+});
+
+test("A BATCH NAMING ANOTHER READER'S ACCOUNT IS REFUSED WHOLE, on both adapters", async () => {
+  const mine = await owner.store.accounts.create({ name: "B batch mine" });
+  const theirs = await neighbour.store.accounts.create({ name: "B batch theirs" });
+  const base = { date: "2026-04-01", amount: -1, description: "theirs", externalId: "shared" };
+  await neighbour.store.transactions.upsert({ ...base, accountId: theirs.id });
+
+  await assert.rejects(
+    () => owner.store.transactions.upsertMany([
+      { ...base, accountId: mine.id, description: "mine" },
+      { ...base, accountId: theirs.id, description: "rewritten" },
+    ]),
+    /not yours/i,
+  );
+  assert.deepEqual(await owner.store.transactions.list({ accountId: mine.id }), [], "half the batch was written");
+  const [kept] = await neighbour.store.transactions.list({ accountId: theirs.id });
+  assert.equal(kept?.description, "theirs", "a batch rewrote another reader's row");
+});
+
+test("ONE KEY IN TWO ACCOUNTS IS TWO ROWS, and an empty batch is no work", async () => {
+  const a = await owner.store.accounts.create({ name: "B batch a" });
+  const b = await owner.store.accounts.create({ name: "B batch b" });
+  const base = { date: "2026-04-01", amount: -1, description: "x", externalId: "same" };
+  assert.deepEqual(
+    await owner.store.transactions.upsertMany([{ ...base, accountId: a.id }, { ...base, accountId: b.id }]),
+    { inserted: 2, updated: 0 },
+  );
+  assert.deepEqual(await owner.store.transactions.upsertMany([]), { inserted: 0, updated: 0 });
+});
+
+test("A BATCH THAT FAILS PARTWAY WRITES NONE OF IT, even outside a unit of work", async () => {
+  const account = await owner.store.accounts.create({ name: "B batch atomic" });
+  const rows = Array.from({ length: 700 }, (_, i) => ({
+    accountId: account.id, date: "2026-04-01", amount: -1, externalId: `r${i}`,
+    description: i === 650 ? null as unknown as string : "x",
+  }));
+  await assert.rejects(owner.store.transactions.upsertMany(rows));
+  assert.deepEqual(await owner.store.transactions.list({ accountId: account.id }), []);
+});
+/* --- end #137 --- */
