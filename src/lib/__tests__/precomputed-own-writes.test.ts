@@ -276,3 +276,28 @@ test("RE-VALUING A HOLDING AT THE SAME FIGURE LEAVES THE SAVED RESULT CURRENT", 
   assert.equal(await currentAfter(f, (s) =>
     s.store.holdings.value(holding.id, { ...valuation, marketValue: 1_200 })), false);
 });
+
+test("VALUING ONE HOLDING CHANGES NO OTHER, THE READER'S OWN OR ANYBODY ELSE'S", async () => {
+  /* The "only when something differs" terms are joined with `or`, inside an `and`
+     with the owner and the id. Unbracketed, every term after the first stood
+     alone: one valuation landed on every holding of every reader. The test above
+     has a single holding and could not see it. */
+  const [mine, theirs] = [await readerWithATrade(), await readerWithATrade()];
+  await mine.scope.store.holdings.replaceAll([
+    { accountId: mine.accountId, name: "Valued", value: 1_000, shares: 10 },
+    { accountId: mine.accountId, name: "Untouched", value: 2_000, shares: 20 },
+  ]);
+  await theirs.scope.store.holdings.replaceAll([
+    { accountId: theirs.accountId, name: "Somebody else's", value: 3_000, shares: 30 },
+  ]);
+  const read = async (f: Fixture) => (await f.scope.store.holdings.list())
+    .map((h) => [h.name, h.marketValue ?? null] as const).sort();
+  const valued = (await mine.scope.store.holdings.list()).find((h) => h.name === "Valued")!;
+
+  await mine.scope.store.holdings.value(valued.id, {
+    marketValue: 1_100, marketValueAsOf: "2024-03-01", marketValueSource: "test",
+  });
+
+  assert.deepEqual(await read(mine), [["Untouched", null], ["Valued", 1_100]]);
+  assert.deepEqual(await read(theirs), [["Somebody else's", null]]);
+});

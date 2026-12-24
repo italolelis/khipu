@@ -52,5 +52,7 @@ export function differs(table: Table, set: Record<string, unknown>): SQL {
     if (!column) throw new Error(`differs: ${key} is not a column of this table`);
     return sql`${column} is not ${is(value, SQL) ? value : sql.param(value, column)}`;
   });
-  return terms.length ? sql.join(terms, sql` or `) : sql`0`;
+  // Bracketed here, not by the caller: beside an owner check in an `and`, a bare
+  // `or` binds looser and matches every reader's rows.
+  return terms.length ? sql`(${sql.join(terms, sql` or `)})` : sql`0`;
 }
