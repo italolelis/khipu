@@ -28,7 +28,7 @@ import { globalScope } from "@/lib/scope";
 
 const symbol = (tag: string) => `SUMM${tag}${randomUUID().slice(0, 6).toUpperCase()}`;
 
-test("THE BATCH READ RETURNS WHAT `latest` AND `closes` RETURNED, symbol for symbol", async () => {
+test("THE BATCH READ RETURNS WHAT `latestMany` AND `closes` RETURN, symbol for symbol", async () => {
   const shared = globalScope().shared;
   const a = symbol("A");
   const b = symbol("B");
@@ -48,7 +48,7 @@ test("THE BATCH READ RETURNS WHAT `latest` AND `closes` RETURNED, symbol for sym
   const batch = await shared.prices.summaries([a, b]);
 
   for (const s of [a, b]) {
-    const latest = await shared.prices.latest(s);
+    const latest = (await shared.prices.latestMany([s])).get(s);
     const days = await shared.prices.closes(s);
     assert.deepEqual(batch.get(s), { ...latest!, days },
       `the batched summary for ${s} differs from the per-symbol pair`);
@@ -80,8 +80,8 @@ test("A SYMBOL WITH NO CLOSES IS ABSENT RATHER THAN ZEROED, and asking for none 
 
   const batch = await shared.prices.summaries([present, missing]);
   assert.equal(batch.has(missing), false, "a symbol with no closes got a key");
-  assert.equal(await shared.prices.latest(missing), undefined,
-    "the per-symbol read still answers with nothing");
+  assert.equal((await shared.prices.latestMany([missing])).size, 0,
+    "the price read still answers with nothing");
   assert.equal(await shared.prices.closes(missing), 0);
   assert.equal(batch.get(present)!.days, 1);
 

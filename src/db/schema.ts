@@ -479,6 +479,19 @@ export const transactions = sqliteTable(
   (t) => [
     uniqueIndex("tx_account_external").on(t.accountId, t.externalId),
     index("tx_date").on(t.date),
+    /* EACH ACCOUNT'S LATEST DAY, WHICH EVERY DASHBOARD PAGE ASKS FOR (#135).
+       `account-activity.sql` takes `max(date)` per account. Without this,
+       Postgres answered it by walking `tx_date` backwards past every other
+       account's rows, so the read grew with the whole ledger.
+
+       ASCENDING, though the latest day is wanted: read backwards it is
+       `DESC NULLS FIRST`, which is what `max()` asks for. Drizzle's `.desc()`
+       emits `DESC NULLS LAST`, and Postgres then never considers the index.
+
+       `account_id` LEADS, NOT `user_id`. SQLite keeps no statistics here, so an
+       index starting with `user_id` was also picked by every read that only
+       scopes to the reader, several of them many times slower for it. */
+    index("tx_account_user_date").on(t.accountId, t.userId, t.date),
     index("tx_category").on(t.categoryId),
     index("tx_subscription").on(t.subscriptionId),
   ],

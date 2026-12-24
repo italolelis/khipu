@@ -300,6 +300,9 @@ export const transactions = pgTable("transactions", {
   /* The idempotency key. Re-importing a month cannot double-count. */
   uniqueIndex("tx_account_external").on(t.accountId, t.externalId),
   index("tx_date").on(t.date),
+  /* Each account's latest day (#135). `schema.ts` carries the argument for the
+     column order and for leaving `date` ascending. */
+  index("tx_account_user_date").on(t.accountId, t.userId, t.date),
   index("tx_category").on(t.categoryId),
   index("tx_subscription").on(t.subscriptionId),
 ]);
