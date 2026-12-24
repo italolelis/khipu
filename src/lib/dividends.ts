@@ -84,8 +84,11 @@ export type DividendSummary = {
 export const REVERSED_MONTH_NOTE = "reversals exceeded payments this month";
 
 const DAY = 86_400_000;
-/** A net smaller than this is nothing paid, or float residue from summing cents. */
+/** How close two amounts are to be read as the same, when matching a reversal. */
 const HALF_CENT = 0.005;
+/** What summing floats leaves of nothing (0.1 + 0.2 - 0.3), and the slack a limit is
+    compared with. NOT `HALF_CENT`: a payment under half a cent is still cash. */
+const FLOAT_RESIDUE = 1e-9;
 /** A credit this soon after a reversal can re-book it: the next working days, over a
     long weekend. Longer, and the next ordinary payment starts to fall inside. */
 const RESTATEMENT_DAYS = 5;
@@ -123,6 +126,11 @@ const CADENCE_DAYS: Record<Cadence, number> = {
  * are cash. A reversal takes the latest credit of exactly its size, and failing that
  * the latest credits.
  *
+ * SEVERAL REVERSALS STILL OPEN ARE POOLED, unless a credit is exactly the size of one,
+ * and THE FIRST CREDIT THAT QUALIFIES CLOSES WHAT IT RE-BOOKS: a re-booking split over
+ * two days reads as a smaller re-booking and a payment. Share classes of one payer
+ * arrive here as one, so they net against each other (cash totals are unaffected).
+ *
  * A CREDIT IS A PAYMENT OF ITS OWN UNLESS ALL OF IT SAYS RE-BOOKING: the reversal took
  * back whole payments, the credit follows within `RESTATEMENT_DAYS`, and it is of
  * comparable size. Anything looser moved the next ordinary payment onto the date of a
@@ -147,16 +155,18 @@ function standing(rows: Booked[]): Booked[] {
     if (r.booked < 0) {
       let owed = -r.booked;
       const exact = (c: Booked) => Number(Math.abs(c.booked + r.booked) < HALF_CENT);
-      const order = credits.filter((c) => c.currency === r.currency && c.booked >= HALF_CENT).reverse()
+      const order = credits.filter((c) => c.currency === r.currency && c.booked > FLOAT_RESIDUE).reverse()
         .sort((a, b) => exact(b) - exact(a));
       const taken: Array<{ from: Booked; booked: number }> = [];
       let whole = true;
       for (const from of order) {
-        if (owed < HALF_CENT) break;
+        if (owed <= FLOAT_RESIDUE) break;
         const booked = Math.min(from.booked, owed);
         from.booked -= booked;
         owed -= booked;
-        whole &&= from.booked < HALF_CENT;
+        // Zeroed here, since the last filter keeps any amount that is not nothing.
+        if (from.booked < HALF_CENT) from.booked = 0;
+        whole &&= from.booked === 0;
         taken.push({ from, booked });
       }
       if (whole && owed < HALF_CENT) open.push({ on: r.date, currency: r.currency, taken });
@@ -164,16 +174,20 @@ function standing(rows: Booked[]): Booked[] {
     }
     const near = open.filter((o) => o.currency === r.currency
       && Date.parse(r.date) - Date.parse(o.on) <= RESTATEMENT_DAYS * DAY);
-    const taken = near.flatMap((o) => o.taken);
-    const total = taken.reduce((sum, t) => sum + t.booked, 0);
-    if (total > 0 && Math.abs(r.booked / total - 1) <= RESTATEMENT_RANGE) {
+    const sizeOf = (ts: Array<{ booked: number }>) => ts.reduce((sum, t) => sum + t.booked, 0);
+    // One reversal of exactly this size is the one re-booked; the others stay open.
+    const same = [...near].reverse().find((o) => Math.abs(sizeOf(o.taken) - r.booked) < HALF_CENT);
+    const used = same ? [same] : near;
+    const taken = used.flatMap((o) => o.taken);
+    const total = sizeOf(taken);
+    if (total > 0 && Math.abs(r.booked / total - 1) <= RESTATEMENT_RANGE + FLOAT_RESIDUE) {
       for (const t of taken) t.from.booked += (t.booked * r.booked) / total;
-      open = open.filter((o) => !near.includes(o));
+      open = open.filter((o) => !used.includes(o));
     } else {
       credits.push({ ...r, rate: r.amount / r.booked });
     }
   }
-  return credits.filter((c) => c.booked >= HALF_CENT)
+  return credits.filter((c) => c.booked > FLOAT_RESIDUE)
     .map((c) => ({ ...c, amount: c.booked * c.rate }));
 }
 
@@ -186,7 +200,7 @@ function perDayAndCurrency(rows: Booked[]): Booked[] {
     if (prev) { prev.amount += amount; prev.booked += booked; }
     else sums.set(key, { date, amount, currency, booked });
   }
-  return [...sums.values()].filter((r) => Math.abs(r.booked) >= HALF_CENT);
+  return [...sums.values()].filter((r) => Math.abs(r.booked) > FLOAT_RESIDUE);
 }
 
 export function analyseDividends(scope: Scope, portfolioValue?: number): Promise<DividendSummary> {
@@ -227,7 +241,7 @@ async function computeDividends(scope: Scope, portfolioValue?: number): Promise<
   const unconvertedOn: string[] = [];
   for (const r of stored) {
     // Credited and taken back the same day: not part of the history at all.
-    if (Math.abs(r.amount) < HALF_CENT) continue;
+    if (Math.abs(r.amount) <= FLOAT_RESIDUE) continue;
     const amount = toBase(r.amount, r.currency, r.date, rates);
     if (amount === null) { unconverted++; unconvertedOn.push(r.date); continue; }
     rows.push({ ...r, amount, booked: r.amount });

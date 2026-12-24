@@ -162,6 +162,42 @@ await eur("2024-03-10", 10, "Example Spelled (A)");
 await eur("2024-06-10", -10, "Example Spelled (A)");
 await eur("2024-06-10", 10, "Example Spelled");
 
+/* Under half a cent each, and nothing reversed them. */
+for (const date of ["2023-01-05", "2023-02-05", "2023-03-05"]) await eur(date, 0.004, "Example Tiny");
+
+/* Under half a cent, and taken back on a later day. */
+await eur("2023-01-06", 0.004, "Example Undone");
+await eur("2023-01-20", -0.004, "Example Undone");
+
+/* 0.1 + 0.2 - 0.3 on one day: whatever the sum leaves is not money. */
+await eur("2023-01-07", 0.1, "Example Residue");
+await eur("2023-01-07", 0.2, "Example Residue");
+await eur("2023-01-07", -0.3, "Example Residue");
+
+/* Re-booked at exactly half as much again. */
+await eur("2023-02-06", 0.18, "Example Limit");
+await eur("2023-02-07", -0.18, "Example Limit");
+await eur("2023-02-08", 0.27, "Example Limit");
+
+/* Two payments taken back on separate days, then only one of them re-booked. */
+for (const [name, back] of [["Example Larger", 100], ["Example Smaller", 10]] as const) {
+  await eur("2023-04-01", 100, name);
+  await eur("2023-04-02", 10, name);
+  await eur("2023-04-10", -100, name);
+  await eur("2023-04-11", -10, name);
+  await eur("2023-04-12", back, name);
+}
+
+/* One day, two spellings: the net is what happened, not the two rows. */
+await eur("2023-05-01", 10, "Example Netted");
+await eur("2023-06-01", -10, "Example Netted");
+await eur("2023-06-01", 30, "Example Netted (A)");
+
+/* More taken back than was ever credited: not a reversal of whole payments. */
+await eur("2023-07-01", 10, "Example Overdrawn");
+await eur("2023-07-02", -25, "Example Overdrawn");
+await eur("2023-07-03", 10, "Example Overdrawn");
+
 /* NOT PAYMENTS. A SELL of a fund called "Dividend Growth Fund" (movement), a
    reinvestment (a purchase) and cash interest. */
 await row(t212, "2026-05-05", 100, "Dividend Growth Fund", "Dividend Growth Fund",
@@ -187,9 +223,11 @@ test("only dividends are payers: a SELL of a dividend-named fund, a reinvestment
   assert.deepEqual(
     summary.payers.map((p) => p.name).sort(),
     ["Example Bank", "Example Corrected", "Example Dual", "Example Ended", "Example Fifth", "Example Foods",
-      "Example Lapsed", "Example Lowered", "Example Monthly", "Example Mover", "Example Once", "Example Partly", "Example Raised",
-      "Example Realty", "Example Rebook", "Example Regular", "Example Restated", "Example Sixth", "Example Spelled",
-      "Example Trim", "Example Utility"],
+      "Example Lapsed", "Example Larger", "Example Limit", "Example Lowered", "Example Monthly", "Example Mover",
+      "Example Netted", "Example Once", "Example Overdrawn", "Example Partly", "Example Raised",
+      "Example Realty", "Example Rebook", "Example Regular", "Example Restated", "Example Sixth", "Example Smaller",
+      "Example Spelled", "Example Tiny",
+      "Example Trim", "Example Undone", "Example Utility"],
   );
 });
 
@@ -278,6 +316,32 @@ test("a reversal and re-booking on one day net, whichever spelling each carries"
   assert.deepEqual(paid("Example Spelled"), [["2024-03-10", 10]]);
 });
 
+test("A PAYMENT UNDER HALF A CENT THAT NOTHING REVERSED IS STILL CASH AND STILL A PAYMENT", () => {
+  const tiny = payer("Example Tiny");
+  near(tiny.total, 0.012, "Tiny total");
+  assert.equal(tiny.count, 3);
+  assert.deepEqual(paid("Example Tiny").map(([date]) => date), ["2023-01-05", "2023-02-05", "2023-03-05"]);
+  assert.deepEqual(paid("Example Undone"), [], "reversed, however small");
+});
+
+test("a re-booking exactly half as high again is within the limit", () => {
+  assert.equal(payer("Example Limit").count, 1);
+  assert.equal(paid("Example Limit")[0]![0], "2023-02-06");
+});
+
+test("a re-booking the size of one open reversal re-books that one only", () => {
+  assert.deepEqual(paid("Example Larger"), [["2023-04-01", 100]]);
+  assert.deepEqual(paid("Example Smaller"), [["2023-04-02", 10]]);
+});
+
+test("two spellings are netted per day before anything is read as a reversal", () => {
+  assert.deepEqual(paid("Example Netted"), [["2023-05-01", 10], ["2023-06-01", 20]]);
+});
+
+test("a reversal of more than was credited cannot be re-booked", () => {
+  assert.deepEqual(paid("Example Overdrawn"), [["2023-07-03", 10]]);
+});
+
 test("A PAYER WITH NO PAYMENT LEFT HAS NO LAST PAYMENT", () => {
   assert.equal(payer("Example Utility").lastPaid, undefined);
 });
@@ -316,7 +380,8 @@ test("TRADING 212'S NO-DASH WORDING IS A DIVIDEND, in euros, with nothing to sub
 test("the total is cash: signed, converted, and counted once", () => {
   // Mover's 2 is the currency movement: 10 EUR came in and 8 EUR went back out.
   near(summary.totalReceived, 8 + 9 + 0 + 3 + 10 + 2 + (120 + 39 + 35 + 47 + 10 + 11)
-    + (18 + 10 + 10 + 10 + 108 + 10 + 19 + 10 + 12), "totalReceived");
+    + (18 + 10 + 10 + 10 + 108 + 10 + 19 + 10 + 12)
+    + (0.012 + 0 + 0.27 + 100 + 10 + 30 - 5), "totalReceived");
   assert.equal(summary.unconverted, undefined, "every currency here has a rate");
 });
 

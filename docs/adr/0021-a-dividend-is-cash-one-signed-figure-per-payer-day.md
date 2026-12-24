@@ -87,5 +87,9 @@ re-books, so both are inferred:
   credit follows within five days, and it is within half of what was taken back. It
   goes back on the original dates, in proportion. Any other credit is a payment of its
   own, on its own day.
+- Several reversals within those days are pooled, unless the credit is exactly the
+  size of one of them. The first credit that qualifies closes what it re-books, so a
+  re-booking split over two days reads as a smaller re-booking and a payment. Share
+  classes of one payer are netted together. Cash totals are unaffected by all three.
 - An amount put back is converted at the original payment's rate, so in the reader's
   currency the payments need not add up to the cash total.
