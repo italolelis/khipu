@@ -477,7 +477,7 @@ export function marketRepositories() {
           from json_each(${JSON.stringify(symbols)}) as asked
           join ${schema.prices} on ${schema.prices.symbol} = asked.value
            and ${schema.prices.date} =
-               (select max(date) from prices where symbol = asked.value)`);
+               (select max(date) from prices where symbol = asked.value and close > 0)`);
         return new Map(rows.map(({ symbol, ...close }) => [symbol, close]));
       },
 

@@ -118,10 +118,10 @@ export type SplitEvent = {
 /** The shared daily-close table, read and written. */
 export interface Prices {
   /**
-   * The most recent stored close for each of several symbols.
+   * The most recent positive stored close for each of several symbols.
    *
    * ONE ROUND TRIP (#136). `valueHoldings` asked once per holding: 500 round
-   * trips on Postgres for 500 symbols. A SYMBOL WITH NO CLOSES IS ABSENT from
+   * trips on Postgres for 500 symbols. A SYMBOL WITH NO POSITIVE CLOSES IS ABSENT from
    * the map rather than present with a zero, because never priced is a
    * different fact from priced at nothing. An empty list is an empty map.
    *
@@ -136,7 +136,7 @@ export interface Prices {
   /**
    * The last date a close is stored for, per symbol; absent for none.
    *
-   * SEPARATE FROM `latestMany()` THOUGH IT IS ONE FIELD OF IT, because the price
+   * INCLUDES NONPOSITIVE CLOSES UNLIKE `latestMany()`, because the price
    * sync asks this question for every symbol it is about to fetch and cares
    * about nothing else: it re-fetches from a few days before the last stored
    * close so a late correction still lands. Folding the two would read a close

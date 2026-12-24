@@ -470,7 +470,7 @@ export function marketRepositories(onClient: Runner) {
           from unnest(${sql.param(symbols)}::text[]) as asked(symbol)
           cross join lateral (
             select ${schema.prices.date}, ${schema.prices.close}, ${schema.prices.currency}
-            from ${schema.prices} where ${schema.prices.symbol} = asked.symbol
+            from ${schema.prices} where ${schema.prices.symbol} = asked.symbol and ${schema.prices.close} > 0
             order by ${schema.prices.date} desc limit 1
           ) as newest`));
         return new Map(rows.map(({ symbol, ...close }) => [symbol, close]));
