@@ -508,6 +508,29 @@ export const healthScores = pgTable("health_scores", {
   uniqueIndex("health_scores_user_day").on(t.userId, t.day),
 ]);
 
+/** Precomputed results, every kind in one table. `./schema.ts` § precomputedResults carries the argument. */
+export const precomputedResults = pgTable("precomputed_results", {
+  userId: userId(),
+  kind: text("kind").notNull(),
+  params: text("params").notNull(),
+  valuationDay: text("valuation_day").notNull(),
+  version: integer("version").notNull(),
+  counters: text("counters").notNull(),
+  result: text("result").notNull(),
+  recordedAt: integer("recorded_at").notNull().default(now),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.kind, t.params] }),
+]);
+
+/** The input counters. `./schema.ts` § precomputedCounters; `holder` is a user id or `market`. */
+export const precomputedCounters = pgTable("precomputed_counters", {
+  holder: text("holder").notNull(),
+  name: text("name").notNull(),
+  value: integer("value").notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.holder, t.name] }),
+]);
+
 /** Every write an Operation made, and who made it. See `./schema.ts` § apiAudit. */
 export const apiAudit = pgTable("api_audit", {
   id: serial("id").primaryKey(),

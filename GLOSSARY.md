@@ -11,7 +11,8 @@ language below exists to separate what is known from what is merely expected.
 
 **Transaction**:
 Value that has moved, imported from a bank or entered by hand. The grain of the
-whole system — every aggregate is derived from these on read.
+whole system — every aggregate is derived from these, on read or as a
+Precomputed result that must agree with reading them.
 
 Usually money, and it was defined as money until crypto arrived. A coin-to-coin
 swap moves none: it is still two Transactions, one disposing and one acquiring,
@@ -68,6 +69,15 @@ produce, and a refusal leaves the figure visibly missing rather than plausibly
 wrong.
 _Avoid_: Snapshot for the derived kind — a snapshot is something that was taken,
 and this was not.
+
+**Precomputed result**:
+A figure worked out from the reader's own Transactions and stored ahead of
+being asked for, so a page can show it without working it out again. It is only
+ever shown while the inputs it was built from are unchanged; otherwise the
+figure is worked out fresh, and the two must agree exactly. It never covers
+another Member's data.
+_Avoid_: Projection, which here means an Expectation; cache, which suggests a
+copy that may be stale.
 
 ### What is owned in markets
 

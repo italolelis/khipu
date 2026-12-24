@@ -1037,6 +1037,95 @@ export const healthScores = sqliteTable(
 );
 
 /**
+ * Precomputed results, every kind in one table. ADR-0043, extending ADR-0008.
+ *
+ * A figure worked out from the reader's own data and kept, so a page can show
+ * it without working it out again — but only while the inputs it was built
+ * from are unchanged (`precomputed_counters` below), and only for the reader's
+ * own data: a reading through a Grant never writes here. DELETABLE WHOLESALE
+ * WITHOUT LOSS: every row is rebuildable from the grain, so emptying the table
+ * costs one slow page load per reader and nothing else.
+ *
+ * ONE ROW PER (reader, kind, params). A later day or calculation version
+ * REPLACES the row rather than accumulating beside it: `valuation_day` and
+ * `version` are compared on read, not part of the key, because a result for
+ * yesterday is never shown today and there is nothing to keep it for.
+ *
+ * `counters` is the JSON object of input counters the result was built from;
+ * `result` is the serialised figure, only ever read back whole and never
+ * queried. Both are the calculation's to parse; a row that fails to parse is
+ * a miss.
+ *
+ * WHICH WRITES CHANGE EACH KIND'S INPUTS, as ADR-0008 requires:
+ *
+ *   performance  (`lib/performance.ts`, analysePerformance) — counters
+ *                `transactions` (every write to the table: trades, dividends,
+ *                transfer and internal flags, and the category and
+ *                subscription writes, which over-invalidate rather than risk
+ *                missing one; removing an account too), `holdings` (every
+ *                write; the uncovered-position warning), `accounts` (create,
+ *                update, remove, upsert: names appear in warnings and
+ *                currencies drive conversion), `settings` (every
+ *                `app_settings` write, so the benchmark; and `meta.save`, the
+ *                reporting currency), `ownSecurities` (the reader's own
+ *                `security_labels` and `security_overrides`, ADR-0041), and
+ *                the shared `market` counter (closing prices, FX rates,
+ *                splits, Security changes). Its parameters are the window's
+ *                start and end, the benchmark and the reporting currency; the
+ *                valuation day is today. #130 saves it in shadow mode only:
+ *                nothing reads it back for display yet.
+ *
+ *                THE ADAPTER ADVANCES THE READER COUNTERS (#131), inside each
+ *                write method and in the write's own transaction, so a new
+ *                caller cannot forget and a rolled-back write moves nothing.
+ *                A NEW WRITE METHOD ON ONE OF THOSE TABLES MUST DO THE SAME.
+ */
+export const precomputedResults = sqliteTable(
+  "precomputed_results",
+  {
+    userId: userId(),
+    /** `performance`, today the only kind. */
+    kind: text("kind").notNull(),
+    /** The calculation's own canonical string of its parameters. */
+    params: text("params").notNull(),
+    /** YYYY-MM-DD, the day the result is valued as of. */
+    valuationDay: text("valuation_day").notNull(),
+    /** The calculation's version constant when it was built. */
+    version: integer("version").notNull(),
+    counters: text("counters").notNull(),
+    result: text("result").notNull(),
+    recordedAt: integer("recorded_at").notNull().default(now),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.kind, t.params] })],
+);
+
+/**
+ * The input counters: the version of each kind of input. ADR-0043.
+ *
+ * Advanced by the storage adapter in the SAME transaction as the write that
+ * changes the input, so a new write path cannot forget it and a rolled-back
+ * write moves nothing. A counter with no row is 0.
+ *
+ * `holder` IS A USER ID, OR `market` FOR THE ONE SHARED COUNTER — prices and FX
+ * belong to no single reader. So it is not a foreign key: a row for `market`
+ * has no user to point at. User ids are UUIDs and cannot spell `market`. A
+ * deleted reader's counter rows are left behind; they are a few integers and
+ * mean nothing without the results, which do cascade.
+ *
+ * One counter per kind of input, not per reader, so a result names only what
+ * it depends on (`precomputed_results` above lists them per kind).
+ */
+export const precomputedCounters = sqliteTable(
+  "precomputed_counters",
+  {
+    holder: text("holder").notNull(),
+    name: text("name").notNull(),
+    value: integer("value").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.holder, t.name] })],
+);
+
+/**
  * Every write an Operation made, and who made it. ADR-0010 § Audit.
  *
  * APPEND-ONLY, AND WRITTEN ONLY BY THE OPERATION WRAPPER

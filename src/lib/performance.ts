@@ -1,6 +1,7 @@
 import { memo } from "@/lib/cache";
 import type { Scope } from "@/lib/scope";
-import { securityKeyFor, toBase } from "@/lib/prices/sync";
+import { BASE_CURRENCY, securityKeyFor, toBase } from "@/lib/prices/sync";
+import type { InputCounter, PrecomputedKey } from "@/domain/precomputed";
 import { loadFxRates, type FxRates } from "@/lib/money/currency";
 import { buildLots, type LotLedger, type LotRefusal, type LotTrade } from "@/lib/lots";
 import { isReward, rewardBasis } from "@/lib/rewards";
@@ -621,6 +622,25 @@ export async function uncoveredHoldingAccounts(scope: Scope, trades: Trade[]): P
 }
 
 /**
+ * The version of the calculation below, and part of every stored result's key.
+ *
+ * BUMP IT WHENEVER `computePerformance`'S OUTPUT CHANGES, which makes every
+ * stored Precomputed result a miss (ADR-0043: the calculation's own version is
+ * an input too). `precomputed-performance.test.ts` pins the output on a fixed
+ * fixture against this number, so a changed output without a bump fails CI.
+ */
+export const PERFORMANCE_VERSION = 2;
+
+/**
+ * The inputs performance reads, by counter. A write to any of them makes a
+ * stored result stale. `src/db/schema.ts` § precomputedResults names the writes;
+ * #131 and #132 are what advance them.
+ */
+const PERFORMANCE_INPUTS: InputCounter[] = [
+  "transactions", "holdings", "accounts", "settings", "ownSecurities", "market",
+];
+
+/**
  * The window a performance walk covers. `from` defaults to the first trade and
  * `to` to today; both are inclusive ISO dates.
  *
@@ -632,14 +652,110 @@ export type PerformanceWindow = {
   from?: string; to?: string; benchmarkSymbol?: string; benchmarkLabel?: string;
 };
 
+/**
+ * Where a result for these options is stored: the parameters, the valuation
+ * day and the calculation version. The reader is the store's own scope.
+ *
+ * THE REPORTING CURRENCY IS A PARAMETER though nothing passes it today: the
+ * figures are in `BASE_CURRENCY`, and a stored result in one currency must
+ * never answer for another. `benchmarkLabel` is in because it is in the output.
+ * `to` is in because a walk ending at the Wrapped cutoff is not the one ending
+ * today: without it the two share one key, and one is stored as the other.
+ */
+export function performanceKey(opts: PerformanceWindow, day = iso(Date.now())): PrecomputedKey {
+  return {
+    params: JSON.stringify([
+      opts.from ?? null, opts.to ?? null,
+      opts.benchmarkSymbol ?? null, opts.benchmarkLabel ?? null, BASE_CURRENCY,
+    ]),
+    day,
+    version: PERFORMANCE_VERSION,
+  };
+}
+
 export function analysePerformance(scope: Scope, opts: PerformanceWindow = {}): Promise<Performance | null> {
   // The single most expensive computation in the app: two thousand days across
   // a hundred instruments, each with an as-of lookup and an FX conversion.
-  return memo(`performance:${scope.userId}:${opts.from ?? ""}:${opts.to ?? ""}:${opts.benchmarkSymbol ?? ""}`,
-    () => computePerformance(scope, opts));
+  //
+  // THE MEMO KEY IS THE STORED KEY'S PARAMETERS, not a second spelling of them.
+  // It was `from` and `benchmarkSymbol` only, so two callers in one request
+  // asking for the same symbol under different labels shared one result — and
+  // `benchmarkLabel` is in the output. One list of what identifies a result.
+  return memo(`performance:${scope.userId}:${performanceKey(opts).params}`,
+    () => shadowed(scope, opts));
 }
 
-async function computePerformance(scope: Scope, opts: PerformanceWindow = {}): Promise<Performance | null> {
+/**
+ * The fresh result, which is what every page shows — and, in SHADOW MODE (#130),
+ * also saved as a Precomputed result. Nothing reads the saved copy back for
+ * display yet; #133 is the switch.
+ *
+ * THE COUNTERS ARE READ BEFORE THE CALCULATION, never after: a write that lands
+ * while it runs moves a counter past the value read here, and the save is then
+ * refused rather than leaving a superseded result stored as current.
+ *
+ * A GRANT READING NEVER REACHES THE STORE (ADR-0043 § 2), in either direction.
+ */
+async function shadowed(scope: Scope, opts: PerformanceWindow): Promise<Performance | null> {
+  /* ONE READING OF THE CLOCK, for the key and the curve both. They were two,
+     and a calculation that straddled midnight saved a curve running to
+     tomorrow under today's key. */
+  const day = iso(Date.now());
+  if (scope.grantedTo !== undefined) return computePerformance(scope, opts, day);
+  const key = performanceKey(opts, day);
+  const counters = await besideThePage("read its counters", () =>
+    scope.store.precomputed.counters(PERFORMANCE_INPUTS));
+  const result = await computePerformance(scope, opts, day);
+  if (counters) await besideThePage("save", () => saveUnlessStored(scope, key, counters, result));
+  return result;
+}
+
+/**
+ * Run one step of the shadow save, and never let it fail the page.
+ *
+ * THE SAVED COPY IS NEVER READ YET (#133 is the switch), so a store that cannot
+ * read its counters or cannot save — a lock timeout, a dropped connection —
+ * costs only the copy. Rejecting here took the whole page down over a row
+ * nothing shows. Logged, because a save that always fails is a #133 that would
+ * never hit.
+ */
+async function besideThePage<T>(what: string, step: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await step();
+  } catch (err) {
+    // Drizzle includes the reader and the entire result in the query error.
+    const cause = err instanceof Error ? err.cause ?? err : err;
+    const code = cause instanceof Error && "code" in cause ? cause.code : undefined;
+    console.error(`[performance] the precomputed result could not ${what}`,
+      err instanceof Error ? err.constructor.name : "Unknown",
+      typeof code === "string" && /^[A-Z0-9_]{5,40}$/.test(code) ? code : "");
+    return undefined;
+  }
+}
+
+/**
+ * Save the result unless the same key already holds one built from exactly
+ * these counters. Two thousand points stringified and written on every render,
+ * to store what was already stored, was the cost of shadow mode on a warm page.
+ *
+ * A HIT HERE STORES NOTHING NEW BY DEFINITION: same key, same counters, same
+ * calculation version means the stored result is this one (ADR-0043).
+ */
+async function saveUnlessStored(
+  scope: Scope, key: PrecomputedKey, counters: Record<InputCounter, number>, result: Performance | null,
+): Promise<void> {
+  const stored = await scope.store.precomputed.read("performance", key);
+  if (stored && PERFORMANCE_INPUTS.every((n) => stored.counters[n] === counters[n])) return;
+  /* A CACHE WRITE INSIDE A READ OPERATION, and allowed to be (ADR-0043 § A
+     Precomputed save is a cache write): it changes no figure the reader sees,
+     is rebuildable from the grain, and is refused if any input moved. So it
+     takes no transaction of the Operation's and writes no audit row. */
+  await scope.store.precomputed.saveIfUnchanged("performance", key, counters, JSON.stringify(result));
+}
+
+async function computePerformance(
+  scope: Scope, opts: PerformanceWindow, day: string,
+): Promise<Performance | null> {
   const trades = await loadTrades(scope);
   const warnings: string[] = [];
   if (!trades.length) return null;
@@ -713,7 +829,7 @@ async function computePerformance(scope: Scope, opts: PerformanceWindow = {}): P
   }
 
   const start = opts.from ?? trades[0]!.date;
-  const end = opts.to ?? iso(Date.now());
+  const end = opts.to ?? day;
   /* A FLOW AFTER `to` IS NOT IN THE WINDOW. The day loop below never reaches
      one, but the XIRR flows are filtered by date rather than walked, so they say
      so here. Only when `to` is given: without it the filter is the old one, and a

@@ -84,6 +84,18 @@ export type Scope = {
    * widening to `GlobalScope`. See that type for the argument.
    */
   shared: GlobalStore;
+  /**
+   * The Member this scope was handed to through a Grant; absent on the reader's
+   * own scope. ADR-0003's `grantedScope` is what will set it — it is not built
+   * yet — and the scope's `userId` stays the Member being READ, so every query
+   * and every isolation assertion is unchanged.
+   *
+   * WHY IT IS HERE AT ALL: a Precomputed result covers only the reader's own
+   * data (ADR-0043 § 2). A Grant reading is always worked out on read and never
+   * reaches that store, so revoking the Grant needs no cleanup — and the store
+   * cannot tell the two readings apart unless the scope says which it is.
+   */
+  grantedTo?: UserId;
 };
 
 /**

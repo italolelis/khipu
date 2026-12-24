@@ -57,6 +57,10 @@
 import { db } from "./client";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { HealthScorePoint, NewHealthScore } from "@/domain/health-scores";
+import {
+  MARKET_HOLDER, parsedCounters, type CounterValues, type InputCounter, type PrecomputedKey, type PrecomputedKind,
+  type ReaderCounter, type StoredPrecomputed,
+} from "@/domain/precomputed";
 import type { AuditEntry, NewAuditEntry } from "@/domain/audit";
 import type { StoredIdempotency } from "@/domain/idempotency";
 import type { NewStagedImport, StoredStagedImport } from "@/domain/staged-imports";
@@ -149,8 +153,9 @@ import { sqliteReporting } from "./reporting";
 import { gate } from "./serialise";
 /* khipu-private#146 — the import and price repositories, in their own file so that this one
    keeps a spread per store rather than eleven more blocks. See that file. */
-import { marketRepositories, sourceRepositories } from "./sources";
+import { advanceMarket, marketRepositories, sourceRepositories } from "./sources";
 import { aggregatorRepository } from "./aggregator";
+import { advanceCounters, differs } from "./counters";
 /* --- wip/147-jobs --- */
 import { jobRepository } from "./jobs";
 /* --- end wip/147-jobs --- */
@@ -469,7 +474,11 @@ export function createStore(userId: UserId): Store {
 
     accounts: {
       async create(account: NewAccount): Promise<Account> {
-        return db.insert(schema.accounts).values({ ...account, userId }).returning().get();
+        return db.transaction(() => {
+          const row = db.insert(schema.accounts).values({ ...account, userId }).returning().get();
+          advanceCounters(userId, ["accounts"]);
+          return row;
+        });
       },
 
       async update(id: string, changes: Partial<NewAccount>): Promise<Account> {
@@ -479,8 +488,12 @@ export function createStore(userId: UserId): Store {
            on no-row rather than returning undefined is from the same place: a
            silent no-op on another user's row looks exactly like an edit that
            did not stick. */
-        const updated = db.update(schema.accounts).set(changes)
-          .where(ownedAccount(id)).returning().get();
+        const updated = db.transaction(() => {
+          const row = db.update(schema.accounts).set(changes)
+            .where(ownedAccount(id)).returning().get();
+          if (row) advanceCounters(userId, ["accounts"]);
+          return row;
+        });
         if (!updated) {
           throw new Error(
             `Not found, or not yours. Scope ${userId} attempted to update account ${id}.`,
@@ -500,7 +513,12 @@ export function createStore(userId: UserId): Store {
       },
 
       async remove(id: string): Promise<void> {
-        db.delete(schema.accounts).where(ownedAccount(id)).run();
+        /* The account's transactions and holdings go with it (cascade), so
+           their counters move too. */
+        db.transaction(() => {
+          db.delete(schema.accounts).where(ownedAccount(id)).run();
+          advanceCounters(userId, ["accounts", "transactions", "holdings"]);
+        });
       },
 
       async upsertBySourceKey(sourceKey: string, account: NewAccount): Promise<Account> {
@@ -520,22 +538,35 @@ export function createStore(userId: UserId): Store {
         const changes = Object.fromEntries(
           Object.entries(account).filter(([, value]) => value !== undefined),
         );
-        return db.insert(schema.accounts).values({ ...account, userId, sourceKey })
-          .onConflictDoUpdate({
-            target: [schema.accounts.userId, schema.accounts.sourceKey],
-            // `set: {}` is a syntax error in the builder; re-setting the source
-            // key to the value it already holds is the no-op that keeps the
-            // statement legal and the `returning()` honest.
-            set: Object.keys(changes).length ? changes : { sourceKey },
-          }).returning().get();
+        return db.transaction(() => {
+          const written = db.insert(schema.accounts).values({ ...account, userId, sourceKey })
+            .onConflictDoUpdate({
+              target: [schema.accounts.userId, schema.accounts.sourceKey],
+              // `set: {}` is a syntax error in the builder; re-setting the source
+              // key to the value it already holds keeps the statement legal.
+              set: Object.keys(changes).length ? changes : { sourceKey },
+              /* ONLY WHEN SOMETHING DIFFERS, so a sync re-filing the same account
+                 advances nothing (`./counters.ts` § differs). It also means an
+                 unchanged row RETURNS NOTHING, hence the read below. */
+              setWhere: differs(schema.accounts, changes),
+            }).returning().get();
+          if (written) advanceCounters(userId, ["accounts"]);
+          return written ?? db.select().from(schema.accounts).where(and(
+            eq(schema.accounts.userId, userId), eq(schema.accounts.sourceKey, sourceKey),
+          )).get()!;
+        });
       },
     },
 
     transactions: {
       async create(transaction: NewTransaction): Promise<Transaction> {
         requireOwnedAccount(transaction.accountId);
-        return db.insert(schema.transactions)
-          .values({ ...transaction, userId }).returning().get();
+        return db.transaction(() => {
+          const row = db.insert(schema.transactions)
+            .values({ ...transaction, userId }).returning().get();
+          advanceCounters(userId, ["transactions"]);
+          return row;
+        });
       },
 
       async upsert(incoming: NewTransaction): Promise<Upserted> {
@@ -559,22 +590,30 @@ export function createStore(userId: UserId): Store {
            idempotency and it is doing that in the statement below. */
         requireOwnedAccount(incoming.accountId);
 
-        const before = db.select({ id: schema.transactions.id })
-          .from(schema.transactions)
-          .where(and(
-            eq(schema.transactions.accountId, incoming.accountId),
-            eq(schema.transactions.externalId, incoming.externalId),
-          )).get();
+        return db.transaction(() => {
+          const before = db.select()
+            .from(schema.transactions)
+            .where(and(
+              eq(schema.transactions.accountId, incoming.accountId),
+              eq(schema.transactions.externalId, incoming.externalId),
+            )).get();
 
-        const transaction = db.insert(schema.transactions)
-          .values({ ...incoming, userId })
-          .onConflictDoUpdate({
-            target: [schema.transactions.accountId, schema.transactions.externalId],
-            set: transactionConflictSet(incoming),
-          })
-          .returning().get();
+          const set = transactionConflictSet(incoming);
+          const written = db.insert(schema.transactions)
+            .values({ ...incoming, userId })
+            .onConflictDoUpdate({
+              target: [schema.transactions.accountId, schema.transactions.externalId],
+              set,
+              /* ONLY WHEN SOMETHING DIFFERS: a re-import of a row exactly as
+                 stored writes nothing and advances nothing, and the row is the
+                 one read above (`./counters.ts` § differs). */
+              setWhere: differs(schema.transactions, set),
+            })
+            .returning().get();
+          if (written) advanceCounters(userId, ["transactions"]);
 
-        return { transaction, inserted: before === undefined };
+          return { transaction: written ?? before!, inserted: before === undefined };
+        });
       },
 
       async find(id: number): Promise<Transaction | undefined> {
@@ -607,10 +646,13 @@ export function createStore(userId: UserId): Store {
            only — is `src/app/transactions/actions.ts`'s decision, checked
            against `find`'s own `isManual` before this is ever called; the port
            does not enforce it. */
-        db.delete(schema.transactions).where(and(
-          eq(schema.transactions.userId, userId),
-          eq(schema.transactions.id, id),
-        )).run();
+        db.transaction(() => {
+          db.delete(schema.transactions).where(and(
+            eq(schema.transactions.userId, userId),
+            eq(schema.transactions.id, id),
+          )).run();
+          advanceCounters(userId, ["transactions"]);
+        });
       },
 
       async enrich(id: number, facts: {
@@ -628,10 +670,14 @@ export function createStore(userId: UserId): Store {
            OWNERSHIP IN THE WHERE CLAUSE AND A THROW ON NO-ROW, because the
            reconciler hands over an id it read from a candidate list — a silent
            no-op would look exactly like a trade that reconciled. */
-        const updated = db.update(schema.transactions).set(facts).where(and(
-          eq(schema.transactions.userId, userId),
-          eq(schema.transactions.id, id),
-        )).returning({ id: schema.transactions.id }).get();
+        const updated = db.transaction(() => {
+          const row = db.update(schema.transactions).set(facts).where(and(
+            eq(schema.transactions.userId, userId),
+            eq(schema.transactions.id, id),
+          )).returning({ id: schema.transactions.id }).get();
+          if (row) advanceCounters(userId, ["transactions"]);
+          return row;
+        });
         if (!updated) {
           throw new Error(
             `Not found, or not yours. Scope ${userId} attempted to enrich transaction ${id}.`,
@@ -678,10 +724,14 @@ export function createStore(userId: UserId): Store {
            which is the part a caller passing an empty patch still deserves. */
         if (!Object.keys(changes).length) return;
 
-        const updated = db.update(schema.transactions).set(changes).where(and(
-          eq(schema.transactions.userId, userId),
-          eq(schema.transactions.id, id),
-        )).returning({ id: schema.transactions.id }).get();
+        const updated = db.transaction(() => {
+          const row = db.update(schema.transactions).set(changes).where(and(
+            eq(schema.transactions.userId, userId),
+            eq(schema.transactions.id, id),
+          )).returning({ id: schema.transactions.id }).get();
+          if (row) advanceCounters(userId, ["transactions"]);
+          return row;
+        });
         if (!updated) {
           throw new Error(
             `Not found, or not yours. Scope ${userId} attempted to reclassify transaction ${id}.`,
@@ -692,10 +742,13 @@ export function createStore(userId: UserId): Store {
       /* --- khipu-private#145 --- */
       async recategorise(fromIds: string[], intoId: string | null): Promise<void> {
         if (!fromIds.length) return;
-        db.update(schema.transactions).set({ categoryId: intoId }).where(and(
-          eq(schema.transactions.userId, userId),
-          inArray(schema.transactions.categoryId, fromIds),
-        )).run();
+        db.transaction(() => {
+          db.update(schema.transactions).set({ categoryId: intoId }).where(and(
+            eq(schema.transactions.userId, userId),
+            inArray(schema.transactions.categoryId, fromIds),
+          )).run();
+          advanceCounters(userId, ["transactions"]);
+        });
       },
 
       async applyCategories(
@@ -731,6 +784,7 @@ export function createStore(userId: UserId): Store {
                 eq(schema.transactions.id, change.id),
               )).run();
           }
+          advanceCounters(userId, ["transactions"]);
         });
       },
       /* --- end khipu-private#145 --- */
@@ -738,29 +792,35 @@ export function createStore(userId: UserId): Store {
       /* --- wip/147-subs: the three subscription-attach writes ------------ */
       async attachToSubscription(subscriptionId: number, transactionIds: number[]): Promise<void> {
         if (!transactionIds.length) return;
-        db.update(schema.transactions)
-          .set({ subscriptionId })
-          .where(and(
-            eq(schema.transactions.userId, userId),
-            inArray(schema.transactions.id, transactionIds),
-            // A locked row is a decision a human already made, including a
-            // decision that it belongs nowhere. A bulk re-attach that ignored
-            // the lock would make every manual correction temporary until the
-            // next detection run reversed it.
-            eq(schema.transactions.subscriptionLocked, false),
-          )).run();
+        db.transaction(() => {
+          db.update(schema.transactions)
+            .set({ subscriptionId })
+            .where(and(
+              eq(schema.transactions.userId, userId),
+              inArray(schema.transactions.id, transactionIds),
+              // A locked row is a decision a human already made, including a
+              // decision that it belongs nowhere. A bulk re-attach that ignored
+              // the lock would make every manual correction temporary until the
+              // next detection run reversed it.
+              eq(schema.transactions.subscriptionLocked, false),
+            )).run();
+          advanceCounters(userId, ["transactions"]);
+        });
       },
 
       async pinToSubscription(transactionId: number, subscriptionId: number | null): Promise<void> {
         // ALWAYS LOCKS, EVEN WHEN DETACHING. `null` is a reader saying "not
         // this one", which the automatic matcher must respect exactly as much
         // as an attachment.
-        db.update(schema.transactions)
-          .set({ subscriptionId, subscriptionLocked: true })
-          .where(and(
-            eq(schema.transactions.userId, userId),
-            eq(schema.transactions.id, transactionId),
-          )).run();
+        db.transaction(() => {
+          db.update(schema.transactions)
+            .set({ subscriptionId, subscriptionLocked: true })
+            .where(and(
+              eq(schema.transactions.userId, userId),
+              eq(schema.transactions.id, transactionId),
+            )).run();
+          advanceCounters(userId, ["transactions"]);
+        });
       },
 
       async releaseSubscription(subscriptionId: number): Promise<void> {
@@ -768,12 +828,15 @@ export function createStore(userId: UserId): Store {
         // survive as ordinary bank history rather than staying locked against
         // a tracker that no longer exists — `ON DELETE SET NULL` clears the id
         // on its own but cannot clear the lock.
-        db.update(schema.transactions)
-          .set({ subscriptionId: null, subscriptionLocked: false })
-          .where(and(
-            eq(schema.transactions.userId, userId),
-            eq(schema.transactions.subscriptionId, subscriptionId),
-          )).run();
+        db.transaction(() => {
+          db.update(schema.transactions)
+            .set({ subscriptionId: null, subscriptionLocked: false })
+            .where(and(
+              eq(schema.transactions.userId, userId),
+              eq(schema.transactions.subscriptionId, subscriptionId),
+            )).run();
+          advanceCounters(userId, ["transactions"]);
+        });
       },
       /* --- end wip/147-subs ------------------------------------------------ */
     },
@@ -958,17 +1021,22 @@ export function createStore(userId: UserId): Store {
           Object.entries(patch).filter(([, value]) => value !== undefined),
         );
 
-        return db.insert(schema.meta).values({ ...changes, userId })
-          .onConflictDoUpdate({
-            target: schema.meta.userId,
-            /* NOTHING SUPPLIED STILL HAS TO WRITE SOMETHING. `set: {}` is a
-               syntax error in the builder, and `save({})` is a reachable call:
-               a form posted with no changes. Re-setting the primary key to the
-               value it already holds is the no-op that keeps the statement
-               legal and the `returning()` honest. */
-            set: Object.keys(changes).length ? changes : { userId },
-          })
-          .returning().get();
+        return db.transaction(() => {
+          const row = db.insert(schema.meta).values({ ...changes, userId })
+            .onConflictDoUpdate({
+              target: schema.meta.userId,
+              /* NOTHING SUPPLIED STILL HAS TO WRITE SOMETHING. `set: {}` is a
+                 syntax error in the builder, and `save({})` is a reachable call:
+                 a form posted with no changes. Re-setting the primary key to the
+                 value it already holds is the no-op that keeps the statement
+                 legal and the `returning()` honest. */
+              set: Object.keys(changes).length ? changes : { userId },
+            })
+            .returning().get();
+          // The reporting currency lives here.
+          advanceCounters(userId, ["settings"]);
+          return row;
+        });
       },
     },
 
@@ -1023,6 +1091,7 @@ export function createStore(userId: UserId): Store {
                 eq(schema.transactions.userId, userId),
                 eq(schema.transactions.id, transactionId),
               )).run();
+            advanceCounters(userId, ["transactions"]);
           }
         });
       },
@@ -2158,6 +2227,68 @@ export function createStore(userId: UserId): Store {
       },
     },
 
+    /* ADR-0043. `../../domain/precomputed.ts` carries the contract; this is the
+       dialect. A counter with no row is 0, so nothing is seeded. */
+    precomputed: (() => {
+      const pc = schema.precomputedCounters;
+      const pr = schema.precomputedResults;
+      /* SYNCHRONOUS, so `saveIfUnchanged` can read and write inside one
+         `db.transaction` — better-sqlite3 runs it as a savepoint when the store
+         is already inside one. */
+      const countersNow = <N extends InputCounter>(names: N[]): Record<N, number> => {
+        const own = names.filter((n) => n !== "market");
+        const rows = db.select({ holder: pc.holder, name: pc.name, value: pc.value }).from(pc)
+          .where(or(
+            own.length ? and(eq(pc.holder, userId), inArray(pc.name, own)) : sql`0`,
+            names.includes("market" as N) ? and(eq(pc.holder, MARKET_HOLDER), eq(pc.name, "market")) : sql`0`,
+          )).all();
+        const out = Object.fromEntries(names.map((n) => [n, 0])) as Record<N, number>;
+        for (const r of rows) out[r.name as N] = r.value;
+        return out;
+      };
+      return {
+        async read(kind: PrecomputedKind, key: PrecomputedKey): Promise<StoredPrecomputed | null> {
+          const row = db.select({ counters: pr.counters, result: pr.result }).from(pr)
+            .where(and(
+              eq(pr.userId, userId), eq(pr.kind, kind), eq(pr.params, key.params),
+              eq(pr.valuationDay, key.day), eq(pr.version, key.version),
+            )).get();
+          if (!row) return null;
+          /* A CORRUPT ROW IS A MISS, as the port promises (`../../domain/precomputed.ts`):
+             the figure is worked out fresh and the save overwrites it. Throwing here
+             failed a page over a cache row. */
+          const counters = parsedCounters(row.counters);
+          return counters ? { counters, result: row.result } : null;
+        },
+        async counters<N extends InputCounter>(names: N[]): Promise<Record<N, number>> {
+          return countersNow(names);
+        },
+        async saveIfUnchanged(
+          kind: PrecomputedKind, key: PrecomputedKey, counters: CounterValues, result: string,
+        ): Promise<boolean> {
+          return db.transaction(() => {
+            const names = Object.keys(counters) as InputCounter[];
+            const now = countersNow(names);
+            if (names.some((n) => now[n] !== counters[n])) return false;
+            const row = {
+              valuationDay: key.day, version: key.version,
+              counters: JSON.stringify(counters), result, recordedAt: Math.floor(Date.now() / 1000),
+            };
+            db.insert(pr).values({ ...row, userId, kind, params: key.params })
+              .onConflictDoUpdate({ target: [pr.userId, pr.kind, pr.params], set: row }).run();
+            return true;
+          });
+        },
+        async advance(names: ReaderCounter[]): Promise<void> {
+          for (const name of new Set(names)) {
+            db.insert(pc).values({ holder: userId, name, value: 1 })
+              .onConflictDoUpdate({ target: [pc.holder, pc.name], set: { value: sql`${pc.value} + 1` } })
+              .run();
+          }
+        },
+      };
+    })(),
+
     audit: {
       async record(entry: NewAuditEntry): Promise<void> {
         db.insert(schema.apiAudit).values({ ...entry, userId }).run();
@@ -2363,13 +2494,17 @@ export function createGlobalStore(): GlobalStore {
            revised, and ignoring the conflict would freeze the first answer for
            ever. Same trap AGENTS.md records for the importer, one table along. */
         db.transaction((tx) => {
+          let changed = 0;
           for (const rate of rates) {
-            tx.insert(schema.fxRates).values(rate)
+            const set = { rate: rate.rate };
+            changed += tx.insert(schema.fxRates).values(rate)
               .onConflictDoUpdate({
                 target: [schema.fxRates.quote, schema.fxRates.date],
-                set: { rate: rate.rate },
-              }).run();
+                set,
+                setWhere: differs(schema.fxRates, set),
+              }).run().changes;
           }
+          if (changed) advanceMarket(tx);
         });
       },
 
