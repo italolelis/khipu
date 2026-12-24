@@ -7,7 +7,7 @@ import { analysePerformance, performanceKey } from "@/lib/performance";
 /* ---------------------------------------------------------------------------
    A WRITE TO THE READER'S OWN DATA MAKES THEIR SAVED PERFORMANCE STALE. #131.
 
-   ADR-0042: a Precomputed result is current only while the counters it was
+   ADR-0043: a Precomputed result is current only while the counters it was
    built from are unchanged, and the storage adapter advances them in the same
    database transaction as the write — so no write path can forget. Each test
    here saves a result through `analysePerformance`, makes one kind of write

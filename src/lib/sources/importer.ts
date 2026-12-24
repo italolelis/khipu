@@ -850,6 +850,18 @@ async function persist(
         taxCountry: t.taxCountry ?? null,
         paidOn: t.paidOnIsin ? normaliseSecurityId(t.paidOnIsin) : null,
         /* --- end #47 --- */
+        /* --- #150 --- NULL when the adapter states none, for the same reason as
+           the #47 facts: it is the adapter's reading of this row, so a re-import
+           that no longer states a country clears it rather than keeping a stale one. */
+        country: t.country ?? null,
+        /* --- end #150 --- */
+        /* --- #151 --- Both or neither, and NULL when the adapter states none, for
+           the reason above. The adapter already refuses a half-stated pair; this
+           holds the rule for one that forgets. */
+        ...(t.originalAmount !== undefined && t.originalCurrency
+          ? { originalAmount: t.originalAmount, originalCurrency: t.originalCurrency }
+          : { originalAmount: null, originalCurrency: null }),
+        /* --- end #151 --- */
         // #84: which Route delivered it. Insert only; the conflict clause skips it.
         route,
       });

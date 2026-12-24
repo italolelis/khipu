@@ -65,8 +65,11 @@ import type { FetchResult, RawAccount, RawTransaction, SourceAdapter } from "../
       `Amount (EUR)` is what left the account, and in the verified file
       `Original Amount × Exchange Rate` equals it on every foreign row. So the
       account-currency figure is booked, and the original amount and currency
-      go into the description to keep the row readable. They do not become the
-      row's currency, because it would then disagree with its account's.
+      go into the description to keep the row readable, and into the row's
+      original amount and currency (#151). They do not become the row's
+      currency, because it would then disagree with its account's. N26 repeats
+      Original Amount on domestic card payments too (`4.5 EUR` beside `-4.5`),
+      so a row is foreign only when the original currency is not the account's.
 
    6. BOOKING DATE, NOT VALUE DATE. 34 verified rows differ between the two
       dates by a day, and most are card payments valued the day before they
@@ -170,6 +173,10 @@ export const n26Adapter: SourceAdapter = {
     "its name.",
   capabilities: {
     accounts: true, transactions: true, balances: "derives", holdings: false, incremental: false,
+    /* --- #157 --- */
+    /* #151: the export's Original Amount column. */
+    originalAmounts: "records",
+    /* --- end #157 --- */
   },
 
   detect(fileName, head) {
@@ -292,6 +299,13 @@ export const n26Adapter: SourceAdapter = {
         counterparty: r.partner || null,
         counterpartyIban: r.partnerIban || null,
         ...(internal ? { isInternal: true } : {}),
+        /* #151: the figure itself, as N26 states it, with the row's direction.
+           Point 4: Original Amount is unsigned, so the sign is the booked
+           amount's and never the column's. A zero booked amount moved nothing,
+           so there is no direction to give it. */
+        ...(r.original && r.amount !== 0
+          ? { originalAmount: Math.sign(r.amount) * Math.abs(r.original.amount), originalCurrency: r.original.currency }
+          : {}),
       });
     }
 
@@ -335,7 +349,7 @@ export const n26Adapter: SourceAdapter = {
     if (foreign) {
       warnings.push(
         `${foreign} rows were originally in a different currency. The settled ${currency} amount ` +
-        `is stored, and the original amount is kept in the description.`,
+        `is stored, and the original amount and currency are kept beside it.`,
       );
     }
 

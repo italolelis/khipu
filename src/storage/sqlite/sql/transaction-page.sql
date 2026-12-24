@@ -56,7 +56,10 @@ select
   t.manual_category as "manualCategory",
   t.is_manual       as "isManual",
   t.note            as "note",
-  t.subscription_id as "subscriptionId"
+  t.subscription_id as "subscriptionId",
+  t.country         as "country",
+  t.original_amount   as "originalAmount",
+  t.original_currency as "originalCurrency"
 from transactions t
 where t.user_id = @userId
   and (@view <> 'uncategorised' or (

@@ -53,7 +53,7 @@ import type {
   OwnTransfer,
   MonthlySpend,
   Reporting,
-  RouteDayRow, RouteSpanRow, SecurityMove,
+  RecordingSinceRow, RouteDayRow, RouteSpanRow, SecurityMove,
   SourceHolding,
   SpareCharge,
   StoreCounts,
@@ -84,11 +84,17 @@ import type {
   /* --- wip/147-ai-goals --- */
   AiSpend,
   TransactionText,
+  WindowSpendLine, // #155
   UncategorisedTransaction,
   /* --- end wip/147-ai-goals --- */
 } from "@/domain/store";
 import { withPostgresClient } from "@/db/pg";
 import { sourcePrefix, sqlIn } from "../sql";
+
+/* EVERY ROW, FOR A READ ASKED WITHOUT A `through` (#152). A date no transaction can
+   carry, bound rather than left out of the statement, so one query text serves both
+   the whole history and the Wrapped cutoff's partial month. */
+const EVERY_DAY = "9999-12-31";
 
 /**
  * The nine filter parameters, in the order the three `.sql` files number them.
@@ -244,29 +250,29 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
       return rows.map((row) => row.currency);
     },
 
-    async monthlySpend(base: string, brokers: readonly string[]): Promise<MonthlySpend[]> {
-      return read<MonthlySpend>(queries("monthly-spend"), [userId, base, [...brokers]]);
+    async monthlySpend(base: string, brokers: readonly string[], through = EVERY_DAY): Promise<MonthlySpend[]> {
+      return read<MonthlySpend>(queries("monthly-spend"), [userId, base, [...brokers], through]);
     },
 
-    async monthlyIncome(base: string, floor: number, brokers: readonly string[]): Promise<MonthlyIncome[]> {
+    async monthlyIncome(base: string, floor: number, brokers: readonly string[], through = EVERY_DAY): Promise<MonthlyIncome[]> {
       /* THE FLOOR IS BOUND AS `$3` AND IT IS A NUMBER. `pg` sends a JavaScript
          number as a numeric literal and Postgres compares it against
          `double precision` without a cast, which is what keeps this adapter's
          answer identical to SQLite's — the comparison the whole parameter exists
          for happens after conversion, on the same type, in both. */
-      return read<MonthlyIncome>(queries("monthly-income"), [userId, base, floor, [...brokers]]);
+      return read<MonthlyIncome>(queries("monthly-income"), [userId, base, floor, [...brokers], through]);
     },
 
-    async monthlyIncomeStreams(base: string, floor: number, brokers: readonly string[]): Promise<MonthlyIncomeStream[]> {
-      return read<MonthlyIncomeStream>(queries("income-streams"), [userId, base, floor, [...brokers]]);
+    async monthlyIncomeStreams(base: string, floor: number, brokers: readonly string[], through = EVERY_DAY): Promise<MonthlyIncomeStream[]> {
+      return read<MonthlyIncomeStream>(queries("income-streams"), [userId, base, floor, [...brokers], through]);
     },
 
-    async ownTransfers(base: string): Promise<OwnTransfer[]> {
-      return read<OwnTransfer>(queries("own-transfers"), [userId, base]);
+    async ownTransfers(base: string, through = EVERY_DAY): Promise<OwnTransfer[]> {
+      return read<OwnTransfer>(queries("own-transfers"), [userId, base, through]);
     },
 
-    async monthlyPayers(base: string, floor: number, brokers: readonly string[]): Promise<MonthlyPayer[]> {
-      return read<MonthlyPayer>(queries("monthly-payers"), [userId, base, floor, [...brokers]]);
+    async monthlyPayers(base: string, floor: number, brokers: readonly string[], through = EVERY_DAY): Promise<MonthlyPayer[]> {
+      return read<MonthlyPayer>(queries("monthly-payers"), [userId, base, floor, [...brokers], through]);
     },
 
     async categoryNodes(): Promise<CategoryNode[]> {
@@ -590,6 +596,12 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
       return read<RouteDayRow>(queries("route-days"), [userId, accountIds, from, to]);
     },
 
+    /* --- review fixes --- */
+    async recordingSince(accountIds: string[]): Promise<RecordingSinceRow[]> {
+      return read<RecordingSinceRow>(queries("recording-since"), [userId, accountIds]);
+    },
+    /* --- end review fixes --- */
+
     async balancesOn(accountIds: string[], day: string): Promise<Array<{ accountId: string; balance: number }>> {
       return read<{ accountId: string; balance: number }>(queries("balances-on"), [userId, accountIds, day]);
     },
@@ -647,5 +659,11 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
     },
 
     /* --- end wip/147-portfolio --- */
+
+    /* --- #155 --- */
+    async windowSpend(brokers: readonly string[], from: string, through: string): Promise<WindowSpendLine[]> {
+      return read<WindowSpendLine>(queries("window-spend"), [userId, [...brokers], from, through]);
+    },
+    /* --- end #155 --- */
   };
 }

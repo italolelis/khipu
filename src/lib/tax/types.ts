@@ -267,7 +267,41 @@ export type Jurisdiction = {
    */
   forms?: FormsPack;
   /* --- end #46 --- */
+
+  /* --- #158 --- */
+  /**
+   * Population figures a reader's own can be set beside: Wrapped's population line.
+   *
+   * Optional, and absent on every pack that has no sourced, dated figure. A
+   * plausible national average with no source is exactly the number this app
+   * must not show; an absent field shows no line at all.
+   */
+  benchmarks?: Benchmarks;
+  /* --- end #158 --- */
 };
+
+/* --- #158 --- */
+/** A published population figure, with where and when it was published, so it can be checked. */
+export type Benchmark = {
+  /** A percentage, as the source states it (one decimal where it gives one). */
+  value: number;
+  /** The period it measures, such as "2025". */
+  period: string;
+  /** Who published it, as a reader would search for it: "Destatis". */
+  source: string;
+  /** The page that states the figure. */
+  url: string;
+  /** When that page published or last revised it, ISO date. */
+  published: string;
+  /** What it divides by what, in a sentence, because it is rarely what Khipu measures. */
+  measures: string;
+};
+
+export type Benchmarks = {
+  /** The national household saving rate. */
+  householdSavingRate?: Benchmark;
+};
+/* --- end #158 --- */
 
 /* ===========================================================================
    --- #46 THE FORMS HALF OF A PACK (Tax pack, ADR-0036) ---

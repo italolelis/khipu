@@ -8,7 +8,7 @@ import { sessionContext } from "@/services/operation";
 import type { InputCounter } from "@/domain/precomputed";
 
 /* ---------------------------------------------------------------------------
-   SHARED MARKET WRITES MAKE A SAVED RESULT STALE. #132, ADR-0042.
+   SHARED MARKET WRITES MAKE A SAVED RESULT STALE. #132, ADR-0043.
 
    Closes, FX rates, splits and a Security's symbol, currency or class belong to
    no reader, so they advance the one shared `market` counter, in the adapter,

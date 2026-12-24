@@ -13,7 +13,7 @@ import { analysePerformance, PERFORMANCE_VERSION, performanceKey } from "@/lib/p
    the store is the only place the save can be seen — which is why these tests
    read it through the port, and only through the port.
 
-   THE VERSION PIN AT THE BOTTOM is ADR-0042's "the calculation's own version is
+   THE VERSION PIN AT THE BOTTOM is ADR-0043's "the calculation's own version is
    an input too": a stored result is only as current as the code that built it,
    so a change to performance's output without a new version would let #133
    serve results from the old code. The pin is what makes that fail in CI.
@@ -93,7 +93,7 @@ test("A READER WITH NO TRADES IS SHOWN NOTHING, as before, and that is what is s
 });
 
 test("A READING THROUGH A GRANT NEVER WRITES TO THE STORE", async () => {
-  /* ADR-0042 § 2 and ADR-0003: a Grant reading is always worked out on read, so
+  /* ADR-0043 § 2 and ADR-0003: a Grant reading is always worked out on read, so
      revoking the Grant needs no cleanup. The Member being read must find
      nothing in their own store that another Member's reading put there. */
   const owner = await reader();

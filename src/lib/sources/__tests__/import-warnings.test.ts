@@ -124,8 +124,8 @@ test("A FACT ABOUT THE EXPORT IS ROUTINE, not a warning to check", () => {
     "1 card settlements marked as internal transfers, so they do not count as income. Make "
       + "sure the account that paid them is imported too, or the money will look like it "
       + "left without arriving.",
-    "160 rows were originally in a different currency. The settled EUR amount is used; FX "
-      + "rate and original amount are not yet stored.",
+    "160 rows were originally in a different currency. The settled EUR amount is used, and "
+      + "the original amount and currency are kept beside it where the file states both.",
   ];
   for (const f of facts) {
     assert.deepEqual(toCheck(gradeWarnings([f])), [], `graded as worth checking: "${f.slice(0, 50)}…"`);

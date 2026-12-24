@@ -30,7 +30,8 @@ const Decision = z.object({
   basis: z.string(),
 });
 
-const Subscription = z.object({
+/** One subscription as the API reports it; `subscription-writes.ts` answers with the same shape. */
+export const Subscription = z.object({
   id: z.number(),
   name: z.string(),
   kind: z.string(),

@@ -18,6 +18,9 @@ and audit trail apply. Why it is built that way: `docs/adr/0012-the-mcp-server-i
 | `get_budgets` | Budgets and whether the plan fits income (withheld when income is unknown). | `khipu.budgets.read` |
 | `list_goals` | Goals with progress, remaining and required per month (withheld without a funding account). | `khipu.goals.read` |
 | `list_subscriptions` | Recurring commitments, most expensive first; an unpriced one has its cost withheld. | `khipu.subscriptions.read` |
+| `create_subscription` | Track a recurring commitment: name, price per charge, currency, billing cycle, billing anchor (`anchor_on`), optional Category and note. Answers with its `id`. Preview, then confirm. | `khipu.subscriptions.write` |
+| `update_subscription` | Change those terms by `subscription_id`; what is left out stays as stored, and `null` clears the Category or the note. | `khipu.subscriptions.write` |
+| `end_subscription` | Mark it ended on `ended_on`. Its charges and price history stay, and it stays listed as ENDED. | `khipu.subscriptions.write` |
 | `categorise_transaction` | Set or clear one Transaction's Category (a hand decision no rule overwrites). Preview, then confirm. | `khipu.transactions.write` |
 | `create_rule` | Add a categorisation rule and re-file history by it. The preview says how many rows it would move. | `khipu.rules.write` |
 | `get_portfolio` | Holdings and allocation. Cost basis and market value are separate figures; market value is `WITHHELD` for an unpriced position, and the total waits for every position. | `khipu.portfolio.read` |
@@ -30,6 +33,8 @@ and audit trail apply. Why it is built that way: `docs/adr/0012-the-mcp-server-i
 | `get_equity_summary` | Employer equity: scenario, realised and owed, kept apart. Optional `employer_id`. | `khipu.equity.read` |
 | `get_tax_pack` | One Tax year's Form inputs, keyed to form and line, each known or withheld, with any Line override beside Khipu's figure. Never the tax owed. Optional `year`. | `khipu.tax.read` |
 | `get_job` | A background job's state, phase, message and result link, by id. | `khipu.jobs.read` |
+| `get_wrapped` | One wrapped year (`year`), frozen as it was computed the day it was wrapped; withheld figures carry their reason. A year before the Wrapped cutoff, or not wrapped yet, is an error saying which. | `khipu.wrapped.read` |
+| `wrap_year` | Wrap a year: a last sync and price refresh where the token may, then the facts, frozen for good. Returns the job. Asks the owner first, because a year is wrapped once. | `khipu.wrapped.write` |
 | `update_transaction` | Mark one Transaction as an internal transfer, or not. Preview, then confirm. | `khipu.transactions.write` |
 | `split_transaction` | Divide a Transaction across Categories (empty removes the split). | `khipu.transactions.write` |
 | `create_category` / `update_category` | Add a Category; rename, re-parent or change the Bucket (the preview says which past months re-bucket). | `khipu.categories.write` |
@@ -45,6 +50,11 @@ and audit trail apply. Why it is built that way: `docs/adr/0012-the-mcp-server-i
 | `accept_category_suggestions` | File each named merchant's uncategorised transactions under the chosen Category. Preview, then confirm. | `khipu.transactions.write` |
 
 Facts that are not recorded are omitted from a result, never `null`.
+
+**The subscription writes change Khipu's record and nothing else.** No payment method is
+charged, no provider is contacted, and `end_subscription` does not cancel the service: it
+records that the owner did. Validation and renewal dates are the API's, the same as in the
+app, and a refused argument is named in the error (`body.currency: must match …`).
 
 | `whoami` | The token in use: name, kind, Permissions and expiry. Never the secret. | none |
 

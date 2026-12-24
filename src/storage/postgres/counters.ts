@@ -5,7 +5,7 @@ import type { UserId } from "@/domain/store";
 import type { Runner, Tx } from "./sources";
 
 /* ---------------------------------------------------------------------------
-   ADVANCING AN INPUT COUNTER ON POSTGRES. ADR-0042, #129, #131, #132.
+   ADVANCING AN INPUT COUNTER ON POSTGRES. ADR-0043, #129, #131, #132.
 
    AN ADVANCED COUNTER IS A ROW LOCK HELD UNTIL COMMIT, and that is the whole
    difficulty. Two orders were tried before this one and each deadlocked:

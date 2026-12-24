@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------------------------
-   The Precomputed result store and its input counters. ADR-0042, ADR-0008.
+   The Precomputed result store and its input counters. ADR-0043, ADR-0008.
 
    A Precomputed result (GLOSSARY.md) is a figure worked out from the reader's
    own data and kept, so a page can show it without working it out again. It is
@@ -19,7 +19,7 @@
 
    NO READER ID IN ANY SIGNATURE, as on every port `Scope` carries
    (`./store.ts`). A reading of another Member's data through a Grant must never
-   reach this store at all (ADR-0042 § 2); that is the caller's check, because
+   reach this store at all (ADR-0043 § 2); that is the caller's check, because
    only the caller knows whose data it is reading and for whom.
 --------------------------------------------------------------------------- */
 

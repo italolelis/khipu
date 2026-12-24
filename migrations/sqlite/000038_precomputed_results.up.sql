@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------------------------
-   PRECOMPUTED RESULTS AND THEIR INPUT COUNTERS (ADR-0042, #130). One table for
+   PRECOMPUTED RESULTS AND THEIR INPUT COUNTERS (ADR-0043, #130). One table for
    every kind of Precomputed result, and one for the version of each kind of
    input it was built from: per-reader counters, keyed by user id, and the one
    shared `market` counter. `schema.ts` carries the argument, including which

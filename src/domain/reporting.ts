@@ -397,6 +397,26 @@ export type RouteDayRow = {
   internal: number;
 };
 
+/* --- review fixes --- */
+/**
+ * The first day one account's rows by one stored Route carried a country, and the first
+ * day they carried what a foreign payment charged, as `Reporting.recordingSince` reads
+ * them. Null when no row ever did. Wrapped's travel card asks it, over all history: a
+ * Source whose adapter can record a country did not do so for rows imported before it
+ * was read, so "can record" is not "recorded all year".
+ */
+export type RecordingSinceRow = {
+  accountId: string;
+  /** The account's Source id, for resolving a NULL `route` as `RouteSpanRow` does. */
+  institution: string | null;
+  route: RowRoute | null;
+  /** `YYYY-MM-DD` of the earliest row with a `country`, or null. */
+  country: string | null;
+  /** `YYYY-MM-DD` of the earliest row with an `original_currency`, or null. */
+  originalAmount: string | null;
+};
+/* --- end review fixes --- */
+
 export type SecurityMove = {
   securityId: string;
   accountId: string;
@@ -852,6 +872,11 @@ export type TransactionRecord = {
   isManual: boolean;
   note: string | null;
   subscriptionId: number | null;
+  /** #150: ISO 3166-1 alpha-2, only where the Source stated where it was paid. */
+  country: string | null;
+  /** #151: what a foreign payment charged, signed as `amount`, in `originalCurrency`. Both or neither. */
+  originalAmount: number | null;
+  originalCurrency: string | null;
 };
 
 /**
@@ -1337,13 +1362,18 @@ export interface Reporting {
    * converts every row to nothing, so it is worth validating rather than
    * passing through. `baseCurrency()` above is the supported way to get one.
    *
+   * `through` (#152), here and on the four reads below, is an inclusive ISO date:
+   * rows dated after it are not read. Absent, every row is. It exists for the
+   * Wrapped cutoff, whose month is a PARTIAL month summed by these same reads, so
+   * the partial month and a whole one cannot disagree about what spending is.
+   *
    * `brokers` (here, `categorySpend` and `uncategorisedSpend`) is the set of
    * broker and pension institutions, as `monthlyIncome` below describes: a
    * Deposit or Withdrawal on one of their accounts is the owner moving own money
    * and is not spending. The same predicate is in all three reads, because
    * Cashflow and Categories show their totals side by side.
    */
-  monthlySpend(base: string, brokers: readonly string[]): Promise<MonthlySpend[]>;
+  monthlySpend(base: string, brokers: readonly string[], through?: string): Promise<MonthlySpend[]>;
 
   /**
    * Income per month, per institution, converted into `base`.
@@ -1367,7 +1397,7 @@ export interface Reporting {
    * from is not the storage layer's to import. The two readers below take it on
    * the same terms.
    */
-  monthlyIncome(base: string, floor: number, brokers: readonly string[]): Promise<MonthlyIncome[]>;
+  monthlyIncome(base: string, floor: number, brokers: readonly string[], through?: string): Promise<MonthlyIncome[]>;
 
   /**
    * What moved to or from accounts Khipu does not hold, per month and institution,
@@ -1375,13 +1405,13 @@ export interface Reporting {
    * includes. Named beside every savings rate, and the rate is withheld when it is
    * most of a month's income (`lib/own-transfers.ts`).
    */
-  ownTransfers(base: string): Promise<OwnTransfer[]>;
+  ownTransfers(base: string, through?: string): Promise<OwnTransfer[]>;
 
   /** The same income as `monthlyIncome`, grouped by Category. See `MonthlyIncomeStream`. */
-  monthlyIncomeStreams(base: string, floor: number, brokers: readonly string[]): Promise<MonthlyIncomeStream[]>;
+  monthlyIncomeStreams(base: string, floor: number, brokers: readonly string[], through?: string): Promise<MonthlyIncomeStream[]>;
 
   /** The same income as `monthlyIncome`, broken down by who paid. */
-  monthlyPayers(base: string, floor: number, brokers: readonly string[]): Promise<MonthlyPayer[]>;
+  monthlyPayers(base: string, floor: number, brokers: readonly string[], through?: string): Promise<MonthlyPayer[]>;
 
   /** Every category this scope owns, flat, enough of each to place a name. */
   categoryNodes(): Promise<CategoryNode[]>;
@@ -1962,6 +1992,14 @@ export interface Reporting {
    * still a row the bank sent. An empty list returns no rows.
    */
   routeDays(accountIds: string[], from: string, to: string): Promise<RouteDayRow[]>;
+  /* --- review fixes --- */
+  /**
+   * When each of these accounts' rows, per stored Route, first carried a country and
+   * first carried an original amount, over ALL history. Manual rows are left out, as
+   * `routeDays` leaves them. An account with no rows is absent; an empty list returns none.
+   */
+  recordingSince(accountIds: string[]): Promise<RecordingSinceRow[]>;
+  /* --- end review fixes --- */
   /** The balance stored for each of these accounts on one day, where there is one (#85). */
   balancesOn(accountIds: string[], day: string): Promise<Array<{ accountId: string; balance: number }>>;
   /* --- end #84 --- */
@@ -2023,7 +2061,32 @@ export interface Reporting {
    * account on the same day, and the trend unlocked on data that did not exist.
    */
   multiAccountBalanceDates(): Promise<number>;
+
+  /* --- #155 --- */
+  /**
+   * Every fixed and variable spending line dated in `[from, through]`, one per
+   * allocation, in its own currency (#155, the Wrapped merchant card).
+   *
+   * THE SAME LINES `monthlySpend` CALLS SPENDING, ungrouped, with the text they
+   * were printed with, because the merchant is decided by `merchantKey` in
+   * TypeScript. Unconverted: the caller converts each at its own date with
+   * `convert`. `./sql/window-spend.sql` carries the predicate's argument.
+   */
+  windowSpend(brokers: readonly string[], from: string, through: string): Promise<WindowSpendLine[]>;
+  /* --- end #155 --- */
 }
+
+/* --- #155 --- */
+/** One spending line, as `Reporting.windowSpend` returns it. */
+export type WindowSpendLine = {
+  date: string;
+  description: string;
+  counterparty: string | null;
+  /** Positive for money out; a refund on a credit card is negative. In `currency`, unconverted. */
+  spent: number;
+  currency: string;
+};
+/* --- end #155 --- */
 
 /** One purchase a proposal run may send: what a model is shown of it, and nothing more (#62). */
 export type WorkExpenseCandidate = {

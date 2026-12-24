@@ -287,6 +287,13 @@ export const transactions = pgTable("transactions", {
   taxCountry: text("tax_country"),
   paidOn: text("paid_on"),
   /* --- end #47 --- */
+  /* --- #150 Where and in what the payment was made, as the Source states it. The SQLite declaration carries the argument. --- */
+  country: text("country"),
+  /* --- end #150 --- */
+  /* --- #151 What a foreign payment charged, as the Source states it. The SQLite declaration carries the argument. --- */
+  originalAmount: doublePrecision("original_amount"),
+  originalCurrency: text("original_currency"),
+  /* --- end #151 --- */
   /** Which Route delivered the row (#84). The SQLite declaration carries the argument. */
   route: text("route").$type<RowRoute>(),
 }, (t) => [
@@ -1042,6 +1049,23 @@ export const taxFiledSnapshots = pgTable("tax_filed_snapshots", {
   /* --- end #61 --- */
 }, (t) => [uniqueIndex("tax_filed_snapshots_user_pack").on(t.userId, t.jurisdiction, t.year)]);
 /* --- end #51 --- */
+
+/* --- #152 WRAPPED SNAPSHOTS (ADR-0042): the SQLite schema's copy carries the
+   argument. Written by Wrap alone, once per reader per year, never updated. --- */
+export const wrappedSnapshots = pgTable("wrapped_snapshots", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  year: integer("year").notNull(),
+  cutoff: text("cutoff").notNull(),
+  generatedAt: integer("generated_at").notNull(),
+  factsVersion: integer("facts_version").notNull(),
+  designVersion: text("design_version").notNull(),
+  benchmarks: text("benchmarks").notNull(),
+  inputsHash: text("inputs_hash").notNull(),
+  facts: text("facts").notNull(),
+  syncFailures: text("sync_failures").notNull(),
+}, (t) => [uniqueIndex("wrapped_snapshots_user_year").on(t.userId, t.year)]);
+/* --- end #152 --- */
 /* --- #61 THE YEAR'S OCCUPATION: the SQLite schema's copy carries the argument. --- */
 export const taxOccupations = pgTable("tax_occupations", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),

@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------------------------
-   PRECOMPUTED RESULTS AND THEIR INPUT COUNTERS (ADR-0042, #130). The SQLite
+   PRECOMPUTED RESULTS AND THEIR INPUT COUNTERS (ADR-0043, #130). The SQLite
    file carries the argument; these statements are drizzle-kit's output from
    `schema.pg.ts`, copied.
 --------------------------------------------------------------------------- */

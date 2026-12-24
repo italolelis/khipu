@@ -10,6 +10,7 @@ import {
 import { assembleFetch, type FetchedAccount } from "./assemble";
 import { createEnableBankingClient, selectPsuHeaders, type Transport } from "./client";
 import { EnableBankingError } from "./errors";
+import { guaranteedSince } from "../window";
 import { accountKey } from "./map";
 import type { ApplicationSigner } from "./signing";
 
@@ -108,6 +109,24 @@ export function enableBankingAggregator(opts: {
     return chosen.ok ? chosen.headers : undefined;
   }
 
+  /* ONE ACCOUNT'S ROWS FROM A DAY, or its whole history when no day is named.
+     A bank that keeps fewer than the ninety guaranteed days, or counts them in its
+     own timezone an hour ahead of UTC, still refuses a capped window as
+     WRONG_TRANSACTIONS_PERIOD. The vendor's answer to that is `longest`, which
+     starts from the earliest row the bank has and never refuses for the window, so
+     the request is asked once more that way rather than failing the sync. Rows
+     from before `since` can come back with it; the importer is idempotent on
+     their ids, so a repeat is a no-op, never a double count. */
+  async function transactionsSince(uid: string, since: string | undefined, psu: PsuHeaders | undefined) {
+    if (since === undefined) return vendor(client.transactions(uid, { strategy: "longest" }, psu));
+    try {
+      return await client.transactions(uid, { dateFrom: since, strategy: "default" }, psu);
+    } catch (e) {
+      if (!(e instanceof EnableBankingError && e.code === "WRONG_TRANSACTIONS_PERIOD")) throw translate(e);
+      return vendor(client.transactions(uid, { strategy: "longest" }, psu));
+    }
+  }
+
   return {
     id: ENABLE_BANKING_ID,
 
@@ -171,6 +190,9 @@ export function enableBankingAggregator(opts: {
         throw new AggregatorError("request", `The consent was never completed (it is ${s.status}).`);
       }
       const psu = await headersFor(s.aspsp, o.psu);
+      /* NEVER MORE THAN THE BANK GUARANTEES (`../window.ts`): one day past ninety is
+         not answered with ninety, it is refused outright as WRONG_TRANSACTIONS_PERIOD. */
+      const since = guaranteedSince(new Date(now()).toISOString().slice(0, 10), o.since);
 
       const fetched: FetchedAccount[] = [];
       const unreadable: Array<{ label: string; why: string }> = [];
@@ -178,11 +200,7 @@ export function enableBankingAggregator(opts: {
         try {
           const resource = await vendor(client.accountDetails(uid, psu));
           const balances = await vendor(client.balances(uid, psu));
-          const walk = await vendor(client.transactions(
-            uid,
-            o.since ? { dateFrom: o.since, strategy: "default" } : { strategy: "longest" },
-            psu,
-          ));
+          const walk = await transactionsSince(uid, since, psu);
           fetched.push({ resource, balances, rows: walk.transactions });
         } catch (e) {
           if (e instanceof AggregatorError && e.kind === "account") {

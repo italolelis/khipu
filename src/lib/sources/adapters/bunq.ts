@@ -39,6 +39,12 @@ export const bunqAdapter: SourceAdapter = {
     "key cannot be switched afterwards — create a new one.",
   capabilities: {
     accounts: true, transactions: true, balances: "reports", holdings: false, incremental: true,
+    /* --- #157 --- */
+    /* #150: the counterparty's country, for a payment bunq geolocated (made at a
+       place). A transfer has none because it was made nowhere, not because bunq
+       could not say. bunq states no original amount, so `originalAmounts` is absent. */
+    countries: "records",
+    /* --- end #157 --- */
   },
   backfill: { speed: "quick" },
   credentialFields: [
@@ -91,6 +97,8 @@ export const bunqAdapter: SourceAdapter = {
           description: p.description,
           counterparty: p.counterpartyName,
           counterpartyIban: p.counterpartyIban,
+          // #150: only where bunq states it; `BunqClient.payments` argues which payments do.
+          country: p.country ?? undefined,
         });
       }
       if (!a.iban) warnings.push(`Account "${a.description}" has no IBAN — transfers to it cannot be auto-detected as internal.`);

@@ -89,6 +89,10 @@ tags:
   - name: Tax
     description: The Form inputs Khipu prepares for a Tax year's official forms, keyed to their numbered lines, with your ticks and overrides beside them. Never the tax owed, never a refund, never filed.
   # --- end #46 ---
+  # --- #152 wrapped ---
+  - name: Wrapped
+    description: Your year in money, wrapped once after the Wrapped cutoff and then frozen. What it said the day you wrapped it, it says for good.
+  # --- end #152 ---
   # --- khipu-private#253 subscriptions ---
   - name: Subscriptions
     description: What you have signed up to, the recurring charges Khipu detected but you have not confirmed, and what each contract says about leaving.
@@ -7949,6 +7953,87 @@ paths:
           $ref: "#/components/responses/Problem"
   # --- end #62 ---
 
+  # --- #152 wrapped ---
+  /wrapped/{year}:
+    parameters:
+      - $ref: "#/components/parameters/WrappedYear"
+    get:
+      operationId: getWrapped
+      summary: Read a wrapped year
+      description: |
+        The year's facts as they were computed the day you wrapped it. A wrapped year is
+        frozen (ADR-0042): a later import, sync or Rule change does not move it, so these
+        figures can differ from what Cashflow says for the same months today.
+
+        Before the instance's Wrapped cutoff the year does not exist and the answer is
+        `404` `wrapped-not-open`, as it is for a year before 2026. An open year you have
+        not wrapped is `404` `not-wrapped`. Needs `khipu.wrapped.read` (or `khipu.read`).
+      tags: [Wrapped]
+      security:
+        - bearerAuth: [khipu.wrapped.read]
+      responses:
+        "200":
+          description: The wrapped year.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Wrapped"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: wrapYear
+      summary: Wrap a year
+      description: |
+        Starts the wrap and answers `202 Accepted` at once, with `Location` at the job.
+        The job first syncs every connected Source over the recent range (never a
+        backfill), when the token also holds `khipu.sources.write`, and then refreshes
+        prices, when it holds `khipu.portfolio.write`; a Source whose sync fails is named
+        in `sync_failures` and does not stop the wrap. Then it computes the year's facts
+        over 1 January to the Wrapped cutoff and stores them; the job's `phase` says which
+        step it is on. When it is `done`, `GET /wrapped/{year}` returns them. A year is wrapped
+        once: a second request answers `409` `already-wrapped`, and nothing is
+        recomputed. Before the Wrapped cutoff the answer is `404` `wrapped-not-open`.
+        Needs `khipu.wrapped.write`; follow the job with `khipu.jobs.read`.
+
+        `dry_run=true` claims and rolls back the job: nothing is computed or stored.
+      tags: [Wrapped]
+      security:
+        - bearerAuth: [khipu.wrapped.write]
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: The wrap was accepted and is running.
+          headers:
+            Location:
+              description: The job, to poll.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobStarted"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+  # --- end #152 ---
+
 components:
   securitySchemes:
     bearerAuth:
@@ -8145,6 +8230,9 @@ components:
         | `idempotency-in-flight` | 409 | Another request with the same `Idempotency-Key` is still being processed; retry. |
         | `already-running` | 409 | A job of this kind is already running; wait for it rather than starting another. |
         | `upstream-unavailable` | 502 | A feed this operation reads from did not answer; nothing is wrong with the request, retry shortly. |
+        | `wrapped-not-open` | 404 | The year has not reached the Wrapped cutoff, or is before 2026, so it has no Wrapped yet. |
+        | `not-wrapped` | 404 | The year is open and you have not wrapped it; `POST /wrapped/{year}` wraps it. |
+        | `already-wrapped` | 409 | The year is wrapped already, and a wrapped year is never wrapped again. |
         | `internal-error` | 500 | A bug. Nothing about it is the caller's to fix. |
 
         The prefix is `https://khipu.money/problems/`. The set is open: a
@@ -8482,6 +8570,9 @@ components:
         - note
         - subscription_id
         - work_expense_year
+        - country
+        - original_amount
+        - original_currency
       properties:
         id:
           type: integer
@@ -8525,6 +8616,30 @@ components:
           description: |
             The Tax year of the Work expense this transaction is, or null. Only a confirmed
             Work expense counts; see `POST /transactions/{id}/work-expense`.
+        country:
+          type: [string, "null"]
+          pattern: "^[A-Z]{2}$"
+          example: "NL"
+          description: |
+            The ISO 3166-1 alpha-2 country the Source states the payment was made in, or
+            null when it states none. Never inferred from a merchant's name, a currency or
+            an IBAN, so null means "not stated", not the owner's home country. Recorded
+            from the version that added it onwards; earlier rows are not backfilled.
+        original_amount:
+          type: [number, "null"]
+          format: double
+          example: -23.0
+          description: |
+            What a payment in another currency charged, in `original_currency`, beside
+            `amount`, which stays in the account's currency. Signed as `amount` is. Only
+            where the Source states it, and null on a payment in the account's own
+            currency. Never worked out from a rate. Null with `original_currency`, or set
+            with it. Re-importing a statement fills it on rows already imported.
+        original_currency:
+          type: [string, "null"]
+          pattern: "^[A-Z]{3}$"
+          example: "USD"
+          description: The ISO 4217 currency of `original_amount`, never the row's own `currency`; null with it.
     # --- khipu-private#244 transaction writes ---
     TransactionPatch:
       type: object
@@ -9311,6 +9426,662 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Job"
+
+    # --- #152 wrapped ---
+    Wrapped:
+      type: object
+      description: |
+        A wrapped year: its facts as computed the day it was wrapped, never recomputed.
+        Amounts are in `currency`, converted at each transaction's own date.
+      required: [year, wrapped_at, facts_version, design_version, currency, window, intro, money, sync_failures]
+      properties:
+        year:
+          type: integer
+          format: int32
+          examples: [2026]
+        wrapped_at:
+          type: string
+          format: date-time
+          description: When the year was wrapped.
+          example: "2026-12-23T09:30:00Z"
+        facts_version:
+          type: integer
+          format: int32
+          description: Which shape the facts were computed in. A later Khipu still reads every version it wrote.
+        design_version:
+          type: string
+          description: Which year's design draws the story, normally the year itself.
+          examples: ["2026"]
+        currency:
+          type: string
+          format: iso-4217
+          examples: [EUR]
+        window:
+          $ref: "#/components/schemas/WrappedWindow"
+        intro:
+          $ref: "#/components/schemas/WrappedIntro"
+        money:
+          $ref: "#/components/schemas/WrappedMoney"
+        # --- #154 ---
+        categories:
+          $ref: "#/components/schemas/WrappedCategories"
+        months:
+          $ref: "#/components/schemas/WrappedMonths"
+        # --- end #154 ---
+        sync_failures:
+          type: array
+          description: Sources whose last sync failed when the year was wrapped, by name. Their latest rows are missing.
+          items:
+            type: string
+        # --- #157 ---
+        travel:
+          $ref: "#/components/schemas/WrappedTravel"
+        # --- end #157 ---
+        # --- #156 ---
+        portfolio:
+          $ref: "#/components/schemas/WrappedPortfolio"
+        # --- end #156 ---
+        # --- #158 ---
+        personality:
+          $ref: "#/components/schemas/WrappedPersonality"
+        benchmarks:
+          $ref: "#/components/schemas/WrappedBenchmarks"
+        # --- end #158 ---
+        # --- #155 ---
+        merchant:
+          $ref: "#/components/schemas/WrappedMerchant"
+        subscriptions:
+          $ref: "#/components/schemas/WrappedSubscriptions"
+        # --- end #155 ---
+
+    WrappedWindow:
+      type: object
+      description: |
+        The days the year covers: 1 January to the Wrapped cutoff, inclusive. The months
+        before the cutoff's are whole; the cutoff's own month is partial, or `null` when it
+        had to be left out (see `intro.partial_month_left_out`).
+      required: [from, through, whole_months, partial_month]
+      properties:
+        from:
+          type: string
+          format: date
+          example: "2026-01-01"
+        through:
+          type: string
+          format: date
+          example: "2026-12-22"
+        whole_months:
+          type: array
+          items:
+            type: string
+            pattern: "^[0-9]{4}-[0-9]{2}$"
+        partial_month:
+          type: [string, "null"]
+          pattern: "^[0-9]{4}-[0-9]{2}$"
+
+    WrappedIntro:
+      type: object
+      description: What the story rests on, and the one caveat about coverage.
+      required: [transactions, sources, unconverted, sync_skipped]
+      properties:
+        transactions:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Transactions dated in the months the story counts.
+        unconverted:
+          type: integer
+          format: int32
+          minimum: 0
+          description: |
+            Of those, the transactions left out of every amount because their currency had no
+            published rate on the day. When any of them is income or investing, the savings
+            rate is withheld; when only spending is, the amounts spent are short by them.
+        sync_skipped:
+          type: boolean
+          description: |
+            True when whoever wrapped the year could not sync (a token without
+            `khipu.sources.write`) and a Source was connected: each Source is counted up to
+            its last sync before the wrap. The intro names it as a caveat.
+        sources:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Sources with at least one of those transactions.
+        partial_month_left_out:
+          type: object
+          description: |
+            Present when the Wrapped cutoff's month was left out because a month you entered
+            by hand covers it: a whole month's figure cannot be cut at the cutoff, and its
+            Sources' rows are already inside it.
+          required: [month, covered_by]
+          properties:
+            month:
+              type: string
+              pattern: "^[0-9]{4}-[0-9]{2}$"
+            covered_by:
+              type: array
+              description: The Sources the hand-entered month accounts for, by name.
+              items:
+                type: string
+
+    WrappedMoney:
+      type: object
+      description: |
+        What came in, what was spent and the savings rate, over the window's months.
+        `spent` is fixed and variable spending; investing is not spending.
+      required: [money_in, spent, invested, savings_rate, last_year_savings_rate, months_spent_over_income]
+      properties:
+        money_in:
+          $ref: "#/components/schemas/Money"
+        spent:
+          $ref: "#/components/schemas/Money"
+        invested:
+          $ref: "#/components/schemas/Money"
+        savings_rate:
+          description: |
+            ADR-0028's savings rate as a percentage, invested over money in, the same
+            measure Cashflow uses. Withheld for the same reasons Cashflow withholds a
+            month's.
+          allOf:
+            - $ref: "#/components/schemas/NumberFigure"
+        last_year_savings_rate:
+          description: |
+            The same rate over last year's same window, recomputed from your transactions
+            when the year was wrapped. Withheld when the two years are not like for like:
+            a Source behind this year's figure started after 1 January of last year, or a
+            month entered by hand is in one window and not the other.
+          allOf:
+            - $ref: "#/components/schemas/NumberFigure"
+        months_spent_over_income:
+          type: array
+          description: Whole months in which spending was larger than money in.
+          items:
+            type: string
+            pattern: "^[0-9]{4}-[0-9]{2}$"
+        months_with_data:
+          type: array
+          description: >-
+            Whole months with any transaction at all, the months
+            `months_spent_over_income` was looked for in. A whole month missing
+            here is a gap in the data, not a month within income. Absent on a year
+            wrapped before it was recorded.
+          items:
+            type: string
+            pattern: "^[0-9]{4}-[0-9]{2}$"
+    # --- end #152 ---
+
+    # --- #154 ---
+    WrappedCategories:
+      type: object
+      description: |
+        Where the money went: the top-level Categories in the fixed and variable Buckets,
+        over the window's months. A Subcategory counts toward its parent. Absent from a
+        year wrapped before this section existed.
+      required: [top, uncategorised, biggest_change]
+      properties:
+        top:
+          type: array
+          description: The five Categories the most went to, largest first. Empty when no spending had a Category.
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/WrappedCategoryShare"
+        uncategorised:
+          description: Spending with no Category. It is inside `money.spent`, and never ranked as a Category.
+          allOf:
+            - $ref: "#/components/schemas/Money"
+        biggest_change:
+          description: |
+            The Category in `top` that rose most against last year's same window, by
+            percentage. `NONE_ROSE` when the years compare and nothing in `top` that also
+            had spending last year cost more; a Category with no spending last year has
+            no percentage and is not ranked. Withheld when the two years are not like
+            for like, for the same reasons as `money.last_year_savings_rate`.
+          oneOf:
+            - $ref: "#/components/schemas/WrappedCategoryRise"
+            - $ref: "#/components/schemas/WrappedNoRise"
+            - $ref: "#/components/schemas/Withheld"
+          discriminator:
+            propertyName: status
+            mapping:
+              KNOWN: "#/components/schemas/WrappedCategoryRise"
+              NONE_ROSE: "#/components/schemas/WrappedNoRise"
+              WITHHELD: "#/components/schemas/Withheld"
+
+    WrappedCategoryRise:
+      type: object
+      required: [status, category, rise]
+      properties:
+        status:
+          type: string
+          const: KNOWN
+        category:
+          type: string
+          examples: [Travel]
+        rise:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+          description: The percentage more spent than in last year's same window.
+          examples: [42.5]
+
+    WrappedNoRise:
+      type: object
+      description: The two years compare, and nothing in the top five cost more than last year.
+      required: [status]
+      properties:
+        status:
+          type: string
+          const: NONE_ROSE
+
+    WrappedMonths:
+      type: object
+      description: |
+        The year month by month. Absent from a year wrapped before this section existed.
+      required: [spend, ranked]
+      properties:
+        spend:
+          type: array
+          description: |
+            Fixed and variable spending in each month the story counts, in order. A month
+            with no transactions at all is not listed: that is a gap in the data, not a
+            month in which nothing was spent. The Wrapped cutoff's month, when counted,
+            is last and `partial`.
+          items:
+            $ref: "#/components/schemas/WrappedMonthSpend"
+        ranked:
+          description: |
+            The biggest and quietest month, chosen among whole months only, so the partial
+            month is never either. Withheld with fewer than two whole months, or when every
+            whole month cost the same.
+          oneOf:
+            - $ref: "#/components/schemas/WrappedMonthsRanked"
+            - $ref: "#/components/schemas/Withheld"
+          discriminator:
+            propertyName: status
+            mapping:
+              KNOWN: "#/components/schemas/WrappedMonthsRanked"
+              WITHHELD: "#/components/schemas/Withheld"
+
+    WrappedMonthSpend:
+      type: object
+      required: [month, amount, partial]
+      properties:
+        month:
+          type: string
+          pattern: "^[0-9]{4}-[0-9]{2}$"
+        amount:
+          $ref: "#/components/schemas/Money"
+        partial:
+          type: boolean
+          description: The Wrapped cutoff's month, counted only up to the cutoff.
+
+    WrappedMonthsRanked:
+      type: object
+      required: [status, biggest, quietest]
+      properties:
+        status:
+          type: string
+          const: KNOWN
+        biggest:
+          type: string
+          pattern: "^[0-9]{4}-[0-9]{2}$"
+        quietest:
+          type: string
+          pattern: "^[0-9]{4}-[0-9]{2}$"
+
+    WrappedCategoryShare:
+      type: object
+      required: [category, amount, share]
+      properties:
+        category:
+          type: string
+          description: The top-level Category's name, as it was when the year was wrapped.
+          examples: [Groceries]
+        amount:
+          $ref: "#/components/schemas/Money"
+        share:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100
+          description: The Category's percentage of `money.spent`.
+          examples: [23.5]
+    # --- end #154 ---
+    # --- #157 ---
+    WrappedTravel:
+      type: object
+      description: |
+        Where the year's payments were made: the country a Source recorded on each payment
+        and the currency it was made in. Absent when no payment in the window has a
+        recorded country, so no home year is claimed on no evidence. A country is never
+        inferred from a merchant's name. Whether a Source can record a country is what its
+        adapter declares, for the Route its rows came by; one that can is still a gap when it
+        made a payment in the window before the first row it ever stored with a country.
+      required: [home, countries, currencies, days, no_country, no_original_amount]
+      properties:
+        home:
+          type: [string, "null"]
+          pattern: "^[A-Z]{2}$"
+          description: Your residence for the year (the year's recorded tax residence, else your profile's), or `null` when none is known. Then nothing is home or abroad.
+          examples: [DE]
+        countries:
+          type: object
+          required: [count, at_least]
+          properties:
+            count:
+              type: integer
+              format: int32
+              minimum: 1
+              description: Distinct countries with a payment, home included.
+            at_least:
+              type: boolean
+              description: The count is a lower bound, because a Source in the window did not record a country on every payment (`no_country`).
+        currencies:
+          type: object
+          required: [codes, at_least]
+          properties:
+            codes:
+              type: array
+              description: The currencies payments were made in, plus the reporting currency, sorted.
+              items:
+                type: string
+                format: iso-4217
+            at_least:
+              type: boolean
+              description: The list may be short, because a Source in the window did not record what every foreign payment charged (`no_original_amount`).
+        days:
+          type: array
+          description: Distinct dates with a payment in each country, most first.
+          items:
+            type: object
+            required: [country, days]
+            properties:
+              country:
+                type: string
+                pattern: "^[A-Z]{2}$"
+              days:
+                type: integer
+                format: int32
+                minimum: 1
+        no_country:
+          type: array
+          description: |
+            The Sources in the window whose payments may not all carry a country, by name: their
+            adapter cannot record one, or they made a payment before they first recorded one.
+          items:
+            type: string
+        no_original_amount:
+          type: array
+          description: The same for what a foreign payment charged, by name.
+          items:
+            type: string
+    # --- end #157 ---
+    # --- #156 ---
+    WrappedPortfolio:
+      description: |
+        The year's investments, or why Khipu will not report them. Withheld when nothing
+        was held in the window, when a held investment had no price on some day of it,
+        when a trade's money could not be converted, or when an account holds positions
+        the trade history cannot rebuild: the story leaves the card out rather than
+        estimate. Absent on a year wrapped before Khipu computed it. Branch on `status`.
+      oneOf:
+        - $ref: "#/components/schemas/WrappedPortfolioKnown"
+        - $ref: "#/components/schemas/Withheld"
+      discriminator:
+        propertyName: status
+        mapping:
+          KNOWN: "#/components/schemas/WrappedPortfolioKnown"
+          WITHHELD: "#/components/schemas/Withheld"
+
+    WrappedPortfolioKnown:
+      type: object
+      required: [status, time_weighted_return, months, best_month, worst_month, dividends]
+      properties:
+        status:
+          type: string
+          const: KNOWN
+        time_weighted_return:
+          type: number
+          format: double
+          description: |
+            The time-weighted return from 1 January to the Wrapped cutoff, as a percentage.
+            Money paid in or taken out does not move it; dividends count as return.
+        months:
+          type: array
+          description: |
+            Each whole month of the window in which you held something, in order, with its
+            time-weighted return. The Wrapped cutoff's own month is partial and not listed.
+          items:
+            $ref: "#/components/schemas/WrappedMonthReturn"
+        best_month:
+          description: The whole month with the highest time-weighted return. `null` with fewer than two months held.
+          oneOf:
+            - $ref: "#/components/schemas/WrappedMonthReturn"
+            - type: "null"
+        worst_month:
+          description: The whole month with the lowest time-weighted return. `null` with fewer than two months held.
+          oneOf:
+            - $ref: "#/components/schemas/WrappedMonthReturn"
+            - type: "null"
+        dividends:
+          $ref: "#/components/schemas/WrappedDividends"
+
+    WrappedMonthReturn:
+      type: object
+      required: [month, pct]
+      properties:
+        month:
+          type: string
+          pattern: "^[0-9]{4}-[0-9]{2}$"
+        pct:
+          type: number
+          format: double
+          description: The month's time-weighted return, as a percentage.
+
+    WrappedDividends:
+      description: |
+        Dividends received in the window, by payment day. Withheld when a payment has
+        no exchange rate on its day, because the total would be short. Branch on `status`.
+      oneOf:
+        - $ref: "#/components/schemas/WrappedDividendsKnown"
+        - $ref: "#/components/schemas/Withheld"
+      discriminator:
+        propertyName: status
+        mapping:
+          KNOWN: "#/components/schemas/WrappedDividendsKnown"
+          WITHHELD: "#/components/schemas/Withheld"
+
+    WrappedDividendsKnown:
+      type: object
+      required: [status, count, total]
+      properties:
+        status:
+          type: string
+          const: KNOWN
+        count:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Days a payer paid you a dividend, net of any reversal.
+        total:
+          description: What they paid, net of tax withheld where the broker reports it, and signed.
+          allOf:
+            - $ref: "#/components/schemas/Money"
+    # --- end #156 ---
+    # --- #158 ---
+    WrappedPersonality:
+      type: object
+      description: |
+        The money personality: three axes, each measured against a published yardstick
+        rather than against other readers. Together they name one of eight animals. When
+        any axis cannot be measured, `animal` is `null` (the Egg) and `missing` names
+        which measures were missing; each one's reason is on its own figure.
+      required: [savings_rate, spend_change, invested_share, animal, traits, missing]
+      properties:
+        savings_rate:
+          description: Keeper at 20% or more (the 50/30/20 rule), Flow below. The same figure as `money.savings_rate`.
+          allOf:
+            - $ref: "#/components/schemas/NumberFigure"
+        spend_change:
+          description: |
+            Steady below 29% (JPMorgan Chase Institute: a typical household's spending moves
+            about 29% month to month), Seasonal at 29% or more. The median change in spending
+            between calendar-adjacent whole months, as a percentage. Withheld when fewer than
+            three whole months can be compared with a whole month before them that had spending.
+          allOf:
+            - $ref: "#/components/schemas/NumberFigure"
+        invested_share:
+          description: |
+            Grower at 50% or more (ECB household financial flows, 2025), Holder below. What was
+            invested as a percentage of what was left after spending (invested plus Left over).
+            Withheld when nothing was left.
+          allOf:
+            - $ref: "#/components/schemas/NumberFigure"
+        animal:
+          type: [string, "null"]
+          x-extensible-enum: [BEAVER, SQUIRREL, OWL, CAMEL, BEE, OTTER, FOX, DOLPHIN]
+          description: The animal the three traits give, or `null` for the Egg.
+        traits:
+          type: array
+          description: Keeper or Flow, Steady or Seasonal, Grower or Holder, in that order. Empty for the Egg.
+          items:
+            type: string
+            x-extensible-enum: [KEEPER, FLOW, STEADY, SEASONAL, GROWER, HOLDER]
+        missing:
+          type: array
+          description: The measures that could not be taken, for the Egg. Empty when there is an animal.
+          items:
+            type: string
+            x-extensible-enum: [SAVINGS_RATE, SPEND_CHANGE, INVESTED_SHARE]
+
+    WrappedBenchmarks:
+      type: object
+      description: |
+        Population figures from your jurisdiction pack, frozen with the year, each with its
+        source and date. Empty when the pack carries none or your residence is unknown. A
+        national statistic measures saving differently from Khipu, so it is a rough comparison.
+      properties:
+        household_saving_rate:
+          type: object
+          required: [country, country_name, value, period, source, url, published, measures]
+          properties:
+            country:
+              type: string
+              examples: [DE]
+            country_name:
+              type: string
+              examples: [Germany]
+            value:
+              type: number
+              format: double
+              description: The rate as a percentage, as the source states it.
+              examples: [10.1]
+            period:
+              type: string
+              description: The period the figure measures.
+              examples: ["2025"]
+            source:
+              type: string
+              examples: [Destatis]
+            url:
+              type: string
+              format: uri
+              description: The page that states the figure.
+            published:
+              type: string
+              format: date
+              description: When that page published or last revised the figure.
+              example: "2026-08-25"
+            measures:
+              type: string
+              description: What the figure divides by what.
+    # --- end #158 ---
+
+    # --- #155 ---
+    WrappedMerchant:
+      type: object
+      description: |
+        Where the money went, by merchant: the place paid on the most days and the place
+        with the most spending. A merchant is grouped and named the way subscriptions are
+        detected, so two spellings of one shop are one place. Absent from a year in which
+        nothing was spent. The names are your data and never go on a shared image.
+      required: [most_visited, most_spent, unconverted]
+      properties:
+        most_visited:
+          type: object
+          description: The merchant you paid on the most distinct days. Several payments on one day are one visit.
+          required: [name, days]
+          properties:
+            name:
+              type: string
+            days:
+              type: integer
+              format: int32
+              minimum: 1
+        most_spent:
+          description: The merchant with the most fixed and everyday spending over the window.
+          oneOf:
+            - $ref: "#/components/schemas/WrappedMerchantSpend"
+            - $ref: "#/components/schemas/Withheld"
+          discriminator:
+            propertyName: status
+            mapping:
+              KNOWN: "#/components/schemas/WrappedMerchantSpend"
+              WITHHELD: "#/components/schemas/Withheld"
+        unconverted:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Spending lines left out of the amounts because their currency had no exchange rate on their day.
+
+    WrappedMerchantSpend:
+      type: object
+      required: [status, name, amount]
+      properties:
+        status:
+          type: string
+          const: KNOWN
+        name:
+          type: string
+        amount:
+          $ref: "#/components/schemas/Money"
+
+    WrappedSubscriptions:
+      type: object
+      description: |
+        The tracked subscriptions active at any point in the window. Absent from a year
+        with none. The newest one's name is your data and never goes on a shared image.
+      required: [count, cost_per_year, unpriced, newest]
+      properties:
+        count:
+          type: integer
+          format: int32
+          minimum: 1
+        cost_per_year:
+          description: |
+            What they cost a year, each one's yearly price summed, converted at the
+            Wrapped cutoff. Not what was paid in the window. Leaves out the ones in
+            `unpriced`; withheld when a currency has no exchange rate.
+          allOf:
+            - $ref: "#/components/schemas/MoneyFigure"
+        unpriced:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Subscriptions counted that have no price yet, so are not in `cost_per_year`.
+        newest:
+          type: object
+          description: The subscription that started last.
+          required: [name, since]
+          properties:
+            name:
+              type: string
+            since:
+              type: string
+              format: date
+              example: "2026-03-03"
+    # --- end #155 ---
 
     JobStarted:
       description: |
@@ -16895,6 +17666,14 @@ components:
         type: string
   # --- end khipu-private#254 property parameters ---
   # --- #46 tax parameters ---
+    WrappedYear:
+      name: year
+      in: path
+      required: true
+      description: The year, such as 2026.
+      schema:
+        type: integer
+        format: int32
     TaxYear:
       name: year
       in: path

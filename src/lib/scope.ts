@@ -91,7 +91,7 @@ export type Scope = {
    * and every isolation assertion is unchanged.
    *
    * WHY IT IS HERE AT ALL: a Precomputed result covers only the reader's own
-   * data (ADR-0042 § 2). A Grant reading is always worked out on read and never
+   * data (ADR-0043 § 2). A Grant reading is always worked out on read and never
    * reaches that store, so revoking the Grant needs no cleanup — and the store
    * cannot tell the two readings apart unless the scope says which it is.
    */

@@ -28,6 +28,34 @@ validation are the same ones.
 [ADR-0009](../adr/0009-the-public-api-and-the-service-layer.md) and
 [ADR-0010](../adr/0010-api-authentication.md) are the reasoning.
 
+## Wrapped
+
+A reader's year in money, frozen the day they wrap it
+([ADR-0042](../adr/0042-a-wrapped-year-is-frozen-when-the-reader-wraps-it.md);
+[Wrapped](../concepts/wrapped.md) explains the feature).
+
+| Call | Answers | Permission |
+|---|---|---|
+| `GET /wrapped/{year}` | `200` with the year's facts as they were computed when it was wrapped. Later imports, Rules and price changes never move them. | `khipu.wrapped.read` |
+| `POST /wrapped/{year}` | `202` with a job. The job syncs every connected Source over the recent range and refreshes prices, when the token also holds `khipu.sources.write` and `khipu.portfolio.write`. It then computes the facts and stores them. Follow it at `GET /jobs/{id}`. | `khipu.wrapped.write` |
+
+A year opens on the day after its Wrapped cutoff, set for the whole instance by
+[`KHIPU_WRAPPED_CUTOFF`](environment.md#behaviour) (default `12-22`), and never closes.
+2026 is the first year with a story. Three problem types say why there is no story:
+
+- [`wrapped-not-open`](problems.md#wrapped-not-open) (`404`): the year has not
+  reached its cutoff, or is before 2026. Both calls answer it.
+- [`not-wrapped`](problems.md#not-wrapped) (`404`): the year is open and you have
+  not wrapped it. `POST` wraps it.
+- [`already-wrapped`](problems.md#already-wrapped) (`409`): a year is wrapped once.
+  The second `POST` is refused and nothing is recomputed.
+
+A figure the year cannot defend is withheld with its reason, as everywhere else in
+the API. A Source whose last sync failed is named in `sync_failures` and does not
+stop the wrap. The MCP tools are `get_wrapped` and `wrap_year`. The share image is
+not in the API: it is drawn for the reader's own device share sheet, and every
+value it can carry is already in `GET /wrapped/{year}`.
+
 ## The MCP server
 
 `packages/mcp` lets an MCP client (Claude Desktop, Claude Code and others) read
