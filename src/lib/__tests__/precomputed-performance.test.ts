@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { mock, test } from "node:test";
@@ -181,15 +182,24 @@ function withPrecomputed(scope: Scope, replace: Partial<Precomputed>): Scope {
   return { ...scope, store };
 }
 
-test("A SAVE THAT THROWS STILL LEAVES THE PAGE ITS FIGURE", async () => {
+test("A SAVE THAT THROWS STILL LEAVES THE PAGE ITS FIGURE", async (t) => {
   const scope = await reader();
   await holdsOneFund(scope, `SHADOW-F-${RUN}`, `SHF.${RUN}`);
   const expected = await analysePerformance(scope);
 
+  const log = t.mock.method(console, "error", () => {});
+  const marker = "private-result";
+  const cause = Object.assign(new Error(marker), { code: "23505" });
+  const failure = Object.assign(new Error(marker, { cause }), { params: [marker] });
   const failing = withPrecomputed(scope, {
-    saveIfUnchanged: () => Promise.reject(new Error("the store is down")),
+    read: async () => null,
+    saveIfUnchanged: () => Promise.reject(failure),
   });
   assert.deepEqual(await analysePerformance(failing), expected);
+  assert.equal(log.mock.callCount(), 1);
+  const output = inspect(log.mock.calls[0].arguments);
+  assert.ok(!output.includes(marker));
+  assert.match(output, /23505/);
 });
 
 test("A COUNTER READ THAT THROWS STILL LEAVES THE PAGE ITS FIGURE", async () => {

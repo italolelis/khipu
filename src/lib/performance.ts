@@ -723,7 +723,12 @@ async function besideThePage<T>(what: string, step: () => Promise<T>): Promise<T
   try {
     return await step();
   } catch (err) {
-    console.error(`[performance] the precomputed result could not ${what}; the page is unaffected:`, err);
+    // Drizzle includes the reader and the entire result in the query error.
+    const cause = err instanceof Error ? err.cause ?? err : err;
+    const code = cause instanceof Error && "code" in cause ? cause.code : undefined;
+    console.error(`[performance] the precomputed result could not ${what}`,
+      err instanceof Error ? err.constructor.name : "Unknown",
+      typeof code === "string" && /^(?:[A-Z0-9]{5}|SQLITE_[A-Z_]+)$/.test(code) ? code : "");
     return undefined;
   }
 }
