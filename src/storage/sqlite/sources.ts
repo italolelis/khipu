@@ -308,6 +308,17 @@ export function sourceRepositories(userId: UserId) {
         )).run();
       },
 
+      async clearProviderValue(id: number): Promise<void> {
+        // The source is in the WHERE clause so a figure typed in meanwhile survives.
+        db.update(schema.holdings).set({
+          marketValue: null, marketValueAsOf: null, marketValueSource: null,
+        }).where(and(
+          eq(schema.holdings.userId, userId),
+          eq(schema.holdings.id, id),
+          eq(schema.holdings.marketValueSource, "provider"),
+        )).run();
+      },
+
       /* -- wip/147-portfolio -- */
       async setManualValue(id: number, valuation: Valuation | null): Promise<void> {
         // `null` nulls all three columns; `value` above has no such case.
@@ -466,7 +477,7 @@ export function marketRepositories() {
           from json_each(${JSON.stringify(symbols)}) as asked
           join ${schema.prices} on ${schema.prices.symbol} = asked.value
            and ${schema.prices.date} =
-               (select max(date) from prices where symbol = asked.value)`);
+               (select max(date) from prices where symbol = asked.value and close > 0)`);
         return new Map(rows.map(({ symbol, ...close }) => [symbol, close]));
       },
 
@@ -705,6 +716,12 @@ export function marketRepositories() {
       async fail(id: string, reason: string): Promise<void> {
         db.update(schema.securities).set({ resolveError: reason })
           .where(eq(schema.securities.id, id)).run();
+      },
+
+      async unresolve(id: string): Promise<void> {
+        db.update(schema.securities).set({
+          symbol: null, currency: null, provider: null, exchange: null, resolvedAt: null, resolveError: null,
+        }).where(eq(schema.securities.id, id)).run();
       },
     } satisfies Securities,
   };

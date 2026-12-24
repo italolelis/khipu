@@ -28,7 +28,7 @@ for (const n of ["priced", "unpriced", "manual"]) {
     symbol: `VB${tag}${n}`, currency: "EUR", exchange: null, provider: "test", resolvedAt: "2024-06-01",
   });
 }
-await shared.prices.record(`VB${tag}priced`, [{ date: "2024-06-01", close: 100 }], "EUR");
+await shared.prices.record(`VB${tag}priced`, [{ date: "2024-06-01", close: 100 }, { date: "2024-06-02", close: 0 }], "EUR");
 await shared.prices.record(`VB${tag}manual`, [{ date: "2024-06-01", close: 50 }], "EUR");
 await scope.store.holdings.replace([account.id], [
   { accountId: account.id, name: fund("priced"), value: 0, shares: 10 },

@@ -55,6 +55,7 @@ export default async function CashflowPage(
          page chose its month by, not the rollup's `coverage`, which is partial on every
          month a reader imports. */
       closedThrough={c.closedThrough}
+      ownNameSpending={c.ownNameSpending}
     />
   );
 }

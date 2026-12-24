@@ -198,9 +198,11 @@ test("status is read off the facts, not stored beside them", async () => {
   const find = async () => (await listProperties(scope)).find((x) => x.id === id)!;
 
   assert.equal((await find()).status, "building", "a handover still ahead means it is being built");
+  assert.equal((await find()).paymentScheduleUnknown, true);
 
   await scope.store.properties.update(id, { handoverDate: "2020-01-01" });
   assert.equal((await find()).status, "held", "a handover in the past means it is held");
+  assert.equal((await find()).paymentScheduleUnknown, false);
 
   await scope.store.properties.update(id, { soldDate: "2024-06-01" });
   assert.equal((await find()).status, "sold");
@@ -219,6 +221,7 @@ test("an unpaid instalment means it is still being built, whatever the dates say
 
   const p = (await listProperties(scope)).find((x) => x.id === id)!;
   assert.equal(p.status, "building", "money still owed to the seller means it is not finished");
+  assert.equal(p.paymentScheduleUnknown, false);
   assert.equal(p.instalmentsOutstanding, 100_000);
   assert.equal(p.largestInstalmentAhead?.dueOn, "2099-06-01");
 

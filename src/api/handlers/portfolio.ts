@@ -9,9 +9,9 @@
      - a position nobody has priced: its market value and gain wait, and its
        cost basis does not. The two are separate fields, so a missing price never
        turns into a cost standing in for a value;
-     - a portfolio part-priced: the TOTAL market value and gain wait for every
-       position. A part-priced total set beside a full cost base is a wrong gain
-       (`analysePortfolio` makes the same call, at the same 99.5% line);
+     - a portfolio part-priced: the TOTAL market value waits for every position,
+       however small, since an unpriced one is there at its stored value. The
+       gain is `analysePortfolio`'s, which draws its own line at 99.5%;
      - returns with no trade history: valuing today's shares against past prices is
        a backtest of the current portfolio and looks exactly like a performance
        chart, so with no trades every return is withheld and says so;
@@ -53,9 +53,6 @@ const NO_POSITIONS: Withhold = {
   withheld: "no positions are recorded yet, so there is nothing to total",
 };
 
-/** The same line `analysePortfolio` draws between "priced" and "partly priced". */
-const FULLY_PRICED_FROM = 99.5;
-
 /* --------------------------------- holdings -------------------------------- */
 
 /** Why a position has no gain of its own. An unknown cost is a gap in the history, and says so. */
@@ -66,17 +63,25 @@ const noGain = (priced: boolean, costUnknown: boolean) =>
       ? "its cost is not derivable from the imported history, so a gain would be its whole value"
       : "there is no recorded cost to measure the gain against";
 
+/** Why a position has no cost basis to state: its stored `value` is a market figure or a zero, not what was paid. */
+const COST_NOT_DERIVABLE =
+  "its cost is not derivable from the imported history, and the value Khipu carries for it is not a cost";
+
+/** The same, said of the whole portfolio: no position has a cost to add up. */
+const ALL_COST_NOT_DERIVABLE =
+  "no position's cost is derivable from the imported history, so there is no total to state";
+
 function holdingValue(
-  cost: number, marketValue: number | null, source: string | null, currency: string,
+  cost: number | Withhold, marketValue: number | null, source: string | null, currency: string,
 ): Pick<S["HoldingValue"], "cost_basis" | "market_value"> {
   return {
     cost_basis: moneyFigure(cost, currency),
     market_value: marketValue === null
       ? withheld("no market value is recorded for this position, and its cost basis is not a market value")
       : moneyFigure(marketValue, currency, {
-        /* A figure a person typed is theirs; one a feed produced is shares times
-           a stored close, which Khipu worked out. */
-        derivedFrom: source === "manual" ? [] : ["shares times the latest stored close"],
+        /* A figure a person typed is theirs; any other is the one saved, which can be
+           older than the latest close (a zero or revised close writes nothing). */
+        derivedFrom: source === "manual" ? [] : ["the market value saved for this position"],
       }),
   };
 }
@@ -96,8 +101,8 @@ function present<T>(value: T | undefined, what: string): T {
 export function holdingsToWire(d: HoldingsData): S["HoldingList"] {
   const { summary: s, currency, rows } = d;
   const empty = s.positions.length === 0;
-  const full = !empty && s.pricedCoverage >= FULLY_PRICED_FROM;
   const unpriced = s.positions.length - s.pricedCount;
+  const full = !empty && unpriced === 0;
 
   /* A GAIN THAT LEAVES POSITIONS OUT SAYS WHICH, in the one place a wire figure can:
      the names of what it was worked out from. Empty for a gain over the whole
@@ -121,7 +126,7 @@ export function holdingsToWire(d: HoldingsData): S["HoldingList"] {
       security_id: present(p.securityId, "security key"),
       asset_class: assetClass,
       geography,
-      ...holdingValue(cost, p.priced && p.marketValue !== undefined ? p.marketValue : null, p.marketValueSource ?? null, currency),
+      ...holdingValue(costUnknown ? { withheld: COST_NOT_DERIVABLE } : cost, p.priced && p.marketValue !== undefined ? p.marketValue : null, p.marketValueSource ?? null, currency),
       ...opt({
         market_value_as_of: p.marketValueAsOf,
         market_value_source: p.marketValueSource ? upper(p.marketValueSource) : undefined,
@@ -132,7 +137,13 @@ export function holdingsToWire(d: HoldingsData): S["HoldingList"] {
     })),
     totals: {
       positions: s.positions.length,
-      cost_basis: moneyFigure(empty ? NO_POSITIONS : s.costTotal, currency),
+      /* The cost of the positions whose cost is known; the same exclusion the gain names. */
+      /* WITH EVERY COST UNKNOWN THE SUM IS AN EMPTY ONE, and an empty sum is a 0 that
+         reads as "this cost nothing". Withheld, in the reason a position's own cost uses. */
+      cost_basis: moneyFigure(
+        empty ? NO_POSITIONS : s.gainExcludes.length === s.positions.length ? { withheld: ALL_COST_NOT_DERIVABLE } : s.costTotal,
+        currency, { derivedFrom: gainCovers },
+      ),
       market_value: moneyFigure(
         empty ? NO_POSITIONS
           : full ? s.total
@@ -141,7 +152,7 @@ export function holdingsToWire(d: HoldingsData): S["HoldingList"] {
                 + "so a total market value would set part-priced holdings against a full cost basis",
             },
         currency,
-        { derivedFrom: full ? ["shares times the latest stored close"] : [] },
+        { derivedFrom: full ? ["the market value saved for each position"] : [] },
       ),
       gain: moneyFigure(empty ? NO_POSITIONS : s.gain ?? gainWhy, currency, { derivedFrom: gainCovers }),
       gain_pct: numberFigure(empty ? NO_POSITIONS : s.gainPct ?? gainWhy, { derivedFrom: gainCovers }),
@@ -222,6 +233,11 @@ export function performanceToWire(d: PerformanceData): S["Performance"] {
      refused it. Applied over the figure rather than beside it, so no field can
      carry a number the reason says is wrong. */
   const tw: Withhold | undefined = p.tradesWithheld ? { withheld: p.tradesWithheld } : undefined;
+  /* WHAT WAS PAID IN IS A SUM OF CONVERTED TRADE MONEY, so only a trade that could
+     not be converted withholds it. A quantity gap (more sold than bought) breaks
+     the daily walk the returns rest on and leaves that sum exactly as sound as it
+     was. Today's value is judged on its own last day for the same reason. */
+  const paidIn: Withhold | undefined = p.moneyWithheld ? { withheld: p.moneyWithheld } : undefined;
 
   return {
     base_currency: currency,
@@ -238,8 +254,14 @@ export function performanceToWire(d: PerformanceData): S["Performance"] {
       best_day: p.bestDay ? { on: p.bestDay.date, pct: p.bestDay.pct } : undefined,
       worst_day: p.worstDay ? { on: p.worstDay.date, pct: p.worstDay.pct } : undefined,
     }),
-    current_value: moneyFigure(gap > 0 ? valueWhy : p.currentValue, currency, fromTrades),
-    total_invested: moneyFigure(tw ?? p.totalInvested, currency, { derivedFrom: ["trade history"] }),
+    /* `valueWithheld`: the LAST day held a negative quantity of something priced, or
+       valued at or below zero, so the curve's last point is not a value. An earlier
+       bad day withholds the returns (`tw`) and leaves today's value alone. */
+    current_value: moneyFigure(
+      p.valueWithheld ? { withheld: p.valueWithheld } : gap > 0 ? valueWhy : p.currentValue,
+      currency, fromTrades,
+    ),
+    total_invested: moneyFigure(paidIn ?? p.totalInvested, currency, { derivedFrom: ["trade history"] }),
     absolute_gain: moneyFigure(tw ?? (gap > 0 ? valueWhy : p.absoluteGain), currency, fromTrades),
     dividends_received: moneyFigure(p.dividendsReceived, currency),
     warnings: p.warnings,

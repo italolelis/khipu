@@ -58,6 +58,8 @@ export type PropertyRow = {
   currency: string;
   atCost: number;
   debt: number;
+  loanCount: number;
+  hasDrawnLoan: boolean;
   valueBasis: PropertyView["valueBasis"];
   /** How many unpaid costs are past their date. Zero for most properties. */
   overdue: number;
@@ -69,6 +71,7 @@ export type PropertyRow = {
 export const toPropertyRow = (p: PropertyInBase): PropertyRow => ({
   id: p.id, name: p.name, countryCode: p.countryCode, region: p.region,
   status: p.status, currency: p.currency, atCost: p.atCost, debt: p.debt,
+  loanCount: p.loans.length, hasDrawnLoan: p.loans.some((l) => l.drawn > 0),
   valueBasis: p.valueBasis, baseValue: p.baseValue, baseAtCost: p.baseAtCost,
   baseDebt: p.baseDebt,
   /* CARRIED TO THE LIST, because a missed bill that only appears on a page you

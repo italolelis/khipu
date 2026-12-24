@@ -2027,6 +2027,55 @@ test("THE WINDOW'S SPENDING LINES: money out in the spend Buckets, with its text
     { date: "2026-03-01", description: "CAFE", counterparty: "Cafe Kante", spent: 12.5, currency: "EUR" },
   ]);
 });
+test("THE WINDOW'S SPENDING LINES ARE THE ONES CASHFLOW CALLS SPENDING: a bank refund, and a split gone stale", async () => {
+  /* Wrapped names a place out of these lines and Cashflow sums the same rows. A refund
+     only one of them nets, or a split only one of them reads by its old parts, makes the
+     two disagree about what was spent. */
+  const s = scopeFor(randomUUID());
+  await s.store.users.ensure({ name: "Window spend rule" });
+  const account = await s.store.accounts.create({ name: "Current", institution: "parity", kind: "checking", currency: "EUR" });
+  const food = (await s.store.categories.create({ name: "Food", slug: "food", bucket: "variable" })).id;
+  const home = (await s.store.categories.create({ name: "Home", slug: "home", bucket: "fixed" })).id;
+  const row = async (date: string, amount: number, description: string, categoryId?: string) =>
+    (await s.store.transactions.create({
+      accountId: account.id, date, amount, currency: "EUR", description, externalId: `wr-${randomUUID()}`, categoryId,
+    })).id;
+  await row("2026-03-01", -100, "SHOP", food);
+  await row("2026-03-02", 30, "SHOP REFUND", food);
+  await row("2026-03-03", 40, "UNFILED CREDIT");
+  const kept = await row("2026-03-04", -50, "SPLIT", home);
+  await s.store.splits.replace(kept, [{ amount: -20, categoryId: food }, { amount: -30, categoryId: home }]);
+  /* Parts that no longer add up to the row: it reads as the row, 80 and not 50. */
+  const corrected = {
+    accountId: account.id, date: "2026-03-05", currency: "EUR", description: "CORRECTED",
+    externalId: `wr-${randomUUID()}`, categoryId: home,
+  };
+  const stale = (await s.store.transactions.upsert({ ...corrected, amount: -50 })).transaction.id;
+  await s.store.splits.replace(stale, [{ amount: -20, categoryId: food }, { amount: -30, categoryId: home }]);
+  await s.store.transactions.upsert({ ...corrected, amount: -80 });
+
+  const lines = await s.store.reports.windowSpend([], "2026-03-01", "2026-03-31");
+  assert.deepEqual(lines.map((l) => [l.description, l.spent]),
+    [["SHOP", 100], ["SHOP REFUND", -30], ["SPLIT", 30], ["SPLIT", 20], ["CORRECTED", 80]]);
+
+  const monthly = await s.store.reports.monthlySpend("EUR", []);
+  const total = (xs: Array<number | null>) => xs.reduce<number>((n, x) => n + (x ?? 0), 0);
+  assert.equal(total(lines.map((l) => l.spent)), total(monthly.map((m) => m.amount)), "Wrapped and Cashflow disagree");
+});
+
+test("THE MONTHS A SOURCE REACHES STOP AT `through`, like the sums beside them", async () => {
+  const s = scopeFor(randomUUID());
+  await s.store.users.ensure({ name: "Source months" });
+  const account = await s.store.accounts.create({ name: "Current", institution: "parity", kind: "checking", currency: "EUR" });
+  for (const date of ["2026-11-10", "2026-12-30"]) {
+    await s.store.transactions.create({
+      accountId: account.id, date, amount: -1, currency: "EUR", description: "ROW", externalId: `sm-${randomUUID()}`,
+    });
+  }
+  const months = async (through?: string) => (await s.store.reports.sourceMonths(through)).map((r) => r.month);
+  assert.deepEqual(await months(), ["2026-11", "2026-12"]);
+  assert.deepEqual(await months("2026-12-22"), ["2026-11"]);
+});
 /* --- end #155 --- */
 
 /* --- review fixes --- */

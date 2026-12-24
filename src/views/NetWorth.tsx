@@ -117,6 +117,9 @@ export function NetWorth({ data, equity, baselineLiving }: {
   ].filter((r) => r.amount > 0);
 
   const planTwice = pensionConflicts(data);
+  const unknownSchedules = data.properties.filter(
+    (p) => p.paymentScheduleUnknown && p.valueBasis === "cost" && p.baseValue !== null,
+  );
   const runwayPct = runway.months === undefined ? 0 : Math.min((runway.months / runway.target) * 100, 100);
 
   return (
@@ -145,7 +148,7 @@ export function NetWorth({ data, equity, baselineLiving }: {
          unconditional fragment put an empty flex child in the hero card on every
          render — one gap of dead space between the figure and the tiles for every
          reader with nothing to be warned about, which is most of them. */
-      notices={(nw.unconvertible.length > 0 || nw.unvalued.length > 0 || nw.derived.length > 0 || planTwice.length > 0
+      notices={(nw.unconvertible.length > 0 || nw.unvalued.length > 0 || nw.derived.length > 0 || planTwice.length > 0 || unknownSchedules.length > 0
         || nw.costFallbackPositions.length > 0 || nw.stalePositions.length > 0) && <>
         {/* THE TOTAL IS AT MARKET VALUE WHERE A PRICE EXISTS, AND AT COST WHERE IT DOES NOT.
             A mixed basis is only defensible when it says so beside the figure: a position
@@ -221,6 +224,11 @@ export function NetWorth({ data, equity, baselineLiving }: {
               : `${nw.derived.length} balances are worked out from their transactions`}
             , because the source states none:{" "}
             <NamedBalances accounts={nw.derived} />.
+          </Callout>
+        )}
+        {unknownSchedules.length > 0 && (
+          <Callout variant="warn">
+            <NamedList names={unknownSchedules.map((p) => p.name)} />: full contract price counted; payment schedule unknown.
           </Callout>
         )}
       </>}
@@ -362,7 +370,7 @@ export function NetWorth({ data, equity, baselineLiving }: {
       {(idle.total > 0 || idle.unrated.length > 0) && (
         <Section
           title="Idle cash"
-          description={<>Liquid accounts yielding under {pct(1, 0)}, against a {pct(idle.benchmarkRate)} benchmark.</>}
+          description={<>Liquid accounts yielding under {idle.threshold}%, against a {pct(idle.benchmarkRate)} benchmark.</>}
         >
           {idle.total > 0 && (
             <div className="text-[13px] leading-relaxed text-muted-foreground">
@@ -404,7 +412,7 @@ export function NetWorth({ data, equity, baselineLiving }: {
               <th className="border-b border-border px-2.5 py-2 text-left">Account</th>
               <th className="border-b border-border px-2.5 py-2 text-left">Institution</th>
               <th className="border-b border-border px-2.5 py-2 text-right">Rate</th>
-              <th className="border-b border-border px-2.5 py-2 text-right">Balance</th>
+              <th className="border-b border-border px-2.5 py-2 text-right">Cash balance</th>
             </tr>
           </thead>
           <tbody>

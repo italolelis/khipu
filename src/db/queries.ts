@@ -241,6 +241,7 @@ async function buildFinanceData(scope: Scope, periodCount: number): Promise<Fina
       id: p.id, name: p.name, countryCode: p.countryCode, use: p.use,
       status: p.status, currency: p.currency, atCost: p.atCost,
       value: p.value, valueBasis: p.valueBasis, debt: p.debt,
+      paymentScheduleUnknown: p.paymentScheduleUnknown,
       baseValue: convert(p.value, p.currency, profile.currency, asOfToday, rates),
     })),
     pensions: pensions.map((p) => ({

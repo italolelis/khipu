@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Holding } from "@/lib/schema";
-import { analysePortfolio, isCostUnknown } from "@/lib/portfolio";
+import { analysePortfolio, isCostUnknown, isPriced } from "@/lib/portfolio";
 import { accumulate, toHolding } from "@/lib/sources/positions";
 
 /* ---------------------------------------------------------------------------
@@ -73,4 +73,64 @@ test("A PORTFOLIO OF NOTHING BUT UNKNOWN COSTS HAS NO GAIN TO REPORT", () => {
   assert.equal(a.gain, undefined);
   assert.equal(a.gainPct, undefined);
   assert.deepEqual(a.gainExcludes, ["GAMMA HOLDINGS CORP"]);
+});
+
+test("A CRYPTO COIN WITH NO COST BASIS IS UNKNOWN, EVEN WHEN A VALUE IS CARRIED", () => {
+  /* The Binance and Kraken imports leave costBasis out for units their trades cannot
+     explain, and carry the value at market. With no basis that value is not a cost. */
+  assert.equal(isCostUnknown({ shares: 2, value: 4600, costBasis: null, assetClass: "crypto" }), true);
+  assert.equal(isCostUnknown({ shares: 2, value: 4600, costBasis: 4600, assetClass: "crypto" }), false);
+  /* Elsewhere a missing basis means the value IS the cost, as the schema says. */
+  assert.equal(isCostUnknown({ shares: 2, value: 4600 }), false);
+  assert.equal(isCostUnknown({ value: 4600, costBasis: null, assetClass: "crypto" }), false, "no share count, no holding");
+});
+
+test("A PROVIDER VALUE OF ZERO OR LESS IS NO PRICE, A SUB-CENT ONE IS", () => {
+  assert.equal(isPriced({ marketValue: 0, marketValueSource: "provider" }), false);
+  assert.equal(isPriced({ marketValue: -10, marketValueSource: "provider" }), false, "a legacy negative value is no price");
+  assert.equal(isPriced({ marketValue: 0.001, marketValueSource: "provider" }), true);
+  assert.equal(isPriced({ marketValue: 0, marketValueSource: "manual" }), true);
+  assert.equal(isPriced({ marketValue: 0 }), false, "a zero with no source is not a price");
+  assert.equal(isPriced({}), false);
+});
+
+test("A SUB-CENT COIN PRICED BY THE PROVIDER IS PRICED IN THE PORTFOLIO, AND ITS TOTAL IS NOT WITHHELD", () => {
+  const a = analysePortfolio([
+    held("ALPHA ENERGY CORP", 1000, 1200),
+    { ...held("DUSTCOIN", 0.004, 0.001), marketValueSource: "provider" },
+  ]);
+  const dust = a.positions.find((p) => p.name === "DUSTCOIN")!;
+  assert.equal(dust.priced, true);
+  assert.equal(a.pricedCount, 2);
+  assert.equal(a.pricedCoverage, 100);
+});
+
+/* ---------------------------------------------------------------------------
+   A COST-UNKNOWN POSITION SHOWS NO GAIN ANYWHERE, not just in the aggregate.
+   Found in review: a coin whose value was carried at market (no cost basis) and
+   quoted higher still produced a row gain, and its carried value was counted as
+   what was paid. THE FIXTURES ARE INVENTED.
+--------------------------------------------------------------------------- */
+
+const carriedCoin = (): Holding & { marketValue: number } => ({
+  name: "Invented Coin", value: 100, shares: 2, assetClass: "crypto",
+  marketValue: 180, marketValueSource: "provider",
+});
+
+test("A COST-UNKNOWN POSITION HAS NO GAIN OF ITS OWN, AND ITS CARRIED VALUE IS NOT A COST", () => {
+  const a = analysePortfolio([held("Known", 1000, 1200), carriedCoin()]);
+  const coin = a.positions.find((p) => p.name === "Invented Coin")!;
+  assert.equal(coin.priced, true);
+  assert.equal(coin.gain, undefined, "its carried value was measured against its quote");
+  assert.equal(coin.gainPct, undefined);
+  assert.equal(a.costTotal, 1000, "a value carried at market was summed as what was paid");
+  assert.equal(a.gain, 200);
+  assert.deepEqual(a.gainExcludes, ["Invented Coin"]);
+});
+
+test("A POSITION WITH A KNOWN COST KEEPS ITS OWN GAIN", () => {
+  const a = analysePortfolio([held("Known", 1000, 1200)]);
+  assert.equal(a.positions[0]!.gain, 200);
+  assert.equal(a.positions[0]!.gainPct, 20);
+  assert.equal(a.costTotal, 1000);
 });

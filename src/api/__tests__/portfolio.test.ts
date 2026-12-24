@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { randomUUID } from "node:crypto";
-import { scopeFor, type Scope } from "@/lib/scope";
+import { globalScope, scopeFor, type Scope } from "@/lib/scope";
+import { valueHoldings } from "@/lib/prices/sync";
+import { forgetPrices } from "@/storage/__tests__/shared-reset";
 import { moneyWeighted, type Performance } from "@/lib/performance";
-import { analysePortfolio } from "@/lib/portfolio";
+import { analysePortfolio, costOf, isCostUnknown } from "@/lib/portfolio";
 import { createToken } from "@/services/tokens";
 import { sessionContext, type Permission } from "@/services/operation";
 import type { DividendsData, HoldingsData, PerformanceData } from "@/services/portfolio";
@@ -135,6 +137,45 @@ test("THE TOTAL WAITS FOR EVERY POSITION TO BE PRICED, SAYS HOW MANY ARE NOT, AN
   assert.equal(manual.market_value_source, "MANUAL");
   assert.equal(manual.market_value.provenance, "REPORTED", "a figure a person typed is theirs, not Khipu's working");
   assert.equal(after.items.find((i) => i.name === "Priced Fund")!.market_value.provenance, "DERIVED");
+});
+
+test("ONE UNPRICED POSITION WITHHOLDS THE TOTAL MARKET VALUE, HOWEVER SMALL ITS SHARE", async () => {
+  const { scope, accountId } = await user();
+  await hold(scope, accountId, [
+    { name: "Priced Fund", cost: 900, marketValue: 1000 },
+    { name: "Tiny Unpriced Fund", cost: 4 },
+  ]);
+  const { headers } = await bearer(scope, READ);
+  const b = (await callApi("GET", "/api/holdings", { headers })).body as HoldingList;
+  const total = b.totals.market_value as Fig;
+  assert.ok((b.totals.priced_coverage_pct as number) > 99.5, "the fixture is not past the coverage line");
+  assert.equal(total.status, "WITHHELD", "a cost was summed into a total of market values");
+  assert.match(total.reason!, /1 of 2 positions has no market price/);
+});
+
+test("A VALUE KEPT AFTER A NEWER ZERO CLOSE DOES NOT CLAIM TO COME FROM THE LATEST CLOSE", async () => {
+  const { scope, accountId } = await user();
+  await hold(scope, accountId, [{ name: "Delisted Fund", cost: 100 }]);
+  const shared = globalScope().shared;
+  const id = "name:delisted fund";
+  await shared.securities.upsert({ id, isin: null, name: "Delisted Fund", assetClass: null });
+  await shared.securities.resolve(id, {
+    symbol: "APIDELISTED", currency: "EUR", exchange: null, provider: "test", resolvedAt: "2026-01-02",
+  });
+  /* Closes are shared rows: an earlier run's zero would be the latest before this run values anything. */
+  await forgetPrices("APIDELISTED");
+  await shared.prices.record("APIDELISTED", [{ date: "2026-01-02", close: 20 }], "EUR");
+  await valueHoldings(scope);
+  await shared.prices.record("APIDELISTED", [{ date: "2026-01-09", close: 0 }], "EUR");
+  await valueHoldings(scope);
+
+  const { headers } = await bearer(scope, READ);
+  const b = (await callApi("GET", "/api/holdings", { headers })).body as HoldingList;
+  const [item] = b.items;
+  assert.deepEqual(item.market_value.value, { amount: 200, currency: "EUR" });
+  assert.equal(item.market_value_as_of, "2026-01-02");
+  assert.deepEqual(item.market_value.derived_from, ["the market value saved for this position"]);
+  assert.deepEqual((b.totals.market_value as Fig).derived_from, ["the market value saved for each position"]);
 });
 
 test("AN EMPTY PORTFOLIO WITHHOLDS EVERY TOTAL, NEVER ZERO", async () => {
@@ -569,6 +610,53 @@ test("A GAIN THAT LEAVES A COST-UNKNOWN POSITION OUT IS DERIVED, AND NAMES WHAT 
   const own = wire.items.find((i) => i.name === "Gamma")!.gain as Fig;
   assert.equal(own.status, "WITHHELD");
   assert.match(String(own.reason), /not derivable from the imported history/);
+});
+
+test("A COST-UNKNOWN COIN HAS NO COST BASIS OR GAIN ON THE WIRE, ITS CARRIED VALUE IS NOT ONE", () => {
+  const summary = analysePortfolio([
+    { id: 1, name: "A", value: 100, costBasis: 100, shares: 1, securityId: "A", marketValue: 150 },
+    { id: 2, name: "Coin", value: 100, shares: 2, securityId: "coin:X", assetClass: "crypto", marketValue: 180 },
+  ]);
+  const d: HoldingsData = {
+    currency: "EUR", summary,
+    rows: summary.positions.map((p) => ({
+      position: p, cost: costOf(p), costUnknown: isCostUnknown(p), assetClass: "Equity ETF", geography: "Global",
+    })),
+  };
+  const wire = holdingsToWire(d);
+  assertNoHoles(wire);
+  const coin = wire.items.find((i) => i.name === "Coin")!;
+  assert.equal((coin.gain as Fig).status, "WITHHELD");
+  assert.equal((coin.gain_pct as Fig).status, "WITHHELD");
+  assert.equal((coin.cost_basis as Fig).status, "WITHHELD");
+  assert.match(String((coin.cost_basis as Fig).reason), /not derivable/);
+  const cost = wire.totals.cost_basis as Fig;
+  assert.equal((cost.value as { amount: number }).amount, 100, "the carried value was summed as a cost");
+  assert.match(JSON.stringify(cost.derived_from), /excludes Coin/);
+});
+
+test("A PORTFOLIO WHERE EVERY COST IS UNKNOWN HAS NO TOTAL COST BASIS, NOT A KNOWN ZERO", () => {
+  /* FOUND IN VALIDATION. The total is the sum over the positions whose cost is known,
+     and with none the sum is an empty one: a KNOWN 0 beside a portfolio that cost
+     something. Withheld, with the reason, as a position's own cost already is. */
+  const summary = analysePortfolio([
+    { id: 1, name: "Coin A", value: 100, shares: 2, securityId: "coin:A", assetClass: "crypto", marketValue: 180 },
+    { id: 2, name: "Coin B", value: 40, shares: 1, securityId: "coin:B", assetClass: "crypto", marketValue: 60 },
+  ]);
+  const d: HoldingsData = {
+    currency: "EUR", summary,
+    rows: summary.positions.map((p) => ({
+      position: p, cost: costOf(p), costUnknown: isCostUnknown(p), assetClass: "Equity ETF", geography: "Global",
+    })),
+  };
+  assert.ok(summary.positions.every((p) => isCostUnknown(p)), "the fixture is not all cost-unknown");
+  const wire = holdingsToWire(d);
+  assertNoHoles(wire);
+  const cost = wire.totals.cost_basis as Fig;
+  assert.equal(cost.status, "WITHHELD", "an empty sum was sent as a known cost");
+  assert.ok(String(cost.reason ?? "").length > 0, "withheld with no reason");
+  assert.equal(cost.value, undefined, "a withheld figure carried a value");
+  assert.equal((wire.totals.gain as Fig).status, "WITHHELD");
 });
 
 test("A HOLDING WITH NO ID OR SECURITY KEY IS REFUSED, NEVER SENT AS 0 OR AN EMPTY STRING", () => {

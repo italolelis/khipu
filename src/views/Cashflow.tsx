@@ -21,7 +21,7 @@ import { Money, WithAmounts } from "@/components/ui/money";
 import { SPEND_BUCKET_OPTIONS } from "@/lib/buckets";
 import { budgetVariance, cashflowMetrics, foldedLeaves, leftOver, rankedLines } from "@/lib/selectors";
 import { netSalesNote } from "@/lib/net-sales";
-import { OWN_TRANSFER_REMEDY, ownTransfersNote } from "@/lib/own-transfers";
+import { OWN_TRANSFER_REMEDY, ownNameSpendingNote, ownTransfersNote, type OwnNameSpend } from "@/lib/own-transfers";
 import { SPEND_BUCKETS, type FinanceData, type Period, type SpendBucket } from "@/lib/schema";
 import type { Nestable } from "@/lib/category-tree";
 import type { Preferences } from "@/lib/preferences";
@@ -63,7 +63,7 @@ const VIEWS = [
  * `views/CashflowTrend.tsx`); this one is a single month in full.
  */
 export function Cashflow({
-  data, months, period, categories, pace, closedThrough,
+  data, months, period, categories, pace, closedThrough, ownNameSpending,
 }: {
   data: FinanceData;
   /** Every month, with no lines — enough to label the picker. */
@@ -98,6 +98,12 @@ export function Cashflow({
    * forgets it fails the type check and does not mark nothing.
    */
   closedThrough: string | undefined;
+  /**
+   * Variable Categories this month that hold payments to the owner's own name. ADR-0029 lets
+   * a Rule outrank the own-name guess, so these are discretionary spending; the page says so
+   * rather than leave the Discretionary figure to read as all choice.
+   */
+  ownNameSpending: OwnNameSpend[];
 }) {
   const router = useRouter();
   const [view, setView] = useState<(typeof VIEWS)[number]["key"]>("split");
@@ -135,6 +141,9 @@ export function Cashflow({
   const prefsJson = JSON.stringify(data?.meta.preferences ?? {});
   const prefs = useMemo(() => JSON.parse(prefsJson) as Partial<Preferences>, [prefsJson]);
   const m = useMemo(() => (period ? cashflowMetrics(period, prefs) : null), [period, prefs]);
+  /* Payments to the owner's own name inside the Variable Bucket this month. They are in the
+     Discretionary figure, so the tile cannot call that figure "all choice" while any exist. */
+  const ownNameCount = ownNameSpending.reduce((n, i) => n + i.count, 0);
   /* THE TREE REACHES THE RANKED LIST AND THE FIGURES TABLE TOO (khipu-private#76), not only
      the Sankey. All three are one month drawn three ways, and a Category named
      `Coffee` in one reading and `Food & drinks › Coffee` in another is the same
@@ -254,7 +263,7 @@ export function Cashflow({
           <PeriodFilter periods={months} value={period.id} closedThrough={closedThrough} onChange={setId} pending={pending} />
         </Hero>
       }
-      notices={(pace || period.coverageNote || period.netSales || period.ownTransfers) && (
+      notices={(pace || period.coverageNote || period.netSales || period.ownTransfers || ownNameSpending.length > 0) && (
         <>
           {/* THE MONTH IN PROGRESS IS ONE LINE, NOT THE PAGE. On the third, three days of spending
               read as a month report a savings rate of nothing in red; the page opens on the last
@@ -277,6 +286,13 @@ export function Cashflow({
               rate tile below is withheld for it. */}
           {period.ownTransfers ? (
             <Callout variant="info"><WithAmounts text={`${ownTransfersNote(period.ownTransfers)} ${OWN_TRANSFER_REMEDY}`} /></Callout>
+          ) : null}
+          {/* A RULE OUTRANKS THE OWN-NAME GUESS (ADR-0029), so a Variable Category its Rule fills
+              with payments to the owner's own name is counted as spending, and the Discretionary
+              figure reads as choice. Named once, with a count and no amount (the rows may be in
+              several currencies), and only when there is such a Category. */}
+          {ownNameSpending.length > 0 ? (
+            <Callout variant="info">{ownNameSpendingNote(ownNameSpending)}</Callout>
           ) : null}
         </>
       )}
@@ -313,7 +329,9 @@ export function Cashflow({
           {...(m.hasIncome
             ? {
               value: pct(m.discretionaryPct),
-              note: <><Money n={m.discretionary} currency={currency} /> — all choice</>,
+              note: ownNameCount > 0
+                ? <><Money n={m.discretionary} currency={currency} /> — includes {ownNameCount} own-name {ownNameCount === 1 ? "payment" : "payments"}</>
+                : <><Money n={m.discretionary} currency={currency} /> — all choice</>,
             }
             : {
               withheld: <>no income recorded this month to measure it against

@@ -51,6 +51,7 @@ import type {
   MonthlyIncomeStream,
   MonthlyPayer,
   OwnTransfer,
+  SourceMonth,
   MonthlySpend,
   Reporting,
   RecordingSinceRow, RouteDayRow, RouteSpanRow, SecurityMove,
@@ -269,6 +270,10 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
 
     async ownTransfers(base: string, through = EVERY_DAY): Promise<OwnTransfer[]> {
       return read<OwnTransfer>(queries("own-transfers"), [userId, base, through]);
+    },
+
+    async sourceMonths(through = EVERY_DAY): Promise<SourceMonth[]> {
+      return read<SourceMonth>(queries("source-months"), [userId, through]);
     },
 
     async monthlyPayers(base: string, floor: number, brokers: readonly string[], through = EVERY_DAY): Promise<MonthlyPayer[]> {

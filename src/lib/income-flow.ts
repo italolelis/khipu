@@ -51,6 +51,11 @@ export type IncomeBar = { month: string; parts: Record<string, number> };
 export type IncomeWindow = {
   /** The closed months it reads, oldest first. Every amount is a typical month of them: the total over their number. */
   months: string[];
+  /**
+   * Months of the window no spending source reaches, left out of `months` and out
+   * of what it divides by. `of` is every month it was asked for.
+   */
+  uncovered?: { months: number; of: number };
   /** Inclusive ISO dates for a link: the first and last day of the span. */
   from: string;
   to: string;
@@ -113,8 +118,15 @@ function overItemisedOf(p: Period): number {
 }
 
 function windowOf(ids: string[], byId: Map<string, Period>): IncomeWindow | Withheld {
-  const months = [...ids].sort();
-  if (months.length === 0) return { withheld: "no closed month in this window yet" };
+  const asked = [...ids].sort();
+  if (asked.length === 0) return { withheld: "no closed month in this window yet" };
+  /* AN AVERAGE DIVIDES ONLY BY MONTHS A SPENDING SOURCE REACHES. A month holding a
+     broker's dividends and no bank is a gap in the data, and dividing by it reads
+     as a month of none (`Period.noSpendingData`). */
+  const months = asked.filter((id) => !byId.get(id)?.noSpendingData);
+  if (months.length === 0) {
+    return { withheld: "no bank has data for these closed months — a gap in the data, not in the finances" };
+  }
   const div = months.length;
   const rows = new Map<string, StreamRow>();
   let over = 0;
@@ -135,7 +147,9 @@ function windowOf(ids: string[], byId: Map<string, Period>): IncomeWindow | With
     .map((r) => ({ ...r, share: r.amount / income }))
     .sort((a, b) => b.amount - a.amount);
   return {
-    months, from: `${months[0]}-01`, to: lastDayOf(months.at(-1)!),
+    months,
+    ...(months.length < asked.length ? { uncovered: { months: asked.length - months.length, of: asked.length } } : {}),
+    from: `${months[0]}-01`, to: lastDayOf(months.at(-1)!),
     income, rows: list, unsorted: rows.get(NONE)?.amount ?? 0, overItemised: over,
     bars: months.flatMap((id) => {
       const p = byId.get(id);

@@ -99,6 +99,12 @@ export type YearTotals = {
   ownTransfers?: OwnTransfers;
   /** Months of `ids` left out of the sums above for that gap. Absent when none were. */
   ownGapMonths?: number;
+  /**
+   * Months of `ids` that no spending source reaches (`Period.noSpendingData`), left
+   * out of the sums above and of `months`. A gap in the DATA: dividing by them would
+   * read months nothing was imported for as months nothing was spent. Absent when none.
+   */
+  uncoveredMonths?: number;
 };
 
 /**
@@ -113,6 +119,8 @@ export function totalsOfMonths(
   months: Array<{
     month: string; income: number; fixed: number; variable: number; invest: number; netSales?: number;
     ownTransfers?: OwnTransfers;
+    /** No spending source reaches the month: it is not in the sums, and not in what they divide by. */
+    uncovered?: boolean;
   }>,
 ): YearTotals {
   const netSales = months.reduce((n, m) => n + (m.netSales ?? 0), 0);
@@ -129,7 +137,11 @@ export function totalsOfMonths(
      dropped whole, its rent and groceries with it, while the same month without the
      transfer was summed. A month with no income gives the window no rate of its own
      to refuse, so it is summed like any other. */
-  const counted = months.filter((m) => !(m.income > 0 && ownTransfersWithheld(m.ownTransfers, m.income)));
+  /* A MONTH NO SPENDING SOURCE REACHES IS LEFT OUT FIRST, and is not an own-name gap
+     either: its income is whatever a broker paid into it, and there is no spending
+     beside it to put a share on. It stays in `ids` and in the own-transfers notice. */
+  const covered = months.filter((m) => !m.uncovered);
+  const counted = covered.filter((m) => !(m.income > 0 && ownTransfersWithheld(m.ownTransfers, m.income)));
   const gapped = months.filter((m) => m.ownTransfers);
   const ownTransfers = gapped.length
     ? {
@@ -150,7 +162,8 @@ export function totalsOfMonths(
     investedMonths: counted.filter((m) => m.invest > 0).length,
     ...(netSales > 0 ? { netSales } : {}),
     ...(ownTransfers ? { ownTransfers } : {}),
-    ...(counted.length < months.length ? { ownGapMonths: months.length - counted.length } : {}),
+    ...(counted.length < covered.length ? { ownGapMonths: covered.length - counted.length } : {}),
+    ...(covered.length < months.length ? { uncoveredMonths: months.length - covered.length } : {}),
   };
 }
 
@@ -172,10 +185,7 @@ const nextMonthStart = (id: string) => {
   return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, "0")}-01`;
 };
 
-export function baseline(
-  periods: Period[],
-  { today, sources, prefs }: { today: string; sources: SourceSync[]; prefs?: Partial<Preferences> },
-): Baseline {
+export function monthCloseCutoff(today: string, sources: SourceSync[]) {
   /* The cut-off: nothing at or after this day is complete. Today, or the last
      sync of the stalest source if that is earlier. A month is closed when the
      day after it ends is no later than the cut-off. */
@@ -186,6 +196,15 @@ export function baseline(
     const day = isoDay(s.lastSyncedAt);
     if (day < cutoff) { cutoff = day; heldBackBy = { name: s.name, since: day }; }
   }
+  return { cutoff, heldBackBy };
+}
+
+export function baseline(
+  periods: Period[],
+  { today, sources, prefs }: { today: string; sources: SourceSync[]; prefs?: Partial<Preferences> },
+): Baseline {
+  const { cutoff, heldBackBy: slowest } = monthCloseCutoff(today, sources);
+  let heldBackBy = slowest;
   /* Named only if it actually costs a month: a source synced this morning and
      a source synced yesterday both leave last month closed. */
   const lastMonth = periods
@@ -208,10 +227,15 @@ export function baseline(
      `closedThrough` and the year are still over every closed month: what is closed
      is a fact about the sync, not about the pay. */
   const earning = allClosed.filter(
-    (p) => p.netIncome > 0 && !ownTransfersWithheld(p.ownTransfers, p.netIncome)
+    (p) => !p.noSpendingData && p.netIncome > 0 && !ownTransfersWithheld(p.ownTransfers, p.netIncome)
       && !investedAboveIncome(bucketsOf(p).invest, p.netIncome),
   );
-  const closed = (earning.length ? earning : allClosed).slice(0, BASELINE_MONTHS);
+  /* THE FALLBACK IS COVERED MONTHS TOO. With no month earning, the typical month used
+     every closed month, including one no spending source reaches whose only content
+     was a broker's dividend: rent in the one covered month and nothing in the other
+     read as half the rent. With no covered month there is no typical month, and the
+     year below still says how many were left out. */
+  const closed = (earning.length ? earning : allClosed.filter((p) => !p.noSpendingData)).slice(0, BASELINE_MONTHS);
 
   if (!allClosed.length) return { months: [], heldBackBy };
 
@@ -254,10 +278,11 @@ export function baseline(
   const year: YearTotals = totalsOfMonths(allClosed.slice(0, YEAR_MONTHS)
     .map((p) => ({
       month: p.id, income: p.netIncome, ...bucketsOf(p), netSales: p.netSales, ownTransfers: p.ownTransfers,
+      uncovered: p.noSpendingData,
     })));
   return {
     year,
-    months: closed.map((p) => p.id), metrics: typical(closed), heldBackBy,
+    months: closed.map((p) => p.id), ...(closed.length ? { metrics: typical(closed) } : {}), heldBackBy,
     closedThrough: allClosed[0]!.id,
   };
 }

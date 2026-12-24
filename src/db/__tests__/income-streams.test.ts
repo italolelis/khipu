@@ -10,8 +10,9 @@ import { mergedPeriods, recentPeriodsWithStreams } from "@/db/rollup";
    The new read groups income by Category. What it must never do is disagree
    with the month's own income figure, so the assertions are relationships, not
    amounts: every credit the month counts as income lands in exactly one of
-   three named places (a stream, the unsorted, or a credit filed under a
-   spending Category), and those places sum to `netIncome`.
+   two named places (a stream or the unsorted), and those places sum to
+   `netIncome`. A credit filed under a spending Category is neither: it is a
+   refund and nets against that Category's spending (`rollup-refunds.test.ts`).
 
    The read groups through a CTE on columns named differently from the tables'
    (`stream_id`, `stream_name`): both dialects bind a bare `GROUP BY category_id`
@@ -44,19 +45,19 @@ await credit(3000, salary);
 await credit(1200, salary, "2025-09-25");
 await credit(450, rent);          // below the floor, kept because its Category says income
 await credit(800, null);          // above the floor, no Category: unsorted
-await credit(650, groceries);     // above the floor, filed under a spending Category
+await credit(650, groceries);     // above the floor, filed under a spending Category: a refund, not income
 await credit(30, null);           // below the floor, no Category: not income at all
 
 const september = (await mergedPeriods(scope, { streams: true })).find((p) => p.id === "2025-09");
 
-test("every credit the month counts as income is in exactly one named place", () => {
+test("every credit the month counts as income is in exactly one named place, and a refund is in none", () => {
   assert.ok(september?.streams, "the month carries no streams");
   const s = september.streams;
   const byId = new Map(s.filter((x) => x.categoryId).map((x) => [x.categoryId, x]));
   assert.equal(byId.get(salary)?.amount, 4200, "Salary and Rent merged, or Salary was split");
   assert.equal(byId.get(rent)?.amount, 450);
   assert.equal(byId.get(salary)?.bucket, "income");
-  assert.equal(byId.get(groceries)?.bucket, "variable");
+  assert.equal(byId.get(groceries), undefined, "a refund over the floor was counted as an income stream");
   assert.equal(s.find((x) => x.categoryId === null)?.amount, 800, "the unsorted credit");
   const total = Math.round(s.reduce((a, x) => a + x.amount, 0) * 100) / 100;
   assert.equal(total, september.netIncome, "streams do not add up to the month's income");

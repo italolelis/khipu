@@ -62,6 +62,7 @@ import type {
   MonthlyIncomeStream,
   MonthlyPayer,
   OwnTransfer,
+  SourceMonth,
   MonthlySpend,
   Reporting,
   RecordingSinceRow, RouteDayRow, RouteSpanRow, SecurityMove,
@@ -254,6 +255,10 @@ export function sqliteReporting(userId: UserId): Reporting {
 
     async ownTransfers(base: string, through = EVERY_DAY): Promise<OwnTransfer[]> {
       return db.$client.prepare(queries("own-transfers")).all({ userId, base, through }) as OwnTransfer[];
+    },
+
+    async sourceMonths(through = EVERY_DAY): Promise<SourceMonth[]> {
+      return db.$client.prepare(queries("source-months")).all({ userId, through }) as SourceMonth[];
     },
 
     async monthlyPayers(base: string, floor: number, brokers: readonly string[], through = EVERY_DAY): Promise<MonthlyPayer[]> {

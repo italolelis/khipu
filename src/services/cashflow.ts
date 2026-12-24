@@ -42,6 +42,8 @@ import type { YearTotals } from "@/lib/baseline";
 import { paceOf, pickMonth, type Pace } from "@/lib/cashflow-month";
 import { today as clockToday } from "@/lib/clock";
 import { listCategories } from "@/lib/categories";
+import { ownNameSpending } from "@/lib/own-name-spending";
+import type { OwnNameSpend } from "@/lib/own-transfers";
 import { moneyFlowWindow } from "@/lib/money-flow-read";
 import type { FlowMonth } from "@/lib/overview-charts";
 import type { Resolved } from "@/lib/overview-period";
@@ -82,6 +84,8 @@ export type CashflowData = {
   committed: ExpectedMonth[];
   committedExcluded: ExcludedCharge[];
   committedSources: string[];
+  /** Variable Categories holding payments to the owner's own name this month; the page names them. */
+  ownNameSpending: OwnNameSpend[];
   /** The month still running, as one line. Month reading only, and absent when none is running. */
   pace?: Pace;
   /** The last Closed month (`baseline()`), which the month picker marks the months after. Month reading only. */
@@ -110,7 +114,7 @@ export const getCashflow = defineOperation({
     const asked = MONTH.test(input.month ?? "") ? input.month : undefined;
     const none = {
       months: [], period: undefined, metrics: undefined, variance: [], categories: [],
-      committed: [], committedExcluded: [], committedSources: [],
+      committed: [], committedExcluded: [], committedSources: [], ownNameSpending: [],
     } satisfies Omit<CashflowData, "data">;
 
     if (reading === "trend") {
@@ -169,6 +173,10 @@ export const getCashflow = defineOperation({
       committed: [], committedExcluded: [], committedSources: [],
       ...(pace ? { pace } : {}),
       ...(b.closedThrough ? { closedThrough: b.closedThrough } : {}),
+      /* ONLY THE PAGE DRAWS THE NOTICE, so the wire (`lean`) does not pay for the read. */
+      ownNameSpending: input.lean || !period
+        ? []
+        : await ownNameSpending(ctx.scope, period.id, new Map(tree.map((c) => [c.id, c.name]))),
     };
   },
 });

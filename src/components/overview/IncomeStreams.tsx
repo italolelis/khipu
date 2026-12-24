@@ -4,6 +4,7 @@ import { Section } from "@/components/ui/section";
 import { Money } from "@/components/ui/money";
 import { IncomeByStream } from "@/components/charts/IncomeByStream";
 import { pct } from "@/lib/format";
+import { bankDataNote } from "@/lib/pillars";
 import { slot, TONE_TEXT } from "@/components/ui/tone";
 import { incomeLinks } from "@/lib/income-links";
 import type { IncomeView, IncomeWindow } from "@/lib/income-flow";
@@ -30,7 +31,8 @@ import { cn } from "@/lib/utils";
 
 /** What the window says it covers, beside the title: a typical month of N closed months. */
 const spanWords = (w: IncomeWindow) =>
-  w.months.length === 1 ? "one closed month" : `a month over ${w.months.length} closed months`;
+  (w.months.length === 1 ? "one closed month" : `a month over ${w.months.length} closed months`)
+  + (w.uncovered ? ` · ${bankDataNote(w.uncovered)}` : "");
 
 export function IncomeStreams({ view, currency, pending = false }: {
   view: IncomeView; currency: string;

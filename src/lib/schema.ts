@@ -125,6 +125,14 @@ export const periodSchema = z.object({
    */
   ownTransfers: z.object({ in: money, out: money, currency: z.string().min(3), unconverted: z.number().int().nonnegative().optional() }).optional(),
   /**
+   * No bank or card reaches this month: every spending source's history begins
+   * after it, or ended before it with no connection to bring more. Whatever sits in
+   * the month (a broker's dividends, say) is not a month of nothing spent but a gap
+   * in the DATA, so an average leaves it out and says so. Absent when any spending
+   * source reaches the month, and when the reader has none at all.
+   */
+  noSpendingData: z.boolean().optional(),
+  /**
    * Transactions of the month's ADDITIVE Sources left out of its figures because their
    * currency had no published rate on the day, by what they would have been: income,
    * spending (fixed and variable) or investing. Absent when there were none. The
@@ -378,6 +386,7 @@ export const propertySchema = z.object({
   /** cost | valuation. Shown wherever `value` is, because they are different claims. */
   valueBasis: z.string(),
   debt: money,
+  paymentScheduleUnknown: z.boolean().default(false),
   /** `value` in the reporting currency. Null when no rate exists. */
   baseValue: money.nullable(),
 });

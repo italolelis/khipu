@@ -138,5 +138,9 @@ test("A POSITION HELD IN GREATER SIZE THAN THE TRADES REBUILD IS DECLARED MISSIN
     }]);
   }
 
-  assert.match((await uncoveredWarning(scope)) ?? "", /broker-positions-only/);
+  /* PARTLY PRESENT, NOT ABSENT: 40 of the 100 shares are rebuilt, so the curve
+     holds that part. The warning that says "absent" is for what no trade rebuilds. */
+  const warnings = (await analysePerformance(scope))!.warnings;
+  assert.match(warnings.find((w) => w.includes("partly present")) ?? "", /broker-positions-only/);
+  assert.equal(await uncoveredWarning(scope), undefined);
 });

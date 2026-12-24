@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { heroOf, mockNavigation, pageContract, privacyContract, reading, render } from "./render";
+import { heroOf, mockNavigation, pageContract, privacyContract, reading, render, tiles } from "./render";
 
 mockNavigation("/property");
 
@@ -30,6 +30,7 @@ const options = propertyFormOptions();
 const row = (over: Partial<PropertyRow> = {}): PropertyRow => ({
   id: 1, name: "Beethovenstraße 12", countryCode: "DE", region: "BE",
   status: "held", currency: "EUR", atCost: 420_000, debt: 300_000,
+  loanCount: 1, hasDrawnLoan: true,
   valueBasis: "cost", overdue: 0,
   baseValue: 420_000, baseAtCost: 420_000, baseDebt: 300_000,
   ...over,
@@ -45,6 +46,20 @@ const draw = (
 test("THE PAGE CONTRACT: with properties and with none", () => {
   pageContract(draw([row()]), "/property");
   pageContract(draw([]), "/property, nothing recorded");
+});
+
+test("outstanding is withheld with the same reason as the detail when no loan is recorded", () => {
+  const tile = tiles(draw([row({ debt: 0, baseDebt: 0, loanCount: 0, hasDrawnLoan: false })]))
+    .find((t) => t.label === "Outstanding");
+  assert.equal(tile?.withheld, true);
+  assert.match(tile?.reason ?? "", /no loan recorded/);
+});
+
+test("a recorded undrawn loan is distinguished from having no loan", () => {
+  const tile = tiles(draw([row({ debt: 0, baseDebt: 0, hasDrawnLoan: false })]))
+    .find((t) => t.label === "Outstanding");
+  assert.equal(tile?.withheld, true);
+  assert.match(tile?.reason ?? "", /1 loan, none of it drawn yet/);
 });
 
 test("WITH NOTHING RECORDED THE HERO WITHHOLDS AND SAYS WHAT WOULD FILL IT", () => {

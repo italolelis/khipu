@@ -26,6 +26,7 @@
     "rules": "tsx scripts/rules.ts",
     "import": "tsx scripts/import.ts",
     "backfill": "tsx scripts/backfill.ts",
+    "repair:binance": "tsx scripts/repair-binance-import.ts",
     "passkeys:update": "tsx scripts/passkey-providers.ts",
     "prices": "tsx scripts/prices.ts",
     "crypto:check": "tsx scripts/crypto-price-check.ts",

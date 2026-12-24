@@ -152,6 +152,95 @@ test("THE GAIN IS SHOWN WHERE EVERY POSITION IS PRICED", () => {
   assert.match(reading(html), /unrealised, against cost/);
 });
 
+test("THE HERO COUNTS THE ASSET CLASSES THE ALLOCATION NAMES, WORKED OUT BY HAND", () => {
+  /* A realty trust, a company with "Global" in its name, a bond fund and a bond issued by a realty
+     company are three classes: real estate, individual stocks and bonds (the note is a bond, not real
+     estate). Before the realty rule the trust was a stock, so the same holdings read as two. */
+  const mixed = data({ holdings: [
+    holding({ name: "Northgate Realty Income Trust", isin: "US0000000001", symbol: "NRIT", securityId: "US0000000001", assetClass: "stock", value: 300, costBasis: 300, marketValue: 300 }),
+    holding({ name: "Acme Global Inc", isin: "US0000000002", symbol: "ACMEG", securityId: "US0000000002", assetClass: "stock", value: 100, costBasis: 100, marketValue: 100 }),
+    holding({ name: "Example Global Aggregate UCITS ETF", isin: "IE0000000001", symbol: "EXGAGG", securityId: "IE0000000001", assetClass: "bond-etf", value: 600, costBasis: 600, marketValue: 600 }),
+    holding({ name: "Harbor Realty 4.25% 2032", isin: undefined, symbol: undefined, securityId: "name:harbor realty 4.25% 2032", assetClass: "bond", value: 100, costBasis: 100, marketValue: 100 }),
+  ] });
+  const read = reading(draw({ data: mixed }));
+  assert.match(read, /4 positions/);
+  assert.match(read, /across 3 asset classes/);
+});
+
+/* `holding()` names a fund of its own; a row added below that is not about the instrument takes this one. */
+const invented = {
+  name: "Example World ETF", isin: "IE0000000002", symbol: "EXWLD", securityId: "IE0000000002",
+};
+
+test("THE HOLDINGS' COST IS CALLED COST BASIS, AND 'PAID IN' IS KEPT FOR THE CASH-FLOW FIGURE", () => {
+  /* "Paid in" is the money the reader put in, which Returns measures; this sum is what the
+     holdings cost, and the two can differ (a gain taken, a market-carried import). */
+  const read = reading(draw({ data: data({ holdings: [holding(invented)] }) }));
+  assert.match(read, /cost basis/);
+  assert.doesNotMatch(read, /paid in/);
+});
+
+test("WITH NO COST KNOWN, NO COST TOTAL IS PRINTED AS ZERO", () => {
+  /* A coin carried at market with no cost basis: the sum of the known costs is empty. */
+  const unknown = data({ holdings: [holding({
+    name: "Invented Coin", isin: undefined, assetClass: "crypto", costBasis: undefined,
+    symbol: "INVEUR", securityId: "coin:INV",
+  })] });
+  assert.match(reading(draw({ data: unknown })), /cost basis not derivable/);
+  for (const view of ["positions", "crypto"] as const) {
+    const html = draw({ reading: view, data: unknown });
+    const foot = /<tfoot>.*?<\/tfoot>/s.exec(html)?.[0] ?? "";
+    assert.match(foot, /not derivable/, `/portfolio/${view} has no cost total saying so`);
+    assert.doesNotMatch(foot, /€(<[^>]*>|\s)*0(?![\d.,])/, `/portfolio/${view} totals an unknown cost as zero`);
+  }
+  /* Every holding in a pension leaves the Portfolio no positions: no cost is unknown there. */
+  const none = reading(draw({ data: data({
+    accounts: [{ id: "p1", name: "Pot", institution: "Invented", kind: "pension", balance: 0, baseBalance: 0 }],
+    holdings: [holding({ ...invented, accountId: "p1" })],
+  }) }));
+  assert.match(none, /0 positions/);
+  assert.doesNotMatch(none, /not derivable/);
+});
+
+/* THE COINS TABLE'S COST AND GAIN TOTALS SIT SIDE BY SIDE, so one cannot say what the other denies.
+   Each case states both. A `known` coin is worth 200 and cost what is said; `unknown` units have no cost basis. */
+const custody = (name: string, over: Record<string, unknown>) => holding({
+  name, securityId: `coin:${name}`, symbol: `${name}EUR`, isin: undefined, assetClass: "crypto", shares: 1,
+  marketValue: 200, ...over,
+});
+const known = (name: string, cost: number) => custody(name, { value: cost, costBasis: cost });
+const unknown = (name: string, over: Record<string, unknown> = {}) => custody(name, { value: 90, costBasis: undefined, ...over });
+const unpriced = { marketValue: undefined, marketValueAsOf: undefined, marketValueSource: undefined };
+
+for (const [state, holdings, costTotal, gainTotal] of [
+  ["EVERY COST KNOWN", [known("AXX", 100), known("BYY", 30)], /^€130$/, /^\+€270 /],
+  ["ONE COIN PARTLY KNOWN, ONE KNOWN", [known("AXX", 100), unknown("AXX", { accountId: "a2" }), known("BYY", 30)],
+    /^€130$/, /^cost not derivable for AXX$/],
+  ["ONE COIN WHOLLY UNKNOWN, ONE KNOWN", [unknown("AXX"), known("BYY", 30)], /^€30$/, /^cost not derivable for AXX$/],
+  ["EVERY COST UNKNOWN", [unknown("AXX", { marketValue: 300 }), unknown("BYY")],
+    /^not derivable$/, /^cost not derivable for AXX and BYY$/],
+  /* No share count, so nothing is "underived": the recorded cost is simply nothing. */
+  ["NOTHING LEFT OUT AND A COST OF 0", [custody("AXX", { value: 0, costBasis: 0, shares: undefined })],
+    /^€0$/, /^no cost recorded$/],
+  ["A COIN WITH NO VALUE", [known("AXX", 100), custody("BYY", { value: 30, costBasis: 30, ...unpriced })],
+    /^€130$/, /^needs every price$/],
+  ["A COIN WITH NO VALUE AND NO COST", [unknown("AXX", unpriced), known("BYY", 30)], /^€30$/, /^needs every price$/],
+] as const) {
+  test(`THE COINS COST AND GAIN TOTALS AGREE: ${state}`, () => {
+    const html = draw({ reading: "crypto", data: data({
+      accounts: ["a1", "a2"].map((id) => ({ id, name: id, institution: "Invented", kind: "brokerage", balance: 0, baseBalance: 0 })),
+      holdings: [...holdings],
+    }) });
+    const cells = (part: string) => [...(new RegExp(`<${part}.*?</${part}>`, "s").exec(html)?.[0] ?? "")
+      .matchAll(/<(t[dh])[\s>].*?<\/\1>/gs)].map((m) => reading(m[0]).trim());
+    const head = cells("thead");
+    const foot = cells("tfoot");
+    const under = (header: string) => foot[head.findIndex((h) => h.startsWith(header))] ?? "";
+    assert.match(under("Cost"), costTotal, `Cost total of ${JSON.stringify(foot)}`);
+    assert.match(under("Gain"), gainTotal, `Gain total of ${JSON.stringify(foot)}`);
+  });
+}
+
 test("A PARTLY-PRICED PORTFOLIO WITHHOLDS THE GAIN AND SAYS WHAT IS MISSING", () => {
   /* Comparing a partly-priced total against the full cost base produces a gain
      that is simply wrong, so it is withheld rather than estimated — and the
@@ -439,6 +528,25 @@ const READING_BODY: Record<string, () => string> = {
   })),
 };
 
+test("LOTS ARE NOT CALLED 'STILL HELD' FOR A COIN THE EXCHANGE SAYS IS MOSTLY GONE", () => {
+  /* Withdrawals and transfers out are not trades, so a trade ledger can net a
+     coin to more than the exchange holds. Every lot was then listed "still held",
+     each with a holding period running toward a date. The lots are refused and the sentence says why;
+     the ones that DO add up to the holding are untouched. */
+  const lotsOf = (quantity: number) => ({
+    "coin:BTC": [{ date: "2024-03-11", quantity, unitCost: 36_000, heldDays: 901, passed: true }],
+  });
+  const gone = reading(draw({ reading: "crypto", data: coinData(), lots: lotsOf(2) }));
+  assert.doesNotMatch(gone, /1 lot still held/);
+  assert.match(gone, /lots not shown/);
+  assert.match(gone, /2/, "the ledger's quantity is not said");
+  assert.match(gone, /0\.5/, "the reported holding is not said");
+
+  const agrees = reading(draw({ reading: "crypto", data: coinData(), lots: lotsOf(0.5) }));
+  assert.match(agrees, /1 lot still held/);
+  assert.doesNotMatch(agrees, /lots not shown/);
+});
+
 for (const v of PORTFOLIO_VIEWS) {
   test(`PRIVACY: every amount on /portfolio/${v.key} is behind <Money>`, (t) =>
     privacyContract(t, `/portfolio/${v.key}`, () =>
@@ -451,7 +559,7 @@ test("PRIVACY: the readings' own bodies carry the amounts the check is reading",
      leave only the hero for the check to read, and pass. So each is asked for a
      marker that the hero cannot supply. */
   const bodies: Array<[string, string, RegExp]> = [
-    ["returns", "returns", /Dividends received/],
+    ["returns", "returns", /Dividends and interest received/],
     ["income", "income", /Projected next 12m/],
     ["realised", "realised", /realised-years/],
     ["crypto", "crypto", /coin-lots-Bitcoin/],

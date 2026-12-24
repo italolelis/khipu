@@ -49,3 +49,10 @@ export const norm = (s: string) =>
   fold(s).toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 
 export const isBrokerEvent = (description: string): boolean => BROKER_EVENT.test(norm(description));
+
+/** Whether `text` is the owner's own name: two or more words, every one of them a word of the owner's name. */
+export function isOwnName(text: string | null | undefined, ownerName: string): boolean {
+  const owner = new Set(norm(ownerName).split(" ").filter(Boolean));
+  const words = norm(text ?? "").split(" ").filter(Boolean);
+  return words.length >= 2 && words.every((w) => owner.has(w));
+}

@@ -156,7 +156,13 @@ export function Performance({ p, currency }: { p: Perf; currency: string }) {
           </p>
         </CardHeader>
         <CardContent>
-          {win.tooLittle
+          {/* A VALUE THAT WENT NEGATIVE IS NOT DRAWN, unlike the unconvertible-trade
+              case above where each point's value is still right: here the quantities
+              themselves are what cannot be held, so the line would show a portfolio
+              worth less than nothing. The reason names the instruments. */}
+          {p.curveWithheld
+            ? <Callout variant="warn">{broken}</Callout>
+            : win.tooLittle
             ? <TooLittle scope={win.scope} />
             : <TimeSeries series={valueSeries} format={(n) => moneyCompact(n, currency)} />}
           {/* WHAT THE CURVE WAS BUILT FROM, whether or not anything was missing. The
@@ -164,7 +170,9 @@ export function Performance({ p, currency }: { p: Perf; currency: string }) {
               is the constant case, so a clean curve says it is clean rather than
               saying nothing. Built from `p.points` — the same array the line is
               drawn from, so the stamp cannot describe a different series. */}
-          <Stamp covers="days" {...coverageOfPoints(p.points)} className="pt-2" />
+          {!p.curveWithheld && (
+            <Stamp covers="days" {...coverageOfPoints(p.points)} className="pt-2" />
+          )}
         </CardContent>
         <CardContent className="pt-0">
           <StatRow>
@@ -185,7 +193,7 @@ export function Performance({ p, currency }: { p: Perf; currency: string }) {
                   <Versus p={p} pick={(f) => pct(f.volatility, 1)} />
                 </Stat>}
             <Stat
-              label="Dividends received" value={<Money n={p.dividendsReceived} currency={currency} />}
+              label="Dividends and interest received" value={<Money n={p.dividendsReceived} currency={currency} />}
               note="included in the gain above"
             />
           </StatRow>
@@ -209,7 +217,7 @@ export function Performance({ p, currency }: { p: Perf; currency: string }) {
       </Card>
 
       {broken
-        ? <Callout variant="warn">{broken}</Callout>
+        ? (p.curveWithheld ? null : <Callout variant="warn">{broken}</Callout>)
         : (
         <Card>
           <CardHeader>

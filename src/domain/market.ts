@@ -118,10 +118,10 @@ export type SplitEvent = {
 /** The shared daily-close table, read and written. */
 export interface Prices {
   /**
-   * The most recent stored close for each of several symbols.
+   * The most recent positive stored close for each of several symbols.
    *
    * ONE ROUND TRIP (#136). `valueHoldings` asked once per holding: 500 round
-   * trips on Postgres for 500 symbols. A SYMBOL WITH NO CLOSES IS ABSENT from
+   * trips on Postgres for 500 symbols. A SYMBOL WITH NO POSITIVE CLOSES IS ABSENT from
    * the map rather than present with a zero, because never priced is a
    * different fact from priced at nothing. An empty list is an empty map.
    *
@@ -136,7 +136,7 @@ export interface Prices {
   /**
    * The last date a close is stored for, per symbol; absent for none.
    *
-   * SEPARATE FROM `latestMany()` THOUGH IT IS ONE FIELD OF IT, because the price
+   * INCLUDES NONPOSITIVE CLOSES UNLIKE `latestMany()`, because the price
    * sync asks this question for every symbol it is about to fetch and cares
    * about nothing else: it re-fetches from a few days before the last stored
    * close so a late correction still lands. Folding the two would read a close
@@ -358,6 +358,18 @@ export interface Securities {
 
   /** Record why resolution failed, leaving everything else alone. */
   fail(id: string, reason: string): Promise<void>;
+
+  /**
+   * Forget a resolution, so the next sync resolves the instrument again from scratch.
+   *
+   * THE PROVIDER GOES WITH THE SYMBOL, and that is the whole point. `routing.ts` lets
+   * a stored provider outrank the class, so clearing only the symbol would queue the
+   * instrument for resolution at the provider that resolved it wrongly. Written for
+   * the repair of coins that were once priced as an unrelated listing
+   * (`src/lib/binance-repair.ts`); a per-user correction in `security_overrides` is a
+   * different table and is not touched.
+   */
+  unresolve(id: string): Promise<void>;
 }
 
 /* ---------------------------- the correction ----------------------------- */
