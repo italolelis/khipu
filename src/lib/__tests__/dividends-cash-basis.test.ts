@@ -198,6 +198,26 @@ await eur("2023-07-01", 10, "Example Overdrawn");
 await eur("2023-07-02", -25, "Example Overdrawn");
 await eur("2023-07-03", 10, "Example Overdrawn");
 
+/* Under half a cent, partly taken back: what is left is still a payment. */
+await eur("2023-08-01", 100, "Example Sliver");
+await eur("2023-08-02", 0.004, "Example Sliver");
+await eur("2023-08-03", -0.001, "Example Sliver");
+
+/* Two tiny payments taken back; the re-booking is the size of the first reversal only. */
+await eur("2023-08-01", 0.001, "Example Specks");
+await eur("2023-08-02", 0.004, "Example Specks");
+await eur("2023-08-03", -0.004, "Example Specks");
+await eur("2023-08-04", -0.001, "Example Specks");
+await eur("2023-08-05", 0.004, "Example Specks");
+
+/* 2 re-booked over three payments is 0.6667 each; the cent-rounded reversal of one
+   of them leaves a third of a cent that belongs to nobody. */
+for (const date of ["2023-01-01", "2023-02-01", "2023-03-01"]) await eur(date, 1, "Example Thirds");
+await eur("2023-03-10", -3, "Example Thirds");
+await eur("2023-03-11", 2, "Example Thirds");
+await eur("2023-06-01", 5, "Example Thirds");
+await eur("2023-07-01", -0.67, "Example Thirds");
+
 /* NOT PAYMENTS. A SELL of a fund called "Dividend Growth Fund" (movement), a
    reinvestment (a purchase) and cash interest. */
 await row(t212, "2026-05-05", 100, "Dividend Growth Fund", "Dividend Growth Fund",
@@ -225,8 +245,8 @@ test("only dividends are payers: a SELL of a dividend-named fund, a reinvestment
     ["Example Bank", "Example Corrected", "Example Dual", "Example Ended", "Example Fifth", "Example Foods",
       "Example Lapsed", "Example Larger", "Example Limit", "Example Lowered", "Example Monthly", "Example Mover",
       "Example Netted", "Example Once", "Example Overdrawn", "Example Partly", "Example Raised",
-      "Example Realty", "Example Rebook", "Example Regular", "Example Restated", "Example Sixth", "Example Smaller",
-      "Example Spelled", "Example Tiny",
+      "Example Realty", "Example Rebook", "Example Regular", "Example Restated", "Example Sixth",
+      "Example Sliver", "Example Smaller", "Example Specks", "Example Spelled", "Example Thirds", "Example Tiny",
       "Example Trim", "Example Undone", "Example Utility"],
   );
 });
@@ -342,6 +362,16 @@ test("a reversal of more than was credited cannot be re-booked", () => {
   assert.deepEqual(paid("Example Overdrawn"), [["2023-07-03", 10]]);
 });
 
+test("AMOUNTS UNDER HALF A CENT ARE TOLD APART, and a rounding remainder is not a payment", () => {
+  const sliver = payer("Example Sliver").payments;
+  assert.deepEqual(sliver.map((p) => p.date), ["2023-08-01", "2023-08-02"]);
+  near(sliver[1]!.amount, 0.003, "what is left of the small one");
+  assert.deepEqual(paid("Example Specks"), [["2023-08-02", 0.004]]);
+  const thirds = payer("Example Thirds").payments;
+  assert.deepEqual(thirds.map((p) => p.date), ["2023-01-01", "2023-02-01", "2023-06-01"]);
+  near(thirds[2]!.amount, 5, "the next payment is not nibbled");
+});
+
 test("A PAYER WITH NO PAYMENT LEFT HAS NO LAST PAYMENT", () => {
   assert.equal(payer("Example Utility").lastPaid, undefined);
 });
@@ -381,7 +411,8 @@ test("the total is cash: signed, converted, and counted once", () => {
   // Mover's 2 is the currency movement: 10 EUR came in and 8 EUR went back out.
   near(summary.totalReceived, 8 + 9 + 0 + 3 + 10 + 2 + (120 + 39 + 35 + 47 + 10 + 11)
     + (18 + 10 + 10 + 10 + 108 + 10 + 19 + 10 + 12)
-    + (0.012 + 0 + 0.27 + 100 + 10 + 30 - 5), "totalReceived");
+    + (0.012 + 0 + 0.27 + 100 + 10 + 30 - 5)
+    + (100.003 + 0.004 + 6.33), "totalReceived");
   assert.equal(summary.unconverted, undefined, "every currency here has a rate");
 });
 

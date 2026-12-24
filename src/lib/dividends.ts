@@ -86,6 +86,9 @@ export const REVERSED_MONTH_NOTE = "reversals exceeded payments this month";
 const DAY = 86_400_000;
 /** How close two amounts are to be read as the same, when matching a reversal. */
 const HALF_CENT = 0.005;
+/** Within half a cent AND a hundredth: half a cent alone calls 0.004 and 0.001 equal. */
+const same = (a: number, b: number) =>
+  Math.abs(a - b) < Math.min(HALF_CENT, Math.max(Math.abs(a), Math.abs(b)) / 100);
 /** What summing floats leaves of nothing (0.1 + 0.2 - 0.3), and the slack a limit is
     compared with. NOT `HALF_CENT`: a payment under half a cent is still cash. */
 const FLOAT_RESIDUE = 1e-9;
@@ -154,30 +157,30 @@ function standing(rows: Booked[]): Booked[] {
   for (const r of rows) {
     if (r.booked < 0) {
       let owed = -r.booked;
-      const exact = (c: Booked) => Number(Math.abs(c.booked + r.booked) < HALF_CENT);
+      const settled = () => same(-r.booked - owed, -r.booked);
+      const exact = (c: Booked) => Number(same(c.booked, -r.booked));
       const order = credits.filter((c) => c.currency === r.currency && c.booked > FLOAT_RESIDUE).reverse()
         .sort((a, b) => exact(b) - exact(a));
       const taken: Array<{ from: Booked; booked: number }> = [];
       let whole = true;
       for (const from of order) {
-        if (owed <= FLOAT_RESIDUE) break;
+        if (settled()) break;
         const booked = Math.min(from.booked, owed);
-        from.booked -= booked;
-        owed -= booked;
         // Zeroed here, since the last filter keeps any amount that is not nothing.
-        if (from.booked < HALF_CENT) from.booked = 0;
+        from.booked = same(from.booked, booked) ? 0 : from.booked - booked;
+        owed -= booked;
         whole &&= from.booked === 0;
         taken.push({ from, booked });
       }
-      if (whole && owed < HALF_CENT) open.push({ on: r.date, currency: r.currency, taken });
+      if (whole && settled()) open.push({ on: r.date, currency: r.currency, taken });
       continue;
     }
     const near = open.filter((o) => o.currency === r.currency
       && Date.parse(r.date) - Date.parse(o.on) <= RESTATEMENT_DAYS * DAY);
     const sizeOf = (ts: Array<{ booked: number }>) => ts.reduce((sum, t) => sum + t.booked, 0);
     // One reversal of exactly this size is the one re-booked; the others stay open.
-    const same = [...near].reverse().find((o) => Math.abs(sizeOf(o.taken) - r.booked) < HALF_CENT);
-    const used = same ? [same] : near;
+    const one = [...near].reverse().find((o) => same(sizeOf(o.taken), r.booked));
+    const used = one ? [one] : near;
     const taken = used.flatMap((o) => o.taken);
     const total = sizeOf(taken);
     if (total > 0 && Math.abs(r.booked / total - 1) <= RESTATEMENT_RANGE + FLOAT_RESIDUE) {
