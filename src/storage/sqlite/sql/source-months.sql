@@ -11,11 +11,15 @@
 -- is no income or spending, but it is a line the institution exported for that
 -- month. Grouping is by expressions rather than a bare column, so neither dialect's
 -- alias resolution can pick the wrong one (AGENTS.md § Persistence).
+--
+-- `through` BOUNDS IT LIKE THE SUMS (#152): the Wrapped cutoff's month is judged on the
+-- rows up to the cutoff, or a row imported for a later day would change its coverage.
 select
   coalesce(a.institution, 'other') as "institution",
   substr(t.date, 1, 7)             as "month"
 from transactions t
 join accounts a on a.id = t.account_id and a.user_id = t.user_id
 where t.user_id = @userId
+  and t.date <= @through
 group by coalesce(a.institution, 'other'), substr(t.date, 1, 7)
 order by 1, 2

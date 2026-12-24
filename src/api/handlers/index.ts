@@ -119,6 +119,9 @@ import {
   undoWorkExpense,
 } from "./work-expenses";
 // --- end #58 ---
+// --- #152 wrapped ---
+import { getWrapped, wrapYear } from "./wrapped";
+// --- end #152 ---
 
 export const handlers = {
   getApiRoot,
@@ -326,4 +329,7 @@ export const handlers = {
   // --- khipu-private#270 token ---
   describeCaller,
   // --- end khipu-private#270 ---
+  // --- #152 wrapped ---
+  getWrapped, wrapYear,
+  // --- end #152 ---
 } satisfies Handlers;

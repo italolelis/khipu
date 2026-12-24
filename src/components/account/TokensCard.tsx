@@ -15,6 +15,9 @@ import {
   createAccessToken, revokeAccessToken, type TokenRow,
 } from "@/app/account/tokens/actions";
 import { said, SaidLine, type Said } from "./Said";
+import {
+  columnState, setAll, setColumn, summarise, type Access, type ColumnState,
+} from "./token-permissions";
 
 /* ---------------------------------------------------------------------------
    Personal Access Tokens (ADR-0010). A token is a credential the reader hands to
@@ -38,6 +41,12 @@ import { said, SaidLine, type Said } from "./Said";
    or `khipu.read`, nothing else), so the grid says so instead of ticking boxes
    the reader did not tick.
 
+   THE GRID HAS BULK CONTROLS, AND THEY ONLY TICK BOXES. A token meant to hold
+   everything took thirty-odd clicks (#141). Each column header ticks its column,
+   and "Select all" ticks the grid; none of them sends `khipu.read`, which would
+   also cover a resource added later. `token-permissions.ts` argues it and is
+   where the arithmetic is tested.
+
    EXPIRY IS A CHOICE OF FOUR, and none is "never": the service refuses it too,
    but a control that offers it would invite the request.
 
@@ -60,23 +69,9 @@ const RESOURCE_LABEL: Record<string, string> = {
   transactions: "Transactions", categories: "Categories", rules: "Rules", accounts: "Accounts",
   portfolio: "Portfolio", property: "Property", equity: "Equity", subscriptions: "Subscriptions",
   goals: "Goals", budgets: "Budgets", imports: "Imports", sources: "Sources",
-  jobs: "Background jobs", ai: "AI", profile: "Profile",
+  jobs: "Background jobs", ai: "AI", profile: "Profile", tax: "Tax",
 };
 const labelOf = (r: string) => RESOURCE_LABEL[r] ?? r;
-
-const list = (xs: string[]) =>
-  xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
-
-/** "Reads everything", "Reads everything, writes rules and categories", "N permissions". */
-function summarise(permissions: string[]): string {
-  const all = permissions.includes("khipu.read");
-  const writes = permissions
-    .filter((p) => p.endsWith(".write")).map((p) => p.split(".")[1]!.toLowerCase());
-  const reads = permissions.filter((p) => p.endsWith(".read") && p !== "khipu.read");
-  if (all && !reads.length && !writes.length) return "Reads everything";
-  if (all && !reads.length && writes.length <= 3) return `Reads everything, writes ${list(writes)}`;
-  return `${permissions.length} permission${permissions.length === 1 ? "" : "s"}`;
-}
 
 const DAY_MS = 86_400_000;
 
@@ -108,6 +103,24 @@ function status(t: TokenRow): { label: string; tone: Tone } {
   return { label: "active", tone: "pos" };
 }
 
+/**
+ * A column header's checkbox. Partly ticked shows as indeterminate, which only
+ * the DOM property can set; pressing it then ticks the rest, the convention a
+ * reader expects from every list that has one.
+ */
+function ColumnBox({ state, access, disabled, onChange }: {
+  state: ColumnState; access: Access; disabled: boolean; onChange: (on: boolean) => void;
+}) {
+  return (
+    <input
+      type="checkbox" className="size-3.5" disabled={disabled}
+      ref={(el) => { if (el) el.indeterminate = state === "some"; }}
+      checked={state === "all"} onChange={() => onChange(state !== "all")}
+      aria-label={`${access === "read" ? "Read" : "Write"}, every resource`}
+    />
+  );
+}
+
 const COLS = "grid-cols-[minmax(0,1fr)_3.25rem_3.25rem] md:grid-cols-[minmax(0,1fr)_3.25rem_3.25rem_minmax(0,1fr)_3.25rem_3.25rem]";
 
 export function TokensCard({ tokens, resources }: { tokens: TokenRow[]; resources: readonly string[] }) {
@@ -128,6 +141,9 @@ export function TokensCard({ tokens, resources }: { tokens: TokenRow[]; resource
     if (next.has(p)) next.delete(p); else next.add(p);
     return next;
   });
+
+  const column = (a: Access, on: boolean) => setChosen((g) => setColumn(g, resources, a, on));
+  const everything = chosen.size === resources.length * 2;
 
   const permissions = access === "read" ? ["khipu.read"] : [...chosen];
   const missing = !name.trim()
@@ -203,6 +219,18 @@ export function TokensCard({ tokens, resources }: { tokens: TokenRow[]; resource
             />
             {access === "choose" && (
               <div className="mt-1 flex flex-col gap-2">
+                {/* Pulled left by the ghost button's padding, so its word lines up
+                    with the grid's "Resource" rather than floating beside it. */}
+                <div className="-ml-2 flex gap-1">
+                  <Button
+                    size="xs" variant="ghost" disabled={pending || everything}
+                    onClick={() => setChosen(setAll(resources, true))}
+                  >Select all</Button>
+                  <Button
+                    size="xs" variant="ghost" disabled={pending || chosen.size === 0}
+                    onClick={() => setChosen(setAll(resources, false))}
+                  >Clear</Button>
+                </div>
                 <div className={cn("grid max-w-2xl items-center gap-x-3 gap-y-1 text-[12.5px]", COLS)}>
                   {[0, 1].map((col) => (
                     <div
@@ -210,7 +238,21 @@ export function TokensCard({ tokens, resources }: { tokens: TokenRow[]; resource
                       className={cn("col-span-3 grid grid-cols-subgrid text-[11px] text-muted-foreground",
                         col === 1 && "max-md:hidden")}
                     >
-                      <span>Resource</span><span>Read</span><span>Write</span>
+                      <span>Resource</span>
+                      {(["read", "write"] as const).map((a) => (
+                        <span key={a} className="flex items-center gap-1.5">
+                          {/* One control per column of the GRID, not per half of the
+                              screen: the second half's header is the same column, so
+                              it carries the word only, starting where its boxes do. */}
+                          {col === 0 ? (
+                            <ColumnBox
+                              state={columnState(chosen, resources, a)} access={a}
+                              disabled={pending} onChange={(on) => column(a, on)}
+                            />
+                          ) : null}
+                          {a === "read" ? "Read" : "Write"}
+                        </span>
+                      ))}
                     </div>
                   ))}
                   {resources.map((r) => (
@@ -276,7 +318,7 @@ export function TokensCard({ tokens, resources }: { tokens: TokenRow[]; resource
                 summary={
                   <>
                     <span className={cn("font-medium", TONE_TEXT[st.tone])}>{st.label}</span> ·{" "}
-                    {summarise(t.permissions)} · Expires <Rel iso={t.expiresOn} /> · Last used{" "}
+                    {summarise(t.permissions, resources)} · Expires <Rel iso={t.expiresOn} /> · Last used{" "}
                     <Rel iso={t.lastUsedOn} fallback="never" />
                   </>
                 }

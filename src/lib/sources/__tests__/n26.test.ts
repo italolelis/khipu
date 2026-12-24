@@ -203,6 +203,29 @@ test("N26's sign is kept, and a payment abroad is booked at what left the accoun
   assert.ok(transactions.filter((t) => /Café|Bäckerei|Kiosk/.test(t.description)).every((t) => t.amount < 0));
 });
 
+test("#151: a payment abroad records what was charged, signed as the row is", async () => {
+  const { transactions } = await parse();
+  const book = transactions.find((t) => t.counterparty === "Bookshop, London")!;
+  /* 47.88 USD as N26 states it, carrying the row's own direction: N26 writes
+     Original Amount unsigned, and a positive figure on a payment out would read
+     as money arriving in the other currency. */
+  assert.equal(book.originalAmount, -47.88);
+  assert.equal(book.originalCurrency, "USD");
+});
+
+test("#151: a domestic payment leaves the original empty, though N26 repeats it", async () => {
+  const { transactions } = await parse();
+  /* N26 fills Original Amount on every card payment, foreign or not: "4.5 EUR"
+     beside "-4.5" on an EUR account. Copying it would make every coffee a
+     payment in a currency, and the travel card would count EUR as a place. */
+  const cafe = transactions.find((t) => t.counterparty === "Café Morgenrot")!;
+  assert.equal(cafe.originalAmount, undefined);
+  assert.equal(cafe.originalCurrency, undefined);
+  const transfer = transactions.find((t) => t.counterparty === "Beispiel GmbH")!;
+  assert.equal(transfer.originalAmount, undefined);
+  assert.equal(transfer.originalCurrency, undefined);
+});
+
 test("the booking date is used, not the value date", async () => {
   const { transactions } = await parse();
   assert.equal(transactions.find((t) => t.counterparty === "Café Morgenrot")!.date, "2026-03-02");

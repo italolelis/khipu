@@ -379,6 +379,26 @@ export const GERMANY: Jurisdiction = {
     },
   ],
   reviewedYear: 2026,
+  /* --- #158 --- */
+  /* DESTATIS, AFTER THE SUMMER 2026 REVISION. The national accounts' household
+     saving rate (Sparquote) for 2025 is 10.1%, revised from 10.3% when occupational
+     pension claims were added to both saving and disposable income:
+     https://www.destatis.de/DE/Themen/Wirtschaft/Volkswirtschaftliche-Gesamtrechnungen-Inlandsprodukt/sommerueberarbeitung-2026.html
+     (published 25 August 2026, updated 30 September 2026; table "Sparquote in
+     Prozent", 2025 new result 10,1). Earlier vintages read 10.3% and 10.5%; this is
+     the latest Destatis states. A later revision replaces it here, never in a
+     snapshot already wrapped. */
+  benchmarks: {
+    householdSavingRate: {
+      value: 10.1,
+      period: "2025",
+      source: "Destatis",
+      url: "https://www.destatis.de/DE/Themen/Wirtschaft/Volkswirtschaftliche-Gesamtrechnungen-Inlandsprodukt/sommerueberarbeitung-2026.html",
+      published: "2026-08-25",
+      measures: "household saving divided by disposable income, both including occupational pension claims",
+    },
+  },
+  /* --- end #158 --- */
   /* §23 EStG, and the rule this whole feature turns on. A private disposal of a
      coin held more than a year is a `privates Veräußerungsgeschäft` outside the
      scope — which is emphatically NOT how securities are treated here, where the

@@ -118,26 +118,31 @@ export type SplitEvent = {
 /** The shared daily-close table, read and written. */
 export interface Prices {
   /**
-   * The most recent stored close for a symbol, or `undefined` for none.
+   * The most recent stored close for each of several symbols.
    *
-   * ONE ROW FROM THE DATABASE AND NOT THE HEAD OF A SERIES, because the
-   * alternative is pulling years of daily closes across the wire to read the
-   * last of them. `date` is `NOT NULL` and part of the primary key, so the
-   * NULL-ordering divergence AGENTS.md records — NULLs first on SQLite, last on
-   * Postgres — cannot reach this `ORDER BY`.
+   * ONE ROUND TRIP (#136). `valueHoldings` asked once per holding: 500 round
+   * trips on Postgres for 500 symbols. A SYMBOL WITH NO CLOSES IS ABSENT from
+   * the map rather than present with a zero, because never priced is a
+   * different fact from priced at nothing. An empty list is an empty map.
+   *
+   * ONE ROW PER SYMBOL FROM THE DATABASE AND NOT THE HEAD OF A SERIES, because
+   * the alternative is pulling years of daily closes across the wire to read
+   * the last of them. `date` is `NOT NULL` and part of the primary key, so the
+   * NULL-ordering divergence AGENTS.md records (NULLs first on SQLite, last on
+   * Postgres) cannot reach the ordering.
    */
-  latest(symbol: string): Promise<Close | undefined>;
+  latestMany(symbols: string[]): Promise<Map<string, Close>>;
 
   /**
-   * The last date a close is stored for, or `undefined` for none.
+   * The last date a close is stored for, per symbol; absent for none.
    *
-   * SEPARATE FROM `latest()` THOUGH IT IS ONE FIELD OF IT, because the price
+   * SEPARATE FROM `latestMany()` THOUGH IT IS ONE FIELD OF IT, because the price
    * sync asks this question for every symbol it is about to fetch and cares
    * about nothing else: it re-fetches from a few days before the last stored
-   * close so a late correction still lands. Folding it into `latest()` would
-   * read a close and a currency to compare a string.
+   * close so a late correction still lands. Folding the two would read a close
+   * and a currency to compare a string.
    */
-  lastDate(symbol: string): Promise<string | undefined>;
+  lastDates(symbols: string[]): Promise<Map<string, string>>;
 
   /**
    * How many closes are stored for a symbol.
@@ -192,11 +197,9 @@ export interface Prices {
    * at Postgres's 2.86 ms a round trip is most of a second of a page that is
    * meant to be configuration.
    *
-   * `latest()` AND `closes()` BOTH SURVIVE, and not out of politeness. The
-   * price sync asks about ONE symbol because it fetches one symbol, and
-   * `closes()` is asked on its own by the benchmark picker, which wants a
-   * length and no price at all. A batch call for a single symbol would be a
-   * wider query for no reason — the same argument `history()` carries above.
+   * `latestMany()` AND `closes()` BOTH SURVIVE, and not out of politeness.
+   * Valuing wants no day count, and `closes()` is asked on its own by the
+   * benchmark picker, which wants a length and no price at all.
    *
    * A `Map`, AND A SYMBOL WITH NO CLOSES IS ABSENT FROM IT rather than present
    * with a zero. That is what one grouped query can honestly report, and it is

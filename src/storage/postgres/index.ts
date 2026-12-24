@@ -119,6 +119,7 @@ import type {
 import type { NewSubscription, StoredSubscription, SubscriptionPatch } from "@/domain/store";
 import type { StoredTaxClassification } from "@/domain/store";
 import type { StoredWorkExpense } from "@/domain/work-expenses";
+import type { StoredWrappedSnapshot } from "@/domain/wrapped";
 /* --- end wip/147-subs --- */
 /* --- wip/147-ai-goals --- */
 import type {
@@ -232,7 +233,32 @@ const IMPORTER_OWNS = [
   "date", "amount", "currency", "description", "counterparty", "isInternal", "internalReason", "movement",
   // #47: Tax at source and what a payment was paid on are facts the adapter read off the statement.
   "taxOf", "taxCountry", "paidOn",
+  // #150: where the Source states the payment was made, read off the same row.
+  "country",
+  // #151: what a foreign payment charged, read off the same row.
+  "originalAmount", "originalCurrency",
 ] as const satisfies readonly (keyof NewTransaction)[];
+
+/* --- #152 --- A Wrapped snapshot's JSON columns, parsed and serialised in one place
+   per adapter so the port speaks in objects (`../../domain/wrapped.ts`). */
+/** A stored snapshot as the port states it: its JSON columns parsed, nothing narrowed. */
+function wrappedFromRow(r: typeof schema.wrappedSnapshots.$inferSelect): StoredWrappedSnapshot {
+  return {
+    year: r.year, cutoff: r.cutoff, generatedAt: r.generatedAt, factsVersion: r.factsVersion,
+    designVersion: r.designVersion, benchmarks: JSON.parse(r.benchmarks), inputsHash: r.inputsHash,
+    facts: JSON.parse(r.facts), syncFailures: JSON.parse(r.syncFailures),
+  };
+}
+
+/** The row a snapshot is inserted as: its objects serialised into the JSON columns. */
+function wrappedToRow(w: StoredWrappedSnapshot) {
+  return {
+    year: w.year, cutoff: w.cutoff, generatedAt: w.generatedAt, factsVersion: w.factsVersion,
+    designVersion: w.designVersion, benchmarks: JSON.stringify(w.benchmarks), inputsHash: w.inputsHash,
+    facts: JSON.stringify(w.facts), syncFailures: JSON.stringify(w.syncFailures),
+  };
+}
+/* --- end #152 --- */
 
 /** A stored row as the port states it: the key columns dropped, the two enums narrowed (the columns are text). */
 function storedWorkExpense(r: typeof schema.workExpenses.$inferSelect, date: string): StoredWorkExpense {
@@ -664,6 +690,9 @@ export function createStore(userId: UserId, held?: Held): Store {
               taxOf: schema.transactions.taxOf,
               taxCountry: schema.transactions.taxCountry,
               paidOn: schema.transactions.paidOn,
+              country: schema.transactions.country,
+              originalAmount: schema.transactions.originalAmount,
+              originalCurrency: schema.transactions.originalCurrency,
               route: schema.transactions.route,
               inserted: sql<boolean>`xmax = 0`,
             });
@@ -2244,6 +2273,31 @@ export function createStore(userId: UserId, held?: Held): Store {
       /* --- end #51 --- */
     },
     /* --- end #46 --- */
+    /* --- #152 WRAPPED SNAPSHOTS: the SQLite adapter's copy carries the argument. `returning`
+       is empty when the conflict made the insert a no-op, which is the answer. --- */
+    wrapped: {
+      async snapshot(year) {
+        const rows = await onClient((tx) => tx.select().from(schema.wrappedSnapshots).where(and(
+          eq(schema.wrappedSnapshots.userId, userId), eq(schema.wrappedSnapshots.year, year),
+        )));
+        return rows[0] ? wrappedFromRow(rows[0]) : null;
+      },
+
+      async years() {
+        const rows = await onClient((tx) => tx.select({ year: schema.wrappedSnapshots.year }).from(schema.wrappedSnapshots)
+          .where(eq(schema.wrappedSnapshots.userId, userId))
+          .orderBy(asc(schema.wrappedSnapshots.year)));
+        return rows.map((r) => r.year);
+      },
+
+      async insert(row) {
+        const inserted = await onClient((tx) => tx.insert(schema.wrappedSnapshots).values({ ...wrappedToRow(row), userId })
+          .onConflictDoNothing({ target: [schema.wrappedSnapshots.userId, schema.wrappedSnapshots.year] })
+          .returning({ id: schema.wrappedSnapshots.id }));
+        return inserted.length > 0;
+      },
+    },
+    /* --- end #152 --- */
     /* --- #58 WORK EXPENSES: the SQLite adapter's copy carries the argument. --- */
     workExpenses: {
       async find(transactionId) {

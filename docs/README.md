@@ -49,6 +49,7 @@ stop when you have what you need.
 | [Architecture in one page](concepts/architecture.md) | The rule, the ports, the layers |
 | [What the numbers mean](concepts/what-the-numbers-mean.md) | Contractual floor, committed, savings rate, runway, returns |
 | [Multi-tenancy](concepts/multi-tenancy.md) | How readers on one instance are kept apart |
+| [Wrapped](concepts/wrapped.md) | The yearly story: when a year opens, what is frozen, what can be shared |
 | [Design](concepts/design.md) | The page contract, the primitives, the design rules |
 | [Glossary](../GLOSSARY.md) | The words Khipu uses precisely |
 | [Decision records](adr/) | Numbered ADRs: what was decided and why |

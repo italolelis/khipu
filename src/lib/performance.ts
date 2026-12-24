@@ -122,6 +122,12 @@ export type Performance = {
    * sound and this absent. Implies `curveWithheld`.
    */
   valueWithheld?: string;
+  /**
+   * The accounts holding positions no trade rebuilds (`uncoveredHoldingAccounts`), by id
+   * and name: the ones `warnings` names. Read from TODAY's holdings, the only ones stored,
+   * so a caller with a window of its own decides which of them it covers (Wrapped).
+   */
+  uncoveredAccounts?: Array<{ id: string; name: string }>;
   /** Coverage caveats the UI must show rather than bury. */
   warnings: string[];
   benchmark?: BenchmarkSeries;
@@ -641,7 +647,7 @@ export function moneyWeighted(flows: Array<{ date: string; amount: number }>): M
 const COVERAGE_TOLERANCE = 0.01;
 
 /**
- * The accounts holding positions this curve leaves out, by name.
+ * The accounts holding positions this curve leaves out, by id and name, once each.
  *
  * PER SECURITY, NOT PER ACCOUNT, and the difference is the whole of it. This
  * asked "does this account have any trades", which answered the right question
@@ -660,9 +666,9 @@ const COVERAGE_TOLERANCE = 0.01;
  * the old test passed, and the curve was short by the whole of the other
  * position.
  */
-async function accountsHoldingUncoveredPositions(
+export async function uncoveredHoldingAccounts(
   scope: Scope, trades: Trade[],
-): Promise<{ absent: string[]; partial: string[] }> {
+): Promise<{ absent: Array<{ id: string; name: string }>; partial: Array<{ id: string; name: string }> }> {
   const rebuilt = new Map<string, number>();
   for (const t of trades) rebuilt.set(t.securityId, (rebuilt.get(t.securityId) ?? 0) + t.quantity);
 
@@ -727,25 +733,33 @@ async function accountsHoldingUncoveredPositions(
 
   // Named rather than listed by id: an account created by the app rather than
   // by an import has a uuid for an id, and "9e24e0be-… holds positions" is a
-  // sentence nobody can act on.
-  return {
-    absent: [...new Set(absent.map((h) => h.account))],
-    partial: [...new Set(partial.map((h) => h.account))],
-  };
+  // sentence nobody can act on. The id travels beside it for a caller that has
+  // to date the account (Wrapped).
+  const accountsOf = (hs: typeof held) =>
+    [...new Map(hs.map((h) => [h.accountId, { id: h.accountId, name: h.account }])).values()];
+  return { absent: accountsOf(absent), partial: accountsOf(partial) };
 }
 
-export function analysePerformance(scope: Scope, opts: {
-  from?: string; benchmarkSymbol?: string; benchmarkLabel?: string;
-} = {}): Promise<Performance | null> {
+/**
+ * The window a performance walk covers. `from` defaults to the first trade and
+ * `to` to today; both are inclusive ISO dates.
+ *
+ * `to` EXISTS FOR WRAPPED (#156): a year wrapped on 3 January still measures
+ * 1 January to the Wrapped cutoff, so "ends today" cannot be the only end. Every
+ * other caller passes none and gets exactly the walk it always had.
+ */
+export type PerformanceWindow = {
+  from?: string; to?: string; benchmarkSymbol?: string; benchmarkLabel?: string;
+};
+
+export function analysePerformance(scope: Scope, opts: PerformanceWindow = {}): Promise<Performance | null> {
   // The single most expensive computation in the app: two thousand days across
   // a hundred instruments, each with an as-of lookup and an FX conversion.
-  return memo(`performance:${scope.userId}:${opts.from ?? ""}:${opts.benchmarkSymbol ?? ""}`,
+  return memo(`performance:${scope.userId}:${opts.from ?? ""}:${opts.to ?? ""}:${opts.benchmarkSymbol ?? ""}`,
     () => computePerformance(scope, opts));
 }
 
-async function computePerformance(scope: Scope, opts: {
-  from?: string; benchmarkSymbol?: string; benchmarkLabel?: string;
-} = {}): Promise<Performance | null> {
+async function computePerformance(scope: Scope, opts: PerformanceWindow = {}): Promise<Performance | null> {
   const trades = await loadTrades(scope);
   const warnings: string[] = [];
   if (!trades.length) return null;
@@ -813,10 +827,14 @@ async function computePerformance(scope: Scope, opts: {
   // contributes to today's portfolio and to nothing here. Saying so matters: a
   // curve labelled "your portfolio" that silently covers 80% of it is a more
   // convincing lie than no curve.
-  const uncovered = await accountsHoldingUncoveredPositions(scope, trades);
+  const uncovered = await uncoveredHoldingAccounts(scope, trades);
+  /* BOTH KINDS: a position the trades only partly rebuild leaves a return as wrong as
+     one they do not rebuild at all, so a caller that withholds on this sees either. */
+  const uncoveredAccounts = [...new Map([...uncovered.absent, ...uncovered.partial].map((a) => [a.id, a])).values()];
+  const namesOf = (accounts: Array<{ id: string; name: string }>) => [...new Set(accounts.map((a) => a.name))].join(", ");
   if (uncovered.absent.length) {
     warnings.push(
-      `${uncovered.absent.join(", ")} hold positions the trade history cannot rebuild, so those ` +
+      `${namesOf(uncovered.absent)} hold positions the trade history cannot rebuild, so those ` +
       `positions are absent from the curve and from every return figure here — though they ` +
       `are still counted in the portfolio totals above. Import a full transaction export ` +
       `for them to include them.`,
@@ -824,7 +842,7 @@ async function computePerformance(scope: Scope, opts: {
   }
   if (uncovered.partial.length) {
     warnings.push(
-      `${uncovered.partial.join(", ")} hold positions the trade history only partly rebuilds ` +
+      `${namesOf(uncovered.partial)} hold positions the trade history only partly rebuilds ` +
       `(it sold more than it bought, or bought less than is held), so those positions are ` +
       `partly present in the curve and in every return figure here, at the quantity the trades ` +
       `give rather than the quantity held. Import a full transaction export to complete them.`,
@@ -832,7 +850,12 @@ async function computePerformance(scope: Scope, opts: {
   }
 
   const start = opts.from ?? trades[0]!.date;
-  const end = iso(Date.now());
+  const end = opts.to ?? iso(Date.now());
+  /* A FLOW AFTER `to` IS NOT IN THE WINDOW. The day loop below never reaches
+     one, but the XIRR flows are filtered by date rather than walked, so they say
+     so here. Only when `to` is given: without it the filter is the old one, and a
+     trade dated after today (a pending settlement) is still a flow as it was. */
+  const inWindow = (date: string) => date >= start && (opts.to === undefined || date <= end);
 
   // One point per calendar day. Simpler than a trading calendar, and the
   // as-of lookup makes non-trading days flat rather than missing.
@@ -968,10 +991,10 @@ async function computePerformance(scope: Scope, opts: {
   const currentValue = points.at(-1)!.value;
   const totalInvested = points.at(-1)!.invested;
 
-  // XIRR over real cash flows, closed out with today's value as a final inflow.
+  // XIRR over real cash flows, closed out with the end date's value as a final inflow.
   const flows: Array<{ date: string; amount: number }> = [
-    ...priced.filter((t) => t.date >= start).map((t) => ({ date: t.date, amount: t.amount })),
-    ...income.filter((i) => i.date >= start).map((i) => ({ date: i.date, amount: i.amount })),
+    ...priced.filter((t) => inWindow(t.date)).map((t) => ({ date: t.date, amount: t.amount })),
+    ...income.filter((i) => inWindow(i.date)).map((i) => ({ date: i.date, amount: i.amount })),
     { date: points.at(-1)!.date, amount: currentValue },
   ].sort((a, b) => a.date.localeCompare(b.date));
 
@@ -1026,6 +1049,7 @@ async function computePerformance(scope: Scope, opts: {
     ...(tradesWithheld ? { moneyWithheld: tradesWithheld } : {}),
     ...(curveWithheld ? { curveWithheld } : {}),
     ...(valueWithheld ? { valueWithheld } : {}),
+    ...(uncoveredAccounts.length ? { uncoveredAccounts } : {}),
     warnings, benchmark: indexBroken ? undefined : benchmark,
     byMonth: indexBroken ? [] : monthlyReturns(points),
     /* The comparison walks the two series it is handed and nothing else — no

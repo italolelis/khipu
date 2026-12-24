@@ -361,15 +361,13 @@ export const getLivePrices = defineOperation({
     });
     /* A NULL CURRENCY STAYS IN THE LIST, so the position is excluded for THAT
        reason rather than for having no listing, which would be false. */
+    const stored = await scope.shared.prices.latestMany(keys.map((key) => routes.get(key)!.symbol));
     const listings: LiveSecurity[] = await pool(keys, LOOKUP_CONCURRENCY, async (key) => {
       const symbol = routes.get(key)!.symbol;
-      const [currency, stored] = await Promise.all([
-        liveFeed.quoteCurrency(symbol),
-        scope.shared.prices.latest(symbol),
-      ]);
+      const currency = await liveFeed.quoteCurrency(symbol);
       /* THE READER'S OWN NAME, off their holding: the shared row's came from
          whichever reader filed the instrument (ADR-0041). */
-      return { key, name: heldName.get(key) ?? "", symbol, currency, stored: stored?.close };
+      return { key, name: heldName.get(key) ?? "", symbol, currency, stored: stored.get(symbol)?.close };
     });
 
     const priced = listings.filter((l) => l.currency).map((l) => l.symbol);
@@ -439,11 +437,11 @@ async function newestClose(ctx: Ctx): Promise<string | null> {
     .filter(([id]) => held.has(id))
     .map(([, symbol]) => symbol);
   if (!symbols.length) return null;
-  /* Per symbol through `shared.prices.lastDate`; dates are YYYY-MM-DD text on
-     both adapters, so string comparison sorts correctly. */
-  const dates = await Promise.all(symbols.map((symbol) => ctx.scope.shared.prices.lastDate(symbol)));
+  /* Dates are YYYY-MM-DD text on both adapters, so string comparison sorts
+     correctly. */
+  const dates = await ctx.scope.shared.prices.lastDates(symbols);
   let newest: string | null = null;
-  for (const d of dates) if (d && (!newest || d > newest)) newest = d;
+  for (const d of dates.values()) if (!newest || d > newest) newest = d;
   return newest;
 }
 

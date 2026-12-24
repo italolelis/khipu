@@ -85,6 +85,12 @@ const config: NextConfig = {
        `[[...path]]`, which a glob matcher would read as a character class.) */
     "/api/**": ["./api/openapi.yaml"],
     "/api/docs/**": ["./api/vendor/redoc/redoc.standalone.js"],
+    /* --- #160 --- */
+    /* THE SHARE IMAGE'S FONTS, read with `readFile` by the share route's `image.tsx`:
+       TTF copies of the design's OFL faces, because Satori cannot read woff2. Same
+       reason as above; without them every share fails with ENOENT in the image. */
+    "/insights/wrapped/**": ["./src/wrapped/share/fonts/*/*.ttf"],
+    /* --- end #160 --- */
   },
 
   /* THE TRACER PUTS THE SQLITE DRIVER BACK, AND khipu-private#149 DOES NOT STOP IT.

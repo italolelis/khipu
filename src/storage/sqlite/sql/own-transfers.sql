@@ -36,6 +36,7 @@ with legs as (
   from transactions t
   join accounts a on a.id = t.account_id and a.user_id = t.user_id
  where t.user_id = @userId
+   and t.date <= @through
    and t.is_internal = 1
    and t.internal_reason = 'own_name'
    and not (a.kind = 'credit' and t.amount > 0)

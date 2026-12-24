@@ -1050,9 +1050,9 @@ test("A COUNT OVER SHARED MARKET DATA IS A NUMBER, which is where a bigint would
 
   assert.equal(await unscoped.shared.prices.closes(symbol), 0,
     "a symbol with no history reported closes it does not have");
-  assert.equal(await unscoped.shared.prices.lastDate(symbol), undefined,
+  assert.equal((await unscoped.shared.prices.lastDates([symbol])).get(symbol), undefined,
     "`max(date)` over no rows must be undefined and not a date the caller did not ask for");
-  assert.equal(await unscoped.shared.prices.latest(symbol), undefined);
+  assert.equal((await unscoped.shared.prices.latestMany([symbol])).get(symbol), undefined);
 
   const written = await unscoped.shared.prices.record(symbol, [
     { date: "2041-01-01", close: 10, adjClose: 9.5 },
@@ -1065,9 +1065,9 @@ test("A COUNT OVER SHARED MARKET DATA IS A NUMBER, which is where a bigint would
   assert.ok(Number.isInteger(n), `a count is not a whole number: ${n}`);
   assert.equal(n, 2);
 
-  assert.equal(await unscoped.shared.prices.lastDate(symbol), "2041-01-02");
+  assert.equal((await unscoped.shared.prices.lastDates([symbol])).get(symbol), "2041-01-02");
 
-  const latest = await unscoped.shared.prices.latest(symbol);
+  const latest = (await unscoped.shared.prices.latestMany([symbol])).get(symbol);
   assert.equal(latest?.date, "2041-01-02", "the newest close is not the one returned");
   assert.equal(typeof latest?.close, "number", "a float8 close arrived as a string");
   assert.equal(latest?.close, 11);
@@ -1079,7 +1079,7 @@ test("A COUNT OVER SHARED MARKET DATA IS A NUMBER, which is where a bigint would
   await unscoped.shared.prices.record(symbol, [{ date: "2041-01-02", close: 12 }], "EUR");
   assert.equal(await unscoped.shared.prices.closes(symbol), 2,
     "the upsert left two rows for one (symbol, date)");
-  assert.equal((await unscoped.shared.prices.latest(symbol))?.close, 12,
+  assert.equal(((await unscoped.shared.prices.latestMany([symbol])).get(symbol))?.close, 12,
     "a revised close was ignored, freezing the first answer for ever");
 });
 
@@ -2003,3 +2003,99 @@ test("RECLASSIFYING A ROW BACK TO COUNTABLE CLEARS WHO FLAGGED IT", async () => 
   assert.equal((await owner.store.transactions.find(row.id))?.internalReason, "own_name",
     "a patch that does not name the flag changed its author");
 });
+
+/* --- #155 --- */
+test("THE WINDOW'S SPENDING LINES: money out in the spend Buckets, with its text, and nothing else", async () => {
+  /* A scope of its own, so the rows the tests above write are not in the window. */
+  const s = scopeFor(randomUUID());
+  await s.store.users.ensure({ name: "Window spend" });
+  const account = await s.store.accounts.create({ name: "Current", institution: "parity", kind: "checking", currency: "EUR" });
+  const food = (await s.store.categories.create({ name: "Food", slug: "food", bucket: "variable" })).id;
+  const pay = await s.store.categories.create({ name: "Salary", slug: "salary", bucket: "income" });
+  const row = (date: string, amount: number, description: string, extra: Record<string, unknown> = {}) =>
+    s.store.transactions.create({
+      accountId: account.id, date, amount, currency: "EUR", description, externalId: `ws-${randomUUID()}`, ...extra,
+    });
+  await row("2026-03-01", -12.5, "CAFE", { categoryId: food, counterparty: "Cafe Kante" });
+  await row("2026-03-02", 3000, "SALARY", { categoryId: pay.id });
+  await row("2026-03-03", -700, "To savings", { isInternal: true });
+  await row("2026-02-28", -1, "BEFORE");
+  await row("2026-04-01", -1, "AFTER");
+
+  const lines = await s.store.reports.windowSpend([], "2026-03-01", "2026-03-31");
+  assert.deepEqual(lines, [
+    { date: "2026-03-01", description: "CAFE", counterparty: "Cafe Kante", spent: 12.5, currency: "EUR" },
+  ]);
+});
+test("THE WINDOW'S SPENDING LINES ARE THE ONES CASHFLOW CALLS SPENDING: a bank refund, and a split gone stale", async () => {
+  /* Wrapped names a place out of these lines and Cashflow sums the same rows. A refund
+     only one of them nets, or a split only one of them reads by its old parts, makes the
+     two disagree about what was spent. */
+  const s = scopeFor(randomUUID());
+  await s.store.users.ensure({ name: "Window spend rule" });
+  const account = await s.store.accounts.create({ name: "Current", institution: "parity", kind: "checking", currency: "EUR" });
+  const food = (await s.store.categories.create({ name: "Food", slug: "food", bucket: "variable" })).id;
+  const home = (await s.store.categories.create({ name: "Home", slug: "home", bucket: "fixed" })).id;
+  const row = async (date: string, amount: number, description: string, categoryId?: string) =>
+    (await s.store.transactions.create({
+      accountId: account.id, date, amount, currency: "EUR", description, externalId: `wr-${randomUUID()}`, categoryId,
+    })).id;
+  await row("2026-03-01", -100, "SHOP", food);
+  await row("2026-03-02", 30, "SHOP REFUND", food);
+  await row("2026-03-03", 40, "UNFILED CREDIT");
+  const kept = await row("2026-03-04", -50, "SPLIT", home);
+  await s.store.splits.replace(kept, [{ amount: -20, categoryId: food }, { amount: -30, categoryId: home }]);
+  /* Parts that no longer add up to the row: it reads as the row, 80 and not 50. */
+  const corrected = {
+    accountId: account.id, date: "2026-03-05", currency: "EUR", description: "CORRECTED",
+    externalId: `wr-${randomUUID()}`, categoryId: home,
+  };
+  const stale = (await s.store.transactions.upsert({ ...corrected, amount: -50 })).transaction.id;
+  await s.store.splits.replace(stale, [{ amount: -20, categoryId: food }, { amount: -30, categoryId: home }]);
+  await s.store.transactions.upsert({ ...corrected, amount: -80 });
+
+  const lines = await s.store.reports.windowSpend([], "2026-03-01", "2026-03-31");
+  assert.deepEqual(lines.map((l) => [l.description, l.spent]),
+    [["SHOP", 100], ["SHOP REFUND", -30], ["SPLIT", 30], ["SPLIT", 20], ["CORRECTED", 80]]);
+
+  const monthly = await s.store.reports.monthlySpend("EUR", []);
+  const total = (xs: Array<number | null>) => xs.reduce<number>((n, x) => n + (x ?? 0), 0);
+  assert.equal(total(lines.map((l) => l.spent)), total(monthly.map((m) => m.amount)), "Wrapped and Cashflow disagree");
+});
+
+test("THE MONTHS A SOURCE REACHES STOP AT `through`, like the sums beside them", async () => {
+  const s = scopeFor(randomUUID());
+  await s.store.users.ensure({ name: "Source months" });
+  const account = await s.store.accounts.create({ name: "Current", institution: "parity", kind: "checking", currency: "EUR" });
+  for (const date of ["2026-11-10", "2026-12-30"]) {
+    await s.store.transactions.create({
+      accountId: account.id, date, amount: -1, currency: "EUR", description: "ROW", externalId: `sm-${randomUUID()}`,
+    });
+  }
+  const months = async (through?: string) => (await s.store.reports.sourceMonths(through)).map((r) => r.month);
+  assert.deepEqual(await months(), ["2026-11", "2026-12"]);
+  assert.deepEqual(await months("2026-12-22"), ["2026-11"]);
+});
+/* --- end #155 --- */
+
+/* --- review fixes --- */
+test("WHEN A ROUTE FIRST RECORDED A COUNTRY AND AN ORIGINAL AMOUNT, over all history, manual rows left out", async () => {
+  const s = scopeFor(randomUUID());
+  await s.store.users.ensure({ name: "Recording since" });
+  const account = await s.store.accounts.create({ name: "Current", institution: "bunq", kind: "checking", currency: "EUR" });
+  const row = (date: string, extra: Record<string, unknown> = {}) => s.store.transactions.create({
+    accountId: account.id, date, amount: -1, currency: "EUR", description: date, externalId: `rs-${randomUUID()}`, ...extra,
+  });
+  await row("2025-01-01", { route: "api" });
+  await row("2025-03-01", { route: "api", country: "DE" });
+  await row("2025-02-01", { route: "api", country: "ES", isManual: true });
+  await row("2025-06-01", { route: "api", originalAmount: -2, originalCurrency: "GBP" });
+  await row("2024-12-01", { route: "statement" });
+
+  assert.deepEqual(await s.store.reports.recordingSince([account.id]), [
+    { accountId: account.id, institution: "bunq", route: "api", country: "2025-03-01", originalAmount: "2025-06-01" },
+    { accountId: account.id, institution: "bunq", route: "statement", country: null, originalAmount: null },
+  ]);
+  assert.deepEqual(await s.store.reports.recordingSince([]), []);
+});
+/* --- end review fixes --- */

@@ -5,6 +5,9 @@
    correct itself or tell the owner what to grant. It carries the problem's title and
    detail, and on a 403 the Permission the token lacks (the API's `required_permission`
    field; `detail` is parsed only as a fallback).
+   A 400 lists the API's `errors`, one line each as `location: message`: its `detail` is
+   only a count ("1 problem with the request"), which tells a model that it was wrong but
+   not which argument, so it could only guess again.
    A 401 adds the one thing the model cannot know: the token comes from the server's
    environment, so the owner has to fix `KHIPU_TOKEN`.
 
@@ -26,11 +29,15 @@ export function permissionsNamed(detail: string): string[] {
 
 export function problemResult(status: number, body: unknown): CallToolResult {
   const p = (body && typeof body === "object" ? body : {}) as {
-    title?: unknown; detail?: unknown; required_permission?: unknown;
+    title?: unknown; detail?: unknown; required_permission?: unknown; errors?: unknown;
   };
   const title = typeof p.title === "string" && p.title ? p.title : `HTTP ${status}`;
   const detail = typeof p.detail === "string" ? p.detail : "";
   const lines = [`Khipu refused the request (${status} ${title})${detail ? `: ${detail}` : "."}`];
+  for (const e of Array.isArray(p.errors) ? p.errors : []) {
+    const { location, message } = (e ?? {}) as { location?: unknown; message?: unknown };
+    if (typeof message === "string" && message) lines.push(`- ${typeof location === "string" && location ? `${location}: ` : ""}${message}`);
+  }
   if (status === 401) {
     lines.push("KHIPU_TOKEN is missing, invalid, expired or revoked. Ask the owner to create a new Personal Access Token and set KHIPU_TOKEN.");
   }

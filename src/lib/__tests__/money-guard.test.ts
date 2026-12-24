@@ -505,6 +505,8 @@ const NO_AMOUNTS: Record<string, string> = {
   TaxDocuments: "a Tax year's documents checklist: names, reasons and the reader's notes, no figure",
   TaxYear: "a Tax year's Overview: its forms and how many lines of each are entered, never a figure (ADR-0036)",
   TaxYears: "the list of Tax years: a year, its state and a count of lines entered, never a sum (ADR-0036)",
+  /* --- #160 --- */
+  /* --- end #160 --- */
 };
 
 test("EVERY VIEW RUNS privacyContract, or is named as rendering no amount", () => {

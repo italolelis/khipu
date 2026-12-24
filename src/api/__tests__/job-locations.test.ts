@@ -126,6 +126,15 @@ const CASES: Record<string, Case> = {
     await callApi("PUT", `/api/employers/${employer}/news-watch`, { headers: c.headers, json: { watching: true } });
     return { reply: await callApi("POST", `/api/employers/${employer}/news-checks?dry_run=true`, { headers: c.headers }) };
   },
+  /* --- #152 --- the newest year past its Wrapped cutoff on the real clock */
+  wrapYear: async (c) => {
+    const { today } = await import("@/lib/clock");
+    const { isWrappable, wrappedCutoff } = await import("@/lib/wrapped/cutoff");
+    const now = Number(today().slice(0, 4));
+    const year = isWrappable(now, today(), wrappedCutoff()) ? now : now - 1;
+    return post(`/api/wrapped/${year}`)(c);
+  },
+  /* --- end #152 --- */
   /* --- #47 --- a country whose pack classifies securities, which the research needs */
   proposeTaxClassifications: async (c) => {
     await saveProfile(c.scope, { residence: "DE" });

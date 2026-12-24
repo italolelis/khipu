@@ -465,28 +465,30 @@ export function sourceRepositories(userId: UserId) {
 export function marketRepositories() {
   return {
     prices: {
-      async latest(symbol: string): Promise<Close | undefined> {
-        /* ONE ROW FROM THE DATABASE AND NOT THE HEAD OF A SERIES. `date` is
-           `NOT NULL` and half the primary key, so the NULLs-first divergence
-           cannot reach this `ORDER BY`. */
-        return db.select({
-          date: schema.prices.date,
-          close: schema.prices.close,
-          currency: schema.prices.currency,
-        }).from(schema.prices)
-          .where(eq(schema.prices.symbol, symbol))
-          .orderBy(desc(schema.prices.date)).limit(1).get();
+      /* THE LIST ARRIVES AS ONE JSON PARAMETER, so no count of symbols reaches
+         SQLite's bound-parameter limit. The correlated `max(date)` is one seek
+         of the `(symbol, date)` primary key per symbol; see `summaries()` for
+         why the close cannot be read beside the `max` in one grouping. */
+      async latestMany(symbols: string[]): Promise<Map<string, Close>> {
+        if (!symbols.length) return new Map();
+        const rows = db.all<Close & { symbol: string }>(sql`
+          select ${schema.prices.symbol}, ${schema.prices.date}, ${schema.prices.close},
+                 ${schema.prices.currency}
+          from json_each(${JSON.stringify(symbols)}) as asked
+          join ${schema.prices} on ${schema.prices.symbol} = asked.value
+           and ${schema.prices.date} =
+               (select max(date) from prices where symbol = asked.value)`);
+        return new Map(rows.map(({ symbol, ...close }) => [symbol, close]));
       },
 
-      async lastDate(symbol: string): Promise<string | undefined> {
-        /* `max` OVER NO ROWS IS NULL AND THE AGGREGATE STILL RETURNS ONE ROW,
-           so the `?? undefined` is a type conversion and not a fallback. The
-           port says `undefined` for "no series", because a caller receiving a
-           date it did not ask for would make the first fetch incremental over a
-           history that was never there. */
-        const row = db.select({ d: sql<string | null>`max(${schema.prices.date})` })
-          .from(schema.prices).where(eq(schema.prices.symbol, symbol)).get();
-        return row?.d ?? undefined;
+      async lastDates(symbols: string[]): Promise<Map<string, string>> {
+        if (!symbols.length) return new Map();
+        const rows = db.all<{ symbol: string; date: string | null }>(sql`
+          select value as symbol,
+                 (select max(date) from prices where symbol = asked.value) as date
+          from json_each(${JSON.stringify(symbols)}) as asked`);
+        // `max` over no rows is null: no series, so no key.
+        return new Map(rows.flatMap((row) => (row.date ? [[row.symbol, row.date] as const] : [])));
       },
 
       async closes(symbol: string): Promise<number> {

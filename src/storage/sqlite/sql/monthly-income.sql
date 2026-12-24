@@ -159,6 +159,7 @@ ordinary as (
   join accounts a        on a.id = t.account_id  and a.user_id = t.user_id
   left join categories c on c.id = t.category_id and c.user_id = t.user_id
  where t.user_id = @userId
+   and t.date <= @through
    and t.is_internal = 0
    and a.kind <> 'credit'
    and t.amount > 0
@@ -216,6 +217,7 @@ dividend_days as (
   from transactions t
   join accounts a on a.id = t.account_id and a.user_id = t.user_id
  where t.user_id = @userId
+   and t.date <= @through
    and t.is_internal = 0
    and a.kind <> 'credit'
    and (

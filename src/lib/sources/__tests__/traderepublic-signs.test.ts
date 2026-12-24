@@ -400,3 +400,45 @@ test("THE ADAPTER NAMES THE KIND OF SHARE MOVEMENT, whatever the price column ho
     assert.equal(t?.movement, kind, `${c.type} was not recorded as a ${kind}`);
   }
 });
+
+/* #151: what a payment in another currency actually charged. */
+test("A PAYMENT IN ANOTHER CURRENCY RECORDS ITS ORIGINAL AMOUNT, SIGNED AS THE ROW IS", async () => {
+  const rows = [HEADER.join(",")];
+  const row = (over: Record<string, string>) => {
+    const cells = new Map(HEADER.map((h) => [h, ""]));
+    for (const [k, v] of Object.entries(over)) cells.set(k, v);
+    rows.push(HEADER.map((h) => cells.get(h) ?? "").join(","));
+  };
+  /* The export's own sign on `original_amount` has not been seen on a foreign
+     row, so each case writes it a different way and both must come out as the
+     row's direction: a card payment out is money out in either currency. */
+  row({ date: "2024-03-04", category: "CASH", type: "CARD_TRANSACTION", amount: "-21.37",
+    currency: "EUR", original_amount: "23.00", original_currency: "USD", fx_rate: "1.0763",
+    transaction_id: "card-abroad" });
+  row({ date: "2024-03-05", category: "CASH", type: "CARD_TRANSACTION", amount: "-9.80",
+    currency: "EUR", original_amount: "-8.40", original_currency: "gbp", fx_rate: "0.857",
+    transaction_id: "card-abroad-signed" });
+  row({ date: "2024-03-06", category: "CASH", type: "CARD_TRANSACTION", amount: "-4.50",
+    currency: "EUR", original_amount: "4.50", original_currency: "EUR", fx_rate: "1",
+    transaction_id: "card-home" });
+  row({ date: "2024-03-07", category: "CASH", type: "CARD_TRANSACTION", amount: "-3.20",
+    currency: "EUR", transaction_id: "card-unstated" });
+  row({ date: "2024-03-08", category: "CASH", type: "CARD_TRANSACTION", amount: "-5.00",
+    currency: "EUR", original_currency: "CHF", transaction_id: "card-currency-only" });
+
+  const r = await tradeRepublicAdapter.parse!(Buffer.from(rows.join("\n"), "utf8"), "tr.csv");
+  const by = (id: string) => r.transactions.find((t) => t.externalId === id)!;
+
+  assert.equal(by("card-abroad").amount, -21.37, "the booked amount is still the settled EUR");
+  assert.equal(by("card-abroad").originalAmount, -23);
+  assert.equal(by("card-abroad").originalCurrency, "USD");
+  assert.equal(by("card-abroad-signed").originalAmount, -8.4);
+  assert.equal(by("card-abroad-signed").originalCurrency, "GBP");
+
+  for (const id of ["card-home", "card-unstated", "card-currency-only"]) {
+    /* A domestic row is not copied into the original; and a currency with no
+       figure is not half an original, so neither field is set. */
+    assert.equal(by(id).originalAmount, undefined, `${id} stated no foreign figure`);
+    assert.equal(by(id).originalCurrency, undefined, `${id} stated no foreign figure`);
+  }
+});

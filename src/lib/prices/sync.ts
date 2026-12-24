@@ -633,6 +633,12 @@ export async function fetchPrices(
     wanted.set(listing.symbol, { currency: listing.currency, providerId: listing.providerId });
   }
 
+  /* EVERY START DATE IN ONE READ (#136). The same answers the loop got one at a
+     time: `wanted` holds each symbol once, and the loop writes only the symbol
+     it is on. A sync running beside this one could move a date after it is
+     read, which only widens the window this one asks for. */
+  const lastDates = await scope.shared.prices.lastDates([...wanted.keys()]);
+
   let written = 0;
   for (const [symbol, { currency: quoteCurrency, providerId: owner }] of wanted) {
     const provider = getProvider(owner);
@@ -645,7 +651,7 @@ export async function fetchPrices(
     // exactly this reason — a date invented in the adapter would make the FIRST
     // fetch of an instrument incremental over five days of history it has never
     // had, and the value curve would start in the present with no gap to see.
-    const last = await scope.shared.prices.lastDate(symbol);
+    const last = lastDates.get(symbol);
     const start = last
       ? new Date(Date.parse(last) - 5 * 86_400_000).toISOString().slice(0, 10)
       : from;
@@ -856,6 +862,17 @@ export async function valueHoldings(scope: Scope): Promise<{
   const conflicts: Conflict[] = [];
   let valued = 0;
 
+  /* EVERY CLOSE IN ONE READ (#136), and from the SHARED STORE, because a close
+     belongs to nobody. It is reached through `scope.shared` rather than
+     `scope.store` — a `Scope` widens to a `GlobalScope` structurally, which is
+     what makes this line legal — and the signature is the claim that this read
+     is not scoped and does not need to be. `src/lib/scope.ts` § GlobalScope
+     argues the direction: a scoped caller reading shared data is the common
+     case, and the reverse is a type error. */
+  const closes = await scope.shared.prices.latestMany(
+    holdings.flatMap((h) => symbols.get(securityKeyFor(h)) ?? []),
+  );
+
   for (const h of holdings) {
     if (h.shares == null || h.shares <= 0) continue;   // nothing to multiply
     /* THROUGH `securityKeyFor`, WHICH IS THE ONE PLACE THAT KNOWS THE KEY.
@@ -868,14 +885,7 @@ export async function valueHoldings(scope: Scope): Promise<{
     const symbol = symbols.get(securityKeyFor(h));
     if (!symbol) continue;
 
-    /* THE SHARED STORE, BECAUSE A CLOSE BELONGS TO NOBODY. It is reached
-       through `scope.shared` rather than `scope.store` — a `Scope` widens to a
-       `GlobalScope` structurally, which is what makes this line legal — and the
-       signature is the claim that this read is not scoped and does not need to
-       be. `src/lib/scope.ts` § GlobalScope argues the direction: a scoped
-       caller reading shared data is the common case, and the reverse is a type
-       error. */
-    const px = await scope.shared.prices.latest(symbol);
+    const px = closes.get(symbol);
     /* A CLOSE OF ZERO OR LESS IS NOT A QUOTE, AND WRITES NOTHING. It used to be stored
        as a provider value of 0 (or of less than 0), over the last real one. Now the
        holding keeps whatever it had: a valuation made from a real close stays, dated

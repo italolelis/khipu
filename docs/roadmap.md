@@ -585,6 +585,24 @@ reason, and "forecast" is on its avoid list. The view must show the agreed kind
 and the hoped-for kind apart, and never fold either into a figure presented as
 known.
 
+### 2.17 Khipu Wrapped — BUILT
+
+A yearly story of the reader's money in cards, frozen once wrapped. Designed in
+`docs/research/wrapped-proposal.md`, decided in ADR-0042, prototyped on the
+`prototype/wrapped-designs` branch. **Built for 2026** (spec #149): the snapshot
+and its API and MCP tools, the story at `/insights/wrapped/{year}` with its ten
+cards and eight animals, the share image, the Overview notice and the Insights
+listing. The 2026 design folder is pinned by a hash test. See
+[Wrapped](concepts/wrapped.md). Left for v2: net worth over the year, which has no
+history to draw from, and a model telling the story.
+
+**The hard part is that it must not restate.** Every other figure in Khipu is a
+projection of the grain and moves when a Rule does; a story the reader shared
+has to keep saying what it said. So the facts come from the same selectors as
+Cashflow on the day of wrapping, and are then never recomputed. The travel card
+also needs a country on transactions, which no adapter records yet, and which
+ships first as its own change.
+
 ---
 
 ## 3. Platform
@@ -611,7 +629,7 @@ pages reduced to calls into them — and finished by khipu-private#258: every dr
 (actions, pages, route handlers, API handlers, scripts) reaches logic only through
 `src/services`, guarded by tests that walk adapters by class. The MCP server comes
 next, in its own package, authenticating with a token — designed in ADR-0012: a thin
-client of the API in `packages/mcp`, stdio then Streamable HTTP, 42 curated
+client of the API in `packages/mcp`, stdio then Streamable HTTP, 46 curated
 tools (each named by a ticket, not one per operation) filtered by the token's Permissions, and every write dry-run first then
 confirmed with a signed, single-use handle.
 
