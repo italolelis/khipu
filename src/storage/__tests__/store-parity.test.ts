@@ -1050,9 +1050,9 @@ test("A COUNT OVER SHARED MARKET DATA IS A NUMBER, which is where a bigint would
 
   assert.equal(await unscoped.shared.prices.closes(symbol), 0,
     "a symbol with no history reported closes it does not have");
-  assert.equal(await unscoped.shared.prices.lastDate(symbol), undefined,
+  assert.equal((await unscoped.shared.prices.lastDates([symbol])).get(symbol), undefined,
     "`max(date)` over no rows must be undefined and not a date the caller did not ask for");
-  assert.equal(await unscoped.shared.prices.latest(symbol), undefined);
+  assert.equal((await unscoped.shared.prices.latestMany([symbol])).get(symbol), undefined);
 
   const written = await unscoped.shared.prices.record(symbol, [
     { date: "2041-01-01", close: 10, adjClose: 9.5 },
@@ -1065,9 +1065,9 @@ test("A COUNT OVER SHARED MARKET DATA IS A NUMBER, which is where a bigint would
   assert.ok(Number.isInteger(n), `a count is not a whole number: ${n}`);
   assert.equal(n, 2);
 
-  assert.equal(await unscoped.shared.prices.lastDate(symbol), "2041-01-02");
+  assert.equal((await unscoped.shared.prices.lastDates([symbol])).get(symbol), "2041-01-02");
 
-  const latest = await unscoped.shared.prices.latest(symbol);
+  const latest = (await unscoped.shared.prices.latestMany([symbol])).get(symbol);
   assert.equal(latest?.date, "2041-01-02", "the newest close is not the one returned");
   assert.equal(typeof latest?.close, "number", "a float8 close arrived as a string");
   assert.equal(latest?.close, 11);
@@ -1079,7 +1079,7 @@ test("A COUNT OVER SHARED MARKET DATA IS A NUMBER, which is where a bigint would
   await unscoped.shared.prices.record(symbol, [{ date: "2041-01-02", close: 12 }], "EUR");
   assert.equal(await unscoped.shared.prices.closes(symbol), 2,
     "the upsert left two rows for one (symbol, date)");
-  assert.equal((await unscoped.shared.prices.latest(symbol))?.close, 12,
+  assert.equal(((await unscoped.shared.prices.latestMany([symbol])).get(symbol))?.close, 12,
     "a revised close was ignored, freezing the first answer for ever");
 });
 
