@@ -128,10 +128,12 @@ function fakeStore(rows: Identity[], wins = true) {
 }
 
 const verified = { email: "owner@example.test", emailVerified: true };
+/* THE OPERATOR NAMES THE OWNER (F-d3924c79d8): without it no sign-in is ever handed the row. */
+const operator = { email: "owner@example.test", sub: null };
 
 test("ADOPTION: the one unclaimed self-hosted row is claimed by the first verified sign-in", async () => {
   const f = fakeStore([{ id: "solo", auth0Sub: null, email: null }]);
-  const r = await resolveSignIn("auth0|owner", verified, f.store);
+  const r = await resolveSignIn("auth0|owner", verified, f.store, undefined, { owner: operator });
   assert.deepEqual(r, { status: "signed-in", userId: "solo" });
   assert.deepEqual(f.claimed, [{ id: "solo", sub: "auth0|owner" }]);
   assert.deepEqual(f.createdSubs, []);
@@ -139,7 +141,7 @@ test("ADOPTION: the one unclaimed self-hosted row is claimed by the first verifi
 
 test("ADOPTION lost to a concurrent claim: the loser gets a user of their own", async () => {
   const f = fakeStore([{ id: "solo", auth0Sub: null, email: null }], false);
-  const r = await resolveSignIn("auth0|second", verified, f.store);
+  const r = await resolveSignIn("auth0|second", verified, f.store, undefined, { owner: operator });
   assert.deepEqual(r, { status: "signed-in", userId: "new-user" });
   assert.deepEqual(f.createdSubs, ["auth0|second"]);
 });
@@ -148,14 +150,14 @@ test("ADOPTION is refused with two users: first to sign in does not win", async 
   const f = fakeStore([
     { id: "a", auth0Sub: null, email: null }, { id: "b", auth0Sub: null, email: null },
   ]);
-  const r = await resolveSignIn("auth0|stranger", verified, f.store);
+  const r = await resolveSignIn("auth0|stranger", verified, f.store, undefined, { owner: operator });
   assert.deepEqual(r, { status: "signed-in", userId: "new-user" });
   assert.deepEqual(f.claimed, []);
 });
 
 test("ADOPTION is refused when the single row is already claimed", async () => {
   const f = fakeStore([{ id: "solo", auth0Sub: "auth0|someone", email: "x@example.test" }]);
-  await resolveSignIn("auth0|other", verified, f.store);
+  await resolveSignIn("auth0|other", verified, f.store, undefined, { owner: operator });
   assert.deepEqual(f.claimed, []);
   assert.deepEqual(f.createdSubs, ["auth0|other"]);
 });
@@ -165,6 +167,113 @@ test("ADOPTION waits for a verified email: an unverified sign-in claims nothing"
   const r = await resolveSignIn("auth0|squatter", { email: "x@example.test", emailVerified: false }, f.store);
   assert.equal(r.status, "waiting");
   assert.deepEqual(f.claimed, []);
+});
+
+/* THE ATTACK: anyone who registers with an address they own, verified, signs in first on an
+   instance that still holds the one unclaimed row. Only the operator's named owner is handed it. */
+const unclaimed = () => fakeStore([{ id: "solo", auth0Sub: null, email: null }]);
+const stranger = { email: "attacker@example.test", emailVerified: true };
+
+test("ADOPTION is refused to a verified sign-in that is not the operator's owner", async () => {
+  const f = unclaimed();
+  const r = await resolveSignIn("auth0|attacker", stranger, f.store, undefined, { owner: operator });
+  assert.deepEqual(r, { status: "signed-in", userId: "new-user" });
+  assert.deepEqual(f.claimed, []);
+  assert.deepEqual(f.createdSubs, ["auth0|attacker"]);
+});
+
+test("ADOPTION fails closed with no owner named, and logs why", async () => {
+  const f = unclaimed();
+  const logged: string[] = [];
+  const warn = console.warn;
+  console.warn = (...args: unknown[]) => { logged.push(args.join(" ")); };
+  try {
+    const none = { email: null, sub: null };
+    for (const profile of [stranger, verified]) {
+      const r = await resolveSignIn("auth0|first", profile, f.store, undefined, { owner: none });
+      assert.deepEqual(r, { status: "signed-in", userId: "new-user" });
+    }
+  } finally { console.warn = warn; }
+  assert.deepEqual(f.claimed, []);
+  assert.equal(logged.length, 2);
+  assert.match(logged[0]!, /KHIPU_OWNER_EMAIL/);
+  assert.match(logged[0]!, /KHIPU_OWNER_SUB/);
+});
+
+test("ADOPTION matches the owner's email case-insensitively, and only when it is verified", async () => {
+  const f = unclaimed();
+  const upper = { email: " OWNER@Example.test ", emailVerified: true };
+  assert.deepEqual(await resolveSignIn("auth0|owner", upper, f.store, undefined, { owner: operator }),
+    { status: "signed-in", userId: "solo" });
+  assert.deepEqual(f.claimed, [{ id: "solo", sub: "auth0|owner" }]);
+
+  const g = unclaimed();
+  const unconfirmed = { email: "owner@example.test", emailVerified: false };
+  assert.equal((await resolveSignIn("auth0|squat", unconfirmed, g.store, undefined, { owner: operator })).status, "waiting");
+  assert.deepEqual(g.claimed, []);
+});
+
+test("ADOPTION also matches the owner's provider subject", async () => {
+  const f = unclaimed();
+  const bySub = { email: null, sub: "auth0|the-owner" };
+  assert.equal((await resolveSignIn("auth0|someone-else", stranger, f.store, undefined, { owner: bySub })).status, "signed-in");
+  assert.deepEqual(f.claimed, []);
+  const g = unclaimed();
+  assert.deepEqual(await resolveSignIn("auth0|the-owner", stranger, g.store, undefined, { owner: bySub }),
+    { status: "signed-in", userId: "solo" });
+  assert.deepEqual(g.claimed, [{ id: "solo", sub: "auth0|the-owner" }]);
+});
+
+/* ---------------------------------------------------------------------------
+   THE JOIN ASKS THE PROVIDER WHAT IT ASSERTS NOW (X-3b886df833). The stored email and its
+   verified flag are only as fresh as that subject's last sign-in, so an address the owner
+   has since replaced, or let go, still vouched for them. `confirmEmail` is the live answer.
+--------------------------------------------------------------------------- */
+
+test("THE STALE JOIN: an address the owner replaced no longer joins a new sign-in to them", async () => {
+  const email = address();
+  const ownerSub = sub("auth0");
+  const owner = await signedIn(ownerSub, { email, emailVerified: true });
+  /* The owner changed their address at the provider; Khipu's row still says `email`, verified. */
+  const providerNow = async () => ({ email: address(), verified: false });
+
+  const attacker = sub("google-oauth2");
+  const before = (await shared.identities.all()).length;
+  const result = await resolveSignIn(attacker, { email, emailVerified: true }, undefined, undefined,
+    { confirmEmail: providerNow });
+  assert.equal(result.status, "signed-in");
+  if (result.status !== "signed-in") throw new Error("unreachable");
+  made.push(result.userId);
+  assert.notEqual(result.userId, owner, "the replaced address joined the attacker to the owner");
+  assert.equal((await shared.identities.all()).length, before + 1, "a user of their own, not a join");
+  assert.deepEqual((await shared.identities.signInsOf(owner)).map((i) => i.sub), [ownerSub]);
+});
+
+test("a join the provider still vouches for goes through, and the answer is asked of the vouching subject", async () => {
+  const email = address();
+  const ownerSub = sub("auth0");
+  const owner = await signedIn(ownerSub, { email, emailVerified: true });
+  const asked: string[] = [];
+  const confirmEmail = async (s: string) => { asked.push(s); return { email: ` ${email.toUpperCase()}`, verified: true }; };
+  const joined = await resolveSignIn(sub("google-oauth2"), { email, emailVerified: true }, undefined, undefined, { confirmEmail });
+  assert.deepEqual(joined, { status: "signed-in", userId: owner });
+  assert.deepEqual(asked, [ownerSub]);
+});
+
+test("a subject the provider no longer has does not vouch; an unreachable provider signs nobody in", async () => {
+  const email = address();
+  const owner = await signedIn(sub("auth0"), { email, emailVerified: true });
+  const gone = await resolveSignIn(sub("github"), { email, emailVerified: true }, undefined, undefined,
+    { confirmEmail: async () => null });
+  assert.equal(gone.status, "signed-in");
+  if (gone.status === "signed-in") { made.push(gone.userId); assert.notEqual(gone.userId, owner); }
+
+  const other = address();
+  await signedIn(sub("auth0"), { email: other, emailVerified: true });
+  const attacker = sub("github");
+  await assert.rejects(resolveSignIn(attacker, { email: other, emailVerified: true }, undefined, undefined,
+    { confirmEmail: async () => { throw new Error("provider unreachable"); } }), /unreachable/);
+  assert.equal(await shared.identities.bySub(attacker), undefined, "an outage must not mint a user");
 });
 
 /* ------------------------------ a passkey sign-in (khipu-private#309) ------------------------------ */
@@ -199,4 +308,73 @@ test("a passkey that is a person's first way in makes their Khipu, and a code wi
   const passkey = sub("auth0");
   const user = await signedIn(passkey, { email, emailVerified: true });
   assert.equal(await signedIn(sub("email"), { email, emailVerified: true }), user);
+});
+
+/* ---------------------------------------------------------------------------
+   ADR-0040. A REMOVED SIGN-IN CANNOT ATTACH ITSELF AGAIN, and a session the owner
+   ended is not signed in by presenting it.
+
+   The first is the takeover the audit found: detaching deleted only the Identity row,
+   so the same subject signing in again missed `bySub`, matched the owner's other
+   Identity by verified email, and the join re-attached it. Usually the case, since
+   Google and a password on one address is how most people sign in.
+--------------------------------------------------------------------------- */
+
+test("A REMOVED SIGN-IN SIGNING IN AGAIN DOES NOT JOIN BY EMAIL: it is refused, and creates nothing", async () => {
+  const email = address();
+  const password = sub("auth0"), google = sub("google-oauth2");
+  const owner = await signedIn(password, { email, emailVerified: true });
+  assert.equal(await signedIn(google, { email, emailVerified: true }), owner);
+  assert.equal(await shared.identities.detach(owner, google), "removed");
+  const users = (await shared.identities.all()).length;
+
+  const again = await resolveSignIn(google, { email, emailVerified: true });
+
+  assert.deepEqual(again, { status: "removed" });
+  assert.equal(await shared.identities.bySub(google), undefined, "the subject was attached again");
+  assert.equal((await shared.identities.all()).length, users, "a user was created for it");
+  /* The owner's own way in is untouched. */
+  assert.equal(await signedIn(password, { email, emailVerified: true }), owner);
+});
+
+test("A REMOVED SIGN-IN LINKED AGAIN ON PURPOSE SIGNS IN: attaching it forgets the removal", async () => {
+  const email = address();
+  const password = sub("auth0"), google = sub("google-oauth2");
+  const owner = await signedIn(password, { email, emailVerified: true });
+  await signedIn(google, { email, emailVerified: true });
+  await shared.identities.detach(owner, google);
+
+  await shared.identities.attach(owner, { sub: google, email, emailVerified: true });
+
+  assert.equal(await shared.identities.wasRemoved(owner, google), false);
+  assert.equal(await signedIn(google, { email, emailVerified: true }), owner);
+  /* And removed a second time, it is refused a second time. */
+  await shared.identities.detach(owner, google);
+  assert.deepEqual(await resolveSignIn(google, { email, emailVerified: true }), { status: "removed" });
+});
+
+test("A REMOVAL IS THE REMOVING USER'S: the subject is no business of anyone else's", async () => {
+  const email = address();
+  const password = sub("auth0"), google = sub("google-oauth2");
+  const owner = await signedIn(password, { email, emailVerified: true });
+  await signedIn(google, { email, emailVerified: true });
+  await shared.identities.detach(owner, google);
+  const other = await signedIn(sub("auth0"), { email: address(), emailVerified: true });
+  assert.equal(await shared.identities.wasRemoved(other, google), false);
+  assert.equal(await shared.identities.wasRemoved(owner, google), true);
+});
+
+test("A SESSION ISSUED BEFORE THE OWNER ENDED ACCESS IS NOT SIGNED IN; ONE ISSUED AFTER IS", async () => {
+  const email = address();
+  const password = sub("auth0");
+  const owner = await signedIn(password, { email, emailVerified: true });
+  const cutoff = Math.floor(Date.now() / 1000);
+  const { scopeFor } = await import("@/lib/scope");
+  await scopeFor(owner).store.users.endSessions(cutoff);
+
+  assert.deepEqual(await resolveSignIn(password, { email, emailVerified: true }, undefined, cutoff - 60), { status: "ended" });
+  assert.deepEqual(await resolveSignIn(password, { email, emailVerified: true }, undefined, cutoff), { status: "signed-in", userId: owner });
+  /* A caller that does not say when its credential was issued is not checked: the API
+     and the link flow have their own doors, and this one is the session's. */
+  assert.equal((await resolveSignIn(password, { email, emailVerified: true })).status, "signed-in");
 });

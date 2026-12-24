@@ -38,6 +38,7 @@ export function AboutYouCard({ profile, jurisdictions, fieldsByCode, defaultOpen
   const [manualRate, setManualRate] = useState(profile.marginalRateSource === "manual");
   const [marginalRate, setMarginalRate] = useState(profile.marginalRate != null ? String(profile.marginalRate) : "");
   const [taxNotes, setTaxNotes] = useState(profile.taxNotes ?? "");
+  const [occupation, setOccupation] = useState(profile.occupation ?? "");
   const [dependants, setDependants] = useState(p.dependants);
   const [netMonthlyIncome, setNetMonthlyIncome] = useState(p.netMonthlyIncome);
   const [riskTolerance, setRiskTolerance] = useState<Preferences["riskTolerance"]>(p.riskTolerance);
@@ -54,6 +55,7 @@ export function AboutYouCard({ profile, jurisdictions, fieldsByCode, defaultOpen
         {taxLine(profile, jurisdictions, fieldsByCode)}
       </span>
       <span className="block text-[12.5px] text-muted-foreground">
+        {profile.occupation ? <>{profile.occupation}{" · "}</> : null}
         {p.dependants} {p.dependants === 1 ? "dependant" : "dependants"}
         {" · "}<TakeHomePaySummary value={p.netMonthlyIncome} currency={profile.currency} inferred={inferredTakeHome} />
         {" · "}{p.riskTolerance} risk
@@ -78,6 +80,7 @@ export function AboutYouCard({ profile, jurisdictions, fieldsByCode, defaultOpen
         manualRate={manualRate} onManualRate={setManualRate}
         marginalRate={marginalRate} onMarginalRate={setMarginalRate}
         taxNotes={taxNotes} onTaxNotes={setTaxNotes}
+        occupation={occupation} onOccupation={setOccupation}
       />
 
       <div className="grid gap-3.5 sm:grid-cols-2">
@@ -119,7 +122,7 @@ export function AboutYouCard({ profile, jurisdictions, fieldsByCode, defaultOpen
       </p>
 
       <SaveRow pending={pending} msg={msg} onSave={() => save(aboutYouPatch({
-        residence, answers, manualRate, marginalRate, taxNotes, dependants, netMonthlyIncome,
+        residence, answers, manualRate, marginalRate, taxNotes, occupation, dependants, netMonthlyIncome,
         riskTolerance, horizonYears, horizonDerived: derived,
       }))} />
     </Section>

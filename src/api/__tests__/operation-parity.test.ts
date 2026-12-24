@@ -26,12 +26,22 @@ const WITHHELD: Record<string, string> = {
   listTokens: "Listing tokens: it is the inventory a thief would use to choose which to revoke or copy.",
   revokeToken: "Revoking a token: a stolen token must not be able to lock its owner's other tokens out.",
   listTokenChanges: "What a token changed: shown to the signed-in owner when deciding to revoke it.",
+  revokeAllTokens:
+    "Revoking every token at once: run by the account-security changes (ADR-0040), and a stolen token must not be able to lock its owner's other tokens out.",
   saveConnection:
     "Storing a Connection's credentials: a bank password handed to an agent passes through a model's context, and a stolen token must not be able to replace the key a sync runs on.",
   connectOpenRouter:
     "Storing the OpenRouter key: the AI provider's credential, which an agent must not be able to replace or read back through a model's context.",
   saveOpenRouterKey:
     "Storing a verified OpenRouter key: the write half of `connectOpenRouter`, refused to every token for the same reason, so a stolen one cannot replace the key a model call runs on.",
+  generateBankApplicationKey:
+    "Making the bank-connections key: the private half is stored sealed and is the master credential every bank read is signed with, and a stolen token must not be able to be the one that decides which key that is.",
+  rotateBankApplicationKey:
+    "Replacing the bank-connections key: until the owner uploads the new public half every bank read fails, so a stolen token able to rotate it would lock the owner out of all of their banks.",
+  removeBankApplication:
+    "Removing the bank-connections application: it destroys the sealed key and ends every bank session at the vendor, a lock-out stronger than rotating the key, so a stolen token must not be able to do it.",
+  storeBankApplicationKey:
+    "Storing a freshly sealed bank-connections key: the write half of generate and rotate, refused to every token for the same reason, so it cannot be called with a key the caller chose.",
   connectSource:
     "Connecting a Source: tests and stores credentials, so it is `saveConnection`'s caller and is refused before the bank is contacted, or a token could probe credentials against it.",
   accountOverview:
@@ -51,11 +61,13 @@ const WITHHELD: Record<string, string> = {
   removeSignInMethod:
     "Removing a sign-in method: a stolen token must not be able to take away the owner's ways in, and removing the last one locks the owner out for good.",
   recordPasskeyAdded:
-    "Recording that a passkey was added: the browser saves it through the sign-in service's own screens, and the log entry is refused to a token so it cannot forge the audit trail of an addition.",
+    "Recording that a passkey was added: the proxy writes it as the sign-in service's own routes enrol one (X-2189e3ed8c), and the log entry is refused to a token so it cannot forge the audit trail of an addition.",
   startGoogleLink:
     "Starting to link a Google login: it creates the one-time proof that lets a different email join this user, which a stolen token must never be able to mint.",
   completeGoogleLink:
     "Finishing a Google link: it attaches a new way in to the account on the strength of a server-held one-time intent, which only the browser that started it can present, so no token may call it.",
+  signOutEverywhere:
+    "Signing out everywhere: it ends every session and revokes every token (ADR-0040), so a stolen token able to call it could sign the owner out of their own Khipu at will.",
   recordAccountChange:
     "Recording an account change Auth0 has accepted: it is the local half of the five account Operations above and is refused to a token for the same reason, so it cannot be used to forge the audit trail of one.",
 };
@@ -66,7 +78,8 @@ const WITHHELD: Record<string, string> = {
    it, only a reason nobody built the route, and that belongs on UI_ONLY. */
 const GROUPS: Record<string, "token management" | "Auth0 account security" | "credential storage"> = {
   createToken: "token management", listTokens: "token management", revokeToken: "token management",
-  listTokenChanges: "token management",
+  listTokenChanges: "token management", revokeAllTokens: "token management",
+  signOutEverywhere: "Auth0 account security",
   accountOverview: "Auth0 account security", changeName: "Auth0 account security",
   changeEmail: "Auth0 account security", requestPasswordReset: "Auth0 account security",
   startTwoFactorEnrolment: "Auth0 account security", removeTwoFactor: "Auth0 account security",
@@ -76,6 +89,9 @@ const GROUPS: Record<string, "token management" | "Auth0 account security" | "cr
   completeGoogleLink: "Auth0 account security",
   saveConnection: "credential storage", connectOpenRouter: "credential storage", connectSource: "credential storage",
   saveOpenRouterKey: "credential storage",
+  generateBankApplicationKey: "credential storage", rotateBankApplicationKey: "credential storage",
+  removeBankApplication: "credential storage",
+  storeBankApplicationKey: "credential storage",
 };
 
 test("EVERY WITHHELD ENTRY NAMES ONE OF ADR-0010'S THREE GROUPS", () => {
@@ -141,11 +157,11 @@ test("NO sessionOnly OPERATION IS IN THE SPEC", async () => {
 const UI_ONLY: Record<string, string> = {
   getOverview: "The overview screen's composition of every gauge, chart and the health score. What an agent needs from it is served: the ranked signals by `GET /signals`, runway and idle cash by `GET /cash-position`, and the rest by the feature reads, each with its own Permission.",
   getMoneyFlow: "The overview's money flow over a timeframe the screen's picker chose, with the picker's calendar: a composition for one control. An agent reads the same months from `GET /cashflow-months` and each month from `GET /cashflow-months/{month}`.",
-  getIncomeFlow: "The overview's income by Income stream and its cash-flow chain over three windows, composed for one switch. An agent reads the same credits from `GET /transactions` filtered by category, and the months from `GET /cashflow-months`.",
-  getFrame: "The dashboard chrome's counts behind the Sync button and the profile: layout data with no figure an agent cannot read from the feature reads (`GET /profile`, `GET /jobs`).",
+  getFrame: "The dashboard chrome's counts behind the Sync button, the profile and the command palette's account names: layout data with no figure an agent cannot read from the feature reads (`GET /profile`, `GET /jobs`).",
   getOnboarding: "Where a new reader is in setup, as the checklist screen draws it: every step is a fact an agent reads from the feature resources.",
   getInsights: "The insights screen's composition of the signals, the cached advice and whether a model is connected: the API serves the parts, `GET /signals` and `GET /advice`.",
-  getSettings: "One Settings panel's composition of rules, categories, connections, AI configuration or profile: each part has its own resource and Permission, and a token must not read the credential list through a screen's composition.",
+  getSettings: "One Settings panel's composition of connections, AI configuration or profile: each part has its own resource and Permission, and a token must not read the credential list through a screen's composition.",
+  getRulesPage: "The Categories and rules tab's composition of the categories, the rules in the order they apply and the transaction count: an agent reads each from its own resource (`GET /categories`, `GET /rules`) with its own Permission.",
   resolveHeldProposals: "Approve or dismiss the patterns a sort held back, as Needs review lists them. An agent already has the proposals in the sorting's reply and writes a chosen one with `acceptRuleProposals`; the held list is the screen's memory of that reply.",
   dismissFinishedJobs: "The app bar's clear-all, a UI convenience; an agent dismisses a job by id with `dismissJob`.",
   setSubscriptionKind: "A named patch of `updateSubscription` (kind only), kept as its own Operation so the audit row says what the screen's control did; an API caller sends the patch.",
@@ -158,6 +174,15 @@ const UI_ONLY: Record<string, string> = {
   completeFirstRun: "The two questions a new person answers before any page: currency and country. An API caller is the owner and sets both with `PATCH /profile`; this Operation exists so the first-run screen can refuse a country no tax pack declares.",
   getTransactionFiling: "The transaction drawer's one-row composition: how a row is filed and why, and how many of its merchant's rows share its Category. An agent reads the row from `GET /transactions`, the Rules from `GET /rules`, and previews a change with `POST /transactions/{id}/categorisations?dry_run=true`.",
   setRailState: "Remembers whether the sidebar rail is collapsed: a browser-session preference with no figure behind it and nothing an agent can use.",
+  switchBankToConnection: "Moves bunq from its API to the bank connection: irreversible, made after reading five conditions on the screen, and followed by revoking a key in another application. The Operation refuses unless every condition holds, so an agent could add nothing but the click, which is the reader's.",
+  confirmBankKeyRevoked: "Ends the reminder to revoke the retired API key in the bunq app. Only the reader knows whether they did, in an application an agent cannot see.",
+  startBankConsent: "Starts a permission at the reader's bank: its answer is a URL the reader must open in their own browser, sign in at the bank and return through the callback under their session. An agent could only hand the URL to the owner, who starts it from Settings; the banks and their state are served by `GET /banks` and `GET /bank-connections`.",
+  /* --- #160 --- */
+  getWrappedShare: "The PNG behind Wrapped's share sheet, for the reader's own device share sheet, clipboard or download: an agent has no share sheet, and every value the image can carry (the rates, the return, the country count, the top Category, the animal) is in `GET /wrapped/{year}` already.",
+  /* --- end #160 --- */
+  /* --- #161 --- */
+  dismissWrappedNotice: "Hides the Overview's notice that a Wrapped year is ready, for that year: a screen's notice, which an agent never sees. Whether a year is open or wrapped is in `GET /wrapped/{year}`, whose two 404s say which.",
+  /* --- end #161 --- */
 };
 
 const DIRECTIVE = "use server";

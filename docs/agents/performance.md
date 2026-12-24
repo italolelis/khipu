@@ -68,8 +68,8 @@ function simply awaited everything before the browser said which.
   poll applies unchanged and harder: an action's reply carries the re-rendered
   RSC payload of the calling page, so it would re-render the page to fetch the
   figure that page stopped computing. Nothing about that rule permits a handler
-  to WRITE; `/internal/prices/refresh` and `/internal/sources/refresh` are still the only
-  two that do.
+  to WRITE; `/internal/prices/refresh` is still the only
+  one that does.
 - **A HINT IS NOT DEFERRABLE.** The figure beside a panel heading has to be
   right for whichever reading turns out to be active, so the page computes all
   of them. Fix the READ instead: "123/125 matched" was counted over a table that

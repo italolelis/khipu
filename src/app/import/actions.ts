@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { currentScope } from "@/lib/auth/current";
 import type { ImportPlan } from "@/lib/sources/importer";
 import { commitStagedImport, stageImport } from "@/services/imports";
-import { OperationRefused, sessionContext } from "@/services/operation";
+import { readerMessage, sessionContext } from "@/services/operation";
 
 /* ---------------------------------------------------------------------------
    File import, in two steps, and the file is uploaded ONCE (khipu-private#249).
@@ -46,8 +46,7 @@ export async function stageStatement(fd: FormData): Promise<PreviewResult> {
     });
     return { ok: true, stagedId: staged.id, adapter: staged.source, plan: staged.preview };
   } catch (e) {
-    if (e instanceof OperationRefused) return { ok: false, message: e.message };
-    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+    return { ok: false, message: readerMessage(e) };
   }
 }
 
@@ -56,13 +55,13 @@ export async function commitStatement(stagedId: string): Promise<CommitResult> {
   const scope = await currentScope();
   try {
     const out = await commitStagedImport(sessionContext(scope), { id: stagedId });
-    revalidatePath("/"); revalidatePath("/transactions"); revalidatePath("/import");
-    /* `/accounts` TOO, because an import creates accounts and writes balances and
+    revalidatePath("/"); revalidatePath("/transactions"); revalidatePath("/sources/import");
+    /* `/sources` TOO, because an import creates accounts and writes balances and
        last-activity — the columns the route that reports them exists to be trusted
        about. A bunq crypto import inserts an account as well. */
-    revalidatePath("/accounts");
+    revalidatePath("/sources");
     return { ok: true, message: out.message, warnings: out.warnings };
   } catch (e) {
-    return { ok: false, message: e instanceof Error ? e.message : String(e) };
+    return { ok: false, message: readerMessage(e) };
   }
 }

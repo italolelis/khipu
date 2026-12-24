@@ -1,6 +1,7 @@
 import { decrypt, encrypt, fingerprint } from "@/lib/crypto";
 import type { Scope } from "@/lib/scope";
-import type { Credentials } from "./types";
+import { isRetired } from "@/domain/connections";
+import { SESSION_KEY, type Credentials, type SessionSink } from "./types";
 
 /* ---------------------------------------------------------------------------
    Stored credentials, and the one rule that makes them storable at all.
@@ -101,6 +102,34 @@ export async function saveCredentials(
   });
 }
 
+/**
+ * WHERE AN ADAPTER'S SESSION STATE GOES BACK: into THIS connection's sealed secret, beside the key it was
+ * opened with (`SESSION_KEY`). The envelope is opened, one field set and the whole thing sealed again by
+ * the same `encrypt` as every other credential, so what the database holds is still one AES-GCM string.
+ *
+ * IT WRITES ONLY IF THE CONNECTION IS STILL THE ONE THAT STARTED THE CALL. A sync reads the credentials,
+ * talks to the bank for seconds, then saves; a reader who reconnects with a new key in between would
+ * otherwise have the old key written back over it by the sync that was already running. The other fields
+ * are compared, and a connection that changed or went away is left exactly as it now is: the state is
+ * only a cache of a registration, and losing it costs one re-registration.
+ */
+export function sessionSink(scope: Scope, sourceId: string, started: Credentials): SessionSink {
+  return {
+    async save(state) {
+      const row = await scope.store.connections.find(sourceId);
+      if (!row?.secret) return;
+      let now: Credentials;
+      try { now = JSON.parse(decrypt(row.secret)) as Credentials; } catch { return; }
+      const same = (a: Credentials, b: Credentials) => {
+        const keys = new Set([...Object.keys(a), ...Object.keys(b)].filter((k) => k !== SESSION_KEY));
+        return [...keys].every((k) => a[k] === b[k]);
+      };
+      if (!same(now, started)) return;
+      await scope.store.connections.patch(sourceId, { secret: encrypt(JSON.stringify({ ...now, [SESSION_KEY]: state })) });
+    },
+  };
+}
+
 export async function deleteConnection(scope: Scope, sourceId: string): Promise<void> {
   await scope.store.connections.remove(sourceId);
 }
@@ -135,5 +164,8 @@ export async function listConnections(scope: Scope) {
      `secret` field at all, so a projection widened by hand is a compile error
      rather than an AES envelope in an RSC payload. AGENTS.md: credentials are
      "never returned to the browser — only a masked fingerprint". */
-  return scope.store.connections.list();
+  /* A RETIRED API ROUTE IS NOT A CONNECTION THE READER MANAGES HERE (#86): it never fetches again and its
+     Connection stays only as the marker of its span and the carrier of the revoke reminder, which the
+     bank's row shows. Listed, it would offer a Sync, a test and a Disconnect, none of which it can do. */
+  return (await scope.store.connections.list()).filter((c) => !isRetired(c));
 }

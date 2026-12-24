@@ -3,13 +3,20 @@ import { lastDayOf } from "@/lib/income-links";
 import { round2 } from "@/lib/utils";
 
 /* ---------------------------------------------------------------------------
-   INCOME BY STREAM, AND THE CASH-FLOW CHAIN (khipu-private#420, ADR-0030). Pure.
-
-     income  −  committed  −  discretionary  −  invested  −  uncategorised  =  left over
+   INCOME BY STREAM, over the Overview's one timeframe (#105, ADR-0030). Pure.
 
    AN INCOME STREAM IS AN INCOME-BUCKET CATEGORY (GLOSSARY.md), so this reads the
-   rollup's `streams` and `lines` and defines no entity of its own. Everything is
-   over CLOSED months, the same ones the score reads (`lib/baseline.ts`).
+   rollup's `streams` and defines no entity of its own. Everything is over CLOSED
+   months, the same ones the score reads (`lib/baseline.ts`).
+
+   THE WINDOW IS THE PAGE'S, NOT THIS CARD'S. It used to build three windows of its
+   own (year to date, last month, a twelve-month average) behind a switch, plus a
+   chain that subtracted its way to what was left, so the page read three periods
+   at once and a reader could not say which one a figure covered. Now the card is
+   handed the closed months the page's timeframe resolved to, and shows a typical
+   month of them, the basis of the tiles above it. The chain is gone with the
+   switch: its subtraction is `leftOver` (`lib/selectors.ts`), which the page leads
+   with, not a second one here.
 
    THE REMAINDERS ARE ROWS, NOT ROUNDING. Income that is not a stream is one of
    three named things, and each is kept apart rather than folded into the nearest
@@ -20,30 +27,10 @@ import { round2 } from "@/lib/utils";
                           under a spending Category, typically a refund;
      `unattributed`       income a hand-reconstructed month states as a total with
                           no Category behind it (nothing to sort, nothing to blame).
-   On the spending side, the same: money with no Category is its own term of the
-   chain, `uncategorised`, and is NOT inside `discretionary`. The rollup files it
-   under Variable (that is its bucket for the savings rate); here the reader is
-   told it is unsorted, because a chain that quietly called it discretionary
-   would restate a month the day a Rule sorts it.
 
-   ARITHMETIC IS HERE, NEVER IN A MODEL, and the two reconciliations are the
-   tests' subject: rows sum to income, and the chain's terms sum to income.
-   Amounts are floats of cents; every comparison that matters is to the cent.
-
-   THREE WINDOWS, all small, all built at once: a switch between them is then a
-   state change in the browser and not a request. `last` is the newest closed
-   month, `ytd` the closed months of the calendar year, and `avg` the last twelve
-   closed months, every term divided by the months it spans.
+   ARITHMETIC IS HERE, NEVER IN A MODEL, and the reconciliation is the tests'
+   subject: rows sum to income. Amounts are floats of cents.
 --------------------------------------------------------------------------- */
-
-export type IncomeChoice = "ytd" | "last" | "avg";
-export const INCOME_CHOICES: IncomeChoice[] = ["ytd", "last", "avg"];
-
-/** `?income=` read as a choice. Anything unreadable is year to date, never an error. */
-export function parseIncomeChoice(q: Record<string, string | string[] | undefined>): IncomeChoice {
-  const v = Array.isArray(q.income) ? q.income[0] : q.income;
-  return INCOME_CHOICES.find((c) => c === v) ?? "ytd";
-}
 
 export type StreamKind = "stream" | "unsorted" | "spending-category" | "unattributed";
 
@@ -59,18 +46,11 @@ export type StreamRow = {
   share: number;
 };
 
-export type Chain = {
-  income: number; committed: number; discretionary: number; invested: number; uncategorised: number; leftOver: number;
-};
-
 export type IncomeBar = { month: string; parts: Record<string, number> };
 
 export type IncomeWindow = {
-  choice: IncomeChoice;
-  /** The closed months it reads, oldest first. */
+  /** The closed months it reads, oldest first. Every amount is a typical month of them: the total over their number. */
   months: string[];
-  /** Divides every amount: 1 for `ytd` and `last`, the month count for `avg`. */
-  perMonth: boolean;
   /** Inclusive ISO dates for a link: the first and last day of the span. */
   from: string;
   to: string;
@@ -84,8 +64,7 @@ export type IncomeWindow = {
    * which would be a share below zero.
    */
   overItemised: number;
-  chain: Chain;
-  /** The months drawn: the window's own for `ytd`, the last twelve otherwise. */
+  /** The months drawn: the window's own. */
   bars: IncomeBar[];
   /** The label of every key a bar carries, for a series the window's own rows do not list. */
   labels: Record<string, string>;
@@ -93,10 +72,10 @@ export type IncomeWindow = {
 
 export type Withheld = { withheld: string };
 
-export type IncomeFlows = {
-  /** Stream keys, largest first over everything read: a stream's colour slot is its place here. */
+export type IncomeView = {
+  /** Stream keys, largest first over every closed month on record: a stream's colour slot is its place here. */
   order: string[];
-  windows: Record<IncomeChoice, IncomeWindow | Withheld>;
+  window: IncomeWindow | Withheld;
 };
 
 const NONE = "unsorted";
@@ -133,26 +112,13 @@ function overItemisedOf(p: Period): number {
   return Math.max(0, round2(seen - p.netIncome));
 }
 
-function spendOf(p: Period) {
-  let committed = 0, discretionary = 0, invested = 0, uncategorised = 0;
-  for (const l of p.lines) {
-    if (l.bucket === "fixed") committed += l.amount;
-    else if (l.bucket === "invest") invested += l.amount;
-    else if (!l.categoryId && l.category === "Uncategorised") uncategorised += l.amount;
-    else discretionary += l.amount;
-  }
-  return { committed, discretionary, invested, uncategorised };
-}
-
-function windowOf(
-  choice: IncomeChoice, ids: string[], bars: string[], byId: Map<string, Period>,
-): IncomeWindow | Withheld {
+function windowOf(ids: string[], byId: Map<string, Period>): IncomeWindow | Withheld {
   const months = [...ids].sort();
   if (months.length === 0) return { withheld: "no closed month in this window yet" };
-  const div = choice === "avg" ? months.length : 1;
+  const div = months.length;
   const rows = new Map<string, StreamRow>();
   let over = 0;
-  const chain = { income: 0, committed: 0, discretionary: 0, invested: 0, uncategorised: 0 };
+  let income = 0;
   for (const id of months) {
     const p = byId.get(id);
     if (!p) continue;
@@ -162,26 +128,21 @@ function windowOf(
       else rows.set(key, { key, kind: r.kind, label: r.label, categoryId: r.categoryId, amount: r.amount / div, share: 0 });
     }
     over += overItemisedOf(p) / div;
-    const s = spendOf(p);
-    chain.income += p.netIncome / div;
-    chain.committed += s.committed / div; chain.discretionary += s.discretionary / div;
-    chain.invested += s.invested / div; chain.uncategorised += s.uncategorised / div;
+    income += p.netIncome / div;
   }
-  const income = chain.income;
   if (!(income > 0)) return { withheld: "no income was recorded in the closed months of this window" };
   const list = [...rows.values()].filter((r) => Math.abs(r.amount) >= 0.005)
     .map((r) => ({ ...r, share: r.amount / income }))
     .sort((a, b) => b.amount - a.amount);
   return {
-    choice, months, perMonth: choice === "avg", from: `${months[0]}-01`, to: lastDayOf(months.at(-1)!),
+    months, from: `${months[0]}-01`, to: lastDayOf(months.at(-1)!),
     income, rows: list, unsorted: rows.get(NONE)?.amount ?? 0, overItemised: over,
-    chain: { ...chain, leftOver: income - chain.committed - chain.discretionary - chain.invested - chain.uncategorised },
-    bars: [...bars].sort().flatMap((id) => {
+    bars: months.flatMap((id) => {
       const p = byId.get(id);
       if (!p) return [];
       return [{ month: id, parts: Object.fromEntries([...monthRows(p)].map(([k, r]) => [k, r.amount])) }];
     }),
-    labels: Object.fromEntries([...bars].flatMap((id) => {
+    labels: Object.fromEntries(months.flatMap((id) => {
       const p = byId.get(id);
       return p ? [...monthRows(p)].map(([k, r]) => [k, r.label] as const) : [];
     })),
@@ -217,30 +178,19 @@ export function chartModel(w: IncomeWindow, order: string[], slots: number) {
 }
 
 /**
- * The three windows over `closed` (closed months, newest first). `today` fixes
- * the calendar year `ytd` means; passed in so the function has no clock.
+ * The income card for the closed months the page's timeframe covers (`ids`, any
+ * order). `closed` is every closed month on record, and only fixes the colour
+ * order: a stream's slot is its rank over ALL of them, so picking another
+ * timeframe repaints no survivor (AGENTS.md § Charts: fixed slots, never cycled).
  */
-export function incomeFlows(periods: Period[], closed: string[], today: string): IncomeFlows {
+export function incomeFor(periods: Period[], closed: string[], ids: string[]): IncomeView {
   const byId = new Map(periods.filter((p) => !p.derived).map((p) => [p.id, p]));
-  const year = today.slice(0, 4);
-  const ytd = closed.filter((id) => id.startsWith(year));
-  const trailing = closed.slice(0, 12);
-  const none = (what: string): Withheld => ({ withheld: what });
-
-  const windows: IncomeFlows["windows"] = {
-    ytd: ytd.length ? windowOf("ytd", ytd, ytd, byId) : none(closed.length ? `no month of ${year} has closed yet` : "no month has closed yet, so there is no month to measure"),
-    last: closed.length ? windowOf("last", [closed[0]!], trailing, byId) : none("no month has closed yet, so there is no month to measure"),
-    avg: closed.length ? windowOf("avg", trailing, trailing, byId) : none("no month has closed yet, so there is no month to measure"),
-  };
-
-  /* THE COLOUR ORDER IS OVER EVERY MONTH ANY WINDOW READS, so picking another
-     window repaints no survivor (AGENTS.md § Charts: fixed slots, never cycled). */
   const totals = new Map<string, number>();
-  for (const id of new Set([...ytd, ...trailing])) {
+  for (const id of closed) {
     const p = byId.get(id);
     if (!p) continue;
     for (const [key, r] of monthRows(p)) if (r.kind === "stream") totals.set(key, (totals.get(key) ?? 0) + r.amount);
   }
   const order = [...totals].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k]) => k);
-  return { order, windows };
+  return { order, window: windowOf(ids, byId) };
 }

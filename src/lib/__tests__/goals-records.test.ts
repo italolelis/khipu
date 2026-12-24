@@ -47,6 +47,21 @@ test("a Goal is saved with its funding, and reads its progress back from it", as
   assert.equal(await progressOf(r.id), 2_500);
 });
 
+test("AN ACCOUNT NOBODY HAS A BALANCE FOR WITHHOLDS PROGRESS, not 0 of the target", async () => {
+  /* The read model reads a missing balance as 0, so only the whole path from the
+     store can show that the Goal does not take that 0 for a measurement. */
+  const { id: depot } = await scope.store.accounts.create({
+    sourceKey: `goals-acct-${seq++}`, name: "Depot cash", institution: null,
+    kind: "savings", currency: "EUR",
+  });
+  const made = await saveGoal(scope, null, { name: "Deposit", target: 5_000, fundedBy: [depot] });
+  assert.ok(made.ok);
+
+  const g = goalsFrom(await getFinanceData(scope)).goals.find((x) => x.id === made.id)!;
+  assert.equal(g.progress, null);
+  assert.match(g.withheld!, /Depot cash left out — no balance is known/);
+});
+
 test("A REFUSED EDIT LEAVES THE FUNDING SOURCE ALONE", async () => {
   /* The whole point of this file. The refusal has to be decided before anything
      is deleted, or the error message is itself the damage. */

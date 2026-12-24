@@ -2,7 +2,8 @@
 
 Date: 2026-10-15
 
-Status: Accepted, not yet built. Removes the second of the two reasons ADR-0002 gave
+Status: Accepted. Built in #84: accounts keyed on IBAN in `src/lib/sources/importer.ts`, spans
+derived from `transactions.route` in `src/lib/sources/spans.ts`; the switch boundary is #86's. Removes the second of the two reasons ADR-0002 gave
 for not using Wise's API; the first still holds. Settled in a grilling session; the
 evidence is `docs/research/open-banking-research.md`.
 

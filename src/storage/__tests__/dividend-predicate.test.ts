@@ -52,6 +52,12 @@ export const DIVIDEND_FILES = [
   "monthly-spend",
   "category-spend",
   "uncategorised-spend",
+  // #47: the Tax pack's rows, so a dividend on a form is the dividend on the Dividends page.
+  "tax-income",
+  /* --- #155 --- */
+  // The Wrapped merchant card's spending lines: the spend side, ungrouped.
+  "window-spend",
+  /* --- end #155 --- */
 ] as const;
 
 /**
@@ -62,7 +68,7 @@ export const DIVIDEND_FILES = [
  */
 export const TRADE_SELECTED = `t.movement = 'trade'`;
 export const TRADE_EXCLUDED = `coalesce(t.movement, '') <> 'trade'`;
-export const TRADE_FILES = { selected: ["monthly-spend"], excluded: ["category-spend", "uncategorised-spend"] } as const;
+export const TRADE_FILES = { selected: ["monthly-spend"], excluded: ["category-spend", "uncategorised-spend", "window-spend" /* #155 */] } as const;
 
 const squash = (s: string) => s.replace(/--[^\n]*/g, "").replace(/\s+/g, " ").trim();
 

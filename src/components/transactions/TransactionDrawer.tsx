@@ -7,6 +7,7 @@ import { Drawer } from "@/components/ui/drawer";
 import { Dt } from "@/components/ui/date-text";
 import { Money, WithAmounts } from "@/components/ui/money";
 import { CategoryPicker } from "@/components/category-picker";
+import { WorkExpenseControl } from "@/components/transactions/WorkExpenseControl";
 import { applyCategory, filingFor, markInternal, previewCategory } from "@/app/transactions/actions";
 import { bucketLabel, isSpend } from "@/lib/buckets";
 import type { TotalsDelta, TransactionFiling, CategoryApplyTo } from "@/services/transactions";
@@ -86,9 +87,11 @@ type Answer =
   | { ok: false; message: string };
 
 export function TransactionDrawer({
-  row, categories, onClose, onSaved, onSplit,
+  row, categories, onClose, onSaved, onSplit, workItemKinds = {},
 }: {
   row: Row;
+  /** The pack's closed list of Work expense item kinds by Tax year; a year with none offers no way to mark one (#62). */
+  workItemKinds?: Record<number, Array<{ key: string; label: string; hint: string }>>;
   /** Every Category; the drawer offers only those that fit the row's sign. */
   categories: Cat[];
   onClose: () => void;
@@ -97,6 +100,8 @@ export function TransactionDrawer({
   onSplit: (row: Row) => void;
 }) {
   const current = row.categoryId ?? "";
+  /* THE PURCHASE'S OWN YEAR'S PACK, as the Operation judges it, not the open year's. */
+  const kindsHere = workItemKinds[Number(row.date.slice(0, 4))] ?? [];
   /* A credit can only be income or a refund, an outgoing only spending: a salary
      filed under Groceries is the mistake hardest to see afterwards. */
   const fitting = useMemo(
@@ -218,6 +223,14 @@ export function TransactionDrawer({
       </section>
 
       {choosing}
+
+      {/* Only a purchase can be a Work expense; the Operation refuses money in, so the control is not offered for it. */}
+      {row.amount < 0 && (kindsHere.length > 0 || row.workExpenseYear != null) && (
+        <WorkExpenseControl
+          transactionId={row.id} year={row.workExpenseYear} kinds={kindsHere}
+          onSaved={(message) => { onSaved(message); onClose(); }} onError={setError}
+        />
+      )}
 
       {error && <p role="alert" className="text-[12.5px] text-[var(--neg)]">{error}</p>}
 

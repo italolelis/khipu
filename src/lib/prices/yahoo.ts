@@ -117,21 +117,31 @@ export const yahooProvider: PriceProvider = {
     "portfolio with a euro quote on XETRA plus 7–10 years of daily history. Unofficial " +
     "public endpoint — fine for a personal dashboard, not for anything you resell.",
 
-  async resolve({ isin, name, hints = [], preferCurrency = "EUR" }): Promise<Resolution | null> {
+  async resolve({ isin, name, hints = [], listings = [], preferCurrency = "EUR" }): Promise<Resolution | null> {
     // Hints come from the broker's own ticker (which encodes the exchange) and
-    // from openFIGI (which knows the exchange outright). Both beat searching.
-    const candidates: string[] = [...hints];
+    // listings from openFIGI (which knows the exchange outright). Both beat
+    // searching.
+    const candidates: string[] = [...hints, ...listings];
+    /* WHAT THE IDENTIFIER VOUCHES FOR: openFIGI's listings and this search's
+       answers. A hint outside it is the caller's text alone, and `matchedOn`
+       says so: nothing here checks a broker ticker against the ISIN. */
+    const corroborated = new Set(listings);
 
     if (isin) {
       try {
         const res = await fetch(`${SEARCH}?q=${encodeURIComponent(isin)}&quotesCount=10`, { headers: HEADERS });
         if (res.ok) {
           const body = await res.json();
-          for (const q of body?.quotes ?? []) if (q?.symbol) candidates.push(q.symbol);
+          for (const q of body?.quotes ?? []) {
+            if (q?.symbol) { candidates.push(q.symbol); corroborated.add(q.symbol); }
+          }
         }
       } catch { /* fall through to name search */ }
     }
-    if (!candidates.length && name) {
+    /* Whether the name search below is the only source of candidates: then the
+       answer is the caller's free text, and `matchedOn` says so. */
+    const byName = !candidates.length && !!name;
+    if (byName) {
       try {
         const res = await fetch(`${SEARCH}?q=${encodeURIComponent(name)}&quotesCount=10`, { headers: HEADERS });
         if (res.ok) {
@@ -171,6 +181,8 @@ export const yahooProvider: PriceProvider = {
     }
     if (!best) return null;
     const { score: _score, ...resolution } = best;
+    if (byName) return { ...resolution, matchedOn: "name" };
+    if (!corroborated.has(resolution.symbol)) return { ...resolution, matchedOn: "hint" };
     return resolution;
   },
 

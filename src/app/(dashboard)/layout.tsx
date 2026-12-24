@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { AppBar } from "@/components/chrome/app-bar";
 import { Frame } from "@/components/chrome/frame";
 import { DateFormatProvider } from "@/components/ui/date-text";
@@ -39,6 +40,9 @@ export default async function DashboardLayout({ children }: { children: ReactNod
      the reader did nothing wrong and the fix is in their inbox (Auth0) or at their provider
      (OIDC), and `views/CheckInbox.tsx` says which. */
   const resolved = await currentScopeOrWaiting();
+  /* A SESSION THE OWNER ENDED, OR A SIGN-IN THEY REMOVED (ADR-0040), is signed out: the
+     SDK's or the adapter's logout clears the cookie, and the reader lands on sign-in. */
+  if ("signedOut" in resolved) redirect("/auth/logout");
   if ("waiting" in resolved) {
     const provider = signInProvider();
     return <CheckInbox email={resolved.waiting.email}
@@ -56,7 +60,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
     const first = await getFirstRun(sessionContext(resolved.scope));
     if (first.needed) return <FirstRun currencies={first.currencies} countries={first.countries} />;
   }
-  const { stats, profile } = await getFrame(sessionContext(resolved.scope));
+  const { stats, profile, counts, directory } = await getFrame(sessionContext(resolved.scope));
 
   return (
     <DateFormatProvider value={profile.preferences.dateFormat}>
@@ -74,10 +78,14 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       <Frame
         rail={profile.preferences.sidebar}
         privacy={profile.preferences.privacyMode}
+        counts={counts}
+        directory={directory}
+        owner={profile.owner ?? undefined}
+        signedIn={stats.signedIn}
         bar={
           <AppBar
             syncable={stats.syncable} signedIn={stats.signedIn}
-            owner={profile.owner ?? undefined}
+            owner={profile.owner ?? undefined} counts={counts}
           />
         }
       >

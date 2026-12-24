@@ -13,6 +13,19 @@ test("Auth0 keeps its three-variable opt-in; otherwise sign-in is single-user", 
   }), { mode: "auth0" });
 });
 
+test("a partial Auth0 web-app configuration refuses startup instead of opening single-user mode (F-53147c6660)", () => {
+  const domain = { AUTH0_DOMAIN: "tenant.example" }, id = { AUTH0_CLIENT_ID: "client" }, secret = { AUTH0_CLIENT_SECRET: "secret" };
+  assert.throws(() => resolveAuthConfig({ ...domain, ...id }), /Incomplete Auth0 configuration: missing AUTH0_CLIENT_SECRET/);
+  assert.throws(() => resolveAuthConfig({ ...domain, ...secret }), /missing AUTH0_CLIENT_ID/);
+  assert.throws(() => resolveAuthConfig({ ...id, ...secret }), /missing AUTH0_DOMAIN/);
+  assert.throws(() => resolveAuthConfig(id), /missing AUTH0_DOMAIN, AUTH0_CLIENT_SECRET/);
+  assert.throws(() => resolveAuthConfig(secret), /missing AUTH0_DOMAIN, AUTH0_CLIENT_ID/);
+  // The domain alone is what the tenant scripts read, so it is not an opt-in; the web app's own
+  // credentials are what say sign-in was intended. Blank values are how the preview switches Auth0 off.
+  assert.deepEqual(resolveAuthConfig(domain), { mode: "single-user" });
+  assert.deepEqual(resolveAuthConfig({ AUTH0_DOMAIN: "", AUTH0_CLIENT_ID: " ", AUTH0_CLIENT_SECRET: "" }), { mode: "single-user" });
+});
+
 const oidc = {
   OIDC_ISSUER: "https://id.example", OIDC_CLIENT_ID: "khipu", OIDC_CLIENT_SECRET: "client-secret",
   OIDC_SESSION_SECRET: "session-secret-with-at-least-32-bytes", APP_BASE_URL: "https://app.example",

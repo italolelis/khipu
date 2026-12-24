@@ -95,7 +95,9 @@ function resolveRelative(from: string, specifier: string): string | null {
 const STORAGE_PACKAGES = ["drizzle-orm", "better-sqlite3", "pg"];
 const STORAGE_PREFIXES = ["@/db", "@/storage"];
 const ALLOWED_VALUE = [
-  "@/services/", "@/api/", "@/lib/auth/", "@/lib/format", "@/lib/utils", "@/views/", "@/components/",
+  /* `@/lib/auth0` is the Auth0 SDK client, the session itself (`@/lib/auth/*` wraps it for pages); the
+     proxy has to ask it for the session before any Service can. */
+  "@/services/", "@/api/", "@/lib/auth/", "@/lib/auth0", "@/lib/format", "@/lib/utils", "@/views/", "@/components/",
 ];
 const ALLOWED_TYPE = ["@/api/", "@/lib/", "@/domain/", "@/services/"];
 
@@ -151,6 +153,10 @@ export function adapterFiles(repo: Repo): string[] {
     ...app.filter((f) => /\/(page|layout)\.tsx$/.test(f)),
     ...app.filter((f) => /\/route\.tsx?$/.test(f)),
     ...repo.files("src/api/handlers").filter(isSource),
+    /* The proxy is the one adapter that sits outside `src/app` and the API: every request passes
+       through it and it writes the passkey audit row, so it is held to the same imports. It was
+       not walked, and imported the scope and built a context itself. */
+    ...(repo.read("src/proxy.ts") === undefined ? [] : ["src/proxy.ts"]),
     /* Every file under `scripts/`, nested ones too: a script split into a folder of
        modules (`scripts/demo/`) is still one driving adapter, and walking only the
        top level left its modules free to import storage. */

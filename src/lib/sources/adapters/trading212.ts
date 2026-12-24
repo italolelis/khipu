@@ -197,6 +197,21 @@ export const trading212Adapter: SourceAdapter = {
     "Invest and Stocks ISA accounts only — CFD accounts are not exposed by the API.",
   capabilities: {
     accounts: true, transactions: true, balances: "reports", holdings: "reports", incremental: false,
+    /* #47. NET, AND SETTLED AS NET RATHER THAN DERIVED. The dividends endpoint
+       carries `grossAmountPerShare` in the instrument's currency and no tax field
+       at all, and its schema does not say whether `amount` is net (Trading 212's
+       help centre says the tax is withheld before the credit). Computing the tax
+       as quantity x gross per share x a rate Khipu picks, less `amount`, would be
+       Khipu's arithmetic presented as the Source's fact, on a premise the Source
+       never states; so no tax row is written and the lines that need the gross
+       are withheld with this reason (docs/research/tax-germany-research.md
+       § Sources). The CSV export carries a withholding column; it has no adapter yet.
+       `breakdown` is moot while payments are net.
+       A GERMAN PAYING AGENT FROM 5 JANUARY 2026, and not before: its help centre
+       says it did not withhold German tax on stocks and ETFs for 2025, and from
+       that day withholds it for German tax residents of Trading 212 EU, with a
+       tax certificate the following year. */
+    taxAtSource: { payments: "net", deductsFor: [{ country: "DE", from: "2026-01-05" }], breakdown: "itemised" },
   },
   backfill: {
     speed: "slow",
@@ -310,6 +325,9 @@ export const trading212Adapter: SourceAdapter = {
             description: `Dividend ${label}`,
             counterparty: label,
             counterpartyIban: null,
+            /* #47: what it was paid on, so a Tax pack can tell a fund's
+               distribution from a share's dividend. */
+            ...(d.instrument?.isin ? { paidOnIsin: d.instrument.isin } : {}),
           });
         }
         // The cursor URL comes back absolute-ish ("/api/v0/..."); strip the

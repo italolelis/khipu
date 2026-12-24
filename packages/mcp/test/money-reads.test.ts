@@ -223,7 +223,8 @@ test("ACCOUNTS: A BALANCE IS KNOWN WITH ITS PROVENANCE; NO BALANCE IS WITHHELD W
 });
 
 test("BUDGETS: WITH NO INCOME THE PLAN IS WITHHELD, NOT NEGATIVE", async () => {
-  const mcp = await startMcp({ permissions: ["khipu.budgets.read"] });
+  /* transactions.read too: the observed income and spend are derived from them (F-fda9143376). */
+  const mcp = await startMcp({ permissions: ["khipu.budgets.read", "khipu.transactions.read"] });
   try {
     const food = await createCategory(mcp.scope, `Food ${randomUUID()}`, "variable");
     await mcp.scope.store.budgets.set(food.id, 400);

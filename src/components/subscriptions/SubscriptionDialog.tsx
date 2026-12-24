@@ -7,9 +7,11 @@ import { CurrencyPicker } from "@/components/currency-picker";
 import { DateInput } from "@/components/ui/date-input";
 import { saveSubscription } from "@/app/subscriptions/actions";
 import { CYCLES, CYCLE_ORDER, addCycle, addDays } from "@/lib/subscriptions/cadence";
+import { MAX_NOTICE_DAYS } from "@/lib/subscriptions/deadlines";
 import type { Subscription } from "@/lib/subscriptions";
 import type { CurrencyOption } from "@/lib/money/currency";
 import { Money } from "@/components/ui/money";
+import { Dt } from "@/components/ui/date-text";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/ui/logo";
 import { brandDomain } from "@/lib/subscriptions/brands";
@@ -157,7 +159,11 @@ export function SubscriptionDialog({
     (c) => c.bucket === "fixed" || c.bucket === "variable" || c.id === existing?.categoryId,
   );
   const nextCharge = form.anchorOn ? addCycle(form.anchorOn, cycle) : null;
-  const decideBy = nextCharge && noticeDays > 0 ? addDays(nextCharge, -noticeDays) : null;
+  /* NO DEADLINE FROM A NOTICE NO CONTRACT HAS, the same reading `nextDecision` gives a
+     row stored before the bound: a billion days is a date `toISOString` throws on, and
+     the throw took down this dialog, which is the one place the value can be fixed. */
+  const decideBy = nextCharge && noticeDays > 0 && noticeDays <= MAX_NOTICE_DAYS
+    ? addDays(nextCharge, -noticeDays) : null;
 
   const submit = async () => {
     setError(null);
@@ -278,10 +284,10 @@ export function SubscriptionDialog({
             <p className="text-[12.5px] leading-relaxed text-muted-foreground">
               <span className="font-medium text-foreground tnum"><Money n={perYear} currency={form.currency} /></span>{" "}
               a year
-              {nextCharge && <> · next charge {nextCharge}</>}
+              {nextCharge && <> · next charge <Dt iso={nextCharge} /></>}
               {decideBy && (
                 <> · last day to stop it{" "}
-                  <span className="font-medium text-foreground">{decideBy}</span>
+                  <span className="font-medium text-foreground"><Dt iso={decideBy} /></span>
                 </>
               )}
             </p>

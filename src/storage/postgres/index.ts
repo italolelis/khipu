@@ -74,7 +74,7 @@ import type {
   GlobalStore,
   Identity,
   IdentityProfile,
-  SignInIdentity,
+  SignInIdentity, SubjectOwner,
   StoredLogo,
   Transaction,
   TransactionSplit,
@@ -117,6 +117,9 @@ import type {
 /* --- end khipu-private#145 --- */
 /* --- wip/147-subs --- */
 import type { NewSubscription, StoredSubscription, SubscriptionPatch } from "@/domain/store";
+import type { StoredTaxClassification } from "@/domain/store";
+import type { StoredWorkExpense } from "@/domain/work-expenses";
+import type { StoredWrappedSnapshot } from "@/domain/wrapped";
 /* --- end wip/147-subs --- */
 /* --- wip/147-ai-goals --- */
 import type {
@@ -137,6 +140,7 @@ import {
   sourceRepositories,
   type Runner,
 } from "./sources";
+import { aggregatorRepository } from "./aggregator";
 /* --- wip/147-jobs --- */
 import { jobRepository } from "./jobs";
 /* --- end wip/147-jobs --- */
@@ -227,7 +231,46 @@ function boundTo(tx: Tx): Runner {
  */
 const IMPORTER_OWNS = [
   "date", "amount", "currency", "description", "counterparty", "isInternal", "internalReason", "movement",
+  // #47: Tax at source and what a payment was paid on are facts the adapter read off the statement.
+  "taxOf", "taxCountry", "paidOn",
+  // #150: where the Source states the payment was made, read off the same row.
+  "country",
+  // #151: what a foreign payment charged, read off the same row.
+  "originalAmount", "originalCurrency",
 ] as const satisfies readonly (keyof NewTransaction)[];
+
+/* --- #152 --- A Wrapped snapshot's JSON columns, parsed and serialised in one place
+   per adapter so the port speaks in objects (`../../domain/wrapped.ts`). */
+/** A stored snapshot as the port states it: its JSON columns parsed, nothing narrowed. */
+function wrappedFromRow(r: typeof schema.wrappedSnapshots.$inferSelect): StoredWrappedSnapshot {
+  return {
+    year: r.year, cutoff: r.cutoff, generatedAt: r.generatedAt, factsVersion: r.factsVersion,
+    designVersion: r.designVersion, benchmarks: JSON.parse(r.benchmarks), inputsHash: r.inputsHash,
+    facts: JSON.parse(r.facts), syncFailures: JSON.parse(r.syncFailures),
+  };
+}
+
+/** The row a snapshot is inserted as: its objects serialised into the JSON columns. */
+function wrappedToRow(w: StoredWrappedSnapshot) {
+  return {
+    year: w.year, cutoff: w.cutoff, generatedAt: w.generatedAt, factsVersion: w.factsVersion,
+    designVersion: w.designVersion, benchmarks: JSON.stringify(w.benchmarks), inputsHash: w.inputsHash,
+    facts: JSON.stringify(w.facts), syncFailures: JSON.stringify(w.syncFailures),
+  };
+}
+/* --- end #152 --- */
+
+/** A stored row as the port states it: the key columns dropped, the two enums narrowed (the columns are text). */
+function storedWorkExpense(r: typeof schema.workExpenses.$inferSelect, date: string): StoredWorkExpense {
+  return {
+    /* THE YEAR IS THE TRANSACTION'S, READ OFF ITS DATE NOW: `work_expenses.year` is a copy taken when the row was
+       written and an import that moves the date does not touch it, so it is never read (a projection that no event
+       refreshes is a second source of truth; the Tax pack places by `transactions.date`). */
+    transactionId: r.transactionId, year: Number(date.slice(0, 4)), state: r.state as StoredWorkExpense["state"],
+    itemKind: r.itemKind, formLine: r.formLine, workShare: r.workShare, usefulLifeYears: r.usefulLifeYears,
+    author: r.author as StoredWorkExpense["author"], basis: r.basis, runId: r.runId, setAt: r.setAt,
+  };
+}
 
 function importerFacts(incoming: NewTransaction): Partial<NewTransaction> {
   const facts: Record<string, unknown> = {};
@@ -239,7 +282,18 @@ function importerFacts(incoming: NewTransaction): Partial<NewTransaction> {
 
 /**
  * THE CONFLICT CLAUSE OF A TRANSACTION UPSERT: the importer's facts, EXCEPT that a
- * row whose `internal_reason` is `manual` keeps its flag and its reason.
+ * row a PERSON flagged internal keeps its flag and its reason. That is a row whose
+ * `internal_reason` is `manual`, and also a LEGACY HAND-SET row: internal, no reason,
+ * `manual_category` set and no Category.
+ *
+ * THE SECOND HALF IS THE MARK ADR-0026 READS. Every flag set before migration 000017
+ * has a NULL reason, and `updateTransaction` sets `manual_category` on every write
+ * while every other writer of that column also sets a Category, so internal +
+ * manual_category + no Category is a hand flag (`src/lib/internal-upgrade.ts` step 1
+ * calls it `manual` on exactly this test). Guarding only `manual` left those rows to
+ * the importer until the one-off upgrade had run, and on a database where it had not,
+ * a re-sync quietly cleared every old hand-marked transfer: the rows came back as
+ * income and spending, uncategorised, with nothing on screen saying why.
  *
  * A person who marked a row internal made a decision no re-import has the standing
  * to reverse, and `is_internal` is in `IMPORTER_OWNS` because a re-import must
@@ -259,8 +313,10 @@ function importerFacts(incoming: NewTransaction): Partial<NewTransaction> {
  */
 function transactionConflictSet(incoming: NewTransaction): Record<string, unknown> {
   const set: Record<string, unknown> = { ...importerFacts(incoming) };
+  const t = schema.transactions;
+  const handSet = sql`(${t.internalReason} = 'manual' or (${t.internalReason} is null and ${t.isInternal} and ${t.manualCategory} and ${t.categoryId} is null))`;
   const guarded = (column: { name: string }) =>
-    sql`case when ${schema.transactions.internalReason} = 'manual' then ${column} else excluded.${sql.identifier(column.name)} end`;
+    sql`case when ${handSet} then ${column} else excluded.${sql.identifier(column.name)} end`;
   if ("isInternal" in set) set.isInternal = guarded(schema.transactions.isInternal);
   if ("internalReason" in set) set.internalReason = guarded(schema.transactions.internalReason);
   return set;
@@ -474,6 +530,15 @@ export function createStore(userId: UserId, held?: Held): Store {
             .where(eq(schema.users.id, userId));
         });
       },
+
+      async endSessions(at: number): Promise<void> {
+        /* `greatest`, not a plain set: the port says the cutoff never moves backwards. */
+        await onClient(async (tx) => {
+          await tx.update(schema.users)
+            .set({ sessionsValidAfter: sql`greatest(coalesce(${schema.users.sessionsValidAfter}, 0), ${at}::integer)` })
+            .where(eq(schema.users.id, userId));
+        });
+      },
     },
 
     accounts: {
@@ -622,6 +687,13 @@ export function createStore(userId: UserId, held?: Held): Store {
               subscriptionLocked: schema.transactions.subscriptionLocked,
               note: schema.transactions.note,
               importedAt: schema.transactions.importedAt,
+              taxOf: schema.transactions.taxOf,
+              taxCountry: schema.transactions.taxCountry,
+              paidOn: schema.transactions.paidOn,
+              country: schema.transactions.country,
+              originalAmount: schema.transactions.originalAmount,
+              originalCurrency: schema.transactions.originalCurrency,
+              route: schema.transactions.route,
               inserted: sql<boolean>`xmax = 0`,
             });
 
@@ -1439,6 +1511,10 @@ export function createStore(userId: UserId, held?: Held): Store {
        transaction's client reaches all of them. `./sources.ts` argues both. */
     ...sourceRepositories(userId, onClient),
 
+    /* --- #79 --- the Aggregator's application, Consents and consent states. */
+    aggregator: aggregatorRepository(userId, onClient),
+    /* --- end #79 --- */
+
     /* --- wip/147-jobs --- */
     jobs: jobRepository(userId, onClient),
     /* --- end wip/147-jobs --- */
@@ -2027,6 +2103,285 @@ export function createStore(userId: UserId, held?: Held): Store {
         )));
       },
     },
+
+    /* --- #46 THE TAX PACK'S READER STATE: the SQLite adapter's copy carries the argument. --- */
+    tax: {
+      /* --- #47 --- */
+      async classifications(jurisdiction) {
+        const rows = await onClient((tx) => tx.select({
+          securityId: schema.taxClassifications.securityId, jurisdiction: schema.taxClassifications.jurisdiction,
+          value: schema.taxClassifications.value, provenance: schema.taxClassifications.provenance,
+          confirmed: schema.taxClassifications.confirmed, citation: schema.taxClassifications.citation,
+          setAt: schema.taxClassifications.setAt,
+        }).from(schema.taxClassifications).where(and(
+          eq(schema.taxClassifications.userId, userId), eq(schema.taxClassifications.jurisdiction, jurisdiction),
+        )).orderBy(asc(schema.taxClassifications.securityId)));
+        return rows as StoredTaxClassification[];
+      },
+
+      async setClassification(row) {
+        await onClient((tx) => tx.insert(schema.taxClassifications).values({ ...row, userId })
+          .onConflictDoUpdate({
+            target: [schema.taxClassifications.userId, schema.taxClassifications.securityId,
+              schema.taxClassifications.jurisdiction],
+            set: {
+              value: row.value, provenance: row.provenance, confirmed: row.confirmed,
+              citation: row.citation, setAt: row.setAt,
+            },
+          }));
+      },
+      /* --- end #47 --- */
+
+      /* --- #61 THE YEAR'S OCCUPATION: the SQLite adapter's copy carries the argument. --- */
+      async occupations() {
+        return onClient((tx) => tx.select({ year: schema.taxOccupations.year, occupation: schema.taxOccupations.occupation })
+          .from(schema.taxOccupations).where(eq(schema.taxOccupations.userId, userId))
+          .orderBy(asc(schema.taxOccupations.year)));
+      },
+
+      async setOccupation(year, occupation) {
+        await onClient((tx) => tx.insert(schema.taxOccupations).values({ userId, year, occupation }).onConflictDoUpdate({
+          target: [schema.taxOccupations.userId, schema.taxOccupations.year], set: { occupation },
+        }));
+      },
+
+      async clearOccupation(year) {
+        await onClient((tx) => tx.delete(schema.taxOccupations).where(and(
+          eq(schema.taxOccupations.userId, userId), eq(schema.taxOccupations.year, year),
+        )));
+      },
+      /* --- end #61 --- */
+
+      async residences() {
+        return onClient((tx) => tx.select({
+          year: schema.taxResidences.year, country: schema.taxResidences.country,
+          changedResidence: schema.taxResidences.changedResidence,
+        }).from(schema.taxResidences)
+          .where(eq(schema.taxResidences.userId, userId))
+          .orderBy(asc(schema.taxResidences.year)));
+      },
+
+      async setResidence(row) {
+        await onClient((tx) => tx.insert(schema.taxResidences).values({ ...row, userId })
+          .onConflictDoUpdate({
+            target: [schema.taxResidences.userId, schema.taxResidences.year],
+            set: { country: row.country, changedResidence: row.changedResidence },
+          }));
+      },
+
+      async lineMarks(jurisdiction, year) {
+        return onClient((tx) => tx.select({
+          jurisdiction: schema.taxLineMarks.jurisdiction, year: schema.taxLineMarks.year,
+          lineKey: schema.taxLineMarks.lineKey, entered: schema.taxLineMarks.entered,
+          override: schema.taxLineMarks.override,
+        }).from(schema.taxLineMarks).where(and(
+          eq(schema.taxLineMarks.userId, userId), eq(schema.taxLineMarks.jurisdiction, jurisdiction),
+          year === undefined ? undefined : eq(schema.taxLineMarks.year, year),
+        )).orderBy(asc(schema.taxLineMarks.year), asc(schema.taxLineMarks.lineKey)));
+      },
+
+      async markLine(row) {
+        await onClient((tx) => tx.insert(schema.taxLineMarks).values({ ...row, userId })
+          .onConflictDoUpdate({
+            target: [schema.taxLineMarks.userId, schema.taxLineMarks.jurisdiction,
+              schema.taxLineMarks.year, schema.taxLineMarks.lineKey],
+            set: { entered: row.entered, override: row.override },
+          }));
+      },
+
+      async documentMarks(jurisdiction, year) {
+        return onClient((tx) => tx.select({
+          jurisdiction: schema.taxDocumentMarks.jurisdiction, year: schema.taxDocumentMarks.year,
+          documentKey: schema.taxDocumentMarks.documentKey, gathered: schema.taxDocumentMarks.gathered,
+          note: schema.taxDocumentMarks.note,
+        }).from(schema.taxDocumentMarks).where(and(
+          eq(schema.taxDocumentMarks.userId, userId), eq(schema.taxDocumentMarks.jurisdiction, jurisdiction),
+          year === undefined ? undefined : eq(schema.taxDocumentMarks.year, year),
+        )).orderBy(asc(schema.taxDocumentMarks.year), asc(schema.taxDocumentMarks.documentKey)));
+      },
+
+      async markDocument(row) {
+        await onClient((tx) => tx.insert(schema.taxDocumentMarks).values({ ...row, userId })
+          .onConflictDoUpdate({
+            target: [schema.taxDocumentMarks.userId, schema.taxDocumentMarks.jurisdiction,
+              schema.taxDocumentMarks.year, schema.taxDocumentMarks.documentKey],
+            set: { gathered: row.gathered, note: row.note },
+          }));
+      },
+
+      /* --- #51 FILED SNAPSHOTS: the SQLite adapter's copy carries the argument. --- */
+      async filedSnapshot(jurisdiction, year) {
+        const rows = await onClient((tx) => tx.select().from(schema.taxFiledSnapshots).where(and(
+          eq(schema.taxFiledSnapshots.userId, userId), eq(schema.taxFiledSnapshots.jurisdiction, jurisdiction),
+          eq(schema.taxFiledSnapshots.year, year),
+        )));
+        const row = rows[0];
+        return row ? { jurisdiction, year, filedOn: row.filedOn, inputs: JSON.parse(row.inputs), occupation: row.occupation } : null;
+      },
+
+      async filedSnapshots(jurisdiction) {
+        const rows = await onClient((tx) => tx.select().from(schema.taxFiledSnapshots).where(and(
+          eq(schema.taxFiledSnapshots.userId, userId), eq(schema.taxFiledSnapshots.jurisdiction, jurisdiction),
+        )).orderBy(asc(schema.taxFiledSnapshots.year)));
+        return rows.map((r) => ({ jurisdiction, year: r.year, filedOn: r.filedOn, inputs: JSON.parse(r.inputs), occupation: r.occupation }));
+      },
+
+      async saveFiledSnapshot(row) {
+        const inputs = JSON.stringify(row.inputs);
+        await onClient((tx) => tx.insert(schema.taxFiledSnapshots).values({
+          userId, jurisdiction: row.jurisdiction, year: row.year, filedOn: row.filedOn, inputs, occupation: row.occupation,
+        }).onConflictDoUpdate({
+          target: [schema.taxFiledSnapshots.userId, schema.taxFiledSnapshots.jurisdiction, schema.taxFiledSnapshots.year],
+          set: { filedOn: row.filedOn, inputs, occupation: row.occupation },
+        }));
+      },
+
+      async discardFiledSnapshot(jurisdiction, year) {
+        await onClient((tx) => tx.delete(schema.taxFiledSnapshots).where(and(
+          eq(schema.taxFiledSnapshots.userId, userId), eq(schema.taxFiledSnapshots.jurisdiction, jurisdiction),
+          eq(schema.taxFiledSnapshots.year, year),
+        )));
+      },
+      /* --- end #51 --- */
+    },
+    /* --- end #46 --- */
+    /* --- #152 WRAPPED SNAPSHOTS: the SQLite adapter's copy carries the argument. `returning`
+       is empty when the conflict made the insert a no-op, which is the answer. --- */
+    wrapped: {
+      async snapshot(year) {
+        const rows = await onClient((tx) => tx.select().from(schema.wrappedSnapshots).where(and(
+          eq(schema.wrappedSnapshots.userId, userId), eq(schema.wrappedSnapshots.year, year),
+        )));
+        return rows[0] ? wrappedFromRow(rows[0]) : null;
+      },
+
+      async years() {
+        const rows = await onClient((tx) => tx.select({ year: schema.wrappedSnapshots.year }).from(schema.wrappedSnapshots)
+          .where(eq(schema.wrappedSnapshots.userId, userId))
+          .orderBy(asc(schema.wrappedSnapshots.year)));
+        return rows.map((r) => r.year);
+      },
+
+      async insert(row) {
+        const inserted = await onClient((tx) => tx.insert(schema.wrappedSnapshots).values({ ...wrappedToRow(row), userId })
+          .onConflictDoNothing({ target: [schema.wrappedSnapshots.userId, schema.wrappedSnapshots.year] })
+          .returning({ id: schema.wrappedSnapshots.id }));
+        return inserted.length > 0;
+      },
+    },
+    /* --- end #152 --- */
+    /* --- #58 WORK EXPENSES: the SQLite adapter's copy carries the argument. --- */
+    workExpenses: {
+      async find(transactionId) {
+        const [row] = await onClient((tx) => tx.select({ we: schema.workExpenses, date: schema.transactions.date })
+          .from(schema.workExpenses)
+          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
+          .where(and(
+            eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.transactionId, transactionId),
+          )).limit(1));
+        return row ? storedWorkExpense(row.we, row.date) : null;
+      },
+
+      async save(row) {
+        await onClient(async (tx) => {
+          const [owned] = await tx.select({ id: schema.transactions.id }).from(schema.transactions).where(and(
+            eq(schema.transactions.id, row.transactionId), eq(schema.transactions.userId, userId),
+          )).limit(1);
+          if (!owned) {
+            throw new Error(`Not found, or not yours. Scope ${userId} attempted to write a Work expense on transaction ${row.transactionId}.`);
+          }
+          const { transactionId: _key, ...set } = row;
+          await tx.insert(schema.workExpenses).values({ ...row, userId })
+            .onConflictDoUpdate({
+              target: [schema.workExpenses.userId, schema.workExpenses.transactionId], set,
+            });
+        });
+      },
+
+      async insertIfAbsent(row) {
+        return onClient(async (tx) => {
+          const [owned] = await tx.select({ id: schema.transactions.id }).from(schema.transactions).where(and(
+            eq(schema.transactions.id, row.transactionId), eq(schema.transactions.userId, userId),
+          )).limit(1);
+          if (!owned) {
+            throw new Error(`Not found, or not yours. Scope ${userId} attempted to write a Work expense on transaction ${row.transactionId}.`);
+          }
+          /* ONE STATEMENT, so a reader's confirm cannot land between a look and the write. `returning` is empty when
+             the conflict made it a no-op, which is the answer. */
+          const inserted = await tx.insert(schema.workExpenses).values({ ...row, userId })
+            .onConflictDoNothing({ target: [schema.workExpenses.userId, schema.workExpenses.transactionId] })
+            .returning({ id: schema.workExpenses.transactionId });
+          return inserted.length > 0;
+        });
+      },
+
+      async remove(transactionId) {
+        await onClient((tx) => tx.delete(schema.workExpenses).where(and(
+          eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.transactionId, transactionId),
+        )));
+      },
+
+      async page(year, state, { limit, offset, after }) {
+        /* THE YEAR IS THE TRANSACTION'S DATE, as a range, for the count and the page alike: never
+           `work_expenses.year`, a copy an import that moves the date leaves behind. */
+        const where = and(
+          eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.state, state),
+          gte(schema.transactions.date, `${year}-01-01`), lte(schema.transactions.date, `${year}-12-31`),
+        );
+        /* `count(*)` IS A bigint ON POSTGRES AND `pg` RETURNS IT AS A STRING; cast in the query. */
+        const [counted] = await onClient((tx) => tx.select({ n: sql<number>`count(*)::int` })
+          .from(schema.workExpenses)
+          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
+          .where(where));
+        const past = after ? or(
+          lt(schema.transactions.date, after.date),
+          and(eq(schema.transactions.date, after.date), lt(schema.workExpenses.transactionId, after.transactionId)),
+        ) : undefined;
+        const rows = await onClient((tx) => tx.select({
+          we: schema.workExpenses,
+          date: schema.transactions.date, description: schema.transactions.description,
+          counterparty: schema.transactions.counterparty, amount: schema.transactions.amount,
+          currency: schema.transactions.currency,
+        }).from(schema.workExpenses)
+          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
+          .where(and(where, past))
+          .orderBy(desc(schema.transactions.date), desc(schema.workExpenses.transactionId))
+          .limit(limit).offset(after ? 0 : offset));
+        return {
+          total: counted?.n ?? 0,
+          rows: rows.map(({ we, ...t }) => ({ ...storedWorkExpense(we, t.date), ...t })),
+        };
+      },
+
+      async confirmedThrough(to) {
+        const rows = await onClient((tx) => tx.select({
+          we: schema.workExpenses,
+          date: schema.transactions.date, description: schema.transactions.description,
+          counterparty: schema.transactions.counterparty, amount: schema.transactions.amount,
+          currency: schema.transactions.currency,
+        }).from(schema.workExpenses)
+          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
+          .where(and(
+            eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.state, "confirmed"),
+            lte(schema.transactions.date, to),
+          ))
+          .orderBy(asc(schema.transactions.date), asc(schema.workExpenses.transactionId)));
+        return rows.map(({ we, ...t }) => ({ ...storedWorkExpense(we, t.date), ...t }));
+      },
+
+      async confirmedAmong(transactionIds) {
+        if (!transactionIds.length) return [];
+        const rows = await onClient((tx) => tx.select({ transactionId: schema.workExpenses.transactionId, date: schema.transactions.date })
+          .from(schema.workExpenses)
+          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
+          .where(and(
+            eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.state, "confirmed"),
+            inArray(schema.workExpenses.transactionId, transactionIds),
+          )));
+        return rows.map((r) => ({ transactionId: r.transactionId, year: Number(r.date.slice(0, 4)) }));
+      },
+    },
+    /* --- end #58 --- */
     /* --- end khipu-private#147 --- */
 
     /* =======================================================================
@@ -2253,6 +2608,11 @@ export function createStore(userId: UserId, held?: Held): Store {
           .returning({ id: schema.stagedImports.id }));
         return gone.length;
       },
+      async countLive(now: number): Promise<number> {
+        const [row] = await onClient((tx) => tx.select({ n: sql<number>`count(*)::int` }).from(schema.stagedImports)
+          .where(and(eq(schema.stagedImports.userId, userId), gt(schema.stagedImports.expiresAt, now))));
+        return row?.n ?? 0;
+      },
     },
 
     /* ADR-0010. The owner's tokens; the SQLite half says why every read selects
@@ -2285,6 +2645,12 @@ export function createStore(userId: UserId, held?: Held): Store {
             eq(schema.personalAccessTokens.id, id),
             isNull(schema.personalAccessTokens.revokedAt),
           )));
+      },
+      async revokeAll(at: number): Promise<number> {
+        const rows = await onClient((tx) => tx.update(schema.personalAccessTokens).set({ revokedAt: at })
+          .where(and(eq(schema.personalAccessTokens.userId, userId), isNull(schema.personalAccessTokens.revokedAt)))
+          .returning({ id: schema.personalAccessTokens.id }));
+        return rows.length;
       },
     },
   };
@@ -2406,12 +2772,13 @@ export function createGlobalStore(): GlobalStore {
         return onClient((tx) => tx.select(IDENTITY).from(schema.users));
       },
 
-      async bySub(auth0Sub: string): Promise<Identity | undefined> {
+      async bySub(auth0Sub: string): Promise<SubjectOwner | undefined> {
         /* THROUGH `user_identities`, so a user's second and third sign-in resolve to
            the same row as the first (khipu-private#304). */
         return onClient(async (tx) => {
           const [row] = await tx.select({
             id: schema.users.id, email: schema.users.email, auth0Sub: schema.userIdentities.auth0Sub,
+            sessionsValidAfter: schema.users.sessionsValidAfter,
           }).from(schema.userIdentities)
             .innerJoin(schema.users, eq(schema.users.id, schema.userIdentities.userId))
             .where(eq(schema.userIdentities.auth0Sub, auth0Sub)).limit(1);
@@ -2522,10 +2889,25 @@ export function createGlobalStore(): GlobalStore {
       },
 
       async attach(userId: string, identity: SignInIdentity): Promise<void> {
-        await onClient((tx) => tx.insert(schema.userIdentities).values({
-          auth0Sub: identity.sub, userId, email: identity.email,
-          emailVerified: identity.emailVerified,
-        }));
+        await withPostgresClient((client) =>
+          drizzle(client, { schema }).transaction(async (tx) => {
+            await tx.insert(schema.userIdentities).values({
+              auth0Sub: identity.sub, userId, email: identity.email,
+              emailVerified: identity.emailVerified,
+            });
+            await tx.delete(schema.removedIdentities).where(and(
+              eq(schema.removedIdentities.userId, userId), eq(schema.removedIdentities.auth0Sub, identity.sub),
+            ));
+          }));
+      },
+
+      async wasRemoved(userId: string, sub: string): Promise<boolean> {
+        return onClient(async (tx) => {
+          const [row] = await tx.select({ sub: schema.removedIdentities.auth0Sub }).from(schema.removedIdentities)
+            .where(and(eq(schema.removedIdentities.userId, userId), eq(schema.removedIdentities.auth0Sub, sub)))
+            .limit(1);
+          return row !== undefined;
+        });
       },
 
       async detach(userId: string, sub: string): Promise<"removed" | "missing" | "last"> {
@@ -2541,6 +2923,8 @@ export function createGlobalStore(): GlobalStore {
             await tx.delete(schema.userIdentities).where(and(
               eq(schema.userIdentities.userId, userId), eq(schema.userIdentities.auth0Sub, sub),
             ));
+            /* Remembered with the delete, so the subject cannot join back by email (ADR-0040). */
+            await tx.insert(schema.removedIdentities).values({ userId, auth0Sub: sub }).onConflictDoNothing();
             return "removed" as const;
           }));
       },

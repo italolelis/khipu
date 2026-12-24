@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { goalInputs } from "@/lib/goals";
 import { NO_FUNDING_SOURCE, planGoals, type GoalInput } from "@/lib/goals/plan";
+import type { FinanceData } from "@/lib/schema";
 
 /* A FIXED CLOCK, and this file barely uses it: what is BEHIND a Goal does not
    depend on the date. The date-dependent half — distance, months left, the
@@ -136,6 +138,36 @@ test("A PARTLY UNCONVERTIBLE GOAL IS NAMED ON THE TOTAL TOO, not only on its own
   assert.equal(plan.excluded.length, 1, "a partly converted Goal was missing from the caveat");
   assert.equal(plan.excluded[0]!.partial, true, "it is short of a figure, not without one");
   assert.match(plan.excluded[0]!.reason, /Offshore/);
+});
+
+test("AN ACCOUNT WITH NO KNOWN BALANCE IS LEFT OUT AND NAMED, beside the figure that is known", () => {
+  const plan = planGoals([goal({
+    funding: [
+      eur("a1", "Savings", 2_500),
+      { id: "a2", name: "Depot cash", currency: "EUR", balance: null, baseBalance: null },
+    ],
+  })], TODAY);
+
+  assert.equal(plan.goals[0]!.progress, 2_500);
+  assert.deepEqual(plan.goals[0]!.unknownBalance, ["Depot cash"]);
+  assert.deepEqual(plan.goals[0]!.unconvertible, [], "a missing balance was blamed on a missing rate");
+  assert.equal(plan.excluded[0]!.partial, true);
+  assert.match(plan.excluded[0]!.reason, /Depot cash left out — no balance is known/);
+});
+
+test("A DERIVED BALANCE FUNDS A GOAL LIKE A REPORTED ONE; only an absent one is unknown", () => {
+  const account = (id: string, balanceSource?: "reported" | "derived") => ({
+    id, name: id, kind: "savings" as const, currency: "EUR", balance: 100, baseBalance: 100, balanceSource,
+    ...(balanceSource ? {} : { balanceWithheld: "Nothing is recorded for this account." }),
+  });
+  const data: Pick<FinanceData, "goals" | "accounts"> = {
+    goals: [{ id: "g1", name: "New roof", target: 10_000, fundedBy: ["said", "summed", "neither"] }],
+    accounts: [account("said", "reported"), account("summed", "derived"), account("neither")],
+  };
+
+  assert.deepEqual(goalInputs(data)[0]!.funding.map((a) => [a.balance, a.baseBalance]), [
+    [100, 100], [100, 100], [null, null],
+  ]);
 });
 
 test("a fully measured set names nothing as excluded", () => {

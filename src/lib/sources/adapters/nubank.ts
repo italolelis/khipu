@@ -79,6 +79,38 @@ function tag(block: string, name: string): string | undefined {
   return m?.[1]?.trim() || undefined;
 }
 
+/**
+ * The text between an opening tag and the FIRST closing tag after it, or undefined when
+ * none follows, from `from` on; `end` says where to resume.
+ *
+ * THIS REPLACES `/<X>([\s\S]*?)<\/X>/gi`, which is quadratic on a file of opening tags with
+ * no closing one: each opener's lazy scan runs to the end of the text before failing, and a
+ * 10 MB upload holds a million of them. The two are equivalent, and the reason is the
+ * stop: if no closing tag follows THIS opener, none follows any later one, so the first
+ * miss ends the scan. Each search below starts where the last stopped, so the whole file is
+ * read once. The tags are found with a case-insensitive regex rather than on a lowercased
+ * copy, because lowercasing can change a string's length and the offsets would drift.
+ */
+function* blocks(text: string, name: string): Generator<string> {
+  const open = new RegExp(`<${name}>`, "gi");
+  const close = new RegExp(`</${name}>`, "gi");
+  let from = 0;
+  for (;;) {
+    open.lastIndex = from;
+    const opened = open.exec(text);
+    if (!opened) return;
+    const start = opened.index + opened[0].length;
+    close.lastIndex = start;
+    const closed = close.exec(text);
+    if (!closed) return;
+    yield text.slice(start, closed.index);
+    from = closed.index + closed[0].length;
+  }
+}
+
+/** The first block of that name, or "" (a file may have none). */
+const firstBlock = (text: string, name: string): string => blocks(text, name).next().value ?? "";
+
 function parseOfx(text: string, fileName: string): FetchResult {
   const warnings: string[] = [];
 
@@ -94,11 +126,11 @@ function parseOfx(text: string, fileName: string): FetchResult {
     };
   }
 
-  const acct = /<BANKACCTFROM>([\s\S]*?)<\/BANKACCTFROM>/i.exec(text)?.[1] ?? "";
+  const acct = firstBlock(text, "BANKACCTFROM");
   const externalId = acctKey(tag(acct, "ACCTID") ?? "conta");
   const currency = tag(text, "CURDEF") ?? "BRL";
 
-  const balRaw = /<LEDGERBAL>([\s\S]*?)<\/LEDGERBAL>/i.exec(text)?.[1] ?? "";
+  const balRaw = firstBlock(text, "LEDGERBAL");
   const balance = balRaw ? Number(tag(balRaw, "BALAMT")) : undefined;
 
   const transactions: RawTransaction[] = [];
@@ -106,8 +138,7 @@ function parseOfx(text: string, fileName: string): FetchResult {
   let skipped = 0;
   let collisions = 0;
 
-  for (const m of text.matchAll(/<STMTTRN>([\s\S]*?)<\/STMTTRN>/gi)) {
-    const block = m[1]!;
+  for (const block of blocks(text, "STMTTRN")) {
     const date = ofxDate(tag(block, "DTPOSTED"));
     const amount = Number(tag(block, "TRNAMT"));
     const id = tag(block, "FITID");

@@ -1,4 +1,5 @@
 import type { Holding, NewHolding } from "@/domain/store";
+import { applyRules, listRules, readRuleGuard } from "@/lib/rules";
 import { transact, type Scope } from "@/lib/scope";
 import { carryEnrichment, enrichmentKey, priorEnrichment } from "../enrichment";
 import { reconcileCrypto, type CryptoTrade } from "./reconcile";
@@ -35,6 +36,12 @@ export type CryptoImportReport = {
   enriched: number;
   /** Rows that had no debit to attach to, so became one. */
   created: number;
+  /** Rows an earlier import had already turned into a debit. */
+  existing: number;
+  /** Of the created and existing rows, those a rule marks internal. */
+  internal: number;
+  /** Of the same rows, those no rule files. */
+  uncategorised: number;
   /** Rows refused, each with the reason and the line it came from. */
   refused: Array<{ row: number; reason: string }>;
   /** The positions this leaves behind, at cost. */
@@ -96,12 +103,15 @@ export async function importCryptoTrades(
   opts: { dryRun?: boolean } = {},
 ): Promise<CryptoImportReport> {
   const report: CryptoImportReport = {
-    read: trades.length, enriched: 0, created: 0, refused: [], coins: [],
+    read: trades.length, enriched: 0, created: 0, existing: 0,
+    internal: 0, uncategorised: 0, refused: [], coins: [],
   };
 
   const run = async (tx: Scope) => {
     const accountId = await custodyAccountId(tx);
     const decisions = reconcileCrypto(trades, await candidates(tx));
+    const rules = await listRules(tx);
+    const guard = await readRuleGuard(tx);
 
     /* A `for…of` RATHER THAN `forEach`, AND THE CHANGE IS NOT COSMETIC. Every
        write below is a promise now; `forEach` would fire them all and return
@@ -147,21 +157,35 @@ export async function importCryptoTrades(
          `enrich` below closes that: the same three columns, going the same way,
          for the same reason, and only when the upsert reports that it updated
          rather than inserted. */
+      /* THE RULES ARE APPLIED HERE BECAUSE THIS PATH NEVER REACHES `ingest`.
+         Without it a rule that already named these debits left them
+         uncategorised until somebody next edited a rule. */
+      const hit = applyRules(rules, {
+        description: d.facts.description, counterparty: d.facts.coin, accountId, securityId,
+      }, guard);
+      const isInternal = hit?.marksInternal ?? false;
+      const categoryId = isInternal ? null : (hit?.categoryId ?? null);
+      if (isInternal) report.internal++;
+      else if (!categoryId) report.uncategorised++;
       const upserted = await tx.store.transactions.upsert({
         accountId,
         date: d.facts.date, amount: d.facts.amount, currency: d.facts.currency,
         description: d.facts.description, counterparty: d.facts.coin,
         externalId: d.externalId, securityId, quantity, pricePerShare,
-        /* NOT INTERNAL, and not a transfer. Money genuinely left to buy an
+        categoryId,
+        ruleId: hit?.ruleId ?? null,
+        /* INTERNAL ONLY IF A RULE SAYS SO. Money genuinely left to buy an
            asset — the same shape as any other purchase of a security. */
-        isInternal: false, internalReason: null,
+        isInternal, internalReason: isInternal ? "rule" : null,
       });
-      if (!upserted.inserted) {
+      if (upserted.inserted) {
+        report.created++;
+      } else {
         await tx.store.transactions.enrich(upserted.transaction.id, {
           securityId, quantity, pricePerShare,
         });
+        report.existing++;
       }
-      report.created++;
     }
 
     /* THE POSITION IS DERIVED, NEVER ACCUMULATED. Summed from every crypto

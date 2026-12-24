@@ -116,6 +116,18 @@ export const tradeRepublicAdapter: SourceAdapter = {
        fact is known. Summed over a full history it reproduces the figure
        the broker's own statement reports. */
     accounts: true, transactions: true, balances: "derives", holdings: "derives", incremental: false,
+    /* #47. A dividend's `amount` is its gross and `tax` is taken from it, so the
+       two rows sum to the cash received (which is also why the derived balance
+       reconciles). A German bank, deducting German tax for a resident. And one
+       `tax` figure per event that the export does not break down, which the
+       evidence says includes tax abroad: a "lump", never split by Khipu
+       (docs/research/tax-germany-research.md § Sources). Its income is Anlage
+       KAP Zeile 7's, built from these rows; only the tax lines stay withheld. */
+    taxAtSource: { payments: "gross", deductsFor: [{ country: "DE" }], breakdown: "lump" },
+    /* --- #157 --- */
+    /* #151: a card payment abroad carries the export's own original_amount/_currency. */
+    originalAmounts: "records",
+    /* --- end #157 --- */
   },
 
   detect(fileName, head) {
@@ -161,6 +173,7 @@ export const tradeRepublicAdapter: SourceAdapter = {
       const cpIban = col(r, "counterparty_iban", "counterpartyIban");
       const reference = col(r, "payment_reference", "description", "Description");
       const origCcy = col(r, "original_currency");
+      const origAmount = num(col(r, "original_amount"));
 
       const isBuy = TYPE.BUY.test(type), isSell = TYPE.SELL.test(type);
       const isTrade = isBuy || isSell;
@@ -243,9 +256,30 @@ export const tradeRepublicAdapter: SourceAdapter = {
         : type || "transaction";
 
       const isinCol = col(r, "isin", "ISIN");
+      /* #47: a payment names the Security it was paid on, so a Tax pack can
+         classify it. Only income types, and only an identifier that is an ISIN. */
+      const isPayment = account === CASH && (TYPE.DIVIDEND.test(type) || TYPE.DISTRIBUTION.test(type)
+        || TYPE.INTEREST.test(type));
+      const paidOn = isPayment && ISIN.test(isinCol ?? symbol ?? "") ? (isinCol ?? symbol) : undefined;
+      /* Native id first — the only key stable across differing export ranges. ONE
+         COMPUTATION, read again by the tax row's link below, so the link cannot
+         name a payment id the payment was not given. The fee and tax rows keep
+         their own, shorter synthetic inputs: changing them would re-key rows
+         already imported, and an import is idempotent only on unchanged ids. */
+      const externalId = nativeId ?? syntheticId([d, type, symbol, shares, amount], i);
+      /* #151: what a payment in another currency charged, as the export states
+         it. Both columns or neither, and never on a row in the account's own
+         currency, where `original_amount` would only repeat `amount`. Its own
+         sign is not trusted: no foreign row has yet been catalogued out of a real
+         export, so the direction is the booked row's, which the rules above
+         settle. A zero booked amount moved no money and has none to give. */
+      const foreignCcy = (origCcy ?? "").trim().toUpperCase();
+      const original = /^[A-Z]{3}$/.test(foreignCcy) && foreignCcy !== currency
+        && origAmount !== undefined && signed !== 0
+        ? { originalAmount: Math.sign(signed) * Math.abs(origAmount), originalCurrency: foreignCcy }
+        : {};
       transactions.push({
-        // Native id first — the only key stable across differing export ranges.
-        externalId: nativeId ?? syntheticId([d, type, symbol, shares, amount], i),
+        externalId,
         accountExternalId: account,
         date: d, amount: signed, currency,
         description: label,
@@ -267,6 +301,8 @@ export const tradeRepublicAdapter: SourceAdapter = {
            * from the amount or the price (khipu-private#99). */
           movement: isTrade ? "trade" as const : "transfer" as const,
         } : {}),
+        ...(paidOn ? { paidOnIsin: paidOn } : {}),
+        ...original,
       });
 
       if (fee > 0) {
@@ -281,6 +317,15 @@ export const tradeRepublicAdapter: SourceAdapter = {
           externalId: `${nativeId ?? syntheticId([d, type, symbol], i)}-tax`,
           accountExternalId: CASH, date: d, amount: -Math.abs(tax), currency,
           description: `Tax withheld — ${name ?? type}`, counterparty: "Trade Republic", counterpartyIban: null,
+          /* #47: TAX AT SOURCE OF THE PAYMENT ON THIS ROW, when that payment is in
+             the same (cash) account; a sale's tax names a depot row, and a link
+             is only ever within one account. ONE LUMP, NOT SPLIT: the export has a
+             single `tax` figure and Trade Republic does not say what it holds
+             (the evidence is that it mixes tax abroad with tax at home), so no
+             country is set and the adapter declares `breakdown: "lump"`. The
+             description is left as it was, so ADR-0021's dividend reading, which
+             does not net this row, is unchanged. */
+          ...(isPayment ? { taxOf: externalId, ...(paidOn ? { paidOnIsin: paidOn } : {}) } : {}),
         });
       }
 
@@ -342,7 +387,7 @@ export const tradeRepublicAdapter: SourceAdapter = {
        that opened with shares and no cost would otherwise be reported at a
        cost basis of zero and read as entirely gain. */
     if (costless.length) {
-      const named = costless.map((p) => p.name).filter((n, i, a) => a.indexOf(n) === i);
+      const named = [...new Set(costless.map((p) => p.name))]; // a Set: indexOf per name was quadratic (F-f9a0917156)
       warnings.push(
         `${named.length} position${named.length === 1 ? "" : "s"} gained shares with no price and ` +
         `no cash behind them, so their cost basis is not known from this file and is understated: ` +
@@ -359,7 +404,7 @@ export const tradeRepublicAdapter: SourceAdapter = {
     if (fxRows) {
       warnings.push(
         `${fxRows} rows were originally in a different currency. The settled ${"EUR"} amount is ` +
-        `used; FX rate and original amount are not yet stored.`,
+        `used, and the original amount and currency are kept beside it where the file states both.`,
       );
     }
     if (undirected.size) {

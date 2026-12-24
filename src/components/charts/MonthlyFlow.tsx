@@ -36,7 +36,7 @@ export const INCOME_COLOR = "var(--foreground)";
 const tick = (long: boolean) => (m: string) =>
   long && m.endsWith("-01") ? `Jan ${m.slice(2, 4)}` : monthLabel(m).slice(0, 1);
 const SEGMENTS: Array<{ key: SpendBucket; label: string; color: string }> =
-  SPEND_BUCKET_OPTIONS.map((b) => ({ key: b.value as SpendBucket, label: b.label, color: b.color }));
+  SPEND_BUCKET_OPTIONS.map((b) => ({ key: b.value as SpendBucket, label: b.flow, color: b.color }));
 
 export function MonthlyFlow({ months, currency }: { months: FlowMonth[]; currency: string }) {
   const privateText = useChartPrivacy();

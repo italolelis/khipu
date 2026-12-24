@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type DatabaseType from "better-sqlite3";
 import type { Scope } from "@/lib/scope";
+import { MAX_SPLIT_PARTS } from "@/lib/input-bounds";
 
 /* ---------------------------------------------------------------------------
    Where a transaction's money went, once splitting exists.
@@ -524,6 +525,12 @@ export async function setSplits(
 
   const cents = (n: number) => Math.round(n * 100);
 
+  if (splits.length > MAX_SPLIT_PARTS) {
+    /* THE OPERATION CHECKS THIS FIRST; REPEATED HERE because this is the function
+       every writer of splits reaches, and the cap is what bounds the synchronous
+       insert loop on SQLite. */
+    throw new SplitError(`A transaction can be split into at most ${MAX_SPLIT_PARTS} parts.`);
+  }
   if (splits.length) {
     if (splits.length < 2) {
       throw new SplitError("A split needs at least two parts. To undo one, remove them all.");

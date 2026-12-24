@@ -12,13 +12,15 @@ import { startMcp, textOf, unfilteredTools } from "./harness";
 type Job = { id: string; status: string; phase?: string; message?: string; result_href?: string };
 
 test("A RUNNING JOB REPORTS ITS PHASE AND NO RESULT LINK, A FINISHED ONE ITS MESSAGE AND LINK", async () => {
-  const mcp = await startMcp({ permissions: ["khipu.jobs.read"] });
+  /* `portfolio.read` because a job's message is the data of what it worked on: the status is
+     what `jobs.read` alone shows, the message needs the kind's own read (JOB_KIND_ACCESS). */
+  const mcp = await startMcp({ permissions: ["khipu.jobs.read", "khipu.portfolio.read"] });
   try {
     // A heartbeat older than the stale cutoff is swept to `interrupted` on read, and a loaded
     // machine can take minutes to reach that read (the full suite did), so the heartbeat is a
     // day ahead of the clock rather than at it.
     const now = Math.floor(Date.now() / 1000) + 24 * 60 * 60;
-    const job = await mcp.scope.store.jobs.create({ kind: "price-refresh", target: null, phase: "fetching prices" }, now);
+    const job = await mcp.scope.store.jobs.create({ kind: "prices", target: null, phase: "fetching prices" }, now);
 
     const running = await mcp.callTool("get_job", { id: String(job.id) });
     assert.notEqual(running.isError, true, textOf(running));

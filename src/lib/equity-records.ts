@@ -1,6 +1,7 @@
 import type { Scope } from "@/lib/scope";
 import type { EmployerPatch, GrantPatch, StoredEmployer, StoredGrant } from "@/domain/store";
 import { isIsoDate } from "@/lib/holding-period";
+import { MAX_VESTING_MONTHS } from "@/lib/input-bounds";
 import type { FinancingEvent, NewsState } from "@/lib/equity-news";
 import {
   GRANT_STATES, INSTRUMENTS, assumptionFrom, isGrantState, isInstrumentKind, isPriceSource,
@@ -546,6 +547,13 @@ function checkTerms(v: VestingTerms) {
   const whole = (n: number) => Number.isInteger(n) && Number.isFinite(n);
   if (!whole(v.totalMonths) || v.totalMonths <= 0) {
     throw new Error("The vesting period is a whole number of months, and at least one.");
+  }
+  /* A BOUND, BECAUSE THE SCHEDULE IS WALKED ON EVERY READ: one tranche per interval,
+     so a period of two billion months built an array of that size each time a
+     grant was listed. `deriveTranches` stops at the same number for a row stored
+     before this check existed. */
+  if (v.totalMonths > MAX_VESTING_MONTHS) {
+    throw new Error(`The vesting period is at most ${MAX_VESTING_MONTHS} months (${MAX_VESTING_MONTHS / 12} years).`);
   }
   if (!whole(v.cliffMonths) || v.cliffMonths < 0) {
     throw new Error("The cliff is a whole number of months, or zero for no cliff.");

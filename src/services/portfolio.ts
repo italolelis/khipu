@@ -55,6 +55,7 @@ import type { FinanceData } from "@/lib/schema";
 import { getJurisdiction } from "@/lib/tax/registry";
 import type { CryptoHoldingPeriod } from "@/lib/tax/types";
 import { portfolioHoldings } from "@/lib/selectors";
+import { readerSecurities } from "@/lib/prices/sync";
 import { defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";
 
 export { InvalidCursor };
@@ -206,10 +207,11 @@ export type LotsData = Listed<LotRow> & {
 };
 
 async function namesOfSecurities(ctx: Ctx): Promise<Map<string, string>> {
-  /* `securities` CARRIES NO USER COLUMN — shared reference data. Only the ids
-     the reader's own ledgers are keyed by are ever looked up, so nothing about
-     another reader's portfolio is reachable through it. */
-  return new Map((await ctx.scope.shared.securities.list()).map((s) => [s.id, s.name]));
+  /* THE NAMES THIS READER'S IMPORTS GAVE, not the shared row's: that name came
+     from whichever reader filed the instrument, so another reader could label
+     this reader's lots (ADR-0041). `readerSecurities` is narrowed to the
+     reader's own instruments as well. */
+  return new Map((await readerSecurities(ctx.scope)).map((s) => [s.id, s.name]));
 }
 
 /** Open lots, how long each has been held, by cursor. */

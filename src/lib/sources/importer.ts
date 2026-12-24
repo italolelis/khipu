@@ -10,7 +10,10 @@ import {
 import { brokerSplitLegs, splitCalendar } from "@/lib/splits";
 import { accumulate, held, isinChangeLeg, toHolding, type PositionMove } from "./positions";
 import { getAdapter } from "./registry";
-import type { FetchResult, RawHolding } from "./types";
+import type { FetchResult, RawAccount, RawHolding } from "./types";
+import type { Account } from "@/domain/accounts";
+import type { RowRoute } from "@/domain/transactions";
+import { legacyRoute, mayDeliver, ownerOf, routeSpans, type RouteSpan } from "./spans";
 import { encodeWarnings, gradeWarnings } from "./warnings";
 import type { CryptoImportReport } from "./crypto/import";
 import { normaliseSecurityId } from "@/lib/security-id";
@@ -57,6 +60,13 @@ import { normaliseSecurityId } from "@/lib/security-id";
  */
 export type ImportSummary = {
   inserted: number; existing: number; internal: number; uncategorised: number;
+  /**
+   * Rows NOT imported because another Route already owns their day of the
+   * account (#84, ADR-0015, `./spans.ts`). Neither new nor already present: the
+   * bank's day is already in Khipu, delivered another way. A COUNT: the days themselves
+   * are `ImportPlan.covered`, so the two names differ and neither reads as the other.
+   */
+  coveredRows: number;
   accounts: number; warnings: string[];
   unknown: Array<{ label: string; count: number; total: number }>;
   /** Cross-account transfers matched to their other half by this import. */
@@ -69,6 +79,11 @@ export type ImportPlan = {
   accounts: Array<{ id: string; name: string; isNew: boolean }>;
   /** Date span the file covers. */
   range?: { from: string; to: string };
+  /**
+   * The days left out because another Route already delivered them, per account
+   * and per Route that owns them (#84). Empty when nothing was left out.
+   */
+  covered: CoveredDays[];
   /**
    * Positions before and after.
    *
@@ -95,6 +110,49 @@ export type ImportPlan = {
    */
   crypto?: CryptoImportReport;
 };
+
+/** One account's rows left out of an import, and the Route whose days they fall on. */
+export type CoveredDays = {
+  accountId: string; account: string;
+  /** The Route that owns these days. */
+  route: RowRoute;
+  /** First and last day of the rows left out. */
+  from: string; to: string;
+  rows: number;
+};
+
+/* ---------------------------------------------------------------------------
+   HOW THE IMPORTER FILES ONE ROW AS INTERNAL OR NOT, extracted so the bunq switch's
+   condition 3 (#86, ADR-0016) asks the SAME question of the bank connection's rows
+   that the importer will ask of them once they are filed. A second copy of this
+   logic in the comparison would agree with the importer until the day one of them
+   changed, and "internal transfers are still flagged" would then be measured by a
+   rule the import no longer follows.
+--------------------------------------------------------------------------- */
+export function classifyRow(
+  t: FetchResult["transactions"][number],
+  ctx: { accountId: string; own: ReadonlySet<string>; rules: Parameters<typeof applyRules>[0]; guard: Parameters<typeof applyRules>[2] },
+): { hit: ReturnType<typeof applyRules>; isInternal: boolean; internalReason: InternalReason | null } {
+  const structurallyInternal =
+    t.isInternal === true || (!!t.counterpartyIban && ctx.own.has(t.counterpartyIban));
+  const hit = applyRules(ctx.rules, {
+    description: t.description, counterparty: t.counterparty, accountId: ctx.accountId,
+    // The ISIN stands for the security id the row gets below; presence is
+    // what the guard reads (`lib/rules.ts` § A SPENDING RULE MUST NOT REACH
+    // A BROKER'S OWN ROWS).
+    securityId: t.securityIsin, movement: t.movement,
+  }, ctx.guard);
+  const isInternal = structurallyInternal || (hit?.marksInternal ?? false);
+  /* WHO SAYS SO, written with the flag. The adapter's own structure outranks a
+     rule (it is a fact about the statement, a rule is a pattern), and a row that
+     is NOT internal writes NULL explicitly — not `undefined` — so a re-import
+     that no longer flags a row clears the reason with it instead of leaving a
+     stale author. A `manual` row is protected from both by the storage
+     adapters' conflict clause, not here. */
+  const internalReason: InternalReason | null = structurallyInternal ? "adapter"
+    : hit?.marksInternal ? "rule" : null;
+  return { hit, isInternal, internalReason };
+}
 
 /** Thrown to unwind a dry run. Never escapes `planImport`. */
 const ROLLBACK = Symbol("dry-run rollback");
@@ -128,9 +186,14 @@ export async function planImport(
   scope: Scope,
   sourceId: string,
   result: FetchResult,
-  opts: { ownIbans?: Set<string>; fileName?: string } = {},
+  opts: { ownIbans?: Set<string>; fileName?: string; route?: RowRoute } = {},
 ): Promise<ImportPlan> {
   let plan: ImportPlan | null = null;
+  /* WHAT RUNS INSIDE THE TRANSACTION IS THE IMPORT, which is the point of this function,
+     so the only work done before it is what reads nothing: the file's date range.
+     Parsing happened before this call. Anything else that reads no database belongs
+     out here too, because everything inside holds the transaction for its whole run. */
+  const dates = result.transactions.map((t) => t.date).filter(Boolean).sort();
   try {
     await transact(scope, async (tx) => {
       /* READ INSIDE THE TRANSACTION, so "before" is the state this dry run is
@@ -138,11 +201,9 @@ export async function planImport(
          called. On Postgres it also has to be: a read on the outer store is a
          different backend and sees a different snapshot. */
       const before = await snapshotHoldings(tx, sourceId);
-      const existingAccounts = new Set(
-        (await tx.store.accounts.list())
-          .map((account) => account.sourceKey)
-          .filter((key): key is string => key !== null),
-      );
+      /* NEW MEANS NO ACCOUNT RESOLVES, by the same rule `persist` uses: an
+         account reached by its IBAN under a key from before ADR-0015 is not new. */
+      const existing = await tx.store.accounts.list();
       // Scoped explicitly rather than by an account-id prefix. A prefix is not
       // a user boundary, which is the whole lesson of the audit.
       const earliest = await tx.store.reports.earliestTransaction(sourceId);
@@ -153,20 +214,19 @@ export async function planImport(
          `inTransaction` flag threaded down from here; the split into two
          functions makes the control flow the guard instead of a boolean, so
          there is no argument a caller can pass wrongly. */
-      const summary = await persist(tx, sourceId, result, opts);
+      const { summary, covered } = await persist(tx, sourceId, result, opts);
       const after = await snapshotHoldings(tx, sourceId);
 
-      const dates = result.transactions.map((t) => t.date).filter(Boolean).sort();
       const names = new Set([...before.keys(), ...after.keys()]);
 
       plan = {
         summary,
-        accounts: result.accounts.map((a) => ({
-          id: `${sourceId}-${a.externalId}`,
-          name: a.name,
-          isNew: !existingAccounts.has(`${sourceId}-${a.externalId}`),
-        })),
+        accounts: result.accounts.map((a) => {
+          const key = accountKey(existing, sourceId, a);
+          return { id: key, name: a.name, isNew: !existing.some((e) => e.sourceKey === key) };
+        }),
         range: dates.length ? { from: dates[0]!, to: dates.at(-1)! } : undefined,
+        covered,
         holdings: [...names].map((key) => {
           const b = before.get(key), a = after.get(key);
           const status: ImportPlan["holdings"][number]["status"] =
@@ -260,18 +320,21 @@ async function rebuildPositions(
      The names come from whoever knows one: this import first, because it has
      just read them from the source; then the holding already stored, so a
      position no longer mentioned in any recent file keeps the name it had;
-     then `securities`, which is where resolution puts them. An ISIN is the
-     last resort and an honest one — it is what the row actually says.
+     then the label this reader's last price sync filed. An ISIN is the last
+     resort and an honest one — it is what the row actually says.
 
-     `securities` COMES OFF THE SHARED STORE AND NOT THE SCOPED ONE, which is
-     the signature saying what it is: one row per instrument, carrying no
-     `user_id`, so everybody who holds an ETF shares its resolution rather than
-     paying to fetch the same history. `src/domain/market.ts` argues the split. */
+     THIS READER'S LABELS, NEVER THE SHARED ROW (ADR-0041). The shared
+     `securities` row is every reader's, and its name and class came from
+     whichever reader filed it: a reader whose file carried trades and no
+     holdings took another reader's name and class for their own position, and
+     the next sync filed that class as their own. The shared list is still read,
+     for the split calendar below, which needs symbols and nothing a reader
+     said. */
   const named = new Map<string, { name: string; assetClass?: string | null }>();
   const securities = await scope.shared.securities.list();
-  for (const security of securities) {
-    named.set(security.id.toUpperCase(), {
-      name: security.name, assetClass: security.assetClass,
+  for (const label of await scope.store.securityLabels.list()) {
+    named.set(label.securityId.toUpperCase(), {
+      name: label.name, assetClass: label.assetClass,
     });
   }
   for (const holding of await scope.store.holdings.list({ accountIds })) {
@@ -513,8 +576,62 @@ function sameMembers(a: string[], b: string[]): boolean {
   return x.every((v, i) => v === y[i]);
 }
 
-/** What either entry point accepts. */
-type IngestOptions = { ownIbans?: Set<string>; since?: string; fileName?: string };
+/**
+ * What either entry point accepts.
+ *
+ * `route` is the Route this result came by (`./spans.ts`). Left out, it is the
+ * Source adapter's own (`legacyRoute`), which is right for every caller that
+ * reads a Source through its own adapter; the Aggregator's pull names its route.
+ */
+type IngestOptions = { ownIbans?: Set<string>; since?: string; fileName?: string; route?: RowRoute };
+
+/* ---------------------------------------------------------------------------
+   AN ACCOUNT BELONGS TO ITS SOURCE, KEYED ON ITS IBAN (#84, ADR-0015).
+
+   The key was `${sourceId}-${externalId}`, and the external id is the Route's:
+   bunq's own API names an account by its monetary-account id, which no
+   Aggregator can supply, so moving bunq would have made every account a second
+   row. Now the key is the IBAN wherever the bank states one, normalised (no
+   spaces, upper case) so two Routes spelling it differently still meet. An
+   account with none (a depot, a card known by its masked number) keeps its
+   Route's id and cannot change Route.
+
+   AND AN ACCOUNT KEYED BEFORE THIS RULE IS FOUND BY ITS IBAN. Every stored
+   account already holds the IBAN in `external_id` when the bank stated one; only
+   its `source_key` is from the old rule. So a row of the same Source with that
+   IBAN is the account, whatever its key says, and nothing duplicates whether or
+   not the one-off re-key (`scripts/rekey-bunq-accounts.ts`) has run. The re-key
+   makes the key agree, so this lookup stops being the one that answers. Only
+   within the Source: the institution is what `coversSources` matches on, and
+   this never moves an account from one Source to another.
+--------------------------------------------------------------------------- */
+
+/** An IBAN as Khipu compares it: no spaces, upper case. Null for none. */
+export function normaliseIban(iban: string | null | undefined): string | null {
+  const flat = (iban ?? "").replace(/\s+/g, "").toUpperCase();
+  return flat || null;
+}
+
+/** The `source_key` an incoming account lands on, among the accounts this scope owns. */
+function accountKey(owned: readonly Account[], sourceId: string, a: RawAccount): string {
+  const iban = normaliseIban(a.iban);
+  if (!iban) return `${sourceId}-${a.externalId}`;
+  const key = `${sourceId}-${iban}`;
+  if (owned.some((o) => o.sourceKey === key)) return key;
+  const legacy = owned.find((o) =>
+    o.sourceKey && o.institution === sourceId && normaliseIban(o.externalId) === iban);
+  return legacy?.sourceKey ?? key;
+}
+
+/**
+ * The stored account an incoming one is, by the rule `persist` files it under, or
+ * `undefined` when none exists yet. For a read that must find the same account the
+ * importer would without writing one (the comparison, #85).
+ */
+export function storedAccountFor(owned: readonly Account[], sourceId: string, a: RawAccount): Account | undefined {
+  const key = accountKey(owned, sourceId, a);
+  return owned.find((o) => o.sourceKey === key);
+}
 
 /**
  * Import a fetch result and net the transfers it created. The commit path.
@@ -532,7 +649,7 @@ export async function ingest(
   result: FetchResult,
   opts: IngestOptions = {},
 ): Promise<ImportSummary> {
-  const summary = await persist(scope, sourceId, result, opts);
+  const { summary } = await persist(scope, sourceId, result, opts);
 
   /* AFTER THE ROWS LAND, AND DELIBERATELY NOT INSIDE THE UNIT OF WORK.
    *
@@ -573,17 +690,21 @@ async function persist(
   sourceId: string,
   result: FetchResult,
   opts: IngestOptions = {},
-): Promise<ImportSummary> {
+): Promise<{ summary: ImportSummary; covered: CoveredDays[] }> {
+  const route = opts.route ?? legacyRoute(sourceId);
   const own = opts.ownIbans ?? new Set<string>();
   for (const a of result.accounts) if (a.iban) own.add(a.iban);
 
   const summary: ImportSummary = {
-    inserted: 0, existing: 0, internal: 0, uncategorised: 0,
+    inserted: 0, existing: 0, internal: 0, uncategorised: 0, coveredRows: 0,
     accounts: result.accounts.length, warnings: [...result.warnings], unknown: [],
   };
+  const covered = new Map<string, CoveredDays>();
   const unknown = new Map<string, { count: number; total: number }>();
   // The source's own key for an account. The row id is a surrogate; this is
   // what a re-import matches on, unique per user via accounts_user_source.
+  // The IBAN-first key is `accountKey`; this is the Route's, for rows whose
+  // account was not in this result.
   const sourceKey = (ext: string) => `${sourceId}-${ext}`;
   const accountIds = new Map<string, string>();
   const today = new Date().toISOString().slice(0, 10);
@@ -604,12 +725,14 @@ async function persist(
        fallback is now a lookup in a map this function owns rather than a query
        whose predicate somebody could forget to scope. */
     const owned = new Map<string, string>();
-    for (const account of await tx.store.accounts.list()) {
+    const ownedAccounts = await tx.store.accounts.list();
+    for (const account of ownedAccounts) {
       if (account.sourceKey) owned.set(account.sourceKey, account.id);
     }
 
+    const balances: Array<{ accountId: string; date: string; balance: number }> = [];
     for (const a of result.accounts) {
-      const key = sourceKey(a.externalId);
+      const key = accountKey(ownedAccounts, sourceId, a);
       /* UPSERT ON `(userId, sourceKey)` AND TAKE THE ID BACK, rather than
          computing an id from the source's own identifiers. Two users at the
          same bank have the same source key and must still be separate rows.
@@ -625,7 +748,10 @@ async function persist(
       const row = await tx.store.accounts.upsertBySourceKey(key, {
         name: a.name, institution: sourceId,
         kind: owned.has(key) ? undefined : a.kind,
-        currency: a.currency, externalId: a.iban ?? a.externalId,
+        currency: a.currency, externalId: normaliseIban(a.iban) ?? a.externalId,
+        /* #47: the Source's word, refreshed every import. The reader's own
+           Ownership share is a separate column no import writes. */
+        joint: a.joint === true,
       });
       accountIds.set(a.externalId, row.id);
       owned.set(key, row.id);
@@ -635,37 +761,50 @@ async function persist(
         // laziness: an adapter that just asked the bank observed the figure now,
         // and one reading a Statement observed it at that file's end date. This
         // was unconditionally `today`, which dated a July export as August.
-        const observed = a.balanceAsOf ?? today;
-        await tx.store.balances.record({
-          accountId: row.id, date: observed, balance: a.balance,
-        });
+        balances.push({ accountId: row.id, date: a.balanceAsOf ?? today, balance: a.balance });
       }
     }
 
+    /* EVERY ROW'S ACCOUNT FIRST, THEN THE SPANS OF THOSE ACCOUNTS, read once and
+       BEFORE anything below writes: a span is what other Routes had delivered
+       when this import began, so this import's own rows cannot move it. */
+    const rowAccount = (t: FetchResult["transactions"][number]) => {
+      const id = accountIds.get(t.accountExternalId) ?? owned.get(sourceKey(t.accountExternalId));
+      if (!id) throw new Error(`No account ${sourceKey(t.accountExternalId)} for this user.`);
+      return id;
+    };
+    const touched = new Set([...accountIds.values(), ...result.transactions.map(rowAccount)]);
+    const spans = await routeSpans(tx, [...touched]);
+    const spansOf = (accountId: string): RouteSpan[] => spans.get(accountId) ?? [];
+
+    /* A BALANCE IS A FACT ABOUT A DAY TOO. One observed on a day another Route
+       owns is that Route's to report, so it is not recorded: the two would be
+       the same figure if both Routes are right, and the one already there wins
+       if they are not, exactly as the rows do. */
+    for (const b of balances) {
+      if (mayDeliver(spansOf(b.accountId), route, b.date)) await tx.store.balances.record(b);
+    }
+
     for (const t of result.transactions) {
-      const accountId = accountIds.get(t.accountExternalId)
-        ?? owned.get(sourceKey(t.accountExternalId));
-      if (!accountId) {
-        throw new Error(`No account ${sourceKey(t.accountExternalId)} for this user.`);
+      const accountId = rowAccount(t);
+      /* ANOTHER ROUTE'S DAY: left out, counted and named, never compared. */
+      const owner = ownerOf(spansOf(accountId), t.date);
+      if (owner && owner.route !== route) {
+        summary.coveredRows++;
+        const k = `${accountId}\n${owner.route}`;
+        const c = covered.get(k);
+        if (!c) {
+          const name = ownedAccounts.find((o) => o.id === accountId)?.name
+            ?? result.accounts.find((a) => accountIds.get(a.externalId) === accountId)?.name ?? accountId;
+          covered.set(k, { accountId, account: name, route: owner.route, from: t.date, to: t.date, rows: 1 });
+        } else {
+          c.rows++;
+          if (t.date < c.from) c.from = t.date;
+          if (t.date > c.to) c.to = t.date;
+        }
+        continue;
       }
-      const structurallyInternal =
-        t.isInternal === true || (!!t.counterpartyIban && own.has(t.counterpartyIban));
-      const hit = applyRules(rules, {
-        description: t.description, counterparty: t.counterparty, accountId,
-        // The ISIN stands for the security id the row gets below; presence is
-        // what the guard reads (`lib/rules.ts` § A SPENDING RULE MUST NOT REACH
-        // A BROKER'S OWN ROWS).
-        securityId: t.securityIsin, movement: t.movement,
-      }, guard);
-      const isInternal = structurallyInternal || (hit?.marksInternal ?? false);
-      /* WHO SAYS SO, written with the flag. The adapter's own structure outranks a
-         rule (it is a fact about the statement, a rule is a pattern), and a row that
-         is NOT internal writes NULL explicitly — not `undefined` — so a re-import
-         that no longer flags a row clears the reason with it instead of leaving a
-         stale author. A `manual` row is protected from both by the storage
-         adapters' conflict clause, not here. */
-      const internalReason: InternalReason | null = structurallyInternal ? "adapter"
-        : hit?.marksInternal ? "rule" : null;
+      const { hit, isInternal, internalReason } = classifyRow(t, { accountId, own, rules, guard });
       const categoryId = isInternal ? null : (hit?.categoryId ?? null);
 
       if (isInternal) summary.internal++;
@@ -704,6 +843,27 @@ async function persist(
         quantity: t.quantity, pricePerShare: t.pricePerShare,
         // A fact about the event the adapter read, so a re-import refreshes it.
         movement: t.movement,
+        /* --- #47 --- NULL WHEN THE ADAPTER SAYS NOTHING, not `undefined`: these
+           are the adapter's own reading of the row, so a re-import by an adapter
+           that no longer links a tax row clears the link rather than leaving it. */
+        taxOf: t.taxOf ?? null,
+        taxCountry: t.taxCountry ?? null,
+        paidOn: t.paidOnIsin ? normaliseSecurityId(t.paidOnIsin) : null,
+        /* --- end #47 --- */
+        /* --- #150 --- NULL when the adapter states none, for the same reason as
+           the #47 facts: it is the adapter's reading of this row, so a re-import
+           that no longer states a country clears it rather than keeping a stale one. */
+        country: t.country ?? null,
+        /* --- end #150 --- */
+        /* --- #151 --- Both or neither, and NULL when the adapter states none, for
+           the reason above. The adapter already refuses a half-stated pair; this
+           holds the rule for one that forgets. */
+        ...(t.originalAmount !== undefined && t.originalCurrency
+          ? { originalAmount: t.originalAmount, originalCurrency: t.originalCurrency }
+          : { originalAmount: null, originalCurrency: null }),
+        /* --- end #151 --- */
+        // #84: which Route delivered it. Insert only; the conflict clause skips it.
+        route,
       });
       if (upserted.inserted) summary.inserted++;
       else summary.existing++;
@@ -744,7 +904,8 @@ async function persist(
       source: sourceId, fileName: opts.fileName,
       rowsInserted: summary.inserted, rowsSkipped: summary.existing,
       periodFrom: opts.since, periodTo: today,
-      note: `${summary.internal} internal, ${summary.uncategorised} uncategorised`,
+      note: `${summary.internal} internal, ${summary.uncategorised} uncategorised`
+        + (summary.coveredRows ? `, ${summary.coveredRows} on days another route covers` : ""),
       warnings: encodeWarnings(gradeWarnings(summary.warnings)),
     });
   });
@@ -753,5 +914,5 @@ async function persist(
     .map(([label, v]) => ({ label, ...v }))
     .sort((a, b) => b.total - a.total)
     .slice(0, 15);
-  return summary;
+  return { summary, covered: [...covered.values()] };
 }

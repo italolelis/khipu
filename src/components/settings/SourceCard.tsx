@@ -1,5 +1,5 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useCallback, useState, useTransition } from "react";
 import { AlertCircle, CheckCircle2, Circle, Clock, Loader2, Plug, RefreshCw, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,8 @@ import {
 import type { BackfillCost, CredentialField } from "@/lib/sources/types";
 import { callAction } from "@/lib/call-action";
 import { notifyJobsChanged } from "@/lib/job-events";
+import { useRefresh } from "@/lib/use-refresh";
+import { useSyncSettled } from "@/lib/use-sync-settled";
 import { WithAmounts } from "@/components/ui/money";
 
 export type ConnectionView = {
@@ -53,15 +55,27 @@ export function SourceCard({
   const [pending, start] = useTransition();
   const connected = connection?.status === "connected";
   const errored = connection?.status === "error";
+  /* EXPIRED IS NOT BROKEN (#82): a permission that ended on its date or was withdrawn
+     at the bank. Muted, never red, and the way back is connecting again. */
+  const expired = connection?.status === "expired";
+
+  /* "Syncing X…" is the reply from when the job started: take it back once X has
+     stopped, and re-read the card so its "Last sync" line is the result. */
+  const [syncingSince, setSyncingSince] = useState<number | null>(null);
+  const refresh = useRefresh();
+  const settled = useCallback(() => { setResult(null); setSyncingSince(null); refresh(); }, [refresh]);
+  useSyncSettled(id, syncingSince, settled);
 
   /* A sync can outlive the connection — a full backfill has taken over two
      minutes and finished, with the browser having already given up. Without
      this the rejection reached the error overlay as "Failed to fetch", which
      is both alarming and untrue: the work completed. */
-  const run = (fn: () => Promise<ActionResult>) =>
+  const run = (fn: () => Promise<ActionResult>, sync = false) =>
     start(async () => {
       const r = await callAction(fn);
       setResult(r.kind === "done" ? r.value : { ok: false, message: r.message });
+      // Only a sync that STARTED leaves a line to take back; any other reply clears the wait.
+      setSyncingSince(sync && r.kind === "done" && r.value.ok ? Date.now() : null);
       notifyJobsChanged();
     });
 
@@ -72,13 +86,14 @@ export function SourceCard({
       <div className="flex flex-wrap items-start gap-3 px-4 py-3.5">
         {connected ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[var(--pos)]" aria-hidden />
           : errored ? <AlertCircle className="mt-0.5 size-4 shrink-0 text-[var(--neg)]" aria-hidden />
+          : expired ? <Clock className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
           : <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[14px] font-semibold">{name}</span>
             <Badge variant={connected ? "secondary" : "outline"}>
-              {connected ? "connected" : errored ? "error" : "not connected"}
+              {connected ? "connected" : errored ? "error" : expired ? "expired" : "not connected"}
             </Badge>
             {Object.entries(capabilities).filter(([, v]) => v).map(([k]) => (
               <Badge key={k} variant="outline" className="font-normal">{k}</Badge>
@@ -118,7 +133,7 @@ export function SourceCard({
               >
                 {RANGES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
               </select>
-              <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => startSync(id, range))}>
+              <Button size="sm" variant="outline" disabled={pending} onClick={() => run(() => startSync(id, range), true)}>
                 {pending ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />} Sync
               </Button>
               <Button size="sm" variant="ghost" disabled={pending} onClick={() => run(() => testSource(id))}>Test</Button>

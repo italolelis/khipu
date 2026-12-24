@@ -46,7 +46,7 @@ export type PropertyDraft = Pick<
   PropertyView,
   "id" | "name" | "countryCode" | "region" | "currency" | "purchasePrice"
   | "contractDate" | "completionDate" | "handoverDate" | "address" | "areaSqm"
-  | "use" | "note"
+  | "use" | "note" | "landSharePct" | "landShareSource" | "ownershipShare"
 >;
 
 export function PropertyDialog({ existing, options, currencies, onClose, onSaved }: {
@@ -70,6 +70,13 @@ export function PropertyDialog({ existing, options, currencies, onClose, onSaved
     areaSqm: existing?.areaSqm != null ? String(existing.areaSqm) : "",
     use: existing?.use ?? "investment",
     note: existing?.note ?? "",
+    /* --- #48 --- */
+    // Asked as a percentage and stored as a fraction, so "50" is half and a
+    // reader is never asked to type 0.5.
+    ownershipPct: existing ? String(Math.round(existing.ownershipShare * 10000) / 100) : "100",
+    landSharePct: existing?.landSharePct != null ? String(existing.landSharePct) : "",
+    landShareSource: existing?.landShareSource ?? "",
+    /* --- end #48 --- */
   });
   const [more, setMore] = useState(false);
   const [pending, setPending] = useState(false);
@@ -106,6 +113,13 @@ export function PropertyDialog({ existing, options, currencies, onClose, onSaved
       areaSqm: amountOf(form.areaSqm),
       use: form.use,
       note: form.note.trim() || null,
+      /* --- #48 --- */
+      // NaN when blank or not a number, so the model refuses it in its own words
+      // rather than this form quietly keeping the old share.
+      ownershipShare: (amountOf(form.ownershipPct) ?? Number.NaN) / 100,
+      landSharePct: amountOf(form.landSharePct),
+      landShareSource: form.landShareSource || null,
+      /* --- end #48 --- */
     });
     setPending(false);
     if (!r.ok) { setError(r.message); return; }
@@ -233,6 +247,33 @@ export function PropertyDialog({ existing, options, currencies, onClose, onSaved
                 onChange={(e) => set("handoverDate", e.target.value)}
               />
             </Field>
+
+            {/* --- #48 --- */}
+            <Field label="Ownership share (%)" hint="Your part of it. A flat owned half with a partner is 50; tax forms are filed per person.">
+              <NumberInput value={form.ownershipPct} disabled={pending} placeholder="100"
+                onValueChange={(v) => set("ownershipPct", v)}
+              />
+            </Field>
+
+            <Field label="Land share (%)" hint="The part of the price that is land. Only the building depreciates.">
+              <NumberInput value={form.landSharePct} disabled={pending} placeholder="20"
+                onValueChange={(v) => set("landSharePct", v)}
+              />
+            </Field>
+
+            <Field label="Land share source" hint="Where that share came from: the contract's allocation outranks an estimate.">
+              <select
+                className={inputClass} value={form.landShareSource} disabled={pending}
+                onChange={(e) => set("landShareSource", e.target.value)}
+              >
+                <option value="">Not recorded</option>
+                <option value="contract">The purchase contract</option>
+                <option value="authority">A tax authority's method</option>
+                <option value="valuation">A valuation</option>
+                <option value="estimate">My estimate</option>
+              </select>
+            </Field>
+            {/* --- end #48 --- */}
 
             <Field label="Address" className="sm:col-span-2">
               <input

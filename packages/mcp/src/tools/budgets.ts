@@ -44,8 +44,8 @@ export const getBudgets = defineTool({
     + "With no income stated on the profile or observed in the data, both are WITHHELD with the reason, because a plan cannot be measured against nothing; a withheld figure is not zero. "
     + "`income_source` says whether income was PROFILE, OBSERVED or NONE. A `contradictions` entry is a parent whose sub-limits exceed it: neither figure is changed and one is wrong. "
     + "`under_pressure` lists budgets that committed charges (subscriptions, property) already fill or exceed. A sub-limit has `sub_limit_of`; one that is not recorded is omitted. "
-    + "Needs the khipu.budgets.read Permission.",
-  permissions: ["khipu.budgets.read"],
+    + "Needs the khipu.budgets.read and khipu.transactions.read Permissions: income and typical spend are derived from transactions.",
+  permissions: ["khipu.budgets.read", "khipu.transactions.read"],
   inputSchema: z.object({}),
   outputSchema: Budgets,
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

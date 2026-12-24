@@ -78,6 +78,8 @@ const USER: Expected = {
   wrappedDek: ["string", "null"],
   createdAt: "number",
   lastSeenAt: ["number", "null"],
+  /* ADR-0040: seconds, null until the reader ends their other credentials. */
+  sessionsValidAfter: ["number", "null"],
 };
 
 /**
@@ -102,6 +104,10 @@ const ACCOUNT: Expected = {
   externalId: ["string", "null"],
   active: "boolean",
   note: ["string", "null"],
+  /* --- #47 --- a boolean on both sides, and a share that is a float, never a string */
+  joint: "boolean",
+  ownershipShare: ["number", "null"],
+  /* --- end #47 --- */
 };
 
 /**
@@ -139,6 +145,15 @@ const TRANSACTION: Expected = {
   subscriptionLocked: "boolean",
   note: ["string", "null"],
   importedAt: "number",
+  /* --- #47 --- */
+  taxOf: ["string", "null"],
+  taxCountry: ["string", "null"],
+  paidOn: ["string", "null"],
+  /* --- end #47 --- */
+  country: ["string", "null"], // #150: ISO 3166-1 alpha-2, where the Source stated it
+  originalAmount: ["number", "null"], // #151: what a foreign payment charged
+  originalCurrency: ["string", "null"], // #151: ISO 4217, its currency
+  route: ["string", "null"], // #84: which Route delivered it
 };
 
 /**

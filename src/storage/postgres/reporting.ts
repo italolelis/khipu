@@ -27,6 +27,7 @@ import type {
   BudgetLine,
   CategoryMonth,
   CategoryNode,
+  WorkExpenseCandidate,
   CoinPosition,
   MatchCandidate,
   CategoryRecord,
@@ -41,6 +42,7 @@ import type {
   ClaimCount,
   /* -- wip/147-portfolio -- */
   DividendPaymentRow,
+  TaxIncomeRow,
   PerformanceIncome,
   SecurityTrade,
   UncategorisedSpend,
@@ -51,7 +53,7 @@ import type {
   OwnTransfer,
   MonthlySpend,
   Reporting,
-  SecurityMove,
+  RecordingSinceRow, RouteDayRow, RouteSpanRow, SecurityMove,
   SourceHolding,
   SpareCharge,
   StoreCounts,
@@ -72,6 +74,7 @@ import type {
   ViewCounts,
   /* --- khipu-private#147 --- */
   AccountCounts,
+  AccountActivityRow,
   AccountOverviewRow,
   DailyNet,
   FundingCredit,
@@ -81,11 +84,17 @@ import type {
   /* --- wip/147-ai-goals --- */
   AiSpend,
   TransactionText,
+  WindowSpendLine, // #155
   UncategorisedTransaction,
   /* --- end wip/147-ai-goals --- */
 } from "@/domain/store";
 import { withPostgresClient } from "@/db/pg";
 import { sourcePrefix, sqlIn } from "../sql";
+
+/* EVERY ROW, FOR A READ ASKED WITHOUT A `through` (#152). A date no transaction can
+   carry, bound rather than left out of the statement, so one query text serves both
+   the whole history and the Wrapped cutoff's partial month. */
+const EVERY_DAY = "9999-12-31";
 
 /**
  * The nine filter parameters, in the order the three `.sql` files number them.
@@ -241,29 +250,29 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
       return rows.map((row) => row.currency);
     },
 
-    async monthlySpend(base: string, brokers: readonly string[]): Promise<MonthlySpend[]> {
-      return read<MonthlySpend>(queries("monthly-spend"), [userId, base, [...brokers]]);
+    async monthlySpend(base: string, brokers: readonly string[], through = EVERY_DAY): Promise<MonthlySpend[]> {
+      return read<MonthlySpend>(queries("monthly-spend"), [userId, base, [...brokers], through]);
     },
 
-    async monthlyIncome(base: string, floor: number, brokers: readonly string[]): Promise<MonthlyIncome[]> {
+    async monthlyIncome(base: string, floor: number, brokers: readonly string[], through = EVERY_DAY): Promise<MonthlyIncome[]> {
       /* THE FLOOR IS BOUND AS `$3` AND IT IS A NUMBER. `pg` sends a JavaScript
          number as a numeric literal and Postgres compares it against
          `double precision` without a cast, which is what keeps this adapter's
          answer identical to SQLite's — the comparison the whole parameter exists
          for happens after conversion, on the same type, in both. */
-      return read<MonthlyIncome>(queries("monthly-income"), [userId, base, floor, [...brokers]]);
+      return read<MonthlyIncome>(queries("monthly-income"), [userId, base, floor, [...brokers], through]);
     },
 
-    async monthlyIncomeStreams(base: string, floor: number, brokers: readonly string[]): Promise<MonthlyIncomeStream[]> {
-      return read<MonthlyIncomeStream>(queries("income-streams"), [userId, base, floor, [...brokers]]);
+    async monthlyIncomeStreams(base: string, floor: number, brokers: readonly string[], through = EVERY_DAY): Promise<MonthlyIncomeStream[]> {
+      return read<MonthlyIncomeStream>(queries("income-streams"), [userId, base, floor, [...brokers], through]);
     },
 
-    async ownTransfers(base: string): Promise<OwnTransfer[]> {
-      return read<OwnTransfer>(queries("own-transfers"), [userId, base]);
+    async ownTransfers(base: string, through = EVERY_DAY): Promise<OwnTransfer[]> {
+      return read<OwnTransfer>(queries("own-transfers"), [userId, base, through]);
     },
 
-    async monthlyPayers(base: string, floor: number, brokers: readonly string[]): Promise<MonthlyPayer[]> {
-      return read<MonthlyPayer>(queries("monthly-payers"), [userId, base, floor, [...brokers]]);
+    async monthlyPayers(base: string, floor: number, brokers: readonly string[], through = EVERY_DAY): Promise<MonthlyPayer[]> {
+      return read<MonthlyPayer>(queries("monthly-payers"), [userId, base, floor, [...brokers], through]);
     },
 
     async categoryNodes(): Promise<CategoryNode[]> {
@@ -450,6 +459,19 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
       return read<UnclaimedInflow>(queries("unclaimed-inflows"), [userId]);
     },
 
+    async propertyClaimedAmong(transactionIds: number[]): Promise<number[]> {
+      if (!transactionIds.length) return [];
+      return (await read<{ id: number }>(queries("property-claimed-among"), [userId, transactionIds]))
+        .map((r) => r.id);
+    },
+
+    async workExpenseCandidates(year: number, limit: number) {
+      const rows = await read<WorkExpenseCandidate & { total: number }>(
+        queries("work-expense-candidates"), [userId, `${year}-01-01`, `${year}-12-31`, limit],
+      );
+      return { rows: rows.map(({ total: _total, ...r }) => r), total: rows[0]?.total ?? 0 };
+    },
+
     /* -- the allocation reads property needs (khipu-private#144) --------------------- */
 
     async claimCounts(kind: string): Promise<ClaimCount[]> {
@@ -526,6 +548,10 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
       return read<AccountOverviewRow>(queries("account-overview"), [userId]);
     },
 
+    async accountActivity(): Promise<AccountActivityRow[]> {
+      return read<AccountActivityRow>(queries("account-activity"), [userId]);
+    },
+
     async accountCounts(accountId: string): Promise<AccountCounts> {
       const [row] = await read<AccountCounts>(queries("account-counts"), [userId, accountId]);
       return row!;
@@ -559,6 +585,28 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
       return read<{ accountId: string; date: string }>(queries("first-transactions"), [userId, accountIds]);
     },
 
+    /* --- #84 --- */
+    async routeSpans(accountIds: string[]): Promise<RouteSpanRow[]> {
+      return read<RouteSpanRow>(queries("route-spans"), [userId, accountIds]);
+    },
+    /* --- end #84 --- */
+
+    /* --- #85 --- */
+    async routeDays(accountIds: string[], from: string, to: string): Promise<RouteDayRow[]> {
+      return read<RouteDayRow>(queries("route-days"), [userId, accountIds, from, to]);
+    },
+
+    /* --- review fixes --- */
+    async recordingSince(accountIds: string[]): Promise<RecordingSinceRow[]> {
+      return read<RecordingSinceRow>(queries("recording-since"), [userId, accountIds]);
+    },
+    /* --- end review fixes --- */
+
+    async balancesOn(accountIds: string[], day: string): Promise<Array<{ accountId: string; balance: number }>> {
+      return read<{ accountId: string; balance: number }>(queries("balances-on"), [userId, accountIds, day]);
+    },
+    /* --- end #85 --- */
+
     /* --- wip/147-ai-goals --- */
 
     async aiSpend(): Promise<AiSpend> {
@@ -589,6 +637,12 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
       return read<DividendPaymentRow>(queries("dividend-payments"), [userId]);
     },
 
+    /* --- #47 --- */
+    async taxIncome(): Promise<TaxIncomeRow[]> {
+      return read<TaxIncomeRow>(queries("tax-income"), [userId]);
+    },
+    /* --- end #47 --- */
+
     async uncategorisedSpend(brokers: readonly string[]): Promise<UncategorisedSpend> {
       const [row] = await read<UncategorisedSpend>(queries("uncategorised-spend"), [userId, [...brokers]]);
       return row!;
@@ -605,5 +659,11 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
     },
 
     /* --- end wip/147-portfolio --- */
+
+    /* --- #155 --- */
+    async windowSpend(brokers: readonly string[], from: string, through: string): Promise<WindowSpendLine[]> {
+      return read<WindowSpendLine>(queries("window-spend"), [userId, [...brokers], from, through]);
+    },
+    /* --- end #155 --- */
   };
 }

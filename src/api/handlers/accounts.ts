@@ -54,6 +54,7 @@ export function toWire(a: AccountOverview): WireAccount {
     balance_as_of: a.balanceAsOf,
     balance_source: a.balanceSource,
     derived_from: a.derivedFrom,
+    ownership_share: a.ownershipShare,
   };
 }
 
@@ -81,7 +82,10 @@ export const createAccount: Handler<"createAccount"> = async ({ request, ctx, qu
 
 export const updateAccount: Handler<"updateAccount"> = async ({ ctx, path, query, headers, body }) => {
   const w = writeCall({ query, headers });
-  const out = await updateAccountOp(need(ctx), { id: path.id, patch: body }, w.options);
+  /* #47: the wire's snake_case share onto the Service's patch; the rest are the same names. */
+  const { ownership_share, ...rest } = body;
+  const patch = { ...rest, ...(ownership_share !== undefined ? { ownershipShare: ownership_share } : {}) };
+  const out = await updateAccountOp(need(ctx), { id: path.id, patch }, w.options);
   return { status: 200, body: { ...toWire(out.account), ...w.marker() }, headers: w.headers() };
 };
 

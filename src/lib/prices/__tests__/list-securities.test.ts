@@ -46,6 +46,9 @@ test("A CORRECTED LISTING IS PRICED ON THE LISTING IT WAS CORRECTED TO", async (
   await shared.securities.upsert({
     id: SECURITY, name: `Test fund ${tag}`, isin: `LS${tag}`, assetClass: null,
   });
+  /* THE READER'S OWN, through the label their sync would file: the table lists
+     only a reader's own instruments, never the whole shared catalogue (ADR-0041). */
+  await scope.store.securityLabels.record({ securityId: SECURITY, name: `Test fund ${tag}`, assetClass: null });
   /* THE SYMBOL IS WRITTEN BY `resolve` AND NEVER BY `upsert` — the port refuses
      to let an import touch a listing a human may have corrected. */
   await shared.securities.resolve(SECURITY, {
@@ -67,7 +70,7 @@ test("A CORRECTED LISTING IS PRICED ON THE LISTING IT WAS CORRECTED TO", async (
   assert.equal(before.lastPrice, 901, "an uncorrected row reads the global listing");
   assert.equal(before.priceDays, 2);
 
-  await scope.store.securityOverrides.set(SECURITY, CORRECTED, "2044-01-03");
+  await scope.store.securityOverrides.set(SECURITY, CORRECTED, "2044-01-03", "yahoo");
 
   const after = (await listSecurities(scope)).find((s) => s.id === SECURITY)!;
   assert.equal(after.symbol, CORRECTED, "the corrected symbol is what the table prints");
@@ -87,6 +90,7 @@ test("A SECURITY WITH NO SYMBOL AT ALL IS ABSENT A PRICE, NOT PRICED AT ZERO", a
   await shared.securities.upsert({
     id: unresolved, name: `Unresolved ${tag}`, isin: `LSNONE${tag}`, assetClass: null,
   });
+  await scope.store.securityLabels.record({ securityId: unresolved, name: `Unresolved ${tag}`, assetClass: null });
 
   const row = (await listSecurities(scope)).find((s) => s.id === unresolved)!;
   assert.equal(row.symbol, null);

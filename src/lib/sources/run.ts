@@ -3,7 +3,7 @@ import type { Scope } from "@/lib/scope";
 import type { JobBeat, JobOutcome } from "@/lib/jobs";
 import { getAdapter } from "@/lib/sources/registry";
 import { isApiAdapter } from "@/lib/sources/types";
-import { getCredentials, markSynced, setStatus } from "@/lib/sources/credentials";
+import { getCredentials, markSynced, sessionSink, setStatus } from "@/lib/sources/credentials";
 import { ingest } from "@/lib/sources/importer";
 import { refreshAdviceAfterSync } from "@/lib/ai/advice";
 
@@ -23,13 +23,12 @@ import { refreshAdviceAfterSync } from "@/lib/ai/advice";
  * one, and a sync is now one more `work` function handed to it (khipu-private#248).
  *
  * `from` IS A DATE, NOT A NAMED RANGE. The button in Settings offers "recent",
- * "this year", "everything"; the automatic caller has a checkpoint and an
- * overlap and wants neither of those words. Both resolve to a date before they
- * get here, which also means this function has no opinion about which is which.
+ * "this year", "everything"; an API caller may pass a date of its own. Both
+ * resolve to a date before they get here, which also means this function has no
+ * opinion about which is which.
  *
- * A FAILURE IS RECORDED ON THE CONNECTION AND THEN THROWN. `chooseSync` will not
- * pick a connection that is not `connected`, so a revoked key is reported once and
- * left alone until somebody reconnects or presses sync.
+ * A FAILURE IS RECORDED ON THE CONNECTION AND THEN THROWN, so a revoked key
+ * reads `error` on its card until somebody reconnects.
  */
 export async function pullSource(
   scope: Scope, sourceId: string, from: string | undefined, beat: JobBeat,
@@ -46,10 +45,10 @@ export async function pullSource(
     if (!creds) throw new Error("No credentials stored for this source.");
 
     await beat({ phase: `Fetching from ${adapter.name}…` });
-    const result = await adapter.fetch(creds, { since: from });
+    const result = await adapter.fetch(creds, { since: from }, sessionSink(scope, sourceId, creds));
 
     await beat({ phase: "Filing what came back…", total: result.transactions.length });
-    const sum = await ingest(scope, sourceId, result, { since: from });
+    const sum = await ingest(scope, sourceId, result, { since: from, route: "api" });
     await markSynced(scope, sourceId);
 
     /* WHAT THE ADAPTER COULD NOT DO TRAVELS WITH THE RESULT.
@@ -84,8 +83,8 @@ export async function pullSource(
        A revalidation that cannot run (a pull started outside a request, as the
        tests do) must not turn a finished pull into a failed job. */
     try {
-      revalidatePath("/"); revalidatePath("/settings"); revalidatePath("/transactions");
-      revalidatePath("/accounts"); revalidatePath("/import");
+      revalidatePath("/"); revalidatePath("/sources/connections"); revalidatePath("/transactions");
+      revalidatePath("/accounts"); revalidatePath("/sources/import");
     } catch { /* nothing to revalidate outside a Next request */ }
   }
 }

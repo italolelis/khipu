@@ -29,6 +29,7 @@ import {
 } from "@/lib/transfers";
 import { rebuildInternalFlagsOf, type InternalFlagUpgrade } from "@/lib/internal-upgrade";
 import { checkPattern } from "@/lib/rules";
+import { DESCRIPTION_MAX_CHARS, MAX_SPLIT_PARTS, NOTE_MAX_CHARS } from "@/lib/input-bounds";
 import { refile } from "@/lib/refile";
 import { getSplits, setSplits, SplitError } from "@/db/allocations";
 import {
@@ -37,12 +38,16 @@ import {
 import { parseAccountKind } from "@/lib/schema";
 import { hasCredentials } from "@/lib/sources/credentials";
 import { institutionLabel } from "@/lib/sources/registry";
+import { accountLabel } from "@/lib/transactions/account-label";
 import {
   parseFilter, queryTransactions, type CurrencyTotal, type TransactionFilter, type TransactionRow,
 } from "@/lib/transactions/query";
 import type { Transaction, TransactionAfter } from "@/domain/store";
 import { plural } from "@/lib/format";
 import { round2 } from "@/lib/utils";
+import { taxYearOf } from "@/lib/tax/pack";
+import { today } from "@/lib/clock";
+import { workPackFor } from "./work-expenses";
 import { assertMay, defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";
 
 export { InvalidCursor };
@@ -121,18 +126,42 @@ export type TransactionsContext = {
   accounts: Array<{
     id: string; name: string; currency: string; kind: ReturnType<typeof parseAccountKind>;
     institution: string; synced: boolean;
+    /** How a row names this account: the institution with the name, "Wise EUR" (khipu-private#107). */
+    label: string;
   }>;
   /** Parts per split transaction; an absent key means "not split". */
   splitParts: Array<[number, number]>;
   span: { first: string | null; last: string | null };
   aiConnected: boolean;
+  /**
+   * The item kinds each ASKED-FOR Tax year's pack declares, for the drawer's Work expense picker (#62), keyed by year.
+   * A purchase is judged by the pack of ITS OWN year, so the open year's pack cannot stand for it: a reader who moved
+   * country has an open year with no pack and German years behind it, and reading only the open year offered no kind
+   * for any of those purchases. A year with no pack that declares any (no residence, a country with no work expenses)
+   * has an EMPTY list: the drawer then offers no way to mark one, rather than a free-text box that would accept a
+   * kind the pack cannot compute.
+   */
+  workItemKinds: Record<number, Array<{ key: string; label: string; hint: string }>>;
 };
+
+/** One Tax year's work item kinds, or none when its pack declares none. */
+async function workKindsOf(scope: Ctx["scope"], year: number): Promise<TransactionsContext["workItemKinds"][number]> {
+  try {
+    const { kinds } = await workPackFor(scope, year);
+    return kinds.map((k) => ({ key: k.key, label: k.label, hint: k.hint }));
+  } catch (e) {
+    if (e instanceof OperationRefused || e instanceof OperationNotFound) return [];
+    throw e;
+  }
+}
 
 export const getTransactionsContext = defineOperation({
   name: "getTransactionsContext",
   permission: "khipu.transactions.read",
   kind: "read",
-  run: async (ctx: Ctx, _input: void): Promise<TransactionsContext> => {
+  /** `years`: the Tax years of the purchases on screen, whose packs the Work expense picker needs. */
+  run: async (ctx: Ctx, input: { years?: number[] } | undefined): Promise<TransactionsContext> => {
+    const years = [...new Set(input?.years ?? [])].filter((y) => Number.isInteger(y));
     const { scope } = ctx;
     const cats = [...await listCategories(scope)].sort((a, b) => a.name.localeCompare(b.name));
     const accountRows = await scope.store.accounts.list();
@@ -143,6 +172,7 @@ export const getTransactionsContext = defineOperation({
         id: a.id, name: a.name, currency: a.currency,
         kind: parseAccountKind(a.kind, a.name),
         institution: institutionLabel(a.institution),
+        label: accountLabel(institutionLabel(a.institution), a.name),
         /* `synced` is what warns about the double-count: a source key this app
            did not mint means an importer sits behind the account. */
         synced: Boolean(a.sourceKey && !a.sourceKey.startsWith("manual-")),
@@ -150,6 +180,7 @@ export const getTransactionsContext = defineOperation({
       splitParts: split.map((r) => [r.transactionId, r.parts]),
       span: await scope.store.reports.transactionSpan(),
       aiConnected: await hasCredentials(scope, "openrouter"),
+      workItemKinds: Object.fromEntries(await Promise.all(years.map(async (y) => [y, await workKindsOf(scope, y)] as const))),
     };
   },
 });
@@ -176,17 +207,22 @@ export const getTransactionsContext = defineOperation({
    revoking a token asks, "what did it do".
 =========================================================================== */
 
-const toRow = (t: Transaction): TransactionRow => ({
+/** The row as the list shows it: the stored fields and the Work expense marker, which is read, never assumed absent. */
+const toRow = (t: Transaction, workExpenseYear: number | null): TransactionRow => ({
   id: t.id, date: t.date, amount: t.amount, currency: t.currency, description: t.description,
   counterparty: t.counterparty, categoryId: t.categoryId, accountId: t.accountId,
   isInternal: t.isInternal, manualCategory: t.manualCategory, isManual: t.isManual,
-  note: t.note, subscriptionId: t.subscriptionId,
+  note: t.note, subscriptionId: t.subscriptionId, country: t.country,
+  originalAmount: t.originalAmount, originalCurrency: t.originalCurrency, workExpenseYear,
 });
+
+const markerOf = async (ctx: Ctx, id: number): Promise<number | null> =>
+  (await ctx.scope.store.workExpenses.confirmedAmong([id]))[0]?.year ?? null;
 
 async function rowOf(ctx: Ctx, id: number): Promise<TransactionRow> {
   const t = await ctx.scope.store.transactions.find(id);
   if (!t) throw new Error(`Transaction ${id} vanished inside its own transaction.`);
-  return toRow(t);
+  return toRow(t, await markerOf(ctx, id));
 }
 
 export type TransactionPatch = { categoryId?: string | null; isInternal?: boolean };
@@ -206,7 +242,7 @@ export const updateTransaction = defineOperation<
     const row = await scope.store.transactions.find(id);
     if (!row) throw new OperationNotFound("No such transaction.");
     if (patch.categoryId === undefined && patch.isInternal === undefined) {
-      return { changed: false, message: "", transaction: toRow(row) };
+      return { changed: false, message: "", transaction: toRow(row, await markerOf(ctx, id)) };
     }
     if (patch.categoryId && !(await scope.store.categories.find(patch.categoryId))) {
       throw new OperationRefused("No such category.");
@@ -257,6 +293,16 @@ export const replaceTransactionSplits = defineOperation<
   kind: "write",
   target: (i) => `transaction:${i.id}`,
   run: async (ctx, { id, parts }) => {
+    /* FIRST, BEFORE A READ PER PART. The server action that calls this takes the
+       whole parts list from the browser, so only the request body bounded it: a few
+       hundred thousand parts made one category lookup each and then one synchronous
+       insert each on the one event loop. The REST schema's `maxItems` never saw it. */
+    if (parts.length > MAX_SPLIT_PARTS) {
+      throw new OperationRefused(`A transaction can be split into at most ${MAX_SPLIT_PARTS} parts.`);
+    }
+    if (parts.some((p) => (p.note?.length ?? 0) > NOTE_MAX_CHARS)) {
+      throw new OperationRefused(`A part's note is at most ${NOTE_MAX_CHARS} characters.`);
+    }
     if (!(await ctx.scope.store.transactions.find(id))) throw new OperationNotFound("No such transaction.");
     for (const p of parts) {
       if (p.categoryId && !(await ctx.scope.store.categories.find(p.categoryId))) {
@@ -313,6 +359,17 @@ export const createManualTransaction = defineOperation<
     }
     const description = input.description?.trim() ?? "";
     if (!description) throw new OperationRefused("Give it a description.");
+    /* The REST schema caps these (`TransactionCreate`), and the server action skips
+       that validator, so the Operation is where the limit holds for every caller. */
+    if (description.length > DESCRIPTION_MAX_CHARS) {
+      throw new OperationRefused(`The description is at most ${DESCRIPTION_MAX_CHARS} characters.`);
+    }
+    if ((input.counterparty?.trim().length ?? 0) > DESCRIPTION_MAX_CHARS) {
+      throw new OperationRefused(`The counterparty is at most ${DESCRIPTION_MAX_CHARS} characters.`);
+    }
+    if ((input.note?.trim().length ?? 0) > NOTE_MAX_CHARS) {
+      throw new OperationRefused(`The note is at most ${NOTE_MAX_CHARS} characters.`);
+    }
     if (!Number.isFinite(input.amount) || Math.round(input.amount * 100) === 0) {
       throw new OperationRefused("Give it a non-zero amount.");
     }
@@ -650,14 +707,13 @@ export const applyTransferNetting = defineOperation({
   permission: "khipu.transactions.write",
   kind: "write",
   target: () => "transfers",
-  changed: (out: { changed: number; ownName: number; cleared: number }) =>
-    out.changed + out.ownName + out.cleared > 0,
+  changed: (out: { written: number }) => out.written > 0,
   run: async (
     ctx: Ctx, _input: void,
-  ): Promise<{ changed: number; ownName: number; cleared: number; internalNow: number }> => {
+  ): Promise<{ changed: number; ownName: number; cleared: number; written: number; internalNow: number }> => {
     const r = await netTransfers(ctx.scope);
     // Prove it landed, rather than trusting the return value.
     const internalNow = (await ctx.scope.store.transactions.list()).filter((t) => t.isInternal).length;
-    return { changed: r.changed, ownName: r.ownName, cleared: r.cleared, internalNow };
+    return { changed: r.changed, ownName: r.ownName, cleared: r.cleared, written: r.written, internalNow };
   },
 });

@@ -21,6 +21,9 @@ import { DEFAULT_PREFERENCES } from "@/lib/preferences"; // khipu-private#437
    labelled otherwise. Pure and DB-free, so the cards and the API test both import it.
 --------------------------------------------------------------------------- */
 
+/** The longest occupation, in characters after trimming. The Operation enforces it; the box carries it. */
+export const OCCUPATION_MAX = 120;
+
 export type CardPatch = { ok: true; patch: ProfilePatch } | { ok: false; message: string };
 
 const refuse = (message: string): CardPatch => ({ ok: false, message });
@@ -73,6 +76,8 @@ export type AboutYouState = {
   /** As typed, so an empty box is distinguishable from a zero. */
   marginalRate: string;
   taxNotes: string;
+  /** As typed; blank is none. */
+  occupation: string;
   dependants: number;
   netMonthlyIncome: number;
   riskTolerance: Preferences["riskTolerance"];
@@ -87,6 +92,9 @@ export function aboutYouPatch(s: AboutYouState): CardPatch {
     ...(s.horizonDerived ? [] : [["Investment horizon", s.horizonYears] as [string, number]]),
   ]);
   if (bad) return refuse(`${bad} must be a number.`);
+  if (s.occupation.trim().length > OCCUPATION_MAX) {
+    return refuse(`Occupation is at most ${OCCUPATION_MAX} characters.`);
+  }
   /* EMPTY IS NO RATE, NOT ZERO: a manual rate the reader never typed must not become 0%. */
   const typed = s.marginalRate.trim();
   /* `|| null` here read a typed 0 as empty and saved no rate; only a blank box is no rate. */
@@ -97,6 +105,8 @@ export function aboutYouPatch(s: AboutYouState): CardPatch {
     residence: s.residence === "XX" ? null : s.residence,
     taxAnswers: s.answers,
     taxNotes: s.taxNotes.trim() || null,
+    /* NULL, NOT "": over the wire only null clears, and the Operation reads blank as none too. */
+    occupation: s.occupation.trim() || null,
     marginalRateSource: s.manualRate ? "manual" : "derived",
     marginalRate: rate,
     preferences: {

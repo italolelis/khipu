@@ -183,6 +183,49 @@ test("A TRADE WITH NO MATCHING DEBIT IS STILL IMPORTED, on an account that is no
   assert.equal(row.amount, -500);
 });
 
+test("A CREATED PURCHASE IS FILED BY THE READER'S RULES", async () => {
+  const { scope } = freshScope();
+  await scope.store.users.ensure({ name: "Crypto rules" });
+  const category = await scope.store.categories.create({
+    name: "Crypto", slug: "crypto", bucket: "invest",
+  });
+  const rule = await scope.store.rules.create({
+    pattern: "/^purchase of /i", categoryId: category.id,
+  });
+
+  await importCryptoTrades(scope, [BUY]);
+
+  const [row] = await scope.store.transactions.list();
+  assert.equal(row?.categoryId, category.id);
+  assert.equal(row?.ruleId, rule.id, "the row does not say which rule filed it");
+});
+
+test("A RULE THAT MARKS INTERNAL REACHES A CREATED PURCHASE", async () => {
+  const { scope } = freshScope();
+  await scope.store.users.ensure({ name: "Crypto internal" });
+  await scope.store.rules.create({ pattern: "/^purchase of /i", marksInternal: true });
+
+  await importCryptoTrades(scope, [BUY]);
+
+  const [row] = await scope.store.transactions.list();
+  assert.equal(row?.isInternal, true);
+  assert.equal(row?.internalReason, "rule");
+});
+
+test("A SPENDING RULE FOR ANY ACCOUNT DOES NOT REACH A CREATED PURCHASE", async () => {
+  const { scope } = freshScope();
+  await scope.store.users.ensure({ name: "Crypto guard" });
+  const category = await scope.store.categories.create({
+    name: "Shopping", slug: "shopping", bucket: "variable",
+  });
+  await scope.store.rules.create({ pattern: "/^purchase of /i", categoryId: category.id });
+
+  await importCryptoTrades(scope, [BUY]);
+
+  const [row] = await scope.store.transactions.list();
+  assert.equal(row?.categoryId, null, "an asset purchase was filed as spending");
+});
+
 test("THE POSITION IS THE SUM OF THE TRADES, at cost and unpriced", async () => {
   /* At cost, with no market value, is exactly how an unpriced security already
      appears. A holding that invented a value here would be a number the app

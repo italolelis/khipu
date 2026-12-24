@@ -26,3 +26,21 @@ export const notifyJobsChanged = () => {
  * way to reach it but this.
  */
 export const JOBS_FINISHED = "khipu:jobs-finished";
+
+/**
+ * Every poll, what is still running: the source ids of the live jobs, and when
+ * the poll was ASKED. Fired by the status indicator after each read.
+ *
+ * A SOURCE CARD SAID "Syncing bunq…" LONG AFTER bunq HAD FINISHED. The line is the
+ * reply its Sync button got when the job STARTED, and nothing ever took it back,
+ * so a card read as busy for as long as the page stayed open while the panel in
+ * the app bar said the opposite. `JOBS_FINISHED` could not fix it: it fires when
+ * EVERYTHING has stopped, and with five banks syncing, the first to finish kept
+ * saying it was busy until the slowest was done. This names each one.
+ *
+ * `askedAt` is there for a race: a poll already in flight when Sync was pressed
+ * can come back without the new job and would clear the line at once. A card only
+ * believes a poll that was asked after its own sync was acknowledged.
+ */
+export const JOBS_POLLED = "khipu:jobs-polled";
+export type JobsPolled = { askedAt: number; running: string[] };

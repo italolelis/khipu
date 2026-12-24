@@ -89,9 +89,9 @@ export interface ThemeTokens {
   border: string;
   destructive: string;
   pos: string;
-  /** The brand teal in the light palette (`#134e4a`). */
+  /** The Register green in the light palette (`#00583a`). */
   brand: string;
-  /** The brand in the dark palette (`#2dd4bf`); the page itself stays light, see below. */
+  /** The brand in the dark palette (`#69d6aa`); the page itself stays light, see below. */
   brandDark: string;
   radiusPx: number;
 }

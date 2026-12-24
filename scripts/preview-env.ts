@@ -25,9 +25,8 @@ export const PREVIEW_ENV = {
   OIDC_CLIENT_SECRET_FILE: "", OIDC_SESSION_SECRET_FILE: "", OIDC_LOGOUT_URL: "",
   AUTH0_DOMAIN: "", AUTH0_CLIENT_ID: "", AUTH0_CLIENT_SECRET: "",
   AUTH0_M2M_CLIENT_ID: "", AUTH0_M2M_CLIENT_SECRET: "",
-  /* No automatic price pulls and no automatic bank pulls. The app asks for
-     both on every page load; against the real database that writes `prices`,
-     `holdings.marketValue` and, for a source sync, transactions. */
+  /* No automatic price pulls. The app asks for one on every page load; against
+     the real database that writes `prices` and `holdings.marketValue`. A bank
+     sync is not asked for on a page load (ADR-0017), so there is no flag. */
   KHIPU_NO_AUTO_PRICES: "1",
-  KHIPU_NO_AUTO_SYNC: "1",
 } as const;

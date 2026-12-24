@@ -1,6 +1,6 @@
 # Kraken
 
-**Route:** connect · **Where:** Kraken Pro, then Khipu's **Settings → Connections**
+**Route:** connect · **Where:** Kraken Pro, then Khipu's **Sources → Connections**
 
 Connect once and Khipu fetches your coins, your cash on Kraken, and every trade, deposit and withdrawal. The key you create can only **read**: it can't trade or withdraw.
 
@@ -14,7 +14,7 @@ Connect once and Khipu fetches your coins, your cash on Kraken, and every trade,
 
    Leave everything else unticked, especially anything that can **trade** or **withdraw**. Khipu doesn't need it.
 4. Create the key. Kraken shows you an **API key** and a **private key**. The private key is shown **only once**, so copy it now. It ends in `==`.
-5. In Khipu, open **Settings → Connections**, find **Kraken**, click **Connect**, and paste the **API key** and the **Private key**.
+5. In Khipu, open **Sources → Connections**, find **Kraken**, click **Connect**, and paste the **API key** and the **Private key**.
 6. Click **Test**. It checks that both permissions are there.
 
 ## Things that trip people up

@@ -2,6 +2,7 @@ import { ownTransfersWithheld, type OwnTransfers } from "@/lib/own-transfers";
 import { cashflowMetrics, investedAboveIncome, type CashflowMetrics } from "@/lib/selectors";
 import type { Preferences } from "@/lib/preferences";
 import type { Period } from "@/lib/schema";
+import { isoDay } from "@/lib/iso-day";
 
 /* ---------------------------------------------------------------------------
    The months the headline figures are measured over, and why those.
@@ -37,9 +38,9 @@ export const BASELINE_MONTHS = 3;
 /**
  * Days without a sync before a working API source counts as a gap.
  *
- * Seven. Sources sync on page load every six hours (`sources/freshness.ts`), so
- * a week means the app has not been opened or the source quietly stopped —
- * either way the figures have aged, and saying so costs one line.
+ * Seven. A Source syncs only when the reader presses Sync (ADR-0017), so a week
+ * means nobody pressed it or the source quietly stopped — either way the
+ * figures have aged, and saying so costs one line.
  */
 export const STALE_DAYS = 7;
 
@@ -165,7 +166,6 @@ const bucketsOf = (p: Period) => {
   for (const l of p.lines) t[l.bucket] += l.amount;
   return t;
 };
-const isoDay = (epochSeconds: number) => new Date(epochSeconds * 1000).toISOString().slice(0, 10);
 /** The first day of the month after `id` (`YYYY-MM`), as `YYYY-MM-DD`. */
 const nextMonthStart = (id: string) => {
   const [y, m] = id.split("-").map(Number) as [number, number];

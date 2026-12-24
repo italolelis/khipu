@@ -33,10 +33,17 @@ import { join } from "node:path";
    IMPORT, because that is what re-appears first.
 --------------------------------------------------------------------------- */
 
-/* EVERY PANEL IS A ROUTE (khipu-private#413), so the guard reads all five pages: a forbidden read
+/* EVERY PANEL IS A ROUTE (khipu-private#413), so the guard reads every page: a forbidden read
    re-appearing on any tab is the regression, not only on the first. */
-const SETTINGS_PAGES = globSync("src/app/(dashboard)/settings/(tabs)/**/page.tsx", { cwd: process.cwd() })
+const SETTINGS_PANEL_PAGES = globSync("src/app/(dashboard)/settings/(tabs)/**/page.tsx", { cwd: process.cwd() })
   .map((f) => join(process.cwd(), f));
+/* THE RULES PAGE LEFT SETTINGS FOR TRANSACTIONS (ADR-0038) AND ITS COST CAME WITH
+   IT. `ruleDrift` is still the 202 ms read this guard exists for, and the page
+   that mounts `RulesPanel` is still where it would re-appear as an import, so the
+   page is read from its new home rather than dropped with the tab. */
+const RULES_PAGES = globSync("src/app/(dashboard)/transactions/(tabs)/rules/page.tsx", { cwd: process.cwd() })
+  .map((f) => join(process.cwd(), f));
+const SETTINGS_PAGES = [...SETTINGS_PANEL_PAGES, ...RULES_PAGES];
 const SETTINGS = SETTINGS_PAGES.map((f) => readFileSync(f, "utf8")).join("\n");
 
 /**
@@ -100,9 +107,10 @@ test("and the guard is reading the imports it thinks it is", () => {
   const imports = [...source.matchAll(/import\s*\{([^}]+)\}\s*from\s*"[^"]+"/g)]
     .flatMap((m) => m[1]!.split(",").map((s) => s.trim()));
 
-  assert.equal(SETTINGS_PAGES.length, 5, "one page per panel");
+  assert.equal(SETTINGS_PANEL_PAGES.length, 3, "one page per Settings panel");
+  assert.equal(RULES_PAGES.length, 1, "the rules page is read from the Transactions tab it moved to");
   assert.ok(imports.length > 10, `only ${imports.length} imports parsed out of the settings page`);
-  /* The page still composes the panels, so these two must be in what was read —
+  /* The pages still compose the panels, so these two must be in what was read —
      if they are not, the parse is wrong or the route has moved. */
   assert.ok(imports.includes("SettingsShell"), "the shell is not among the parsed imports");
   assert.ok(imports.includes("RulesPanel"),

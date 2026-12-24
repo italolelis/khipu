@@ -10,10 +10,11 @@ import {
   type Actor, type Permission,
 } from "@/services/operation";
 import {
-  connectSource, considerSync, disconnectSource, listConnections, requestSync, requestSyncAll,
+  connectSource, disconnectSource, listConnections, requestSync, requestSyncAll,
   testConnection, sinceFor,
 } from "@/services/sources";
 import { JobBusy } from "@/services/jobs";
+import { considerPriceRefresh } from "@/services/prices";
 
 /* ---------------------------------------------------------------------------
    SOURCES, AS A SERVICE (khipu-private#248). NO TEST HERE REACHES A BANK: the only API
@@ -186,17 +187,17 @@ test("RANGES BECOME DATES THE WAY THE SETTINGS BUTTON ALWAYS DID", () => {
   assert.ok(sinceFor("year")! < sinceFor("recent")!);
 });
 
-test("THE RANGE REACHES THE ADAPTER, AND A GIVEN DATE WINS OVER A RANGE", async () => {
+test("THE RANGE REACHES THE ADAPTER, AND A RANGE THAT IS NOT ONE IS REFUSED", async () => {
   const scope = await user();
   const s = stub();
   await connected(scope, s);
   const ctx = sessionContext(scope);
   const all = await requestSync(ctx, { sourceId: s.adapter.id, range: "all" });
   await settle(scope, all.id);
-  const dated = await requestSync(ctx, { sourceId: s.adapter.id, since: "2026-01-05" });
-  await settle(scope, dated.id);
-  assert.deepEqual(s.fetches, ["all", "2026-01-05"]);
-  await assert.rejects(requestSync(ctx, { sourceId: s.adapter.id, since: "yesterday" }), OperationRefused);
+  assert.deepEqual(s.fetches, ["all"]);
+  await assert.rejects(
+    requestSync(ctx, { sourceId: s.adapter.id, range: "yesterday" as never }), OperationRefused,
+  );
 });
 
 test("SYNC ALL STARTS ONE JOB PER CONNECTED SOURCE AND SKIPS ONE ALREADY RUNNING", async () => {
@@ -298,24 +299,29 @@ test("CONNECTING WITHOUT A REQUIRED FIELD IS REFUSED NAMING THE FIELD", async ()
   );
 });
 
-test("THE BACKGROUND TRIGGER PICKS THE STALEST DUE SOURCE, ONE AT A TIME, AND STANDS DOWN WHEN ONE RUNS", async () => {
+test("WHAT A PAGE LOAD ASKS FOR NEVER STARTS A SOURCE SYNC (ADR-0017)", async () => {
+  /* The page-load trigger is `considerPriceRefresh`, the only one left. A
+     Connection that has never synced was the stalest thing in the app and used
+     to be pulled by it; now it is left alone until the reader presses Sync. */
   const scope = await user();
-  const s = stub(); s.hold();
+  const s = stub();
   await connected(scope, s);
   const ctx = systemContext(scope);
 
-  const none = await considerSync(systemContext(await user()));
-  assert.deepEqual(none, { started: false, why: "none-due" });
+  await considerPriceRefresh(ctx, { now: new Date().toISOString() });
+  await considerPriceRefresh(ctx, { now: new Date().toISOString() });
+  await new Promise((r) => setTimeout(r, 20));
 
-  const first = await considerSync(ctx);
-  assert.equal(first.started, true);
-  assert.equal(s.fetches.length <= 1, true);
-  const again = await considerSync(ctx);
-  assert.deepEqual(again, { started: false, why: "already-running" });
+  assert.deepEqual(s.fetches, [], "the bank was never contacted");
+  assert.equal(
+    (await scope.store.jobs.listRecent(10)).filter((j) => j.kind === "sync").length, 0,
+    "no sync job was claimed",
+  );
 
-  s.release();
-  const job = (await scope.store.jobs.listRecent(5)).find((j) => j.target === s.adapter.id)!;
+  /* And the reader's own act still syncs. */
+  const job = await requestSync(sessionContext(scope), { sourceId: s.adapter.id });
   await settle(scope, String(job.id));
+  assert.equal(s.fetches.length, 1);
 });
 
 test("A TOKEN WITHOUT khipu.sources.write CANNOT SYNC, AND ONE WITH IT CAN", async () => {

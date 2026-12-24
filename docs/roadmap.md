@@ -118,7 +118,9 @@ is worse than showing nothing.
 
 ### 1.4 Settings, reorganised — DONE
 Five readings in `SUB_NAVS`, ordered by how often each is used: Connections,
-Categories & rules, Providers, Financial profile, Preferences. Settings holds
+Categories & rules, Providers, Financial profile, Preferences. (Categories & rules
+has since moved to a Transactions tab, ADR-0038, leaving four; Financial profile is now
+Your situation.) Settings holds
 configuration only (ADR-0001, khipu-private#103). Accounts became a route of its own (khipu-private#112),
 and each reading loads only its own panel. The 7,987px figure below was measured
 before the split. **Still open:** #26, where Providers goes over the word
@@ -583,6 +585,24 @@ reason, and "forecast" is on its avoid list. The view must show the agreed kind
 and the hoped-for kind apart, and never fold either into a figure presented as
 known.
 
+### 2.17 Khipu Wrapped — BUILT
+
+A yearly story of the reader's money in cards, frozen once wrapped. Designed in
+`docs/research/wrapped-proposal.md`, decided in ADR-0042, prototyped on the
+`prototype/wrapped-designs` branch. **Built for 2026** (spec #149): the snapshot
+and its API and MCP tools, the story at `/insights/wrapped/{year}` with its ten
+cards and eight animals, the share image, the Overview notice and the Insights
+listing. The 2026 design folder is pinned by a hash test. See
+[Wrapped](concepts/wrapped.md). Left for v2: net worth over the year, which has no
+history to draw from, and a model telling the story.
+
+**The hard part is that it must not restate.** Every other figure in Khipu is a
+projection of the grain and moves when a Rule does; a story the reader shared
+has to keep saying what it said. So the facts come from the same selectors as
+Cashflow on the day of wrapping, and are then never recomputed. The travel card
+also needs a country on transactions, which no adapter records yet, and which
+ships first as its own change.
+
 ---
 
 ## 3. Platform
@@ -609,7 +629,7 @@ pages reduced to calls into them — and finished by khipu-private#258: every dr
 (actions, pages, route handlers, API handlers, scripts) reaches logic only through
 `src/services`, guarded by tests that walk adapters by class. The MCP server comes
 next, in its own package, authenticating with a token — designed in ADR-0012: a thin
-client of the API in `packages/mcp`, stdio then Streamable HTTP, 42 curated
+client of the API in `packages/mcp`, stdio then Streamable HTTP, 46 curated
 tools (each named by a ticket, not one per operation) filtered by the token's Permissions, and every write dry-run first then
 confirmed with a signed, single-use handle.
 
@@ -657,10 +677,8 @@ The spec defines stdio and Streamable HTTP, with SSE surviving only as the
 request-scoped reply stream inside the latter.
 
 ### 3.3 More adapters — PARTLY DONE
-**Left:** Revolut, Interactive Brokers, Sparkasse (still in `PLANNED`), and the
-cross-currency transfer matching described below — `findTransfers` still pairs
-on equal amounts only. ADR-0016 records how banks would come through an
-aggregator.
+**Left:** Revolut, Interactive Brokers, Sparkasse (still in `PLANNED`). ADR-0016
+records how banks would come through an aggregator.
 
 Revolut, Interactive Brokers, Sparkasse. Formats already researched in `PLANNED`
 — which held those three and never held Wise or Nubank, whatever this section
@@ -670,19 +688,11 @@ Wise and Nubank matter more than their size suggests: money routed
 ING → Wise → Nubank currently leaves the app's world at the first hop and
 reappears nowhere, so it can only be classified by guessing at the ING end.
 
-**AND THE CHAIN STILL DOES NOT RECONCILE, WHICH THIS SECTION PROMISED IT WOULD.**
-Only the first hop closes. `findTransfers` pairs on `cents(amount)` equality, and
-the second hop is a round euro amount out of a Wise EUR balance against an odd-looking
-real amount into Nubank — different amount, different currency, unpairable by construction. So
-importing Wise turns "money vanishes at ING" into "money reached Wise and then
-left for somewhere unknown", and `scripts/net-transfers.ts`'s orphan diagnostic
-then points at exactly the one edge still missing. That is worth having and it is
-not reconciliation.
-
-Closing the second hop needs cross-currency matching, and Wise supplies the only
-oracle for it in any Source: `GET /transfers` states both sides of one movement —
-`sourceValue`/`sourceCurrency`, `targetValue`/`targetCurrency` and the `rate` — and
-the CSV's `Exchange To Amount` column states the target figure per row. `§ 3.3c`
+**THE SECOND HOP CLOSES ONLY APPROXIMATELY.** A euro amount out of a Wise EUR balance
+pairs with the real amount into Nubank when a name corroborates it and the two agree
+at the ECB rate. Wise supplies the only exact oracle for it in any Source:
+`GET /transfers` states both sides of one movement — `sourceValue`/`sourceCurrency`,
+`targetValue`/`targetCurrency` and the `rate` — and the CSV's `Exchange To Amount` column states the target figure per row. `§ 3.3c`
 is where that belongs; `RawTransaction` has no field today that can say "this
 outflow is the same money as that inflow".
 
@@ -693,6 +703,61 @@ bunq crypto (CSV, khipu-private#23), N26 (CSV, khipu-private#352), and a Khipu C
 pensions (khipu-private#62).
 API sources now take a range — 90 days, a year, or everything — with the
 adapter declaring what a full pull costs so the UI can warn before it hangs.
+
+### 3.3a Banks through an Aggregator — BUILT, SPIKE QUESTIONS OPEN
+The decisions are in ADR-0016 (amended 2026-12-09), with ADR-0015 and ADR-0017; the
+evidence is `docs/research/open-banking-research.md`. Enable Banking, free restricted
+mode, each user bringing their own application. Plaid is the candidate for the US
+later, not Europe. The slices, in order, each its own PR:
+
+1. **Spike** (built: the mapper and `scripts/enablebanking-probe.ts`; the runs against
+   the Mock ASPSP and the maintainer's bunq are the reader's, and their answers are
+   not recorded here, so the assumptions marked `ASSUMPTION(spike #76)` stay open).
+   The Enable Banking mapper as production code, under
+   `src/lib/aggregators/enablebanking/`, with unit tests over invented fixtures built
+   from the vendor's OpenAPI spec (both signed and unsigned amounts, a sign conflict,
+   identical same-day rows, a missing entry reference, each balance type). A thin
+   script around it (`scripts/`, on the storage-tools list) runs against the Mock
+   ASPSP and then the maintainer's bunq, writes to no database, keeps raw responses in
+   a scratch directory, and prints: a structural summary with no values, rows mapped
+   and refused by reason, how often the optional fields arrive, which date bunq fills,
+   the balance types seen, and the TLS group negotiated. No callback route: the
+   redirect points at an HTTPS URL Khipu does not serve and the `code` is pasted from
+   the address bar. It answers research § 8 and whether the vendor accepts a non-HTTPS
+   redirect.
+2. **Runtime** (built: Node 26, the Active LTS). Node 22 to the current LTS in both `Dockerfile` stages (check the
+   distroless tag exists), for hybrid post-quantum TLS. Full verification, including
+   `npm test`, since a major can break the native SQLite module.
+3. **ADR-0017** (built, #78): sync only on the reader's act; `freshness.ts`'s cadence and
+   `/internal/sources/refresh` went.
+4. **The port and Enable Banking, for banks with no existing Route** (built).
+   - Schema: Connections unique per user, Source and Route; a Consent record (session,
+     valid until, accounts, status) replaced on renewal; a single-use consent `state`
+     with a thirty-minute expiry. Both schemas, the chain, a rehearsal on a copy.
+   - Settings › Providers, "Bank connections", the one place the vendor is named:
+     (1) generate the RSA-3072 key on the server, download the public half;
+     (2) a checklist for the vendor's console (create a restricted-production
+     application, upload the key, whitelist the redirect URL shown with a copy button,
+     link your accounts); (3) paste the application id and Test, which signs a token
+     and lists banks, or names the vendor's error code. The key's age, and a
+     suggestion to rotate after a year.
+   - Settings › Connections, "Connect a bank": country (defaulting to residence), a
+     searchable bank list with beta marked, validity defaulting to the bank's maximum.
+     A row per bank: state, renew by, last sync, and what the bank actually sends.
+   - The callback route, the full-history pull, `expired` from the error code, the
+     fourteen-day renewal notice, disconnect. The fake port covers each failure case.
+5. **ADR-0015** (built): accounts keyed on IBAN, spans; bunq's accounts re-keyed once,
+   rehearsed on a copy.
+6. **bunq comparison** (built): the Aggregator Connection in comparing mode, a comparison
+   record per sync, condition 2's verdict on the bunq Connection.
+7. **Switch** (built): the reader's act once the five conditions hold; the API Route retired;
+   "revoke the key in the bunq app" stays on screen until marked done.
+
+**The hard part** is not the API, which is small and well specified. It is that the
+Consent belongs to the bank and the reader, not to Khipu: it ends on a date, can be
+withdrawn without notice, and silently narrows to what was linked in a console Khipu
+cannot see. Every one of those has to reach the screen as a stated condition rather
+than an empty table.
 
 ### 3.3b Split transactions — DONE
 

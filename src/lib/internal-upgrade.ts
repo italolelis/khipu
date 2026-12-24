@@ -1,5 +1,6 @@
 import { ADAPTERS } from "@/lib/sources/registry";
-import { applyRules, readRuleGuard, reapplyRules } from "@/lib/rules";
+import { applyRules, readRuleGuard } from "@/lib/rules";
+import { refile } from "@/lib/refile";
 import { transact, type Scope } from "@/lib/scope";
 import { netTransfers } from "@/lib/transfers";
 import type { InternalReason } from "@/domain/transactions";
@@ -64,7 +65,7 @@ export type InternalFlagUpgrade = {
   cleared: number;
   /** Pairs written and own-name legs flagged by the rebuild. */
   renetted: number;
-  /** Rows the rule sweep re-filed. */
+  /** Rows the rule sweep, and the netting around it, moved. */
   recategorised: number;
 };
 
@@ -136,7 +137,7 @@ export async function rebuildInternalFlagsOf(scope: Scope): Promise<InternalFlag
     }
 
     const net = await netTransfers(tx);
-    const recategorised = await reapplyRules(tx);
+    const recategorised = await refile(tx);
     return {
       attributed, cleared: cleared + net.cleared,
       renetted: net.changed + net.ownName, recategorised,

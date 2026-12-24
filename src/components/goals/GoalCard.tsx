@@ -175,6 +175,13 @@ export function GoalCard({ goal, currency, fundable, onDone }: {
         </p>
       )}
 
+      {/* Only beside a figure: a withheld Goal's reason above already names them. */}
+      {goal.progress !== null && goal.unknownBalance.length > 0 && (
+        <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+          Not included: {goal.unknownBalance.join(", ")} — no balance is known.
+        </p>
+      )}
+
       {confirming && (
         <div className="flex flex-wrap items-center gap-2.5 border-t border-border pt-3">
           <span className="text-[12.5px]">

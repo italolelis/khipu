@@ -53,6 +53,7 @@ import { importCryptoTrades } from "@/lib/sources/crypto/import";
 import { encodeWarnings, gradeWarnings } from "@/lib/sources/warnings";
 import { describeLimit, MAX_STATEMENT_BYTES } from "@/lib/sources/upload-limit";
 import type { Scope } from "@/lib/scope";
+import { MAX_STAGED_IMPORTS } from "@/lib/input-bounds";
 import {
   assertMay, defineOperation, OperationNotFound, OperationRefused,
   type Ctx, type RunOptions,
@@ -87,7 +88,7 @@ export type CommittedImport = {
   id: string;
   source: { id: string; name: string };
   inserted: number;
-  /** Rows already present (for the crypto export: attached to a payment already recorded). */
+  /** Rows already present (for the crypto export: attached to a recorded payment, or added by an earlier import). */
   existing: number;
   warnings: string[];
   message: string;
@@ -240,12 +241,24 @@ const recordStagedImport = defineOperation({
  */
 export async function stageImport(ctx: Ctx, input: StageInput, options: RunOptions = {}): Promise<StagedImport> {
   assertMay(ctx, "stageImport", "khipu.imports.write");
+  /* A CAP ON WHAT ONE READER CAN PARK. Each Staged Import holds its whole file (up to
+     10 MB) in the database for an hour, and nothing counted them: a loop of uploads
+     filled storage for every user, and rows were pruned only when the same user
+     staged again. Counted BEFORE the parse, so a refused upload costs no preview.
+     Concurrent uploads can overshoot by the number in flight; the bound is a
+     ceiling on parked bytes, not a quota to the file. */
+  if (await ctx.scope.store.stagedImports.countLive(nowSeconds()) >= MAX_STAGED_IMPORTS) {
+    throw new OperationRefused(
+      `You already have ${MAX_STAGED_IMPORTS} files waiting to be imported. Commit or discard some, ` +
+      `or wait up to an hour for them to expire, then try again.`,
+    );
+  }
   const { adapter, result } = await parseStatement(input.bytes, input.fileName, input.sourceId);
   let preview: ImportPlan;
   try {
     preview = adapter.id === bunqCryptoAdapter.id
       ? await cryptoPlan(ctx.scope, input.bytes, true)
-      : await planImport(ctx.scope, adapter.id, result, { fileName: input.fileName });
+      : await planImport(ctx.scope, adapter.id, result, { fileName: input.fileName, route: "statement" });
   } catch (e) {
     throw new OperationRefused(e instanceof Error ? e.message : String(e));
   }
@@ -283,15 +296,16 @@ const applyStagedImport = defineOperation({
       await recordCryptoImport(ctx.scope, row.fileName, plan);
       const r = plan.crypto!;
       out = {
-        id: row.id, source, inserted: r.created, existing: r.enriched,
+        id: row.id, source, inserted: r.created, existing: r.enriched + r.existing,
         warnings: plan.summary.warnings, message: cryptoMessage(r),
       };
     } else {
       const parsed = await adapter.parse!(asBuffer(bytes), row.fileName);
-      const sum = await ingest(ctx.scope, adapter.id, parsed, { fileName: row.fileName });
+      const sum = await ingest(ctx.scope, adapter.id, parsed, { fileName: row.fileName, route: "statement" });
       out = {
         id: row.id, source, inserted: sum.inserted, existing: sum.existing, warnings: sum.warnings,
-        message: `${adapter.name}: ${sum.inserted} new, ${sum.existing} already present.`,
+        message: `${adapter.name}: ${sum.inserted} new, ${sum.existing} already present`
+          + (sum.coveredRows ? `, ${sum.coveredRows} on days the bank connection already covers.` : "."),
       };
     }
     /* THE BYTES GO WITH THE APPLY, IN ITS TRANSACTION: an import that landed leaves
@@ -319,7 +333,7 @@ export async function commitStagedImport(
     const out = await applyStagedImport(ctx, input, options);
     if (!options.dryRun) {
       await refreshAdviceAfterSync(ctx.scope);
-      sortAfterSync(ctx.scope);
+      sortAfterSync(ctx);
     }
     return out;
   } finally {
@@ -345,12 +359,13 @@ async function cryptoPlan(scope: Scope, bytes: Uint8Array, dryRun: boolean): Pro
   const report = await importCryptoTrades(scope, trades, { dryRun });
   return {
     summary: {
-      inserted: report.created, existing: report.enriched,
-      internal: 0, uncategorised: 0, accounts: 0,
+      inserted: report.created, existing: report.enriched + report.existing,
+      internal: report.internal, uncategorised: report.uncategorised, coveredRows: 0, accounts: 0,
       warnings: [...warnings, ...report.refused.map((f) => `Row ${f.row}: ${f.reason}`)],
       unknown: [],
     },
     accounts: [],
+    covered: [],
     // At cost, and unpriced — the position the file leaves behind.
     holdings: report.coins.map((c) => ({ name: c.coin, after: c.quantity, status: "new" as const })),
     crypto: report,
@@ -361,26 +376,27 @@ async function cryptoPlan(scope: Scope, bytes: Uint8Array, dryRun: boolean): Pro
  * Put the crypto Statement in the history, since its own path skips `ingest`.
  *
  * THE SAME COLUMNS `ingest` WRITES, so the row reads like every other run in the
- * table. `enriched` is this adapter's version of "already present": a row that
- * attached itself to a payment Khipu had already recorded. NO PERIOD, because the
- * coin ledger's dates are the trades' and this branch does not summarise them.
+ * table. "Already present" is a row that attached itself to a payment Khipu had
+ * already recorded, or one an earlier import added. NO PERIOD, because the coin
+ * ledger's dates are the trades' and this branch does not summarise them.
  */
 async function recordCryptoImport(scope: Scope, fileName: string, plan: ImportPlan): Promise<void> {
   const r = plan.crypto!;
   await scope.store.imports.record({
     source: bunqCryptoAdapter.id, fileName,
-    rowsInserted: r.created, rowsSkipped: r.enriched,
+    rowsInserted: r.created, rowsSkipped: r.enriched + r.existing,
     note: `${r.read} read, ${r.enriched} attached to a payment already recorded`,
     warnings: encodeWarnings(gradeWarnings(plan.summary.warnings)),
   });
 }
 
-/** Read, enriched, created, refused — the four numbers, and never a silence. */
+/** Read, enriched, created, already present, refused — and never a silence. */
 function cryptoMessage(r: NonNullable<ImportPlan["crypto"]>): string {
   const parts = [
     `${r.read} ${r.read === 1 ? "row" : "rows"} read`,
     `${r.enriched} attached to a payment already recorded`,
     `${r.created} added`,
+    `${r.existing} already present`,
   ];
   if (r.refused.length) parts.push(`${r.refused.length} refused`);
   return `bunq crypto: ${parts.join(", ")}.`;
@@ -508,10 +524,19 @@ export const seedFromDashboardFile = defineOperation<{ raw: unknown; fileName: s
     }
 
     /* WHOLE LIST, REPLACED: `oneOffs.replace` argues why this is delete-all-then-
-       insert — the legacy export has no id of its own to match a stored row on. */
-    await scope.store.oneOffs.replace(d.oneOffs.map((o) => ({
-      periodId: o.periodId, label: o.label, amount: o.amount, date: o.date, note: o.note,
-    })));
+       insert — the legacy export has no id of its own to match a stored row on.
+
+       THE FILE NAMES A MONTH BY ITS KEY AND THE COLUMN REFERENCES `periods.id`.
+       A month with no period is refused: dropping the link instead would show the
+       one-off under EVERY month. */
+    const periodIds = new Map((await scope.store.periods.list()).map((p) => [p.key, p.id]));
+    await scope.store.oneOffs.replace(d.oneOffs.map((o) => {
+      const periodId = o.periodId === undefined ? undefined : periodIds.get(o.periodId);
+      if (o.periodId !== undefined && !periodId) {
+        throw new OperationRefused(`The one-off "${o.label}" names ${o.periodId}, which has no period.`);
+      }
+      return { periodId, label: o.label, amount: o.amount, date: o.date, note: o.note };
+    }));
     bump("oneOffs", d.oneOffs.length);
 
     /* Budgets key on the Category, keyed on the slug AND the parent: a slug

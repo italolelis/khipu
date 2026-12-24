@@ -250,13 +250,15 @@ test("an instalment in another currency is named, not summed at par", async () =
   const id = await property("Mixed", "BRL");
   await addInstalment(scope, { propertyId: id, kind: "handover", dueOn: "2099-01-01", baseAmount: 100_000 });
   await addInstalment(scope, {
-    propertyId: id, kind: "top-up", dueOn: "2099-02-01", baseAmount: 50_000, currency: "XQZ",
+    /* A real code, since an instalment's currency is checked against ISO at
+       write (X-6bbd3356c1); anything but the property's own is the case. */
+    propertyId: id, kind: "top-up", dueOn: "2099-02-01", baseAmount: 50_000, currency: "MNT",
   });
 
   const p = await only(id);
   assert.equal(p.instalmentsOutstanding, 100_000, "only the property's own currency");
   assert.equal(p.instalmentsExcluded.length, 1);
-  assert.equal(p.instalmentsExcluded[0]!.currency, "XQZ");
+  assert.equal(p.instalmentsExcluded[0]!.currency, "MNT");
 });
 
 test("correcting what was paid keeps the link to the transaction that settled it", async () => {

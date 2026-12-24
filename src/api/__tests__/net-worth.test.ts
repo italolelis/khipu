@@ -68,6 +68,25 @@ test("A RECORDED ACCOUNT GIVES KNOWN FIGURES WITH CURRENCY, AND AN ACCOUNT WITH 
   assert.deepEqual(b.excluded, [{ name: "Swiss", balance: { amount: 200, currency: "CHF" } }]);
 });
 
+test("AN ACCOUNT WITH NO KNOWN BALANCE IS NAMED IN `unvalued`, NOT SUMMED AS A ZERO", async () => {
+  const scope = await user();
+  const known = await scope.store.accounts.create({
+    sourceKey: `manual-k-${scope.userId}`, name: "Known", institution: null, kind: "checking", currency: "EUR",
+  });
+  await scope.store.balances.record({ accountId: known.id, date: "2026-01-02", balance: 300 });
+  await scope.store.accounts.create({
+    sourceKey: `manual-u-${scope.userId}`, name: "Unknown", institution: null, kind: "checking", currency: "EUR",
+  });
+
+  const r = await callApi("GET", "/api/net-worth", { headers: await bearer(scope, ["khipu.accounts.read"]) });
+  assertNoHoles(r.body);
+  const b = r.body as { net: Fig; unvalued: { name: string; reason: string }[]; derived: unknown[]; excluded: unknown[] };
+  assert.deepEqual(b.net.value, { amount: 300, currency: "EUR" });
+  assert.deepEqual(b.unvalued.map((u) => u.name), ["Unknown"]);
+  assert.ok(b.unvalued[0].reason.length > 0, "a gap says why");
+  assert.deepEqual([b.derived, b.excluded], [[], []]);
+});
+
 test("A TOKEN WITHOUT THE PERMISSION IS REFUSED, AND NOBODY READS ANOTHER USER'S WORTH", async () => {
   const alice = await user();
   const bob = await user();
@@ -89,7 +108,7 @@ const domain = (over: Partial<NetWorthData["netWorth"]> = {}, empty = false): Ne
   data: {} as NetWorthData["data"],
   netWorth: {
     liquid: 1000, investments: 5000, property: 0, pensions: 300, assets: 6300, liabilities: 1260,
-    net: 5040, leverageRatio: 20, unconvertible: [], derived: [
+    net: 5040, leverageRatio: 20, unconvertible: [], unvalued: [], derived: [
       { name: "Broker cash", currency: "EUR", balance: 700, bucket: "investments" },
     ],
     investmentsMarketValue: null, unpricedPositions: 2,

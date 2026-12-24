@@ -43,14 +43,17 @@
    to fix it. Recovery codes do not count: they are the escape hatch, not a way in.
 --------------------------------------------------------------------------- */
 import { authEnabled } from "@/lib/auth0";
+import { nowSeconds } from "@/lib/clock";
 import { managementEnabled, ManagementError } from "@/lib/auth/management-core";
 import type { Auth0User, AuthMethod } from "@/lib/auth/management";
 import {
-  assertMay, defineOperation, OperationRefused, PermissionDenied, type Ctx,
+  assertMay, defineOperation, OperationRefused, PermissionDenied, isFirstParty, type Ctx,
 } from "./operation";
 import type { SignInProof } from "@/lib/auth/recent-sign-in";
 import { assertRecentSignIn } from "./recent-sign-in";
+import { inTurn } from "./in-turn";
 import { applyTransferNetting } from "./transactions";
+import { revokeAllTokens } from "./tokens";
 
 /* LOADED ON FIRST USE, because `management.ts` is `server-only` and a module that
    cannot be imported by a test cannot be a static dependency of one: a test that
@@ -70,6 +73,13 @@ export const management = {
   createEnrollmentTicket: async (sub: string): Promise<{ ticket_id: string; ticket_url: string }> =>
     (await api()).createEnrollmentTicket(sub),
 };
+
+/**
+ * A SECOND STEP, as opposed to a way in (F-0b956b3f3e). Auth0 lists both from one endpoint;
+ * a passkey and the password are sign-in methods (khipu-private#310), removed through
+ * `removeSignInMethod` and its guards, and never counted or deleted as a second step.
+ */
+export const isSecondFactor = (m: { type: string }): boolean => m.type !== "passkey" && m.type !== "password";
 
 export type Factor = {
   id: string; type: string; name: string | null; createdAt: string | null; lastUsedAt: string | null;
@@ -113,7 +123,7 @@ function refusal(e: unknown): OperationRefused {
 
 /** The Actor check on its own, FIRST: a token must not cause an outbound call. */
 function sessionOnly(ctx: Ctx, name: string): void {
-  if (ctx.actor.kind !== "SESSION" && ctx.actor.kind !== "SYSTEM") {
+  if (!isFirstParty(ctx.actor)) {
     throw new PermissionDenied(`${name} can only be done from a signed-in session.`);
   }
 }
@@ -149,7 +159,7 @@ export const accountOverview = defineOperation({
 
     return {
       /* PASSKEYS AND THE PASSWORD ARE SIGN-IN METHODS (khipu-private#310), shown in their own section. */
-      factors: (factors ?? []).filter((f) => f.type !== "passkey" && f.type !== "password").map((f) => ({
+      factors: (factors ?? []).filter(isSecondFactor).map((f) => ({
         id: f.id, type: f.type, name: f.name ?? null,
         createdAt: f.created_at ?? null, lastUsedAt: f.last_auth_at ?? null,
       })),
@@ -174,8 +184,21 @@ export type AccountChange =
   | {
     change: "password-reset" | "two-factor-enrolment" | "two-factor-removal"
       /* khipu-private#310, written by `sign-in-methods.ts`. */
-      | "sign-in-method-added" | "sign-in-method-removed" | "google-link-started";
+      | "sign-in-method-added" | "sign-in-method-removed" | "google-link-started"
+      /* ADR-0040. */
+      | "signed-out-everywhere";
   };
+
+/**
+ * THE CHANGES THAT END ACCESS (ADR-0040): each is what an owner does to throw someone
+ * out, so each ends every credential issued before it, this device's session included,
+ * and revokes every token. Adding a way in (an enrolment, a passkey, a Google link) is
+ * not here: it ends nobody, and signing the owner out for it would only teach them to
+ * dread the button.
+ */
+const ENDS_ACCESS: ReadonlySet<AccountChange["change"]> = new Set([
+  "email", "password-reset", "two-factor-removal", "sign-in-method-removed", "signed-out-everywhere",
+]);
 
 /**
  * Mirror a change Auth0 has accepted, and say so in the audit log.
@@ -195,6 +218,13 @@ export const recordAccountChange = defineOperation({
   run: async (ctx: Ctx, input: AccountChange): Promise<{ change: AccountChange["change"] }> => {
     if (input.change === "name") await ctx.scope.store.users.ensure({ name: input.name });
     if (input.change === "email") await ctx.scope.store.users.ensure({ email: input.email });
+    /* ONE TRANSACTION WITH THE AUDIT ROW, so the log never says "removed" for a change
+       whose credentials were not ended, and a failed end leaves no row claiming it. */
+    if (ENDS_ACCESS.has(input.change)) {
+      const at = nowSeconds();
+      await ctx.scope.store.users.endSessions(at);
+      await revokeAllTokens(ctx, { at });
+    }
     return { change: input.change };
   },
 });
@@ -274,6 +304,26 @@ export const requestPasswordReset = Object.assign(
 );
 
 /**
+ * SIGN OUT EVERYWHERE (ADR-0040): every session, this one too, and every token. What an
+ * owner reaches for when they think someone else is in and do not know how; also run,
+ * through `recordAccountChange`, by each change that throws someone out.
+ *
+ * NO RECENT SIGN-IN IS ASKED, unlike the changes that add or remove a way in: this
+ * removes nothing but live credentials, and making the person who fears an intruder
+ * sign in first is asking them to wait while the intruder does not. A borrowed
+ * session pressing it signs the owner out, which signing in again undoes.
+ */
+export const signOutEverywhere = Object.assign(
+  async (ctx: Ctx): Promise<Done> => {
+    sessionOnly(ctx, "signOutEverywhere");
+    assertMay(ctx, "signOutEverywhere", "khipu.profile.write");
+    await recordAccountChange(ctx, { change: "signed-out-everywhere" });
+    return { message: "Signed out everywhere, and every token revoked." };
+  },
+  { operationName: "signOutEverywhere", permission: "khipu.profile.write" as const, kind: "write" as const, sessionOnly: true },
+);
+
+/**
  * Start enrolling a factor and return the one-time Auth0 URL to go to. Auth0 hosts
  * the enrolment screens (QR codes, WebAuthn, the recovery code); reimplementing any
  * of that against a moving spec would be a poor trade for a rounder border radius.
@@ -295,13 +345,19 @@ export const startTwoFactorEnrolment = Object.assign(
 );
 
 export const removeTwoFactor = Object.assign(
-  async (ctx: Ctx, input: { sub: string | null; methodId: string; signIn: SignInProof }): Promise<Done> => {
+  (ctx: Ctx, input: { sub: string | null; methodId: string; signIn: SignInProof }): Promise<Done> =>
+    inTurn(ctx.scope.userId, () => removeFactor(ctx, input)),
+  { operationName: "removeTwoFactor", permission: "khipu.profile.write" as const, kind: "write" as const, sessionOnly: true },
+);
+
+async function removeFactor(ctx: Ctx, input: { sub: string | null; methodId: string; signIn: SignInProof }): Promise<Done> {
     sessionOnly(ctx, "removeTwoFactor");
     assertMay(ctx, "removeTwoFactor", "khipu.profile.write");
     assertRecentSignIn(ctx, input.signIn);
     if (!input.sub || !management.enabled()) throw new OperationRefused("Removing a second step is not available on this Khipu.");
     try {
-      const methods = await management.listAuthMethods(input.sub);
+      const methods = (await management.listAuthMethods(input.sub)).filter(isSecondFactor);
+      /* Only a second step is a target: a passkey or the password id is "not here". */
       const target = methods.find((m) => m.id === input.methodId);
       if (!target) throw new OperationRefused("That second step is not on your Khipu.");
       const real = methods.filter((m) => m.type !== "recovery-code");
@@ -318,6 +374,4 @@ export const removeTwoFactor = Object.assign(
     }
     await recordAccountChange(ctx, { change: "two-factor-removal" });
     return { message: "Second step removed." };
-  },
-  { operationName: "removeTwoFactor", permission: "khipu.profile.write" as const, kind: "write" as const, sessionOnly: true },
-);
+}

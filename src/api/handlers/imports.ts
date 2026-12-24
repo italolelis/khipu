@@ -37,7 +37,8 @@ export function toWireStaged(s: StagedImport): WireStaged {
     expires_at: iso(s.expiresAt),
     preview: {
       summary: {
-        inserted: p.summary.inserted, existing: p.summary.existing, internal: p.summary.internal,
+        inserted: p.summary.inserted, existing: p.summary.existing, covered_rows: p.summary.coveredRows ?? 0,
+        internal: p.summary.internal,
         uncategorised: p.summary.uncategorised, accounts: p.summary.accounts,
         warnings: p.summary.warnings, unknown: p.summary.unknown,
       },
@@ -47,6 +48,10 @@ export function toWireStaged(s: StagedImport): WireStaged {
         name: h.name, isin: h.isin ?? null, before: h.before ?? null, after: h.after ?? null,
         status: h.status,
         delta_pct: numberFigure(h.deltaPct ?? { withheld: deltaWhy(h.before, h.after) }),
+      })),
+      // `?? []`: a preview staged before #84 is stored JSON without the field.
+      covered: (p.covered ?? []).map((c) => ({
+        account_id: c.accountId, account: c.account, route: c.route.toUpperCase(), from: c.from, to: c.to, rows: c.rows,
       })),
       extends_history_to: p.extendsHistoryTo ?? null,
       crypto: p.crypto

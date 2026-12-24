@@ -27,6 +27,7 @@ export const NetWorth = z.object({
   leverage_ratio: NumberFigure,
   excluded: z.array(Item),
   derived: z.array(Item),
+  unvalued: z.array(z.object({ name: z.string(), reason: z.string() })),
 });
 
 export const getNetWorth = defineTool({
@@ -37,6 +38,7 @@ export const getNetWorth = defineTool({
     + "Every figure is KNOWN (with its provenance) or WITHHELD (with the reason it cannot be stated); a withheld figure is not zero. "
     + "Investments are reported twice, at cost basis and at market value, and the net total counts `investments_value` (market value per priced position, cost for the rest; `investments_basis` says MARKET or MIXED). "
     + "Accounts whose currency has no stored exchange rate are listed in `excluded` and are in no total. "
+    + "Accounts with no known balance are listed in `unvalued`, with why, and are in no total either: the totals are of what is known, and an unvalued account is not an empty one. "
     + "Needs the khipu.accounts.read Permission.",
   permissions: ["khipu.accounts.read"],
   inputSchema: z.object({}),
@@ -49,6 +51,7 @@ export const getNetWorth = defineTool({
     const parts = [describeFigure("Net worth", w.net)];
     if (w.net.status === "KNOWN" && w.assets.status === "KNOWN") parts.push(`assets ${formatMoney(w.assets.value)}`);
     if (w.excluded.length) parts.push(`${w.excluded.length} account(s) excluded for want of an exchange rate`);
+    if (w.unvalued.length) parts.push(`${w.unvalued.length} account(s) not valued, no balance is known for them`);
     return success(w, `${parts.join("; ")}.`);
   },
 });

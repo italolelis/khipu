@@ -74,12 +74,12 @@ const kinds = (s: TenantState) => planTenant(s, desired).map((c) => c.kind);
 
 /* ------------------------------ the tokens ------------------------------- */
 
-test("the theme is built from the app's own tokens: brand teal and its dark step", () => {
+test("the theme is built from the app's own tokens: Register green and its dark step", () => {
   const t = readThemeTokens(css);
-  assert.equal(t.brand, "#134e4a");
-  assert.equal(t.brandDark, "#2dd4bf");
+  assert.equal(t.brand, "#00583a");
+  assert.equal(t.brandDark, "#69d6aa");
   const colors = desired.theme.colors as Record<string, string>;
-  assert.equal(colors.base_focus_color, "#134e4a");
+  assert.equal(colors.base_focus_color, "#00583a");
   assert.equal(colors.widget_background, t.card);
 });
 

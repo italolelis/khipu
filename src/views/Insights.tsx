@@ -1,6 +1,7 @@
 "use client";
 import { useState, useTransition } from "react";
-import { AlertTriangle, Check, Clock, Loader2, RefreshCw, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check, Clock, Gift, Loader2, RefreshCw, Sparkles } from "lucide-react";
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Page } from "@/components/ui/page";
@@ -63,10 +64,12 @@ const ago = (seconds: number) => {
   return `${Math.floor(hours / 24)}d ago`;
 };
 
-export function Insights({ report, advice, aiConnected }: {
+export function Insights({ report, advice, aiConnected, wrappedYears = [] }: {
   report: SignalReport;
   advice: CachedAdvice | null;
   aiConnected: boolean;
+  /** Each open Wrapped year, newest first (#161, `getWrappedYears`). Empty before 2026 opens. */
+  wrappedYears?: { year: number; wrapped: boolean }[];
 }) {
   /* THE PAGE OWNS THE ONE MODEL CALL, which is the change this arrangement is
      for. `Rethink` used to sit in the plan's own header, so it read as applying
@@ -349,6 +352,27 @@ export function Insights({ report, advice, aiConnected }: {
           findings — <span className="text-foreground">Rethink</span> rewrites both, and
           nothing else on this page changes.
         </p>
+      )}
+
+      {/* WRAPPED, ONE ROW PER OPEN YEAR (#161, proposal § 12). Last on the page: it is the
+          way back to a story, not a finding, and the words above the fold stay the
+          findings'. Nothing at all before the first year opens, so the feature stays a
+          surprise until its day. */}
+      {wrappedYears.length > 0 && (
+        <Group label="Wrapped" icon={Gift}>
+          <ul data-slot="wrapped-years" className="flex flex-col gap-1.5">
+            {wrappedYears.map((w) => (
+              <li key={w.year}>
+                <Link href={`/insights/wrapped/${w.year}`}
+                  className="flex items-center gap-3 rounded-lg bg-surface-2 px-3 py-2 text-[13px] hover:bg-muted">
+                  <span className="font-medium tnum">{w.year}</span>
+                  <span className="text-muted-foreground">{w.wrapped ? "Wrapped" : "Ready to wrap"}</span>
+                  <ArrowRight className="ml-auto size-3.5 text-muted-foreground" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Group>
       )}
 
       {money$.length === 0 && attention.length === 0 && coveredCount === 0 && (

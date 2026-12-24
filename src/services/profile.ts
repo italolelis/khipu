@@ -31,6 +31,7 @@ import {
   getProfile as readProfile, saveProfile, type Profile, type ProfilePatch,
 } from "@/lib/profile";
 import { AUTO_RULE_CONFIDENCES, type RailState } from "@/lib/preferences";
+import { OCCUPATION_MAX } from "@/lib/profile-cards";
 import { COMMON_CURRENCIES } from "@/lib/money/common-currencies";
 import { currencyName } from "@/lib/money/currency";
 import { GENERIC, JURISDICTIONS } from "@/lib/tax/registry";
@@ -49,12 +50,20 @@ const RISK = ["conservative", "moderate", "aggressive"];
 const RAIL: RailState[] = ["auto", "open", "icon"];
 const DATES = ["iso", "dmy-slash", "dmy-dot", "mdy-slash", "long"];
 
+/* AN OCCUPATION IS A FEW WORDS, AND IS CAPPED because it is later placed in a model's
+   prompt as a fact (ADR-0037). The cap is the Operation's, so an agent over the API
+   meets the same limit as the Settings box. Measured after trimming. It is declared in
+   `lib/profile-cards.ts` because the card needs it too and that file is DB-free. */
+
 function check(patch: ProfilePatch): void {
   if (patch.currency !== undefined && !/^[A-Z]{3}$/.test(patch.currency)) {
     throw new OperationRefused("A currency is three capital letters, such as EUR.");
   }
   if (patch.residence != null && !/^[A-Z]{2}$/.test(patch.residence)) {
     throw new OperationRefused("A residence is a two-letter country code, such as DE, or null for none.");
+  }
+  if (patch.occupation != null && patch.occupation.trim().length > OCCUPATION_MAX) {
+    throw new OperationRefused(`An occupation is at most ${OCCUPATION_MAX} characters.`);
   }
   if (patch.marginalRateSource !== undefined && !["derived", "manual"].includes(patch.marginalRateSource)) {
     throw new OperationRefused("marginalRateSource is derived or manual.");

@@ -114,10 +114,10 @@ rather than an exemption from it.
 
 **Conditional copy is deliberately outside it** — setup hints, field helps, preview
 strings, 889 words of it. Explanation behind a click is where explanation belongs,
-and the per-institution export hint on `/import` is that pattern chosen as the
+and the per-institution export hint on `/sources/import` is that pattern chosen as the
 answer to this very problem; budgeting it would penalise the fix.
 
-That also settled the Financial profile reading, which was 190 words. 54 of them
+That also settled the Financial profile reading (Your situation now), which was 190 words. 54 of them
 were German tax explanation rendered inline by `ProfileForm`, which builds its
 jurisdiction fields by hand and so never went through `Field` — two renderers with
 one length rule between them and the second had never heard of it. They go behind
@@ -208,9 +208,22 @@ its own container exactly as it does on a phone.
 
 **On a phone it is not a rail at all.** A 56px column against a 412px viewport
 clipped the section menu to "M", wrapped a source card to one word per line and
-pushed the document sideways by 20px. So below `sm` it becomes a horizontal strip
-under the bar: it costs height, keeps its labels, and has nothing to collapse —
+pushed the document sideways by 20px. So below `sm` it became a horizontal strip
+under the bar: it cost height, kept its labels, and had nothing to collapse —
 the one width where the toggle is genuinely absent.
+
+**The strip has since become a bottom bar** (#110, ADR-0038). Eleven sections
+scrolling sideways meant most of them were off screen, and the strip cost ~44px
+above every figure. Below `sm` the sidebar is gone and the thumb's edge holds
+five cells: Overview, one button per group, Insights. A group opens a **sheet**
+listing its sections, so every section is two taps away (the group, the section);
+Sources is a status link in the top bar ("Data current", or "N stale", from the
+same `counts.stale` the sidebar and the Sources hero read), and Settings and
+Account stay behind the avatar. The bar is built from `NAV_GROUPS` (`BOTTOM_BAR`),
+never a second list. A sheet is a disclosure rather than `Drawer`'s modal: Escape
+closes it and returns focus, Tab leaves it, nothing is trapped. The frame pads its
+foot by `--bottom-bar-clear` (the bar plus the safe-area inset) so the last row of a
+table is never beneath it. A section's own readings stay the tab strip under its title.
 
 `FRAME` in `src/lib/navigation.ts` holds the numbers and derives the breakpoint
 from them; `frame.test.ts` holds the stylesheet to them — including that the media
@@ -353,6 +366,13 @@ the most destructive thing it could do.
 `Earn £25`, a badged chat bubble, and the avatar — plus an `Upgrade` pill in
 the leading slot. Keep it to exactly one avatar. The moment a second thing
 lands there it becomes a growth surface.
+
+**Where it sits now (#102, ADR-0038).** The avatar is at the foot of the sidebar,
+with the owner's name beside it, and opens Account, Settings and Sign out
+(`AVATAR_MENU` in `lib/navigation.ts`). Neither Account nor Settings is a sidebar
+row: the rail lists places that show money. On a phone the rail is a strip with no
+foot, so the app bar keeps one avatar there, and `display: none` on the other
+means a screen only ever has one account menu.
 
 ### 5. Truncate and delegate, rather than collapse
 
@@ -520,10 +540,9 @@ would let it.
    Columns are derived from the count, never passed. Five tiles cannot lay out
    as one row: they draw three-then-two and read as two grids that failed to
    line up. A fifth tile means the page has not decided what matters.
-   **The overview's row is the one outside the hero card**: it sits directly
-   under it with a timeframe in its header, because a control on the score card
-   would read as moving a score that does not move (§ The overview's top, after
-   MyCFO). One row, four tiles, still.
+   **The overview's row is the three terms of Left over**, inside the lead
+   card under the figure they make (§ The overview's top, after MyCFO). One row,
+   at most four tiles, still.
 4. **Assist — the one AI affordance.** One per page, one shape, always below
    the figures. See below.
 5. **Sections — everything else**, in `Section`. Not a hand-rolled
@@ -532,7 +551,7 @@ would let it.
    same paragraph set at a different line height depending on which file it was
    written in.
 
-### The hero is one card, in a display face, over a monospace meta line
+### The hero is one card, in a display face, over a quiet note
 
 Applied August 2026. Three changes, and the first is the only structural one.
 
@@ -550,13 +569,14 @@ card is the shell's first child and the hero is its*. Both are asserted, because
 second alone would let a notice slide above the number inside the card — moving it
 there turns six tests red.
 
-**A serif for the figure, a monospace for the line under it.** The number this app
-exists to report should not be set in the same face as the sentence qualifying it.
-The meta line — as-of date, position count, currency, coverage — is monospace
-because it is machine-reported fact; the withheld *reason* stays in the body face,
-because that is the app explaining itself in a sentence. Setting a sentence in mono
-makes it look like output, and setting facts in prose makes them look like an
-opinion.
+**A display face for the figure, the sans for the line under it.** The number this app
+exists to report should not be set in the same face as the sentence qualifying it. The
+note under it is the body face, because it is the app explaining itself in a sentence,
+and it carries amounts, which are never mono (ADR-0039). The one exception is a note
+that is only provenance, a day or a source's name ("latest day 6 Jun · 5 accounts at 2
+institutions"): the caller says `provenance` and it is set in the mono. The first
+version of this section had every note in mono, and the screens showed sentences and
+amounts set as log output.
 
 **A system stack, not a webfont.** `next/font/google` fetches at build time and
 self-hosts, which is fine at runtime and wrong here: a self-hosted app whose build
@@ -748,6 +768,24 @@ screen, with no explanation, is what makes a reader stop trusting *every*
 figure. The gap is stated with its size and its cause, and the check is live:
 it renders whenever the two diverge by more than 2%.
 
+### "Committed" names its scope, and the scopes are added up in one place (#118)
+
+"Already committed" meant subscriptions over twelve months on the Overview; a typical
+month beside a twelve-month total that included property instalments on Cashflow; and
+subscriptions and insurance a year, with other recurring costs in a section below, on
+Subscriptions. Each was right about what it summed and none said what that was.
+
+A label that says "committed" says what is committed, in words from
+`COMMITMENT_SCOPES` (`lib/planning/ladder.ts`), so no page describes the same set two
+ways. A shut section carries its scope in the title and any shortfall in a badge,
+because a shut section shows neither its description nor its body.
+
+The scopes are added up on Cashflow's Committed tab, and the ladder is the same list
+partitioned, not a third computation: every `ExpectedCharge` declares its scope, the
+Overview and Subscriptions timelines are `monthsOfScope` over the outlook, and
+`commitmentLadder` sums in cents so the rows equal the total. Each figure prints once on
+that tab: the typical month in the hero, the twelve-month total on the ladder.
+
 ### No engagement KPI
 
 Plum's happiest reviewers are explicit about this: *"I like to mute the
@@ -810,7 +848,12 @@ questionable decision traces to that, and none of it applies here.
 2. **A referral CTA in the nav bar.**
 3. **A persistent red badge that means nothing.** Reviewers are specific:
    *"I have to launch and close the app several times for the annoying red
-   number to disappear, only for it to come back next time."*
+   number to disappear, only for it to come back next time."* The rail has two
+   counts that are not this, and the difference is the rule: each is a number of
+   things waiting that the reader can clear (Transactions' Review queue, and the
+   stale Sources, which is the count of the one figure the Sources page opens on), each is absent at zero rather than shown as `0`, and which
+   rows may carry one is the table `RAIL_COUNT_ROWS`. Insights is not in it, and
+   `rail-counts.test.ts` fails if it is.
 4. **A "suggested actions" carousel** that ranks by the vendor's margin.
 
 **From getquin, read in August 2026.** A better product than Plum and refused on
@@ -864,155 +907,283 @@ had. The lesson is **never run two backends**.
 
 ## The overview's top, after MyCFO
 
-Applied October 2026. The maintainer shared a screenshot of MyCFO's dashboard — a
-product still on a waitlist ([mycfo.com.pt](https://www.mycfo.com.pt/) describes
-its own home as net worth, runway and savings rate, and alerts that arrive
-unasked) — and liked how quickly its top reads and how plainly it says what to
-do. The health score stayed the hero, by the maintainer's instruction. What changed is
-everything between it and the charts.
+The Overview opens on **Left over**: money in, less what was spent, less what was
+invested, over the Closed months the page's timeframe names, as a typical month. It is
+the money that was given no job (`GLOSSARY.md`). The health score is beside it. This is
+what is built; ADR-0039 is the decision, and the history of how the top got here is at
+the end, because three of its rules were learned by getting them wrong.
 
-**Taken, four things.**
+**What the top is, in order.**
 
-1. **Its cash-flow snapshot, promoted to the row under the figure.** MyCFO
-   subtracts its way to "cash left to allocate" halfway down the page. It is the
-   most digestible thing on it — a reader checks it by subtracting — so here it is
-   the row directly under the score: *Money in − Spent − Invested = Left over*, a
-   month, by default over the same twelve closed months the score's Monthly flow
-   checks read and against the same lines. It replaced the "Where each month's income goes"
-   meters, which printed the same figures a screen lower.
-2. **Its attention banner, across the page, directly under the figures.** "3
-   transactions need your attention · Review queue" is § 1's Stripe pattern —
-   things whose state clears when you act — so it earns the place. It replaced the
-   narrow "Also worth your attention" card, which sat last in its row. It counts
-   what it names, each finding is its own link, and when nothing is lit it says so
-   rather than vanishing.
-3. **The tile shape.** A glyph in a circle tinted with the tile's chart colour,
-   a small-caps label, the figure, one plain note — and the whole tile a way in:
-   money in opens Cashflow, spent Budget, invested Portfolio, left over Goals. The
-   glyph is `Stat`'s opt-in `icon`; tiles without one are unchanged. The tiles in
-   a row are one height whatever their notes, which the maintainer noticed before any
-   test did. **The note is a share of income on every tile after the first**, and
-   the three add to exactly 100 — left over takes the rounding (`asPrinted`), as
-   it takes the money's. **A line missed is money a month**: "day-to-day €120 a
-   month over 30%", "€300 a month short of 20%" — a sum to act on, where "33%,
-   over 30%" was a figure to interpret. A line kept is not mentioned.
-4. **A timeframe**, asked for by the maintainer once the rest was built, in the shape
-   of a picker they liked elsewhere: presets in groups beside a grid, a custom
-   range applied with a button (`ui/range-picker.tsx`, meant to become the one
-   way a span of time is chosen in this app). It moves **what looks back** — the
-   tiles, the month-by-month chart, where day-to-day money went — and nothing
-   about now or next. **The score does not follow it**: a number that changed
-   with a dropdown would be several scores wearing one name. That is also why the
-   tiles left the hero card for a section of their own, with the picker in its
-   header: a control on the score card would read as moving the score.
+1. **A greeting and the timeframe.** "Welcome back, Ana", first name only, never the
+   email the profile falls back to and never a time of day. Under it, *Here's where
+   your money went over the last 12 months*, which names what the picker moves. The
+   picker is on the greeting's line, top-aligned with the name, and nowhere else. It is
+   the one route allowed anything above its figure: `GREETING_ROUTES` in
+   `lib/page-contract.ts`, checked by the source guard, the render contract and the
+   browser loop.
+2. **The lead card.** Left over is the card's `Hero`: the page's one `h1` and its first
+   `hero-value`. Its note says what it is a share of and of which months: "40% of income,
+   not spent or invested · a typical month, Aug 2025–Jul 2026". Beside it, in the same
+   card, the financial health score, as an `h2` and its own `score-value`, so the page
+   has one headline and the score is a second reading beside it rather than a rival.
+   Under both, the stat row is the three terms Left over is made of: **Money in, Spent,
+   Invested**. A reader checks the subtraction by reading across. Each term is a way in:
+   money in and invested open the All tab already filtered to the window, spent opens
+   Budget. Left over has no link, because it is a difference of sets of rows and the tab
+   filters one set at a time.
+3. **What needs you, the month in flight, what you own**, one row of three. When a
+   bank has stopped syncing the month card is absent and the row is two, so no hole sits
+   in its middle.
+4. **Month by month, where your money comes from, where day-to-day money goes**, and the
+   committed year ahead.
 
-   **Months, not days, and a grid of months, not a calendar.** Every figure here
-   is built from closed months, so the presets are calendar months, quarters and
-   years and the custom range is a range of months; a week's money flow is mostly
-   noise, since income lands once a month. And `date-input.tsx` records why this
-   app does not hand-build a day calendar — the keyboard model, the week start, the
-   screen-reader semantics. A twelve-button month grid has the smaller half of
-   that problem, and the picker handles it: arrow keys, the range announced. A page
-   that needs days needs a day panel written beside the grid.
+**Left over is one function** (`leftOver`, `lib/selectors.ts`), computed in TypeScript
+and never by a model. It takes a window's totals and the months they span, and answers
+with a typical month's figure and the window's whole. Cashflow's "Where every euro went" card reads the same
+function (#117), for its Left over column and the Sankey's Left over group, and `moneyFlow` in `lib/pillars.ts` reaches it for the lines it judges
+each part against, so the two surfaces cannot print different figures under one name. An
+empty window is withheld with its reason, never printed as zero. A negative is kept,
+never clamped: investing larger than what remained was paid from money already held, and
+a floor would hide it. A window with no money in has an amount and no share, because a
+share of nothing is not zero. It is not the savings rate: investing counts toward saving
+and is already subtracted here, so a month can save a fifth of its income and leave
+nothing over.
 
-   **Closed months only, and a window that reaches past them says so**: "This
-   year" in October reads Jan–Aug with "Sep 2026 not closed yet" beside it, and a
-   window with nothing closed in it is one withheld tile with the reason.
+**"Where every euro went" has two readings in one card** (Cashflow, Month tab; #117).
+The split bar leads: one bar over Fixed, Invested, Day-to-day and Left over, and four
+columns of figures under it, so the amounts are read without tracing a ribbon. The
+Sankey is the second reading, behind the card's own switch (a switch that redraws the
+same data stays in its card). It is two levels by default, income to groups; the reader
+opens one group at a time, and the group shows its six largest categories and Other,
+whose amount is the sum of what it absorbed. The cap is a parameter of the pure model
+(`buildSankey`'s `expanded` and `cap`, `components/charts/sankey-model.ts`), so the
+drawing renders what the model returns and the screen-reader list names the same
+nodes. A month that spent more than it earned keeps its negative Left over in the
+column and draws no segment for it.
 
-   **A window is queried when it is picked.** The first build shipped every closed
-   month with the page and summed in the browser; the maintainer asked for the window to
-   be fetched once chosen, which is this file's own rule for a panel the browser
-   picks. The page reads the window it opens on, and a pick asks
-   `/internal/overview/flow` for exactly that one — never the overview, whose
-   analyses are the slow part of the page — while the old figures stay, dimmed and
-   `aria-busy`, until the new ones land. The URL is written with `replaceState`.
+**One timeframe, and every card that looks back reads it.** The page has one picker
+(`ui/range-picker.tsx`): presets in groups beside a grid of months, a custom range applied
+with a button. It moves the lead figure and its terms, where the money comes from, the
+month by month chart and where day-to-day money went. It does not move what looks at now
+or ahead: the score, what needs you, the month in flight, what you own, and the committed
+year. A number that changed with a dropdown would be several scores wearing one name.
+The income card used to carry its own switch (year to date, last month, a monthly
+average) and an equation row restating the card in a third shape, so a reader could not
+say which period a figure covered; both are removed, not hidden, and the card shows a
+typical month of the page's window. The window is in the URL (`?period=` or
+`?from=&to=`), and no look-back card writes a parameter of its own.
 
-   **It also surfaced a gap the score already had**, which is worth knowing even
-   though the page no longer says it: a window from before an account's records
-   began reads as a trickle of income and an overspend — correct for what was
-   recorded, and false. A note naming such accounts shipped for one round and the
-   owner removed it ("not helpful… sometimes less is more"); the fix that matters
-   is importing the older history.
+**Months, not days, and a grid of months, not a calendar.** Every figure here is built
+from Closed months, so the presets are calendar months, quarters and years and the
+custom range is a range of months. `date-input.tsx` records why this app does not
+hand-build a day calendar: the keyboard model, the week start, the screen-reader
+semantics. **A window reaching past the Closed months says so**: "This year" in
+October reads Jan–Aug with "Sep 2026 has not closed yet" beside it, and a window with
+nothing closed in it is the lead figure withheld, with the reason.
 
-**Refused, each for a rule this file already keeps.**
+**A window is queried when it is picked.** The page reads the window it opens on, and a
+pick asks `/internal/overview/flow` for exactly that one, never the overview, whose
+analyses are the slow part of it. That answer carries the income card's streams too, so
+one pick moves every card in one round trip. The old figures stay, dimmed and
+`aria-busy`, until the new ones land, and the URL is written with `replaceState`.
+Playwright's "a timeframe asks for its window alone, never the page" guards this.
+
+**What needs you is a ranked list, and a gap in the data comes first.** A bank that has
+stopped syncing is a row ahead of every finding, "a gap in the data since", because
+every figure under it is short until it is fixed and advice drawn from short figures
+may be wrong. Then the money findings, largest a year first, then what is severe: the
+order `/insights` ranks them. Four at most. A finding's sentence and workings stay on
+`/insights`.
+
+**What you own is a composition bar.** Net worth is the card's figure and one bar under
+it shows each kind of asset as a length, which a reader compares accurately where an
+angle is not, with a legend carrying every amount. A debt is drawn as a claim on the
+bar. The card does not follow the timeframe.
+
+**Taken from MyCFO, and refused.** MyCFO's dashboard (a product on a waitlist; its own
+home is net worth, runway and savings rate, and alerts that arrive unasked) was the
+reference for the top in October 2026. Its cash-flow snapshot, subtracting its way to
+"cash left to allocate", is what the lead card now is; its attention banner is the
+ranked list; its timeframe is the picker. Refused, each for a rule this file already
+keeps:
 
 | MyCFO has | Why not here |
 |---|---|
 | Five tiles | One row, at most four (§ The order) |
 | Net worth "+$8,430 vs last year" | There is no honest net-worth history (§ above); the portfolio's own year stays labelled as the portfolio's |
 | "Taxes set aside" | No defensible figure: a tax pack gives a marginal rate, not a liability, and silence is the answer for an unknown one |
-| Income by source, income outlook | Sections, not the top — and an income forecast needs recurring income detected, which the app does not do yet |
+| Income by source, income outlook | Income by source is a section here; an income forecast needs recurring income detected, which the app does not do yet |
 
-**Then the maintainer looked at it, and three refusals became decisions.** The
-greeting came back ("I like the greetings thing"), with the timeframe beside it
-at the top — "the filter being on top makes it easier to resonate and identify" —
-and the verdict sentence and the sync notice left the score card as "way too
-verbose": "the cards are much nicer". So:
+**Three things the owner decided, and they hold.** The greeting stays (it was refused,
+then asked for back: "the filter being on top makes it easier to resonate and
+identify"). The verdict sentence and the sync notice are not in the lead card ("way too
+verbose": the cards are nicer). And the note naming accounts whose records start after
+the window was removed ("not helpful... sometimes less is more"); the fix that matters
+is importing the older history. A window from before an account's records began reads
+as a trickle of income and an overspend, which is correct for what was recorded and
+false about the household.
 
-- **The tiles sit beside the score, in its card.** Under it they left the right half
-  of the card empty, which the maintainer called "a waste"; `Page`'s `statsBeside` lays a
-  narrow figure and a two-by-two stat row side by side on a wide screen, with the
-  figure still the card's first child. The "Where the money went" heading went with
-  the old group: the greeting says it.
-- **The overview greets, above the score card.** "Welcome back, Ana", and under it
-  *Here's where your money went over the last 12 months* — what the timeframe moves,
-  not "your financial picture", because the score beside it does not follow the
-  picker. It is the one route allowed anything above its figure, and it is a named
-  register for the reason `TITLE_ROUTES` is one: `GREETING_ROUTES` in
-  `lib/page-contract.ts`, checked by the source guard, the render contract and the
-  browser loop. First name only; never the email the profile falls back to.
-- **The banner is cards, and it holds what the score card used to.** The top
-  finding is its first card — its title and the one figure that makes it worth a
-  look, "€570 a year" rather than a paragraph and a line of workings — and a bank
-  that stopped syncing is a card ahead of every finding, "a gap in the data since"
-  the day it stopped, opening Connections. The sentence and its provenance are on `/insights`,
-  a click away. The score card holds the score.
+**One reading to know about.** The tiles' "a month" is the average over the chosen
+window, the score's twelve Closed months by default, because that is what its flow
+checks read and a saved bonus is real saving. The month-so-far card's "a typical month"
+is the three-month median the gauges use (`lib/baseline.ts`). They are labelled
+differently on purpose; they are not meant to agree.
 
-**One reading to know about.** The tiles' "a month" is the average over the
-chosen window — the score's twelve closed months by default, because that is what
-its flow checks read and a saved bonus is real saving. The month-so-far card's "a
-typical month" is the three-month median the gauges use (`lib/baseline.ts`). They
-are labelled differently on purpose; they are not meant to agree.
-
-**Measured on a copy of the real database**, a bank out of sync, `main` against
-this change on the same copy: desktop 1.90 → 2.07 screens and 115 → 143 words above
-the fold — under the budget itself, as it already was, so the stale `/` line left
-`OVER_BUDGET`; phone 3.56 → 3.74 screens, against a line of 3.75. Four tiles stacked
-one per row measured 3.81 and failed it, which is why `StatRow` lays four out two by
-two on every page and a `Stat` label wraps rather than truncating; the timeframe's
-group then cost a header row, paid for by a small icon in the label row on a phone
-and a note whose account names fold. The margin is thin and the sync state moves
-it: with every bank synced the month-so-far card shows and the page is about a
-fifth of a screen longer — on `main` as here. With the greeting and the cards the page measured
-3.75 on the phone — at its line exactly — so the overview's phone line moved to
-4.0, with the reason recorded beside it in `tests/smoke.spec.ts`; with the tiles
-then moved beside the score it measures 1.86 screens and 111 words above the fold
-on the desktop and 3.62 on the phone. A window is one request of about 110ms, where
-the whole page is about 430ms. Every other route measured the same words and height as `main`.
+**Words above the fold.** The word budget binds here as on every route (160 above the
+fold, `WORD_BUDGET` in `tests/smoke.spec.ts`), and the phone line is 4.0 screens. The
+lead card replaced a score-led card of four tiles by a Left over hero, a score aside
+and three tiles, and moved net worth out of the score into the card that shows what is
+owned. The measurement belongs to the integration branch's browser run, on a copy of a
+real database, and is recorded beside the ceiling in `tests/smoke.spec.ts`.
 
 ---
 
 ## Typography and colour
 
-From the HIG, applied to a hero figure Apple has no named style for:
+> **Register (ADR-0039) is built:** the palette, the three faces, sentence-case labels and
+> the ink band. This section describes what is in the code; the decision and the options
+> it weighed are in the ADR.
 
-- **Hero number:** ~46px semibold, neutral ink, proportional figures. Not
-  tabular — a lone number has no neighbour to align to and tabular spacing
-  reads as a typewriter at that size.
-- **Its label:** small caps above the number, so the number terminates the
-  reading.
-- **Everything in a column:** tabular figures (`.tnum`). Also anything that
-  ticks in place, and chart axis labels.
-- **Never Ultralight or Thin.** *"avoid Ultralight, Thin, and Light, which can
-  be difficult to see."* A hero in Ultralight reads as elegant in a mockup and
-  fails in sunlight.
-- **Colour is for direction and status, never for magnitude.** The Apple Card
-  balance is neutral ink; the delta chips in Stocks are coloured. `tone.ts` is
-  the only place that maps a semantic tone to a colour.
-- **Contrast:** 4.5:1 to 17pt, 3:1 above 18pt or bold. For custom colours in
-  dark mode Apple asks for **7:1** on small text.
-- **Locale trap:** green-up/red-down inverts in China. Not a problem today,
-  worth knowing before adding a locale.
+### The faces, by what the content is
+
+| Face | Used for | Where it is set |
+|---|---|---|
+| **Schibsted Grotesk** (`font-display`) | **Figures**: the hero, stat tiles, table amounts, chart values | 400 and 600; `tnum` in a column or a row of tiles, never on the lone hero figure (§ Figures) |
+| **Instrument Sans** (`font-sans`, the page default) | prose, labels, headings, controls | 400, 500, 600 |
+| **DM Mono** (`font-mono`) | **dates and provenance**: as-of lines, identifiers, patterns, key fingerprints. A hero note only when the caller says `provenance` and the note is nothing but a day or a source's name | 400 |
+
+The line is about content, not size, and one rule is absolute: **no amount is set in
+the mono.** Mono says "this was measured, not written"; money is not a log line. Digits
+line up through tabular numerals on the display face instead. The EvilCharts tooltip
+and Sankey labels printed amounts in mono upstream, and are edited to the display face
+(listed in `src/components/evilcharts/README.md`).
+
+The files are vendored in `src/app/fonts/` with their SIL OFL licences, and
+`src/app/fonts.ts` loads them with `next/font/local`, so the build and the browser make
+no font request. Only the weights the source uses are shipped. `font-bold` is used three
+times and resolves to the 600 face; it was not worth a file. `globals.css` § The faces
+carries the full argument, including why this replaced the old system serif.
+
+### Figures
+
+- **Hero number:** ~46px semibold in the display face, **proportional**, neutral ink.
+  It was tabular for a while (#101, "one rule: every figure is tabular"), and Schibsted
+  Grotesk's tabular set gives the comma and the point a digit's advance: at 46px every
+  thousands separator printed as a hole, "€3 , 608", on every page. A lone figure has no
+  column to align to, which is what tabular figures are for. So the rule is by where the
+  figure sits, not "every figure": **in a column or a row of tiles, tabular** (`.tnum`);
+  **alone at display size, proportional**. Stat tiles (22px, read as a row) stay tabular
+  and do not show the gap. The same holds for every lone figure at 24px and up (net
+  worth and income on Overview, a tax figure, a Grant's pair), and
+  `design-system.test.ts` refuses a class string that sets one large and tabular.
+- **Its label:** sentence case above the number, in the label face, so the number
+  terminates the reading. See *Labels* below.
+- **Everything in a column:** tabular figures (`.tnum`). Also anything that ticks in
+  place, and chart axis labels.
+- **Never Ultralight or Thin.** *"avoid Ultralight, Thin, and Light, which can be
+  difficult to see."* A hero in Ultralight reads as elegant in a mockup and fails in
+  sunlight. The lightest weight loaded is 400.
+
+### Labels are sentence case, untracked, in every shared primitive
+
+A label is the label face (`font-sans`) at medium weight, a step smaller than the text
+it labels, set as written: `Net worth`, not `NET WORTH`, and no letter-spacing. Tracked
+capitals above every figure were the most common tell of a machine-made screen, and in
+the Insights severities they were the loudest text in the list.
+
+| Where | Size | Set in |
+|---|---|---|
+| Hero label (the page's `h1`) | 13px | `ui/hero.tsx` |
+| Stat label | 12px | `ui/stat.tsx` |
+| Group heading | 12.5px | `ui/group.tsx` |
+| Table head | 11.5px | `ui/data-table.tsx` |
+| Insights severity and horizon | 11.5px, first letter capitalised | `SignalRow`, `Advice` |
+| Sidebar group heading | 12px | `chrome/sidebar.tsx` |
+
+- **The rule is on the primitive, not the call site.** A new label asks `Stat`, `Hero`,
+  `Group` or `DataTable` for the look. A hand-rolled `<tr>` head or `<h3>` label copies
+  the classes in the table above, and never `uppercase` or `tracking-*`.
+- **A value that is data stays as it is.** A severity arrives lowercase (`critical`) and
+  is shown with its first letter capitalised by `first-letter:uppercase`; an ISIN or a
+  currency code is capitals because it is written that way, not because a label is.
+- `src/views/__tests__/band.test.tsx` asserts that a page built from the shared
+  primitives renders no `uppercase` or `tracking-wide`.
+
+### The ink band
+
+Every route with a figure opens on the band: the `Page` template's hero card
+(`data-slot="hero-card"`, now also `data-band="ink"`), with the figure in paper white and
+the stat row, verdict, notices and figure inside it. It is not a per-view component:
+`Page` draws it, so no route can open a different way, and the slot order and every
+page-contract guard are unchanged.
+
+- **Light:** ink (`--band`, `#0c1c16`) with the tiles one step up (`--band-tile`). The one
+  dark mass on a paper page.
+- **Dark: raised, never inverted.** `--band` is `--surface-2`, two steps above the ground
+  (ground, card, then the band), and the tiles one step above that. A paper-white slab
+  on a night page would be the loudest thing on the screen.
+- **The mechanism is the `dark` class on the band.** It puts the night tokens on the
+  element in both themes, so `Hero`, `Stat`, `Callout`, `Money`, the tone classes and the
+  chart slots inside follow with no knowledge of the band, and Tailwind's `dark:` variants
+  flip with them. `globals.css` § The ink band points `--surface-2`, `--secondary`,
+  `--border` and `--input` at the band's own steps, so tiles and dividers stay visible
+  against a fill that is not the card. The `--band*` tokens are on `:root` and `html.dark`,
+  not `.dark`, so the light band is not re-resolved to the night fill.
+- **A title route draws no band.** `TITLE_ROUTES` (`/settings`, `/account` and the rest)
+  lead with `PageTitle` and nothing around it.
+- **The band does not change the `h1`.** The hero label is still the page's one `h1`, and
+  the hero is still the card's first child.
+- **The figure stays 46px at 600.** The approved mock sets it larger and bolder; the page
+  contract measures it at 46px on every route, and Schibsted ships 400 and 600 only, so a
+  heavier cut would be a new file for a number the contract already fixes.
+- **Contrast inside the band, measured:** text 15.7:1 on ink and 13.1:1 on the dark band;
+  muted text 7.2:1 on ink, 5.8:1 on a light-mode tile and 5.6:1 on a dark-mode tile.
+  `--pos` and `--neg` take their night steps there: 5.8:1 and 5.4:1 on ink, 4.6:1 and
+  4.3:1 on a dark-mode tile. The `neg` figure is just under 4.5:1 on that tile at small
+  sizes (a stat's delta line); its amounts are 22px or more, where 3:1 is the bar. The
+  tile is deliberately only a step above the band for this reason.
+
+### The palette
+
+Paper, ink and one green, from the approved mock; the tokens keep their names, so no
+component changed. Values are in `src/app/globals.css`, each with its OKLCH source.
+
+| Token | Light | Night |
+|---|---|---|
+| `--background` | paper `#faf7ef` | `#091611` |
+| `--card` / `--popover` | `#fffdf9` | `#111f1a` |
+| `--surface-2` / `--secondary` / `--muted` | `#f2f1e5` | `#1d2b26` / `#111f1a` / `#111f1a` |
+| `--foreground` / `--primary` | ink `#0c1c16` | `#f4f2ea` |
+| `--muted-foreground` | `#54655d` | `#99a9a1` |
+| `--border` / `--input` | `#d8d9cb` | `#2b3934` |
+| `--brand` / `--ring` | `#00583a` | `#69d6aa` |
+
+The night palette is not drawn in the mock. It is Register's own hue (170, a green-black)
+stepped for a dark surface: ink becomes the ground, paper becomes the text, and surfaces
+rise by lightness with the chroma held, so the theme reads as one material and not as grey.
+
+- **The chart slots, `--pos`, `--neg` and `--destructive` are not Register's.** A gain
+  and a loss keep their own colours; the mock's own note says green stays brand only.
+- **The brand is a green, and `--pos` is a green,** so they are separated by depth, not
+  hue, and the brand is never set on a figure. The mock's value sat at ΔE 13.4 from
+  `--pos`, under the 15 floor, so the light brand is stepped to `oklch(40% .10 165)`
+  (ΔE 15.7); the night brand is ΔE 17.8 from its nearest slot.
+- **Validated with the palette script, both modes,** against the card surface (what a
+  chart is drawn on). The eight slots pass lightness, chroma, CVD and the normal-vision
+  floor. The light-mode contrast WARN on three slots (`#e87ba4`, `#eda100`, `#1baf7a`)
+  predates Register and is why those charts carry visible labels or a table view. The
+  brand is an identity colour, not a series, so the script's lightness band and chroma
+  floor do not apply to it; its separation is the ΔE above.
+- **Text contrast, measured:** ink on paper 16.4:1, muted text on paper 5.8:1 and on the
+  card 6.1:1; night 16.5:1 and 7.5:1 on the ground, 6.0:1 on `--surface-2`.
+- **Colour is for direction and status, never for magnitude.** The Apple Card balance is
+  neutral ink; the delta chips in Stocks are coloured. `tone.ts` is the only place that
+  maps a semantic tone to a colour.
+- **Contrast:** 4.5:1 to 17pt, 3:1 above 18pt or bold. For custom colours in dark mode
+  Apple asks for **7:1** on small text.
+- **Locale trap:** green-up/red-down inverts in China. Not a problem today, worth knowing
+  before adding a locale.
 
 ---
 

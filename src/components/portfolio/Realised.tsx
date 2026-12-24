@@ -156,7 +156,7 @@ export function Realised({ r, currency, hasTrades }: {
          others, which is the drift the split was tested against. */
       actions={
         <div className="text-right" data-testid="realised-net">
-          <div className="text-[10.5px] font-medium tracking-wide text-muted-foreground uppercase">
+          <div className="text-[11.5px] font-medium text-muted-foreground">
             Net realised
           </div>
           <div className={`text-[19px] leading-tight font-semibold tnum ${
@@ -199,7 +199,7 @@ export function Realised({ r, currency, hasTrades }: {
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-[12.5px]" data-testid="realised-years">
           <thead>
-            <tr className="text-[10.5px] tracking-wide text-muted-foreground uppercase">
+            <tr className="text-[11.5px] font-medium text-muted-foreground">
               <th className="border-b border-border px-2 py-2 text-left">Year</th>
               <th className="border-b border-border px-2 py-2 text-right">Sales</th>
               <th className="hidden border-b border-border px-2 py-2 text-right sm:table-cell">Proceeds</th>

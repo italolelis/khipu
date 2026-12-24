@@ -198,6 +198,25 @@ export async function loadFxRates(g: GlobalScope): Promise<FxRates> {
   return fxRatesFrom(await g.shared.fx.rates());
 }
 
+/** Index of the last date on or before `date`, -1 for none. */
+function lastOnOrBefore(series: FxSeries, date: string): number {
+  // The same search `closeAsOf` runs over a price series. Linear would be ~2,000
+  // steps per conversion here, and the performance pass converts on every day of
+  // every holding.
+  let lo = 0, hi = series.dates.length - 1, hit = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (series.dates[mid]! <= date) { hit = mid; lo = mid + 1; } else { hi = mid - 1; }
+  }
+  return hit;
+}
+
+/** The date of the rate `rateOn` would use; null when there is none. */
+export function rateDateOn(rates: FxRates, quote: string, date: string): string | null {
+  const series = rates.get(normaliseCurrency(quote));
+  return series?.dates[series ? lastOnOrBefore(series, date) : -1] ?? null;
+}
+
 /**
  * Units of `quote` per 1 EUR, on or before `date`. A pure lookup.
  *
@@ -215,14 +234,7 @@ export function rateOn(rates: FxRates, quote: string, date: string): number | nu
   const series = rates.get(c);
   if (!series) return null;
 
-  // The last date on or before `date`, the same search `closeAsOf` runs over a
-  // price series. Linear would be ~2,000 steps per conversion here, and the
-  // performance pass converts on every day of every holding.
-  let lo = 0, hi = series.dates.length - 1, hit = -1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (series.dates[mid]! <= date) { hit = mid; lo = mid + 1; } else { hi = mid - 1; }
-  }
+  const hit = lastOnOrBefore(series, date);
   if (hit < 0) return null;
 
   const rate = series.rates[hit]!;

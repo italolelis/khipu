@@ -53,7 +53,7 @@ const ACTION_OK = `
 const GOOD: Record<string, string> = {
   "src/services/accounts.ts": SERVICE,
   "src/app/accounts/actions.ts": ACTION_OK,
-  "src/app/(dashboard)/accounts/page.tsx": `import { getAccountsOverview } from "@/services/accounts";`,
+  "src/app/(dashboard)/sources/(tabs)/page.tsx": `import { getAccountsOverview } from "@/services/accounts";`,
   "src/app/(dashboard)/layout.tsx": `import { getFrame } from "@/services/system";`,
   "src/app/internal/jobs/route.ts": `import { listJobs } from "@/services/jobs";`,
   "src/api/handlers/accounts.ts": `import { listAccounts } from "@/services/accounts";`,
@@ -63,6 +63,12 @@ const GOOD: Record<string, string> = {
 test("A CLEAN REPOSITORY PASSES (the control that gives every failure below its meaning)", () => {
   assert.deepEqual(checkAdapters(fake(GOOD), {}), []);
   assert.equal(adapterFiles(fake(GOOD)).length, 6);
+});
+
+test("THE PROXY IS AN ADAPTER: it is walked, and the scope and a hand-built context are refused in it", () => {
+  const proxy = `import { scopeFor } from "@/lib/scope";\nimport { sessionContext } from "@/services/operation";`;
+  const problems = checkAdapters(fake({ ...GOOD, "src/proxy.ts": proxy }), {});
+  assert.deepEqual(problems, ["src/proxy.ts: imports @/lib/scope; go through @/services instead"]);
 });
 
 /* ------------------------- the import, in every spelling ------------------- */
@@ -113,7 +119,7 @@ const BAD = `import { db } from "@/db";`;
 for (const [cls, path] of [
   ["a server action", "src/app/accounts/actions.ts"],
   ["a hyphenated actions file", "src/app/widgets/thing-actions.ts"],
-  ["a page", "src/app/(dashboard)/accounts/page.tsx"],
+  ["a page", "src/app/(dashboard)/sources/(tabs)/page.tsx"],
   ["a layout", "src/app/(dashboard)/layout.tsx"],
   ["an internal route", "src/app/internal/jobs/route.ts"],
   ["a public route", "src/app/ready/route.ts"],
@@ -173,9 +179,10 @@ test("AND THE CHECK READ THE FILES IT CLAIMS TO, by class and by name", () => {
   const read = adapterFiles(real);
   assert.ok(read.length > 100, `only ${read.length} adapter files found; the walk lost its place`);
   for (const must of [
-    "src/app/accounts/actions.ts", "src/app/(dashboard)/accounts/page.tsx", "src/app/(dashboard)/layout.tsx",
+    "src/app/accounts/actions.ts", "src/app/(dashboard)/sources/(tabs)/page.tsx", "src/app/(dashboard)/layout.tsx",
     "src/app/internal/prices/refresh/route.ts", "src/app/ready/route.ts", "src/app/categories/budget-actions.ts",
     "src/api/handlers/accounts.ts", "scripts/import.ts", "scripts/_scope.ts", "scripts/migrate-data.ts",
+    "src/proxy.ts",
   ]) {
     assert.ok(read.includes(must), `${must} was not among the files checked`);
   }

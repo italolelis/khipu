@@ -1,16 +1,16 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
-import { Lightbulb, ListChecks, ShieldCheck } from "lucide-react";
+import { useState, useTransition } from "react";
+import { Lightbulb, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Hero } from "@/components/ui/hero";
 import { Page } from "@/components/ui/page";
 import { Assist } from "@/components/ui/assist";
 import { Callout, Empty, Section } from "@/components/ui/section";
-import { Dt } from "@/components/ui/date-text";
 import { Money } from "@/components/ui/money";
 import { CategoryPicker } from "@/components/category-picker";
-import { confirmModelRule, discardModelRule, reviseModelRule, settleGroup } from "@/app/transactions/actions";
+import { ReviewCard, reviewGroupId, useReviewQueue, type ReviewGroupView } from "@/components/transactions/ReviewCard";
+import { confirmModelRule, discardModelRule, reviseModelRule } from "@/app/transactions/actions";
 import { resolveHeldAction, sortUncategorisedAction } from "@/app/ai/actions";
 import { isSpend } from "@/lib/buckets";
 import { useRefresh } from "@/lib/use-refresh";
@@ -23,17 +23,16 @@ import { useRefresh } from "@/lib/use-refresh";
    words as well as a 0: "nothing to review" is an answer, and a blank or a dash
    would read as "could not tell".
 
-   UP NEXT WITHOUT JUMPING. The server orders groups totally (biggest queue, then
-   key), so the list does not shuffle between reads. This component keeps one
-   thing: the keys the reader skipped this visit. The current group is the first
-   not skipped; settling one makes the server drop it, and the next simply becomes
-   current. Nothing is reordered by clicking.
+   THE WORKING CARD IS NOT HERE ANY MORE (khipu-private#107). One merchant, the
+   category picker and the two ways to settle it moved to
+   `components/transactions/ReviewCard.tsx`, because the All ledger works the same
+   queue inline and a second copy would drift. This view keeps what only this tab
+   has: the model Rules to confirm, what the model held back, and the "Up next"
+   list, which jumps the shared card to a group.
 
-   TWO BUTTONS, AND THE DIFFERENCE IS WRITTEN ON THEM. "Just these" files this
-   group's rows by hand and writes no Rule. "These and future ones" writes a Rule
-   in the reader's name and applies it, so a later import from the merchant is
-   filed without being asked. The Rule matches the merchant text anywhere in a
-   description or counterparty, so the button says so rather than hiding it.
+   TWO BUTTONS, AND THE DIFFERENCE IS WRITTEN ON THEM (in the card). "Just these"
+   files this group's rows by hand and writes no Rule. "These and future ones"
+   writes a Rule in the reader's name and applies it.
 
    MODEL RULES (khipu-private#418, ADR-0031). A Rule the model wrote on its own files rows
    before anyone looked, so it is listed here with what it filed (count and money,
@@ -43,9 +42,8 @@ import { useRefresh } from "@/lib/use-refresh";
    up as work. "Sort what's left" asks the model for more; it says first that what
    it writes is unconfirmed and lands in this list.
 
-   THE CATEGORIES OFFERED FOLLOW THE SIGN of the group's total, as the ledger's
-   picker does: a salary filed under Groceries lands on the wrong side of the
-   cashflow and still looks ordinary.
+   THE CATEGORIES OFFERED TO A MODEL RULE'S MOVE FOLLOW THE SIGN of what it filed,
+   for the reason the card's picker does.
 --------------------------------------------------------------------------- */
 
 export type ModelRuleView = {
@@ -58,10 +56,7 @@ export type HeldProposalView = {
   pattern: string; category: string; confidence: "high" | "medium" | "low"; reason: string;
 };
 
-export type ReviewGroupView = {
-  merchantKey: string; merchant: string; currency: string;
-  count: number; first: string; last: string; total: number;
-};
+export type { ReviewGroupView };
 type Cat = { id: string; name: string; bucket: string; parentId?: string | null };
 
 function ModelRuleRow({ rule, categories, disabled, onDone }: {
@@ -154,38 +149,10 @@ export function TransactionsReview({
   held: HeldProposalView[];
   aiConnected: boolean;
 }) {
-  const [skipped, setSkipped] = useState<Set<string>>(new Set());
-  /** The group the reader jumped to from "Up next"; null means the server's order. */
-  const [focus, setFocus] = useState<string | null>(null);
-  const [categoryId, setCategoryId] = useState("");
-  const [flash, setFlash] = useState<{ ok: boolean; message: string } | null>(null);
-  const [pending, start] = useTransition();
+  const queue = useReviewQueue(groups, categories);
+  const { flash, setFlash, pending, upNext, jumpTo } = queue;
   const [sorting, startSort] = useTransition();
   const refresh = useRefresh();
-
-  const idOf = (g: ReviewGroupView) => `${g.merchantKey}\u0000${g.currency}`;
-  const queue = useMemo(() => groups.filter((g) => !skipped.has(idOf(g))), [groups, skipped]);
-  const current = (focus ? queue.find((g) => idOf(g) === focus) : undefined) ?? queue[0];
-  const upNext = queue.filter((g) => g !== current).slice(0, 5);
-  const offered = useMemo(
-    () => current ? categories.filter((c) => (current.total < 0) === isSpend(c.bucket)) : [],
-    [categories, current],
-  );
-
-  const settle = (future: boolean) => {
-    if (!current || !categoryId) return;
-    start(async () => {
-      const r = await settleGroup(current.merchantKey, current.currency, categoryId, future);
-      setFlash(r);
-      if (r.ok) { setCategoryId(""); setFocus(null); refresh(); }
-    });
-  };
-  const skip = () => {
-    if (!current) return;
-    setSkipped(new Set(skipped).add(idOf(current)));
-    setFocus(null);
-    setCategoryId("");
-  };
 
   return (
     <Page
@@ -247,55 +214,19 @@ export function TransactionsReview({
       {rowCount === 0 ? (
         reviewCount === 0 && <Empty>Nothing to review. A new import that leaves rows without a Category will queue them here.</Empty>
       ) : (
-        <Section
-          title={current ? <span data-slot="review-merchant">{current.merchant}</span> : "Skipped for now"}
-          icon={ListChecks}
-          description={current
-            ? <>
-                {current.count.toLocaleString()} transaction{current.count === 1 ? "" : "s"} ·{" "}
-                <Dt iso={current.first} />{current.first === current.last ? "" : <> to <Dt iso={current.last} /></>} ·{" "}
-                <Money n={current.total} currency={current.currency} decimals />
-              </>
-            : "You skipped every group on this page. Skipping only hides it until you reload."}
-          actions={current ? <Button size="sm" variant="secondary" onClick={skip} disabled={pending}>Skip</Button> : undefined}
-        >
-          {current ? (
-            <div className="flex flex-col gap-3">
-              <CategoryPicker
-                label="Category" value={categoryId} onChange={setCategoryId}
-                categories={offered} disabled={pending}
-                leading={[{ value: "", label: "Choose a category" }]}
-                className="h-9 w-full max-w-xs px-3 text-[13px]"
-              />
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="secondary" disabled={!categoryId || pending} onClick={() => settle(false)}>
-                  Just these {current.count.toLocaleString()}
-                </Button>
-                <Button size="sm" disabled={!categoryId || pending} onClick={() => settle(true)}>
-                  These and future ones
-                </Button>
-              </div>
-              <p className="text-[12px] text-muted-foreground">
-                "Just these" files this group by hand and writes no rule. "These and future ones" also writes a rule
-                for “{current.merchant}” that files any later transaction mentioning it.
-              </p>
-            </div>
-          ) : (
-            <Button size="sm" variant="secondary" onClick={() => setSkipped(new Set())}>Show them again</Button>
-          )}
-        </Section>
+        <ReviewCard queue={queue} />
       )}
 
       {upNext.length > 0 && (
         <Section title="Up next" description={`${Math.max(groupCount - 1, 0).toLocaleString()} more merchants after this one`}>
           <ol className="flex flex-col divide-y divide-border text-[13px]">
             {upNext.map((g) => (
-              <li key={idOf(g)} className="py-0.5" data-record>
+              <li key={reviewGroupId(g)} className="py-0.5" data-record>
                 {/* A button, not a link: choosing a group is state on this page, and it
                     changes nothing in the data. */}
                 <button
                   type="button" data-slot="up-next-pick" disabled={pending}
-                  onClick={() => { setFocus(idOf(g)); setCategoryId(""); }}
+                  onClick={() => jumpTo(g)}
                   className="flex w-full items-center justify-between gap-3 rounded px-1 py-1 text-left hover:bg-surface-2"
                 >
                   <span className="truncate">{g.merchant}</span>

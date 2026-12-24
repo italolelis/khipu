@@ -18,7 +18,6 @@ import type { SignInMethod, SignInMethods as Data } from "@/services/sign-in-met
 const EXPORTS_KEY = Number(process.versions.node.split(".")[0]) >= 23 ? "exports" : "namedExports";
 mock.module("@/app/account/actions", {
   [EXPORTS_KEY]: {
-    passkeyAdded: async () => ({ ok: true, message: "Passkey added." }),
     removeSignInMethod: async () => ({ ok: true, message: "Removed." }),
     requestPasswordReset: async () => ({ ok: true, message: "Sent." }),
     startGoogleLink: async () => ({ ok: true, url: "/auth/login" }),

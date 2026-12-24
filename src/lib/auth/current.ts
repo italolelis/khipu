@@ -1,10 +1,12 @@
 import { cookies } from "next/headers";
 import { hasSignInProvider, resolveAuthConfig, type OidcConfig } from "./config";
-import { readOidcSession, OIDC_COOKIE, oidcIdentityKey } from "./oidc";
+import { readOidcSession, OIDC_COOKIE, OIDC_SIGNED_OUT_COOKIE, oidcIdentityKey } from "./oidc";
 import { auth0, authEnabled } from "@/lib/auth0";
 import { signedInAtOf, type SignInProof } from "@/lib/auth/recent-sign-in";
 import { globalScope, scopeFor, type Scope, type UserId } from "@/lib/scope";
-import { resolveOidcSignIn, resolveSignIn, type SignInProfile, type SignInResult } from "@/lib/auth/sign-in";
+import {
+  auth0SessionCreatedAt, resolveOidcSignIn, resolveSignIn, type SignInProfile, type SignInRefusal, type SignInResult,
+} from "@/lib/auth/sign-in";
 
 /* ---------------------------------------------------------------------------
    Who is making this request.
@@ -46,6 +48,23 @@ export class EmailUnconfirmedError extends NotAuthenticatedError {
   }
 }
 
+/**
+ * The session is one the user ended, or a sign-in they removed (ADR-0040). The proxy
+ * signs an ended one out before a page runs; this is the backstop for whatever reaches
+ * here anyway, so it is a refusal to sign in and never a figure for someone it no longer is.
+ */
+export class SignedOutError extends NotAuthenticatedError {
+  constructor(readonly why: SignInRefusal["status"]) {
+    super(why === "ended" ? "This session was signed out." : "This sign-in was removed from its Khipu.");
+  }
+}
+
+/** A refusal is a throw from here on: every caller below wants a user or the wait. */
+function admitted(result: SignInResult | SignInRefusal): SignInResult {
+  if (result.status === "ended" || result.status === "removed") throw new SignedOutError(result.status);
+  return result;
+}
+
 /** The session's claims as a sign-in profile. `email_verified` is the provider's, and absent is false. */
 function profileOf(user: Record<string, unknown>): SignInProfile {
   return {
@@ -56,7 +75,8 @@ function profileOf(user: Record<string, unknown>): SignInProfile {
 }
 
 async function currentOidcSession(config: OidcConfig) {
-  return readOidcSession(config, (await cookies()).get(OIDC_COOKIE)?.value);
+  const jar = await cookies();
+  return readOidcSession(config, jar.get(OIDC_COOKIE)?.value, jar.get(OIDC_SIGNED_OUT_COOKIE)?.value);
 }
 
 /**
@@ -69,13 +89,14 @@ export async function currentSignIn(): Promise<SignInResult> {
   if (config.mode === "oidc") {
     const session = await currentOidcSession(config);
     if (!session) throw new NotAuthenticatedError("Not signed in.");
-    return resolveOidcSignIn(oidcIdentityKey(session.issuer, session.sub), profileOf(session));
+    return admitted(await resolveOidcSignIn(
+      oidcIdentityKey(session.issuer, session.sub), profileOf(session), undefined, session.createdAt));
   }
   if (authEnabled) {
     const session = await auth0.getSession();
     const sub = session?.user?.sub;
     if (!sub) throw new NotAuthenticatedError("Not signed in.");
-    return resolveSignIn(sub, profileOf(session.user));
+    return admitted(await resolveSignIn(sub, profileOf(session.user), undefined, auth0SessionCreatedAt(session)));
   }
   return { status: "signed-in", userId: await soleUserId() };
 }
@@ -85,9 +106,18 @@ export async function currentSignIn(): Promise<SignInResult> {
  * dashboard layout asks this so a waiting reader gets a holding page and not an error.
  */
 export async function currentScopeOrWaiting(): Promise<
-  { scope: Scope } | { waiting: { email: string | null } }
+  { scope: Scope } | { waiting: { email: string | null } } | { signedOut: SignInRefusal["status"] }
 > {
-  const result = await currentSignIn();
+  let result: SignInResult;
+  try {
+    result = await currentSignIn();
+  } catch (e) {
+    /* Ended or removed (ADR-0040): the layout signs it out, so the reader meets the sign-in
+       page and not an error. A removed sign-in has a live session the proxy cannot judge,
+       because its subject belongs to nobody now; this is where it is caught. */
+    if (e instanceof SignedOutError) return { signedOut: e.why };
+    throw e;
+  }
   if (result.status === "waiting") return { waiting: { email: result.email } };
   return { scope: scopeFor(result.userId) };
 }
@@ -192,7 +222,7 @@ export async function currentScope(): Promise<Scope> {
 export async function userIdForAuth0Sub(
   auth0Sub: string, profile: SignInProfile = {},
 ): Promise<UserId> {
-  const result = await resolveSignIn(auth0Sub, profile);
+  const result = admitted(await resolveSignIn(auth0Sub, profile));
   if (result.status === "waiting") throw new EmailUnconfirmedError(result.email);
   return result.userId;
 }

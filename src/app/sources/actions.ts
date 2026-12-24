@@ -1,7 +1,9 @@
 "use server";
+import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { currentScope } from "@/lib/auth/current";
 import { sessionContext, OperationRefused } from "@/services/operation";
+import { psuHeadersFrom } from "@/services/bank-connections";
 import {
   connectSource as connectSourceOp, disconnectSource as disconnectSourceOp, JobBusy,
   requestSync, requestSyncAll, testConnection, type SyncRange,
@@ -55,7 +57,7 @@ export async function connectSource(sourceId: string, fd: FormData): Promise<Act
     const r = refused(e);
     first = `connected, but the first sync could not start: ${r.message}`;
   }
-  revalidatePath("/settings"); revalidatePath("/");
+  revalidatePath("/sources/connections"); revalidatePath("/");
   return { ok: true, message: `${detail} · ${first}` };
 }
 
@@ -63,17 +65,22 @@ export async function testSource(sourceId: string): Promise<ActionResult> {
   const ctx = sessionContext(await currentScope());
   try {
     const r = await testConnection(ctx, { sourceId });
-    revalidatePath("/settings");
+    revalidatePath("/sources/connections");
     return { ok: r.ok, message: r.detail };
   } catch (e) { return refused(e); }
 }
 
-/** Start a sync and return immediately; a second one while it runs is refused. */
+/**
+ * Start a sync and return immediately; a second one while it runs is refused. The
+ * reader's own headers go with it (#82): this request is the reader pressing Sync,
+ * and a bank read through the Aggregator treats it as user-present (ADR-0017). A
+ * bank on its own API ignores them.
+ */
 export async function startSync(sourceId: string, range: SyncRange = "recent"): Promise<ActionResult> {
   const ctx = sessionContext(await currentScope());
   try {
-    const job = await requestSync(ctx, { sourceId, range });
-    revalidatePath("/"); revalidatePath("/settings");
+    const job = await requestSync(ctx, { sourceId, range, psu: psuHeadersFrom(await headers()) });
+    revalidatePath("/"); revalidatePath("/sources/connections");
     return { ok: true, message: `Syncing ${job.label}…` };
   } catch (e) { return refused(e); }
 }
@@ -82,7 +89,7 @@ export async function disconnectSource(sourceId: string): Promise<ActionResult> 
   const ctx = sessionContext(await currentScope());
   try {
     await disconnectSourceOp(ctx, { sourceId });
-    revalidatePath("/settings");
+    revalidatePath("/sources/connections");
     return { ok: true, message: "Disconnected. Imported data was kept." };
   } catch (e) { return refused(e); }
 }
@@ -95,8 +102,8 @@ export async function disconnectSource(sourceId: string): Promise<ActionResult> 
 export async function startSyncAll(range: SyncRange = "recent"): Promise<ActionResult> {
   const ctx = sessionContext(await currentScope());
   try {
-    const out = await requestSyncAll(ctx, { range, withPrices: true });
-    revalidatePath("/"); revalidatePath("/settings");
+    const out = await requestSyncAll(ctx, { range, withPrices: true, psu: psuHeadersFrom(await headers()) });
+    revalidatePath("/"); revalidatePath("/sources/connections");
     const names = out.skipped.join(", ");
     const started = out.jobs.length;
     if (!started) {

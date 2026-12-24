@@ -19,7 +19,7 @@ import type { ExpectedCharge } from "../types";
 const charge = (
   date: string, amount: number, categoryId: string | null = "cat", ref = "1", label = "A thing",
 ): ExpectedCharge => ({
-  date, amount, currency: "EUR", categoryId, label, sourceId: "subscriptions", ref,
+  date, amount, currency: "EUR", categoryId, label, sourceId: "subscriptions", ref, scope: "subscriptions",
 });
 
 test("A RUN-RATE AND A CALENDAR ARE DIFFERENT QUESTIONS", () => {

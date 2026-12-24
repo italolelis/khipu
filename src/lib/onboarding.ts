@@ -2,6 +2,7 @@ import { getProfile } from "@/lib/profile";
 import { listCategories } from "@/lib/categories";
 import { INVESTMENT_INSTITUTION_LIST } from "@/lib/transfers";
 import type { Scope } from "@/lib/scope";
+import { importingConnections } from "@/domain/connections";
 
 /* ---------------------------------------------------------------------------
    What to do first, when there is nothing here yet.
@@ -72,7 +73,9 @@ export async function onboarding(scope: Scope): Promise<Onboarding> {
   const counts = await scope.store.reports.counts();
   const transactions = counts.transactions;
   const accounts = counts.accounts;
-  const connections = (await scope.store.connections.list())
+  /* EVERY ROUTE, once per Source (`importingConnections`): a bank read through the reader's own application is
+     a connection too (story 39), and a retired API row is not. */
+  const connections = importingConnections(await scope.store.connections.listAll())
     .filter((c) => c.status === "connected").length;
 
   /* A STATEMENT IS A FILE THE READER EXPORTED THEMSELVES, so the honest count
@@ -146,7 +149,7 @@ export async function onboarding(scope: Scope): Promise<Onboarding> {
       why: "Stored credentials let Khipu fetch new movements on its own, so the record keeps " +
         "itself current instead of waiting for your next export.",
       done: connected,
-      href: "/settings",
+      href: "/sources/connections",
       cta: connected ? "Add another" : "Connect a source",
       detail: connections > 0
         ? `${connections} connected${accounts ? `, ${accounts} accounts` : ""}`
@@ -197,7 +200,7 @@ export async function onboarding(scope: Scope): Promise<Onboarding> {
         "file you export yourself. It is read on this machine, and you see what would be " +
         "added before anything is written.",
       done: statements > 0,
-      href: "/import",
+      href: "/sources/import",
       cta: statements > 0 ? "Import another" : "Import a statement",
       detail: statements > 0
         ? `${statements} ${statements === 1 ? "statement" : "statements"} imported`
@@ -213,7 +216,7 @@ export async function onboarding(scope: Scope): Promise<Onboarding> {
         "show income in your words, and lets each deposit be filed under the stream it " +
         "belongs to instead of being counted as one lump.",
       done: streams > 0,
-      href: "/settings/rules",
+      href: "/transactions/rules",
       cta: streams > 0 ? "Add another" : "Name a stream",
       detail: streams > 0 ? `${streams} ${streams === 1 ? "stream" : "streams"} named` : undefined,
     },
@@ -263,7 +266,7 @@ export async function onboarding(scope: Scope): Promise<Onboarding> {
         "\"how much am I saving\" is measured against — without it, Khipu has to guess from " +
         "your deposits, and a bonus or a quiet month throws that off.",
       done: statedIncome,
-      href: "/settings/financial-profile",
+      href: "/settings/situation",
       cta: "Add take-home pay",
       detail: statedIncome ? "set" : "currently guessed from your deposits",
     },

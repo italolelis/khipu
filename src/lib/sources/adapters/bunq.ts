@@ -1,5 +1,5 @@
 import { BunqClient } from "@/lib/bunq/client";
-import type { Credentials, FetchResult, SourceAdapter, TestResult } from "../types";
+import { SESSION_KEY, type Credentials, type FetchResult, type SessionSink, type SourceAdapter, type TestResult } from "../types";
 
 /**
  * bunq — first-party API. The only source here that can run unattended.
@@ -39,6 +39,12 @@ export const bunqAdapter: SourceAdapter = {
     "key cannot be switched afterwards — create a new one.",
   capabilities: {
     accounts: true, transactions: true, balances: "reports", holdings: false, incremental: true,
+    /* --- #157 --- */
+    /* #150: the counterparty's country, for a payment bunq geolocated (made at a
+       place). A transfer has none because it was made nowhere, not because bunq
+       could not say. bunq states no original amount, so `originalAmounts` is absent. */
+    countries: "records",
+    /* --- end #157 --- */
   },
   backfill: { speed: "quick" },
   credentialFields: [
@@ -54,9 +60,9 @@ export const bunqAdapter: SourceAdapter = {
     },
   ],
 
-  async test(creds: Credentials): Promise<TestResult> {
+  async test(creds: Credentials, session?: SessionSink): Promise<TestResult> {
     try {
-      const c = new BunqClient(creds.apiKey!);
+      const c = clientFor(creds, session);
       const { userId } = await c.connect();
       const accounts = await c.accounts();
       return {
@@ -68,8 +74,8 @@ export const bunqAdapter: SourceAdapter = {
     }
   },
 
-  async fetch(creds: Credentials, opts: { since?: string }): Promise<FetchResult> {
-    const c = new BunqClient(creds.apiKey!);
+  async fetch(creds: Credentials, opts: { since?: string }, session?: SessionSink): Promise<FetchResult> {
+    const c = clientFor(creds, session);
     const remote = await c.accounts();
     const warnings: string[] = [];
 
@@ -91,6 +97,8 @@ export const bunqAdapter: SourceAdapter = {
           description: p.description,
           counterparty: p.counterpartyName,
           counterpartyIban: p.counterpartyIban,
+          // #150: only where bunq states it; `BunqClient.payments` argues which payments do.
+          country: p.country ?? undefined,
         });
       }
       if (!a.iban) warnings.push(`Account "${a.description}" has no IBAN — transfers to it cannot be auto-detected as internal.`);
@@ -104,6 +112,9 @@ export const bunqAdapter: SourceAdapter = {
         currency: a.currency,
         balance: a.balance,
         iban: a.iban,
+        /* #47: bunq states a joint account by its type, which is the Source's own
+           word; the Tax pack then applies its joint-account default share. */
+        joint: a.type === "MonetaryAccountJoint",
       })),
       transactions,
       holdings: [],
@@ -111,6 +122,15 @@ export const bunqAdapter: SourceAdapter = {
     };
   },
 };
+
+/**
+ * THE CLIENT FOR ONE CONNECTION: its stored installation and session, and the way to put them back sealed.
+ * The state is read from the credentials this call was handed, which are this connection's and nobody's
+ * else, so there is no global slot for another reader to overwrite or collide with.
+ */
+function clientFor(creds: Credentials, session?: SessionSink): BunqClient {
+  return new BunqClient(creds.apiKey!, { state: creds[SESSION_KEY], save: session?.save.bind(session) });
+}
 
 /** IBANs treated as the user's own, for internal-transfer detection. */
 /**

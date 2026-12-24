@@ -1,4 +1,5 @@
 import { amexAdapter } from "./adapters/amex";
+import { mintedSourceLabel } from "@/lib/aggregators/identity";
 import { bunqAdapter } from "./adapters/bunq";
 import { bunqCryptoAdapter } from "./adapters/bunq-crypto";
 import { binanceAdapter } from "./adapters/binance";
@@ -82,8 +83,11 @@ export const getAdapter = (id: string) => ADAPTERS.find((a) => a.id === id);
  * the first. An unknown id is returned as-is: better a lowercase slug than a
  * blank where the bank's name should be.
  */
+/* A bank read through the Aggregator has no adapter: its minted key is read back
+   as a name (`mintedSourceLabel`) rather than printed raw. Where the Connection's
+   stored label is at hand, the caller prefers it (#82). */
 export const institutionLabel = (id?: string | null) =>
-  (id ? getAdapter(id)?.name : null) ?? id ?? "Added by hand";
+  (id ? getAdapter(id)?.name ?? mintedSourceLabel(id) : null) ?? id ?? "Added by hand";
 
 /** Route an uploaded file to whichever adapter claims it. */
 export function detectAdapter(fileName: string, head: string): SourceAdapter | null {

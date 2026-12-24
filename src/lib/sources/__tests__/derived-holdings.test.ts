@@ -334,14 +334,16 @@ test("A SPLIT LEARNED AFTER THE IMPORT RESTATES THE DEPOT ON THE NEXT PRICE SYNC
      A rebuild gated on "this sync recorded a split" skipped exactly this case.
      The network is refused, so the sync learns nothing new itself. */
   await reset();
-  const isin = "IE000SPLIT02";
+  /* A FRESH ISIN, SO THE ROW IS GENUINELY UNRESOLVED. This used to resolve a
+     fixed one to a split-less stand-in and then resolve it again; the port now
+     writes a resolution only while the row has no symbol (F-da5c13f792), so a
+     second resolution of one row is exactly what it refuses. */
+  /* Ending in a digit: an ISIN's last character is its check digit, and the
+     trade path does not read a string ending in a letter as one (`ISIN` in
+     `src/lib/security-id.ts`). */
+  const isin = `IE${randomUUID().replace(/-/g, "").slice(0, 9).toUpperCase()}2`;
   const symbol = `SPLIT-${randomUUID()}`;
   await scope.shared.securities.upsert({ id: isin, isin, name: "Late splitter", assetClass: null });
-  /* A symbol with no splits stands for "not resolved yet": the shared store
-     outlives the run, so a resolution left by an earlier run must not leak in. */
-  await scope.shared.securities.resolve(isin, {
-    symbol: `NOSPLIT-${randomUUID()}`, currency: null, exchange: null, provider: "test", resolvedAt: "2026-01-01",
-  });
 
   await ingest(scope, SOURCE, {
     accounts: ACCOUNTS,

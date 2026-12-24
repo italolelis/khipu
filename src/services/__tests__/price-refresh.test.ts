@@ -49,3 +49,14 @@ test("A TOKEN WITHOUT THE PORTFOLIO WRITE PERMISSION CANNOT CONSIDER A REFRESH",
   const ctx: Ctx = { scope, actor: { kind: "PAT", id: "t", permissions: ["khipu.read"] } };
   await assert.rejects(considerPriceRefresh(ctx), PermissionDenied);
 });
+
+test("THE DAILY HEALTH SNAPSHOT RIDES THE PAGE-LOAD TRIGGER, ONCE A DAY", async () => {
+  /* It used to ride the Source sync trigger, which ADR-0017 removed. The trend still
+     wants a point on a day nothing was imported, synced or advised. */
+  const { scope, ctx } = await fresh();
+  const today = new Date().toISOString().slice(0, 10);
+  assert.equal(await scope.store.healthScores.has(today), false);
+
+  await considerPriceRefresh(ctx, { now: new Date().toISOString() });
+  assert.equal(await scope.store.healthScores.has(today), true);
+});

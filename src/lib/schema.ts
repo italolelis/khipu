@@ -107,6 +107,8 @@ export const periodSchema = z.object({
   })).optional(),
   /** Set true for a synthesised period such as an average of other periods. */
   derived: z.boolean().default(false),
+  /** The Sources a stored aggregate in this month accounts for; absent when the month is built from transactions alone (#152). */
+  covers: z.array(z.string()).optional(),
   /**
    * What the month's share trades sold over and above what they bought, when it
    * is more than nothing. A net sale is neither income nor saving: it leaves the
@@ -122,6 +124,18 @@ export const periodSchema = z.object({
    * income (`lib/own-transfers.ts`). Absent when there were none.
    */
   ownTransfers: z.object({ in: money, out: money, currency: z.string().min(3), unconverted: z.number().int().nonnegative().optional() }).optional(),
+  /**
+   * Transactions of the month's ADDITIVE Sources left out of its figures because their
+   * currency had no published rate on the day, by what they would have been: income,
+   * spending (fixed and variable) or investing. Absent when there were none. The
+   * coverage note says the same in words; this is the count a caller sums over months
+   * (Wrapped, which must withhold a rate whose income or investing is short).
+   */
+  unconverted: z.object({
+    income: z.number().int().nonnegative(),
+    spend: z.number().int().nonnegative(),
+    invest: z.number().int().nonnegative(),
+  }).optional(),
   lines: z.array(lineSchema).min(1),
 });
 
@@ -277,6 +291,18 @@ export const accountSchema = z.object({
    * is what stops the result being read as the bank's own word for it.
    */
   balanceSource: z.enum(["reported", "derived"]).optional(),
+  /**
+   * WHY NOBODY HAS A BALANCE FOR THIS ACCOUNT, present only when nobody does.
+   *
+   * THE EXPLICIT HALF OF WHAT `balanceSource` LEAVES ABSENT. Absence there means
+   * "no figure", but it is also what a fixture, an older caller or a read that
+   * never set it looks like, so a total cannot treat it as a claim. This field is
+   * the claim: `queries.ts` sets it when no snapshot was reported and none could
+   * be worked out, and `netWorth()` names the account instead of summing the
+   * `0` that `balance` carries for it. The text is a sentence for a reader: what
+   * the bank sent in the Aggregator's feed report, else that nothing is recorded.
+   */
+  balanceWithheld: z.string().min(1).optional(),
   asOf: isoDate.optional(),
   /** Annual interest rate as a percentage, e.g. 1.51. Drives the idle-cash check. */
   interestRate: z.number().optional(),

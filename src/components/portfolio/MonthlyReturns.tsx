@@ -129,7 +129,7 @@ export function MonthlyReturns({ rows }: { rows: YearReturns[] }) {
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-[12px]">
           <thead>
-            <tr className="text-[10.5px] tracking-wide text-muted-foreground uppercase">
+            <tr className="text-[11.5px] font-medium text-muted-foreground">
               <th scope="col"
                 className="sticky left-0 z-10 border-r border-b border-border bg-card px-2 py-2 text-left">
                 Year

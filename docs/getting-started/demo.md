@@ -2,7 +2,7 @@
 
 Khipu can fill an empty database with an invented household, so you can click
 through every page before connecting a single real account. It needs a
-[checkout](install.md#from-source) (Node 22 and npm), not the Docker image.
+[checkout](install.md#from-source) (Node 26 and npm), not the Docker image.
 
 ```bash
 git clone https://github.com/italolelis/khipu.git
@@ -39,7 +39,7 @@ machine, to the price provider; `--offline` skips that, and positions then read 
 cost until you run `npm run prices`.
 
 `--write-files <dir>` writes the same statements the demo imports as files, so you
-can try the **Import** page by hand with realistic input, and see what a skipped row
+can try **Sources → Import** by hand with realistic input, and see what a skipped row
 or a second upload of the same file looks like.
 
 ## What to look at
@@ -50,7 +50,7 @@ or a second upload of the same file looks like.
   that did the sorting.
 - **Portfolio**: market value against cost basis, and returns. Anything not priced
   yet is said, not hidden.
-- **Net worth** and **Accounts**: some balances are reported by the bank and some are
+- **Net worth** and **Sources**: some balances are reported by the bank and some are
   derived from transactions, and each says which.
 
 When you are ready for your own data, start with an empty database and

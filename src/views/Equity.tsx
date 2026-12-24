@@ -323,7 +323,7 @@ export function Equity({ data, currencies }: {
                   label="Agreed, not yet paid"
                   value={<Money n={data.owed.total} currency={baseCurrency} />}
                   note={data.owed.nextOn
-                    ? `next due ${data.owed.nextOn} · gross, before tax`
+                    ? <>next due <Dt iso={data.owed.nextOn} /> · gross, before tax</>
                     : "gross, before tax"}
                 />
               )}

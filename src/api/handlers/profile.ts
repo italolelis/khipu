@@ -30,7 +30,9 @@ function preferencesToWire(p: Preferences): WirePreferences {
     cash_benchmark_rate: p.cashBenchmarkRate,
     target_savings_rate: p.targetSavingsRate, net_monthly_income: p.netMonthlyIncome,
     concentration_warn: p.concentrationWarn,
-    equity_price_age_days: p.equityPriceAgeDays, risk_tolerance: word(p.riskTolerance),
+    equity_price_age_days: p.equityPriceAgeDays, 
+    sync_stale_days: p.syncStaleDays, file_stale_days: p.fileStaleDays,
+    risk_tolerance: word(p.riskTolerance),
     horizon_years: p.horizonYears, retirement_date: p.retirementDate,
     expected_real_return: p.expectedRealReturn, retirement_monthly_funding: p.retirementMonthlyFunding,
     target_retirement_income: p.targetRetirementIncome, withdrawal_rate: p.withdrawalRate,
@@ -47,7 +49,7 @@ export function profileToWire(p: Profile): WireProfile {
   for (const [k, v] of Object.entries(p.taxAnswers)) if (v !== undefined) answers[k] = v;
   return {
     owner: p.owner, currency: p.currency, residence: p.residence,
-    tax_answers: answers, tax_notes: p.taxNotes, preferences: preferencesToWire(p.preferences),
+    tax_answers: answers, tax_notes: p.taxNotes, occupation: p.occupation, preferences: preferencesToWire(p.preferences),
     marginal_rate: p.marginalRate, marginal_rate_source: word(p.marginalRateSource),
     estimate: p.estimate,
   };
@@ -68,6 +70,8 @@ function preferencesFromWire(w: WirePrefsPatch): Partial<Preferences> {
   set("netMonthlyIncome", w.net_monthly_income);
   set("concentrationWarn", w.concentration_warn);
   set("equityPriceAgeDays", w.equity_price_age_days);
+  set("syncStaleDays", w.sync_stale_days);
+  set("fileStaleDays", w.file_stale_days);
   set("riskTolerance", w.risk_tolerance === undefined ? undefined : unword(w.risk_tolerance));
   set("horizonYears", w.horizon_years);
   set("retirementDate", w.retirement_date);
@@ -92,6 +96,7 @@ function patchFromWire(b: WirePatch): ProfilePatch {
   if (b.residence !== undefined) out.residence = b.residence;
   if (b.tax_answers !== undefined) out.taxAnswers = b.tax_answers;
   if (b.tax_notes !== undefined) out.taxNotes = b.tax_notes;
+  if (b.occupation !== undefined) out.occupation = b.occupation;
   if (b.preferences !== undefined) out.preferences = preferencesFromWire(b.preferences);
   if (b.marginal_rate !== undefined) out.marginalRate = b.marginal_rate;
   if (b.marginal_rate_source !== undefined) {

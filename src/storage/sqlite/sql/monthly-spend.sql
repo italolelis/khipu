@@ -143,6 +143,7 @@ with allocated as (
   left join categories c  on c.id = t.category_id                 and c.user_id = t.user_id
   left join accounts peer on peer.id = t.transfer_peer_account_id and peer.user_id = t.user_id
  where t.user_id = @userId
+   and t.date <= @through
    and t.is_internal = 0
    /* A CLAIMED ALLOCATION IS NOT SPENDING. Something else in the app has taken
       it as its own: a property bought an asset rather than consuming the money,

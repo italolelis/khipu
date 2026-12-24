@@ -23,10 +23,9 @@
    through this scope first.
 --------------------------------------------------------------------------- */
 import { refile } from "@/lib/refile";
-import { netTransfers } from "@/lib/transfers";
 import { listCategories, upsertCategoryByName } from "@/lib/categories";
 import {
-  checkPattern, deleteRule as sweepDelete, listRules as listStored, SEED_RULES,
+  checkPattern, deleteRule as removeRule, listRules as listStored, SEED_RULES,
   ruleDrift as driftOf, ruleImpact, saveRule, type RuleImpact, type Verdict,
 } from "@/lib/rules";
 import type { StoredRule } from "@/domain/store";
@@ -84,6 +83,35 @@ export const listRuleCategories = defineOperation({
     })),
 });
 
+/**
+ * The Categories and rules tab's read: the categories, the rules in the order they
+ * apply, and how many transactions there are (the table's "of N" denominator).
+ *
+ * IT WAS SETTINGS' `rules` PANEL, and moved here with the page (ADR-0038) so
+ * `getSettings` stays a read of configuration only. THE RULES ARE SORTED HERE FOR
+ * DISPLAY and not in the repository: `src/domain/rules.ts` § list returns INSERTION
+ * order on purpose, because `applyRules` sorts by priority itself over twelve
+ * thousand rows and an `ORDER BY priority` in the query would look like the
+ * guarantee and get that sort deleted. THE DRIFT IS NOT READ HERE, for the reason
+ * in `app/(dashboard)/transactions/(tabs)/rules/page.tsx`.
+ */
+export const getRulesPage = defineOperation({
+  name: "getRulesPage",
+  permission: "khipu.read",
+  kind: "read",
+  run: async (ctx: Ctx, _input: void) => {
+    const [categories, rules, counts] = await Promise.all([
+      listCategories(ctx.scope), listStored(ctx.scope), ctx.scope.store.reports.counts(),
+    ]);
+    return {
+      categories,
+      /* Priority, then id, as `listRules` above: two rules at one priority keep a stable order. */
+      rules: [...rules].sort((a, b) => a.priority - b.priority || a.id - b.id),
+      transactionCount: counts.transactions,
+    };
+  },
+});
+
 /* --------------------------------- writes --------------------------------- */
 
 export type RuleFields = {
@@ -121,11 +149,10 @@ async function check(ctx: Ctx, d: RuleFields): Promise<void> {
 
 async function saved(ctx: Ctx, id: number | null, draft: RuleFields): Promise<RuleSaved> {
   const r = await saveRule(ctx.scope, id, draft);
-  /* A Rule outranks an own-name guess (ADR-0029), so the flags follow the Rules. */
-  await netTransfers(ctx.scope);
+  const recategorised = await refile(ctx.scope);
   const rule = await ctx.scope.store.rules.find(r.id);
   if (!rule) throw new Error(`Rule ${r.id} vanished inside its own transaction.`);
-  return { rule, recategorised: r.recategorised, alreadyAdrift: r.alreadyAdrift };
+  return { rule, recategorised, alreadyAdrift: r.alreadyAdrift };
 }
 
 /** Create a rule, then re-file the history it now covers. */
@@ -199,9 +226,8 @@ export const deleteRule = defineOperation<{ id: number }, RuleDeleted>({
   run: async (ctx, { id }) => {
     if (!(await ctx.scope.store.rules.find(id))) throw new OperationNotFound("No such rule.");
     const impact = await ruleImpact(ctx.scope, id);
-    const r = await sweepDelete(ctx.scope, id);
-    await netTransfers(ctx.scope);
-    return { impact, ...r };
+    const r = await removeRule(ctx.scope, id);
+    return { impact, recategorised: await refile(ctx.scope), ...r };
   },
 });
 
@@ -214,7 +240,7 @@ export const reapplyRules = defineOperation({
   permission: "khipu.rules.write",
   kind: "write",
   target: () => "rules",
-  changed: (out: { recategorised: number }) => out.recategorised > 0,
+  /* Audited whatever the count: a flag's author or a row's Rule can be written with nothing to count. */
   run: async (ctx: Ctx, _input: void): Promise<{ recategorised: number }> => ({
     recategorised: await refile(ctx.scope),
   }),

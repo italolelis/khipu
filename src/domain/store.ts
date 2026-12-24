@@ -43,13 +43,14 @@ import type { SplitWrites } from "./splits";
 import type { TransactionWrites } from "./transactions";
 import type { UserWrites } from "./users";
 /* khipu-private#146 — the import and price aggregates. See the block on `Store` below. */
+import type { AggregatorStore } from "./aggregator";
 import type { ConnectionStore } from "./connections";
 import type { HoldingStore } from "./holdings";
 import type { BalanceWrites, ImportWrites } from "./imports";
 /* --- wip/147-jobs --- */
 import type { JobWrites } from "./jobs";
 /* --- end wip/147-jobs --- */
-import type { SecurityOverrides } from "./market";
+import type { SecurityLabels, SecurityOverrides } from "./market";
 import type { RuleWrites } from "./rules";
 import type { SettingsStore } from "./settings";
 /* --- khipu-private#145 --- */
@@ -76,6 +77,15 @@ import type { TokenWrites } from "./tokens";
 import type { IdempotencyWrites } from "./idempotency";
 import type { StagedImportWrites } from "./staged-imports";
 /* --- end khipu-private#147 --- */
+/* --- #46 --- */
+import type { TaxStore } from "./tax";
+/* --- end #46 --- */
+/* --- #58 --- */
+import type { WorkExpenseStore } from "./work-expenses";
+/* --- end #58 --- */
+/* --- #152 --- */
+import type { WrappedStore } from "./wrapped";
+/* --- end #152 --- */
 
 /**
  * The identity everything is keyed on, restated here so this layer imports
@@ -184,6 +194,8 @@ export interface Store {
    * checkable claim because the boundary sits there rather than in an adapter.
    */
   connections: ConnectionStore;
+  /** The Aggregator's application, each bank's Consent and the state of a consent in flight (#79). See `./aggregator.ts`. */
+  aggregator: AggregatorStore;
 
   /**
    * Positions. A SNAPSHOT, replaced per source, and there is no way to append.
@@ -211,6 +223,9 @@ export interface Store {
 
   /** Which listing of an instrument THIS reader holds. `./market.ts` § split. */
   securityOverrides: SecurityOverrides;
+
+  /** What THIS reader's imports say each security is called and is. `./market.ts` § labels. */
+  securityLabels: SecurityLabels;
 
   /** The open key/value store for state that is data rather than code. */
   settings: SettingsStore;
@@ -325,6 +340,19 @@ export interface Store {
   stateProvisions: StateProvisionStore;
   /* --- end khipu-private#147 --- */
 
+  /* --- #46 --- */
+  /** The Tax pack's reader state: residence by year, line and document marks. See `./tax.ts`. */
+  tax: TaxStore;
+  /* --- end #46 --- */
+  /* --- #58 --- */
+  /** Work expenses and the model's proposals about them, one row per Transaction. See `./work-expenses.ts`. */
+  workExpenses: WorkExpenseStore;
+  /* --- end #58 --- */
+  /* --- #152 --- */
+  /** Each Wrapped year, frozen when the reader wrapped it and never updated. See `./wrapped.ts`. */
+  wrapped: WrappedStore;
+  /* --- end #152 --- */
+
   /* --- wip/147-ai-goals ---------------------------------------------------
      GOALS, AND THE AI INFRASTRUCTURE TABLES.
 
@@ -369,7 +397,7 @@ export type StoreFactory = (userId: UserId) => Store;
 export type { Account, AccountWrites, NewAccount } from "./accounts";
 export type { Category, CategoryWrites, NewCategory } from "./categories";
 export type { Fx, FxRate, GlobalStore, GlobalStoreFactory } from "./global";
-export type { Identities, Identity, IdentityProfile, SignInIdentity } from "./identity";
+export type { Identities, Identity, IdentityProfile, SignInIdentity, SubjectOwner } from "./identity";
 export type { Logos, StoredLogo } from "./logos";
 export type { MetaPatch, MetaStore, StoredMeta } from "./meta";
 export type {
@@ -430,10 +458,23 @@ export type { NewToken, StoredToken, TokenAuth, TokenCredential, TokenWrites } f
 /* khipu-private#146 — the import and price ports. */
 export type {
   ConnectionPatch,
+  ConnectionState,
   ConnectionStore,
   ConnectionSummary,
+  Route,
   StoredConnection,
 } from "./connections";
+export type {
+  AggregatorStore,
+  ApplicationSummary,
+  ApplicationWrites,
+  ConsentStatus,
+  NewConsent,
+  RouteComparison,
+  SpentConsentState,
+  StoredApplication,
+  StoredConsent,
+} from "./aggregator";
 export type { Holding, HoldingStore, NewHolding, Valuation } from "./holdings";
 export type {
   BalanceWrites,
@@ -444,7 +485,6 @@ export type {
 } from "./imports";
 export type {
   Close,
-  DeclaredCurrencies,
   NewClose,
   /* -- wip/147-portfolio: performance.ts reads the whole price and split
      history rather than one row or a count. -- */
@@ -455,6 +495,8 @@ export type {
   PriceSummary,
   Resolution,
   Securities,
+  SecurityLabel,
+  SecurityLabels,
   SecurityOverride,
   SecurityOverrides,
   Security,
@@ -465,7 +507,7 @@ export type {
 export type {
   CoinPosition,
   MatchCandidate,
-  SecurityMove,
+  RecordingSinceRow, RouteDayRow, RouteSpanRow, SecurityMove,
   SourceHolding,
   TradedSecurity,
 } from "./reporting";
@@ -523,7 +565,7 @@ export type {
 } from "./reporting";
 /* --- end khipu-private#145 --- */
 /* --- wip/147-subs --- */
-export type { SubscriptionCharge, UnattachedCharge } from "./reporting";
+export type { SubscriptionCharge, UnattachedCharge, WorkExpenseCandidate } from "./reporting";
 /* --- end wip/147-subs --- */
 
 /* --- khipu-private#147 --- */
@@ -532,8 +574,13 @@ export type { NewPension, PensionStore, StoredPension } from "./pensions";
 export type {
   NewStateProvision, StatePeriod, StateProvisionStore, StoredStateProvision,
 } from "./state-provisions";
+/* --- #46 --- */
+export type { StoredDocumentMark, StoredLineMark, StoredTaxOccupation, StoredTaxResidence, TaxStore } from "./tax";
+export type { StoredTaxClassification } from "./tax";
+/* --- end #46 --- */
 export type {
   AccountCounts,
+  AccountActivityRow,
   AccountOverviewRow,
   DailyNet,
   FundingCredit,
@@ -552,8 +599,13 @@ export type { AiSpend, TransactionText, UncategorisedTransaction } from "./repor
 /* --- wip/147-portfolio --- */
 export type {
   DividendPaymentRow,
+  TaxIncomeRow,
   PerformanceIncome,
   SecurityTrade,
   UncategorisedSpend,
 } from "./reporting";
 /* --- end wip/147-portfolio --- */
+
+/* --- #155 --- */
+export type { WindowSpendLine } from "./reporting";
+/* --- end #155 --- */

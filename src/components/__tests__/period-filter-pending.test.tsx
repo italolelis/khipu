@@ -33,7 +33,7 @@ const MONTHS: MonthRef[] = [
 ];
 
 const draw = (pending: boolean) => renderToStaticMarkup(
-  <PeriodFilter periods={MONTHS} value="2026-02" onChange={() => {}} pending={pending} />,
+  <PeriodFilter periods={MONTHS} value="2026-02" closedThrough="2026-03" onChange={() => {}} pending={pending} />,
 );
 
 /** Every `<button>` in the markup, with its attributes, so `disabled` is checkable. */

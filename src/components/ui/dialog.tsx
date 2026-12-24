@@ -53,7 +53,7 @@ export type DialogSteps = {
 
 export function Dialog({
   label, title, description, error, busy = false, submitLabel, onCancel, onSubmit,
-  submitDisabled = false, steps, children,
+  submitDisabled = false, steps, tone = "default", busyLabel = "Saving…", children,
 }: {
   /** For assistive technology, where `title` may be a bare name. */
   label: string;
@@ -69,6 +69,14 @@ export function Dialog({
   submitDisabled?: boolean;
   /** Break the form into steps. Omit for the ordinary one-shot dialog. */
   steps?: DialogSteps;
+  /**
+   * `destructive` for a dialog whose action cannot be undone: the submit button
+   * takes the danger colour, so the one press that loses data never looks like
+   * the one that saves it.
+   */
+  tone?: "default" | "destructive";
+  /** What the submit button says while it runs. "Saving…" on a delete is a lie. */
+  busyLabel?: string;
   children: ReactNode;
 }) {
   useEffect(() => {
@@ -139,9 +147,10 @@ export function Dialog({
               Next: {steps.titles[steps.current + 1]!.toLowerCase()}
             </Button>
           ) : (
-            <Button size="sm" onClick={onSubmit} disabled={busy || submitDisabled}>
+            <Button size="sm" variant={tone === "destructive" ? "destructive" : "default"}
+              onClick={onSubmit} disabled={busy || submitDisabled}>
               {busy && <Loader2 className="size-3.5 animate-spin" />}
-              {busy ? "Saving…" : submitLabel}
+              {busy ? busyLabel : submitLabel}
             </Button>
           )}
         </div>

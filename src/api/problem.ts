@@ -22,6 +22,7 @@ export const PROBLEMS = {
   "not-found": { status: 404, title: "No such resource" },
   "method-not-allowed": { status: 405, title: "Method not allowed" },
   "invalid-request": { status: 400, title: "The request breaks the contract" },
+  "payload-too-large": { status: 413, title: "The request body is too large" },
   "unsupported-media-type": { status: 415, title: "Unsupported media type" },
   "unauthenticated": { status: 401, title: "Authentication required" },
   "forbidden": { status: 403, title: "Not permitted" },
@@ -30,6 +31,10 @@ export const PROBLEMS = {
   "idempotency-in-flight": { status: 409, title: "A request with this Idempotency-Key is still being processed" },
   "already-running": { status: 409, title: "That is already running" },
   "upstream-unavailable": { status: 502, title: "A feed this operation reads did not answer" },
+  /* #152 Wrapped: three failures an agent must tell apart (user story 71). */
+  "wrapped-not-open": { status: 404, title: "This year has no Wrapped yet" },
+  "not-wrapped": { status: 404, title: "This year is not wrapped yet" },
+  "already-wrapped": { status: 409, title: "This year is wrapped already" },
   "internal-error": { status: 500, title: "Something went wrong on our side" },
 } as const;
 

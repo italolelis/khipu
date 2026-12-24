@@ -109,6 +109,18 @@ export function addMonths(iso: string, months: number): string {
 }
 
 /**
+ * A date moved by whole days, `YYYY-MM-DD`; NaN-safe by returning the input
+ * unchanged when it is not a readable date. Year-end findings use it for "the
+ * day before a period passes", where adding hours would drift across a clock
+ * change and this does not: it is UTC days on a plain date.
+ */
+export function addDays(iso: string, days: number): string {
+  const start = parseDay(iso);
+  if (!Number.isFinite(start)) return iso;
+  return new Date(start + days * DAY).toISOString().slice(0, 10);
+}
+
+/**
  * The first day on which a period that started on `from` has passed.
  *
  * Undefined when `from` is not a readable date — a property with no contract

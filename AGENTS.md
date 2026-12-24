@@ -77,7 +77,8 @@ npm test                 # Playwright smoke: builds, then ~90s against the build
 ```
 
 Never run a schema migration or any write against the real database in
-`data/`. Read [Schema changes](#schema-changes-never-against-the-real-database)
+`data/`. The committed Postgres chain on the local `compose.yaml` database is the
+exception: `npm run migrate:pg` before `npm test` when the chain has grown. Read [Schema changes](#schema-changes-never-against-the-real-database)
 and [Data safety](#data-safety) first — the worst incident in this project's
 history was a migration run the wrong way.
 
@@ -156,7 +157,7 @@ Break these and something will be wrong in a way nobody notices for months.
 
 ## Architecture
 
-Hexagonal where it earns its keep. Three ports exist; each was created because
+Hexagonal where it earns its keep. Four ports exist; each was created because
 the alternative was a growing `if (bank === …)`.
 
 ### Source adapters — `src/lib/sources/types.ts`
@@ -206,6 +207,29 @@ nothing and sits at cost for ever, and a security at Binance resolves against
 whatever coin shares its first letters and is priced, plausibly, as a different
 asset. `securities.provider` records the answer once resolution succeeds and
 wins from then on.
+
+### Aggregators — `src/lib/aggregators/types.ts` (ADR-0016)
+
+A licensed third party that reads a bank under a Consent the reader gives at the
+bank itself. Enable Banking is the first implementation, each reader bringing their
+own application; Plaid is the candidate for the US, later.
+
+```
+banks(country)                    what the reader can pick, already named as Sources
+startConsent() / completeConsent()  the redirect out and the callback's code back in
+fetch(consent, …)                 rows in the SAME shapes a Source adapter returns
+endConsent() / checkApplication() disconnect, and Settings' Test
+```
+
+It is a port beside `SourceAdapter` rather than a kind of one because a Consent has
+a life a Source's credentials do not: it ends on a date, can be withdrawn at the bank
+without notice, and narrows to what was linked in a console Khipu cannot see. `fetch`
+returns `RawAccount` and `RawTransaction` and **writes nothing**; persistence,
+categorisation and idempotency stay in `importer.ts`, exactly once. An error carries
+a KIND, never an HTTP status, because the vendor answers an expired Consent and a bad
+key with the same 401. A bank arrives already named as a Source (`identity.ts`), so a
+bank read this way is still that bank. A Connection has a Route, `api` or `aggregator`,
+and bunq's two are compared before the reader switches (`switch-conditions.ts`).
 
 ### Jurisdiction packs — `src/lib/tax/types.ts`
 
@@ -859,15 +883,18 @@ the hand-drawn SVG and records what that cost.
   is a thin call into a Service Operation — resolve the session, call, shape the reply,
   `revalidatePath` — never the place the work is written (ADR-0009; the guards under
   [The service layer](#the-service-layer--srcservices-adr-0009) enforce it) —
-  **except the two background triggers**, `/internal/prices/refresh` and
-  `/internal/sources/refresh`, which write because they start a sync. They are route
-  handlers rather than actions on purpose and the rule above is why they had to
-  be: an action's reply carries the re-rendered RSC payload of the calling page,
-  and these fire on EVERY page load, so as actions they would double the cost of
-  every page load to ask a question that is usually answered "no". Both take no
-  arguments, decide server-side whether anything is due, and are the only two.
-  A third is a sign the trigger wants to be one endpoint, not that the rule has
-  stopped applying.
+  **except the one background trigger**, `/internal/prices/refresh`, which writes
+  because it starts a sync. It is a route handler rather than an action on purpose
+  and the rule above is why it had to be: an action's reply carries the re-rendered
+  RSC payload of the calling page, and this fires on EVERY page load, so as an
+  action it would double the cost of every page load to ask a question that is
+  usually answered "no". It takes no arguments, decides server-side whether
+  anything is due (and also writes the day's health snapshot, ADR-0008, which
+  rode the removed Source trigger's call), and is the only one. **A Source sync is never a background
+  trigger** (ADR-0017): it starts when the reader presses Sync, because an
+  Aggregator's rules about fetching while the reader is away would otherwise decide
+  how the rest of the app behaves. A second trigger is a sign it wants to ride this
+  endpoint's decision, not that the rule has stopped applying.
 - Named constants over magic numbers, with a comment on where the number came
   from.
 - Thresholds are **defaults, not laws** — read them from preferences and fall
@@ -981,8 +1008,16 @@ overwrite the WAL that still holds the recoverable rows.
 
 `npm run db:push` implements 1–4 in `scripts/db-push.ts`, for SQLite. Use it rather
 than calling `drizzle-kit` directly — and read what it prints. The Postgres chain is
-applied by golang-migrate in production and `npm run migrate:pg` locally; snapshot
-first, as in 3.
+applied by golang-migrate in production and `npm run migrate:pg` locally.
+
+**On the local Postgres from `compose.yaml`, just run the chain.** Applying the
+committed migrations with `npm run migrate:pg` is routine there, with no snapshot
+first: `npm test` serves the app from that database, so a release that adds a
+migration cannot be verified until it is applied. The chain is the same one CI
+builds every test store from, and a production snapshot can be taken later if one
+is ever needed. This covers the committed chain only. A hand-written statement, a
+bulk `UPDATE` or `DELETE`, or anything against the SQLite file in `data/` still
+follows 1–5.
 
 **6. A SCHEMA EDIT IS NOW TWO ARTIFACTS, and the second one is easy to forget.**
 `src/db/schema.ts` and `src/db/schema.pg.ts` are the declarations;

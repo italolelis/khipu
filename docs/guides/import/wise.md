@@ -24,7 +24,7 @@ The app has the same path: your initials → **Statements and reports** → **St
 
 ## Then, in Khipu
 
-Open **Import** and drop in **every file you got, one per currency.** If Wise gave you a `.zip`, unzip it first and upload the CSV files inside.
+Open **Sources → Import** and drop in **every file you got, one per currency.** If Wise gave you a `.zip`, unzip it first and upload the CSV files inside.
 
 **Upload the empty ones too.** A balance with no transactions in the period still says what that balance holds. Leave it out, and Khipu won't know the balance exists or that it's at zero.
 
@@ -37,3 +37,5 @@ Open **Import** and drop in **every file you got, one per currency.** If Wise ga
 ## What Khipu does with it
 
 Each currency balance becomes an account, with its closing balance. Money moved between your own Wise balances, such as a conversion from EUR to USD, is marked as an internal transfer, so it isn't counted as spending on one side and income on the other.
+
+When you pay out of a balance in another currency, by card abroad or by sending money to an account in that currency, the amount and currency you paid in are kept beside the amount that left your balance. Money converted into a balance doesn't get one, because the statement only gives the amount that arrived.

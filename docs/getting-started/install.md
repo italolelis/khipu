@@ -5,7 +5,7 @@ There are two ways to run Khipu. Pick by what you want to do.
 | You want to | Use | You need |
 |---|---|---|
 | Run it for real, for you or your household | [Docker](#with-docker-the-way-to-run-it) | Docker with Compose |
-| Look around, develop, or contribute | [A checkout](#from-source) | Node 22 and npm |
+| Look around, develop, or contribute | [A checkout](#from-source) | Node 26 and npm |
 
 Both start in **single-user mode**: no login page, and the person who reaches the
 port is the reader. That is the right start. [Single-user mode](single-user-mode.md)
@@ -21,7 +21,7 @@ rather than in an environment variable.
 git clone https://github.com/italolelis/khipu.git
 cd khipu
 
-mkdir -p deploy/secrets
+mkdir -p deploy/secrets && chmod 700 deploy/secrets
 openssl rand -hex 24 > deploy/secrets/db_password
 chmod 0644 deploy/secrets/db_password
 
@@ -34,6 +34,10 @@ The first start takes a little longer, because the migration job creates the
 schema before the app is allowed to report ready. `docker compose -f
 deploy/compose.yaml ps` shows `migrate` exiting with code 0 and `khipu` becoming
 healthy.
+
+`deploy/secrets` is mode 700 on purpose: Postgres, the migration job and the app
+each read the password file as a different user, so the file itself has to be
+world-readable, and the directory is what keeps other users on the host out.
 
 Three things about this file are worth knowing before you rely on it:
 
@@ -62,7 +66,7 @@ More on running it properly (probes, secrets, reverse proxy, one replica):
 
 ## From source
 
-For trying it out, developing, or contributing. Node 22 and npm; no Docker needed,
+For trying it out, developing, or contributing. Node 26 and npm; no Docker needed,
 because it runs on a single SQLite file.
 
 ```bash

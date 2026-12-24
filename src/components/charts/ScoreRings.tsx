@@ -1,5 +1,6 @@
 "use client";
 import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 import type { ChartConfig } from "@/components/evilcharts/ui/recharts-chart";
 import { EvilRadialChart } from "@/components/evilcharts/charts/recharts-radial-chart";
 
@@ -13,18 +14,23 @@ const { RadialBar } = EvilRadialChart;
    whatever its weight — the weights are in the legend beside it, as points.
    The figure in the middle is the caller's: this draws the rings, the hero
    states the number. `aria-hidden` on the drawing; the legend says it in words.
+
+   THE SIZE IS A CSS VARIABLE, NOT A PROP, so the caller can change it at a breakpoint
+   (`max-sm:[--ring:112px]`). It was a `size` prop written into an inline style, which no
+   media query can override: on a 412px phone the 148px ring left no room beside it for
+   the score's words, they wrapped under it, and the card took a whole screen.
 --------------------------------------------------------------------------- */
 
 export type Ring = { key: string; label: string; share: number; color: string };
 
-export function ScoreRings({ rings, size = 148, children }: {
-  rings: Ring[]; size?: number; children?: ReactNode;
+export function ScoreRings({ rings, className, children }: {
+  rings: Ring[]; className?: string; children?: ReactNode;
 }) {
   const config = Object.fromEntries(rings.map((r) => [r.key, {
     label: r.label, colors: { light: [r.color], dark: [r.color] },
   }])) satisfies ChartConfig;
   return (
-    <div className="relative shrink-0" style={{ width: size, height: size }}>
+    <div className={cn("relative size-[var(--ring)] shrink-0 [--ring:148px]", className)}>
       <div className="absolute inset-0" aria-hidden>
         <EvilRadialChart
           data={rings.map((r) => ({ name: r.key, value: Math.max(0, Math.min(100, r.share * 100)) }))}

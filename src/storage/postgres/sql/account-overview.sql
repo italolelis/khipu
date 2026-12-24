@@ -17,6 +17,7 @@ select
   a.institution       as "institution",
   a.external_id       as "externalId",
   a.source_key        as "sourceKey",
+  a.ownership_share   as "ownershipShare",
   (select count(*)::int from transactions t
     where t.account_id = a.id and t.user_id = a.user_id)      as "transactions",
   (select max(t.date) from transactions t

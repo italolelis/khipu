@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import {
-  accumulate, held, ISIN_CHANGE_IN, ISIN_CHANGE_OUT, toHolding, type PositionMove,
+  accumulate, held, ISIN, ISIN_CHANGE_IN, ISIN_CHANGE_OUT, toHolding, type PositionMove,
 } from "../positions";
 import type { FetchResult, RawAccount, RawTransaction, SourceAdapter } from "../types";
 
@@ -53,7 +53,6 @@ const DEPOT = "depot";
 
 const DAY = /^\d{2}-\d{2}-\d{4}$/;
 const CLOCK = /^\d{1,2}:\d{2}$/;
-const ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/;
 const CURRENCY = /^[A-Z]{3}$/;
 
 const ACCOUNT_COLUMNS = 12;
@@ -147,6 +146,10 @@ const stamp = (day: string, time: string) => `${isoDay(day)}T${time.padStart(5, 
 /** Stable and exact enough: 80 bits of a SHA-1 over the identifying cells. */
 const digest = (parts: string[]) =>
   createHash("sha1").update(parts.join("\u0001")).digest("hex").slice(0, 20);
+
+/** The longest description kept for a ledger line, wrapped pieces included. Real ones
+ *  are a sentence; the cap is what makes joining them cost linear time. */
+const MAX_DESC = 500;
 
 const isContinuation = (c: string[]) =>
   c[5] !== "" && c.every((x, i) => i === 5 || x === "");
@@ -254,7 +257,16 @@ const VOCABULARY: readonly Entry[] = [
  * A corporate action's share leg as its cash line words it: "3 BETA zu je 30,00 USD".
  * Cash in lieu of a fractional share names no shares and no price.
  */
-const SHARE_LEG = /: \d[\d.,]* .+ zu je \d/;
+/*
+ * BOUNDED, BECAUSE A FAILING MATCH IS THE COST. `.+ zu je ` rescanned to the end of
+ * the cell from every `: 1 ` start, so one description of repeated starts and no
+ * " zu je " was quadratic on the shared server process (F-3aedc10d21). A share
+ * leg's name is a product name, well under MAX_LEG_NAME characters, so each start
+ * now looks that far and no further: linear in the cell, the same match on every
+ * description a real statement writes.
+ */
+const MAX_LEG_NAME = 200;
+const SHARE_LEG = new RegExp(`: \\d[\\d.,]* .{1,${MAX_LEG_NAME}}? zu je \\d`);
 
 /**
  * The corporate actions whose cash is NEVER income or spending: an ISIN change
@@ -285,6 +297,41 @@ type Ledger = {
   balCcy: string; balCell: string; balance?: number; order: string;
 };
 
+/* --- #47 TAX AT SOURCE -------------------------------------------------------
+   Degiro books a dividend at its gross and the tax taken abroad as its own line,
+   "Dividendensteuer", on the same day, at the same minute, on the same Security,
+   in the same currency. That is the Tax at source shape, already in the file; what
+   it lacked was the link, so a Tax pack could not say which payment a tax came from.
+
+   LINKED ONLY WHEN THE PAIRING IS UNAMBIGUOUS: one dividend line of the opposite
+   sign at that minute. A restatement (credit, reversal, re-credit) books its legs
+   minutes apart and each pairs with its own tax line; two dividends on one Security
+   at one minute is a case Khipu has not seen, and a tax line left unlinked is named
+   by the Tax pack rather than attached to the wrong payment. No country is set:
+   Degiro's line does not state one. */
+type TaxLeg = { t: RawTransaction; role: "payment" | "tax"; key: string };
+
+function linkDividendTax(legs: TaxLeg[]): void {
+  /* INDEXED BY MINUTE, SECURITY, CURRENCY AND SIGN, not filtered per tax line. The filter
+     was O(taxes × legs), and the legs are the uploader's: tens of thousands of dividend
+     and tax lines on one Security at one minute made the parse quadratic on the shared
+     event loop. The answer is the same: a tax line links when exactly one payment of the
+     opposite sign shares its key. */
+  const payments = new Map<string, TaxLeg[]>();
+  for (const l of legs) {
+    if (l.role !== "payment") continue;
+    const bucket = `${l.key}|${Math.sign(l.t.amount)}`;
+    const list = payments.get(bucket);
+    if (list) list.push(l); else payments.set(bucket, [l]);
+  }
+  for (const tax of legs) {
+    if (tax.role !== "tax") continue;
+    const found = payments.get(`${tax.key}|${-Math.sign(tax.t.amount)}`);
+    if (found?.length === 1) tax.t.taxOf = found[0]!.t.externalId;
+  }
+}
+/* --- end #47 --- */
+
 function parseAccountStatement(rows: string[][], fileName: string): FetchResult {
   const warnings: string[] = [];
 
@@ -293,11 +340,24 @@ function parseAccountStatement(rows: string[][], fileName: string): FetchResult 
      would be a phantom transaction with no date. */
   const lines: Ledger[] = [];
   let malformed = 0;
+  /* THE WRAPPED PIECES OF THE LAST LINE, joined ONCE when the next row arrives. Joining
+     and trimming on every continuation copied the whole description so far each time:
+     quadratic over a file of one-cell lines (F-ac1c62ead4). Capped, so the stored
+     description and the warnings that echo it stay a sentence however many lines wrap. */
+  let wrapped: string[] = [], wrappedLen = 0;
+  const joinWrapped = () => {
+    if (wrapped.length) {
+      const last = lines.at(-1)!;
+      last.desc = [last.desc, ...wrapped].join(" ").trim().slice(0, MAX_DESC);
+    }
+    wrapped = []; wrappedLen = 0;
+  };
   for (const c of rows.slice(1)) {
     if (isContinuation(c) && lines.length) {
-      lines.at(-1)!.desc = `${lines.at(-1)!.desc} ${c[5]}`.trim();
+      if (wrappedLen < MAX_DESC) { wrapped.push(c[5]!); wrappedLen += c[5]!.length + 1; }
       continue;
     }
+    joinWrapped();
     if (!DAY.test(c[0] ?? "") || !CLOCK.test(c[1] ?? "")) { malformed++; continue; }
     lines.push({
       date: c[0]!, time: c[1]!, value: c[2] ?? "", product: c[3] ?? "", isin: c[4] ?? "",
@@ -305,6 +365,7 @@ function parseAccountStatement(rows: string[][], fileName: string): FetchResult 
       balCcy: c[9] ?? "", balCell: c[10] ?? "", balance: degiroNumber(c[10]), order: c[11] ?? "",
     });
   }
+  joinWrapped();
   if (malformed) warnings.push(`${plural(malformed, "row")} had no usable date and were left out.`);
 
   /* EVERY ROW IMPORTS, REVERSALS INCLUDED. Degiro reverses a payment by booking the
@@ -325,6 +386,7 @@ function parseAccountStatement(rows: string[][], fileName: string): FetchResult 
   let orderRows = 0, corporate = 0, recognised = 0, withChange = 0, orphanTrades = 0, reversals = 0;
   const unknown = new Map<string, number>();
   const ownCashLines: string[] = [];
+  const taxLegs: TaxLeg[] = [];
 
   for (const l of lines) {
     /* THE LATEST BALANCE COMES FROM EVERY ROW THAT STATES ONE — including the
@@ -405,8 +467,16 @@ function parseAccountStatement(rows: string[][], fileName: string): FetchResult 
       ...(entry?.kind === "internal" || entry?.kind === "order" || ownCash ? { isInternal: true } : {}),
       ...(l.isin && ISIN.test(l.isin) ? { securityIsin: l.isin } : {}),
     };
+    /* #47: what a dividend or its tax was paid on, said in the field a Tax pack
+       reads. `securityIsin` above already carries it, for the reads that know a
+       Degiro cash row does; `paidOnIsin` is the one every Source fills. */
+    const role = entry?.label === "Dividend" ? "payment" : entry?.label === "Dividend tax withheld" ? "tax" : null;
+    if (role && l.isin && ISIN.test(l.isin)) t.paidOnIsin = l.isin;
+    if (role) taxLegs.push({ t, role, key: [l.date, l.time, l.isin, l.ccy].join("|") });
     transactions.push(t);
   }
+
+  linkDividendTax(taxLegs);
 
   if (withChange > 0 && recognised === 0) throw new Error(refusal(fileName, "account"));
 
@@ -509,6 +579,9 @@ function splitLabel(a: Fillrow, b: Fillrow): string {
   const ratio = Math.abs(now.qty) / Math.abs(old.qty);
   return ratio >= 1 ? `${Math.round(ratio)}:1` : `1:${Math.round(1 / ratio)}`;
 }
+
+/** More order-less legs than this on one day and Security (or day and size) are not a corporate action. */
+const PAIRING_BUCKET_CAP = 200;
 
 /** An ISIN change: two Securities, one day, equal and opposite quantities. */
 const isIsinChange = (a: Fillrow, b: Fillrow) =>
@@ -645,19 +718,40 @@ function parseTransactionsStatement(rows: string[][]): FetchResult {
 
   /* THE ROWS WITH NO ORDER ID: corporate actions. ADR-0018 — a split is the
      price feed's to apply, never a Statement's, so a split pair is dropped. */
-  const unordered = fills.map((f, seq) => ({ f, seq })).filter(({ f }) => !f.order);
-  const takePairs = (match: (a: Fillrow, b: Fillrow) => boolean) => {
+  let unordered = fills.map((f, seq) => ({ f, seq })).filter(({ f }) => !f.order);
+  /* PAIRED WITHIN A BUCKET, NEVER ACROSS THE WHOLE LIST. Both matchers need the same day,
+     and the ISIN change the same size, so a candidate partner always shares the bucket
+     key; the first match found, in file order, is the one the old whole-list scan found.
+     That scan was O(n²) in the rows with no Order ID, which the uploader controls: a
+     200 000-row file of them held the event loop for minutes. A real corporate action is
+     a handful of legs, so a bucket larger than `PAIRING_BUCKET_CAP` is not one and is left
+     unpaired, to be named by the "no Order ID" warning below like any other order-less
+     row. That bounds the work at n × the cap. */
+  const takePairs = (
+    keyOf: (f: Fillrow) => string, match: (a: Fillrow, b: Fillrow) => boolean,
+  ) => {
+    const buckets = new Map<string, number[]>();
+    unordered.forEach(({ f }, idx) => {
+      const key = keyOf(f);
+      const list = buckets.get(key);
+      if (list) list.push(idx); else buckets.set(key, [idx]);
+    });
+    const taken = new Set<number>();
     const pairs: Array<[typeof unordered[number], typeof unordered[number]]> = [];
     for (let i = 0; i < unordered.length; i++) {
-      const j = unordered.findIndex((o, k) => k > i && match(unordered[i]!.f, o.f));
-      if (j < 0) continue;
+      if (taken.has(i)) continue;
+      const bucket = buckets.get(keyOf(unordered[i]!.f))!;
+      if (bucket.length > PAIRING_BUCKET_CAP) continue;
+      const j = bucket.find((k) => k > i && !taken.has(k) && match(unordered[i]!.f, unordered[k]!.f));
+      if (j === undefined) continue;
       pairs.push([unordered[i]!, unordered[j]!]);
-      unordered.splice(j, 1); unordered.splice(i, 1); i--;
+      taken.add(i); taken.add(j);
     }
+    unordered = unordered.filter((_, idx) => !taken.has(idx));
     return pairs;
   };
 
-  const splits = takePairs(isSplitPair);
+  const splits = takePairs((f) => `${f.isin}|${f.date}`, isSplitPair);
   if (splits.length) {
     /* WITH ITS DATE AND RATIO, because this warning is the only check on a
        split the price feed lacks. For a derived depot `reconcilePositions()`
@@ -673,7 +767,7 @@ function parseTransactionsStatement(rows: string[][]): FetchResult {
     );
   }
 
-  for (const [gone, arrived] of takePairs(isIsinChange)) {
+  for (const [gone, arrived] of takePairs((f) => `${f.date}|${Math.abs(f.qty)}`, isIsinChange)) {
     const [leaving, joining] = gone.f.qty < 0 ? [gone, arrived] : [arrived, gone];
     for (const [{ f, seq }, label, leg] of [
       [leaving, ISIN_CHANGE_OUT, "out"], [joining, ISIN_CHANGE_IN, "in"],
@@ -761,6 +855,10 @@ export const degiroAdapter: SourceAdapter = {
     "re-importing an overlap is safe.",
   capabilities: {
     accounts: true, transactions: true, balances: "reports", holdings: "derives", incremental: false,
+    /* #47. Gross with its "Dividendensteuer" line beside it, each tax its own line,
+       and no German tax deducted by Degiro itself (docs/research/tax-germany-research.md
+       § Sources). */
+    taxAtSource: { payments: "gross", deductsFor: [], breakdown: "itemised" },
   },
 
   detect(fileName, head) {

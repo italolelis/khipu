@@ -9,7 +9,9 @@ import { Callout, Empty, ExpandableRow, Section } from "@/components/ui/section"
 import { Hero } from "@/components/ui/hero";
 import { Page } from "@/components/ui/page";
 import { CommitmentTimeline, type TimelineMonth, type TimelinePin } from "@/components/charts/CommitmentTimeline";
+import { COMMITMENT_SCOPES } from "@/lib/planning/ladder";
 import { CancelDialog } from "@/components/subscriptions/CancelDialog";
+import { CommitmentDetail } from "@/components/subscriptions/CommitmentDetail";
 import { DetectedProposals } from "@/components/subscriptions/DetectedProposals";
 import { Logo } from "@/components/ui/logo";
 import { brandDomain } from "@/lib/subscriptions/brands";
@@ -19,7 +21,6 @@ import {
   confirmTerms, endSubscription, rematch, removeSubscription, reviveSubscription, saveKind,
 } from "@/app/subscriptions/actions";
 import { CYCLES } from "@/lib/subscriptions/cadence";
-import { addMonths } from "@/lib/holding-period";
 import { KIND_LABEL, isPrimaryKind } from "@/lib/subscriptions/kinds";
 import { cliffPins } from "@/lib/subscriptions/pins";
 import type { Insight } from "@/lib/subscriptions/insights";
@@ -87,11 +88,17 @@ const GROUP_TITLE: Record<string, string> = {
 };
 
 export function Subscriptions({
-  subscriptions, insights, timeline, categories, accounts, currencyOptions,
+  subscriptions, insights, timeline, timelineLeftOut = 0, timelineCurrency, categories, accounts, currencyOptions,
 }: {
   subscriptions: Subscription[];
   insights: Insight[];
+  /** The next twelve months of subscriptions, memberships and insurance, from the planning
+      outlook's "subscriptions" scope: the figure on the Committed ladder's first rung (#118). */
   timeline: TimelineMonth[];
+  /** Commitments in that scope with no exchange rate, so in no month of `timeline`. */
+  timelineLeftOut?: number;
+  /** What `timeline` is converted into; the page's own largest currency when the caller has none. */
+  timelineCurrency?: string;
   /* `parentId` travels through to the dialog's category picker, which names a
      Subcategory after its Parent category. Dropped here, every subscription
      would be offered a flat list while every other surface showed the tree. */
@@ -253,7 +260,16 @@ export function Subscriptions({
          tab beside it. Same figure, same line, now the same component. */
       hero={
         <Hero
-          label="Committed to subscriptions and insurance"
+          /* THE LABEL NAMES ITS SCOPE (#118), from the one constant the Overview and the ladder read,
+              and it was missing memberships: `isPrimaryKind` counts three kinds, not two.
+
+              AND IT IS NOT "COMMITTED TO ..." (#113 review). That wording is the Overview's section
+              and the ladder's first rung, which are the calendar sum of what WILL BILL over twelve
+              months, converted to the reporting currency. This figure is the list's RUN-RATE: each
+              live item at its own billing rhythm, in the one currency that holds most of it (the
+              others are named beside it, never added in). Two figures that differ do not share a
+              name, and a reader who sees both should not be asked to guess which is which. */
+          label={`Cost of ${COMMITMENT_SCOPES.subscriptions.phrase}`}
           /* THE NOTE WENT INSIDE THE BRANCH. With nothing live it read "a year"
               under a dash: a unit for a figure that does not exist, which tells a
               reader nothing about why it is missing. */
@@ -265,12 +281,12 @@ export function Subscriptions({
                   a year
                   {live.length > 0 && <>
                     {" · "}<Money n={currencies[0]![1] / 12} currency={primary} /> a month
-                    {" "}across {live.length}
+                    {" "}across {live.filter((s) => s.currency === primary).length}
                   </>}
                 </>
               ),
             }
-            : { withheld: "nothing live to add up — a committed total needs at least one active subscription or policy" })}
+            : { withheld: "nothing live to add up — a total needs at least one active subscription or policy" })}
         >
           {/* A deadline chip only when there IS one. An empty tile saying "no
               deadline inside 30 days" spends prime space to report nothing. */}
@@ -319,7 +335,7 @@ export function Subscriptions({
                 onToggle={() => setOpen(open === -i - 1 ? null : -i - 1)}
                 icon={Icon}
                 iconColor={TONE_COLOR[insight.tone]}
-                title={insight.title}
+                title={<WithAmounts text={insight.title} />}
                 testId={`insight-${insight.kind}`}
                 badges={
                   insight.daysLeft !== null && (
@@ -420,7 +436,7 @@ export function Subscriptions({
                 <li key={s.id} className="border-b border-border/50 last:border-0">
                   {group && (
                     <div className={cn(
-                      "flex items-baseline gap-2 pb-1.5 text-[11px] font-medium tracking-wide uppercase text-muted-foreground",
+                      "flex items-baseline gap-2 pb-1.5 text-[11px] font-medium text-muted-foreground",
                       index > 0 && "mt-4 border-t border-border pt-4",
                     )}>
                       <span>{GROUP_TITLE[group.kind] ?? group.kind}</span>
@@ -498,84 +514,13 @@ export function Subscriptions({
                       <span className="block tnum text-[13px] font-semibold">
                         <Money n={rate(s)} currency={s.currency} />
                       </span>
-                      <span className="block text-[10.5px] text-muted-foreground">{per}</span>
+                      <span className="block text-[11.5px] font-medium text-muted-foreground">{per}</span>
                     </span>
                   </button>
 
                   {isOpen && (
                     <div className="flex flex-col gap-3 pb-3">
-                      {/* THE EVIDENCE, on the row that makes a claim. */}
-                      {s.observed ? (
-                        <div className="grid gap-2 rounded-lg bg-surface-2 px-3.5 py-2.5 text-[12px] sm:grid-cols-2">
-                          <span>
-                            <span className="text-muted-foreground">Charges attached </span>
-                            <span className="tnum font-medium">{s.observed.charges}</span>
-                            <span className="text-muted-foreground">
-                              {" "}· <Dt iso={s.observed.first} /> to <Dt iso={s.observed.last} />
-                            </span>
-                          </span>
-                          <span>
-                            <span className="text-muted-foreground">Paid in total </span>
-                            <span className="tnum font-medium">
-                              <Money n={s.observed.lifetimePaid} currency={s.currency} />
-                            </span>
-                          </span>
-                          {s.committedUntil && (
-                            <span>
-                              <span className="text-muted-foreground">Committed until </span>
-                              <span className="font-medium">{s.committedUntil}</span>
-                            </span>
-                          )}
-                          {s.decision && (
-                            <span>
-                              <span className="text-muted-foreground">Missing the deadline costs </span>
-                              <span className="tnum font-medium">
-                                <Money n={s.decision.costOfMissing} currency={s.currency} />
-                              </span>
-                            </span>
-                          )}
-                        </div>
-                      ) : (
-                        <Callout>
-                          No charges are attached to this yet, so its amount and dates are the ones
-                          you typed rather than anything observed. Once a matching charge is
-                          imported it will attach itself, and the figures will come from the bank.
-                        </Callout>
-                      )}
-
-                      {/* The price history, as steps. */}
-                      {s.observed && rose && (
-                        <div className="rounded-lg bg-surface-2 px-3.5 py-2.5 text-[12px]">
-                          <span className="text-muted-foreground">Price history </span>
-                          <span className="tnum">
-                            <Money n={rose.from} currency={s.currency} decimals /> →{" "}
-                            <Money n={rose.to} currency={s.currency} decimals />
-                          </span>
-                          <span className="text-muted-foreground"> on <Dt iso={rose.on} /> · </span>
-                          <span className="tnum">
-                            <Money n={(rose.to - rose.from) * spec.perYear} currency={s.currency} /> a year more
-                          </span>
-                        </div>
-                      )}
-
-                      {s.decision && s.decision.lockInMonths <= 1 && s.noticeDays > 0 && s.status !== "ended" && (
-                        <Callout>
-                          {s.minTermMonths && s.startedOn && addMonths(s.startedOn, s.minTermMonths) < todayIso
-                            ? `The minimum term ended on ${addMonths(s.startedOn, s.minTermMonths)}, so this now rolls on. `
-                            : ""}
-                          You can end it at any billing date with {s.noticeDays}{" "}days&rsquo; notice, so
-                          there is no deadline to miss — leaving a month later costs one month.
-                        </Callout>
-                      )}
-
-                      {s.decision && s.decision.lockInMonths > 1
-                        && !s.decision.nextStoppable && s.status !== "ended" && (
-                        <Callout variant="warn">
-                          The charge on {s.decision.nextRenewal} can no longer be stopped — its
-                          notice period has already closed. The first renewal you can still prevent
-                          is <Dt iso={s.decision.renewsOn} />, and notice for it is due by <Dt iso={s.decision.decideBy} />.
-                        </Callout>
-                      )}
+                      <CommitmentDetail s={s} todayIso={todayIso} />
 
                       {/* AN ASSISTANT-SOURCED DEADLINE SAYS SO, every time it is
                           shown, until a human has checked it. Terms differ by
@@ -678,10 +623,10 @@ export function Subscriptions({
               <Money
                 n={otherCosts.filter((s) => s.currency === primary).reduce((n, s) => n + s.perYear, 0)}
                 currency={primary}
-              /> a year
+              /> a year, not in the total above
             </Badge>
           }
-          description="Rent, utilities, childcare and the like. They recur, they count towards the totals above, and there is no decision to make about them — so they are kept out of the way rather than mixed in with what you could cancel."
+          description="Rent, utilities, childcare and the like. They recur and there is no decision to make about them, so they are kept out of the way. Cashflow's Committed tab adds them to the rest."
         >
           <ul className="flex flex-col">
             {otherCosts.map((s) => (
@@ -726,12 +671,17 @@ export function Subscriptions({
           see a single subscription without scrolling past it. */}
       {live.length > 0 && (
         <Section
-          title="The next twelve months"
+          /* THE SCOPE AND THE SHORTFALL ARE IN THE TITLE AND THE BADGE, because the section is shut and
+              a shut section shows neither its description nor its body (#118). */
+          title={`Committed to ${COMMITMENT_SCOPES.subscriptions.phrase}, next twelve months`}
           collapsible defaultOpen={false}
-          badges={<Badge variant="outline"><Money n={timeline.reduce((n, m) => n + m.total, 0)} currency={primary} /></Badge>}
-          description="What is already committed, and the diamonds are the days a notice period closes. Nothing here has happened — it is projected from each billing rhythm."
+          badges={<>
+            <Badge variant="outline"><Money n={timeline.reduce((n, m) => n + m.total, 0)} currency={timelineCurrency ?? primary} /></Badge>
+            {timelineLeftOut > 0 && <Badge variant="secondary">{timelineLeftOut} more with no exchange rate, not counted</Badge>}
+          </>}
+          description="The diamonds are the days a notice period closes. Nothing here has happened: it is projected from each billing rhythm."
         >
-          <CommitmentTimeline months={timeline} pins={pins} currency={primary} />
+          <CommitmentTimeline months={timeline} pins={pins} currency={timelineCurrency ?? primary} />
         </Section>
       )}
 

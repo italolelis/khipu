@@ -79,6 +79,9 @@ const PROPERTY_FIELDS = {
   contract_date: "contractDate", address: "address", region: "region", use: "use",
   area_sqm: "areaSqm", currency: "currency", completion_date: "completionDate",
   handover_date: "handoverDate", sold_date: "soldDate", sold_price: "soldPrice", note: "note",
+  /* --- #48 --- */
+  land_share_pct: "landSharePct", land_share_source: "landShareSource", ownership_share: "ownershipShare",
+  /* --- end #48 --- */
 };
 
 const COST_FIELDS = {
@@ -147,6 +150,10 @@ export function propertyToWire(p: PropertyWithConflicts, baseCurrency: string): 
     handover_date: p.handoverDate, sold_date: p.soldDate,
     sold_price: p.soldPrice === null ? null : money(p.soldPrice, cur),
     note: p.note,
+    /* --- #48 --- */
+    land_share_pct: p.landSharePct, land_share_source: p.landShareSource,
+    ownership_share: p.ownershipShare,
+    /* --- end #48 --- */
     purchase_price: money(p.purchasePrice, cur),
     at_cost: moneyFigure(p.atCost, cur),
     acquisition_costs: moneyFigure(p.acquisitionCosts, cur),

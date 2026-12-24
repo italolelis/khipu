@@ -28,17 +28,18 @@
  * WRITES USE THE QUERY BUILDER AND READS THAT JOIN OR GROUP DO NOT — same split
  * as the SQLite half, which carries the argument.
  */
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { drizzle } from "drizzle-orm/node-postgres";
 import type { PoolClient } from "pg";
 import * as schema from "@/db/schema.pg";
+import { APPLICATION_ROUTE } from "@/domain/aggregator";
+import { DEFAULT_ROUTE, type Route } from "@/domain/connections";
 import type {
   BalanceWrites,
   Close,
   ConnectionPatch,
   ConnectionStore,
   ConnectionSummary,
-  DeclaredCurrencies,
   Holding,
   HoldingStore,
   ImportWrites,
@@ -56,6 +57,8 @@ import type {
   Resolution,
   Securities,
   Security,
+  SecurityLabel,
+  SecurityLabels,
   SecurityOverride,
   SecurityOverrides,
   SettingsStore,
@@ -86,28 +89,46 @@ function supplied<T extends object>(patch: T): Record<string, unknown> {
   );
 }
 
+/** The browser-safe columns of a connection. NO `secret`, here as in the type; shared by `list` and `listAll`. */
+const summaryColumns = {
+  sourceId: schema.connections.sourceId,
+  route: schema.connections.route,
+  label: schema.connections.label,
+  fingerprint: schema.connections.fingerprint,
+  status: schema.connections.status,
+  statusDetail: schema.connections.statusDetail,
+  lastTestedAt: schema.connections.lastTestedAt,
+  lastSyncedAt: schema.connections.lastSyncedAt,
+  feed: schema.connections.feed,
+  lastDay: schema.connections.lastDay,
+  keyRevokedAt: schema.connections.keyRevokedAt,
+  rateLimitedAt: schema.connections.rateLimitedAt,
+};
+
 /** The scoped half: everything keyed on a user id. */
 export function sourceRepositories(userId: UserId, onClient: Runner) {
   return {
     connections: {
-      async find(sourceId: string): Promise<StoredConnection | undefined> {
+      async find(sourceId: string, route: Route = DEFAULT_ROUTE): Promise<StoredConnection | undefined> {
         // The whole row, ciphertext included, because the caller is about to
-        // open the envelope. `list()` is the projection that cannot.
+        // open the envelope. `list()` is the projection that cannot. The route
+        // is in the predicate because a Source may hold one row per route (#79).
         return onClient(async (tx) => {
           const [row] = await tx.select().from(schema.connections).where(and(
             eq(schema.connections.userId, userId),
             eq(schema.connections.sourceId, sourceId),
+            eq(schema.connections.route, route),
           )).limit(1);
           return row;
         });
       },
 
-      async save(sourceId: string, patch: ConnectionPatch): Promise<void> {
+      async save(sourceId: string, patch: ConnectionPatch, route: Route = DEFAULT_ROUTE): Promise<void> {
         const changes = supplied(patch);
         await onClient(async (tx) => {
-          await tx.insert(schema.connections).values({ ...changes, userId, sourceId })
+          await tx.insert(schema.connections).values({ ...changes, userId, sourceId, route })
             .onConflictDoUpdate({
-              target: [schema.connections.userId, schema.connections.sourceId],
+              target: [schema.connections.userId, schema.connections.sourceId, schema.connections.route],
               // `set: {}` is a syntax error in the builder and `save(id, {})` is
               // reachable — the SQLite half says why the no-op is this.
               set: Object.keys(changes).length ? changes : { sourceId },
@@ -115,7 +136,7 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
         });
       },
 
-      async patch(sourceId: string, patch: ConnectionPatch): Promise<void> {
+      async patch(sourceId: string, patch: ConnectionPatch, route: Route = DEFAULT_ROUTE): Promise<void> {
         const changes = supplied(patch);
         if (!Object.keys(changes).length) return;
         // Deliberately not an upsert — `../../domain/connections.ts` § patch.
@@ -123,15 +144,18 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
           await tx.update(schema.connections).set(changes).where(and(
             eq(schema.connections.userId, userId),
             eq(schema.connections.sourceId, sourceId),
+            eq(schema.connections.route, route),
           ));
         });
       },
 
-      async remove(sourceId: string): Promise<void> {
+      async remove(sourceId: string, route: Route = DEFAULT_ROUTE): Promise<void> {
+        // The route's Consent goes with the row: `consents.connection_id` cascades.
         await onClient(async (tx) => {
           await tx.delete(schema.connections).where(and(
             eq(schema.connections.userId, userId),
             eq(schema.connections.sourceId, sourceId),
+            eq(schema.connections.route, route),
           ));
         });
       },
@@ -139,17 +163,23 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
       async list(): Promise<ConnectionSummary[]> {
         /* THE SECRET IS NOT IN THIS PROJECTION AND NOT IN THE TYPE — a
            `select()` here would put an AES envelope into an RSC payload and it
-           would look exactly like this line. */
-        return onClient((tx) => tx.select({
-          sourceId: schema.connections.sourceId,
-          fingerprint: schema.connections.fingerprint,
-          status: schema.connections.status,
-          statusDetail: schema.connections.statusDetail,
-          lastTestedAt: schema.connections.lastTestedAt,
-          lastSyncedAt: schema.connections.lastSyncedAt,
-        }).from(schema.connections)
-          .where(eq(schema.connections.userId, userId))
+           would look exactly like this line. `api` ONLY: the SQLite half says why. */
+        return onClient((tx) => tx.select(summaryColumns).from(schema.connections)
+          .where(and(
+            eq(schema.connections.userId, userId),
+            eq(schema.connections.route, DEFAULT_ROUTE),
+          ))
           .orderBy(asc(schema.connections.sourceId)));
+      },
+
+      async listAll(): Promise<ConnectionSummary[]> {
+        // Every bank Connection on every route, never the application row.
+        return onClient((tx) => tx.select(summaryColumns).from(schema.connections)
+          .where(and(
+            eq(schema.connections.userId, userId),
+            ne(schema.connections.route, APPLICATION_ROUTE),
+          ))
+          .orderBy(asc(schema.connections.sourceId), asc(schema.connections.route)));
       },
     } satisfies ConnectionStore,
 
@@ -327,24 +357,24 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
           .orderBy(asc(schema.securityOverrides.securityId)));
       },
 
-      async set(securityId: string, symbol: string, setAt: string): Promise<void> {
+      async set(securityId: string, symbol: string, setAt: string, provider: string): Promise<void> {
         await onClient(async (tx) => {
           await tx.insert(schema.securityOverrides)
-            .values({ userId, securityId, symbol, setAt })
+            .values({ userId, securityId, symbol, setAt, provider })
             .onConflictDoUpdate({
               target: [schema.securityOverrides.userId, schema.securityOverrides.securityId],
-              set: { symbol, setAt },
+              set: { symbol, setAt, provider },
             });
         });
       },
 
-      async pin(securityId: string, symbol: string, setAt: string): Promise<void> {
+      async pin(securityId: string, symbol: string, setAt: string, provider: string): Promise<void> {
         // The one ignored conflict in this file, and it is not a mistake:
         // `../../domain/market.ts` § pin argues that a pin must never replace a
         // correction the reader made by hand.
         await onClient(async (tx) => {
           await tx.insert(schema.securityOverrides)
-            .values({ userId, securityId, symbol, setAt })
+            .values({ userId, securityId, symbol, setAt, provider })
             .onConflictDoNothing();
         });
       },
@@ -358,6 +388,31 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
         });
       },
     } satisfies SecurityOverrides,
+
+    securityLabels: {
+      async list(): Promise<SecurityLabel[]> {
+        return onClient((tx) => tx.select().from(schema.securityLabels)
+          .where(eq(schema.securityLabels.userId, userId))
+          .orderBy(asc(schema.securityLabels.securityId)));
+      },
+
+      async record(
+        label: { securityId: string; name: string; assetClass: string | null },
+      ): Promise<void> {
+        // The class incoming over stored, on this reader's own row; the SQLite
+        // half and `../../domain/market.ts` § SecurityLabels.record say why.
+        await onClient(async (tx) => {
+          await tx.insert(schema.securityLabels).values({ ...label, userId })
+            .onConflictDoUpdate({
+              target: [schema.securityLabels.userId, schema.securityLabels.securityId],
+              set: {
+                name: sql`excluded.name`,
+                assetClass: sql`coalesce(excluded.asset_class, ${schema.securityLabels.assetClass})`,
+              },
+            });
+        });
+      },
+    } satisfies SecurityLabels,
 
     settings: {
       async get(key: string): Promise<string | undefined> {
@@ -391,36 +446,34 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
 export function marketRepositories(onClient: Runner) {
   return {
     prices: {
-      async latest(symbol: string): Promise<Close | undefined> {
-        return onClient(async (tx) => {
-          const [row] = await tx.select({
-            date: schema.prices.date,
-            close: schema.prices.close,
-            currency: schema.prices.currency,
-          }).from(schema.prices)
-            .where(eq(schema.prices.symbol, symbol))
-            .orderBy(desc(schema.prices.date)).limit(1);
-          return row;
-        });
+      /* THE LIST IS ONE ARRAY PARAMETER (`sql.param`, or the template spreads
+         it into one placeholder each, and 65,535 is the wire's limit). One
+         lateral top-one per symbol walks the `(symbol, date)` primary key
+         backwards to a single row, where grouping would read every close. */
+      async latestMany(symbols: string[]): Promise<Map<string, Close>> {
+        if (!symbols.length) return new Map();
+        const { rows } = await onClient((tx) => tx.execute<Close & { symbol: string }>(sql`
+          select asked.symbol, newest.date, newest.close, newest.currency
+          from unnest(${sql.param(symbols)}::text[]) as asked(symbol)
+          cross join lateral (
+            select ${schema.prices.date}, ${schema.prices.close}, ${schema.prices.currency}
+            from ${schema.prices} where ${schema.prices.symbol} = asked.symbol
+            order by ${schema.prices.date} desc limit 1
+          ) as newest`));
+        return new Map(rows.map(({ symbol, ...close }) => [symbol, close]));
       },
 
-      async lastDate(symbol: string): Promise<string | undefined> {
-        /* `max` OVER `text` IS `text`, NOT A `bigint`, so this needs no cast —
-           the trap `./sql/counts.sql` records reaches `count` and sums over
-           integers. Dates are stored as text on both adapters, so `max` is a
-           string comparison and `YYYY-MM-DD` sorts correctly as one.
-
-           `?? undefined` IS A TYPE CONVERSION AND NOT A FALLBACK. `max` over no
-           rows is null and the aggregate still returns one row; the port says
-           `undefined` for "no series", because a date the caller did not ask
-           for would make the first fetch incremental over a history that was
-           never there. */
-        return onClient(async (tx) => {
-          const [row] = await tx
-            .select({ d: sql<string | null>`max(${schema.prices.date})` })
-            .from(schema.prices).where(eq(schema.prices.symbol, symbol));
-          return row?.d ?? undefined;
-        });
+      async lastDates(symbols: string[]): Promise<Map<string, string>> {
+        if (!symbols.length) return new Map();
+        const { rows } = await onClient((tx) => tx.execute<{ symbol: string; date: string }>(sql`
+          select asked.symbol, newest.date
+          from unnest(${sql.param(symbols)}::text[]) as asked(symbol)
+          cross join lateral (
+            select ${schema.prices.date}
+            from ${schema.prices} where ${schema.prices.symbol} = asked.symbol
+            order by ${schema.prices.date} desc limit 1
+          ) as newest`));
+        return new Map(rows.map((row) => [row.symbol, row.date]));
       },
 
       async closes(symbol: string): Promise<number> {
@@ -619,24 +672,27 @@ export function marketRepositories(onClient: Runner) {
           await tx.insert(schema.securities).values(security)
             .onConflictDoUpdate({
               target: schema.securities.id,
-              // Only the descriptive fields refresh, never the symbol, and
-              // never a class already known — the SQLite half carries both
-              // arguments, and the second one is what routes a coin to the
-              // crypto price provider.
+              // Never the symbol, never the name, and never a class already
+              // known: STORED over incoming, because this row is every reader's
+              // and its class routes pricing. The SQLite half carries the
+              // argument (ADR-0041).
               set: {
-                name: sql`excluded.name`,
-                assetClass: sql`coalesce(excluded.asset_class, ${schema.securities.assetClass})`,
+                assetClass: sql`coalesce(${schema.securities.assetClass}, excluded.asset_class)`,
               },
             });
         });
       },
 
-      async resolve(id: string, resolution: Resolution): Promise<void> {
+      async resolve(id: string, resolution: Resolution): Promise<boolean> {
         // `resolveError` is cleared here and nowhere else: a security that has
         // just resolved must not keep the sentence explaining why it could not.
-        await onClient(async (tx) => {
-          await tx.update(schema.securities).set({ ...resolution, resolveError: null })
-            .where(eq(schema.securities.id, id));
+        // Only while `symbol IS NULL`: the port's compare-and-set (F-da5c13f792).
+        // `RETURNING` is the statement's own answer to whether it wrote.
+        return onClient(async (tx) => {
+          const written = await tx.update(schema.securities).set({ ...resolution, resolveError: null })
+            .where(and(eq(schema.securities.id, id), isNull(schema.securities.symbol)))
+            .returning({ id: schema.securities.id });
+          return written.length > 0;
         });
       },
 
@@ -647,38 +703,5 @@ export function marketRepositories(onClient: Runner) {
         });
       },
     } satisfies Securities,
-
-    currencies: {
-      async all(): Promise<string[]> {
-        /* FIVE READS AND A `Set`, NOT ONE `UNION`, spelled the same way as the
-           SQLite half on purpose. This is the read that decides which FX rates
-           the app ever fetches, and a currency it misses is an account
-           permanently outside every total with a warning whose fix is
-           unreachable — so the two adapters asking the question identically is
-           worth more than the four round trips a `UNION` would save.
-
-           DELIBERATELY CROSS-USER, which is what the absence of a user id says
-           out loud. ISO codes cross the boundary and nothing else; nothing here
-           may ever select a second column. */
-        return onClient(async (tx) => {
-          const declared = [
-            ...await tx.selectDistinct({ c: schema.securities.currency })
-              .from(schema.securities),
-            ...await tx.selectDistinct({ c: schema.accounts.currency })
-              .from(schema.accounts),
-            ...await tx.selectDistinct({ c: schema.properties.currency })
-              .from(schema.properties),
-            ...await tx.selectDistinct({ c: schema.loans.currency })
-              .from(schema.loans),
-            ...await tx.selectDistinct({ c: schema.propertyInstalments.currency })
-              .from(schema.propertyInstalments),
-          ];
-
-          const found = new Set<string>();
-          for (const row of declared) if (row.c) found.add(row.c);
-          return [...found];
-        });
-      },
-    } satisfies DeclaredCurrencies,
   };
 }

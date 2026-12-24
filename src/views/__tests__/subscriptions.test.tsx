@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { heroOf, mockNavigation, pageContract, privacyContract, reading, render } from "./render";
+import { heroOf, mockNavigation, pageContract, privacyContract, reading, render, text } from "./render";
 
 mockNavigation("/subscriptions");
 
 const { Subscriptions } = await import("@/views/Subscriptions");
+const { DateFormatProvider } = await import("@/components/ui/date-text");
+const { CommitmentDetail } = await import("@/components/subscriptions/CommitmentDetail");
+const { SubscriptionDialog } = await import("@/components/subscriptions/SubscriptionDialog");
+const { CancelWarnings } = await import("@/components/subscriptions/CancelDialog");
+const { cancellationLetter } = await import("@/lib/subscriptions/letter");
 import type { Subscription } from "@/lib/subscriptions";
 import type { Insight } from "@/lib/subscriptions/insights";
 import type { TimelineMonth } from "@/components/charts/CommitmentTimeline";
@@ -128,21 +133,57 @@ test("and it says how to fill it, including the case with no transactions to fin
   assert.match(read, /a contract you have signed but that\s*has not billed yet has no transactions to find/);
 });
 
-test("RENT COUNTS TOWARDS THE TOTAL AND IS NOT IN THE LIST OF THINGS TO CANCEL", () => {
-  /* "Committed a year" beside a list that does not show rent is the mismatch the
-     section name used to have. It is counted, and kept out of the way. */
+test("THE HERO NAMES ITS SCOPE, and rent is outside it and the page says so (#118)", () => {
+  /* "Committed a year" beside a list that does not show rent was the mismatch the section
+     name used to have, and the "Other recurring costs" description then claimed the rent
+     counted towards a total it was never in. The hero's label names the kinds it sums (all three
+     of `isPrimaryKind`, memberships included) and the other section says it is not in the total. */
   const read = reading(draw([
     sub({ perYear: 216, perMonth: 18 }),
     sub({ id: 2, name: "Miete", kind: "other", perYear: 18_000, perMonth: 1_500 }),
   ]));
 
+  assert.match(read, /Cost of subscriptions, memberships and insurance/);
+  /* AND IT IS NOT THE OVERVIEW'S LABEL (#113 review): "Committed to ... next twelve months" is a
+     calendar sum of what will bill, converted; this is the list's run-rate at its own billing
+     rhythm, in one currency. Two figures that differ do not share a name. The one place the
+     scope's phrase appears with "Committed to" here is the timeline, which is that same sum. */
+  assert.doesNotMatch(heroOf(draw([sub({ perYear: 216, perMonth: 18 })]))?.value ?? "", /Committed/);
+  assert.doesNotMatch(read.split("What you are signed up to")[0]!, /Committed to subscriptions/);
   assert.match(read, /Other recurring costs/);
   /* THE SUBTOTAL IS THE PART THAT IS ALWAYS ON SCREEN. The section is
      `collapsible defaultOpen={false}`, so its rows are not in the server markup
-     at all — the badge is what a reader sees without clicking, and it is where
-     "they count towards the totals above" has to be visible. */
-  assert.match(read, /€18,000 a year/);
+     at all: the badge is what a reader sees without clicking. */
+  assert.match(read, /€18,000 a year, not in the total above/);
   assert.match(read, /1 live/, "the list's own count is the things there is a decision about");
+  assert.doesNotMatch(read, /count towards the totals above/);
+});
+
+test("THE HERO'S NOTE COUNTS WHAT THE FIGURE ADDS UP, and the other currency is not in it (#113 review)", () => {
+  /* The total is per currency, never summed across them (the callout says so), so "across N" must
+     be the N in the currency the figure is: 2 euro subscriptions and 1 dollar one read "across 2". */
+  const read = reading(draw([
+    sub({ id: 1, perYear: 240, perMonth: 20 }),
+    sub({ id: 2, name: "B", perYear: 120, perMonth: 10 }),
+    sub({ id: 3, name: "C", currency: "USD", perYear: 60, perMonth: 5 }),
+  ]));
+  assert.match(read, /€360/);
+  assert.match(read, /across 2\b/);
+  assert.match(read, /\$60 a year in another\s*currency/);
+});
+
+test("THE TIMELINE NAMES ITS SCOPE, and says when a commitment with no rate is not in it (#118)", () => {
+  const read = reading(render(
+    <Subscriptions
+      subscriptions={[sub()]} insights={[]} timeline={timeline()} timelineLeftOut={2} timelineCurrency="EUR"
+      categories={[{ id: "c1", name: "Subscriptions", bucket: "fixed" }]}
+      accounts={[{ id: "a1", name: "Main", institution: "N26" }]}
+      currencyOptions={[]}
+    />,
+  ));
+
+  assert.match(read, /Committed to subscriptions, memberships and insurance, next twelve months/);
+  assert.match(read, /2 more with no exchange rate, not counted/);
 });
 
 test("A MONTHLY CONTRACT IS NOT A DEADLINE, and says you can leave whenever you like", () => {
@@ -269,9 +310,81 @@ test("the twelve-month projection is below the list, with its total on the outsi
      question. */
   const read = reading(draw());
 
-  assert.match(read, /The next twelve months/);
+  assert.match(read, /next twelve months/);
   assert.match(read, /€18/);
 });
 
 /* PRIVACY MODE (khipu-private#369): the populated fixture, read with privacy on. */
 test("PRIVACY: every amount is behind <Money>", (t) => privacyContract(t, "/subscriptions", () => draw()));
+
+/* THE READER'S DATE FORMAT (#35). The findings engine writes ISO into its
+   strings, and which findings exist depends on the day the browser sweep runs. */
+const dotted = (node: React.ReactNode) =>
+  render(<DateFormatProvider value="dmy-dot">{node}</DateFormatProvider>);
+
+test("DATE FORMAT: a notice-due row's title is written the reader's way", () => {
+  const html = dotted(
+    <Subscriptions
+      subscriptions={[sub()]} insights={[insight({ title: "Netflix: decide by 2026-10-29" })]}
+      timeline={[]} categories={[]} accounts={[]} currencyOptions={[]}
+    />,
+  );
+
+  assert.match(text(html).replace(/\s+/g, " "), /Netflix: decide by 29\.10\.2026/);
+});
+
+const opened = (s: Subscription) =>
+  text(dotted(<CommitmentDetail s={s} todayIso="2026-08-29" />)).replace(/\s+/g, " ");
+
+test("DATE FORMAT: an opened row's commitment and closed notice period", () => {
+  const read = opened(sub({
+    cycle: "yearly", noticeDays: 90, minTermMonths: 12, committedUntil: "2027-09-15",
+    decision: {
+      nextRenewal: "2026-09-15", nextStoppable: false, renewsOn: "2027-09-15",
+      decideBy: "2027-06-17", daysLeft: 292, costOfMissing: 296, lockInMonths: 12,
+      basis: "term",
+    },
+  }));
+
+  assert.match(read, /Committed until 15\.09\.2027/);
+  assert.match(read, /The charge on 15\.09\.2026 can no longer be stopped/);
+});
+
+test("DATE FORMAT: an opened monthly row says when its minimum term ended", () => {
+  const read = opened(sub({
+    noticeDays: 30, minTermMonths: 12, startedOn: "2024-02-04",
+    decision: {
+      nextRenewal: "2026-09-04", nextStoppable: true, renewsOn: "2026-09-04",
+      decideBy: "2026-08-05", daysLeft: 6, costOfMissing: 18, lockInMonths: 1,
+      basis: "rolling",
+    },
+  }));
+
+  assert.match(read, /The minimum term ended on 04\.02\.2025 ?, so this now rolls on/);
+});
+
+test("DATE FORMAT: the dialog's next charge and last day to stop it", () => {
+  const read = text(dotted(
+    <SubscriptionDialog
+      existing={sub({ anchorOn: "2026-08-04", noticeDays: 10 })}
+      categories={[]} accounts={[]} currencies={[]}
+      onClose={() => {}} onSaved={() => {}}
+    />,
+  )).replace(/\s+/g, " ");
+
+  assert.match(read, /next charge 04\.09\.2026/);
+  assert.match(read, /last day to stop it 25\.08\.2026/);
+});
+
+test("DATE FORMAT: the cancel dialog's warnings", () => {
+  const { warnings } = cancellationLetter({
+    name: "Gym", reference: null, providerContact: null, senderName: null,
+    amount: 296, cycle: "yearly", anchorOn: "2025-09-15", noticeDays: 90, startedOn: null,
+    minTermMonths: null, cancelAtTermOnly: false, trialEndsOn: null, trialAmount: null, status: "active",
+  }, "en", "2026-08-29");
+  const read = text(dotted(<CancelWarnings warnings={warnings} />)).replace(/\s+/g, " ");
+
+  assert.match(read, /The charge on 15\.09\.2026 can no longer be stopped/);
+  assert.match(read, /ends the contract from 15\.09\.2027/);
+  assert.match(read, /so send by 14\.06\.2027/);
+});

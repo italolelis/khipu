@@ -12,13 +12,21 @@ import type { Scope } from "@/lib/scope";
    unrelated import re-ran netting. ADR-0008: the event that changes an input
    refreshes what is derived from it, in the same unit of work.
 
+   AND PRODUCTION CODE SWEEPS ONLY THROUGH HERE. Netting writes a marking
+   Rule's flag, so a sweep with no netting after it flags nothing.
+
    Its own module because `transfers.ts` already imports from `rules.ts`;
    calling netting from there would close the cycle.
 --------------------------------------------------------------------------- */
 
-/** Re-apply every Rule, then rebuild netting and own-name flags. Returns the rows re-filed. */
+/** Re-apply every Rule and rebuild netting. Returns the rows whose Category or internal flag changed. */
 export async function refile(scope: Scope): Promise<number> {
-  const recategorised = await reapplyRules(scope);
+  const before = await scope.store.transactions.list();
+  await reapplyRules(scope);
   await netTransfers(scope);
-  return recategorised;
+  const after = new Map((await scope.store.transactions.list()).map((t) => [t.id, t]));
+  return before.filter((t) => {
+    const now = after.get(t.id)!;
+    return now.categoryId !== t.categoryId || now.isInternal !== t.isInternal;
+  }).length;
 }

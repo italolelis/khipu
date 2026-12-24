@@ -30,7 +30,9 @@
    from. `./index.ts` says why the adapter reuses the connection `@/db` already
    owns rather than opening a second one. */
 import { db } from "./client";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { APPLICATION_ROUTE } from "@/domain/aggregator";
+import { DEFAULT_ROUTE, type Route } from "@/domain/connections";
 import * as schema from "@/db/schema";
 import type {
   BalanceWrites,
@@ -38,7 +40,6 @@ import type {
   ConnectionPatch,
   ConnectionStore,
   ConnectionSummary,
-  DeclaredCurrencies,
   Holding,
   HoldingStore,
   ImportWrites,
@@ -56,6 +57,8 @@ import type {
   Resolution,
   Securities,
   Security,
+  SecurityLabel,
+  SecurityLabels,
   SecurityOverride,
   SecurityOverrides,
   SettingsStore,
@@ -83,26 +86,45 @@ function supplied<T extends object>(patch: T): Record<string, unknown> {
   );
 }
 
+/** The browser-safe columns of a connection. NO `secret`, here as in the type; shared by `list` and `listAll`. */
+const summaryColumns = {
+  sourceId: schema.connections.sourceId,
+  route: schema.connections.route,
+  label: schema.connections.label,
+  fingerprint: schema.connections.fingerprint,
+  status: schema.connections.status,
+  statusDetail: schema.connections.statusDetail,
+  lastTestedAt: schema.connections.lastTestedAt,
+  lastSyncedAt: schema.connections.lastSyncedAt,
+  feed: schema.connections.feed,
+  lastDay: schema.connections.lastDay,
+  keyRevokedAt: schema.connections.keyRevokedAt,
+  rateLimitedAt: schema.connections.rateLimitedAt,
+};
+
 /** The scoped half: everything keyed on a user id. */
 export function sourceRepositories(userId: UserId) {
   return {
     connections: {
-      async find(sourceId: string): Promise<StoredConnection | undefined> {
+      async find(sourceId: string, route: Route = DEFAULT_ROUTE): Promise<StoredConnection | undefined> {
         /* THE WHOLE ROW, CIPHERTEXT INCLUDED, because the caller is about to
            open the envelope. `list()` below is the projection that must not be
            able to — `../../domain/connections.ts` argues why they are two
-           methods rather than one with a flag. */
+           methods rather than one with a flag. THE ROUTE IS IN THE PREDICATE
+           because a Source may hold one row per route (#79): without it bunq's
+           API key and its Aggregator row would be one `find` away from each other. */
         return db.select().from(schema.connections).where(and(
           eq(schema.connections.userId, userId),
           eq(schema.connections.sourceId, sourceId),
+          eq(schema.connections.route, route),
         )).get();
       },
 
-      async save(sourceId: string, patch: ConnectionPatch): Promise<void> {
+      async save(sourceId: string, patch: ConnectionPatch, route: Route = DEFAULT_ROUTE): Promise<void> {
         const changes = supplied(patch);
-        db.insert(schema.connections).values({ ...changes, userId, sourceId })
+        db.insert(schema.connections).values({ ...changes, userId, sourceId, route })
           .onConflictDoUpdate({
-            target: [schema.connections.userId, schema.connections.sourceId],
+            target: [schema.connections.userId, schema.connections.sourceId, schema.connections.route],
             /* `set: {}` IS A SYNTAX ERROR IN THE BUILDER and `save(id, {})` is
                reachable — a caller asserting a connection exists. Re-setting
                the source id to the value it already holds is the no-op that
@@ -111,7 +133,7 @@ export function sourceRepositories(userId: UserId) {
           }).run();
       },
 
-      async patch(sourceId: string, patch: ConnectionPatch): Promise<void> {
+      async patch(sourceId: string, patch: ConnectionPatch, route: Route = DEFAULT_ROUTE): Promise<void> {
         const changes = supplied(patch);
         /* NOTHING TO WRITE MEANS NOTHING WRITTEN, and here that is genuinely a
            no-op rather than a no-op-shaped write: this is an UPDATE, so there
@@ -124,13 +146,16 @@ export function sourceRepositories(userId: UserId) {
         db.update(schema.connections).set(changes).where(and(
           eq(schema.connections.userId, userId),
           eq(schema.connections.sourceId, sourceId),
+          eq(schema.connections.route, route),
         )).run();
       },
 
-      async remove(sourceId: string): Promise<void> {
+      async remove(sourceId: string, route: Route = DEFAULT_ROUTE): Promise<void> {
+        /* The route's Consent goes with the row: `consents.connection_id` cascades. */
         db.delete(schema.connections).where(and(
           eq(schema.connections.userId, userId),
           eq(schema.connections.sourceId, sourceId),
+          eq(schema.connections.route, route),
         )).run();
       },
 
@@ -138,17 +163,28 @@ export function sourceRepositories(userId: UserId) {
         /* THE SECRET IS NOT IN THIS PROJECTION AND NOT IN THE TYPE. AGENTS.md:
            credentials are "never returned to the browser — only a masked
            fingerprint". A `select()` here would put an AES envelope into an RSC
-           payload, and it would look exactly like this line. */
-        return db.select({
-          sourceId: schema.connections.sourceId,
-          fingerprint: schema.connections.fingerprint,
-          status: schema.connections.status,
-          statusDetail: schema.connections.statusDetail,
-          lastTestedAt: schema.connections.lastTestedAt,
-          lastSyncedAt: schema.connections.lastSyncedAt,
-        }).from(schema.connections)
-          .where(eq(schema.connections.userId, userId))
+           payload, and it would look exactly like this line.
+
+           `api` ONLY, which is what keeps every caller written before #79 true:
+           `../../domain/connections.ts` § list says why a second route here would
+           make the sync loop fetch a Source twice. */
+        return db.select(summaryColumns).from(schema.connections)
+          .where(and(
+            eq(schema.connections.userId, userId),
+            eq(schema.connections.route, DEFAULT_ROUTE),
+          ))
           .orderBy(asc(schema.connections.sourceId)).all();
+      },
+
+      async listAll(): Promise<ConnectionSummary[]> {
+        /* Every bank Connection on every route, and never the application row:
+           it is the reader's credential, not a bank, and it has no Source. */
+        return db.select(summaryColumns).from(schema.connections)
+          .where(and(
+            eq(schema.connections.userId, userId),
+            ne(schema.connections.route, APPLICATION_ROUTE),
+          ))
+          .orderBy(asc(schema.connections.sourceId), asc(schema.connections.route)).all();
       },
     } satisfies ConnectionStore,
 
@@ -336,23 +372,23 @@ export function sourceRepositories(userId: UserId) {
           .orderBy(asc(schema.securityOverrides.securityId)).all();
       },
 
-      async set(securityId: string, symbol: string, setAt: string): Promise<void> {
+      async set(securityId: string, symbol: string, setAt: string, provider: string): Promise<void> {
         db.insert(schema.securityOverrides)
-          .values({ userId, securityId, symbol, setAt })
+          .values({ userId, securityId, symbol, setAt, provider })
           .onConflictDoUpdate({
             target: [schema.securityOverrides.userId, schema.securityOverrides.securityId],
-            set: { symbol, setAt },
+            set: { symbol, setAt, provider },
           }).run();
       },
 
-      async pin(securityId: string, symbol: string, setAt: string): Promise<void> {
+      async pin(securityId: string, symbol: string, setAt: string, provider: string): Promise<void> {
         /* THE ONE IGNORED CONFLICT IN THIS FILE, AND IT IS NOT A MISTAKE.
            `../../domain/market.ts` § pin argues it: resolution pins the answer
            here when a broker ticker steered it, because that ticker is evidence
            about this reader's listing and nobody else's — but a pin is not a
            correction the reader made, so it must never replace one that is. */
         db.insert(schema.securityOverrides)
-          .values({ userId, securityId, symbol, setAt })
+          .values({ userId, securityId, symbol, setAt, provider })
           .onConflictDoNothing().run();
       },
 
@@ -363,6 +399,31 @@ export function sourceRepositories(userId: UserId) {
         )).run();
       },
     } satisfies SecurityOverrides,
+
+    securityLabels: {
+      async list(): Promise<SecurityLabel[]> {
+        return db.select().from(schema.securityLabels)
+          .where(eq(schema.securityLabels.userId, userId))
+          .orderBy(asc(schema.securityLabels.securityId)).all();
+      },
+
+      async record(
+        label: { securityId: string; name: string; assetClass: string | null },
+      ): Promise<void> {
+        db.insert(schema.securityLabels).values({ ...label, userId })
+          .onConflictDoUpdate({
+            target: [schema.securityLabels.userId, schema.securityLabels.securityId],
+            /* The class INCOMING over stored, on this reader's own row: the
+               trade-history pass carries none, and its null must not erase the
+               class this reader's holding once gave. `../../domain/market.ts`
+               § SecurityLabels.record. */
+            set: {
+              name: label.name,
+              assetClass: sql`coalesce(excluded.asset_class, ${schema.securityLabels.assetClass})`,
+            },
+          }).run();
+      },
+    } satisfies SecurityLabels,
 
     settings: {
       async get(key: string): Promise<string | undefined> {
@@ -393,28 +454,30 @@ export function sourceRepositories(userId: UserId) {
 export function marketRepositories() {
   return {
     prices: {
-      async latest(symbol: string): Promise<Close | undefined> {
-        /* ONE ROW FROM THE DATABASE AND NOT THE HEAD OF A SERIES. `date` is
-           `NOT NULL` and half the primary key, so the NULLs-first divergence
-           cannot reach this `ORDER BY`. */
-        return db.select({
-          date: schema.prices.date,
-          close: schema.prices.close,
-          currency: schema.prices.currency,
-        }).from(schema.prices)
-          .where(eq(schema.prices.symbol, symbol))
-          .orderBy(desc(schema.prices.date)).limit(1).get();
+      /* THE LIST ARRIVES AS ONE JSON PARAMETER, so no count of symbols reaches
+         SQLite's bound-parameter limit. The correlated `max(date)` is one seek
+         of the `(symbol, date)` primary key per symbol; see `summaries()` for
+         why the close cannot be read beside the `max` in one grouping. */
+      async latestMany(symbols: string[]): Promise<Map<string, Close>> {
+        if (!symbols.length) return new Map();
+        const rows = db.all<Close & { symbol: string }>(sql`
+          select ${schema.prices.symbol}, ${schema.prices.date}, ${schema.prices.close},
+                 ${schema.prices.currency}
+          from json_each(${JSON.stringify(symbols)}) as asked
+          join ${schema.prices} on ${schema.prices.symbol} = asked.value
+           and ${schema.prices.date} =
+               (select max(date) from prices where symbol = asked.value)`);
+        return new Map(rows.map(({ symbol, ...close }) => [symbol, close]));
       },
 
-      async lastDate(symbol: string): Promise<string | undefined> {
-        /* `max` OVER NO ROWS IS NULL AND THE AGGREGATE STILL RETURNS ONE ROW,
-           so the `?? undefined` is a type conversion and not a fallback. The
-           port says `undefined` for "no series", because a caller receiving a
-           date it did not ask for would make the first fetch incremental over a
-           history that was never there. */
-        const row = db.select({ d: sql<string | null>`max(${schema.prices.date})` })
-          .from(schema.prices).where(eq(schema.prices.symbol, symbol)).get();
-        return row?.d ?? undefined;
+      async lastDates(symbols: string[]): Promise<Map<string, string>> {
+        if (!symbols.length) return new Map();
+        const rows = db.all<{ symbol: string; date: string | null }>(sql`
+          select value as symbol,
+                 (select max(date) from prices where symbol = asked.value) as date
+          from json_each(${JSON.stringify(symbols)}) as asked`);
+        // `max` over no rows is null: no series, so no key.
+        return new Map(rows.flatMap((row) => (row.date ? [[row.symbol, row.date] as const] : [])));
       },
 
       async closes(symbol: string): Promise<number> {
@@ -611,29 +674,32 @@ export function marketRepositories() {
         db.insert(schema.securities).values(security)
           .onConflictDoUpdate({
             target: schema.securities.id,
-            /* ONLY THE DESCRIPTIVE FIELDS REFRESH, NEVER THE SYMBOL: a human
-               may have corrected the listing and an import must not quietly
-               undo that.
+            /* NEVER THE SYMBOL: a human may have corrected the listing and an
+               import must not quietly undo that.
 
-               AND NEVER A CLASS ALREADY KNOWN. The trade-history pass reaches
-               securities through `transactions`, which carry no asset class,
-               and writing its null over "crypto" is not cosmetic —
-               `asset_class` is what routes a coin to the crypto price provider.
-               A coin sold in full has no holding row left, so it arrives only
-               that way, and would then be re-resolved at the securities
-               provider against the symbol the crypto one gave it. */
+               NEVER THE NAME, AND NEVER A CLASS ALREADY KNOWN: STORED OVER
+               INCOMING. This row is every reader's, and `asset_class` routes a
+               coin to the crypto price provider. It was `coalesce(excluded,
+               stored)`, so any reader's non-null class won, `unknown` included,
+               and one reader's import could reroute another's pricing and flip
+               their tax treatment (ADR-0041). The first class learned stays; a
+               later one fills it only while it is null. What each reader's
+               import says lives in `security_labels`. */
             set: {
-              name: security.name,
-              assetClass: sql`coalesce(excluded.asset_class, ${schema.securities.assetClass})`,
+              assetClass: sql`coalesce(${schema.securities.assetClass}, excluded.asset_class)`,
             },
           }).run();
       },
 
-      async resolve(id: string, resolution: Resolution): Promise<void> {
+      async resolve(id: string, resolution: Resolution): Promise<boolean> {
         // `resolveError` is cleared here and nowhere else: a security that has
         // just resolved must not keep the sentence explaining why it could not.
-        db.update(schema.securities).set({ ...resolution, resolveError: null })
-          .where(eq(schema.securities.id, id)).run();
+        // Only while `symbol IS NULL`: the port's compare-and-set (F-da5c13f792).
+        // `changes` is honest here, unlike after an upsert: a plain UPDATE whose
+        // predicate matched nothing reports 0.
+        const r = db.update(schema.securities).set({ ...resolution, resolveError: null })
+          .where(and(eq(schema.securities.id, id), isNull(schema.securities.symbol))).run();
+        return r.changes > 0;
       },
 
       async fail(id: string, reason: string): Promise<void> {
@@ -641,41 +707,5 @@ export function marketRepositories() {
           .where(eq(schema.securities.id, id)).run();
       },
     } satisfies Securities,
-
-    currencies: {
-      async all(): Promise<string[]> {
-        /* FIVE READS AND A `Set`, NOT ONE `UNION`. Identical on both adapters
-           and therefore incapable of diverging, which is worth more here than
-           one round trip saved: this is the read that decides which FX rates
-           the app ever fetches, and a currency it misses is an account
-           permanently outside every total with a warning whose fix is
-           unreachable.
-
-           EVERY TABLE THAT HOLDS A CURRENCY. Properties, loans and instalments
-           were missing once, so a flat bought in a currency the reader holds no
-           account in never had a rate fetched.
-
-           DELIBERATELY CROSS-USER, which is what the absence of a user id in
-           this whole function says out loud. `src/lib/prices/sync.ts` §
-           trackedCurrencies carries the bargain: ISO codes cross the boundary
-           and nothing else, so nothing here may ever select a second column. */
-        const declared = [
-          ...await db.selectDistinct({ c: schema.securities.currency })
-            .from(schema.securities).all(),
-          ...await db.selectDistinct({ c: schema.accounts.currency })
-            .from(schema.accounts).all(),
-          ...await db.selectDistinct({ c: schema.properties.currency })
-            .from(schema.properties).all(),
-          ...await db.selectDistinct({ c: schema.loans.currency })
-            .from(schema.loans).all(),
-          ...await db.selectDistinct({ c: schema.propertyInstalments.currency })
-            .from(schema.propertyInstalments).all(),
-        ];
-
-        const found = new Set<string>();
-        for (const row of declared) if (row.c) found.add(row.c);
-        return [...found];
-      },
-    } satisfies DeclaredCurrencies,
   };
 }

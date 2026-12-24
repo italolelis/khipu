@@ -64,22 +64,28 @@ export type BudgetsData = {
   aiConnected: boolean;
 };
 
+const SPEND_READS: readonly Permission[] = ["khipu.transactions.read"];
+
 /** The plan, what it is measured against, and the budgets the committed charges already break. */
 export const getBudgets = defineOperation({
   name: "getBudgets",
   permission: "khipu.budgets.read",
   kind: "read",
-  run: async (ctx: Ctx, _input: void): Promise<BudgetsData> => ({
-    summary: await budgetSummary(ctx.scope),
-    categories: await listCategories(ctx.scope),
-    stats: await categoryStats(ctx.scope),
-    pressure: await budgetsUnderPressure(ctx.scope),
-    prefill: await budgetPrefill(ctx.scope),
-    aiConnected: await hasCredentials(ctx.scope, "openrouter"),
-  }),
+  run: async (ctx: Ctx, _input: void): Promise<BudgetsData> => {
+    /* WHAT WAS SPENT, so what reads it is needed (F-fda9143376): the summary's observed income and
+       typical spend, the per-category history and the prefill are all derived from Transactions,
+       and `suggestBudgets` below refuses a token that cannot read them for the same reason. */
+    for (const p of SPEND_READS) assertMay(ctx, "getBudgets", p);
+    return {
+      summary: await budgetSummary(ctx.scope),
+      categories: await listCategories(ctx.scope),
+      stats: await categoryStats(ctx.scope),
+      pressure: await budgetsUnderPressure(ctx.scope),
+      prefill: await budgetPrefill(ctx.scope),
+      aiConnected: await hasCredentials(ctx.scope, "openrouter"),
+    };
+  },
 });
-
-const SPEND_READS: readonly Permission[] = ["khipu.transactions.read"];
 
 export type BudgetSuggestion = { categoryId: string; name: string; monthly: number; months: number };
 

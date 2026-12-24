@@ -59,7 +59,7 @@ export function Group({
   const heading = (
     <>
       {Icon && <Icon className={cn("size-3.5 shrink-0", TONE_TEXT[iconTone])} aria-hidden />}
-      <span className="text-[10.5px] font-medium tracking-wide text-muted-foreground uppercase">
+      <span className="text-[12.5px] font-medium text-muted-foreground">
         {label}
       </span>
       {collapsible && (

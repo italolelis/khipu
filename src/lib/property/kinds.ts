@@ -79,6 +79,14 @@ export const COST_KINDS: readonly CostKind[] = [
       + "charged for the borrowing itself.",
   },
   {
+    key: "loan-interest", label: "Loan interest paid", purpose: "financing",
+    note: "Interest the lender charged, as paid, never the repayment it arrived "
+      + "with: principal is not a cost. It is recorded here, against the bank "
+      + "debit, so a tax year can state what was PAID in it rather than what a "
+      + "schedule says should have been; the loan's schedule is the cross-check. "
+      + "FINANCING, so it buys no asset and is not part of what the property cost.",
+  },
+  {
     key: "property-tax", label: "Property tax", purpose: "running",
     note: "A recurring public charge on OWNING the property — Grundsteuer, IPTU, "
       + "council tax. It is not part of what the property cost: it is charged "

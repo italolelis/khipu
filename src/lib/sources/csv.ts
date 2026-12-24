@@ -48,6 +48,16 @@ function splitLine(line: string, delim: string): string[] {
   return out.map((s) => s.trim());
 }
 
+/* HOW WIDE AND HOW LONG A CSV MAY BE, because a row is one key per header and the 10 MB
+   upload limit is a byte limit. A header of twenty thousand columns above thousands of
+   one-cell rows is a few hundred kilobytes that builds a twenty-thousand-key object per
+   row: rows × columns assignments, on the shared event loop, and a heap to match. The
+   widest real export carries a few dozen columns, so 256 refuses nothing; the cell budget
+   (rows × columns) is what actually bounds the work, and is set above the biggest
+   plausible statement (150 000 rows of 25 columns) so that one is never refused. */
+export const MAX_CSV_COLUMNS = 256;
+export const MAX_CSV_CELLS = 5_000_000;
+
 export function parseCsv(content: string): { rows: Row[]; headers: string[]; delimiter: string } {
   const text = content.replace(/^﻿/, "").trim();       // strip BOM
   const delimiter = sniffDelimiter(text.slice(0, 2000));
@@ -55,6 +65,13 @@ export function parseCsv(content: string): { rows: Row[]; headers: string[]; del
   if (!lines.length) return { rows: [], headers: [], delimiter };
 
   const headers = splitLine(lines[0]!, delimiter).map((h) => h.replace(/^"|"$/g, ""));
+  if (headers.length > MAX_CSV_COLUMNS || headers.length * (lines.length - 1) > MAX_CSV_CELLS) {
+    throw new Error(
+      `This file has ${headers.length} columns and ${lines.length - 1} rows, which is too large to read as ` +
+      `a statement (at most ${MAX_CSV_COLUMNS} columns, and ${MAX_CSV_CELLS.toLocaleString("en")} cells in all). ` +
+      `A bank export is a few dozen columns wide.`,
+    );
+  }
   const rows: Row[] = [];
   for (const line of lines.slice(1)) {
     const cells = splitLine(line, delimiter);
@@ -66,12 +83,33 @@ export function parseCsv(content: string): { rows: Row[]; headers: string[]; del
   return { rows, headers, delimiter };
 }
 
+const normKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/* THE KEY MAP, KEPT FOR THE LAST HEADER SEEN. Every row of a file has the keys of its
+   header, and `col` is called a dozen times per row: rebuilding the normalised map
+   each call cost about 100 microseconds a row, which is seconds on a file at the
+   upload cap and hid a quadratic de-duplication behind it (F-f9a0917156). One
+   remembered header, compared key by key, because rows are distinct objects.
+
+   MODULE STATE, AND SAFE AS SUCH FOR TWO REASONS. `col` is synchronous: it reads and
+   rewrites the pair with no `await` between, so two imports parsing at once in this
+   process can interleave only between calls, never inside one. And the pair is keyed
+   on the header's CONTENTS, not on which file or reader it came from: a row whose keys
+   differ in any position rebuilds the map before it is read, so a map built for one
+   file can only ever answer for a row with exactly that header, where it is right.
+   It holds column names, never a cell. */
+let lastKeys: string[] = [];
+let lastMap = new Map<string, string>();
+
 /** Find a column by any of several aliases, case- and space-insensitively. */
 export function col(row: Row, ...aliases: string[]): string | undefined {
-  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const map = new Map(Object.keys(row).map((k) => [norm(k), k]));
+  const keys = Object.keys(row);
+  if (keys.length !== lastKeys.length || keys.some((k, i) => k !== lastKeys[i])) {
+    lastKeys = keys;
+    lastMap = new Map(keys.map((k) => [normKey(k), k]));
+  }
   for (const a of aliases) {
-    const hit = map.get(norm(a));
+    const hit = lastMap.get(normKey(a));
     if (hit !== undefined && row[hit] !== "") return row[hit];
   }
   return undefined;

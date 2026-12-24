@@ -102,16 +102,23 @@ function NoTrades() {
   );
 }
 
+/** The part of the walk By month draws, and so all of it that route sends. */
+type MonthlyPerf = Pick<Perf, "byMonth" | "tradesWithheld">;
+
 export function Portfolio({
   reading: view, data, dividends, performance, lots, realised, hasTrades, holdingPeriod, lotsAsOf,
-}: {
+}: ({
   /** Which tab this is, from the route. */
-  reading: PortfolioReading;
+  reading: "months";
+  performance?: MonthlyPerf | null;
+} | {
+  reading: Exclude<PortfolioReading, "months">;
+  /** Returns only; `null` is "no trades", absent is "not read". */
+  performance?: Perf | null;
+}) & {
   data: FinanceData;
   /** Income only. */
   dividends?: DividendSummary;
-  /** Returns and By month only; `null` is "no trades", absent is "not read". */
-  performance?: Perf | null;
   /** Crypto only. `securityId` → its open lots, each with how long it has been held. */
   lots?: Record<string, LotHolding[]>;
   /**
@@ -155,8 +162,8 @@ export function Portfolio({
     return (
       <NoData label="Portfolio" unit="holdings">
         <p>
-          <a href="/import" className="underline">Bring an export in</a>, or connect a
-          broker under <a href="/settings" className="underline">Settings</a>. Holdings are
+          <a href="/sources/import" className="underline">Bring an export in</a>, or connect a
+          broker under <a href="/sources/connections" className="underline">Connections</a>. Holdings are
           replaced per source on each import rather than appended, so re-importing an
           overlapping export is safe.
         </p>

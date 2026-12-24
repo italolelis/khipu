@@ -101,7 +101,11 @@ test("A SETTLED TRANSFER ROW SURVIVES POST /rule-applications", async () => {
   const { scope, cat, headers } = await owner();
   const [account] = await scope.store.accounts.list();
   const peer = await scope.store.accounts.create({
-    name: "Broker cash", sourceKey: `manual-peer-${scope.userId}`, institution: null, kind: "checking", currency: "EUR",
+    name: "Broker cash", sourceKey: `manual-peer-${scope.userId}`, institution: "traderepublic", kind: "brokerage", currency: "EUR",
+  });
+  // The pair is real: netting runs before the sweep and drops a peer with no partner row behind it.
+  await scope.store.transactions.create({
+    accountId: peer.id, date: "2026-01-03", amount: 1500, description: "Deposit", externalId: "settled-in",
   });
   await scope.store.rules.create({ pattern: "/^trade\\b/i", matchField: "description", marksInternal: true, priority: 1 });
   await scope.store.rules.create({ pattern: "trade republic", categoryId: cat.id, priority: 10 });

@@ -62,6 +62,16 @@ lines from its own data. A reader who prefers another figure for a line enters
 a Line override, which outranks the Form input, with the derived figure kept
 beside it.
 
+*Amended (December 2026): certificate lines.* A line the issuer's certificate
+states by definition declares the document (`FormLine.figureFrom`), and its
+figure is the one the reader copies from it, never Khipu's. Khipu's derivation
+stays as a cross-check beside it: a difference is shown and not resolved, and a
+derivation Khipu cannot complete says so without blocking the line. Germany
+declares Anlage KAP Zeilen 7, 8 and 37 to 39 this way, because on real data the
+ledger's Zeile 7 waited on every earlier year's loss pot and every unclassified
+fund, while the reader held the figure all along. The certificate is still not
+imported or read: the reader types one number.
+
 **Missing inputs are withheld, never inferred.** A line that needs a fact no
 Source recorded, such as the tax deducted from a dividend or a fund's tax
 classification, is withheld with its reason. It is never back-filled from a

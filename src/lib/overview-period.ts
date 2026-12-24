@@ -1,6 +1,8 @@
 import { totalsOfMonths } from "@/lib/baseline";
 import { monthLabel } from "@/lib/format";
 import { topDayToDay, yearFlow, type OverviewMonth } from "@/lib/overview-charts";
+import { incomeFor, type IncomeView } from "@/lib/income-flow";
+import type { Period } from "@/lib/schema";
 
 /* ---------------------------------------------------------------------------
    THE OVERVIEW'S TIMEFRAME — which closed months its money flow reads. Pure,
@@ -194,6 +196,8 @@ export type MoneyFlowWindow = {
   closed: string[];
   /** The window is the score's own year, so the tiles and its Monthly flow points agree. */
   scoreWindow: boolean;
+  /** Where the money came from, over these same months: the income card reads the page's timeframe, not one of its own. */
+  income: IncomeView;
 };
 
 /**
@@ -202,6 +206,8 @@ export type MoneyFlowWindow = {
  */
 export function windowOf(
   choice: PeriodChoice, months: OverviewMonth[], today: string, scoreYear: string[],
+  /** The rollup's months WITH their income streams, for the income card. Without them it has no streams to name. */
+  periods: Period[] = [],
 ): MoneyFlowWindow {
   const closed = months.map((m) => m.month);
   const resolve = (c: PeriodChoice) => resolveChoice(c, closed, today, scoreYear);
@@ -216,5 +222,6 @@ export function windowOf(
     })) as Record<PresetKey, string>,
     closed,
     scoreWindow: "preset" in choice && choice.preset === "12m",
+    income: incomeFor(periods, closed, "ids" in resolved ? resolved.ids : []),
   };
 }

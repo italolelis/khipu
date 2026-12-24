@@ -1050,9 +1050,9 @@ test("A COUNT OVER SHARED MARKET DATA IS A NUMBER, which is where a bigint would
 
   assert.equal(await unscoped.shared.prices.closes(symbol), 0,
     "a symbol with no history reported closes it does not have");
-  assert.equal(await unscoped.shared.prices.lastDate(symbol), undefined,
+  assert.equal((await unscoped.shared.prices.lastDates([symbol])).get(symbol), undefined,
     "`max(date)` over no rows must be undefined and not a date the caller did not ask for");
-  assert.equal(await unscoped.shared.prices.latest(symbol), undefined);
+  assert.equal((await unscoped.shared.prices.latestMany([symbol])).get(symbol), undefined);
 
   const written = await unscoped.shared.prices.record(symbol, [
     { date: "2041-01-01", close: 10, adjClose: 9.5 },
@@ -1065,9 +1065,9 @@ test("A COUNT OVER SHARED MARKET DATA IS A NUMBER, which is where a bigint would
   assert.ok(Number.isInteger(n), `a count is not a whole number: ${n}`);
   assert.equal(n, 2);
 
-  assert.equal(await unscoped.shared.prices.lastDate(symbol), "2041-01-02");
+  assert.equal((await unscoped.shared.prices.lastDates([symbol])).get(symbol), "2041-01-02");
 
-  const latest = await unscoped.shared.prices.latest(symbol);
+  const latest = (await unscoped.shared.prices.latestMany([symbol])).get(symbol);
   assert.equal(latest?.date, "2041-01-02", "the newest close is not the one returned");
   assert.equal(typeof latest?.close, "number", "a float8 close arrived as a string");
   assert.equal(latest?.close, 11);
@@ -1079,7 +1079,7 @@ test("A COUNT OVER SHARED MARKET DATA IS A NUMBER, which is where a bigint would
   await unscoped.shared.prices.record(symbol, [{ date: "2041-01-02", close: 12 }], "EUR");
   assert.equal(await unscoped.shared.prices.closes(symbol), 2,
     "the upsert left two rows for one (symbol, date)");
-  assert.equal((await unscoped.shared.prices.latest(symbol))?.close, 12,
+  assert.equal(((await unscoped.shared.prices.latestMany([symbol])).get(symbol))?.close, 12,
     "a revised close was ignored, freezing the first answer for ever");
 });
 
@@ -1764,7 +1764,9 @@ test("AN IDENTITY IS RESOLVED WITHOUT ONE, which is the port khipu-private#149 n
     "an Identity grew a column — `wrapped_dek` is one widening away");
   assert.equal(typeof made.id, "string");
 
-  assert.deepEqual(await shared.identities.bySub(sub), made);
+  /* `bySub` is the read a request authenticates by, so it also carries the moment before which
+     none of the user's credentials counts (ADR-0040): null until something ended them. */
+  assert.deepEqual(await shared.identities.bySub(sub), { ...made, sessionsValidAfter: null });
   /* BOTH SPELLINGS OF `--user`, AND THE ID ONE IS NOT DECORATION: on Postgres an
      `id` column declared `uuid` would make an email compared against it an
      invalid-input ERROR rather than a miss, so `--user ada@example.test` would
@@ -1897,7 +1899,12 @@ test("A MANUAL INTERNAL FLAG SURVIVES A RE-IMPORT, and every other fact still re
                     those too;
        · `adapter`  is refreshed, so a better adapter can un-flag its own row;
        · NULL       (every row from before the column) is refreshed, so the
-                    importer's first word on it lands. */
+                    importer's first word on it lands — UNLESS it carries the
+                    mark a hand flag leaves (`manual_category`, no Category),
+                    which ADR-0026 reads as `manual` and so must this clause:
+                    guarding only `manual` let a re-sync clear every old
+                    hand-marked transfer on a database the upgrade had not
+                    reached. A hand-filed row WITH a Category is not that mark. */
   const account = await owner.store.accounts.create({ name: "B manual protection" });
   const stored = async (externalId: string) =>
     (await owner.store.transactions.list({ accountId: account.id })).find((t) => t.externalId === externalId)!;
@@ -1905,7 +1912,12 @@ test("A MANUAL INTERNAL FLAG SURVIVES A RE-IMPORT, and every other fact still re
   const manual = `manual-${randomUUID()}`;
   const adapterFlagged = `adapter-${randomUUID()}`;
   const legacy = `legacy-${randomUUID()}`;
-  for (const externalId of [manual, adapterFlagged, legacy]) {
+  const legacyHandSet = `legacy-hand-${randomUUID()}`;
+  const legacyFiled = `legacy-filed-${randomUUID()}`;
+  const category = await owner.store.categories.create({
+    name: "B filed", slug: `b-filed-${randomUUID()}`, bucket: "variable",
+  });
+  for (const externalId of [manual, adapterFlagged, legacy, legacyHandSet, legacyFiled]) {
     await owner.store.transactions.upsert({
       accountId: account.id, date: "2026-03-01", amount: -10, description: "first", externalId,
     });
@@ -1920,9 +1932,17 @@ test("A MANUAL INTERNAL FLAG SURVIVES A RE-IMPORT, and every other fact still re
   // The third carries no reason, as every row did before the column existed.
   await owner.store.transactions.reclassify((await stored(legacy)).id, { isInternal: true });
   assert.equal((await stored(legacy)).internalReason, null);
+  // Flagged by hand before the column existed: no reason, `manual_category`, no Category.
+  await owner.store.transactions.reclassify((await stored(legacyHandSet)).id, {
+    isInternal: true, manualCategory: true,
+  });
+  // Filed by hand under a Category, with an old flag beside it: not a hand flag.
+  await owner.store.transactions.reclassify((await stored(legacyFiled)).id, {
+    isInternal: true, manualCategory: true, categoryId: category.id,
+  });
 
   // The statement now says: not internal, and the amount was corrected.
-  for (const externalId of [manual, adapterFlagged, legacy]) {
+  for (const externalId of [manual, adapterFlagged, legacy, legacyHandSet, legacyFiled]) {
     await owner.store.transactions.upsert({
       accountId: account.id, date: "2026-03-01", amount: -12, description: "second",
       externalId, isInternal: false, internalReason: null,
@@ -1935,7 +1955,12 @@ test("A MANUAL INTERNAL FLAG SURVIVES A RE-IMPORT, and every other fact still re
   assert.equal(m.amount, -12, "a manual row stopped refreshing the facts the importer owns");
   assert.equal(m.description, "second");
 
-  for (const externalId of [adapterFlagged, legacy]) {
+  const h = await stored(legacyHandSet);
+  assert.equal(h.isInternal, true, "a re-import un-flagged a row a person marked internal before reasons existed");
+  assert.equal(h.internalReason, null, "the clause invented an author; attributing one is the upgrade's job");
+  assert.equal(h.amount, -12, "a legacy hand-set row stopped refreshing the facts the importer owns");
+
+  for (const externalId of [adapterFlagged, legacy, legacyFiled]) {
     const t = await stored(externalId);
     assert.equal(t.isInternal, false, "a non-manual flag was protected from the importer");
     assert.equal(t.internalReason, null);
@@ -1978,3 +2003,50 @@ test("RECLASSIFYING A ROW BACK TO COUNTABLE CLEARS WHO FLAGGED IT", async () => 
   assert.equal((await owner.store.transactions.find(row.id))?.internalReason, "own_name",
     "a patch that does not name the flag changed its author");
 });
+
+/* --- #155 --- */
+test("THE WINDOW'S SPENDING LINES: money out in the spend Buckets, with its text, and nothing else", async () => {
+  /* A scope of its own, so the rows the tests above write are not in the window. */
+  const s = scopeFor(randomUUID());
+  await s.store.users.ensure({ name: "Window spend" });
+  const account = await s.store.accounts.create({ name: "Current", institution: "parity", kind: "checking", currency: "EUR" });
+  const food = (await s.store.categories.create({ name: "Food", slug: "food", bucket: "variable" })).id;
+  const pay = await s.store.categories.create({ name: "Salary", slug: "salary", bucket: "income" });
+  const row = (date: string, amount: number, description: string, extra: Record<string, unknown> = {}) =>
+    s.store.transactions.create({
+      accountId: account.id, date, amount, currency: "EUR", description, externalId: `ws-${randomUUID()}`, ...extra,
+    });
+  await row("2026-03-01", -12.5, "CAFE", { categoryId: food, counterparty: "Cafe Kante" });
+  await row("2026-03-02", 3000, "SALARY", { categoryId: pay.id });
+  await row("2026-03-03", -700, "To savings", { isInternal: true });
+  await row("2026-02-28", -1, "BEFORE");
+  await row("2026-04-01", -1, "AFTER");
+
+  const lines = await s.store.reports.windowSpend([], "2026-03-01", "2026-03-31");
+  assert.deepEqual(lines, [
+    { date: "2026-03-01", description: "CAFE", counterparty: "Cafe Kante", spent: 12.5, currency: "EUR" },
+  ]);
+});
+/* --- end #155 --- */
+
+/* --- review fixes --- */
+test("WHEN A ROUTE FIRST RECORDED A COUNTRY AND AN ORIGINAL AMOUNT, over all history, manual rows left out", async () => {
+  const s = scopeFor(randomUUID());
+  await s.store.users.ensure({ name: "Recording since" });
+  const account = await s.store.accounts.create({ name: "Current", institution: "bunq", kind: "checking", currency: "EUR" });
+  const row = (date: string, extra: Record<string, unknown> = {}) => s.store.transactions.create({
+    accountId: account.id, date, amount: -1, currency: "EUR", description: date, externalId: `rs-${randomUUID()}`, ...extra,
+  });
+  await row("2025-01-01", { route: "api" });
+  await row("2025-03-01", { route: "api", country: "DE" });
+  await row("2025-02-01", { route: "api", country: "ES", isManual: true });
+  await row("2025-06-01", { route: "api", originalAmount: -2, originalCurrency: "GBP" });
+  await row("2024-12-01", { route: "statement" });
+
+  assert.deepEqual(await s.store.reports.recordingSince([account.id]), [
+    { accountId: account.id, institution: "bunq", route: "api", country: "2025-03-01", originalAmount: "2025-06-01" },
+    { accountId: account.id, institution: "bunq", route: "statement", country: null, originalAmount: null },
+  ]);
+  assert.deepEqual(await s.store.reports.recordingSince([]), []);
+});
+/* --- end review fixes --- */

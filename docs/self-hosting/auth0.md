@@ -151,6 +151,17 @@ Universal Login has a single theme, not a light/dark pair, so it uses the light
 palette. A login page that ignores the OS preference is a smaller surprise than
 one whose colours have quietly diverged.
 
+## Joining a second sign-in to a Khipu
+
+A second way in (Google beside a password) joins the same Khipu when both prove the
+same email. Khipu does not trust the address it stored at the last sign-in: before a
+join it asks Auth0, through the machine client, whether the subject that vouched
+still has that address, verified. An address the owner has since replaced, or a
+subject Auth0 no longer holds, vouches for nothing, and the newcomer gets a Khipu of
+their own. Without the machine client (`AUTH0_M2M_CLIENT_ID`) there is nothing to
+ask, so the stored address decides. If Auth0 cannot be reached the sign-in fails and
+nothing is created; trying again is safe.
+
 ## Editing sign-in details
 
 `/account`, behind the avatar menu: **Profile** (name and email) and **Sign-in &

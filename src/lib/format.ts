@@ -13,6 +13,21 @@ export function money(n: number, currency = "EUR", opts: { decimals?: boolean } 
   }).format(n);
 }
 
+/**
+ * The symbol `money()` would put in front of a figure in this currency: "€", "$",
+ * "£". For a field that has to say what it is typed in, read from the DATA'S
+ * currency so a household in dollars is never shown a euro sign on a box that
+ * saves dollars. An unknown code is returned as it came, which is still true.
+ */
+export function currencySymbol(currency: string): string {
+  try {
+    return new Intl.NumberFormat(LOCALE, { style: "currency", currency })
+      .formatToParts(0).find((p) => p.type === "currency")?.value ?? currency;
+  } catch {
+    return currency;
+  }
+}
+
 /** Compact form for axis ticks and dense tiles: €1.2k, €1.4M. */
 export function moneyCompact(n: number, currency = "EUR") {
   return new Intl.NumberFormat(LOCALE, {
@@ -238,6 +253,27 @@ export function formatDate(iso: string | null | undefined, format: DateFormat = 
     case "long": return `${Number(d)} ${MONTHS_SHORT[Number(mo) - 1] ?? mo} ${y}`;
     default: return `${y}-${mo}-${d}`;
   }
+}
+
+const MONTHS_LONG = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+/**
+ * A YYYY-MM-DD in prose, the month written out: "25 August 2026".
+ *
+ * FOR A SENTENCE, NOT A TABLE. `formatDate` is the reader's chosen spelling for a
+ * date in a column; a date inside a sentence ("published 25 August 2026") reads as
+ * prose whatever that choice is. Read off the string like `formatDate`, never through
+ * `Date`, so a zone west of Greenwich cannot turn 1 January into 31 December. Wrapped
+ * had three copies of an en-GB `toLocaleDateString` for this before it was here.
+ */
+export function spelledDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return iso;
+  const [, y, mo, d] = m as unknown as [string, string, string, string];
+  return `${Number(d)} ${MONTHS_LONG[Number(mo) - 1] ?? mo} ${y}`;
 }
 
 /**

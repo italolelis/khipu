@@ -7,6 +7,10 @@ import { acceptBudgets, aiProposeBudgets } from "@/app/categories/budget-actions
 import type { BudgetSummary } from "@/lib/categories";
 import type { CheckedBudget } from "@/lib/ai/validate";
 import { Money, WithAmounts } from "@/components/ui/money";
+import { NumberInput } from "@/components/ui/number-input";
+import { amountOf } from "@/lib/money/parse";
+import { currencySymbol } from "@/lib/format";
+import { useRefresh } from "@/lib/use-refresh";
 
 /* ---------------------------------------------------------------------------
    What a model would change about the plan.
@@ -40,7 +44,17 @@ export function ProposeBudgets({ summary, aiConnected }: { summary: BudgetSummar
     { headline: string; checked: CheckedBudget[]; planFlags: string[]; model: string } | null
   >(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [chosen, setChosen] = useState<Record<string, number>>({});
+  /* THE TYPED TEXT, NOT A NUMBER. The cell was `type="number"`, which refuses a
+     German "1.234,56", and `Number("")` turned a cleared cell into a €0 budget
+     — a removal — with nothing on screen saying so. Text through `NumberInput`,
+     read by the app's own parser when the reader accepts. */
+  const [chosen, setChosen] = useState<Record<string, string>>({});
+  /* ACCEPTED ROW BY ROW, which the promise above always said and the buttons
+     never did: they offered all, or all the unflagged, and nothing between.
+     A row the validator flagged starts unticked, which keeps the old safe
+     default one tick away. */
+  const [picked, setPicked] = useState<Record<string, boolean>>({});
+  const refresh = useRefresh();
 
   const cur = summary.currency;
 
@@ -49,21 +63,34 @@ export function ProposeBudgets({ summary, aiConnected }: { summary: BudgetSummar
     const r = await aiProposeBudgets();
     if (!r.ok) { setMsg({ ok: false, text: r.message }); return; }
     setPlan({ headline: r.headline, checked: r.checked, planFlags: r.planFlags, model: r.model });
-    setChosen(Object.fromEntries(r.checked.map((c) => [c.categoryId, c.proposed])));
+    setChosen(Object.fromEntries(r.checked.map((c) => [c.categoryId, String(c.proposed)])));
+    setPicked(Object.fromEntries(r.checked.map((c) => [c.categoryId, c.flags.length === 0])));
   });
 
+  const valueOf = (c: CheckedBudget): number | null => {
+    const raw = chosen[c.categoryId];
+    return raw === undefined ? c.proposed : amountOf(raw);
+  };
+
   const accept = (rows: CheckedBudget[]) => start(async () => {
-    const r = await acceptBudgets(
-      rows.map((c) => ({ categoryId: c.categoryId, monthly: chosen[c.categoryId] ?? c.proposed })),
-    );
+    const unreadable = rows.filter((c) => { const v = valueOf(c); return v === null || v < 0; });
+    if (unreadable.length > 0) {
+      setMsg({ ok: false, text: `Not an amount for ${unreadable.map((c) => c.name).join(", ")}. Fix it, or untick the row.` });
+      return;
+    }
+    const r = await acceptBudgets(rows.map((c) => ({ categoryId: c.categoryId, monthly: valueOf(c)! })));
     setMsg({ ok: r.ok, text: r.message });
-    if (r.ok) setPlan(null);
+    /* The accepted budgets are rows in the table above and terms of the hero; without
+       the refresh both kept the plan from before the accept (lib/use-refresh.ts). */
+    if (r.ok) { setPlan(null); refresh(); }
   });
+
+  const ticked = plan ? plan.checked.filter((c) => picked[c.categoryId]) : [];
 
   return (
     <Assist
       title="What a model would budget"
-      promise="It reads what each category typically costs and suggests a figure against it. Nothing is saved until you accept it, row by row."
+      promise="It reads what each category typically costs and suggests a figure against it. Nothing is saved until you tick the rows you want and accept them."
       connected={aiConnected}
       action={plan ? undefined : { label: "Propose", onClick: propose, pending }}
     >
@@ -72,14 +99,18 @@ export function ProposeBudgets({ summary, aiConnected }: { summary: BudgetSummar
           <p className="text-[13px] leading-relaxed"><WithAmounts text={plan.headline} /></p>
 
           {plan.planFlags.map((f) => (
-            <p key={f} className="flex items-start gap-1.5 text-[12px] text-[var(--chart-4)]">
-              <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden /> <WithAmounts text={f} />
+            /* THE WORDS IN INK, THE AMBER ON THE ICON. Amber text on this surface is
+               about 2:1, so a warning about the plan was the least legible line in
+               the panel. */
+            <p key={f} className="flex items-start gap-1.5 text-[12px]">
+              <AlertTriangle className="mt-0.5 size-3 shrink-0 text-[var(--chart-4)]" aria-hidden /> <WithAmounts text={f} />
             </p>
           ))}
 
           <table className="w-full text-[12.5px]">
             <thead>
               <tr className="border-b border-border text-left text-[11px] text-muted-foreground">
+                <th className="w-6 py-1.5 font-medium"><span className="sr-only">Accept</span></th>
                 <th className="py-1.5 font-medium">Category</th>
                 <th className="py-1.5 text-right font-medium">Typical</th>
                 <th className="py-1.5 text-right font-medium">Proposed</th>
@@ -88,10 +119,18 @@ export function ProposeBudgets({ summary, aiConnected }: { summary: BudgetSummar
             </thead>
             <tbody>
               {plan.checked.map((c) => {
-                const value = chosen[c.categoryId] ?? c.proposed;
-                const delta = value - c.baseline;
+                const value = valueOf(c);
+                const delta = value == null ? 0 : value - c.baseline;
                 return (
                   <tr key={c.categoryId} className="border-b border-border/50 align-top">
+                    <td className="py-2 pr-2">
+                      <input
+                        type="checkbox" className="size-3.5" disabled={pending}
+                        checked={picked[c.categoryId] ?? false}
+                        aria-label={`Accept the budget for ${c.name}`}
+                        onChange={(e) => setPicked((p) => ({ ...p, [c.categoryId]: e.target.checked }))}
+                      />
+                    </td>
                     {/* Indented for the same reason the Budget table indents:
                         this figure is spent inside the row above it, and the
                         total below does not add it a second time. */}
@@ -103,24 +142,29 @@ export function ProposeBudgets({ summary, aiConnected }: { summary: BudgetSummar
                       <Money n={c.baseline} currency={cur} />
                     </td>
                     <td className="py-1.5 pr-2 text-right">
-                      <input
-                        type="number" min={0} step={10} value={value}
+                      <NumberInput
+                        value={chosen[c.categoryId] ?? String(c.proposed)} prefix={currencySymbol(cur)}
                         aria-label={`Proposed budget for ${c.name}`}
-                        className="w-24 rounded-lg border border-border bg-background px-2 py-1 text-right text-[12.5px] tabular-nums"
-                        onChange={(e) =>
-                          setChosen((p) => ({ ...p, [c.categoryId]: Number(e.target.value) }))
-                        }
+                        className="w-28 py-1 text-[12.5px]"
+                        onValueChange={(v) => setChosen((p) => ({ ...p, [c.categoryId]: v }))}
                       />
+                      {/* IN WORDS AND ONE TONE. A green "−" here and a red "+" in the
+                          Budget table meant opposite things for the same direction;
+                          this compares the proposal with the typical month, so it
+                          says which way, and colour adds nothing. */}
                       {Math.abs(delta) >= 1 && (
-                        <div className={`text-[10.5px] tabular-nums ${delta < 0 ? "text-[var(--pos)]" : "text-muted-foreground"}`}>
-                          {delta < 0 ? "−" : "+"}<Money n={Math.abs(delta)} currency={cur} />
+                        <div className="mt-0.5 text-[12px] tabular-nums text-muted-foreground">
+                          <Money n={Math.abs(delta)} currency={cur} /> {delta < 0 ? "below" : "above"} typical
                         </div>
                       )}
                     </td>
                     <td className="py-1.5 pl-3 text-muted-foreground">
                       <WithAmounts text={c.reasoning} />
                       {c.flags.map((f) => (
-                        <div key={f} className="text-[11px] text-[var(--chart-4)]"><WithAmounts text={f} /></div>
+                        <div key={f} className="mt-0.5 flex items-start gap-1 text-[12px] text-foreground">
+                          <AlertTriangle className="mt-0.5 size-3 shrink-0 text-[var(--chart-4)]" aria-hidden />
+                          <WithAmounts text={f} />
+                        </div>
                       ))}
                     </td>
                   </tr>
@@ -141,7 +185,7 @@ export function ProposeBudgets({ summary, aiConnected }: { summary: BudgetSummar
               <Money
                 n={plan.checked
                   .filter((c) => !c.withinId || !(c.withinId in chosen))
-                  .reduce((a, c) => a + (chosen[c.categoryId] ?? c.proposed), 0)}
+                  .reduce((a, c) => a + (valueOf(c) ?? 0), 0)}
                 currency={cur}
               />
             </strong>{" "}
@@ -155,12 +199,9 @@ export function ProposeBudgets({ summary, aiConnected }: { summary: BudgetSummar
           </p>
 
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => accept(plan.checked)} disabled={pending}>
-              <Check className="size-3.5" /> Accept all
-            </Button>
-            <Button size="sm" variant="secondary" disabled={pending}
-              onClick={() => accept(plan.checked.filter((c) => !c.flags.length))}>
-              Accept only the unflagged
+            <Button size="sm" disabled={pending || ticked.length === 0} onClick={() => accept(ticked)}>
+              <Check className="size-3.5" />
+              Accept {ticked.length} {ticked.length === 1 ? "budget" : "budgets"}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setPlan(null)} disabled={pending}>
               Discard
@@ -170,7 +211,7 @@ export function ProposeBudgets({ summary, aiConnected }: { summary: BudgetSummar
       )}
 
       {msg && (
-        <p className={`text-[12px] ${msg.ok ? "text-[var(--pos)]" : "text-destructive"}`}><WithAmounts text={msg.text} /></p>
+        <p className={`text-[12px] ${msg.ok ? "text-[var(--pos)]" : "text-[var(--neg-text)]"}`}><WithAmounts text={msg.text} /></p>
       )}
     </Assist>
   );

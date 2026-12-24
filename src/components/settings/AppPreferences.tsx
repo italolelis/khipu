@@ -22,7 +22,7 @@ const TABS: Array<[string, string]> = [
 
    These were buried inside a collapsed panel at the bottom of a 367-line form
    that also asked about church tax. The line drawn here is: if changing it
-   alters a NUMBER, it belongs in the financial profile; if it only alters how
+   alters a NUMBER, it belongs on Your situation; if it only alters how
    that number is drawn, it belongs here.
 
    ROWS THAT SAVE ON CHANGE, NOT A FORM WITH A SAVE BUTTON. The first version was
@@ -109,9 +109,14 @@ export function AppPreferences({ preferences, currency: storedCurrency }: {
               <Select labelledBy={labelledBy} value={prefs.dateFormat}
                 onChange={(v) => save("dateFormat", v as Preferences["dateFormat"])}>
                 {/* The example IS the label's other half. "Day first" is a rule;
-                    "11/05/2026" is what the reader will actually be looking at. */}
+                    "11/05/2026" is what the reader will actually be looking at.
+                    `data-format-example` tells the date sweep that the ISO one
+                    is a spelling on show, not a date that escaped; no other
+                    option has it, so a raw date in one of them is still caught. */}
                 {DATE_FORMATS.map((f) => (
-                  <option key={f.key} value={f.key}>{f.label} — {f.example}</option>
+                  <option key={f.key} value={f.key} data-format-example={f.key === "iso" ? "" : undefined}>
+                    {f.label} — {f.example}
+                  </option>
                 ))}
               </Select>
             )}

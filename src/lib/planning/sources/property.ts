@@ -114,7 +114,7 @@ export const propertyExpectations: ExpectationSource = {
       if (converted == null) {
         excluded.push({
           date, amount, currency, label, sourceId: "property", ref,
-          reason: `no rate for ${currency} is available`,
+          reason: `no rate for ${currency} is available`, scope: "property",
         });
         return;
       }
@@ -132,6 +132,7 @@ export const propertyExpectations: ExpectationSource = {
         label,
         sourceId: "property",
         ref,
+        scope: "property",
       });
     };
 

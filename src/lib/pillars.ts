@@ -9,7 +9,7 @@
 import { FIXED_FULL_AT, VARIABLE_FULL_AT } from "@/lib/health-score";
 import type { YearTotals } from "@/lib/baseline";
 import { ownTransfersNote, type OwnTransfers } from "@/lib/own-transfers";
-import { INVESTED_MORE_THAN_INCOME, investedAboveIncome } from "@/lib/selectors";
+import { INVESTED_MORE_THAN_INCOME, investedAboveIncome, leftOver } from "@/lib/selectors";
 
 /**
  * The day of the month from which a pace is projected.
@@ -135,6 +135,11 @@ export function moneyFlow(year: YearTotals | undefined, investTarget: number): M
   const invested = term(year.invest);
   /* The line as money: the share of a month's income it allows. */
   const line = (percent: number) => month(year.income) * (percent / 100);
+  /* LEFT OVER IS `leftOver`'S, not a subtraction of this file's own: the Overview's
+     lead figure and the Cashflow Sankey read the same function. Months and income
+     are both positive here, so it is known and has a share. */
+  const lo = leftOver({ months: year.months, moneyIn: year.income, spent: year.fixed + year.variable, invested: year.invest });
+  const left: FlowTerm = lo.kind === "known" ? { amount: lo.perMonth, share: lo.share ?? 0 } : { amount: 0, share: 0 };
   const judged = (t: FlowTerm, limit: number): Judged => ({
     ...t, limit, within: t.share <= limit, over: unsigned(Math.max(0, t.amount - line(limit))),
   });
@@ -151,7 +156,7 @@ export function moneyFlow(year: YearTotals | undefined, investTarget: number): M
       /* A SHARE ABOVE 100% IS NO SHARE (ADR-0028): the amount stands, the percentage does not. */
       ...(investedAboveIncome(year.invest, year.income) ? { withheld: INVESTED_MORE_THAN_INCOME } : {}),
     },
-    left: term(year.income - year.fixed - year.variable - year.invest),
+    left,
     ...(year.netSales ? { netSales: year.netSales } : {}),
     ...(year.ownTransfers ? { ownTransfers: year.ownTransfers } : {}),
     ...(year.ownGapMonths ? { ownGapMonths: year.ownGapMonths } : {}),

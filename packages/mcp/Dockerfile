@@ -14,7 +14,7 @@
 # Origin and token gates, because a kubelet probe sends the pod IP as Host and no token;
 # there is no HEALTHCHECK here since the runtime image has no shell or curl to run one.
 # CI publishes this image as ghcr.io/italolelis/khipu-mcp, built and tagged with the app.
-FROM node:22-bookworm-slim AS build
+FROM node:26-trixie-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json tsconfig.json ./
 # Exactly what the committed lockfile says, compiler included: TypeScript and @types/node
@@ -24,7 +24,7 @@ RUN npm ci --no-audit --no-fund
 COPY src ./src
 RUN npx tsc -p . && npm prune --omit=dev
 
-FROM gcr.io/distroless/nodejs22-debian12 AS runtime
+FROM gcr.io/distroless/nodejs26-debian13 AS runtime
 WORKDIR /app
 USER nonroot
 ENV KHIPU_MCP_HOST=0.0.0.0 KHIPU_MCP_PORT=3333

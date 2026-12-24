@@ -7,7 +7,7 @@ import { updateProfile } from "@/services/profile";
 
 /* ---------------------------------------------------------------------------
    The Preferences tab's currency picker writes ONE key through `updateProfile`
-   (khipu-private#433). It has never seen the Financial profile form, so the write is safe
+   (khipu-private#433). It has never seen the Your situation form, so the write is safe
    only if `{ currency }` merges over what is stored: this saves a residence, a
    preference and a tax note first, and asserts the currency change leaves them.
 --------------------------------------------------------------------------- */

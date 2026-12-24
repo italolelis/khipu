@@ -1,6 +1,7 @@
 import type { Scope } from "@/lib/scope";
 import { addCycle, today, type Cycle } from "@/lib/subscriptions/cadence";
 import { listSubscriptions } from "@/lib/subscriptions";
+import { isPrimaryKind } from "@/lib/subscriptions/kinds";
 import { convert, loadFxRates } from "@/lib/money/currency";
 import { getProfile } from "@/lib/profile";
 import type { ExcludedCharge, ExpectationSource, ExpectedCharge, Expectations } from "../types";
@@ -58,6 +59,9 @@ export const subscriptionExpectations: ExpectationSource = {
       // ignored one is a row the reader has already said is not a commitment.
       if (sub.status === "ended" || sub.status === "ignored") continue;
 
+      /* THE RUNG IT CLIMBS (#118): the same split the Subscriptions page makes between what a
+         reader could cancel and what merely recurs. Decided once, here, where the kind is known. */
+      const scope = isPrimaryKind(sub.kind) ? "subscriptions" : "other-recurring";
       const anchor = sub.observed?.last ?? sub.anchorOn ?? sub.startedOn;
       const amount = sub.effectiveAmount;
       // No anchor means no schedule, and a guessed one would put invented money
@@ -87,7 +91,7 @@ export const subscriptionExpectations: ExpectationSource = {
           excluded.push({
             date, amount: due, currency: sub.currency, label: sub.name,
             sourceId: "subscriptions", ref: String(sub.id),
-            reason: `no rate for ${sub.currency} is available`,
+            reason: `no rate for ${sub.currency} is available`, scope,
           });
           continue;
         }
@@ -102,6 +106,7 @@ export const subscriptionExpectations: ExpectationSource = {
           label: sub.name,
           sourceId: "subscriptions",
           ref: String(sub.id),
+          scope,
         });
       }
     }

@@ -3,7 +3,7 @@ import type { Scope } from "@/lib/scope";
 import { securityKeyFor, toBase } from "@/lib/prices/sync";
 import { loadFxRates, type FxRates } from "@/lib/money/currency";
 import { buildLots, type LotLedger, type LotRefusal, type LotTrade } from "@/lib/lots";
-import { rewardBasis } from "@/lib/rewards";
+import { isReward, rewardBasis } from "@/lib/rewards";
 import { brokerSplitLegs, splitCalendar } from "@/lib/splits";
 import {
   annualisedVol, compareRisk, monthlyReturns,
@@ -93,6 +93,12 @@ export type Performance = {
    * withholds `maxDrawdown` and `volatility` with this reason.
    */
   tradesWithheld?: string;
+  /**
+   * The accounts holding positions no trade rebuilds (`uncoveredHoldingAccounts`), by id
+   * and name: the ones `warnings` names. Read from TODAY's holdings, the only ones stored,
+   * so a caller with a window of its own decides which of them it covers (Wrapped).
+   */
+  uncoveredAccounts?: Array<{ id: string; name: string }>;
   /** Coverage caveats the UI must show rather than bury. */
   warnings: string[];
   benchmark?: BenchmarkSeries;
@@ -142,12 +148,18 @@ export type BenchmarkPoint = { date: string; index: number; carried?: true };
 const DAY = 86_400_000;
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
 
-type Trade = {
+export type Trade = {
   date: string; securityId: string; accountId: string; quantity: number; amount: number;
   /** The trade's own currency, which is not always the reporting one. */
   currency: string;
   /** A Reward's value on arrival, in `currency`; see `lib/rewards.ts`. */
   basis?: number;
+  /**
+   * The row is a Reward, whether or not it carries a value: a Reward with no
+   * price has no `basis`, and without this it is indistinguishable from a unit
+   * that arrived in kind.
+   */
+  reward?: true;
   /** What the source said the movement was; null when it did not. */
   movement?: "trade" | "transfer" | null;
 };
@@ -160,7 +172,7 @@ type Trade = {
  * a tenth of its real size — verified against Nvidia, whose June 2024 split
  * made the reconstruction read 14.9 shares against an actual 40.4.
  */
-async function loadTrades(scope: Scope): Promise<Trade[]> {
+export async function loadTrades(scope: Scope): Promise<Trade[]> {
   /* ONTO THE PORT: `Reporting.securityTrades()` for the transactions
      themselves, and no join to `securities` — that table carries no `user_id`
      and belongs on the shared store. `src/domain/reporting.ts` § SecurityTrade
@@ -196,6 +208,7 @@ async function loadTrades(scope: Scope): Promise<Trade[]> {
       /* FROM THE RAW QUANTITY, NOT THE RESTATED ONE: the basis is money, and a
          split no more changes what a reward was worth than what a buy cost. */
       basis: rewardBasis(r),
+      ...(isReward(r.description) ? { reward: true as const } : {}),
       movement: r.movement,
     };
   });
@@ -545,7 +558,12 @@ const COVERAGE_TOLERANCE = 0.01;
  * the old test passed, and the curve was short by the whole of the other
  * position.
  */
-async function accountsHoldingUncoveredPositions(scope: Scope, trades: Trade[]): Promise<string[]> {
+export async function accountsHoldingUncoveredPositions(scope: Scope, trades: Trade[]): Promise<string[]> {
+  return [...new Set((await uncoveredHoldingAccounts(scope, trades)).map((a) => a.name))];
+}
+
+/** The accounts `accountsHoldingUncoveredPositions` names, with their ids, once each. */
+export async function uncoveredHoldingAccounts(scope: Scope, trades: Trade[]): Promise<Array<{ id: string; name: string }>> {
   const rebuilt = new Map<string, number>();
   for (const t of trades) rebuilt.set(t.securityId, (rebuilt.get(t.securityId) ?? 0) + t.quantity);
 
@@ -596,22 +614,32 @@ async function accountsHoldingUncoveredPositions(scope: Scope, trades: Trade[]):
 
   // Named rather than listed by id: an account created by the app rather than
   // by an import has a uuid for an id, and "9e24e0be-… holds positions" is a
-  // sentence nobody can act on.
-  return [...new Set(uncovered.map((h) => h.account))];
+  // sentence nobody can act on. The id travels beside it for a caller that has
+  // to date the account (Wrapped).
+  const byId = new Map(uncovered.map((h) => [h.accountId, { id: h.accountId, name: h.account }]));
+  return [...byId.values()];
 }
 
-export function analysePerformance(scope: Scope, opts: {
-  from?: string; benchmarkSymbol?: string; benchmarkLabel?: string;
-} = {}): Promise<Performance | null> {
+/**
+ * The window a performance walk covers. `from` defaults to the first trade and
+ * `to` to today; both are inclusive ISO dates.
+ *
+ * `to` EXISTS FOR WRAPPED (#156): a year wrapped on 3 January still measures
+ * 1 January to the Wrapped cutoff, so "ends today" cannot be the only end. Every
+ * other caller passes none and gets exactly the walk it always had.
+ */
+export type PerformanceWindow = {
+  from?: string; to?: string; benchmarkSymbol?: string; benchmarkLabel?: string;
+};
+
+export function analysePerformance(scope: Scope, opts: PerformanceWindow = {}): Promise<Performance | null> {
   // The single most expensive computation in the app: two thousand days across
   // a hundred instruments, each with an as-of lookup and an FX conversion.
-  return memo(`performance:${scope.userId}:${opts.from ?? ""}:${opts.benchmarkSymbol ?? ""}`,
+  return memo(`performance:${scope.userId}:${opts.from ?? ""}:${opts.to ?? ""}:${opts.benchmarkSymbol ?? ""}`,
     () => computePerformance(scope, opts));
 }
 
-async function computePerformance(scope: Scope, opts: {
-  from?: string; benchmarkSymbol?: string; benchmarkLabel?: string;
-} = {}): Promise<Performance | null> {
+async function computePerformance(scope: Scope, opts: PerformanceWindow = {}): Promise<Performance | null> {
   const trades = await loadTrades(scope);
   const warnings: string[] = [];
   if (!trades.length) return null;
@@ -673,7 +701,8 @@ async function computePerformance(scope: Scope, opts: {
   // contributes to today's portfolio and to nothing here. Saying so matters: a
   // curve labelled "your portfolio" that silently covers 80% of it is a more
   // convincing lie than no curve.
-  const uncovered = await accountsHoldingUncoveredPositions(scope, trades);
+  const uncoveredAccounts = await uncoveredHoldingAccounts(scope, trades);
+  const uncovered = [...new Set(uncoveredAccounts.map((a) => a.name))];
   if (uncovered.length) {
     warnings.push(
       `${uncovered.join(", ")} hold positions the trade history cannot rebuild, so those ` +
@@ -684,7 +713,12 @@ async function computePerformance(scope: Scope, opts: {
   }
 
   const start = opts.from ?? trades[0]!.date;
-  const end = iso(Date.now());
+  const end = opts.to ?? iso(Date.now());
+  /* A FLOW AFTER `to` IS NOT IN THE WINDOW. The day loop below never reaches
+     one, but the XIRR flows are filtered by date rather than walked, so they say
+     so here. Only when `to` is given: without it the filter is the old one, and a
+     trade dated after today (a pending settlement) is still a flow as it was. */
+  const inWindow = (date: string) => date >= start && (opts.to === undefined || date <= end);
 
   // One point per calendar day. Simpler than a trading calendar, and the
   // as-of lookup makes non-trading days flat rather than missing.
@@ -790,10 +824,10 @@ async function computePerformance(scope: Scope, opts: {
   const currentValue = points.at(-1)!.value;
   const totalInvested = points.at(-1)!.invested;
 
-  // XIRR over real cash flows, closed out with today's value as a final inflow.
+  // XIRR over real cash flows, closed out with the end date's value as a final inflow.
   const flows: Array<{ date: string; amount: number }> = [
-    ...priced.filter((t) => t.date >= start).map((t) => ({ date: t.date, amount: t.amount })),
-    ...income.filter((i) => i.date >= start).map((i) => ({ date: i.date, amount: i.amount })),
+    ...priced.filter((t) => inWindow(t.date)).map((t) => ({ date: t.date, amount: t.amount })),
+    ...income.filter((i) => inWindow(i.date)).map((i) => ({ date: i.date, amount: i.amount })),
     { date: points.at(-1)!.date, amount: currentValue },
   ].sort((a, b) => a.date.localeCompare(b.date));
 
@@ -823,6 +857,7 @@ async function computePerformance(scope: Scope, opts: {
     absoluteGain: currentValue - totalInvested + dividendsReceived,
     dividendsReceived,
     ...(tradesWithheld ? { tradesWithheld } : {}),
+    ...(uncoveredAccounts.length ? { uncoveredAccounts } : {}),
     warnings, benchmark: indexBroken ? undefined : benchmark,
     byMonth: indexBroken ? [] : monthlyReturns(points),
     /* The comparison walks the two series it is handed and nothing else — no

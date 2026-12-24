@@ -42,7 +42,8 @@ type WireRange = NonNullable<components["schemas"]["SyncRequest"]["range"]>;
 const iso = (seconds: number | null): string | null =>
   seconds === null ? null : new Date(seconds * 1000).toISOString();
 
-const STATE = { configured: "CONFIGURED", connected: "CONNECTED", error: "ERROR" } as const;
+/* `EXPIRED` (#82): a Consent that ended, which the reader renews. Not `ERROR`. */
+const STATE = { configured: "CONFIGURED", connected: "CONNECTED", error: "ERROR", expired: "EXPIRED" } as const;
 
 export function toWire(c: ConnectionView): WireConnection {
   return {

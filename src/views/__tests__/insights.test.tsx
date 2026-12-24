@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { heroOf, mockNavigation, pageContract, privacyContract, reading, render } from "./render";
+import { element, heroOf, mockNavigation, pageContract, privacyContract, reading, render, text } from "./render";
 
 mockNavigation("/insights");
 
@@ -60,11 +60,17 @@ const plan = (over: Partial<CachedAdvice> = {}) => ({
   ...over,
 } as unknown as CachedAdvice);
 
-const draw = (opts: { report?: SignalReport; advice?: CachedAdvice | null } = {}) => render(
+const draw = (opts: {
+  report?: SignalReport; advice?: CachedAdvice | null;
+  /* --- #161 --- */
+  wrappedYears?: { year: number; wrapped: boolean }[];
+  /* --- end #161 --- */
+} = {}) => render(
   <Insights
     report={opts.report ?? report()}
     advice={opts.advice ?? null}
     aiConnected={false}
+    wrappedYears={opts.wrappedYears}
   />,
 );
 
@@ -451,3 +457,26 @@ test("PRIVACY: the verdict line blurs the amounts in its sentence, its money lin
     />,
   ));
 });
+
+/* --- #161 --- */
+/* WRAPPED'S LISTING (#161): each open year, so last year's story can be opened again.
+   Which years are open is the service's (`wrapped-release.test.ts`); drawn here is
+   one row per year, newest first, each a link to its story, saying wrapped or not. */
+const wrappedList = (html: string) => element(html, 'data-slot="wrapped-years"');
+
+test("WRAPPED: each open year is a row linking to its story, newest first", () => {
+  const html = draw({ wrappedYears: [{ year: 2027, wrapped: false }, { year: 2026, wrapped: true }] });
+  const list = wrappedList(html);
+  assert.ok(list, "the years are listed");
+  const hrefs = [...list.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(hrefs, ["/insights/wrapped/2027", "/insights/wrapped/2026"]);
+  assert.match(text(list), /2027.*Ready to wrap.*2026.*Wrapped/);
+  pageContract(html, "/insights with Wrapped years");
+});
+
+test("WRAPPED: before any year opens there is no group at all", () => {
+  assert.equal(wrappedList(draw()), null);
+  assert.equal(wrappedList(draw({ wrappedYears: [] })), null);
+  assert.doesNotMatch(text(draw()), /Wrapped/);
+});
+/* --- end #161 --- */

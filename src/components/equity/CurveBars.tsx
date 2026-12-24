@@ -1,8 +1,9 @@
 "use client";
 
 import { Dt } from "@/components/ui/date-text";
+import { useDateFormat } from "@/components/ui/date-format";
 import { TONE_VAR } from "@/components/ui/tone";
-import { money, unitCount } from "@/lib/format";
+import { formatDate, money, unitCount } from "@/lib/format";
 import { usePrivacy } from "@/components/ui/privacy";
 import type { CurvePoint } from "@/lib/equity";
 
@@ -37,6 +38,8 @@ export function CurveBars({ points, currency, children }: {
   /* A TOOLTIP CANNOT HOLD A MARKER, so with privacy on a bar's hover copy keeps
      its date and units and loses the amount. */
   const blurred = usePrivacy();
+  /* Nor can it hold a `<Dt>`, so the date is formatted into the string. */
+  const dateFormat = useDateFormat();
 
   return (
     <figure className="flex flex-col gap-3">
@@ -50,7 +53,7 @@ export function CurveBars({ points, currency, children }: {
               background: p.landed ? TONE_VAR.pos : "var(--surface-2)",
               border: p.landed ? "none" : "1px solid var(--border)",
             }}
-            title={`${p.on} · ${unitCount(p.units)} units${blurred ? "" : ` · ${money(p.value, currency)}`}`}
+            title={`${formatDate(p.on, dateFormat)} · ${unitCount(p.units)} units${blurred ? "" : ` · ${money(p.value, currency)}`}`}
           />
         ))}
       </div>

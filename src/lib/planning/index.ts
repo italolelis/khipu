@@ -10,8 +10,9 @@ import {
 } from "./outlook";
 import { listCategories } from "@/lib/categories";
 import { descendantIds, type Nestable, canTakeChildren } from "@/lib/category-tree";
+import { monthsOfScope, type ScopedMonth } from "./ladder";
 import type {
-  ExcludedCharge, ExpectationSource, ExpectedCharge, Expectations,
+  CommitmentScope, ExcludedCharge, ExpectationSource, ExpectedCharge, Expectations,
 } from "./types";
 
 /* ---------------------------------------------------------------------------
@@ -91,6 +92,29 @@ export async function outlookByMonth(
   return expectedByMonth(
     await expectedCharges(scope, months, from), horizonMonths(months, from),
   );
+}
+
+/**
+ * One scope's months, for the pages that label a figure with its scope (#118).
+ *
+ * THE OVERVIEW AND SUBSCRIPTIONS READ THIS, AND THE COMMITTED TAB'S LADDER READS THE SAME LIST.
+ * Their timeline used to come from a separate forecast in each subscription's own currency, so
+ * the figure beside "subscriptions" on those pages and the "subscriptions" rung on Cashflow were
+ * two computations that happened to agree for a reader with one currency. Now one function
+ * answers, converted at the same rates, and what could not be converted is counted beside it:
+ * `leftOut` is the number of commitments in THIS scope that are in no month, so the page can say
+ * its figure is short rather than leave the reader to find out on Cashflow.
+ */
+export async function committedOfScope(
+  scope: Scope, which: CommitmentScope, months = HORIZON_MONTHS, from = today(),
+): Promise<{ months: ScopedMonth[]; leftOut: number }> {
+  const [outlook, { excluded }] = await Promise.all([
+    outlookByMonth(scope, months, from), expectations(scope, months, from),
+  ]);
+  const things = new Set(
+    excluded.filter((e) => e.scope === which).map((e) => `${e.sourceId}|${e.ref}`),
+  );
+  return { months: monthsOfScope(outlook, which), leftOut: things.size };
 }
 
 /**

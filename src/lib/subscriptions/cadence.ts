@@ -155,7 +155,7 @@ export function fromUtc(ms: number): string {
 
 export const daysBetween = (a: string, b: string) => Math.round((toUtc(b) - toUtc(a)) / dayMs);
 
-export const today = () => new Date().toISOString().slice(0, 10);
+export { today } from "@/lib/clock";
 
 export function addDays(iso: string, days: number): string {
   return fromUtc(toUtc(iso) + days * dayMs);

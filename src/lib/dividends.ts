@@ -73,6 +73,11 @@ export type DividendSummary = {
    * adding them unconverted, and said rather than shown.
    */
   unconverted?: number;
+  /**
+   * The day of each of those payer-days, so a caller with a window of its own (Wrapped)
+   * can count only the ones inside it. Absent with `unconverted`.
+   */
+  unconvertedOn?: string[];
 };
 
 /** What `months[].note` says for a month whose net is below zero. */
@@ -192,11 +197,12 @@ async function computeDividends(scope: Scope, portfolioValue?: number): Promise<
   const rates = await loadFxRates(scope);
   const rows: Array<Booked & { payer: string; description: string }> = [];
   let unconverted = 0;
+  const unconvertedOn: string[] = [];
   for (const r of stored) {
     // Credited and taken back the same day: not part of the history at all.
     if (Math.abs(r.amount) < HALF_CENT) continue;
     const amount = toBase(r.amount, r.currency, r.date, rates);
-    if (amount === null) { unconverted++; continue; }
+    if (amount === null) { unconverted++; unconvertedOn.push(r.date); continue; }
     rows.push({ ...r, amount, booked: r.amount });
   }
 
@@ -329,6 +335,6 @@ async function computeDividends(scope: Scope, portfolioValue?: number): Promise<
     months, trailing12, projected12, calendar,
     yieldOnValue: portfolioValue && portfolioValue > 0
       ? (projected12 / portfolioValue) * 100 : undefined,
-    ...(unconverted > 0 ? { unconverted } : {}),
+    ...(unconverted > 0 ? { unconverted, unconvertedOn } : {}),
   };
 }

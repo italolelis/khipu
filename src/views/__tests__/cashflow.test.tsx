@@ -1,17 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { element, heroOf, mockNavigation, pageContract, privacyContract, reading, render, tiles } from "./render";
+import { all, attr, element, heroOf, mockNavigation, pageContract, privacyContract, reading, render, slotText, text, tiles } from "./render";
 
 mockNavigation("/cashflow");
 
 const { Cashflow } = await import("@/views/Cashflow");
 const { financeSchema } = await import("@/lib/schema");
+const { leftOver } = await import("@/lib/selectors");
+const { money } = await import("@/lib/format");
 import type { FinanceData, Period } from "@/lib/schema";
 import type { Nestable } from "@/lib/category-tree";
 import type { MonthRef } from "@/db/rollup";
-import type { ExpectedMonth } from "@/lib/planning/outlook";
-import type { ExcludedCharge } from "@/lib/planning/types";
+import type { Pace } from "@/lib/cashflow-month";
 
 /* ---------------------------------------------------------------------------
    One month, and the two tiles that are a share of an income that may not exist.
@@ -23,11 +24,14 @@ import type { ExcludedCharge } from "@/lib/planning/types";
    That state depends on which month the picker happens to land on, so on CI it
    never rendered and locally it rendered only if the reader had such a month.
 
-   THE THREE READINGS ARE ONE CARD AND ONLY THE FIRST IS SERVER-RENDERED.
-   `view` is component state, so Flow is what a fixture can see; Ranked and
-   Figures are a click, and a click is a Playwright question. What this file can
-   assert about them is that switching is offered and that the default reading is
-   the flow — which is the claim about where the reader lands.
+   THE READINGS ARE ONE CARD AND ONLY THE FIRST IS SERVER-RENDERED.
+   `view` is component state, so the split bar (#117) is what a fixture can
+   see; the Sankey, Ranked and Figures are a click, and a click is a Playwright
+   question. What this file can assert about them is that switching is offered
+   and that the default reading is the split bar, which is the claim about where
+   the reader lands. The Sankey's own shape and its cap are asserted on its pure
+   model (`charts/__tests__/sankey-model.test.ts`), because that is where the
+   cap lives and what the drawing is handed.
 --------------------------------------------------------------------------- */
 
 const period = (over: Partial<Period> = {}): Period => financeSchema.parse({
@@ -69,58 +73,39 @@ const months = (): MonthRef[] => [
   { id: "2026-06", label: "June 2026", shortLabel: "Jun", coverage: "full", derived: false },
 ];
 
-/**
- * Four months, and the first one is part-spent.
- *
- * `typicalMonth` SKIPS IT DELIBERATELY — whatever was due on the 3rd has already
- * left and is a transaction now, so counting it drags the figure down for a
- * reason that has nothing to do with what a month costs. So the median is over
- * the other three, and their shape is the one that broke the old mean: two
- * ordinary months and one off-plan handover.
- */
-const committed = (): ExpectedMonth[] => [
-  { month: "2026-08", total: 300, byCategory: new Map([["c1", 300]]), charges: [] },
-  { month: "2026-09", total: 620, byCategory: new Map([["c1", 620]]), charges: [] },
-  { month: "2026-10", total: 620, byCategory: new Map([["c1", 620]]), charges: [] },
-  { month: "2026-11", total: 12_000, byCategory: new Map([["c1", 12_000]]), charges: [] },
-];
+const pace: Pace = {
+  month: "2026-08", label: "August 2026", day: 10, daysInMonth: 31,
+  soFar: 656, typical: 1_166, projected: 2_033.6,
+};
 
 const draw = (opts: {
   data?: FinanceData;
   period?: Period | undefined;
   categories?: Nestable[];
-  committed?: ExpectedMonth[];
-  excluded?: ExcludedCharge[];
+  pace?: Pace;
+  months?: MonthRef[];
+  closedThrough?: string | undefined;
 } = {}) => render(
   <Cashflow
     data={opts.data ?? data()}
-    months={months()}
+    months={opts.months ?? months()}
+    closedThrough={"closedThrough" in opts ? opts.closedThrough : "2026-07"}
     period={"period" in opts ? opts.period : period()}
     categories={opts.categories ?? categories()}
-    committed={opts.committed ?? committed()}
-    committedExcluded={opts.excluded ?? []}
-    committedSources={["Subscriptions"]}
+    pace={opts.pace}
   />,
 );
 
-/**
- * The tiers the Sankey has — source, bucket, family, leaf — one per column.
- *
- * ASKED OF THE NODE LIST, not of the drawing: Recharts lays the chart out in
- * the browser, so the server's markup has no geometry to count, and the list is
- * what names each node and what it is. Three is the whole shape for a month
- * with no subcategories; a fourth means a family has a node of its own.
- * Payers are a column too, but not one this file's months have.
- */
-const columns = (html: string): Set<string> => {
-  const flow = element(html, 'data-slot="sankey-nodes"');
-  assert.ok(flow, "the flow reading rendered no Sankey");
-  return new Set([...flow.matchAll(/data-kind="([^"]+)"/g)].map((m) => m[1]!));
-};
+/** The four columns of the split bar, by key, each as its markup. */
+const columns = (html: string): Map<string, string> => new Map(
+  all(html, "split-column").map((c) => [attr(c, "data-column")!, c] as const),
+);
+const figure = (col: string) => slotText(col, "split-total");
 
 test("THE PAGE CONTRACT: with a month and with none", () => {
   pageContract(draw(), "/cashflow");
-  pageContract(draw({ period: undefined, committed: [] }), "/cashflow, nothing imported");
+  pageContract(draw({ pace }), "/cashflow, with the month running as a line");
+  pageContract(draw({ period: undefined }), "/cashflow, nothing imported");
 });
 
 test("THE HERO IS THE MONTH'S INCOME AND ITS SURPLUS IS THE DELTA", () => {
@@ -135,6 +120,22 @@ test("THE HERO IS THE MONTH'S INCOME AND ITS SURPLUS IS THE DELTA", () => {
   assert.match(read, /Net income · July 2026/);
   assert.match(read, /left over/);
   assert.match(read, /€1,800 contractual · €1,200 to assets · €600 discretionary/);
+});
+
+test("THE HERO'S DELTA AND THE LEFT OVER COLUMN ARE ONE FIGURE, in every kind of month", () => {
+  /* Both read `leftOver` (#113 review): the delta used to read `bucketTotals`' own
+     subtraction, a second function for a figure the glossary names once. */
+  for (const p of [
+    period(),
+    period({ netIncome: 2_000, lines: [{ category: "Rent", categoryId: "c1", amount: 3_000, bucket: "fixed" }] }),
+    period({ netIncome: 0, income: [], lines: [{ category: "ETF", categoryId: "c3", amount: 500, bucket: "invest" }] }),
+  ]) {
+    const html = draw({ period: p });
+    const left = figure(columns(html).get("surplus")!);
+    assert.ok(left, "the Left over column states a figure");
+    const hero = text(element(html, 'data-slot="page-hero"') ?? "");
+    assert.ok(hero.includes(left!), `the hero's delta says ${left}, the column's figure`);
+  }
 });
 
 test("a month that spent more than it earned draws from reserves rather than showing a negative left over", () => {
@@ -201,96 +202,135 @@ test("PARTIAL COVERAGE IS A WARNING BESIDE THE FIGURE IT QUALIFIES", () => {
   assert.match(read, /one account's statements start mid-month/);
 });
 
-test("THE FORECAST SAYS NOTHING IN IT HAS HAPPENED, and names where it came from", () => {
-  /* A forecast above the actuals made the page open on a number that has not
-     happened yet; it keeps its prominence as the first card under the figures. */
-  const read = reading(draw());
-
-  assert.match(read, /a month, already committed/);
-  assert.match(read, /over the next 4 months, from subscriptions you have recorded/);
-  assert.match(read, /None of it has happened yet/);
+test("THE HERO FIGURE IS PROPORTIONAL AND THE STAT TILES ARE TABULAR", () => {
+  /* Schibsted Grotesk's tabular set gives the comma a digit's advance, so a 46px figure
+     printed "€3 , 608". A lone figure has no column; a row of tiles does. Asserted on
+     the class because the gap is a rendering fact no server render can show. */
+  const html = draw();
+  const tag = (slot: string) => html.match(new RegExp(`<[a-z]+[^>]*data-slot="${slot}"[^>]*>`))?.[0] ?? "";
+  assert.ok(tag("hero-value"), "the hero figure rendered");
+  assert.doesNotMatch(tag("hero-value"), /\btnum\b/);
+  assert.match(tag("stat-value"), /\btnum\b/);
 });
 
-test("and the typical month is a median, so one heavy month does not become every month", () => {
-  /* An off-plan handover in one month made the mean true of NO month in the
-     series: 620, 620 and 12,000 have a mean of €4,413 and a median of €620, and
-     the mean was rendered at figure size under the words "a month, already
-     committed". Nothing is hidden by the median — the window's total is beside it
-     and the heaviest month is named. */
-  const read = reading(draw());
-
-  assert.match(read, /€620\s*a month, already committed/);
-  assert.doesNotMatch(read, /€4,413/);
-  assert.match(read, /€13,540 over the next 4 months/);
-  assert.match(read, /Heaviest is Nov(ember)? 2026 at €12,000/);
+test("THE HERO NOTE IS SET IN THE SANS, because it is a sentence with amounts in it", () => {
+  /* ADR-0039: mono is for dates and provenance, never prose and never an amount. This
+     note read "€1,800 contractual · €1,200 to assets · €600 discretionary" in DM Mono. */
+  const html = draw();
+  const tag = html.match(/<[a-z]+[^>]*data-slot="hero-meta"[^>]*>/)?.[0] ?? "";
+  assert.ok(tag, "the hero carries a note");
+  assert.doesNotMatch(tag, /font-mono/);
 });
 
-test("A COMMITMENT THE FORECAST COULD NOT CONVERT IS NAMED BESIDE THE TOTAL", () => {
-  /* Same rule Net worth follows for an account with no rate: a total that left
-     something out says so where the total is, or the reader cannot know it is
-     short. */
-  const read = reading(draw({
-    excluded: [{
-      date: "2026-09-01", amount: 40, currency: "CHF", label: "Swiss policy",
-      sourceId: "subscriptions", ref: "sub:9", reason: "no rate for CHF is available",
-    }],
-  }));
+test("THE MARKER BESIDE THE PICKER IS 'NOT CLOSED YET', and a Closed month never wears it", () => {
+  /* It said "partial" on the last Closed month. `coverage` is "partial" for every
+     month with no hand-built aggregate behind it, which for a reader who imports is
+     every month, so the marker was on the very month the page had just chosen as
+     complete. The picker now asks the one definition of closed (`baseline()`'s
+     `closedThrough`), as the trend chart's hatching already did. */
+  const everyMonthPartial = months().map((m) => ({ ...m, coverage: "partial" as const }));
+  const closed = draw({ months: everyMonthPartial, closedThrough: "2026-07" });
+  assert.doesNotMatch(text(element(closed, 'data-slot="page-hero"') ?? ""), /partial|not closed yet/i,
+    "a Closed month is marked partial because of how it was built, not because it is short");
 
-  assert.match(read, /One commitment is not\s*in this figure/);
-  assert.match(read, /no rate for CHF is available/);
-  assert.match(read, /Swiss policy \(CHF\s*40\)/);
+  const open = draw({ months: everyMonthPartial, closedThrough: "2026-06" });
+  assert.match(text(element(open, 'data-slot="page-hero"') ?? ""), /not closed yet/,
+    "the month after the last Closed one says what is wrong with it");
+  assert.doesNotMatch(open, /partial/i, "the old word is gone, it named nothing");
+
+  const none = draw({ months: everyMonthPartial, closedThrough: undefined });
+  assert.match(text(element(none, 'data-slot="page-hero"') ?? ""), /not closed yet/,
+    "with no Closed month at all, none is closed");
 });
 
-test("and twelve charges from one commitment are one line, not twelve problems", () => {
-  /* "Swiss thing, Swiss thing, Swiss thing, and 8 more" — deduped on
-     (sourceId, ref), the same key the total uses. */
-  const read = reading(draw({
-    excluded: Array.from({ length: 12 }, (_, i) => ({
-      date: `2026-${String(i + 1).padStart(2, "0")}-01`, amount: 40, currency: "CHF",
-      label: "Swiss policy", sourceId: "subscriptions", ref: "sub:9",
-      reason: "no rate for CHF is available",
-    })),
-  }));
-
-  assert.match(read, /One commitment is not/);
-  assert.doesNotMatch(read, /12 commitments|and 8 more/);
+test("THE COVERAGE NOTE WARNS ONLY ABOUT A MONTH THAT IS NOT CLOSED", () => {
+  /* On the last Closed month it said "amex + bunq + ... (live)" in the warning colour: a
+     list of where the figures came from, flagged as a fault because `coverage` is
+     "partial" for every imported month. */
+  const note = period({ coverage: "partial", coverageNote: "bunq (live)" });
+  /* Only a warning wears the rule (`Callout`), so the rule is what a render can see. */
+  const warns = (html: string) => all(html, "callout").some((c) => /bunq \(live\)/.test(c) && /border-l-2/.test(c));
+  assert.equal(warns(draw({ period: note, closedThrough: "2026-07" })), false);
+  assert.equal(warns(draw({ period: note, closedThrough: "2026-06" })), true);
 });
 
-test("AN ALL-EXCLUDED FORECAST STILL SAYS WHAT IT LEFT OUT", () => {
-  /* The card returned null when no month had a total, and took the named
-     exclusions down with it — the one case where saying something matters most
-     rendered nothing at all. */
-  const read = reading(draw({
-    committed: [{ month: "2026-09", total: 0, byCategory: new Map(), charges: [] }],
-    excluded: [{
-      date: "2026-09-01", amount: 40, currency: "CHF", label: "Swiss policy",
-      sourceId: "subscriptions", ref: "sub:9", reason: "no rate for CHF is available",
-    }],
-  }));
-
-  assert.match(read, /Swiss policy/);
-});
-
-test("the reader lands on the flow, and the other two readings are offered rather than stacked", () => {
+test("the reader lands on the split bar, and the Sankey is offered as the second reading", () => {
   /* Three cards of the same numbers drawn three ways, and the exact figures were
-     in the one that was collapsed. One card, one control. */
+     in the one that was collapsed. One card, one control; and the first reading
+     is the one that needs no tracing of ribbons (#117). */
   const read = reading(draw());
 
-  assert.match(read, /Income flow/);
-  assert.match(read, /Where every euro came from, and where it ended up/);
+  assert.match(read, /Where every euro went/);
+  assert.match(read, /Came in/);
+  assert.match(read, /Split/);
+  assert.match(read, /Flow/);
   assert.match(read, /Ranked/);
   assert.match(read, /Figures/);
+  assert.equal(all(draw(), "sankey-nodes").length, 0, "the Sankey drew before anyone asked for it");
 });
 
-test("A FAMILY IS A COLUMN OF ITS OWN, AND EVERY ROW STILL REACHES THE EDGE", () => {
-  /* Four readings to get here. khipu-private#75 drew a parent's children as peers of every
-     other Category, which put a €90 Coffee in the same column as a €1,800 Rent
-     and read, in the owner's words, as "not really what I had in mind". A
-     Sankey node is proportional to flow, so a small family inside a large
-     bucket is a few pixels however it is drawn — the answer was not a bigger
-     ribbon but a column where the relationship is the geometry: the family
-     gets a node, its parts flow out of that node, and the parts end at the
-     same right edge as everything else. */
+test("FOUR COLUMNS OF FIGURES: fixed, invested, day-to-day and left over, each with its total", () => {
+  const html = draw();
+  const cols = columns(html);
+
+  assert.deepEqual([...cols.keys()], ["fixed", "invest", "variable", "surplus"]);
+  assert.equal(figure(cols.get("fixed")!), "€1,800");
+  assert.equal(figure(cols.get("invest")!), "€1,200");
+  assert.equal(figure(cols.get("variable")!), "€600");
+  assert.equal(figure(cols.get("surplus")!), "€2,400", "6,000 in, less 1,800, 600 and 1,200");
+  assert.match(reading(html), /Left over/);
+  assert.match(slotText(cols.get("fixed")!, "split-rows") ?? "", /Rent.*€1,800/);
+  assert.match(slotText(cols.get("variable")!, "split-rows") ?? "", /Groceries.*€600/);
+});
+
+test("LEFT OVER ON THE CARD IS THE FIGURE THE OVERVIEW LEADS WITH, for the same month", () => {
+  /* One function, `leftOver`, for both surfaces (#105, #117): two that each
+     subtracted for themselves would one day print two figures under one name.
+     The Overview's window is a set of Closed months; this one is a single month,
+     so the Overview's perMonth for that window is this column's figure. */
+  const html = draw();
+  const expected = leftOver({ months: 1, moneyIn: 6_000, spent: 1_800 + 600, invested: 1_200 });
+  assert.equal(expected.kind, "known");
+  assert.equal(figure(columns(html).get("surplus")!), money(expected.kind === "known" ? expected.perMonth : NaN, "EUR"));
+});
+
+test("NO 'UNALLOCATED SURPLUS' REMAINS, in any reading of the card", () => {
+  const html = draw();
+  assert.doesNotMatch(reading(html), /Unallocated surplus/i);
+  assert.doesNotMatch(readFileSync("src/views/Cashflow.tsx", "utf8"), /Unallocated surplus/i);
+});
+
+test("A MONTH THAT SPENT MORE THAN IT EARNED KEEPS ITS NEGATIVE, and draws no left over segment", () => {
+  /* Never clamped (docs/concepts/design.md): investing larger than what remained
+     was paid from money already held, and a floor would hide it. */
+  const html = draw({
+    period: period({
+      netIncome: 2_000, income: [{ source: "Salary", amount: 2_000 }],
+      lines: [{ category: "Rent", categoryId: "c1", amount: 3_000, bucket: "fixed" }],
+    }),
+  });
+  const cols = columns(html);
+  assert.equal(figure(cols.get("surplus")!), money(-1_000, "EUR"));
+  assert.deepEqual(all(html, "split-segment").map((s) => attr(s, "data-column")), ["fixed"]);
+});
+
+test("WHERE THE MONEY CAME FROM is named above the bar, one entry per source", () => {
+  const html = draw({
+    period: period({
+      netIncome: 6_000, income: [{ source: "Salary", amount: 4_500 }, { source: "Rental income", amount: 1_500 }],
+    }),
+  });
+  const came = slotText(html, "split-sources") ?? "";
+  assert.match(came, /Came in €6,000/);
+  assert.match(came, /Salary €4,500/);
+  assert.match(came, /Rental income €1,500/);
+});
+
+test("A CATEGORY'S CHILDREN ARE ROWS IN ITS BUCKET'S COLUMN, named by path, and they still add up", () => {
+  /* A flat column is the one place the path earns its place: nothing beside the
+     row names the parent. The Sankey draws the same split as a node (its model
+     asserts that); here it is a list, and the list must still sum to the total
+     the column states. */
   const html = draw({
     period: period({
       lines: [
@@ -307,44 +347,22 @@ test("A FAMILY IS A COLUMN OF ITS OWN, AND EVERY ROW STILL REACHES THE EDGE", ()
       { id: "c6", name: "Dining out", bucket: "variable", parentId: "c4", sortOrder: 6 },
     ],
   });
-  const read = reading(html);
+  const col = columns(html).get("variable")!;
+  const rows = slotText(col, "split-rows") ?? "";
 
-  assert.match(read, /Food & drinks/, "the family, as a node of its own");
-  assert.match(read, /Coffee/, "and the child the owner went looking for");
-  assert.match(html, /data-family="c4"/, "the parts know which node they leave");
-  assert.equal(columns(html).size, 4, "the Sankey grew a column");
+  assert.equal(figure(col), "€420");
+  assert.match(rows, /Food & drinks › Coffee.*€90/);
+  assert.match(rows, /Food & drinks › Dining out.*€210/);
+  assert.match(rows, /Food & drinks \(direct\).*€120/);
 });
 
-test("a part is named for the column it is drawn in, not for its whole path", () => {
-  /* `Food & drinks › Coffee` beneath a node that already says `Food & drinks`
-     says it twice, and the second one costs the width the name needs. */
-  const html = draw({
-    period: period({
-      lines: [
-        { category: "Food & drinks", categoryId: "c4", amount: 120, bucket: "variable" },
-        { category: "Coffee", categoryId: "c5", amount: 90, bucket: "variable" },
-      ],
-    }),
-    categories: [
-      ...categories(),
-      { id: "c4", name: "Food & drinks", bucket: "variable", parentId: null, sortOrder: 4 },
-      { id: "c5", name: "Coffee", bucket: "variable", parentId: "c4", sortOrder: 5 },
-    ],
-  });
-  const read = reading(html);
-
-  assert.match(read, /Coffee/);
-  assert.ok(!/Food & drinks › Coffee/.test(read), "the prefix is the node it comes out of");
-});
-
-test("and a month whose categories are all top level draws the same three columns and the same names", () => {
+test("a month whose categories are all top level lists the same plain names", () => {
   /* The hard requirement, at the surface rather than in the selector: a
      database with no subcategories has to render as it did before the feature,
      not merely survive it. */
   const html = draw();
   const read = reading(html);
 
-  assert.equal(columns(html).size, 3);
   assert.match(read, /Rent/);
   assert.match(read, /Groceries/);
   assert.match(read, /ETF/);
@@ -380,7 +398,7 @@ test("WITH NOTHING IMPORTED IT SAYS WHAT MAKES A MONTH, not what to add to a fix
   /* The copy used to say "add a `periods` array" — the right sentence for
      whoever seeded the database and the wrong one for a reader who has just
      installed this. */
-  const read = reading(draw({ period: undefined, committed: [] }));
+  const read = reading(draw({ period: undefined }));
 
   assert.match(read, /0\s*months recorded yet/);
   assert.match(read, /built by grouping transactions into months/);
@@ -429,4 +447,54 @@ test("PRIVACY: a period note containing an amount is blurred", (t) => {
   privacyContract(t, "/cashflow (with note)", () =>
     draw({ period: period({ note: "€1,234 is still uncategorised. Open Transactions to fix it." }) }),
   );
+});
+
+/* ---------------------------------------------------------------------------
+   THE MONTH IN PROGRESS IS ONE LINE (ADR-0038, #106). The page opens on the last closed month,
+   so this line is how the running one stays a click away; it is also what the figure above it is
+   NOT, which is why the two shapes are asserted.
+--------------------------------------------------------------------------- */
+
+test("THE PACE LINE STATES THE RUNNING MONTH AND LINKS TO IT", () => {
+  const html = draw({ pace });
+  const read = reading(html);
+
+  assert.match(read, /August 2026 so far: €656\s*discretionary by day 10/);
+  assert.match(read, /on course for €2,034\s*against a typical €1,166/);
+  assert.match(html, /<a [^>]*href="\/cashflow\?month=2026-08"[^>]*>Open August 2026<\/a>/,
+    "the line does not link to the month in progress");
+});
+
+test("EARLY IN THE MONTH THE LINE SAYS WHAT WAS SPENT AND DOES NOT EXTRAPOLATE", () => {
+  const { projected: _p, ...early } = pace;
+  const read = reading(draw({ pace: { ...early, day: 3 } }));
+
+  assert.match(read, /by day 3, too early to project the month/);
+  assert.doesNotMatch(read, /on course for/);
+});
+
+test("with no typical month the line projects without comparing", () => {
+  const { typical: _t, ...bare } = pace;
+  const read = reading(draw({ pace: bare }));
+
+  assert.match(read, /on course for €2,034/);
+  assert.doesNotMatch(read, /against a typical/);
+});
+
+test("with no month running there is no pace line", () => {
+  assert.doesNotMatch(reading(draw()), /so far:|Open August/);
+});
+
+test("VIEWING THE RUNNING MONTH SAYS IT IS PART OF ONE, and does not link to itself", () => {
+  /* A reader who arrives by URL, or by the pace line, must not take three days of spending for a month. */
+  const html = draw({ pace: { ...pace, month: "2026-07", label: "July 2026" } });
+  const read = reading(html);
+
+  assert.match(read, /July 2026 is still running, day 10 of 31/);
+  assert.match(read, /not a month's yet/);
+  assert.doesNotMatch(html, /Open July 2026/);
+});
+
+test("THE COMMITTED OUTLOOK IS NOT ON THE MONTH TAB: it is the Committed tab's", () => {
+  assert.doesNotMatch(reading(draw()), /already committed/);
 });
