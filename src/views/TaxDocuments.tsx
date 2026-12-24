@@ -26,7 +26,9 @@ import { markTaxDocument } from "@/app/tax/actions";
 import type { PackDocument } from "@/lib/tax/pack";
 import type { TaxDocumentChange } from "@/services/tax";
 
-export function TaxDocuments({ pack }: { pack: Pack }) {
+/* ONLY WHAT IS DRAWN CROSSES TO THE BROWSER: the whole Pack was nine tenths of this
+   page's HTML (#138). The type stops a new read; the server half builds the object. */
+export function TaxDocuments({ pack }: { pack: Pick<Pack, "year" | "documents"> }) {
   const refresh = useRefresh();
   const [editing, setEditing] = useState<PackDocument | null>(null);
   const [pending, setPending] = useState<string | null>(null);

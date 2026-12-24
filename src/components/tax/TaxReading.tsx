@@ -69,7 +69,7 @@ export async function TaxReading({ year, reading, workPage = 0, proposalPage = 0
           </>
         )} />
       )}
-      {reading === "documents" && <TaxDocuments pack={pack} />}
+      {reading === "documents" && <TaxDocuments pack={{ year: pack.year, documents: pack.documents }} />}
     </>
   );
 }
