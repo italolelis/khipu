@@ -48,7 +48,7 @@ convenience: if any assertion in `isolation.test.ts` has to be edited, the desig
 went wrong, because the old invariant is supposed to survive verbatim and the
 Grant is supposed to be a new door rather than a wider one.
 
-**One exception, added by [ADR-0042](0042-a-precomputed-result-may-be-shown-while-its-inputs-are-unchanged.md):
+**One exception, added by [ADR-0043](0043-a-precomputed-result-may-be-shown-while-its-inputs-are-unchanged.md):
 `Scope` carries an optional `grantedTo`, the Member it was handed to.** A
 Precomputed result covers only the reader's own data, and a scope built through a
 Grant is otherwise indistinguishable from the Member's own. The field widens
