@@ -2847,11 +2847,13 @@ export function createGlobalStore(): GlobalStore {
            `DO UPDATE SET rate` for the reason that adapter states: a published
            rate can be revised, and `DO NOTHING` would freeze the first answer. */
         await onClient((tx) => tx.transaction(async (inner) => {
-          await inner.insert(schema.fxRates).values(rates).onConflictDoUpdate({
+          const set = { rate: sql`excluded.rate` };
+          const written = await inner.insert(schema.fxRates).values(rates).onConflictDoUpdate({
             target: [schema.fxRates.quote, schema.fxRates.date],
-            set: { rate: sql`excluded.rate` },
+            set,
+            setWhere: differs(schema.fxRates, set),
           });
-          await advanceMarket(inner);
+          if (written.rowCount) await advanceMarket(inner);
         }));
       },
 

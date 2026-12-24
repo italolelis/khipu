@@ -486,7 +486,7 @@ export function sourceRepositories(userId: UserId) {
 /**
  * Move the shared `market` counter on by one, on `tx`. ADR-0043, #132.
  *
- * EVERY SHARED WRITE A RESULT IS BUILT FROM CALLS THIS, inside its own
+ * EVERY CHANGE TO A SHARED INPUT CALLS THIS, inside its own
  * transaction and once per call, never per row: a batch of three hundred
  * closes is one change to the inputs, and a stored result is stale either way.
  */
@@ -667,16 +667,19 @@ export function marketRepositories() {
            revised, so ignoring the conflict would freeze the first answer for
            ever. */
         db.transaction((tx) => {
+          let changed = 0;
           for (const candle of closes) {
-            tx.insert(schema.prices).values({
+            const set = { close: candle.close, adjClose: candle.adjClose ?? null, currency };
+            changed += tx.insert(schema.prices).values({
               symbol, date: candle.date, close: candle.close,
               adjClose: candle.adjClose ?? null, currency,
             }).onConflictDoUpdate({
               target: [schema.prices.symbol, schema.prices.date],
-              set: { close: candle.close, adjClose: candle.adjClose ?? null, currency },
-            }).run();
+              set,
+              setWhere: differs(schema.prices, set),
+            }).run().changes;
           }
-          advanceMarket(tx);
+          if (changed) advanceMarket(tx);
         });
         return closes.length;
       },
@@ -695,14 +698,17 @@ export function marketRepositories() {
       async record(symbol: string, events: SplitEvent[]): Promise<void> {
         if (!events.length) return;
         db.transaction((tx) => {
+          let changed = 0;
           for (const event of events) {
-            tx.insert(schema.splits).values({ symbol, date: event.date, ratio: event.ratio })
+            const set = { ratio: event.ratio };
+            changed += tx.insert(schema.splits).values({ symbol, date: event.date, ratio: event.ratio })
               .onConflictDoUpdate({
                 target: [schema.splits.symbol, schema.splits.date],
-                set: { ratio: event.ratio },
-              }).run();
+                set,
+                setWhere: differs(schema.splits, set),
+              }).run().changes;
           }
-          advanceMarket(tx);
+          if (changed) advanceMarket(tx);
         });
       },
     } satisfies PriceSplits,

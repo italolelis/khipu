@@ -632,18 +632,20 @@ export function marketRepositories(onClient: Runner) {
            last few days on every run precisely so a revised close lands, and
            `DO NOTHING` would freeze the first answer for ever. */
         await onClient((tx) => tx.transaction(async (inner) => {
-          await inner.insert(schema.prices).values(closes.map((candle) => ({
+          const set = {
+            close: sql`excluded.close`,
+            adjClose: sql`excluded.adj_close`,
+            currency: sql`excluded.currency`,
+          };
+          const written = await inner.insert(schema.prices).values(closes.map((candle) => ({
             symbol, date: candle.date, close: candle.close,
             adjClose: candle.adjClose ?? null, currency,
           }))).onConflictDoUpdate({
             target: [schema.prices.symbol, schema.prices.date],
-            set: {
-              close: sql`excluded.close`,
-              adjClose: sql`excluded.adj_close`,
-              currency: sql`excluded.currency`,
-            },
+            set,
+            setWhere: differs(schema.prices, set),
           });
-          await advanceMarket(inner);
+          if (written.rowCount) await advanceMarket(inner);
         }));
         return closes.length;
       },
@@ -662,13 +664,15 @@ export function marketRepositories(onClient: Runner) {
       async record(symbol: string, events: SplitEvent[]): Promise<void> {
         if (!events.length) return;
         await onClient((tx) => tx.transaction(async (inner) => {
-          await inner.insert(schema.splits)
+          const set = { ratio: sql`excluded.ratio` };
+          const written = await inner.insert(schema.splits)
             .values(events.map((event) => ({ symbol, date: event.date, ratio: event.ratio })))
             .onConflictDoUpdate({
               target: [schema.splits.symbol, schema.splits.date],
-              set: { ratio: sql`excluded.ratio` },
+              set,
+              setWhere: differs(schema.splits, set),
             });
-          await advanceMarket(inner);
+          if (written.rowCount) await advanceMarket(inner);
         }));
       },
     } satisfies PriceSplits,

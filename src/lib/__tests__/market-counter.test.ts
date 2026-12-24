@@ -147,3 +147,40 @@ test("FETCHING LIVE QUOTES MOVES NO COUNTER", async () => {
   }
   assert.equal(await isCurrent(scope), true);
 });
+
+test("OVERLAPPING HISTORIES advance market once per changed series", async () => {
+  const { scope, symbol } = await savedResult("OVER");
+  const market = async () => (await scope.store.precomputed.counters(["market"])).market;
+  let expected = await market();
+  const day = { date: "2024-01-02", close: 100 };
+  const last = { date: "2024-03-01", close: 110 };
+  const prices = shared().prices;
+  assert.equal(await prices.record(symbol, [day, last], "EUR"), 2);
+  assert.equal(await market(), expected);
+  for (const adjClose of [99, 98, null]) {
+    await prices.record(symbol, [{ ...day, adjClose }], "EUR");
+    assert.equal(await market(), ++expected);
+  }
+  await prices.record(symbol, [day], "USD");
+  assert.equal(await market(), ++expected);
+  await prices.record(symbol, [{ ...day, close: 101 }], "USD");
+  assert.equal(await market(), ++expected);
+  await prices.record(symbol, [last, { date: "2024-04-02", close: 111 }], "EUR");
+  assert.equal(await market(), ++expected);
+});
+
+test("REPEATED FX AND SPLIT HISTORY advances market only on revision", async () => {
+  const { scope, symbol } = await savedResult("REV");
+  const market = async () => (await scope.store.precomputed.counters(["market"])).market;
+  const date = "2024-05-01";
+  const fx = (rate: number) => shared().fx.record([{ quote: "CHF", date, rate }]);
+  const split = (ratio: number) => shared().priceSplits.record(symbol, [{ date, ratio }]);
+  for (const record of [fx, split]) {
+    await record(2);
+    const before = await market();
+    await record(2);
+    assert.equal(await market(), before);
+    await record(3);
+    assert.equal(await market(), before + 1);
+  }
+});

@@ -2494,14 +2494,17 @@ export function createGlobalStore(): GlobalStore {
            revised, and ignoring the conflict would freeze the first answer for
            ever. Same trap AGENTS.md records for the importer, one table along. */
         db.transaction((tx) => {
+          let changed = 0;
           for (const rate of rates) {
-            tx.insert(schema.fxRates).values(rate)
+            const set = { rate: rate.rate };
+            changed += tx.insert(schema.fxRates).values(rate)
               .onConflictDoUpdate({
                 target: [schema.fxRates.quote, schema.fxRates.date],
-                set: { rate: rate.rate },
-              }).run();
+                set,
+                setWhere: differs(schema.fxRates, set),
+              }).run().changes;
           }
-          advanceMarket(tx);
+          if (changed) advanceMarket(tx);
         });
       },
 

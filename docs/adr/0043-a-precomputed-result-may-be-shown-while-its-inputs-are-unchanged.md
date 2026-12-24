@@ -38,7 +38,8 @@ which is the cost being avoided.
 
 **Each counter is advanced by the storage adapter, in the same database
 transaction as the write**, so a new write path cannot forget it. The market
-counter moves only when a closing price or an FX rate is written. Live intraday
+counter moves when prices, FX rates, splits or Security inputs change.
+Replaying unchanged market history leaves it alone. Live intraday
 quotes are never stored and never move it, because performance is valued on
 closes.
 
