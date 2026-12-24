@@ -130,7 +130,7 @@ export function moneyFlow(year: YearTotals | undefined, investTarget: number): M
        them are not months of nothing spent, so there is no figure to average. */
     return {
       kind: "withheld",
-      reason: `no bank or card has data for ${year.uncoveredMonths === 1 ? "the closed month" : "any of the closed months"} in this window — `
+      reason: `no bank has data for ${year.uncoveredMonths === 1 ? "the closed month" : "any of the closed months"} in this window — `
         + "a gap in the data, not in the finances — so there is nothing to split into spent, invested and left over",
     };
   }

@@ -706,11 +706,10 @@ export async function mergedPeriods(
     if (gapNow?.missing.length) {
       notes.push(
         /* A BROKER'S LINES CAN BE LISTED IN SUCH A MONTH, a card purchase or a trade's fee
-           (no row says which), and "no data" above them was false. They do not show the
-           bank's spending, so the month stays out of the averages either way. */
+           (no row says which), and "no data" above them was false. */
         gapNow.noData
           ? byCategory.size
-            ? `No bank or card history reaches this month, so what is listed is only part of it and averages leave it out: ${gapNow.missing.join("; ")}.`
+            ? `What is listed may be only part of this month: ${gapNow.missing.join("; ")}.`
             : `No bank or card has data for this month — a gap in the data, not a month of no spending: ${gapNow.missing.join("; ")}.`
           : `Not every source reaches this month: ${gapNow.missing.join("; ")}.`,
       );

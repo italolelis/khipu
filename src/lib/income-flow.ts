@@ -125,7 +125,7 @@ function windowOf(ids: string[], byId: Map<string, Period>): IncomeWindow | With
      as a month of none (`Period.noSpendingData`). */
   const months = asked.filter((id) => !byId.get(id)?.noSpendingData);
   if (months.length === 0) {
-    return { withheld: "no bank or card has data for these closed months — a gap in the data, not in the finances" };
+    return { withheld: "no bank has data for these closed months — a gap in the data, not in the finances" };
   }
   const div = months.length;
   const rows = new Map<string, StreamRow>();
