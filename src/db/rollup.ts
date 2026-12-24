@@ -710,7 +710,7 @@ export async function mergedPeriods(
         gapNow.noData
           ? byCategory.size
             ? `What is listed may be only part of this month: ${gapNow.missing.join("; ")}.`
-            : `No bank or card has data for this month — a gap in the data, not a month of no spending: ${gapNow.missing.join("; ")}.`
+            : `No bank has data for this month — a gap in the data, not a month of no spending: ${gapNow.missing.join("; ")}.`
           : `Not every source reaches this month: ${gapNow.missing.join("; ")}.`,
       );
     }

@@ -120,3 +120,20 @@ test("A MONTH LISTING ONLY A BROKER'S SPENDING IS NOT CALLED A MONTH WITH NO DAT
     assert.equal(reaches(id), false, id);
   }
 });
+
+test("A BROKER'S CARD PURCHASE REFUNDED IN FULL IS NOT CALLED NO CARD DATA", async () => {
+  const w = await bankStartsMidYear();
+  const broker = await w.account("Broker", "traderepublic", "checking");
+  const category = await w.scope.store.categories.create({
+    name: "Example Clothes", slug: `clothes-${randomUUID()}`, bucket: "variable",
+  });
+  for (const amount of [-50, 50]) {
+    await w.scope.store.transactions.create({
+      accountId: broker, date: "2025-01-02", amount, currency: "EUR", description: "Clothes", counterparty: "Shop",
+      categoryId: category.id, externalId: `cov-refund-${amount}`,
+    });
+  }
+  const note = byId(await mergedPeriods(w.scope), "2025-01").coverageNote ?? "";
+  assert.match(note, /Refunds cover this month's spending.*No bank has data for this month/);
+  assert.doesNotMatch(note, /card/i);
+});

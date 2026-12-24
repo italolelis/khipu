@@ -81,3 +81,16 @@ test("A TYPICAL MONTH IS NOT MADE OF A MONTH WITH NO SPENDING DATA, even one tha
   assert.equal(b.year?.months, 3);
   assert.equal(b.year?.uncoveredMonths, 1);
 });
+
+test("A WINDOW SHORT FOR TWO REASONS NAMES BOTH, and does not say no month had bank data", () => {
+  const year = {
+    ids: ["2026-01", "2026-02", "2026-03"], months: 0, income: 0, fixed: 0, variable: 0, invested: 0,
+    uncoveredMonths: 2, ownGapMonths: 1,
+  } as unknown as Parameters<typeof moneyFlow>[0];
+  const flow = moneyFlow(year, 20);
+  assert.equal(flow.kind, "withheld");
+  if (flow.kind !== "withheld") return;
+  assert.match(flow.reason, /^no bank has data for 2 of the closed months/);
+  assert.match(flow.reason, /accounts Khipu does not hold/);
+  assert.doesNotMatch(flow.reason, /any of the closed months/);
+});

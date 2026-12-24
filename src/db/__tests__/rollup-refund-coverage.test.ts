@@ -64,7 +64,7 @@ test("a bank month holding only a refund is still a month the bank reached", asy
   const may = (await mergedPeriods(w.scope)).find((p) => p.id === "2025-05");
   assert.ok(may, "the month a dividend landed in is missing");
   assert.ok(!may!.noSpendingData, "a month the bank has a row in was called a gap in the data");
-  assert.doesNotMatch(may!.coverageNote ?? "", /No bank or card has data/);
+  assert.doesNotMatch(may!.coverageNote ?? "", /No bank has data/);
 });
 
 test("a refund at one bank nets a charge at another, in Cashflow as in Budget", async () => {

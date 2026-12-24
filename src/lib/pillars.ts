@@ -125,6 +125,13 @@ export function moneyFlow(year: YearTotals | undefined, investTarget: number): M
         + ", so none can be split into spent, invested and left over",
     };
   }
+  if (year && year.months <= 0 && year.uncoveredMonths && year.ownGapMonths) {
+    return {
+      kind: "withheld",
+      reason: `no bank has data for ${year.uncoveredMonths} of the closed months in this window, and the rest moved most of `
+        + "their income to or from accounts Khipu does not hold, so none can be split into spent, invested and left over",
+    };
+  }
   if (year && year.months <= 0 && year.uncoveredMonths) {
     /* THE DATA, NOT THE FINANCES: months with a broker's dividends and no bank behind
        them are not months of nothing spent, so there is no figure to average. */
