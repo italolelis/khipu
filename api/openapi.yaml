@@ -12275,11 +12275,11 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: People who depend on the owner's income. Each adds a quarter to the proposed emergency fund.
+          description: People who depend on the owner's income. Stored for a later feature; nothing reads it today.
         high_interest_rate:
           type: number
           format: decimal
-          description: A debt charging at least this percent a year is proposed as a Goal to repay, ahead of investing.
+          description: The annual percent from which a debt counts as high-interest. Stored for a later feature; nothing reads it today, and Settings no longer offers it.
         idle_cash_rate:
           type: number
           format: decimal
@@ -12323,23 +12323,23 @@ components:
         retirement_date:
           type: string
           description: |
-            When retirement is planned, as an ISO date; the empty string says none was given, and the projected pot then refuses rather than guess.
+            When retirement is planned, as an ISO date; the empty string says none was given. A future date sets the investment horizon in place of `horizon_years`.
         expected_real_return:
           type: number
           format: decimal
-          description: Annual return after inflation, in percent, assumed by the projected pot.
+          description: Annual return after inflation, in percent. Stored for a later retirement feature; nothing reads it today.
         retirement_monthly_funding:
           type: number
           format: decimal
-          description: Paid into pensions each month until retirement, in today's money.
+          description: Paid into pensions each month until retirement, in today's money. Stored for a later retirement feature; nothing reads it today.
         target_retirement_income:
           type: number
           format: decimal
-          description: What the reader wants to live on each month in retirement, in today's money. Zero says no target was given.
+          description: What the reader wants to live on each month in retirement, in today's money; zero says no target was given. Stored for a later retirement feature; nothing reads it today.
         withdrawal_rate:
           type: number
           format: decimal
-          description: Share of the projected pot taken as income each year, in percent. A rule of thumb, not a forecast.
+          description: Share of a retirement pot taken as income each year, in percent. Stored for a later retirement feature; nothing reads it today.
         date_format:
           type: string
           x-extensible-enum: [ISO, DMY_SLASH, DMY_DOT, MDY_SLASH, LONG]

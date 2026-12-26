@@ -7076,12 +7076,12 @@ export interface components {
             emergency_months: number;
             /**
              * Format: int32
-             * @description People who depend on the owner's income. Each adds a quarter to the proposed emergency fund.
+             * @description People who depend on the owner's income. Stored for a later feature; nothing reads it today.
              */
             dependants: number;
             /**
              * Format: decimal
-             * @description A debt charging at least this percent a year is proposed as a Goal to repay, ahead of investing.
+             * @description The annual percent from which a debt counts as high-interest. Stored for a later feature; nothing reads it today, and Settings no longer offers it.
              */
             high_interest_rate: number;
             /**
@@ -7127,26 +7127,26 @@ export interface components {
             risk_tolerance: string;
             /** Format: decimal */
             horizon_years: number;
-            /** @description When retirement is planned, as an ISO date; the empty string says none was given, and the projected pot then refuses rather than guess. */
+            /** @description When retirement is planned, as an ISO date; the empty string says none was given. A future date sets the investment horizon in place of `horizon_years`. */
             retirement_date: string;
             /**
              * Format: decimal
-             * @description Annual return after inflation, in percent, assumed by the projected pot.
+             * @description Annual return after inflation, in percent. Stored for a later retirement feature; nothing reads it today.
              */
             expected_real_return: number;
             /**
              * Format: decimal
-             * @description Paid into pensions each month until retirement, in today's money.
+             * @description Paid into pensions each month until retirement, in today's money. Stored for a later retirement feature; nothing reads it today.
              */
             retirement_monthly_funding: number;
             /**
              * Format: decimal
-             * @description What the reader wants to live on each month in retirement, in today's money. Zero says no target was given.
+             * @description What the reader wants to live on each month in retirement, in today's money; zero says no target was given. Stored for a later retirement feature; nothing reads it today.
              */
             target_retirement_income: number;
             /**
              * Format: decimal
-             * @description Share of the projected pot taken as income each year, in percent. A rule of thumb, not a forecast.
+             * @description Share of a retirement pot taken as income each year, in percent. Stored for a later retirement feature; nothing reads it today.
              */
             withdrawal_rate: number;
             date_format: string;
