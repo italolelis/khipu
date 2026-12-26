@@ -64,8 +64,9 @@ const members = (p: Awaited<ReturnType<typeof read>>) => ({
   about: [p.residence, p.tax_notes, p.occupation, p.preferences.dependants, p.preferences.net_monthly_income, p.preferences.risk_tolerance,
     p.preferences.horizon_years, p.preferences.retirement_date],
   targets: [p.preferences.target_savings_rate, p.preferences.emergency_months],
-  flags: [p.preferences.high_interest_rate, p.preferences.idle_cash_rate,
-    p.preferences.cash_benchmark_rate, p.preferences.concentration_warn],
+  flags: [p.preferences.idle_cash_rate, p.preferences.cash_benchmark_rate, p.preferences.concentration_warn],
+  // Stored, offered by no card since Goals left (ADR-0044); every save must leave it.
+  stored: [p.preferences.high_interest_rate],
 });
 
 const ok = <T extends { ok: boolean }>(r: T) => {
@@ -85,20 +86,21 @@ test("SAVING THE TARGETS CARD MOVES THE TARGETS AND NOTHING ELSE", async () => {
   assert.deepEqual(after.targets, [33, 9]);
   assert.deepEqual(after.about, before.about);
   assert.deepEqual(after.flags, before.flags);
+  assert.deepEqual(after.stored, before.stored);
 });
 
 test("SAVING THE THRESHOLDS CARD MOVES THE THRESHOLDS AND NOTHING ELSE", async () => {
   const { headers } = await owner();
-  await send(headers, { residence: "DE", preferences: { targetSavingsRate: 31, dependants: 1 } });
+  await send(headers, { residence: "DE", preferences: { targetSavingsRate: 31, dependants: 1, highInterestRate: 9 } });
   const before = members(await read(headers));
 
-  const patch = ok(thresholdsPatch({
-    highInterestRate: 9, idleCashRate: 0.5, cashBenchmarkRate: 3, concentrationWarn: 40,
-  }));
+  const patch = ok(thresholdsPatch({ idleCashRate: 0.5, cashBenchmarkRate: 3, concentrationWarn: 40 }));
+  assert.ok(!("highInterestRate" in (patch.preferences ?? {})), "the card no longer sends the debt rate");
   assert.equal((await send(headers, patch)).status, 200);
   const after = members(await read(headers));
 
-  assert.deepEqual(after.flags, [9, 0.5, 3, 40]);
+  assert.deepEqual(after.flags, [0.5, 3, 40]);
+  assert.deepEqual(after.stored, [9], "the stored debt rate survives a Thresholds save");
   assert.deepEqual(after.about, before.about);
   assert.deepEqual(after.targets, before.targets);
 });
@@ -121,6 +123,7 @@ test("SAVING ABOUT YOU MOVES ITS MEMBERS, THE RETIREMENT DATE INCLUDED, AND LEAV
     ["DE", "second income abroad", "Nurse", 2, 4200, "AGGRESSIVE", 12, "2050-01-31"]);
   assert.deepEqual(members(after).targets, members(before).targets);
   assert.deepEqual(members(after).flags, members(before).flags);
+  assert.deepEqual(members(after).stored, [8], "the stored debt rate survives");
   assert.equal(after.preferences.withdrawal_rate, 3.5, "the other retirement assumptions survive");
 
 });
@@ -133,7 +136,7 @@ test("A CARD'S PATCH NEVER NAMES A RETIREMENT ASSUMPTION OTHER THAN THE DATE", (
   }));
   assert.equal(about.preferences?.retirementDate, "", "a blank date is sent as none, so clearing it works");
   for (const p of [about, ok(targetsPatch({ targetSavingsRate: 20, emergencyMonths: 6 })),
-    ok(thresholdsPatch({ highInterestRate: 7, idleCashRate: 1, cashBenchmarkRate: 2.5, concentrationWarn: 25 }))]) {
+    ok(thresholdsPatch({ idleCashRate: 1, cashBenchmarkRate: 2.5, concentrationWarn: 25 }))]) {
     for (const k of RETIREMENT) assert.ok(!(k in (p.preferences ?? {})), `${k} must not be sent from Settings`);
   }
 });
@@ -144,9 +147,9 @@ test("A VALUE THAT IS NOT A NUMBER IS REFUSED BY ITS OWN CARD, AND ANOTHER CARD 
   assert.match((bad as { message: string }).message, /savings rate/i);
 
   const { headers } = await owner();
-  const fine = ok(thresholdsPatch({ highInterestRate: 8, idleCashRate: 1, cashBenchmarkRate: 2.5, concentrationWarn: 30 }));
+  const fine = ok(thresholdsPatch({ idleCashRate: 1, cashBenchmarkRate: 2.5, concentrationWarn: 30 }));
   assert.equal((await send(headers, fine)).status, 200, "an invalid Targets card does not block Thresholds");
-  assert.deepEqual(members(await read(headers)).flags, [8, 1, 2.5, 30]);
+  assert.deepEqual(members(await read(headers)).flags, [1, 2.5, 30]);
 });
 
 const patchRaw = (headers: Record<string, string>, body: unknown) =>

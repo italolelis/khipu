@@ -52,18 +52,21 @@ export function targetsPatch(s: TargetsState): CardPatch {
   } } };
 }
 
+/** `highInterestRate` is not here on purpose: its readers (the Goal ladder and its
+ *  suggestions) left with Goals (ADR-0044), so the card no longer offers a figure that
+ *  changes nothing. The stored preference stays for a later feature, and the card's
+ *  patch merges, so saving the card leaves it untouched. */
 export type ThresholdsState = Pick<Preferences,
-  "highInterestRate" | "idleCashRate" | "cashBenchmarkRate" | "concentrationWarn">;
+  "idleCashRate" | "cashBenchmarkRate" | "concentrationWarn">;
 
 export function thresholdsPatch(s: ThresholdsState): CardPatch {
   const bad = firstNotNumber([
-    ["High-interest debt rate", s.highInterestRate], ["Idle cash rate", s.idleCashRate],
+    ["Idle cash rate", s.idleCashRate],
     ["Cash benchmark rate", s.cashBenchmarkRate], ["Concentration limit", s.concentrationWarn],
   ]);
   if (bad) return refuse(`${bad} must be a number.`);
   return { ok: true, patch: { preferences: {
-    highInterestRate: Math.max(0, s.highInterestRate), idleCashRate: s.idleCashRate,
-    cashBenchmarkRate: s.cashBenchmarkRate, concentrationWarn: s.concentrationWarn,
+    idleCashRate: s.idleCashRate, cashBenchmarkRate: s.cashBenchmarkRate, concentrationWarn: s.concentrationWarn,
   } } };
 }
 
@@ -143,10 +146,9 @@ export function residenceLine(
 
 export type ThresholdKey = keyof ThresholdsState;
 
-/** The four Thresholds in the order the card draws them, with the unit each is read in. */
+/** The three Thresholds in the order the card draws them, with the unit each is read in. */
 export const THRESHOLD_FIELDS: ReadonlyArray<{ key: ThresholdKey; label: string; unit: string }> = [
   { key: "concentrationWarn", label: "Flag a single position above", unit: "% of the portfolio" },
-  { key: "highInterestRate", label: "Debt counts as high-interest from", unit: "% a year" },
   { key: "idleCashRate", label: "Flag cash earning less than", unit: "% a year" },
   { key: "cashBenchmarkRate", label: "Compare idle cash against", unit: "% a year" },
 ];

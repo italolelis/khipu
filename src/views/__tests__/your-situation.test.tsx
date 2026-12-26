@@ -210,8 +210,14 @@ test("WHEN TO FLAG, OPEN: A RESET PER LISTED THRESHOLD AND AN ADJUST, WITH NO FI
 
 test("WHEN TO FLAG, ADJUSTING: EVERY THRESHOLD IS EDITABLE AND SAVEABLE", () => {
   const open = flag({}, { defaultOpen: true, adjusting: true });
-  assert.equal((open.match(/<input/g) ?? []).length, 4);
+  assert.equal((open.match(/<input/g) ?? []).length, 3);
   assert.match(text(open), /Save/);
   assert.doesNotMatch(text(open), FORBIDDEN);
+});
+
+test("WHEN TO FLAG OFFERS NO HIGH-INTEREST DEBT RATE: NOTHING READS IT SINCE GOALS LEFT", () => {
+  const open = flag({ highInterestRate: 9 }, { defaultOpen: true, adjusting: true });
+  assert.doesNotMatch(text(open), /high-interest/i);
+  assert.match(text(open), /every threshold is at its default/i, "a moved debt rate is stored, not listed");
 });
 /* ---- khipu-private#437 END ---------------------------------------------------------------------- */
