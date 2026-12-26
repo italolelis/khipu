@@ -79,7 +79,7 @@ export const getCashflow: Handler<"getCashflow"> = async ({ ctx, path }) => {
 
 export const signalToWire = (sig: Signal, currency: string) => ({
   id: sig.id,
-  domain: sig.domain.toUpperCase() as "CASH" | "PORTFOLIO" | "TAX" | "INCOME" | "COMMITMENTS" | "DATA" | "PROPERTY" | "EQUITY",
+  domain: sig.domain.toUpperCase() as "CASH" | "PORTFOLIO" | "INCOME" | "COMMITMENTS" | "DATA" | "PROPERTY" | "EQUITY",
   title: sig.title,
   detail: sig.detail,
   ...(sig.action !== undefined ? { action: sig.action } : {}),
