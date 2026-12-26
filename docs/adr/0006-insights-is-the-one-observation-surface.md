@@ -2,7 +2,8 @@
 
 Date: 2026-09-20
 
-Status: Accepted
+Status: Superseded by [ADR-0043](0043-khipu-calls-no-model-and-the-mcp-server-is-the-ai-interface.md): Khipu calls no model, and the `/insights` page
+is removed. Previously: Accepted.
 
 ## Context
 
