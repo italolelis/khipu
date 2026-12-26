@@ -506,23 +506,10 @@ thing that holds it.
 
 ### What is being saved toward
 
-The words for a target with a date on it. Retirement is one of these rather than
-a section of its own — it is a Goal with a long date and two kinds of provision
-behind it, and the question underneath is the same one: is this reachable, and
-what breaks if it is not.
-
-**Goal**:
-A named amount, a date, and the accounts that fund it. The unit of record.
-_Avoid_: Savings target, pot — the first names the money and this names the
-intention; the second is what the money sits in.
-
-**Funding source**:
-The accounts whose balance IS a Goal's progress. Progress is read from them
-rather than recorded against the Goal, so the two cannot disagree — a figure
-kept on the Goal would drift a little further every month nobody reconciled it,
-which is the argument that keeps every other aggregate derived. A Goal with no
-Funding source has no progress rather than a progress of zero.
-_Avoid_: Linked account, savings pot.
+Money paid in, and the provision behind a retirement. Goals, the targets with a
+date on them, left core with ADR-0044, and the words only they used (Goal,
+Funding source, Pace, Required funding, Reachable) went with them. `Pace` in the
+code is a month's spending so far (`cashflow-month.ts`), a different idea.
 
 **Contribution**:
 Money the owner paid in, as against money the investments made. Load-bearing
@@ -530,31 +517,6 @@ long before this section existed and never written down: Time-weighted return
 is defined by stripping the timing of these out, and a Reward is explicitly not
 one.
 _Avoid_: Deposit, payment in.
-
-**Pace**:
-What has actually been arriving in a Funding source, over a window that is
-always named beside it. Read from Transactions and not from a change in
-balance: balances are recorded only when a source syncs, so a rate derived from
-them would be a shape invented by sync timing — the same reason net worth
-carries no trend of its own.
-_Avoid_: Savings rate — that already means what share of income is invested,
-and it describes a month rather than a Goal.
-
-**Required funding**:
-What must go into a Goal each month from today for it to reach its target on
-its date. Measured against the surplus PLUS whatever already funds it, because a
-standing transfer into the Funding source is money already committed to this
-Goal; asking for it again would tell a diligent saver to find money they are
-already saving, and would count it twice across competing Goals.
-_Avoid_: Required contribution — Contribution above is money into investments,
-and one word carrying two definitions is how a figure comes to mean both.
-
-**Reachable**:
-Whether a Goal's Required funding fits the share of surplus left once the Goals
-ahead of it are served. A property of the whole SET and never of one Goal:
-three Goals each reachable alone can be jointly impossible, and that is the only
-version of the question worth answering.
-_Avoid_: On track, achievable — both read as a fact about a single Goal.
 
 **Funded pension**:
 Retirement provision held as Holdings in an account of its own, so its value is
