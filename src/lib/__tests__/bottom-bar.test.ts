@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  ACCOUNT_SECTION, AVATAR_MENU, BOTTOM_BAR, BOTTOM_BAR_MAX, INSIGHTS, NAV_GROUPS, NAV_ITEMS,
+  ACCOUNT_SECTION, AVATAR_MENU, BOTTOM_BAR, BOTTOM_BAR_MAX, NAV_GROUPS, NAV_ITEMS,
   OVERVIEW, RAIL_COUNT_SLOTS, SETTINGS_SECTION, SOURCES, sourcesStatus,
 } from "@/lib/navigation";
 
@@ -26,12 +26,13 @@ const taps = (href: string): number | undefined => {
   return undefined;
 };
 
-test("THE BAR IS OVERVIEW, THEN THE GROUPS IN THE SIDEBAR'S ORDER, THEN INSIGHTS", () => {
+test("THE BAR IS OVERVIEW, THEN THE GROUPS IN THE SIDEBAR'S ORDER", () => {
+  /* Insights closed it until #174 removed the page. */
   assert.deepEqual(
     BOTTOM_BAR.map((e) => (e.kind === "link" ? e.item.key : e.group.key)),
-    [OVERVIEW.key, ...NAV_GROUPS.map((g) => g.key), INSIGHTS.key],
+    [OVERVIEW.key, ...NAV_GROUPS.map((g) => g.key)],
   );
-  assert.deepEqual(BOTTOM_BAR.map((e) => e.kind), ["link", ...NAV_GROUPS.map(() => "group"), "link"]);
+  assert.deepEqual(BOTTOM_BAR.map((e) => e.kind), ["link", ...NAV_GROUPS.map(() => "group")]);
 });
 
 test("IT HOLDS FIVE AT MOST: a sixth group is a decision about the groups, not a smaller font", () => {

@@ -27,7 +27,6 @@ import {
   createUncategorisedSorting, previewPortfolioSnapshot, previewSnapshot, requestCategorySuggestions, requestRuleSuggestions,
   requestStructureSuggestions, saveAiModels,
 } from "./ai";
-import { getAdvice, requestAdviceRefresh } from "./advice";
 import { getGoalSuggestions, suggestGoals } from "./goal-suggestions";
 import { getProfile, updateProfile } from "./profile";
 import { createAccount, deleteAccount, getAccount, getAccounts, updateAccount } from "./accounts";
@@ -257,8 +256,6 @@ export const handlers = {
   lookUpTerms,
   // --- end khipu-private#253 ---
   // --- khipu-private#257 advice and profile ---
-  requestAdviceRefresh,
-  getAdvice,
   suggestGoals,
   getGoalSuggestions,
   getProfile,

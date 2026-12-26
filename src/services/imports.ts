@@ -44,7 +44,7 @@ import { financeSchema } from "@/lib/schema";
 import { importReading, type ImportReading } from "@/lib/imports";
 import { invalidate } from "@/lib/cache";
 import { sortAfterSync } from "./ai";
-import { refreshAdviceAfterSync } from "@/lib/ai/advice";
+import { recordHealthScore } from "@/lib/health-score-read";
 import { ingest, planImport, type ImportPlan } from "@/lib/sources/importer";
 import { ADAPTERS, detectAdapter, getAdapter } from "@/lib/sources/registry";
 import { isFileAdapter, type SourceAdapter } from "@/lib/sources/types";
@@ -332,7 +332,7 @@ export async function commitStagedImport(
   try {
     const out = await applyStagedImport(ctx, input, options);
     if (!options.dryRun) {
-      await refreshAdviceAfterSync(ctx.scope);
+      await recordHealthScore(ctx.scope, "sync");
       sortAfterSync(ctx);
     }
     return out;

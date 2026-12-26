@@ -5,7 +5,7 @@ import { join } from "node:path";
 import * as navigation from "@/lib/navigation";
 import { DEFAULT_PREFERENCES } from "@/lib/preferences";
 import {
-  FRAME, INSIGHTS, SOURCES, SOURCES_NAV, NAV_GROUPS, NAV_ITEMS, OVERVIEW, PORTFOLIO_NAV, SETTINGS_PANELS,
+  FRAME, SOURCES, SOURCES_NAV, NAV_GROUPS, NAV_ITEMS, OVERVIEW, PORTFOLIO_NAV, SETTINGS_PANELS,
   SETTINGS_SECTION, SUB_NAVS, subActive, subHref,
 } from "@/lib/navigation";
 
@@ -279,9 +279,10 @@ test("SOURCES IS A ROW ABOVE THE GROUPS, not one of the money readings", () => {
     "Sources has been filed inside a group, which makes it one of the readings it feeds");
 
   /* AND THE HEAD IS A NAMED LIST, not "whatever is above the groups". Three rows
-     is the whole of it; a fourth arriving unannounced is how a rail becomes the
-     row of ten peers `navigation.ts` opens by refusing. */
-  assert.deepEqual(NAV_ITEMS.slice(0, firstGrouped), [OVERVIEW, INSIGHTS, SOURCES],
+     is the whole of it; a third arriving unannounced is how a rail becomes the
+     row of ten peers `navigation.ts` opens by refusing. (Insights was the third
+     until #174 removed it.) */
+  assert.deepEqual(NAV_ITEMS.slice(0, firstGrouped), [OVERVIEW, SOURCES],
     "the ungrouped head of the rail has changed — argue the new row, then update this");
 });
 

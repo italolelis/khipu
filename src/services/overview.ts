@@ -6,7 +6,7 @@
    `khipu.read`, THE PERMISSION THAT COVERS EVERY READ. The overview is signals
    over the whole ledger and the portfolio, and a narrower Permission would let a
    token read through it what it was refused through the accounts (the same
-   argument `getAdvice` makes).    They are not routes of their own: the overview is a screen. What an agent needs
+   argument `getAdvice` made, before #174 removed it).    They are not routes of their own: the overview is a screen. What an agent needs
    from it is served by `GET /signals` and `GET /cash-position` (`services/cashflow.ts`,
    the same `computeSignals` and cash position the overview embeds), and the rest
    from the feature reads. `sessionOnly` is reserved for ADR-0010's three groups

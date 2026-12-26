@@ -106,7 +106,6 @@ const CASES: Record<string, Case> = {
   requestStructureSuggestions: post("/api/structure-suggestions"),
   suggestGoals: post("/api/goal-suggestions"),
   requestBudgetPlan: post("/api/budget-plan-suggestions"),
-  requestAdviceRefresh: post("/api/advice-refreshes"),
   requestValuationResearch: post(
     async (c) => `/api/properties/${await created(c, "/api/properties", {
       name: "Flat", country_code: "DE", purchase_price: 400000, contract_date: "2025-06-01",
@@ -149,7 +148,7 @@ const CASES: Record<string, Case> = {
 
 test("THE SPEC'S 202s ARE EXACTLY THE ONES THIS TEST KNOWS HOW TO START", () => {
   const ids = twoHundredAndTwos().map((o) => o.operationId).sort();
-  assert.ok(ids.length >= 11, `only ${ids.length} 202s found; the spec read lost its place`);
+  assert.ok(ids.length >= 10, `only ${ids.length} 202s found; the spec read lost its place`);
   assert.deepEqual(ids, Object.keys(CASES).sort(),
     "an operation that answers 202 needs a case here, and a case needs an operation");
 });

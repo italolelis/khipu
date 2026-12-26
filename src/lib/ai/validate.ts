@@ -5,7 +5,6 @@ import { plural } from "@/lib/format";
 import { MAX_NOTICE_DAYS, MAX_TERM_MONTHS } from "@/lib/subscriptions/deadlines";
 import type { RuleProposal } from "./tasks";
 import { checkPattern, patternMatcher } from "@/lib/rules";
-import type { Finding } from "./advice";
 
 /* ---------------------------------------------------------------------------
    Deterministic validators — used INSTEAD of an LLM judge.
@@ -66,41 +65,6 @@ export function validateProposal(
     return { ok: false, severity: "warn", reason: `"${bare}" is too short to be specific.` };
   }
   return { ok: true, severity: "warn", reason: `Matches ${plural(hits, "transaction")}.` };
-}
-
-/**
- * Portfolio findings: a review is nothing but numbers, and an invented
- * allocation percentage reads exactly like a measured one.
- *
- * THE ADVICE PATH DOES NOT USE THIS, and the reason is that its actions do not
- * cite figures — `AdviceAction.signals` names the deterministic findings it
- * rests on, so the check that matters there is that those ids are real. See
- * `advice.ts` § groundAdvice. There used to be a `validateAction` beside this
- * for the next-best-action surface; that surface was dead code and went with
- * it, so this pair is now one function and one honest caller.
- */
-export function validateFinding(f: Finding, snapshot: string): Verdict {
-  return citationsTraceTo(f.basedOn, snapshot);
-}
-
-function citationsTraceTo(basedOn: string[], snapshot: string): Verdict {
-  if (!basedOn.length) {
-    return { ok: false, severity: "warn", reason: "Cites no figures." };
-  }
-  const hay = snapshot.toLowerCase().replace(/[,\s]+/g, " ");
-  const unfounded = basedOn.filter((b) => {
-    // Compare on digits — wording will differ, the numbers should not.
-    const nums = b.match(/\d[\d.]*/g) ?? [];
-    if (!nums.length) return false; // qualitative citation, nothing to verify
-    return !nums.some((n) => hay.includes(n.replace(/\.$/, "")));
-  });
-  if (unfounded.length) {
-    return {
-      ok: false, severity: "warn",
-      reason: `Cites figures not present in the data: ${unfounded.join("; ").slice(0, 140)}`,
-    };
-  }
-  return { ok: true, severity: "warn", reason: "All cited figures trace to the snapshot." };
 }
 
 /* ------------------------------ budgets ---------------------------------- */

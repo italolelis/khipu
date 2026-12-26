@@ -32,22 +32,22 @@ const sheet = (over: Partial<Parameters<typeof BarGroup>[0]> = {}) =>
 const link = (html: string, href: string) =>
   html.match(new RegExp(`<a [^>]*href="${href}"[^>]*>.*?</a>`))?.[0] ?? "";
 
-test("THE BAR NAMES FIVE DESTINATIONS, IN ORDER, AS ONE LANDMARK", () => {
+test("THE BAR NAMES ITS DESTINATIONS, IN ORDER, AS ONE LANDMARK", () => {
   const html = render(<BottomBar counts={{ review: 0 }} />);
   assert.equal(html.match(/<nav /g)?.length, 1);
   assert.match(html, /<nav [^>]*aria-label="Destinations"/);
   const labels = [...html.matchAll(/<(?:a|button) [^>]*>.*?<span[^>]*>(?:<span[^>]*>)?([A-Za-z ]+)/g)].map((m) => m[1]!.trim());
-  assert.deepEqual(labels, ["Overview", "Money", "Wealth", "Plan", "Insights"]);
+  assert.deepEqual(labels, ["Overview", "Money", "Wealth", "Plan"]);
 });
 
 test("IT IS THE PHONE'S ONLY: hidden from `sm` up, which also takes it out of the accessibility tree", () => {
   assert.match(render(<BottomBar />), /class="sm:hidden"/);
 });
 
-test("OVERVIEW AND INSIGHTS ARE LINKS, A GROUP IS A BUTTON THAT SAYS WHETHER ITS SHEET IS OPEN", () => {
+test("OVERVIEW IS A LINK, A GROUP IS A BUTTON THAT SAYS WHETHER ITS SHEET IS OPEN", () => {
   const html = render(<BottomBar />);
   assert.match(link(html, "/"), /Overview/);
-  assert.match(link(html, "/insights"), /Insights/);
+  assert.ok(!html.includes('href="/insights"'), "the bar still links to the removed Insights page (#174)");
   for (const g of NAV_GROUPS) {
     assert.match(html, new RegExp(`<button [^>]*data-group="${g.key}"[^>]*aria-expanded="false"`));
   }

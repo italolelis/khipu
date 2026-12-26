@@ -480,20 +480,6 @@ export const holdings = pgTable("holdings", {
   symbolHint: text("symbol_hint"),
 });
 
-export const advice = pgTable("advice", {
-  id: serial("id").primaryKey(),
-  userId: userId(),
-  scope: text("scope").notNull(),
-  payload: text("payload").notNull(),
-  inputsHash: text("inputs_hash").notNull(),
-  model: text("model"),
-  costUsd: doublePrecision("cost_usd"),
-  generatedAt: integer("generated_at").notNull().default(now),
-}, (t) => [
-  /* Was unique on `scope` alone, so one user read another's financial advice. */
-  uniqueIndex("advice_user_scope").on(t.userId, t.scope),
-]);
-
 /** One snapshot a day of the health score. See `./schema.ts` § healthScores. */
 export const healthScores = pgTable("health_scores", {
   id: serial("id").primaryKey(),

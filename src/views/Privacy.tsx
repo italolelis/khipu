@@ -181,14 +181,13 @@ export function Privacy({ signIn }: { signIn: SignInProvider }) {
       {/* 5. WHAT GOES TO AN AI MODEL.
           - Nothing without a key the owner supplies: `connectOpenRouter` in
             `app/ai/actions.ts`; `hasCredentials(scope, "openrouter")` gates
-            `generateAdvice` in `lib/ai/advice.ts`.
-          - On a button: the AI affordances (`components/ai/*`, `Advice.tsx`,
+            every call.
+          - On a button: the AI affordances (`components/ai/*`,
             `ValuationAssist.tsx`, `TermsLookup.tsx`, `ProposeBudgets.tsx`) are all
             buttons calling server actions.
-          - THE ONE EXCEPTION, SAID OUT LOUD: `refreshAdviceAfterSync` in
-            `lib/ai/advice.ts` regenerates the insights summary after an import or
-            sync when AI is on and a key exists. "Only when you press a button"
-            would be false, so it is not what the page says.
+          - `refreshAdviceAfterSync`, which rewrote the insights summary after an
+            import or sync by itself, was named here as the exception; #174 removed
+            it with the advice, and the page no longer mentions it.
           - What is sent is shown by the OpenRouter card in Settings:
             `components/settings/OpenRouterCard.tsx`, whose link reads
             "Show exactly what gets sent". The page quotes that label so a reader
@@ -200,9 +199,7 @@ export function Privacy({ signIn }: { signIn: SignInProvider }) {
           Nothing, until you add your own OpenRouter key in{" "}
           <Link href="/settings" className="underline underline-offset-2">Settings</Link>.
           Without a key, no AI model is ever contacted. With one, text is sent when you
-          press an AI button, such as asking for rule suggestions or a written review. The
-          one thing that happens by itself: after you import or sync, the insights summary is
-          written again, but only while AI is switched on and a key is saved.
+          press an AI button, such as asking for rule suggestions.
         </P>
         <P>
           Settings, under AI, has a link called &ldquo;Show exactly what gets sent&rdquo;. It shows the

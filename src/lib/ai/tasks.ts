@@ -33,10 +33,10 @@ import type { Bucket } from "@/lib/schema";
                       account names or dates.
      proposeStructure category names, plus the same merchant strings. Still no
                       amounts, balances, IBANs, account names or dates.
-   THE TWO ANALYSIS PROMPTS ARE NOT BUILT HERE ANY MORE. Advice and the holdings
-   review are one call in `lib/ai/advice.ts`, and the allocation table it sends
-   is `lib/ai/portfolio-brief.ts` — which Settings previews verbatim. What is
-   left in this file writes to the reader's data rather than narrating it.
+   THE TWO ANALYSIS PROMPTS ARE GONE. Advice and the holdings review were one
+   call in `lib/ai/advice.ts`, sending the table `lib/ai/portfolio-brief.ts`
+   built; #174 removed both with the Insights page. What is left in this file
+   writes to the reader's data rather than narrating it.
 --------------------------------------------------------------------------- */
 
 export type RuleProposal = {

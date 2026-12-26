@@ -96,6 +96,10 @@ export const MOVED_ROUTES: readonly MovedRoute[] = [
      new prefix, so a link from the Overview's notice, a shared preview or an agent's
      memory lands on the same year. A subtree, because the years are dynamic. */
   { from: "/insights/wrapped", to: "/account/wrapped", subtree: true },
+  /* INSIGHTS LEFT CORE (#174, spec #170). The page and the advice on it are gone; the
+     findings it ranked are still computed (`lib/signals.ts`, `GET /signals`) and the
+     Overview's banner still shows the ones worth a card, so a bookmark lands there. */
+  { from: "/insights", to: "/" },
 ];
 
 /** One Next `redirects()` entry per move: permanent, query string carried by Next. */

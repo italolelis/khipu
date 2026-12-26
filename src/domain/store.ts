@@ -31,7 +31,7 @@
  */
 import type { AccountWrites } from "./accounts";
 /* --- wip/147-ai-goals --- */
-import type { AdviceStore, AiCallStore } from "./ai";
+import type { AiCallStore } from "./ai";
 import type { GoalWrites } from "./goals";
 /* --- end wip/147-ai-goals --- */
 import type { CategoryWrites } from "./categories";
@@ -355,16 +355,14 @@ export interface Store {
 
      `goals` IS ITS OWN AGGREGATE FOR THE REASON `./periods.ts` ALREADY SETS:
      a Goal and its funding links are one root and a child table with no
-     existence of its own. `aiCalls` and `advice` are unrelated to it and to
-     each other beyond living in `./ai.ts` together — spend metering has no
-     read here at all, and the cache is one row per `(user, scope)`. Neither
+     existence of its own. `aiCalls` is unrelated to it — spend metering has
+     no read here at all (the advice cache sat beside it until #174). It never
      reaches `settings`, which already carries the model-preference blob;
      `./ai.ts`'s header says why a second key/value store here would be the
      duplication that file exists to avoid.
   --------------------------------------------------------------------- */
   goals: GoalWrites;
   aiCalls: AiCallStore;
-  advice: AdviceStore;
   /* --- end wip/147-ai-goals --- */
 
   /** The health score's daily snapshots. `./health-scores.ts`; ADR-0008. */
@@ -586,7 +584,7 @@ export type {
 /* --- end khipu-private#147 --- */
 
 /* --- wip/147-ai-goals --- */
-export type { AdviceStore, AiCallStore, NewAdvice, NewAiCall, StoredAdvice } from "./ai";
+export type { AiCallStore, NewAiCall } from "./ai";
 export type {
   GoalFundingLink, GoalPatch, GoalWrites, NewGoal, StoredGoal,
 } from "./goals";
