@@ -39,13 +39,11 @@ import type {
 /* --- khipu-private#145 --- */
 import type {
   NewEmployer,
-  NewFinancingEvent,
   NewGrant,
   NewLiquidation,
   NewRule,
   NewTranche,
   StoredEmployer,
-  StoredFinancingEvent,
   StoredGrant,
   StoredLiquidation,
   StoredRule,
@@ -310,21 +308,6 @@ type _NewTrancheIntoSqlite =
   Satisfies<Partial<InferInsertModel<typeof sqlite.tranches>>, NewTranche>;
 type _NewTrancheIntoPostgres =
   Satisfies<Partial<InferInsertModel<typeof postgres.tranches>>, NewTranche>;
-
-type _FinancingEventFromSqlite =
-  Satisfies<StoredFinancingEvent, InferSelectModel<typeof sqlite.financingEvents>>;
-type _FinancingEventFromPostgres =
-  Satisfies<StoredFinancingEvent, InferSelectModel<typeof postgres.financingEvents>>;
-type _SqliteFinancingEventFromPort =
-  Satisfies<InferSelectModel<typeof sqlite.financingEvents>, StoredFinancingEvent>;
-type _PostgresFinancingEventFromPort =
-  Satisfies<InferSelectModel<typeof postgres.financingEvents>, StoredFinancingEvent>;
-
-type _NewFinancingEventIntoSqlite =
-  Satisfies<Partial<InferInsertModel<typeof sqlite.financingEvents>>, NewFinancingEvent>;
-type _NewFinancingEventIntoPostgres =
-  Satisfies<Partial<InferInsertModel<typeof postgres.financingEvents>>, NewFinancingEvent>;
-
 
 type _NewRuleIntoSqlite = Satisfies<Partial<InferInsertModel<typeof sqlite.rules>>, NewRule>;
 type _NewRuleIntoPostgres = Satisfies<Partial<InferInsertModel<typeof postgres.rules>>, NewRule>;

@@ -8,7 +8,7 @@ import { analysePerformance, reconcilePositions } from "@/lib/performance";
 import { analyseDividends } from "@/lib/dividends";
 import { getProfile, saveProfile } from "@/lib/profile";
 import {
-  createEmployer, createGrant, listEmployers, listGrants, recordNewsCheck,
+  createEmployer, createGrant, listEmployers, listGrants,
 } from "@/lib/equity-records";
 import { summariseGrants } from "@/lib/equity";
 import { ingest } from "@/lib/sources/importer";
@@ -327,26 +327,6 @@ test("equity is per user, and one reader's grants are invisible to another", asy
     employerId: aliceEmployer, kind: "vsop", units: 1,
     grantedOn: "2024-03-01", currency: "EUR",
   })), /No such employer/);
-
-  /* FINANCING NEWS TOO, AND THIS IS WHY THE GATE IS A TEST. `financing_events`
-     is a third table of one person's employment history, and its rows are joined
-     into the employer list by a separate query — the exact shape that gets a
-     `user_id` predicate everywhere except the one place added last.
-
-     A LEAK HERE NAMES A COMPANY, which is worse than a number: it tells one
-     reader which employer another reader is watching for funding rounds. */
-  (await recordNewsCheck(alice, aliceEmployer, [{
-    event: "Series C", on: "2026-03-12", url: "https://example.invalid/alice",
-    source: "Acme announced a Series C.", valuation: null, valuationCurrency: null,
-  }], "2026-06-01"));
-
-  const after = (await listEmployers(bob));
-  assert.deepEqual(after[0]!.news.events, [], "Alice's article is on Bob's employer");
-  assert.equal(after[0]!.news.checkedAt, null, "and her check is dated on his row");
-
-  // And the write refuses another user's employer rather than writing to it.
-  await assert.rejects(async () => (await recordNewsCheck(bob, aliceEmployer, [], "2026-06-01")),
-    /No such employer/);
 });
 
 test("a delete scoped to one user leaves the other intact", async () => {

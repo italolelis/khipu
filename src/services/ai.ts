@@ -50,8 +50,6 @@
 import { listCategories } from "@/lib/categories";
 import { checkKey, listModels, type ModelInfo } from "@/lib/ai/client";
 import { getAiConfig, recordCall, setAiConfig } from "@/lib/ai/config";
-import { previewAdvicePrompt } from "@/lib/ai/advice";
-import { portfolioSnapshot } from "@/lib/ai/portfolio-brief";
 import {
   assignCategories, proposeRules, proposeStructure, type RuleProposal,
 } from "@/lib/ai/tasks";
@@ -867,25 +865,3 @@ export const connectOpenRouter = Object.assign(
   },
   { operationName: "connectOpenRouter", permission: "khipu.ai.write" as const, kind: "write" as const, sessionOnly: true },
 );
-
-/* ------------------------------ the snapshots ------------------------------ */
-
-/** Exactly what the analysis transmits, for the settings disclosure. See `lib/ai/advice.ts`. */
-export const previewSnapshot = defineOperation({
-  name: "previewSnapshot",
-  permission: "khipu.read",
-  kind: "read",
-  run: async (ctx: Ctx, _input: void): Promise<{ snapshot: string }> => ({
-    snapshot: await previewAdvicePrompt(ctx.scope),
-  }),
-});
-
-/** The allocation table on its own, a subset of the above. */
-export const previewPortfolioSnapshot = defineOperation({
-  name: "previewPortfolioSnapshot",
-  permission: "khipu.read",
-  kind: "read",
-  run: async (ctx: Ctx, _input: void): Promise<{ snapshot: string }> => ({
-    snapshot: await portfolioSnapshot(ctx.scope),
-  }),
-});

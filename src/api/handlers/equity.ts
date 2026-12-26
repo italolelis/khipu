@@ -4,13 +4,12 @@
    that record a grant reach one validation, one audit row and one dry run.
 
    THE SHAPE, AND WHY. Two collections, because there are two things somebody
-   records: `/employers` (a company, its dated price, its news consent) and
+   records: `/employers` (a company and its dated price) and
    `/equity-grants` (an award under one, with tranches and liquidations as
-   sub-resources because neither exists without its grant). The price and the news
-   switch are sub-resources of the employer rather than members of a PATCH, since
-   each is its own act with its own consent: a price is a dated claim that can be
-   put on file and taken off (`PUT`/`DELETE`), and the news switch is the consent
-   for a second hop. `/equity-grants` and not `/grants`, which would claim a word
+   sub-resources because neither exists without its grant). The price is a
+   sub-resource of the employer rather than a member of a PATCH, since it is its
+   own act: a dated claim that can be put on file and taken off (`PUT`/`DELETE`).
+   `/equity-grants` and not `/grants`, which would claim a word
    that other parts of Khipu are going to want.
 
    WHAT IS A FIGURE. A scenario, a vested count, a share price, the realised, owed
@@ -19,11 +18,6 @@
    different facts and only one of them is true of a private company with no price
    on file. What was typed (units, strike, dates) is a plain field; an absent one
    is OMITTED, not null.
-
-   THE SLOW ONE, the news check, answers `202` with `Location` at its job and turns
-   a `JobBusy` into `already-running`, exactly as `./jobs.ts` says. The refusals
-   that cost no job (no key, the company is not watched) are `422` out of the
-   Operation.
 --------------------------------------------------------------------------- */
 import {
   addLiquidation as addLiquidationOp, addTranche as addTrancheOp, createEmployer as createEmployerOp,
@@ -31,16 +25,13 @@ import {
   getEmployer as getEmployerOp, getEmployers as getEmployersOp, getEquityGrant as getEquityGrantOp,
   getEquityGrants as getEquityGrantsOp, getEquitySummary as getEquitySummaryOp,
   getTranches as getTranchesOp, removeLiquidation as removeLiquidationOp,
-  removeTranche as removeTrancheOp, requestNewsCheck as requestNewsCheckOp,
-  setEmployerPrice as setEmployerPriceOp,
-  setNewsWatch as setNewsWatchOp, updateEmployer as updateEmployerOp, updateGrant as updateGrantOp,
+  removeTranche as removeTrancheOp, setEmployerPrice as setEmployerPriceOp, updateEmployer as updateEmployerOp, updateGrant as updateGrantOp,
   type EmployerInput, type EquitySummary, type GrantInput, type GrantView,
 } from "@/services/equity";
 import type { EmployerRow } from "@/lib/equity-records";
 import type { AssumptionInput, GrantState, InstrumentKind, PriceSource, VestingTerms } from "@/lib/equity";
 import { money, moneyFigure, numberFigure, withheld } from "../figure";
 import { need, type Handler } from "../handler-types";
-import { acceptedJob } from "./jobs";
 import { memberLocation, writeCall, deleted } from "./writes";
 import type { components } from "../generated/openapi";
 
@@ -79,15 +70,6 @@ export function employerToWire(e: EmployerRow): S["Employer"] {
         derivedFrom: p.sharePrice === null ? ["valuation", "fully_diluted_shares"] : [],
       })
       : withheld(stated ? NO_SHARES : NO_PRICE),
-    news: {
-      watching: e.news.watching,
-      ...opt({ checked_at: e.news.checkedAt }),
-      events: e.news.events.map((v) => ({
-        id: v.id, event: v.event, announced_on: v.on, url: v.url, source: v.source,
-        ...(v.valuation !== null && v.valuationCurrency ? { valuation: money(v.valuation, v.valuationCurrency) } : {}),
-        found_at: v.foundAt,
-      })),
-    },
   };
 }
 
@@ -148,12 +130,6 @@ export const clearEmployerPrice: Handler<"clearEmployerPrice"> = async ({ ctx, p
   const w = writeCall({ query, headers });
   const out = await setEmployerPriceOp(need(ctx), { employerId: path.id, price: null }, w.options);
   return deleted(w, path.id, out);
-};
-
-export const setNewsWatch: Handler<"setNewsWatch"> = async ({ ctx, path, query, headers, body }) => {
-  const w = writeCall({ query, headers });
-  const out = await setNewsWatchOp(need(ctx), { id: path.id, on: body.watching }, w.options);
-  return { status: 200, body: { ...employerToWire(out.employer), ...w.marker() }, headers: w.headers() };
 };
 
 /* ------------------------------------ grant --------------------------------- */
@@ -346,10 +322,3 @@ export function summaryToWire(s: EquitySummary): S["EquitySummary"] {
 
 export const getEquitySummary: Handler<"getEquitySummary"> = async ({ ctx, query }) =>
   ({ status: 200, body: summaryToWire(await getEquitySummaryOp(need(ctx), { employerId: query.employer_id })) });
-
-/* ----------------------------------- the jobs ------------------------------- */
-
-export const requestNewsCheck: Handler<"requestNewsCheck"> = async ({ request, ctx, path, query, headers }) => {
-  const w = writeCall({ query, headers });
-  return acceptedJob(request, w, await requestNewsCheckOp(need(ctx), { id: path.id }, w.options));
-};

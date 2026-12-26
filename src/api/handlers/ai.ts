@@ -12,8 +12,7 @@
 import {
   acceptCategorySuggestions as acceptCategoriesOp, acceptRuleProposals as acceptRulesOp,
   acceptStructureProposals as acceptStructureOp, availableModels as availableModelsOp,
-  getAiModels as getAiModelsOp, previewPortfolioSnapshot as portfolioOp,
-  previewSnapshot as snapshotOp, requestCategorySuggestions as requestCategoriesOp,
+  getAiModels as getAiModelsOp, requestCategorySuggestions as requestCategoriesOp,
   requestRuleSuggestions as requestRulesOp, requestStructureSuggestions as requestStructureOp,
   saveAiModels as saveAiModelsOp, sortUncategorised as sortOp,
 } from "@/services/ai";
@@ -94,12 +93,6 @@ export const saveAiModels: Handler<"saveAiModels"> = async ({ ctx, query, header
     headers: w.headers(),
   };
 };
-
-export const previewSnapshot: Handler<"previewSnapshot"> = async ({ ctx }) =>
-  ({ status: 200, body: await snapshotOp(need(ctx), undefined) });
-
-export const previewPortfolioSnapshot: Handler<"previewPortfolioSnapshot"> = async ({ ctx }) =>
-  ({ status: 200, body: await portfolioOp(need(ctx), undefined) });
 
 /** The model's sorting: `200` with what it wrote and what it held back. An event, so no `Location`. */
 export const createUncategorisedSorting: Handler<"createUncategorisedSorting"> = async ({ ctx, query, headers }) => {

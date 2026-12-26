@@ -20,8 +20,7 @@
    `subscriptions/{id}/term-applications`. An event is not stored, so it answers
    `200` with what it did and has no `Location`. Attaching a charge IS a stored
    link, so it is `PUT /subscriptions/{id}/charges/{transaction_id}` and detaching
-   it `DELETE`. The terms lookup is a job, so it is `202` at
-   `subscription-term-lookups` like `rule-suggestions`.
+   it `DELETE`.
 --------------------------------------------------------------------------- */
 import { money, moneyFigure, type MoneyFigure } from "../figure";
 import {
@@ -30,13 +29,12 @@ import {
   draftCancellation as draftOp, getSubscription as getOp, getSubscriptionCharges as getChargesOp,
   getSubscriptionProposals as getProposalsOp, getSubscriptions as getListOp, getSubscriptionTerms as getTermsOp,
   getUnattachedSubscriptionCharges as getCandidatesOp, InvalidCursor, linkSubscriptionCharge as linkOp,
-  lookUpTerms as lookUpTermsOp, rematchSubscriptions as rematchOp, unlinkSubscriptionCharge as unlinkOp,
+  rematchSubscriptions as rematchOp, unlinkSubscriptionCharge as unlinkOp,
   updateSubscription as updateOp, type Proposal, type Subscription, type SubscriptionInput,
   type SubscriptionTerms,
 } from "@/services/subscriptions";
 import { ApiProblem } from "../problem";
 import { need, type Handler } from "../handler-types";
-import { acceptedJob } from "./jobs";
 import { memberLocation, writeCall, deleted } from "./writes";
 import type { components } from "../generated/openapi";
 
@@ -319,10 +317,4 @@ export const rematchSubscriptions: Handler<"rematchSubscriptions"> = async ({ ct
   const w = writeCall({ query, headers });
   const out = await rematchOp(need(ctx), undefined, w.options);
   return { status: 200, body: { attached: out.attached, message: out.message, ...w.marker() }, headers: w.headers() };
-};
-
-/** The `202`, as `requestPriceRefresh` has it: the Operation claims the job and starts the work after the claim commits. */
-export const lookUpTerms: Handler<"lookUpTerms"> = async ({ request, ctx, query, headers, body }) => {
-  const w = writeCall({ query, headers });
-  return acceptedJob(request, w, await lookUpTermsOp(need(ctx), { ids: body.subscription_ids }, w.options));
 };

@@ -225,18 +225,6 @@ test("MODELS: PUT REPLACES BOTH LISTS, A DRY RUN STORES NOTHING, AND IT NEEDS ai
   assert.equal((await callApi("PUT", "/api/ai-model-selection", { headers: readOnly.headers, json: body })).status, 403);
 });
 
-test("THE SNAPSHOT NEEDS khipu.read: ai.read ALONE IS REFUSED, AND IT DESCRIBES ONLY THE CALLER", async () => {
-  const narrow = await owner(["khipu.ai.read"]);
-  assert.equal((await callApi("GET", "/api/ai-snapshot", { headers: narrow.headers })).status, 403);
-  assert.equal((await callApi("GET", "/api/ai-portfolio-snapshot", { headers: narrow.headers })).status, 403);
-
-  const a = await owner(["khipu.read"]);
-  const r = await callApi("GET", "/api/ai-snapshot", { headers: a.headers });
-  assert.equal(r.status, 200);
-  assert.equal(typeof (r.body as { snapshot: string }).snapshot, "string");
-  assert.equal((await callApi("GET", "/api/ai-portfolio-snapshot", { headers: a.headers })).status, 200);
-});
-
 test("SAVING THE OPENROUTER KEY IS NOT IN THE SPEC AT ALL", () => {
   const spec = JSON.stringify(loadSpec());
   assert.ok(!/connectOpenRouter/i.test(spec), "the key operation leaked into the contract");

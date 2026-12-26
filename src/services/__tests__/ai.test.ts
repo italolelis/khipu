@@ -234,7 +234,6 @@ test("A TOKEN NEEDS THE PERMISSIONS OF WHAT IT TOUCHES, NOT JUST khipu.ai.write"
     ai.acceptRuleProposals(rulesOnly, { proposals: [{ pattern: "x", category: "c", bucket: "variable", reasoning: "" }] }),
     /khipu.categories.write/,
   );
-  await assert.rejects(ai.previewSnapshot(token(["khipu.ai.read"]), undefined), PermissionDenied);
 });
 
 test("SAVING THE OPENROUTER KEY REFUSES EVERY TOKEN, AND MODELS ARE ORDINARY OPERATIONS", async () => {

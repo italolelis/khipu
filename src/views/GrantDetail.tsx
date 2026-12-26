@@ -16,9 +16,7 @@ import { LiquidationDialog } from "@/components/equity/LiquidationDialog";
 import { VestingTimeline } from "@/components/equity/VestingTimeline";
 import { ScenarioCurve } from "@/components/equity/ScenarioCurve";
 import { WhatIfPrice } from "@/components/equity/WhatIfPrice";
-import { FinancingNews } from "@/components/equity/FinancingNews";
-import { PriceDialog } from "@/components/equity/PriceDialog";
-import { stalenessOf } from "@/lib/equity-news";
+import { stalenessOf } from "@/lib/equity-staleness";
 import { elapsedLabel, pct, unitCount } from "@/lib/format";
 import { Money } from "@/components/ui/money";
 import { useRefresh } from "@/lib/use-refresh";
@@ -58,7 +56,6 @@ export function GrantDetail({ data, currencies }: {
     asOf: string;
     employers: EmployerRow[];
     candidates: LinkCandidate[];
-    aiConnected: boolean;
     /** How old a price may be before it is called old. A preference. */
     priceAgeDays: number;
   };
@@ -73,11 +70,6 @@ export function GrantDetail({ data, currencies }: {
      none of them saved. It is component state, so it dies with the page — there
      is no action to persist it with and deliberately no column to persist it to. */
   const [whatIf, setWhatIf] = useState<Assumption | null>(null);
-  /* A VALUATION AN ARTICLE STATED, HELD UNTIL THE READER DECIDES. It opens the
-     price form filled in and is gone if they close it — khipu-private#52's Suggested term,
-     which persists only on confirmation. Nothing here writes a price. */
-  const [offeredPrice, setOfferedPrice] =
-    useState<{ valuation: number; currency: string; on: string } | null>(null);
   const assumption = whatIf ?? employer.assumption;
   const scenario = whatIf ? scenarioOf(grant, whatIf, asOf) : row.scenario;
 
@@ -92,9 +84,7 @@ export function GrantDetail({ data, currencies }: {
      second ago cannot be stale, and warning them that it is would be the card
      arguing with itself — the same mistake the "If you stay" description made
      before it learned to follow the price it was actually drawn at. */
-  const priceStale = stalenessOf(
-    employer.assumption, employer.news.events, asOf, data.priceAgeDays,
-  );
+  const priceStale = stalenessOf(employer.assumption, asOf, data.priceAgeDays);
   /* PAID AND OWED, COUNTED APART, because they are not the same money. An
      acquisition routinely settles part now and the rest months later; one figure
      covering both tells the reader they have money they cannot spend. */
@@ -184,48 +174,18 @@ export function GrantDetail({ data, currencies }: {
           <>
             {flash && <Callout variant="info">{flash}</Callout>}
             {/* DIRECTLY UNDER THE FIGURE IT QUALIFIES, which is what this slot is
-                for. A price that predates a funding round cannot account for it,
-                and the reader has to meet that where the Scenario value is — not
-                further down beside the card that found it. The notice says WHICH
-                assumption and HOW OLD, because "may be stale" with no date is
-                interesting rather than actionable. */}
+                for: the reader has to meet an old price where the Scenario value
+                is. The notice says WHICH assumption and HOW OLD, because "may be
+                stale" with no date is interesting rather than actionable. */}
             {priceStale?.stale && employer.assumption && (
               <Callout variant="warn">
-                {priceStale.event ? (
-                  <>
-                    {grant.employer} announced {priceStale.event.event} on{" "}
-                    <Dt iso={priceStale.event.on} /> — the price this page is figured
-                    from is from <Dt iso={employer.assumption.on} />
-                    {", "}{elapsedLabel(employer.assumption.on, asOf)} old, so it cannot account
-                    for it. Nothing here has been changed; the share count is yours
-                    to revise.
-                  </>
-                ) : (
-                  <>
-                    The price this page is figured from is from{" "}
-                    <Dt iso={employer.assumption.on} /> — {elapsedLabel(employer.assumption.on, asOf)}{" "}
-                    old. Nothing refreshes it and nothing can, so every figure below
-                    is as current as that date.
-                  </>
-                )}
+                The price this page is figured from is from{" "}
+                <Dt iso={employer.assumption.on} /> — {elapsedLabel(employer.assumption.on, asOf)}{" "}
+                old. Nothing refreshes it and nothing can, so every figure below
+                is as current as that date.
               </Callout>
             )}
           </>
-        }
-        /* THE ONE ASSIST SLOT, WHICH IS WHERE AI GOES AND NOT A CHOICE. AGENTS.md:
-           "AI is `Assist`, once per page, below the numbers." `Page` puts it after
-           the hero and the stats and there is no prop that would let this page put
-           it anywhere else — which is the point, because this is the only control
-           in the section that reaches off the machine. */
-        assist={
-          <FinancingNews
-            employerId={employer.id}
-            employer={grant.employer}
-            news={employer.news}
-            priceOn={employer.assumption?.on ?? null}
-            connected={data.aiConnected}
-            onUse={setOfferedPrice}
-          />
         }
         stats={
           <>
@@ -505,16 +465,6 @@ export function GrantDetail({ data, currencies }: {
         </Section>
 
       </Page>
-
-      {offeredPrice && (
-        <PriceDialog
-          employer={employer}
-          prefill={{ ...offeredPrice, source: "round" }}
-          currencies={currencies}
-          onClose={() => setOfferedPrice(null)}
-          onSaved={(m) => { setOfferedPrice(null); announce(m); }}
-        />
-      )}
 
       {editing && (
         <GrantDialog

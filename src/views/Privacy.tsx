@@ -182,17 +182,12 @@ export function Privacy({ signIn }: { signIn: SignInProvider }) {
           - Nothing without a key the owner supplies: `connectOpenRouter` in
             `app/ai/actions.ts`; `hasCredentials(scope, "openrouter")` gates
             `generateAdvice` in `lib/ai/advice.ts`.
-          - On a button: the AI affordances (`components/ai/*`, `Advice.tsx`,
-            `ValuationAssist.tsx`, `TermsLookup.tsx`, `ProposeBudgets.tsx`) are all
+          - On a button: the AI affordances (`components/ai/*`, `Advice.tsx`) are all
             buttons calling server actions.
           - THE ONE EXCEPTION, SAID OUT LOUD: `refreshAdviceAfterSync` in
             `lib/ai/advice.ts` regenerates the insights summary after an import or
             sync when AI is on and a key exists. "Only when you press a button"
             would be false, so it is not what the page says.
-          - What is sent is shown by the OpenRouter card in Settings:
-            `components/settings/OpenRouterCard.tsx`, whose link reads
-            "Show exactly what gets sent". The page quotes that label so a reader
-            can find it, and `views/__tests__/privacy.test.tsx` pins the quote.
           - Prices and exchange rates: README table. Symbols, ISINs and currency
             pairs only. */}
       <Section title="What goes to an AI model">
@@ -205,9 +200,7 @@ export function Privacy({ signIn }: { signIn: SignInProvider }) {
           written again, but only while AI is switched on and a key is saved.
         </P>
         <P>
-          Settings, under AI, has a link called &ldquo;Show exactly what gets sent&rdquo;. It shows the
-          real text that would leave, before you run anything. There is also a switch in Settings that turns AI off
-          completely.
+          There is a switch in Settings that turns AI off completely.
         </P>
         <P>
           Separately, looking up prices and exchange rates sends only investment codes and

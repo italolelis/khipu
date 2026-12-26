@@ -106,7 +106,6 @@ const draw = (opts: {
       proposals={[]}
       dismissedProposals={[]}
       seriesProposals={[]}
-      aiConnected={false}
       holding={opts.holding ?? {}}
       unlinked={opts.unlinked ?? []}
     />,

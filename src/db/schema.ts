@@ -1944,16 +1944,6 @@ export const employers = sqliteTable("employers", {
    */
   website: text("website"),
 
-  watchNews: integer("watch_news", { mode: "boolean" }).notNull().default(false),
-  /**
-   * When a check last ran. NULL MEANS NOBODY HAS LOOKED.
-   *
-   * Distinct from "looked and found nothing", which is this column set and no
-   * `financing_events` rows. The coverage stamp draws the same distinction for
-   * the same reason: a quiet screen that means "unchecked" reads as an all-clear.
-   */
-  newsCheckedAt: text("news_checked_at"),
-
   note: text("note"),
   createdAt: integer("created_at").notNull().default(now),
 }, (t) => [
@@ -1964,47 +1954,6 @@ export const employers = sqliteTable("employers", {
      across a name and its typo. Per reader, because two people may work at the
      same company. */
   uniqueIndex("employers_name").on(t.userId, t.name),
-]);
-
-/**
- * A financing event somebody reported, with the evidence to check it.
- *
- * THERE IS NO SHARE COUNT COLUMN AND THERE NEVER WILL BE. An article stating a
- * valuation does not contain a fully-diluted count, and that count is the
- * denominator the payout rests on — deriving one would forge the least checkable
- * number in the app from the least accountable source in it. The absence is the
- * feature, and `equity-news.test.ts` asserts the model is not even asked.
- *
- * A VALUATION MAY BE STORED because an article may state one outright. It is
- * offered as a Suggested term in khipu-private#52's sense and reaches the employer's price only
- * when the reader confirms it — the row here is what was reported, not what is
- * believed.
- */
-export const financingEvents = sqliteTable("financing_events", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: userId(),
-  employerId: integer("employer_id").notNull()
-    .references(() => employers.id, { onDelete: "cascade" }),
-  /** What happened, briefly: "Series C". Reported words, not a template. */
-  event: text("event").notNull(),
-  /** `YYYY-MM-DD` — when it was announced, not when this app heard about it. */
-  on: text("on").notNull(),
-  /** The article. NOT NULL: an event nobody can open is a rumour with a date. */
-  url: text("url").notNull(),
-  /** The sentence stating it, verbatim, as a Suggested term carries one. */
-  source: text("source").notNull(),
-  /** A valuation the article STATED. Null is the normal case. */
-  valuation: real("valuation"),
-  valuationCurrency: text("valuation_currency"),
-  /** When this app found it. The gap between this and `on` is worth seeing. */
-  foundAt: text("found_at").notNull(),
-  createdAt: integer("created_at").notNull().default(now),
-}, (t) => [
-  /* ONE ROW PER ARTICLE PER EMPLOYER. Re-checking a company must refresh what is
-     known rather than stack another copy of the same round under it — a list that
-     grew by one every time the reader pressed a button would make the feature
-     look like it had found something new each time. */
-  uniqueIndex("financing_events_url").on(t.userId, t.employerId, t.url),
 ]);
 
 /**

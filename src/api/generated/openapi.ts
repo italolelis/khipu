@@ -1399,46 +1399,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/ai-snapshot": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * See exactly what the analysis sends
-         * @description The figures brief the insights analysis transmits to a model: computed findings, aggregates, account names with balances and holdings by name. Built when asked, because it is the whole read model. It needs `khipu.read` (every read) rather than `khipu.ai.read`, because it summarises everything.
-         */
-        get: operations["previewSnapshot"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/ai-portfolio-snapshot": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * See the allocation table the analysis sends
-         * @description The portfolio allocation table on its own, a subset of the snapshot. Needs `khipu.read`.
-         */
-        get: operations["previewPortfolioSnapshot"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/holdings": {
         parameters: {
             query?: never;
@@ -2082,36 +2042,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/properties/{id}/valuation-researches": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The property's id. */
-                id: components["parameters"]["PropertyId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Ask a model what a property might be worth
-         * @description Starts the lookup and answers `202 Accepted` at once, with `Location` pointing
-         *     at the job. When the job is `done` its result holds the figure with its source,
-         *     or says nothing usable came back, which is the right answer when there is no
-         *     published evidence. Nothing is saved: record the answer with
-         *     `POST .../valuations` and `method: model`, which is never counted as an asset
-         *     value. The address is sent to the model only when `send_address` is true. One
-         *     lookup per property runs at a time; a second is `409` `already-running`. Needs
-         *     `khipu.property.write`; follow the job with `khipu.jobs.read`.
-         */
-        post: operations["requestValuationResearch"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/cashflow-months": {
         parameters: {
             query?: never;
@@ -2304,38 +2234,6 @@ export interface paths {
         get: operations["suggestBudgets"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/budget-plan-suggestions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Ask the model for a budget plan
-         * @description Hands the model finished arithmetic (each category's typical month, income, your
-         *     target savings rate and profile brief) and asks for judgement. Everything it sends
-         *     back is checked against the same figures: a category it invented is dropped, a
-         *     figure outside the observed range is flagged, and whether the plan fits the
-         *     income is computed here. Answers `202 Accepted` at once with `Location` at the
-         *     job; when it is `done` its result is a `BudgetPlanResult`. The model only
-         *     PROPOSES: nothing is saved until you accept budgets. It refuses with `422` and
-         *     starts no job when OpenRouter is not connected, there is too little history or no
-         *     income, and with `409` `already-running` while one is running. Needs
-         *     `khipu.ai.write`, and also `khipu.budgets.read`, `khipu.transactions.read` and
-         *     `khipu.categories.read`; follow the job with `khipu.jobs.read`.
-         *
-         *     `dry_run=true` claims and rolls back the job and calls no model.
-         */
-        post: operations["requestBudgetPlan"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2652,8 +2550,8 @@ export interface paths {
          *     ending (`status: ENDED` with `ended_on`) and reviving (`status: ACTIVE`,
          *     `ended_on: null`). `IGNORED` is what a dismissed proposal is stored as and
          *     cannot be set. Members that may be empty accept `null` to clear them. An empty
-         *     object changes nothing and answers `200`. Terms researched by the assistant
-         *     are applied through `term-applications`, not here, so they stay marked as
+         *     object changes nothing and answers `200`. Terms researched elsewhere (by an
+         *     agent, say) are applied through `term-applications`, not here, so they stay marked as
          *     unchecked. Needs `khipu.subscriptions.write`; takes `dry_run` and
          *     `Idempotency-Key` like every write.
          */
@@ -2759,7 +2657,7 @@ export interface paths {
         put?: never;
         /**
          * Apply researched terms
-         * @description Records terms (typically from a term lookup) and marks them `ASSISTANT`, which
+         * @description Records terms someone researched (an agent, say) and marks them `ASSISTANT`, which
          *     keeps the deadline flagged as unchecked until `term-confirmations`. The noun
          *     is the event of applying, as `rule-applications` is: an application is not a
          *     stored resource, so it answers `200` with what it did and has no `Location`.
@@ -2952,37 +2850,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/subscription-term-lookups": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Ask the model for cancellation terms
-         * @description Asks the model, with web search, what the named subscriptions' contracts say
-         *     about leaving, in the owner's country. Answers `202 Accepted` at once with
-         *     `Location` at the job; poll it, and when it is `done` its result holds the
-         *     proposals (`SubscriptionTermsLookupResult`). The model only PROPOSES: nothing
-         *     is stored until you apply a proposal. Only provider names, kinds and domains
-         *     and the country leave the machine. It refuses with `422` and starts no job
-         *     when OpenRouter is not connected or none of the ids is the owner's, and with
-         *     `409` `already-running` while one is running, so a retry cannot bill twice.
-         *     Needs `khipu.subscriptions.write` and, because it spends the owner's money,
-         *     `khipu.ai.write`; follow the job with `khipu.jobs.read`.
-         *
-         *     `dry_run=true` claims and rolls back the job and calls no model.
-         */
-        post: operations["lookUpTerms"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/employers": {
         parameters: {
             query?: never;
@@ -2992,7 +2859,7 @@ export interface paths {
         };
         /**
          * List the companies you hold equity from
-         * @description Every employer on file, with its price and financing-news state. Employers
+         * @description Every employer on file, with its price. Employers
          *     grow with a career, not with imported data, so the list is not paged. Needs
          *     `khipu.equity.read` (or `khipu.read`).
          */
@@ -3000,8 +2867,7 @@ export interface paths {
         put?: never;
         /**
          * Record an employer
-         * @description Adds a company. Financing-news checks start off and are turned on per company
-         *     with `PUT /employers/{id}/news-watch`. A name already on file is `422`. Answers
+         * @description Adds a company. A name already on file is `422`. Answers
          *     `201` with the employer and a `Location` header. Needs `khipu.equity.write`;
          *     takes `dry_run` and `Idempotency-Key` like every write.
          */
@@ -3043,8 +2909,8 @@ export interface paths {
          * Change an employer
          * @description A JSON Merge Patch (RFC 7396, `application/merge-patch+json`): send only the
          *     members to change. `null` clears `location`, `note`, `left_on` and `website`;
-         *     `name` cannot be removed. The price and the news switch have their own
-         *     sub-resources. Setting `left_on` stops every grant under the company vesting
+         *     `name` cannot be removed. The price has its own
+         *     sub-resource. Setting `left_on` stops every grant under the company vesting
          *     on that day. Needs `khipu.equity.write`; takes `dry_run` and `Idempotency-Key`.
          */
         patch: operations["updateEmployer"];
@@ -3076,62 +2942,6 @@ export interface paths {
          *     number nobody stands behind. Answers `200` with `{ deleted: { id } }` (`note` and `effects` where there is something to say about what went with it); with `dry_run=true` it answers the same plus `dry_run: true`, rolled back, with `Dry-Run: true`. Needs `khipu.equity.write`.
          */
         delete: operations["clearEmployerPrice"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/employers/{id}/news-watch": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The employer's id. */
-                id: number;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Turn financing-news checks on or off for a company
-         * @description The consent for naming this company to a model and its search backend, stored
-         *     against the company. Turning it off forgets every announcement a check had
-         *     found. Needs `khipu.equity.write`; takes `dry_run` and `Idempotency-Key`.
-         */
-        put: operations["setNewsWatch"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/employers/{id}/news-checks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The employer's id. */
-                id: number;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Check a company's financing news
-         * @description Asks a model, with web search, what was announced about the company. Only the
-         *     company's name leaves the machine, and that is two hops: the model provider and
-         *     the search backend it picks. Answers `202 Accepted` with `Location` at the job;
-         *     when it is `done` the announcements are on the employer's `news`. Refuses with
-         *     `422` and starts no job when the company's news switch is off or no OpenRouter
-         *     key is configured, and with `409` `already-running` while a check for this
-         *     company is running. Needs `khipu.equity.write` and `khipu.ai.write`; follow the
-         *     job with `khipu.jobs.read`. `dry_run=true` claims and rolls back the job and
-         *     calls no model.
-         */
-        post: operations["requestNewsCheck"];
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -5599,7 +5409,7 @@ export interface components {
          * @description What a job produced, by the job's `kind`. A later slow operation adds its own
          *     result schema to this list.
          */
-        JobResult: components["schemas"]["PriceRefreshResult"] | components["schemas"]["ValuationResearchResult"] | components["schemas"]["RuleSuggestionResult"] | components["schemas"]["CategorySuggestionResult"] | components["schemas"]["StructureSuggestionResult"] | components["schemas"]["GoalSuggestionResult"] | components["schemas"]["Advice"] | components["schemas"]["NewsCheckResult"] | components["schemas"]["BudgetPlanResult"] | components["schemas"]["SubscriptionTermsLookupResult"];
+        JobResult: components["schemas"]["PriceRefreshResult"] | components["schemas"]["RuleSuggestionResult"] | components["schemas"]["CategorySuggestionResult"] | components["schemas"]["StructureSuggestionResult"] | components["schemas"]["GoalSuggestionResult"] | components["schemas"]["Advice"];
         /** @description The result of a `prices` job. */
         PriceRefreshResult: {
             /**
@@ -6327,10 +6137,6 @@ export interface components {
              * @constant
              */
             dry_run?: true;
-        };
-        AiSnapshot: {
-            /** @description The text, exactly as it would be sent. */
-            snapshot: string;
         };
         /**
          * @description One position. `cost_basis` and `market_value` are separate fields and are never
@@ -7399,41 +7205,6 @@ export interface components {
             /** @constant */
             dry_run?: true;
         };
-        ValuationResearchRequest: {
-            /**
-             * @description Whether the property's address is sent to the model. Off by default.
-             * @default false
-             */
-            send_address: boolean;
-        };
-        /** @description The result of a `property-valuation` job. Nothing has been saved. */
-        ValuationResearchResult: {
-            /** Format: int64 */
-            property_id: number;
-            /** @description Absent when nothing usable came back. */
-            found?: {
-                /** Format: decimal */
-                value: number;
-                /** Format: decimal */
-                low?: number;
-                /** Format: decimal */
-                high?: number;
-                /**
-                 * Format: date
-                 * @example 2026-03-15
-                 */
-                as_of?: string;
-                confidence: string;
-                basis: string;
-                url?: string;
-                /** @description What a check removed from the model's answer, and why. */
-                dropped: string[];
-            };
-            model: string;
-            /** Format: double */
-            cost_usd: number;
-            note: string;
-        };
         CashflowMonthRef: {
             /**
              * @description The month, as `YYYY-MM`.
@@ -7681,31 +7452,6 @@ export interface components {
              * @constant
              */
             dry_run?: true;
-        };
-        /** @description The result of an `ai-budgets` job. */
-        BudgetPlanResult: {
-            headline: string;
-            budget_proposals: {
-                category_id: string;
-                name: string;
-                /**
-                 * Format: decimal
-                 * @description What the deterministic trimmed mean says, always shown beside the proposal.
-                 */
-                baseline: number;
-                /** Format: decimal */
-                proposed: number;
-                intent: string;
-                reasoning: string;
-                /** @description The proposed parent this is a sub-limit inside. */
-                within_id: string | null;
-                flags: string[];
-            }[];
-            /** @description Whether the plan as a whole fits the income, computed in code. */
-            plan_flags: string[];
-            model: string;
-            /** Format: double */
-            cost_usd: number;
         };
         GoalFunder: {
             id: string;
@@ -8616,40 +8362,6 @@ export interface components {
              */
             dry_run?: true;
         };
-        SubscriptionTermsLookupRequest: {
-            /** @description The subscriptions to look up. Ids that are not the owner's are ignored; if none is, `422`. */
-            subscription_ids: number[];
-        };
-        /** @description The result of a `subscription-terms` job. Nothing in it has been stored. */
-        SubscriptionTermsLookupResult: {
-            found: {
-                /** Format: int64 */
-                subscription_id: number;
-                name: string;
-                provider: string;
-                /** Format: int32 */
-                notice_days: number | null;
-                /** Format: int32 */
-                min_term_months: number | null;
-                cancel_at_term_only: boolean | null;
-                /** @description Only ever on the provider's own domain; anything else was dropped. */
-                cancel_url: string | null;
-                confidence: string;
-                /** @description What the terms are based on. */
-                basis: string;
-                /** @description What the checks removed, and why. Prose. */
-                dropped: string[];
-            }[];
-            /** @description The model that answered. */
-            model: string;
-            /**
-             * Format: double
-             * @description What the call cost, as OpenRouter reported it.
-             */
-            cost_usd: number;
-            /** @description A caution to read before relying on anything above. Prose. */
-            note: string;
-        };
         /** @description Where a share price came from. The set can grow. Upper snake case, as every enum on the wire. */
         PriceSource: string;
         /**
@@ -8683,40 +8395,6 @@ export interface components {
             on: string;
             source: components["schemas"]["PriceSource"];
         };
-        /** @description One announcement a financing-news check found, with the evidence to check it. */
-        NewsEvent: {
-            /** Format: int64 */
-            id: number;
-            /** @description What happened, briefly, in the model's words. */
-            event: string;
-            /**
-             * Format: date
-             * @example 2024-03-01
-             */
-            announced_on: string;
-            /** @description The article. An event nobody can open is a rumour with a date. */
-            url: string;
-            /** @description The sentence the claim came from, verbatim. */
-            source: string;
-            /** @description A valuation the ARTICLE stated, never one worked out. Absent when it stated none. */
-            valuation?: components["schemas"]["Money"];
-            /**
-             * Format: date
-             * @description When Khipu found it, which is not when it happened.
-             * @example 2024-03-01
-             */
-            found_at: string;
-        };
-        NewsState: {
-            watching: boolean;
-            /**
-             * Format: date
-             * @description When a check last ran. Absent means nobody has looked, which is not the same as "nothing was announced".
-             * @example 2024-03-01
-             */
-            checked_at?: string;
-            events: components["schemas"]["NewsEvent"][];
-        };
         Employer: {
             /** Format: int64 */
             id: number;
@@ -8743,7 +8421,6 @@ export interface components {
              *     WITHHELD when none is on file or what is typed cannot make one.
              */
             share_price: components["schemas"]["MoneyFigure"];
-            news: components["schemas"]["NewsState"];
         };
         EmployerList: {
             items: components["schemas"]["Employer"][];
@@ -8782,10 +8459,6 @@ export interface components {
              */
             left_on?: string | null;
             website?: string | null;
-        };
-        NewsWatchSet: {
-            /** @description `true` consents to naming this company to a model and its search backend. */
-            watching: boolean;
         };
         /** @description Three numbers and a date, which is what a plan document usually states. All four or none. */
         VestingTerms: {
@@ -9071,17 +8744,6 @@ export interface components {
              * @description Grants with no scenario figure, each saying why in `GET /equity-grants`.
              */
             withheld_grants: number;
-        };
-        /** @description The result of an `equity-news` job. The announcements are on the employer's `news`. */
-        NewsCheckResult: {
-            model: string;
-            /**
-             * Format: date
-             * @example 2024-03-01
-             */
-            checked_at: string;
-            /** Format: int32 */
-            findings: number;
         };
         /**
          * @description The advice last generated. `stale` is true when the figures it was written
@@ -12721,52 +12383,6 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    previewSnapshot: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The answer. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AiSnapshot"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    previewPortfolioSnapshot: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The answer. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AiSnapshot"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            default: components["responses"]["Problem"];
-        };
-    };
     getHoldings: {
         parameters: {
             query?: never;
@@ -14041,60 +13657,6 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    requestValuationResearch: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                /** @description The property's id. */
-                id: components["parameters"]["PropertyId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ValuationResearchRequest"];
-            };
-        };
-        responses: {
-            /** @description The lookup was accepted and is running. */
-            202: {
-                headers: {
-                    /** @description The job, to poll. */
-                    Location?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JobStarted"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            415: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
     getCashflowMonths: {
         parameters: {
             query?: never;
@@ -14332,51 +13894,6 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    requestBudgetPlan: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The request was accepted and is running. */
-            202: {
-                headers: {
-                    /** @description The job, to poll. */
-                    Location?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JobStarted"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
@@ -15590,55 +15107,6 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    lookUpTerms: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SubscriptionTermsLookupRequest"];
-            };
-        };
-        responses: {
-            /** @description The lookup was accepted and is running. */
-            202: {
-                headers: {
-                    /** @description The job, to poll. */
-                    Location?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JobStarted"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
     getEmployers: {
         parameters: {
             query?: never;
@@ -15928,107 +15396,6 @@ export interface operations {
                     "application/json": components["schemas"]["Deleted"];
                 };
             };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    setNewsWatch: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                /** @description The employer's id. */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewsWatchSet"];
-            };
-        };
-        responses: {
-            /** @description The employer with its news state. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EmployerWritten"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            415: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    requestNewsCheck: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                /** @description The employer's id. */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The check was accepted and is running. */
-            202: {
-                headers: {
-                    /** @description The job, to poll. */
-                    Location?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JobStarted"];
-                };
-            };
-            400: components["responses"]["Problem"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];

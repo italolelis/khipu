@@ -101,14 +101,12 @@ import type {
   EmployerPatch,
   GrantPatch,
   NewEmployer,
-  NewFinancingEvent,
   NewGrant,
   NewLiquidation,
   NewRule,
   NewTranche,
   RulePatch,
   StoredEmployer,
-  StoredFinancingEvent,
   StoredGrant,
   StoredLiquidation,
   StoredRule,
@@ -1782,32 +1780,6 @@ export function createStore(userId: UserId, held?: Held): Store {
         await onClient(async (tx) => {
           await tx.delete(schema.tranches).where(and(
             eq(schema.tranches.userId, userId), eq(schema.tranches.id, id),
-          ));
-        });
-      },
-    },
-
-    financingEvents: {
-      async list(): Promise<StoredFinancingEvent[]> {
-        return onClient((tx) => tx.select().from(schema.financingEvents)
-          .where(eq(schema.financingEvents.userId, userId))
-          // `on` is NOT NULL. Newest announcement first, `id` breaking the tie.
-          .orderBy(desc(schema.financingEvents.on), desc(schema.financingEvents.id)));
-      },
-
-      async create(event: NewFinancingEvent): Promise<StoredFinancingEvent> {
-        return onClient(async (tx) => {
-          const [row] = await tx.insert(schema.financingEvents)
-            .values({ ...event, userId }).returning();
-          return row!;
-        });
-      },
-
-      async removeFor(employerId: number): Promise<void> {
-        await onClient(async (tx) => {
-          await tx.delete(schema.financingEvents).where(and(
-            eq(schema.financingEvents.userId, userId),
-            eq(schema.financingEvents.employerId, employerId),
           ));
         });
       },

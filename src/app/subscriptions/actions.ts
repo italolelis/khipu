@@ -3,17 +3,13 @@ import { currentScope } from "@/lib/auth/current";
 import type { Subscription, SubscriptionInput } from "@/lib/subscriptions";
 import type { Letter } from "@/lib/subscriptions/letter";
 import type { Candidate } from "@/lib/subscriptions/detect";
-import type { CheckedTerms } from "@/lib/ai/validate";
-import { awaitJobResult } from "@/services/ai";
-import { JobBusy } from "@/services/jobs";
 import { OperationNotFound, OperationRefused, sessionContext } from "@/services/operation";
 import {
-  applyTerms as applyTermsOp, confirmSubscriptionProposals, confirmTerms as confirmTermsOp,
+  confirmSubscriptionProposals, confirmTerms as confirmTermsOp,
   createSubscription, deleteSubscription, dismissSubscriptionProposals, draftCancellation as draftOp,
   endSubscription as endOp, getSubscriptionProposals, getUnattachedSubscriptionCharges,
-  linkSubscriptionCharge, lookUpTerms as lookUpTermsOp, rematchSubscriptions,
+  linkSubscriptionCharge, rematchSubscriptions,
   reviveSubscription as reviveOp, setSubscriptionKind, unlinkSubscriptionCharge, updateSubscription,
-  type TermsLookupResult,
 } from "@/services/subscriptions";
 
 /* ---------------------------------------------------------------------------
@@ -52,7 +48,7 @@ const slow = (label: string, began: number) => {
 
 /** A refusal is an answer for the reader; anything else is a bug and propagates. */
 const fail = (e: unknown): { ok: false; message: string } => {
-  if (e instanceof OperationRefused || e instanceof JobBusy) return { ok: false, message: e.message };
+  if (e instanceof OperationRefused) return { ok: false, message: e.message };
   throw e;
 };
 
@@ -180,45 +176,7 @@ export async function linkCharge(subscriptionId: number | null, transactionId: n
   }
 }
 
-/* --------------------------- researched terms --------------------------- */
-
-/**
- * Ask the assistant for a provider's cancellation terms.
- *
- * PROPOSES ONLY. Nothing is written here — the reader sees what was found, what
- * it was based on, and what was thrown away by the checks, and applies it or does
- * not. The lookup is a job now: the action starts it and waits in this process, so
- * the dialog keeps its one-click behaviour while an API client gets a `202`.
- */
-export async function lookUpTerms(ids: number[]): Promise<
-  /* `costUsd` TRAVELS WITH `model`, and it did not once. docs/concepts/design.md says the two
-     together are "not optional in this app" — what produced a figure and what it
-     cost to produce is the provenance the reader needs to decide whether to press
-     it again. */
-  | {
-      ok: true; found: Array<CheckedTerms & { id: number; name: string }>;
-      model: string; costUsd: number; note: string;
-    }
-  | { ok: false; message: string }
-> {
-  try {
-    const ctx = sessionContext(await currentScope());
-    const job = await lookUpTermsOp(ctx, { ids });
-    const r = await awaitJobResult<TermsLookupResult>(ctx, job);
-    return {
-      ok: true, model: r.model, costUsd: r.costUsd, note: r.note,
-      found: r.found.map(({ subscriptionId, ...terms }) => ({ ...terms, id: subscriptionId })),
-    };
-  } catch (e) { return fail(e); }
-}
-
-/** Apply a researched set, marked as researched rather than confirmed. */
-export async function applyTerms(id: number, terms: CheckedTerms): Promise<Result> {
-  try {
-    const ctx = sessionContext(await currentScope());
-    return { ok: true, message: (await applyTermsOp(ctx, { id, terms })).message };
-  } catch (e) { return fail(e); }
-}
+/* ---------------------------------- terms --------------------------------- */
 
 /** The reader has checked the terms against the contract. */
 export async function confirmTerms(id: number): Promise<Result> {

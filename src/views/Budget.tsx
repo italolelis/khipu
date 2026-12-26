@@ -1,7 +1,6 @@
 "use client";
 import { Fragment, startTransition, useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { ProposeBudgets } from "@/components/budget/ProposeBudgets";
 import { Callout, Empty, Section } from "@/components/ui/section";
 import { TONE_VAR } from "@/components/ui/tone";
 import { acceptBudgets, saveBudget } from "@/app/categories/budget-actions";
@@ -94,12 +93,11 @@ const without = <T,>(o: Record<string, T>, id: string): Record<string, T> => {
 };
 
 export function Budget({
-  summary, categories, stats, aiConnected, pressure, prefill = [],
+  summary, categories, stats, pressure, prefill = [],
 }: {
   summary: BudgetSummary;
   categories: CategoryRow[];
   stats: CategoryStats[];
-  aiConnected: boolean;
   /** Budgets their own signed commitments already fill. See lib/planning. */
   pressure: BudgetPressure[];
   /** Each Category's 12-month average, or why there is none. Offered, never written. */
@@ -308,8 +306,7 @@ export function Budget({
     <Page
       /* THE ARITHMETIC, and the three numbers it came from. It used to be two
          components deep, inside `settings/BudgetPlan`, which is why this was
-         the only screen whose headline could not be found by reading its view.
-         See components/budget/ProposeBudgets for what stayed behind. */
+         the only screen whose headline could not be found by reading its view. */
       hero={
         <Hero
           label="Unplanned each month"
@@ -480,7 +477,6 @@ export function Budget({
           </Callout>
         )}
       </>}
-      assist={<ProposeBudgets summary={summary} aiConnected={aiConnected} />}
     >
       <Section
         title="Category by category"
@@ -901,10 +897,9 @@ export function Budget({
 
           "Look at the amount of things before I even see the budget." Four blocks
           sat between the reader and the table on a route called Budget: the hero,
-          three caveats, the assist, and this commitments section. The first two
-          are fixed by the page contract — a figure leads, and a caveat goes under
-          the figure it qualifies — and the assist is one line plus a promise the
-          design system requires. This section was the only one whose position was
+          three caveats, a model's budget plan (gone since #179), and this
+          commitments section. The first two are fixed by the page contract — a
+          figure leads, and a caveat goes under the figure it qualifies. This section was the only one whose position was
           nobody's decision, and it was above the table purely because it was
           written after the hero and before the table.
 

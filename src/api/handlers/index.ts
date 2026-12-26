@@ -24,7 +24,7 @@
 import type { Handlers } from "../handler-types";
 import {
   acceptCategorySuggestions, acceptRuleProposals, acceptStructureProposals, availableModels, getAiModels,
-  createUncategorisedSorting, previewPortfolioSnapshot, previewSnapshot, requestCategorySuggestions, requestRuleSuggestions,
+  createUncategorisedSorting, requestCategorySuggestions, requestRuleSuggestions,
   requestStructureSuggestions, saveAiModels,
 } from "./ai";
 import { getAdvice, requestAdviceRefresh } from "./advice";
@@ -36,7 +36,7 @@ import { commitStagedImport, getStagedImport, stageImport } from "./imports";
 import { getNetWorth } from "./net-worth";
 import { getCashflow, getCashflowMonths, getCashPosition, getSignals } from "./cashflow";
 import {
-  acceptBudgets, clearBudget, getBudgets, requestBudgetPlan, setBudget, suggestBudgets,
+  acceptBudgets, clearBudget, getBudgets, setBudget, suggestBudgets,
 } from "./budgets";
 import { createGoal, deleteGoal, getGoals, updateGoal } from "./goals";
 // --- khipu-private#284 retirement ---
@@ -55,8 +55,7 @@ import {
 import {
   addLiquidation, addTranche, clearEmployerPrice, createEmployer, createGrant, deleteEmployer, deleteGrant,
   getEmployer, getEmployers, getEquityGrant, getEquityGrants, getEquitySummary, getTranches, removeLiquidation,
-  removeTranche, requestNewsCheck, setEmployerPrice,
-  setNewsWatch, updateEmployer, updateGrant,
+  removeTranche, setEmployerPrice, updateEmployer, updateGrant,
 } from "./equity";
 import { getApiRoot } from "./root";
 import {
@@ -82,7 +81,7 @@ import { disconnectBank, listBankConnections, listBanks } from "./bank-connectio
 import {
   acceptCostProposal, acceptInstalmentSeries, addCost, chooseValuation, createProperty,
   deleteProperty, dismissProposal, getCostProposals, getProperties, getProperty, listCosts,
-  listValuations, removeCost, removeValuation, requestValuationResearch, restoreProposal,
+  listValuations, removeCost, removeValuation, restoreProposal,
   saveValuation, updateCost, updateProperty,
 } from "./property";
 import {
@@ -96,7 +95,7 @@ import {
   applyTerms, confirmSubscriptionProposals, confirmTerms, createSubscription, deleteSubscription,
   dismissSubscriptionProposals, draftCancellation, getSubscription, getSubscriptionCharges,
   getSubscriptionProposals, getSubscriptions, getSubscriptionTerms, getUnattachedSubscriptionCharges,
-  linkSubscriptionCharge, lookUpTerms, rematchSubscriptions, unlinkSubscriptionCharge, updateSubscription,
+  linkSubscriptionCharge, rematchSubscriptions, unlinkSubscriptionCharge, updateSubscription,
 } from "./subscriptions";
 // --- end khipu-private#253 ---
 // --- khipu-private#270 token ---
@@ -236,7 +235,6 @@ export const handlers = {
   saveValuation,
   removeValuation,
   chooseValuation,
-  requestValuationResearch,
   // --- khipu-private#250 ai ---
   requestRuleSuggestions,
   requestCategorySuggestions,
@@ -248,8 +246,6 @@ export const handlers = {
   availableModels,
   getAiModels,
   saveAiModels,
-  previewSnapshot,
-  previewPortfolioSnapshot,
   // --- end khipu-private#250 ---
   // --- khipu-private#253 subscriptions ---
   getSubscriptions,
@@ -269,7 +265,6 @@ export const handlers = {
   dismissSubscriptionProposals,
   rematchSubscriptions,
   getUnattachedSubscriptionCharges,
-  lookUpTerms,
   // --- end khipu-private#253 ---
   // --- khipu-private#257 advice and profile ---
   requestAdviceRefresh,
@@ -287,8 +282,6 @@ export const handlers = {
   deleteEmployer,
   setEmployerPrice,
   clearEmployerPrice,
-  setNewsWatch,
-  requestNewsCheck,
   getEquityGrants,
   createGrant,
   getEquityGrant,
@@ -310,7 +303,6 @@ export const handlers = {
   setBudget,
   clearBudget,
   suggestBudgets,
-  requestBudgetPlan,
   acceptBudgets,
   getGoals,
   createGoal,

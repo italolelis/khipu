@@ -7,8 +7,7 @@ import type { CheckedStructure, Verdict } from "@/lib/ai/validate";
 import type { StructurePick } from "@/lib/ai/structure";
 import {
   acceptCategorySuggestions, acceptRuleProposals, acceptStructureProposals, availableModels as models,
-  awaitJobResult, connectOpenRouter as connect, previewPortfolioSnapshot as portfolioPreview,
-  previewSnapshot as snapshotPreview, requestCategorySuggestions, requestRuleSuggestions,
+  awaitJobResult, connectOpenRouter as connect, requestCategorySuggestions, requestRuleSuggestions,
   requestStructureSuggestions, resolveHeldProposals, saveAiModels as saveModels, sortUncategorised,
   type CategorySuggestion, type CategorySuggestionResult, type RuleSuggestionResult,
   type StructureSuggestionResult,
@@ -110,18 +109,6 @@ export async function acceptProposals(proposals: RuleProposal[]) {
   } catch (e) {
     return fail(e);
   }
-}
-
-/** Exactly what the analysis transmits, for the settings disclosure. */
-export async function previewSnapshot() {
-  const scope = await currentScope();
-  return (await snapshotPreview(sessionContext(scope), undefined)).snapshot;
-}
-
-/** The allocation table specifically, which is a subset of the above. */
-export async function previewPortfolioSnapshot() {
-  const scope = await currentScope();
-  return (await portfolioPreview(sessionContext(scope), undefined)).snapshot;
 }
 
 export async function suggestCategories(): Promise<
