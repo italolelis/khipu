@@ -3,8 +3,8 @@
 Date: 2026-12-26
 
 Status: Accepted. Settled in a grilling session with the owner (spec #170).
-Supersedes ADR-0036. Companion to ADR-0043. Not yet implemented: the removals
-are #170's sub-issues, and each records what it needed from core in
+Supersedes ADR-0036. Companion to ADR-0043. Implemented in [#182](https://github.com/italolelis/khipu/pull/182), which carries
+#170's sub-issues; each records what it needed from core in
 [`docs/plugins/seams.md`](../plugins/seams.md).
 
 ## Context

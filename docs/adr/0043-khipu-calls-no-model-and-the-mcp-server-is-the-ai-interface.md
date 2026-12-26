@@ -4,7 +4,8 @@ Date: 2026-12-26
 
 Status: Accepted. Settled in a grilling session with the owner (spec #170).
 Supersedes ADR-0006, ADR-0013, ADR-0031 and ADR-0037. Narrows ADR-0011 to its
-first sentence. Not yet implemented: the removals are #170's sub-issues.
+first sentence. Implemented in [#182](https://github.com/italolelis/khipu/pull/182), which carries #170's sub-issues (the model
+calls removed in #178–#180; migration 000045 drops what was stored for them).
 
 ## Context
 
