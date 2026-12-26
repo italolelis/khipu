@@ -71,9 +71,9 @@ the page-contract loop from the same helper the overview uses.
 
 **And two routes that cannot meet it, named with their measurement.** Extending the
 rule was expected to cost one reading and cost three. `/budget` measures 219 words
-above the fold, of which **87 are copy other rules require or protect**: 23 are the
-`Assist` promise this document makes mandatory, and 64 are caveats qualifying
-figures. Cutting its 59-word section description outright lands it at exactly 160,
+above the fold, of which **87 were copy other rules require or protect**: 23 were the
+`Assist` promise this document made mandatory (gone with the slot, #180), and 64 are
+caveats qualifying figures. Cutting its 59-word section description outright lands it at exactly 160,
 which is not under — so it is two rules meeting rather than a careless page.
 `/equity` is over by one word, and 47 of its 161 name the two grants missing from
 its chart, which is the most protected kind of sentence in this codebase.
@@ -507,7 +507,6 @@ would let it.
   hero={<Hero label="Net worth" value={money(net, c)} note={…} />}
   notices={<Callout variant="warn">…</Callout>}
   stats={<><Stat … /><Stat … /></>}
-  assist={<Assist title="Propose budgets" promise="…" connected={aiOn} … />}
 >
   <Section title="…">…</Section>
 </Page>
@@ -543,9 +542,7 @@ would let it.
    **The overview's row is the three terms of Left over**, inside the lead
    card under the figure they make (§ The overview's top, after MyCFO). One row,
    at most four tiles, still.
-4. **Assist — the one AI affordance.** One per page, one shape, always below
-   the figures. See below.
-5. **Sections — everything else**, in `Section`. Not a hand-rolled
+4. **Sections — everything else**, in `Section`. Not a hand-rolled
    `Card`+`CardHeader`+`CardTitle`: there were twenty of those, and they had
    already drifted — the views' descriptions had lost `leading-relaxed`, so the
    same paragraph set at a different line height depending on which file it was
@@ -656,21 +653,15 @@ would make every reader who folds a caveat fold the claim with it.
 - **An unbuilt view** (`Stub`) leads with its record count, which is the honest
   figure it can defend today. Not a €0 total.
 
-### AI: one shape, and what it must say
+### No AI affordance
 
-The research in §1 is the whole argument — of seven products examined, four
-shipping an LLM, **none** put its output above the figures. That had been
-applied on the overview and nowhere else, so the app grew four shapes for one
-idea: a card, a bare button between two callouts, a collapsible section, and a
-dialog.
-
-`Assist` is that rule made structural. It requires a **`promise`**: what
-pressing it does and what it does NOT do — *"Nothing is saved until you accept
-it, row by row."* A suggestion whose consequences are unstated is one the reader
-has to press to find out about. With no credentials it degrades to one muted
-sentence pointing at Settings, never a dead button. Its `badges` slot carries
-which model answered and what it cost, because that provenance is not optional
-in this app.
+There was a fourth slot, `assist`, between the stats and the sections: the page's
+one AI affordance, below the figures and never above them, with a required
+`promise` saying what pressing it did before it was pressed. Khipu calls no model
+since #180 (ADR-0043), so the slot and the `Assist` component are gone, and
+`pageContract` refuses a page that renders an Assist region. A reader who wants a
+model's help points their own agent at the API, where its writes are the reader's
+own. The two sections below are the history of how the slot was used.
 
 ### And the rule said where, never how many
 

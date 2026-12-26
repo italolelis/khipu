@@ -62,10 +62,6 @@ tags:
   - name: Sources
     description: The banks and brokers Khipu pulls from. List their connections and test one, sync one or all as jobs, and disconnect. Storing credentials needs a signed-in session and is not here.
   # --- end khipu-private#248 ---
-  # --- khipu-private#250 ai ---
-  - name: AI
-    description: Khipu's own model suggestions, run as jobs. The model only proposes; accepting is a separate write.
-  # --- end khipu-private#250 ai ---
   # --- khipu-private#251 portfolio ---
   - name: Portfolio
     description: What you hold, how it is spread, what it has returned and what it pays. Cost basis and market value are always separate fields.
@@ -2103,93 +2099,6 @@ paths:
           $ref: "#/components/responses/Problem"
   # --- end khipu-private#249 staged imports ---
 
-  # --- khipu-private#250 ai ---
-  /ai-models:
-    get:
-      operationId: availableModels
-      summary: List the models OpenRouter offers
-      description: |
-        The models that support structured output, with their price per prompt token. Empty when no OpenRouter key is stored. Needs `khipu.ai.read` (or `khipu.read`).
-      tags: [AI]
-      security:
-        - bearerAuth: [khipu.ai.read]
-      responses:
-        "200":
-          description: The answer.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AvailableModelList"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /ai-model-selection:
-    get:
-      operationId: getAiModels
-      summary: Read which models are chosen
-      description: |
-        The models used for categorisation and for advice, first preferred and the rest fallbacks. Needs `khipu.ai.read` (or `khipu.read`).
-      tags: [AI]
-      security:
-        - bearerAuth: [khipu.ai.read]
-      responses:
-        "200":
-          description: The answer.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AiModelSelection"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        default:
-          $ref: "#/components/responses/Problem"
-    put:
-      operationId: saveAiModels
-      summary: Choose the models
-      description: |
-        Replaces both lists. Order matters: the first is preferred and the rest are
-        fallbacks, of which OpenRouter accepts three. Blank entries are dropped. Needs
-        `khipu.ai.write`. Saving the OpenRouter KEY is not available over the API.
-
-        `dry_run=true` returns the lists the call would store and stores nothing.
-      tags: [AI]
-      security:
-        - bearerAuth: [khipu.ai.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AiModelSelection"
-      responses:
-        "200":
-          description: The lists as stored.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AiModelSelectionSaved"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  # --- end khipu-private#250 ai ---
-
   # --- khipu-private#251 portfolio ---
   /holdings:
     get:
@@ -3598,12 +3507,11 @@ paths:
       operationId: acceptBudgets
       summary: Accept budget suggestions
       description: |
-        Saves the budgets you chose, all or none, each as the amount you name: a plan the
-        model or `GET /budget-suggestions` proposed, edited or not. An amount of `0` takes
+        Saves the budgets you chose, all or none, each as the amount you name: a plan
+        `GET /budget-suggestions` proposed, edited or not. An amount of `0` takes
         that category's budget off; a negative one is `422`. A category that is not the
         owner's is `404` and nothing is saved. An acceptance is an event, so it answers
-        `200` with what it did and has no `Location`. Needs `khipu.budgets.write`, not
-        `khipu.ai.write`: it calls no model.
+        `200` with what it did and has no `Location`. Needs `khipu.budgets.write`.
 
         `dry_run=true` does everything and rolls it back.
       tags: [Budgets]
@@ -8122,8 +8030,6 @@ components:
         result schema to this list.
       oneOf:
         - $ref: "#/components/schemas/PriceRefreshResult"
-        # --- khipu-private#250 ai ---
-        # --- end khipu-private#250 ai ---
 
     PriceRefreshResult:
       type: object
@@ -8824,65 +8730,6 @@ components:
               const: true
               description: Present and true when nothing was stored.
     # --- end khipu-private#249 staged imports ---
-
-    # --- khipu-private#250 ai ---
-
-
-    AvailableModelList:
-      type: object
-      required: [items]
-      properties:
-        items:
-          type: array
-          items:
-            type: object
-            required: [id, name, prompt_price, context_length]
-            properties:
-              id:
-                type: string
-              name:
-                type: string
-              prompt_price:
-                type: number
-                format: double
-                description: Price per prompt token, in dollars.
-              context_length:
-                type: integer
-                format: int32
-
-    AiModelSelection:
-      type: object
-      additionalProperties: false
-      required: [categorise_models, advise_models]
-      properties:
-        categorise_models:
-          type: array
-          description: High volume, cheap classification. Must support structured outputs.
-          items:
-            type: string
-        advise_models:
-          type: array
-          description: Low volume, wants the strongest reasoning you will pay for.
-          items:
-            type: string
-
-    AiModelSelectionSaved:
-      type: object
-      description: The lists as stored. On a dry run, the lists the call would store, with `dry_run`.
-      required: [categorise_models, advise_models]
-      properties:
-        categorise_models:
-          type: array
-          items:
-            type: string
-        advise_models:
-          type: array
-          items:
-            type: string
-        dry_run:
-          type: boolean
-          const: true
-          description: Present and true when nothing was stored.
 
     Holding:
       type: object
@@ -12418,7 +12265,6 @@ components:
         - privacy_mode
         - default_tab
         - sidebar
-        - ai_enabled
         - fetch_logos
       properties:
         emergency_months:
@@ -12507,9 +12353,6 @@ components:
           type: string
           description: The section rail's state. `AUTO` is the state of never having been asked.
           x-extensible-enum: [AUTO, OPEN, ICON]
-        ai_enabled:
-          type: boolean
-          description: Master switch for anything that calls a model.
         fetch_logos:
           type: boolean
 
@@ -12611,8 +12454,6 @@ components:
         sidebar:
           type: string
           x-extensible-enum: [AUTO, OPEN, ICON]
-        ai_enabled:
-          type: boolean
         fetch_logos:
           type: boolean
 

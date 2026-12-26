@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { privacyCheck } from "./render";
+import { PRIVACY_EXEMPT } from "@/lib/privacy-exempt";
 
 /* ---------------------------------------------------------------------------
    The privacy check itself (khipu-private#369). Every view test calls it; none is exempt.
@@ -57,13 +58,11 @@ test("WHAT IS ALLOWED: marked amounts, screen-reader-only text, and things that 
   privacyCheck(page(`${MARKED}<button aria-label="Pay €40">Pay</button>`), "fine");
 });
 
-test("A NAMED EXEMPTION is skipped, and only a reason lib/privacy-exempt.ts lists", () => {
-  /* The API bill is not the reader's finances, so a model call's cost may stay
-     readable — but only by saying so in the markup, never by leaving it out of
-     the fixture. An unlisted reason is refused, or the attribute becomes an
-     escape hatch anyone can write. */
-  privacyCheck(page(`${MARKED}<span data-privacy-exempt="ai-spend">model · $0.0012</span>`), "fine");
+test("AN EXEMPTION is refused unless lib/privacy-exempt.ts lists its reason, and it lists none now", () => {
+  /* An unlisted reason is refused, or the attribute becomes an escape hatch
+     anyone can write. The one listed reason was a model call's cost, the app's
+     API bill; Khipu calls no model since #180, so that reason is refused too. */
+  assert.deepEqual(Object.keys(PRIVACY_EXEMPT), []);
   refuses(page(`${MARKED}<span data-privacy-exempt="looks-fine">€1,200</span>`), /looks-fine/);
-  /* The exemption covers its own element, not the page around it. */
-  refuses(page(`${MARKED}<span data-privacy-exempt="ai-spend">$0.0012</span><p>€1,200</p>`), /€1,200/);
+  refuses(page(`${MARKED}<span data-privacy-exempt="ai-spend">model · $0.0012</span>`), /ai-spend/);
 });

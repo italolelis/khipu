@@ -120,9 +120,8 @@ In practice:
   silently.** A manual valuation and a computed one differing by 10% means
   something is wrong with the inputs; picking one hides it.
 - If the jurisdiction, currency or history is unknown, **say nothing about it.**
-  Silence is a valid output. A model left to guess a tax regime will reach for
-  whichever one it knows best and be authoritative about an allowance the user
-  does not have.
+  Silence is a valid output. A guess at a tax regime reaches for whichever one
+  is best known and is authoritative about an allowance the user does not have.
 - Distinguish **a gap in the data** from **a gap in the finances**, always, and
   in those words.
 - Prefer "—" with an explanation to a plausible fabrication. `NaN`,
@@ -141,9 +140,7 @@ Break these and something will be wrong in a way nobody notices for months.
 | **Import is idempotent** on `(account_id, external_id)`. | Re-importing an overlapping export must never double-count. Never synthesise an id from a row index — a different export range shifts every index. |
 | **Holdings are a snapshot; transactions are append-only.** | Positions are replaced per source on import. Appending them triplicates the portfolio, which happened. |
 | **`periods.coversSources` is the anti-double-count key.** | A reconstructed month declares which institutions it already accounts for. Transactions from those sources are drill-down detail, not extra spend. |
-| **A Category comes from a Rule or the reader's hand, never from a model directly.** The model may write Rules, but by itself only for Transactions nothing has categorised; every Rule names its author, a model's stays unconfirmed until the reader acts on it, and the reader's Rule outranks the model's. Re-filing anything already categorised stays a proposal. It may also suggest structure — a Subcategory under an existing parent, or a new parent over Categories that already exist. | Direct LLM classification makes aggregates irreproducible: the same data yields different totals on different days and no audit trail explains why. A pattern matches identically forever, whoever wrote it. The gap-only limit means an automatic step never restates a month the reader has seen. ADR-0031; built in `sortUncategorised` (`src/services/ai.ts`), the policy in `src/lib/ai/auto-rules.ts`. An agent calling the API with the owner's token is the owner — ADR-0011. |
-| **The model is never asked for a Bucket.** A new parent's Bucket is derived from children that already share one; a grouping whose children disagree is dropped before the reader sees it. | A Subcategory inherits its parent's Bucket, so a grouping is the one proposal that can restate what past Transactions count as — the savings rate and the emergency runway moving backwards through every month, on something ticked to tidy up a list. `src/lib/ai/validate.ts` § "Structure the model proposed". |
-| **Arithmetic is never done by a model.** | Allocation, returns, drawdown, yields, tax rates: all computed in TypeScript and handed over as a finished table. A hallucinated percentage looks identical to a measured one. |
+| **Khipu calls no model.** No module reaches a model client and no AI provider package is a dependency. Every figure — allocation, returns, drawdown, yields, tax rates, a Category's Bucket — is computed in TypeScript, and a Category comes from a Rule or the reader's hand. A reader who wants a model's help points their own agent at the API or the MCP server. | A model's answer is irreproducible: the same data yields different totals on different days, and a hallucinated percentage looks identical to a measured one. With the model outside, every figure is rebuildable from the grain and its Rules. An agent calling with the owner's token is the owner (ADR-0011) and writes through the same Operations. ADR-0043; `src/services/__tests__/no-model.test.ts` fails on a model import, a provider's API host in source, or a provider package. |
 | **`value` is cost basis. `marketValue` is market value.** Never conflate. | Most broker exports carry no prices. The app states which it is showing. |
 | **A manual figure outranks a computed one.** | A correct price times a wrong share count is confidently wrong. Report the disagreement instead of overwriting. |
 | **Returns need trade history, not today's positions.** | Valuing today's shares against past prices is a backtest of the current portfolio. It looks exactly like a performance chart and is not one. |
@@ -273,14 +270,12 @@ past a guard: if a guard refuses an import, the import is the thing to move.
 ```
 adapters ─┐
           ├─→ importer ─→ SQLite ─→ selectors ─→ views
-providers ┘                   │        │
-                              │        └─→ signals (deterministic)
-                              │                  │
-                              └── profile ───────┴─→ advice (LLM interprets)
+providers ┘                            │
+                                       └─→ signals (deterministic) ─→ views
 ```
 
-The arrow that must never reverse: **nothing below `signals` may call a model,
-and the model may never write a figure back.**
+Every arrow is computed. A model's help arrives from outside, through the API,
+as the owner's own writes.
 
 ---
 
@@ -332,7 +327,6 @@ src/
   lib/
     sources/      the import port + adapters
     prices/       the market-data port + Yahoo, openFIGI, ECB FX
-    ai/           client, tasks, deterministic validators
     signals.ts    deterministic findings, ranked. The overview's substance
     performance.ts TWR, XIRR, drawdown, reconciliation
     portfolio.ts  allocation, concentration, overlap, duplicates
@@ -374,7 +368,7 @@ the question that would have caught the page-contract mess a lot sooner.
 | Tier | Where | Examples |
 |---|---|---|
 | Atoms | `ui/` | `button` `badge` `separator` `card` `tabs` `tone.ts` |
-| Molecules | `ui/` | `stat` `hero` `callout` `empty` `filter-bar` `assist` |
+| Molecules | `ui/` | `stat` `hero` `callout` `empty` `filter-bar` |
 | Organisms | `ui/`, `<feature>/` | `section` `data-table`, every domain component |
 | Templates | `ui/page.tsx` | **`Page`** — the slot order every screen obeys |
 | Pages | `views/`, `app/**/page.tsx` | the 11 routes |
@@ -509,7 +503,7 @@ Specific, hard-won, and every one of them shipped a wrong number first.
   rate is worse than a slow certain one.
 - **Table totals belong to the FILTERED set, never the visible page.**
 
-### Models
+### Caching and memory
 
 - **Derived analysis is memoised PER REQUEST in `src/lib/cache.ts`.** The
   overview took 1.9s while other routes took 30ms, because the same analyses
@@ -529,14 +523,6 @@ Specific, hard-won, and every one of them shipped a wrong number first.
   are measuring memory, measure production — and get the PID from
   `lsof -ti tcp:PORT`, because `ps` in a sandbox may return the npm wrapper and
   a suspiciously flat number.
-- **Check `finish_reason` before complaining about missing content.** A
-  reasoning model can spend the whole budget thinking and return `length` with
-  an empty string, which reads as a network fault.
-- **OpenRouter rejects a `models` array longer than three.**
-- **Cache advice against a hash of its inputs.** Generating on page load is slow
-  and bills the user for every glance; generating on a timer reproduces
-  identical output from unchanged data. Mark it stale when the figures move —
-  advice describing a closed position is worse than none.
 
 ### Environment
 
@@ -593,7 +579,7 @@ adding a poll, a deferred panel, a list, or a caller of the read model.
 
 **Building a screen? Read `docs/concepts/design.md` § The page contract first, and use
 `Page`.** The slots are named and the order is fixed: hero → notices → stats →
-assist → sections.
+sections.
 
 This is the same class of failure as the pagination rule above — invisible
 locally, obvious across the app. `Hero`, `Stat`, `Section` and `Callout` all
@@ -621,16 +607,9 @@ The short version:
 - **A caveat goes UNDER the figure it qualifies**, never above. Long ones get a
   `Callout` `title` so the claim stays and the reasoning folds.
 - **One stat row, at most four tiles.** Columns are derived from the count.
-- **AI is `Assist`**, once per page, below the numbers, and it must state what
-  pressing it does to your data before you press it.
-- **And an `Assist` that only OBSERVES does not belong on the page at all.** It
-  went on `/insights`, the one surface for narration, until #174 removed that
-  page with the advice; an observation now has no in-app surface. The slot stays for
-  AI that WRITES — proposing a rule, a budget, a notice period, a valuation —
-  because the object it edits is on the page. The rule said *where* for a year
-  and never *how many*, and the app reached twenty AI surfaces across eight of
-  seventeen routes with every one of them compliant.
-  `docs/adr/0006-insights-is-the-one-observation-surface.md`.
+- **No AI affordance on a page.** There was an `Assist` slot between stats and
+  sections; it went with the model (#180), and `pageContract` refuses an Assist
+  region.
 - **A card is `Section`**, not a hand-rolled `Card`+`CardHeader`+`CardTitle`.
   There were twenty of those and they had already drifted apart on line height.
 
@@ -748,8 +727,7 @@ anything slower is a hang rather than a slow page, and waiting thirty seconds
 to be told so helps nobody.
 
 **Read-only by default.** The only data available is the user's real finances,
-so a suite that regenerates advice or rewrites rules would both cost money and
-change what the app reports. Anything destructive is tagged `@mutates` and
+so a suite that rewrites rules would change what the app reports. Anything destructive is tagged `@mutates` and
 excluded unless `RUN_MUTATING=1`.
 
 **Assert structure, not figures.** The database changes on every sync. A test
@@ -819,7 +797,7 @@ The primitives, and what each is for:
 | `Stat`, `StatGrid` | any headline figure with a label, note and tone |
 | `Section` | a card with an icon, title, description and header actions |
 | `Callout` | inline warnings, notes and explanations |
-| `ExpandableRow` | a summary line that opens to detail — signals, advice, findings |
+| `ExpandableRow` | a summary line that opens to detail — signals, findings |
 | `DataTable` | any tabular data. Never hand-roll a `<table>` |
 | `Empty` | the nothing-here state |
 | `tone.ts` | the single mapping from semantic tone to colour |

@@ -22,9 +22,6 @@
         `Request` to the catch-all and validates the response against the spec.
 --------------------------------------------------------------------------- */
 import type { Handlers } from "../handler-types";
-import {
-  availableModels, getAiModels, saveAiModels,
-} from "./ai";
 import { getProfile, updateProfile } from "./profile";
 import { createAccount, deleteAccount, getAccount, getAccounts, updateAccount } from "./accounts";
 import { dismissJob, getJob, getJobResult, listJobs, requestPriceRefresh } from "./jobs";
@@ -186,11 +183,6 @@ export const handlers = {
   saveValuation,
   removeValuation,
   chooseValuation,
-  // --- khipu-private#250 ai ---
-  availableModels,
-  getAiModels,
-  saveAiModels,
-  // --- end khipu-private#250 ---
   // --- khipu-private#253 subscriptions ---
   getSubscriptions,
   createSubscription,

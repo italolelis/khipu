@@ -274,7 +274,7 @@ export async function getDbStats(scope: Scope) {
      statements still has something to press it for. */
   /* `listAll`: a bank connected only through the Aggregator syncs too (#82). */
   const syncable = (await scope.store.connections.listAll())
-    .some((c) => c.status === "connected" && c.sourceId !== "openrouter")
+    .some((c) => c.status === "connected")
     || (await scope.store.holdings.list()).length > 0;
   return {
     syncable,

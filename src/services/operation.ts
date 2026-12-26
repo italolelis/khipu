@@ -86,7 +86,10 @@ export const PERMISSION_RESOURCES = [
   /* `goals` WAS HERE and was retired with Goals (#173): a stored token that still
      names `khipu.goals.*` stays valid, and the retired Permission grants nothing. */
   "equity", "subscriptions", "budgets", "imports", "sources", "jobs",
-  "ai", "profile",
+  /* `ai` WAS HERE and was retired when Khipu stopped calling a model (#180): a
+     stored token that still names `khipu.ai.*` stays valid, and the retired
+     Permission grants nothing. */
+  "profile",
   /* `tax` WAS HERE and was retired with the Tax pack (#177), as `goals` was:
      a stored token that still names `khipu.tax.*` stays valid and grants nothing. */
   /* #152: Wrapped. Its own family, because the year's story is a summary of

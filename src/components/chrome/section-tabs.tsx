@@ -15,7 +15,7 @@ import {
    A section's readings as a strip of tabs under the page, each one a route
    (ADR-0030). Rendered by the section's LAYOUT, so the strip persists while the
    tab page under it changes, and each tab page owns its own hero, notices,
-   stats, assist and sections.
+   stats and sections.
 
    LINKS, NOT CLIENT-STATE TABS. A tab is a navigation: the back button moves
    between tabs, a tab is a URL somebody can send, and the server renders only

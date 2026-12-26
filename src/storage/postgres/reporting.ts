@@ -79,7 +79,6 @@ import type {
   /* --- end khipu-private#147 --- */
 
   /* --- wip/147-ai-goals --- */
-  AiSpend,
   WindowSpendLine, // #155
   UncategorisedTransaction,
   /* --- end wip/147-ai-goals --- */
@@ -585,11 +584,6 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
     /* --- end #85 --- */
 
     /* --- wip/147-ai-goals --- */
-
-    async aiSpend(): Promise<AiSpend> {
-      const [row] = await read<AiSpend>(queries("ai-spend"), [userId]);
-      return row!;
-    },
 
     async uncategorisedTransactions(): Promise<UncategorisedTransaction[]> {
       return read<UncategorisedTransaction>(queries("uncategorised-transactions"), [userId]);

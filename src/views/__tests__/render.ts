@@ -373,6 +373,9 @@ function withoutDatesTheAppFormats(html: string): string {
     .replace(/<(\w+)\b[^>]*\bdata-verbatim\b[^>]*>[\s\S]*?<\/\1>/g, "");
 }
 
+/** The card's slots in the only order `Page` draws them. */
+const SLOT_ORDER = ["page-hero", "page-notices", "page-stats"];
+
 export function pageContract(
   html: string, where: string,
   /**
@@ -444,7 +447,22 @@ export function pageContract(
       `${where}: leads with neither a hero card nor a page title`);
     assert.equal(attr(children(card)[0] ?? "", "data-slot"), "page-hero",
       `${where}: renders something above its figure, inside the card`);
+
+    /* HERO → NOTICES → STATS, inside the card. A caveat sits under the figure it
+       qualifies and above the tiles, so a stat row that slid above the notices would
+       separate the claim from its qualification by four tiles. Read off the named
+       slots, so a card with no notices or no stats is not a failure. */
+    const order = children(card).map((c) => attr(c, "data-slot"))
+      .filter((s) => s === "page-hero" || s === "page-notices" || s === "page-stats");
+    const sorted = [...order].sort((a, b) => SLOT_ORDER.indexOf(a!) - SLOT_ORDER.indexOf(b!));
+    assert.deepEqual(order, sorted, `${where}: the card's parts are out of order (hero, notices, stats)`);
   }
+
+  /* NO ASSIST, ON ANY PAGE (#180). The order was hero → notices → stats → assist →
+     sections, and the fourth slot held the page's one AI affordance. Khipu calls no
+     model now, the `Assist` component and the slot are gone, and a region carrying
+     its mark means one was hand-rolled back. Then come the sections. */
+  assert.equal(element(html, 'data-slot="assist"'), null, `${where}: renders an Assist region`);
 
   /* ARITHMETIC THAT WENT WRONG REACHES THE PAGE AS A WORD. A division by zero
      renders "NaN" or "€∞" and reads as a rendering quirk. */
@@ -510,8 +528,12 @@ export function pageContract(
   /* FOUR TILES, AND THE CAP IS COUNTED WHERE THE ROW NOW IS. The browser sweep
      read `[data-slot="page"] > .grid`, and the stats moved inside the hero card
      — so it has been asserting `0 <= 4` on every route since. A check that
-     cannot fail is worse than no check, because the page looks guarded. */
-  const row = children(card ?? "").find((c) => (attr(c, "class") ?? "").startsWith("grid "));
+     cannot fail is worse than no check, because the page looks guarded.
+
+     AND IT HAPPENED AGAIN, ONE LEVEL DOWN: this read the row as the card child whose
+     class starts with "grid ", and `StatRow`'s class starts with "group/stats grid",
+     so it found nothing. It reads the named slot now (#180). */
+  const row = children(card ?? "").find((c) => attr(c, "data-slot") === "page-stats");
   if (row) {
     const n = children(row).length;
     assert.ok(n <= 4, `${where}: has a stat row of ${n}`);

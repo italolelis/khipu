@@ -51,9 +51,9 @@ export function Privacy({ signIn }: { signIn: SignInProvider }) {
             the files you upload).
           - Name and email: `users.email` and `users.name`, written on first sign-in
             by `userIdForAuth0Sub` in `lib/auth/current.ts`.
-          - Bank logins and the AI key: `lib/sources/credentials.ts`, sealed by
-            `lib/crypto.ts` (README "Credentials are verified before they are
-            saved, encrypted at rest"; the OpenRouter card says the same of its key).
+          - Bank logins: `lib/sources/credentials.ts`, sealed by `lib/crypto.ts`
+            (README "Credentials are verified before they are saved, encrypted at
+            rest"). The OpenRouter key was the other credential until #180 deleted it.
           NOT CLAIMED: that the transactions themselves are encrypted. They are not
           (docs/self-hosting/encryption.md § "Where the data sits": a dump holds the history in the
           clear), and saying "your data is encrypted" would be the false sentence. */}
@@ -68,8 +68,7 @@ export function Privacy({ signIn }: { signIn: SignInProvider }) {
           </li>
           <li>Your name and email address, if you signed in with one.</li>
           <li>
-            Any bank logins you connect, so Khipu can fetch your data again later, and your
-            AI key if you add one.
+            Any bank logins you connect, so Khipu can fetch your data again later.
           </li>
         </Ul>
       </Section>
@@ -124,7 +123,7 @@ export function Privacy({ signIn }: { signIn: SignInProvider }) {
           </li>
         </Ul>
         <P>
-          Stored bank logins and your AI key are scrambled, which protects them if someone
+          Stored bank logins are scrambled, which protects them if someone
           gets a stray copy of the database, such as a backup. It does not protect them from
           the person running Khipu, because the key that unscrambles them sits beside the
           app, where the app can read it.
@@ -179,25 +178,18 @@ export function Privacy({ signIn }: { signIn: SignInProvider }) {
       </Section>}
 
       {/* 5. WHAT GOES TO AN AI MODEL.
-          - Nothing at all: `chatJson` in `lib/ai/client.ts` has no caller left. A
-            key saved through `connectOpenRouter` (`app/ai/actions.ts`) stays in
-            the credential store, unread.
-          - No AI affordance is left: the last, the written advice and the
-            insights summary `refreshAdviceAfterSync` rewrote after every import
-            or sync, went with #174. The key, the switch and the client are
-            still stored until #180 removes them, so the page says the key is
-            kept and unused rather than pretending it was never there.
+          - Nothing at all: there is no model client (`src/lib/ai/` is gone, and
+            `services/__tests__/no-model.test.ts` fails if a module reaches one or a
+            provider's package becomes a dependency).
+          - A saved OpenRouter key was DELETED by migration 000045 (#180), with the
+            model selection and the spend meter, so the page says it is gone rather
+            than kept. The "turn AI off" switch went too: there is nothing to turn off.
           - Prices and exchange rates: README table. Symbols, ISINs and currency
             pairs only. */}
       <Section title="What goes to an AI model">
         <P>
-          Nothing. Khipu no longer sends anything to an AI model. If you added your own
-          OpenRouter key in{" "}
-          <Link href="/settings" className="underline underline-offset-2">Settings</Link>,
-          it is still stored there, and nothing uses it.
-        </P>
-        <P>
-          There is a switch in Settings that turns AI off completely.
+          Nothing. Khipu never sends anything to an AI model. If you had added your own
+          OpenRouter key in Settings, it has been deleted.
         </P>
         <P>
           Separately, looking up prices and exchange rates sends only investment codes and

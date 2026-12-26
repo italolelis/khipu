@@ -90,7 +90,6 @@ import type {
   /* --- end khipu-private#147 --- */
 
   /* --- wip/147-ai-goals --- */
-  AiSpend,
   WindowSpendLine, // #155
   UncategorisedTransaction,
   /* --- end wip/147-ai-goals --- */
@@ -593,10 +592,6 @@ export function sqliteReporting(userId: UserId): Reporting {
     /* --- end #85 --- */
 
     /* --- wip/147-ai-goals --- */
-
-    async aiSpend(): Promise<AiSpend> {
-      return db.$client.prepare(queries("ai-spend")).get({ userId }) as AiSpend;
-    },
 
     async uncategorisedTransactions(): Promise<UncategorisedTransaction[]> {
       return db.$client.prepare(queries("uncategorised-transactions"))

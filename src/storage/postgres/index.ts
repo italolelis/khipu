@@ -115,11 +115,6 @@ import type {
 import type { NewSubscription, StoredSubscription, SubscriptionPatch } from "@/domain/store";
 import type { StoredWrappedSnapshot } from "@/domain/wrapped";
 /* --- end wip/147-subs --- */
-/* --- wip/147-ai-goals --- */
-import type {
-  NewAiCall,
-} from "@/domain/store";
-/* --- end wip/147-ai-goals --- */
 import { postgresReporting } from "./reporting";
 /* khipu-private#146 — the import and price repositories, in their own file so that this one
    keeps a spread per store rather than eleven more blocks. See that file. */
@@ -2037,17 +2032,6 @@ export function createStore(userId: UserId, held?: Held): Store {
     },
     /* --- end #152 --- */
     /* --- end khipu-private#147 --- */
-
-    /* =======================================================================
-       wip/147-ai-goals: THE AI INFRASTRUCTURE TABLES (Goals left with #173).
-    ======================================================================= */
-    aiCalls: {
-      async record(call: NewAiCall): Promise<void> {
-        await onClient(async (tx) => {
-          await tx.insert(schema.aiCalls).values({ ...call, userId });
-        });
-      },
-    },
 
     healthScores: {
       async record(row: NewHealthScore): Promise<void> {

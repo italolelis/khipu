@@ -39,12 +39,12 @@ import { cn } from "@/lib/utils";
       hero already won the hierarchy argument; these are the questions it cannot
       answer, and a fifth means the page has not decided.
 
-   4. ASSIST — the one AI affordance, in one place. The research in docs/concepts/design.md is
-      unambiguous and was already followed on the overview and nowhere else: of
-      seven products examined, four shipping an LLM, NONE put its output above
-      the figures. Pull-based, below the numbers, one shape.
+   4. SECTIONS — everything else, in cards.
 
-   5. SECTIONS — everything else, in cards.
+   THERE WAS AN ASSIST SLOT BETWEEN 3 AND 4, the page's one AI affordance, below the
+   numbers and never above them. Khipu calls no model since #180 (ADR-0043), so the
+   slot and the `Assist` component went; a reader who wants a model's help points
+   their own agent at the API.
 
    AND ONE SLOT BETWEEN 1 AND 2: the VERDICT, a sentence stating what is true about
    the figure above it. It is not a notice — a notice qualifies the number and a
@@ -164,8 +164,6 @@ type WithTitle = {
 };
 
 type PageProps = (WithHero | WithTitle) & {
-  /** The single AI affordance for this page, if it has one. See `Assist`. */
-  assist?: ReactNode;
   /** `Section`s and cards. */
   children?: ReactNode;
   className?: string;
@@ -228,15 +226,15 @@ export function Page(props: PageProps) {
 
           {props.statsBeside && props.verdict ? <div className="lg:col-span-2">{props.verdict}</div> : props.verdict}
 
-          {props.notices && <div className={cn("flex flex-col gap-2.5", props.statsBeside && "lg:col-span-2 lg:row-start-2")}>{props.notices}</div>}
+          {/* NAMED SLOTS, so `pageContract` reads the order hero → notices → stats off
+              the markup rather than off a class name (#180). */}
+          {props.notices && <div data-slot="page-notices" className={cn("flex flex-col gap-2.5", props.statsBeside && "lg:col-span-2 lg:row-start-2")}>{props.notices}</div>}
 
-          {props.stats && <StatRow beside={props.statsBeside}>{props.stats}</StatRow>}
+          {props.stats && <StatRow slot="page-stats" beside={props.statsBeside}>{props.stats}</StatRow>}
 
           {props.figure && <div data-slot="page-figure" className={cn(props.statsBeside && "lg:col-span-2")}>{props.figure}</div>}
         </div>
       )}
-
-      {props.assist}
 
       {props.children}
     </div>
@@ -319,7 +317,11 @@ export function PageTitle({ children, description }: { children: ReactNode; desc
  * named for began. Each tile becomes label and note on the left, figure on the
  * right (`Stat` reads `data-phone`), which keeps every word and halves the height.
  */
-export function StatRow({ children, beside = false }: { children: ReactNode; beside?: boolean }) {
+export function StatRow({ children, beside = false, slot }: {
+  children: ReactNode; beside?: boolean;
+  /** `page-stats` when `Page` draws it, so the page contract can read the card's order. */
+  slot?: string;
+}) {
   const n = tileCount(children);
 
   if (process.env.NODE_ENV !== "production" && n > 4) {
@@ -330,7 +332,7 @@ export function StatRow({ children, beside = false }: { children: ReactNode; bes
   }
 
   return (
-    <div data-phone={n === 2 || n === 3 ? "list" : undefined} className={cn(
+    <div data-slot={slot} data-phone={n === 2 || n === 3 ? "list" : undefined} className={cn(
       "group/stats grid gap-3",
       (n === 2 || n === 3) && "max-sm:gap-2",
       n <= 1 ? "grid-cols-1"

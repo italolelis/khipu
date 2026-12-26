@@ -135,8 +135,8 @@ test("THE RAIL HAS NO SUBMENU: the lookup and the markup that drew one are gone"
 
 test("A READING IS NEVER NOTHING — an unknown one falls back to the first, it does not blank the page", () => {
   /* The same rule Cashflow applies to `?month=`. A hand-edited or stale URL
-     matched with `===` against a set of component branches renders a hero, an
-     assist and no body at all, which is a convincing empty screen rather than an
+     matched with `===` against a set of component branches renders a hero and
+     no body at all, which is a convincing empty screen rather than an
      error — so validation is the fallback, not a check. */
   for (const nav of SUB_NAVS) {
     const first = nav.items[0]!.key;

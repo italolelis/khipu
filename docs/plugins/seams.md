@@ -396,3 +396,41 @@ Removed in #177. Code last present at `0a86872` (`src/lib/tax/`,
     FX at the trade date, income rows by year, holdings and accounts with ownership,
     properties with their costs and loans, and a way to add a finding to the signals
     report and a line to Property.
+
+### The model client, its settings and the Assist slot
+
+Removed in #180. Code last present at `74740a8`.
+
+- **Core reads.** The stored OpenRouter key, a `connections` row with `source_id`
+  `openrouter`, read through `getCredentials` (`src/lib/sources/credentials.ts`)
+  behind the "AI analysis" preference (`preferences.aiEnabled`, checked by
+  `assertAiEnabled` in `src/services/ai-switch.ts`). The model selection, a JSON blob
+  under the `ai.config` key in `app_settings` (`scope.store.settings`, read by
+  `src/lib/ai/config.ts`). The spend meter, `ai_calls`, written by `recordCall` and
+  summed by `reports.aiSpend` for the Settings hint. The job queue, through the
+  `guarded` and `awaitJobResult` helpers in `src/services/ai.ts`. Nothing else: every
+  feature that read core figures for a model went before this (#174, #176, #178, #179).
+- **Events reacted to.** None. The client ran only when a feature called it, and
+  every such feature is gone.
+- **Core figures contributed to.** None. Two surfaces only: the Settings providers
+  hint showed the model spend in dollars, the app's own bill and the one privacy-mode
+  exemption (`ai-spend`), and the page contract carried an `assist` slot between the
+  stats and the sections.
+- **Notes.**
+  - Migration 000045 drops `ai_calls` and DELETES the stored key and the model
+    selection, rather than leaving a credential nothing can use. The down migration
+    recreates an empty `ai_calls` only.
+  - The `khipu.ai.*` Permission family was retired. A token that carries it stays
+    valid and the Permission grants nothing.
+  - The model client called OpenRouter with plain `fetch`, no SDK, so the guard that
+    keeps it out (`src/services/__tests__/no-model.test.ts`) checks provider API hosts
+    in source as well as imports and dependencies.
+  - FOLLOW-UP, NOT A CHANGE: `rules.author` and `rules.confirmed` (left open by
+    ADR-0043) are kept, with their precedence unchanged. No model writes a Rule inside
+    Khipu now, so no new unconfirmed Rule appears; dropping the columns would change
+    how Rules a model wrote before #178 rank against the reader's. Whether an agent's
+    Rules written through the API should carry an author of their own is for the
+    plugin design to decide.
+  - A plugin that brings a model back needs: a credential store scoped to the reader,
+    the job queue with its result storage, and a way to state on a page what pressing
+    a model's button will do, which was the Assist's `promise`.

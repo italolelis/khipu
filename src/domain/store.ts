@@ -30,9 +30,6 @@
  * cache join it with the batches that migrate them.
  */
 import type { AccountWrites } from "./accounts";
-/* --- wip/147-ai-goals --- */
-import type { AiCallStore } from "./ai";
-/* --- end wip/147-ai-goals --- */
 import type { CategoryWrites } from "./categories";
 import type { MetaStore } from "./meta";
 import type { PeriodWrites } from "./periods";
@@ -340,19 +337,6 @@ export interface Store {
   wrapped: WrappedStore;
   /* --- end #152 --- */
 
-  /* --- wip/147-ai-goals ---------------------------------------------------
-     THE AI INFRASTRUCTURE TABLES. Goals lived here too and left core with
-     their feature (#173).
-
-     `aiCalls` lives in `./ai.ts` — spend metering has no read here at all
-     (the advice cache sat beside it until #174). It never
-     reaches `settings`, which already carries the model-preference blob;
-     `./ai.ts`'s header says why a second key/value store here would be the
-     duplication that file exists to avoid.
-  --------------------------------------------------------------------- */
-  aiCalls: AiCallStore;
-  /* --- end wip/147-ai-goals --- */
-
   /** The health score's daily snapshots. `./health-scores.ts`; ADR-0008. */
   healthScores: HealthScoreStore;
 
@@ -563,8 +547,7 @@ export type {
 /* --- end khipu-private#147 --- */
 
 /* --- wip/147-ai-goals --- */
-export type { AiCallStore, NewAiCall } from "./ai";
-export type { AiSpend, UncategorisedTransaction } from "./reporting";
+export type { UncategorisedTransaction } from "./reporting";
 /* --- end wip/147-ai-goals --- */
 
 /* --- wip/147-portfolio --- */

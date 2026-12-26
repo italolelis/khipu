@@ -63,7 +63,7 @@ async function user() {
 
 const every = (scope: Awaited<ReturnType<typeof user>>): Ctx[] => {
   const all: Permission[] = [
-    "khipu.read", "khipu.profile.read", "khipu.profile.write", "khipu.ai.write", "khipu.jobs.read",
+    "khipu.read", "khipu.profile.read", "khipu.profile.write", "khipu.jobs.read",
   ];
   return [
     { scope, actor: { kind: "PAT", id: "p1", permissions: all } },

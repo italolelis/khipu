@@ -581,7 +581,10 @@ export const SETTINGS_PANELS: SubSection[] = [
      it", and having two destinations for that meant a reader looking for where
      their keys live had to already know which one they wanted. */
   { key: "providers", label: "Providers", icon: KeyRound,
-    blurb: "Keys for the services Khipu borrows: share prices for your investments, and the optional model that turns findings into a written plan. It never does the arithmetic." },
+    /* THE MODEL WENT IN #180. The blurb named "the optional model that turns findings
+       into a written plan"; Khipu calls no model now, and the second service on this
+       tab is the bank connections card. */
+    blurb: "Keys for the services Khipu borrows: share prices for your investments, and the service that connects your banks." },
   /* The second sentence — "this is what makes the figures yours rather than
      generic" — was a pitch for the reading to somebody already inside it. */
   /* "YOUR SITUATION", NOT "FINANCIAL PROFILE". Account has a Profile tab (a name and an

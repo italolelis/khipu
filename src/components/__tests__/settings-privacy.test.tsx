@@ -9,7 +9,6 @@ mockNavigation("/settings");
 
 const { ConfirmMerge } = await import("@/components/settings/CategoriesTable");
 const { SourceCard } = await import("@/components/settings/SourceCard");
-const { OpenRouterCard } = await import("@/components/settings/OpenRouterCard");
 
 /* ---------------------------------------------------------------------------
    Settings' amounts, under privacy mode (khipu-private#369).
@@ -20,11 +19,6 @@ const { OpenRouterCard } = await import("@/components/settings/OpenRouterCard");
    sentence, a table fetched on mount. So the check is made on the panels, each
    rendered from a fixture that puts an amount where the real one would be, and
    the browser sweep reads the rest as a reader would meet it.
-
-   THE AI CARD'S SPEND IS RENDERED, NOT LEFT OUT. It is the app's API bill, so it
-   carries `data-privacy-exempt="ai-spend"` (`lib/privacy-exempt.ts`) and the
-   check skips that one element; drawing the card without it would have the check
-   guarding a page nobody sees.
 --------------------------------------------------------------------------- */
 
 const cat = (over: Partial<CategoryRow> = {}): CategoryRow => ({
@@ -39,19 +33,13 @@ const impact: CategoryImpact = {
   budgetConflict: false, blocked: false, warnings: [],
 };
 
-test("PRIVACY: the category merge preview blurs the budget it would remove, beside the AI card's readable spend", (t) => {
+test("PRIVACY: the category merge preview blurs the budget it would remove", (t) => {
   privacyContract(t, "/settings", () => render(
-    <>
-      <ConfirmMerge
-        state={{ fromIds: ["food"], intoId: null, impact }}
-        rows={[cat({ id: "food", slug: "food", name: "Food & drinks" })]} pending={false}
-        onCancel={() => {}} onConfirm={() => {}} onChangeTarget={() => {}}
-      />
-      <OpenRouterCard
-        connection={{ fingerprint: "sk-…a1b2", status: "connected", statusDetail: null, lastTestedAt: 1_700_000_000, lastSyncedAt: null }}
-        categoriseModels="m/a" adviseModels="m/b" spend={{ calls: 12, totalUsd: 0.0421 }}
-      />
-    </>,
+    <ConfirmMerge
+      state={{ fromIds: ["food"], intoId: null, impact }}
+      rows={[cat({ id: "food", slug: "food", name: "Food & drinks" })]} pending={false}
+      onCancel={() => {}} onConfirm={() => {}} onChangeTarget={() => {}}
+    />,
   ));
 });
 

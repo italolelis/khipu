@@ -14,13 +14,14 @@ import { callApi } from "./harness";
    routed. A client still calling one must fail clearly: the API's standard
    not-found problem, never a 2xx and never a 405 that implies the path exists.
 
-   THE TOKEN HOLDS EVERY PERMISSION THOSE ENDPOINTS ONCE NEEDED, so a 404 here is
+   THE TOKEN HOLDS EVERY PERMISSION THOSE ENDPOINTS ONCE NEEDED that still exists
+   (`khipu.ai.write` was retired by #180), so a 404 here is
    the route being absent, not a 403 dressed up. `callApi` also checks that an
    unmatched request answers `application/problem+json` under the spec's base.
 --------------------------------------------------------------------------- */
 
 const EVERYTHING: Permission[] = [
-  "khipu.read", "khipu.ai.write", "khipu.budgets.read", "khipu.budgets.write",
+  "khipu.read", "khipu.budgets.read", "khipu.budgets.write",
   "khipu.transactions.read", "khipu.categories.read", "khipu.property.read", "khipu.property.write",
   "khipu.equity.read", "khipu.equity.write", "khipu.subscriptions.read", "khipu.subscriptions.write",
   "khipu.jobs.read",

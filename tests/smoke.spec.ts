@@ -247,10 +247,11 @@ const WORD_BUDGET = 160;
    enough to mean nothing on the twelve routes that do comply.
 
    `/budget` IS OVER BUDGET BECAUSE OF RULES IN THE SAME DOCUMENT. Of its 219
-   words above the fold, 87 are copy other rules require or protect: 23 are the
-   `Assist` promise, which docs/concepts/design.md makes mandatory — "a suggestion whose
+   words above the fold, 87 were copy other rules require or protect: 23 were the
+   `Assist` promise, which docs/concepts/design.md made mandatory — "a suggestion whose
    consequences are unstated is one the reader has to press to find out about" —
-   and 64 are caveats qualifying figures, in two callouts and a hero note. Cutting
+   and 64 are caveats qualifying figures, in two callouts and a hero note. The
+   Assist and its promise are gone (#179, #180); the caveats remain. Cutting
    its 59-word section description outright lands it at exactly 160, which is not
    under. So this is not a page that has been careless; it is two rules meeting,
    and the honest record of that is a line here rather than a caveat deleted off
@@ -292,7 +293,7 @@ const OVER_BUDGET: Record<string, number> = {
      THAT IS THE MOST PROTECTED KIND OF SENTENCE IN THIS CODEBASE and it is
      conditional, so this route's count is a function of how many budget
      inconsistencies the reader has. 118 of its 243 words were callouts of exactly
-     that kind, 23 more are the `Assist` promise docs/concepts/design.md makes mandatory, and its
+     that kind, 23 more were the `Assist` promise docs/concepts/design.md made mandatory, and its
      own copy — the only part anybody can cut — is now under 30. It was cut in the
      same change: 18 words explaining the rollup in the abstract went, because the
      callout above states the same rule concretely for the reader's own categories.
@@ -300,8 +301,13 @@ const OVER_BUDGET: Record<string, number> = {
      SO THE MARGIN HERE IS ONE MORE CALLOUT OF THAT SIZE, not a round number. A
      third raise should not be another line in this file: either this route gets a
      ticket of its own, or the budget stops counting caveats — and the second is a
-     change to what the number means on every surface. */
-  "/budget": 250,          // measured 225 after the cut, from 243
+     change to what the number means on every surface.
+
+     LOWERED BY THE ASSIST'S 23 WORDS (#180). The budget plan's Assist left with
+     #179 and the slot with #180, so those words cannot come back; the allowance
+     keeps the same one-callout margin over 202. DERIVED from the recorded
+     measurement, not re-measured on this change: the first full run is the check. */
+  "/budget": 227,          // measured 225 with the Assist's 23 words, so 202 without
   "/equity": 170,          // measured 161–162 across runs
   /* A DOCUMENT, NOT A SCREEN (khipu-private#308). The privacy page's content IS its prose — what
      is stored, where, and who can read it — so its first viewport fills with words
@@ -1284,7 +1290,7 @@ test.describe("navigation", () => {
        renders a notice or a stat row the others do not.) The
        hero is `Page`'s first child and so is nearly pinned by construction; the
        blurb is the last thing ABOVE the view body, so its y-position is a running
-       total of the hero, the priced-coverage notice, the stat row and the assist.
+       total of the hero, the priced-coverage notice and the stat row.
        Render any one of those per view — the exact regression this split invites —
        and the blurb moves while the hero does not. Every view added to this route
        re-runs that risk, which is why the check loops the list rather than naming
@@ -1307,11 +1313,9 @@ test.describe("navigation", () => {
     /* Each view is identified by something only it renders, and by the answer
        it gives when it has nothing — never by a chart, which is absent for a
        legitimate reason on a database with no trades. */
-    /* Read, not assumed: the assist only exists when an OpenRouter key is
-       configured. What must hold either way is that the count is the same on
-       every view and never more than one. */
-    const assists = await page.locator('[data-slot="assist"]').count();
-    expect(assists, "at most one AI assist per page").toBeLessThanOrEqual(1);
+    /* NO ASSIST ON ANY VIEW (#180). It was "at most one, the same count on every
+       view" while a model key could switch it on; Khipu calls no model now. */
+    await expect(page.locator('[data-slot="assist"]')).toHaveCount(0);
 
     /* THE KEY IS NOT THE LABEL LOWERCASED, and assuming it was is how this test
        first failed: "By month" is carried in the URL as `months`. They are different
@@ -1377,13 +1381,13 @@ test.describe("navigation", () => {
       // No submenu in the rail: the readings are the strip's.
       await expect(rail(page).getByRole("link", { name: v.label, exact: true })).toHaveCount(0);
 
-      // One figure, one rail, one blurb, at most one assist — on every view. The
+      // One figure, one rail, one blurb, no assist — on every view. The
       // whole point of keeping them outside the view body is not being multiplied
       // by the number of views.
       await expect(page.locator('[data-slot="page-hero"]')).toHaveCount(1);
       await expect(strip).toHaveCount(1);
       await expect(page.locator('[data-slot="view-blurb"]')).toHaveCount(1);
-      await expect(page.locator('[data-slot="assist"]')).toHaveCount(assists);
+      await expect(page.locator('[data-slot="assist"]')).toHaveCount(0);
       await expect(page.locator("h1")).toHaveCount(1);
 
       /* AND NO READING IS ABSURDLY LONG. This is why the split happened: with five
@@ -2052,11 +2056,10 @@ test.describe("settings", () => {
     await expect(field).toBeVisible();
   });
 
-  test("the Providers reading carries both a price feed and a model", async ({ page }) => {
-    /* TWO READINGS BECAME ONE, because they were the same shape of thing twice — a
-       provider credential and a choice of model. Both halves are asserted, since
-       "one reading" is only an improvement if neither half was dropped in the
-       merge. */
+  test("the Providers reading carries the price feed", async ({ page }) => {
+    /* IT USED TO CARRY A MODEL TOO, and asserted both halves. Khipu calls no
+       model any more (#180), so the price feed is the whole reading, and what is
+       left to prove is that it still lists what it prices. */
     await page.goto("/settings");
     /* TWO FIGURES AND TWO WORDS, WHICH USED TO BE TWO FIGURES AND ONE. The
        reading's hint beside the heading counts instruments MATCHED to a listing
@@ -2071,7 +2074,6 @@ test.describe("settings", () => {
        securities. The badge is rendered from the fetched rows. */
     await expect(page.getByText(/\d+\/\d+ matched/)).toBeVisible();
     await expect(page.getByText(/\d+\/\d+ priced/)).toBeVisible();
-    await expect(page.getByText(/OpenRouter/).first()).toBeVisible();
   });
 
   test("AN EXPENSIVE FIGURE IS ASKED FOR BY THE PANEL THAT SHOWS IT, and by no other", async ({ page }) => {
@@ -2123,11 +2125,15 @@ test.describe("settings", () => {
     await expect(tabs.getByRole("link")).toHaveText(["Providers", "Your situation", "Preferences"]);
     await expect(tabs.getByRole("link", { name: "Providers", exact: true }))
       .toHaveAttribute("aria-current", "page");
-    await expect(page.getByText("OpenRouter").first()).toBeVisible();
+    /* The price feed's description stands for the Providers panel: it is on that
+       panel and no other, so it leaving the page is what "only the active one is
+       mounted" means. It was the model provider's name until #180 removed it. */
+    const providersOnly = page.getByText(/Daily closes from Yahoo Finance/);
+    await expect(providersOnly).toBeVisible();
 
     await tabs.getByRole("link", { name: "Your situation" }).click();
     await expect(page).toHaveURL(/\/settings\/situation$/);
-    await expect(page.getByText("OpenRouter")).toBeHidden();
+    await expect(providersOnly).toBeHidden();
     // And the strip follows the URL, which is what makes the mark trustworthy.
     await expect(tabs.getByRole("link", { name: "Your situation" }))
       .toHaveAttribute("aria-current", "page");
@@ -2171,7 +2177,6 @@ test.describe("settings", () => {
        is not what answered. */
     await page.goto("/settings/preferences");
     await expect(page.getByText("Display", { exact: true })).toBeVisible();
-    await expect(page.getByText("OpenRouter")).toBeHidden();
   });
 
   test("Settings' and Account's tab strips scroll rather than wrap @responsive", async ({ page }) => {
@@ -2756,7 +2761,7 @@ test.describe("the page contract", () => {
            the reads below are all optional and none of them is a claim. */
         if (!page$) return {
           shell: false, hasCard: false, hasTitle: false, hasGreeting: false, leadsThePage: false,
-          heroIsFirst: false, top: -1, screens: 0,
+          heroIsFirst: false, assists: 0, top: -1, screens: 0,
         } as const;
         /* NOTHING MAY BE RENDERED BEFORE THE FIGURE, AT EITHER LEVEL. The claim and
            its caveats share one card now, so this is two checks rather than one: the
@@ -2785,6 +2790,9 @@ test.describe("the page contract", () => {
             ? page$.firstElementChild === greeting && greeting.nextElementSibling === lead
             : page$.firstElementChild === lead),
           heroIsFirst: heading ? true : Boolean(card && hero && card.firstElementChild === hero),
+          /* THE ORDER IS HERO → NOTICES → STATS → SECTIONS (#180): the fourth slot,
+             the page's one AI affordance, went when Khipu stopped calling a model. */
+          assists: main.querySelectorAll('[data-slot="assist"]').length,
           top: measured
             ? Math.round(measured.getBoundingClientRect().top + window.scrollY)
             : -1,
@@ -2810,6 +2818,7 @@ test.describe("the page contract", () => {
         expect(m.heroIsFirst, `${path} renders something above its figure`).toBe(true);
       }
       expect(m.leadsThePage, `${path} renders something above its heading`).toBe(true);
+      expect(m.assists, `${path} renders an Assist region, and Khipu calls no model`).toBe(0);
       /* AND ONLY THE NAMED ROUTES GREET — ONE DIRECTION HERE, unlike titles. A
          greeting names the window the page reads, and the overview of an empty
          install has none, so it leads with its setup count instead; CI runs this

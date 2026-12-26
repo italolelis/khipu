@@ -15,7 +15,8 @@ import { restoreProposal } from "@/app/property/actions";
    accepted or dismissed one at a time. The packs left core (#177, ADR-0044), so no
    charge is proposed that way any more. What the reader already dismissed, a
    charge or a run of instalments, is still listed here, because a decision the
-   reader cannot find is a decision they cannot change.
+   reader cannot find is a decision they cannot change. Nothing here calls a model
+   (the page's AI `Assist` went when Khipu stopped calling one, #180).
 
    NOTHING IS WRITTEN UNTIL A BUTTON IS PRESSED, including by looking at this page.
 --------------------------------------------------------------------------- */

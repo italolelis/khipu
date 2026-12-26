@@ -16,14 +16,13 @@
    PLAIN DATA, like `page-contract.ts`, because Playwright imports it.
 --------------------------------------------------------------------------- */
 
-export const PRIVACY_EXEMPT = {
-  /* What a model call cost, as the app's own API bill: "$0.0012". It says nothing
-     about the reader's money, and `<Money>` cannot carry its four decimals
-     without changing the figure. */
-  "ai-spend": "what a model call cost — the app's API bill, not the reader's finances",
-} as const;
+/* EMPTY SINCE #180. The one entry was `ai-spend`, what a model call cost as the
+   app's own API bill; Khipu calls no model now, so there is no such amount, and
+   every `data-privacy-exempt` in the markup is refused until a reason is argued
+   here again. */
+export const PRIVACY_EXEMPT: Readonly<Record<string, string>> = {};
 
-export type PrivacyExemptReason = keyof typeof PRIVACY_EXEMPT;
+export type PrivacyExemptReason = string;
 
 export const isPrivacyExemptReason = (v: string): v is PrivacyExemptReason =>
   Object.hasOwn(PRIVACY_EXEMPT, v);
