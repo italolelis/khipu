@@ -200,6 +200,10 @@ test("A PATCH SENDING A REMOVED MEMBER IS REFUSED, AND THE READ NO LONGER RETURN
     { locale: "de-DE" },
     { preferences: { income_floor: 300 } },
     { preferences: { drift_tolerance: 8 } },
+    /* And the two the model took with it (#178, #180): the v1.0.0 notes tell an
+       agent's author that sending either is a 400, so this is what holds them to it. */
+    { preferences: { ai_enabled: true } },
+    { preferences: { auto_rule_confidence: 0.9 } },
   ]) {
     const r = await patch(headers, body);
     assert.equal(r.status, 400, JSON.stringify(body));
