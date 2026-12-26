@@ -764,7 +764,7 @@ test("WRAPPED: a ready year is one notice under the figures, with a way in and a
   const n = notice(html);
   assert.ok(n, "the notice is drawn");
   assert.match(text(n), /Your 2026 is ready to wrap/);
-  assert.match(n, /href="\/insights\/wrapped\/2026"/);
+  assert.match(n, /href="\/account\/wrapped\/2026"/);
   assert.match(n, /<button[^>]*>[^]*Dismiss/);
   assert.ok(html.indexOf('data-slot="hero-card"') < html.indexOf('data-slot="wrapped-notice"'),
     "under the figure, never above it");
