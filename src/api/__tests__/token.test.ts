@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createDispatcher } from "@/api/dispatch";
 import { createAuthenticate, type Auth0Verifier } from "@/api/authenticate";
@@ -8,7 +8,7 @@ import { handlers } from "@/api/handlers";
 import { loadSpec } from "@/api/spec";
 import { globalScope, scopeFor } from "@/lib/scope";
 import { sessionContext, type Permission } from "@/services/operation";
-import { createToken } from "@/services/tokens";
+import { createToken, hashToken, TOKEN_PREFIX } from "@/services/tokens";
 import { callApi } from "./harness";
 
 /* ---------------------------------------------------------------------------
@@ -46,7 +46,7 @@ test("A PAT DESCRIBES ITSELF: NAME, PERMISSIONS, EXPIRY, KIND", async () => {
 
 test("THE NARROWEST TOKEN CAN READ ITSELF, AND THE REPLY HOLDS NO SECRET", async () => {
   const scope = await user();
-  const t = await mint(scope, "narrow", ["khipu.goals.read"]);
+  const t = await mint(scope, "narrow", ["khipu.subscriptions.read"]);
   const r = await callApi("GET", "/api/token", { headers: bearer(t.secret) });
   assert.equal(r.status, 200);
   const text = JSON.stringify(r.body);
@@ -69,12 +69,30 @@ test("TWO USERS: EACH TOKEN SEES ONLY ITSELF, EVEN WITH THE SAME NAME", async ()
 
 test("A 403 NAMES THE MISSING PERMISSION IN A FIELD, NOT ONLY IN PROSE", async () => {
   const scope = await user();
-  const t = await mint(scope, "goals only", ["khipu.goals.read"]);
+  const t = await mint(scope, "subscriptions only", ["khipu.subscriptions.read"]);
   const r = await callApi("GET", "/api/accounts", { headers: bearer(t.secret) });
   assert.equal(r.status, 403);
   const p = r.body as { required_permission?: string; detail?: string };
   assert.equal(p.required_permission, "khipu.accounts.read");
   assert.ok(p.detail?.includes("khipu.accounts.read"), "detail is kept");
+});
+
+/* A RETIRED PERMISSION (#173: `khipu.goals.*` went with Goals). A token minted before
+   the retirement still carries the string; it stays valid, and the string grants
+   nothing. Written to the store directly, because `createToken` now refuses it. */
+test("A TOKEN HOLDING A RETIRED PERMISSION STILL AUTHENTICATES, AND THE PERMISSION GRANTS NOTHING", async () => {
+  const scope = await user();
+  // The shape a minted secret has: the prefix and 32 random bytes, base64url.
+  const secret = TOKEN_PREFIX + randomBytes(32).toString("base64url");
+  const createdAt = nowS();
+  await scope.store.tokens.create({
+    name: "from before #173", permissions: ["khipu.goals.read", "khipu.subscriptions.read"],
+    prefix: secret.slice(0, 12), tokenHash: hashToken(secret), createdAt, expiresAt: createdAt + 86_400,
+  });
+  assert.equal((await callApi("GET", "/api/token", { headers: bearer(secret) })).status, 200);
+  assert.equal((await callApi("GET", "/api/subscriptions", { headers: bearer(secret) })).status, 200);
+  assert.equal((await callApi("GET", "/api/net-worth", { headers: bearer(secret) })).status, 403);
+  assert.equal((await callApi("GET", "/api/goals", { headers: bearer(secret) })).status, 404);
 });
 
 test("NO CREDENTIAL IS A 401", async () => {

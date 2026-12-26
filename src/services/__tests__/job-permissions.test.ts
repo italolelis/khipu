@@ -17,7 +17,6 @@ const { scopeFor } = await import("@/lib/scope");
 const { start, finish } = await import("@/lib/jobs");
 const { PermissionDenied } = await import("@/services/operation");
 const jobs = await import("@/services/jobs");
-const { GOAL_SUGGESTION_JOB_KIND } = await import("@/services/goal-suggestions");
 const { ADVICE_JOB_KIND } = await import("@/services/advice");
 const { PRICE_JOB_KIND } = await import("@/lib/prices/refresh-job");
 import type { Actor, Ctx, Permission } from "@/services/operation";
@@ -40,7 +39,7 @@ async function finishedJob(scope: Scope, kind: string): Promise<string> {
 }
 
 const KINDS = [
-  GOAL_SUGGESTION_JOB_KIND, ADVICE_JOB_KIND, PRICE_JOB_KIND, "sync",
+  ADVICE_JOB_KIND, PRICE_JOB_KIND, "sync",
 ];
 
 test("EVERY JOB KIND THE SERVICES START HAS AN ENTRY, AND AN UNKNOWN KIND NEEDS EVERY READ", () => {
@@ -90,7 +89,7 @@ test("THE JOB'S MESSAGE IS WITHHELD TOO, WHILE ITS STATUS STAYS READABLE FOR POL
 test("A TOKEN WITH ONLY jobs.write CANNOT DISMISS A JOB; ONE THAT MAY READ ITS DATA CAN", async () => {
   const scope = await user();
   const writer = tokenCtx(scope, ["khipu.jobs.write"]);
-  for (const kind of [PRICE_JOB_KIND, GOAL_SUGGESTION_JOB_KIND]) {
+  for (const kind of [PRICE_JOB_KIND, ADVICE_JOB_KIND]) {
     const id = await finishedJob(scope, kind);
     await assert.rejects(jobs.dismissJob(writer, { id }), PermissionDenied, kind);
     assert.ok(await scope.store.jobs.find(Number(id)), `${kind} survived`);

@@ -26,7 +26,6 @@ import {
   availableModels, getAiModels, saveAiModels,
 } from "./ai";
 import { getAdvice, requestAdviceRefresh } from "./advice";
-import { getGoalSuggestions, suggestGoals } from "./goal-suggestions";
 import { getProfile, updateProfile } from "./profile";
 import { createAccount, deleteAccount, getAccount, getAccounts, updateAccount } from "./accounts";
 import { dismissJob, getJob, getJobResult, listJobs, requestPriceRefresh } from "./jobs";
@@ -36,12 +35,8 @@ import { getCashflow, getCashflowMonths, getCashPosition, getSignals } from "./c
 import {
   acceptBudgets, clearBudget, getBudgets, setBudget, suggestBudgets,
 } from "./budgets";
-import { createGoal, deleteGoal, getGoals, updateGoal } from "./goals";
-// --- khipu-private#284 retirement ---
-import {
-  createPension, createStateProvision, deletePension, deleteStateProvision, getRetirement, updatePension,
-  updateStateProvision,
-} from "./retirement";
+// --- khipu-private#284 reported pensions ---
+import { createPension, deletePension, updatePension } from "./pensions";
 // --- end khipu-private#284 ---
 import {
   clearHoldingMarketValue, getAllocation, getDividendPayments, getDividends, getHoldings, getLots,
@@ -234,8 +229,6 @@ export const handlers = {
   // --- khipu-private#257 advice and profile ---
   requestAdviceRefresh,
   getAdvice,
-  suggestGoals,
-  getGoalSuggestions,
   getProfile,
   updateProfile,
   // --- end khipu-private#257 ---
@@ -259,7 +252,7 @@ export const handlers = {
   removeLiquidation,
   getEquitySummary,
   // --- end khipu-private#256 ---
-  // --- khipu-private#252 cashflow, budgets, goals ---
+  // --- khipu-private#252 cashflow, budgets ---
   getCashflowMonths,
   getCashflow,
   getSignals,
@@ -269,14 +262,9 @@ export const handlers = {
   clearBudget,
   suggestBudgets,
   acceptBudgets,
-  getGoals,
-  createGoal,
-  updateGoal,
-  deleteGoal,
   // --- end khipu-private#252 ---
-  // --- khipu-private#284 retirement ---
-  getRetirement, createPension, updatePension, deletePension,
-  createStateProvision, updateStateProvision, deleteStateProvision,
+  // --- khipu-private#284 reported pensions ---
+  createPension, updatePension, deletePension,
   // --- end khipu-private#284 ---
   // --- khipu-private#255 loans ---
   getLoans, createLoan, getLoan, updateLoan, removeLoan, closeLoan, addLoanEvent, removeLoanEvent,

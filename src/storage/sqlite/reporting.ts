@@ -87,7 +87,6 @@ import type {
   AccountActivityRow,
   AccountOverviewRow,
   DailyNet,
-  FundingCredit,
   LatestBalance,
   /* --- end khipu-private#147 --- */
 
@@ -561,13 +560,6 @@ export function sqliteReporting(userId: UserId): Reporting {
     async dailyNets(accountIds: string[]): Promise<DailyNet[]> {
       return db.$client.prepare(queries("daily-nets"))
         .all({ userId, accountIds: JSON.stringify(accountIds) }) as DailyNet[];
-    },
-
-    async fundingCredits(
-      accountIds: string[], from: string, to: string, base: string,
-    ): Promise<FundingCredit[]> {
-      return db.$client.prepare(queries("funding-credits"))
-        .all({ userId, accountIds: JSON.stringify(accountIds), from, to, base }) as FundingCredit[];
     },
 
     async firstTransactions(accountIds: string[]): Promise<Array<{ accountId: string; date: string }>> {

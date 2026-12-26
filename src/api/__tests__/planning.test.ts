@@ -7,14 +7,11 @@ import { sessionContext, type Permission } from "@/services/operation";
 import { callApi } from "./harness";
 
 /* ---------------------------------------------------------------------------
-   CASHFLOW, BUDGETS AND GOALS OVER HTTP (khipu-private#252), through `callApi` so every
+   CASHFLOW AND BUDGETS OVER HTTP (khipu-private#252), through `callApi` so every
    response is also checked against the spec. What is pinned: the writes and
-   their dry runs, the merge patch that must not clear a Goal's Funding source,
-   a figure that is withheld rather than zero, 404 for someone else's id, and a
-   Permission that is the resource's and not a neighbour's.
+   their dry runs, a figure that is withheld rather than zero, 404 for someone
+   else's id, and a Permission that is the resource's and not a neighbour's.
 --------------------------------------------------------------------------- */
-
-const MERGE = "application/merge-patch+json";
 
 async function owner(permissions: Permission[]) {
   const scope = scopeFor(randomUUID());
@@ -24,16 +21,13 @@ async function owner(permissions: Permission[]) {
 }
 
 const ALL: Permission[] = [
-  "khipu.budgets.write", "khipu.budgets.read", "khipu.goals.write", "khipu.goals.read",
+  "khipu.budgets.write", "khipu.budgets.read",
   "khipu.transactions.read", "khipu.categories.read",
 ];
 
 async function category(scope: ReturnType<typeof scopeFor>, name: string, bucket = "variable") {
   return (await scope.store.categories.create({ name, slug: name.toLowerCase(), bucket })).id;
 }
-
-const patch = (h: Record<string, string>, path: string, body: unknown) =>
-  callApi("PATCH", path, { headers: h, raw: { body: JSON.stringify(body), contentType: MERGE } });
 
 /* -------------------------------- budgets -------------------------------- */
 
@@ -104,81 +98,11 @@ test("A TOKEN WITH ONLY budgets.read CANNOT WRITE, AND ONE WITH ONLY ai.write CA
   })).status, 403, "the AI Permission is not a back door to budgets");
 });
 
-/* ---------------------------------- goals -------------------------------- */
-
 async function savings(scope: ReturnType<typeof scopeFor>, name = "Rainy day") {
   return (await scope.store.accounts.create({
     name, sourceKey: `manual-${randomUUID()}`, institution: null, kind: "savings", currency: "EUR",
   })).id;
 }
-
-test("A GOAL WITH NO FUNDING SOURCE WITHHOLDS PROGRESS RATHER THAN READING ZERO", async () => {
-  const { headers } = await owner(ALL);
-  const made = await callApi("POST", "/api/goals", { headers, json: { name: "Car", target: 5000 } });
-  assert.equal(made.status, 201);
-  const id = (made.body as { id: string }).id;
-  assert.equal(made.headers.get("location"), `/api/goals/${id}`);
-
-  const goals = (await callApi("GET", "/api/goals", { headers })).body as {
-    items: Array<{ id: string; progress: { status: string; reason?: string }; remaining: { status: string };
-      required_per_month: { status: string }; months_to_target: number | null }>;
-    total_progress: { status: string };
-  };
-  const g = goals.items.find((x) => x.id === id)!;
-  assert.equal(g.progress.status, "WITHHELD");
-  assert.match(g.progress.reason ?? "", /funding source/);
-  assert.equal(g.remaining.status, "WITHHELD");
-  assert.equal(g.required_per_month.status, "WITHHELD");
-  assert.equal(g.months_to_target, null);
-  assert.equal(goals.total_progress.status, "WITHHELD", "a sum of nothing is not zero saved");
-});
-
-test("A MERGE PATCH THAT NAMES ONLY THE TARGET KEEPS THE FUNDING; null CLEARS THE DATE", async () => {
-  const { scope, headers } = await owner(ALL);
-  const acct = await savings(scope);
-  const made = await callApi("POST", "/api/goals", {
-    headers, json: { name: "Car", target: 5000, target_date: "2030-01-01", funded_by: [acct] },
-  });
-  const id = (made.body as { id: string }).id;
-
-  const dry = await patch(headers, `/api/goals/${id}?dry_run=true`, { target: 9000 });
-  assert.equal(dry.status, 200);
-  assert.equal((await scope.store.goals.find(id))!.target, 5000);
-
-  assert.equal((await patch(headers, `/api/goals/${id}`, { target: 9000 })).status, 200);
-  const stored = await scope.store.goals.find(id);
-  assert.equal(stored!.target, 9000);
-  assert.equal(stored!.targetDate, "2030-01-01");
-  assert.deepEqual((await scope.store.goals.funding()).map((l) => l.accountId), [acct], "the funding source survived");
-
-  await patch(headers, `/api/goals/${id}`, { target_date: null });
-  assert.equal((await scope.store.goals.find(id))!.targetDate ?? null, null);
-  assert.equal((await patch(headers, `/api/goals/${id}`, { name: null })).status, 400);
-});
-
-test("AN ACCOUNT FUNDS ONE GOAL: THE SECOND LINK IS 422 AND LEAVES THE FIRST GOAL ALONE", async () => {
-  const { scope, headers } = await owner(ALL);
-  const acct = await savings(scope);
-  await callApi("POST", "/api/goals", { headers, json: { name: "A", target: 100, funded_by: [acct] } });
-  const second = await callApi("POST", "/api/goals", { headers, json: { name: "B", target: 100, funded_by: [acct] } });
-  assert.equal(second.status, 422);
-  assert.equal((await scope.store.goals.funding()).length, 1);
-});
-
-test("DELETING A GOAL IS 200, A STRANGER'S GOAL IS 404 AND IS NOT TOUCHED", async () => {
-  const { scope, headers } = await owner(ALL);
-  const theirs = await owner(ALL);
-  const t = await callApi("POST", "/api/goals", { headers: theirs.headers, json: { name: "Theirs", target: 10 } });
-  const tid = (t.body as { id: string }).id;
-  assert.equal((await callApi("DELETE", `/api/goals/${tid}`, { headers })).status, 404);
-  assert.equal((await patch(headers, `/api/goals/${tid}`, { target: 1 })).status, 404);
-  assert.ok(await theirs.scope.store.goals.find(tid));
-
-  const mine = (await callApi("POST", "/api/goals", { headers, json: { name: "Mine", target: 10 } })).body as { id: string };
-  assert.equal((await callApi("DELETE", `/api/goals/${mine.id}?dry_run=true`, { headers })).status, 200);
-  assert.ok(await scope.store.goals.find(mine.id), "a dry run deleted nothing");
-  assert.equal((await callApi("DELETE", `/api/goals/${mine.id}`, { headers })).status, 200);
-});
 
 /* -------------------------------- cashflow -------------------------------- */
 
@@ -211,6 +135,6 @@ test("A MONTH THAT DOES NOT EXIST IS 404, AND A MONTH WITH NO INCOME WITHHOLDS I
 });
 
 test("CASHFLOW NEEDS transactions.read, NOT A NEIGHBOUR'S PERMISSION", async () => {
-  const { headers } = await owner(["khipu.budgets.read", "khipu.goals.read"]);
+  const { headers } = await owner(["khipu.budgets.read", "khipu.subscriptions.read"]);
   assert.equal((await callApi("GET", "/api/cashflow-months", { headers })).status, 403);
 });

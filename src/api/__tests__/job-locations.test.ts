@@ -93,7 +93,6 @@ const post = (path: string | ((c: Ctx) => Promise<string>), json?: unknown): Cas
 
 const CASES: Record<string, Case> = {
   requestPriceRefresh: post("/api/price-refreshes"),
-  suggestGoals: post("/api/goal-suggestions"),
   requestAdviceRefresh: post("/api/advice-refreshes"),
   /* --- #152 --- the newest year past its Wrapped cutoff on the real clock */
   wrapYear: async (c) => {

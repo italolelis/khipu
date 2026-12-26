@@ -84,6 +84,16 @@ export type AboutYouState = {
   horizonYears: number;
   /** The horizon is worked out from a saved retirement date, so it is not this card's to send. */
   horizonDerived: boolean;
+  /** `YYYY-MM-DD` as typed; blank is none. About you's since the Retirement reading left core (#173). */
+  retirementDate: string;
+};
+
+/** A real calendar day as `YYYY-MM-DD`: "2026-02-30" has the shape and is not one. A month
+ *  of 13 is an invalid Date, whose `toISOString` throws, so the time is checked first. */
+const isDay = (d: string) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return false;
+  const t = new Date(`${d}T00:00:00Z`);
+  return !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === d;
 };
 
 export function aboutYouPatch(s: AboutYouState): CardPatch {
@@ -92,6 +102,10 @@ export function aboutYouPatch(s: AboutYouState): CardPatch {
     ...(s.horizonDerived ? [] : [["Investment horizon", s.horizonYears] as [string, number]]),
   ]);
   if (bad) return refuse(`${bad} must be a number.`);
+  const retirementDate = s.retirementDate.trim();
+  if (retirementDate !== "" && !isDay(retirementDate)) {
+    return refuse("The retirement date must be a real day, or blank for none.");
+  }
   if (s.occupation.trim().length > OCCUPATION_MAX) {
     return refuse(`Occupation is at most ${OCCUPATION_MAX} characters.`);
   }
@@ -114,6 +128,8 @@ export function aboutYouPatch(s: AboutYouState): CardPatch {
       netMonthlyIncome: s.netMonthlyIncome,
       riskTolerance: s.riskTolerance,
       ...(s.horizonDerived ? {} : { horizonYears: s.horizonYears }),
+      /* "" CLEARS: the Operation reads an empty date as none, so the horizon goes back to typed. */
+      retirementDate,
     },
   } };
 }

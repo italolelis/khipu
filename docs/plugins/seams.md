@@ -236,3 +236,63 @@ Removed in #179. Code last present at `9e922e2`.
 - **Notes.** `portfolio-brief.ts` is still imported by the advice module, which
   #174 removes; it goes with it. An agent reading the same picture today uses the
   MCP portfolio and net-worth tools, which return finished tables.
+
+### Goals, Retirement and the Insurance placeholder
+
+Removed in #173. Code last present at `9e922e2` (`src/lib/goals/`,
+`src/services/goals.ts`, `src/services/goal-suggestions.ts`, `src/views/Goals.tsx`,
+`src/views/Retirement.tsx`, `src/components/goals/`).
+
+- **Core reads.**
+  - The read model, `getFinanceData` (`src/db/queries.ts`), memoised per request in
+    `lib/goals/read.ts`: accounts and their reported or derived balances (a Goal's
+    progress was the balance of its funding accounts, never stored), holdings, and
+    Reported pensions with pension-kind accounts (the Retirement provision).
+  - Credits into the funding accounts over a window, `reports.fundingCredits`, and
+    each account's first transaction, `reports.firstTransactions`, for a Goal's pace.
+    `fundingCredits` had no other caller and was removed with it.
+  - The cashflow baseline and the cash position, `computeCashPosition`
+    (`src/lib/signals.ts`): living costs, emergency runway and idle cash, for the
+    goal ladder and the emergency-fund candidate.
+  - Commitments ahead: `listSubscriptions`, `forecast`
+    (`src/lib/subscriptions/deadlines.ts`) and property costs and instalments
+    (`store.properties.costs`, `store.properties.instalments`), for sinking funds and
+    known payments.
+  - The portfolio, `analysePortfolio` (`src/lib/portfolio.ts`), for the idle-cash plan.
+  - The profile (`src/lib/profile.ts`): reporting currency, dependants, risk
+    tolerance, horizon, retirement date, expected real return, retirement monthly
+    funding, target retirement income, withdrawal rate and the high-interest-rate
+    threshold. Credit accounts' `interest_rate` for the debt rung.
+  - The tax module's jurisdiction pack (`src/lib/tax/registry.ts`, `Jurisdiction`
+    type) for the ladder's tax-advantaged rung. This read ran from Goals into Tax,
+    not into core.
+  - Writes of its own only: `goals`, `goal_funding`, `state_provisions`.
+- **Events reacted to.** None, read on request. Progress, pace and the projected pot
+  were computed from the read model on each page load, so an import, a sync or a
+  price sync moved them without any event; nothing was stored to refresh.
+- **Core figures contributed to.**
+  - Signals: a Goal falling behind (`lib/goals/signal.ts`) and a retirement shortfall
+    (`lib/goals/retirement-signal.ts`, the `retirement` domain) in the Overview's
+    attention cards, `/insights` and `get_signals`. Both producers are gone and the
+    `retirement` domain with them.
+  - Net worth: no figure. The Retirement reading listed provision that was already
+    inside Net worth's Pensions total; Goals added nothing to any total.
+  - The Plan navigation group, and the Insurance placeholder in it, which read nothing.
+- **Notes.**
+  - Reported pensions STAYED: their `pensions` table is counted by `netWorth`, so
+    dropping it would have changed a core figure. Their Operations moved to
+    `src/services/pensions.ts` with the same endpoints (`/reported-pensions`), their
+    Permission moved from `khipu.goals.write` to `khipu.accounts.write`, and the list
+    and dialog moved to the Net worth page. The double-count check between a Reported
+    and a Funded pension moved to `src/lib/pensions/conflicts.ts`.
+  - State provision was income from a date with no pot, never in net worth, and had
+    no reader but Retirement, so its table went.
+  - The retirement date and the other retirement assumptions stay as profile fields.
+    The date is now edited in Settings' About you; the four other assumptions are
+    editable over `PATCH /profile` only, since the projected-pot card that edited them
+    is gone. `effectiveHorizon` still derives the horizon from the date.
+  - The `khipu.goals.*` Permission family was retired. A token that carries it stays
+    valid and the Permission grants nothing.
+  - A Goal plugin needs, at minimum: account balances by id, credits into a set of
+    accounts over a window, the cashflow baseline, upcoming commitments, and a way to
+    add a finding to the signals report.

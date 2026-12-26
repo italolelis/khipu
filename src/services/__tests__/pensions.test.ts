@@ -3,12 +3,14 @@ import { test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { scopeFor } from "@/lib/scope";
 import { OperationNotFound, OperationRefused, sessionContext } from "@/services/operation";
-import { createPension, deletePension, getRetirement, updatePension } from "@/services/goals";
+import { getNetWorth } from "@/services/net-worth";
+import { createPension, deletePension, updatePension } from "@/services/pensions";
 
 /* ---------------------------------------------------------------------------
    A REPORTED PENSION THROUGH ITS SERVICE (khipu-private#60): recorded with the day its
    provider gave, edited without losing what the form never sends, removed, and
-   never reachable from another reader's scope.
+   never reachable from another reader's scope. Read back through Net worth, the
+   Operation whose total counts it, since the Retirement reading left core (#173).
 --------------------------------------------------------------------------- */
 
 async function fresh() {
@@ -19,14 +21,14 @@ async function fresh() {
 
 const draft = { name: "Policy", kind: "private", currentValue: 18_000, valueDate: "2026-03-31" };
 
-test("a recorded pension reads back with its value and the date the provider gave", async () => {
+test("a recorded pension reads back with its value and the date the provider gave, inside net worth", async () => {
   const { ctx } = await fresh();
   const made = await createPension(ctx, draft);
-  const { provision } = await getRetirement(ctx, undefined);
-  const row = provision.items.find((i) => i.id === made.id)!;
-  assert.equal(row.value, 18_000);
+  const nw = await getNetWorth(ctx, undefined);
+  const row = nw.data.pensions.find((p) => p.id === made.id)!;
+  assert.equal(row.currentValue, 18_000);
   assert.equal(row.valueDate, "2026-03-31");
-  assert.equal(row.basis, "reported");
+  assert.equal(nw.netWorth.pensions, 18_000, "counted under Pensions");
 });
 
 test("a pension with no date, or one in the future, is refused and writes nothing", async () => {
@@ -34,7 +36,7 @@ test("a pension with no date, or one in the future, is refused and writes nothin
   await assert.rejects(() => createPension(ctx, { ...draft, valueDate: "" }), OperationRefused);
   await assert.rejects(() => createPension(ctx, { ...draft, valueDate: "2999-01-01" }), OperationRefused);
   await assert.rejects(() => createPension(ctx, { ...draft, currentValue: -1 }), OperationRefused);
-  assert.equal((await getRetirement(ctx, undefined)).provision.items.length, 0);
+  assert.equal((await getNetWorth(ctx, undefined)).data.pensions.length, 0);
 });
 
 test("an edit changes what it names and keeps the columns the form never sends", async () => {
@@ -70,7 +72,7 @@ test("removing a pension removes it, and nothing else", async () => {
   const a = await createPension(ctx, draft);
   const b = await createPension(ctx, { ...draft, name: "Other" });
   await deletePension(ctx, { id: a.id });
-  const ids = (await getRetirement(ctx, undefined)).provision.items.map((i) => i.id);
+  const ids = (await getNetWorth(ctx, undefined)).data.pensions.map((p) => p.id);
   assert.deepEqual(ids, [b.id]);
 });
 

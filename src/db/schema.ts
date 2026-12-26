@@ -193,8 +193,8 @@ export const accounts = sqliteTable(
   /**
    * Annual rate as a percentage, read by KIND. On a cash account it is what the
    * account PAYS, and drives the idle-cash check. On a `credit` account it is what
-   * the card CHARGES, and decides whether it is high-interest debt on the goal
-   * ladder (`debtsFrom`). One column, two readings; the kind says which.
+   * the card CHARGES; the goal ladder read that until Goals left core (#173), and
+   * the column stays for the card's own record. One column, two readings.
    */
   interestRate: real("interest_rate"),
   /** Identifier at the source system (IBAN, bunq account id) for importers. */
@@ -2220,28 +2220,6 @@ export const pensions = sqliteTable("pensions", {
 });
 
 /* ---------------------------------------------------------------------------
-   STATE PROVISION (khipu-private#63): an entitlement to income in retirement with no pot
-   behind it. THE SHAPE IS THE GUARANTEE. There is no `value`, `balance` or
-   `market_value` column here, so there is nowhere to type a current worth, and
-   the table is deliberately NOT `pensions`: that one carries `current_value`,
-   which `getFinanceData` maps into the shape `netWorth` sums. Nothing maps this
-   table into `FinanceData` at all; its one reader is the Retirement reading.
-   A figure with no pot behind it cannot be a balance, and giving it one would
-   put an invented number into the total this app is least entitled to invent in.
-   `amount` is per `period` ("month" | "year"), in `currency`, from `starts_on`.
---------------------------------------------------------------------------- */
-export const stateProvisions = sqliteTable("state_provisions", {
-  id: text("id").primaryKey(),
-  userId: userId(),
-  name: text("name").notNull(),
-  amount: real("amount").notNull(),
-  period: text("period").notNull(),
-  startsOn: text("starts_on").notNull(),
-  currency: text("currency").notNull(),
-  note: text("note"),
-});
-
-/* ---------------------------------------------------------------------------
    THE TAX PACK'S READER STATE (#46, ADR-0036). Three small tables, and not one
    of them holds a figure Khipu derived: a Form input is recomputed from the
    transactions on every read, so these keep only what the reader SAID.
@@ -2368,54 +2346,6 @@ export const taxOccupations = sqliteTable("tax_occupations", {
   occupation: text("occupation").notNull(),
 }, (t) => [uniqueIndex("tax_occupations_user_year").on(t.userId, t.year)]);
 /* --- end #61 --- */
-
-/* ---------------------------------------------------------------------------
-   What is being saved toward.
-
-   `current` USED TO BE A COLUMN HERE and it was a stored rollup — a number kept
-   beside the money it describes and free to drift from it, which is the shape
-   the grain rule exists to refuse. A Goal now names its Funding source and its
-   progress is read from those accounts, so the two cannot disagree. Nothing
-   writes progress; there is nowhere to write it to.
---------------------------------------------------------------------------- */
-export const goals = sqliteTable("goals", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  name: text("name").notNull(),
-  /** Always in the reader's reporting currency. */
-  target: real("target").notNull(),
-  /** `YYYY-MM-DD`, or null for an open-ended Goal. */
-  targetDate: text("target_date"),
-  note: text("note"),
-  /** What the Goal is FOR, when Khipu created it for a reason: only `"emergency"` so far.
-   *  Null for every Goal a reader made by hand. It is how the emergency candidate is known
-   *  to be taken up without matching on a name. */
-  purpose: text("purpose"),
-});
-
-/**
- * Which accounts fund which Goal.
- *
- * A TABLE RATHER THAN A COLUMN because a Goal can be funded from more than one
- * account — an instant-access pot and the current account it overflows into are
- * one Goal, not two.
- *
- * AND AN ACCOUNT FUNDS AT MOST ONE GOAL, enforced here rather than remembered.
- * A Goal's progress is the whole balance of its funding accounts, so an account
- * linked to two Goals would report its balance as the progress of each and any
- * total across Goals would count that money twice — both figures individually
- * plausible and the sum quietly wrong, which is the failure mode this schema
- * keeps having to design against. Making it structural is the same move
- * `custody` made for coins: impossible rather than discouraged.
- */
-export const goalFunding = sqliteTable("goal_funding", {
-  userId: userId(),
-  goalId: text("goal_id").notNull().references(() => goals.id, { onDelete: "cascade" }),
-  accountId: text("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
-}, (t) => [
-  primaryKey({ columns: [t.goalId, t.accountId] }),
-  uniqueIndex("goal_funding_account").on(t.userId, t.accountId),
-]);
 
 /**
  * The account holder's own settings.

@@ -10,8 +10,10 @@ import { randomUUID } from "node:crypto";
    other two exactly as they were. The patches are the ones the cards build
    (`lib/profile-cards.ts`), sent over HTTP so the spec checks the response too.
 
-   THE FIVE RETIREMENT ASSUMPTIONS ARE ASSERTED ABSENT FROM EVERY PATCH: Goals saves
-   them, and a card holds a copy as old as the page.
+   THE RETIREMENT DATE IS ABOUT YOU'S since Goals and its Retirement reading left core
+   (#173): it is a profile field, and Settings is where it stays editable. The other
+   four retirement assumptions are asserted absent from every patch: nothing in
+   Settings edits them, and a card holds a copy as old as the page.
 --------------------------------------------------------------------------- */
 process.env.KHIPU_KEY = "ef".repeat(32);
 
@@ -23,7 +25,7 @@ const { aboutYouPatch, targetsPatch, thresholdsPatch, numberFromInput } =await i
 import type { ProfilePatch } from "@/lib/profile";
 
 const MERGE = "application/merge-patch+json";
-const RETIREMENT = ["retirementDate", "expectedRealReturn", "retirementMonthlyFunding",
+const RETIREMENT = ["expectedRealReturn", "retirementMonthlyFunding",
   "targetRetirementIncome", "withdrawalRate"];
 
 async function owner() {
@@ -63,7 +65,7 @@ const read = async (headers: Record<string, string>) =>
 const members = (p: Awaited<ReturnType<typeof read>>) => ({
   about: [p.residence, p.tax_answers, p.tax_notes, p.occupation, p.marginal_rate_source,
     p.preferences.dependants, p.preferences.net_monthly_income, p.preferences.risk_tolerance,
-    p.preferences.horizon_years],
+    p.preferences.horizon_years, p.preferences.retirement_date],
   targets: [p.preferences.target_savings_rate, p.preferences.emergency_months],
   flags: [p.preferences.high_interest_rate, p.preferences.idle_cash_rate,
     p.preferences.cash_benchmark_rate, p.preferences.concentration_warn],
@@ -104,7 +106,7 @@ test("SAVING THE THRESHOLDS CARD MOVES THE THRESHOLDS AND NOTHING ELSE", async (
   assert.deepEqual(after.targets, before.targets);
 });
 
-test("SAVING ABOUT YOU MOVES ITS MEMBERS, AND LEAVES THE TARGETS, THE THRESHOLDS AND THE RETIREMENT PLAN", async () => {
+test("SAVING ABOUT YOU MOVES ITS MEMBERS, THE RETIREMENT DATE INCLUDED, AND LEAVES EVERYTHING ELSE", async () => {
   const { headers } = await owner();
   await send(headers, { preferences: {
     targetSavingsRate: 31, highInterestRate: 8, retirementDate: "2055-06-30", withdrawalRate: 3.5,
@@ -114,24 +116,26 @@ test("SAVING ABOUT YOU MOVES ITS MEMBERS, AND LEAVES THE TARGETS, THE THRESHOLDS
   const patch = ok(aboutYouPatch({
     residence: "DE", answers: { jointAssessment: true }, manualRate: false, marginalRate: "",
     taxNotes: "second income abroad", occupation: "Nurse", dependants: 2, netMonthlyIncome: 4200,
-    riskTolerance: "aggressive", horizonYears: 12, horizonDerived: false,
+    riskTolerance: "aggressive", horizonYears: 12, horizonDerived: false, retirementDate: "2050-01-31",
   }));
   assert.equal((await send(headers, patch)).status, 200);
   const after = await read(headers);
 
   assert.deepEqual(members(after).about,
-    ["DE", { jointAssessment: true }, "second income abroad", "Nurse", "DERIVED", 2, 4200, "AGGRESSIVE", 12]);
+    ["DE", { jointAssessment: true }, "second income abroad", "Nurse", "DERIVED", 2, 4200, "AGGRESSIVE", 12, "2050-01-31"]);
   assert.deepEqual(members(after).targets, members(before).targets);
   assert.deepEqual(members(after).flags, members(before).flags);
-  assert.equal(after.preferences.retirement_date, "2055-06-30", "the saved retirement plan survives");
-  assert.equal(after.preferences.withdrawal_rate, 3.5);
+  assert.equal(after.preferences.withdrawal_rate, 3.5, "the other retirement assumptions survive");
+
 });
 
-test("A CARD'S PATCH NEVER NAMES A RETIREMENT ASSUMPTION", () => {
+test("A CARD'S PATCH NEVER NAMES A RETIREMENT ASSUMPTION OTHER THAN THE DATE", () => {
   const about = ok(aboutYouPatch({
     residence: "DE", answers: {}, manualRate: true, marginalRate: "30", taxNotes: "", occupation: "",
     dependants: 0, netMonthlyIncome: 0, riskTolerance: "moderate", horizonYears: 15, horizonDerived: false,
+    retirementDate: "",
   }));
+  assert.equal(about.preferences?.retirementDate, "", "a blank date is sent as none, so clearing it works");
   for (const p of [about, ok(targetsPatch({ targetSavingsRate: 20, emergencyMonths: 6 })),
     ok(thresholdsPatch({ highInterestRate: 7, idleCashRate: 1, cashBenchmarkRate: 2.5, concentrationWarn: 25 }))]) {
     for (const k of RETIREMENT) assert.ok(!(k in (p.preferences ?? {})), `${k} must not be sent from Settings`);
@@ -153,6 +157,7 @@ test("A MANUAL RATE OUTSIDE 0 TO 100 IS REFUSED BEFORE IT IS SENT", () => {
   const r = aboutYouPatch({
     residence: "XX", answers: {}, manualRate: true, marginalRate: "130", taxNotes: "", occupation: "",
     dependants: 0, netMonthlyIncome: 0, riskTolerance: "moderate", horizonYears: 15, horizonDerived: false,
+    retirementDate: "",
   });
   assert.equal(r.ok, false);
 });
@@ -185,7 +190,7 @@ test("THE OTHER RETIREMENT NUMBERS ARE REFUSED OUT OF RANGE: 422, NOTHING STORED
 
 const ABOUT = {
   residence: "XX", answers: {}, taxNotes: "", occupation: "", dependants: 0, netMonthlyIncome: 0,
-  riskTolerance: "moderate", horizonYears: 15, horizonDerived: false,
+  riskTolerance: "moderate", horizonYears: 15, horizonDerived: false, retirementDate: "",
 } as const;
 
 test("A TYPED MANUAL RATE OF 0 IS SAVED AS 0, AN EMPTY BOX AS NO RATE, TEXT IS REFUSED", () => {
@@ -194,6 +199,14 @@ test("A TYPED MANUAL RATE OF 0 IS SAVED AS 0, AN EMPTY BOX AS NO RATE, TEXT IS R
   const bad = aboutYouPatch({ ...ABOUT, manualRate: true, marginalRate: "abc" });
   assert.equal(bad.ok, false);
   assert.match(bad.ok ? "" : bad.message, /must be a number/);
+});
+
+test("ABOUT YOU SENDS A TYPED RETIREMENT DATE, AND REFUSES ONE THAT IS NOT A DAY BEFORE SENDING IT", () => {
+  assert.equal(ok(aboutYouPatch({ ...ABOUT, manualRate: false, marginalRate: "", retirementDate: " 2051-03-31 " }))
+    .preferences?.retirementDate, "2051-03-31");
+  const bad = aboutYouPatch({ ...ABOUT, manualRate: false, marginalRate: "", retirementDate: "2051-02-30" });
+  assert.equal(bad.ok, false);
+  assert.match(bad.ok ? "" : bad.message, /retirement date/i);
 });
 
 test("A CLEARED NUMBER FIELD READS AS NOT A NUMBER AND IS REFUSED, NOT SAVED AS 0", () => {

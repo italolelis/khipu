@@ -13,8 +13,7 @@ import { cn } from "@/lib/utils";
 
 const TABS: Array<[string, string]> = [
   ["overview", "Overview"], ["cashflow", "Cashflow"], ["networth", "Net worth"],
-  ["portfolio", "Portfolio"], ["property", "Property"], ["retirement", "Retirement"],
-  ["goals", "Goals"],
+  ["portfolio", "Portfolio"], ["property", "Property"],
 ];
 
 /* ---------------------------------------------------------------------------

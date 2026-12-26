@@ -107,7 +107,7 @@ async function mustFind(scope: Scope, raw: string): Promise<Job> {
 /* A JOB ROW CARRIES THE DATA OF THE RESOURCE IT WORKED ON, so `khipu.jobs.read`
    alone must not open it (security audit F-8d7b5c8ab0, F-ef87fd4e2a, X-e32b06b322).
    Starting an AI job already demands companion Permissions (`guarded`, ai.ts) because
-   its result names merchants, goals' living costs, holdings; reading the result back
+   its result names merchants, living costs, holdings; reading the result back
    or deleting the row must demand the same, or a token kept off those reads could
    take them from the jobs feed. Each entry names the reads the row's `message` and
    `result` stand for.
@@ -125,7 +125,6 @@ const TX_READS = ["khipu.transactions.read", "khipu.categories.read"] as const;
 export type JobAccess = { read: readonly Permission[]; dismiss?: readonly Permission[] };
 
 export const JOB_KIND_ACCESS: Readonly<Record<string, JobAccess>> = {
-  "ai-goals": { read: ["khipu.goals.read"] },
   advice: { read: ["khipu.read"] },
   prices: { read: ["khipu.portfolio.read"] },
   sync: { read: ["khipu.sources.read"] },

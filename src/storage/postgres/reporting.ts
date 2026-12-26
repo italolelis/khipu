@@ -76,7 +76,6 @@ import type {
   AccountActivityRow,
   AccountOverviewRow,
   DailyNet,
-  FundingCredit,
   LatestBalance,
   /* --- end khipu-private#147 --- */
 
@@ -558,12 +557,6 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
 
     async dailyNets(accountIds: string[]): Promise<DailyNet[]> {
       return read<DailyNet>(queries("daily-nets"), [userId, accountIds]);
-    },
-
-    async fundingCredits(
-      accountIds: string[], from: string, to: string, base: string,
-    ): Promise<FundingCredit[]> {
-      return read<FundingCredit>(queries("funding-credits"), [userId, accountIds, from, to, base]);
     },
 
     async firstTransactions(accountIds: string[]): Promise<Array<{ accountId: string; date: string }>> {

@@ -15,7 +15,7 @@ import { startMcp, textOf, unfilteredTools, type McpHarness } from "./harness";
 const PERMISSIONS: Parameters<typeof startMcp>[0] = {
   permissions: [
     "khipu.transactions.write", "khipu.categories.write", "khipu.rules.write",
-    "khipu.budgets.write", "khipu.goals.write", "khipu.read",
+    "khipu.budgets.write", "khipu.read",
   ],
 };
 
@@ -43,8 +43,7 @@ async function seed(mcp: McpHarness) {
   });
   const rule = (await scope.store.rules.create({ pattern: "supermarkt", categoryId: food })).id;
   await scope.store.budgets.set(spare, 50);
-  const goal = (await scope.store.goals.create({ name: "Holiday", target: 1000 })).id;
-  return { account, savings, food, fun, spare, tx, rule, goal };
+  return { account, savings, food, fun, spare, tx, rule };
 }
 
 /** Everything a write here could touch, as one string to compare before and after. */
@@ -54,8 +53,6 @@ async function snapshot(mcp: McpHarness, s: Seed) {
     txs: await scope.store.transactions.find(s.tx),
     splits: await scope.store.splits.list(s.tx),
     rules: await scope.store.rules.list(),
-    goals: await scope.store.goals.list(),
-    funding: await scope.store.goals.funding(),
     categories: await listCategories(scope),
     budgets: await budgetSummary(scope),
   });
@@ -83,9 +80,6 @@ const CASES: Case[] = [
   { tool: "reapply_rules", operation: "reapplyRules", args: () => ({}) },
   { tool: "set_budget", operation: "setBudget", args: (s) => ({ category_id: s.food, monthly: 200 }) },
   { tool: "clear_budget", operation: "clearBudget", args: (s) => ({ category_id: s.spare }) },
-  { tool: "create_goal", operation: "createGoal", args: (s) => ({ name: "Bike", target: 500, target_date: "2030-01-01", funded_by: [s.savings] }) },
-  { tool: "update_goal", operation: "updateGoal", args: (s) => ({ goal_id: s.goal, target: 1500, name: "Big holiday" }) },
-  { tool: "delete_goal", operation: "deleteGoal", args: (s) => ({ goal_id: s.goal }) },
 ];
 
 type Written = { status: string; confirmation?: string; result: Record<string, unknown> };
@@ -126,14 +120,14 @@ for (const c of CASES) {
 }
 
 test("ANNOTATIONS ARE DECIDED PER OPERATION, ALL FOUR SET", async () => {
-  const mcp = await startMcp({ permissions: ["khipu.transactions.write", "khipu.categories.write", "khipu.rules.write", "khipu.budgets.write", "khipu.goals.write"] });
+  const mcp = await startMcp({ permissions: ["khipu.transactions.write", "khipu.categories.write", "khipu.rules.write", "khipu.budgets.write"] });
   try {
     const { tools } = await mcp.client.listTools();
     const expected: Record<string, [destructive: boolean, idempotent: boolean]> = {
       update_transaction: [false, true], split_transaction: [true, true], create_category: [false, false],
       update_category: [true, true], merge_categories: [true, false], update_rule: [true, true],
       delete_rule: [true, false], reapply_rules: [true, true], set_budget: [false, true],
-      clear_budget: [true, true], create_goal: [false, false], update_goal: [false, true], delete_goal: [true, false],
+      clear_budget: [true, true],
     };
     for (const [name, [destructiveHint, idempotentHint]] of Object.entries(expected)) {
       const t = tools.find((x) => x.name === name);
@@ -155,10 +149,6 @@ test("A DELETE'S PREVIEW SAYS WHAT IT WOULD REMOVE, AND REMOVES NOTHING", async 
     assert.deepEqual((w.result as { deleted: { id: string } }).deleted.id, String(s.rule));
     assert.equal((await mcp.scope.store.rules.list()).length, 1);
 
-    const g = written(await mcp.callTool("delete_goal", { goal_id: s.goal }));
-    assert.equal((g.result as { deleted: { id: string } }).deleted.id, s.goal);
-    assert.equal((await mcp.scope.store.goals.list()).length, 1);
-
     const b = written(await mcp.callTool("clear_budget", { category_id: s.spare }));
     assert.equal((b.result as { deleted: { id: string } }).deleted.id, s.spare);
 
@@ -176,7 +166,6 @@ test("A TOKEN WITHOUT THE PERMISSION GETS A 403 NAMING IT, FOR EVERY TOOL", asyn
       create_category: "khipu.categories.write", update_category: "khipu.categories.write", merge_categories: "khipu.categories.write",
       update_rule: "khipu.rules.write", delete_rule: "khipu.rules.write", reapply_rules: "khipu.rules.write",
       set_budget: "khipu.budgets.write", clear_budget: "khipu.budgets.write",
-      create_goal: "khipu.goals.write", update_goal: "khipu.goals.write", delete_goal: "khipu.goals.write",
     };
     for (const c of CASES) {
       const r = await mcp.callTool(c.tool, c.args(s));

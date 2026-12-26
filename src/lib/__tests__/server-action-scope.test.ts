@@ -478,7 +478,7 @@ test("the directive is the first statement, not a mention of one", () => {
 
   // And the real modules, by name, so the exclusion is not theoretical.
   const files = serverActionFiles();
-  for (const prose of ["src/lib/goals/records.ts", "src/lib/sources/run.ts"]) {
+  for (const prose of ["src/lib/sources/run.ts"]) {
     assert.ok(
       readFileSync(prose, "utf8").includes(DIRECTIVE),
       `${prose} no longer mentions the directive — drop it from this check`,

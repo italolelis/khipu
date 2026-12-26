@@ -96,6 +96,11 @@ export const MOVED_ROUTES: readonly MovedRoute[] = [
      new prefix, so a link from the Overview's notice, a shared preview or an agent's
      memory lands on the same year. A subtree, because the years are dynamic. */
   { from: "/insights/wrapped", to: "/account/wrapped", subtree: true },
+  /* GOALS, RETIREMENT AND THE INSURANCE PLACEHOLDER LEFT CORE (#173, ADR-0044). They
+     have no new home, so a bookmark lands on the Overview rather than on a 404. */
+  { from: "/goals", to: "/" },
+  { from: "/goals/retirement", to: "/" },
+  { from: "/insurance", to: "/" },
 ];
 
 /** One Next `redirects()` entry per move: permanent, query string carried by Next. */
