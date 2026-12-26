@@ -2076,11 +2076,10 @@ test.describe("settings", () => {
     await expect(field).toBeVisible();
   });
 
-  test("the Providers reading carries both a price feed and a model", async ({ page }) => {
-    /* TWO READINGS BECAME ONE, because they were the same shape of thing twice — a
-       provider credential and a choice of model. Both halves are asserted, since
-       "one reading" is only an improvement if neither half was dropped in the
-       merge. */
+  test("the Providers reading carries the price feed", async ({ page }) => {
+    /* IT USED TO CARRY A MODEL TOO, and asserted both halves. Khipu calls no
+       model any more (#180), so the price feed is the whole reading, and what is
+       left to prove is that it still lists what it prices. */
     await page.goto("/settings");
     /* TWO FIGURES AND TWO WORDS, WHICH USED TO BE TWO FIGURES AND ONE. The
        reading's hint beside the heading counts instruments MATCHED to a listing
@@ -2095,7 +2094,6 @@ test.describe("settings", () => {
        securities. The badge is rendered from the fetched rows. */
     await expect(page.getByText(/\d+\/\d+ matched/)).toBeVisible();
     await expect(page.getByText(/\d+\/\d+ priced/)).toBeVisible();
-    await expect(page.getByText(/OpenRouter/).first()).toBeVisible();
   });
 
   test("AN EXPENSIVE FIGURE IS ASKED FOR BY THE PANEL THAT SHOWS IT, and by no other", async ({ page }) => {
@@ -2147,11 +2145,15 @@ test.describe("settings", () => {
     await expect(tabs.getByRole("link")).toHaveText(["Providers", "Your situation", "Preferences"]);
     await expect(tabs.getByRole("link", { name: "Providers", exact: true }))
       .toHaveAttribute("aria-current", "page");
-    await expect(page.getByText("OpenRouter").first()).toBeVisible();
+    /* The price feed's description stands for the Providers panel: it is on that
+       panel and no other, so it leaving the page is what "only the active one is
+       mounted" means. It was the model provider's name until #180 removed it. */
+    const providersOnly = page.getByText(/Daily closes from Yahoo Finance/);
+    await expect(providersOnly).toBeVisible();
 
     await tabs.getByRole("link", { name: "Your situation" }).click();
     await expect(page).toHaveURL(/\/settings\/situation$/);
-    await expect(page.getByText("OpenRouter")).toBeHidden();
+    await expect(providersOnly).toBeHidden();
     // And the strip follows the URL, which is what makes the mark trustworthy.
     await expect(tabs.getByRole("link", { name: "Your situation" }))
       .toHaveAttribute("aria-current", "page");
@@ -2195,7 +2197,6 @@ test.describe("settings", () => {
        is not what answered. */
     await page.goto("/settings/preferences");
     await expect(page.getByText("Display", { exact: true })).toBeVisible();
-    await expect(page.getByText("OpenRouter")).toBeHidden();
   });
 
   test("Settings' and Account's tab strips scroll rather than wrap @responsive", async ({ page }) => {
