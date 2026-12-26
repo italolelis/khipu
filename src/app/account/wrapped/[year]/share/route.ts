@@ -4,7 +4,7 @@ import { getWrappedShare } from "@/services/wrapped";
 import { isShareSize, shareImage } from "./image";
 
 /* ---------------------------------------------------------------------------
-   /insights/wrapped/{year}/share?card=<card>&size=story|square&on=<path>,<path>:
+   /account/wrapped/{year}/share?card=<card>&size=story|square&on=<path>,<path>:
    one shareable card's image of the reader's wrapped year, as a PNG (#160,
    proposal § 11). `card` is money, portfolio, personality or summary, and absent
    means the summary, which is the one image every card shared before each had its own.

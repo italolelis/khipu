@@ -31,9 +31,11 @@
    loads it at build time and `lib/navigation.ts` (which re-exports it, so the
    table stays the one map of the app) pulls in a whole icon set.
 
-   EXACT PATHS ONLY. A `from` is matched whole: `/settings/rules` moving does not
-   move `/settings/rules/12`, and a prefix match would swallow a route that did
-   not move. A move that carries children lists each of them. `moved-routes.test.ts`
+   EXACT PATHS BY DEFAULT. A `from` is matched whole: `/settings/rules` moving does
+   not move `/settings/rules/12`, and a prefix match would swallow a route that did
+   not move. A move that carries children says so with `subtree: true` (#172), which
+   is needed the day the children are dynamic (`/insights/wrapped/2026/share`) and so
+   cannot be listed: it is refused while any page is still left below its source. `moved-routes.test.ts`
    refuses a `from` that still has a page (the redirect would shadow it), a `to`
    with no page, a chain (a `to` that is itself a `from`) and any character Next
    would read as a pattern.
@@ -51,6 +53,12 @@ export interface MovedRoute {
    * unconditional and `from` may have no page.
    */
   whenQuery?: string;
+  /**
+   * THE PATH AND EVERY PATH BELOW IT MOVE (#172), each to the same place under `to`:
+   * `/insights/wrapped/2026/share` lands on `/account/wrapped/2026/share`. One Next entry
+   * with `:path*`, which matches zero or more segments, so the bare path moves too.
+   */
+  subtree?: true;
 }
 
 /* The moves the redesign makes are added by the tickets that move them
@@ -83,6 +91,11 @@ export const MOVED_ROUTES: readonly MovedRoute[] = [
      reader may have kept it. Only the request with the result parameter moves: the bare path is
      Providers now and stays so. Next passes the rest of the query through. */
   { from: "/settings", to: "/sources/connections", whenQuery: "bank" },
+  /* WRAPPED OUTLIVES INSIGHTS AS ACCOUNT'S FOURTH TAB (#172, spec #170). Its list is
+     `/account/wrapped`, and a year's story and its share image keep their shape under the
+     new prefix, so a link from the Overview's notice, a shared preview or an agent's
+     memory lands on the same year. A subtree, because the years are dynamic. */
+  { from: "/insights/wrapped", to: "/account/wrapped", subtree: true },
 ];
 
 /** One Next `redirects()` entry per move: permanent, query string carried by Next. */
@@ -92,7 +105,9 @@ export function movedRedirects(
   source: string; destination: string; permanent: true; has?: { type: "query"; key: string }[];
 }[] {
   return moves.map((m) => ({
-    source: m.from, destination: m.to, permanent: true,
+    source: m.subtree ? `${m.from}/:path*` : m.from,
+    destination: m.subtree ? `${m.to}/:path*` : m.to,
+    permanent: true,
     ...(m.whenQuery ? { has: [{ type: "query" as const, key: m.whenQuery }] } : {}),
   }));
 }
@@ -102,15 +117,17 @@ const PATTERN_SYNTAX = /[:*()?{}[\]+\\]/;
 
 /**
  * The problems with a list of moves, as sentences; empty when it is sound.
- * `routeExists` is the caller's answer to "is there a page at this path" so the
- * check is the same over the real list and over a list a test supplies.
+ * `routeExists` is the caller's answer to "is there a page at this path" and
+ * `routeBelow` to "is there a page anywhere under it", so the check is the same over
+ * the real list and over a list a test supplies.
  */
 export function movedRouteProblems(
   moves: readonly MovedRoute[], routeExists: (path: string) => boolean,
+  routeBelow: (path: string) => boolean = () => false,
 ): string[] {
   const problems: string[] = [];
   const froms = new Set<string>();
-  for (const { from, to, whenQuery } of moves) {
+  for (const { from, to, whenQuery, subtree } of moves) {
     if (!from.startsWith("/") || !to.startsWith("/")) problems.push(`${from} -> ${to}: paths start with "/"`);
     if (PATTERN_SYNTAX.test(from)) problems.push(`${from}: a source with pattern syntax is not an exact path`);
     if (whenQuery !== undefined && PATTERN_SYNTAX.test(whenQuery)) {
@@ -123,6 +140,11 @@ export function movedRouteProblems(
     if (froms.has(id)) problems.push(`${from}: listed twice`);
     froms.add(id);
     if (whenQuery === undefined && routeExists(from)) problems.push(`${from}: still has a page, so the redirect would shadow it`);
+    /* A SUBTREE SHADOWS EVERYTHING UNDER IT, so a page left down there is the same fault. And
+       it carries no condition: `has` would have to hold for every child, which is a second
+       kind of move nobody has asked for. */
+    if (subtree && routeBelow(from)) problems.push(`${from}: still has a page below it, so the subtree redirect would shadow it`);
+    if (subtree && whenQuery !== undefined) problems.push(`${from}: a subtree move cannot be conditional on a query`);
     if (!routeExists(to)) problems.push(`${from} -> ${to}: ${to} is not a route`);
   }
   for (const { from, to } of moves) {

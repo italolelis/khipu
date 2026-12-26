@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { wrapMyYear } from "@/app/insights/wrapped/actions";
+import { wrapMyYear } from "@/app/account/wrapped/actions";
 import { callAction } from "@/lib/call-action";
 import { useRefresh } from "@/lib/use-refresh";
 import type { WrapSource } from "@/services/wrapped";
@@ -58,7 +58,7 @@ function freshness(s: WrapSource, today: string): string {
   return s.willSync ? last : `${last} It is not connected, so wrapping cannot sync it.`;
 }
 
-export function PreWrap({ year, today, sources, stage, closeHref = "/insights" }: {
+export function PreWrap({ year, today, sources, stage, closeHref = "/account/wrapped" }: {
   year: number;
   /** The frame's colours, from the design this year will be wrapped under. */
   stage: StageColours;

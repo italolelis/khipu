@@ -89,7 +89,7 @@ const config: NextConfig = {
     /* THE SHARE IMAGE'S FONTS, read with `readFile` by the share route's `image.tsx`:
        TTF copies of the design's OFL faces, because Satori cannot read woff2. Same
        reason as above; without them every share fails with ENOENT in the image. */
-    "/insights/wrapped/**": ["./src/wrapped/share/fonts/*/*.ttf"],
+    "/account/wrapped/**": ["./src/wrapped/share/fonts/*/*.ttf"],
     /* --- end #160 --- */
   },
 

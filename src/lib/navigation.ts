@@ -37,6 +37,8 @@ import {
 } from "lucide-react";
 /* The three groups' own marks (#110), on their own line so a neighbouring edit to the list above does not meet this one. */
 import { Banknote, Compass, TrendingUp } from "lucide-react";
+/* Account's Wrapped tab (#172), on its own line for the same reason. */
+import { Gift } from "lucide-react";
 
 export type NavStatus = "ready" | "soon";
 
@@ -678,8 +680,8 @@ export const SETTINGS_NAV: SubNav = {
 };
 
 /**
- * Account's three readings, in the order every comparable uses: who you are, how
- * you get in, what you have handed out.
+ * Account's four readings, in the order every comparable uses: who you are, how
+ * you get in, what you have handed out, and then your wrapped years.
  *
  * THE KEYS ARE THE ROUTES. Security exists only where Khipu holds the credentials
  * (Auth0 with sign-in on): under OIDC or with no sign-in its route sends the reader
@@ -692,6 +694,12 @@ export const ACCOUNT_VIEWS: SubSection[] = [
     blurb: "How you get in: passkeys, password, Google, and the second step." },
   { key: "tokens", label: "Access tokens", icon: Plug,
     blurb: "Tokens you have given to scripts and agents, and what each can do." },
+  /* WRAPPED OUTLIVES INSIGHTS HERE (#172, spec #170). It is the reader's own year told back
+     to them, which is theirs the way a profile is, and Insights is leaving core. Last,
+     because it is the tab a reader visits once a year. A year's story stays frameless at
+     `/account/wrapped/{year}`; `/insights/wrapped/**` redirects (`MOVED_ROUTES`). */
+  { key: "wrapped", label: "Wrapped", icon: Gift,
+    blurb: "Each year Khipu has wrapped for you, and the ones ready to wrap." },
 ];
 
 export const ACCOUNT_NAV: SubNav = {
