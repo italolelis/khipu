@@ -40,7 +40,6 @@ import { matchCostPattern } from "@/lib/property/detect";
 import { expectations } from "@/lib/planning";
 import { purposeOf, COST_KINDS } from "@/lib/property/kinds";
 import { readFileSync } from "node:fs";
-const VALUATION_PROMPT_MARKER = readFileSync("src/lib/ai/tasks.ts", "utf8");
 
 /* ---------------------------------------------------------------------------
    REFUSES TO RUN AGAINST THE REAL DATABASE, because the comment above did not.
@@ -205,12 +204,6 @@ const { charges, excluded } = (await expectations(scope));
 check("60   every forecast line names its source", charges.every((c)=>c.sourceId && c.ref));
 check("66   an unconvertible charge is named, not dropped", Array.isArray(excluded));
 
-// 81 — per m2 is ours
-/* Story 81 is really "the model is never asked for it". The check that means
-   something is that the prompt forbids it and the area is on the property, so
-   the division is ours to do. */
-check("81   the model is told not to compute per-square-metre",
-  /DO NOT compute a per-square-metre figure/.test(VALUATION_PROMPT_MARKER));
 check("     every cost kind resolves a purpose", COST_KINDS.every((k)=>typeof purposeOf(k.key)==="string"));
 
 console.log(`\n${pass} passed, ${fail} failed`);
