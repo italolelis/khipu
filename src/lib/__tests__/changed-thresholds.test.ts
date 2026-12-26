@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_PREFERENCES } from "@/lib/preferences";
-import { changedThresholds, THRESHOLD_FIELDS } from "@/lib/profile-cards";
+import { changedThresholds, THRESHOLD_FIELDS, type ThresholdsState } from "@/lib/profile-cards";
 
 /* khipu-private#437: which Thresholds the reader has moved off their defaults. Expected values are
    literals from DEFAULT_PREFERENCES' documented defaults, not recomputed. */
@@ -30,7 +30,7 @@ test("ALL CHANGED: ALL THREE, IN FIELD ORDER", () => {
 test("THE HIGH-INTEREST DEBT RATE IS NOT A THRESHOLD THE CARD OFFERS", () => {
   // Nothing reads it since Goals left (ADR-0044): a moved value is stored, not listed.
   assert.ok(!THRESHOLD_FIELDS.some((f) => (f.key as string) === "highInterestRate"));
-  assert.deepEqual(changedThresholds({ ...DEFAULT_PREFERENCES, highInterestRate: 9 }), []);
+  assert.deepEqual(changedThresholds({ ...DEFAULT_PREFERENCES, highInterestRate: 9 } as ThresholdsState), []);
 });
 
 test("A VALUE PUT BACK TO ITS DEFAULT LEAVES THE LIST", () => {
