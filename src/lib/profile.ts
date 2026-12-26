@@ -1,6 +1,5 @@
 import { invalidate } from "@/lib/cache";
-import { DEFAULT_PREFERENCES, effectiveHorizon, type Preferences } from "@/lib/preferences";
-import { today } from "@/lib/subscriptions/cadence";
+import { DEFAULT_PREFERENCES, type Preferences } from "@/lib/preferences";
 import type { Scope } from "@/lib/scope";
 
 export { DEFAULT_PREFERENCES } from "@/lib/preferences";
@@ -139,25 +138,4 @@ export async function saveProfile(scope: Scope, patch: ProfilePatch): Promise<Pr
   await scope.store.meta.save(next);
   invalidate();
   return getProfile(scope);
-}
-
-/**
- * The profile as prose, for the analysis layer.
- *
- * Deliberately omits anything the model cannot act on. Risk tolerance and
- * horizon are included because they change what advice is appropriate; the
- * display preferences are not, because they change nothing about the finances.
- */
-export function profileBrief(p: Profile): string {
-  const bits: string[] = [`Reporting currency ${p.currency}.`];
-  bits.push(
-    `Risk tolerance: ${p.preferences.riskTolerance}. ` +
-    `Investment horizon: about ${effectiveHorizon(p.preferences, today()).years} years.`,
-  );
-  bits.push(
-    `They target a ${p.preferences.targetSavingsRate}% savings rate and an emergency fund ` +
-    `covering ${p.preferences.emergencyMonths} months of living costs.`,
-  );
-  if (p.taxNotes) bits.push(`In their own words: ${p.taxNotes}`);
-  return bits.join(" ");
 }
