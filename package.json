@@ -52,8 +52,7 @@
     "auth0:branding": "tsx scripts/auth0-branding.ts",
     "auth0:mfa": "tsx scripts/auth0-mfa.ts",
     "auth0:tenant": "tsx scripts/auth0-tenant.ts",
-    "hooks": "git config core.hooksPath .githooks",
-    "valuation:check": "tsx scripts/valuation-check.ts"
+    "hooks": "git config core.hooksPath .githooks"
   },
   "dependencies": {
     "@auth0/nextjs-auth0": "^4.25.0",

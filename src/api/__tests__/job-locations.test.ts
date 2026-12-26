@@ -53,7 +53,7 @@ async function owner(): Promise<Ctx> {
     accountId: account.id, date: "2026-01-02", amount: -5, description: "COFFEE SHOP", externalId: "t1",
   });
   /* ENOUGH FOR EVERY OPERATION'S PRECONDITIONS: a few categories to file into or group,
-     and two months of one category's spending, which the budget plan wants. */
+     and two months of one category's spending. */
   const cats: string[] = [];
   for (const [name, slug] of [["Food", "food"], ["Coffee", "coffee"], ["Lunch", "lunch"]] as const) {
     cats.push((await scope.store.categories.create({ name, slug, bucket: "variable" })).id);
@@ -68,14 +68,6 @@ async function owner(): Promise<Ctx> {
   await saveProfile(scope, { preferences: { netMonthlyIncome: 3000 } });
   const t = await createToken(sessionContext(scope), { signIn: { auth: "off" }, name: "agent", permissions: [...ALL_PERMISSIONS] });
   return { scope, headers: { authorization: `Bearer ${t.secret}` } };
-}
-
-const id = (r: Reply) => (r.body as { id: number | string }).id;
-
-async function created(c: Ctx, path: string, json: unknown): Promise<number | string> {
-  const r = await callApi("POST", path, { headers: c.headers, json });
-  assert.equal(r.status, 201, `${path}: ${JSON.stringify(r.body)}`);
-  return id(r);
 }
 
 /** A stub bank, connected, so a sync has something to start. */
@@ -102,25 +94,7 @@ const post = (path: string | ((c: Ctx) => Promise<string>), json?: unknown): Cas
 const CASES: Record<string, Case> = {
   requestPriceRefresh: post("/api/price-refreshes"),
   suggestGoals: post("/api/goal-suggestions"),
-  requestBudgetPlan: post("/api/budget-plan-suggestions"),
   requestAdviceRefresh: post("/api/advice-refreshes"),
-  requestValuationResearch: post(
-    async (c) => `/api/properties/${await created(c, "/api/properties", {
-      name: "Flat", country_code: "DE", purchase_price: 400000, contract_date: "2025-06-01",
-    })}/valuation-researches`,
-    {},
-  ),
-  lookUpTerms: async (c) => {
-    const sub = await created(c, "/api/subscriptions", { name: "Gym", amount: 30, cycle: "MONTHLY", kind: "MEMBERSHIP" });
-    return { reply: await callApi("POST", "/api/subscription-term-lookups?dry_run=true", {
-      headers: c.headers, json: { subscription_ids: [sub] },
-    }) };
-  },
-  requestNewsCheck: async (c) => {
-    const employer = await created(c, "/api/employers", { name: "Acme Widgets" });
-    await callApi("PUT", `/api/employers/${employer}/news-watch`, { headers: c.headers, json: { watching: true } });
-    return { reply: await callApi("POST", `/api/employers/${employer}/news-checks?dry_run=true`, { headers: c.headers }) };
-  },
   /* --- #152 --- the newest year past its Wrapped cutoff on the real clock */
   wrapYear: async (c) => {
     const { today } = await import("@/lib/clock");
@@ -140,7 +114,7 @@ const CASES: Record<string, Case> = {
 
 test("THE SPEC'S 202s ARE EXACTLY THE ONES THIS TEST KNOWS HOW TO START", () => {
   const ids = twoHundredAndTwos().map((o) => o.operationId).sort();
-  assert.ok(ids.length >= 9, `only ${ids.length} 202s found; the spec read lost its place`);
+  assert.ok(ids.length >= 5, `only ${ids.length} 202s found; the spec read lost its place`);
   assert.deepEqual(ids, Object.keys(CASES).sort(),
     "an operation that answers 202 needs a case here, and a case needs an operation");
 });

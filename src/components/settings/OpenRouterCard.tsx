@@ -1,12 +1,10 @@
 "use client";
 import { useState, useTransition } from "react";
-import { Brain, CheckCircle2, Circle, Eye, KeyRound, Loader2 } from "lucide-react";
+import { Brain, CheckCircle2, Circle, KeyRound, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { connectOpenRouter, saveAiModels } from "@/app/ai/actions";
-import { WithAmounts } from "@/components/ui/money";
-import { useDeferredRead } from "@/lib/use-deferred-read";
 import type { ConnectionView } from "./SourceCard";
 
 const field = "w-full rounded-lg border border-border bg-background px-3 py-2 text-[13px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
@@ -67,7 +65,6 @@ export function OpenRouterCard({
 }) {
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [showSnap, setShowSnap] = useState(false);
   const [replacing, setReplacing] = useState(false);
   /* ITS OWN TRANSITION, because the replace form sits beside "Save models":
      sharing `pending` would read "Verifying…" under a key nobody sent while
@@ -81,14 +78,6 @@ export function OpenRouterCard({
     // Fold only on success: a refused key leaves the field open to try again.
     if (r.ok) setReplacing(false);
   });
-
-  /* BUILT WHEN IT IS ASKED FOR, AND IT USED TO BE BUILT EVERY TIME. The text is
-     the whole read model — `getFinanceData`, net worth, the month's cashflow,
-     the runway — and it sat in a prop behind a disclosure that starts closed,
-     so every visit to any settings panel paid for a string almost nobody
-     unfolds (khipu-private#188). `enabled` is the toggle itself, so the cost lands on the
-     click that wants it and never before. */
-  const preview = useDeferredRead<{ snapshot: string }>("/internal/ai/snapshot", showSnap);
 
   return (
     <Card>
@@ -163,28 +152,6 @@ export function OpenRouterCard({
           <p className={`text-[12.5px] ${msg.ok ? "text-[var(--pos)]" : "text-[var(--neg)]"}`}>{msg.text}</p>
         )}
 
-        <div className="rounded-lg border border-dashed border-border px-3.5 py-3">
-          <button onClick={() => setShowSnap((v) => !v)}
-            className="flex items-center gap-1.5 text-[12.5px] font-medium hover:underline">
-            <Eye className="size-3.5" /> {showSnap ? "Hide" : "Show"} exactly what gets sent
-          </button>
-          <p className="mt-1 text-[11.5px] leading-relaxed text-muted-foreground">
-            Rule suggestions send merchant strings only. The insights analysis sends the brief
-            below — computed findings, aggregate figures, your account names with balances and
-            your holdings by name. No merchant names, no individual transactions, no IBANs.
-          </p>
-          {showSnap && (
-            /* THREE STATES AND THEY ARE SAID APART. An empty box would read as
-               "nothing is sent", which is the one thing this disclosure must
-               never imply by accident — AGENTS.md § A FIGURE THAT IS NOT THERE:
-               the reason names the condition. */
-            <pre className="mt-2.5 max-h-72 overflow-auto rounded bg-surface-2 p-3 font-mono text-[10.5px] leading-relaxed whitespace-pre-wrap">
-              {preview.error
-                ? "Khipu could not build the preview just now. Reload to try again."
-                : preview.value ? <WithAmounts text={preview.value.snapshot} /> : "Building the preview…"}
-            </pre>
-          )}
-        </div>
       </CardContent>
     </Card>
   );

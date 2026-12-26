@@ -6,7 +6,6 @@ import {
   listCategories, proposeBudgets, setBudget,
 } from "@/lib/categories";
 import { budgetVariance } from "@/lib/selectors";
-import { validateBudgetPlan } from "@/lib/ai/validate";
 import type { CategoryRow } from "@/lib/categories";
 
 /* ---------------------------------------------------------------------------
@@ -381,70 +380,4 @@ test("a reconstructed line with no id still matches its budget by name", async (
     period, [{ categoryId: rent.id, category: "Rent", monthly: 1_200 }], (await listCategories(scope)),
   );
   assert.equal(only!.actual, 1_200);
-});
-
-/* ---------------------------- the model's plan --------------------------- */
-
-test("A MODEL'S PLAN THAT CAPS A PARENT BELOW ITS OWN CHILDREN IS FLAGGED, NOT FIXED", () => {
-  /* The same disagreement one step earlier, and the same refusal: which of the
-     three figures the model meant is not knowable from here, so moving one
-     would hand the reader a number nobody chose. The proposals are still
-     offered — this is a reading, not a rejection. */
-  const stats = [
-    { categoryId: "p", name: "Food & drinks", typical: 400, low: 380, high: 430, months: 6, parentId: null },
-    { categoryId: "k1", name: "Coffee", typical: 60, low: 50, high: 70, months: 6, parentId: "p" },
-    { categoryId: "k2", name: "Groceries", typical: 300, low: 280, high: 330, months: 6, parentId: "p" },
-  ];
-  const { checked, planFlags } = validateBudgetPlan([
-    { categoryId: "p", monthly: 400, intent: "hold", reasoning: "the area" },
-    { categoryId: "k1", monthly: 200, intent: "trim", reasoning: "less coffee" },
-    { categoryId: "k2", monthly: 350, intent: "hold", reasoning: "food is food" },
-  ], stats, { income: 3_000, targetSavingsRate: 10 });
-
-  const disagreement = planFlags.find((f) => /disagrees with itself/.test(f));
-  assert.ok(disagreement, "a plan that cannot hold was offered with nothing said");
-  assert.match(disagreement, /Food & drinks is proposed at 400/);
-  assert.match(disagreement, /proposed at 550 between them/);
-  assert.match(disagreement, /Coffee 200, Groceries 350/);
-
-  assert.deepEqual(
-    checked.map((c) => c.proposed), [400, 200, 350], "and every figure is shown as it came",
-  );
-});
-
-test("a sub-limit is not added to the plan's total, and sits under the figure it is inside", () => {
-  /* `Food & drinks` at 500 holding a 100 sub-limit is 500 of plan, not 600 —
-     the same partition `budgetSummary` uses, so the two screens cannot report
-     different totals for the same set of budgets. */
-  const stats = [
-    { categoryId: "k1", name: "Coffee", typical: 60, low: 50, high: 70, months: 6, parentId: "p" },
-    { categoryId: "p", name: "Food & drinks", typical: 400, low: 380, high: 430, months: 6, parentId: null },
-  ];
-  const { checked, planFlags } = validateBudgetPlan([
-    { categoryId: "k1", monthly: 100, intent: "hold", reasoning: "a habit" },
-    { categoryId: "p", monthly: 500, intent: "hold", reasoning: "the area" },
-  ], stats, { income: 550, targetSavingsRate: 20 });
-
-  assert.deepEqual(checked.map((c) => c.name), ["Food & drinks", "Coffee"]);
-  assert.deepEqual(checked.map((c) => c.withinId), [null, "p"]);
-  assert.match(
-    planFlags.find((f) => /totals/.test(f))!, /totals 500 against 550/,
-    "the sub-limit was counted twice against the income",
-  );
-});
-
-test("and with no parents in the plan nothing about it changes", () => {
-  /* Which is every plan on a database with no Subcategories. */
-  const stats = [
-    { categoryId: "a", name: "Rent", typical: 1_200, low: 1_200, high: 1_200, months: 6 },
-    { categoryId: "b", name: "Groceries", typical: 400, low: 380, high: 430, months: 6 },
-  ];
-  const { checked, planFlags } = validateBudgetPlan([
-    { categoryId: "a", monthly: 1_200, intent: "hold", reasoning: "contractual" },
-    { categoryId: "b", monthly: 400, intent: "hold", reasoning: "as is" },
-  ], stats, { income: 3_000, targetSavingsRate: 20 });
-
-  assert.deepEqual(checked.map((c) => c.name), ["Rent", "Groceries"]);
-  assert.deepEqual(checked.map((c) => c.withinId), [null, null]);
-  assert.deepEqual(planFlags, [], "1,600 against 3,000 leaves 47%, and nothing else is wrong");
 });

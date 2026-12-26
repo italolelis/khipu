@@ -114,14 +114,12 @@ import type {
   EmployerPatch,
   GrantPatch,
   NewEmployer,
-  NewFinancingEvent,
   NewGrant,
   NewLiquidation,
   NewRule,
   NewTranche,
   RulePatch,
   StoredEmployer,
-  StoredFinancingEvent,
   StoredGrant,
   StoredLiquidation,
   StoredRule,
@@ -1480,26 +1478,6 @@ export function createStore(userId: UserId): Store {
       async remove(id: number): Promise<void> {
         db.delete(schema.tranches).where(and(
           eq(schema.tranches.userId, userId), eq(schema.tranches.id, id),
-        )).run();
-      },
-    },
-
-    financingEvents: {
-      async list(): Promise<StoredFinancingEvent[]> {
-        return db.select().from(schema.financingEvents)
-          .where(eq(schema.financingEvents.userId, userId))
-          // `on` is NOT NULL. Newest announcement first, `id` breaking the tie.
-          .orderBy(desc(schema.financingEvents.on), desc(schema.financingEvents.id)).all();
-      },
-
-      async create(event: NewFinancingEvent): Promise<StoredFinancingEvent> {
-        return db.insert(schema.financingEvents).values({ ...event, userId }).returning().get();
-      },
-
-      async removeFor(employerId: number): Promise<void> {
-        db.delete(schema.financingEvents).where(and(
-          eq(schema.financingEvents.userId, userId),
-          eq(schema.financingEvents.employerId, employerId),
         )).run();
       },
     },

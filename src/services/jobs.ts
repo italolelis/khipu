@@ -126,11 +126,7 @@ export type JobAccess = { read: readonly Permission[]; dismiss?: readonly Permis
 
 export const JOB_KIND_ACCESS: Readonly<Record<string, JobAccess>> = {
   "ai-goals": { read: ["khipu.goals.read"] },
-  "ai-budgets": { read: ["khipu.budgets.read", ...TX_READS] },
   advice: { read: ["khipu.read"] },
-  "equity-news": { read: ["khipu.equity.read"] },
-  "subscription-terms": { read: ["khipu.subscriptions.read"] },
-  "property-valuation": { read: ["khipu.property.read"] },
   prices: { read: ["khipu.portfolio.read"] },
   sync: { read: ["khipu.sources.read"] },
   wrap: { read: ["khipu.wrapped.read"] },

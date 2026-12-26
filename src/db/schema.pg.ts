@@ -849,30 +849,11 @@ export const employers = pgTable("employers", {
   priceSource: text("price_source"),
   leftOn: text("left_on"),
   website: text("website"),
-  watchNews: boolean("watch_news").notNull().default(false),
-  newsCheckedAt: text("news_checked_at"),
   note: text("note"),
   createdAt: integer("created_at").notNull().default(now),
 }, (t) => [
   /* One row per company, per reader, enforced rather than intended. */
   uniqueIndex("employers_name").on(t.userId, t.name),
-]);
-
-export const financingEvents = pgTable("financing_events", {
-  id: serial("id").primaryKey(),
-  userId: userId(),
-  employerId: integer("employer_id").notNull()
-    .references(() => employers.id, { onDelete: "cascade" }),
-  event: text("event").notNull(),
-  on: text("on").notNull(),
-  url: text("url").notNull(),
-  source: text("source").notNull(),
-  valuation: doublePrecision("valuation"),
-  valuationCurrency: text("valuation_currency"),
-  foundAt: text("found_at").notNull(),
-  createdAt: integer("created_at").notNull().default(now),
-}, (t) => [
-  uniqueIndex("financing_events_url").on(t.userId, t.employerId, t.url),
 ]);
 
 export const grants = pgTable("grants", {

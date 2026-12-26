@@ -233,7 +233,7 @@ test("a deadline nineteen months out is not news yet, because the renewal date s
 
 test("A GAP IN THE DATA IS NOT AN ACTION, so it is a footnote and not the headline", () => {
   /* "2 commitments with no notice period recorded" is worth saying — it is the
-     prompt to look the terms up — but on a quiet week it was the only thing in
+     prompt to find the terms — but on a quiet week it was the only thing in
      "Worth acting on", so a 193px card sat above the list to hold one grey
      line. */
   const withGapOnly = reading(draw([sub()], [insight({
@@ -245,7 +245,6 @@ test("A GAP IN THE DATA IS NOT AN ACTION, so it is a footnote and not the headli
 
   assert.doesNotMatch(withGapOnly, /Worth acting on/);
   assert.match(withGapOnly, /2 commitments have no notice period recorded/);
-  assert.match(withGapOnly, /Look up all 2/);
 });
 
 test("and a real finding does open Worth acting on, with the days left on it", () => {

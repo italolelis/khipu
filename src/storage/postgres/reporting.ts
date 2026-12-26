@@ -327,7 +327,7 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
 
     /* --- khipu-private#145 ------------------------------------------------------------
        NOT ONE COERCION IN THIS BLOCK, AND THAT IS THE POINT OF THE CASTS BEING
-       IN THE `.sql` FILES. `watch_news` and the transaction page's three flags
+       IN THE `.sql` FILES. The transaction page's three flags
        are real booleans here, which `pg` parses to JavaScript booleans, so the
        SQLite half is the one that widens — the reverse of every `count(*)`,
        which is `bigint` here and needs `::int` in the query. Both directions are

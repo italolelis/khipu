@@ -476,9 +476,9 @@ test("the directive is the first statement, not a mention of one", () => {
     "a directive below a comment block was not recognised — every file here opens with one",
   );
 
-  // And the three real modules, by name, so the exclusion is not theoretical.
+  // And the real modules, by name, so the exclusion is not theoretical.
   const files = serverActionFiles();
-  for (const prose of ["src/lib/equity-news.ts", "src/lib/goals/records.ts", "src/lib/sources/run.ts"]) {
+  for (const prose of ["src/lib/goals/records.ts", "src/lib/sources/run.ts"]) {
     assert.ok(
       readFileSync(prose, "utf8").includes(DIRECTIVE),
       `${prose} no longer mentions the directive — drop it from this check`,

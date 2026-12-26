@@ -18,7 +18,6 @@ import type { ValuationConflict } from "@/lib/property/conflicts";
 import type { DismissedProposal, HoldingReading, UnlinkedInstalment } from "@/lib/property";
 import type { InstalmentProposal } from "@/lib/property/series";
 import { SeriesProposals } from "@/components/property/SeriesProposals";
-import { ValuationAssist } from "@/components/property/ValuationAssist";
 import { CostDialog } from "@/components/property/CostDialog";
 import { PropertyLoans } from "@/components/property/PropertyLoans";
 import { PropertyInstalments } from "@/components/property/PropertyInstalments";
@@ -60,7 +59,7 @@ import { PROPERTY_VIEWS } from "@/lib/navigation";
 
 export function PropertyDetail({
   property, reading: readingKey, options, costOptions, proposals, dismissedProposals, seriesProposals,
-  aiConnected, holding, unlinked, currencies, conflicts = [], taxRow = null,
+  holding, unlinked, currencies, conflicts = [], taxRow = null,
 }: {
   property: PropertyInBase;
   /** Which reading this route is, from the segment beneath the record (ADR-0030). */
@@ -72,7 +71,6 @@ export function PropertyDetail({
   proposals: CostProposal[];
   dismissedProposals: DismissedProposal[];
   seriesProposals: InstalmentProposal[];
-  aiConnected: boolean;
   /**
    * The holding period of the READER'S RESIDENCE applied to this property: a date,
    * or the reason there is none, plus the treaty notice on a property abroad.
@@ -363,15 +361,6 @@ export function PropertyDetail({
               }
             />
           </>
-        }
-        assist={
-          <ValuationAssist
-            propertyId={p.id}
-            currency={p.currency}
-            areaSqm={p.areaSqm}
-            connected={aiConnected}
-            onDone={(m) => { setFlash(m); refresh(); }}
-          />
         }
       >
         {/* WHAT THE OPEN READING IS FOR, which a one-word rail label cannot carry.

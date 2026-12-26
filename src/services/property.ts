@@ -1,6 +1,6 @@
 /* ---------------------------------------------------------------------------
    PROPERTY, AS A SERVICE (khipu-private#254): properties, their costs and cost proposals,
-   their valuations, and the research of a property's value, which is a job.
+   and their valuations.
    Loans and instalments (khipu-private#255) are the last two sections, on the same wrapper and
    the same refusals; `app/property/loan-actions.ts` is their screen adapter.
 
@@ -23,18 +23,11 @@
    chosen or newest manual valuation beside each model or index estimate more than
    ten per cent away. The property is still carried at the manual figure.
 
-   RESEARCH IS A JOB (ADR-0009): it calls a model and waits on the network. The
-   claim is an Operation, the work is not part of its transaction, and the result
-   is read from the job. NOTHING IS SAVED BY RESEARCHING: recording the answer is
-   `saveResearchedValuation`, through the same `recordValuation` as every estimate,
-   so a researched figure cannot become an asset value by a new door.
+   NO MODEL IS ASKED WHAT A PROPERTY IS WORTH (#170, removed in #179). An estimate
+   arrives through `saveValuation` like any other; older rows a model researched
+   keep their `model` method and are still never counted as an asset value.
 --------------------------------------------------------------------------- */
-import { getAiConfig, recordCall } from "@/lib/ai/config";
-import { researchValuation } from "@/lib/ai/tasks";
-import {
-  validateValuation, valuationWorthOffering, type CheckedValuation,
-} from "@/lib/ai/validate";
-import { getProfile, profileBrief } from "@/lib/profile";
+import { getProfile } from "@/lib/profile";
 import * as property from "@/lib/property";
 import { getJurisdiction } from "@/lib/tax/registry";
 import { qualify } from "@/lib/tax/pack";
@@ -53,16 +46,13 @@ import {
   type PropertyRow,
 } from "@/lib/property/present";
 import type { InstalmentProposal } from "@/lib/property/series";
-import { getCredentials, hasCredentials } from "@/lib/sources/credentials";
 import type { Scope } from "@/lib/scope";
-import { assertAiEnabled } from "./ai-switch";
-import { defineJobOperation, type JobView } from "./jobs";
 import {
-  assertMay, defineOperation, OperationNotFound, OperationRefused, type Ctx, type RunOptions,
+  defineOperation, OperationNotFound, OperationRefused, type Ctx,
 } from "./operation";
 
 export type {
-  CheckedValuation, CostInput, CostView, InstalmentInput, InstalmentKind, InstalmentView,
+  CostInput, CostView, InstalmentInput, InstalmentKind, InstalmentView,
   LoanEventInput, LoanInput, LoanScheduleView, LoanView, PropertyInput, PropertyRow,
   ValuationConflict, ValuationInput, ValuationView,
 };
@@ -166,7 +156,6 @@ export type PropertyPageData = CostProposals & {
   options: PropertyFormOptions;
   costOptions: CostOptions;
   unlinked: UnlinkedInstalment[];
-  aiConnected: boolean;
   holding: HoldingReading;
   /* --- #48 --- */
   /** The one door to this property's tax lines, or null. A link and a label, never a figure. */
@@ -227,17 +216,16 @@ export const getPropertyPage = defineOperation({
        page. */
     const wants = (r: string) => input.reading === undefined || input.reading === r;
     const none = Promise.resolve([] as never[]);
-    const [proposals, dismissed, series, unlinked, aiConnected] = await Promise.all([
+    const [proposals, dismissed, series, unlinked] = await Promise.all([
       wants("costs") ? property.costProposals(ctx.scope, found.id) : none,
       wants("costs") ? property.dismissedProposals(ctx.scope, found.id) : none,
       wants("costs") ? property.instalmentProposals(ctx.scope, found.id) : none,
       wants("instalments") ? property.unlinkedInstalmentPayments(ctx.scope, found.id) : none,
-      hasCredentials(ctx.scope, "openrouter"),
     ]);
     return {
       property: found, options: propertyFormOptions(),
       costOptions: costOptions(found.countryCode, found.region, found.purchasePrice),
-      proposals, dismissed, series, unlinked, aiConnected,
+      proposals, dismissed, series, unlinked,
       /* THE CLOCK IS READ HERE, once, so the countdown cannot disagree with
          itself across a midnight. THE RESIDENCE IS READ HERE TOO: it, not the
          property's country, declares the holding period (spec #43). */
@@ -469,36 +457,6 @@ export const saveValuation = defineOperation({
   },
 });
 
-/** Record a researched estimate as `method: "model"`; the method is never the client's. */
-export const saveResearchedValuation = defineOperation({
-  name: "saveResearchedValuation",
-  permission: "khipu.property.write",
-  kind: "write",
-  target: (_i: { propertyId: number; found: CheckedValuation }, o: { id: number }) => `valuation:${o.id}`,
-  run: async (ctx: Ctx, i: { propertyId: number; found: CheckedValuation }) => {
-    const { found } = i;
-    if (found.value === null) throw new OperationRefused("There is no researched figure to record.");
-    const id = await refusing(async () => {
-      const p = (await property.listProperties(ctx.scope)).find((x) => x.id === i.propertyId);
-      if (!p) throw new Error("No such property.");
-      return property.recordValuation(ctx.scope, {
-        propertyId: i.propertyId,
-        value: found.value!, low: found.low, high: found.high,
-        asOf: found.asOf ?? undefined,
-        currency: p.currency,
-        method: "model",
-        source: found.url ? new URL(found.url).hostname : null,
-        url: found.url, confidence: found.confidence, basis: found.basis,
-      });
-    });
-    const p = await findOne(ctx.scope, i.propertyId);
-    return {
-      id, message: "Recorded as a model estimate. It is not counted as an asset value.",
-      valuation: valuationOf(p, id), conflicts: p.conflicts,
-    };
-  },
-});
-
 /** Choose which estimate the property is carried at, or pass null for cost. */
 export const chooseValuation = defineOperation({
   name: "chooseValuation",
@@ -532,114 +490,6 @@ export const removeValuation = defineOperation({
     return { message: "Valuation removed." };
   },
 });
-
-/* --------------------------- researching a value --------------------------- */
-
-export type ValuationResearchResult = {
-  propertyId: number;
-  /**
-   * Absent when nothing usable came back, which is the right answer without
-   * published evidence. Members the model did not give are absent too, not null:
-   * the result is stored as JSON and served as it is (ADR-0009), and a null in a
-   * figure is the silence the wire refuses. The screen restores its own nulls.
-   */
-  found?: Partial<CheckedValuation> & Pick<CheckedValuation, "confidence" | "basis" | "dropped">;
-  model: string;
-  costUsd: number;
-  note: string;
-};
-
-/** A checked valuation without its null members; see `ValuationResearchResult.found`. */
-function withoutNulls(v: CheckedValuation): NonNullable<ValuationResearchResult["found"]> {
-  return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null)) as NonNullable<ValuationResearchResult["found"]>;
-}
-
-const VALUATION_JOB_KIND = "property-valuation";
-
-const researchJob = defineJobOperation<{ propertyId: number; sendAddress: boolean }>({
-  name: "requestValuationResearch",
-  permission: "khipu.property.write",
-  jobKind: VALUATION_JOB_KIND,
-  jobTarget: (i) => String(i.propertyId),
-  phase: "Researching what this property might be worth…",
-  work: async (scope, _beat, input) => {
-    await assertAiEnabled(scope); // the master switch (ai-switch.ts)
-    const key = (await getCredentials(scope, "openrouter"))?.apiKey;
-    if (!key) throw new Error("No OpenRouter key is connected. Settings → Providers.");
-
-    const found = (await property.listProperties(scope)).find((p) => p.id === input.propertyId);
-    if (!found) throw new Error("No such property.");
-
-    /* THE HISTORY IS CONTEXT THE MODEL CANNOT GET FROM A SEARCH. Three estimates
-       that disagree say more than the newest one, and a model that can see the
-       previous figures will say when it is contradicting them. */
-    const history = found.valuations.length
-      ? [
-          "Estimates already recorded for this property, newest first:",
-          ...found.valuations.slice(0, 6).map(
-            (v) => `- ${v.asOf}: ${v.value} ${v.currency} (${v.methodLabel})`,
-          ),
-        ].join("\n")
-      : "No estimate has been recorded for this property yet.";
-
-    const parts = [
-      found.use ?? "residential",
-      found.areaSqm ? `${found.areaSqm} m²` : null,
-      found.region ? `region ${found.region}` : null,
-      `in ${found.countryCode}`,
-      found.contractDate ? `bought ${found.contractDate}` : null,
-    ].filter(Boolean).join(", ");
-
-    const r = await researchValuation({
-      apiKey: key,
-      models: (await getAiConfig(scope)).categoriseModels,
-      property: {
-        description: parts,
-        /* THE ADDRESS IS A SEPARATE DECISION FROM THE QUESTION: sent only when
-           the owner said so. Absent is the default. */
-        address: input.sendAddress ? found.address : null,
-        currency: found.currency,
-        /* SO THE MULTIPLICATION HAPPENS IN THE APP; see `valuation-rate.ts`. */
-        areaSqm: found.areaSqm,
-        history,
-        profileBrief: profileBrief(await getProfile(scope)),
-      },
-    });
-    await recordCall(scope, "property-valuation", r, 1);
-
-    const today = new Date().toISOString().slice(0, 10);
-    /* THE MULTIPLICATION'S OWN REFUSALS JOIN THE VALIDATOR'S, so the reader is
-       told which bound went rather than shown a narrower range as though the
-       model had offered one. */
-    const checked = validateValuation({ ...r.proposal, dropped: [...r.rateDropped] }, today);
-    const usable = valuationWorthOffering(checked) ? checked : null;
-    const result: ValuationResearchResult = {
-      propertyId: input.propertyId, found: usable ? withoutNulls(usable) : undefined,
-      model: r.model, costUsd: r.costUsd,
-      note: usable
-        ? "Nothing has been saved. A model estimate is shown with its source and never counted as an asset value."
-        : "Nothing usable came back. That is the right answer when there is no published evidence for this property.",
-    };
-    return { message: result.note, result };
-  },
-});
-
-/**
- * Ask a model what a property might be worth. A job: answers at once with the job
- * to follow. The Permission and the property are checked BEFORE the claim, so a
- * token without `khipu.property.write` or an id that is not the owner's starts
- * nothing and spends nothing.
- */
-export async function requestValuationResearch(
-  ctx: Ctx, input: { propertyId: number; sendAddress: boolean }, options: RunOptions = {},
-): Promise<JobView> {
-  assertMay(ctx, "requestValuationResearch", "khipu.property.write");
-  if (!(await property.listProperties(ctx.scope)).some((p) => p.id === input.propertyId)) {
-    throw new OperationNotFound("No such property.");
-  }
-  await assertAiEnabled(ctx.scope); // refuse at the request, not as a failed job
-  return researchJob(ctx, input, options);
-}
 
 /* ---------------------------------------------------------------------------
    LOANS AND INSTALMENTS (khipu-private#255).

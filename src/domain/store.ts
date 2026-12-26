@@ -57,7 +57,6 @@ import type { SettingsStore } from "./settings";
 import type { BudgetWrites } from "./budgets";
 import type {
   EmployerWrites,
-  FinancingEventWrites,
   GrantWrites,
   LiquidationWrites,
   TrancheWrites,
@@ -312,8 +311,6 @@ export interface Store {
   grants: GrantWrites;
   liquidations: LiquidationWrites;
   tranches: TrancheWrites;
-  /** What a financing-news check found, and the fact that it ran. */
-  financingEvents: FinancingEventWrites;
   /** A monthly cap on a category. Three writes and no read; see `./budgets.ts`. */
   budgets: BudgetWrites;
 
@@ -527,17 +524,14 @@ export type { BudgetWrites } from "./budgets";
 export type {
   EmployerPatch,
   EmployerWrites,
-  FinancingEventWrites,
   GrantPatch,
   GrantWrites,
   LiquidationWrites,
   NewEmployer,
-  NewFinancingEvent,
   NewGrant,
   NewLiquidation,
   NewTranche,
   StoredEmployer,
-  StoredFinancingEvent,
   StoredGrant,
   StoredLiquidation,
   StoredTranche,

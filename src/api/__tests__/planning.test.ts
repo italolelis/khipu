@@ -102,15 +102,6 @@ test("A TOKEN WITH ONLY budgets.read CANNOT WRITE, AND ONE WITH ONLY ai.write CA
   assert.equal((await callApi("POST", "/api/budget-suggestion-acceptances", {
     headers: ai.headers, json: { picks: [{ category_id: c, monthly: 5 }] },
   })).status, 403, "the AI Permission is not a back door to budgets");
-  /* ai.write alone also cannot START a plan: the result carries what was spent. */
-  assert.equal((await callApi("POST", "/api/budget-plan-suggestions", { headers: ai.headers })).status, 403);
-});
-
-test("A PLAN WITH NO MODEL KEY IS REFUSED BEFORE A JOB IS CLAIMED", async () => {
-  const { scope, headers } = await owner([...ALL, "khipu.ai.write"]);
-  const r = await callApi("POST", "/api/budget-plan-suggestions", { headers });
-  assert.equal(r.status, 422);
-  assert.equal((await scope.store.reports.budgetLines()).length, 0);
 });
 
 /* ---------------------------------- goals -------------------------------- */

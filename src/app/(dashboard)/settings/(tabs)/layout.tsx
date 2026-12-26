@@ -18,8 +18,8 @@ import { SectionTabs } from "@/components/chrome/section-tabs";
    configuration. `ruleDrift` walked 150 rules over 10,000 transactions (202 ms),
    `listSecurities` asked for a price per instrument in a loop (59 ms, and 248
    round trips on Postgres), and the AI card's preview built the whole read model
-   for a disclosure that starts closed. Those reads stay behind route handlers
-   (`/internal/rules/drift`, `/internal/securities`, `/internal/ai/snapshot`) that
+   for a disclosure that starts closed (removed with it in #179). The two that
+   remain stay behind route handlers (`/internal/rules/drift`, `/internal/securities`) that
    the panel asks for when it mounts, and `settings-cost.test.ts` pins the imports.
 
    NOW EACH PANEL IS ALSO ITS OWN ROUTE, so a page no longer awaits five panels'

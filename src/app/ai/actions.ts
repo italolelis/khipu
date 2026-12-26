@@ -2,8 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { currentScope } from "@/lib/auth/current";
 import {
-  availableModels as models, connectOpenRouter as connect, previewPortfolioSnapshot as portfolioPreview,
-  previewSnapshot as snapshotPreview, saveAiModels as saveModels,
+  availableModels as models, connectOpenRouter as connect, saveAiModels as saveModels,
 } from "@/services/ai";
 import { JobBusy } from "@/services/jobs";
 import { OperationRefused, sessionContext } from "@/services/operation";
@@ -50,16 +49,4 @@ export async function saveAiModels(fd: FormData) {
 export async function availableModels() {
   const scope = await currentScope();
   return models(sessionContext(scope), undefined);
-}
-
-/** Exactly what the analysis transmits, for the settings disclosure. */
-export async function previewSnapshot() {
-  const scope = await currentScope();
-  return (await snapshotPreview(sessionContext(scope), undefined)).snapshot;
-}
-
-/** The allocation table specifically, which is a subset of the above. */
-export async function previewPortfolioSnapshot() {
-  const scope = await currentScope();
-  return (await portfolioPreview(sessionContext(scope), undefined)).snapshot;
 }

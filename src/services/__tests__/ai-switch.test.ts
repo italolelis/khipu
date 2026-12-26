@@ -25,7 +25,6 @@ mock.module("@/lib/ai/client", {
 const { scopeFor } = await import("@/lib/scope");
 const { sessionContext, OperationRefused } = await import("@/services/operation");
 const ai = await import("@/services/ai");
-const { requestBudgetPlan } = await import("@/services/budgets");
 const { saveCredentials } = await import("@/lib/sources/credentials");
 const { saveProfile } = await import("@/lib/profile");
 
@@ -51,12 +50,6 @@ test("WITH THE SWITCH OFF, THE KEY HELPER REFUSES SO NO FLOW CAN REACH THE MODEL
   await assert.rejects(ai.apiKeyOf(scope), (e) => e instanceof OperationRefused && SWITCHED_OFF.test(e.message));
 });
 
-test("WITH THE SWITCH OFF, THE BUDGET PLAN SENDS NOTHING", async () => {
-  const scope = await fresh(false);
-  await assert.rejects(requestBudgetPlan(sessionContext(scope), undefined), SWITCHED_OFF);
-  assert.equal(modelCalls, 0);
-});
-
 test("WITH THE SWITCH ON THE KEY IS RETURNED AS BEFORE", async () => {
   const scope = await fresh(true);
   assert.equal(await ai.apiKeyOf(scope), "sk-test");
@@ -77,7 +70,9 @@ test("EVERY READER OF THE MODEL KEY ALSO READS THE SWITCH", () => {
     }
   };
   walk(join(process.cwd(), "src"));
-  assert.ok(readers.length >= 5, `the walk found ${readers.length} readers; its pattern has gone stale`);
+  /* FEWER EVERY TIME A MODEL CALL IS REMOVED (#170): property research and financing
+     news went in #179. Zero is a stale pattern until the last reader goes with #180. */
+  assert.ok(readers.length >= 1, `the walk found ${readers.length} readers; its pattern has gone stale`);
   for (const file of readers) {
     assert.match(readFileSync(file, "utf8"), /assertAiEnabled|aiEnabled/, `${file} reads the model key without the switch`);
   }

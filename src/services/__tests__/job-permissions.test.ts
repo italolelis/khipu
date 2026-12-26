@@ -19,9 +19,6 @@ const { PermissionDenied } = await import("@/services/operation");
 const jobs = await import("@/services/jobs");
 const { GOAL_SUGGESTION_JOB_KIND } = await import("@/services/goal-suggestions");
 const { ADVICE_JOB_KIND } = await import("@/services/advice");
-const { BUDGET_JOB_KIND } = await import("@/services/budgets");
-const { EQUITY_JOB_KINDS } = await import("@/services/equity");
-const { TERMS_JOB_KIND } = await import("@/services/subscriptions");
 const { PRICE_JOB_KIND } = await import("@/lib/prices/refresh-job");
 import type { Actor, Ctx, Permission } from "@/services/operation";
 import type { Scope } from "@/lib/scope";
@@ -43,8 +40,7 @@ async function finishedJob(scope: Scope, kind: string): Promise<string> {
 }
 
 const KINDS = [
-  GOAL_SUGGESTION_JOB_KIND, ADVICE_JOB_KIND, BUDGET_JOB_KIND, EQUITY_JOB_KINDS.news, TERMS_JOB_KIND,
-  PRICE_JOB_KIND, "property-valuation", "sync",
+  GOAL_SUGGESTION_JOB_KIND, ADVICE_JOB_KIND, PRICE_JOB_KIND, "sync",
 ];
 
 test("EVERY JOB KIND THE SERVICES START HAS AN ENTRY, AND AN UNKNOWN KIND NEEDS EVERY READ", () => {

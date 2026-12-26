@@ -113,7 +113,6 @@ const acme: EmployerRow = {
     currency: "EUR", on: "2026-03-31", source: "round",
   },
   assumption,
-  news: { watching: false, checkedAt: null, events: [] },
 };
 
 const scenario = scenarioOf(grant, assumption, ASOF);

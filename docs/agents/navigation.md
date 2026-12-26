@@ -198,7 +198,7 @@ strip and the rail draws nothing under either row.
 - **A tab reads only its own panel.** `getSettings(ctx, { panel })` runs that panel's
   reads and `expectPanel` narrows the result; the old single read built all five
   because a hash never reaches the server. `settings-cost.test.ts` scans every panel
-  page for the expensive imports (`ruleDrift`, `listSecurities`, `previewSnapshot`).
+  page for the expensive imports (`ruleDrift`, `listSecurities`).
 - **`/settings#hash` still lands, for the panels that are still Settings'.** A
   fragment cannot be redirected on the server, so `SectionTabs` replaces it with the
   route in the browser. `#rules` names no Settings panel any more and is left where

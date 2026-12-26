@@ -10,17 +10,16 @@
    plan nobody has measured. A budget total is KNOWN even when there are none:
    a count of nothing is zero, not a dash.
 
-   THE AI PLAN IS A `202` AT A JOB, like the other three suggestions; its result
-   is read from `GET /jobs/{id}/result` and converted there. An acceptance is an
-   event: `200` with counts.
+   A SUGGESTION IS A TRIMMED MEAN of what was spent, computed here and never
+   asked of a model (Khipu calls none, #170). An acceptance is an event: `200`
+   with counts.
 --------------------------------------------------------------------------- */
 import {
   acceptBudgets as acceptBudgetsOp, clearBudget as clearBudgetOp, getBudgets as getBudgetsOp,
-  requestBudgetPlan as requestBudgetPlanOp, setBudget as setBudgetOp, suggestBudgets as suggestBudgetsOp,
+  setBudget as setBudgetOp, suggestBudgets as suggestBudgetsOp,
 } from "@/services/budgets";
 import { money, moneyFigure, numberFigure, type Withhold } from "../figure";
 import { need, type Handler } from "../handler-types";
-import { starts } from "./ai";
 import { writeCall, deleted } from "./writes";
 
 const NO_INCOME: Withhold = {
@@ -99,8 +98,6 @@ export const suggestBudgets: Handler<"suggestBudgets"> = async ({ ctx }) => {
     },
   };
 };
-
-export const requestBudgetPlan = starts<"requestBudgetPlan">(requestBudgetPlanOp);
 
 export const acceptBudgets: Handler<"acceptBudgets"> = async ({ ctx, query, headers, body }) => {
   const w = writeCall({ query, headers });

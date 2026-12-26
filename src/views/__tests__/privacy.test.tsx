@@ -27,7 +27,6 @@ for (const [name, re] of [
   ["Auth0 never holds finances", /never your (money|finances)/i],
   ["nothing goes to an AI model without your own key", /own openrouter key/i],
   ["AI is sent on a button press", /press an ai button/i],
-  ["the Settings disclosure is pointed at", /show exactly what gets sent/i],
   ["how to delete everything", /delete everything/i],
 ] as const) {
   test(`it says: ${name}`, () => assert.match(words, re));
