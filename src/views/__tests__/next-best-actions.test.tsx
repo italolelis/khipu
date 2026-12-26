@@ -6,7 +6,6 @@ import { element, mockNavigation, reading, render } from "./render";
 mockNavigation("/");
 
 const { Attention } = await import("@/components/overview/Cockpit");
-const { Insights } = await import("@/views/Insights");
 const { scopeFor } = await import("@/lib/scope");
 const { saveProfile } = await import("@/lib/profile");
 const { computeSignals } = await import("@/lib/signals");
@@ -26,15 +25,16 @@ const { callApi } = await import("@/api/__tests__/harness");
    Each area's own file proves its judgement over literals and its wiring on the
    test store. What none of them can say is the promise the spec made to the
    reader: that one household with a late bill, a rate about to reset and an
-   employer cliff gets ALL of it, on the three surfaces
-   that carry findings, with the overview's ranking exactly as it was. So this is
+   employer cliff gets ALL of it, on the surfaces that carry findings, with the
+   overview's ranking exactly as it was. (Insights was the third surface until
+   #174 removed it; `GET /signals` still carries every finding it drew.) So this is
    one store, read through the real Operation, drawn by the real components and
    fetched over the real API.
 
    THE RANKING IS ASSERTED AGAINST LITERALS, NOT AGAINST THE RULE RESTATED: a
    cash finding worth money, two critical late-bill findings and a high rate
    reset fill the four cards in that order. Equity's findings are medium and
-   low, so they must NOT be cards and must still be on `/insights`: the
+   low, so they must NOT be cards and must still be in the report: the
    overview's rule did not move to make room for a new area.
 
    THE HOUSEHOLD ALSO HAS A RETIREMENT GAP, and no finding may come of it. The
@@ -136,19 +136,6 @@ test("A CRITICAL PROPERTY FINDING IS AN ATTENTION CARD WITH THE PROPERTY ICON, a
   assert.equal(svg.match(/aria-label="([^"]*)"/)?.[1], "Property");
   assert.ok(svg.match(/lucide-[a-z0-9-]+/), "the card drew no icon");
   assert.match(reading(html), /4 things worth your attention/);
-});
-
-test("EVERY NEW FINDING IS ON /insights, each marked with its area", () => {
-  const html = render(<Insights report={report} advice={null} aiConnected={false} />);
-  const read = reading(html);
-  for (const s of report.worthAttention.filter((x) => NEW_IDS.includes(x.id))) {
-    assert.ok(read.includes(s.title), `${s.id} is not on /insights`);
-  }
-  /* The areas are counted as the accessible names their icons carry: three
-     property findings, two equity. */
-  const named = (label: string) => [...html.matchAll(new RegExp(`role="img"[^>]*aria-label="${label}"`, "g"))].length;
-  assert.equal(named("Property"), 3);
-  assert.equal(named("Equity"), 2);
 });
 
 test("GET /signals RETURNS THE NEW AREAS FOR THE SAME DATA, as upper-case enum values", async () => {

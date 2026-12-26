@@ -437,7 +437,7 @@ export async function considerPriceRefresh(
   /* THE DAILY HEALTH SNAPSHOT RIDES THIS CALL, because it is the one thing left
      that runs on a page load and decides server-side whether anything is due.
      It used to ride the Source sync trigger, which ADR-0017 removed. One
-     snapshot a day, written only if no import, sync or advice has written one
+     snapshot a day, written only if no import or sync has written one
      already (ADR-0008); never throws. */
   await recordDailyScore(ctx.scope);
   const now = input.now ?? new Date().toISOString();

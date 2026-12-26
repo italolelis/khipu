@@ -25,7 +25,6 @@ import type { Handlers } from "../handler-types";
 import {
   availableModels, getAiModels, saveAiModels,
 } from "./ai";
-import { getAdvice, requestAdviceRefresh } from "./advice";
 import { getProfile, updateProfile } from "./profile";
 import { createAccount, deleteAccount, getAccount, getAccounts, updateAccount } from "./accounts";
 import { dismissJob, getJob, getJobResult, listJobs, requestPriceRefresh } from "./jobs";
@@ -227,8 +226,6 @@ export const handlers = {
   getUnattachedSubscriptionCharges,
   // --- end khipu-private#253 ---
   // --- khipu-private#257 advice and profile ---
-  requestAdviceRefresh,
-  getAdvice,
   getProfile,
   updateProfile,
   // --- end khipu-private#257 ---

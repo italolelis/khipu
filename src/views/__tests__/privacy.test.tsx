@@ -25,8 +25,10 @@ for (const [name, re] of [
   ["bank logins are encrypted but the key sits beside the app", /key .{0,40}beside the app/i],
   ["what Auth0 holds", /auth0 holds/i],
   ["Auth0 never holds finances", /never your (money|finances)/i],
-  ["nothing goes to an AI model without your own key", /own openrouter key/i],
-  ["AI is sent on a button press", /press an ai button/i],
+  /* Advice was the last model call (#174): no feature sends anything now, and a key a
+     reader saved is named as kept and unused rather than left implying it still works. */
+  ["nothing goes to an AI model", /no longer sends anything to an ai model/i],
+  ["a saved OpenRouter key is not used", /own openrouter key.{0,80}nothing uses it/i],
   ["how to delete everything", /delete everything/i],
 ] as const) {
   test(`it says: ${name}`, () => assert.match(words, re));

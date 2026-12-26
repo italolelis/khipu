@@ -296,3 +296,40 @@ Removed in #173. Code last present at `9e922e2` (`src/lib/goals/`,
   - A Goal plugin needs, at minimum: account balances by id, credits into a set of
     accounts over a window, the cashflow baseline, upcoming commitments, and a way to
     add a finding to the signals report.
+### Insights and advice
+
+Removed in #174. Code last present at `0a86872`.
+
+- **Core reads.** The ranked findings, `computeSignals` (`src/lib/signals.ts`), which
+  stays in core and is still served by `getSignals` (`GET /signals`, MCP `get_signals`).
+  For the model's written advice, the whole read model through `computeOverview` and
+  `getFinanceData` (`src/db/queries.ts`): net worth, the month's cashflow, the runway
+  and every finding. The holdings with their market values (`portfolioHoldings`,
+  `analysePortfolio`), turned into an allocation table by `src/lib/ai/portfolio-brief.ts`.
+  The profile's currency, residence, risk tolerance and thresholds (`getProfile`,
+  `profileBrief`, `src/lib/profile.ts`), the tax pack's brief for the residence
+  (`taxBrief`), the reader's own-transfer note (`ownTransfersNote`), and whether
+  OpenRouter was connected (`hasCredentials`). Outside core: the model client, the
+  spend meter (`ai_calls`), the job queue (job kind `advice`) and the `advice` table,
+  one cached row per reader keyed on a hash of the findings it was written from.
+- **Events reacted to.** An import or a sync: `refreshAdviceAfterSync` ran at the end
+  of every API sync (`src/lib/sources/run.ts`), aggregator sync
+  (`src/lib/sources/bank-run.ts`) and committed upload (`commitStagedImport`), and
+  regenerated the advice when AI was on, a key was saved and the findings' hash had
+  moved. Otherwise read on request: the page compared the stored hash with today's and
+  marked the advice stale.
+- **Core figures contributed to.** None. The advice was prose beside the findings and
+  wrote no figure back. The page itself drew the findings, which stay: the Overview's
+  Attention banner still shows the ones worth a card, and Subscriptions shows its own.
+- **Notes.** The health score's daily snapshot rode `refreshAdviceAfterSync`: it
+  recorded the score first, whether or not AI was on. The three sync paths now call
+  `recordHealthScore(scope, "sync")` directly, so that write is unchanged; old
+  `health_scores` rows may still carry `advice` as their trigger. Goal suggestions
+  (#173) cached their own row in the `advice` table under the scope
+  `goal-suggestions` and reused the advice snapshot and its hash, so the table could
+  only go once they had. Two Overview links pointed at `/insights`: the banner's "All
+  N on Insights" and the fallback for a finding that names no page; a card with no
+  page is now a card and not a link. Portfolio's Allocation reading counted the
+  flagged overlaps and linked there; the count stays, the link went. A plugin that
+  narrates the findings needs `computeSignals`' report and an event after each import
+  and sync, which is the hook the health score uses.

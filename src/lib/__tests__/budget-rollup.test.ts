@@ -23,7 +23,7 @@ import type { CategoryRow } from "@/lib/categories";
    set, and clamping the children discards ones they did. So the total takes the
    parent — a Subcategory's Budget is a sub-limit WITHIN its parent's, which is
    what the Budget screen draws — and the contradiction is REPORTED with both
-   figures named, in the shape `lib/ai/validate.ts` uses for everything it cannot
+   figures named, in the shape the model validators (`lib/ai/validate.ts`, gone since #174) used for what they could not
    trust. The one outcome ruled out is the quiet one.
 
    AND THE FLAT SUM WAS ALREADY WRONG. `totalBudgeted` added every row with a

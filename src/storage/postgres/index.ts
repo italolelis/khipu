@@ -117,9 +117,7 @@ import type { StoredWrappedSnapshot } from "@/domain/wrapped";
 /* --- end wip/147-subs --- */
 /* --- wip/147-ai-goals --- */
 import type {
-  NewAdvice,
   NewAiCall,
-  StoredAdvice,
 } from "@/domain/store";
 /* --- end wip/147-ai-goals --- */
 import { postgresReporting } from "./reporting";
@@ -2162,28 +2160,6 @@ export function createStore(userId: UserId, held?: Held): Store {
       async record(call: NewAiCall): Promise<void> {
         await onClient(async (tx) => {
           await tx.insert(schema.aiCalls).values({ ...call, userId });
-        });
-      },
-    },
-
-    advice: {
-      async find(scopeName: string): Promise<StoredAdvice | undefined> {
-        return onClient(async (tx) => {
-          const [row] = await tx.select().from(schema.advice).where(and(
-            eq(schema.advice.userId, userId), eq(schema.advice.scope, scopeName),
-          )).limit(1);
-          return row;
-        });
-      },
-
-      async upsert(row: NewAdvice): Promise<StoredAdvice> {
-        return onClient(async (tx) => {
-          const [stored] = await tx.insert(schema.advice).values({ ...row, userId })
-            .onConflictDoUpdate({
-              target: [schema.advice.userId, schema.advice.scope],
-              set: row,
-            }).returning();
-          return stored!;
         });
       },
     },

@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import {
-  INSIGHTS, NAV_GROUPS, OVERVIEW, SOURCES, inItem, railCount, type NavItem, type RailCounts,
+  NAV_GROUPS, OVERVIEW, SOURCES, inItem, railCount, type NavItem, type RailCounts,
 } from "@/lib/navigation";
 import { AccountMenu } from "@/components/chrome/account-menu";
 import { TONE_TEXT } from "@/components/ui/tone";
@@ -162,10 +162,6 @@ export function SectionRail({
       </div>
 
       {row(OVERVIEW)}
-      {/* PAIRED WITH OVERVIEW, ABOVE THE GROUPS. Overview is where things stand
-          and this is what to do about it; both are questions asked of every part
-          of the money at once, so neither belongs under a group heading. */}
-      {row(INSIGHTS)}
       {/* ABOVE THE GROUPS AND OUTSIDE THEM. Sources is not one of the money
           readings, it is where money gets in for all four, and the only row here
           about the DATA rather than about the money: how fresh it is, and what to

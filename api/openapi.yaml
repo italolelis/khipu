@@ -97,8 +97,6 @@ tags:
     description: Equity you were granted by employers. A private company has no market, so every value is a scenario resting on a dated price you put on file.
   # --- end khipu-private#256 ---
   # --- khipu-private#257 advice and profile ---
-  - name: Advice
-    description: What Khipu's model made of your figures, cached against the figures it was written from. Refreshing it is a job.
   - name: Profile
     description: Who the figures are for and what counts as worth flagging. The sign-in account's own security is not here; it needs a signed-in session.
   # --- end khipu-private#257 ---
@@ -3467,7 +3465,7 @@ paths:
         Everything the overview ranks as worth acting on, computed and never invented by
         a model: `worth_money` is ordered by what each is worth a year, `worth_attention`
         by severity. Each carries `based_on`, the figures it rests on, so a claim can be
-        checked. The same report the Overview and Insights pages draw. It is built from
+        checked. The same report the Overview draws its cards from. It is built from
         balances, spending, holdings and subscriptions together, so it needs `khipu.read`
         (every read) and no narrower Permission is enough.
       tags: [Cashflow]
@@ -5243,78 +5241,6 @@ paths:
 
   # --- end khipu-private#256 ---
   # --- khipu-private#257 advice and profile ---
-  /advice-refreshes:
-    post:
-      operationId: requestAdviceRefresh
-      summary: Regenerate the advice
-      description: |
-        Asks the model for fresh advice and answers `202 Accepted` at once with
-        `Location` at the job; poll it, and when it is `done` its result is the advice
-        (`Advice`). It always regenerates, and it spends your own OpenRouter credit.
-        It refuses with `422` and starts no job when AI analysis is switched off in
-        the profile or OpenRouter is not connected, and with `409` `already-running`
-        while one is running, so a retry cannot bill you twice. Needs
-        `khipu.ai.write`, and also `khipu.read`, because the result is a summary of
-        everything you own; follow the job with `khipu.jobs.read`.
-
-        `dry_run=true` claims and rolls back the job and calls no model.
-      tags: [Advice]
-      security:
-        - bearerAuth: [khipu.ai.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      responses:
-        "202":
-          description: The refresh was accepted and is running.
-          headers:
-            Location:
-              description: The job, to poll.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/JobStarted"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /advice:
-    get:
-      operationId: getAdvice
-      summary: Read the advice
-      description: |
-        The advice last generated, with `stale: true` when your figures have moved
-        since. `404` when none has been generated yet; start one with
-        `POST /advice-refreshes`. Advice quotes balances, categories and holdings, so
-        it needs `khipu.read` (every read) rather than `khipu.ai.read`.
-      tags: [Advice]
-      security:
-        - bearerAuth: [khipu.read]
-      responses:
-        "200":
-          description: The advice.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Advice"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
   /profile:
     get:
       operationId: getProfile
@@ -8602,7 +8528,6 @@ components:
         - $ref: "#/components/schemas/PriceRefreshResult"
         # --- khipu-private#250 ai ---
         # --- end khipu-private#250 ai ---
-        - $ref: "#/components/schemas/Advice"
 
     PriceRefreshResult:
       type: object
@@ -12908,130 +12833,6 @@ components:
           description: Grants with no scenario figure, each saying why in `GET /equity-grants`.
     # --- end khipu-private#256 ---
     # --- khipu-private#257 advice and profile ---
-    Advice:
-      description: |
-        The advice last generated. `stale` is true when the figures it was written
-        from have moved since, so a client can show it as describing last month
-        rather than today. It is also what an `advice` job's result holds.
-      type: object
-      required: [advice, verdicts, generated_at, model, cost_usd, stale]
-      properties:
-        advice:
-          $ref: "#/components/schemas/AdviceBody"
-        verdicts:
-          type: array
-          description: |
-            One per portfolio finding, in order: whether the finding's figures trace
-            to what was sent to the model. Empty for advice written before the check
-            existed.
-          items:
-            $ref: "#/components/schemas/AdviceVerdict"
-        generated_at:
-          type: string
-          format: date-time
-          example: "2026-10-06T09:30:00Z"
-        model:
-          type: [string, "null"]
-          description: The model that answered; null when it was not recorded.
-        cost_usd:
-          type: [number, "null"]
-          description: What the call cost in US dollars; null when it was not recorded.
-        stale:
-          type: boolean
-
-    AdviceBody:
-      type: object
-      required: [headline, actions, watch_out]
-      properties:
-        headline:
-          type: string
-          description: One sentence on the state of things.
-        actions:
-          type: array
-          items:
-            $ref: "#/components/schemas/AdviceAction"
-        watch_out:
-          type: array
-          description: Things the computed findings cannot see.
-          items:
-            type: string
-        portfolio:
-          $ref: "#/components/schemas/PortfolioReview"
-
-    AdviceAction:
-      type: object
-      required: [title, why, how, impact, effort, horizon, signals]
-      properties:
-        title:
-          type: string
-        why:
-          type: string
-        how:
-          type: string
-        impact:
-          type: string
-          description: Quantified where the findings allow it.
-        effort:
-          type: string
-          x-extensible-enum: [MINUTES, AN_HOUR, A_PROJECT]
-        horizon:
-          type: string
-          x-extensible-enum: [NOW, THIS_MONTH, THIS_QUARTER, THIS_YEAR]
-        signals:
-          type: array
-          description: The ids of the computed findings this rests on; each exists in the report.
-          items:
-            type: string
-
-    PortfolioReview:
-      type: object
-      required: [assessment, findings, data_gaps]
-      properties:
-        assessment:
-          type: string
-          description: Empty when no holdings were sent.
-        findings:
-          type: array
-          items:
-            $ref: "#/components/schemas/AdviceFinding"
-        data_gaps:
-          type: array
-          description: Gaps in the data rather than in the portfolio.
-          items:
-            type: string
-
-    AdviceFinding:
-      type: object
-      required: [title, severity, observation, implication, suggestion, based_on]
-      properties:
-        title:
-          type: string
-        severity:
-          type: string
-          x-extensible-enum: [CRITICAL, NOTABLE, MINOR, HEALTHY]
-        observation:
-          type: string
-        implication:
-          type: string
-        suggestion:
-          type: string
-        based_on:
-          type: array
-          items:
-            type: string
-
-    AdviceVerdict:
-      type: object
-      required: [ok, severity, reason]
-      properties:
-        ok:
-          type: boolean
-        severity:
-          type: string
-          x-extensible-enum: [BLOCK, WARN]
-        reason:
-          type: string
-
     Profile:
       description: |
         Who the figures are for, the answers the jurisdiction's tax pack asked for,

@@ -179,25 +179,22 @@ export function Privacy({ signIn }: { signIn: SignInProvider }) {
       </Section>}
 
       {/* 5. WHAT GOES TO AN AI MODEL.
-          - Nothing without a key the owner supplies: `connectOpenRouter` in
-            `app/ai/actions.ts`; `hasCredentials(scope, "openrouter")` gates
-            `generateAdvice` in `lib/ai/advice.ts`.
-          - On a button: the AI affordances (`components/ai/*`, `Advice.tsx`) are all
-            buttons calling server actions.
-          - THE ONE EXCEPTION, SAID OUT LOUD: `refreshAdviceAfterSync` in
-            `lib/ai/advice.ts` regenerates the insights summary after an import or
-            sync when AI is on and a key exists. "Only when you press a button"
-            would be false, so it is not what the page says.
+          - Nothing at all: `chatJson` in `lib/ai/client.ts` has no caller left. A
+            key saved through `connectOpenRouter` (`app/ai/actions.ts`) stays in
+            the credential store, unread.
+          - No AI affordance is left: the last, the written advice and the
+            insights summary `refreshAdviceAfterSync` rewrote after every import
+            or sync, went with #174. The key, the switch and the client are
+            still stored until #180 removes them, so the page says the key is
+            kept and unused rather than pretending it was never there.
           - Prices and exchange rates: README table. Symbols, ISINs and currency
             pairs only. */}
       <Section title="What goes to an AI model">
         <P>
-          Nothing, until you add your own OpenRouter key in{" "}
-          <Link href="/settings" className="underline underline-offset-2">Settings</Link>.
-          Without a key, no AI model is ever contacted. With one, text is sent when you
-          press an AI button, such as asking for rule suggestions or a written review. The
-          one thing that happens by itself: after you import or sync, the insights summary is
-          written again, but only while AI is switched on and a key is saved.
+          Nothing. Khipu no longer sends anything to an AI model. If you added your own
+          OpenRouter key in{" "}
+          <Link href="/settings" className="underline underline-offset-2">Settings</Link>,
+          it is still stored there, and nothing uses it.
         </P>
         <P>
           There is a switch in Settings that turns AI off completely.
