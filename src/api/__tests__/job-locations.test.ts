@@ -133,12 +133,6 @@ const CASES: Record<string, Case> = {
     return post(`/api/wrapped/${year}`)(c);
   },
   /* --- end #152 --- */
-  /* --- #47 --- a country whose pack classifies securities, which the research needs */
-  proposeTaxClassifications: async (c) => {
-    await saveProfile(c.scope, { residence: "DE" });
-    return post("/api/tax/classifications/proposals")(c);
-  },
-  /* --- end #47 --- */
   /* --- #62 --- a country whose pack has work expenses, and the year's occupation confirmed */
   proposeWorkExpenses: async (c) => {
     const { taxYearOf } = await import("@/lib/tax/pack");

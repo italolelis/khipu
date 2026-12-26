@@ -130,7 +130,6 @@ import type {
 /* --- end khipu-private#145 --- */
 /* --- wip/147-subs --- */
 import type { NewSubscription, StoredSubscription, SubscriptionPatch } from "@/domain/store";
-import type { StoredTaxClassification } from "@/domain/store";
 import type { StoredWorkExpense } from "@/domain/work-expenses";
 import type { StoredWrappedSnapshot } from "@/domain/wrapped";
 /* --- end wip/147-subs --- */
@@ -1769,31 +1768,6 @@ export function createStore(userId: UserId): Store {
        is an upsert on the natural key, the owner included in the key, so one
        reader's row can never be matched by another's. --- */
     tax: {
-      /* --- #47 --- */
-      async classifications(jurisdiction) {
-        return db.select({
-          securityId: schema.taxClassifications.securityId, jurisdiction: schema.taxClassifications.jurisdiction,
-          value: schema.taxClassifications.value, provenance: schema.taxClassifications.provenance,
-          confirmed: schema.taxClassifications.confirmed, citation: schema.taxClassifications.citation,
-          setAt: schema.taxClassifications.setAt,
-        }).from(schema.taxClassifications).where(and(
-          eq(schema.taxClassifications.userId, userId), eq(schema.taxClassifications.jurisdiction, jurisdiction),
-        )).orderBy(asc(schema.taxClassifications.securityId)).all() as StoredTaxClassification[];
-      },
-
-      async setClassification(row) {
-        db.insert(schema.taxClassifications).values({ ...row, userId })
-          .onConflictDoUpdate({
-            target: [schema.taxClassifications.userId, schema.taxClassifications.securityId,
-              schema.taxClassifications.jurisdiction],
-            set: {
-              value: row.value, provenance: row.provenance, confirmed: row.confirmed,
-              citation: row.citation, setAt: row.setAt,
-            },
-          }).run();
-      },
-      /* --- end #47 --- */
-
       /* --- #61 THE YEAR'S OCCUPATION --- */
       async occupations() {
         return db.select({ year: schema.taxOccupations.year, occupation: schema.taxOccupations.occupation })

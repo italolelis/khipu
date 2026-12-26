@@ -9,9 +9,6 @@ import type { PackLine } from "@/lib/tax/pack";
 import { sessionContext } from "@/services/operation";
 import { updateAccount } from "@/services/accounts";
 import { getTaxPack, setTaxResidence } from "@/services/tax";
-import {
-  confirmTaxClassifications, getTaxClassifications, setTaxClassification,
-} from "@/services/tax-classification";
 
 /* ---------------------------------------------------------------------------
    ANLAGE KAP AND KAP-INV THROUGH THE TAX SERVICE (#47, ADR-0036). Rows go in
@@ -192,160 +189,26 @@ test("A BROKER THAT DEDUCTS GERMAN TAX IS LEFT OUT, and the workings say so", as
   assert.ok(income!.derived.kind === "known" && income!.derived.workings.some((w) => /Income at .*Depot TR.* is not included/.test(w)));
 });
 
-test("AN UNCLASSIFIED FUND WITHHOLDS, and confirming the proposal fills the line", async () => {
+test("A FUND'S TYPE IS NOT KNOWN, so its lines withhold, and the reader is offered the line itself, never a classification", async () => {
+  /* Khipu records no Tax classification of a security any more (#176). A broker's
+     `equity-etf` says the thing is a fund and not which §2 InvStG type, so every
+     KAP-INV line it would fill withholds and names it. The one thing left for the
+     reader is the line itself, typed from the fund's own documents. */
   const ctx = await reader();
   const fund = isin("IE");
   await load(ctx, "degiro", [account("a", "Broker A")], [
     trade("a0", "a", "2024-01-03", fund, 10, -1000),
     dividend("d1", "a", `${YEAR}-03-03`, fund, 50),
   ], [holding("a", fund, "equity-etf")]);
-
-  const before = (await lines(ctx)).get("kapinv-distributions-equity");
-  assert.equal(before?.provenance, "WITHHELD");
-  assert.equal(before?.needsReader, true);
-  assert.ok(before!.derived.kind === "withheld"
-    && before!.derived.needs?.some((n) => n.kind === "tax-classification" && n.isin === fund));
-
-  /* A model's proposal, as `proposeTaxClassifications` writes one, counts for nothing yet. */
-  const id = (await getTaxClassifications(ctx, undefined)).securities.find((s) => s.isin === fund)!.securityId;
-  await ctx.scope.store.tax.setClassification({
-    securityId: id, jurisdiction: "DE", value: "EQUITY_FUND", provenance: "MODEL", confirmed: false,
-    citation: "https://example.invalid/factsheet.pdf", setAt: new Date().toISOString(),
-  });
-  assert.equal((await lines(ctx)).get("kapinv-distributions-equity")?.provenance, "WITHHELD");
-
-  await confirmTaxClassifications(ctx, { securityIds: [id] });
-  const after = (await lines(ctx)).get("kapinv-distributions-equity");
-  assert.equal(figure(after), 50);
-  assert.equal(after!.line, 4);
-});
-
-test("A BROKER'S LABEL ARRIVES AS A PROPOSAL, through the pack's own map, and counts for nothing until saved", async () => {
-  /* The Source says equity-etf. The German pack maps that to EQUITY_FUND as a
-     proposal, never a classification: the 51% equity quota is in the fund's terms,
-     not in a broker's label. A model's proposal says it is a model's. */
-  const ctx = await reader();
-  const fund = isin("IE"), other = isin("LU");
-  await load(ctx, "degiro", [account("a", "Broker A")], [
-    trade("a0", "a", "2024-01-03", fund, 10, -1000),
-    dividend("d1", "a", `${YEAR}-03-03`, fund, 50),
-    trade("a1", "a", "2024-01-03", other, 10, -1000),
-    dividend("d2", "a", `${YEAR}-03-04`, other, 20),
-  ], [holding("a", fund, "equity-etf"), holding("a", other, "fund")]);
-  const otherId = (await getTaxClassifications(ctx, undefined)).securities.find((s) => s.isin === other)!.securityId;
-  await ctx.scope.store.tax.setClassification({
-    securityId: otherId, jurisdiction: "DE", value: "OTHER_FUND", provenance: "MODEL", confirmed: false,
-    citation: "https://example.invalid/kid.pdf", setAt: new Date().toISOString(),
-  });
 
   const line = (await lines(ctx)).get("kapinv-distributions-equity");
   assert.equal(line?.provenance, "WITHHELD");
-  const needs = (await lines(ctx)).get("kapinv-distributions-other")!.derived.needs ?? [];
-  const proposalOf = (i: string) => {
-    const n = needs.find((x) => x.kind === "tax-classification" && x.isin === i);
-    return n?.kind === "tax-classification" ? n.proposal : undefined;
-  };
-  assert.deepEqual(proposalOf(fund), { value: "EQUITY_FUND", citation: null, from: "SOURCE" });
-  assert.deepEqual(proposalOf(other), { value: "OTHER_FUND", citation: "https://example.invalid/kid.pdf", from: "MODEL" });
-
-  const fundId = (await getTaxClassifications(ctx, undefined)).securities.find((s) => s.isin === fund)!.securityId;
-  /* Saving the one and confirming the other, as the task's one press does, fills both lines. */
-  await setTaxClassification(ctx, { securityId: fundId, value: "EQUITY_FUND" });
-  assert.equal((await lines(ctx)).get("kapinv-distributions-equity")?.provenance, "WITHHELD", "the other fund still withholds every distribution line");
-  await confirmTaxClassifications(ctx, { securityIds: [otherId] });
-  assert.equal(figure((await lines(ctx)).get("kapinv-distributions-equity")), 50);
-  assert.equal(figure((await lines(ctx)).get("kapinv-distributions-other")), 20);
-});
-
-test("the reader's own classification is final, and a value the pack does not declare is refused", async () => {
-  const ctx = await reader();
-  const fund = isin("LU");
-  await load(ctx, "degiro", [account("a", "Broker A")], [
-    trade("a0", "a", "2024-01-03", fund, 10, -1000),
-    dividend("d1", "a", `${YEAR}-03-03`, fund, 20),
-  ], [holding("a", fund, "fund")]);
-  const id = (await getTaxClassifications(ctx, undefined)).securities.find((s) => s.isin === fund)!.securityId;
-  await assert.rejects(setTaxClassification(ctx, { securityId: id, value: "BOND_FUND" }), /not a Germany tax classification/);
-  await setTaxClassification(ctx, { securityId: id, value: "OTHER_FUND" });
-  assert.equal(figure((await lines(ctx)).get("kapinv-distributions-other")), 20);
-  await assert.rejects(confirmTaxClassifications(ctx, { securityIds: [id] }), /No proposal waits/);
-});
-
-test("ONLY THE READER'S OWN SECURITIES ARE LISTED, never another reader's from the shared catalogue", async () => {
-  /* The Security catalogue is shared, so prices are fetched once. Listing it whole
-     showed one reader the funds another holds, and sent them to a model too. */
-  const other = await reader();
-  const theirs = isin("IE");
-  await load(other, "degiro", [account("a", "Broker A")], [trade("a0", "a", "2024-01-03", theirs, 1, -100)],
-    [holding("a", theirs, "equity-etf")]);
-  const ctx = await reader();
-  const held = isin("IE"), sold = isin("LU");
-  await load(ctx, "degiro", [account("a", "Broker A")], [
-    trade("a0", "a", "2024-01-03", held, 1, -100),
-    trade("a1", "a", "2024-01-03", sold, 1, -100),
-    trade("a2", "a", "2024-06-03", sold, -1, 120),
-  ], [holding("a", held, "equity-etf")]);
-  const listed = (await getTaxClassifications(ctx, { year: YEAR })).securities.map((s) => s.isin);
-  assert.ok(listed.includes(held) && listed.includes(sold), "a security held, and one sold, are the reader's");
-  assert.ok(!listed.includes(theirs), "another reader's security is not");
-});
-
-test("A CLASSIFICATION IS ASKED FOR UNDER THE PACK YEAR'S RESIDENCE, not the open year's", async () => {
-  /* The reader lived in Germany in YEAR and has since moved to Portugal, whose pack
-     classifies nothing. Preparing YEAR's German forms still needs German fund
-     types; the open year's country must not refuse them, and the open year's
-     own question is refused for its own country. */
-  const ctx = await reader();
-  await saveProfile(ctx.scope, { residence: "PT" });
-  const fund = isin("IE");
-  await load(ctx, "degiro", [account("a", "Broker A")], [
-    trade("a0", "a", "2024-01-03", fund, 10, -1000),
-    dividend("d1", "a", `${YEAR}-03-03`, fund, 50),
-  ], [holding("a", fund, "equity-etf")]);
-
-  const de = await getTaxClassifications(ctx, { year: YEAR });
-  assert.equal(de.jurisdiction.code, "DE");
-  const id = de.securities.find((s) => s.isin === fund)!.securityId;
-  await setTaxClassification(ctx, { securityId: id, value: "EQUITY_FUND", year: YEAR });
-  assert.equal(figure((await lines(ctx)).get("kapinv-distributions-equity")), 50);
-
-  await assert.rejects(getTaxClassifications(ctx, undefined), /Portugal classify no securities/);
-  /* A year with no residence recorded is not given the latest one recorded: that is the guess. */
-  await assert.rejects(getTaxClassifications(ctx, { year: YEAR - 3 }), /No residence is recorded for/);
-});
-
-test("THE VORABPAUSCHALE LANDS ON THE NEXT YEAR, and a later sale's gain is reduced by every one its units bore", async () => {
-  /* Bought 1 December 2023, 10 units at 100.
-     2023: first 90, last 100, Basiszins 2.55%: 90 x 0.7 x 2.55% = 1.6065 per unit,
-           under the cap of 10; held for 1/12 of the year: 10 x 1.6065 / 12 = 1.33875.
-     2024: first 100, last 110, Basiszins 2.29%: 100 x 0.7 x 2.29% = 1.603 per unit;
-           10 units = 16.03, deemed received in January 2025, so on the 2025 pack.
-     Sold 3 March 2025 at 120: 1,200 - 1,000 - 1.33875 - 16.03 = 182.63125. */
-  const ctx = await reader();
-  const fund = isin("IE");
-  await load(ctx, "degiro", [account("a", "Broker A")], [
-    trade("a0", "a", "2023-12-01", fund, 10, -1000),
-    trade("a1", "a", `${YEAR}-03-03`, fund, -10, 1200),
-  ], [holding("a", fund, "equity-etf")]);
-  const id = (await getTaxClassifications(ctx, undefined)).securities.find((s) => s.isin === fund)!.securityId;
-  await setTaxClassification(ctx, { securityId: id, value: "EQUITY_FUND" });
-  const symbol = `VP${randomUUID().slice(0, 8)}.TEST`;
-  await ctx.scope.shared.securities.resolve(id, { symbol, currency: "EUR", exchange: null, provider: "test", resolvedAt: "2023-01-01" });
-  await ctx.scope.shared.prices.record(symbol, [
-    { date: "2023-01-02", close: 90, adjClose: null }, { date: "2023-12-29", close: 100, adjClose: null },
-    { date: "2024-01-02", close: 100, adjClose: null }, { date: "2024-12-30", close: 110, adjClose: null },
-  ], "EUR");
-
-  const ls = await lines(ctx);
-  const vp = ls.get("kapinv-vorabpauschale-equity");
-  /* KAP-INV takes whole euros, and an income rounds down in the filer's favour; the cents stay in the workings. */
-  assert.equal(figure(vp), 16);
-  assert.ok(vp!.derived.kind === "known" && vp!.derived.workings.some((w) => /16\.03 rounded down to whole euros/.test(w)));
-  assert.equal(vp!.line, 9);
-  const gain = ls.get("kapinv-gains-equity");
-  assert.equal(figure(gain), 182);
-  assert.equal(gain!.line, 14);
-  assert.ok(gain!.derived.kind === "known" && gain!.derived.workings.some((w) => /less €17\.37 of Vorabpauschalen its units already bore/.test(w)));
+  assert.equal(line?.needsReader, true);
+  assert.ok(line!.derived.kind === "withheld");
+  assert.match(reason(line), new RegExp(`Security ${fund.slice(-4)}`));
+  assert.deepEqual(line!.derived.needs ?? [], [], "no question is asked that nothing can answer");
+  assert.ok(line!.derived.causes.every((c) => c.fix?.kind !== "need"), "no cause points at a classification control");
+  assert.ok(line!.derived.causes.some((c) => c.fix?.kind === "override"));
 });
 
 test("A JOINT ACCOUNT COUNTS AT HALF BY DEFAULT, says why, and the reader's share replaces it", async () => {
@@ -469,10 +332,9 @@ test("AN EARLIER YEAR'S PAYMENT WITH NO SECURITY IS NAMED AS A PAYMENT, never as
   assert.doesNotMatch(text, /unknown/);
   assert.match(text, /2024/);
   assert.match(text, /names no security/);
-  assert.ok(!(z7!.derived.needs ?? []).some((n) => n.kind === "tax-classification" && n.securityId === "unknown"));
 });
 
-test("A FUND AT A GERMAN BANK COUNTS AFTER ITS PARTIAL EXEMPTION, and an unclassified one withholds Zeile 7", async () => {
+test("A FUND AT A GERMAN BANK WHOSE TYPE IS NOT KNOWN WITHHOLDS ZEILE 7", async () => {
   const ctx = await reader();
   const fund = isin("IE");
   await load(ctx, "traderepublic", [account("tr", "Depot TR")], [
@@ -482,11 +344,7 @@ test("A FUND AT A GERMAN BANK COUNTS AFTER ITS PARTIAL EXEMPTION, and an unclass
   ], [holding("tr", fund, "equity-etf")]);
   const before = (await lines(ctx)).get("kap-domestic-income");
   assert.equal(before?.provenance, "WITHHELD");
-  assert.ok(before!.derived.kind === "withheld" && before!.derived.needs?.some((n) => n.kind === "tax-classification"));
-  const id = (await getTaxClassifications(ctx, undefined)).securities.find((s) => s.isin === fund)!.securityId;
-  await setTaxClassification(ctx, { securityId: id, value: "EQUITY_FUND" });
-  const after = (await lines(ctx)).get("kap-domestic-income");
-  assert.equal(figure(after), 70, "100 less the 30% equity-fund exemption (§20 Abs. 1 InvStG)");
+  assert.match(reason(before), new RegExp(`Security ${fund.slice(-4)}`));
 });
 
 test("WHOLE EUROS WHERE THE FORM TAKES NO CENTS: an income rounds down, a loss up, and a tax line keeps its cents", async () => {

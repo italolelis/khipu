@@ -108,11 +108,6 @@ import {
   updateTaxOccupation, // #61
 } from "./tax";
 // --- end #46 ---
-// --- #47 tax classification ---
-import {
-  confirmTaxClassifications, getTaxClassifications, proposeTaxClassifications, setTaxClassification,
-} from "./tax-classification";
-// --- end #47 ---
 // --- #58 work expenses ---
 import {
   confirmWorkExpense, listWorkExpenses, markWorkExpense, proposeWorkExpenses, rejectWorkExpense, setWorkExpenseUsefulLife,
@@ -146,12 +141,6 @@ export const handlers = {
   updateTaxFiling,
   updateTaxOccupation, // #61
   // --- end #46 ---
-  // --- #47 tax classification ---
-  getTaxClassifications,
-  setTaxClassification,
-  confirmTaxClassifications,
-  proposeTaxClassifications,
-  // --- end #47 ---
   // --- #58 work expenses ---
   confirmWorkExpense,
   listWorkExpenses,
