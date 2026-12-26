@@ -613,6 +613,20 @@ test.describe("routes", () => {
     expect(bare.status(), "a bare /settings is a page, Providers").toBe(200);
   });
 
+  test("every old /insights/wrapped address redirects to the same path under /account/wrapped (#172)", async ({ request }) => {
+    /* A subtree move in `MOVED_ROUTES`: the list, a year's story and its share image each
+       land on the same path under Account, 308 so a bookmark is rewritten, query kept. */
+    for (const [from, to] of [
+      ["/insights/wrapped", /\/account\/wrapped$/],
+      ["/insights/wrapped/2026", /\/account\/wrapped\/2026$/],
+      ["/insights/wrapped/2026/share?card=money&size=square", /\/account\/wrapped\/2026\/share\?card=money&size=square$/],
+    ] as const) {
+      const res = await request.get(from, { maxRedirects: 0 });
+      expect(res.status(), from).toBe(308);
+      expect(res.headers()["location"] ?? "", from).toMatch(to);
+    }
+  });
+
   test("Sources' tabs are routes: Accounts, Import and Connections, in the strip under the title (#116)", async ({ page }) => {
     await page.goto("/sources");
     const tabs = page.getByRole("navigation", { name: "Sources readings" });
@@ -2755,6 +2769,9 @@ const PAGES = [
      Providers is the bare `/settings` above since Connections left (#116). */
   "/settings/situation", "/settings/preferences",
   "/account/security", "/account/tokens",
+  /* ACCOUNT'S FOURTH TAB (#172): the wrapped years, which were a group at the foot of
+     Insights. Title-led, like its siblings. */
+  "/account/wrapped",
   /* Goals' Retirement tab, for the same reason. */
   "/goals/retirement",
   /* CASHFLOW'S TWO OTHER TABS (#106, ADR-0038): Trend and Committed, each its own route and hero.
@@ -2815,7 +2832,7 @@ async function openRoute(page: Page, route: string): Promise<string> {
 const UNPORTED = [
   "/transactions", "/transactions/rules", "/settings", "/insurance", "/account",
   "/settings/situation", "/settings/preferences",
-  "/account/security", "/account/tokens",
+  "/account/security", "/account/tokens", "/account/wrapped",
 ] as const;
 
 test.describe("the page contract", () => {
@@ -4704,7 +4721,7 @@ test.describe("Wrapped share sheet", () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     /* The fallback path: this browser, like Firefox, cannot share files. */
     await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, "canShare", { value: undefined, configurable: true }); });
-    await page.goto("/insights/wrapped/2026");
+    await page.goto("/account/wrapped/2026");
     await page.waitForLoadState("domcontentloaded");
 
     const wrap = page.getByRole("button", { name: "Wrap 2026" });
@@ -4787,7 +4804,7 @@ test.describe("Wrapped share sheet", () => {
 test.describe("Wrapped player", () => {
   /** Open 2026's story, wrapping it first on a throwaway database. */
   const openStory = async (page: Page) => {
-    await page.goto("/insights/wrapped/2026");
+    await page.goto("/account/wrapped/2026");
     await page.waitForLoadState("domcontentloaded");
     const wrap = page.getByRole("button", { name: "Wrap 2026" });
     if (await wrap.isVisible()) {
@@ -4844,14 +4861,14 @@ test.describe("Wrapped player", () => {
     await expect(current(page), "letting go of a hold stays on the card").toHaveAttribute("aria-label", /^Card 1:/);
     await expect.poll(width, { message: "released, it plays on" }).toBeGreaterThan(held);
 
-    /* CLOSE. Escape and the close button both go back to Insights, which lists the year as wrapped. */
+    /* CLOSE. Escape and the close button both go back to Account's Wrapped tab (#172), which lists the year as wrapped. */
     await page.keyboard.press("Escape");
-    await expect(page).toHaveURL(/\/insights$/);
-    const listed = page.locator('[data-slot="wrapped-years"] a[href="/insights/wrapped/2026"]');
+    await expect(page).toHaveURL(/\/account\/wrapped$/);
+    const listed = page.locator('[data-slot="wrapped-years"] a[href="/account/wrapped/2026"]');
     await expect(listed).toContainText("Wrapped");
     await listed.click();
     await page.getByRole("link", { name: "Close Wrapped" }).click();
-    await expect(page).toHaveURL(/\/insights$/);
+    await expect(page).toHaveURL(/\/account\/wrapped$/);
   });
 
   test("with reduced motion nothing on a card animates; without it, something does @mutates", async ({ page }) => {

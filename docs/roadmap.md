@@ -618,9 +618,9 @@ known.
 A yearly story of the reader's money in cards, frozen once wrapped. Designed in
 `docs/research/wrapped-proposal.md`, decided in ADR-0042, prototyped on the
 `prototype/wrapped-designs` branch. **Built for 2026** (spec #149): the snapshot
-and its API and MCP tools, the story at `/insights/wrapped/{year}` with its ten
-cards and eight animals, the share image, the Overview notice and the Insights
-listing. The 2026 design folder is pinned by a hash test. See
+and its API and MCP tools, the story at `/account/wrapped/{year}` (it was under
+`/insights` until #172) with its ten cards and eight animals, the share image, the
+Overview notice and the list of years on Account's Wrapped tab. The 2026 design folder is pinned by a hash test. See
 [Wrapped](concepts/wrapped.md). Left for v2: net worth over the year, which has no
 history to draw from, and a model telling the story.
 

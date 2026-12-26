@@ -77,10 +77,12 @@ test("SETTINGS' THREE PANELS AND ACCOUNT'S THREE READINGS ARE TABS AT ROUTES (kh
   ]);
   assert.equal(SETTINGS_NAV.items[0]!.key, "providers");
   assert.deepEqual(ACCOUNT_NAV.items.map((i) => subHref(ACCOUNT_NAV, i.key)), [
-    "/account", "/account/security", "/account/tokens",
+    "/account", "/account/security", "/account/tokens", "/account/wrapped",
   ]);
   assert.equal(tabsFor("/settings/preferences"), SETTINGS_NAV);
   assert.equal(tabsFor("/account/tokens"), ACCOUNT_NAV);
+  /* WRAPPED IS ACCOUNT'S FOURTH TAB (#172): it outlived Insights there. */
+  assert.equal(tabsFor("/account/wrapped"), ACCOUNT_NAV);
 });
 
 test("A SETTINGS #HASH LINK LANDS ON ITS ROUTE, and each hash has one", () => {

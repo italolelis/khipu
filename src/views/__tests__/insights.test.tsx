@@ -469,7 +469,7 @@ test("WRAPPED: each open year is a row linking to its story, newest first", () =
   const list = wrappedList(html);
   assert.ok(list, "the years are listed");
   const hrefs = [...list.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(hrefs, ["/insights/wrapped/2027", "/insights/wrapped/2026"]);
+  assert.deepEqual(hrefs, ["/account/wrapped/2027", "/account/wrapped/2026"]);
   assert.match(text(list), /2027.*Ready to wrap.*2026.*Wrapped/);
   pageContract(html, "/insights with Wrapped years");
 });

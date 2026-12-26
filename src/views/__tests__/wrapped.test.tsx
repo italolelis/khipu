@@ -6,7 +6,7 @@ import { SHARE_ALLOW_LIST } from "@/lib/wrapped/facts";
 /* --- end #157 --- */
 import { known, wrapped, withheld } from "./wrapped-fixture";
 
-mockNavigation("/insights/wrapped/2026");
+mockNavigation("/account/wrapped/2026");
 
 const { WrappedStory, PreWrap } = await import("@/views/Wrapped");
 
@@ -94,7 +94,7 @@ test("the player: a tab per card, a polite live region, a close that leads back 
   assert.match(html, /role="tablist"/);
   assert.match(html, new RegExp(`aria-live="polite"[^>]*>Card 1 of ${cards}: Your year in money<`));
   const close = element(html, 'aria-label="Close Wrapped"')!;
-  assert.equal(attr(close, "href"), "/insights");
+  assert.equal(attr(close, "href"), "/account/wrapped", "closing goes back to the list of years on Account (#172)");
   assert.match(html, /aria-label="Pause"/);
 });
 
@@ -160,12 +160,12 @@ test("before the reader wraps, the page says what pressing Wrap does and offers 
   const html = render(<PreWrap year={2026} today="2026-12-23" sources={[]} />);
   assert.match(html, /<button[^>]*>Wrap 2026<\/button>/);
   assert.match(reading(html), /stays as it is/);
-  assert.match(html, /href="\/insights"/);
+  assert.match(html, /href="\/account\/wrapped"/);
   assert.doesNotMatch(html, FORBIDDEN);
 });
 
 test("privacy mode masks every amount on every card, and the reader's own setting turns it on", (t) => {
-  privacyContract(t, "/insights/wrapped/[year]", () => render(<WrappedStory snapshot={wrapped()} />));
+  privacyContract(t, "/account/wrapped/[year]", () => render(<WrappedStory snapshot={wrapped()} />));
   const html = render(<WrappedStory snapshot={wrapped()} privacy />);
   assert.match(html, /<main data-privacy=""/);
   assert.match(html, /data-slot="money" tabindex="0"/);

@@ -10,13 +10,13 @@ export const metadata: Metadata = { title: "Wrapped · Khipu" };
 export const dynamic = "force-dynamic";
 
 /* ---------------------------------------------------------------------------
-   /insights/wrapped/{year}: Khipu Wrapped, full screen (#152, proposal § 10).
+   /account/wrapped/{year}: Khipu Wrapped, full screen (#152, proposal § 10).
 
    OUTSIDE `(dashboard)` ON PURPOSE, like `/tax/{year}/print`: a story fills the
-   screen, and the frame's rail and bar would sit on top of it. The URL stays
-   under `/insights`, the one surface for observation (ADR-0006), and the route is
-   still behind the sign-in, since the proxy only lets the named public paths
-   through.
+   screen, and the frame's rail and bar would sit on top of it. It was under
+   `/insights` until Insights left core (#172); the list of years is Account's
+   Wrapped tab, and `/insights/wrapped/**` redirects here (`MOVED_ROUTES`). Still
+   behind the sign-in, since the proxy only lets the named public paths through.
 
    THREE ANSWERS, ALL FROM `getWrapped`. A year that is not open yet (before the
    Wrapped cutoff, before 2026, or not a year at all) is a 404, exactly as `GET

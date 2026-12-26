@@ -1,7 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
-import { AlertTriangle, ArrowRight, Check, Clock, Gift, Loader2, RefreshCw, Sparkles } from "lucide-react";
-import Link from "next/link";
+import { AlertTriangle, Check, Clock, Gift, Loader2, RefreshCw, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Page } from "@/components/ui/page";
@@ -12,6 +11,7 @@ import { refreshAdvice } from "@/app/advice/actions";
 import { SignalRow } from "@/components/insights/SignalRow";
 import { Money, WithAmounts } from "@/components/ui/money";
 import { Section } from "@/components/ui/section";
+import { WrappedYears } from "@/components/wrapped/WrappedYears";
 import type { CachedAdvice } from "@/lib/ai/advice";
 import type { Signal, SignalReport } from "@/lib/signals";
 
@@ -360,18 +360,7 @@ export function Insights({ report, advice, aiConnected, wrappedYears = [] }: {
           surprise until its day. */}
       {wrappedYears.length > 0 && (
         <Group label="Wrapped" icon={Gift}>
-          <ul data-slot="wrapped-years" className="flex flex-col gap-1.5">
-            {wrappedYears.map((w) => (
-              <li key={w.year}>
-                <Link href={`/insights/wrapped/${w.year}`}
-                  className="flex items-center gap-3 rounded-lg bg-surface-2 px-3 py-2 text-[13px] hover:bg-muted">
-                  <span className="font-medium tnum">{w.year}</span>
-                  <span className="text-muted-foreground">{w.wrapped ? "Wrapped" : "Ready to wrap"}</span>
-                  <ArrowRight className="ml-auto size-3.5 text-muted-foreground" aria-hidden />
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <WrappedYears years={wrappedYears} />
         </Group>
       )}
 

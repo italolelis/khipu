@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
    summary's sheet offers them all.
 
    THE IMAGE IS THE SERVER'S. The preview is the PNG the route draws
-   (`/insights/wrapped/{year}/share?card=…`), from the allow-listed paths ticked
+   (`/account/wrapped/{year}/share?card=…`), from the allow-listed paths ticked
    here and nothing else, so what the reader sees is exactly what they would send.
    The items come from `src/wrapped/share/` (labels) and the snapshot (only what
    this year has); the names and the counts that say most start unticked.
@@ -62,7 +62,7 @@ export function ShareSheet({ year, card, items, onClose }: { year: number; card:
 
   const ticked = items.filter((i) => on.has(i.fact)).map((i) => i.fact);
   const query = new URLSearchParams({ card, size, on: ticked.join(",") });
-  const src = `/insights/wrapped/${year}/share?${query.toString().replace(/%2C/g, ",")}`;
+  const src = `/account/wrapped/${year}/share?${query.toString().replace(/%2C/g, ",")}`;
   const name = `khipu-wrapped-${year}-${card}-${size}.png`;
   const dims = SIZES.find((s) => s.size === size)!;
 
