@@ -964,15 +964,6 @@ that need it Withheld.
 _Avoid_: Withheld tax, withholding — **Withheld** is Khipu declining to state a
 figure, and the two would meet on every investment line.
 
-**Tax classification**:
-What one jurisdiction treats a Security as for tax: in Germany an equity, mixed
-or real-estate fund, another fund, or no fund at all; in the United Kingdom a
-reporting or non-reporting offshore fund. One per Security and jurisdiction,
-carried with who said so: a Source, the reader, or a model's proposal the
-reader confirmed. Never read off the Security's name.
-_Avoid_: Tax class — the German Steuerklasse already uses it. Asset class — what
-a fund holds, which is a different question with a different answer.
-
 **Ownership share**:
 The part of an Account or a Property that belongs to the reader, for the forms
 that are filed per person. A joint account held half each puts half of its

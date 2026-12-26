@@ -36,4 +36,31 @@ Removed in #<issue>. Code last present at <commit or tag>.
 
 ## Entries
 
-None yet.
+### Tax classification of securities
+
+Removed in #176. Code last present at 9e922e2.
+
+- **Core reads.** The reader's Securities through `readerSecurities`
+  (`src/lib/prices/sync.ts`), with the asset class their own imports filed in
+  `security_labels` (ADR-0041) and, failing that, their holding's
+  (`scope.store.holdings.list`); the ISIN and name from the shared Security
+  catalogue (`scope.shared.securities`); which Securities are the reader's at
+  all, from their trades (`loadTrades`, `src/lib/performance.ts`) and the
+  Security each dividend was paid on (`scope.store.reports.taxIncome`). For the
+  model's proposals, the OpenRouter key and models (`getAiConfig`,
+  `src/lib/ai/config.ts`), call accounting (`recordCall`) and the Jobs table
+  (`defineJobOperation`, `src/services/jobs.ts`).
+- **Events reacted to.** None. Classifications were read on request, when a Tax
+  year's pack was built. Proposals ran only when the reader pressed the button,
+  as a Job.
+- **Core figures contributed to.** None. It decided only Tax figures: each
+  fund's type split the Anlage KAP-INV lines and set the partial exemption on
+  Zeile 7 at a German bank, and a year-end finding named funds with no type.
+- **Notes.** Securities are shared across readers and a classification is one
+  reader's statement about one, so it was stored per reader, keyed by Security
+  and country (`tax_classifications`). A Source's asset class was read through
+  the country's own map as a proposal, never as the classification: a broker's
+  `equity-etf` says "fund" and not which statutory type. The model needed web
+  search and a citation for each answer. With the table gone, the German pack
+  reads every fund's type as unknown and withholds those lines, offering the
+  reader the line itself to type from the fund's documents.
