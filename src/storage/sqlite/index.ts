@@ -70,11 +70,9 @@ import type {
   NewCategory,
   NewOneOff,
   NewPension,
-  NewStateProvision,
   NewPeriod,
   NewPeriodLine,
   StoredPension,
-  StoredStateProvision,
   NewSplit,
   NewTransaction,
   MetaPatch,
@@ -136,13 +134,9 @@ import type { StoredWrappedSnapshot } from "@/domain/wrapped";
 /* --- end wip/147-subs --- */
 /* --- wip/147-ai-goals --- */
 import type {
-  GoalFundingLink,
-  GoalPatch,
   NewAdvice,
   NewAiCall,
-  NewGoal,
   StoredAdvice,
-  StoredGoal,
 } from "@/domain/store";
 /* --- end wip/147-ai-goals --- */
 import { sqliteReporting } from "./reporting";
@@ -391,9 +385,6 @@ export function createStore(userId: UserId): Store {
     and(eq(schema.loans.id, id), eq(schema.loans.userId, userId));
   const ownedLoanEvent = (id: number) =>
     and(eq(schema.loanEvents.id, id), eq(schema.loanEvents.userId, userId));
-  /* wip/147-ai-goals */
-  const ownedGoal = (id: string) =>
-    and(eq(schema.goals.id, id), eq(schema.goals.userId, userId));
 
   /**
    * Only what the caller supplied. `undefined` is dropped, `null` is kept.
@@ -1727,44 +1718,6 @@ export function createStore(userId: UserId): Store {
       },
     },
 
-    /* STATE PROVISION (khipu-private#63): `../../domain/state-provisions.ts` says why this is
-       its own store. Every field overwrites on conflict; the Service merges an
-       edit over the stored row before it reaches here. */
-    stateProvisions: {
-      async list() {
-        return db.select().from(schema.stateProvisions)
-          .where(eq(schema.stateProvisions.userId, userId))
-          .orderBy(asc(schema.stateProvisions.startsOn), asc(schema.stateProvisions.id)).all();
-      },
-
-      async upsert(row: NewStateProvision): Promise<StoredStateProvision> {
-        return db.insert(schema.stateProvisions).values({ ...row, userId })
-          .onConflictDoUpdate({
-            target: schema.stateProvisions.id,
-            /* THE OWNER IS PART OF THE MATCH: `id` alone is the key, so without it
-               a caller handing over another reader's id would overwrite their row. */
-            set: {
-              name: row.name, amount: row.amount, period: row.period,
-              startsOn: row.startsOn, currency: row.currency, note: row.note ?? null,
-            },
-            setWhere: eq(schema.stateProvisions.userId, userId),
-          })
-          .returning().get();
-      },
-
-      async find(id: string): Promise<StoredStateProvision | undefined> {
-        return db.select().from(schema.stateProvisions).where(and(
-          eq(schema.stateProvisions.userId, userId), eq(schema.stateProvisions.id, id),
-        )).get();
-      },
-
-      async remove(id: string): Promise<void> {
-        db.delete(schema.stateProvisions).where(and(
-          eq(schema.stateProvisions.userId, userId), eq(schema.stateProvisions.id, id),
-        )).run();
-      },
-    },
-
     /* --- #46 THE TAX PACK'S READER STATE (`../../domain/tax.ts`). Every write
        is an upsert on the natural key, the owner included in the key, so one
        reader's row can never be matched by another's. --- */
@@ -2043,76 +1996,8 @@ export function createStore(userId: UserId): Store {
     /* --- end khipu-private#147 --- */
 
     /* =======================================================================
-       wip/147-ai-goals: GOALS, AND THE AI INFRASTRUCTURE TABLES.
+       wip/147-ai-goals: THE AI INFRASTRUCTURE TABLES (Goals left with #173).
     ======================================================================= */
-    goals: {
-      async create(goal: NewGoal): Promise<StoredGoal> {
-        return db.insert(schema.goals).values({ ...goal, userId }).returning().get();
-      },
-
-      async upsert(goal: NewGoal & { id: string }): Promise<StoredGoal> {
-        /* KEYED ON THE CALLER'S OWN ID, which is what makes `npm run seed`
-           idempotent: the legacy JSON carries stable goal ids, so `create` here
-           would add the whole set again on every run.
-           `../../domain/goals.ts` § upsert argues why it is not `create`. */
-        return db.insert(schema.goals).values({ ...goal, userId })
-          .onConflictDoUpdate({ target: schema.goals.id, set: goal })
-          .returning().get();
-      },
-
-      async find(id: string): Promise<StoredGoal | undefined> {
-        return db.select().from(schema.goals).where(ownedGoal(id)).get();
-      },
-
-      async update(id: string, patch: GoalPatch): Promise<StoredGoal> {
-        // Ownership in the WHERE clause and a throw on no-row, for the reason
-        // `accounts.update` above gives in full.
-        const changes = supplied(patch);
-        const row = Object.keys(changes).length
-          ? db.update(schema.goals).set(changes).where(ownedGoal(id)).returning().get()
-          : db.select().from(schema.goals).where(ownedGoal(id)).get();
-        return updated(row, "goal", id);
-      },
-
-      async remove(id: string): Promise<void> {
-        // Funding links go by cascade: `goal_funding.goal_id` references
-        // `goals.id` with `ON DELETE CASCADE`.
-        db.delete(schema.goals).where(ownedGoal(id)).run();
-      },
-
-      async list(): Promise<StoredGoal[]> {
-        return db.select().from(schema.goals)
-          .where(eq(schema.goals.userId, userId))
-          .orderBy(asc(schema.goals.id)).all();
-      },
-
-      async setFunding(goalId: string, accountIds: string[]): Promise<void> {
-        /* ONE TRANSACTION: DELETE EVERY LINK THIS GOAL HAS, THEN INSERT THE SET
-           HANDED OVER. `src/lib/goals/records.ts` § relink already validated the
-           whole set against `funding()` — an account taken by another Goal, a
-           kind that cannot fund one — so this is the write side of a decision
-           already made, not a second place to make it. Landing the delete
-           without the insert would silently strip a Goal's progress, which is
-           the defect this file's test suite exists to catch one layer up. */
-        db.transaction((tx) => {
-          tx.delete(schema.goalFunding).where(and(
-            eq(schema.goalFunding.userId, userId), eq(schema.goalFunding.goalId, goalId),
-          )).run();
-          if (accountIds.length) {
-            tx.insert(schema.goalFunding)
-              .values(accountIds.map((accountId) => ({ userId, goalId, accountId }))).run();
-          }
-        });
-      },
-
-      async funding(): Promise<GoalFundingLink[]> {
-        return db.select({
-          goalId: schema.goalFunding.goalId, accountId: schema.goalFunding.accountId,
-        }).from(schema.goalFunding).where(eq(schema.goalFunding.userId, userId))
-          .orderBy(asc(schema.goalFunding.goalId), asc(schema.goalFunding.accountId)).all();
-      },
-    },
-
     aiCalls: {
       async record(call: NewAiCall): Promise<void> {
         db.insert(schema.aiCalls).values({ ...call, userId }).run();

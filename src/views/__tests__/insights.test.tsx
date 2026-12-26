@@ -352,7 +352,6 @@ test("and a stale plan leads with the caveat instead, never both", () => {
 
 const NEW_AREAS = [
   { domain: "property", label: "Property" },
-  { domain: "retirement", label: "Retirement" },
   { domain: "equity", label: "Equity" },
 ] as const;
 

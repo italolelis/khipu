@@ -32,7 +32,6 @@
 import type { AccountWrites } from "./accounts";
 /* --- wip/147-ai-goals --- */
 import type { AdviceStore, AiCallStore } from "./ai";
-import type { GoalWrites } from "./goals";
 /* --- end wip/147-ai-goals --- */
 import type { CategoryWrites } from "./categories";
 import type { MetaStore } from "./meta";
@@ -70,7 +69,6 @@ import type { SubscriptionWrites } from "./subscriptions";
 /* --- khipu-private#147 --- */
 import type { OneOffStore } from "./oneoffs";
 import type { PensionStore } from "./pensions";
-import type { StateProvisionStore } from "./state-provisions";
 import type { HealthScoreStore } from "./health-scores";
 import type { AuditWrites } from "./audit";
 import type { TokenWrites } from "./tokens";
@@ -336,8 +334,6 @@ export interface Store {
   oneOffs: OneOffStore;
   /** Reported pensions, read for the read model and upserted by `scripts/seed.ts`. */
   pensions: PensionStore;
-  /** State provision: income arriving, with no value field. Read only by the Retirement reading (khipu-private#63). */
-  stateProvisions: StateProvisionStore;
   /* --- end khipu-private#147 --- */
 
   /* --- #46 --- */
@@ -354,18 +350,16 @@ export interface Store {
   /* --- end #152 --- */
 
   /* --- wip/147-ai-goals ---------------------------------------------------
-     GOALS, AND THE AI INFRASTRUCTURE TABLES.
+     THE AI INFRASTRUCTURE TABLES. Goals lived here too and left core with
+     their feature (#173).
 
-     `goals` IS ITS OWN AGGREGATE FOR THE REASON `./periods.ts` ALREADY SETS:
-     a Goal and its funding links are one root and a child table with no
-     existence of its own. `aiCalls` and `advice` are unrelated to it and to
-     each other beyond living in `./ai.ts` together — spend metering has no
+     `aiCalls` and `advice` are unrelated to each other beyond living in
+     `./ai.ts` together — spend metering has no
      read here at all, and the cache is one row per `(user, scope)`. Neither
      reaches `settings`, which already carries the model-preference blob;
      `./ai.ts`'s header says why a second key/value store here would be the
      duplication that file exists to avoid.
   --------------------------------------------------------------------- */
-  goals: GoalWrites;
   aiCalls: AiCallStore;
   advice: AdviceStore;
   /* --- end wip/147-ai-goals --- */
@@ -571,9 +565,6 @@ export type { SubscriptionCharge, UnattachedCharge, WorkExpenseCandidate } from 
 /* --- khipu-private#147 --- */
 export type { NewOneOff, OneOffStore, StoredOneOff } from "./oneoffs";
 export type { NewPension, PensionStore, StoredPension } from "./pensions";
-export type {
-  NewStateProvision, StatePeriod, StateProvisionStore, StoredStateProvision,
-} from "./state-provisions";
 /* --- #46 --- */
 export type { StoredDocumentMark, StoredLineMark, StoredTaxOccupation, StoredTaxResidence, TaxStore } from "./tax";
 export type { StoredTaxClassification } from "./tax";
@@ -583,16 +574,12 @@ export type {
   AccountActivityRow,
   AccountOverviewRow,
   DailyNet,
-  FundingCredit,
   LatestBalance,
 } from "./reporting";
 /* --- end khipu-private#147 --- */
 
 /* --- wip/147-ai-goals --- */
 export type { AdviceStore, AiCallStore, NewAdvice, NewAiCall, StoredAdvice } from "./ai";
-export type {
-  GoalFundingLink, GoalPatch, GoalWrites, NewGoal, StoredGoal,
-} from "./goals";
 export type { AiSpend, TransactionText, UncategorisedTransaction } from "./reporting";
 /* --- end wip/147-ai-goals --- */
 

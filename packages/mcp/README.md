@@ -16,7 +16,6 @@ and audit trail apply. Why it is built that way: `docs/adr/0012-the-mcp-server-i
 | `search_transactions` | One page of filtered transactions (dates, account, category, bucket, text) with `next_cursor`; `count` and `totals` are of the whole filtered set. | `khipu.transactions.read` |
 | `list_accounts` | Accounts with balance and base balance, each `KNOWN` (reported or derived) or `WITHHELD` with a reason. | `khipu.accounts.read` |
 | `get_budgets` | Budgets and whether the plan fits income (withheld when income is unknown). | `khipu.budgets.read` |
-| `list_goals` | Goals with progress, remaining and required per month (withheld without a funding account). | `khipu.goals.read` |
 | `list_subscriptions` | Recurring commitments, most expensive first; an unpriced one has its cost withheld. | `khipu.subscriptions.read` |
 | `create_subscription` | Track a recurring commitment: name, price per charge, currency, billing cycle, billing anchor (`anchor_on`), optional Category and note. Answers with its `id`. Preview, then confirm. | `khipu.subscriptions.write` |
 | `update_subscription` | Change those terms by `subscription_id`; what is left out stays as stored, and `null` clears the Category or the note. | `khipu.subscriptions.write` |
@@ -41,7 +40,6 @@ and audit trail apply. Why it is built that way: `docs/adr/0012-the-mcp-server-i
 | `merge_categories` | Merge Categories into another, or delete them; the preview reports the whole impact. | `khipu.categories.write` |
 | `update_rule` / `delete_rule` / `reapply_rules` | Change or delete a rule, or re-run all rules; each previews how much history it re-files. | `khipu.rules.write` |
 | `set_budget` / `clear_budget` | Set or remove a Category's monthly budget. | `khipu.budgets.write` |
-| `create_goal` / `update_goal` / `delete_goal` | Manage savings goals; a delete previews what it removes. | `khipu.goals.write` |
 | `start_sync` | Start syncing one Source (`source_id`) or all (`all`); returns the job ids. A Source already syncing is an error naming its job. | `khipu.sources.write` |
 | `refresh_prices` | Start a market price refresh; returns the job. | `khipu.portfolio.write` |
 | `wait_for_job` | Wait at most `max_seconds` (default 20, cap 60) for a job; says FINISHED with the result link, or STILL_RUNNING. Includes a suggestion job's proposals. | `khipu.jobs.read` |

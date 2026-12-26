@@ -25,7 +25,6 @@ import { cn } from "@/lib/utils";
      Overview
      MONEY      Cashflow, Budget, Transactions, Subscriptions
      WEALTH     Net worth, Portfolio, Property, Equity
-     PLAN       Goals, Insurance
      [avatar] name        Account, Settings and Sign out, behind it (#102)
 
    THE WIDTHS AND THE BREAKPOINT ARE MEASURED. `FRAME` in `lib/navigation.ts` holds
@@ -69,7 +68,7 @@ export function SectionRail({
 
   /* BRING THE CURRENT ROW INTO VIEW, which only matters on the phone strip and
      matters a lot there: eleven sections scroll sideways, the strip starts at
-     Overview, and a reader on Insurance opened a page whose navigation showed them
+     Overview, and a reader on the last section opened a page whose navigation showed them
      four sections they were not in and none they were. Down a column every row is
      already visible, so this is a no-op there.
 

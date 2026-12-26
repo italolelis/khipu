@@ -83,6 +83,11 @@ export const MOVED_ROUTES: readonly MovedRoute[] = [
      reader may have kept it. Only the request with the result parameter moves: the bare path is
      Providers now and stays so. Next passes the rest of the query through. */
   { from: "/settings", to: "/sources/connections", whenQuery: "bank" },
+  /* GOALS, RETIREMENT AND THE INSURANCE PLACEHOLDER LEFT CORE (#173, ADR-0044). They
+     have no new home, so a bookmark lands on the Overview rather than on a 404. */
+  { from: "/goals", to: "/" },
+  { from: "/goals/retirement", to: "/" },
+  { from: "/insurance", to: "/" },
 ];
 
 /** One Next `redirects()` entry per move: permanent, query string carried by Next. */

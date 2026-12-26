@@ -79,7 +79,7 @@ test("EVERY READER OF THE MODEL KEY ALSO READS THE SWITCH", () => {
     }
   };
   walk(join(process.cwd(), "src"));
-  assert.ok(readers.length >= 5, `the walk found ${readers.length} readers; its pattern has gone stale`);
+  assert.ok(readers.length >= 4, `the walk found ${readers.length} readers; its pattern has gone stale`);
   for (const file of readers) {
     assert.match(readFileSync(file, "utf8"), /assertAiEnabled|aiEnabled/, `${file} reads the model key without the switch`);
   }

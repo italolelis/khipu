@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 
    Below `sm` the sidebar is gone (`max-sm:hidden` on it) and this takes its place:
 
-     [ Overview ]  [ Money ^ ]  [ Wealth ^ ]  [ Plan ^ ]  [ Insights ]
+     [ Overview ]  [ Money ^ ]  [ Wealth ^ ]  [ Insights ]
 
    Overview and Insights are destinations and go straight there. A group is not a
    destination: it opens a sheet listing its sections, so every section is two taps

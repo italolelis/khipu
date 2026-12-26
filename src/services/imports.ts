@@ -408,7 +408,8 @@ function cryptoMessage(r: NonNullable<ImportPlan["crypto"]>): string {
 
    `npm run seed` reads the aggregate JSON that predates the database and
    upserts it: meta, accounts and their balances, the category order, periods
-   and their lines, one-offs, budgets, holdings, goals and pensions. It was a
+   and their lines, one-offs, budgets, holdings and pensions (a file's goals
+   are ignored since Goals left core, #173). It was a
    script writing through `scope.store` directly; it is an Operation now so a
    script is no different from any other driving adapter — it names an Actor
    (SYSTEM) and leaves an audit row.
@@ -417,8 +418,8 @@ function cryptoMessage(r: NonNullable<ImportPlan["crypto"]>): string {
    create-or-find, so running it twice is a no-op rather than a duplication.
 
    ONE UNIT OF WORK NOW, WHERE THE SCRIPT HAD TWO. The script resolved the
-   Categories before opening its transaction and wrote holdings, goals and
-   pensions after it, and its comment calls that split a recorded gap rather
+   Categories before opening its transaction and wrote holdings and pensions
+   after it, and its comment calls that split a recorded gap rather
    than a design. The wrapper's transaction covers all of it: a seed that fails
    half way leaves nothing behind, which is strictly the property a seed wants.
    Nothing here relies on a Category surviving a failed seed.
@@ -567,7 +568,6 @@ export const seedFromDashboardFile = defineOperation<{ raw: unknown; fileName: s
        `debt` figure and a stored `principal`, and inventing a contract date, a
        cost breakdown and a lender per row from a snapshot would fabricate a
        purchase. They are entered, or proposed from transactions. */
-    for (const g of d.goals) { await scope.store.goals.upsert(g); bump("goals"); }
     for (const p of d.pensions) { await scope.store.pensions.upsert(p); bump("pensions"); }
 
     /* THE IMPORT RECORD, LAST, ONCE EVERY COUNT IS FINAL. */

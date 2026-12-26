@@ -1230,24 +1230,6 @@ export type LatestBalance = {
 };
 
 /**
- * One credit into an account, for a Goal's Pace.
- *
- * ONE ROW PER CREDIT AND NOT A SUM, because telling a single large credit from
- * a repeating one is the point and is lost by adding two rows. `baseAmount` is
- * null when no rate exists for the day — never a 1:1 fallback.
- */
-export type FundingCredit = {
-  accountId: string;
-  date: string;
-  amount: number;
-  currency: string;
-  baseAmount: number | null;
-  counterparty: string | null;
-  description: string;
-  peerAccountId: string | null;
-};
-
-/**
  * One day a set of accounts moved, summed and counted.
  *
  * WHAT `reachesTheOpening` IN `lib/balances.ts` WALKS. Grouped by date and
@@ -1952,22 +1934,12 @@ export interface Reporting {
   dailyNets(accountIds: string[]): Promise<DailyNet[]>;
 
   /**
-   * Every credit into these accounts in `(from, to]`, oldest first, converted to
-   * `base`. Internal or not: salary paid straight to savings is funding too.
-   * Share movements are excluded — a sale's proceeds are not money arriving.
-   */
-  fundingCredits(
-    accountIds: string[], from: string, to: string, base: string,
-  ): Promise<FundingCredit[]>;
-
-  /**
    * The date of the earliest transaction of ANY kind in each of these accounts,
    * for the accounts that have one. An account with no transactions is absent,
    * which is the answer: nothing has started.
    *
-   * FOR GOAL PACE'S WINDOW. A Funding source whose history starts inside the last
-   * six months must be divided by the months it has existed, not by six; the
-   * first row of any kind, trades and debits included, is when the history began.
+   * The first row of any kind, trades and debits included, is when the history
+   * began; Wrapped reads it for exactly that.
    */
   firstTransactions(accountIds: string[]): Promise<Array<{ accountId: string; date: string }>>;
 

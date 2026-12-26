@@ -3,8 +3,6 @@ import { test } from "node:test";
 import { scopeFor } from "@/lib/scope";
 import { createEmployer, createGrant, listGrants } from "@/lib/equity-records";
 import { deriveTranches, vestingOf } from "@/lib/equity";
-import { saveGoal } from "@/lib/goals/records";
-import { planGoals } from "@/lib/goals/plan";
 import { addLoan, createProperty, listProperties, updateLoan } from "@/lib/property";
 import { schedule } from "@/lib/property/schedule";
 
@@ -70,37 +68,6 @@ test("a vesting period already stored past the bound reads as no schedule, quick
       deriveTranches(100, { start: "2024-04-01", cliffMonths: 0, totalMonths: 2_000_000_000, intervalMonths: 1 })),
     [],
   );
-});
-
-/* -------------------------------- goal date --------------------------------- */
-
-const GOAL = { name: "Roof", target: 10_000, fundedBy: [] as string[] };
-
-test("a goal date in year 9999 is refused", async () => {
-  const r = await saveGoal(scope, null, { ...GOAL, targetDate: "9999-12-31" });
-  assert.equal(r.ok, false);
-  assert.match(!r.ok ? r.message : "", /target date/);
-});
-
-test("a goal date that is not on the calendar is refused", async () => {
-  const r = await saveGoal(scope, null, { ...GOAL, targetDate: "2030-02-31" });
-  assert.equal(r.ok, false);
-});
-
-test("a goal date before 1900 is refused; an ordinary one is not", async () => {
-  assert.equal((await saveGoal(scope, null, { ...GOAL, targetDate: "1800-01-01" })).ok, false);
-  assert.equal((await saveGoal(scope, null, { ...GOAL, targetDate: "2031-06-30" })).ok, true);
-});
-
-test("a goal date already stored as year 9999 plans in milliseconds and does not throw", async () => {
-  const plan = await within("planGoals", () => planGoals(
-    [{
-      id: "g", name: "Old", target: 10_000, targetDate: "9999-12-31",
-      funding: [{ id: "a", name: "Cash", currency: "EUR", balance: 0, baseBalance: 0 }],
-    }],
-    "2026-01-01",
-  ));
-  assert.ok(plan);
 });
 
 /* --------------------------------- loan term -------------------------------- */

@@ -131,11 +131,8 @@ async function seed(userId: string, opts: {
   ]);
 
   await scope.store.budgets.set(categoryId, opts.spend);
-  /* FUNDED FROM THIS USER'S OWN ACCOUNT, so the isolation claim covers the link
-     and not only the Goal. Progress is read through `goal_funding`, which is a
-     second table a leak could cross. */
-  const goal = await scope.store.goals.create({ name: "Buffer", target: 1000 });
-  await scope.store.goals.setFunding(goal.id, [accountId]);
+  /* A Reported pension, which net worth counts: one more table a leak could cross. */
+  await scope.store.pensions.upsert({ id: crypto.randomUUID(), name: "Policy", currentValue: opts.balance });
 }
 
 await makeUser(ALICE, "alice@example.invalid", "Alice");
@@ -165,7 +162,8 @@ test("getFinanceData returns only the caller's rows", async () => {
   assert.equal(d.budgets[0]!.monthly, 3);
   assert.equal(d.oneOffs.length, 1);
   assert.equal(d.oneOffs[0]!.amount, 11);
-  assert.equal(d.goals.length, 1);
+  assert.equal(d.pensions.length, 1);
+  assert.equal(d.pensions[0]!.currentValue, 7);
 });
 
 test("getDbStats counts only the caller's rows", async () => {

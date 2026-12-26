@@ -32,12 +32,12 @@ const sheet = (over: Partial<Parameters<typeof BarGroup>[0]> = {}) =>
 const link = (html: string, href: string) =>
   html.match(new RegExp(`<a [^>]*href="${href}"[^>]*>.*?</a>`))?.[0] ?? "";
 
-test("THE BAR NAMES FIVE DESTINATIONS, IN ORDER, AS ONE LANDMARK", () => {
+test("THE BAR NAMES FOUR DESTINATIONS, IN ORDER, AS ONE LANDMARK", () => {
   const html = render(<BottomBar counts={{ review: 0 }} />);
   assert.equal(html.match(/<nav /g)?.length, 1);
   assert.match(html, /<nav [^>]*aria-label="Destinations"/);
   const labels = [...html.matchAll(/<(?:a|button) [^>]*>.*?<span[^>]*>(?:<span[^>]*>)?([A-Za-z ]+)/g)].map((m) => m[1]!.trim());
-  assert.deepEqual(labels, ["Overview", "Money", "Wealth", "Plan", "Insights"]);
+  assert.deepEqual(labels, ["Overview", "Money", "Wealth", "Insights"]);
 });
 
 test("IT IS THE PHONE'S ONLY: hidden from `sm` up, which also takes it out of the accessibility tree", () => {

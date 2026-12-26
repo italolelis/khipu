@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ACCOUNT_NAV, EQUITY_NAV, FRAME, GOALS_NAV, INSIGHTS, NAV_GROUPS, OVERVIEW, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SOURCES_NAV, SUB_NAVS, TAX_NAV, subHref } from "../src/lib/navigation";
+import { ACCOUNT_NAV, EQUITY_NAV, FRAME, INSIGHTS, NAV_GROUPS, OVERVIEW, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SOURCES_NAV, SUB_NAVS, TAX_NAV, subHref } from "../src/lib/navigation";
 import { leadsWithGreeting, leadsWithTitle, TITLE_ROUTES } from "../src/lib/page-contract";
 import { PRIVACY_EXEMPT } from "../src/lib/privacy-exempt";
 import { amountPattern } from "../src/lib/format";
@@ -514,7 +514,7 @@ test.describe("routes", () => {
     /* ONE CLICK NOW, not two. Every section is a row in the rail rather than an item
        behind a group's dropdown — so there is no menu to open first, which is most of
        what moving to a rail bought. */
-    await page.goto("/insurance");
+    await page.goto("/settings");
     await rail(page).getByRole("link", { name: "Transactions", exact: true }).click();
     await page.waitForURL(/\/transactions$/);
     await expect(page.getByRole("heading", { name: "Transactions" })).toBeVisible();
@@ -767,7 +767,7 @@ test.describe("routes", () => {
          that failure class is the reason `background work` below exists. The
          destination is the cheapest route there is; the point is the departure,
          not the arrival. */
-      await page.goto(path === "/insurance" ? "/goals" : "/insurance");
+      await page.goto(path === "/privacy" ? "/account" : "/privacy");
       await page.waitForLoadState("domcontentloaded");
 
       const real = errors.filter((e) => !/hydrat|Warning:/i.test(e));
@@ -1038,22 +1038,6 @@ test.describe("navigation", () => {
       });
     }
   }
-
-  test("planned sections are listed and reachable, not greyed out", async ({ page }) => {
-    /* Hiding them makes the app look smaller than it is; disabling them looks
-       like a bug. They open a page that says what they will do. */
-    // Cheapest page carrying the menu; see the note above `transactions is
-    // reachable`. Not `/insurance` itself, which is where this one lands.
-    await page.goto("/transactions");
-    const insurance = rail(page).getByRole("link", { name: "Insurance", exact: true });
-    // Listed, marked, and clickable — no group to open first.
-    await expect(insurance).toContainText("Soon");
-    await insurance.click();
-    // Waited as a navigation; see the note above `transactions is reachable`.
-    await page.waitForURL(/\/insurance$/);
-    await expect(page.getByText("Insurance", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("Not built yet")).toBeVisible();
-  });
 
   test("portfolio shows returns and both charts", async ({ page }) => {
     /* Straight to the route. Clicking through the menu now performs a real
@@ -2733,7 +2717,7 @@ test.describe("equity", () => {
 --------------------------------------------------------------------------- */
 const PAGES = [
   "/", "/insights", "/cashflow", "/networth", "/portfolio", "/budget",
-  "/subscriptions", "/transactions", "/goals", "/property", "/equity", "/insurance", "/settings", "/privacy",
+  "/subscriptions", "/transactions", "/property", "/equity", "/settings", "/privacy",
   /* THE THREE ROUTES THIS EFFORT ADDED, measured from their first commit. Settings
      spent a year as the only route the contract could not see and that is the whole
      reason two of these exist; a new route should not start life the same way.
@@ -2755,8 +2739,6 @@ const PAGES = [
      Providers is the bare `/settings` above since Connections left (#116). */
   "/settings/situation", "/settings/preferences",
   "/account/security", "/account/tokens",
-  /* Goals' Retirement tab, for the same reason. */
-  "/goals/retirement",
   /* CASHFLOW'S TWO OTHER TABS (#106, ADR-0038): Trend and Committed, each its own route and hero.
      The bare `/cashflow` above is Month. */
   "/cashflow/trend", "/cashflow/committed",
@@ -2807,13 +2789,12 @@ async function openRoute(page: Page, route: string): Promise<string> {
  *
  * TRANSACTIONS AND SETTINGS ARE PAGES RATHER THAN VIEWS — they compose their own
  * bodies out of components instead of taking plain props, so there is no
- * `render(<X …/>)` to write, and `/insurance` is a route over the Subscriptions
- * data with no view of its own either. The markup sweeps below therefore stay for
- * these three and are gone for the other eleven: `src/views/__tests__` asserts the
+ * `render(<X …/>)` to write. The markup sweeps below therefore stay for
+ * these and are gone for the other eleven: `src/views/__tests__` asserts the
  * same claims per view, against a chosen fixture, in milliseconds.
  */
 const UNPORTED = [
-  "/transactions", "/transactions/rules", "/settings", "/insurance", "/account",
+  "/transactions", "/transactions/rules", "/settings", "/account",
   "/settings/situation", "/settings/preferences",
   "/account/security", "/account/tokens",
 ] as const;
@@ -2846,7 +2827,7 @@ test.describe("the page contract", () => {
 
       /* WAIT FOR THE FIGURE, AND THIS WAIT IS LOAD-BEARING. The `h1` assertion
          that stood here was also the de-facto wait for the page to arrive, and
-         removing it — the claim is a render test's now — measured /goals against
+         removing it — the claim is a render test's now — measured a route against
          the Suspense shell the route group's `loading.tsx` flushes first: "does
          not use the Page shell", on a page whose shell is fine. So the wait stays
          as a wait, on the element about to be measured. */
@@ -3481,7 +3462,7 @@ test.describe("the page contract", () => {
 
    Every route in `PAGES` except `/privacy` (which is outside the frame and has
    no flag to read), PLUS every reading derived from `SUB_NAVS`: Portfolio's
-   eight readings, Goals' retirement reading, Settings' five hash panels, and
+   eight readings, Settings' five hash panels, and
    the equity readings already in `PAGES`. Property's readings are dynamic and
    are tested in a separate block below that resolves a record id from the demo
    household's links. Grant detail is handled the same way.
@@ -3491,7 +3472,7 @@ const DEMO_EMAIL = "demo@khipu.local";
 
 /**
  * Routes that render no `[data-slot="money"]` markers on the demo household
- * — settings panels are configuration UI, /insurance is a Stub, /account is
+ * — settings panels are configuration UI, /account is
  * identity only. Named here rather than silently skipping the marker count.
  */
 const PRIVACY_NO_MARKERS = new Map<string, string>([
@@ -3501,7 +3482,6 @@ const PRIVACY_NO_MARKERS = new Map<string, string>([
   ),
   ["/sources/import", "upload UI and history warnings — amounts only appear in preview messages, not in the loaded state"],
   ["/sources/connections", "credential states and bank consents — a count of connections, no financial figures"],
-  ["/insurance", "Stub — leads with a count, never a sum (khipu-private#369, story 21)"],
   /* /settings without a hash renders the Providers panel (the first tab since
      Connections left for Sources, #116) — keys and a model, no financial figures. */
   ["/settings", "providers configuration panel — no financial figures"],
@@ -3824,50 +3804,26 @@ test.describe("privacy toggle", () => {
   });
 });
 
-test.describe("goals", () => {
-  /* A MARKER PER READING, DRIVEN OFF `GOALS_NAV`. The suite demands one: a reading
-     added to the list without something asserting it renders is a reading that can
-     be broken for a release. `data-reading` is rendered by the view on a wrapper
-     that takes no part in layout, and it is the same on an empty database and a
-     populated one — both states of both readings are drawn inside it — so nothing
-     here needs to skip on `no-data`. The page contract for each reading, on each
-     state, is `retirement.test.tsx` and `goals.test.tsx`'s, where both states can be
-     arranged; a browser can only see the one the database is in. */
-  for (const item of GOALS_NAV.items) {
-    test(`the ${item.label} tab mounts at its route and marks itself`, async ({ page }) => {
-      await page.goto(subHref(GOALS_NAV, item.key));
+test.describe("removed sections", () => {
+  /* GOALS, RETIREMENT AND THE INSURANCE PLACEHOLDER LEFT CORE (#173, ADR-0044). A
+     bookmark to any of them lands on the Overview through `MOVED_ROUTES`, not on a
+     404, and the rail has no Plan group left to hold them. */
+  for (const from of ["/goals", "/goals/retirement", "/insurance"]) {
+    test(`${from} redirects to the Overview`, async ({ page }) => {
+      await page.goto(from);
+      await page.waitForURL((u) => u.pathname === "/");
       await page.waitForLoadState("domcontentloaded");
-      await expect(page.locator("h1")).toHaveCount(1);
-      await expect(page.locator(`[data-reading="${item.key}"]`)).toHaveCount(1);
-      /* AND NOT THE OTHER ONE: the tab is chosen by the route. */
-      for (const other of GOALS_NAV.items.filter((o) => o.key !== item.key)) {
-        await expect(page.locator(`[data-reading="${other.key}"]`)).toHaveCount(0);
-      }
-      const tabs = page.getByRole("navigation", { name: "Goals readings" });
-      await expect(tabs.getByRole("link", { name: item.label, exact: true }))
-        .toHaveAttribute("aria-current", "page");
-      /* THE RAIL DRAWS NO GOALS SUBMENU, and nothing is called Targets. */
-      await expect(rail(page).getByRole("link", { name: "Retirement", exact: true })).toHaveCount(0);
-      await expect(page.locator("main")).not.toContainText(/\bTargets\b/);
     });
   }
 
-  test("an old Goals ?view= or #hash link lands on the matching route", async ({ page }) => {
-    await page.goto("/goals?view=retirement");
-    await expect(page).toHaveURL(/\/goals\/retirement$/);
-    await page.goto("/goals?view=goals");
-    await expect(page).toHaveURL(/\/goals$/);
-    await gotoBookmark(page, "/goals#retirement");
-    await page.waitForURL(/\/goals\/retirement$/);
-  });
-
-  test("Retirement says its provision is already inside net worth", async ({ page }) => {
-    await page.goto("/goals/retirement");
+  test("the navigation has no Plan group, Goals, Retirement or Insurance", async ({ page }) => {
+    await page.goto("/transactions");
     await page.waitForLoadState("domcontentloaded");
-    /* THE EMPTY STATE CARRIES NO FIGURE TO QUALIFY, and so no such sentence. */
-    test.skip(await page.locator('[data-slot="no-data"]').count() > 0,
-      "no pension recorded or held — nothing for the sentence to qualify");
-    await expect(page.locator("main")).toContainText(/already inside your net worth|already counted in net worth/);
+    const box = rail(page);
+    await expect(box.getByRole("link", { name: "Overview", exact: true })).toBeVisible();
+    for (const name of ["Plan", "Goals", "Retirement", "Insurance"]) {
+      await expect(box.getByText(name, { exact: true }), `${name} is still in the rail`).toHaveCount(0);
+    }
   });
 });
 
@@ -3949,8 +3905,6 @@ test.describe("the section rail", () => {
        AND NO SUBMENU WHERE THERE ARE NO READINGS. Nine sections answer one question,
        and a submenu with one entry under them would be the furniture this rail is
        meant to remove. */
-    // `/goals` left this list when it gained a Retirement reading (khipu-private#60); its
-    // rail is asserted with the other multi-reading sections above.
     for (const path of ["/", "/transactions", "/networth", "/insights"]) {
       await page.goto(path);
       await page.waitForLoadState("domcontentloaded");

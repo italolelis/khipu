@@ -952,28 +952,6 @@ export const pensions = pgTable("pensions", {
   note: text("note"),
 });
 
-/* ---------------------------------------------------------------------------
-   STATE PROVISION (khipu-private#63): an entitlement to income in retirement with no pot
-   behind it. THE SHAPE IS THE GUARANTEE. There is no `value`, `balance` or
-   `market_value` column here, so there is nowhere to type a current worth, and
-   the table is deliberately NOT `pensions`: that one carries `current_value`,
-   which `getFinanceData` maps into the shape `netWorth` sums. Nothing maps this
-   table into `FinanceData` at all; its one reader is the Retirement reading.
-   A figure with no pot behind it cannot be a balance, and giving it one would
-   put an invented number into the total this app is least entitled to invent in.
-   `amount` is per `period` ("month" | "year"), in `currency`, from `starts_on`.
---------------------------------------------------------------------------- */
-export const stateProvisions = pgTable("state_provisions", {
-  id: text("id").primaryKey(),
-  userId: userId(),
-  name: text("name").notNull(),
-  amount: doublePrecision("amount").notNull(),
-  period: text("period").notNull(),
-  startsOn: text("starts_on").notNull(),
-  currency: text("currency").notNull(),
-  note: text("note"),
-});
-
 /* THE TAX PACK'S READER STATE (#46): the SQLite schema's copy carries the argument. */
 export const taxResidences = pgTable("tax_residences", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -1080,32 +1058,6 @@ export const workExpenses = pgTable("work_expenses", {
   index("work_expenses_user_year_state").on(t.userId, t.year, t.state),
 ]);
 /* --- end #58 --- */
-
-export const goals = pgTable("goals", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  name: text("name").notNull(),
-  target: doublePrecision("target").notNull(),
-  targetDate: text("target_date"),
-  note: text("note"),
-  /** What the Goal is FOR, when Khipu created it for a reason: only `"emergency"` so far.
-   *  Null for every Goal a reader made by hand. It is how the emergency candidate is known
-   *  to be taken up without matching on a name. */
-  purpose: text("purpose"),
-});
-
-export const goalFunding = pgTable("goal_funding", {
-  userId: userId(),
-  goalId: text("goal_id").notNull().references(() => goals.id, { onDelete: "cascade" }),
-  accountId: text("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
-}, (t) => [
-  primaryKey({ columns: [t.goalId, t.accountId] }),
-  /* AN ACCOUNT FUNDS AT MOST ONE GOAL, and this index is what makes it
-     impossible rather than discouraged: an account linked to two goals would
-     report its balance as the progress of each, and any total across goals
-     would count that money twice. */
-  uniqueIndex("goal_funding_account").on(t.userId, t.accountId),
-]);
 
 export const meta = pgTable("meta", {
   /* One profile row per user, and the primary key IS the foreign key. */

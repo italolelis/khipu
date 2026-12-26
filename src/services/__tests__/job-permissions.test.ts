@@ -19,7 +19,6 @@ const { start, finish } = await import("@/lib/jobs");
 const { PermissionDenied, sessionContext } = await import("@/services/operation");
 const jobs = await import("@/services/jobs");
 const { AI_JOB_KINDS } = await import("@/services/ai");
-const { GOAL_SUGGESTION_JOB_KIND } = await import("@/services/goal-suggestions");
 const { ADVICE_JOB_KIND } = await import("@/services/advice");
 const { BUDGET_JOB_KIND } = await import("@/services/budgets");
 const { EQUITY_JOB_KINDS } = await import("@/services/equity");
@@ -48,7 +47,7 @@ async function finishedJob(scope: Scope, kind: string): Promise<string> {
 
 const KINDS = [
   AI_JOB_KINDS.rules, AI_JOB_KINDS.categories, AI_JOB_KINDS.structure, AI_JOB_KINDS.sorted,
-  GOAL_SUGGESTION_JOB_KIND, ADVICE_JOB_KIND, BUDGET_JOB_KIND, EQUITY_JOB_KINDS.news, TERMS_JOB_KIND,
+  ADVICE_JOB_KIND, BUDGET_JOB_KIND, EQUITY_JOB_KINDS.news, TERMS_JOB_KIND,
   TAX_CLASSIFICATION_JOB_KIND, WORK_EXPENSE_JOB_KIND, PRICE_JOB_KIND, "property-valuation", "sync",
 ];
 
@@ -97,7 +96,7 @@ test("THE JOB'S MESSAGE IS WITHHELD TOO, WHILE ITS STATUS STAYS READABLE FOR POL
 test("A TOKEN WITH ONLY jobs.write CANNOT DISMISS A JOB, AND THE HELD SORT NEEDS rules.write", async () => {
   const scope = await user();
   const writer = tokenCtx(scope, ["khipu.jobs.write"]);
-  for (const kind of [AI_JOB_KINDS.sorted, AI_JOB_KINDS.rules, GOAL_SUGGESTION_JOB_KIND]) {
+  for (const kind of [AI_JOB_KINDS.sorted, AI_JOB_KINDS.rules]) {
     const id = await finishedJob(scope, kind);
     await assert.rejects(jobs.dismissJob(writer, { id }), PermissionDenied, kind);
     assert.ok(await scope.store.jobs.find(Number(id)), `${kind} survived`);

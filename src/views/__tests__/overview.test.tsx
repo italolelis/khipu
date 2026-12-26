@@ -654,7 +654,7 @@ test("A SEVERE FINDING FROM EACH NEW AREA IS A CARD, with its area's icon and na
   );
   assert.equal(taken.has(undefined), false, "an existing area's card lost its icon");
 
-  for (const [domain, label] of [["property", "Property"], ["retirement", "Retirement"], ["equity", "Equity"]] as const) {
+  for (const [domain, label] of [["property", "Property"], ["equity", "Equity"]] as const) {
     const c = cardOf(domain);
     assert.match(c.card, new RegExp(`A ${domain} finding`), `${domain} drew no card`);
     assert.match(c.card, /critical priority/);
