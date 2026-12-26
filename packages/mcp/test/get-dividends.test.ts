@@ -36,12 +36,22 @@ test("A PAYER WITH A RHYTHM HAS A CADENCE, AND THE TOTAL IS STATED", async () =>
         counterparty: "ACME Corp", externalId: `div-${n++}`,
       });
     }
+    // Paid and taken back: a payer with no payments, so no `last_paid`.
+    for (const [date, amount] of [["2025-03-01", 5], ["2025-03-02", -5]] as const) {
+      await mcp.scope.store.transactions.create({
+        accountId: account.id, date, amount, currency: "EUR", description: "Dividend Void Corp",
+        counterparty: "Void Corp", externalId: `div-${n++}`,
+      });
+    }
     const r = await mcp.callTool("get_dividends");
     assert.notEqual(r.isError, true, textOf(r));
-    const s = r.structuredContent as { total_received: Fig; payers: Array<{ name: string; cadence: string }> };
+    const s = r.structuredContent as {
+      total_received: Fig; payers: Array<{ name: string; cadence: string; payment_count: number; last_paid?: string }>;
+    };
     assert.deepEqual(s.total_received.value, { amount: 60, currency: "EUR" });
     assert.equal(s.payers[0]!.name, "ACME Corp");
     assert.equal(s.payers[0]!.cadence, "MONTHLY");
+    assert.deepEqual([s.payers[1]!.name, s.payers[1]!.payment_count, s.payers[1]!.last_paid], ["Void Corp", 0, undefined]);
     assert.match(textOf(r), /60\.00 EUR/);
   } finally { await mcp.close(); }
 });

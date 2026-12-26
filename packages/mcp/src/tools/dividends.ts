@@ -20,7 +20,7 @@ export const Dividends = z.object({
     recent_average: Money,
     cadence: z.string(),
     median_gap_days: z.number(),
-    last_paid: z.string(),
+    last_paid: z.string().optional(),
     open: z.boolean(),
     next_expected: z.string().optional(),
     confidence: z.string(),

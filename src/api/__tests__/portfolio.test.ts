@@ -304,7 +304,7 @@ test("DIVIDENDS: A PAYER'S CADENCE, AN HONEST PROJECTION, AND PAYMENTS PAGED NEW
   assertNoHoles(r.body);
   const b = r.body as {
     total_received: Fig; projected_12_months: Fig; yield_on_value_pct: Fig;
-    payers: Array<{ name: string; payment_count: number; cadence: string; last_paid: string; open: boolean; confidence: string }>;
+    payers: Array<{ name: string; payment_count: number; cadence: string; last_paid?: string; open: boolean; confidence: string }>;
   };
   assert.deepEqual(b.total_received.value, { amount: 60, currency: "EUR" });
   assert.deepEqual(b.payers.map((p) => [p.name, p.payment_count, p.cadence, p.last_paid]),
@@ -328,6 +328,24 @@ test("DIVIDENDS: A PAYER'S CADENCE, AN HONEST PROJECTION, AND PAYMENTS PAGED NEW
   const bad = await callApi("GET", "/api/dividend-payments?cursor=not-a-cursor", { headers });
   assert.equal(bad.status, 400);
   assert.equal((bad.body as { errors: Array<{ location: string }> }).errors[0]!.location, "query.cursor");
+});
+
+test("A PAYER WHOSE EVERY PAYMENT WAS REVERSED HAS NO `last_paid` ON THE WIRE", async () => {
+  const { scope, accountId } = await user();
+  for (const [date, amount] of [["2025-01-15", 10], ["2025-01-16", -10]] as const) {
+    await scope.store.transactions.create({
+      accountId, date, amount, currency: "EUR", description: "Dividend ACME Reversed",
+      counterparty: "ACME Reversed", externalId: `div-rev-${date}`,
+    });
+  }
+  const { headers } = await bearer(scope, READ);
+
+  const r = await callApi("GET", "/api/dividends", { headers });
+  assert.equal(r.status, 200);
+  const [payer] = (r.body as { payers: Array<{ name: string; payment_count: number }> }).payers;
+  assert.equal(payer!.name, "ACME Reversed");
+  assert.equal(payer!.payment_count, 0);
+  assert.equal("last_paid" in payer!, false);
 });
 
 test("THE MAPPER NAMES A MISSING YIELD AND A PROJECTION WITH NOTHING TO PROJECT FROM", () => {

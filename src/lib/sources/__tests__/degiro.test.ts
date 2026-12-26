@@ -286,7 +286,7 @@ test("a coupon credited, reversed, credited and reversed again IMPORTS EVERY ROW
 
 test("A REVERSED DIVIDEND IS NAMED IN A WARNING, so a reader knows a credit was taken back", async () => {
   /* Cash nets once every row is kept, and the dividend figures now net the credit,
-     the reversal and the re-credit per security and day (#31). The reader is still
+     the reversal and the re-credit (#31). The reader is still
      told it happened, because the Statement shows three rows where one was paid. */
   const result = await parseAccount([
     ledger({ date: "04-03-2026", time: "11:00", ...ALPHA, desc: "Dividende", ccy: "USD", change: "5,10", balance: "5,10" }),
@@ -296,7 +296,9 @@ test("A REVERSED DIVIDEND IS NAMED IN A WARNING, so a reader knows a credit was 
 
   const said = result.warnings.join(" ");
   assert.match(said, /1 reversed dividend payment/);
-  assert.match(said, /net each reversal/);
+  assert.match(said, /does not say which payment a reversal belongs to/);
+  // Only what the matching feeds: no list of payments applies it.
+  assert.match(said, /payment count, typical amount, rhythm and next date rest on Khipu's reading/);
 });
 
 test("a reversed COUPON is not a dividend reversal, so the dividend warning does not count it", async () => {
