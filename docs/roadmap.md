@@ -168,6 +168,34 @@ a navigation and is deliberately generic, but nothing covers a slow section
 inside a rendered page — Portfolio's `analysePerformance` is the most expensive
 computation in the app at 331ms and has no Suspense boundary of its own.
 
+### 1.6 Insights, rebuilt
+
+The `/insights` page is removed in the core split (spec #170, ADR-0043), because
+its design was poor and its findings could be better, and keeping a weak page in
+the meantime is worse than having none. This entry is the reset, not an
+abandonment: the design and the quality of the findings will both be redone.
+
+**It starts from `lib/signals.ts`**, which stays. The findings engine is
+deterministic and tested, ranks by `annualValue` and then by severity (§ 1.2),
+and is still served by the `signals` Operation and the MCP tool `get_signals`, so
+a reader's agent can read the findings while no page shows them. The Tax and
+Goals producers leave with their features; the others stay as they are.
+
+What a rebuild has to settle, and none of it is settled yet:
+
+- **Which findings are worth a reader's attention at all.** Measure each producer
+  against real data before designing a surface for it: how often it fires, how
+  often it is acted on, and how often it is wrong.
+- **Where findings live.** A page of their own, or each finding on the page whose
+  figure it is about, with the Overview's Attention cards as the summary.
+- **No model in it.** ADR-0043 holds: a finding is computed, and narration over it
+  is the reader's own agent's job, through MCP.
+
+**The hard part:** findings a reader trusts. Twelve amber badges is not advice
+(AGENTS.md § Goals), and a finding that is wrong once teaches the reader to ignore
+the rest. The rebuild is judged on how few findings it shows and how often they
+are right, not on how many areas it covers.
+
 ---
 
 ## 2. Money features
