@@ -539,11 +539,12 @@ async function buildSignals(scope: Scope): Promise<SignalReport> {
   /* -------------------------------- equity -------------------------------- */
 
   /* A CLIFF COMING UP AND A STALE SHARE PRICE, from the Grants and the employer's
-     price on file. Severity, no annual value, and no currency in the words: equity
+     price on file, aged against the reader's `equityPriceAgeDays` as the Grant
+     page ages it. Severity, no annual value, and no currency in the words: equity
      stays outside net worth and outside "on the table" — `lib/equity-signal.ts`. */
   {
     const [employers, grants] = await Promise.all([listEmployers(scope), listGrants(scope)]);
-    out.push(...equitySignals(grants, employers, todayIso()));
+    out.push(...equitySignals(grants, employers, todayIso(), prefs.equityPriceAgeDays));
   }
 
   /* -------------------------------- ranking ------------------------------- */
