@@ -2,7 +2,8 @@
 
 Date: 2026-12-08
 
-Status: Accepted. Settled in a grilling session over #53, before any code.
+Status: Superseded by [ADR-0043](0043-khipu-calls-no-model-and-the-mcp-server-is-the-ai-interface.md) (Khipu calls no model) and [ADR-0044](0044-core-is-the-money-record-and-tax-goals-and-insurance-leave-it.md)
+(Tax leaves core). Previously: Accepted. Settled in a grilling session over #53, before any code.
 
 ## Context
 
