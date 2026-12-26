@@ -7,7 +7,7 @@ import { Section } from "@/components/ui/section";
 import { Dt } from "@/components/ui/date-text";
 import { Money, WithAmounts } from "@/components/ui/money";
 import { TONE_TEXT, TONE_TINT, TONE_VAR, SEVERITY_TONE, type Tone } from "@/components/ui/tone";
-import { DOMAIN_ICON, DOMAIN_LABEL } from "@/components/insights/domain";
+import { DOMAIN_ICON, DOMAIN_LABEL } from "./domain";
 import { monthPace } from "@/lib/pillars";
 import type { Domain, Overview } from "@/lib/signals";
 
