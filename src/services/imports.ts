@@ -43,7 +43,6 @@ import { slugOf as slug } from "@/lib/category-tree";
 import { financeSchema } from "@/lib/schema";
 import { importReading, type ImportReading } from "@/lib/imports";
 import { invalidate } from "@/lib/cache";
-import { sortAfterSync } from "./ai";
 import { refreshAdviceAfterSync } from "@/lib/ai/advice";
 import { ingest, planImport, type ImportPlan } from "@/lib/sources/importer";
 import { ADAPTERS, detectAdapter, getAdapter } from "@/lib/sources/registry";
@@ -333,7 +332,6 @@ export async function commitStagedImport(
     const out = await applyStagedImport(ctx, input, options);
     if (!options.dryRun) {
       await refreshAdviceAfterSync(ctx.scope);
-      sortAfterSync(ctx);
     }
     return out;
   } finally {

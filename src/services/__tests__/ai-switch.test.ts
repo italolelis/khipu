@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 /* ---------------------------------------------------------------------------
    "AI ANALYSIS" OFF MEANS NOTHING LEAVES THIS MACHINE (Settings says so). Only
-   advice, goal suggestions and the post-sync sort read the switch; every other
+   advice, goal suggestions and the post-sync sort (removed by #178) read the switch; every other
    model flow checked for a stored key and went ahead, so an agent token or a click
    on an assist button sent merchant text and the profile brief to the provider
    with the switch off (X-53eece6c6d).
@@ -23,7 +23,7 @@ mock.module("@/lib/ai/client", {
 } as Parameters<typeof mock.module>[1]);
 
 const { scopeFor } = await import("@/lib/scope");
-const { sessionContext, systemContext, OperationRefused } = await import("@/services/operation");
+const { sessionContext, OperationRefused } = await import("@/services/operation");
 const ai = await import("@/services/ai");
 const { requestBudgetPlan } = await import("@/services/budgets");
 const { saveCredentials } = await import("@/lib/sources/credentials");
@@ -51,10 +51,8 @@ test("WITH THE SWITCH OFF, THE KEY HELPER REFUSES SO NO FLOW CAN REACH THE MODEL
   await assert.rejects(ai.apiKeyOf(scope), (e) => e instanceof OperationRefused && SWITCHED_OFF.test(e.message));
 });
 
-test("WITH THE SWITCH OFF, THE SORT, THE RULE SUGGESTIONS AND THE BUDGET PLAN SEND NOTHING", async () => {
+test("WITH THE SWITCH OFF, THE BUDGET PLAN SENDS NOTHING", async () => {
   const scope = await fresh(false);
-  await assert.rejects(ai.sortUncategorised(systemContext(scope), undefined), SWITCHED_OFF);
-  await assert.rejects(ai.requestRuleSuggestions(sessionContext(scope), undefined), SWITCHED_OFF);
   await assert.rejects(requestBudgetPlan(sessionContext(scope), undefined), SWITCHED_OFF);
   assert.equal(modelCalls, 0);
 });

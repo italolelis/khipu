@@ -94,7 +94,6 @@ import type {
 
   /* --- wip/147-ai-goals --- */
   AiSpend,
-  TransactionText,
   WindowSpendLine, // #155
   UncategorisedTransaction,
   /* --- end wip/147-ai-goals --- */
@@ -632,11 +631,6 @@ export function sqliteReporting(userId: UserId): Reporting {
     async uncategorisedTransactions(): Promise<UncategorisedTransaction[]> {
       return db.$client.prepare(queries("uncategorised-transactions"))
         .all({ userId }) as UncategorisedTransaction[];
-    },
-
-    async transactionText(): Promise<TransactionText[]> {
-      return db.$client.prepare(queries("transaction-text"))
-        .all({ userId }) as TransactionText[];
     },
     /* --- end wip/147-ai-goals --- */
 

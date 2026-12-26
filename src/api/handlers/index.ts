@@ -23,9 +23,7 @@
 --------------------------------------------------------------------------- */
 import type { Handlers } from "../handler-types";
 import {
-  acceptCategorySuggestions, acceptRuleProposals, acceptStructureProposals, availableModels, getAiModels,
-  createUncategorisedSorting, previewPortfolioSnapshot, previewSnapshot, requestCategorySuggestions, requestRuleSuggestions,
-  requestStructureSuggestions, saveAiModels,
+  availableModels, getAiModels, previewPortfolioSnapshot, previewSnapshot, saveAiModels,
 } from "./ai";
 import { getAdvice, requestAdviceRefresh } from "./advice";
 import { getGoalSuggestions, suggestGoals } from "./goal-suggestions";
@@ -238,13 +236,6 @@ export const handlers = {
   chooseValuation,
   requestValuationResearch,
   // --- khipu-private#250 ai ---
-  requestRuleSuggestions,
-  requestCategorySuggestions,
-  requestStructureSuggestions,
-  acceptRuleProposals,
-  createUncategorisedSorting,
-  acceptCategorySuggestions,
-  acceptStructureProposals,
   availableModels,
   getAiModels,
   saveAiModels,

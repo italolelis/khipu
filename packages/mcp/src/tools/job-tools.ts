@@ -1,13 +1,13 @@
 /* ---------------------------------------------------------------------------
-   TOOLS THAT START AND FOLLOW BACKGROUND WORK (khipu-private#275): `start_sync`, `refresh_prices`,
-   `wait_for_job` and the two `suggest_*` tools in ai-tools.ts, which share `startJob`.
+   TOOLS THAT START AND FOLLOW BACKGROUND WORK (khipu-private#275): `start_sync`, `refresh_prices`
+   and `wait_for_job`.
 
    STARTING A JOB IS NOT A PREVIEW-AND-CONFIRM WRITE. The API's own answer is already
    `202` and a job, and a duplicate is refused rather than queued, so the guard a
    confirmation gives (no accidental commit) is the API's `already-running` here. These
    are plain `defineTool`s. ANNOTATIONS, DECIDED: destructive FALSE (a sync only adds
-   and refreshes rows; a price refresh only adds closes; a suggestion writes nothing),
-   idempotent FALSE (each call starts another job and a suggestion bills the owner),
+   and refreshes rows; a price refresh only adds closes), idempotent FALSE (each call
+   starts another job),
    readOnly FALSE.
 
    A DUPLICATE IS AN ERROR THAT NAMES THE RUNNING JOB. The API's 409 says "a sync of X
@@ -21,9 +21,9 @@
    and the wait are the Api's (`api.now`, `api.sleep`), so a test moves time instead of
    spending it. "Still running" is a state, not a failure.
 
-   A FINISHED SUGGESTION JOB'S PROPOSALS ARE INLINED, because without them the agent has
-   nothing to pass to `accept_*_suggestions` (no other tool reads a job's result). Only
-   the two suggestion kinds are, and only when the job is done.
+   A JOB'S RESULT IS NOT INLINED. It was, for the two suggestion kinds, because no other
+   tool read a job's result; those went with #178 (ADR-0043), and every job that is left
+   names its result by `result_href`.
 --------------------------------------------------------------------------- */
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod/v4";
@@ -117,27 +117,13 @@ const DEFAULT_WAIT_SECONDS = 20;
 /** Between two polls. A job moves in seconds; polling faster only spends the API's budget. */
 const POLL_MS = 2000;
 
-const Result = z.object({
-  rule_proposals: z.array(z.object({
-    pattern: z.string(), category: z.string(), bucket: z.string(), confidence: z.string(),
-    reasoning: z.string(), matches: z.array(z.string()), verdict: z.unknown().optional(),
-  })).optional().describe("From a suggest_rules job: pass the ones the owner wants to accept_rule_suggestions."),
-  category_proposals: z.array(z.object({
-    merchant: z.string(), category_id: z.string(), category_name: z.string(), bucket: z.string(),
-    confidence: z.string(), reasoning: z.string(), count: z.number().int(),
-  })).optional().describe("From a suggest_categories job: pass the ones the owner wants to accept_category_suggestions."),
-  model: z.string().optional(),
-  cost_usd: z.number().optional(),
-  warnings: z.array(z.string()).optional(),
-});
-
 export const waitForJob = defineTool({
   name: "wait_for_job",
   title: "Wait for a job",
   description:
-    "Wait for a background job (from start_sync, refresh_prices, suggest_rules, suggest_categories), by id, for at most `max_seconds` (default 20, never more than 60). "
+    "Wait for a background job (from start_sync or refresh_prices), by id, for at most `max_seconds` (default 20, never more than 60). "
     + "`state` is FINISHED (the job is done, failed or interrupted: read `job.status` and `job.message`) or STILL_RUNNING (the bound passed first: call again, or tell the owner). "
-    + "A finished job's `job.result_href` is the API path of its result; for a suggestion job the proposals are included as `result`. Needs the khipu.jobs.read Permission.",
+    + "A finished job's `job.result_href` is the API path of its result. Needs the khipu.jobs.read Permission.",
   permissions: ["khipu.jobs.read"],
   inputSchema: z.object({
     id: z.string().min(1).describe("The job's id."),
@@ -147,7 +133,6 @@ export const waitForJob = defineTool({
     state: z.enum(["FINISHED", "STILL_RUNNING"]),
     waited_seconds: z.number().describe("How long this call waited."),
     job: Job,
-    result: Result.optional().describe("Present for a finished suggestion job whose result is still kept."),
   }),
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   async run(args, api) {
@@ -160,15 +145,10 @@ export const waitForJob = defineTool({
       const waited = Math.max(0, api.now() - started);
       const waitedSeconds = Math.round(waited / 100) / 10;
       if (job.status !== "running") {
-        let result: z.infer<typeof Result> | undefined;
-        if (job.status === "done" && job.result_href && (job.kind === "ai-rules" || job.kind === "ai-categories")) {
-          const res = await api.request<unknown>((c) => c.GET("/jobs/{id}/result", { params: { path: { id: args.id } } }));
-          if (res.ok) result = Result.parse(dropNulls(res.data));
-        }
         const parts = [`${job.label}: ${job.status}`];
         if (job.message) parts.push(job.message);
         if (job.result_href) parts.push(`result at ${job.result_href}`);
-        return success({ state: "FINISHED", waited_seconds: waitedSeconds, job, ...(result ? { result } : {}) }, `${parts.join("; ")}.`);
+        return success({ state: "FINISHED", waited_seconds: waitedSeconds, job }, `${parts.join("; ")}.`);
       }
       if (waited >= bound) {
         return success(

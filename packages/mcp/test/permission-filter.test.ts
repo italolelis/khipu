@@ -39,7 +39,7 @@ test("A TOKEN WITH khipu.rules.write LISTS THE RULE WRITES BUT NOT categorise_tr
   assert.deepEqual(names, ["create_rule", "update_rule", "delete_rule", "reapply_rules", "whoami"]);
   assert.deepEqual(
     await namesFor(["khipu.transactions.write"]),
-    ["categorise_transaction", "update_transaction", "split_transaction", "accept_category_suggestions", "whoami"],
+    ["categorise_transaction", "update_transaction", "split_transaction", "whoami"],
   );
 });
 

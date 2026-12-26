@@ -2,15 +2,11 @@
 
 import type { ComponentProps } from "react";
 import Link from "next/link";
-import { Assist } from "@/components/ui/assist";
 import { Callout } from "@/components/ui/section";
 import { Dt } from "@/components/ui/date-text";
 import { Hero } from "@/components/ui/hero";
 import { Money } from "@/components/ui/money";
 import { Page } from "@/components/ui/page";
-import { SuggestCategories } from "@/components/ai/SuggestCategories";
-import { SuggestRules } from "@/components/ai/SuggestRules";
-import { SuggestStructure } from "@/components/ai/SuggestStructure";
 import { ReviewCard, useReviewQueue, type ReviewCat, type ReviewGroupView } from "@/components/transactions/ReviewCard";
 import { TransactionTable } from "@/components/transactions/TransactionTable";
 import { transactionsLead, type LeadMoney } from "@/lib/transactions/lead";
@@ -46,7 +42,7 @@ function Net({ money }: { money: LeadMoney }) {
 }
 
 export function Transactions({
-  queue: wholeQueue, span, reviewCount, groups, categories, aiConnected, table,
+  queue: wholeQueue, span, reviewCount, groups, categories, table,
 }: {
   /** The whole Review queue, not the window of groups below: its rows, merchants and money per currency. */
   queue: { rows: number; merchants: number; totals: CurrencyTotal[] };
@@ -57,13 +53,12 @@ export function Transactions({
   /** The queue's biggest merchant groups; empty when the queue is. */
   groups: ReviewGroupView[];
   categories: ReviewCat[];
-  aiConnected: boolean;
   /** Everything the ledger table takes; the view adds nothing to it. */
   table: ComponentProps<typeof TransactionTable>;
 }) {
   const queue = useReviewQueue(groups, categories);
   const { flash } = queue;
-  const { counts, rows } = table;
+  const { counts } = table;
   /* DECIDED HERE, FROM THE SAME NUMBERS THE TABLE'S HEADER AND FOOTER PRINT
      (`table.total` and `table.totals`), so the band and the footer cannot describe
      different sets. */
@@ -117,18 +112,6 @@ export function Transactions({
     <Page
       hero={hero}
       notices={flash ? <Callout variant={flash.ok ? "info" : "warn"}>{flash.message}</Callout> : undefined}
-      assist={rows.length > 0 && (
-        <Assist
-          title="Categorise with AI" connected={aiConnected} collapsible
-          promise="Three tools for the filing — write reusable rules, file the one-offs, or group categories that belong together. Only category and merchant names are ever sent, and nothing is applied until you accept it."
-        >
-          <SuggestRules uncategorised={counts.uncategorised} />
-          <SuggestCategories uncategorised={counts.uncategorised} />
-          {/* Last, because it is the only one that changes nothing about a
-              transaction — the two above are the reason someone opened this. */}
-          <SuggestStructure categories={table.categories.length} />
-        </Assist>
-      )}
     >
       {/* THE QUEUE'S CARD, ONLY WHILE THE QUEUE HAS ROWS: it is what the band above
           is about, and an empty queue has no merchant to put on it. */}

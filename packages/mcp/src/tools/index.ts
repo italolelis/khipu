@@ -29,7 +29,6 @@ import { createCategory, updateCategory, mergeCategories } from "./category-writ
 import { updateRule, deleteRule, reapplyRules } from "./rule-writes.js";
 import { setBudget, clearBudget, createGoal, updateGoal, deleteGoal } from "./plan-writes.js";
 import { startSync, refreshPrices, waitForJob } from "./job-tools.js";
-import { suggestRules, suggestCategories, acceptRuleSuggestions, acceptCategorySuggestions } from "./ai-tools.js";
 // --- khipu-private#270 token ---
 import { whoami } from "./whoami.js";
 // --- end khipu-private#270 ---
@@ -56,9 +55,8 @@ export const TOOLS: ToolDefinition[] = [
   // khipu-private#274: the rest of the writes
   updateTransaction, splitTransaction, createCategory, updateCategory, mergeCategories,
   updateRule, deleteRule, reapplyRules, setBudget, clearBudget, createGoal, updateGoal, deleteGoal,
-  // khipu-private#275: jobs and AI
-  startSync, refreshPrices, waitForJob, suggestRules, suggestCategories,
-  acceptRuleSuggestions, acceptCategorySuggestions,
+  // khipu-private#275: jobs. Its four AI tools went with #178 (ADR-0043).
+  startSync, refreshPrices, waitForJob,
   // --- khipu-private#270 token ---
   whoami,
   // --- end khipu-private#270 ---

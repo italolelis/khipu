@@ -37,7 +37,7 @@ const named = (html: string) => [...html.matchAll(/<(select|button)[^>]*aria-lab
 test("EVERY CONTROL HAS A NAME, taken from its row's title", () => {
   const controls = named(draw());
   assert.deepEqual(controls.map((c) => c.name),
-    ["Opening tab", "Date format", "Reporting currency", "AI analysis", "Sort by itself"]);
+    ["Opening tab", "Date format", "Reporting currency", "AI analysis"]);
 });
 
 test("ON/OFF SETTINGS ARE SWITCHES, and say which state they are in", () => {

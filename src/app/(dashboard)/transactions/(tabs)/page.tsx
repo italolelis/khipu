@@ -64,7 +64,6 @@ export default async function TransactionsPage(
       reviewCount={review.reviewCount}
       groups={review.groups}
       categories={cats}
-      aiConnected={context.aiConnected}
       table={{
         workItemKinds: context.workItemKinds,
         rows: rows.map((r) => ({

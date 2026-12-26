@@ -39,7 +39,7 @@ const draw = (over: { queue?: boolean; money?: "one" | "many"; reviewCount?: num
     <Transactions
       queue={{ rows: queue ? 35 : 0, merchants: queue ? 5 : 0, totals }} span={{ first: "2016-01-04", last: "2026-12-09" }}
       reviewCount={over.reviewCount ?? (queue ? 35 : 0)}
-      groups={queue ? groups : []} categories={cats} aiConnected
+      groups={queue ? groups : []} categories={cats}
       table={{
         rows, categories: cats, counts: { all: 906, uncategorised: queue ? 35 : 0, internal: 4 },
         accounts: [], view: "all", total: 906, totals: [{ currency: "EUR", amount: 2117.13 }],
@@ -98,3 +98,8 @@ test("the footer names the set it totals, under the band", () => {
 
 test("PRIVACY: every amount on the ledger is behind <Money>", (t) =>
   privacyContract(t, "/transactions", () => draw()));
+
+test("THE LEDGER OFFERS NO AI FILING (#178): no suggest-rules, suggest-categories or grouping panel", () => {
+  const html = draw();
+  assert.doesNotMatch(text(html), /Categorise with AI|Suggest rules|Suggest categories|group categories/i);
+});

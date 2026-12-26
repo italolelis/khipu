@@ -83,7 +83,6 @@ import type {
 
   /* --- wip/147-ai-goals --- */
   AiSpend,
-  TransactionText,
   WindowSpendLine, // #155
   UncategorisedTransaction,
   /* --- end wip/147-ai-goals --- */
@@ -616,10 +615,6 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
 
     async uncategorisedTransactions(): Promise<UncategorisedTransaction[]> {
       return read<UncategorisedTransaction>(queries("uncategorised-transactions"), [userId]);
-    },
-
-    async transactionText(): Promise<TransactionText[]> {
-      return read<TransactionText>(queries("transaction-text"), [userId]);
     },
     /* --- end wip/147-ai-goals --- */
 

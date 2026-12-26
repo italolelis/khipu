@@ -39,7 +39,6 @@ function preferencesToWire(p: Preferences): WirePreferences {
     date_format: word(p.dateFormat),
     compact_numbers: p.compactNumbers, privacy_mode: p.privacyMode, default_tab: p.defaultTab,
     sidebar: word(p.sidebar), ai_enabled: p.aiEnabled,
-    auto_rule_confidence: word(p.autoRuleConfidence ?? "high"),
     fetch_logos: p.fetchLogos,
   };
 }
@@ -85,7 +84,6 @@ function preferencesFromWire(w: WirePrefsPatch): Partial<Preferences> {
   set("defaultTab", w.default_tab);
   set("sidebar", w.sidebar === undefined ? undefined : unword(w.sidebar));
   set("aiEnabled", w.ai_enabled);
-  set("autoRuleConfidence", w.auto_rule_confidence === undefined ? undefined : unword(w.auto_rule_confidence));
   set("fetchLogos", w.fetch_logos);
   return out as Partial<Preferences>;
 }
