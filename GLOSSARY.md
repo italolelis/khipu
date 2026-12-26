@@ -420,13 +420,6 @@ it.
 _Avoid_: Lost, forfeited, expired — all three are causes; this is the outcome,
 and the cause is a separate recorded field.
 
-**Suggested term**:
-A value the model read out of a text, such as a headline valuation in a
-financing article, never persisted until the reader confirms it, and carrying
-the sentence it came from.
-Exactly the Suggested cost pattern, applied to prose instead of a rate.
-_Avoid_: Extracted term, parsed value — both imply it is already a fact.
-
 ### Property
 
 **Property**:
@@ -477,23 +470,6 @@ Somebody's claim about what a Property would fetch, carried with who made it,
 when, and on what basis. Never a fact, and only some kinds may be believed as
 an asset value.
 _Avoid_: Current value, market value, worth
-
-**Unit rate**:
-A price per square metre, as a source states it — the form most residential
-evidence actually comes in. THE MODEL REPORTS THE RATE AND THIS APP MULTIPLIES,
-because "Arithmetic is never done by a model" is a non-negotiable and asking a
-model not to multiply did not work: the first live valuation call multiplied
-anyway and derived its upper bound from a rate its own basis never named, so a
-figure on screen could not be traced to its own justification. Reporting the rate
-makes every figure arithmetic this codebase performed over a number the model was
-willing to name — divide any of them back by the area and the rate is one the
-reply contains.
-
-A rate with no floor area recorded produces no Valuation at all, and says so: the
-rate presented as a price would be wrong by two orders of magnitude and would
-read as a bargain.
-_Avoid_: Price per m², Quadratmeterpreis, €/m² — the concept is the same in every
-market and the app has one word for it.
 
 **Loan**:
 Borrowed money with its own rate, term and repayment method. One Property may
@@ -703,13 +679,14 @@ picker; the second suggests the closed list above can be extended.
 
 **Rule**:
 A pattern that files matching Transactions into a Category, applied on import
-and re-applied whenever the ruleset changes. The only way a model affects a
-Category, and the reason it never classifies a Transaction directly: a pattern
-produces the same answer on every run, and can be read, argued with and deleted.
-Every Rule names its author, the reader or the model. The model may write one
-without asking only for Transactions nothing has categorised yet, and such a Rule
-stays unconfirmed until the reader confirms, edits or deletes it. A reader's Rule
-outranks a model's, and a Category set by hand outranks any Rule.
+and re-applied whenever the ruleset changes. The only way a Category is set other
+than by hand: a pattern produces the same answer on every run, and can be read,
+argued with and deleted. Khipu calls no model, so a model's help is an agent writing
+Rules through the API with the reader's token, and such a Rule is the reader's.
+Every Rule names its author, the reader or the model: Rules a model wrote before
+#178 keep that author and stay unconfirmed until the reader confirms, edits or
+deletes them. A reader's Rule outranks a model's, and a Category set by hand
+outranks any Rule.
 _Avoid_: Filter — that narrows what is shown and changes nothing.
 
 **Needs review**:
@@ -813,8 +790,8 @@ Connection as a fault, and an expired one is not a fault either — it is the
 arrangement ending as agreed, and only the reader can renew it — so the count of
 each is kept separately.
 
-A Connection is not a Source. The AI provider and the market-data feed both
-store Connections and neither is a bank — which is how a headline reading
+A Connection is not a Source. The market-data feed stores a Connection and is not
+a bank, and so did the AI provider until #180 deleted its key — which is how a headline reading
 "3 sources" once appeared above a section reading "2 live".
 
 **Aggregator**:
