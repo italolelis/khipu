@@ -96,8 +96,8 @@ exemption nothing can revoke.
 (today, each connection card) is skipped. Added October 2026 (khipu-private#226), because
 Connections measured 176 on a real database when about 40 of those words were its
 own copy: the rest was three connection cards, so a reader could break the budget by
-adding a bank. The reader's own findings on `/insights` are its content and stay
-counted. **And the count waits for anything marked `aria-busy` to finish**:
+adding a bank. The reader's own findings were `/insights`' content and stayed
+counted, until #174 removed the route. **And the count waits for anything marked `aria-busy` to finish**:
 Providers failed at random because its instrument table arrives after mount, and
 until it does the card below sits above the fold.
 
@@ -672,8 +672,8 @@ load. Each one obeyed §1. The count was the defect, and it was already being
 paid for: `OVER_BUDGET` records that 23 of `/budget`'s 219 above-fold words are
 the `Assist` promise this document makes mandatory, on a route that is over.
 
-**An affordance that WRITES to the reader's data belongs to the page that owns
-that data. One that only OBSERVES belongs on `/insights`.** Drafting a rule,
+**An affordance that WROTE to the reader's data belonged to the page that owned
+that data. One that only OBSERVED belonged on `/insights`.** Drafting a rule,
 proposing budgets, filling in a notice period, researching a valuation — these
 remove work, which is the Copilot Money case §1 admires, and the object being
 edited is on the page. Narration has no such claim.
@@ -685,10 +685,16 @@ measurements, and the two guards this turned up — the advice path had no
 validation at all, and Settings was previewing a brief that was sent nowhere,
 both because the only surface using them had been dead code for months.
 
-**`/insights` is not a feed**, which § *Patterns to refuse* #5 rejects by name.
-It is ranked by euro value, every figure on it is computed in TypeScript, each
-row carries the provenance it rests on, and it can say *"Nothing is on the
-table"* and be one screen long. It carries no count badge in the rail, for the
+The rest of this section is the history of `/insights`, the page that held the
+findings until #174 removed it; Insights rebuilt is roadmap §1.6, and any page
+that holds them again follows the page contract (hero → notices → stats →
+sections). The arguments below are why that page was shaped as it was, kept
+because a rebuild will meet the same choices.
+
+**`/insights` was not a feed**, which § *Patterns to refuse* #5 rejects by name.
+It was ranked by euro value, every figure on it was computed in TypeScript, each
+row carried the provenance it rested on, and it could say *"Nothing is on the
+table"* and be one screen long. It carried no count badge in the rail, for the
 reason #3 gives.
 
 **A shut row states its claim; only the reasoning folds.** The first cut hid
@@ -984,8 +990,9 @@ Playwright's "a timeframe asks for its window alone, never the page" guards this
 stopped syncing is a row ahead of every finding, "a gap in the data since", because
 every figure under it is short until it is fixed and advice drawn from short figures
 may be wrong. Then the money findings, largest a year first, then what is severe: the
-order `/insights` ranks them. Four at most. A finding's sentence and workings stay on
-`/insights`.
+order `rankSignals` ranks them. Four at most. A finding's full sentence and workings
+stayed on `/insights` until #174 removed it; they are read now through `GET /signals`
+and `get_signals` over MCP.
 
 **What you own is a composition bar.** Net worth is the card's figure and one bar under
 it shows each kind of asset as a length, which a reader compares accurately where an
