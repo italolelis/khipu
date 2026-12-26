@@ -9,8 +9,8 @@
    path, so the page names its panel and this runs only that panel's reads: the
    rules panel no longer pays for the connection list, nor Preferences for either.
 
-   A COMPOSITION AND NOT A FEATURE. Rules, categories, connections, the AI
-   configuration and the profile each have a Service of their own, and an agent
+   A COMPOSITION AND NOT A FEATURE. Rules, categories, connections and the
+   profile each have a Service of their own, and an agent
    reads them there with the narrow Permission. This is the screen's view of them
    together: a panel's figures and tables, fetched in parallel. It therefore needs
    `khipu.read`, the Permission that covers every read, and it is a UI read: on
@@ -18,7 +18,7 @@
 
    WHAT IS DELIBERATELY NOT HERE. The Categories and rules read, which moved to
    `getRulesPage` with its page under Transactions (ADR-0038). And the expensive,
-   panel-specific reads (`ruleDrift`, the securities table, the AI snapshot) stay behind the route
+   panel-specific reads (`ruleDrift`, the securities table) stay behind the route
    handlers the panels call when they mount. They stay deferred although each panel
    is a route now: a page that awaits one blocks its first paint on a figure that
    decorates a table, and `settings-cost.test.ts` still names them.
@@ -34,7 +34,6 @@
    `ORDER BY priority` in the query would look like the guarantee and get that
    sort deleted. This is a display sort.
 --------------------------------------------------------------------------- */
-import { getAiConfig, aiSpend } from "@/lib/ai/config";
 import { inferTakeHomePay, type TakeHomeInference } from "@/lib/categories";
 import { securityCoverage } from "@/lib/prices/sync";
 import { getProfile } from "@/lib/profile";
@@ -73,9 +72,6 @@ export type SettingsPanelData =
   }
   | {
     panel: "providers";
-    connections: Awaited<ReturnType<typeof listConnections>>;
-    aiConfig: Awaited<ReturnType<typeof getAiConfig>>;
-    spend: Awaited<ReturnType<typeof aiSpend>>;
     /** Instruments with a listing matched, of all of them. Two integers, not the table. */
     coverage: { resolved: number; total: number };
     /** The setup card's two reads (#83): the application, and the redirect URL to whitelist. No key in either. */
@@ -121,11 +117,10 @@ export const getSettings = defineOperation({
         return { panel: "connections", connections, apiSources, bankApplication, bank, residence: profile.residence };
       }
       case "providers": {
-        const [connections, aiConfig, spend, coverage, bankApplication] = await Promise.all([
-          listConnections(scope), getAiConfig(scope), aiSpend(scope), securityCoverage(scope),
-          getBankApplication(ctx, undefined),
+        const [coverage, bankApplication] = await Promise.all([
+          securityCoverage(scope), getBankApplication(ctx, undefined),
         ]);
-        return { panel: "providers", connections, aiConfig, spend, coverage, bankApplication, redirect: bankConnectReadiness() };
+        return { panel: "providers", coverage, bankApplication, redirect: bankConnectReadiness() };
       }
       case "situation": {
         const [profile, inferredTakeHome] = await Promise.all([getProfile(scope), inferTakeHomePay(scope)]);

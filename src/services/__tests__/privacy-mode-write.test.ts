@@ -22,16 +22,16 @@ async function fresh() {
 
 test("A ONE-KEY PRIVACY PATCH PERSISTS AND LEAVES THE OTHER PREFERENCES ALONE", async () => {
   const ctx = await fresh();
-  await updateProfile(ctx, { preferences: { aiEnabled: false, compactNumbers: true, dateFormat: "dmy-dot" } });
+  await updateProfile(ctx, { preferences: { fetchLogos: false, compactNumbers: true, dateFormat: "dmy-dot" } });
 
   const on = await updateProfile(ctx, { preferences: { privacyMode: true } });
   assert.equal(on.profile.preferences.privacyMode, true);
-  assert.equal(on.profile.preferences.aiEnabled, false);
+  assert.equal(on.profile.preferences.fetchLogos, false);
   assert.equal(on.profile.preferences.compactNumbers, true);
   assert.equal(on.profile.preferences.dateFormat, "dmy-dot");
 
   const off = await updateProfile(ctx, { preferences: { privacyMode: false } });
   assert.equal(off.profile.preferences.privacyMode, false);
-  assert.equal(off.profile.preferences.aiEnabled, false);
+  assert.equal(off.profile.preferences.fetchLogos, false);
   assert.equal(off.profile.preferences.dateFormat, "dmy-dot");
 });

@@ -64,7 +64,6 @@ async function owner(): Promise<Ctx> {
     });
     await scope.store.transactions.reclassify(t.id, { categoryId: cats[2]!, manualCategory: true });
   }
-  await saveCredentials(scope, "openrouter", { apiKey: "sk-test" });
   await saveProfile(scope, { preferences: { netMonthlyIncome: 3000 } });
   const t = await createToken(sessionContext(scope), { signIn: { auth: "off" }, name: "agent", permissions: [...ALL_PERMISSIONS] });
   return { scope, headers: { authorization: `Bearer ${t.secret}` } };

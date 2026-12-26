@@ -1114,54 +1114,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/ai-models": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List the models OpenRouter offers
-         * @description The models that support structured output, with their price per prompt token. Empty when no OpenRouter key is stored. Needs `khipu.ai.read` (or `khipu.read`).
-         */
-        get: operations["availableModels"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/ai-model-selection": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read which models are chosen
-         * @description The models used for categorisation and for advice, first preferred and the rest fallbacks. Needs `khipu.ai.read` (or `khipu.read`).
-         */
-        get: operations["getAiModels"];
-        /**
-         * Choose the models
-         * @description Replaces both lists. Order matters: the first is preferred and the rest are
-         *     fallbacks, of which OpenRouter accepts three. Blank entries are dropped. Needs
-         *     `khipu.ai.write`. Saving the OpenRouter KEY is not available over the API.
-         *
-         *     `dry_run=true` returns the lists the call would store and stores nothing.
-         */
-        put: operations["saveAiModels"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/holdings": {
         parameters: {
             query?: never;
@@ -2014,12 +1966,11 @@ export interface paths {
         put?: never;
         /**
          * Accept budget suggestions
-         * @description Saves the budgets you chose, all or none, each as the amount you name: a plan the
-         *     model or `GET /budget-suggestions` proposed, edited or not. An amount of `0` takes
+         * @description Saves the budgets you chose, all or none, each as the amount you name: a plan
+         *     `GET /budget-suggestions` proposed, edited or not. An amount of `0` takes
          *     that category's budget off; a negative one is `422`. A category that is not the
          *     owner's is `404` and nothing is saved. An acceptance is an event, so it answers
-         *     `200` with what it did and has no `Location`. Needs `khipu.budgets.write`, not
-         *     `khipu.ai.write`: it calls no model.
+         *     `200` with what it did and has no `Location`. Needs `khipu.budgets.write`.
          *
          *     `dry_run=true` does everything and rolls it back.
          */
@@ -5160,35 +5111,6 @@ export interface components {
              */
             dry_run?: true;
         };
-        AvailableModelList: {
-            items: {
-                id: string;
-                name: string;
-                /**
-                 * Format: double
-                 * @description Price per prompt token, in dollars.
-                 */
-                prompt_price: number;
-                /** Format: int32 */
-                context_length: number;
-            }[];
-        };
-        AiModelSelection: {
-            /** @description High volume, cheap classification. Must support structured outputs. */
-            categorise_models: string[];
-            /** @description Low volume, wants the strongest reasoning you will pay for. */
-            advise_models: string[];
-        };
-        /** @description The lists as stored. On a dry run, the lists the call would store, with `dry_run`. */
-        AiModelSelectionSaved: {
-            categorise_models: string[];
-            advise_models: string[];
-            /**
-             * @description Present and true when nothing was stored.
-             * @constant
-             */
-            dry_run?: true;
-        };
         /**
          * @description One position. `cost_basis` and `market_value` are separate fields and are never
          *     substituted for one another: an unpriced position has a cost basis and a
@@ -7565,8 +7487,6 @@ export interface components {
             default_tab: string;
             /** @description The section rail's state. `AUTO` is the state of never having been asked. */
             sidebar: string;
-            /** @description Master switch for anything that calls a model. */
-            ai_enabled: boolean;
             fetch_logos: boolean;
         };
         /**
@@ -7628,7 +7548,6 @@ export interface components {
             privacy_mode?: boolean;
             default_tab?: string;
             sidebar?: string;
-            ai_enabled?: boolean;
             fetch_logos?: boolean;
         };
         /**
@@ -10357,99 +10276,6 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    availableModels: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The answer. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AvailableModelList"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    getAiModels: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The answer. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AiModelSelection"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    saveAiModels: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AiModelSelection"];
-            };
-        };
-        responses: {
-            /** @description The lists as stored. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AiModelSelectionSaved"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
             409: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };

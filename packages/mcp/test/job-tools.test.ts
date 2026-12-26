@@ -64,7 +64,7 @@ const JOBS: Parameters<typeof startMcp>[0] = { permissions: ["khipu.sources.writ
 
 const AI: Parameters<typeof startMcp>[0] = {
   permissions: [
-    "khipu.ai.write", "khipu.transactions.read", "khipu.categories.read", "khipu.jobs.read",
+    "khipu.transactions.read", "khipu.categories.read", "khipu.jobs.read",
     "khipu.rules.write", "khipu.categories.write", "khipu.transactions.write", "khipu.rules.read",
   ],
 };
@@ -160,7 +160,8 @@ test("A SECOND PRICE REFRESH WHILE ONE RUNS IS AN ERROR NAMING IT", async () => 
 test("THE CATEGORISATION TOOLS ARE GONE, EVEN FOR A TOKEN HOLDING EVERY PERMISSION THEY USED (#178)", async () => {
   /* Khipu calls no model (ADR-0043): an agent that wants help files the tail with
      `create_rule` instead. The token below holds every Permission the four tools ever
-     asked for, so their absence is the tools' and not the permission filter's. */
+     asked for that still exists (`khipu.ai.*` was retired by #180), so their absence
+     is the tools' and not the permission filter's. */
   const mcp = await startMcp(AI);
   try {
     const tools = (await mcp.client.listTools()).tools;

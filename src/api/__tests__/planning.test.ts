@@ -86,16 +86,13 @@ test("ACCEPTING BUDGETS IS ALL OR NONE: ONE FOREIGN ID SAVES NOTHING, AND 0 TAKE
   assert.deepEqual((await scope.store.reports.budgetLines()).map((x) => x.categoryId), [a]);
 });
 
-test("A TOKEN WITH ONLY budgets.read CANNOT WRITE, AND ONE WITH ONLY ai.write CANNOT SAVE A PLAN", async () => {
+/* The other half of this test was "a token with only `khipu.ai.write` cannot save a
+   plan". That Permission was retired by #180; `token.test.ts` § A RETIRED PERMISSION
+   asserts it grants nothing, budgets included. */
+test("A TOKEN WITH ONLY budgets.read CANNOT WRITE", async () => {
   const read = await owner(["khipu.budgets.read"]);
   const id = await category(read.scope, "Food");
   assert.equal((await callApi("PUT", `/api/budgets/${id}`, { headers: read.headers, json: { monthly: 5 } })).status, 403);
-
-  const ai = await owner(["khipu.ai.write"]);
-  const c = await category(ai.scope, "Food");
-  assert.equal((await callApi("POST", "/api/budget-suggestion-acceptances", {
-    headers: ai.headers, json: { picks: [{ category_id: c, monthly: 5 }] },
-  })).status, 403, "the AI Permission is not a back door to budgets");
 });
 
 async function savings(scope: ReturnType<typeof scopeFor>, name = "Rainy day") {

@@ -97,7 +97,7 @@ export async function setRailState(rail: RailState): Promise<{ ok: true }> {
  * no longer offers it.
  */
 export type PreferencePatch = Partial<Pick<NonNullable<ProfilePatch["preferences"]>,
-  "defaultTab" | "dateFormat" | "aiEnabled">>;
+  "defaultTab" | "dateFormat">>;
 
 export async function savePreferenceAction(
   patch: PreferencePatch,
@@ -106,10 +106,10 @@ export async function savePreferenceAction(
   /* ONLY THE KEYS THAT ARRIVED. `saveProfile` spreads the patch over what is
      stored, so a key present as `undefined` overwrites the stored answer, and
      JSON then drops it: the reader's date format would vanish because they
-     flipped the AI switch. The allow-list also keeps this action from writing a
+     changed the default tab. The allow-list also keeps this action from writing a
      key the page does not offer. */
   const preferences = Object.fromEntries(
-    (["defaultTab", "dateFormat", "aiEnabled"] as const)
+    (["defaultTab", "dateFormat"] as const)
       .filter((k) => patch[k] !== undefined).map((k) => [k, patch[k]]),
   ) as PreferencePatch;
   try {

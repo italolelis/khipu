@@ -95,6 +95,30 @@ test("A TOKEN HOLDING A RETIRED PERMISSION STILL AUTHENTICATES, AND THE PERMISSI
   assert.equal((await callApi("GET", "/api/goals", { headers: bearer(secret) })).status, 404);
 });
 
+/* AND THE SAME FOR `khipu.ai.*`, retired by #180 with Khipu's own model calls. The
+   token here held the AI family beside a budgets read, the shape an agent was handed
+   to propose a plan: it still signs in and still reads budgets, the AI Permission
+   opens nothing (no budget write through it), and the AI routes are gone. */
+test("A TOKEN HOLDING khipu.ai.* STILL AUTHENTICATES, AND THE RETIRED PERMISSION GRANTS NOTHING", async () => {
+  const scope = await user();
+  const secret = TOKEN_PREFIX + randomBytes(32).toString("base64url");
+  const createdAt = nowS();
+  await scope.store.tokens.create({
+    name: "from before #180", permissions: ["khipu.ai.read", "khipu.ai.write", "khipu.budgets.read", "khipu.transactions.read"],
+    prefix: secret.slice(0, 12), tokenHash: hashToken(secret), createdAt, expiresAt: createdAt + 86_400,
+  });
+  const as = { headers: bearer(secret) };
+  assert.equal((await callApi("GET", "/api/token", as)).status, 200);
+  assert.equal((await callApi("GET", "/api/budgets", as)).status, 200);
+  const food = (await scope.store.categories.create({ name: "Food", slug: "food", bucket: "variable" })).id;
+  assert.equal((await callApi("POST", "/api/budget-suggestion-acceptances", {
+    ...as, json: { picks: [{ category_id: food, monthly: 5 }] },
+  })).status, 403, "the retired AI Permission is a back door to budgets");
+  assert.equal((await callApi("GET", "/api/ai-model-selection", as)).status, 404);
+  // And no new token can be minted with it: the Permission is not offered any more.
+  await assert.rejects(mint(scope, "new", ["khipu.ai.write" as Permission]));
+});
+
 test("NO CREDENTIAL IS A 401", async () => {
   assert.equal((await callApi("GET", "/api/token")).status, 401);
 });

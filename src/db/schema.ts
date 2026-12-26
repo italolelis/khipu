@@ -2538,23 +2538,6 @@ export const routeComparisons = sqliteTable(
   ],
 );
 
-/** Every LLM call, so spend and provenance are visible rather than mysterious. */
-export const aiCalls = sqliteTable("ai_calls", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: userId(),
-  task: text("task").notNull(),
-  model: text("model").notNull(),
-  promptTokens: integer("prompt_tokens").notNull().default(0),
-  completionTokens: integer("completion_tokens").notNull().default(0),
-  costUsd: real("cost_usd").notNull().default(0),
-  itemCount: integer("item_count").notNull().default(0),
-  /** Prompt tokens served from the provider's cache; 0 when none were reported. */
-  cachedTokens: integer("cached_tokens").notNull().default(0),
-  /** Prompt tokens this call wrote to the cache; 0 when none were reported. */
-  cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
-  ranAt: integer("ran_at").notNull().default(now),
-});
-
 /** Small key/value store for app preferences that are data, not code. */
 export const appSettings = sqliteTable(
   "app_settings",
@@ -2624,4 +2607,3 @@ export type Period = typeof periods.$inferSelect;
 export type PeriodLine = typeof periodLines.$inferSelect;
 export type Rule = typeof rules.$inferSelect;
 export type Connection = typeof connections.$inferSelect;
-export type AiCall = typeof aiCalls.$inferSelect;

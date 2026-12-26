@@ -186,8 +186,6 @@ export type Preferences = {
    * measurement it came from.
    */
   sidebar: RailState;
-  /** Master switch for anything that calls a model. */
-  aiEnabled: boolean;
   /**
    * Fetch a logo from each provider's OWN website.
    *
@@ -234,9 +232,6 @@ export const DEFAULT_PREFERENCES: Preferences = {
   privacyMode: false,
   defaultTab: "overview",
   sidebar: "auto",
-  aiEnabled: true,
-  /* OFF, AND THE ONLY MODEL FEATURE THAT IS. See the field's own note: this one
-     posts a document the reader supplied rather than figures the app imported. */
   fetchLogos: true,
 };
 

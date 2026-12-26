@@ -77,7 +77,7 @@ test("CONNECTIONS ARE LISTED WITH THEIR STATE AND NO SECRET, AND ONLY THEIR OWNE
   const s1 = stub(); const s2 = stub();
   await connect(a.scope, s1, "configured");
   await connect(a.scope, s2, "connected");
-  await saveCredentials(a.scope, "openrouter", { apiKey: "sk-or-1" });
+  await saveCredentials(a.scope, "not-a-source", { apiKey: "sk-or-1" });
 
   const r = await callApi("GET", "/api/connections", { headers: a.headers });
   assert.equal(r.status, 200);
@@ -85,7 +85,7 @@ test("CONNECTIONS ARE LISTED WITH THEIR STATE AND NO SECRET, AND ONLY THEIR OWNE
   const mine = new Map(items.map((i) => [i.source_id, i]));
   assert.equal(mine.get(s1.id)?.state, "CONFIGURED");
   assert.equal(mine.get(s2.id)?.state, "CONNECTED");
-  assert.equal(mine.has("openrouter"), false, "the AI key is not a bank");
+  assert.equal(mine.has("not-a-source"), false, "a stored key that is no Source is not a bank");
   assert.ok(!JSON.stringify(r.body).includes("secret-key-1234"));
 
   const theirs = await callApi("GET", "/api/connections", { headers: b.headers });

@@ -3,7 +3,6 @@ import { useId, useState, useTransition, type ReactNode } from "react";
 import { Check, Loader2 } from "lucide-react";
 import { Group } from "@/components/ui/group";
 import { Info } from "@/components/ui/info";
-import { Switch } from "@/components/ui/switch";
 import { saveCurrencyAction, savePreferenceAction, type PreferencePatch } from "@/app/profile/actions";
 import { COMMON_CURRENCIES } from "@/lib/money/common-currencies";
 import type { Preferences } from "@/lib/profile";
@@ -131,18 +130,6 @@ export function AppPreferences({ preferences, currency: storedCurrency }: {
                 {(COMMON_CURRENCIES.includes(currency) ? COMMON_CURRENCIES : [currency, ...COMMON_CURRENCIES])
                   .map((c) => <option key={c} value={c}>{c}</option>)}
               </Select>
-            )}
-          </Row>
-        </Rows>
-      </Group>
-
-      <Group label="AI">
-        <Rows>
-          <Row title="AI analysis"
-            description="Every feature that calls a model. Off, nothing leaves this machine.">
-            {(labelledBy, describedBy) => (
-              <Switch aria-labelledby={labelledBy} aria-describedby={describedBy}
-                checked={prefs.aiEnabled} onChange={(v) => save("aiEnabled", v)} />
             )}
           </Row>
         </Rows>

@@ -1249,14 +1249,8 @@ export type DailyNet = {
 };
 
 /* --- wip/147-ai-goals -------------------------------------------------------
-   TWO READS FOR THE AI MODULES AND ONE FOR GOALS' SPEND METER.
-
-   `aiSpend` IS A `COUNT` AND A `SUM` OVER ONE SCOPE'S `ai_calls`, so it carries
-   the same trap as `counts()` above: `count(*)` is `bigint` on Postgres and
-   `pg` returns a `bigint` as a STRING, so the cast is `::int` in the query and
-   not a `Number()` here. `costUsd` itself needs no cast — it is `real` against
-   `double precision`, which both drivers already return as a number, the same
-   as every other money figure ADR-0004 kept off `numeric`.
+   ONE READ LEFT FROM THE AI MODULES. `aiSpend`, the model spend meter over
+   `ai_calls`, went with the table when Khipu stopped calling a model (#180).
 
    `uncategorisedTransactions` IS A NARROW PROJECTION, not a general transaction
    filter: the uncategorised, non-internal tail. It was written for the AI
@@ -1267,17 +1261,6 @@ export type DailyNet = {
    `TransactionWrites.list()` — that method is `./transactions.ts`'s own
    single-table CRUD read.
 ----------------------------------------------------------------------------- */
-
-/** What this scope has spent on model calls. */
-export type AiSpend = {
-  /** `::int` on Postgres — see the header. */
-  calls: number;
-  totalUsd: number;
-  /** Prompt tokens served from the provider's cache, summed. `::int` on Postgres. */
-  cachedTokens: number;
-  /** Prompt tokens written to the provider's cache, summed. `::int` on Postgres. */
-  cacheWriteTokens: number;
-};
 
 /** One uncategorised, non-internal transaction's text and sign, for grouping. */
 export type UncategorisedTransaction = {
@@ -1953,10 +1936,7 @@ export interface Reporting {
 
   /* --- wip/147-ai-goals --- */
 
-  /** Calls made and total cost, for this scope's `ai_calls`. See the header. */
-  aiSpend(): Promise<AiSpend>;
-
-  /** The uncategorised, non-internal tail, for the AI grouping flows. */
+  /** The uncategorised, non-internal tail: what is still unfiled. See the header. */
   uncategorisedTransactions(): Promise<UncategorisedTransaction[]>;
   /* --- end wip/147-ai-goals --- */
 

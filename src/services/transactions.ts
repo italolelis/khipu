@@ -36,7 +36,6 @@ import {
   clampLimit, decodeCursor, encodeCursor, fingerprint, InvalidCursor,
 } from "@/lib/pagination/cursor";
 import { parseAccountKind } from "@/lib/schema";
-import { hasCredentials } from "@/lib/sources/credentials";
 import { institutionLabel } from "@/lib/sources/registry";
 import { accountLabel } from "@/lib/transactions/account-label";
 import {
@@ -129,7 +128,6 @@ export type TransactionsContext = {
   /** Parts per split transaction; an absent key means "not split". */
   splitParts: Array<[number, number]>;
   span: { first: string | null; last: string | null };
-  aiConnected: boolean;
 };
 
 export const getTransactionsContext = defineOperation({
@@ -154,7 +152,6 @@ export const getTransactionsContext = defineOperation({
       })),
       splitParts: split.map((r) => [r.transactionId, r.parts]),
       span: await scope.store.reports.transactionSpan(),
-      aiConnected: await hasCredentials(scope, "openrouter"),
     };
   },
 });

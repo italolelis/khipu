@@ -30,10 +30,6 @@ const WITHHELD: Record<string, string> = {
     "Revoking every token at once: run by the account-security changes (ADR-0040), and a stolen token must not be able to lock its owner's other tokens out.",
   saveConnection:
     "Storing a Connection's credentials: a bank password handed to an agent passes through a model's context, and a stolen token must not be able to replace the key a sync runs on.",
-  connectOpenRouter:
-    "Storing the OpenRouter key: the AI provider's credential, which an agent must not be able to replace or read back through a model's context.",
-  saveOpenRouterKey:
-    "Storing a verified OpenRouter key: the write half of `connectOpenRouter`, refused to every token for the same reason, so a stolen one cannot replace the key a model call runs on.",
   generateBankApplicationKey:
     "Making the bank-connections key: the private half is stored sealed and is the master credential every bank read is signed with, and a stolen token must not be able to be the one that decides which key that is.",
   rotateBankApplicationKey:
@@ -87,8 +83,7 @@ const GROUPS: Record<string, "token management" | "Auth0 account security" | "cr
   signInMethods: "Auth0 account security", removeSignInMethod: "Auth0 account security",
   recordPasskeyAdded: "Auth0 account security", startGoogleLink: "Auth0 account security",
   completeGoogleLink: "Auth0 account security",
-  saveConnection: "credential storage", connectOpenRouter: "credential storage", connectSource: "credential storage",
-  saveOpenRouterKey: "credential storage",
+  saveConnection: "credential storage", connectSource: "credential storage",
   generateBankApplicationKey: "credential storage", rotateBankApplicationKey: "credential storage",
   removeBankApplication: "credential storage",
   storeBankApplicationKey: "credential storage",

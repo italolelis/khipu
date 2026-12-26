@@ -38,7 +38,7 @@ function preferencesToWire(p: Preferences): WirePreferences {
     target_retirement_income: p.targetRetirementIncome, withdrawal_rate: p.withdrawalRate,
     date_format: word(p.dateFormat),
     compact_numbers: p.compactNumbers, privacy_mode: p.privacyMode, default_tab: p.defaultTab,
-    sidebar: word(p.sidebar), ai_enabled: p.aiEnabled,
+    sidebar: word(p.sidebar),
     fetch_logos: p.fetchLogos,
   };
 }
@@ -83,7 +83,6 @@ function preferencesFromWire(w: WirePrefsPatch): Partial<Preferences> {
   set("privacyMode", w.privacy_mode);
   set("defaultTab", w.default_tab);
   set("sidebar", w.sidebar === undefined ? undefined : unword(w.sidebar));
-  set("aiEnabled", w.ai_enabled);
   set("fetchLogos", w.fetch_logos);
   return out as Partial<Preferences>;
 }
