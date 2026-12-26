@@ -62,9 +62,6 @@ adding another:
   `<SectionTabs section="property" />`; each tab is a page that names its reading to
   one shared server component, and the reading goes to the Service so the tab computes
   only what it shows. A legacy `?view=` redirect is `redirectLegacyTab(section, search, on)`.
-  A Tax year (`/tax/2025`) is the second dynamic nav and draws its strip in the shared
-  server component instead (`components/tax/TaxReading.tsx`), because a year with no
-  pack has no tabs and only the read can tell; its tabs redirect to the year's Overview.
 - The tab pages are the first routes the page-contract loop walks that a static list
   cannot name: `CONTRACT_WALK` in `tests/smoke.spec.ts` carries `/property/:first/<tab>`
   and resolves the first record from the list route when it runs, skipping when none
@@ -353,7 +350,7 @@ somewhere.
 
 - **Its places are the navigation table**, built by `placeEntries` in `lib/command-palette.ts`:
   every rail row, the avatar's two doors, and every tab of a static section at the address
-  `subHref` gives it. A record's readings (Property, a tax year) are left out, because they
+  `subHref` gives it. A record's readings (Property's) are left out, because they
   need a record the palette cannot name. `command-palette.test.ts` walks `SUB_NAVS` and fails
   if a tab is missing, so adding a tab adds it here with no list to edit.
 - **Accounts and Sources come from the frame** (`Frame.directory`), from the same memoised

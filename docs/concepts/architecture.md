@@ -38,7 +38,7 @@ price providers ─────────────────────�
   overlapping export cannot double-count.
 - **Nothing below `signals` calls a model**, and the model never writes a figure back.
 
-## The three ports
+## The ports
 
 Each exists because the alternative was a growing `if (bank === ...)`.
 
@@ -46,7 +46,6 @@ Each exists because the alternative was a growing `if (bank === ...)`.
 |---|---|---|
 | **Source adapters** | `src/lib/sources/` | A bank or broker. One file plus a registry line adds an institution; nothing else changes. Adapters return raw accounts, transactions and holdings; persistence, categorisation and idempotency live once, in the importer. |
 | **Price providers** | `src/lib/prices/` | Market data. Resolving an ISIN to a ticker is a separate, fallible step, stored and overridable by hand. Two providers that do not compete: one for securities, one for crypto. |
-| **Jurisdiction packs** | `src/lib/tax/` | A country. Each pack declares the few figures worth naming and the questions to ask, so adding a country adds no UI. The fallback pack says nothing about tax. |
 
 ## The service layer
 

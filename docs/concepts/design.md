@@ -1012,7 +1012,7 @@ keeps:
 |---|---|
 | Five tiles | One row, at most four (§ The order) |
 | Net worth "+$8,430 vs last year" | There is no honest net-worth history (§ above); the portfolio's own year stays labelled as the portfolio's |
-| "Taxes set aside" | No defensible figure: a tax pack gives a marginal rate, not a liability, and silence is the answer for an unknown one |
+| "Taxes set aside" | No defensible figure: Khipu holds no tax rules (#177), and silence is the answer |
 | Income by source, income outlook | Income by source is a section here; an income forecast needs recurring income detected, which the app does not do yet |
 
 **Three things the owner decided, and they hold.** The greeting stays (it was refused,

@@ -422,9 +422,9 @@ profile.
 **The coverage gauge is the one thing worth taking from getquin here.** Theirs
 reads *"2/3 · Attention required · missing 1 essential insurance"* against a short
 list of what everyone needs — health, private liability — and what a worker needs,
-like occupational disability. It is a real finding stated as a fraction, and the
-jurisdiction packs are already the right home for the list, since which policies
-are essential is a fact about where you live.
+like occupational disability. It is a real finding stated as a fraction, and which
+policies are essential is a fact about where you live, so the list belongs with
+whatever knows the reader's country (the jurisdiction packs left core with #177).
 
 **What is refused is the button beside it.** getquin puts *"Request free
 consultation"* against the gap it just found, which is the gap being monetised —
