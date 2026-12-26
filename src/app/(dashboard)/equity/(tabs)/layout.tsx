@@ -11,7 +11,7 @@ import { SectionTabs } from "@/components/chrome/section-tabs";
 
    THE LAYOUT OWNS THE STRIP AND NOTHING ELSE. The section's name is the app bar's
    (`SectionName`), so there is no second title to draw; each tab's page owns its
-   hero, notices, stats, assist and sections, which is what keeps the page
+   hero, notices, stats and sections, which is what keeps the page
    contract a per-tab claim. This file is the template a later section copies.
 --------------------------------------------------------------------------- */
 

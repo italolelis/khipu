@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_PREFERENCES, effectiveHorizon, yearsUntil } from "@/lib/preferences";
-import { profileBrief } from "@/lib/profile";
-import type { Profile } from "@/lib/profile";
 
 /* The horizon is mostly the years until retirement, so a saved date wins over a typed
    figure; the typed one is the fallback. These pin the derivation at its edges. */
@@ -35,15 +33,4 @@ test("effectiveHorizon prefers the saved date and says which it used", () => {
   assert.deepEqual(effectiveHorizon(DEFAULT_PREFERENCES, TODAY), { years: 15, basis: "typed" });
   const past = { ...DEFAULT_PREFERENCES, retirementDate: "2020-01-01" };
   assert.deepEqual(effectiveHorizon(past, TODAY), { years: 15, basis: "typed" });
-});
-
-test("profileBrief reads the derived horizon, not the typed one", () => {
-  const future = `${new Date().getFullYear() + 20}-12-31`;
-  const p = {
-    currency: "EUR", marginalRate: null, taxNotes: "",
-    preferences: { ...DEFAULT_PREFERENCES, horizonYears: 3, retirementDate: future },
-  } as unknown as Profile;
-  assert.match(profileBrief(p), /about (19|20) years/);
-  const typed = { ...p, preferences: { ...p.preferences, retirementDate: "" } } as Profile;
-  assert.match(profileBrief(typed), /about 3 years/);
 });

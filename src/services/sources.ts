@@ -58,7 +58,6 @@ import { institutionLabel } from "@/lib/sources/registry";
 import { consentInForce } from "@/domain/aggregator";
 import { AGGREGATOR_ROUTE, CONNECTION_STATES, isRetired, type ConnectionState, type Route } from "@/domain/connections";
 import type { PsuHeaders } from "@/lib/aggregators/types";
-import { sortAfterSync } from "./ai";
 import { ADAPTERS, getAdapter } from "@/lib/sources/registry";
 import { ingest, type ImportSummary } from "@/lib/sources/importer";
 import {
@@ -293,7 +292,7 @@ export const requestSync = defineJobOperation<SyncRequest>({
     }
     await syncRoute(scope, i);
   },
-  work: async (scope, beat, i, caused) => {
+  work: async (scope, beat, i) => {
     const since = sinceFor(i.range ?? "recent");
     /* Resolved again rather than carried: `work` runs after the claim committed,
        and the precheck's answer is the same read of the same rows. */
@@ -307,8 +306,6 @@ export const requestSync = defineJobOperation<SyncRequest>({
       const compared = await compareBank(scope, i.sourceId, since, beat, i.psu);
       out = { ...out, message: `${out.message} · ${compared.sentence}` };
     }
-    /* ADR-0008: new rows are the event that makes the gap. Never throws. */
-    sortAfterSync(caused);
     return out;
   },
 });

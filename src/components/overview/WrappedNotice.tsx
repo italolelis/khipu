@@ -5,7 +5,7 @@ import { Gift, X } from "lucide-react";
 import { Section } from "@/components/ui/section";
 import { Button } from "@/components/ui/button";
 import { TONE_TINT } from "@/components/ui/tone";
-import { dismissWrappedNoticeAction } from "@/app/insights/wrapped/actions";
+import { dismissWrappedNoticeAction } from "@/app/account/wrapped/actions";
 
 /* ---------------------------------------------------------------------------
    THE OVERVIEW'S ONE WRAPPED NOTICE (#161, proposal § 12).
@@ -41,7 +41,7 @@ export function WrappedNotice({ year }: { year: number }) {
         actions={
           <>
             <Button asChild size="sm">
-              <Link href={`/insights/wrapped/${year}`}>Open</Link>
+              <Link href={`/account/wrapped/${year}`}>Open</Link>
             </Button>
             <Button size="sm" variant="ghost" onClick={dismiss}>
               <X className="size-3.5" aria-hidden /> Dismiss

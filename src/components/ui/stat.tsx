@@ -190,7 +190,7 @@ export function Stat<W extends Reason = Reason>({
   );
 
   return (
-    /* `data-slot`, like `page-hero`, `callout` and `assist`. A test that wants
+    /* `data-slot`, like `page-hero`, `page-stats` and `callout`. A test that wants
        "the figure on the Time-weighted return tile" should not have to guess at
        the DOM shape around a label, and a rewrite of this markup should not
        silently break the assertion. */

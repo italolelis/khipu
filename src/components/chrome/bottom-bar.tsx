@@ -14,10 +14,10 @@ import { cn } from "@/lib/utils";
 
    Below `sm` the sidebar is gone (`max-sm:hidden` on it) and this takes its place:
 
-     [ Overview ]  [ Money ^ ]  [ Wealth ^ ]  [ Plan ^ ]  [ Insights ]
+     [ Overview ]  [ Money ^ ]  [ Wealth ^ ]
 
-   Overview and Insights are destinations and go straight there. A group is not a
-   destination: it opens a sheet listing its sections, so every section is two taps
+   Overview is a destination and goes straight there. (Insights closed the bar as a
+   second destination until #174 removed it.) A group is not a destination: it opens a sheet listing its sections, so every section is two taps
    away (the group, then the section) and Sources, Import, Settings and Account are
    one tap and two taps from the top bar. Nothing is three deep.
 

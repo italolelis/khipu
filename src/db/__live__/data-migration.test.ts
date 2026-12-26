@@ -197,18 +197,19 @@ test("A BOOLEAN COLUMN ARRIVED AS A REAL BOOLEAN, from SQLite's 0", { skip }, as
 
 /* -- The sequences ---------------------------------------------------------- */
 
-test("EVERY ONE OF THE 27 SEQUENCES RESOLVES TO A REAL SEQUENCE IN THE TARGET", { skip }, async () => {
+test("EVERY ONE OF THE 26 SEQUENCES RESOLVES TO A REAL SEQUENCE IN THE TARGET", { skip }, async () => {
   /* `pg_get_serial_sequence` returning null for any of them would mean a
      `serial` in the declaration arrived as a plain `integer` in the chain —
      and nothing else in the repository catches that, because inserts with
      explicit ids (which is all the migration does) work perfectly against a
      column with no default. It fails on the first write the app makes. */
   const plans = sequencePlans(source!);
-  assert.equal(plans.length, 27, "ADR-0004 counted 25 autoincrement tables; ADR-0008 added health_scores");
+  assert.equal(plans.length, 26,
+    "ADR-0004 counted 25 autoincrement tables, later tables added and #170 dropped some: EXPECTED_SEQUENCES in copy.ts");
 
   resolved = await withPostgresClient((client) => resolveSequences(client, plans), scratchConfig);
 
-  assert.equal(resolved.length, 27);
+  assert.equal(resolved.length, 26);
   assert.ok(resolved.every((r) => r.sequence.endsWith("_id_seq")), "all named after their column");
 });
 
@@ -289,7 +290,7 @@ test("THE VERIFIER PASSES A GOOD MIGRATION, and says what it compared", { skip }
   assert.deepEqual(report.dangling, []);
   assert.deepEqual(report.unchecked, [], "every foreign key was single-column and checkable");
   assert.equal(report.foreignKeysChecked, 75, "and the pass states the scope it actually covered");
-  assert.equal(report.probed.length, 27);
+  assert.equal(report.probed.length, 26);
   assert.equal(verificationFailed(report), false);
 });
 

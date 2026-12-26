@@ -44,7 +44,7 @@ export default async function TransactionsPage(
      uncategorised and nags for ever about work already done; an absent key
      means "not split" rather than "zero parts". */
   const [context, review, queueTotals] = await Promise.all([
-    getTransactionsContext(ctx, { years: [...new Set(rows.map((r) => Number(r.date.slice(0, 4))))] }),
+    getTransactionsContext(ctx, undefined),
     getNeedsReview(ctx, queueOpen ? {} : { countOnly: true }),
     queueOpen ? listTransactions(ctx, { filter: { view: "uncategorised" }, limit: 1 }) : null,
   ]);
@@ -64,16 +64,13 @@ export default async function TransactionsPage(
       reviewCount={review.reviewCount}
       groups={review.groups}
       categories={cats}
-      aiConnected={context.aiConnected}
       table={{
-        workItemKinds: context.workItemKinds,
         rows: rows.map((r) => ({
           id: r.id, date: r.date, amount: r.amount, currency: r.currency,
           description: r.description, counterparty: r.counterparty,
           categoryId: r.categoryId, isInternal: r.isInternal,
           manual: r.manualCategory, account: accounts.get(r.accountId) ?? r.accountId,
           splitInto: splitParts.get(r.id) ?? 0,
-          workExpenseYear: r.workExpenseYear,
         })),
         /* `parentId` AND DELIBERATELY NOT `sortOrder`. The picker nests a
             Subcategory under its Parent category, which it can only do if the

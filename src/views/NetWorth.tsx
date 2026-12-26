@@ -13,7 +13,8 @@ import type { FinanceData } from "@/lib/schema";
 import type { Preferences } from "@/lib/preferences";
 import { money, pct } from "@/lib/format";
 import { Money } from "@/components/ui/money";
-import { pensionConflicts } from "@/lib/goals/provision";
+import { pensionConflicts } from "@/lib/pensions/conflicts";
+import { ReportedPensions } from "@/components/net-worth/ReportedPensions";
 import {
   accountGroups, emergencyRunway, idleCash, netWorth, STALE_PRICE_DAYS,
 } from "@/lib/selectors";
@@ -467,6 +468,8 @@ export function NetWorth({ data, equity, baselineLiving }: {
         </table>
         </div>
       </Section>
+
+      <ReportedPensions pensions={data.pensions} currency={currency} />
     </Page>
   );
 }

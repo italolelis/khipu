@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { Layers } from "lucide-react";
-import { Empty, ExpandableRow, Callout } from "@/components/ui/section";
+import { Empty, ExpandableRow } from "@/components/ui/section";
 import { coinUnits, elapsedLabel, pct } from "@/lib/format";
 import { Money } from "@/components/ui/money";
 import { Hero } from "@/components/ui/hero";
@@ -11,7 +11,6 @@ import { coinRows, coinTotals } from "@/lib/coin-view";
 import { useLiveFeed } from "./use-live-feed";
 import { Dt } from "@/components/ui/date-text";
 import { DISPOSAL_ORDER, type LotHolding } from "@/lib/lots";
-import type { CryptoHoldingPeriod } from "@/lib/tax/types";
 import {
   CRYPTO_LABEL, inferAssetClass, type PortfolioSummary, type Position,
 } from "@/lib/portfolio";
@@ -25,7 +24,7 @@ import { LiveCoins, StatusMark } from "./LiveCoins";
    net worth and the allocation bar and the concentration figures. A sibling
    route would therefore need a second hero quoting a figure that overlaps the
    first, and two headline totals for one portfolio is the ambiguity this app is
-   written against. A view keeps one hero, one set of caveats and one assist.
+   written against. A view keeps one hero and one set of caveats.
 
    IT EXISTS FOR ONE READING PROBLEM AND ONE MISSING QUESTION. A fraction of a
    coin under a column headed "Shares" reads as a fraction of a share — the
@@ -52,14 +51,13 @@ import { LiveCoins, StatusMark } from "./LiveCoins";
 --------------------------------------------------------------------------- */
 
 export function Crypto({
-  summary, currency, hasCustodyAccount, lots, holdingPeriod, asOf,
+  summary, currency, hasCustodyAccount, lots, asOf,
 }: {
   summary: PortfolioSummary;
   currency: string;
   /** `securityId` → its open lots, already dated against the server's clock. */
   lots: Record<string, LotHolding[]>;
   /** The reader's jurisdiction rule. Absent for most, and then nothing is said. */
-  holdingPeriod?: CryptoHoldingPeriod;
   /**
    * The date the lots were aged against, read on the SERVER.
    *
@@ -104,7 +102,7 @@ export function Crypto({
 
   return (
     <CryptoReading
-      coins={coins} currency={currency} lots={lots} holdingPeriod={holdingPeriod} asOf={asOf}
+      coins={coins} currency={currency} lots={lots} asOf={asOf}
       weight={coins.reduce((s, p) => s + p.weight, 0)}
     />
   );
@@ -131,12 +129,11 @@ export function Crypto({
    THE FEED IS OWNED HERE, because the hero and the table both read it. One
    socket for the reading, handed down.
 --------------------------------------------------------------------------- */
-function CryptoReading({ coins, weight, currency, lots, holdingPeriod, asOf }: {
+function CryptoReading({ coins, weight, currency, lots, asOf }: {
   coins: Position[];
   weight: number;
   currency: string;
   lots: Record<string, LotHolding[]>;
-  holdingPeriod?: CryptoHoldingPeriod;
   asOf: string;
 }) {
   const view = PORTFOLIO_NAV.items.find((v) => v.key === "crypto");
@@ -184,7 +181,7 @@ function CryptoReading({ coins, weight, currency, lots, holdingPeriod, asOf }: {
       <LiveCoins rows={rows} feed={feed} pairKey={pairKey} currency={currency}>
         <Lots
           coins={coins} lots={lots} currency={currency}
-          holdingPeriod={holdingPeriod} asOf={asOf}
+          asOf={asOf}
         />
       </LiveCoins>
     </Page>
@@ -205,11 +202,10 @@ function CryptoReading({ coins, weight, currency, lots, holdingPeriod, asOf }: {
    researched, the holding-period column is absent rather than showing "not yet"
    — a "no" would be a claim about tax treatment with nothing behind it.
 --------------------------------------------------------------------------- */
-function Lots({ coins, lots, currency, holdingPeriod, asOf }: {
+function Lots({ coins, lots, currency, asOf }: {
   coins: Position[];
   lots: Record<string, LotHolding[]>;
   currency: string;
-  holdingPeriod?: CryptoHoldingPeriod;
   asOf: string;
 }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -265,23 +261,6 @@ function Lots({ coins, lots, currency, holdingPeriod, asOf }: {
                   <span className="text-muted-foreground">
                     held {elapsedLabel(l.date, asOf)}
                   </span>
-                  {/* ABSENT, NOT "NO", WHERE NOTHING IS KNOWN. `passed` is
-                      undefined when the reader's jurisdiction carries no rule,
-                      and rendering that as a negative would invent a claim. */}
-                  {/* MUTED, NOT GREEN. A passed holding period is a date
-                      reached, and the green this app uses for a gain would read
-                      it as good news — which is a recommendation to sell, from
-                      a screen whose whole rule is that it does not advise. */}
-                  {l.passed === true && (
-                    <span className="ml-auto font-medium text-foreground">
-                      past {holdingPeriod?.localName ?? "the holding period"}
-                    </span>
-                  )}
-                  {l.passed === false && l.passesOn && (
-                    <span className="ml-auto text-muted-foreground">
-                      passes <Dt iso={l.passesOn} />
-                    </span>
-                  )}
                 </div>
               ))}
             </div>
@@ -289,28 +268,6 @@ function Lots({ coins, lots, currency, holdingPeriod, asOf }: {
         );
       })}
 
-      {/* THE RULE, WITH ITS STATUTE, so a surprising date can be checked against
-          a source rather than taken on the app's word. Silent where no rule is
-          known, which is most readers. */}
-      {/* THE CLAIM IN THE TITLE IS THE NEUTRAL ONE, AND THE HEDGES ARE OPEN.
-          `Callout` collapses its body by default, so the first draft put the tax
-          CONCLUSION where it always shows — "Outside income tax on a private
-          sale" — and every qualification behind a chevron. That is the wrong way
-          round for a ticket whose one prohibition is implying a tax position, so
-          the title names the RULE and its statute, and `defaultOpen` keeps the
-          qualifications on screen beside it. */}
-      {holdingPeriod && (
-        <Callout
-          defaultOpen
-          title={<>{holdingPeriod.localName ?? "Holding period"}: {holdingPeriod.years === 1
-            ? "one year" : `${holdingPeriod.years} years`} from acquisition
-            — {holdingPeriod.authority}</>}
-        >
-          {holdingPeriod.label} once the period has passed. {holdingPeriod.note} This app
-          states the date and how long each lot has been held; it computes no tax figure,
-          and none of this is advice.
-        </Callout>
-      )}
     </div>
   );
 }

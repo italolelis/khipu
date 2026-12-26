@@ -66,7 +66,7 @@ async function userWith(...subs: [string, string?][]) {
 }
 
 const tokens = (scope: ReturnType<typeof scopeFor>): Ctx[] => {
-  const all: Permission[] = ["khipu.read", "khipu.profile.read", "khipu.profile.write", "khipu.ai.write", "khipu.jobs.read"];
+  const all: Permission[] = ["khipu.read", "khipu.profile.read", "khipu.profile.write", "khipu.jobs.read"];
   return [
     { scope, actor: { kind: "PAT", id: "p1", permissions: all } },
     { scope, actor: { kind: "AUTH0_TOKEN", clientId: "app", permissions: all } },

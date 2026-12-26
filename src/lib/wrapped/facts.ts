@@ -46,7 +46,6 @@ import { parentIn } from "@/lib/category-tree";
 import { wrappedWindow, type WrappedCutoff } from "./cutoff";
 /* --- #157 --- */
 import { legacyRoute } from "@/lib/sources/spans";
-import { residenceFor } from "@/lib/tax/residence";
 import type { RowRoute } from "@/domain/transactions";
 import type { TransactionRecord } from "@/domain/reporting";
 /* --- end #157 --- */
@@ -178,7 +177,7 @@ export type CategoryChange =
 
 /* --- #157 --- */
 export type TravelFacts = {
-  /** The year's residence (ISO 3166-1 alpha-2), as `residenceFor` reads it, or null when none is known: then nothing is home or abroad. */
+  /** The reader's residence (ISO 3166-1 alpha-2), as the profile states it, or null when none is known: then nothing is home or abroad. */
   home: string | null;
   /** Distinct countries with a payment, home included. `atLeast` when a Source in the window cannot record one, or did not for part of it. */
   countries: { count: number; atLeast: boolean };
@@ -500,10 +499,11 @@ export async function computeFacts(
   const lastYearSavingsRate: Figure = lastYearWindow.kind === "withheld"
     ? lastYearWindow : rateOf(combine(lastYearWindow.periods, currency));
   /* --- #157 --- */
-  /* ONE HOME FOR THE WHOLE STORY: the year's residence, the question `benchmarksFor`
-     asks for the population line, so travel cannot call one country home while the
-     money card compares the reader with another's households. */
-  const home = (await residenceFor(scope, year, year)).country;
+  /* HOME IS THE PROFILE'S RESIDENCE. It was the year's recorded tax residence first,
+     and the Tax pack that recorded one per year left core (#177). Wrapping happens days
+     after the year closes, so where the reader says they live now is where they lived
+     for it. */
+  const home = (await scope.store.meta.read())?.residence ?? null;
   const travelRead = countedThrough >= window.from ? await travelFacts(scope, window.from, countedThrough, currency, home) : undefined;
   const travel = travelRead?.facts;
   /* --- end #157 --- */

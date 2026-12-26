@@ -62,10 +62,6 @@ tags:
   - name: Sources
     description: The banks and brokers Khipu pulls from. List their connections and test one, sync one or all as jobs, and disconnect. Storing credentials needs a signed-in session and is not here.
   # --- end khipu-private#248 ---
-  # --- khipu-private#250 ai ---
-  - name: AI
-    description: Khipu's own model suggestions, run as jobs. The model only proposes; accepting is a separate write.
-  # --- end khipu-private#250 ai ---
   # --- khipu-private#251 portfolio ---
   - name: Portfolio
     description: What you hold, how it is spread, what it has returned and what it pays. Cost basis and market value are always separate fields.
@@ -73,22 +69,12 @@ tags:
     description: Which listing each instrument is priced on, the benchmark it is compared with, and today's session.
   # --- end khipu-private#251 ---
 
-  # --- khipu-private#252 cashflow, budgets, goals ---
+  # --- khipu-private#252 cashflow, budgets ---
   - name: Cashflow
     description: What came in and went out in a month, by category and bucket, computed by the function the Cashflow page uses.
   - name: Budgets
     description: Monthly limits per category, whether the plan adds up against income, and which limits committed charges already break.
-  - name: Goals
-    description: An amount, an optional date and the accounts that fund it, with progress that is withheld rather than guessed.
   # --- end khipu-private#252 ---
-  # --- khipu-private#284 retirement ---
-  - name: Retirement
-    description: Pensions and state provision, what they are worth today, the pot they are projected to grow to and the income it would fall short of. State provision is income from a date, never a balance, and is in no net worth.
-  # --- end khipu-private#284 ---
-  # --- #46 tax pack ---
-  - name: Tax
-    description: The Form inputs Khipu prepares for a Tax year's official forms, keyed to their numbered lines, with your ticks and overrides beside them. Never the tax owed, never a refund, never filed.
-  # --- end #46 ---
   # --- #152 wrapped ---
   - name: Wrapped
     description: Your year in money, wrapped once after the Wrapped cutoff and then frozen. What it said the day you wrapped it, it says for good.
@@ -103,8 +89,6 @@ tags:
     description: Equity you were granted by employers. A private company has no market, so every value is a scenario resting on a dated price you put on file.
   # --- end khipu-private#256 ---
   # --- khipu-private#257 advice and profile ---
-  - name: Advice
-    description: What Khipu's model made of your figures, cached against the figures it was written from. Refreshing it is a job.
   - name: Profile
     description: Who the figures are for and what counts as worth flagging. The sign-in account's own security is not here; it needs a signed-in session.
   # --- end khipu-private#257 ---
@@ -2115,513 +2099,6 @@ paths:
           $ref: "#/components/responses/Problem"
   # --- end khipu-private#249 staged imports ---
 
-  # --- khipu-private#250 ai ---
-  /rule-suggestions:
-    post:
-      operationId: requestRuleSuggestions
-      summary: Ask the model for categorisation rules
-      description: |
-        Asks the model to propose RULES covering the uncategorised tail. Only merchant strings leave the machine: no amounts, dates or account names. Answers `202 Accepted` at once with `Location` at the job; poll it, and
-        when it is `done` its result holds the proposals (`RuleSuggestionResult`). The model only
-        PROPOSES: nothing is written until you accept a proposal. It refuses with `422`
-        and starts no job when OpenRouter is not connected or there is nothing to work
-        on, and with `409` `already-running` while one of this kind is running, so a
-        retry cannot bill you twice. Needs `khipu.ai.write`, and also
-        `khipu.transactions.read` and `khipu.categories.read` (the result carries
-        merchant labels and category names); follow the job with `khipu.jobs.read`.
-
-        `dry_run=true` claims and rolls back the job and calls no model.
-      tags: [AI]
-      security:
-        - bearerAuth: [khipu.ai.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      responses:
-        "202":
-          description: The suggestion was accepted and is running.
-          headers:
-            Location:
-              description: The job, to poll.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/JobStarted"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /category-suggestions:
-    post:
-      operationId: requestCategorySuggestions
-      summary: Ask the model to file the uncategorised tail
-      description: |
-        Asks the model which existing category each uncategorised merchant belongs in. The sign of every suggestion is checked in code, not trusted from the model. Answers `202 Accepted` at once with `Location` at the job; poll it, and
-        when it is `done` its result holds the proposals (`CategorySuggestionResult`). The model only
-        PROPOSES: nothing is written until you accept a proposal. It refuses with `422`
-        and starts no job when OpenRouter is not connected or there is nothing to work
-        on, and with `409` `already-running` while one of this kind is running, so a
-        retry cannot bill you twice. Needs `khipu.ai.write`, and also
-        `khipu.transactions.read` and `khipu.categories.read` (the result carries
-        merchant labels and category names); follow the job with `khipu.jobs.read`.
-
-        `dry_run=true` claims and rolls back the job and calls no model.
-      tags: [AI]
-      security:
-        - bearerAuth: [khipu.ai.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      responses:
-        "202":
-          description: The suggestion was accepted and is running.
-          headers:
-            Location:
-              description: The job, to poll.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/JobStarted"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /structure-suggestions:
-    post:
-      operationId: requestStructureSuggestions
-      summary: Ask the model to group categories
-      description: |
-        Asks the model for Subcategories under existing parents, or new parents over existing categories. The model is never asked for a Bucket: a grouping whose children do not already share one is dropped before you see it. Answers `202 Accepted` at once with `Location` at the job; poll it, and
-        when it is `done` its result holds the proposals (`StructureSuggestionResult`). The model only
-        PROPOSES: nothing is written until you accept a proposal. It refuses with `422`
-        and starts no job when OpenRouter is not connected or there is nothing to work
-        on, and with `409` `already-running` while one of this kind is running, so a
-        retry cannot bill you twice. Needs `khipu.ai.write`, and also
-        `khipu.transactions.read` and `khipu.categories.read` (the result carries
-        merchant labels and category names); follow the job with `khipu.jobs.read`.
-
-        `dry_run=true` claims and rolls back the job and calls no model.
-      tags: [AI]
-      security:
-        - bearerAuth: [khipu.ai.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      responses:
-        "202":
-          description: The suggestion was accepted and is running.
-          headers:
-            Location:
-              description: The job, to poll.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/JobStarted"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /goal-suggestions:
-    post:
-      operationId: suggestGoals
-      summary: Ask the model which Goals to take up first
-      description: |
-        Khipu computes a ladder of candidate Goals (the emergency fund first, then a tax-advantaged
-        wrapper where your jurisdiction pack dates one, then long-horizon saving from the surplus
-        left) with every figure and what it rests on. The model is handed that finished table and
-        your profile and chooses among the candidates, orders them and says why. It neither sizes nor
-        creates anything: a proposal naming a figure or a candidate Khipu did not compute is dropped,
-        and a set that does not lead with the emergency fund, when one is needed, is refused whole
-        and not reordered (`rejected` says why). Answers `202 Accepted` at once with `Location` at
-        the job; poll it, and when it is `done` its result holds the proposals
-        (`GoalSuggestionResult`). When nothing the proposals rest on has moved since the last
-        accepted set, the stored set is returned and no model is called. Nothing is written but the
-        stored result: take a proposal up with `POST /goals`.
-
-        It refuses with `422` and starts no job when AI analysis is switched off in the profile,
-        OpenRouter is not connected, or there is nothing to propose from (the message says which, for
-        instance that no closed month of cashflow exists yet), and with `409` `already-running` while
-        one is running, so a retry cannot bill you twice. Needs `khipu.ai.write`, and also
-        `khipu.goals.read` (the result carries living costs and surplus in its `basis`); follow the
-        job with `khipu.jobs.read`.
-
-        `dry_run=true` claims and rolls back the job and calls no model.
-      tags: [Goals]
-      security:
-        - bearerAuth: [khipu.ai.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      responses:
-        "202":
-          description: The suggestion was accepted and is running.
-          headers:
-            Location:
-              description: The job, to poll.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/JobStarted"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-    get:
-      operationId: getGoalSuggestions
-      summary: Read the Goals last suggested
-      description: |
-        The last set of proposals that passed the validator, with `stale: true` when your figures,
-        existing Goals or profile have moved since, or the ladder can no longer be computed. It never
-        calls a model: a stale set stays until you ask again with `POST /goal-suggestions`. `404`
-        when none has been generated. Needs `khipu.goals.read`.
-      tags: [Goals]
-      security:
-        - bearerAuth: [khipu.goals.read]
-      responses:
-        "200":
-          description: The suggestions.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GoalSuggestions"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /rule-suggestion-acceptances:
-    post:
-      operationId: acceptRuleProposals
-      summary: Accept rule proposals
-      description: |
-        Creates a rule for each proposal you send (creating the named category when it does not exist, with the given bucket, and never changing the bucket of one that does) and re-runs the ruleset over history. A category set by hand is never overwritten. The proposals are re-checked, not trusted: a pattern that cannot be used is `422`. The noun is the event of accepting, the way a rule application is. An acceptance is an event, not a stored resource, so it answers `200` with
-        what it did and has no `Location`. Needs `khipu.rules.write` and `khipu.categories.write` (a rule can create its category); it does not need
-        `khipu.ai.write`, because it calls no model.
-
-        `dry_run=true` does everything and rolls it back, so you learn the counts
-        first.
-      tags: [AI]
-      security:
-        - bearerAuth: [khipu.rules.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RuleProposalAcceptanceRequest"
-      responses:
-        "200":
-          description: What the acceptance did.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/RuleProposalAcceptance"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /uncategorised-sortings:
-    post:
-      operationId: createUncategorisedSorting
-      summary: Have the model sort what is uncategorised
-      description: |
-        Asks the model for patterns over the uncategorised transactions only. A pattern at or above the
-        reader's confidence threshold (`auto_rule_confidence`, default `HIGH`) is written as a rule authored by
-        the model and left unconfirmed, then applied to the uncategorised transactions it was checked against.
-        Every other pattern comes back in `proposals` with the reason it was held, and writes nothing. A pattern
-        that would match any transaction already categorised, by a rule or by hand, is always a proposal; a
-        pattern naming a category that does not exist is a proposal, and a rule never creates one. The model is
-        never asked for a bucket. The app runs the same Operation after every import and sync, audited as the
-        system. An event, not a stored resource: `200` with what it did and no `Location`. It calls a model, so
-        it needs `khipu.rules.write` together with `khipu.ai.write`, `khipu.transactions.read` and
-        `khipu.categories.read`. `422` when OpenRouter is not connected or nothing is uncategorised.
-      tags: [AI]
-      security:
-        - bearerAuth: [khipu.rules.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      responses:
-        "200":
-          description: What the sorting did.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/UncategorisedSorting"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /category-suggestion-acceptances:
-    post:
-      operationId: acceptCategorySuggestions
-      summary: Accept category suggestions
-      description: |
-        Files every uncategorised transaction of each merchant you name under the category you chose, marked as set by hand so a later rule run cannot undo it. A category that is not yours is `404` and the whole acceptance is rolled back. An acceptance is an event, not a stored resource, so it answers `200` with
-        what it did and has no `Location`. Needs `khipu.transactions.write`; it does not need
-        `khipu.ai.write`, because it calls no model.
-
-        `dry_run=true` does everything and rolls it back, so you learn the counts
-        first.
-      tags: [AI]
-      security:
-        - bearerAuth: [khipu.transactions.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CategorySuggestionAcceptanceRequest"
-      responses:
-        "200":
-          description: What the acceptance did.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CategorySuggestionAcceptance"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /structure-suggestion-acceptances:
-    post:
-      operationId: acceptStructureProposals
-      summary: Accept structure proposals
-      description: |
-        Applies the groupings you send. Names arrive, not ids and not a Bucket: each is re-resolved against the tree as it is now and re-validated, so a stale grouping is listed in `refused` and the rest still apply. No transaction changes bucket. An acceptance is an event, not a stored resource, so it answers `200` with
-        what it did and has no `Location`. Needs `khipu.categories.write`; it does not need
-        `khipu.ai.write`, because it calls no model.
-
-        `dry_run=true` does everything and rolls it back, so you learn the counts
-        first.
-      tags: [AI]
-      security:
-        - bearerAuth: [khipu.categories.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/StructureSuggestionAcceptanceRequest"
-      responses:
-        "200":
-          description: What the acceptance did.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/StructureSuggestionAcceptance"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /ai-models:
-    get:
-      operationId: availableModels
-      summary: List the models OpenRouter offers
-      description: |
-        The models that support structured output, with their price per prompt token. Empty when no OpenRouter key is stored. Needs `khipu.ai.read` (or `khipu.read`).
-      tags: [AI]
-      security:
-        - bearerAuth: [khipu.ai.read]
-      responses:
-        "200":
-          description: The answer.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AvailableModelList"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /ai-model-selection:
-    get:
-      operationId: getAiModels
-      summary: Read which models are chosen
-      description: |
-        The models used for categorisation and for advice, first preferred and the rest fallbacks. Needs `khipu.ai.read` (or `khipu.read`).
-      tags: [AI]
-      security:
-        - bearerAuth: [khipu.ai.read]
-      responses:
-        "200":
-          description: The answer.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AiModelSelection"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        default:
-          $ref: "#/components/responses/Problem"
-    put:
-      operationId: saveAiModels
-      summary: Choose the models
-      description: |
-        Replaces both lists. Order matters: the first is preferred and the rest are
-        fallbacks, of which OpenRouter accepts three. Blank entries are dropped. Needs
-        `khipu.ai.write`. Saving the OpenRouter KEY is not available over the API.
-
-        `dry_run=true` returns the lists the call would store and stores nothing.
-      tags: [AI]
-      security:
-        - bearerAuth: [khipu.ai.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AiModelSelection"
-      responses:
-        "200":
-          description: The lists as stored.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AiModelSelectionSaved"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /ai-snapshot:
-    get:
-      operationId: previewSnapshot
-      summary: See exactly what the analysis sends
-      description: |
-        The figures brief the insights analysis transmits to a model: computed findings, aggregates, account names with balances and holdings by name. Built when asked, because it is the whole read model. It needs `khipu.read` (every read) rather than `khipu.ai.read`, because it summarises everything.
-      tags: [AI]
-      security:
-        - bearerAuth: [khipu.read]
-      responses:
-        "200":
-          description: The answer.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AiSnapshot"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /ai-portfolio-snapshot:
-    get:
-      operationId: previewPortfolioSnapshot
-      summary: See the allocation table the analysis sends
-      description: |
-        The portfolio allocation table on its own, a subset of the snapshot. Needs `khipu.read`.
-      tags: [AI]
-      security:
-        - bearerAuth: [khipu.read]
-      responses:
-        "200":
-          description: The answer.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AiSnapshot"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  # --- end khipu-private#250 ai ---
-
   # --- khipu-private#251 portfolio ---
   /holdings:
     get:
@@ -2872,9 +2349,7 @@ paths:
       summary: List your open lots
       description: |
         Each acquisition still held, how long it has been held, by cursor. Lots are
-        matched first-in, first-out. `holding_period_passed` and `passes_on` appear
-        only where the jurisdiction states a holding period for the asset, and are
-        `null` where it does not: silence, never a guess. `refused_trades` counts
+        matched first-in, first-out. `refused_trades` counts
         trades the ledgers could not account for, so a ledger resting on a gap says
         so. Needs `khipu.portfolio.read` (or `khipu.read`).
       tags: [Portfolio]
@@ -3460,11 +2935,9 @@ paths:
       operationId: getCostProposals
       summary: Read what Khipu detected that may belong to a property
       description: |
-        Charges in the owner's transactions that the country's jurisdiction pack
-        recognises as a cost of buying, runs of payments that look like an instalment
+        Runs of payments in the owner's transactions that look like an instalment
         plan, and the proposals the owner already dismissed. Nothing is recorded by
-        reading. A country with no pack proposes nothing; that is silence, not a gap.
-        Needs `khipu.property.read`.
+        reading. Needs `khipu.property.read`.
       tags: [Property]
       security:
         - bearerAuth: [khipu.property.read]
@@ -3480,57 +2953,6 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /properties/{id}/cost-proposals/{key}/acceptances:
-    parameters:
-      - $ref: "#/components/parameters/PropertyId"
-      - $ref: "#/components/parameters/ProposalKey"
-    post:
-      operationId: acceptCostProposal
-      summary: Take a detected charge as a cost
-      description: |
-        Records the proposed charge as an incurred cost of the `kind` you choose, which
-        must be one the proposal offered. The proposal is re-derived, never trusted
-        from the request, so a `key` Khipu is no longer proposing is `422`. Answers
-        `201` with the cost and its `Location`. Needs `khipu.property.write`.
-      tags: [Property]
-      security:
-        - bearerAuth: [khipu.property.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ProposalAcceptance"
-      responses:
-        "201":
-          description: The cost that was recorded.
-          headers:
-            Location:
-              description: Where the new cost can be read.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/CostWritten"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        "415":
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
@@ -3806,63 +3228,9 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
-
-  /properties/{id}/valuation-researches:
-    parameters:
-      - $ref: "#/components/parameters/PropertyId"
-    post:
-      operationId: requestValuationResearch
-      summary: Ask a model what a property might be worth
-      description: |
-        Starts the lookup and answers `202 Accepted` at once, with `Location` pointing
-        at the job. When the job is `done` its result holds the figure with its source,
-        or says nothing usable came back, which is the right answer when there is no
-        published evidence. Nothing is saved: record the answer with
-        `POST .../valuations` and `method: model`, which is never counted as an asset
-        value. The address is sent to the model only when `send_address` is true. One
-        lookup per property runs at a time; a second is `409` `already-running`. Needs
-        `khipu.property.write`; follow the job with `khipu.jobs.read`.
-      tags: [Property]
-      security:
-        - bearerAuth: [khipu.property.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ValuationResearchRequest"
-      responses:
-        "202":
-          description: The lookup was accepted and is running.
-          headers:
-            Location:
-              description: The job, to poll.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/JobStarted"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        "415":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
   # --- end khipu-private#254 ---
 
-  # --- khipu-private#252 cashflow, budgets, goals ---
+  # --- khipu-private#252 cashflow, budgets ---
   /cashflow-months:
     get:
       operationId: getCashflowMonths
@@ -3947,7 +3315,7 @@ paths:
         Everything the overview ranks as worth acting on, computed and never invented by
         a model: `worth_money` is ordered by what each is worth a year, `worth_attention`
         by severity. Each carries `based_on`, the figures it rests on, so a claim can be
-        checked. The same report the Overview and Insights pages draw. It is built from
+        checked. The same report the Overview draws its cards from. It is built from
         balances, spending, holdings and subscriptions together, so it needs `khipu.read`
         (every read) and no narrower Permission is enough.
       tags: [Cashflow]
@@ -4134,64 +3502,16 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
 
-  /budget-plan-suggestions:
-    post:
-      operationId: requestBudgetPlan
-      summary: Ask the model for a budget plan
-      description: |
-        Hands the model finished arithmetic (each category's typical month, income, your
-        target savings rate and profile brief) and asks for judgement. Everything it sends
-        back is checked against the same figures: a category it invented is dropped, a
-        figure outside the observed range is flagged, and whether the plan fits the
-        income is computed here. Answers `202 Accepted` at once with `Location` at the
-        job; when it is `done` its result is a `BudgetPlanResult`. The model only
-        PROPOSES: nothing is saved until you accept budgets. It refuses with `422` and
-        starts no job when OpenRouter is not connected, there is too little history or no
-        income, and with `409` `already-running` while one is running. Needs
-        `khipu.ai.write`, and also `khipu.budgets.read`, `khipu.transactions.read` and
-        `khipu.categories.read`; follow the job with `khipu.jobs.read`.
-
-        `dry_run=true` claims and rolls back the job and calls no model.
-      tags: [Budgets]
-      security:
-        - bearerAuth: [khipu.ai.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      responses:
-        "202":
-          description: The request was accepted and is running.
-          headers:
-            Location:
-              description: The job, to poll.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/JobStarted"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
   /budget-suggestion-acceptances:
     post:
       operationId: acceptBudgets
       summary: Accept budget suggestions
       description: |
-        Saves the budgets you chose, all or none, each as the amount you name: a plan the
-        model or `GET /budget-suggestions` proposed, edited or not. An amount of `0` takes
+        Saves the budgets you chose, all or none, each as the amount you name: a plan
+        `GET /budget-suggestions` proposed, edited or not. An amount of `0` takes
         that category's budget off; a negative one is `422`. A category that is not the
         owner's is `404` and nothing is saved. An acceptance is an event, so it answers
-        `200` with what it did and has no `Location`. Needs `khipu.budgets.write`, not
-        `khipu.ai.write`: it calls no model.
+        `200` with what it did and has no `Location`. Needs `khipu.budgets.write`.
 
         `dry_run=true` does everything and rolls it back.
       tags: [Budgets]
@@ -4228,195 +3548,8 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
 
-  /goals:
-    get:
-      operationId: getGoals
-      summary: Read your goals and how far along each is
-      description: |
-        Every goal with its progress, what is still to go and what must go in each month
-        to land on the date. Each is a figure that is `KNOWN` or `WITHHELD` with the
-        reason: a goal with no funding account has no progress rather than a progress of
-        zero, and a funding account with no exchange rate is named in `unconverted` and
-        left out of progress. A funding account with no known balance is left out too,
-        and progress is withheld when no funding account is left. `excluded` names the
-        goals the total misses. Reading progress also reveals the balances of the funding
-        accounts. Needs `khipu.goals.read` (or `khipu.read`).
-      tags: [Goals]
-      security:
-        - bearerAuth: [khipu.goals.read]
-      responses:
-        "200":
-          description: The goals.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Goals"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        default:
-          $ref: "#/components/responses/Problem"
-    post:
-      operationId: createGoal
-      summary: Add a goal
-      description: |
-        Adds a goal. An empty `funded_by` is legitimate: the goal then withholds its
-        progress. An account funds at most one goal, and some kinds of account cannot
-        fund one at all; either is `422` with a reason a reader can act on. Answers `201`
-        with the goal and a `Location` header. Needs `khipu.goals.write`.
-      tags: [Goals]
-      security:
-        - bearerAuth: [khipu.goals.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/GoalCreate"
-      responses:
-        "201":
-          description: The goal that was created.
-          headers:
-            Location:
-              description: Where the new goal is.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GoalWritten"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Problem"
-        "415":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /goals/{id}:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        description: The goal's id.
-        schema:
-          type: string
-    patch:
-      operationId: updateGoal
-      summary: Change a goal
-      description: |
-        A JSON Merge Patch (RFC 7396, `application/merge-patch+json`): send only the
-        members to change. What is left out stays as stored, `funded_by` included, so
-        naming only the target cannot clear the funding. `target_date` may be `null` to
-        clear the date; `name`, `target` and `funded_by` cannot be removed. A goal that
-        is not the owner's is `404`. Needs `khipu.goals.write`.
-      tags: [Goals]
-      security:
-        - bearerAuth: [khipu.goals.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/merge-patch+json:
-            schema:
-              $ref: "#/components/schemas/GoalPatch"
-      responses:
-        "200":
-          description: The goal after the change.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/GoalWritten"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        "415":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-    delete:
-      operationId: deleteGoal
-      summary: Delete a goal
-      description: |
-        Deletes the goal and its funding links; the accounts and their transactions are
-        untouched. Answers `200` with `{ deleted: { id } }` (`note` and `effects` where there is something to say about what went with it); with `dry_run=true` it answers the same plus `dry_run: true`, rolled back,
-        with `Dry-Run: true`. A goal that is not the owner's is `404`. Needs
-        `khipu.goals.write`.
-      tags: [Goals]
-      security:
-        - bearerAuth: [khipu.goals.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      responses:
-        "200":
-          description: The goal is gone.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Deleted"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
   # --- end khipu-private#252 ---
-  # --- khipu-private#284 retirement ---
-  /retirement:
-    get:
-      operationId: getRetirement
-      summary: Read your retirement provision, the pot it is projected to reach and the shortfall
-      description: |
-        Four readings that are never added together. `provision` is what your pensions
-        are worth today, and is already inside net worth under pensions. `state_provision`
-        is income the state will pay from a date: a rate, never a balance, so it is in no
-        net worth and never in `provision`. `projection` is the pot provision is expected
-        to reach by your retirement date, and `shortfall` the income you want less the
-        income that pot and state provision would produce. Both are conditional, in
-        today's money, at the assumptions they carry, which are your own preferences.
-        Either is `WITHHELD` with the condition that stopped it rather than guessed: no
-        retirement date, no target income, a pension recorded twice, a fund with no
-        price. Needs `khipu.goals.read` (or `khipu.read`).
-      tags: [Retirement]
-      security:
-        - bearerAuth: [khipu.goals.read]
-      responses:
-        "200":
-          description: The retirement reading.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Retirement"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        default:
-          $ref: "#/components/responses/Problem"
-
+  # --- khipu-private#284 reported pensions ---
   /reported-pensions:
     post:
       operationId: createPension
@@ -4427,10 +3560,10 @@ paths:
         the day they gave it for. The date is required, because nothing can refresh the
         figure; a date after today is `422` with a reason. A pension held as an account
         with holdings is a funded pension and is recorded as an account, not here. Answers
-        `201` with the pension and a `Location` header. Needs `khipu.goals.write`.
-      tags: [Retirement]
+        `201` with the pension and a `Location` header. Needs `khipu.accounts.write`.
+      tags: [Net worth]
       security:
-        - bearerAuth: [khipu.goals.write]
+        - bearerAuth: [khipu.accounts.write]
       parameters:
         - $ref: "#/components/parameters/DryRun"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -4481,10 +3614,10 @@ paths:
         members to change, and what is left out stays as stored. `kind` may be `null`
         to clear it; `name`, `value` and `value_date` cannot be removed. A pension
         recorded before dates were asked for cannot be changed without giving one, which
-        is `422`. A pension that is not the owner's is `404`. Needs `khipu.goals.write`.
-      tags: [Retirement]
+        is `422`. A pension that is not the owner's is `404`. Needs `khipu.accounts.write`.
+      tags: [Net worth]
       security:
-        - bearerAuth: [khipu.goals.write]
+        - bearerAuth: [khipu.accounts.write]
       parameters:
         - $ref: "#/components/parameters/DryRun"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -4522,10 +3655,10 @@ paths:
         Deletes the pension; nothing else refers to one. Answers `200` with
         `{ deleted: { id } }`; with `dry_run=true` it answers the same plus
         `dry_run: true`, rolled back, with `Dry-Run: true`. A pension that is not the
-        owner's is `404`. Needs `khipu.goals.write`.
-      tags: [Retirement]
+        owner's is `404`. Needs `khipu.accounts.write`.
+      tags: [Net worth]
       security:
-        - bearerAuth: [khipu.goals.write]
+        - bearerAuth: [khipu.accounts.write]
       parameters:
         - $ref: "#/components/parameters/DryRun"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -4547,132 +3680,6 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
 
-  /state-provisions:
-    post:
-      operationId: createStateProvision
-      summary: Record state provision
-      description: |
-        Records income the state will pay in retirement: an amount per month or per year,
-        its currency and the day it starts, which may be in the future. There is no value
-        to give and none is kept, so it never reaches net worth. An amount of zero or a
-        period other than `MONTH` or `YEAR` is refused with a reason. Answers `201` with
-        the entitlement and a `Location` header. Needs `khipu.goals.write`.
-      tags: [Retirement]
-      security:
-        - bearerAuth: [khipu.goals.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/StateProvisionCreate"
-      responses:
-        "201":
-          description: The state provision that was recorded.
-          headers:
-            Location:
-              description: Where the new state provision is.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/StateProvisionWritten"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Problem"
-        "415":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /state-provisions/{id}:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        description: The state provision's id.
-        schema:
-          type: string
-    patch:
-      operationId: updateStateProvision
-      summary: Change state provision
-      description: |
-        A JSON Merge Patch (RFC 7396, `application/merge-patch+json`): send only the
-        members to change, and what is left out stays as stored. No member can be
-        removed. One that is not the owner's is `404`. Needs `khipu.goals.write`.
-      tags: [Retirement]
-      security:
-        - bearerAuth: [khipu.goals.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/merge-patch+json:
-            schema:
-              $ref: "#/components/schemas/StateProvisionPatch"
-      responses:
-        "200":
-          description: The state provision after the change.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/StateProvisionWritten"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        "415":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-    delete:
-      operationId: deleteStateProvision
-      summary: Delete state provision
-      description: |
-        Deletes the entitlement; nothing else refers to one. Answers `200` with
-        `{ deleted: { id } }`; with `dry_run=true` it answers the same plus
-        `dry_run: true`, rolled back, with `Dry-Run: true`. One that is not the owner's
-        is `404`. Needs `khipu.goals.write`.
-      tags: [Retirement]
-      security:
-        - bearerAuth: [khipu.goals.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      responses:
-        "200":
-          description: The state provision is gone.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Deleted"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
   # --- end khipu-private#284 ---
   # --- khipu-private#253 subscriptions ---
   /subscriptions:
@@ -4793,8 +3800,8 @@ paths:
         ending (`status: ENDED` with `ended_on`) and reviving (`status: ACTIVE`,
         `ended_on: null`). `IGNORED` is what a dismissed proposal is stored as and
         cannot be set. Members that may be empty accept `null` to clear them. An empty
-        object changes nothing and answers `200`. Terms researched by the assistant
-        are applied through `term-applications`, not here, so they stay marked as
+        object changes nothing and answers `200`. Terms researched elsewhere (by an
+        agent, say) are applied through `term-applications`, not here, so they stay marked as
         unchecked. Needs `khipu.subscriptions.write`; takes `dry_run` and
         `Idempotency-Key` like every write.
       tags: [Subscriptions]
@@ -5041,7 +4048,7 @@ paths:
       operationId: applyTerms
       summary: Apply researched terms
       description: |
-        Records terms (typically from a term lookup) and marks them `ASSISTANT`, which
+        Records terms someone researched (an agent, say) and marks them `ASSISTANT`, which
         keeps the deadline flagged as unchecked until `term-confirmations`. The noun
         is the event of applying, as `rule-applications` is: an application is not a
         stored resource, so it answers `200` with what it did and has no `Location`.
@@ -5361,58 +4368,6 @@ paths:
           $ref: "#/components/responses/Forbidden"
         default:
           $ref: "#/components/responses/Problem"
-
-  /subscription-term-lookups:
-    post:
-      operationId: lookUpTerms
-      summary: Ask the model for cancellation terms
-      description: |
-        Asks the model, with web search, what the named subscriptions' contracts say
-        about leaving, in the owner's country. Answers `202 Accepted` at once with
-        `Location` at the job; poll it, and when it is `done` its result holds the
-        proposals (`SubscriptionTermsLookupResult`). The model only PROPOSES: nothing
-        is stored until you apply a proposal. Only provider names, kinds and domains
-        and the country leave the machine. It refuses with `422` and starts no job
-        when OpenRouter is not connected or none of the ids is the owner's, and with
-        `409` `already-running` while one is running, so a retry cannot bill twice.
-        Needs `khipu.subscriptions.write` and, because it spends the owner's money,
-        `khipu.ai.write`; follow the job with `khipu.jobs.read`.
-
-        `dry_run=true` claims and rolls back the job and calls no model.
-      tags: [Subscriptions]
-      security:
-        - bearerAuth: [khipu.subscriptions.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SubscriptionTermsLookupRequest"
-      responses:
-        "202":
-          description: The lookup was accepted and is running.
-          headers:
-            Location:
-              description: The job, to poll.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/JobStarted"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
   # --- end khipu-private#253 ---
 
   # --- khipu-private#256 equity ---
@@ -5421,7 +4376,7 @@ paths:
       operationId: getEmployers
       summary: List the companies you hold equity from
       description: |
-        Every employer on file, with its price and financing-news state. Employers
+        Every employer on file, with its price. Employers
         grow with a career, not with imported data, so the list is not paged. Needs
         `khipu.equity.read` (or `khipu.read`).
       tags: [Equity]
@@ -5444,8 +4399,7 @@ paths:
       operationId: createEmployer
       summary: Record an employer
       description: |
-        Adds a company. Financing-news checks start off and are turned on per company
-        with `PUT /employers/{id}/news-watch`. A name already on file is `422`. Answers
+        Adds a company. A name already on file is `422`. Answers
         `201` with the employer and a `Location` header. Needs `khipu.equity.write`;
         takes `dry_run` and `Idempotency-Key` like every write.
       tags: [Equity]
@@ -5524,8 +4478,8 @@ paths:
       description: |
         A JSON Merge Patch (RFC 7396, `application/merge-patch+json`): send only the
         members to change. `null` clears `location`, `note`, `left_on` and `website`;
-        `name` cannot be removed. The price and the news switch have their own
-        sub-resources. Setting `left_on` stops every grant under the company vesting
+        `name` cannot be removed. The price has its own
+        sub-resource. Setting `left_on` stops every grant under the company vesting
         on that day. Needs `khipu.equity.write`; takes `dry_run` and `Idempotency-Key`.
       tags: [Equity]
       security:
@@ -5660,109 +4614,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Deleted"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /employers/{id}/news-watch:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        description: The employer's id.
-        schema:
-          type: integer
-          format: int64
-    put:
-      operationId: setNewsWatch
-      summary: Turn financing-news checks on or off for a company
-      description: |
-        The consent for naming this company to a model and its search backend, stored
-        against the company. Turning it off forgets every announcement a check had
-        found. Needs `khipu.equity.write`; takes `dry_run` and `Idempotency-Key`.
-      tags: [Equity]
-      security:
-        - bearerAuth: [khipu.equity.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/NewsWatchSet"
-      responses:
-        "200":
-          description: The employer with its news state.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/EmployerWritten"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        "415":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /employers/{id}/news-checks:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        description: The employer's id.
-        schema:
-          type: integer
-          format: int64
-    post:
-      operationId: requestNewsCheck
-      summary: Check a company's financing news
-      description: |
-        Asks a model, with web search, what was announced about the company. Only the
-        company's name leaves the machine, and that is two hops: the model provider and
-        the search backend it picks. Answers `202 Accepted` with `Location` at the job;
-        when it is `done` the announcements are on the employer's `news`. Refuses with
-        `422` and starts no job when the company's news switch is off or no OpenRouter
-        key is configured, and with `409` `already-running` while a check for this
-        company is running. Needs `khipu.equity.write` and `khipu.ai.write`; follow the
-        job with `khipu.jobs.read`. `dry_run=true` claims and rolls back the job and
-        calls no model.
-      tags: [Equity]
-      security:
-        - bearerAuth: [khipu.equity.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      responses:
-        "202":
-          description: The check was accepted and is running.
-          headers:
-            Location:
-              description: The job, to poll.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/JobStarted"
-        "400":
-          $ref: "#/components/responses/Problem"
         "401":
           $ref: "#/components/responses/Unauthenticated"
         "403":
@@ -6239,87 +5090,13 @@ paths:
 
   # --- end khipu-private#256 ---
   # --- khipu-private#257 advice and profile ---
-  /advice-refreshes:
-    post:
-      operationId: requestAdviceRefresh
-      summary: Regenerate the advice
-      description: |
-        Asks the model for fresh advice and answers `202 Accepted` at once with
-        `Location` at the job; poll it, and when it is `done` its result is the advice
-        (`Advice`). It always regenerates, and it spends your own OpenRouter credit.
-        It refuses with `422` and starts no job when AI analysis is switched off in
-        the profile or OpenRouter is not connected, and with `409` `already-running`
-        while one is running, so a retry cannot bill you twice. Needs
-        `khipu.ai.write`, and also `khipu.read`, because the result is a summary of
-        everything you own; follow the job with `khipu.jobs.read`.
-
-        `dry_run=true` claims and rolls back the job and calls no model.
-      tags: [Advice]
-      security:
-        - bearerAuth: [khipu.ai.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      responses:
-        "202":
-          description: The refresh was accepted and is running.
-          headers:
-            Location:
-              description: The job, to poll.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/JobStarted"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /advice:
-    get:
-      operationId: getAdvice
-      summary: Read the advice
-      description: |
-        The advice last generated, with `stale: true` when your figures have moved
-        since. `404` when none has been generated yet; start one with
-        `POST /advice-refreshes`. Advice quotes balances, categories and holdings, so
-        it needs `khipu.read` (every read) rather than `khipu.ai.read`.
-      tags: [Advice]
-      security:
-        - bearerAuth: [khipu.read]
-      responses:
-        "200":
-          description: The advice.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Advice"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
   /profile:
     get:
       operationId: getProfile
       summary: Read your profile
       description: |
-        Your reporting currency, residence, the tax answers, the thresholds
-        and display choices, and the marginal rate in use. A derived rate is
-        computed on every read, so a corrected tax pack takes effect without anyone
-        saving again. Needs `khipu.profile.read` (or `khipu.read`).
+        Your reporting currency, residence, and the thresholds and display
+        choices. Needs `khipu.profile.read` (or `khipu.read`).
       tags: [Profile]
       security:
         - bearerAuth: [khipu.profile.read]
@@ -6341,10 +5118,8 @@ paths:
       summary: Change your profile
       description: |
         A JSON Merge Patch (RFC 7396, `application/merge-patch+json`): send only the
-        members to change. `preferences` merges key by key; `tax_answers` is replaced
-        as a whole. An empty object changes nothing and answers `200`. Refused with
-        `422` for a manual marginal rate outside 0 to 100. Changing the reporting
-        currency changes what every figure is expressed in. Needs
+        members to change. `preferences` merges key by key. An empty object changes
+        nothing and answers `200`. Changing the reporting currency changes what every figure is expressed in. Needs
         `khipu.profile.write`; takes `dry_run` and `Idempotency-Key` like every write.
         The sign-in name and email are not here; they belong to the sign-in account
         and need a signed-in session.
@@ -7113,846 +5888,6 @@ paths:
           $ref: "#/components/responses/Problem"
   # --- end khipu-private#270 ---
 
-  # --- #46 tax pack ---
-  /tax/years:
-    get:
-      operationId: getTaxYears
-      summary: List your Tax years and the state of each
-      description: |
-        Every Tax year from the first year Khipu holds transactions for up to the open
-        year, newest first. `state` is `OPEN` while the year has not ended (everything in
-        it is provisional), `PREPARING` once it has, `FILED` once marked filed. A year
-        with no pack is in the state that says why, with `unavailable` carrying the
-        sentence: `NO_RESIDENCE` (no residence recorded for the year, which you can
-        set), `CHANGED_RESIDENCE` (a year of moving country, which is not supported) or
-        `NO_FORMS` (no forms for that country yet). `leading_year` is the year being
-        prepared. Khipu never states tax owed. Needs `khipu.tax.read` (or `khipu.read`).
-      tags: [Tax]
-      security:
-        - bearerAuth: [khipu.tax.read]
-      responses:
-        "200":
-          description: The Tax years.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TaxYears"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /tax/years/{year}:
-    parameters:
-      - $ref: "#/components/parameters/TaxYear"
-    get:
-      operationId: getTaxPack
-      summary: Read one Tax year's pack
-      description: |
-        The Form inputs Khipu prepared for the official Form lines of one Tax year, each
-        a figure or `WITHHELD` with the condition that would fill it, with its workings,
-        any Line override of yours beside Khipu's own figure, whether you ticked it
-        entered, and the documents it rests on. Built under the year's residence: a year
-        with no pack has `unavailable` with the reason and no forms. Never the tax owed.
-        A year that has not begun is `404`. Needs `khipu.tax.read` (or `khipu.read`).
-      tags: [Tax]
-      security:
-        - bearerAuth: [khipu.tax.read]
-      responses:
-        "200":
-          description: The Tax pack.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TaxPack"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /tax/years/{year}/export:
-    parameters:
-      - $ref: "#/components/parameters/TaxYear"
-    get:
-      operationId: exportTaxPack
-      summary: Download one Tax year's pack as CSV
-      description: |
-        The same pack as `getTaxPack`, one row per line in the form's own order, to hand
-        to an advisor: the form, the instance (a Property's name on a form filed per
-        Property), the line number and the form's own wording where the year declares
-        them, the figure that goes on the form, its provenance, Khipu's own figure, your
-        override, whether you ticked it entered, why a withheld line is withheld, and the
-        authority. A withheld line's figure is empty, never `0`. The file is RFC 4180 with
-        a UTF-8 byte order mark, returned as text inside JSON with the name to save it
-        under; figures use a decimal point, with cents only on a line that takes them.
-        A year with no pack is `422`; one that has not begun is `404`. Needs
-        `khipu.tax.read` (or `khipu.read`).
-      tags: [Tax]
-      security:
-        - bearerAuth: [khipu.tax.read]
-      responses:
-        "200":
-          description: The Tax pack as a CSV file.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TaxPackExport"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /tax/years/{year}/residence:
-    parameters:
-      - $ref: "#/components/parameters/TaxYear"
-    put:
-      operationId: setTaxResidence
-      summary: Record where you lived for tax in one year
-      description: |
-        Replaces the year's residence. A pack is built under it; the open year falls back
-        to your profile's country when none is recorded, and an earlier year with none has
-        no pack. `changed_residence: true` marks a year you moved country, which Khipu does
-        not prepare. A year that has not begun is `422`. Needs `khipu.tax.write`.
-      tags: [Tax]
-      security:
-        - bearerAuth: [khipu.tax.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/TaxResidence"
-      responses:
-        "200":
-          description: The residence as stored.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TaxResidenceWritten"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /tax/years/{year}/lines/{line_key}:
-    parameters:
-      - $ref: "#/components/parameters/TaxYear"
-      - name: line_key
-        in: path
-        required: true
-        description: The line's `key` in the year's pack.
-        schema:
-          type: string
-    patch:
-      operationId: updateTaxLine
-      summary: Tick a Form line entered, or set or clear its Line override
-      description: |
-        A JSON Merge Patch (RFC 7396): send only what changes. `entered` is your tick;
-        `override` is your own figure for the line, which outranks Khipu's while Khipu's
-        stays beside it, and `null` clears it. A line the year's pack does not declare is
-        `404`; a year with no pack is `422`. Needs `khipu.tax.write`.
-      tags: [Tax]
-      security:
-        - bearerAuth: [khipu.tax.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/merge-patch+json:
-            schema:
-              $ref: "#/components/schemas/TaxLinePatch"
-      responses:
-        "200":
-          description: The line's marks after the change.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TaxLineWritten"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        "415":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /tax/years/{year}/documents/{document_key}:
-    parameters:
-      - $ref: "#/components/parameters/TaxYear"
-      - name: document_key
-        in: path
-        required: true
-        description: The document's `key` in the year's pack.
-        schema:
-          type: string
-    patch:
-      operationId: updateTaxDocument
-      summary: Tick a document gathered, or set its note
-      description: |
-        A JSON Merge Patch (RFC 7396): send only what changes. A blank or `null` note
-        clears it. A document the year's pack does not declare is `404`; a year with no
-        pack is `422`. Needs `khipu.tax.write`.
-      tags: [Tax]
-      security:
-        - bearerAuth: [khipu.tax.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/merge-patch+json:
-            schema:
-              $ref: "#/components/schemas/TaxDocumentPatch"
-      responses:
-        "200":
-          description: The document's marks after the change.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TaxDocumentWritten"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        "415":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-  # --- end #46 ---
-  # --- #47 ---
-  /tax/classifications:
-    get:
-      operationId: getTaxClassifications
-      summary: List your securities with their Tax classification
-      description: |
-        Every security you hold or held, with what it is for your country's tax forms (for
-        Germany: which fund type, a share, or neither), who said so, and a model's proposal
-        waiting for you, if any. `values` are the classifications your country's pack
-        declares. The country is the one `year` was prepared under, the open year's when
-        `year` is absent. A country whose pack classifies nothing, or a year with no
-        residence recorded, is `422`. Needs `khipu.tax.read` (or `khipu.read`).
-      tags: [Tax]
-      security:
-        - bearerAuth: [khipu.tax.read]
-      parameters:
-        - $ref: "#/components/parameters/ClassificationYear"
-      responses:
-        "200":
-          description: The classifications.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TaxClassifications"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /tax/classifications/{security_id}:
-    parameters:
-      - name: security_id
-        in: path
-        required: true
-        description: The security's id, as `GET /tax/classifications` lists it.
-        schema:
-          type: string
-    put:
-      operationId: setTaxClassification
-      summary: Set a security's Tax classification yourself
-      description: |
-        Your classification is final: no model proposal overwrites it. A value your
-        country's pack does not declare is `422`; a security that is not yours is `404`.
-        Needs `khipu.tax.write`.
-      tags: [Tax]
-      security:
-        - bearerAuth: [khipu.tax.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/TaxClassificationPut"
-      responses:
-        "200":
-          description: The classification as stored.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TaxClassificationWritten"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /tax/classifications/confirmations:
-    post:
-      operationId: confirmTaxClassifications
-      summary: Confirm a model's proposed classifications, many at once
-      description: |
-        A model's proposal counts for nothing until you confirm it. Name the securities
-        whose proposals you accept; a security with no proposal waiting is `422`, naming
-        it, and nothing is confirmed. Needs `khipu.tax.write`.
-      tags: [Tax]
-      security:
-        - bearerAuth: [khipu.tax.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/TaxClassificationConfirmation"
-      responses:
-        "200":
-          description: How many were confirmed.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TaxClassificationsConfirmed"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /tax/classifications/proposals:
-    post:
-      operationId: proposeTaxClassifications
-      summary: Ask a model, with web search, to propose classifications
-      description: |
-        For each security with an ISIN and no classification, a model reads the fund's own
-        documents and proposes a value, citing the https page it read. A proposal without
-        a citation, for an ISIN not asked about, or with a value your pack does not declare
-        is dropped. Proposals are stored unconfirmed and change no figure until you confirm
-        them with `POST /tax/classifications/confirmations`; your own classifications are
-        never overwritten. Answers `202 Accepted` with `Location` at the job. `422` when
-        OpenRouter is not connected or your country classifies nothing; `409` while one is
-        running. Needs `khipu.ai.write` and `khipu.tax.read`; follow the job with
-        `khipu.jobs.read`. `dry_run=true` claims and rolls back the job and calls no model.
-      tags: [Tax]
-      security:
-        - bearerAuth: [khipu.ai.write]
-      parameters:
-        - $ref: "#/components/parameters/ClassificationYear"
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      responses:
-        "202":
-          description: The research was accepted and is running.
-          headers:
-            Location:
-              description: The job, to poll.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/JobStarted"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-  # --- end #47 ---
-
-  # --- #51 tax filed snapshots ---
-  /tax/years/{year}/filing:
-    parameters:
-      - $ref: "#/components/parameters/TaxYear"
-    patch:
-      operationId: updateTaxFiling
-      summary: Mark a Tax year's pack filed, or unfile it
-      description: |
-        Marking a pack filed stores its Form inputs as they stand, so a later import
-        that moves a figure shows as `changed_since_filing` on that line. Marking it
-        filed again takes a fresh snapshot, which is how an amended return becomes the
-        new baseline. `filed: false` discards the snapshot. Only an ended year can be
-        filed, and a year with no pack cannot: both `422`. A year that has not begun is
-        `404`. Needs `khipu.tax.write`.
-      tags: [Tax]
-      security:
-        - bearerAuth: [khipu.tax.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/merge-patch+json:
-            schema:
-              $ref: "#/components/schemas/TaxFilingPatch"
-      responses:
-        "200":
-          description: The pack's filing after the change.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TaxFilingWritten"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        "415":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-  # --- end #51 ---
-
-  # --- #61 tax year occupation ---
-  /tax/years/{year}/occupation:
-    parameters:
-      - $ref: "#/components/parameters/TaxYear"
-    patch:
-      operationId: updateTaxOccupation
-      summary: Confirm what you did for a living in a Tax year
-      description: |
-        Stores the occupation for this Tax year alone. It starts as your profile's
-        occupation, offered on the Employment reading; confirming it, or stating a
-        different one, never changes the profile, and a later profile edit never
-        changes what this year was confirmed as. A blank or `null` occupation takes
-        the confirmation back, so the year is unconfirmed again. A filed year's
-        snapshot is not rewritten: `filing.occupation` still says what it was
-        filed under. A year with no pack, or an occupation over 120 characters, is
-        `422`; a year that has not begun is `404`. Needs `khipu.tax.write`.
-      tags: [Tax]
-      security:
-        - bearerAuth: [khipu.tax.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/merge-patch+json:
-            schema:
-              $ref: "#/components/schemas/TaxOccupationPatch"
-      responses:
-        "200":
-          description: The year's occupation after the change.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/TaxOccupationWritten"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        "415":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-  # --- end #61 ---
-
-  # --- #58 work expenses ---
-  /transactions/{id}/work-expense:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        description: The transaction.
-        schema:
-          type: integer
-          format: int64
-    post:
-      operationId: markWorkExpense
-      summary: Mark a transaction as a Work expense
-      description: |
-        You confirm you spent this for your job, stating what kind of item it is and the
-        share of it that was for work. There is no default share: Khipu never assumes it
-        was all for work. A transaction is at most one Work expense, and it stays in your
-        spending. `422` for a transaction a Property has claimed (it is already accounted
-        for), for money coming in, for one that is already a Work expense, and for a share
-        outside 0 to 1; `404` for a transaction that is not yours. Answers `201` with
-        `Location` at the resource. Needs `khipu.tax.write`.
-      tags: [Tax]
-      security:
-        - bearerAuth: [khipu.tax.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/WorkExpenseCreate"
-      responses:
-        "201":
-          description: The Work expense.
-          headers:
-            Location:
-              description: The Work expense.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkExpenseWritten"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        "415":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-    delete:
-      operationId: undoWorkExpense
-      summary: Undo a Work expense
-      description: |
-        The transaction is no longer a Work expense and can be marked again. What a model
-        proposed and you confirmed goes back to rejected, so it is not offered again.
-        Answers `200` with `{ deleted: { id } }`. `404` when it is not a Work expense.
-        Needs `khipu.tax.write`.
-      tags: [Tax]
-      security:
-        - bearerAuth: [khipu.tax.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      responses:
-        "200":
-          description: It is no longer a Work expense.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Deleted"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-    patch:
-      operationId: setWorkExpenseUsefulLife
-      summary: Set or clear the useful life of a Work expense
-      description: |
-        A JSON Merge Patch (RFC 7396): send `useful_life_years` as a whole number of years to
-        use that life, or `null` to go back to the country pack's. The pack verifies a life
-        for few kinds of item (the German pack, for computer hardware, peripherals and
-        software only), so an item over the low-value limit has no figure until you give one.
-        `404` for a transaction that is not a Work expense; `422` for a life that is not a
-        whole number of years from 1 to 50. Needs `khipu.tax.write`.
-      tags: [Tax]
-      security:
-        - bearerAuth: [khipu.tax.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/merge-patch+json:
-            schema:
-              $ref: "#/components/schemas/WorkExpenseLifePatch"
-      responses:
-        "200":
-          description: The Work expense as the write left it.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkExpenseWritten"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        "415":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /tax/years/{year}/work-expenses:
-    parameters:
-      - $ref: "#/components/parameters/TaxYear"
-    get:
-      operationId: listWorkExpenses
-      summary: List a Tax year's Work expenses
-      description: |
-        The Work expenses you confirmed, by the year of the purchase date, newest first,
-        paged by cursor. `count` is how many there are in the year, not on the page.
-        Follow `next` until it is absent; a cursor is opaque and is only valid for the
-        year it was issued for. A proposal that is waiting or rejected is not listed:
-        only your confirmation makes a Work expense. Needs `khipu.tax.read` (or `khipu.read`).
-      tags: [Tax]
-      security:
-        - bearerAuth: [khipu.tax.read]
-      parameters:
-        - name: limit
-          in: query
-          description: Rows per page.
-          schema:
-            type: integer
-            format: int32
-            minimum: 1
-            maximum: 200
-            default: 50
-        - name: state
-          in: query
-          description: |
-            `CONFIRMED` (the default) lists Work expenses. `PROPOSED` lists a model's proposals that
-            wait for your confirmation. A rejected proposal is remembered and listed nowhere.
-          schema:
-            type: string
-            x-extensible-enum: [CONFIRMED, PROPOSED]
-            default: CONFIRMED
-        - name: cursor
-          in: query
-          description: Where to resume, as given by `next` of the previous page. Opaque.
-          schema:
-            type: string
-            minLength: 1
-            maxLength: 512
-      responses:
-        "200":
-          description: One page of the year's Work expenses.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkExpenseList"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        default:
-          $ref: "#/components/responses/Problem"
-  # --- end #58 ---
-
-  # --- #62 work expense proposals ---
-  /tax/years/{year}/work-expenses/proposals:
-    parameters:
-      - $ref: "#/components/parameters/TaxYear"
-    post:
-      operationId: proposeWorkExpenses
-      summary: Ask a model to propose Work expenses from a Tax year's purchases
-      description: |
-        A model looks through the year's purchases (merchant, description, amount, date and
-        category only) and proposes the ones that could be work equipment, each naming a Form
-        line, an item kind from your country's list and one sentence of reasoning. It writes
-        proposals only: nothing counts, and no figure moves, until you confirm one with
-        `POST /transactions/{id}/work-expense/confirmation`. Only purchases never sent before
-        are sent, so a second call costs little; a rejected proposal is never offered again;
-        one call sends at most a fixed number, and the rest waits for the next call. Needs the
-        year's occupation to be confirmed first. Answers `202 Accepted` with `Location` at the
-        job. `422` when the occupation is not confirmed, OpenRouter is not connected, nothing
-        is left to look through, or your country has no work expenses; `409` while one is
-        running. Needs `khipu.ai.write`, `khipu.tax.read`, `khipu.transactions.read` and
-        `khipu.categories.read`; follow the job with `khipu.jobs.read`. `dry_run=true` claims
-        and rolls back the job and calls no model.
-      tags: [Tax]
-      security:
-        - bearerAuth: [khipu.ai.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      responses:
-        "202":
-          description: The run was accepted and is working.
-          headers:
-            Location:
-              description: The job, to poll.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/JobStarted"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /transactions/{id}/work-expense/confirmation:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        description: The transaction a model proposed as a Work expense.
-        schema:
-          type: integer
-          format: int64
-    post:
-      operationId: confirmWorkExpense
-      summary: Confirm a proposed Work expense
-      description: |
-        You confirm what a model proposed, stating the item kind (from your country's list;
-        you may change the model's suggestion) and the share of it that was for work. Both
-        are required and there is no default share. `404` when no proposal waits for the
-        transaction; `422` for an item kind outside the list, a share outside 0 to 1, or a
-        transaction a Property has claimed since. Needs `khipu.tax.write`.
-      tags: [Tax]
-      security:
-        - bearerAuth: [khipu.tax.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/WorkExpenseCreate"
-      responses:
-        "200":
-          description: The Work expense.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkExpenseWritten"
-        "400":
-          $ref: "#/components/responses/Problem"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        "415":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-
-  /transactions/{id}/work-expense/rejection:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        description: The transaction a model proposed as a Work expense.
-        schema:
-          type: integer
-          format: int64
-    post:
-      operationId: rejectWorkExpense
-      summary: Reject a proposed Work expense
-      description: |
-        The proposal leaves the list and is remembered, so a later run never offers the same
-        purchase again. You can still mark the transaction by hand. `404` when no proposal
-        waits for the transaction. Needs `khipu.tax.write`.
-      tags: [Tax]
-      security:
-        - bearerAuth: [khipu.tax.write]
-      parameters:
-        - $ref: "#/components/parameters/DryRun"
-        - $ref: "#/components/parameters/IdempotencyKey"
-      responses:
-        "200":
-          description: The proposal, now rejected.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/WorkExpenseWritten"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/Problem"
-        "409":
-          $ref: "#/components/responses/Problem"
-        default:
-          $ref: "#/components/responses/Problem"
-  # --- end #62 ---
-
   # --- #152 wrapped ---
   /wrapped/{year}:
     parameters:
@@ -8141,9 +6076,8 @@ components:
           type: [number, "null"]
           format: decimal
           description: |
-            The fraction of this account that is yours, for tax forms, as you set it
-            with `ownership_share` on the patch. `null` means you have not, and the
-            default applies: half of an account its Source calls joint, else all of it.
+            The fraction of this account that is yours, as you set it with
+            `ownership_share` on the patch. `null` means you have not said.
 
     ApiRoot:
       type: object
@@ -8296,8 +6230,8 @@ components:
           exclusiveMinimum: 0
           maximum: 1
           description: |
-            The fraction of this account that is yours, for tax forms. Absent or `null`
-            means the default: half of an account its Source calls joint, else all of it.
+            The fraction of this account that is yours. Absent or `null` means you
+            have not said.
         # --- end #47 ---
 
     AccountWritten:
@@ -8569,7 +6503,6 @@ components:
         - is_manual
         - note
         - subscription_id
-        - work_expense_year
         - country
         - original_amount
         - original_currency
@@ -8610,12 +6543,6 @@ components:
         subscription_id:
           type: [integer, "null"]
           format: int64
-        work_expense_year:
-          type: [integer, "null"]
-          format: int32
-          description: |
-            The Tax year of the Work expense this transaction is, or null. Only a confirmed
-            Work expense counts; see `POST /transactions/{id}/work-expense`.
         country:
           type: [string, "null"]
           pattern: "^[A-Z]{2}$"
@@ -9763,7 +7690,7 @@ components:
         home:
           type: [string, "null"]
           pattern: "^[A-Z]{2}$"
-          description: Your residence for the year (the year's recorded tax residence, else your profile's), or `null` when none is known. Then nothing is home or abroad.
+          description: Your residence as your profile states it, or `null` when none is known. Then nothing is home or abroad.
           examples: [DE]
         countries:
           type: object
@@ -9958,9 +7885,10 @@ components:
     WrappedBenchmarks:
       type: object
       description: |
-        Population figures from your jurisdiction pack, frozen with the year, each with its
-        source and date. Empty when the pack carries none or your residence is unknown. A
-        national statistic measures saving differently from Khipu, so it is a rough comparison.
+        Population figures frozen with the year, each with its source and date, from the
+        jurisdiction pack in force when the year was wrapped. Empty when it carried none,
+        and empty for every year wrapped after the Tax pack left Khipu. A national
+        statistic measures saving differently from Khipu, so it is a rough comparison.
       properties:
         household_saving_rate:
           type: object
@@ -10102,21 +8030,6 @@ components:
         result schema to this list.
       oneOf:
         - $ref: "#/components/schemas/PriceRefreshResult"
-        - $ref: "#/components/schemas/ValuationResearchResult"
-        # --- khipu-private#250 ai ---
-        - $ref: "#/components/schemas/RuleSuggestionResult"
-        - $ref: "#/components/schemas/CategorySuggestionResult"
-        - $ref: "#/components/schemas/StructureSuggestionResult"
-        - $ref: "#/components/schemas/GoalSuggestionResult"
-        # --- end khipu-private#250 ai ---
-        - $ref: "#/components/schemas/Advice"
-        # --- khipu-private#256 equity ---
-        - $ref: "#/components/schemas/NewsCheckResult"
-        # --- end khipu-private#256 ---
-        - $ref: "#/components/schemas/BudgetPlanResult"
-        # --- khipu-private#253 subscriptions ---
-        - $ref: "#/components/schemas/SubscriptionTermsLookupResult"
-        # --- end khipu-private#253 ---
 
     PriceRefreshResult:
       type: object
@@ -10818,485 +8731,6 @@ components:
               description: Present and true when nothing was stored.
     # --- end khipu-private#249 staged imports ---
 
-    # --- khipu-private#250 ai ---
-    RuleSuggestionResult:
-      type: object
-      description: The result of an `ai-rules` job.
-      required: [rule_proposals, model, cost_usd]
-      properties:
-        rule_proposals:
-          type: array
-          items:
-            $ref: "#/components/schemas/RuleSuggestion"
-        model:
-          type: string
-          description: The model that answered.
-        cost_usd:
-          type: number
-          format: double
-          description: What the call cost, as OpenRouter reported it.
-
-    RuleSuggestion:
-      type: object
-      required: [pattern, category, bucket, confidence, reasoning, matches, verdict]
-      properties:
-        pattern:
-          type: string
-          description: In the syntax rules read, `/body/i` for a regex or the bare text for a substring.
-        category:
-          type: string
-          description: The category it would file under, existing or new.
-        bucket:
-          type: string
-          description: Used only to name the bucket of a category that does not exist yet.
-        confidence:
-          $ref: "#/components/schemas/AiConfidence"
-        reasoning:
-          type: string
-        matches:
-          type: array
-          description: The merchant strings the model says it covers.
-          items:
-            type: string
-        verdict:
-          $ref: "#/components/schemas/AiVerdict"
-
-    AiConfidence:
-      type: string
-      description: How sure the model said it was, `high`, `medium` or `low`. Open-ended on purpose.
-
-    AiVerdict:
-      type: object
-      description: Khipu's own check of the proposal against your real transactions, in code.
-      required: [ok, severity, reason]
-      properties:
-        ok:
-          type: boolean
-        severity:
-          type: string
-          description: "`block` proposals are never shown; `warn` ones are shown unchecked."
-        reason:
-          type: string
-
-    CategorySuggestionResult:
-      type: object
-      description: The result of an `ai-categories` job.
-      required: [category_proposals, model, cost_usd, warnings]
-      properties:
-        category_proposals:
-          type: array
-          items:
-            $ref: "#/components/schemas/CategorySuggestion"
-        model:
-          type: string
-        cost_usd:
-          type: number
-          format: double
-        warnings:
-          type: array
-          description: Batches that failed, in words; the rest are still here.
-          items:
-            type: string
-
-    CategorySuggestion:
-      type: object
-      required: [merchant, category_id, category_name, bucket, confidence, reasoning, count]
-      properties:
-        merchant:
-          type: string
-        category_id:
-          type: string
-        category_name:
-          type: string
-        bucket:
-          type: string
-        confidence:
-          $ref: "#/components/schemas/AiConfidence"
-        reasoning:
-          type: string
-        count:
-          type: integer
-          format: int32
-          description: How many uncategorised transactions it would file.
-
-    GoalSuggestionResult:
-      type: object
-      description: The result of an `ai-goals` job.
-      required: [proposals, dropped, rejected, currency, model, cost_usd]
-      properties:
-        proposals:
-          type: array
-          description: In the order to take them up. Empty when `rejected`.
-          items:
-            $ref: "#/components/schemas/GoalProposal"
-        dropped:
-          type: array
-          description: One sentence for each proposal removed before you saw it.
-          items:
-            type: string
-        rejected:
-          type: [string, "null"]
-          description: Why the whole set was refused, or null. A refused set is never stored.
-        currency:
-          type: string
-          format: iso-4217
-        model:
-          type: string
-        cost_usd:
-          type: number
-          format: double
-
-    GoalSuggestions:
-      type: object
-      description: The last accepted set of Goal suggestions.
-      required: [proposals, dropped, currency, model, cost_usd, generated_at, stale]
-      properties:
-        proposals:
-          type: array
-          items:
-            $ref: "#/components/schemas/GoalProposal"
-        dropped:
-          type: array
-          items:
-            type: string
-        currency:
-          type: string
-          format: iso-4217
-        model:
-          type: string
-        cost_usd:
-          type: number
-          format: double
-        generated_at:
-          type: integer
-          format: int64
-          description: Unix seconds.
-        stale:
-          type: boolean
-          description: True when the inputs have moved since this was generated.
-
-    GoalProposal:
-      type: object
-      description: |
-        A candidate Goal Khipu computed, with the model's reason. Every figure is the candidate's,
-        copied by Khipu; the model supplies only `reason`. Create the Goal with `POST /goals` using
-        `name`, `target` and `by` (as `target_date`).
-      required: [id, kind, name, target, currency, basis, reason]
-      properties:
-        id:
-          type: string
-          description: Stable across runs, for example `emergency`.
-        kind:
-          type: string
-          description: One of `emergency`, `tax-advantaged` or `long-horizon`; a client treats an unknown value as a Goal with no special meaning.
-          examples: [emergency]
-        name:
-          type: string
-        target:
-          type: number
-          format: decimal
-          description: In `currency`.
-        by:
-          type: string
-          format: date
-          description: When the figure is meant to be reached. Omitted when none.
-          example: "2027-04-30"
-        currency:
-          type: string
-          format: iso-4217
-        basis:
-          type: array
-          description: What the figure rests on, one checkable fact per line.
-          items:
-            type: string
-        reason:
-          type: string
-          description: The model's short reason for proposing it.
-
-    StructureSuggestionResult:
-      type: object
-      description: The result of an `ai-structure` job.
-      required: [structure_proposals, flags, model, cost_usd]
-      properties:
-        structure_proposals:
-          type: array
-          items:
-            $ref: "#/components/schemas/StructureSuggestion"
-        flags:
-          type: array
-          items:
-            type: string
-        model:
-          type: string
-        cost_usd:
-          type: number
-          format: double
-
-    StructureSuggestion:
-      type: object
-      required: [parent, bucket, moving, creating, confidence, reasoning, flags]
-      properties:
-        parent:
-          type: object
-          required: [name, id]
-          properties:
-            name:
-              type: string
-            id:
-              type: [string, "null"]
-              description: Null when the parent does not exist yet and would be created.
-        bucket:
-          type: string
-          description: The bucket every category here already shares. Derived, never proposed.
-        moving:
-          type: array
-          description: Existing categories that would become Subcategories.
-          items:
-            type: object
-            required: [id, name, transactions]
-            properties:
-              id:
-                type: string
-              name:
-                type: string
-              transactions:
-                type: integer
-                format: int32
-        creating:
-          type: array
-          description: Names with no category behind them, which would be created empty.
-          items:
-            type: string
-        confidence:
-          $ref: "#/components/schemas/AiConfidence"
-        reasoning:
-          type: string
-        flags:
-          type: array
-          items:
-            type: string
-
-    RuleProposalAcceptanceRequest:
-      type: object
-      additionalProperties: false
-      required: [proposals]
-      properties:
-        proposals:
-          type: array
-          minItems: 1
-          maxItems: 200
-          items:
-            type: object
-            additionalProperties: false
-            required: [pattern, category, bucket]
-            properties:
-              pattern:
-                type: string
-              category:
-                type: string
-              bucket:
-                type: string
-                description: One of `fixed`, `invest`, `variable` or `income`. Only names the bucket of a category that does not exist yet.
-              reasoning:
-                type: string
-                description: Stored on the rule's note, prefixed with AI.
-
-    RuleProposalAcceptance:
-      type: object
-      required: [rules_added, categories_created, recategorised]
-      properties:
-        rules_added:
-          type: integer
-          format: int32
-        categories_created:
-          type: integer
-          format: int32
-        recategorised:
-          type: integer
-          format: int32
-          description: Transactions re-filed by the sweep.
-        dry_run:
-          type: boolean
-          const: true
-          description: Present and true when nothing was stored.
-
-    UncategorisedSorting:
-      type: object
-      required: [rules_written, filed, proposals]
-      properties:
-        rules_written:
-          type: integer
-          format: int32
-          description: Rules the model wrote, unconfirmed.
-        filed:
-          type: integer
-          format: int32
-          description: Uncategorised transactions those rules filed.
-        proposals:
-          type: array
-          description: Patterns held back for the reader, each with why.
-          items:
-            type: object
-            required: [pattern, category, confidence, reasoning, reason]
-            properties:
-              pattern:
-                type: string
-              category:
-                type: string
-              confidence:
-                type: string
-                x-extensible-enum: [HIGH, MEDIUM, LOW]
-              reasoning:
-                type: string
-              reason:
-                type: string
-                description: Why this was not written automatically.
-        dry_run:
-          type: boolean
-          const: true
-          description: Present and true when nothing was stored.
-
-    CategorySuggestionAcceptanceRequest:
-      type: object
-      additionalProperties: false
-      required: [picks]
-      properties:
-        picks:
-          type: array
-          minItems: 1
-          maxItems: 200
-          items:
-            type: object
-            additionalProperties: false
-            required: [merchant, category_id]
-            properties:
-              merchant:
-                type: string
-              category_id:
-                type: string
-
-    CategorySuggestionAcceptance:
-      type: object
-      required: [filed]
-      properties:
-        filed:
-          type: integer
-          format: int32
-          description: Transactions filed.
-        dry_run:
-          type: boolean
-          const: true
-          description: Present and true when nothing was stored.
-
-    StructureSuggestionAcceptanceRequest:
-      type: object
-      additionalProperties: false
-      required: [picks]
-      properties:
-        picks:
-          type: array
-          minItems: 1
-          maxItems: 100
-          items:
-            type: object
-            additionalProperties: false
-            required: [parent, children]
-            properties:
-              parent:
-                type: string
-              children:
-                type: array
-                items:
-                  type: string
-
-    StructureSuggestionAcceptance:
-      type: object
-      required: [created, moved, refused]
-      properties:
-        created:
-          type: integer
-          format: int32
-          description: Categories created.
-        moved:
-          type: integer
-          format: int32
-          description: Categories moved under a parent.
-        refused:
-          type: array
-          description: Groupings that were no longer legal, in words.
-          items:
-            type: string
-        dry_run:
-          type: boolean
-          const: true
-          description: Present and true when nothing was stored.
-
-    AvailableModelList:
-      type: object
-      required: [items]
-      properties:
-        items:
-          type: array
-          items:
-            type: object
-            required: [id, name, prompt_price, context_length]
-            properties:
-              id:
-                type: string
-              name:
-                type: string
-              prompt_price:
-                type: number
-                format: double
-                description: Price per prompt token, in dollars.
-              context_length:
-                type: integer
-                format: int32
-
-    AiModelSelection:
-      type: object
-      additionalProperties: false
-      required: [categorise_models, advise_models]
-      properties:
-        categorise_models:
-          type: array
-          description: High volume, cheap classification. Must support structured outputs.
-          items:
-            type: string
-        advise_models:
-          type: array
-          description: Low volume, wants the strongest reasoning you will pay for.
-          items:
-            type: string
-
-    AiModelSelectionSaved:
-      type: object
-      description: The lists as stored. On a dry run, the lists the call would store, with `dry_run`.
-      required: [categorise_models, advise_models]
-      properties:
-        categorise_models:
-          type: array
-          items:
-            type: string
-        advise_models:
-          type: array
-          items:
-            type: string
-        dry_run:
-          type: boolean
-          const: true
-          description: Present and true when nothing was stored.
-
-    AiSnapshot:
-      type: object
-      required: [snapshot]
-      properties:
-        snapshot:
-          type: string
-          description: The text, exactly as it would be sent.
-    # --- end khipu-private#250 ai ---
-
-    # --- khipu-private#251 portfolio ---
     Holding:
       type: object
       description: |
@@ -11923,13 +9357,6 @@ components:
         held_days:
           type: integer
           format: int32
-        holding_period_passed:
-          type: boolean
-          description: Null where the jurisdiction states no holding period; never `false` for "unknown".
-        passes_on:
-          type: string
-          format: date
-          example: "2024-03-01"
 
     LotList:
       type: object
@@ -11959,10 +9386,6 @@ components:
           type: integer
           format: int32
           description: Trades the ledgers could not account for. A ledger resting on a gap says so here.
-        holding_period_years:
-          type: integer
-          format: int32
-          description: The jurisdiction's holding period for coins; null where it states none.
 
     Security:
       type: object
@@ -12315,7 +9738,7 @@ components:
           format: double
           exclusiveMinimum: 0
           maximum: 1
-          description: The reader's part of the property as a fraction, 1 being all of it. A Tax pack applies it to the lines drawn from this property.
+          description: The reader's part of the property as a fraction, 1 being all of it.
         # --- end #48 ---
         purchase_price:
           $ref: "#/components/schemas/Money"
@@ -12412,7 +9835,7 @@ components:
         country_code:
           type: string
           minLength: 1
-          description: The jurisdiction, such as `DE`. It decides local names, regions and suggested costs.
+          description: The country the property is in, ISO 3166-1 alpha-2, such as `DE`.
         purchase_price:
           type: number
           format: decimal
@@ -12468,7 +9891,7 @@ components:
           format: double
           exclusiveMinimum: 0
           maximum: 1
-          description: The reader's part of the property as a fraction, 1 being all of it. A Tax pack applies it to the lines drawn from this property.
+          description: The reader's part of the property as a fraction, 1 being all of it.
         # --- end #48 ---
 
     PropertyPatch:
@@ -12536,7 +9959,7 @@ components:
           format: double
           exclusiveMinimum: 0
           maximum: 1
-          description: The reader's part of the property as a fraction, 1 being all of it. A Tax pack applies it to the lines drawn from this property.
+          description: The reader's part of the property as a fraction, 1 being all of it.
         # --- end #48 ---
 
     Cost:
@@ -12548,12 +9971,12 @@ components:
           format: int64
         kind:
           type: string
-          description: A cost kind key, such as `transfer-tax`. Packs rename the lines, never invent them.
+          description: A cost kind key, such as `transfer-tax`.
         label:
           type: string
         purpose:
           type: string
-          description: Decided by the kind, never by a jurisdiction pack.
+          description: Decided by the kind.
           x-extensible-enum: [ACQUISITION, FINANCING, RUNNING]
         amount:
           $ref: "#/components/schemas/Money"
@@ -12666,52 +10089,6 @@ components:
         note:
           type: [string, "null"]
 
-    CostMatch:
-      type: object
-      required: [kind, label, local_name, matched, matched_in]
-      properties:
-        kind:
-          type: string
-        label:
-          type: string
-        local_name:
-          type: string
-        matched:
-          type: string
-          description: The exact pattern that matched, so the claim can be checked.
-        matched_in:
-          type: string
-          x-extensible-enum: [COUNTERPARTY, DESCRIPTION]
-
-    CostProposal:
-      type: object
-      required: [key, transaction_id, date, amount, description, best, alternatives]
-      properties:
-        key:
-          type: string
-          description: What a dismissal or an acceptance names. Percent-encode it in a path.
-        transaction_id:
-          type: integer
-          format: int64
-        split_id:
-          type: integer
-          format: int64
-        date:
-          type: string
-          format: date
-          example: "2026-03-15"
-        amount:
-          $ref: "#/components/schemas/Money"
-        description:
-          type: string
-        best:
-          $ref: "#/components/schemas/CostMatch"
-        alternatives:
-          type: array
-          description: Other kinds the same text matched. Non-empty means the reader has to choose.
-          items:
-            $ref: "#/components/schemas/CostMatch"
-
     DismissedProposal:
       type: object
       required: [key, kind, amount, description]
@@ -12784,12 +10161,8 @@ components:
 
     CostProposals:
       type: object
-      required: [proposals, dismissed, series]
+      required: [dismissed, series]
       properties:
-        proposals:
-          type: array
-          items:
-            $ref: "#/components/schemas/CostProposal"
         dismissed:
           type: array
           items:
@@ -12798,15 +10171,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SeriesProposal"
-
-    ProposalAcceptance:
-      type: object
-      additionalProperties: false
-      required: [kind]
-      properties:
-        kind:
-          type: string
-          description: The cost kind to record it as; one of the kinds the proposal offered.
 
     SeriesAcceptance:
       type: object
@@ -12995,64 +10359,9 @@ components:
         dry_run:
           type: boolean
           const: true
-
-    ValuationResearchRequest:
-      type: object
-      additionalProperties: false
-      properties:
-        send_address:
-          type: boolean
-          default: false
-          description: Whether the property's address is sent to the model. Off by default.
-
-    ValuationResearchResult:
-      type: object
-      description: The result of a `property-valuation` job. Nothing has been saved.
-      required: [property_id, model, cost_usd, note]
-      properties:
-        property_id:
-          type: integer
-          format: int64
-        found:
-          type: object
-          description: Absent when nothing usable came back.
-          required: [value, confidence, basis, dropped]
-          properties:
-            value:
-              type: number
-              format: decimal
-            low:
-              type: number
-              format: decimal
-            high:
-              type: number
-              format: decimal
-            as_of:
-              type: string
-              format: date
-              example: "2026-03-15"
-            confidence:
-              type: string
-              x-extensible-enum: [HIGH, MEDIUM, LOW]
-            basis:
-              type: string
-            url:
-              type: string
-            dropped:
-              type: array
-              description: What a check removed from the model's answer, and why.
-              items:
-                type: string
-        model:
-          type: string
-        cost_usd:
-          type: number
-          format: double
-        note:
-          type: string
     # --- end khipu-private#254 ---
 
-    # --- khipu-private#252 cashflow, budgets, goals ---
+    # --- khipu-private#252 cashflow, budgets ---
     CashflowMonthRef:
       type: object
       required: [id, label, coverage, coverage_note, derived]
@@ -13177,7 +10486,7 @@ components:
           examples: ["idle-cash"]
         domain:
           type: string
-          x-extensible-enum: [CASH, PORTFOLIO, TAX, INCOME, COMMITMENTS, DATA, PROPERTY, RETIREMENT, EQUITY]
+          x-extensible-enum: [CASH, PORTFOLIO, INCOME, COMMITMENTS, DATA, PROPERTY, EQUITY]
         title:
           type: string
         detail:
@@ -13496,562 +10805,8 @@ components:
           const: true
           description: Present and true when nothing was stored.
 
-    BudgetPlanResult:
-      type: object
-      description: The result of an `ai-budgets` job.
-      required: [headline, budget_proposals, plan_flags, model, cost_usd]
-      properties:
-        headline:
-          type: string
-        budget_proposals:
-          type: array
-          items:
-            type: object
-            required: [category_id, name, baseline, proposed, intent, reasoning, within_id, flags]
-            properties:
-              category_id:
-                type: string
-              name:
-                type: string
-              baseline:
-                type: number
-                format: decimal
-                description: What the deterministic trimmed mean says, always shown beside the proposal.
-              proposed:
-                type: number
-                format: decimal
-              intent:
-                type: string
-              reasoning:
-                type: string
-              within_id:
-                type: [string, "null"]
-                description: The proposed parent this is a sub-limit inside.
-              flags:
-                type: array
-                items:
-                  type: string
-        plan_flags:
-          type: array
-          description: Whether the plan as a whole fits the income, computed in code.
-          items:
-            type: string
-        model:
-          type: string
-        cost_usd:
-          type: number
-          format: double
-
-    GoalFunder:
-      type: object
-      required: [id, name]
-      properties:
-        id:
-          type: string
-        name:
-          type: string
-
-    Goal:
-      type: object
-      required: [id, name, target, target_date, progress, remaining, required_per_month, months_to_target, funded_by, unconverted, met, overdue]
-      properties:
-        id:
-          type: string
-        name:
-          type: string
-        target:
-          $ref: "#/components/schemas/Money"
-        target_date:
-          type: [string, "null"]
-          format: date
-        progress:
-          $ref: "#/components/schemas/MoneyFigure"
-        remaining:
-          $ref: "#/components/schemas/MoneyFigure"
-        required_per_month:
-          $ref: "#/components/schemas/MoneyFigure"
-        months_to_target:
-          type: [integer, "null"]
-          format: int32
-          description: The horizon `required_per_month` is spread over; null whenever that figure is withheld.
-        funded_by:
-          type: array
-          items:
-            $ref: "#/components/schemas/GoalFunder"
-        unconverted:
-          type: array
-          description: Funding accounts left out of progress because no exchange rate exists, in their own currency.
-          items:
-            type: object
-            required: [name, balance]
-            properties:
-              name:
-                type: string
-              balance:
-                $ref: "#/components/schemas/Money"
-        met:
-          type: boolean
-        overdue:
-          type: boolean
-
-    Goals:
-      type: object
-      required: [base_currency, total_target, total_progress, items, excluded, fundable_accounts]
-      properties:
-        base_currency:
-          type: string
-          format: iso-4217
-        total_target:
-          $ref: "#/components/schemas/MoneyFigure"
-        total_progress:
-          $ref: "#/components/schemas/MoneyFigure"
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/Goal"
-        excluded:
-          type: array
-          description: Goals whose figure is missing from `total_progress`, in whole or in part.
-          items:
-            type: object
-            required: [id, name, reason, partial]
-            properties:
-              id:
-                type: string
-              name:
-                type: string
-              reason:
-                type: string
-              partial:
-                type: boolean
-        fundable_accounts:
-          type: array
-          description: Accounts a goal may be funded by; one funds at most one goal.
-          items:
-            type: object
-            required: [id, name, currency, taken_by]
-            properties:
-              id:
-                type: string
-              name:
-                type: string
-              currency:
-                type: string
-                format: iso-4217
-              taken_by:
-                type: [string, "null"]
-                description: The name of the goal that already has this account.
-
-    GoalCreate:
-      type: object
-      additionalProperties: false
-      required: [name, target]
-      properties:
-        name:
-          type: string
-          minLength: 1
-        target:
-          type: number
-          format: decimal
-          exclusiveMinimum: 0
-          description: In the reporting currency.
-        target_date:
-          type: [string, "null"]
-          format: date
-        funded_by:
-          type: array
-          description: Ids of the accounts that fund it. Empty or absent means no progress is reported.
-          items:
-            type: string
-
-    GoalPatch:
-      type: object
-      additionalProperties: false
-      properties:
-        name:
-          type: string
-          minLength: 1
-        target:
-          type: number
-          format: decimal
-          exclusiveMinimum: 0
-        target_date:
-          type: [string, "null"]
-          format: date
-        funded_by:
-          type: array
-          items:
-            type: string
-
-    GoalWritten:
-      type: object
-      required: [id, name]
-      properties:
-        id:
-          type: string
-        name:
-          type: string
-        dry_run:
-          type: boolean
-          const: true
-          description: Present and true when nothing was stored.
     # --- end khipu-private#252 ---
-    # --- khipu-private#284 retirement ---
-    Retirement:
-      type: object
-      description: |
-        Retirement provision and what it is expected to become. The four parts are never
-        added together: provision today is a balance already inside net worth, state
-        provision is a rate of income, and the projected pot and the shortfall are
-        conditional figures in today's money. A figure that rests on a funded pension
-        whose balance Khipu worked out from your transactions is `DERIVED` and names it.
-      required: [as_of, base_currency, provision, state_provision, projection, shortfall]
-      properties:
-        as_of:
-          type: string
-          format: date
-          description: The day the projection was made from.
-          example: "2026-10-13"
-        base_currency:
-          type: string
-          format: iso-4217
-          description: The reporting currency every figure here is in, unless it says otherwise.
-        provision:
-          $ref: "#/components/schemas/RetirementProvision"
-        state_provision:
-          $ref: "#/components/schemas/StateProvisionIncome"
-        projection:
-          $ref: "#/components/schemas/ProjectedPot"
-        shortfall:
-          $ref: "#/components/schemas/Shortfall"
-
-    RetirementProvision:
-      type: object
-      description: What your pensions are worth today, each saying on what basis.
-      required: [total, items, conflicts, excluded]
-      properties:
-        total:
-          description: |
-            What net worth counts under pensions: reported pensions at the provider's
-            figure, funded pensions at cost plus their cash. A pension that cannot be valued
-            is left out and named in `excluded`. `WITHHELD` when no pension is recorded,
-            because zero would read as "worth nothing" when the truth is "told nothing", and
-            when every one is excluded.
-          $ref: "#/components/schemas/MoneyFigure"
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/ProvisionItem"
-        conflicts:
-          type: array
-          description: |
-            One plan recorded both as a reported pension and as a funded one. Net worth
-            counts both, so the pot is counted twice; neither is dropped, because which
-            is right is yours to say, and the projection refuses while one stands.
-          items:
-            $ref: "#/components/schemas/PensionConflict"
-        excluded:
-          type: array
-          description: Pensions left out of `total`, each with the reason.
-          items:
-            $ref: "#/components/schemas/RetirementExclusion"
-
-    ProvisionItem:
-      description: One pension. Branch on `basis`.
-      oneOf:
-        - $ref: "#/components/schemas/ReportedProvision"
-        - $ref: "#/components/schemas/FundedProvision"
-      discriminator:
-        propertyName: basis
-        mapping:
-          REPORTED: "#/components/schemas/ReportedProvision"
-          FUNDED: "#/components/schemas/FundedProvision"
-
-    ReportedProvision:
-      type: object
-      description: |
-        A pension that publishes one value: the provider's figure, which travels with the
-        date they gave it because nothing can refresh it. Change it at
-        `/reported-pensions/{id}`.
-      required: [basis, id, name, kind, value, value_date]
-      properties:
-        basis:
-          type: string
-          const: REPORTED
-        id:
-          type: string
-        name:
-          type: string
-        kind:
-          type: [string, "null"]
-          description: What kind of plan it is, in your own words, such as private, state or an insurer.
-        value:
-          description: The provider's figure, in the reporting currency.
-          $ref: "#/components/schemas/Money"
-        value_date:
-          type: [string, "null"]
-          format: date
-          description: |
-            The day the provider gave `value` for. Null only for a pension recorded before
-            the date was asked for; such a pension cannot be projected.
-
-    FundedProvision:
-      type: object
-      description: |
-        A pension held as an account with holdings, valued like any other. Its id is the
-        account's, at `/accounts/{id}`. Cost basis and market value are separate figures.
-      required: [basis, id, name, cost_basis, market_value, unpriced]
-      properties:
-        basis:
-          type: string
-          const: FUNDED
-        id:
-          type: string
-        name:
-          type: string
-        cost_basis:
-          description: |
-            Holdings at cost plus the account's cash, which is what net worth counts.
-            `WITHHELD` when the account's currency has no exchange rate.
-          $ref: "#/components/schemas/MoneyFigure"
-        market_value:
-          description: |
-            Holdings at market plus cash, `KNOWN` only when every holding is priced: a
-            part-priced figure beside a full cost would be a gain that is simply wrong.
-            The projection grows this figure, never the cost.
-          $ref: "#/components/schemas/MoneyFigure"
-        unpriced:
-          type: array
-          description: The holdings with no market price, which are why `market_value` is withheld.
-          items:
-            type: string
-
-    PensionConflict:
-      type: object
-      required: [plan, reported, funded]
-      properties:
-        plan:
-          type: string
-          description: The name both are recorded under, without case, accents or punctuation.
-        reported:
-          $ref: "#/components/schemas/RetirementNamed"
-        funded:
-          $ref: "#/components/schemas/RetirementNamed"
-
-    RetirementNamed:
-      type: object
-      required: [id, name]
-      properties:
-        id:
-          type: string
-        name:
-          type: string
-
-    RetirementExclusion:
-      type: object
-      required: [id, name, reason]
-      properties:
-        id:
-          type: string
-        name:
-          type: string
-        reason:
-          type: string
-
-    StateProvisionIncome:
-      type: object
-      description: |
-        Income the state will pay from a date. A rate and never a balance: it is in no
-        net worth and never added to provision.
-      required: [per_year, items, excluded]
-      properties:
-        per_year:
-          description: |
-            A year of it, in the reporting currency, over the entitlements that can be
-            stated there; `excluded` names those left out. `WITHHELD` when none is
-            recorded, because zero would read as "the state pays you nothing" when the
-            truth is "told nothing", and when none can be stated.
-          $ref: "#/components/schemas/MoneyFigure"
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/StateProvision"
-        excluded:
-          type: array
-          description: Entitlements with no exchange rate to the reporting currency, named and left out of `per_year`.
-          items:
-            $ref: "#/components/schemas/RetirementExclusion"
-
-    StateProvision:
-      type: object
-      required: [id, name, amount, period, starts_on, per_year, per_year_base]
-      properties:
-        id:
-          type: string
-        name:
-          type: string
-        amount:
-          description: The amount as recorded, per `period`, in the currency it is paid in.
-          $ref: "#/components/schemas/Money"
-        period:
-          type: string
-          x-extensible-enum: [MONTH, YEAR]
-        starts_on:
-          type: string
-          format: date
-          example: "2051-06-01"
-        per_year:
-          description: A year of it at face value, in the currency it is paid in. No indexation or tax is guessed.
-          $ref: "#/components/schemas/Money"
-        per_year_base:
-          description: |
-            A year of it in the reporting currency. Where it is paid in another currency
-            this is converted at the latest rate, an estimate of a future payment that
-            moves with the rate; `WITHHELD` when no rate exists.
-          $ref: "#/components/schemas/MoneyFigure"
-
-    ProjectedPot:
-      type: object
-      description: |
-        What provision is expected to be worth at the retirement date, conditional on
-        `assumptions` and in today's money (the return is real, net of inflation). Never
-        stored and never summed with anything. When Khipu will not project, `pot`,
-        `from_holdings` and `from_funding` are `WITHHELD` with the same reason, `parts` is
-        empty and `months` is null.
-      required: [pot, from_holdings, from_funding, parts, months, assumptions, basis]
-      properties:
-        pot:
-          $ref: "#/components/schemas/MoneyFigure"
-        from_holdings:
-          description: Today's provision grown to the retirement date, apart from any funding.
-          $ref: "#/components/schemas/MoneyFigure"
-        from_funding:
-          description: The assumed monthly funding with its own growth.
-          $ref: "#/components/schemas/MoneyFigure"
-        parts:
-          type: array
-          description: Each pension's share of `from_holdings`.
-          items:
-            $ref: "#/components/schemas/ProjectedPart"
-        months:
-          type: [number, "null"]
-          format: double
-          description: Calendar months from `as_of` to the retirement date; null whenever the pot is withheld.
-        assumptions:
-          $ref: "#/components/schemas/ProjectionAssumptions"
-        basis:
-          type: string
-          x-extensible-enum: [TODAYS_MONEY]
-          description: What the amounts are measured in. `TODAYS_MONEY` because the return is real.
-
-    ProjectedPart:
-      type: object
-      required: [id, name, basis, today, projected]
-      properties:
-        id:
-          type: string
-        name:
-          type: string
-        basis:
-          type: string
-          x-extensible-enum: [REPORTED, FUNDED]
-        today:
-          description: What it is worth now, at market for a funded pension and the provider's figure for a reported one.
-          $ref: "#/components/schemas/Money"
-        projected:
-          description: What it grows to by the retirement date. A reported figure grows from the day the provider gave it.
-          $ref: "#/components/schemas/Money"
-
-    ProjectionAssumptions:
-      type: object
-      description: Your own defaults, from your preferences. Every figure in the projection rests on them.
-      required: [real_return, monthly_funding, retirement_date]
-      properties:
-        real_return:
-          type: [number, "null"]
-          format: decimal
-          description: |
-            Annual return net of inflation, in percent. 3 means 3%. Null when what is
-            stored is not a number, in which case nothing is projected.
-        monthly_funding:
-          description: |
-            Paid in at the end of each month until the retirement date, in today's money.
-            Null when what is stored is not a number, in which case nothing is projected.
-          oneOf:
-            - $ref: "#/components/schemas/Money"
-            - type: "null"
-        retirement_date:
-          type: [string, "null"]
-          format: date
-          description: Null when none is set, in which case nothing is projected.
-
-    Shortfall:
-      type: object
-      description: |
-        The income you want in retirement less the income the projected pot and state
-        provision would produce, in today's money. A surplus is said as `SURPLUS` with
-        an amount of zero or more, never as a negative shortfall. When it cannot be
-        stated, `per_year`, `per_month`, `from_pot` and `from_state` are `WITHHELD` with
-        the same reason, `kind` is null and the lists are empty.
-      required: [kind, per_year, per_month, from_pot, from_state, state_counted, state_converted, state_not_started, assumptions, basis]
-      properties:
-        kind:
-          type: [string, "null"]
-          x-extensible-enum: [SHORTFALL, SURPLUS]
-          description: Null whenever `per_year` is withheld.
-        per_year:
-          description: The shortfall or surplus a year. Never negative.
-          $ref: "#/components/schemas/MoneyFigure"
-        per_month:
-          $ref: "#/components/schemas/MoneyFigure"
-        from_pot:
-          description: What the projected pot yields a year at the withdrawal rate.
-          $ref: "#/components/schemas/MoneyFigure"
-        from_state:
-          description: |
-            State provision a year that has started by the retirement date. Where any of it
-            is paid in another currency it is converted at the latest rate, so it may move;
-            `state_converted` names which.
-          $ref: "#/components/schemas/MoneyFigure"
-        state_counted:
-          type: array
-          description: The state provision in `from_state`.
-          items:
-            $ref: "#/components/schemas/RetirementNamed"
-        state_converted:
-          type: array
-          description: The part of `state_counted` paid in another currency and converted at the latest rate.
-          items:
-            $ref: "#/components/schemas/RetirementNamed"
-        state_not_started:
-          type: array
-          description: State provision that starts after the retirement date, so is named and not counted.
-          items:
-            $ref: "#/components/schemas/RetirementNamed"
-        assumptions:
-          $ref: "#/components/schemas/ShortfallAssumptions"
-        basis:
-          type: string
-          x-extensible-enum: [TODAYS_MONEY]
-
-    ShortfallAssumptions:
-      type: object
-      description: Your own defaults, from your preferences.
-      required: [target_monthly_income, withdrawal_rate]
-      properties:
-        target_monthly_income:
-          description: What you want to live on each month in retirement, in today's money. Null when none is set; one is never assumed.
-          oneOf:
-            - $ref: "#/components/schemas/Money"
-            - type: "null"
-        withdrawal_rate:
-          type: [number, "null"]
-          format: decimal
-          description: |
-            Percent of the pot drawn each year. 4 means 4%, a rule of thumb and not a
-            forecast. Null when what is stored is not a number, in which case no shortfall
-            is stated.
-
+    # --- khipu-private#284 reported pensions ---
     ReportedPensionCreate:
       type: object
       additionalProperties: false
@@ -14105,67 +10860,6 @@ components:
           const: true
           description: Present and true when nothing was stored.
 
-    StateProvisionCreate:
-      type: object
-      additionalProperties: false
-      required: [name, amount, period, starts_on, currency]
-      properties:
-        name:
-          type: string
-          minLength: 1
-        amount:
-          type: number
-          format: decimal
-          exclusiveMinimum: 0
-          description: Paid per `period`, in `currency`.
-        period:
-          type: string
-          x-extensible-enum: [MONTH, YEAR]
-        starts_on:
-          type: string
-          format: date
-          description: The day it starts. May be in the future.
-          example: "2051-06-01"
-        currency:
-          type: string
-          pattern: "^[A-Z]{3}$"
-          description: The currency it is paid in, as an ISO 4217 code.
-          examples: [EUR]
-
-    StateProvisionPatch:
-      type: object
-      additionalProperties: false
-      properties:
-        name:
-          type: string
-          minLength: 1
-        amount:
-          type: number
-          format: decimal
-          exclusiveMinimum: 0
-        period:
-          type: string
-          x-extensible-enum: [MONTH, YEAR]
-        starts_on:
-          type: string
-          format: date
-          example: "2051-06-01"
-        currency:
-          type: string
-          pattern: "^[A-Z]{3}$"
-
-    StateProvisionWritten:
-      type: object
-      required: [id, name]
-      properties:
-        id:
-          type: string
-        name:
-          type: string
-        dry_run:
-          type: boolean
-          const: true
-          description: Present and true when nothing was stored.
     # --- end khipu-private#284 ---
     # --- khipu-private#253 subscriptions ---
     SubscriptionList:
@@ -14943,80 +11637,6 @@ components:
               const: true
               description: Present and true when nothing was stored.
 
-    SubscriptionTermsLookupRequest:
-      type: object
-      additionalProperties: false
-      required: [subscription_ids]
-      properties:
-        subscription_ids:
-          type: array
-          minItems: 1
-          maxItems: 50
-          description: The subscriptions to look up. Ids that are not the owner's are ignored; if none is, `422`.
-          items:
-            type: integer
-            format: int64
-
-    SubscriptionTermsLookupResult:
-      type: object
-      description: The result of a `subscription-terms` job. Nothing in it has been stored.
-      required: [found, model, cost_usd, note]
-      properties:
-        found:
-          type: array
-          items:
-            type: object
-            required:
-              - subscription_id
-              - name
-              - provider
-              - notice_days
-              - min_term_months
-              - cancel_at_term_only
-              - cancel_url
-              - confidence
-              - basis
-              - dropped
-            properties:
-              subscription_id:
-                type: integer
-                format: int64
-              name:
-                type: string
-              provider:
-                type: string
-              notice_days:
-                type: [integer, "null"]
-                format: int32
-              min_term_months:
-                type: [integer, "null"]
-                format: int32
-              cancel_at_term_only:
-                type: [boolean, "null"]
-              cancel_url:
-                type: [string, "null"]
-                description: Only ever on the provider's own domain; anything else was dropped.
-              confidence:
-                type: string
-                x-extensible-enum: [HIGH, MEDIUM, LOW]
-              basis:
-                type: string
-                description: What the terms are based on.
-              dropped:
-                type: array
-                description: What the checks removed, and why. Prose.
-                items:
-                  type: string
-        model:
-          type: string
-          description: The model that answered.
-        cost_usd:
-          type: number
-          format: double
-          description: What the call cost, as OpenRouter reported it.
-        note:
-          type: string
-          description: A caution to read before relying on anything above. Prose.
     # --- end khipu-private#253 ---
 
     # --- khipu-private#256 equity ---
@@ -15075,55 +11695,9 @@ components:
         source:
           $ref: "#/components/schemas/PriceSource"
 
-    NewsEvent:
-      type: object
-      description: One announcement a financing-news check found, with the evidence to check it.
-      required: [id, event, announced_on, url, source, found_at]
-      properties:
-        id:
-          type: integer
-          format: int64
-        event:
-          type: string
-          description: What happened, briefly, in the model's words.
-        announced_on:
-          type: string
-          format: date
-          example: "2024-03-01"
-        url:
-          type: string
-          description: The article. An event nobody can open is a rumour with a date.
-        source:
-          type: string
-          description: The sentence the claim came from, verbatim.
-        valuation:
-          description: A valuation the ARTICLE stated, never one worked out. Absent when it stated none.
-          $ref: "#/components/schemas/Money"
-        found_at:
-          type: string
-          format: date
-          example: "2024-03-01"
-          description: When Khipu found it, which is not when it happened.
-
-    NewsState:
-      type: object
-      required: [watching, events]
-      properties:
-        watching:
-          type: boolean
-        checked_at:
-          type: string
-          format: date
-          example: "2024-03-01"
-          description: When a check last ran. Absent means nobody has looked, which is not the same as "nothing was announced".
-        events:
-          type: array
-          items:
-            $ref: "#/components/schemas/NewsEvent"
-
     Employer:
       type: object
-      required: [id, name, grant_count, share_price, news]
+      required: [id, name, grant_count, share_price]
       properties:
         id:
           type: integer
@@ -15154,8 +11728,6 @@ components:
             The price per share the typed price resolves to, in its own currency.
             WITHHELD when none is on file or what is typed cannot make one.
           $ref: "#/components/schemas/MoneyFigure"
-        news:
-          $ref: "#/components/schemas/NewsState"
 
     EmployerList:
       type: object
@@ -15220,15 +11792,6 @@ components:
           example: "2024-03-01"
         website:
           type: [string, "null"]
-
-    NewsWatchSet:
-      type: object
-      additionalProperties: false
-      required: [watching]
-      properties:
-        watching:
-          type: boolean
-          description: "`true` consents to naming this company to a model and its search backend."
 
     VestingTerms:
       type: object
@@ -15641,164 +12204,20 @@ components:
           type: integer
           format: int32
           description: Grants with no scenario figure, each saying why in `GET /equity-grants`.
-
-    NewsCheckResult:
-      type: object
-      description: The result of an `equity-news` job. The announcements are on the employer's `news`.
-      required: [model, checked_at, findings]
-      properties:
-        model:
-          type: string
-        checked_at:
-          type: string
-          format: date
-          example: "2024-03-01"
-        findings:
-          type: integer
-          format: int32
     # --- end khipu-private#256 ---
     # --- khipu-private#257 advice and profile ---
-    Advice:
-      description: |
-        The advice last generated. `stale` is true when the figures it was written
-        from have moved since, so a client can show it as describing last month
-        rather than today. It is also what an `advice` job's result holds.
-      type: object
-      required: [advice, verdicts, generated_at, model, cost_usd, stale]
-      properties:
-        advice:
-          $ref: "#/components/schemas/AdviceBody"
-        verdicts:
-          type: array
-          description: |
-            One per portfolio finding, in order: whether the finding's figures trace
-            to what was sent to the model. Empty for advice written before the check
-            existed.
-          items:
-            $ref: "#/components/schemas/AdviceVerdict"
-        generated_at:
-          type: string
-          format: date-time
-          example: "2026-10-06T09:30:00Z"
-        model:
-          type: [string, "null"]
-          description: The model that answered; null when it was not recorded.
-        cost_usd:
-          type: [number, "null"]
-          description: What the call cost in US dollars; null when it was not recorded.
-        stale:
-          type: boolean
-
-    AdviceBody:
-      type: object
-      required: [headline, actions, watch_out]
-      properties:
-        headline:
-          type: string
-          description: One sentence on the state of things.
-        actions:
-          type: array
-          items:
-            $ref: "#/components/schemas/AdviceAction"
-        watch_out:
-          type: array
-          description: Things the computed findings cannot see.
-          items:
-            type: string
-        portfolio:
-          $ref: "#/components/schemas/PortfolioReview"
-
-    AdviceAction:
-      type: object
-      required: [title, why, how, impact, effort, horizon, signals]
-      properties:
-        title:
-          type: string
-        why:
-          type: string
-        how:
-          type: string
-        impact:
-          type: string
-          description: Quantified where the findings allow it.
-        effort:
-          type: string
-          x-extensible-enum: [MINUTES, AN_HOUR, A_PROJECT]
-        horizon:
-          type: string
-          x-extensible-enum: [NOW, THIS_MONTH, THIS_QUARTER, THIS_YEAR]
-        signals:
-          type: array
-          description: The ids of the computed findings this rests on; each exists in the report.
-          items:
-            type: string
-
-    PortfolioReview:
-      type: object
-      required: [assessment, findings, data_gaps]
-      properties:
-        assessment:
-          type: string
-          description: Empty when no holdings were sent.
-        findings:
-          type: array
-          items:
-            $ref: "#/components/schemas/AdviceFinding"
-        data_gaps:
-          type: array
-          description: Gaps in the data rather than in the portfolio.
-          items:
-            type: string
-
-    AdviceFinding:
-      type: object
-      required: [title, severity, observation, implication, suggestion, based_on]
-      properties:
-        title:
-          type: string
-        severity:
-          type: string
-          x-extensible-enum: [CRITICAL, NOTABLE, MINOR, HEALTHY]
-        observation:
-          type: string
-        implication:
-          type: string
-        suggestion:
-          type: string
-        based_on:
-          type: array
-          items:
-            type: string
-
-    AdviceVerdict:
-      type: object
-      required: [ok, severity, reason]
-      properties:
-        ok:
-          type: boolean
-        severity:
-          type: string
-          x-extensible-enum: [BLOCK, WARN]
-        reason:
-          type: string
-
     Profile:
       description: |
-        Who the figures are for, the answers the jurisdiction's tax pack asked for,
-        and the thresholds and display choices. Every field has a default, so an
+        Who the figures are for, and the thresholds and display choices. Every field has a default, so an
         untouched profile is complete.
       type: object
       required:
         - owner
         - currency
         - residence
-        - tax_answers
         - tax_notes
         - occupation
         - preferences
-        - marginal_rate
-        - marginal_rate_source
-        - estimate
       properties:
         owner:
           type: [string, "null"]
@@ -15809,9 +12228,7 @@ components:
           pattern: "^[A-Z]{3}$"
         residence:
           type: [string, "null"]
-          description: ISO 3166-1 alpha-2, or null to reason about no country's tax.
-        tax_answers:
-          $ref: "#/components/schemas/TaxAnswers"
+          description: ISO 3166-1 alpha-2 country of residence, or null when not said.
         tax_notes:
           type: [string, "null"]
         occupation:
@@ -15821,47 +12238,6 @@ components:
             said. An About-you fact beside `residence`.
         preferences:
           $ref: "#/components/schemas/Preferences"
-        marginal_rate:
-          type: [number, "null"]
-          description: The rate in use, in percent, whether derived or typed. Null when there is none.
-        marginal_rate_source:
-          type: string
-          x-extensible-enum: [DERIVED, MANUAL]
-        estimate:
-          description: The workings of a derived rate; null when the rate is typed or cannot be derived.
-          oneOf:
-            - $ref: "#/components/schemas/MarginalEstimate"
-            - type: "null"
-
-    TaxAnswers:
-      type: object
-      description: |
-        The answers to the questions the residence's tax pack asks. The keys are the
-        pack's own and are not renamed to snake_case.
-      additionalProperties:
-        oneOf:
-          - type: string
-          - type: number
-            format: decimal
-          - type: boolean
-
-    MarginalEstimate:
-      type: object
-      required: [rate, breakdown, caveats]
-      properties:
-        rate:
-          type: number
-          format: decimal
-          description: Percent on the next unit of income, surcharges included.
-        breakdown:
-          type: array
-          items:
-            type: string
-        caveats:
-          type: array
-          description: What the estimate ignores. Never empty.
-          items:
-            type: string
 
     Preferences:
       type: object
@@ -15889,8 +12265,6 @@ components:
         - privacy_mode
         - default_tab
         - sidebar
-        - ai_enabled
-        - auto_rule_confidence
         - fetch_logos
       properties:
         emergency_months:
@@ -15901,11 +12275,11 @@ components:
           type: integer
           format: int32
           minimum: 0
-          description: People who depend on the owner's income. Each adds a quarter to the proposed emergency fund.
+          description: People who depend on the owner's income. Stored for a later feature; nothing reads it today.
         high_interest_rate:
           type: number
           format: decimal
-          description: A debt charging at least this percent a year is proposed as a Goal to repay, ahead of investing.
+          description: The annual percent from which a debt counts as high-interest. Stored for a later feature; nothing reads it today, and Settings no longer offers it.
         idle_cash_rate:
           type: number
           format: decimal
@@ -15949,23 +12323,23 @@ components:
         retirement_date:
           type: string
           description: |
-            When retirement is planned, as an ISO date; the empty string says none was given, and the projected pot then refuses rather than guess.
+            When retirement is planned, as an ISO date; the empty string says none was given. A future date sets the investment horizon in place of `horizon_years`.
         expected_real_return:
           type: number
           format: decimal
-          description: Annual return after inflation, in percent, assumed by the projected pot.
+          description: Annual return after inflation, in percent. Stored for a later retirement feature; nothing reads it today.
         retirement_monthly_funding:
           type: number
           format: decimal
-          description: Paid into pensions each month until retirement, in today's money.
+          description: Paid into pensions each month until retirement, in today's money. Stored for a later retirement feature; nothing reads it today.
         target_retirement_income:
           type: number
           format: decimal
-          description: What the reader wants to live on each month in retirement, in today's money. Zero says no target was given.
+          description: What the reader wants to live on each month in retirement, in today's money; zero says no target was given. Stored for a later retirement feature; nothing reads it today.
         withdrawal_rate:
           type: number
           format: decimal
-          description: Share of the projected pot taken as income each year, in percent. A rule of thumb, not a forecast.
+          description: Share of a retirement pot taken as income each year, in percent. Stored for a later retirement feature; nothing reads it today.
         date_format:
           type: string
           x-extensible-enum: [ISO, DMY_SLASH, DMY_DOT, MDY_SLASH, LONG]
@@ -15979,14 +12353,6 @@ components:
           type: string
           description: The section rail's state. `AUTO` is the state of never having been asked.
           x-extensible-enum: [AUTO, OPEN, ICON]
-        ai_enabled:
-          type: boolean
-          description: Master switch for anything that calls a model.
-        auto_rule_confidence:
-          type: string
-          x-extensible-enum: [HIGH, MEDIUM, LOW]
-          description: |
-            The least confidence at which the model may write a rule by itself rather than propose one.
         fetch_logos:
           type: boolean
 
@@ -15995,9 +12361,8 @@ components:
       additionalProperties: false
       description: |
         A JSON Merge Patch for the profile. A member left out is unchanged. `null`
-        clears `residence`, `tax_notes`, `occupation` and `marginal_rate`; no other member
-        may be `null`. `preferences` merges key by key. `tax_answers` is the one
-        exception to merging: it is replaced as a whole, so send every answer.
+        clears `residence`, `tax_notes` and `occupation`; no other member may be
+        `null`. `preferences` merges key by key.
       properties:
         currency:
           type: string
@@ -16005,8 +12370,6 @@ components:
         residence:
           type: [string, "null"]
           pattern: "^[A-Z]{2}$"
-        tax_answers:
-          $ref: "#/components/schemas/TaxAnswers"
         tax_notes:
           type: [string, "null"]
         occupation:
@@ -16015,13 +12378,6 @@ components:
           description: A blank value clears it, as `null` does.
         preferences:
           $ref: "#/components/schemas/PreferencesPatch"
-        marginal_rate:
-          type: [number, "null"]
-          minimum: 0
-          maximum: 100
-        marginal_rate_source:
-          type: string
-          x-extensible-enum: [DERIVED, MANUAL]
 
     PreferencesPatch:
       type: object
@@ -16098,11 +12454,6 @@ components:
         sidebar:
           type: string
           x-extensible-enum: [AUTO, OPEN, ICON]
-        ai_enabled:
-          type: boolean
-        auto_rule_confidence:
-          type: string
-          x-extensible-enum: [HIGH, MEDIUM, LOW]
         fetch_logos:
           type: boolean
 
@@ -16709,883 +13060,6 @@ components:
           description: When the token stops working.
     # --- end khipu-private#270 ---
 
-    # --- #46 tax pack ---
-    TaxCountry:
-      type: object
-      required: [code, name]
-      properties:
-        code:
-          type: string
-          description: ISO 3166-1 alpha-2.
-          examples: [DE]
-        name:
-          type: string
-          examples: [Germany]
-
-    TaxYearState:
-      type: string
-      description: |
-        `OPEN`: the year has not ended and everything in it is provisional. `PREPARING`:
-        it has ended and is not marked filed. `FILED`: marked filed. With no pack, the
-        state says why: `NO_RESIDENCE`, no residence is recorded for the year, which you
-        can set; `CHANGED_RESIDENCE`, you moved country that year, which Khipu does not
-        prepare; `NO_FORMS`, Khipu has no forms for the country, a gap in Khipu and not
-        in your affairs.
-      x-extensible-enum: [OPEN, PREPARING, FILED, NO_RESIDENCE, CHANGED_RESIDENCE, NO_FORMS]
-
-    TaxUnavailable:
-      type: object
-      description: Why a year has no pack. `reason` is the sentence the app shows.
-      required: [why, reason]
-      properties:
-        why:
-          type: string
-          x-extensible-enum: [NO_RESIDENCE, CHANGED_RESIDENCE, NO_FORMS]
-        reason:
-          type: string
-          minLength: 1
-          examples: [No tax forms for Portugal yet]
-
-    TaxYears:
-      type: object
-      required: [open_year, years]
-      properties:
-        open_year:
-          type: integer
-          format: int32
-        leading_year:
-          type: integer
-          format: int32
-          description: The year being prepared. Absent when no year has a pack, or when every ended year is filed.
-        years:
-          type: array
-          items:
-            $ref: "#/components/schemas/TaxYearRow"
-
-    TaxYearRow:
-      type: object
-      required: [year, state, lines_entered, lines_total]
-      properties:
-        year:
-          type: integer
-          format: int32
-        state:
-          $ref: "#/components/schemas/TaxYearState"
-        country:
-          $ref: "#/components/schemas/TaxCountry"
-        unavailable:
-          $ref: "#/components/schemas/TaxUnavailable"
-        lines_entered:
-          type: integer
-          format: int32
-        lines_total:
-          type: integer
-          format: int32
-        filed_on:
-          type: string
-          format: date
-          example: "2026-05-31"
-          description: When the pack was marked filed. Absent until it is.
-        lines_changed_since_filing:
-          type: integer
-          format: int32
-          description: |
-            Lines whose figure moved since the pack was filed, removed lines included, the
-            same count as the pack's `filing.lines_changed`. Absent until it is filed.
-
-    TaxResidence:
-      type: object
-      additionalProperties: false
-      required: [country]
-      properties:
-        country:
-          type: string
-          description: ISO 3166-1 alpha-2.
-          examples: [DE]
-        changed_residence:
-          type: boolean
-          default: false
-          description: You moved country this year. Such a year is not prepared.
-
-    TaxResidenceWritten:
-      type: object
-      required: [year, country, changed_residence]
-      properties:
-        year:
-          type: integer
-          format: int32
-        country:
-          type: string
-        changed_residence:
-          type: boolean
-        dry_run:
-          type: boolean
-          const: true
-          description: Present and true when nothing was stored.
-
-    TaxResidenceRead:
-      type: object
-      required: [source, changed_residence]
-      properties:
-        country:
-          type: string
-          description: ISO 3166-1 alpha-2. Absent when none is known for the year.
-        source:
-          type: string
-          description: The year's own record, your profile (the open year only), or none.
-          x-extensible-enum: [RECORDED, PROFILE, NONE]
-        changed_residence:
-          type: boolean
-
-    TaxPack:
-      type: object
-      required: [year, state, provisional, residence, forms, documents, lines_entered, lines_total, lines_ready]
-      properties:
-        year:
-          type: integer
-          format: int32
-        state:
-          $ref: "#/components/schemas/TaxYearState"
-        provisional:
-          type: boolean
-          description: The year has not ended, so any figure may still move.
-        country:
-          $ref: "#/components/schemas/TaxCountry"
-        currency:
-          type: string
-          format: iso-4217
-        residence:
-          $ref: "#/components/schemas/TaxResidenceRead"
-        unavailable:
-          $ref: "#/components/schemas/TaxUnavailable"
-        lines_entered:
-          type: integer
-          format: int32
-        lines_total:
-          type: integer
-          format: int32
-        lines_ready:
-          type: integer
-          format: int32
-          description: Lines with a figure, Khipu's or your own.
-        occupation:
-          $ref: "#/components/schemas/TaxPackOccupation"
-        filing:
-          $ref: "#/components/schemas/TaxPackFiling"
-        forms:
-          type: array
-          items:
-            $ref: "#/components/schemas/TaxForm"
-        documents:
-          type: array
-          items:
-            $ref: "#/components/schemas/TaxDocument"
-
-    TaxForm:
-      type: object
-      description: >-
-        One instance of a form. A form filed once per subject (Anlage V, once per
-        property) appears once per subject, each with its own lines, ticks and
-        documents; `ref` tells the instances apart.
-      required: [key, ref, name, plain, reading, lines_entered, lines_total, lines_needing_you, lines]
-      properties:
-        key:
-          type: string
-          examples: [KAP]
-        ref:
-          type: string
-          description: This instance. The form key, qualified with its subject when the form is filed per subject.
-          examples: [KAP, "V@property:12"]
-        subject:
-          $ref: "#/components/schemas/TaxFormSubject"
-        name:
-          type: string
-          examples: [Anlage KAP]
-        plain:
-          type: string
-          examples: [Capital income]
-        reading:
-          type: string
-          x-extensible-enum: [INVESTMENTS, PROPERTY, EMPLOYMENT]
-        lines_entered:
-          type: integer
-          format: int32
-        lines_total:
-          type: integer
-          format: int32
-        lines_needing_you:
-          type: integer
-          format: int32
-        lines:
-          type: array
-          items:
-            $ref: "#/components/schemas/TaxLine"
-
-    TaxPackExport:
-      type: object
-      required: [filename, media_type, csv]
-      properties:
-        filename:
-          type: string
-          description: The name to save the file under, such as `khipu-tax-2025-de.csv`.
-        media_type:
-          type: string
-          const: text/csv
-        csv:
-          type: string
-          description: The file's text, byte order mark included.
-
-    TaxFormSubject:
-      type: object
-      description: Who a per-subject form instance is filed for.
-      required: [kind, id, name]
-      properties:
-        kind:
-          type: string
-          x-extensible-enum: [PROPERTY, WORK_EXPENSE]
-        id:
-          type: string
-        name:
-          type: string
-
-    TaxLine:
-      type: object
-      required: [key, line_key, form, plain_label, explanation, authority, figure, derived, provenance, entered, needs_you, takes_cents, workings, sources, documents]
-      properties:
-        key:
-          type: string
-          description: >-
-            This line in this pack, and the key its marks are written under: the
-            declared line key, qualified with its form's subject on a per-subject form.
-          examples: [kap-interest, "v-interest@property:12"]
-        line_key:
-          type: string
-          description: The declared line, the same on every instance of its form.
-        takes_cents:
-          type: boolean
-          description: >-
-            Whether the form takes cents on this line. When false the form takes whole
-            units, and Khipu's figure is already rounded in the filer's favour, with the
-            exact amount in the workings.
-        form:
-          type: string
-        line_number:
-          type: integer
-          format: int32
-          description: The printed line number. Absent when the year's layout is not known, never last year's.
-        official_label:
-          type: string
-          description: The form's own wording, untranslated. Absent with the number.
-        plain_label:
-          type: string
-        explanation:
-          type: string
-        authority:
-          type: string
-          description: The legal section the figure rests on.
-        figure:
-          $ref: "#/components/schemas/MoneyFigure"
-        derived:
-          $ref: "#/components/schemas/MoneyFigure"
-        override:
-          $ref: "#/components/schemas/Money"
-        provenance:
-          type: string
-          x-extensible-enum: [DERIVED, OVERRIDE, WITHHELD]
-        changed_since_filing:
-          $ref: "#/components/schemas/TaxLineChangedSinceFiling"
-        entered:
-          type: boolean
-        needs_you:
-          type: boolean
-        fix:
-          type: string
-          description: The one action that fills a withheld line, when you can take one.
-        # --- #43 certificate lines ---
-        figure_from:
-          $ref: "#/components/schemas/TaxLineFigureFrom"
-        cross_check:
-          $ref: "#/components/schemas/TaxLineCrossCheck"
-        # --- end #43 certificate lines ---
-        workings:
-          type: array
-          items:
-            type: string
-        sources:
-          type: array
-          items:
-            type: object
-            required: [label, amount]
-            properties:
-              label:
-                type: string
-              amount:
-                $ref: "#/components/schemas/Money"
-        documents:
-          type: array
-          items:
-            type: string
-        # --- #47 ---
-        needs:
-          type: array
-          description: What the line asks of you; absent when nothing.
-          items:
-            $ref: "#/components/schemas/TaxLineNeed"
-        # --- end #47 ---
-
-    TaxDocument:
-      type: object
-      required: [key, document_key, label, why, gathered, lines]
-      properties:
-        key:
-          type: string
-          description: The key its marks are written under, qualified with a subject when the document is one instance's.
-        document_key:
-          type: string
-          description: The declared document, the same for every subject.
-        subject:
-          $ref: "#/components/schemas/TaxFormSubject"
-        label:
-          type: string
-        why:
-          type: string
-        gathered:
-          type: boolean
-        note:
-          type: string
-        lines:
-          type: array
-          items:
-            type: string
-
-    TaxLinePatch:
-      type: object
-      additionalProperties: false
-      minProperties: 1
-      properties:
-        entered:
-          type: boolean
-        override:
-          type: [number, "null"]
-          format: decimal
-
-    TaxLineWritten:
-      type: object
-      required: [year, line_key, entered]
-      properties:
-        year:
-          type: integer
-          format: int32
-        line_key:
-          type: string
-        entered:
-          type: boolean
-        override:
-          type: number
-          format: decimal
-          description: Your figure for the line. Absent when none is set.
-        dry_run:
-          type: boolean
-          const: true
-          description: Present and true when nothing was stored.
-
-    TaxDocumentPatch:
-      type: object
-      additionalProperties: false
-      minProperties: 1
-      properties:
-        gathered:
-          type: boolean
-        note:
-          type: [string, "null"]
-
-    TaxDocumentWritten:
-      type: object
-      required: [year, document_key, gathered]
-      properties:
-        year:
-          type: integer
-          format: int32
-        document_key:
-          type: string
-        gathered:
-          type: boolean
-        note:
-          type: string
-        dry_run:
-          type: boolean
-          const: true
-          description: Present and true when nothing was stored.
-    # --- end #46 ---
-    # --- #47 ---
-    TaxLineNeed:
-      description: |
-        What a line asks of you, where its figure is: an Ownership share it applied, or a
-        security whose Tax classification would fill it.
-      oneOf:
-        - type: object
-          required: [kind, account_id, account, share, basis]
-          properties:
-            kind:
-              type: string
-              const: OWNERSHIP_SHARE
-            account_id:
-              type: string
-            account:
-              type: string
-            share:
-              type: number
-              format: decimal
-              description: The fraction of the account counted as yours.
-            basis:
-              type: string
-              x-extensible-enum: [READER, JOINT_DEFAULT, WHOLE]
-            authority:
-              type: string
-        - type: object
-          required: [kind, security_id, name]
-          properties:
-            kind:
-              type: string
-              const: TAX_CLASSIFICATION
-            security_id:
-              type: string
-            name:
-              type: string
-            isin:
-              type: string
-            proposal:
-              $ref: "#/components/schemas/TaxClassificationProposal"
-        - type: object
-          description: |
-            Charges found in your transactions that would fill the line once confirmed as
-            Costs of a property. They count for nothing until then; confirm each with
-            `acceptCostProposal`, passing `cost_kind`.
-          required: [kind, property_id, cost_kind, proposals, total]
-          properties:
-            kind:
-              type: string
-              const: COST_PROPOSALS
-            property_id:
-              type: string
-            cost_kind:
-              type: string
-            proposals:
-              type: array
-              items:
-                type: object
-                required: [key, date, amount, description]
-                properties:
-                  key:
-                    type: string
-                  date:
-                    type: string
-                    format: date
-                    example: "2024-03-01"
-                  amount:
-                    type: number
-                    format: decimal
-                  description:
-                    type: string
-            total:
-              type: number
-              format: decimal
-
-    TaxClassificationProposal:
-      type: object
-      required: [value]
-      properties:
-        value:
-          type: string
-        citation:
-          type: string
-          description: The https page the model read.
-
-    TaxClassificationValue:
-      type: object
-      required: [value, label, fund]
-      properties:
-        value:
-          type: string
-        label:
-          type: string
-        fund:
-          type: boolean
-
-    TaxClassifications:
-      type: object
-      required: [country, values, securities]
-      properties:
-        country:
-          $ref: "#/components/schemas/TaxCountry"
-        values:
-          type: array
-          items:
-            $ref: "#/components/schemas/TaxClassificationValue"
-        securities:
-          type: array
-          items:
-            type: object
-            required: [security_id, name]
-            properties:
-              security_id:
-                type: string
-              name:
-                type: string
-              isin:
-                type: string
-              asset_class:
-                type: string
-                description: What the Source said it is, which is not a classification.
-              classification:
-                type: object
-                required: [value, provenance]
-                properties:
-                  value:
-                    type: string
-                  provenance:
-                    type: string
-                    x-extensible-enum: [SOURCE, READER, MODEL]
-              proposal:
-                $ref: "#/components/schemas/TaxClassificationProposal"
-
-    TaxClassificationPut:
-      type: object
-      additionalProperties: false
-      required: [value]
-      properties:
-        value:
-          type: string
-        year:
-          type: integer
-          format: int32
-          description: |
-            The Tax year whose residence decides the country, as that year's pack is
-            prepared under it. Absent: the open year.
-
-    TaxClassificationWritten:
-      type: object
-      required: [security_id, value, provenance]
-      properties:
-        security_id:
-          type: string
-        value:
-          type: string
-        provenance:
-          type: string
-          const: READER
-        dry_run:
-          type: boolean
-          const: true
-          description: Present and true when nothing was stored.
-
-    TaxClassificationConfirmation:
-      type: object
-      additionalProperties: false
-      required: [security_ids]
-      properties:
-        security_ids:
-          type: array
-          minItems: 1
-          items:
-            type: string
-        year:
-          type: integer
-          format: int32
-          description: |
-            The Tax year whose residence decides the country, as that year's pack is
-            prepared under it. Absent: the open year.
-
-    TaxClassificationsConfirmed:
-      type: object
-      required: [confirmed]
-      properties:
-        confirmed:
-          type: integer
-          format: int32
-        dry_run:
-          type: boolean
-          const: true
-          description: Present and true when nothing was stored.
-    # --- end #47 ---
-
-    # --- #51 tax filed snapshots ---
-    TaxFilingPatch:
-      type: object
-      additionalProperties: false
-      required: [filed]
-      properties:
-        filed:
-          type: boolean
-          description: "`true` marks the pack filed and stores its snapshot; `false` unfiles it."
-
-    TaxPackOccupation:
-      type: object
-      description: >-
-        What this year is prepared under. `confirmed` is the occupation you confirmed for this
-        year, absent until you do. `profile` is your profile's current occupation, which is only
-        what is offered for you to confirm: a year with no `confirmed` is not prepared under it.
-      properties:
-        confirmed:
-          type: string
-          maxLength: 120
-          examples: [Software engineer]
-        profile:
-          type: string
-          maxLength: 120
-          examples: [Software engineer]
-
-    TaxOccupationPatch:
-      type: object
-      additionalProperties: false
-      required: [occupation]
-      properties:
-        occupation:
-          type: [string, "null"]
-          maxLength: 120
-          description: >-
-            What you did for a living in this year, for this year alone. Blank or `null` takes the
-            confirmation back.
-
-    TaxOccupationWritten:
-      type: object
-      required: [year]
-      properties:
-        year:
-          type: integer
-          format: int32
-        occupation:
-          type: string
-          maxLength: 120
-          description: The year's confirmed occupation. Absent when the confirmation was taken back.
-
-    TaxFilingWritten:
-      type: object
-      required: [year, filed]
-      properties:
-        year:
-          type: integer
-          format: int32
-        filed:
-          type: boolean
-        filed_on:
-          type: string
-          format: date
-          example: "2026-05-31"
-          description: When it was marked filed. Absent when it is not filed.
-        dry_run:
-          type: boolean
-          const: true
-          description: Present and true when nothing was stored.
-
-    # --- #43 certificate lines ---
-    TaxLineFigureFrom:
-      type: object
-      description: |
-        Present on a certificate line: its figure is what you copy from this
-        document, and Khipu's own sum is only the check in `cross_check`. Until you
-        enter it, `figure` is withheld asking for the document, whatever Khipu summed.
-      required: [document_key, label]
-      properties:
-        document_key:
-          type: string
-          description: The declared document, as in the pack's `documents`.
-          examples: [bank-tax-certificates]
-        label:
-          type: string
-
-    TaxLineCrossCheck:
-      type: object
-      description: |
-        Khipu's own sum beside the figure you copied, on a certificate line. A
-        difference is reported, never resolved: neither figure is changed.
-      required: [khipu]
-      properties:
-        khipu:
-          $ref: "#/components/schemas/MoneyFigure"
-        difference:
-          $ref: "#/components/schemas/Money"
-        matches:
-          type: boolean
-          description: >-
-            Whether your figure and Khipu's agree once the line's rounding is applied
-            to yours. Present with `difference`, which is yours less Khipu's; both are
-            absent before you enter a figure or when Khipu has no sum.
-    # --- end #43 certificate lines ---
-
-    TaxLineChangedSinceFiling:
-      type: object
-      description: |
-        A line whose figure is not the one filed. `was` is what was filed, known or
-        withheld; `added` is a line the filing did not have at all.
-      required: [was, added]
-      properties:
-        was:
-          $ref: "#/components/schemas/MoneyFigure"
-        added:
-          type: boolean
-
-    TaxPackFiling:
-      type: object
-      description: What a filed pack remembers, and what there is to tell the tax office.
-      required: [filed_on, lines_changed, removed]
-      properties:
-        filed_on:
-          type: string
-          format: date
-          example: "2026-05-31"
-        occupation:
-          type: string
-          maxLength: 120
-          description: >-
-            The occupation the pack was prepared under: the year's confirmed one on the day
-            it was filed. Absent when none was confirmed then; never the profile's, which moves.
-        lines_changed:
-          type: integer
-          format: int32
-          description: Lines whose figure moved since filing, plus the removed ones.
-        removed:
-          type: array
-          description: Lines the filing had that the pack no longer shows.
-          items:
-            type: object
-            required: [key, plain_label, was]
-            properties:
-              key:
-                type: string
-              plain_label:
-                type: string
-              was:
-                $ref: "#/components/schemas/MoneyFigure"
-    # --- end #51 ---
-    # --- #58 work expenses ---
-    WorkExpense:
-      type: object
-      description: |
-        A transaction you confirmed you spent for your job. Only your confirmation makes
-        one; a model's proposal is no Work expense, and says so in `state`.
-      required:
-        - transaction_id
-        - year
-        - state
-        - item_kind
-        - form_line
-        - basis
-        - work_share
-        - useful_life_years
-        - author
-        - date
-        - description
-        - counterparty
-        - amount
-        - currency
-      properties:
-        transaction_id:
-          type: integer
-          format: int64
-        year:
-          type: integer
-          format: int32
-          description: The Tax year of the transaction's date.
-        state:
-          type: string
-          x-extensible-enum: [PROPOSED, CONFIRMED, REJECTED]
-          description: |
-            `CONFIRMED` is a Work expense. `PROPOSED` is a model's suggestion waiting for you and
-            `REJECTED` is one you declined; neither counts for anything.
-        item_kind:
-          type: [string, "null"]
-          description: What kind of item it is, a key the country's pack declares.
-        form_line:
-          type: [string, "null"]
-          description: The Form line a model's proposal named. It is only a hint, because the pack decides the line from the price. Null when you marked it yourself.
-        basis:
-          type: [string, "null"]
-          description: The model's one sentence of reasoning. Null when you marked it yourself.
-        work_share:
-          type: [number, "null"]
-          format: double
-          description: The share of it that was for work, above 0 and up to 1.
-        useful_life_years:
-          type: [integer, "null"]
-          format: int32
-          description: Your override of the pack's useful life, in years; null when the pack decides.
-        author:
-          type: string
-          x-extensible-enum: [READER, MODEL]
-          description: Who first suggested it; `READER` when you marked it yourself.
-        date:
-          type: string
-          format: date
-          example: "2025-03-01"
-        description:
-          type: string
-        counterparty:
-          type: [string, "null"]
-        amount:
-          type: number
-          format: double
-          description: Signed, in `currency`; a purchase is negative.
-        currency:
-          type: string
-    WorkExpenseCreate:
-      type: object
-      additionalProperties: false
-      required: [item_kind, work_share]
-      properties:
-        item_kind:
-          type: string
-          minLength: 1
-          maxLength: 64
-          description: What kind of item it is, a key the country's pack declares.
-        work_share:
-          type: number
-          format: double
-          exclusiveMinimum: 0
-          maximum: 1
-          description: The share of it that was for work. Required, with no default.
-    WorkExpenseLifePatch:
-      type: object
-      additionalProperties: false
-      required: [useful_life_years]
-      properties:
-        useful_life_years:
-          type: [integer, "null"]
-          format: int32
-          minimum: 1
-          maximum: 50
-          description: Your own useful life in whole years, or `null` to use the pack's.
-    WorkExpenseWritten:
-      description: |
-        The Work expense as the write left it. On a dry run this is the body the real call
-        would return, with `dry_run: true`.
-      allOf:
-        - $ref: "#/components/schemas/WorkExpense"
-        - type: object
-          properties:
-            dry_run:
-              type: boolean
-              const: true
-              description: Present and true when nothing was stored.
-    WorkExpenseList:
-      type: object
-      required: [items, count]
-      properties:
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/WorkExpense"
-        next:
-          type: string
-          description: |
-            A link to the next page, the same request with `cursor` set. Absent on the last page.
-          examples: ["/api/tax/years/2025/work-expenses?limit=50&cursor=eyJ2IjoxfQ"]
-        count:
-          type: integer
-          format: int32
-          description: How many Work expenses the year has, across every page.
-    # --- end #58 ---
-
   responses:
     Unauthenticated:
       description: |
@@ -17665,7 +13139,7 @@ components:
       schema:
         type: string
   # --- end khipu-private#254 property parameters ---
-  # --- #46 tax parameters ---
+  # --- #152 wrapped parameters ---
     WrappedYear:
       name: year
       in: path
@@ -17674,22 +13148,4 @@ components:
       schema:
         type: integer
         format: int32
-    TaxYear:
-      name: year
-      in: path
-      required: true
-      description: The Tax year, such as 2025.
-      schema:
-        type: integer
-        format: int32
-    ClassificationYear:
-      name: year
-      in: query
-      required: false
-      description: |
-        The Tax year whose residence decides the country, as that year's pack is prepared
-        under it. Absent: the open year.
-      schema:
-        type: integer
-        format: int32
-  # --- end #46 tax parameters ---
+  # --- end #152 wrapped parameters ---

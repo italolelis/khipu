@@ -150,7 +150,9 @@ test("and it built 50 tables, their sequences and their foreign keys", { skip },
     // One per `serial` primary key. ADR-0004 counted 25 of 42; ADR-0008's
     // `health_scores` made it 26 of 43; ADR-0010 and khipu-private#235 added api_audit, personal_access_tokens,
     // idempotency_keys and staged_imports (migrations 4-8): 27 of 48, 73 FKs; `user_identities` (khipu-private#304, migration 14) makes 49 and 74; `link_intents` (khipu-private#310, migration 15) makes 50 and 75.
-    sequences: 27,
+    // Dropping `financing_events`, `advice` and `ai_calls` (migrations 41, 43 and 45, #170)
+    // takes it to 26, the number `EXPECTED_SEQUENCES` in `src/db/copy.ts` carries.
+    sequences: 26,
     foreignKeys: 75,
   });
 });
@@ -265,7 +267,7 @@ test("re-running the chain applies nothing, so a migration job is safe to repeat
 
 /* -- Down ------------------------------------------------------------------ */
 
-test("AND THE DOWN MIGRATION LEAVES NOTHING BEHIND — including all 27 sequences", { skip }, async () => {
+test("AND THE DOWN MIGRATION LEAVES NOTHING BEHIND — including all 26 sequences", { skip }, async () => {
   /* The sequences are the half nobody would notice. `DROP TABLE ... CASCADE`
      is supposed to take a sequence owned by a `serial` column with it, and if
      it does not then the next `CREATE TABLE` either fails on an object that

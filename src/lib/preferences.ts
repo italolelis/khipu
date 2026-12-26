@@ -12,10 +12,6 @@
 
 import { DEFAULT_STALE_DAYS, type StaleThresholds } from "@/lib/source-freshness";
 
-/** The model's own confidence scale, which is what the threshold is measured on. */
-export type AutoRuleConfidence = "high" | "medium" | "low";
-export const AUTO_RULE_CONFIDENCES: readonly AutoRuleConfidence[] = ["high", "medium", "low"];
-
 export type RiskTolerance = "conservative" | "moderate" | "aggressive";
 
 /**
@@ -54,20 +50,21 @@ export type Preferences = {
    */
   emergencyMonths: number;
   /**
-   * People who depend on the reader's income, a non-negative whole number. The
-   * emergency fund Khipu proposes is scaled for them (`DEPENDANT_BUFFER_STEP`),
-   * and the figure says so. Zero is the default and means none.
+   * People who depend on the reader's income, a non-negative whole number. Zero is
+   * the default and means none. STORED, READ BY NOTHING TODAY: the proposed
+   * emergency fund it scaled left with Goals (ADR-0044). Kept for a later feature.
    */
   dependants: number;
   /**
-   * A debt charging at or above this annual percentage is a candidate Goal, ahead of
-   * investing. 7 is KHIPU'S OWN DEFAULT, NOT A PUBLISHED FIGURE: no regulator or
+   * A debt charging at or above this annual percentage counts as high-interest.
+   * STORED, READ BY NOTHING TODAY: its readers, the Goal ladder and its suggestions,
+   * left with Goals (ADR-0044), and Settings no longer offers it. Kept for a later
+   * feature. 7 is KHIPU'S OWN DEFAULT, NOT A PUBLISHED FIGURE: no regulator or
    * standard sets a line between ordinary and expensive debt, and a long-run equity
    * return is an estimate that differs by market and period, so none is cited. 7 is
    * chosen to sit above typical mortgage rates and below card and overdraft rates,
    * so a repayment at or above it is a certain return few investments can promise.
-   * The reader may disagree, which is why it is a setting (the same stance as
-   * `DEPENDANT_BUFFER_STEP`).
+   * The reader may disagree, which is why it is a setting.
    */
   highInterestRate: number;
   /** Cash earning below this annual rate is flagged as idle. */
@@ -124,27 +121,24 @@ export type Preferences = {
    * EMPTY IS THE DEFAULT AND IT IS A REFUSAL, not a guess: there is no sensible
    * date to assume for somebody, and `horizonYears` above is an investment
    * horizon rather than a retirement, so reusing it would print a date the reader
-   * never chose. Asked once here and used by the projected pot (khipu-private#65); the
-   * Retirement reading lets the reader try another date without saving it.
+   * never chose. A future date sets the investment horizon (`effectiveHorizon`).
+   * The projected pot that also read it (khipu-private#65) left with Retirement
+   * (ADR-0044).
    */
   retirementDate: string;
+  /* The four below are STORED, READ BY NOTHING TODAY. The projected pot and the
+     shortfall that read them left with Retirement (ADR-0044); the values stay for
+     a later feature, and the API still validates what it accepts. */
   /**
    * Annual return on provision NET OF INFLATION, in percent: today's money.
-   * A DEFAULT, NOT A LAW — a rate of the future is a judgement, and the
-   * projected pot prints it beside the figure it produced.
+   * A DEFAULT, NOT A LAW — a rate of the future is a judgement.
    */
   expectedRealReturn: number;
   /** Paid into provision each month until retirement, in today's money. Zero is "nothing more". */
   retirementMonthlyFunding: number;
-  /**
-   * What the reader wants to live on each month in retirement, in today's money.
-   * Zero means none is set, and the shortfall then says so rather than assume one.
-   */
+  /** What the reader wants to live on each month in retirement, in today's money. Zero means none is set. */
   targetRetirementIncome: number;
-  /**
-   * Percent of the projected pot drawn a year, to turn a pot into an income.
-   * A DEFAULT, NOT A LAW, and the one modelling choice of the shortfall.
-   */
+  /** Percent of a pot drawn a year, to turn it into an income. A DEFAULT, NOT A LAW. */
   withdrawalRate: number;
 
   /* --- application --- */
@@ -190,17 +184,6 @@ export type Preferences = {
    * measurement it came from.
    */
   sidebar: RailState;
-  /** Master switch for anything that calls a model. */
-  aiEnabled: boolean;
-  /**
-   * The least confidence at which the model may WRITE a Rule by itself rather than
-   * propose one (ADR-0031). `high` is the default and the strictest the model's own
-   * scale offers short of never: a Rule it writes is applied at once, to
-   * uncategorised Transactions only, and stays unconfirmed until the reader acts.
-   * A default, not a law: a reader who would rather confirm everything can leave it,
-   * and one who trusts the model's `medium` can lower it.
-   */
-  autoRuleConfidence: AutoRuleConfidence;
   /**
    * Fetch a logo from each provider's OWN website.
    *
@@ -247,10 +230,6 @@ export const DEFAULT_PREFERENCES: Preferences = {
   privacyMode: false,
   defaultTab: "overview",
   sidebar: "auto",
-  aiEnabled: true,
-  autoRuleConfidence: "high",
-  /* OFF, AND THE ONLY MODEL FEATURE THAT IS. See the field's own note: this one
-     posts a document the reader supplied rather than figures the app imported. */
   fetchLogos: true,
 };
 

@@ -72,14 +72,16 @@ test("everything else is optional, and absent rather than invented", async () =>
   assert.deepEqual(p.valuations, []);
 });
 
-test("the currency defaults from the country and stays overridable", async () => {
+test("the currency defaults to the reader's base currency and stays overridable", async () => {
   const de = await only(await createProperty(scope, { ...FOUR, name: "Defaulted" }));
   assert.equal(de.currency, "EUR");
 
+  /* It defaulted from the country's jurisdiction pack until the packs left (#177). The
+     base currency is a default the reader chose, which a country's never was. */
   const br = await only(await createProperty(scope, {
     ...FOUR, name: "São Paulo", countryCode: "BR", contractDate: "2024-11-02",
   }));
-  assert.equal(br.currency, "BRL", "the pack knows what it is bought in");
+  assert.equal(br.currency, "EUR", "the reader's base currency, not a guess from the country");
 
   const odd = await only(await createProperty(scope, {
     ...FOUR, name: "Paid in dollars", countryCode: "BR", currency: "USD",
@@ -87,9 +89,8 @@ test("the currency defaults from the country and stays overridable", async () =>
   assert.equal(odd.currency, "USD", "and an override wins, because purchases are strange");
 });
 
-test("a country with no pack still creates a property", async () => {
-  /* Silence is about FIGURES, never structure. Britain has no property pack on
-     purpose, and the entry path must not care. */
+test("any country creates a property", async () => {
+  /* Silence is about FIGURES, never structure. */
   const p = await only(await createProperty(scope, {
     ...FOUR, name: "Flat in London", countryCode: "GB",
   }));
@@ -125,9 +126,8 @@ test("a date that is not a date is refused, naming which one", async () => {
 
 test("a country is one of the four, and an unset one is refused", async () => {
   /* The form's own placeholder submits an empty string. Unchecked, it fell
-     through to null and produced a property in no jurisdiction: no local names,
-     no regions, no suggested costs, and a currency quietly taken from the
-     neutral pack. A property is somewhere. */
+     through to null and produced a property in no country. A property is
+     somewhere. */
   await assert.rejects(() => createProperty(scope, { ...FOUR, countryCode: "" }), /country/i);
   await assert.rejects(() => createProperty(scope, { ...FOUR, countryCode: "   " }), /country/i);
   await assert.rejects(

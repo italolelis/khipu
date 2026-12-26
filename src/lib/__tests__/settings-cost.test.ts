@@ -50,7 +50,7 @@ const SETTINGS = SETTINGS_PAGES.map((f) => readFileSync(f, "utf8")).join("\n");
  * What a configuration route may not reach for, and what each one cost.
  *
  * NAMED ONE BY ONE RATHER THAN BY A PATTERN, because the rule is not "avoid
- * expensive functions" — it is that these three answer a question only one
+ * expensive functions" — it is that these answer a question only one
  * panel asks, and the panel is chosen in the browser. A cheap read shared by
  * several panels belongs on the page, which is where the profile, the
  * connections and the AI configuration still are.
@@ -60,11 +60,6 @@ const FORBIDDEN: Array<{ name: string; cost: string; where: string }> = [
     name: "ruleDrift",
     cost: "202 ms — 150 rules over 10,000 transactions, in JavaScript",
     where: "`RulesPanel`, through `/internal/rules/drift`, once that panel is mounted",
-  },
-  {
-    name: "previewSnapshot",
-    cost: "the whole read model, for a disclosure that starts closed",
-    where: "`OpenRouterCard`, through `/internal/ai/snapshot`, when the reader opens it",
   },
   {
     name: "listSecurities",

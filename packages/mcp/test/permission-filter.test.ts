@@ -5,7 +5,7 @@ import { TOOLS } from "../src/tools/index.js";
 import { categoriseTransaction } from "../src/tools/categorise-transaction.js";
 import { createRule } from "../src/tools/create-rule.js";
 import { getNetWorth } from "../src/tools/net-worth.js";
-import { listGoals } from "../src/tools/goals.js";
+import { listSubscriptions } from "../src/tools/subscriptions.js";
 import { whoami } from "../src/tools/whoami.js";
 import { startMcp, textOf } from "./harness";
 
@@ -19,7 +19,7 @@ import { startMcp, textOf } from "./harness";
    two write tools `defineWriteTool` makes.
 --------------------------------------------------------------------------- */
 
-const tools = [getNetWorth, listGoals, categoriseTransaction, createRule, whoami];
+const tools = [getNetWorth, listSubscriptions, categoriseTransaction, createRule, whoami];
 
 const namesFor = async (permissions: AppPermission[], served = TOOLS) => {
   const mcp = await startMcp({ permissions, tools: served });
@@ -39,21 +39,21 @@ test("A TOKEN WITH khipu.rules.write LISTS THE RULE WRITES BUT NOT categorise_tr
   assert.deepEqual(names, ["create_rule", "update_rule", "delete_rule", "reapply_rules", "whoami"]);
   assert.deepEqual(
     await namesFor(["khipu.transactions.write"]),
-    ["categorise_transaction", "update_transaction", "split_transaction", "accept_category_suggestions", "whoami"],
+    ["categorise_transaction", "update_transaction", "split_transaction", "whoami"],
   );
 });
 
 test("A NARROWER TOKEN SEES FEWER TOOLS", async () => {
-  assert.deepEqual(await namesFor(["khipu.goals.read"], tools), ["list_goals", "whoami"]);
+  assert.deepEqual(await namesFor(["khipu.subscriptions.read"], tools), ["list_subscriptions", "whoami"]);
   assert.deepEqual(
-    await namesFor(["khipu.accounts.read", "khipu.goals.read", "khipu.rules.write"], tools),
-    ["get_net_worth", "list_goals", "create_rule", "whoami"],
+    await namesFor(["khipu.accounts.read", "khipu.subscriptions.read", "khipu.rules.write"], tools),
+    ["get_net_worth", "list_subscriptions", "create_rule", "whoami"],
   );
 });
 
 test("THE ORDER IS THE ORDER OF TOOLS, WHATEVER ORDER THE PERMISSIONS ARE GRANTED IN", async () => {
-  const a = await namesFor(["khipu.rules.write", "khipu.goals.read", "khipu.accounts.read"], tools);
-  const b = await namesFor(["khipu.accounts.read", "khipu.goals.read", "khipu.rules.write"], tools);
+  const a = await namesFor(["khipu.rules.write", "khipu.subscriptions.read", "khipu.accounts.read"], tools);
+  const b = await namesFor(["khipu.accounts.read", "khipu.subscriptions.read", "khipu.rules.write"], tools);
   assert.deepEqual(a, b);
   assert.deepEqual(a, tools.map((t) => t.name).filter((n) => n !== "categorise_transaction"));
 });
@@ -68,7 +68,7 @@ test("EVERY SHIPPED TOOL DECLARES ITS PERMISSIONS, AND EVERY WRITE TOOL NEEDS A 
 });
 
 test("whoami REPORTS THE TOKEN, SETS ALL FOUR ANNOTATIONS, AND VALIDATES", async () => {
-  const mcp = await startMcp({ permissions: ["khipu.goals.read", "khipu.rules.write"] });
+  const mcp = await startMcp({ permissions: ["khipu.subscriptions.read", "khipu.rules.write"] });
   try {
     const listed = (await mcp.client.listTools()).tools.find((t) => t.name === "whoami");
     assert.ok(listed, "whoami is listed to a token that holds no tool Permission");
@@ -80,7 +80,7 @@ test("whoami REPORTS THE TOKEN, SETS ALL FOUR ANNOTATIONS, AND VALIDATES", async
     const s = r.structuredContent as { kind: string; name: string; permissions: string[]; expires_at: string };
     assert.equal(s.kind, "PAT");
     assert.equal(s.name, "mcp-test");
-    assert.deepEqual([...s.permissions].sort(), ["khipu.goals.read", "khipu.rules.write"]);
+    assert.deepEqual([...s.permissions].sort(), ["khipu.rules.write", "khipu.subscriptions.read"]);
     assert.ok(!Number.isNaN(Date.parse(s.expires_at)));
     assert.ok(!textOf(r).includes(mcp.token), "the secret is never in the text");
     assert.ok(!textOf(r).includes("\n"), "one line");
@@ -115,4 +115,24 @@ test("A TOKEN THAT CANNOT BE DESCRIBED GETS EVERY TOOL, EACH ANSWERING WITH ITS 
     assert.equal(r.isError, true);
     assert.match(textOf(r), /KHIPU_TOKEN/);
   } finally { await mcp.close(); }
+});
+
+/* GOALS LEFT CORE (#173), and their four tools with them. A token holding every
+   Permission still lists none of them, so an agent is never offered a tool whose
+   endpoint no longer exists; `get_signals` stays, as the findings engine does. */
+test("THE GOAL TOOLS ARE NOT REGISTERED, AND get_signals STILL IS", async () => {
+  const names = await namesFor(["khipu.read", "khipu.accounts.write", "khipu.budgets.write"]);
+  for (const gone of ["list_goals", "create_goal", "update_goal", "delete_goal"]) {
+    assert.ok(!names.includes(gone), `${gone} is not listed`);
+    assert.ok(!TOOLS.some((t) => t.name === gone), `${gone} is not in TOOLS`);
+  }
+  assert.ok(names.includes("get_signals"));
+});
+
+/* TAX LEFT CORE (#177), and `get_tax_pack` with it. `khipu.tax.read` is no Permission
+   any more, so a token reading everything is the widest one there is to ask with. */
+test("get_tax_pack IS NOT REGISTERED", async () => {
+  const names = await namesFor(["khipu.read"]);
+  assert.ok(!names.includes("get_tax_pack"), "get_tax_pack is not listed");
+  assert.ok(!TOOLS.some((t) => t.name === "get_tax_pack"), "get_tax_pack is not in TOOLS");
 });

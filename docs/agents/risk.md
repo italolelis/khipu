@@ -19,7 +19,8 @@ Any changed path matching these needs a person:
   `server-action-scope.test.ts`): every query is scoped through `Scope`.
 - `src/lib/crypto.ts`, `src/lib/auth/**`, `src/lib/auth0.ts`, `src/api/authenticate.ts`,
   `src/api/auth0-token.ts`: credentials at rest and sign-in.
-- `src/lib/ai/**`, `src/services/ai.ts`: the rule and category policy (ADR-0031).
+- `src/services/__tests__/no-model.test.ts`: the guard that keeps Khipu from calling
+  a model (ADR-0043).
 - `src/lib/sources/**`, `src/lib/imports.ts`: import idempotency and the
   anti-double-count keys.
 - `Dockerfile*`, `deploy/**`, `renovate.json5`, `package.json` dependency majors.

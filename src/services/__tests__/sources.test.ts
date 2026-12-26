@@ -93,9 +93,11 @@ test("LISTING NAMES EACH CONNECTION'S STATE AND NEVER CARRIES A SECRET", async (
   assert.ok(!JSON.stringify(list).toLowerCase().includes("secret\":"));
 });
 
-test("A CONNECTION THAT IS NOT AN API SOURCE (THE AI KEY) IS NOT LISTED", async () => {
+test("A CONNECTION THAT IS NOT AN API SOURCE IS NOT LISTED", async () => {
+  /* It was the OpenRouter key until #180 deleted it; the filter stays for any stored
+     row whose id no adapter registers. */
   const scope = await user();
-  await saveCredentials(scope, "openrouter", { apiKey: "sk-or-1" });
+  await saveCredentials(scope, "not-a-source", { apiKey: "sk-or-1" });
   assert.deepEqual(await listConnections(sessionContext(scope), undefined), []);
 });
 

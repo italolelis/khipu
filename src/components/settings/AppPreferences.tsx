@@ -3,7 +3,6 @@ import { useId, useState, useTransition, type ReactNode } from "react";
 import { Check, Loader2 } from "lucide-react";
 import { Group } from "@/components/ui/group";
 import { Info } from "@/components/ui/info";
-import { Switch } from "@/components/ui/switch";
 import { saveCurrencyAction, savePreferenceAction, type PreferencePatch } from "@/app/profile/actions";
 import { COMMON_CURRENCIES } from "@/lib/money/common-currencies";
 import type { Preferences } from "@/lib/profile";
@@ -13,8 +12,7 @@ import { cn } from "@/lib/utils";
 
 const TABS: Array<[string, string]> = [
   ["overview", "Overview"], ["cashflow", "Cashflow"], ["networth", "Net worth"],
-  ["portfolio", "Portfolio"], ["property", "Property"], ["retirement", "Retirement"],
-  ["goals", "Goals"],
+  ["portfolio", "Portfolio"], ["property", "Property"],
 ];
 
 /* ---------------------------------------------------------------------------
@@ -131,29 +129,6 @@ export function AppPreferences({ preferences, currency: storedCurrency }: {
                     control never shows a value that is not the saved one. */}
                 {(COMMON_CURRENCIES.includes(currency) ? COMMON_CURRENCIES : [currency, ...COMMON_CURRENCIES])
                   .map((c) => <option key={c} value={c}>{c}</option>)}
-              </Select>
-            )}
-          </Row>
-        </Rows>
-      </Group>
-
-      <Group label="AI">
-        <Rows>
-          <Row title="AI analysis"
-            description="Every feature that calls a model. Off, nothing leaves this machine.">
-            {(labelledBy, describedBy) => (
-              <Switch aria-labelledby={labelledBy} aria-describedby={describedBy}
-                checked={prefs.aiEnabled} onChange={(v) => save("aiEnabled", v)} />
-            )}
-          </Row>
-          <Row title="Sort by itself" stack
-            description="How sure the model must be before it files uncategorised transactions on its own.">
-            {(labelledBy) => (
-              <Select labelledBy={labelledBy} value={prefs.autoRuleConfidence ?? "high"}
-                onChange={(v) => save("autoRuleConfidence", v as Preferences["autoRuleConfidence"])}>
-                <option value="high">Only when high</option>
-                <option value="medium">When medium or high</option>
-                <option value="low">Whenever it proposes one</option>
               </Select>
             )}
           </Row>

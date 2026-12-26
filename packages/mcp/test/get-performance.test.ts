@@ -33,7 +33,7 @@ test("WITH NO TRADE HISTORY EVERY RETURN IS WITHHELD, THE MWR REASON UNCHANGED F
 });
 
 test("A TOKEN WITHOUT THE PERMISSION GETS AN ERROR NAMING IT", async () => {
-  const mcp = await startMcp({ permissions: ["khipu.goals.read"], tools: unfilteredTools() });
+  const mcp = await startMcp({ permissions: ["khipu.subscriptions.read"], tools: unfilteredTools() });
   try {
     const r = await mcp.callTool("get_performance");
     assert.equal(r.isError, true);

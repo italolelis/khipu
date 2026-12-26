@@ -22,7 +22,6 @@ const SHOTS = "tests/__screens__";
    the wrong page is worse than no review tool. */
 const SURFACES: Array<{ name: string; path: string }> = [
   { name: "overview", path: "/" },
-  { name: "insights", path: "/insights" },
   { name: "accounts", path: "/accounts" },
   { name: "cashflow", path: "/cashflow" },
   { name: "cashflow-trend", path: "/cashflow/trend" },
@@ -37,7 +36,6 @@ const SURFACES: Array<{ name: string; path: string }> = [
   { name: "budget", path: "/budget" },
   { name: "subscriptions", path: "/subscriptions" },
   { name: "transactions", path: "/transactions" },
-  { name: "goals", path: "/goals" },
   { name: "property", path: "/property" },
   /* The one surface in the app whose hero is a COUNT rather than money, which is
      exactly the kind of thing this folder exists to let somebody judge: whether

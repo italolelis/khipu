@@ -24,11 +24,11 @@ import type { CurrencyOption } from "@/lib/money/currency";
    the rest can be attached to anything, so four are asked for and the remainder
    sits behind one disclosure.
 
-   IT HARDCODES NO COUNTRY DATA. The country list, the regions and the currency
-   default all arrive as props from the server, computed from the jurisdiction
-   packs. Adding a country adds no code here — which is the same contract the
-   tax settings form already keeps. Where a pack has no regions the picker is
-   absent rather than empty: silence about figures, never about structure.
+   IT HARDCODES NO COUNTRY DATA. The country list and the currency default
+   arrive as props from the server: every ISO country, and the reader's base
+   currency. There is no region picker: its lists came from the jurisdiction
+   packs, which left with #177, and a free-text region matches nothing. A region
+   already stored rides along untouched on an edit.
 
    AND THERE IS NO STATUS FIELD. building/held/sold is derived from the dates on
    the right of this form. Offering it would let the reader tell the app the flat
@@ -85,14 +85,13 @@ export function PropertyDialog({ existing, options, currencies, onClose, onSaved
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
 
-  const regions = options.regionsByCode[form.countryCode] ?? [];
   /* Shown as the placeholder rather than written into state, so the reader can
      see what it will be without the field claiming they chose it. */
-  const defaultCurrency = options.currencyByCode[form.countryCode] ?? "EUR";
+  const defaultCurrency = options.defaultCurrency;
 
   /* Changing country changes what the region list means, so a region chosen
      under the previous one has to go — otherwise a Bundesland silently rides
-     along onto a Brazilian flat and prices its transfer duty. */
+     along onto a Brazilian flat. */
   const chooseCountry = (code: string) => setForm((f) => ({ ...f, countryCode: code, region: "" }));
 
   async function submit() {
@@ -148,14 +147,14 @@ export function PropertyDialog({ existing, options, currencies, onClose, onSaved
             />
           </Field>
 
-          <Field label="Country" hint="Decides the local names and rates, where they are known.">
+          <Field label="Country" hint="Where the property is.">
             <select
               className={inputClass} value={form.countryCode} disabled={pending}
               onChange={(e) => chooseCountry(e.target.value)}
             >
               <option value="">Select a country…</option>
-              {options.jurisdictions.map((j) => (
-                <option key={j.code} value={j.code}>{j.name}</option>
+              {options.countries.map((c) => (
+                <option key={c.code} value={c.code}>{c.name}</option>
               ))}
             </select>
           </Field>
@@ -166,13 +165,13 @@ export function PropertyDialog({ existing, options, currencies, onClose, onSaved
             />
             {/* 287.351 went in as two hundred and eighty-seven euros once. Now it is echoed. */}
             {/* IN THE CURRENCY IT WILL BE SAVED IN. A blank field means the
-                country's, so a flat in Brazil echoed its price in euros. */}
+                reader's base currency, which is what the server saves. */}
             <AmountEcho text={form.purchasePrice} currency={form.currency || defaultCurrency} />
           </Field>
 
           <Field
             label="Contract date"
-            hint="The binding contract, not completion or handover — holding periods run from this."
+            hint="The binding contract, not completion or handover."
             className="sm:col-span-2"
           >
             <DateInput value={form.contractDate} disabled={pending}
@@ -193,27 +192,10 @@ export function PropertyDialog({ existing, options, currencies, onClose, onSaved
 
         {more && (
           <div className="grid gap-4 sm:grid-cols-2">
-            {/* ABSENT, NOT EMPTY, where the pack has no regions. An empty
-                dropdown invites the reader to type a region name by hand, and
-                then nothing can match it to a duty rate. */}
-            {regions.length > 0 && (
-              <Field label="Region" hint="Transfer duty is set regionally here.">
-                <select
-                  className={inputClass} value={form.region} disabled={pending}
-                  onChange={(e) => set("region", e.target.value)}
-                >
-                  <option value="">Not specified</option>
-                  {regions.map((r) => (
-                    <option key={r.code} value={r.code}>{r.name}</option>
-                  ))}
-                </select>
-              </Field>
-            )}
-
             <Field label="Currency" hint={`Defaults to ${defaultCurrency}.`}>
               <CurrencyPicker
                 className={inputClass} value={form.currency} disabled={pending}
-                currencies={currencies} unset={`The country's (${defaultCurrency})`}
+                currencies={currencies} unset={`Your base currency (${defaultCurrency})`}
                 onChange={(c) => set("currency", c)}
               />
             </Field>
@@ -249,7 +231,7 @@ export function PropertyDialog({ existing, options, currencies, onClose, onSaved
             </Field>
 
             {/* --- #48 --- */}
-            <Field label="Ownership share (%)" hint="Your part of it. A flat owned half with a partner is 50; tax forms are filed per person.">
+            <Field label="Ownership share (%)" hint="Your part of it. A flat owned half with a partner is 50.">
               <NumberInput value={form.ownershipPct} disabled={pending} placeholder="100"
                 onValueChange={(v) => set("ownershipPct", v)}
               />

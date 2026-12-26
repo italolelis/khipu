@@ -30,10 +30,6 @@ const WITHHELD: Record<string, string> = {
     "Revoking every token at once: run by the account-security changes (ADR-0040), and a stolen token must not be able to lock its owner's other tokens out.",
   saveConnection:
     "Storing a Connection's credentials: a bank password handed to an agent passes through a model's context, and a stolen token must not be able to replace the key a sync runs on.",
-  connectOpenRouter:
-    "Storing the OpenRouter key: the AI provider's credential, which an agent must not be able to replace or read back through a model's context.",
-  saveOpenRouterKey:
-    "Storing a verified OpenRouter key: the write half of `connectOpenRouter`, refused to every token for the same reason, so a stolen one cannot replace the key a model call runs on.",
   generateBankApplicationKey:
     "Making the bank-connections key: the private half is stored sealed and is the master credential every bank read is signed with, and a stolen token must not be able to be the one that decides which key that is.",
   rotateBankApplicationKey:
@@ -87,8 +83,7 @@ const GROUPS: Record<string, "token management" | "Auth0 account security" | "cr
   signInMethods: "Auth0 account security", removeSignInMethod: "Auth0 account security",
   recordPasskeyAdded: "Auth0 account security", startGoogleLink: "Auth0 account security",
   completeGoogleLink: "Auth0 account security",
-  saveConnection: "credential storage", connectOpenRouter: "credential storage", connectSource: "credential storage",
-  saveOpenRouterKey: "credential storage",
+  saveConnection: "credential storage", connectSource: "credential storage",
   generateBankApplicationKey: "credential storage", rotateBankApplicationKey: "credential storage",
   removeBankApplication: "credential storage",
   storeBankApplicationKey: "credential storage",
@@ -159,18 +154,13 @@ const UI_ONLY: Record<string, string> = {
   getMoneyFlow: "The overview's money flow over a timeframe the screen's picker chose, with the picker's calendar: a composition for one control. An agent reads the same months from `GET /cashflow-months` and each month from `GET /cashflow-months/{month}`.",
   getFrame: "The dashboard chrome's counts behind the Sync button, the profile and the command palette's account names: layout data with no figure an agent cannot read from the feature reads (`GET /profile`, `GET /jobs`).",
   getOnboarding: "Where a new reader is in setup, as the checklist screen draws it: every step is a fact an agent reads from the feature resources.",
-  getInsights: "The insights screen's composition of the signals, the cached advice and whether a model is connected: the API serves the parts, `GET /signals` and `GET /advice`.",
   getSettings: "One Settings panel's composition of connections, AI configuration or profile: each part has its own resource and Permission, and a token must not read the credential list through a screen's composition.",
   getRulesPage: "The Categories and rules tab's composition of the categories, the rules in the order they apply and the transaction count: an agent reads each from its own resource (`GET /categories`, `GET /rules`) with its own Permission.",
-  resolveHeldProposals: "Approve or dismiss the patterns a sort held back, as Needs review lists them. An agent already has the proposals in the sorting's reply and writes a chosen one with `acceptRuleProposals`; the held list is the screen's memory of that reply.",
   dismissFinishedJobs: "The app bar's clear-all, a UI convenience; an agent dismisses a job by id with `dismissJob`.",
   setSubscriptionKind: "A named patch of `updateSubscription` (kind only), kept as its own Operation so the audit row says what the screen's control did; an API caller sends the patch.",
   endSubscription: "A named patch of `updateSubscription` (an end date), kept separate so the audit row reads as a cancellation; an API caller sends the patch.",
   reviveSubscription: "A named patch of `updateSubscription` (clear the end date), kept separate so the audit row reads as a revival; an API caller sends the patch.",
   listRuleCategories: "The rule editor's dropdown: the same categories `getCategories` returns, in the shape one control wants, with a different Permission (rules.read).",
-  saveResearchedValuation: "Records a model's estimate as method `model` after the screen showed it to the owner. The API's valuation research ends in the owner's own `saveValuation`; a token must not be able to write a model-method figure.",
-  getGoalSuggestionsPanel: "The Goals screen Assist: the stored suggestions, whether a model key exists and the sentence for why a press would be refused. The API serves the parts: GET /goal-suggestions, and a refusal on POST /goal-suggestions.",
-  acceptGoalSuggestion: "The one click that creates a Goal from a suggestion, built from the candidate as Khipu computes it now. An API caller is the owner and creates the Goal it wants with `POST /goals`, reading the candidates from `GET /goal-suggestions`; this Operation exists so the screen cannot create a figure that has gone stale.",
   completeFirstRun: "The two questions a new person answers before any page: currency and country. An API caller is the owner and sets both with `PATCH /profile`; this Operation exists so the first-run screen can refuse a country no tax pack declares.",
   getTransactionFiling: "The transaction drawer's one-row composition: how a row is filed and why, and how many of its merchant's rows share its Category. An agent reads the row from `GET /transactions`, the Rules from `GET /rules`, and previews a change with `POST /transactions/{id}/categorisations?dry_run=true`.",
   setRailState: "Remembers whether the sidebar rail is collapsed: a browser-session preference with no figure behind it and nothing an agent can use.",

@@ -2,7 +2,8 @@
 
 Date: 2026-10-10
 
-Status: Accepted. Qualifies the decision in khipu-private#55 to keep models out of Goals, and applies
+Status: Superseded by [ADR-0043](0043-khipu-calls-no-model-and-the-mcp-server-is-the-ai-interface.md) (Khipu calls no model) and [ADR-0044](0044-core-is-the-money-record-and-tax-goals-and-insurance-leave-it.md)
+(Goals leave core). Previously: Accepted. Qualifies the decision in khipu-private#55 to keep models out of Goals, and applies
 `AGENTS.md` § Non-negotiables ("The model proposes; it never assigns", "Arithmetic is never
 done by a model") to a new object.
 

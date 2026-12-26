@@ -40,23 +40,8 @@ import type { CurrencyOption } from "@/lib/money/currency";
 
 type Form = "price" | "valuation";
 
-export function PriceDialog({ employer, prefill, currencies, onClose, onSaved }: {
+export function PriceDialog({ employer, currencies, onClose, onSaved }: {
   employer: EmployerRow;
-  /**
-   * A valuation an article stated, offered for the reader to accept or ignore.
-   *
-   * THE SUGGESTED-TERM ARRANGEMENT khipu-private#52 BUILT, applied to the one figure a
-   * financing article actually contains. The form opens filled in and SAVES
-   * NOTHING until it is submitted — which is what "persists only on
-   * confirmation" means, and why this is a prefill rather than a write.
-   *
-   * IT CANNOT FILL IN THE SHARE COUNT, and that gap is the whole design. An
-   * article states what a company was valued at; it does not state how many
-   * shares that was divided into, and the count is the denominator the payout
-   * rests on. The reader supplies it, exactly as they do when typing a valuation
-   * in by hand — see the note at the top of `equity-news.ts`.
-   */
-  prefill?: { valuation: number; currency: string; on: string; source: string } | null;
   /** What the currency picker offers. From `getCurrencyOptions`. */
   currencies: readonly CurrencyOption[];
   onClose: () => void;
@@ -64,20 +49,15 @@ export function PriceDialog({ employer, prefill, currencies, onClose, onSaved }:
 }) {
   const existing = employer.price;
   const [form, setForm] = useState<Form>(
-    prefill || existing.valuation != null ? "valuation" : "price");
+    existing.valuation != null ? "valuation" : "price");
   const [sharePrice, setSharePrice] = useState(
     existing.sharePrice != null ? String(existing.sharePrice) : "");
   const [valuation, setValuation] = useState(
-    prefill ? String(prefill.valuation)
-      : existing.valuation != null ? String(existing.valuation) : "");
-  /* THE ONE FIELD A PREFILL LEAVES EMPTY, deliberately, even when a count is
-     already on file: a new valuation against an old share count is two dates
-     mixed into one price, and the reader should look at the number rather than
-     inherit it. */
+    existing.valuation != null ? String(existing.valuation) : "");
   const [shares, setShares] = useState(
-    prefill ? "" : existing.fullyDilutedShares != null ? String(existing.fullyDilutedShares) : "");
-  const [currency, setCurrency] = useState(prefill?.currency ?? existing.currency ?? "EUR");
-  const [on, setOn] = useState(prefill?.on ?? existing.on ?? "");
+    existing.fullyDilutedShares != null ? String(existing.fullyDilutedShares) : "");
+  const [currency, setCurrency] = useState(existing.currency ?? "EUR");
+  const [on, setOn] = useState(existing.on ?? "");
   const [source, setSource] = useState<PriceSource>(existing.source ?? "round");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);

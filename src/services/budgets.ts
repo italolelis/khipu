@@ -16,21 +16,14 @@
    spellings of one act, so the API has one of each and `setBudget` here refuses
    a figure it could not defend as a budget.
 
-   THE MODEL STILL ONLY PROPOSES. `requestBudgetPlan` is a job (a model call
-   takes tens of seconds, and a client that retries a timeout would bill the
-   owner twice; ADR-0009) and its result is the validated proposals. The only
-   write is the `ai_calls` metering row. Budgets land in `acceptBudgets`, with
-   the figures the reader chose, which re-checks the Categories rather than
-   trusting what arrives. It has never been "apply all" server-side.
+   NO MODEL IS ASKED (#170). A suggestion is `suggestBudgets`' trimmed mean of
+   what was spent. Budgets land in `acceptBudgets`, with the figures the reader
+   chose, which re-checks the Categories rather than trusting what arrives. It
+   has never been "apply all" server-side.
 
    PERMISSIONS.
      - `khipu.budgets.read` / `.write` for the budgets themselves.
-     - `requestBudgetPlan` is `khipu.ai.write` (it spends the owner's money and
-       sends category totals, income and the profile brief to a third party) and
-       ALSO needs `khipu.budgets.read`, `khipu.transactions.read` and
-       `khipu.categories.read`, because the result carries what the spend was.
-       `acceptBudgets` is guarded by what it CHANGES, `khipu.budgets.write`,
-       never by `ai.write`, so the AI permission is no back door to budgets.
+     - `acceptBudgets` is guarded by what it CHANGES, `khipu.budgets.write`.
      - `suggestBudgets` is a deterministic read from spending history, so it
        needs `khipu.transactions.read` too: a token that cannot read what was
        spent must not learn it through a "suggestion".
@@ -38,20 +31,11 @@
 import {
   budgetPrefill, budgetSummary, categoryStats, listCategories, proposeBudgets, setBudget as storeBudget,
 } from "@/lib/categories";
-import { getAiConfig, recordCall } from "@/lib/ai/config";
-import { proposeBudgetPlan } from "@/lib/ai/tasks";
-import { validateBudgetPlan, type CheckedBudget } from "@/lib/ai/validate";
 import { budgetsUnderPressure } from "@/lib/planning";
-import { getProfile, profileBrief } from "@/lib/profile";
-import { hasCredentials } from "@/lib/sources/credentials";
-import type { Scope } from "@/lib/scope";
-import { defineJobOperation } from "./jobs";
-import { apiKeyOf, guarded } from "./ai";
+import { getProfile } from "@/lib/profile";
 import {
   assertMay, defineOperation, OperationNotFound, OperationRefused, type Ctx, type Permission,
 } from "./operation";
-
-export const BUDGET_JOB_KIND = "ai-budgets";
 
 export type BudgetsData = {
   summary: Awaited<ReturnType<typeof budgetSummary>>;
@@ -60,8 +44,6 @@ export type BudgetsData = {
   pressure: Awaited<ReturnType<typeof budgetsUnderPressure>>;
   /** Each Category's 12-month average, or why there is none. Offered, never written (khipu-private#422). */
   prefill: Awaited<ReturnType<typeof budgetPrefill>>;
-  /** Whether a model key is stored, so the screen knows whether to offer the AI plan. */
-  aiConnected: boolean;
 };
 
 const SPEND_READS: readonly Permission[] = ["khipu.transactions.read"];
@@ -82,7 +64,6 @@ export const getBudgets = defineOperation({
       stats: await categoryStats(ctx.scope),
       pressure: await budgetsUnderPressure(ctx.scope),
       prefill: await budgetPrefill(ctx.scope),
-      aiConnected: await hasCredentials(ctx.scope, "openrouter"),
     };
   },
 });
@@ -176,61 +157,3 @@ export const acceptBudgets = defineOperation<{ picks: BudgetPick[] }, { saved: n
     return { saved, removed };
   },
 });
-
-/* ------------------------------ the AI plan ------------------------------- */
-
-export type BudgetPlanResult = {
-  headline: string;
-  budgetProposals: CheckedBudget[];
-  planFlags: string[];
-  model: string;
-  costUsd: number;
-};
-
-/** What the model is shown, or the refusal that says why there is nothing to show. */
-async function planInputs(scope: Scope) {
-  const summary = await budgetSummary(scope);
-  const stats = (await categoryStats(scope)).filter((c) => c.months >= 2);
-  if (!stats.length) throw new OperationRefused("Not enough categorised history yet to propose anything.");
-  if (summary.expectedIncome <= 0) {
-    throw new OperationRefused("No income found, so there is nothing to budget against.");
-  }
-  return { summary, stats };
-}
-
-async function planWork(scope: Scope): Promise<{ message: string; result: BudgetPlanResult }> {
-  const apiKey = await apiKeyOf(scope);
-  const { summary, stats } = await planInputs(scope);
-  const cfg = await getAiConfig(scope);
-  const r = await proposeBudgetPlan({
-    apiKey, models: cfg.adviseModels, stats,
-    income: summary.expectedIncome, currency: summary.currency,
-    targetSavingsRate: summary.targetSavingsRate,
-    profileBrief: profileBrief(await getProfile(scope)),
-  });
-  await recordCall(scope, "advise", r, stats.length);
-
-  /* Checked against the same figures the model was given: a category it invented
-     is dropped, a figure outside the observed range is flagged, and whether the
-     plan fits the income is computed here and not taken on trust. */
-  const { checked, planFlags } = validateBudgetPlan(r.proposals, stats, {
-    income: summary.expectedIncome, targetSavingsRate: summary.targetSavingsRate,
-  });
-  return {
-    message: `${checked.length} budget${checked.length === 1 ? "" : "s"} proposed.`,
-    result: { headline: r.headline, budgetProposals: checked, planFlags, model: r.model, costUsd: r.costUsd },
-  };
-}
-
-/** Ask the model for a budget plan. Nothing is saved; the proposals are the job's result. */
-export const requestBudgetPlan = guarded(
-  defineJobOperation<void>({
-    name: "requestBudgetPlan",
-    permission: "khipu.ai.write",
-    jobKind: BUDGET_JOB_KIND,
-    phase: "Asking the model for a budget plan…",
-    work: (scope) => planWork(scope),
-  }),
-  ["khipu.budgets.read", "khipu.transactions.read", "khipu.categories.read"],
-  async (ctx) => { await apiKeyOf(ctx.scope); await planInputs(ctx.scope); },
-);

@@ -19,8 +19,9 @@ against.
 
 From the day a year opens, the Overview shows one notice that it is ready to wrap.
 The notice goes when you wrap the year or dismiss it, and a dismissed notice stays
-dismissed. Insights lists every open year, wrapped or not, so you can open last
-year's story again.
+dismissed. Account → Wrapped (`/account/wrapped`) lists every open year, wrapped or
+not, so you can open last year's story again. A year's story is
+`/account/wrapped/{year}`; the old `/insights/wrapped` addresses redirect there.
 
 ## Wrapping freezes the year
 

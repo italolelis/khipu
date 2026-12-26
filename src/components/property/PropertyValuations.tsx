@@ -124,8 +124,7 @@ export function PropertyValuations({ propertyId, currency, atCost, valuations, v
                         source never made — and it stopped being hypothetical when
                         the valuation research began REFUSING a single bound that
                         contradicted its own centre, so a low-only figure became a
-                        designed outcome rather than a freak reply. `ValuationAssist`
-                        already required both; this did not. */}
+                        designed outcome rather than a freak reply. */}
                     {v.low != null && v.high != null && (
                       <span className="text-[11px] text-muted-foreground">
                         {" "}(<Money n={v.low} currency={v.currency} />–<Money n={v.high} currency={v.currency} />)

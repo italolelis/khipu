@@ -13,7 +13,7 @@ import { ShareSheet, type ShareItem } from "./ShareSheet";
 
    A DESIGN DRAWS CARDS, THIS PLAYS THEM. Progress bars that are tab buttons (tap
    one to jump), tap zones (the left 30% goes back), arrow keys and space, hold to
-   pause, Escape or the close button back to Insights, autoplay at about seven
+   pause, Escape or the close button back to Wrapped, autoplay at about seven
    seconds a card, a polite live region that names each card, and "How we know"
    behind a button. Nothing here knows what a cord is.
 

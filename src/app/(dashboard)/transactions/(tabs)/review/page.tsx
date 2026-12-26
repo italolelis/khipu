@@ -21,8 +21,6 @@ export default async function TransactionsReviewPage() {
       rowCount={queue.rowCount}
       reviewCount={queue.reviewCount}
       modelRules={queue.modelRules}
-      held={queue.held}
-      aiConnected={queue.aiConnected}
       categories={categories}
     />
   );

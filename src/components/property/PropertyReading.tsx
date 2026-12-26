@@ -48,23 +48,11 @@ export async function PropertyReading({ id, reading }: { id: string; reading: st
       reading={reading}
       options={page.options}
       currencies={currencies}
-      /* Priced against THIS purchase and THIS region, so the suggestions are
-         about the property in front of the reader rather than the country in
-         general. Built on the server: the packs are not client data. */
       costOptions={page.costOptions}
       /* THE PROPOSALS, read in parallel by the Service (see `getPropertyPage`):
-         on every render, not behind a button, because detection is substring
-         matching against a handful of pack patterns and writes nothing. */
-      proposals={page.proposals}
+         on every render, not behind a button, because detection writes nothing. */
       dismissedProposals={page.dismissed}
       seriesProposals={page.series}
-      /* With no key the Assist degrades to one muted sentence pointing at
-         Settings, never a dead button. */
-      aiConnected={page.aiConnected}
-      /* COMPUTED WHERE THE CLOCK IS READ, once, from the reader's residence
-         pack: a date, or the reason there is none. */
-      holding={page.holding}
-      taxRow={page.taxRow}
       unlinked={page.unlinked}
       conflicts={property.conflicts}
     />

@@ -11,18 +11,17 @@
      Overview   what is going on
      Money      what happens month to month     — it moves, you sort it, you plan it
      Wealth     what you own and owe            — it accumulates
-     Plan       what you are aiming at          — it is in the future
 
-   Retirement is gone as a top-level idea, because it is a goal with a date on
-   it and nothing else. Keeping it separate implied the app treats it as a
-   different KIND of thing, which it does not and should not.
+   A fourth group, Plan, held Goals (with Retirement as a reading of it) and a
+   placeholder for Insurance. Both left core with #173 (ADR-0044), and a group
+   with nothing in it went with them.
 
    NOT-YET-BUILT SECTIONS STAY IN THE MENU and stay clickable. Hiding them
    would make the app look smaller than it is and give a reader no way to find
    out what is coming; greying them out invites clicking something that does
    nothing. They open a page that says what the section will do and what it
    will read from — which is also the honest answer to "does this app do
-   insurance?": not yet, and here is the shape of it.
+   that?": not yet, and here is the shape of it.
 
    One list, consumed by the nav and by the dashboard's content switch, so a
    section cannot exist in the menu without a panel or the other way round.
@@ -30,13 +29,15 @@
 
 import {
   Activity, ArrowLeftRight, Award, Bitcoin, Briefcase, Building2, CalendarDays, ChartPie,
-  ClipboardList, Coins, Cog, FileText, FileUp, FolderOpen, HandCoins, KeyRound, Landmark, LayoutDashboard, Lightbulb, LineChart,
+  Coins, Cog, FileUp, HandCoins, KeyRound, Landmark, LayoutDashboard, LineChart,
   Plug, Receipt, Repeat, Ruler, Scale, ScrollText, SlidersHorizontal, Table2,
-  Tags, Target, Umbrella, UserRound, Wallet, ListChecks,
+  Tags, UserRound, Wallet, ListChecks,
   type LucideIcon,
 } from "lucide-react";
 /* The three groups' own marks (#110), on their own line so a neighbouring edit to the list above does not meet this one. */
-import { Banknote, Compass, TrendingUp } from "lucide-react";
+import { Banknote, TrendingUp } from "lucide-react";
+/* Account's Wrapped tab (#172), on its own line for the same reason. */
+import { Gift } from "lucide-react";
 
 export type NavStatus = "ready" | "soon";
 
@@ -98,37 +99,6 @@ export const OVERVIEW: NavItem = {
   status: "ready",
   icon: LayoutDashboard,
   blurb: "Where things stand, and what is worth doing next.",
-};
-
-/**
- * What is worth doing, ranked by what it is worth.
- *
- * BESIDE OVERVIEW AND OUTSIDE THE GROUPS, because it belongs to none of them.
- * A finding about idle cash, a concentrated position and an unused allowance is
- * one ranked list that spans Money and Wealth, and filing it under either would
- * make the reader look in the wrong place for half of it.
- *
- * NOT `Sparkles`, WHICH IS THE ASSIST MARK. This route is deterministic first —
- * `lib/signals.ts` computes every figure on it and a model only orders and
- * explains them. An icon that says "AI tab" would describe the one part of the
- * page that is optional and degrade-able, and would put the app's most
- * checkable numbers behind a mark meaning "generated".
- *
- * AND NO COUNT BADGE ON THE ROW. `docs/concepts/design.md` § Patterns to refuse names a
- * persistent badge that means nothing, with the review quote attached: "I have
- * to launch and close the app several times for the annoying red number to
- * disappear". The figure lives on the page, where it can be checked. The rail
- * now DOES carry counts on other rows (`RAIL_COUNT_ROWS`), which is why the
- * refusal is asserted rather than assumed: `rail-counts.test.ts` fails the day
- * this key appears in that table.
- */
-export const INSIGHTS: NavItem = {
-  key: "insights",
-  label: "Insights",
-  href: "/insights",
-  status: "ready",
-  icon: Lightbulb,
-  blurb: "What is worth doing, ranked by what it is worth a year.",
 };
 
 /* --- SOURCES (#103, ADR-0038). One delimited block, because other tickets edit this
@@ -210,33 +180,7 @@ export const NAV_GROUPS: NavGroup[] = [
          can click is the same overclaim as a figure the app cannot defend. */
       { key: "equity", href: "/equity", label: "Equity", status: "ready", icon: Award,
         blurb: "Grants an employer gave you, and how many units they come to. Never part of net worth." },
-      /* TAX (#46), LAST IN WEALTH: a Tax pack is what the reader owns and earned, read
-         back as the lines of the official forms. The blurb says what it never does,
-         because "tax" in a finance app invites the one figure this section refuses
-         to state (ADR-0036). */
-      { key: "tax", href: "/tax", label: "Tax", status: "ready", icon: FileText,
-        blurb: "Each year's official forms, line by line, with the figure to type in. Never the tax owed." },
-    ],
-  },
-  {
-    key: "plan",
-    icon: Compass,
-    label: "Plan",
-    items: [
-      /* NO LONGER "SOON", and the blurb's promise of retirement is kept by the
-         section's second reading (`GOALS_NAV`): a Goal with a longer date on it
-         and a different kind of funding. */
-      { key: "goals", href: "/goals", label: "Goals", status: "ready", icon: Target,
-        blurb: "Goals with dates — retirement included — and whether you are on pace." },
-      /* A LENS OVER COMMITMENTS, NOT A SECOND STORE. A policy already lives in
-         Commitments: it has a premium, a cycle, a notice period, a minimum term
-         and a rollover, and every one of those is the same machinery a phone
-         contract needs. What Insurance adds is the half a bank feed can never
-         show — what the money BUYS. Building it as its own table would mean two
-         renewal dates for one policy, and the one that is wrong would be
-         whichever the reader did not open. */
-      { key: "insurance", href: "/insurance", label: "Insurance", status: "soon", icon: Umbrella,
-        blurb: "What your policies actually cover, read alongside the premiums already in Commitments." },
+      /* TAX WAS LAST IN WEALTH (#46) and left core with the Tax pack (#177, ADR-0044). */
     ],
   },
 ];
@@ -272,7 +216,7 @@ export const SETTINGS_SECTION: NavItem = {
 
 /** Every row the rail draws: places that show money, and Sources. Not Settings or Account (`AVATAR_MENU`), and no Import or Connections row: they are Sources' tabs (`SOURCES_NAV`). */
 export const NAV_ITEMS: NavItem[] = [
-  OVERVIEW, INSIGHTS, SOURCES, ...NAV_GROUPS.flatMap((g) => g.items),
+  OVERVIEW, SOURCES, ...NAV_GROUPS.flatMap((g) => g.items),
 ];
 
 /**
@@ -346,11 +290,12 @@ export const RAIL_COUNT_SLOTS: Record<RailCountSlot, { tone: RailTextTone; text:
 /**
  * WHICH ROWS MAY CARRY A COUNT, by nav key — and the absence of a row here is the rule.
  *
- * INSIGHTS IS DELIBERATELY NOT IN IT AND WILL NOT BE. The figure on that route lives
- * on the page, where it can be checked; a persistent badge that means nothing is
- * the one pattern the reviews are specific about ("I have to launch and close the
- * app several times for the annoying red number to disappear" — design.md §
- * Patterns to refuse). `rail-counts.test.ts` holds the refusal.
+ * A ROW WITH NO SLOT CARRIES NO COUNT, and that is the default for a reason: a
+ * persistent badge that means nothing is the one pattern the reviews are specific
+ * about ("I have to launch and close the app several times for the annoying red
+ * number to disappear" — design.md § Patterns to refuse). Insights was the row
+ * this was written to refuse, until #174 removed it; `rail-counts.test.ts` holds
+ * the refusal for every row without a slot.
  */
 export const RAIL_COUNT_ROWS: Readonly<Record<string, RailCountSlot>> = {
   transactions: "review",
@@ -382,8 +327,8 @@ export function railCount(
    tickets edit this file at the same time. ---------------------------------------
 
    WHAT THE BAR HOLDS, AS DATA OFF THE TABLE THE SIDEBAR READS. Overview, then one
-   entry per `NAV_GROUPS` group, then Insights: the two rows the rail keeps above
-   and beside the groups, with the groups between them in the rail's own order. A
+   entry per `NAV_GROUPS` group in the rail's own order. (Insights closed the bar
+   until #174 removed it.) A
    group is not a destination; it opens a sheet listing `group.items`, so a
    section added to a group appears in the sidebar and in the sheet from the same
    edit, and there is no second list to forget. Sources is not here, and not an
@@ -400,7 +345,6 @@ export type BarEntry =
 export const BOTTOM_BAR: readonly BarEntry[] = [
   { kind: "link", item: OVERVIEW },
   ...NAV_GROUPS.map((group): BarEntry => ({ kind: "group", group })),
-  { kind: "link", item: INSIGHTS },
 ];
 
 /** The most entries the bar may hold. */
@@ -637,7 +581,10 @@ export const SETTINGS_PANELS: SubSection[] = [
      it", and having two destinations for that meant a reader looking for where
      their keys live had to already know which one they wanted. */
   { key: "providers", label: "Providers", icon: KeyRound,
-    blurb: "Keys for the services Khipu borrows: share prices for your investments, and the optional model that turns findings into a written plan. It never does the arithmetic." },
+    /* THE MODEL WENT IN #180. The blurb named "the optional model that turns findings
+       into a written plan"; Khipu calls no model now, and the second service on this
+       tab is the bank connections card. */
+    blurb: "Keys for the services Khipu borrows: share prices for your investments, and the service that connects your banks." },
   /* The second sentence — "this is what makes the figures yours rather than
      generic" — was a pitch for the reading to somebody already inside it. */
   /* "YOUR SITUATION", NOT "FINANCIAL PROFILE". Account has a Profile tab (a name and an
@@ -647,7 +594,7 @@ export const SETTINGS_PANELS: SubSection[] = [
      Settings and Account stays identity. The blurb names the three cards in their own
      words. `/settings/financial-profile` redirects (`MOVED_ROUTES`). */
   { key: "situation", label: "Your situation", icon: UserRound,
-    blurb: "Where you pay tax, what you take home, what you're aiming for, and when to flag something." },
+    blurb: "Where you live, what you take home, what you're aiming for, and when to flag something." },
   { key: "preferences", label: "Preferences", icon: SlidersHorizontal,
     blurb: "How the app behaves. Nothing here changes a number." },
 ];
@@ -678,8 +625,8 @@ export const SETTINGS_NAV: SubNav = {
 };
 
 /**
- * Account's three readings, in the order every comparable uses: who you are, how
- * you get in, what you have handed out.
+ * Account's four readings, in the order every comparable uses: who you are, how
+ * you get in, what you have handed out, and then your wrapped years.
  *
  * THE KEYS ARE THE ROUTES. Security exists only where Khipu holds the credentials
  * (Auth0 with sign-in on): under OIDC or with no sign-in its route sends the reader
@@ -692,6 +639,12 @@ export const ACCOUNT_VIEWS: SubSection[] = [
     blurb: "How you get in: passkeys, password, Google, and the second step." },
   { key: "tokens", label: "Access tokens", icon: Plug,
     blurb: "Tokens you have given to scripts and agents, and what each can do." },
+  /* WRAPPED OUTLIVED INSIGHTS HERE (#172, spec #170). It is the reader's own year told back
+     to them, which is theirs the way a profile is, and it stayed in core when Insights
+     left. Last, because it is the tab a reader visits once a year. A year's story stays frameless at
+     `/account/wrapped/{year}`; `/insights/wrapped/**` redirects (`MOVED_ROUTES`). */
+  { key: "wrapped", label: "Wrapped", icon: Gift,
+    blurb: "Each year Khipu has wrapped for you, and the ones ready to wrap." },
 ];
 
 export const ACCOUNT_NAV: SubNav = {
@@ -779,32 +732,6 @@ export const EQUITY_NAV: SubNav = {
 };
 
 /**
- * Goals' readings. TWO, AND RETIREMENT IS A READING AND NOT A SECTION (khipu-private#55).
- *
- * A pension is a goal with a very long date and a different kind of funding, and
- * the reader's question on it, what provision do I have and is it already in
- * what I am worth, is a different question from "am I on pace for the roof".
- *
- * TABS AT ROUTES (ADR-0030): `/goals` and `/goals/retirement`, each its own server
- * render reading only what it shows. The first reading was labelled "Targets",
- * which the glossary lists as a word to avoid for Budget; it is "Goals", the
- * section's own noun. Its KEY stays `goals`, so an old `?view=goals` link resolves.
- *
- * TWO ENTRIES ALSO SATISFY `frame.test.ts`, which refuses a rail with one.
- */
-export const GOALS_VIEWS: SubSection[] = [
-  { key: "goals", label: "Goals", icon: Target,
-    blurb: "What you are saving toward, how far along each is, and what it needs a month." },
-  { key: "retirement", label: "Retirement", icon: Landmark,
-    blurb: "The provision you have recorded and what each part is worth today, and where it already sits in net worth." },
-];
-
-export const GOALS_NAV: SubNav = {
-  section: "goals", label: "Goals", path: "/goals",
-  carry: [], items: GOALS_VIEWS,
-};
-
-/**
  * Transactions' readings: the ledger, the queue of what has no Category (khipu-private#414),
  * and the Categories and Rules that empty it.
  *
@@ -833,38 +760,6 @@ export const TRANSACTIONS_VIEWS: SubSection[] = [
 export const TRANSACTIONS_NAV: SubNav = {
   section: "transactions", label: "Transactions", path: "/transactions",
   carry: [], items: TRANSACTIONS_VIEWS,
-};
-
-/**
- * One Tax year's readings (#46): its Overview, a tab per reading of its forms, and
- * the documents it rests on.
- *
- * ON THE RECORD, LIKE PROPERTY. `/tax` lists the Tax years and has no strip; the
- * year is the record, so `/tax/2025` is its Overview and `/tax/2025/investments` its
- * investment forms. A form within a reading is `?form=`, a filter on that tab
- * alone, so nothing is carried.
- *
- * A TAB PER READING, NOT PER FORM. The forms are the pack's (Germany declares four,
- * another country a different number), while the readings are the kinds of
- * money a pack reads (investments, property, and what you bought for work). A tab per form would make this list a function of the
- * reader's residence; it is a constant, and a form is chosen inside its reading.
- */
-export const TAX_VIEWS: SubSection[] = [
-  { key: "overview", label: "Overview", icon: ClipboardList,
-    blurb: "The year's forms, how many lines of each are entered, and what still needs you." },
-  { key: "investments", label: "Investments", icon: LineChart,
-    blurb: "The forms for capital income and disposals, a line at a time, with the figure to copy." },
-  { key: "property", label: "Property", icon: Building2,
-    blurb: "The forms for letting, a line at a time, with the figure to copy." },
-  { key: "employment", label: "Employment", icon: Briefcase,
-    blurb: "The things you bought for your job, and the work-item lines they fill, a line at a time." },
-  { key: "documents", label: "Documents", icon: FolderOpen,
-    blurb: "The statements and papers the year's lines rest on, to gather or hand to an advisor." },
-];
-
-export const TAX_NAV: SubNav = {
-  section: "tax", label: "Tax", path: "/tax", dynamic: true,
-  carry: [], items: TAX_VIEWS,
 };
 
 /* ---- Cashflow's readings (#106, ADR-0038): begin ---- */
@@ -922,7 +817,7 @@ export const SOURCES_NAV: SubNav = {
 /* ---- Sources' readings: end ---- */
 
 export const SUB_NAVS: SubNav[] = [
-  SOURCES_NAV, CASHFLOW_NAV, PORTFOLIO_NAV, PROPERTY_NAV, EQUITY_NAV, GOALS_NAV, SETTINGS_NAV, ACCOUNT_NAV, TRANSACTIONS_NAV, TAX_NAV,
+  SOURCES_NAV, CASHFLOW_NAV, PORTFOLIO_NAV, PROPERTY_NAV, EQUITY_NAV, SETTINGS_NAV, ACCOUNT_NAV, TRANSACTIONS_NAV,
 ];
 
 /**

@@ -160,9 +160,7 @@ which is the time-weighted return's question.
 _Avoid_: Profit, P&L — both are used for the unrealised figure just as often, and
 this app needs the two words to stay apart. Also avoid presenting it by tax year
 as though that made it a tax figure: it is proceeds less cost, and the app
-computes no liability from it. The one place realised gains are grouped by Tax
-year is the Tax pack, where they are Form inputs under the jurisdiction's own
-disposal rule and currency conversion, labelled as such (ADR-0036).
+computes no liability from it.
 
 **Return of capital**:
 Cash a Security pays out that is the owner's own money coming back rather than
@@ -292,7 +290,7 @@ none of them was decided for crypto:
   value on receipt (§22 Nr. 3 EStG), and that value is then the acquisition
   cost. The treatment and the local law agree, which is not always available.
 
-_What follows from it._ A Reward is an acquisition, so its Holding period starts
+_What follows from it._ A Reward is an acquisition, so its Lot starts
 the day it arrived and not the day the position was opened. It is NOT a
 contribution: a return figure that counted it as money paid in would understate
 the return, and one that counted its value as gain without a basis would
@@ -420,24 +418,12 @@ it.
 _Avoid_: Lost, forfeited, expired — all three are causes; this is the outcome,
 and the cause is a separate recorded field.
 
-**Suggested term**:
-A value the model read out of a text, such as a headline valuation in a
-financing article, never persisted until the reader confirms it, and carrying
-the sentence it came from.
-Exactly the Suggested cost pattern, applied to prose instead of a rate.
-_Avoid_: Extracted term, parsed value — both imply it is already a fact.
-
 ### Property
 
 **Property**:
 A building or plot the owner has contracted to buy, whether or not it exists
 yet or has been handed over.
 _Avoid_: Real estate, asset
-
-**Suggested cost**:
-What a jurisdiction pack expects buying to involve — a rate or a range, priced
-against a purchase. Never persisted; it prefills a field the owner confirms.
-_Avoid_: Estimated cost, default cost
 
 **Committed cost**:
 A cost that is invoiced or contractually due but unpaid. Certain, but not yet
@@ -478,23 +464,6 @@ when, and on what basis. Never a fact, and only some kinds may be believed as
 an asset value.
 _Avoid_: Current value, market value, worth
 
-**Unit rate**:
-A price per square metre, as a source states it — the form most residential
-evidence actually comes in. THE MODEL REPORTS THE RATE AND THIS APP MULTIPLIES,
-because "Arithmetic is never done by a model" is a non-negotiable and asking a
-model not to multiply did not work: the first live valuation call multiplied
-anyway and derived its upper bound from a rate its own basis never named, so a
-figure on screen could not be traced to its own justification. Reporting the rate
-makes every figure arithmetic this codebase performed over a number the model was
-willing to name — divide any of them back by the area and the rate is one the
-reply contains.
-
-A rate with no floor area recorded produces no Valuation at all, and says so: the
-rate presented as a price would be wrong by two orders of magnitude and would
-read as a bargain.
-_Avoid_: Price per m², Quadratmeterpreis, €/m² — the concept is the same in every
-market and the app has one word for it.
-
 **Loan**:
 Borrowed money with its own rate, term and repayment method. One Property may
 have several, and they need not share a fixed-rate expiry. May exist without a
@@ -520,28 +489,9 @@ title yet.
 
 **Cost kind**:
 The shape of a cost — a transfer duty, a deed, a registration, an agent, a
-lender's charge. Structural and therefore core: every jurisdiction has the same
+lender's charge. Structural and therefore core: every country has the same
 shapes even where the names and rates differ. Carries its own Acquisition,
-Financing or Running purpose, which no jurisdiction changes.
-
-**Jurisdiction pack**:
-What one country adds to the country-neutral model. A pack plays two parts, and
-a Property can meet a different country in each. AS THE PROPERTY'S COUNTRY it
-supplies local names for Cost kinds, named regions and their duty rates, keyword
-patterns that recognise a cost in a bank description, and that country's own
-taxation of a sale, named as that country's. AS THE READER'S RESIDENCE it
-supplies the rules of the reader's own tax: the Holding period, depreciation and
-the forms. A country without one is not broken: it gets the neutral structure
-and no figures. Silence is about figures, never about structure.
-
-**Holding period**:
-A date after which selling is treated differently, counted from the binding
-contract rather than completion or handover — on an off-plan purchase those can
-be years apart. Declared by the reader's residence and applied to every Property
-wherever it is: a resident's own tax follows the resident, so a flat abroad has
-the same date as one at home. Whether a treaty gives the Property's country the
-right to tax the sale instead is not modelled, and is said beside the date.
-_Avoid_: Speculation period, ownership period
+Financing or Running purpose, which no country changes.
 
 **Claimed transaction**:
 A Transaction a Property has taken as its own — a cost, an instalment or a loan
@@ -556,23 +506,10 @@ thing that holds it.
 
 ### What is being saved toward
 
-The words for a target with a date on it. Retirement is one of these rather than
-a section of its own — it is a Goal with a long date and two kinds of provision
-behind it, and the question underneath is the same one: is this reachable, and
-what breaks if it is not.
-
-**Goal**:
-A named amount, a date, and the accounts that fund it. The unit of record.
-_Avoid_: Savings target, pot — the first names the money and this names the
-intention; the second is what the money sits in.
-
-**Funding source**:
-The accounts whose balance IS a Goal's progress. Progress is read from them
-rather than recorded against the Goal, so the two cannot disagree — a figure
-kept on the Goal would drift a little further every month nobody reconciled it,
-which is the argument that keeps every other aggregate derived. A Goal with no
-Funding source has no progress rather than a progress of zero.
-_Avoid_: Linked account, savings pot.
+Money paid in, and the provision behind a retirement. Goals, the targets with a
+date on them, left core with ADR-0044, and the words only they used (Goal,
+Funding source, Pace, Required funding, Reachable) went with them. `Pace` in the
+code is a month's spending so far (`cashflow-month.ts`), a different idea.
 
 **Contribution**:
 Money the owner paid in, as against money the investments made. Load-bearing
@@ -580,31 +517,6 @@ long before this section existed and never written down: Time-weighted return
 is defined by stripping the timing of these out, and a Reward is explicitly not
 one.
 _Avoid_: Deposit, payment in.
-
-**Pace**:
-What has actually been arriving in a Funding source, over a window that is
-always named beside it. Read from Transactions and not from a change in
-balance: balances are recorded only when a source syncs, so a rate derived from
-them would be a shape invented by sync timing — the same reason net worth
-carries no trend of its own.
-_Avoid_: Savings rate — that already means what share of income is invested,
-and it describes a month rather than a Goal.
-
-**Required funding**:
-What must go into a Goal each month from today for it to reach its target on
-its date. Measured against the surplus PLUS whatever already funds it, because a
-standing transfer into the Funding source is money already committed to this
-Goal; asking for it again would tell a diligent saver to find money they are
-already saving, and would count it twice across competing Goals.
-_Avoid_: Required contribution — Contribution above is money into investments,
-and one word carrying two definitions is how a figure comes to mean both.
-
-**Reachable**:
-Whether a Goal's Required funding fits the share of surplus left once the Goals
-ahead of it are served. A property of the whole SET and never of one Goal:
-three Goals each reachable alone can be jointly impossible, and that is the only
-version of the question worth answering.
-_Avoid_: On track, achievable — both read as a fact about a single Goal.
 
 **Funded pension**:
 Retirement provision held as Holdings in an account of its own, so its value is
@@ -703,13 +615,14 @@ picker; the second suggests the closed list above can be extended.
 
 **Rule**:
 A pattern that files matching Transactions into a Category, applied on import
-and re-applied whenever the ruleset changes. The only way a model affects a
-Category, and the reason it never classifies a Transaction directly: a pattern
-produces the same answer on every run, and can be read, argued with and deleted.
-Every Rule names its author, the reader or the model. The model may write one
-without asking only for Transactions nothing has categorised yet, and such a Rule
-stays unconfirmed until the reader confirms, edits or deletes it. A reader's Rule
-outranks a model's, and a Category set by hand outranks any Rule.
+and re-applied whenever the ruleset changes. The only way a Category is set other
+than by hand: a pattern produces the same answer on every run, and can be read,
+argued with and deleted. Khipu calls no model, so a model's help is an agent writing
+Rules through the API with the reader's token, and such a Rule is the reader's.
+Every Rule names its author, the reader or the model: Rules a model wrote before
+#178 keep that author and stay unconfirmed until the reader confirms, edits or
+deletes them. A reader's Rule outranks a model's, and a Category set by hand
+outranks any Rule.
 _Avoid_: Filter — that narrows what is shown and changes nothing.
 
 **Needs review**:
@@ -813,8 +726,8 @@ Connection as a fault, and an expired one is not a fault either — it is the
 arrangement ending as agreed, and only the reader can renew it — so the count of
 each is kept separately.
 
-A Connection is not a Source. The AI provider and the market-data feed both
-store Connections and neither is a bank — which is how a headline reading
+A Connection is not a Source. The market-data feed stores a Connection and is not
+a bank, and so did the AI provider until #180 deleted its key — which is how a headline reading
 "3 sources" once appeared above a section reading "2 live".
 
 **Aggregator**:
@@ -883,111 +796,24 @@ reaches into one names it ("Sep 2026 not closed yet") rather than counting it.
 _Avoid_: Complete month, full month — "full" already means a month a hand-built
 aggregate sits behind, which is a different claim.
 
-### What a tax year asks for
+### Tax in the record
 
-Khipu prepares what a tax return asks for and never states what is owed. These
-words keep that line visible: each names something the reader carries to a form
-or to an advisor, and none of them is a liability. ADR-0036.
-
-**Tax year**:
-The period one jurisdiction assesses income over. The calendar year in most
-countries; April to April in the United Kingdom. A Tax year is in one of six
-states, and the reader sees which: OPEN while it has not ended, and everything
-prepared for it is provisional; PREPARING once it has ended and its Tax pack is
-not yet Filed; FILED; and, for a year with no Tax pack, the state that says why.
-NO RESIDENCE when no residence is recorded for the year, which the reader can
-set; CHANGED RESIDENCE for a year of moving country, which Khipu does not
-prepare; and NO FORMS when the reader's residence that year has no forms in
-Khipu, which is a gap in Khipu and not in the reader's affairs.
-_Avoid_: Fiscal year (a company's), year — on its own it hides which of the two
-calendars is meant.
-
-**Form line**:
-One numbered field on one official form, for one Tax year. The unit everything
-here is keyed to, because every filing tool and every advisor ends at the same
-form. Line numbers move between years, so a Form line always carries its year,
-and a year whose layout is not yet known shows its figures without numbers rather
-than under last year's.
-_Avoid_: Box, field, entry — each is used by some tool for its own screen, and
-the official line is the one thing they all share.
-
-**Form input**:
-The figure Khipu prepares for a Form line: arithmetic over facts it holds, plus a
-rule the jurisdiction pack cites by its legal section, with the workings shown.
-Never the tax due on it, never an allowance netted against a total, and never a
-choice the law leaves to the reader: where there is one, each option's figure is
-shown beside the other.
-_Avoid_: Tax figure, tax amount — both suggest what is owed.
-
-**Tax certificate**:
-A bank's or broker's own statement of the figures for the Form lines it reports
-on. A document the reader keeps, and one the checklist may name; Khipu neither
-imports nor reads it, because its layout changes yearly and every issuer's
-differs. A Form line the certificate states by definition (Anlage KAP Zeilen 7,
-8 and 37 to 39) is a certificate line: the reader copies its figure from the
-certificate, and what Khipu derives from the ledger is kept beside it as a
-cross-check, any difference shown and never resolved.
-_Avoid_: Tax statement, annual statement — a Statement is already the file a
-Source exports.
-
-**Line override**:
-A figure the reader puts on a Form line in place of the one Khipu derived, for
-whatever reason they have. It outranks the Form input, as any figure the reader
-states outranks a computed one, and the derived figure stays beside it so a
-difference is visible rather than lost.
-_Avoid_: Correction — it says Khipu was wrong, which it may not have been.
-
-**Tax pack**:
-Everything Khipu prepares for one person and one Tax year: the Form inputs, their
-workings, any Line overrides beside them, and the documents each line rests on.
-What the reader types into filing software or hands to an advisor. A form filed
-once per subject (Anlage V, once per let property) appears in the pack once per
-subject, and each instance has its own lines, ticks, overrides and documents.
-_Avoid_: Tax return — the return is what is filed, and "return" already means an
-investment return everywhere else in this app. Tax report — suggests a finished
-assessment.
-
-**Filed**:
-A Tax pack the reader has marked as submitted. Its Form inputs are kept as they
-stood at that moment, so a later import that changes a figure shows as a change
-since filing, something to tell the tax authority, rather than silently
-rewriting what was sent.
-_Avoid_: Submitted, closed, final — Khipu submits nothing, and a filed year can
-still change underneath.
+Khipu holds no tax rules (#177): it records what a bank or broker reports about tax,
+and never states what is owed.
 
 **Tax at source**:
 Tax a payer kept back before the money arrived: a bank's tax on interest or
 gains, a country's tax on a dividend it paid abroad. Recorded as its own
 Transaction beside the payment it was taken from, so the payment's gross and the
-cash received both stay facts. A Source that does not report it leaves the lines
-that need it Withheld.
+cash received both stay facts.
 _Avoid_: Withheld tax, withholding — **Withheld** is Khipu declining to state a
 figure, and the two would meet on every investment line.
 
-**Tax classification**:
-What one jurisdiction treats a Security as for tax: in Germany an equity, mixed
-or real-estate fund, another fund, or no fund at all; in the United Kingdom a
-reporting or non-reporting offshore fund. One per Security and jurisdiction,
-carried with who said so: a Source, the reader, or a model's proposal the
-reader confirmed. Never read off the Security's name.
-_Avoid_: Tax class — the German Steuerklasse already uses it. Asset class — what
-a fund holds, which is a different question with a different answer.
-
 **Ownership share**:
-The part of an Account or a Property that belongs to the reader, for the forms
-that are filed per person. A joint account held half each puts half of its
-interest on each person's form. Defaults to all of it, and every Form input
-drawn from a shared one says the share it applied.
+The part of an Account or a Property that belongs to the reader. A joint account
+held half each is half the reader's. Defaults to all of it.
 _Avoid_: Stake, split — a split already divides one Transaction between
 Categories.
-
-**Work expense**:
-A Transaction the reader confirmed they spent for their job, with the share of
-it that was for work. Only the reader's confirmation makes one: a model may
-propose a Transaction, and a proposal is no figure until confirmed. It stays in
-spending, unlike a Claimed transaction, and a Transaction cannot be both.
-_Avoid_: Deduction, write-off — both suggest a saving, and Khipu never states
-one. Claimed transaction — that is a Property's, and leaves spending.
 
 ### Whose money the figures cover
 

@@ -19,13 +19,13 @@ import type { PropertyRow } from "@/lib/property/present";
    runs reported green over the states they could not reach.
 
    THE OPTIONS ARE THE REAL ONES, not a fixture. `propertyFormOptions()` reads
-   the jurisdiction packs and nothing else — no database, no scope — so the
+   the ISO country list and nothing else — no database, no scope — so the
    country list the dialog offers is the country list under test. A hand-written
    pair of countries would have been a second answer to a question the app
    already answers.
 --------------------------------------------------------------------------- */
 
-const options = propertyFormOptions();
+const options = propertyFormOptions("EUR");
 
 const row = (over: Partial<PropertyRow> = {}): PropertyRow => ({
   id: 1, name: "Beethovenstraße 12", countryCode: "DE", region: "BE",

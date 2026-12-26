@@ -74,8 +74,8 @@ because you make decisions on what it tells you. So:
 - "We haven't imported that account" and "you spent nothing" look different on
   screen.
 - All the maths is plain code, so the same data gives the same totals every
-  time. AI can suggest a categorisation rule or a savings goal for you to
-  approve, but it never calculates a figure.
+  time. Khipu never sends your data to an AI model. If you want a model's help,
+  point your own agent at Khipu's API with a token you create.
 
 The longer version is in [what the numbers mean](docs/concepts/what-the-numbers-mean.md).
 
@@ -133,8 +133,6 @@ to:
   server and never leaves it
 - Yahoo Finance, openFIGI and the European Central Bank, for prices and exchange
   rates (only instrument and currency codes are sent)
-- an AI model through OpenRouter, only if you turn the AI features on, and you
-  can read the exact text it would send before you send it
 
 ## More screenshots
 
@@ -155,15 +153,11 @@ to:
       <img alt="Transactions: what is left to sort, one merchant at a time" src="docs/assets/screenshots/transactions-light.png">
     </picture><br><sub><b>Transactions</b>: what is left to sort, one merchant at a time</sub></td>
     <td width="50%" valign="top"><picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/insights-dark.png">
-      <img alt="Insights: what is worth acting on, ranked by what it costs you" src="docs/assets/screenshots/insights-light.png">
-    </picture><br><sub><b>Insights</b>: what is worth acting on, ranked by what it costs you</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/sources-dark.png">
       <img alt="Sources: every account, how it arrives and how fresh it is" src="docs/assets/screenshots/sources-light.png">
     </picture><br><sub><b>Sources</b>: every account, how it arrives and how fresh it is</sub></td>
+  </tr>
+  <tr>
     <td width="50%" valign="top"><picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/palette-dark.png">
       <img alt="The command palette: any page, account or search, from the keyboard" src="docs/assets/screenshots/palette-light.png">

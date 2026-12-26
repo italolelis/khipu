@@ -27,6 +27,11 @@ equity, goals and retirement, the jurisdiction/profile model, the overview and
 service layer, Postgres in production, multi-tenancy and Khipu's own sign-in
 pages.
 
+**Since the core split** ([#182](https://github.com/italolelis/khipu/pull/182),
+December 2026), the model calls, Tax and its jurisdiction packs, Goals with
+Retirement, the Insurance placeholder and `/insights` have left core (ADR-0043,
+ADR-0044). The audit above predates that where it names them.
+
 **Prototype-grade.** Everything below not marked DONE.
 
 **Known gaps carried from earlier work**
@@ -41,7 +46,7 @@ pages.
   than restating it. It stays at page level deliberately — pushed into a
   per-view arrangement it would either repeat on every view or vanish from
   most, and the second is how a reader trusts a number the app disclaimed.
-- Insurance is the one stub screen left (§ 2.11). Goals shipped (§ 2.3), and
+- The Insurance stub and Goals left core with ADR-0044 (§ 2.11, § 2.3).
   Property renders `propertyPresentation` with an `[id]` detail route behind it.
 - The Trading 212 key lacks the `account` scope, so cash balance is missing.
 
@@ -62,15 +67,16 @@ tab is a table of contents, not an overview. It should carry at most six
 figures and the things that changed.
 
 ### 1.2 Next best actions, everywhere — DONE
-**Built:** `lib/signals.ts` produces findings across cash, portfolio, tax,
-income, commitments, data, off-track Goals (khipu-private#64) and, since khipu-private#360, property,
-retirement and employer equity. The ones worth money are ranked by
-`annualValue`; the rest by severity, kept apart. They live on `/insights`
-(ADR-0006), and the overview's Attention cards carry money first, then the
-critical and high ones, four at most — a rule that did not change to admit the
-new areas.
+**Built:** `lib/signals.ts` produces findings across cash, portfolio, income,
+commitments, data and, since khipu-private#360, property and employer equity. The
+ones worth money are ranked by `annualValue`; the rest by severity, kept apart.
+The overview's Attention cards carry money first, then the critical and high
+ones, four at most, and the whole ranked report is read through `GET /signals`
+and `get_signals` over MCP. Tax, off-track Goals (khipu-private#64) and Retirement
+findings left with those features (ADR-0044), and `/insights`, the page that
+listed every finding (ADR-0006), was removed in #174; Insights rebuilt is §1.6.
 
-The three new areas are each one pure module, read from the page's own read
+The areas khipu-private#360 added are each one pure module, read from the page's own read
 model so a finding never disagrees with its page, and all of them are worth
 attention (a severity, never an `annualValue`, so `totalOnTheTable` is
 untouched):
@@ -79,21 +85,22 @@ untouched):
   Instalment (`critical`, one per property), a fixed rate ending within twelve
   months with the balance to refinance in the Loan's own currency, and a large
   Instalment due within ninety days.
-- **Retirement** (khipu-private#363, `lib/goals/retirement-signal.ts`): a Shortfall, silent
-  on a surplus and on every withheld reading.
+- **Retirement** (khipu-private#363): a Shortfall finding. REMOVED with Retirement by
+  ADR-0044.
 - **Equity** (khipu-private#364, `lib/equity-signal.ts`): a vesting cliff within ninety days,
-  and a Scenario resting on a Share price over a year old.
+  and a Scenario resting on a Share price older than the reader's
+  `equityPriceAgeDays` (a year by default), the limit the Grant page uses.
 
 The area itself (khipu-private#361) is the `Domain` value, the icon per area and an
 extensible-enum value on `GET /signals`. The close-out (khipu-private#365) proves it on one
-store: the findings reach the Attention cards and `/insights` and come back from
-the API, with the ranking asserted.
+store: the findings reached the Attention cards and `/insights` (since removed)
+and came back from the API, with the ranking asserted.
 
 **Out of scope, by the spec (khipu-private#360):** an annual value for any of these findings;
 property returns, IRR and the tax shield (§ 2.5's unbuilt half); thresholds as
 reader preferences; equity financing-round news as a finding, which has no
 persisted event to rank; insurance (§ 2.11) and household (#3) findings; and a
-model producing any of them. Nor is `/insights` grouped by area — an area shows
+model producing any of them. Nor was `/insights` grouped by area — an area shows
 as its icon's accessible name, and as `data-domain` on an Attention card.
 
 The original brief: recommendations should span cash, portfolio, property, tax,
@@ -168,6 +175,34 @@ a navigation and is deliberately generic, but nothing covers a slow section
 inside a rendered page — Portfolio's `analysePerformance` is the most expensive
 computation in the app at 331ms and has no Suspense boundary of its own.
 
+### 1.6 Insights, rebuilt
+
+The `/insights` page is removed in the core split (spec #170, ADR-0043), because
+its design was poor and its findings could be better, and keeping a weak page in
+the meantime is worse than having none. This entry is the reset, not an
+abandonment: the design and the quality of the findings will both be redone.
+
+**It starts from `lib/signals.ts`**, which stays. The findings engine is
+deterministic and tested, ranks by `annualValue` and then by severity (§ 1.2),
+and is still served by the `signals` Operation and the MCP tool `get_signals`, so
+a reader's agent can read the findings while no page shows them. The Tax and
+Goals producers leave with their features; the others stay as they are.
+
+What a rebuild has to settle, and none of it is settled yet:
+
+- **Which findings are worth a reader's attention at all.** Measure each producer
+  against real data before designing a surface for it: how often it fires, how
+  often it is acted on, and how often it is wrong.
+- **Where findings live.** A page of their own, or each finding on the page whose
+  figure it is about, with the Overview's Attention cards as the summary.
+- **No model in it.** ADR-0043 holds: a finding is computed, and narration over it
+  is the reader's own agent's job, through MCP.
+
+**The hard part:** findings a reader trusts. Twelve amber badges is not advice
+(AGENTS.md § Goals), and a finding that is wrong once teaches the reader to ignore
+the rest. The rebuild is judged on how few findings it shows and how often they
+are right, not on how many areas it covers.
+
 ---
 
 ## 2. Money features
@@ -239,8 +274,9 @@ one-offs the app already identifies — turns a chore into a confirmation.
 Rollover behaviour (does an underspend carry?) must be a per-category choice,
 because groceries and holidays behave differently.
 
-### 2.3 Goals — DONE
-khipu-private#55–khipu-private#61 and khipu-private#64. Pace, the monthly funding still required, and whether the set
+### 2.3 Goals — REMOVED by ADR-0044
+**Removed from core in #173 ([#182](https://github.com/italolelis/khipu/pull/182)).**
+What follows is what was built, kept as history: khipu-private#55–khipu-private#61 and khipu-private#64. Pace, the monthly funding still required, and whether the set
 fits within one surplus — emergency fund first, and what breaks first if it does
 not (`lib/goals/plan.ts`).
 
@@ -251,8 +287,9 @@ monthly contribution, and whether it is still reachable.
 can be jointly impossible against one surplus. The view has to allocate the
 real surplus across goals and show what breaks.
 
-### 2.4 Goal recommendation from the profile — DONE
-khipu-private#286–khipu-private#301 and ADR-0013. The candidate ladder (emergency fund, high-interest
+### 2.4 Goal recommendation from the profile — REMOVED by ADR-0044
+**Removed with Goals, and its model proposal by ADR-0043, which supersedes
+ADR-0013.** What follows is history: khipu-private#286–khipu-private#301 and ADR-0013. The candidate ladder (emergency fund, high-interest
 debt, idle cash, sinking funds, the retirement gap) is computed in TypeScript.
 A model proposes from it, a validator holds it to the ladder, and each
 suggestion is accepted one click at a time.
@@ -289,8 +326,10 @@ to rate and vacancy.
 **The hard part:** an honest downside case. Any model will show a good IRR with
 optimistic rent growth. The output has to lead with what has to go right.
 
-### 2.7 Retirement — DONE
-khipu-private#60, khipu-private#62, khipu-private#63, khipu-private#65, khipu-private#66 and khipu-private#284. A Retirement reading under Goals, with
+### 2.7 Retirement — REMOVED by ADR-0044
+**Removed with Goals, which held it.** Pensions stay, on Net worth, and
+the retirement preferences stay stored for a later feature, read by nothing
+today. What follows is history: khipu-private#60, khipu-private#62, khipu-private#63, khipu-private#65, khipu-private#66 and khipu-private#284. A Retirement reading under Goals, with
 Reported and Funded pensions, state provision as future income (never a
 balance), the projected pot with its assumptions beside it, and the shortfall in
 today's money.
@@ -374,9 +413,10 @@ more than its features:
 
 ### 2.11 Insurance — a lens over Commitments, not a second store
 
-**Not started.** `/insurance` is a `Stub`, and its status in `lib/navigation.ts`
-is `soon`. The one piece that exists is underneath: `insurance` is a kind of
-Commitment in `lib/subscriptions/kinds.ts`, which is what this design reads.
+**Not started, and out of core.** The `/insurance` stub was removed in #173
+(ADR-0044); this design is kept for whichever plugin takes it up. The one
+piece that exists is underneath: `insurance` is a kind of Commitment in
+`lib/subscriptions/kinds.ts`, which is what this design reads.
 
 A policy is already a recurring commitment: premium, cycle, notice period,
 minimum term, rollover. All of that machinery exists and is the subtlest code in
@@ -394,9 +434,9 @@ profile.
 **The coverage gauge is the one thing worth taking from getquin here.** Theirs
 reads *"2/3 · Attention required · missing 1 essential insurance"* against a short
 list of what everyone needs — health, private liability — and what a worker needs,
-like occupational disability. It is a real finding stated as a fraction, and the
-jurisdiction packs are already the right home for the list, since which policies
-are essential is a fact about where you live.
+like occupational disability. It is a real finding stated as a fraction, and which
+policies are essential is a fact about where you live, so the list belongs with
+whatever knows the reader's country (the jurisdiction packs left core with #177).
 
 **What is refused is the button beside it.** getquin puts *"Request free
 consultation"* against the gap it just found, which is the gap being monetised —
@@ -590,9 +630,9 @@ known.
 A yearly story of the reader's money in cards, frozen once wrapped. Designed in
 `docs/research/wrapped-proposal.md`, decided in ADR-0042, prototyped on the
 `prototype/wrapped-designs` branch. **Built for 2026** (spec #149): the snapshot
-and its API and MCP tools, the story at `/insights/wrapped/{year}` with its ten
-cards and eight animals, the share image, the Overview notice and the Insights
-listing. The 2026 design folder is pinned by a hash test. See
+and its API and MCP tools, the story at `/account/wrapped/{year}` (it was under
+`/insights` until #172) with its ten cards and eight animals, the share image, the
+Overview notice and the list of years on Account's Wrapped tab. The 2026 design folder is pinned by a hash test. See
 [Wrapped](concepts/wrapped.md). Left for v2: net worth over the year, which has no
 history to draw from, and a model telling the story.
 

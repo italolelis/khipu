@@ -3,10 +3,11 @@ import { test } from "node:test";
 import { all, attr, element, FORBIDDEN, mockNavigation, privacyContract, reading, render, text } from "./render";
 /* --- #157 --- */
 import { SHARE_ALLOW_LIST } from "@/lib/wrapped/facts";
+import { NO_BENCHMARKS } from "@/lib/wrapped/benchmarks";
 /* --- end #157 --- */
 import { known, wrapped, withheld } from "./wrapped-fixture";
 
-mockNavigation("/insights/wrapped/2026");
+mockNavigation("/account/wrapped/2026");
 
 const { WrappedStory, PreWrap } = await import("@/views/Wrapped");
 
@@ -94,7 +95,7 @@ test("the player: a tab per card, a polite live region, a close that leads back 
   assert.match(html, /role="tablist"/);
   assert.match(html, new RegExp(`aria-live="polite"[^>]*>Card 1 of ${cards}: Your year in money<`));
   const close = element(html, 'aria-label="Close Wrapped"')!;
-  assert.equal(attr(close, "href"), "/insights");
+  assert.equal(attr(close, "href"), "/account/wrapped", "closing goes back to the list of years on Account (#172)");
   assert.match(html, /aria-label="Pause"/);
 });
 
@@ -160,12 +161,12 @@ test("before the reader wraps, the page says what pressing Wrap does and offers 
   const html = render(<PreWrap year={2026} today="2026-12-23" sources={[]} />);
   assert.match(html, /<button[^>]*>Wrap 2026<\/button>/);
   assert.match(reading(html), /stays as it is/);
-  assert.match(html, /href="\/insights"/);
+  assert.match(html, /href="\/account\/wrapped"/);
   assert.doesNotMatch(html, FORBIDDEN);
 });
 
 test("privacy mode masks every amount on every card, and the reader's own setting turns it on", (t) => {
-  privacyContract(t, "/insights/wrapped/[year]", () => render(<WrappedStory snapshot={wrapped()} />));
+  privacyContract(t, "/account/wrapped/[year]", () => render(<WrappedStory snapshot={wrapped()} />));
   const html = render(<WrappedStory snapshot={wrapped()} privacy />);
   assert.match(html, /<main data-privacy=""/);
   assert.match(html, /data-slot="money" tabindex="0"/);
@@ -557,7 +558,10 @@ test("a snapshot without a personality plays no personality card", () => {
   assert.equal(cardOf(html, "personality"), null);
 });
 
-test("the population line: Germany's figure under the money card, with its source and date, and none without a pack figure", () => {
+/* FROZEN MEANS FROZEN (#177, ADR-0042). A year wrapped while the Tax pack was in core stored
+   Germany's figure and keeps drawing it; a year wrapped since stores `NO_BENCHMARKS` and draws
+   no population line. */
+test("the population line: a frozen year draws the figure it stored, with its source and date; a new year stores none and draws none", () => {
   const de = cardOf(render(<WrappedStory snapshot={{ ...wrapped(), benchmarks: GERMAN_BENCHMARKS }} />), "money")!;
   const line = "Households in Germany saved 10.1% of their disposable income in 2025, according to Destatis";
   assert.ok(face(de).includes(`${line}.`), face(de));
@@ -565,7 +569,7 @@ test("the population line: Germany's figure under the money card, with its sourc
   assert.match(howOf(de), /published 25 August 2026/);
   assert.match(howOf(de), /rough comparison/);
 
-  const none = cardOf(render(<WrappedStory snapshot={wrapped()} />), "money")!;
+  const none = cardOf(render(<WrappedStory snapshot={{ ...wrapped(), benchmarks: NO_BENCHMARKS }} />), "money")!;
   assert.doesNotMatch(face(none), /Households/);
   assert.ok(!srList(none).some((l) => l.includes("Households")));
   assert.doesNotMatch(howOf(none), /Destatis/);

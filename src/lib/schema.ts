@@ -395,22 +395,6 @@ export const pensionSchema = z.object({
   note: z.string().optional(),
 });
 
-export const goalSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
-  target: money,
-  targetDate: isoDate.optional(),
-  note: z.string().optional(),
-  /**
-   * The accounts whose balance IS this Goal's progress.
-   *
-   * NO `current` FIELD, AND ITS ABSENCE IS THE DESIGN. Progress is derived from
-   * these on read; a figure carried here would be a second answer, free to
-   * disagree with the money it describes.
-   */
-  fundedBy: z.array(z.string().min(1)).default([]),
-});
-
 /** A point-in-time net worth observation, for the trend chart. */
 export const netWorthPointSchema = z.object({
   date: isoDate,
@@ -425,7 +409,8 @@ export const financeSchema = z.object({
     owner: z.string().optional(),
     currency: z.string().length(3).default("EUR"),
     updatedAt: isoDate.optional(),
-    /** Marginal tax rate as a percentage — used for after-tax framing. */
+    /** Accepted so an older dashboard file still parses, and ignored: the marginal
+        rate left with the Tax pack (#177), and nothing stores it now. */
     marginalRate: z.number().optional(),
     /**
      * The user's thresholds, carried alongside the figures.
@@ -445,7 +430,6 @@ export const financeSchema = z.object({
   loans: z.array(loanSchema).default([]),
   properties: z.array(propertySchema).default([]),
   pensions: z.array(pensionSchema).default([]),
-  goals: z.array(goalSchema).default([]),
   netWorthHistory: z.array(netWorthPointSchema).default([]),
 });
 
@@ -458,7 +442,6 @@ export type Holding = z.infer<typeof holdingSchema>;
 export type Loan = z.infer<typeof loanSchema>;
 export type PropertySummary = z.infer<typeof propertySchema>;
 export type Pension = z.infer<typeof pensionSchema>;
-export type Goal = z.infer<typeof goalSchema>;
 export type FinanceData = z.infer<typeof financeSchema>;
 
 export type ParseResult =

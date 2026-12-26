@@ -62,9 +62,6 @@ adding another:
   `<SectionTabs section="property" />`; each tab is a page that names its reading to
   one shared server component, and the reading goes to the Service so the tab computes
   only what it shows. A legacy `?view=` redirect is `redirectLegacyTab(section, search, on)`.
-  A Tax year (`/tax/2025`) is the second dynamic nav and draws its strip in the shared
-  server component instead (`components/tax/TaxReading.tsx`), because a year with no
-  pack has no tabs and only the read can tell; its tabs redirect to the year's Overview.
 - The tab pages are the first routes the page-contract loop walks that a static list
   cannot name: `CONTRACT_WALK` in `tests/smoke.spec.ts` carries `/property/:first/<tab>`
   and resolves the first record from the list route when it runs, skipping when none
@@ -198,7 +195,7 @@ strip and the rail draws nothing under either row.
 - **A tab reads only its own panel.** `getSettings(ctx, { panel })` runs that panel's
   reads and `expectPanel` narrows the result; the old single read built all five
   because a hash never reaches the server. `settings-cost.test.ts` scans every panel
-  page for the expensive imports (`ruleDrift`, `listSecurities`, `previewSnapshot`).
+  page for the expensive imports (`ruleDrift`, `listSecurities`).
 - **`/settings#hash` still lands, for the panels that are still Settings'.** A
   fragment cannot be redirected on the server, so `SectionTabs` replaces it with the
   route in the browser. `#rules` names no Settings panel any more and is left where
@@ -265,8 +262,8 @@ and Committed (the future) would silently ignore it.
 
 ### Sources is a row above the groups, and its count is the page's figure (#103, ADR-0038)
 
-`SOURCES` sits in the ungrouped head of the rail beside Overview and Insights, where
-Import was; Accounts (last in Money) is gone as a row and `/accounts` is a line in
+`SOURCES` sits in the ungrouped head of the rail beside Overview (and beside Insights,
+until #174 removed it), where Import was; Accounts (last in Money) is gone as a row and `/accounts` is a line in
 `MOVED_ROUTES`. Import is not a rail row either: it is Sources' second tab (#116, below), so
 `IMPORT` is gone from `navigation.ts` and `/sources/import` is named by the app bar through the
 longest prefix, `/sources`. `frame.test.ts` holds the head of the rail as a named list.
@@ -304,8 +301,8 @@ a narrower store read or none, not a cache across requests (AGENTS.md § Models,
 
 **No balance is drawn on Sources.** The balance column, the converted and positions
 lines and the "summed from" note left with it; Net worth is the one place a balance is
-drawn. A route that carries a count needs its row in `RAIL_COUNT_ROWS`, and Insights
-still is not in it.
+drawn. A route that carries a count needs its row in `RAIL_COUNT_ROWS`; Insights was never
+in it, and #174 removed the row itself.
 
 ### Sources is three tabs: Accounts, Import and Connections (#116, ADR-0038)
 
@@ -353,7 +350,7 @@ somewhere.
 
 - **Its places are the navigation table**, built by `placeEntries` in `lib/command-palette.ts`:
   every rail row, the avatar's two doors, and every tab of a static section at the address
-  `subHref` gives it. A record's readings (Property, a tax year) are left out, because they
+  `subHref` gives it. A record's readings (Property's) are left out, because they
   need a record the palette cannot name. `command-palette.test.ts` walks `SUB_NAVS` and fails
   if a tab is missing, so adding a tab adds it here with no list to edit.
 - **Accounts and Sources come from the frame** (`Frame.directory`), from the same memoised

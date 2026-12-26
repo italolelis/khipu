@@ -309,7 +309,7 @@ test("THE TREND SAYS WHERE IT STARTS, and never compares scores measured on diff
   assert.match(unlike, /not comparable with/, "a score out of fewer points was compared as if it were the same score");
 });
 
-test("…AND ITS SENTENCE AND WORKINGS STAY ON INSIGHTS, a click away rather than on the home screen", () => {
+test("…AND ITS SENTENCE AND WORKINGS STAY OFF THE HOME SCREEN", () => {
   const read = reading(draw());
   assert.doesNotMatch(read, /€24,000 is sitting at 0\.01%/, "the finding's sentence is back on the overview");
   assert.doesNotMatch(read, /€24,000 liquid/, "its workings are back on the overview");
@@ -620,7 +620,7 @@ test("THE BANNER LEADS WITH WHAT IS WORTH MOST, holds at most four cards, and co
   const cards = [...html.matchAll(/data-card="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(cards, ["idle-cash", "fee", "deadline"], "money first by value, then what is severe");
   assert.match(reading(html), /3 things worth your attention/);
-  assert.match(reading(html), /All 3 on Insights/);
+  assert.doesNotMatch(html, /href="\/insights"/, "a card or the heading still points at the removed page (#174)");
   // and the date in a finding's title is the reader's date, not an ISO string
   pageContract(html, "/ with a dated finding");
 });
@@ -650,11 +650,11 @@ test("A SEVERE FINDING FROM EACH NEW AREA IS A CARD, with its area's icon and na
     };
   };
   const taken = new Set(
-    (["cash", "portfolio", "tax", "income", "commitments", "data"] as const).map((d) => cardOf(d).icon),
+    (["cash", "portfolio", "income", "commitments", "data"] as const).map((d) => cardOf(d).icon),
   );
   assert.equal(taken.has(undefined), false, "an existing area's card lost its icon");
 
-  for (const [domain, label] of [["property", "Property"], ["retirement", "Retirement"], ["equity", "Equity"]] as const) {
+  for (const [domain, label] of [["property", "Property"], ["equity", "Equity"]] as const) {
     const c = cardOf(domain);
     assert.match(c.card, new RegExp(`A ${domain} finding`), `${domain} drew no card`);
     assert.match(c.card, /critical priority/);
@@ -665,7 +665,7 @@ test("A SEVERE FINDING FROM EACH NEW AREA IS A CARD, with its area's icon and na
   }
 });
 
-test("THE BANNER'S HEADING NEVER CONTRADICTS ITS LINK: findings on Insights, none pressing, says so", () => {
+test("THE BANNER'S HEADING NEVER DENIES THE REPORT: findings in it, none pressing, says so", () => {
   const html = draw({
     data: data({
       signals: {
@@ -677,8 +677,26 @@ test("THE BANNER'S HEADING NEVER CONTRADICTS ITS LINK: findings on Insights, non
   });
   const read = reading(html);
   assert.match(read, /Nothing pressing right now/);
-  assert.doesNotMatch(read, /Nothing needs you/, "not beside a link to a finding");
-  assert.match(read, /Open Insights/);
+  assert.doesNotMatch(read, /Nothing needs you/, "the report has a finding in it");
+});
+
+test("A FINDING THAT NAMES NO PAGE IS A CARD, NOT A LINK BACK TO THE OVERVIEW (#174)", () => {
+  /* It opened `/insights` until that page left, and `/insights` now redirects to `/`:
+     a link from the overview to the overview goes nowhere. */
+  const html = draw({
+    data: data({
+      signals: {
+        worthMoney: [signal({ id: "nowhere", href: undefined })],
+        worthAttention: [], totalOnTheTable: 570, currency: "EUR",
+      },
+    }),
+  });
+  const open = html.match(/<[a-z]+[^>]*data-card="nowhere"[^>]*>/)?.[0] ?? "";
+  assert.ok(open, "the card was not drawn");
+  assert.match(open, /^<div/, "a finding with no page was drawn as a link");
+  assert.doesNotMatch(open, /href=/);
+  const linked = draw().match(/<[a-z]+[^>]*data-card="idle-cash"[^>]*>/)?.[0] ?? "";
+  assert.match(linked, /^<a[^>]*href="\/networth"/, "and one that names a page still opens it");
 });
 
 
@@ -764,7 +782,7 @@ test("WRAPPED: a ready year is one notice under the figures, with a way in and a
   const n = notice(html);
   assert.ok(n, "the notice is drawn");
   assert.match(text(n), /Your 2026 is ready to wrap/);
-  assert.match(n, /href="\/insights\/wrapped\/2026"/);
+  assert.match(n, /href="\/account\/wrapped\/2026"/);
   assert.match(n, /<button[^>]*>[^]*Dismiss/);
   assert.ok(html.indexOf('data-slot="hero-card"') < html.indexOf('data-slot="wrapped-notice"'),
     "under the figure, never above it");

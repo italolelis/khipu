@@ -3,8 +3,7 @@
 
    WHY THESE EXIST. A number written once is read on every later page load, and
    several loops in this codebase walk one step per unit of it: a vesting period
-   builds one tranche per interval, a loan builds one row per month, a Goal's
-   monthly pace walks the calendar to its date. With no bound, one small write
+   builds one tranche per interval and a loan builds one row per month. With no bound, one small write
    made every later read run for seconds to minutes (or throw) on the one Node
    event loop every user of the instance shares — and the stored value kept
    breaking the page until somebody found and edited it.
@@ -26,29 +25,13 @@ export const MAX_LOAN_TERM_MONTHS = 600;
 /** A vesting period, in months: fifty years. Plans run four years; a founder's may reach ten. */
 export const MAX_VESTING_MONTHS = 600;
 
-/** The earliest and latest year a Goal's target date may name. Nobody plans past 2200 or from before 1900. */
-export const MIN_PLAN_YEAR = 1900;
-export const MAX_PLAN_YEAR = 2200;
-
-/** Is a `YYYY-MM-DD` string's year one a plan may name? Shape only; callers check it is a real date. */
-export const inPlanYears = (iso: string): boolean => {
-  const y = Number(iso.slice(0, 4));
-  return y >= MIN_PLAN_YEAR && y <= MAX_PLAN_YEAR;
-};
-
-/**
- * The earliest tax year Khipu will build a pack for. The same floor
- * `work-expenses.ts` already applies to its own years.
- */
-export const MIN_TAX_YEAR = 1900;
-
 /** Parts one transaction may be split into. The REST schema's `maxItems` for the same list. */
 export const MAX_SPLIT_PARTS = 50;
 
 /** A transaction's description or counterparty. `TransactionCreate` in `api/openapi.yaml` caps both at this. */
 export const DESCRIPTION_MAX_CHARS = 500;
 
-/** A free-text note on a transaction, split part or tax document. `TransactionCreate.note` in `api/openapi.yaml`. */
+/** A free-text note on a transaction or split part. `TransactionCreate.note` in `api/openapi.yaml`. */
 export const NOTE_MAX_CHARS = 2_000;
 
 /**

@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import {
-  INSIGHTS, NAV_GROUPS, OVERVIEW, SOURCES, inItem, railCount, type NavItem, type RailCounts,
+  NAV_GROUPS, OVERVIEW, SOURCES, inItem, railCount, type NavItem, type RailCounts,
 } from "@/lib/navigation";
 import { AccountMenu } from "@/components/chrome/account-menu";
 import { TONE_TEXT } from "@/components/ui/tone";
@@ -25,7 +25,6 @@ import { cn } from "@/lib/utils";
      Overview
      MONEY      Cashflow, Budget, Transactions, Subscriptions
      WEALTH     Net worth, Portfolio, Property, Equity
-     PLAN       Goals, Insurance
      [avatar] name        Account, Settings and Sign out, behind it (#102)
 
    THE WIDTHS AND THE BREAKPOINT ARE MEASURED. `FRAME` in `lib/navigation.ts` holds
@@ -42,8 +41,9 @@ import { cn } from "@/lib/utils";
    COUNTS COME FROM THE FRAME'S OWN DATA, as a prop, so the rail reads nothing and
    polls nothing: a poll is a route handler, and a server action's reply re-renders
    the page (AGENTS.md § Performance). WHICH rows may carry one is a table
-   (`RAIL_COUNT_ROWS` in `lib/navigation.ts`), not a condition in this file, and
-   Insights is deliberately absent from it. The second count is Sources' stale
+   (`RAIL_COUNT_ROWS` in `lib/navigation.ts`), not a condition in this file, and a
+   row is absent from it unless its count means something (Insights was the row it
+   was written to refuse, until #174 removed it). The second count is Sources' stale
    count (#103), fed through the same prop.
 
    NOTHING WAS ADDED TO THE TRAILING CLUSTER. The collapse toggle belongs to the rail
@@ -69,7 +69,7 @@ export function SectionRail({
 
   /* BRING THE CURRENT ROW INTO VIEW, which only matters on the phone strip and
      matters a lot there: eleven sections scroll sideways, the strip starts at
-     Overview, and a reader on Insurance opened a page whose navigation showed them
+     Overview, and a reader on the last section opened a page whose navigation showed them
      four sections they were not in and none they were. Down a column every row is
      already visible, so this is a no-op there.
 
@@ -163,10 +163,6 @@ export function SectionRail({
       </div>
 
       {row(OVERVIEW)}
-      {/* PAIRED WITH OVERVIEW, ABOVE THE GROUPS. Overview is where things stand
-          and this is what to do about it; both are questions asked of every part
-          of the money at once, so neither belongs under a group heading. */}
-      {row(INSIGHTS)}
       {/* ABOVE THE GROUPS AND OUTSIDE THEM. Sources is not one of the money
           readings, it is where money gets in for all four, and the only row here
           about the DATA rather than about the money: how fresh it is, and what to

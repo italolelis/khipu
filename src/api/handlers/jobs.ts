@@ -25,7 +25,6 @@ import {
   listJobs as listJobsOp, requestPriceRefresh as requestPriceRefreshOp, type JobView,
 } from "@/services/jobs";
 import { apiBaseOf } from "../dispatch";
-import { adviceResultToWire } from "./advice";
 import { need, type Handler } from "../handler-types";
 import { writeCall, type WriteCall, deleted } from "./writes";
 import type { components } from "../generated/openapi";
@@ -88,11 +87,8 @@ export const getJob: Handler<"getJob"> = async ({ request, ctx, path }) =>
   ({ status: 200, body: toWire(await getJobOp(need(ctx), { id: path.id }), request) });
 
 export const getJobResult: Handler<"getJobResult"> = async ({ ctx, path }) => {
-  const { kind, result } = await getJobResultOp(need(ctx), { id: path.id });
-  /* An `advice` job's result is the advice, in the one wire shape `GET /advice` uses:
-     its enum words and its instant are not what a structural rename would produce. */
-  const wire = adviceResultToWire(kind, result) ?? snakeKeys(result);
-  return { status: 200, body: wire as components["schemas"]["JobResult"] };
+  const { result } = await getJobResultOp(need(ctx), { id: path.id });
+  return { status: 200, body: snakeKeys(result) as components["schemas"]["JobResult"] };
 };
 
 export const dismissJob: Handler<"dismissJob"> = async ({ ctx, path, query, headers }) => {

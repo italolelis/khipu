@@ -30,10 +30,6 @@
  * cache join it with the batches that migrate them.
  */
 import type { AccountWrites } from "./accounts";
-/* --- wip/147-ai-goals --- */
-import type { AdviceStore, AiCallStore } from "./ai";
-import type { GoalWrites } from "./goals";
-/* --- end wip/147-ai-goals --- */
 import type { CategoryWrites } from "./categories";
 import type { MetaStore } from "./meta";
 import type { PeriodWrites } from "./periods";
@@ -57,7 +53,6 @@ import type { SettingsStore } from "./settings";
 import type { BudgetWrites } from "./budgets";
 import type {
   EmployerWrites,
-  FinancingEventWrites,
   GrantWrites,
   LiquidationWrites,
   TrancheWrites,
@@ -70,7 +65,6 @@ import type { SubscriptionWrites } from "./subscriptions";
 /* --- khipu-private#147 --- */
 import type { OneOffStore } from "./oneoffs";
 import type { PensionStore } from "./pensions";
-import type { StateProvisionStore } from "./state-provisions";
 import type { HealthScoreStore } from "./health-scores";
 import type { AuditWrites } from "./audit";
 import type { TokenWrites } from "./tokens";
@@ -78,10 +72,8 @@ import type { IdempotencyWrites } from "./idempotency";
 import type { StagedImportWrites } from "./staged-imports";
 /* --- end khipu-private#147 --- */
 /* --- #46 --- */
-import type { TaxStore } from "./tax";
 /* --- end #46 --- */
 /* --- #58 --- */
-import type { WorkExpenseStore } from "./work-expenses";
 /* --- end #58 --- */
 /* --- #152 --- */
 import type { WrappedStore } from "./wrapped";
@@ -313,8 +305,6 @@ export interface Store {
   grants: GrantWrites;
   liquidations: LiquidationWrites;
   tranches: TrancheWrites;
-  /** What a financing-news check found, and the fact that it ran. */
-  financingEvents: FinancingEventWrites;
   /** A monthly cap on a category. Three writes and no read; see `./budgets.ts`. */
   budgets: BudgetWrites;
 
@@ -336,39 +326,16 @@ export interface Store {
   oneOffs: OneOffStore;
   /** Reported pensions, read for the read model and upserted by `scripts/seed.ts`. */
   pensions: PensionStore;
-  /** State provision: income arriving, with no value field. Read only by the Retirement reading (khipu-private#63). */
-  stateProvisions: StateProvisionStore;
   /* --- end khipu-private#147 --- */
 
   /* --- #46 --- */
-  /** The Tax pack's reader state: residence by year, line and document marks. See `./tax.ts`. */
-  tax: TaxStore;
   /* --- end #46 --- */
   /* --- #58 --- */
-  /** Work expenses and the model's proposals about them, one row per Transaction. See `./work-expenses.ts`. */
-  workExpenses: WorkExpenseStore;
   /* --- end #58 --- */
   /* --- #152 --- */
   /** Each Wrapped year, frozen when the reader wrapped it and never updated. See `./wrapped.ts`. */
   wrapped: WrappedStore;
   /* --- end #152 --- */
-
-  /* --- wip/147-ai-goals ---------------------------------------------------
-     GOALS, AND THE AI INFRASTRUCTURE TABLES.
-
-     `goals` IS ITS OWN AGGREGATE FOR THE REASON `./periods.ts` ALREADY SETS:
-     a Goal and its funding links are one root and a child table with no
-     existence of its own. `aiCalls` and `advice` are unrelated to it and to
-     each other beyond living in `./ai.ts` together — spend metering has no
-     read here at all, and the cache is one row per `(user, scope)`. Neither
-     reaches `settings`, which already carries the model-preference blob;
-     `./ai.ts`'s header says why a second key/value store here would be the
-     duplication that file exists to avoid.
-  --------------------------------------------------------------------- */
-  goals: GoalWrites;
-  aiCalls: AiCallStore;
-  advice: AdviceStore;
-  /* --- end wip/147-ai-goals --- */
 
   /** The health score's daily snapshots. `./health-scores.ts`; ADR-0008. */
   healthScores: HealthScoreStore;
@@ -530,17 +497,14 @@ export type { BudgetWrites } from "./budgets";
 export type {
   EmployerPatch,
   EmployerWrites,
-  FinancingEventWrites,
   GrantPatch,
   GrantWrites,
   LiquidationWrites,
   NewEmployer,
-  NewFinancingEvent,
   NewGrant,
   NewLiquidation,
   NewTranche,
   StoredEmployer,
-  StoredFinancingEvent,
   StoredGrant,
   StoredLiquidation,
   StoredTranche,
@@ -565,41 +529,30 @@ export type {
 } from "./reporting";
 /* --- end khipu-private#145 --- */
 /* --- wip/147-subs --- */
-export type { SubscriptionCharge, UnattachedCharge, WorkExpenseCandidate } from "./reporting";
+export type { SubscriptionCharge, UnattachedCharge } from "./reporting";
 /* --- end wip/147-subs --- */
 
 /* --- khipu-private#147 --- */
 export type { NewOneOff, OneOffStore, StoredOneOff } from "./oneoffs";
 export type { NewPension, PensionStore, StoredPension } from "./pensions";
-export type {
-  NewStateProvision, StatePeriod, StateProvisionStore, StoredStateProvision,
-} from "./state-provisions";
 /* --- #46 --- */
-export type { StoredDocumentMark, StoredLineMark, StoredTaxOccupation, StoredTaxResidence, TaxStore } from "./tax";
-export type { StoredTaxClassification } from "./tax";
 /* --- end #46 --- */
 export type {
   AccountCounts,
   AccountActivityRow,
   AccountOverviewRow,
   DailyNet,
-  FundingCredit,
   LatestBalance,
 } from "./reporting";
 /* --- end khipu-private#147 --- */
 
 /* --- wip/147-ai-goals --- */
-export type { AdviceStore, AiCallStore, NewAdvice, NewAiCall, StoredAdvice } from "./ai";
-export type {
-  GoalFundingLink, GoalPatch, GoalWrites, NewGoal, StoredGoal,
-} from "./goals";
-export type { AiSpend, TransactionText, UncategorisedTransaction } from "./reporting";
+export type { UncategorisedTransaction } from "./reporting";
 /* --- end wip/147-ai-goals --- */
 
 /* --- wip/147-portfolio --- */
 export type {
   DividendPaymentRow,
-  TaxIncomeRow,
   PerformanceIncome,
   SecurityTrade,
   UncategorisedSpend,

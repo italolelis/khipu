@@ -16,7 +16,6 @@ and audit trail apply. Why it is built that way: `docs/adr/0012-the-mcp-server-i
 | `search_transactions` | One page of filtered transactions (dates, account, category, bucket, text) with `next_cursor`; `count` and `totals` are of the whole filtered set. | `khipu.transactions.read` |
 | `list_accounts` | Accounts with balance and base balance, each `KNOWN` (reported or derived) or `WITHHELD` with a reason. | `khipu.accounts.read` |
 | `get_budgets` | Budgets and whether the plan fits income (withheld when income is unknown). | `khipu.budgets.read` |
-| `list_goals` | Goals with progress, remaining and required per month (withheld without a funding account). | `khipu.goals.read` |
 | `list_subscriptions` | Recurring commitments, most expensive first; an unpriced one has its cost withheld. | `khipu.subscriptions.read` |
 | `create_subscription` | Track a recurring commitment: name, price per charge, currency, billing cycle, billing anchor (`anchor_on`), optional Category and note. Answers with its `id`. Preview, then confirm. | `khipu.subscriptions.write` |
 | `update_subscription` | Change those terms by `subscription_id`; what is left out stays as stored, and `null` clears the Category or the note. | `khipu.subscriptions.write` |
@@ -31,7 +30,6 @@ and audit trail apply. Why it is built that way: `docs/adr/0012-the-mcp-server-i
 | `get_rule_drift` | How many transactions the rules would re-file now. | `khipu.rules.read` |
 | `list_properties` | Properties with their loans; figures known or withheld. | `khipu.property.read` |
 | `get_equity_summary` | Employer equity: scenario, realised and owed, kept apart. Optional `employer_id`. | `khipu.equity.read` |
-| `get_tax_pack` | One Tax year's Form inputs, keyed to form and line, each known or withheld, with any Line override beside Khipu's figure. Never the tax owed. Optional `year`. | `khipu.tax.read` |
 | `get_job` | A background job's state, phase, message and result link, by id. | `khipu.jobs.read` |
 | `get_wrapped` | One wrapped year (`year`), frozen as it was computed the day it was wrapped; withheld figures carry their reason. A year before the Wrapped cutoff, or not wrapped yet, is an error saying which. | `khipu.wrapped.read` |
 | `wrap_year` | Wrap a year: a last sync and price refresh where the token may, then the facts, frozen for good. Returns the job. Asks the owner first, because a year is wrapped once. | `khipu.wrapped.write` |
@@ -41,13 +39,9 @@ and audit trail apply. Why it is built that way: `docs/adr/0012-the-mcp-server-i
 | `merge_categories` | Merge Categories into another, or delete them; the preview reports the whole impact. | `khipu.categories.write` |
 | `update_rule` / `delete_rule` / `reapply_rules` | Change or delete a rule, or re-run all rules; each previews how much history it re-files. | `khipu.rules.write` |
 | `set_budget` / `clear_budget` | Set or remove a Category's monthly budget. | `khipu.budgets.write` |
-| `create_goal` / `update_goal` / `delete_goal` | Manage savings goals; a delete previews what it removes. | `khipu.goals.write` |
 | `start_sync` | Start syncing one Source (`source_id`) or all (`all`); returns the job ids. A Source already syncing is an error naming its job. | `khipu.sources.write` |
 | `refresh_prices` | Start a market price refresh; returns the job. | `khipu.portfolio.write` |
-| `wait_for_job` | Wait at most `max_seconds` (default 20, cap 60) for a job; says FINISHED with the result link, or STILL_RUNNING. Includes a suggestion job's proposals. | `khipu.jobs.read` |
-| `suggest_rules` / `suggest_categories` | Start an AI job proposing rules, or a Category per merchant. Nothing is stored; refused when no model is connected. | `khipu.ai.write`, `khipu.transactions.read`, `khipu.categories.read` |
-| `accept_rule_suggestions` | Create the proposed rules and re-run the ruleset; the preview gives the counts. | `khipu.rules.write`, `khipu.categories.write` |
-| `accept_category_suggestions` | File each named merchant's uncategorised transactions under the chosen Category. Preview, then confirm. | `khipu.transactions.write` |
+| `wait_for_job` | Wait at most `max_seconds` (default 20, cap 60) for a job; says FINISHED with the result link, or STILL_RUNNING. | `khipu.jobs.read` |
 
 Facts that are not recorded are omitted from a result, never `null`.
 

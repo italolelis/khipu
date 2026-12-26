@@ -317,7 +317,7 @@ test("NO WRITE PATH OUTSIDE THIS MODULE MAY SET A CATEGORY'S BUCKET ON CONFLICT"
      bucket column of its own and is entitled to update it — a guard that cries
      about a legitimate write is one somebody eventually deletes. */
   const files = [
-    "src/lib/categories.ts", "src/app/ai/actions.ts", "src/services/ai.ts", "src/app/transactions/actions.ts",
+    "src/lib/categories.ts", "src/app/transactions/actions.ts",
     "scripts/rules.ts", "scripts/seed.ts", "src/services/rules.ts", "src/services/imports.ts",
   ];
 

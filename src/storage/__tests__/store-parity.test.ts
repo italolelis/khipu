@@ -526,8 +526,7 @@ test("THE PROFILE ROW IS ONE READ, and the base currency comes out of it", async
   const saved = await fresh.store.meta.save({ currency: "CHF", residence: "CH" });
   assert.equal(saved.currency, "CHF", "the upsert did not create the row on first save");
   assert.equal(saved.userId, fresh.userId, "the row was written against the wrong user");
-  assert.equal(saved.marginalRateSource, "derived", "the schema default did not apply on insert");
-  assert.equal(saved.marginalRate, null, "nothing was sent, so nothing should be stored");
+  assert.equal(saved.occupation, null, "nothing was sent, so nothing should be stored");
   assert.equal(saved.preferences, null,
     "the JSON columns are unparsed strings on this port — `src/domain/meta.ts` says why");
 
@@ -535,12 +534,10 @@ test("THE PROFILE ROW IS ONE READ, and the base currency comes out of it", async
      A patch is a patch on both adapters: an upsert whose DO UPDATE set every
      column would silently clear the residence a reader entered once, which is
      the kind of loss nothing on screen would report. */
-  const again = await fresh.store.meta.save({ marginalRate: 42.5, marginalRateSource: "manual" });
+  const again = await fresh.store.meta.save({ occupation: "Nurse" });
   assert.equal(again.residence, "CH", "the second save cleared a column it was not given");
   assert.equal(again.currency, "CHF", "the second save cleared a column it was not given");
-  assert.equal(typeof again.marginalRate, "number",
-    "the rate came back as something other than a number");
-  assert.equal(again.marginalRate, 42.5);
+  assert.equal(again.occupation, "Nurse");
 
   /* AND THE ACCOUNT CURRENCIES ARE DISTINCT AND SCOPED. Two accounts in one
      currency is one entry, and the neighbour's currency is not in the answer —
@@ -1304,8 +1301,7 @@ test("EVERY khipu-private#145 COUNT IS A NUMBER, which on Postgres is what `::in
 
   /* AND THE EQUITY COUNT, which is the third `::int` and the one that reaches a
      sentence: `employerRemoval` builds "removing Acme takes 3 grants with it"
-     out of it. `watchNews` is the mirror image — a real `boolean` on Postgres
-     and an `integer` here — so it is asserted beside it. */
+     out of it. */
   const employer = await scope.store.employers.create({ name: `Acme ${randomUUID()}` });
   await scope.store.grants.create({
     employerId: employer.id, kind: "rsu", units: 10, grantedOn: "2024-01-01", currency: "EUR",
@@ -1314,9 +1310,6 @@ test("EVERY khipu-private#145 COUNT IS A NUMBER, which on Postgres is what `::in
   assert.ok(employerRow);
   assert.equal(typeof employerRow.grants, "number", "a count came back as a string");
   assert.equal(employerRow.grants, 1);
-  assert.equal(typeof employerRow.watchNews, "boolean",
-    "the news flag came back as 0/1 rather than false");
-  assert.equal(employerRow.watchNews, false, "the column default, not a 0");
   assert.equal(typeof employerRow.createdAt, "number", "created_at is seconds, as a number");
 
   const [grantRow] = await scope.store.reports.grantRecords();
@@ -1680,7 +1673,6 @@ test("A GRANT COMPOSES SCOPES RATHER THAN WIDENING THEM, on both adapters", asyn
     await scope.store.grants.remove(9_999_999);
     await scope.store.liquidations.remove(9_999_999);
     await scope.store.tranches.remove(9_999_999);
-    await scope.store.financingEvents.removeFor(other.employer.id);
 
     /* A BUDGET IS THE ONE WRITE HERE THAT REFUSES RATHER THAN MISSING, and the
        difference is the foreign key. The seven above delete or update nothing

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ACCOUNT_NAV, EQUITY_NAV, FRAME, GOALS_NAV, INSIGHTS, NAV_GROUPS, OVERVIEW, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SOURCES_NAV, SUB_NAVS, TAX_NAV, subHref } from "../src/lib/navigation";
+import { ACCOUNT_NAV, EQUITY_NAV, FRAME, NAV_GROUPS, OVERVIEW, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SOURCES_NAV, SUB_NAVS, subHref } from "../src/lib/navigation";
 import { leadsWithGreeting, leadsWithTitle, TITLE_ROUTES } from "../src/lib/page-contract";
 import { PRIVACY_EXEMPT } from "../src/lib/privacy-exempt";
 import { amountPattern } from "../src/lib/format";
@@ -108,8 +108,8 @@ const nothingRecorded = (page: Page) =>
 const rail = (page: Page) => page.getByRole("navigation", { name: "Sections" });
 
 /**
- * THE PHONE'S NAVIGATION (#110): a bottom bar of Overview, one button per group, and
- * Insights, each group opening a sheet of its sections. Below `sm` the sidebar is
+ * THE PHONE'S NAVIGATION (#110): a bottom bar of Overview and one button per group,
+ * each group opening a sheet of its sections. Below `sm` the sidebar is
  * `display: none`, so `rail(page)` finds nothing there and this finds the one that is
  * in the accessibility tree.
  */
@@ -120,8 +120,8 @@ const onPhone = (page: Page) => (page.viewportSize()?.width ?? Infinity) <= FRAM
 
 /**
  * The link to a section, on whichever navigation this viewport has: a row in the sidebar,
- * or a row in its group's sheet (opened here if it is not), or a bar cell for Overview and
- * Insights. THE ONE PLACE a test learns that a phone takes two taps.
+ * or a row in its group's sheet (opened here if it is not), or the bar cell for Overview.
+ * THE ONE PLACE a test learns that a phone takes two taps.
  */
 async function reach(page: Page, label: string) {
   if (!onPhone(page)) return rail(page).getByRole("link", { name: label, exact: true });
@@ -247,10 +247,11 @@ const WORD_BUDGET = 160;
    enough to mean nothing on the twelve routes that do comply.
 
    `/budget` IS OVER BUDGET BECAUSE OF RULES IN THE SAME DOCUMENT. Of its 219
-   words above the fold, 87 are copy other rules require or protect: 23 are the
-   `Assist` promise, which docs/concepts/design.md makes mandatory — "a suggestion whose
+   words above the fold, 87 were copy other rules require or protect: 23 were the
+   `Assist` promise, which docs/concepts/design.md made mandatory — "a suggestion whose
    consequences are unstated is one the reader has to press to find out about" —
-   and 64 are caveats qualifying figures, in two callouts and a hero note. Cutting
+   and 64 are caveats qualifying figures, in two callouts and a hero note. The
+   Assist and its promise are gone (#179, #180); the caveats remain. Cutting
    its 59-word section description outright lands it at exactly 160, which is not
    under. So this is not a page that has been careless; it is two rules meeting,
    and the honest record of that is a line here rather than a caveat deleted off
@@ -292,7 +293,7 @@ const OVER_BUDGET: Record<string, number> = {
      THAT IS THE MOST PROTECTED KIND OF SENTENCE IN THIS CODEBASE and it is
      conditional, so this route's count is a function of how many budget
      inconsistencies the reader has. 118 of its 243 words were callouts of exactly
-     that kind, 23 more are the `Assist` promise docs/concepts/design.md makes mandatory, and its
+     that kind, 23 more were the `Assist` promise docs/concepts/design.md made mandatory, and its
      own copy — the only part anybody can cut — is now under 30. It was cut in the
      same change: 18 words explaining the rollup in the abstract went, because the
      callout above states the same rule concretely for the reader's own categories.
@@ -300,33 +301,13 @@ const OVER_BUDGET: Record<string, number> = {
      SO THE MARGIN HERE IS ONE MORE CALLOUT OF THAT SIZE, not a round number. A
      third raise should not be another line in this file: either this route gets a
      ticket of its own, or the budget stops counting caveats — and the second is a
-     change to what the number means on every surface. */
-  /* `/insights` IS THE ROUTE WHOSE CONTENT IS THE PROSE, and it is the case
-     this map has not had before. The other two are over because of copy other
-     rules require — caveats, and the `Assist` promise. This one is over because
-     of the reader's own findings: of its 172 words above the fold, about 130
-     are five ranked claims, each a sentence stating what is true with the
-     figure in it. That is not chrome around the content; on this route it IS
-     the content, and the budget was derived against the opposite case — the old
-     overview "carried 240 words above the fold BEFORE a single figure about the
-     reader's own money". Here the figure is at y=106 and every word after it
-     was asked for.
+     change to what the number means on every surface.
 
-     CUTTING IT MEANS CUTTING FINDINGS, WHICH WAS TRIED. Hiding each row's
-     sentence behind its chevron measured 67 words and produced rows reading
-     "Cash earning nothing" — a label, not a finding, and the specific failure
-     the route was rebuilt to fix. The chrome has already gone: the group
-     headings are a word and a count, the totals are printed once instead of
-     three times, and the plan is one sentence shut.
-
-     THE MARGIN IS ONE MORE FINDING, not a round number — the same rule the two
-     entries below follow. A claim runs about eighteen words, so 190 is 172 plus
-     one, and a route that grows by a paragraph still fails. If this needs
-     raising again the answer is not a bigger number here: it is that the
-     budget counts the reader's own findings, and that is a change to what the
-     number means on every surface. */
-  "/insights": 190,        // measured 172 at 1440x900, September 2026
-  "/budget": 250,          // measured 225 after the cut, from 243
+     LOWERED BY THE ASSIST'S 23 WORDS (#180). The budget plan's Assist left with
+     #179 and the slot with #180, so those words cannot come back; the allowance
+     keeps the same one-callout margin over 202. DERIVED from the recorded
+     measurement, not re-measured on this change: the first full run is the check. */
+  "/budget": 227,          // measured 225 with the Assist's 23 words, so 202 without
   "/equity": 170,          // measured 161–162 across runs
   /* A DOCUMENT, NOT A SCREEN (khipu-private#308). The privacy page's content IS its prose — what
      is stored, where, and who can read it — so its first viewport fills with words
@@ -386,8 +367,8 @@ function wordsAllowedOn(path: string): number {
  *   prose: the rest was three connection cards at ~45 words each, so the count
  *   was a function of how many banks were connected and went red on a fourth
  *   (khipu-private#226). A budget the reader can break by adding a bank measures their data,
- *   not the page. The marker is for records only; the reader's own FINDINGS on
- *   `/insights` are the content and stay counted — see its `OVER_BUDGET` entry.
+ *   not the page. The marker is for records only; the reader's own findings, on
+ *   any route that prints them, are content and stay counted.
  *
  * AND IT COUNTS THE PAGE THAT ARRIVED, NOT THE ONE STILL ARRIVING. Providers
  * failed at random with 180: its instrument table is fetched after mount, and
@@ -514,7 +495,7 @@ test.describe("routes", () => {
     /* ONE CLICK NOW, not two. Every section is a row in the rail rather than an item
        behind a group's dropdown — so there is no menu to open first, which is most of
        what moving to a rail bought. */
-    await page.goto("/insurance");
+    await page.goto("/settings");
     await rail(page).getByRole("link", { name: "Transactions", exact: true }).click();
     await page.waitForURL(/\/transactions$/);
     await expect(page.getByRole("heading", { name: "Transactions" })).toBeVisible();
@@ -611,6 +592,31 @@ test.describe("routes", () => {
     expect(old.headers()["location"] ?? "").toMatch(/\/sources\/connections\?.*bank=connected.*source=s1/);
     const bare = await request.get("/settings", { maxRedirects: 0 });
     expect(bare.status(), "a bare /settings is a page, Providers").toBe(200);
+  });
+
+  test("every old /insights/wrapped address redirects to the same path under /account/wrapped (#172)", async ({ request }) => {
+    /* A subtree move in `MOVED_ROUTES`: the list, a year's story and its share image each
+       land on the same path under Account, 308 so a bookmark is rewritten, query kept. */
+    for (const [from, to] of [
+      ["/insights/wrapped", /\/account\/wrapped$/],
+      ["/insights/wrapped/2026", /\/account\/wrapped\/2026$/],
+      ["/insights/wrapped/2026/share?card=money&size=square", /\/account\/wrapped\/2026\/share\?card=money&size=square$/],
+    ] as const) {
+      const res = await request.get(from, { maxRedirects: 0 });
+      expect(res.status(), from).toBe(308);
+      expect(res.headers()["location"] ?? "", from).toMatch(to);
+    }
+  });
+
+  test("/insights redirects to the Overview, and Insights is not a destination any more (#174)", async ({ page, request }) => {
+    /* Insights left core with its advice; the findings it ranked are the Overview's banner
+       and `GET /signals`. A bookmark lands on `/`, 308 so it is rewritten, query kept. */
+    const res = await request.get("/insights?x=1", { maxRedirects: 0 });
+    expect(res.status()).toBe(308);
+    expect(res.headers()["location"] ?? "").toMatch(/^(https?:\/\/[^/]+)?\/\?x=1$/);
+    await page.goto("/");
+    await page.waitForLoadState("domcontentloaded");
+    await expect(page.locator('a[href="/insights"]'), "a link to the removed page is still drawn").toHaveCount(0);
   });
 
   test("Sources' tabs are routes: Accounts, Import and Connections, in the strip under the title (#116)", async ({ page }) => {
@@ -767,7 +773,7 @@ test.describe("routes", () => {
          that failure class is the reason `background work` below exists. The
          destination is the cheapest route there is; the point is the departure,
          not the arrival. */
-      await page.goto(path === "/insurance" ? "/goals" : "/insurance");
+      await page.goto(path === "/privacy" ? "/account" : "/privacy");
       await page.waitForLoadState("domcontentloaded");
 
       const real = errors.filter((e) => !/hydrat|Warning:/i.test(e));
@@ -922,80 +928,8 @@ test.describe("overview", () => {
     }
   });
 
-  test("a signal expands to show its action and provenance", async ({ page }) => {
-    // Any signal will do. Naming one is brittle: findings the model's plan
-    // already covers are deliberately collapsed out of these lists.
-    // The ranked lists are collapsed by default now, so open one first.
-    /* Both lists are data-dependent — with everything reconciled and nothing
-       idle there are no findings to rank, which is a good state to be in and
-       says nothing about this code. */
-    /* SETTLE BEFORE DECIDING. The ranked lists are client components, so at
-       `domcontentloaded` the buttons do not exist yet and an immediate
-       `isVisible()` returns false on a database that has plenty of signals —
-       measured directly: false at once, true three seconds later. This test
-       skipped itself in some runs and passed in others for that reason alone.
-       A shorter wait than the default because the honest no-signals case is a
-       real one here and should not cost ten seconds to reach. */
-    await settled(page, /Worth a look|Also worth doing/, 4_000);
-    const list = page.getByRole("button", { name: /Worth a look|Also worth doing/ }).first();
-    test.skip(!(await list.isVisible().catch(() => false)), "no ranked signals in this data");
-    await list.click();
-    const rows = page.getByTestId("signal-row");
-    expect(await rows.count()).toBeGreaterThan(0);
-    await rows.first().getByRole("button").first().click();
-    await expect(page.getByText(/^Based on:/).first()).toBeVisible();
-  });
-
-  test("worth-doing signals are ranked by value, descending", async ({ page }) => {
-    /* THIS DID NOT OPEN THE SECTION, AND THE SECTION IS COLLAPSED BY DEFAULT. So
-       the rows it ranks were never in the DOM: `values` came back empty and
-       `expect([]).toEqual([])` passed on every run since the lists were folded.
-       Found by porting the sibling claims, not by failing — a check that cannot
-       fail is worse than none, because the page looks guarded.
-
-       AND OPENING IT IS WHY THIS STAYS IN A BROWSER. The rows are behind a click,
-       so a server-rendered string does not contain them; the ranking itself is
-       `signals.ts`'s to get right and this is the only thing asserting the screen
-       shows that order. */
-    await settled(page, /Also worth doing/, 4_000);
-    const list = page.getByRole("button", { name: /Also worth doing/ }).first();
-    test.skip(!(await list.isVisible().catch(() => false)),
-      "no findings with an annual value in this data — nothing to rank");
-    await list.click();
-
-    const values = await page.getByText(/\/yr$/).allInnerTexts();
-    expect(values.length, "the section opened and has no valued rows in it")
-      .toBeGreaterThan(0);
-    const nums = values.map((v) => Number(v.replace(/[^\d.]/g, "")));
-    expect(nums).toEqual([...nums].sort((a, b) => b - a));
-  });
-
-  test("a recommendation navigates to the tab that answers it", async ({ page }) => {
-    const rows = page.getByTestId("signal-row");
-    const count = await rows.count();
-    for (let i = 0; i < count; i++) {
-      await rows.nth(i).getByRole("button").first().click();
-      const go = page.getByRole("button", { name: /Take me there/ });
-      if (await go.count() > 0) {
-        await go.first().click();
-        // A signal points either at another tab or at another route — data
-        // problems link to Settings. Both are "took me somewhere useful";
-        // asserting only the tab case fails on whichever happens to be first.
-        await page.waitForLoadState("domcontentloaded");
-        const url = new URL(page.url());
-        const movedRoute = url.pathname !== "/";
-        const activeTab = await page.locator('[role="tab"][data-state="active"]').count();
-        if (movedRoute) {
-          expect(url.pathname).not.toBe("/");
-        } else {
-          expect(activeTab).toBeGreaterThan(0);
-          await expect(page.locator('[role="tab"][data-state="active"]')).not.toHaveText("Overview");
-        }
-        return;
-      }
-    }
-    test.skip();
-  });
+  /* The ranked signal rows (expand, value order, "Take me there") were Insights' `SignalRow`
+     and went with the page in #174; `next-best-actions.test.tsx` asserts the ranking. */
 });
 
 test.describe("navigation", () => {
@@ -1038,22 +972,6 @@ test.describe("navigation", () => {
       });
     }
   }
-
-  test("planned sections are listed and reachable, not greyed out", async ({ page }) => {
-    /* Hiding them makes the app look smaller than it is; disabling them looks
-       like a bug. They open a page that says what they will do. */
-    // Cheapest page carrying the menu; see the note above `transactions is
-    // reachable`. Not `/insurance` itself, which is where this one lands.
-    await page.goto("/transactions");
-    const insurance = rail(page).getByRole("link", { name: "Insurance", exact: true });
-    // Listed, marked, and clickable — no group to open first.
-    await expect(insurance).toContainText("Soon");
-    await insurance.click();
-    // Waited as a navigation; see the note above `transactions is reachable`.
-    await page.waitForURL(/\/insurance$/);
-    await expect(page.getByText("Insurance", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("Not built yet")).toBeVisible();
-  });
 
   test("portfolio shows returns and both charts", async ({ page }) => {
     /* Straight to the route. Clicking through the menu now performs a real
@@ -1372,7 +1290,7 @@ test.describe("navigation", () => {
        renders a notice or a stat row the others do not.) The
        hero is `Page`'s first child and so is nearly pinned by construction; the
        blurb is the last thing ABOVE the view body, so its y-position is a running
-       total of the hero, the priced-coverage notice, the stat row and the assist.
+       total of the hero, the priced-coverage notice and the stat row.
        Render any one of those per view — the exact regression this split invites —
        and the blurb moves while the hero does not. Every view added to this route
        re-runs that risk, which is why the check loops the list rather than naming
@@ -1395,11 +1313,9 @@ test.describe("navigation", () => {
     /* Each view is identified by something only it renders, and by the answer
        it gives when it has nothing — never by a chart, which is absent for a
        legitimate reason on a database with no trades. */
-    /* Read, not assumed: the assist only exists when an OpenRouter key is
-       configured. What must hold either way is that the count is the same on
-       every view and never more than one. */
-    const assists = await page.locator('[data-slot="assist"]').count();
-    expect(assists, "at most one AI assist per page").toBeLessThanOrEqual(1);
+    /* NO ASSIST ON ANY VIEW (#180). It was "at most one, the same count on every
+       view" while a model key could switch it on; Khipu calls no model now. */
+    await expect(page.locator('[data-slot="assist"]')).toHaveCount(0);
 
     /* THE KEY IS NOT THE LABEL LOWERCASED, and assuming it was is how this test
        first failed: "By month" is carried in the URL as `months`. They are different
@@ -1465,13 +1381,13 @@ test.describe("navigation", () => {
       // No submenu in the rail: the readings are the strip's.
       await expect(rail(page).getByRole("link", { name: v.label, exact: true })).toHaveCount(0);
 
-      // One figure, one rail, one blurb, at most one assist — on every view. The
+      // One figure, one rail, one blurb, no assist — on every view. The
       // whole point of keeping them outside the view body is not being multiplied
       // by the number of views.
       await expect(page.locator('[data-slot="page-hero"]')).toHaveCount(1);
       await expect(strip).toHaveCount(1);
       await expect(page.locator('[data-slot="view-blurb"]')).toHaveCount(1);
-      await expect(page.locator('[data-slot="assist"]')).toHaveCount(assists);
+      await expect(page.locator('[data-slot="assist"]')).toHaveCount(0);
       await expect(page.locator("h1")).toHaveCount(1);
 
       /* AND NO READING IS ABSURDLY LONG. This is why the split happened: with five
@@ -1714,12 +1630,11 @@ test.describe("navigation", () => {
 
   test("a coin's lots say when each was bought and how long it has been held @responsive", async ({ page }) => {
     /* -----------------------------------------------------------------------
-       A DATE AND AN ELAPSED TIME, AND NOTHING ELSE. A holding period is the
-       point after which disposal is treated differently; saying when that point
-       is or was is a fact, and saying what it would be worth is not. So this
-       asserts the facts are present AND that no rate follows them — the failure
-       worth guarding is not an absent date, it is a helpful percentage appearing
-       beside one.
+       A DATE AND AN ELAPSED TIME, AND NOTHING ELSE. The holding-period rule
+       that used to follow them came from the jurisdiction packs and left with
+       #177. So this asserts the facts are present AND that no rate follows them
+       — the failure worth guarding is not an absent date, it is a helpful
+       percentage appearing beside one.
 
        SKIPS OUT LOUD rather than folding the check into an `if (count)`, which is
        the shape that reports a pass when the table it checks was never rendered.
@@ -1752,13 +1667,8 @@ test.describe("navigation", () => {
     await expect(held.first()).toBeVisible();
     for (const line of await held.all()) await expect(line).toBeVisible();
 
-    /* Either it has passed or it says when it will, and never neither. A lot in
-       a jurisdiction this app has no rule for shows neither, which is correct —
-       so the assertion is conditional on the rule being on screen at all. */
-    const rule = page.getByText(/§23 EStG|IRC §1222/);
-    if (await rule.count()) {
-      await expect(row.getByText(/past .+|passes /).first()).toBeVisible();
-    }
+    /* No holding-period rule is named: it came from the packs (#177). */
+    await expect(page.getByText(/§23 EStG|IRC §1222/)).toHaveCount(0);
 
     /* ONE ROW PER SECURITY. A Holding is per ACCOUNT, so the same coin held at
        two custody accounts is two Positions — while a lot belongs to the
@@ -2122,29 +2032,15 @@ test.describe("navigation", () => {
 });
 
 test.describe("settings", () => {
-  test("tax fields follow the selected jurisdiction", async ({ page }) => {
-    // Its own route since khipu-private#413. The section is "situation" since
-    // identity moved out to Account.
+  test("residence offers every country, and no tax questions follow it", async ({ page }) => {
+    // Its own route since khipu-private#413. The fields live in the "About you"
+    // card, which ships shut since khipu-private#436. The tax questions that used
+    // to follow the residence left with the jurisdiction packs (#177).
     await page.goto("/settings/situation");
-    // The fields live in the "About you" card, which ships shut since the
-    // profile became three read-first cards (khipu-private#436).
     await page.getByRole("button", { name: /About you/ }).click();
-    const residence = page.getByLabel("Tax residence");
-
-    // Match the field LABEL, not any prose that happens to mention church tax —
-    // the caveat list under the estimate contains the phrase too.
-    const churchField = page.getByText("Church tax (optional)");
-
-    await residence.selectOption("DE");
-    await expect(churchField).toBeVisible();
-    await expect(page.getByText("Tax class (Steuerklasse) (optional)")).toBeVisible();
-
-    await residence.selectOption("BR");
-    await expect(churchField).toBeHidden();
-    await expect(page.getByText("Declaration regime")).toBeVisible();
-
-    await residence.selectOption("XX");
-    await expect(page.getByText(/will not reason about tax at all/)).toBeVisible();
+    const residence = page.getByLabel("Country of residence");
+    await residence.selectOption("JP");
+    await expect(page.getByText(/Church tax|Tax class|Declaration regime|marginal rate/i)).toHaveCount(0);
   });
 
   test("thresholds are collapsed until asked for", async ({ page }) => {
@@ -2160,11 +2056,10 @@ test.describe("settings", () => {
     await expect(field).toBeVisible();
   });
 
-  test("the Providers reading carries both a price feed and a model", async ({ page }) => {
-    /* TWO READINGS BECAME ONE, because they were the same shape of thing twice — a
-       provider credential and a choice of model. Both halves are asserted, since
-       "one reading" is only an improvement if neither half was dropped in the
-       merge. */
+  test("the Providers reading carries the price feed", async ({ page }) => {
+    /* IT USED TO CARRY A MODEL TOO, and asserted both halves. Khipu calls no
+       model any more (#180), so the price feed is the whole reading, and what is
+       left to prove is that it still lists what it prices. */
     await page.goto("/settings");
     /* TWO FIGURES AND TWO WORDS, WHICH USED TO BE TWO FIGURES AND ONE. The
        reading's hint beside the heading counts instruments MATCHED to a listing
@@ -2179,7 +2074,6 @@ test.describe("settings", () => {
        securities. The badge is rendered from the fetched rows. */
     await expect(page.getByText(/\d+\/\d+ matched/)).toBeVisible();
     await expect(page.getByText(/\d+\/\d+ priced/)).toBeVisible();
-    await expect(page.getByText(/OpenRouter/).first()).toBeVisible();
   });
 
   test("AN EXPENSIVE FIGURE IS ASKED FOR BY THE PANEL THAT SHOWS IT, and by no other", async ({ page }) => {
@@ -2231,11 +2125,15 @@ test.describe("settings", () => {
     await expect(tabs.getByRole("link")).toHaveText(["Providers", "Your situation", "Preferences"]);
     await expect(tabs.getByRole("link", { name: "Providers", exact: true }))
       .toHaveAttribute("aria-current", "page");
-    await expect(page.getByText("OpenRouter").first()).toBeVisible();
+    /* The price feed's description stands for the Providers panel: it is on that
+       panel and no other, so it leaving the page is what "only the active one is
+       mounted" means. It was the model provider's name until #180 removed it. */
+    const providersOnly = page.getByText(/Daily closes from Yahoo Finance/);
+    await expect(providersOnly).toBeVisible();
 
     await tabs.getByRole("link", { name: "Your situation" }).click();
     await expect(page).toHaveURL(/\/settings\/situation$/);
-    await expect(page.getByText("OpenRouter")).toBeHidden();
+    await expect(providersOnly).toBeHidden();
     // And the strip follows the URL, which is what makes the mark trustworthy.
     await expect(tabs.getByRole("link", { name: "Your situation" }))
       .toHaveAttribute("aria-current", "page");
@@ -2279,7 +2177,6 @@ test.describe("settings", () => {
        is not what answered. */
     await page.goto("/settings/preferences");
     await expect(page.getByText("Display", { exact: true })).toBeVisible();
-    await expect(page.getByText("OpenRouter")).toBeHidden();
   });
 
   test("Settings' and Account's tab strips scroll rather than wrap @responsive", async ({ page }) => {
@@ -2732,8 +2629,8 @@ test.describe("equity", () => {
    misses and a loop over every page catches.
 --------------------------------------------------------------------------- */
 const PAGES = [
-  "/", "/insights", "/cashflow", "/networth", "/portfolio", "/budget",
-  "/subscriptions", "/transactions", "/goals", "/property", "/equity", "/insurance", "/settings", "/privacy",
+  "/", "/cashflow", "/networth", "/portfolio", "/budget",
+  "/subscriptions", "/transactions", "/property", "/equity", "/settings", "/privacy",
   /* THE THREE ROUTES THIS EFFORT ADDED, measured from their first commit. Settings
      spent a year as the only route the contract could not see and that is the whole
      reason two of these exist; a new route should not start life the same way.
@@ -2755,8 +2652,9 @@ const PAGES = [
      Providers is the bare `/settings` above since Connections left (#116). */
   "/settings/situation", "/settings/preferences",
   "/account/security", "/account/tokens",
-  /* Goals' Retirement tab, for the same reason. */
-  "/goals/retirement",
+  /* ACCOUNT'S FOURTH TAB (#172): the wrapped years, which were a group at the foot of
+     Insights (removed in #174). Title-led, like its siblings. */
+  "/account/wrapped",
   /* CASHFLOW'S TWO OTHER TABS (#106, ADR-0038): Trend and Committed, each its own route and hero.
      The bare `/cashflow` above is Month. */
   "/cashflow/trend", "/cashflow/committed",
@@ -2770,8 +2668,6 @@ const PAGES = [
   /* ...and its third, Categories & rules (ADR-0038), which leads with its count of
      rules. It was Settings' second panel and was walked as a title route there. */
   "/transactions/rules",
-  /* The Tax section's list of years (#46). Each year is a record, walked below. */
-  "/tax",
 ];
 
 /* A RECORD'S TABS ARE ROUTES TOO, AND THEY ESCAPED THIS LOOP (ADR-0030, khipu-private#412).
@@ -2783,9 +2679,6 @@ const PAGES = [
    reading is walked the day it is added. */
 const RECORD_TABS = [
   ...PROPERTY_NAV.items.map((i) => subHref(PROPERTY_NAV, i.key, undefined, "/property/:first")),
-  /* A TAX YEAR IS A RECORD TOO (#46): `:first` is the newest year on `/tax`. A year
-     with no pack redirects every tab to its Overview, which is walked all the same. */
-  ...TAX_NAV.items.map((i) => subHref(TAX_NAV, i.key, undefined, "/tax/:first")),
 ];
 const CONTRACT_WALK = [...PAGES, ...RECORD_TABS];
 
@@ -2807,15 +2700,14 @@ async function openRoute(page: Page, route: string): Promise<string> {
  *
  * TRANSACTIONS AND SETTINGS ARE PAGES RATHER THAN VIEWS — they compose their own
  * bodies out of components instead of taking plain props, so there is no
- * `render(<X …/>)` to write, and `/insurance` is a route over the Subscriptions
- * data with no view of its own either. The markup sweeps below therefore stay for
- * these three and are gone for the other eleven: `src/views/__tests__` asserts the
+ * `render(<X …/>)` to write. The markup sweeps below therefore stay for
+ * these and are gone for the other eleven: `src/views/__tests__` asserts the
  * same claims per view, against a chosen fixture, in milliseconds.
  */
 const UNPORTED = [
-  "/transactions", "/transactions/rules", "/settings", "/insurance", "/account",
+  "/transactions", "/transactions/rules", "/settings", "/account",
   "/settings/situation", "/settings/preferences",
-  "/account/security", "/account/tokens",
+  "/account/security", "/account/tokens", "/account/wrapped",
 ] as const;
 
 test.describe("the page contract", () => {
@@ -2846,7 +2738,7 @@ test.describe("the page contract", () => {
 
       /* WAIT FOR THE FIGURE, AND THIS WAIT IS LOAD-BEARING. The `h1` assertion
          that stood here was also the de-facto wait for the page to arrive, and
-         removing it — the claim is a render test's now — measured /goals against
+         removing it — the claim is a render test's now — measured a route against
          the Suspense shell the route group's `loading.tsx` flushes first: "does
          not use the Page shell", on a page whose shell is fine. So the wait stays
          as a wait, on the element about to be measured. */
@@ -2869,7 +2761,7 @@ test.describe("the page contract", () => {
            the reads below are all optional and none of them is a claim. */
         if (!page$) return {
           shell: false, hasCard: false, hasTitle: false, hasGreeting: false, leadsThePage: false,
-          heroIsFirst: false, top: -1, screens: 0,
+          heroIsFirst: false, assists: 0, top: -1, screens: 0,
         } as const;
         /* NOTHING MAY BE RENDERED BEFORE THE FIGURE, AT EITHER LEVEL. The claim and
            its caveats share one card now, so this is two checks rather than one: the
@@ -2898,6 +2790,9 @@ test.describe("the page contract", () => {
             ? page$.firstElementChild === greeting && greeting.nextElementSibling === lead
             : page$.firstElementChild === lead),
           heroIsFirst: heading ? true : Boolean(card && hero && card.firstElementChild === hero),
+          /* THE ORDER IS HERO → NOTICES → STATS → SECTIONS (#180): the fourth slot,
+             the page's one AI affordance, went when Khipu stopped calling a model. */
+          assists: main.querySelectorAll('[data-slot="assist"]').length,
           top: measured
             ? Math.round(measured.getBoundingClientRect().top + window.scrollY)
             : -1,
@@ -2923,6 +2818,7 @@ test.describe("the page contract", () => {
         expect(m.heroIsFirst, `${path} renders something above its figure`).toBe(true);
       }
       expect(m.leadsThePage, `${path} renders something above its heading`).toBe(true);
+      expect(m.assists, `${path} renders an Assist region, and Khipu calls no model`).toBe(0);
       /* AND ONLY THE NAMED ROUTES GREET — ONE DIRECTION HERE, unlike titles. A
          greeting names the window the page reads, and the overview of an empty
          install has none, so it leads with its setup count instead; CI runs this
@@ -3205,12 +3101,10 @@ test.describe("the page contract", () => {
     await expect(page).toHaveURL(new RegExp(`${base}/loans$`), { timeout: 15_000 });
   });
 
-  test("a suggested cost prefills and is never saved by looking at it", async ({ page }) => {
-    /* THE ACCEPTANCE CRITERION VERBATIM: open the form, abandon it, and no cost
-       row exists. The unit test for this asserts the absence of a row after
-       calling `suggestedCosts`, which is a pure read over the packs and could
-       never have written one — true, and vacuous. The path that could write is
-       the dialog, and only a browser can press it. */
+  test("opening the cost form and walking away saves nothing", async ({ page }) => {
+    /* THE ACCEPTANCE CRITERION: open the form, abandon it, and no cost row
+       exists. It pressed every priced suggestion the pack offered first; those
+       left with the jurisdiction packs (#177), and the dialog offers none. */
     await page.goto("/property");
     await page.waitForLoadState("domcontentloaded");
     const first = page.locator('a[href^="/property/"]').first();
@@ -3220,11 +3114,7 @@ test.describe("the page contract", () => {
 
     await first.click();
     await page.waitForURL(/\/property\/\d+/);
-    /* AND THEN ONTO THE COSTS READING, because that is where the costs are. This
-       route is five readings now and the one it opens on is the purchase — the
-       "Add cost" button is not on it, which is correct and is why this says which
-       screen it wants rather than assuming the route has only one. It is a route
-       beneath the record (ADR-0030), not a `?view=`. */
+    /* The costs reading is a route beneath the record (ADR-0030), not a `?view=`. */
     await page.goto(`${new URL(page.url()).pathname}/costs`);
     await page.waitForLoadState("domcontentloaded");
 
@@ -3234,18 +3124,14 @@ test.describe("the page contract", () => {
     await page.getByRole("button", { name: "Add cost" }).click();
     const dialog = page.locator("[role=dialog]");
     await expect(dialog).toBeVisible();
-
-    // Press every suggestion the pack offers, then walk away.
-    const suggestions = dialog.locator("button").filter({ hasNotText: /Cancel|Add cost|Save/ });
-    const n = await suggestions.count();
-    for (let i = 0; i < n; i++) await suggestions.nth(i).click();
+    await expect(dialog.getByText("What buying here usually involves")).toHaveCount(0);
     await page.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toBeHidden();
 
     await page.reload();
     await page.waitForLoadState("domcontentloaded");
     await page.waitForTimeout(300);
-    expect(await rows(), "a suggestion is a prefill, not a row").toBe(before);
+    expect(await rows(), "walking away is not a row").toBe(before);
   });
 
   /* ---------------------------------------------------------------------------
@@ -3481,7 +3367,7 @@ test.describe("the page contract", () => {
 
    Every route in `PAGES` except `/privacy` (which is outside the frame and has
    no flag to read), PLUS every reading derived from `SUB_NAVS`: Portfolio's
-   eight readings, Goals' retirement reading, Settings' five hash panels, and
+   eight readings, Settings' five hash panels, and
    the equity readings already in `PAGES`. Property's readings are dynamic and
    are tested in a separate block below that resolves a record id from the demo
    household's links. Grant detail is handled the same way.
@@ -3491,7 +3377,7 @@ const DEMO_EMAIL = "demo@khipu.local";
 
 /**
  * Routes that render no `[data-slot="money"]` markers on the demo household
- * — settings panels are configuration UI, /insurance is a Stub, /account is
+ * — settings panels are configuration UI, /account is
  * identity only. Named here rather than silently skipping the marker count.
  */
 const PRIVACY_NO_MARKERS = new Map<string, string>([
@@ -3501,7 +3387,6 @@ const PRIVACY_NO_MARKERS = new Map<string, string>([
   ),
   ["/sources/import", "upload UI and history warnings — amounts only appear in preview messages, not in the loaded state"],
   ["/sources/connections", "credential states and bank consents — a count of connections, no financial figures"],
-  ["/insurance", "Stub — leads with a count, never a sum (khipu-private#369, story 21)"],
   /* /settings without a hash renders the Providers panel (the first tab since
      Connections left for Sources, #116) — keys and a model, no financial figures. */
   ["/settings", "providers configuration panel — no financial figures"],
@@ -3671,16 +3556,6 @@ test.describe("privacy mode", () => {
     expect(mc, `${grantPath}: no marked amounts found`).toBeGreaterThan(0);
   });
 
-  test("Insights stays private after navigation and expanding findings @mutates @responsive", async ({ page }) => {
-    await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Insights", exact: true }).click();
-    await expect(page).toHaveURL(/\/insights$/);
-    const disclosures = page.getByTestId("signal-row").filter({ visible: true }).locator('button[aria-expanded]');
-    await expect(disclosures.first(), "the demo has no finding to expand").toBeVisible();
-    for (const button of await disclosures.all()) await button.click();
-    await page.mouse.move(0, 0);
-    expect(await assertPrivatePage(page, "Insights after navigation and expanding findings")).toBeGreaterThan(0);
-  });
-
   for (const path of ["/", "/cashflow", "/portfolio"]) {
     test(`${path}: chart tooltips stay private @mutates @responsive`, async ({ page }) => {
       await page.goto(path);
@@ -3824,50 +3699,44 @@ test.describe("privacy toggle", () => {
   });
 });
 
-test.describe("goals", () => {
-  /* A MARKER PER READING, DRIVEN OFF `GOALS_NAV`. The suite demands one: a reading
-     added to the list without something asserting it renders is a reading that can
-     be broken for a release. `data-reading` is rendered by the view on a wrapper
-     that takes no part in layout, and it is the same on an empty database and a
-     populated one — both states of both readings are drawn inside it — so nothing
-     here needs to skip on `no-data`. The page contract for each reading, on each
-     state, is `retirement.test.tsx` and `goals.test.tsx`'s, where both states can be
-     arranged; a browser can only see the one the database is in. */
-  for (const item of GOALS_NAV.items) {
-    test(`the ${item.label} tab mounts at its route and marks itself`, async ({ page }) => {
-      await page.goto(subHref(GOALS_NAV, item.key));
+test.describe("removed sections", () => {
+  /* GOALS, RETIREMENT AND THE INSURANCE PLACEHOLDER LEFT CORE (#173, ADR-0044). A
+     bookmark to any of them lands on the Overview through `MOVED_ROUTES`, not on a
+     404, and the rail has no Plan group left to hold them. */
+  for (const from of ["/goals", "/goals/retirement", "/insurance"]) {
+    test(`${from} redirects to the Overview`, async ({ page }) => {
+      await page.goto(from);
+      await page.waitForURL((u) => u.pathname === "/");
       await page.waitForLoadState("domcontentloaded");
-      await expect(page.locator("h1")).toHaveCount(1);
-      await expect(page.locator(`[data-reading="${item.key}"]`)).toHaveCount(1);
-      /* AND NOT THE OTHER ONE: the tab is chosen by the route. */
-      for (const other of GOALS_NAV.items.filter((o) => o.key !== item.key)) {
-        await expect(page.locator(`[data-reading="${other.key}"]`)).toHaveCount(0);
-      }
-      const tabs = page.getByRole("navigation", { name: "Goals readings" });
-      await expect(tabs.getByRole("link", { name: item.label, exact: true }))
-        .toHaveAttribute("aria-current", "page");
-      /* THE RAIL DRAWS NO GOALS SUBMENU, and nothing is called Targets. */
-      await expect(rail(page).getByRole("link", { name: "Retirement", exact: true })).toHaveCount(0);
-      await expect(page.locator("main")).not.toContainText(/\bTargets\b/);
     });
   }
 
-  test("an old Goals ?view= or #hash link lands on the matching route", async ({ page }) => {
-    await page.goto("/goals?view=retirement");
-    await expect(page).toHaveURL(/\/goals\/retirement$/);
-    await page.goto("/goals?view=goals");
-    await expect(page).toHaveURL(/\/goals$/);
-    await gotoBookmark(page, "/goals#retirement");
-    await page.waitForURL(/\/goals\/retirement$/);
+  /* TAX LEFT CORE (#177, ADR-0044): the years, their readings, the print view and
+     the export. Every path below `/tax` collapses onto the Overview, not a 404. */
+  for (const from of ["/tax", "/tax/2025", "/tax/2025/investments"]) {
+    test(`${from} redirects to the Overview`, async ({ page }) => {
+      await page.goto(from);
+      await page.waitForURL((u) => u.pathname === "/");
+      await page.waitForLoadState("domcontentloaded");
+    });
+  }
+
+  test("the navigation has no Tax entry", async ({ page }) => {
+    await page.goto("/transactions");
+    await page.waitForLoadState("domcontentloaded");
+    const box = rail(page);
+    await expect(box.getByRole("link", { name: "Overview", exact: true })).toBeVisible();
+    await expect(box.getByRole("link", { name: "Tax", exact: true })).toHaveCount(0);
   });
 
-  test("Retirement says its provision is already inside net worth", async ({ page }) => {
-    await page.goto("/goals/retirement");
+  test("the navigation has no Plan group, Goals, Retirement or Insurance", async ({ page }) => {
+    await page.goto("/transactions");
     await page.waitForLoadState("domcontentloaded");
-    /* THE EMPTY STATE CARRIES NO FIGURE TO QUALIFY, and so no such sentence. */
-    test.skip(await page.locator('[data-slot="no-data"]').count() > 0,
-      "no pension recorded or held — nothing for the sentence to qualify");
-    await expect(page.locator("main")).toContainText(/already inside your net worth|already counted in net worth/);
+    const box = rail(page);
+    await expect(box.getByRole("link", { name: "Overview", exact: true })).toBeVisible();
+    for (const name of ["Plan", "Goals", "Retirement", "Insurance"]) {
+      await expect(box.getByText(name, { exact: true }), `${name} is still in the rail`).toHaveCount(0);
+    }
   });
 });
 
@@ -3949,9 +3818,7 @@ test.describe("the section rail", () => {
        AND NO SUBMENU WHERE THERE ARE NO READINGS. Nine sections answer one question,
        and a submenu with one entry under them would be the furniture this rail is
        meant to remove. */
-    // `/goals` left this list when it gained a Retirement reading (khipu-private#60); its
-    // rail is asserted with the other multi-reading sections above.
-    for (const path of ["/", "/transactions", "/networth", "/insights"]) {
+    for (const path of ["/", "/transactions", "/networth"]) {
       await page.goto(path);
       await page.waitForLoadState("domcontentloaded");
       const box = rail(page);
@@ -4494,9 +4361,9 @@ test.describe("the phone's bottom bar", () => {
     if (onPhone(page)) {
       await expect(destinations(page)).toBeVisible();
       await expect(rail(page)).toHaveCount(0);
-      // Five cells: Overview, one per group, Insights. The sheet is closed, so no row is drawn yet.
-      await expect(destinations(page).locator("li")).toHaveCount(NAV_GROUPS.length + 2);
-      await expect(destinations(page).getByRole("link")).toHaveCount(2);
+      // Overview, then one cell per group. The sheet is closed, so no row is drawn yet.
+      await expect(destinations(page).locator("li")).toHaveCount(NAV_GROUPS.length + 1);
+      await expect(destinations(page).getByRole("link")).toHaveCount(1);
       await expect(destinations(page).getByRole("button")).toHaveCount(NAV_GROUPS.length);
     } else {
       await expect(rail(page)).toBeVisible();
@@ -4508,12 +4375,13 @@ test.describe("the phone's bottom bar", () => {
     }
   });
 
-  // EVERY SECTION: THE GROUP, THEN THE SECTION. `/insights` is a cheap page that carries the bar.
+  // EVERY SECTION: THE GROUP, THEN THE SECTION. `/settings` is a cheap page that carries the bar
+  // and is in no group (it was `/insights` until #174 removed it).
   for (const group of NAV_GROUPS) {
     for (const item of group.items) {
       test(`${item.label} is two taps away @responsive`, async ({ page }) => {
         test.skip(!onPhone(page), "the sidebar is one click on a wide screen");
-        await page.goto("/insights");
+        await page.goto("/settings");
         await page.getByRole("button", { name: group.label, exact: true }).click();                    // tap 1
         const sheet = destinations(page).getByRole("group", { name: `${group.label} sections` });
         await expect(sheet).toBeVisible();
@@ -4525,15 +4393,13 @@ test.describe("the phone's bottom bar", () => {
     }
   }
 
-  test("OVERVIEW AND INSIGHTS ARE ONE TAP @responsive", async ({ page }) => {
+  test("OVERVIEW IS ONE TAP @responsive", async ({ page }) => {
     test.skip(!onPhone(page), "the sidebar is one click on a wide screen");
     await page.goto("/transactions");
-    await destinations(page).getByRole("link", { name: INSIGHTS.label, exact: true }).click();
-    await page.waitForURL(/\/insights$/);
-    await expect(destinations(page).getByRole("link", { name: INSIGHTS.label, exact: true }))
-      .toHaveAttribute("aria-current", "page");
     await destinations(page).getByRole("link", { name: OVERVIEW.label, exact: true }).click();
     await page.waitForURL((u) => u.pathname === "/");
+    await expect(destinations(page).getByRole("link", { name: OVERVIEW.label, exact: true }))
+      .toHaveAttribute("aria-current", "page");
   });
 
   test("SOURCES IS ONE TAP, IN THE TOP BAR, AND SAYS WHETHER THE DATA IS CURRENT @responsive", async ({ page }) => {
@@ -4549,7 +4415,7 @@ test.describe("the phone's bottom bar", () => {
 
   test("SETTINGS IS TWO TAPS, BEHIND THE AVATAR @responsive", async ({ page }) => {
     test.skip(!onPhone(page), "the avatar is at the sidebar's foot on a wide screen");
-    await page.goto("/insights");
+    await page.goto("/transactions");
     await page.getByRole("button", { name: /account menu/i }).click();
     await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
     await page.waitForURL(/\/settings$/);
@@ -4588,9 +4454,9 @@ test.describe("the phone's bottom bar", () => {
 
   test("EVERY CELL IS A THUMB-SIZED TARGET AND NONE IS CLIPPED @responsive", async ({ page }) => {
     test.skip(!onPhone(page), "there is no bottom bar on a wide screen");
-    await page.goto("/insights");
+    await page.goto("/settings");
     const cells = destinations(page).locator("li > a, li > button");
-    await expect(cells).toHaveCount(NAV_GROUPS.length + 2);
+    await expect(cells).toHaveCount(NAV_GROUPS.length + 1);
     for (const box of await cells.evaluateAll((els) => els.map((e) => {
       const r = e.getBoundingClientRect();
       const label = e.querySelector("span:last-child")!;
@@ -4604,7 +4470,7 @@ test.describe("the phone's bottom bar", () => {
 
   test("A SHEET IS REACHABLE BY KEYBOARD, CLOSES ON ESCAPE AND TRAPS NOTHING @responsive", async ({ page }) => {
     test.skip(!onPhone(page), "there is no bottom bar on a wide screen");
-    await page.goto("/insights");
+    await page.goto("/settings");
     const bar = destinations(page);
     const money = bar.getByRole("button", { name: NAV_GROUPS[0]!.label, exact: true });
     const wealth = bar.getByRole("button", { name: NAV_GROUPS[1]!.label, exact: true });
@@ -4631,7 +4497,7 @@ test.describe("the phone's bottom bar", () => {
 
   test("A SHEET CLOSES ON THE SCRIM, AND SWITCHES IN ONE TAP @responsive", async ({ page }) => {
     test.skip(!onPhone(page), "there is no bottom bar on a wide screen");
-    await page.goto("/insights");
+    await page.goto("/settings");
     const bar = destinations(page);
     await bar.getByRole("button", { name: NAV_GROUPS[0]!.label, exact: true }).click();
     // The bar stays tappable under the scrim, so the next group's sheet replaces the first.
@@ -4704,7 +4570,7 @@ test.describe("Wrapped share sheet", () => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     /* The fallback path: this browser, like Firefox, cannot share files. */
     await page.addInitScript(() => { Object.defineProperty(Navigator.prototype, "canShare", { value: undefined, configurable: true }); });
-    await page.goto("/insights/wrapped/2026");
+    await page.goto("/account/wrapped/2026");
     await page.waitForLoadState("domcontentloaded");
 
     const wrap = page.getByRole("button", { name: "Wrap 2026" });
@@ -4787,7 +4653,7 @@ test.describe("Wrapped share sheet", () => {
 test.describe("Wrapped player", () => {
   /** Open 2026's story, wrapping it first on a throwaway database. */
   const openStory = async (page: Page) => {
-    await page.goto("/insights/wrapped/2026");
+    await page.goto("/account/wrapped/2026");
     await page.waitForLoadState("domcontentloaded");
     const wrap = page.getByRole("button", { name: "Wrap 2026" });
     if (await wrap.isVisible()) {
@@ -4844,14 +4710,14 @@ test.describe("Wrapped player", () => {
     await expect(current(page), "letting go of a hold stays on the card").toHaveAttribute("aria-label", /^Card 1:/);
     await expect.poll(width, { message: "released, it plays on" }).toBeGreaterThan(held);
 
-    /* CLOSE. Escape and the close button both go back to Insights, which lists the year as wrapped. */
+    /* CLOSE. Escape and the close button both go back to Account's Wrapped tab (#172), which lists the year as wrapped. */
     await page.keyboard.press("Escape");
-    await expect(page).toHaveURL(/\/insights$/);
-    const listed = page.locator('[data-slot="wrapped-years"] a[href="/insights/wrapped/2026"]');
+    await expect(page).toHaveURL(/\/account\/wrapped$/);
+    const listed = page.locator('[data-slot="wrapped-years"] a[href="/account/wrapped/2026"]');
     await expect(listed).toContainText("Wrapped");
     await listed.click();
     await page.getByRole("link", { name: "Close Wrapped" }).click();
-    await expect(page).toHaveURL(/\/insights$/);
+    await expect(page).toHaveURL(/\/account\/wrapped$/);
   });
 
   test("with reduced motion nothing on a card animates; without it, something does @mutates", async ({ page }) => {

@@ -25,13 +25,11 @@
 --------------------------------------------------------------------------- */
 import { defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";
 import { createRule } from "./rules";
-import { AI_PROVIDER, heldProposals, type HeldProposal } from "./ai";
 import type { ReviewGroup } from "@/domain/store";
 import { listCategories } from "@/lib/categories";
 import { memo } from "@/lib/cache";
 import { plural } from "@/lib/format";
 import { READER_RULE_PRIORITY } from "@/lib/rules";
-import { hasCredentials } from "@/lib/sources/credentials";
 
 /** Groups shown at once. The queue past it is one settle away, not a page away. */
 export const REVIEW_GROUP_LIMIT = 50;
@@ -53,15 +51,6 @@ export type NeedsReview = {
    * though no row is left uncategorised. `rowCount` stays the ledger's figure.
    */
   reviewCount: number;
-  /** Whether a model is configured, for the "sort what's left" control. False under `countOnly`. */
-  aiConnected: boolean;
-  /**
-   * Patterns the model proposed and was NOT allowed to write itself (too broad, or
-   * would re-file something already categorised), from the latest sort and until
-   * the reader approves or dismisses them. Not in `reviewCount`: they are offers,
-   * and the rows they would touch are either already in the queue or already filed.
-   */
-  held: HeldProposal[];
 };
 
 export type ModelRuleReview = {
@@ -112,19 +101,17 @@ export const getNeedsReview = defineOperation({
     if (input.countOnly) {
       const { uncategorised, reviewCount } = await reviewQueueCount(ctx.scope);
       return {
-        groups: [], groupCount: null, rowCount: uncategorised, modelRules: [], aiConnected: false, held: [],
+        groups: [], groupCount: null, rowCount: uncategorised, modelRules: [],
         reviewCount,
       };
     }
     const limit = Math.min(Math.max(Math.trunc(input.limit ?? REVIEW_GROUP_LIMIT) || REVIEW_GROUP_LIMIT, 1), MAX_REVIEW_GROUPS);
-    const [rows, counts, rules, filings, aiConnected, categories, held] = await Promise.all([
+    const [rows, counts, rules, filings, categories] = await Promise.all([
       ctx.scope.store.reports.reviewGroups(limit),
       ctx.scope.store.reports.transactionViewCounts(),
       ctx.scope.store.rules.list(),
       ctx.scope.store.reports.modelRuleFilings(),
-      hasCredentials(ctx.scope, AI_PROVIDER),
       listCategories(ctx.scope),
-      heldProposals(ctx.scope),
     ]);
     /* ONE READ OF THE CATEGORIES, NOT ONE `find` PER PENDING RULE. */
     const nameOf = new Map(categories.map((c) => [c.id, c.name]));
@@ -136,7 +123,7 @@ export const getNeedsReview = defineOperation({
         .map(({ currency, count, total }) => ({ currency, count, total })),
     }));
     return {
-      modelRules, aiConnected, held, reviewCount: counts.uncategorised + modelRules.length,
+      modelRules, reviewCount: counts.uncategorised + modelRules.length,
       groups: rows.map(({ groupCount: _n, ...g }) => g),
       groupCount: rows[0]?.groupCount ?? 0,
       rowCount: counts.uncategorised,

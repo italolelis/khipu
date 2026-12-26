@@ -5,7 +5,6 @@ import {
   budgetSummary, inferTakeHomePay, categoryImpact, createCategory, deleteCategory, listCategories,
   mergeCategories, proposeBudgets, reorderCategories, setBudget, updateCategory,
 } from "@/lib/categories";
-import { validateBudgetPlan } from "@/lib/ai/validate";
 import { saveProfile } from "@/lib/profile";
 import { mergedPeriods } from "@/db/rollup";
 import { bucketTotals } from "@/lib/selectors";
@@ -296,59 +295,6 @@ test("income uses a trimmed mean, so one windfall does not set the expectation",
     sum.expectedIncome < 4000,
     `expected income ${sum.expectedIncome} — a €56,000 one-off was averaged into every month`,
   );
-});
-
-/* ------------------------ the model's plan is checked --------------------- */
-
-test("a proposal for a category that does not exist is dropped, not shown", () => {
-  const stats = [{ categoryId: "real", name: "Rent", typical: 1000, low: 950, high: 1050, months: 6 }];
-  const { checked, planFlags } = validateBudgetPlan(
-    [
-      { categoryId: "real", monthly: 1000, intent: "hold", reasoning: "contractual" },
-      { categoryId: "invented", monthly: 200, intent: "trim", reasoning: "made up" },
-    ],
-    stats, { income: 3000, targetSavingsRate: 20 },
-  );
-  assert.equal(checked.length, 1);
-  assert.ok(planFlags.some((f) => /do not exist/.test(f)));
-});
-
-test("a figure below anything ever spent is flagged rather than accepted quietly", () => {
-  const stats = [{ categoryId: "g", name: "Groceries", typical: 800, low: 600, high: 1000, months: 8 }];
-  const { checked } = validateBudgetPlan(
-    [{ categoryId: "g", monthly: 200, intent: "trim", reasoning: "cut hard" }],
-    stats, { income: 3000, targetSavingsRate: 20 },
-  );
-  assert.equal(checked[0]!.proposed, 200, "the figure must be shown, not silently corrected");
-  assert.equal(checked[0]!.baseline, 800, "the deterministic baseline must travel with it");
-  assert.ok(
-    checked[0]!.flags.some((f) => /cheapest month/.test(f)),
-    "an unlivable budget was offered with no warning",
-  );
-});
-
-test("whether the plan fits the income is computed here, not by the model", () => {
-  const stats = [{ categoryId: "a", name: "A", typical: 2000, low: 1900, high: 2100, months: 6 }];
-  const { planFlags } = validateBudgetPlan(
-    [{ categoryId: "a", monthly: 2900, intent: "hold", reasoning: "as is" }],
-    stats, { income: 3000, targetSavingsRate: 20 },
-  );
-  assert.ok(
-    planFlags.some((f) => /short of the 20% target/.test(f)),
-    "a plan leaving 3% was presented as if it met a 20% target",
-  );
-});
-
-test("categories the model ignored are reported, not silently left out", () => {
-  const stats = [
-    { categoryId: "a", name: "A", typical: 100, low: 90, high: 110, months: 6 },
-    { categoryId: "b", name: "B", typical: 200, low: 190, high: 210, months: 6 },
-  ];
-  const { planFlags } = validateBudgetPlan(
-    [{ categoryId: "a", monthly: 100, intent: "hold", reasoning: "fine" }],
-    stats, { income: 5000, targetSavingsRate: 10 },
-  );
-  assert.ok(planFlags.some((f) => /No proposal for 1 category/.test(f)));
 });
 
 test("a tiny dividend is not an income month", async () => {

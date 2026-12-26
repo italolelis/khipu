@@ -4,7 +4,6 @@ import { randomUUID } from "node:crypto";
 import { scopeFor } from "@/lib/scope";
 import { sessionContext } from "@/services/operation";
 import { getAccountsOverview } from "@/services/accounts";
-import { getInsights } from "@/services/advice";
 import { getFrame, getOnboarding, getOverview } from "@/services/overview";
 import { getNeedsReview } from "@/services/review";
 import { getRulesPage } from "@/services/rules";
@@ -60,8 +59,8 @@ test("EACH SETTINGS PANEL READS ITS OWN DATA AND DRAWS ONLY API SOURCES", async 
   assert.doesNotMatch(JSON.stringify(providers.bankApplication), /PRIVATE|BEGIN/);
 
   const profile = expectPanel(await getSettings(ctx, { panel: "situation" }), "situation");
-  assert.ok(profile.jurisdictions.length > 0);
-  assert.ok(Object.keys(profile.fieldsByCode).length > 0);
+  assert.ok(profile.countries.length > 200, "every country, not the few a pack covered");
+  assert.equal(profile.countries[0]!.code, "XX", "and \"not specified\" first");
 
 });
 
@@ -86,14 +85,6 @@ test("A PANEL READ RUNS ONLY THAT PANEL'S READS, and a page cannot mistake one f
   assert.throws(() => expectPanel(prefs, "connections"), /asked for the connections panel and got preferences/);
 });
 
-test("THE INSIGHTS READ SAYS NO ADVICE EXISTS AND NO MODEL IS CONNECTED, RATHER THAN INVENTING EITHER", async () => {
-  const { ctx } = await fresh();
-  const out = await getInsights(ctx);
-  assert.equal(out.advice, null);
-  assert.equal(out.aiConnected, false);
-  assert.ok(Array.isArray(out.report.worthMoney));
-});
-
 test("THE OVERVIEW AND ONBOARDING READS ANSWER FOR AN EMPTY READER", async () => {
   const { ctx } = await fresh();
   assert.ok(await getOverview(ctx));
@@ -103,14 +94,16 @@ test("THE OVERVIEW AND ONBOARDING READS ANSWER FOR AN EMPTY READER", async () =>
 test("NO API OPERATION IS A SCREEN-SHAPED READ; THEIR SUBSTANCE IS SERVED BY THE FEATURE READS", async () => {
   /* These were `sessionOnly`, which ADR-0010 reserves for three groups they are not in.
      They are `UI_ONLY` in the parity test: not routes, with what an agent needs from
-     them served by `GET /signals`, `GET /cash-position`, `GET /advice` and the features. */
+     them served by `GET /signals`, `GET /cash-position` and the features. (`getInsights`
+     was one, with `GET /advice`, until #174 removed both.) */
   const { loadSpec, METHODS } = await import("@/api/spec");
   const ids = new Set<string>();
   for (const item of Object.values(loadSpec().paths)) for (const m of METHODS) { const id = item[m]?.operationId; if (id) ids.add(id); }
-  for (const op of [getFrame, getSettings, getInsights, getOverview, getOnboarding]) {
+  for (const op of [getFrame, getSettings, getOverview, getOnboarding]) {
     assert.equal(ids.has(op.operationName), false, op.operationName);
   }
-  for (const served of ["getSignals", "getCashPosition", "getAdvice"]) assert.ok(ids.has(served), served);
+  for (const served of ["getSignals", "getCashPosition"]) assert.ok(ids.has(served), served);
+  for (const gone of ["getAdvice", "requestAdviceRefresh"]) assert.equal(ids.has(gone), false, `${gone} is back in the spec`);
 });
 
 test("A PROPERTY'S READING COMPUTES ONLY WHAT ITS TAB SHOWS (ADR-0030)", async () => {
@@ -121,15 +114,14 @@ test("A PROPERTY'S READING COMPUTES ONLY WHAT ITS TAB SHOWS (ADR-0030)", async (
   });
 
   /* A tab that shows none of the detected suggestions is not handed them: the
-     substring matching over the packs and the sweep for unclaimed payments are
-     what each tab used to pay for on every render. */
+     sweep for instalment series is what each tab used to pay for on every render. */
   const loans = await getPropertyPage(ctx, { id, reading: "loans" });
   assert.equal(loans.property.id, id);
-  assert.deepEqual([loans.proposals, loans.dismissed, loans.series, loans.unlinked], [[], [], [], []]);
+  assert.deepEqual([loans.dismissed, loans.series, loans.unlinked], [[], [], []]);
 
   // No reading named is the whole page, which is what the API and scripts ask for.
   const all = await getPropertyPage(ctx, { id });
-  assert.ok(Array.isArray(all.proposals) && Array.isArray(all.unlinked));
+  assert.ok(Array.isArray(all.series) && Array.isArray(all.unlinked));
 });
 
 /* khipu-private#438 BEGIN */

@@ -17,9 +17,9 @@ import { baseline, dataGaps, type Baseline, type DataGap, type SourceSync } from
    because `getFinanceData` and the profile are already memoised and already
    read by everything that calls this.
 
-   API SOURCES AND BANK CONNECTIONS. A connection row also exists for OpenRouter, which is a
-   model provider and feeds no figure; and a file source has no sync to be
-   behind. `getAdapter(...).kind === "api"` is the test rather than a list here,
+   API SOURCES AND BANK CONNECTIONS. A file source has no sync to be behind. (A
+   connection row for OpenRouter, a model provider that fed no figure, was excluded
+   here too until migration 000045 deleted it.) `getAdapter(...).kind === "api"` is the test rather than a list here,
    so a new bank adapter counts the day it is registered; a bank connection
    through the Aggregator counts without one.
 --------------------------------------------------------------------------- */
@@ -43,7 +43,7 @@ export function baselineFor(scope: Scope): Promise<BaselineRead> {
        bank row from then on. */
     const sources: SourceSync[] = importingConnections(connections).flatMap((c) => {
       const adapter = getAdapter(c.sourceId);
-      /* An API row also exists for OpenRouter, a model provider that feeds no figure; a bank row needs no adapter. */
+      /* Only a registered API adapter syncs; a bank row needs no adapter. */
       if (c.route === AGGREGATOR_ROUTE ? false : (!adapter || adapter.kind !== "api")) return [];
       if (c.status === "unconfigured") return [];
       return [{

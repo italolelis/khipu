@@ -284,7 +284,7 @@ test("A COIN IS A QUANTITY IN COIN UNITS, under a heading that does not say Shar
     lots: {
       "coin:BTC": [{
         date: "2024-03-11", quantity: 0.00456422, unitCost: 43_842,
-        heldDays: 901, passed: true,
+        heldDays: 901,
       }],
     },
   }));
@@ -318,13 +318,12 @@ test("WITH NOTHING IMPORTED IT ASKS FOR THE TRADE HISTORY, not just today's posi
   assert.match(read, /import as\s*far back as the broker will export/);
 });
 
-test("WHAT IS WRONG WITH THE SHAPE IS ONE LINE HERE, and the detail is on Insights", () => {
+test("WHAT IS WRONG WITH THE SHAPE IS ONE LINE HERE, not the detail", () => {
   /* The Allocation reading carried a folded "Worth a look" box that opened to a
      full screen — every duplicate, every overlap, its member funds and a note
-     on each — restating findings `/insights` already ranks with everything
-     else. ADR 0006: an observation belongs on the one surface for them. This
-     reading keeps the COUNT, because a reader looking at the shape should know
-     something about it is flagged, and where to read it. */
+     on each. This reading keeps the COUNT, because a reader looking at the
+     shape should know something about it is flagged. It linked to `/insights`
+     until #174 removed that page. */
   const html = draw({
     data: data({
       accounts: [
@@ -337,9 +336,9 @@ test("WHAT IS WRONG WITH THE SHAPE IS ONE LINE HERE, and the detail is on Insigh
   const read = reading(html);
 
   assert.match(read, /1 held at two brokers/, "the reading no longer says anything is flagged");
-  assert.match(html, /href="\/insights"/, "the count does not say where the detail is");
+  assert.doesNotMatch(html, /href="\/insights"/, "the count still points at the removed page");
   assert.doesNotMatch(read, /Same instrument, two brokers/,
-    "the full duplicate list is still here, restating Insights");
+    "the full duplicate list is back on the shape reading");
 });
 
 /* PRIVACY MODE (khipu-private#369): every reading, each its own test, so a failure names
@@ -411,7 +410,7 @@ const READING_BODY: Record<string, () => string> = {
   crypto: () => draw({
     reading: "crypto",
     data: coinData(),
-    lots: { "coin:BTC": [{ date: "2024-03-11", quantity: 0.5, unitCost: 36_000, heldDays: 901, passed: true }] },
+    lots: { "coin:BTC": [{ date: "2024-03-11", quantity: 0.5, unitCost: 36_000, heldDays: 901 }] },
   }),
   /* A week, so the market is neither open nor closed and the status says only when
      the latest trade was; two positions, so the table has rows and a footer. */

@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import Link from "next/link";
 import { AlertTriangle, Globe2, Landmark, Shapes } from "lucide-react";
 import { Section } from "@/components/ui/section";
 import { ViewSwitch } from "@/components/ui/view-switch";
@@ -108,14 +107,13 @@ export function Allocation({ summary, currency }: {
 --------------------------------------------------------------------------- */
 
 export function Findings({ summary }: { summary: PortfolioSummary; currency: string }) {
-  /* A COUNT AND WHERE TO READ IT, NOT THE FINDINGS THEMSELVES. This opened to a
-     full screen — every duplicate, every overlap, its member funds and a note
-     on each — restating what `/insights` ranks with everything else, under a
-     reading whose job is the shape. ADR 0006: an observation belongs on the one
-     surface for them. The count stays because a reader looking at the shape
-     should know something about it is flagged. It counts exactly what Insights
-     raises — `overlapsRaised` is the shared bar — so the pointer and the page it
-     points at cannot disagree. */
+  /* A COUNT, NOT THE FINDINGS THEMSELVES. This opened to a full screen — every
+     duplicate, every overlap, its member funds and a note on each — under a
+     reading whose job is the shape. The count stays because a reader looking at
+     the shape should know something about it is flagged. It counts exactly what
+     the signals raise — `overlapsRaised` is the shared bar — so it cannot
+     disagree with `GET /signals`. It linked to `/insights`, where they were
+     ranked, until #174 removed that page; the link went with it. */
   const duplicates = summary.duplicates.length;
   const overlaps = overlapsRaised(summary.overlaps).length;
   if (!duplicates && !overlaps) return null;
@@ -129,10 +127,6 @@ export function Findings({ summary }: { summary: PortfolioSummary; currency: str
     <p className="flex flex-wrap items-center gap-x-1.5 text-[12.5px] text-muted-foreground">
       <AlertTriangle className="size-3.5 text-[var(--chart-4)]" aria-hidden />
       <span className="text-foreground">{parts.join(" · ")}</span>
-      <span aria-hidden>—</span>
-      <Link href="/insights" className="underline decoration-dotted underline-offset-2 hover:text-foreground">
-        ranked with everything else on Insights
-      </Link>
     </p>
   );
 }

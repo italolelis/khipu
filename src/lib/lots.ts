@@ -1,4 +1,3 @@
-import { periodPassesOn } from "@/lib/holding-period";
 import { DEFAULT_PAGE_SIZE, PAGE_SIZES } from "@/lib/page-size";
 
 /* ---------------------------------------------------------------------------
@@ -661,61 +660,28 @@ export function parseDisposalWindow(
 /* ---------------------------------------------------------------------------
    How long a lot has been held.
 
-   `GLOSSARY.md` already defines a holding period for property: a date after which
-   selling is treated differently, counted from a stated event. This is the same
-   term applied to a lot of a coin, and the same discipline — A DATE AND AN
-   ELAPSED TIME, never a tax position, a recommendation, or a figure net of
-   anything. The rule itself lives in the jurisdiction pack, so it arrives with
-   its statute attached and a country that has none says nothing.
+   A DATE AND AN ELAPSED TIME, never a tax position, a recommendation, or a figure
+   net of anything. Whether a holding period had passed came from the jurisdiction
+   pack's rule for coins; the packs left core (#177, ADR-0044), so a lot states its
+   age and nothing that age would mean anywhere.
 --------------------------------------------------------------------------- */
 
-/** A lot, with how long it has been held and whether that matters yet. */
+/** A lot, with how long it has been held. */
 export type LotHolding = Lot & {
   /** Days from acquisition to the date asked about. Never negative. */
   heldDays: number;
-  /**
-   * Whether the holding period has passed.
-   *
-   * UNDEFINED WHERE NO RULE IS KNOWN, and that is not the same as `false`. A
-   * `false` here would read on screen as "this has not passed yet" — a claim
-   * about tax treatment for a jurisdiction this app has never researched. The
-   * caller must render undefined as silence.
-   */
-  passed?: boolean;
-  /** The date it passes, when it has not yet. Absent once it has. */
-  passesOn?: string;
 };
 
 const DAY = 86_400_000;
 
-/**
- * One lot's holding status as at `asOf`.
- *
- * `rule` comes from the jurisdiction pack and is optional because most packs
- * carry none. Passing nothing is the ordinary case, not an error.
- */
-export function lotHoldingStatus(
-  lot: Lot, asOf: string, rule?: { years: number },
-): LotHolding {
+/** One lot's age as at `asOf`. */
+export function lotHoldingStatus(lot: Lot, asOf: string): LotHolding {
   const from = Date.parse(`${lot.date}T00:00:00Z`);
   const at = Date.parse(`${asOf}T00:00:00Z`);
   /* CLAMPED AT ZERO. A feed with a date in the future would otherwise report a
-     negative age, and — worse — an anniversary already behind us, so a lot
-     acquired tomorrow would read as one whose period has passed. */
+     negative age. */
   const heldDays = Number.isFinite(from) && Number.isFinite(at)
     ? Math.max(0, Math.round((at - from) / DAY))
     : 0;
-
-  if (!rule) return { ...lot, heldDays };
-
-  /* THE COUNTING RULE IS `lib/holding-period`, NOT INLINE HERE, and it was
-     inline here first. §187(1)/§188 BGB is a legal rule about dates rather than
-     anything to do with lots, and property computes the same one from the same
-     statute — two implementations, which had already produced two different
-     dates for one reader before they were merged. */
-  const passesOn = periodPassesOn(lot.date, rule.years);
-  if (!passesOn) return { ...lot, heldDays };
-  const passed = at >= Date.parse(`${passesOn}T00:00:00Z`) && heldDays > 0;
-
-  return passed ? { ...lot, heldDays, passed } : { ...lot, heldDays, passed, passesOn };
+  return { ...lot, heldDays };
 }

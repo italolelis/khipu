@@ -50,8 +50,7 @@ export function getFinanceData(scope: Scope, opts: { periods?: number } = {}): P
  *
  * WHAT WAS STILL ON THE QUERY BUILDER, BY BATCH: `meta`, `holdings` and the
  * price symbol resolution moved in khipu-private#146; properties and their loans in khipu-private#144;
- * `readGoals` is khipu-private#148's, and stays exactly as this batch found it — see the
- * function below. EVERYTHING ELSE IN THIS FILE IS khipu-private#147: `meta`, the account
+ * Goals were khipu-private#148's and left with their feature (#173). EVERYTHING ELSE IN THIS FILE IS khipu-private#147: `meta`, the account
  * list, the reported balance per account, one-offs, holdings and pensions all
  * now read through `scope.store`.
  */
@@ -159,7 +158,6 @@ async function buildFinanceData(scope: Scope, periodCount: number): Promise<Fina
       owner: profile.owner ?? undefined,
       currency: m?.currency ?? "EUR",
       updatedAt: m?.updatedAt ?? undefined,
-      marginalRate: profile.marginalRate ?? undefined,
       preferences: profile.preferences as unknown as Record<string, unknown>,
     },
     periods: allPeriods,
@@ -250,37 +248,8 @@ async function buildFinanceData(scope: Scope, periodCount: number): Promise<Fina
       retirementDate: p.retirementDate ?? undefined,
       valueDate: p.valueDate ?? undefined, note: p.note ?? undefined,
     })),
-    // wip/147-ai-goals: `readGoals` is now async, onto `scope.store.goals`.
-    goals: await readGoals(scope),
     netWorthHistory: [],
   };
-}
-
-/**
- * Goals, each carrying the accounts that fund it.
- *
- * TWO QUERIES RATHER THAN A JOIN, because a join would repeat every Goal once
- * per funding account and the caller would have to fold it back — a shape that
- * silently loses a Goal with no funding source, which is precisely the one this
- * feature has to keep telling apart from a Goal with nothing in it.
- *
- * ASYNC SINCE wip/147-ai-goals, ONTO `scope.store.goals` — `list()` and
- * `funding()` are the same two reads as before, moved onto the port;
- * `src/domain/goals.ts` argues why both are whole-table folds rather than a
- * join, the same shape `periods.lines()` already sets.
- */
-export async function readGoals(scope: Scope) {
-  const links = await scope.store.goals.funding();
-
-  return (await scope.store.goals.list())
-    .map((g) => ({
-      id: g.id,
-      name: g.name,
-      target: g.target,
-      targetDate: g.targetDate ?? undefined,
-      note: g.note ?? undefined,
-      fundedBy: links.filter((l) => l.goalId === g.id).map((l) => l.accountId),
-    }));
 }
 
 /**
@@ -305,7 +274,7 @@ export async function getDbStats(scope: Scope) {
      statements still has something to press it for. */
   /* `listAll`: a bank connected only through the Aggregator syncs too (#82). */
   const syncable = (await scope.store.connections.listAll())
-    .some((c) => c.status === "connected" && c.sourceId !== "openrouter")
+    .some((c) => c.status === "connected")
     || (await scope.store.holdings.list()).length > 0;
   return {
     syncable,

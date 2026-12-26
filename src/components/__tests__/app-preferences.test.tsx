@@ -37,15 +37,12 @@ const named = (html: string) => [...html.matchAll(/<(select|button)[^>]*aria-lab
 test("EVERY CONTROL HAS A NAME, taken from its row's title", () => {
   const controls = named(draw());
   assert.deepEqual(controls.map((c) => c.name),
-    ["Opening tab", "Date format", "Reporting currency", "AI analysis", "Sort by itself"]);
+    ["Opening tab", "Date format", "Reporting currency"]);
 });
 
-test("ON/OFF SETTINGS ARE SWITCHES, and say which state they are in", () => {
-  const html = draw({ aiEnabled: true });
-  const switches = named(html).filter((c) => c.kind === "button");
-  assert.equal(switches.length, 1);
-  for (const s of switches) assert.match(s.tag, /role="switch"/);
-  assert.match(switches[0]!.tag, /aria-checked="true"/, "AI analysis is on but its switch says off");
+test("NO AI SWITCH: Khipu calls no model (#180), so there is nothing to switch off", () => {
+  const html = draw();
+  assert.doesNotMatch(html, /AI analysis|role="switch"/, "a switch that controls nothing is a promise the app cannot keep");
   assert.doesNotMatch(html, /type="checkbox"/, "a checkbox promises a submit this page no longer has");
 });
 

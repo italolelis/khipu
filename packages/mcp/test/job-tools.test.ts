@@ -3,16 +3,14 @@ import { mock, test } from "node:test";
 import { randomUUID } from "node:crypto";
 
 /* ---------------------------------------------------------------------------
-   THE JOB AND AI TOOLS (khipu-private#275). NOTHING HERE REACHES A BANK, A PRICE FEED OR A MODEL:
-   the sync adapter is a stub pushed into the registry, `syncPrices` and the model client
-   are replaced BEFORE the harness is imported (the harness imports the route that reaches
-   them), as the API's own jobs and ai tests do. A held stub is what lets a test stand
-   inside a running job.
+   THE JOB TOOLS (khipu-private#275). NOTHING HERE REACHES A BANK OR A PRICE FEED: the sync
+   adapter is a stub pushed into the registry and `syncPrices` is replaced BEFORE the harness
+   is imported (the harness imports the route that reaches it), as the API's own jobs tests
+   do. A held stub is what lets a test stand inside a running job.
 
    Proved: start + wait returns the result link; a wait never outlasts its bound and says
-   the job is still running; a duplicate sync is an isError naming the running job; an AI
-   tool with no model connected is an isError and started nothing; an acceptance preview
-   changes nothing and its confirm commits once.
+   the job is still running; a duplicate sync is an isError naming the running job; the
+   four AI categorisation tools are gone (#178).
 --------------------------------------------------------------------------- */
 process.env.KHIPU_KEY = "cd".repeat(32);
 
@@ -26,28 +24,6 @@ mock.module("@/lib/prices/sync", {
       while (permits === 0) await new Promise((r) => setTimeout(r, 5));
       permits--;
       return { securities: 3, resolved: 1, unresolved: [], pricesWritten: 10, fxWritten: 2, holdingsValued: 5, warnings: [], conflicts: [] };
-    },
-  },
-} as Parameters<typeof mock.module>[1]);
-
-let modelCalls = 0;
-const realAi = await import("@/lib/ai/client");
-mock.module("@/lib/ai/client", {
-  namedExports: {
-    ...realAi,
-    chatJson: async (o: { schema: { name: string } }) => {
-      modelCalls++;
-      const base = { model: "stub/model", promptTokens: 1, completionTokens: 1, costUsd: 0.002, generationId: null };
-      switch (o.schema.name) {
-        case "rule_proposals":
-          return { ...base, data: { proposals: [{
-            kind: "contains", value: "COFFEE", category: "Coffee", bucket: "variable",
-            confidence: "high", reasoning: "a coffee shop", matches: ["COFFEE SHOP"],
-          }] } };
-        case "category_assignments":
-          return { ...base, data: { assignments: [{ merchant: "COFFEE SHOP", category: "Coffee", confidence: "high", reasoning: "r" }] } };
-        default: throw new Error(`unexpected schema ${o.schema.name}`);
-      }
     },
   },
 } as Parameters<typeof mock.module>[1]);
@@ -82,29 +58,16 @@ const connect = async (mcp: Harness, s: Stub) => {
 };
 
 type Job = { id: string; kind: string; status: string; result_href?: string };
-type Waited = { state: string; waited_seconds: number; job: Job; result?: Record<string, unknown> };
+type Waited = { state: string; waited_seconds: number; job: Job };
 
 const JOBS: Parameters<typeof startMcp>[0] = { permissions: ["khipu.sources.write", "khipu.portfolio.write", "khipu.jobs.read"] };
 
 const AI: Parameters<typeof startMcp>[0] = {
   permissions: [
-    "khipu.ai.write", "khipu.transactions.read", "khipu.categories.read", "khipu.jobs.read",
+    "khipu.transactions.read", "khipu.categories.read", "khipu.jobs.read",
     "khipu.rules.write", "khipu.categories.write", "khipu.transactions.write", "khipu.rules.read",
   ],
 };
-
-async function seedAi(mcp: Harness, key = true) {
-  const { scope } = mcp;
-  const account = await scope.store.accounts.create({
-    name: "Main", sourceKey: `manual-main-${scope.userId}`, institution: null, kind: "checking", currency: "EUR",
-  });
-  await scope.store.transactions.create({
-    accountId: account.id, date: "2026-01-02", amount: -5, description: "COFFEE SHOP", externalId: "t1",
-  });
-  const coffee = await scope.store.categories.create({ name: "Coffee", slug: "coffee", bucket: "variable" });
-  if (key) await saveCredentials(scope, "openrouter", { apiKey: "sk-test" });
-  return { coffee: coffee.id };
-}
 
 test("START A SYNC, THEN WAIT: THE JOB FINISHES", async () => {
   const mcp = await startMcp(JOBS);
@@ -194,78 +157,21 @@ test("A SECOND PRICE REFRESH WHILE ONE RUNS IS AN ERROR NAMING IT", async () => 
   } finally { await mcp.close(); }
 });
 
-test("AI TOOLS ARE REFUSED CLEANLY WHEN NO MODEL IS CONNECTED, AND START NOTHING", async () => {
+test("THE CATEGORISATION TOOLS ARE GONE, EVEN FOR A TOKEN HOLDING EVERY PERMISSION THEY USED (#178)", async () => {
+  /* Khipu calls no model (ADR-0043): an agent that wants help files the tail with
+     `create_rule` instead. The token below holds every Permission the four tools ever
+     asked for that still exists (`khipu.ai.*` was retired by #180), so their absence
+     is the tools' and not the permission filter's. */
   const mcp = await startMcp(AI);
   try {
-    await seedAi(mcp, false);
-    const before = modelCalls;
-    for (const tool of ["suggest_rules", "suggest_categories"]) {
-      const r = await mcp.callTool(tool);
-      assert.equal(r.isError, true, tool);
-      assert.match(textOf(r), /not connected/i);
+    const tools = (await mcp.client.listTools()).tools;
+    const names = tools.map((t) => t.name);
+    for (const n of ["suggest_rules", "suggest_categories", "accept_rule_suggestions", "accept_category_suggestions"]) {
+      assert.ok(!names.includes(n), `${n} is still registered`);
     }
-    assert.deepEqual(await mcp.scope.store.jobs.listRecent(5), []);
-    assert.equal(modelCalls, before);
-  } finally { await mcp.close(); }
-});
-
-test("SUGGEST RULES, WAIT FOR THE PROPOSALS, ACCEPT: A PREVIEW CHANGES NOTHING, A CONFIRM COMMITS ONCE", async () => {
-  const mcp = await startMcp(AI);
-  try {
-    await seedAi(mcp);
-    const started = await mcp.callTool("suggest_rules");
-    assert.notEqual(started.isError, true, textOf(started));
-    const id = (started.structuredContent as { job: Job }).job.id;
-    const done = (await mcp.callTool("wait_for_job", { id })).structuredContent as Waited;
-    assert.equal(done.state, "FINISHED");
-    const proposals = done.result!.rule_proposals as { pattern: string; category: string; bucket: string; reasoning: string }[];
-    assert.equal(proposals.length, 1);
-    assert.deepEqual(await mcp.scope.store.rules.list(), [], "suggesting wrote nothing");
-
-    const args = { proposals: proposals.map((p) => ({ pattern: p.pattern, category: p.category, bucket: p.bucket })) };
-    const preview = await mcp.callTool("accept_rule_suggestions", args);
-    assert.notEqual(preview.isError, true, textOf(preview));
-    const p = preview.structuredContent as { status: string; confirmation: string; result: { rules_added: number; recategorised: number } };
-    assert.equal(p.status, "PREVIEW");
-    assert.equal(p.result.rules_added, 1);
-    assert.equal(p.result.recategorised, 1);
-    assert.deepEqual(await mcp.scope.store.rules.list(), [], "a preview stored no rule");
-    assert.equal((await mcp.scope.store.reports.uncategorisedTransactions()).length, 1);
-
-    const committed = await mcp.callTool("accept_rule_suggestions", { ...args, confirm: p.confirmation });
-    assert.equal((committed.structuredContent as { status: string }).status, "COMMITTED");
-    assert.equal((await mcp.scope.store.rules.list()).length, 1);
-    assert.equal((await mcp.scope.store.reports.uncategorisedTransactions()).length, 0);
-
-    await mcp.callTool("accept_rule_suggestions", { ...args, confirm: p.confirmation });
-    assert.equal((await mcp.scope.store.rules.list()).length, 1, "the same confirmation wrote nothing more");
-  } finally { await mcp.close(); }
-});
-
-test("SUGGEST CATEGORIES, WAIT, ACCEPT A PICK: PREVIEW CHANGES NOTHING, CONFIRM FILES ONCE", async () => {
-  const mcp = await startMcp(AI);
-  try {
-    await seedAi(mcp);
-    const started = await mcp.callTool("suggest_categories");
-    assert.notEqual(started.isError, true, textOf(started));
-    const id = (started.structuredContent as { job: Job }).job.id;
-    const done = (await mcp.callTool("wait_for_job", { id })).structuredContent as Waited;
-    assert.equal(done.state, "FINISHED");
-    const proposals = done.result!.category_proposals as { merchant: string; category_id: string }[];
-    assert.equal(proposals.length, 1);
-
-    const args = { picks: proposals.map((p) => ({ merchant: p.merchant, category_id: p.category_id })) };
-    const preview = await mcp.callTool("accept_category_suggestions", args);
-    assert.notEqual(preview.isError, true, textOf(preview));
-    const p = preview.structuredContent as { status: string; confirmation: string; result: { filed: number } };
-    assert.equal(p.status, "PREVIEW");
-    assert.equal(p.result.filed, 1);
-    assert.equal((await mcp.scope.store.reports.uncategorisedTransactions()).length, 1, "a preview filed nothing");
-
-    await mcp.callTool("accept_category_suggestions", { ...args, confirm: p.confirmation });
-    assert.equal((await mcp.scope.store.reports.uncategorisedTransactions()).length, 0);
-    const again = await mcp.callTool("accept_category_suggestions", { ...args, confirm: p.confirmation });
-    assert.notEqual(again.isError, true);
+    assert.ok(names.includes("wait_for_job"));
+    const wait = tools.find((t) => t.name === "wait_for_job")!;
+    assert.doesNotMatch(JSON.stringify(wait), /suggest|proposal/i, "wait_for_job still promises a suggestion's proposals");
   } finally { await mcp.close(); }
 });
 
@@ -274,7 +180,7 @@ test("THE TOOLS ARE LISTED ONLY TO A TOKEN THAT HOLDS THEIR PERMISSIONS", async 
   try {
     const names = (await mcp.client.listTools()).tools.map((t) => t.name);
     assert.ok(names.includes("wait_for_job"));
-    for (const n of ["start_sync", "refresh_prices", "suggest_rules", "suggest_categories", "accept_rule_suggestions", "accept_category_suggestions"]) {
+    for (const n of ["start_sync", "refresh_prices"]) {
       assert.ok(!names.includes(n), n);
     }
   } finally { await mcp.close(); }

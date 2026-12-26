@@ -36,7 +36,6 @@ import {
   clampLimit, decodeCursor, encodeCursor, fingerprint, InvalidCursor,
 } from "@/lib/pagination/cursor";
 import { parseAccountKind } from "@/lib/schema";
-import { hasCredentials } from "@/lib/sources/credentials";
 import { institutionLabel } from "@/lib/sources/registry";
 import { accountLabel } from "@/lib/transactions/account-label";
 import {
@@ -45,9 +44,6 @@ import {
 import type { Transaction, TransactionAfter } from "@/domain/store";
 import { plural } from "@/lib/format";
 import { round2 } from "@/lib/utils";
-import { taxYearOf } from "@/lib/tax/pack";
-import { today } from "@/lib/clock";
-import { workPackFor } from "./work-expenses";
 import { assertMay, defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";
 
 export { InvalidCursor };
@@ -132,36 +128,13 @@ export type TransactionsContext = {
   /** Parts per split transaction; an absent key means "not split". */
   splitParts: Array<[number, number]>;
   span: { first: string | null; last: string | null };
-  aiConnected: boolean;
-  /**
-   * The item kinds each ASKED-FOR Tax year's pack declares, for the drawer's Work expense picker (#62), keyed by year.
-   * A purchase is judged by the pack of ITS OWN year, so the open year's pack cannot stand for it: a reader who moved
-   * country has an open year with no pack and German years behind it, and reading only the open year offered no kind
-   * for any of those purchases. A year with no pack that declares any (no residence, a country with no work expenses)
-   * has an EMPTY list: the drawer then offers no way to mark one, rather than a free-text box that would accept a
-   * kind the pack cannot compute.
-   */
-  workItemKinds: Record<number, Array<{ key: string; label: string; hint: string }>>;
 };
-
-/** One Tax year's work item kinds, or none when its pack declares none. */
-async function workKindsOf(scope: Ctx["scope"], year: number): Promise<TransactionsContext["workItemKinds"][number]> {
-  try {
-    const { kinds } = await workPackFor(scope, year);
-    return kinds.map((k) => ({ key: k.key, label: k.label, hint: k.hint }));
-  } catch (e) {
-    if (e instanceof OperationRefused || e instanceof OperationNotFound) return [];
-    throw e;
-  }
-}
 
 export const getTransactionsContext = defineOperation({
   name: "getTransactionsContext",
   permission: "khipu.transactions.read",
   kind: "read",
-  /** `years`: the Tax years of the purchases on screen, whose packs the Work expense picker needs. */
-  run: async (ctx: Ctx, input: { years?: number[] } | undefined): Promise<TransactionsContext> => {
-    const years = [...new Set(input?.years ?? [])].filter((y) => Number.isInteger(y));
+  run: async (ctx: Ctx): Promise<TransactionsContext> => {
     const { scope } = ctx;
     const cats = [...await listCategories(scope)].sort((a, b) => a.name.localeCompare(b.name));
     const accountRows = await scope.store.accounts.list();
@@ -179,8 +152,6 @@ export const getTransactionsContext = defineOperation({
       })),
       splitParts: split.map((r) => [r.transactionId, r.parts]),
       span: await scope.store.reports.transactionSpan(),
-      aiConnected: await hasCredentials(scope, "openrouter"),
-      workItemKinds: Object.fromEntries(await Promise.all(years.map(async (y) => [y, await workKindsOf(scope, y)] as const))),
     };
   },
 });
@@ -207,22 +178,19 @@ export const getTransactionsContext = defineOperation({
    revoking a token asks, "what did it do".
 =========================================================================== */
 
-/** The row as the list shows it: the stored fields and the Work expense marker, which is read, never assumed absent. */
-const toRow = (t: Transaction, workExpenseYear: number | null): TransactionRow => ({
+/** The row as the list shows it. */
+const toRow = (t: Transaction): TransactionRow => ({
   id: t.id, date: t.date, amount: t.amount, currency: t.currency, description: t.description,
   counterparty: t.counterparty, categoryId: t.categoryId, accountId: t.accountId,
   isInternal: t.isInternal, manualCategory: t.manualCategory, isManual: t.isManual,
   note: t.note, subscriptionId: t.subscriptionId, country: t.country,
-  originalAmount: t.originalAmount, originalCurrency: t.originalCurrency, workExpenseYear,
+  originalAmount: t.originalAmount, originalCurrency: t.originalCurrency,
 });
-
-const markerOf = async (ctx: Ctx, id: number): Promise<number | null> =>
-  (await ctx.scope.store.workExpenses.confirmedAmong([id]))[0]?.year ?? null;
 
 async function rowOf(ctx: Ctx, id: number): Promise<TransactionRow> {
   const t = await ctx.scope.store.transactions.find(id);
   if (!t) throw new Error(`Transaction ${id} vanished inside its own transaction.`);
-  return toRow(t, await markerOf(ctx, id));
+  return toRow(t);
 }
 
 export type TransactionPatch = { categoryId?: string | null; isInternal?: boolean };
@@ -242,7 +210,7 @@ export const updateTransaction = defineOperation<
     const row = await scope.store.transactions.find(id);
     if (!row) throw new OperationNotFound("No such transaction.");
     if (patch.categoryId === undefined && patch.isInternal === undefined) {
-      return { changed: false, message: "", transaction: toRow(row, await markerOf(ctx, id)) };
+      return { changed: false, message: "", transaction: toRow(row) };
     }
     if (patch.categoryId && !(await scope.store.categories.find(patch.categoryId))) {
       throw new OperationRefused("No such category.");

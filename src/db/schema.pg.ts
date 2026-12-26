@@ -480,20 +480,6 @@ export const holdings = pgTable("holdings", {
   symbolHint: text("symbol_hint"),
 });
 
-export const advice = pgTable("advice", {
-  id: serial("id").primaryKey(),
-  userId: userId(),
-  scope: text("scope").notNull(),
-  payload: text("payload").notNull(),
-  inputsHash: text("inputs_hash").notNull(),
-  model: text("model"),
-  costUsd: doublePrecision("cost_usd"),
-  generatedAt: integer("generated_at").notNull().default(now),
-}, (t) => [
-  /* Was unique on `scope` alone, so one user read another's financial advice. */
-  uniqueIndex("advice_user_scope").on(t.userId, t.scope),
-]);
-
 /** One snapshot a day of the health score. See `./schema.ts` § healthScores. */
 export const healthScores = pgTable("health_scores", {
   id: serial("id").primaryKey(),
@@ -849,30 +835,11 @@ export const employers = pgTable("employers", {
   priceSource: text("price_source"),
   leftOn: text("left_on"),
   website: text("website"),
-  watchNews: boolean("watch_news").notNull().default(false),
-  newsCheckedAt: text("news_checked_at"),
   note: text("note"),
   createdAt: integer("created_at").notNull().default(now),
 }, (t) => [
   /* One row per company, per reader, enforced rather than intended. */
   uniqueIndex("employers_name").on(t.userId, t.name),
-]);
-
-export const financingEvents = pgTable("financing_events", {
-  id: serial("id").primaryKey(),
-  userId: userId(),
-  employerId: integer("employer_id").notNull()
-    .references(() => employers.id, { onDelete: "cascade" }),
-  event: text("event").notNull(),
-  on: text("on").notNull(),
-  url: text("url").notNull(),
-  source: text("source").notNull(),
-  valuation: doublePrecision("valuation"),
-  valuationCurrency: text("valuation_currency"),
-  foundAt: text("found_at").notNull(),
-  createdAt: integer("created_at").notNull().default(now),
-}, (t) => [
-  uniqueIndex("financing_events_url").on(t.userId, t.employerId, t.url),
 ]);
 
 export const grants = pgTable("grants", {
@@ -952,84 +919,6 @@ export const pensions = pgTable("pensions", {
   note: text("note"),
 });
 
-/* ---------------------------------------------------------------------------
-   STATE PROVISION (khipu-private#63): an entitlement to income in retirement with no pot
-   behind it. THE SHAPE IS THE GUARANTEE. There is no `value`, `balance` or
-   `market_value` column here, so there is nowhere to type a current worth, and
-   the table is deliberately NOT `pensions`: that one carries `current_value`,
-   which `getFinanceData` maps into the shape `netWorth` sums. Nothing maps this
-   table into `FinanceData` at all; its one reader is the Retirement reading.
-   A figure with no pot behind it cannot be a balance, and giving it one would
-   put an invented number into the total this app is least entitled to invent in.
-   `amount` is per `period` ("month" | "year"), in `currency`, from `starts_on`.
---------------------------------------------------------------------------- */
-export const stateProvisions = pgTable("state_provisions", {
-  id: text("id").primaryKey(),
-  userId: userId(),
-  name: text("name").notNull(),
-  amount: doublePrecision("amount").notNull(),
-  period: text("period").notNull(),
-  startsOn: text("starts_on").notNull(),
-  currency: text("currency").notNull(),
-  note: text("note"),
-});
-
-/* THE TAX PACK'S READER STATE (#46): the SQLite schema's copy carries the argument. */
-export const taxResidences = pgTable("tax_residences", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  year: integer("year").notNull(),
-  country: text("country").notNull(),
-  changedResidence: boolean("changed_residence").notNull().default(false),
-}, (t) => [uniqueIndex("tax_residences_user_year").on(t.userId, t.year)]);
-
-export const taxLineMarks = pgTable("tax_line_marks", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  jurisdiction: text("jurisdiction").notNull(),
-  year: integer("year").notNull(),
-  lineKey: text("line_key").notNull(),
-  entered: boolean("entered").notNull().default(false),
-  override: doublePrecision("override"),
-}, (t) => [uniqueIndex("tax_line_marks_user_pack_line").on(t.userId, t.jurisdiction, t.year, t.lineKey)]);
-
-export const taxDocumentMarks = pgTable("tax_document_marks", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  jurisdiction: text("jurisdiction").notNull(),
-  year: integer("year").notNull(),
-  documentKey: text("document_key").notNull(),
-  gathered: boolean("gathered").notNull().default(false),
-  note: text("note"),
-}, (t) => [uniqueIndex("tax_document_marks_user_pack_doc").on(t.userId, t.jurisdiction, t.year, t.documentKey)]);
-
-/* --- #47 Tax classification, per reader. The SQLite declaration carries the argument. --- */
-export const taxClassifications = pgTable("tax_classifications", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  securityId: text("security_id").notNull(),
-  jurisdiction: text("jurisdiction").notNull(),
-  value: text("value").notNull(),
-  provenance: text("provenance").notNull(),
-  confirmed: boolean("confirmed").notNull().default(false),
-  citation: text("citation"),
-  setAt: text("set_at").notNull(),
-}, (t) => [uniqueIndex("tax_classifications_user_security").on(t.userId, t.securityId, t.jurisdiction)]);
-/* --- end #47 --- */
-/* --- #51 FILED SNAPSHOTS: the SQLite schema's copy carries the argument. --- */
-export const taxFiledSnapshots = pgTable("tax_filed_snapshots", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  jurisdiction: text("jurisdiction").notNull(),
-  year: integer("year").notNull(),
-  filedOn: text("filed_on").notNull(),
-  inputs: text("inputs").notNull(),
-  /* --- #61 --- The SQLite schema's copy carries the argument. */
-  occupation: text("occupation"),
-  /* --- end #61 --- */
-}, (t) => [uniqueIndex("tax_filed_snapshots_user_pack").on(t.userId, t.jurisdiction, t.year)]);
-/* --- end #51 --- */
-
 /* --- #152 WRAPPED SNAPSHOTS (ADR-0042): the SQLite schema's copy carries the
    argument. Written by Wrap alone, once per reader per year, never updated. --- */
 export const wrappedSnapshots = pgTable("wrapped_snapshots", {
@@ -1046,75 +935,11 @@ export const wrappedSnapshots = pgTable("wrapped_snapshots", {
   syncFailures: text("sync_failures").notNull(),
 }, (t) => [uniqueIndex("wrapped_snapshots_user_year").on(t.userId, t.year)]);
 /* --- end #152 --- */
-/* --- #61 THE YEAR'S OCCUPATION: the SQLite schema's copy carries the argument. --- */
-export const taxOccupations = pgTable("tax_occupations", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  year: integer("year").notNull(),
-  occupation: text("occupation").notNull(),
-}, (t) => [uniqueIndex("tax_occupations_user_year").on(t.userId, t.year)]);
-/* --- end #61 --- */
-
-/* --- #58 WORK EXPENSES: the SQLite schema's copy carries the argument. --- */
-export const workExpenses = pgTable("work_expenses", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  transactionId: integer("transaction_id").notNull()
-    .references(() => transactions.id, { onDelete: "cascade" }),
-  /** WRITTEN WHEN THE ROW IS, NEVER READ: every read derives the year from the joined `transactions.date`, because an
-   *  import that changes the date does not refresh this copy. Dropping it (and its index) is a migration of its own. */
-  year: integer("year").notNull(),
-  /** `proposed | confirmed | rejected`. */
-  state: text("state").notNull(),
-  itemKind: text("item_kind"),
-  formLine: text("form_line"),
-  workShare: doublePrecision("work_share"),
-  usefulLifeYears: integer("useful_life_years"),
-  /** `READER | MODEL`: who authored the proposal. */
-  author: text("author").notNull(),
-  basis: text("basis"),
-  runId: text("run_id"),
-  setAt: text("set_at").notNull(),
-}, (t) => [
-  uniqueIndex("work_expenses_user_transaction").on(t.userId, t.transactionId),
-  index("work_expenses_user_year_state").on(t.userId, t.year, t.state),
-]);
-/* --- end #58 --- */
-
-export const goals = pgTable("goals", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  name: text("name").notNull(),
-  target: doublePrecision("target").notNull(),
-  targetDate: text("target_date"),
-  note: text("note"),
-  /** What the Goal is FOR, when Khipu created it for a reason: only `"emergency"` so far.
-   *  Null for every Goal a reader made by hand. It is how the emergency candidate is known
-   *  to be taken up without matching on a name. */
-  purpose: text("purpose"),
-});
-
-export const goalFunding = pgTable("goal_funding", {
-  userId: userId(),
-  goalId: text("goal_id").notNull().references(() => goals.id, { onDelete: "cascade" }),
-  accountId: text("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
-}, (t) => [
-  primaryKey({ columns: [t.goalId, t.accountId] }),
-  /* AN ACCOUNT FUNDS AT MOST ONE GOAL, and this index is what makes it
-     impossible rather than discouraged: an account linked to two goals would
-     report its balance as the progress of each, and any total across goals
-     would count that money twice. */
-  uniqueIndex("goal_funding_account").on(t.userId, t.accountId),
-]);
-
 export const meta = pgTable("meta", {
   /* One profile row per user, and the primary key IS the foreign key. */
   userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
   currency: text("currency").notNull().default("EUR"),
   residence: text("residence"),
-  marginalRate: doublePrecision("marginal_rate"),
-  marginalRateSource: text("marginal_rate_source").notNull().default("derived"),
-  taxInputs: text("tax_inputs"),
   preferences: text("preferences"),
   taxNotes: text("tax_notes"),
   occupation: text("occupation"),
@@ -1200,22 +1025,6 @@ export const routeComparisons = pgTable("route_comparisons", {
   uniqueIndex("route_comparisons_line").on(t.userId, t.accountId, t.day, t.comparedOn),
   index("route_comparisons_source_idx").on(t.userId, t.sourceId),
 ]);
-
-export const aiCalls = pgTable("ai_calls", {
-  id: serial("id").primaryKey(),
-  userId: userId(),
-  task: text("task").notNull(),
-  model: text("model").notNull(),
-  promptTokens: integer("prompt_tokens").notNull().default(0),
-  completionTokens: integer("completion_tokens").notNull().default(0),
-  costUsd: doublePrecision("cost_usd").notNull().default(0),
-  itemCount: integer("item_count").notNull().default(0),
-  /** Prompt tokens served from the provider's cache; 0 when none were reported. */
-  cachedTokens: integer("cached_tokens").notNull().default(0),
-  /** Prompt tokens this call wrote to the cache; 0 when none were reported. */
-  cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
-  ranAt: integer("ran_at").notNull().default(now),
-});
 
 export const appSettings = pgTable("app_settings", {
   userId: userId(),

@@ -193,8 +193,8 @@ export const accounts = sqliteTable(
   /**
    * Annual rate as a percentage, read by KIND. On a cash account it is what the
    * account PAYS, and drives the idle-cash check. On a `credit` account it is what
-   * the card CHARGES, and decides whether it is high-interest debt on the goal
-   * ladder (`debtsFrom`). One column, two readings; the kind says which.
+   * the card CHARGES; the goal ladder read that until Goals left core (#173), and
+   * the column stays for the card's own record. One column, two readings.
    */
   interestRate: real("interest_rate"),
   /** Identifier at the source system (IBAN, bunq account id) for importers. */
@@ -971,45 +971,11 @@ export const holdings = sqliteTable("holdings", {
 });
 
 /**
- * Cached advice.
- *
- * Generating recommendations on page load would be slow and would bill the user
- * for every glance at the dashboard. Generating them on a timer would regenerate
- * identical advice from unchanged data. So it is cached against a hash of the
- * inputs: regenerated when a sync actually changes something, and otherwise
- * served instantly and marked with when it was produced.
- *
- * `inputsHash` is the honesty mechanism. Advice describing a position you closed
- * last week is worse than no advice, so the UI compares the stored hash against
- * the current one and says plainly when the ground has moved.
- */
-export const advice = sqliteTable(
-  "advice",
-  {
-    id: integer("id").primaryKey({ autoIncrement: true }),
-    userId: userId(),
-    /** What it covers — "overview" today; per-domain advice can follow. */
-    scope: text("scope").notNull(),
-  /** The generated payload. Shape lives in src/lib/ai/advice.ts. */
-  payload: text("payload").notNull(),
-  /** Hash of the deterministic signals this was generated from. */
-  inputsHash: text("inputs_hash").notNull(),
-    model: text("model"),
-    costUsd: real("cost_usd"),
-    generatedAt: integer("generated_at").notNull().default(now),
-  },
-  // Was unique on `scope` alone, so exactly one advice row could exist in the
-  // whole database — the second user's plan replaced the first's, and the
-  // first then read the second's financial advice.
-  (t) => [uniqueIndex("advice_user_scope").on(t.userId, t.scope)],
-);
-
-/**
  * The financial health score, one snapshot a day — what the trend is drawn from.
  *
  * A PRECOMPUTED RESULT, AND THE RULE THAT ALLOWS IT IS ADR-0008: the score is
  * a projection of transactions and balances, rebuildable from them, and the
- * events that change its inputs (an import, a sync, advice, the daily
+ * events that change its inputs (an import, a sync, the daily
  * trigger) write it. It is stored because half its inputs are balances, which
  * have no history to recompute last month's score from. The current score on
  * the overview is still worked out on read; this table is its past.
@@ -1029,7 +995,7 @@ export const healthScores = sqliteTable(
     measurable: integer("measurable").notNull(),
     /** The checks, as `lib/health-score.ts` returns them. */
     breakdown: text("breakdown").notNull(),
-    /** What wrote it: `sync`, `import`, `advice`, `daily`. */
+    /** What wrote it: `sync`, `import`, `daily` (and `advice`, on rows from before #174). */
     trigger: text("trigger").notNull(),
     recordedAt: integer("recorded_at").notNull().default(now),
   },
@@ -1944,16 +1910,6 @@ export const employers = sqliteTable("employers", {
    */
   website: text("website"),
 
-  watchNews: integer("watch_news", { mode: "boolean" }).notNull().default(false),
-  /**
-   * When a check last ran. NULL MEANS NOBODY HAS LOOKED.
-   *
-   * Distinct from "looked and found nothing", which is this column set and no
-   * `financing_events` rows. The coverage stamp draws the same distinction for
-   * the same reason: a quiet screen that means "unchecked" reads as an all-clear.
-   */
-  newsCheckedAt: text("news_checked_at"),
-
   note: text("note"),
   createdAt: integer("created_at").notNull().default(now),
 }, (t) => [
@@ -1964,47 +1920,6 @@ export const employers = sqliteTable("employers", {
      across a name and its typo. Per reader, because two people may work at the
      same company. */
   uniqueIndex("employers_name").on(t.userId, t.name),
-]);
-
-/**
- * A financing event somebody reported, with the evidence to check it.
- *
- * THERE IS NO SHARE COUNT COLUMN AND THERE NEVER WILL BE. An article stating a
- * valuation does not contain a fully-diluted count, and that count is the
- * denominator the payout rests on — deriving one would forge the least checkable
- * number in the app from the least accountable source in it. The absence is the
- * feature, and `equity-news.test.ts` asserts the model is not even asked.
- *
- * A VALUATION MAY BE STORED because an article may state one outright. It is
- * offered as a Suggested term in khipu-private#52's sense and reaches the employer's price only
- * when the reader confirms it — the row here is what was reported, not what is
- * believed.
- */
-export const financingEvents = sqliteTable("financing_events", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: userId(),
-  employerId: integer("employer_id").notNull()
-    .references(() => employers.id, { onDelete: "cascade" }),
-  /** What happened, briefly: "Series C". Reported words, not a template. */
-  event: text("event").notNull(),
-  /** `YYYY-MM-DD` — when it was announced, not when this app heard about it. */
-  on: text("on").notNull(),
-  /** The article. NOT NULL: an event nobody can open is a rumour with a date. */
-  url: text("url").notNull(),
-  /** The sentence stating it, verbatim, as a Suggested term carries one. */
-  source: text("source").notNull(),
-  /** A valuation the article STATED. Null is the normal case. */
-  valuation: real("valuation"),
-  valuationCurrency: text("valuation_currency"),
-  /** When this app found it. The gap between this and `on` is worth seeing. */
-  foundAt: text("found_at").notNull(),
-  createdAt: integer("created_at").notNull().default(now),
-}, (t) => [
-  /* ONE ROW PER ARTICLE PER EMPLOYER. Re-checking a company must refresh what is
-     known rather than stack another copy of the same round under it — a list that
-     grew by one every time the reader pressed a button would make the feature
-     look like it had found something new each time. */
-  uniqueIndex("financing_events_url").on(t.userId, t.employerId, t.url),
 ]);
 
 /**
@@ -2270,122 +2185,6 @@ export const pensions = sqliteTable("pensions", {
   note: text("note"),
 });
 
-/* ---------------------------------------------------------------------------
-   STATE PROVISION (khipu-private#63): an entitlement to income in retirement with no pot
-   behind it. THE SHAPE IS THE GUARANTEE. There is no `value`, `balance` or
-   `market_value` column here, so there is nowhere to type a current worth, and
-   the table is deliberately NOT `pensions`: that one carries `current_value`,
-   which `getFinanceData` maps into the shape `netWorth` sums. Nothing maps this
-   table into `FinanceData` at all; its one reader is the Retirement reading.
-   A figure with no pot behind it cannot be a balance, and giving it one would
-   put an invented number into the total this app is least entitled to invent in.
-   `amount` is per `period` ("month" | "year"), in `currency`, from `starts_on`.
---------------------------------------------------------------------------- */
-export const stateProvisions = sqliteTable("state_provisions", {
-  id: text("id").primaryKey(),
-  userId: userId(),
-  name: text("name").notNull(),
-  amount: real("amount").notNull(),
-  period: text("period").notNull(),
-  startsOn: text("starts_on").notNull(),
-  currency: text("currency").notNull(),
-  note: text("note"),
-});
-
-/* ---------------------------------------------------------------------------
-   THE TAX PACK'S READER STATE (#46, ADR-0036). Three small tables, and not one
-   of them holds a figure Khipu derived: a Form input is recomputed from the
-   transactions on every read, so these keep only what the reader SAID.
-
-   `tax_residences`: where the reader lived for tax in one Tax year. A pack is
-   built under its year's residence; the open year falls back to the profile's
-   when no row exists, and an earlier year with no row has no pack. A year marked
-   `changed_residence` is unsupported and shows no figures.
-
-   `tax_line_marks` and `tax_document_marks` are keyed by PACK, the jurisdiction
-   and the year together, because a line key means something only within the
-   pack that declared it: the same key under another country's forms is another
-   line. `override` is a Line override, the reader's own figure, which outranks
-   the derived one and is shown beside it; null means none.
---------------------------------------------------------------------------- */
-export const taxResidences = sqliteTable("tax_residences", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  year: integer("year").notNull(),
-  /** ISO 3166-1 alpha-2. */
-  country: text("country").notNull(),
-  changedResidence: integer("changed_residence", { mode: "boolean" }).notNull().default(false),
-}, (t) => [uniqueIndex("tax_residences_user_year").on(t.userId, t.year)]);
-
-export const taxLineMarks = sqliteTable("tax_line_marks", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  jurisdiction: text("jurisdiction").notNull(),
-  year: integer("year").notNull(),
-  lineKey: text("line_key").notNull(),
-  entered: integer("entered", { mode: "boolean" }).notNull().default(false),
-  override: real("override"),
-}, (t) => [uniqueIndex("tax_line_marks_user_pack_line").on(t.userId, t.jurisdiction, t.year, t.lineKey)]);
-
-export const taxDocumentMarks = sqliteTable("tax_document_marks", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  jurisdiction: text("jurisdiction").notNull(),
-  year: integer("year").notNull(),
-  documentKey: text("document_key").notNull(),
-  gathered: integer("gathered", { mode: "boolean" }).notNull().default(false),
-  note: text("note"),
-}, (t) => [uniqueIndex("tax_document_marks_user_pack_doc").on(t.userId, t.jurisdiction, t.year, t.documentKey)]);
-
-/* --- #47 TAX CLASSIFICATION ---------------------------------------------------
-   What one jurisdiction treats a Security as for tax, per reader (GLOSSARY §
-   Tax classification). `securities` is shared and carries no `user_id`, and a
-   classification is someone's statement about it, so it lives here, scoped.
-
-   `provenance` says who said so: `SOURCE`, `READER` or `MODEL`. A `MODEL` row is
-   a proposal until `confirmed`, and a fund line reads only confirmed rows: an
-   unconfirmed proposal withholds exactly as an absent one does (ADR-0031's
-   pattern: a model's word reaches a figure only through the reader's hand).
-   `citation` is the document the model named, kept so the reader confirms
-   against something they can open. Never read off the Security's name. */
-export const taxClassifications = sqliteTable("tax_classifications", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  securityId: text("security_id").notNull(),
-  jurisdiction: text("jurisdiction").notNull(),
-  value: text("value").notNull(),
-  provenance: text("provenance").notNull(),
-  confirmed: integer("confirmed", { mode: "boolean" }).notNull().default(false),
-  citation: text("citation"),
-  setAt: text("set_at").notNull(),
-}, (t) => [uniqueIndex("tax_classifications_user_security").on(t.userId, t.securityId, t.jurisdiction)]);
-/* --- end #47 --- */
-/* --- #51 FILED SNAPSHOTS: the one tax table that HOLDS a derived figure --------
-   Marking a pack Filed stores the Form inputs as they stood that day, and this is
-   the exception to "a Form input is recomputed on every read" on purpose
-   (ADR-0008, a history the inputs cannot give back): once a re-import moves a
-   figure, the figure that was filed is gone from the transactions, and "changed
-   since filed" has nothing to compare against. The ADR's second condition holds
-   in a different shape here: an import must NOT refresh it, because refreshing it
-   would erase exactly the difference it exists to show. Deleting the row loses
-   only the past it recorded, never a figure the app cannot recompute; unfiling
-   does exactly that.
-
-   `inputs` is JSON, `{ [lineKey]: { figure, derived } }`, each a number or null
-   (withheld). One row per pack, keyed like the marks. `filed_on` is an ISO date. */
-export const taxFiledSnapshots = sqliteTable("tax_filed_snapshots", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  jurisdiction: text("jurisdiction").notNull(),
-  year: integer("year").notNull(),
-  filedOn: text("filed_on").notNull(),
-  inputs: text("inputs").notNull(),
-  /* --- #61 --- The occupation the pack was prepared under; null when none was confirmed that year. */
-  occupation: text("occupation"),
-  /* --- end #61 --- */
-}, (t) => [uniqueIndex("tax_filed_snapshots_user_pack").on(t.userId, t.jurisdiction, t.year)]);
-/* --- end #51 --- */
-
 /* --- #152 WRAPPED SNAPSHOTS (ADR-0042) ------------------------------------------
    A reader's Wrapped year, computed once when they press Wrap and never again.
 
@@ -2398,8 +2197,9 @@ export const taxFiledSnapshots = sqliteTable("tax_filed_snapshots", {
    Wrap of a wrapped year is a conflict (409), not a re-wrap. Deleting a row loses
    that year's story and nothing the app cannot recompute from the grain.
 
-   `tax_filed_snapshots` is the precedent; the difference is that a Filed pack can
-   be unfiled, and a Wrapped year cannot be unwrapped.
+   `tax_filed_snapshots` was the precedent (dropped with the Tax pack, #177); the
+   difference was that a Filed pack could be unfiled, and a Wrapped year cannot be
+   unwrapped.
 
    The row carries what it was made with, so a later Khipu can still read it:
      cutoff          the Wrapped cutoff (`MM-DD`) in force when it was wrapped
@@ -2407,9 +2207,10 @@ export const taxFiledSnapshots = sqliteTable("tax_filed_snapshots", {
      facts_version   which shape `facts` has; a new shape is a new version and the
                      reader for every version in use stays (ADR-0042, consequences)
      design_version  which design folder draws it, normally the year
-     benchmarks      JSON, the population figures in force from the reader's pack
-                     (`lib/wrapped/benchmarks.ts`); `{}` when it has none
-     inputs_hash     over the facts' inputs, like `advice.inputs_hash`
+     benchmarks      JSON, the population figures that were in force from the
+                     reader's Tax pack when it was wrapped; `{}` when it had none,
+                     and `{}` for every year wrapped after the Tax pack left (#177)
+     inputs_hash     over the facts' inputs, so a changed input marks it stale
      facts           JSON, every figure and the reason for each one withheld
      sync_failures   JSON, the Sources whose last sync failed, for the intro caveat */
 export const wrappedSnapshots = sqliteTable("wrapped_snapshots", {
@@ -2427,109 +2228,6 @@ export const wrappedSnapshots = sqliteTable("wrapped_snapshots", {
 }, (t) => [uniqueIndex("wrapped_snapshots_user_year").on(t.userId, t.year)]);
 /* --- end #152 --- */
 
-/* --- #61 THE YEAR'S OCCUPATION (ADR-0037) -------------------------------------
-   What the reader confirmed they did for a living IN one Tax year. The profile's
-   `occupation` is today's answer and moves whenever they edit it; this is the
-   year's own, stored by confirming (or by stating a different value for that year
-   alone) and never touched by a profile edit, so a proposal run for 2023 reads
-   what 2023 was prepared under. Keyed by year and not by jurisdiction: it is a
-   fact about the person, and a row exists only once confirmed (no row = not yet
-   confirmed, which is different from confirmed-as-nothing). */
-export const taxOccupations = sqliteTable("tax_occupations", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  year: integer("year").notNull(),
-  occupation: text("occupation").notNull(),
-}, (t) => [uniqueIndex("tax_occupations_user_year").on(t.userId, t.year)]);
-/* --- end #61 --- */
-
-/* --- #58 WORK EXPENSES (ADR-0037) --------------------------------------------
-   A Transaction the reader confirmed they spent for their job, and the model's
-   proposals about the rest. ONE ROW PER TRANSACTION in any state, so "at most one
-   Work expense" and "a rejected proposal is never offered again" are the one
-   uniqueness rule below. Only `state = 'confirmed'` is a Work expense: a proposal
-   counts for nothing and a rejection is a memory.
-
-   NOTHING DERIVED IS STORED. The deduction is arithmetic over the Transaction and
-   is recomputed on every read; what is here is the reader's word (the share, the
-   item kind, a useful-life override) and the model's reasoning (author, basis, run).
-   `work_share` is a fraction in (0, 1], null until confirmed and with no default.
-   `year` is the Tax year of the Transaction's date, kept so a year's list is one
-   indexed read. The transaction cascades: a Work expense for a Transaction that is
-   gone has nothing left to declare. */
-export const workExpenses = sqliteTable("work_expenses", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  transactionId: integer("transaction_id").notNull()
-    .references(() => transactions.id, { onDelete: "cascade" }),
-  /** WRITTEN WHEN THE ROW IS, NEVER READ: every read derives the year from the joined `transactions.date`, because an
-   *  import that changes the date does not refresh this copy. Dropping it (and its index) is a migration of its own. */
-  year: integer("year").notNull(),
-  /** `proposed | confirmed | rejected`. */
-  state: text("state").notNull(),
-  itemKind: text("item_kind"),
-  formLine: text("form_line"),
-  workShare: real("work_share"),
-  usefulLifeYears: integer("useful_life_years"),
-  /** `READER | MODEL`: who authored the proposal. */
-  author: text("author").notNull(),
-  basis: text("basis"),
-  runId: text("run_id"),
-  setAt: text("set_at").notNull(),
-}, (t) => [
-  uniqueIndex("work_expenses_user_transaction").on(t.userId, t.transactionId),
-  index("work_expenses_user_year_state").on(t.userId, t.year, t.state),
-]);
-/* --- end #58 --- */
-
-/* ---------------------------------------------------------------------------
-   What is being saved toward.
-
-   `current` USED TO BE A COLUMN HERE and it was a stored rollup — a number kept
-   beside the money it describes and free to drift from it, which is the shape
-   the grain rule exists to refuse. A Goal now names its Funding source and its
-   progress is read from those accounts, so the two cannot disagree. Nothing
-   writes progress; there is nowhere to write it to.
---------------------------------------------------------------------------- */
-export const goals = sqliteTable("goals", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  name: text("name").notNull(),
-  /** Always in the reader's reporting currency. */
-  target: real("target").notNull(),
-  /** `YYYY-MM-DD`, or null for an open-ended Goal. */
-  targetDate: text("target_date"),
-  note: text("note"),
-  /** What the Goal is FOR, when Khipu created it for a reason: only `"emergency"` so far.
-   *  Null for every Goal a reader made by hand. It is how the emergency candidate is known
-   *  to be taken up without matching on a name. */
-  purpose: text("purpose"),
-});
-
-/**
- * Which accounts fund which Goal.
- *
- * A TABLE RATHER THAN A COLUMN because a Goal can be funded from more than one
- * account — an instant-access pot and the current account it overflows into are
- * one Goal, not two.
- *
- * AND AN ACCOUNT FUNDS AT MOST ONE GOAL, enforced here rather than remembered.
- * A Goal's progress is the whole balance of its funding accounts, so an account
- * linked to two Goals would report its balance as the progress of each and any
- * total across Goals would count that money twice — both figures individually
- * plausible and the sum quietly wrong, which is the failure mode this schema
- * keeps having to design against. Making it structural is the same move
- * `custody` made for coins: impossible rather than discouraged.
- */
-export const goalFunding = sqliteTable("goal_funding", {
-  userId: userId(),
-  goalId: text("goal_id").notNull().references(() => goals.id, { onDelete: "cascade" }),
-  accountId: text("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
-}, (t) => [
-  primaryKey({ columns: [t.goalId, t.accountId] }),
-  uniqueIndex("goal_funding_account").on(t.userId, t.accountId),
-]);
-
 /**
  * The account holder's own settings.
  *
@@ -2539,35 +2237,22 @@ export const goalFunding = sqliteTable("goal_funding", {
  * was described to the model with the same nationality and residence, and
  * every figure was labelled EUR whatever currency they actually held.
  *
- * `residence` selects a jurisdiction pack (see src/lib/tax). Leaving it unset
- * is a supported, safe state: the analysis then says nothing about tax at all
- * rather than guessing a country.
+ * `residence` is a plain fact about the reader. It selected a jurisdiction pack
+ * until the Tax pack left core (#177, ADR-0044); nothing in core reasons about
+ * tax from it now. The marginal rate, its source and the pack's answers
+ * (`tax_inputs`) went with it.
  */
 export const meta = sqliteTable("meta", {
   /**
    * One profile row per user. Was `id: 1`, hardcoded in four places — the
-   * second user's save overwrote the first's currency, residence, tax inputs
-   * and every preference.
+   * second user's save overwrote the first's currency, residence and every
+   * preference.
    */
   userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
   /** Reporting currency. Everything is converted into this. */
   currency: text("currency").notNull().default("EUR"),
-  /** ISO 3166-1 alpha-2 tax residence, or null for "do not reason about tax". */
+  /** ISO 3166-1 alpha-2 country of residence, or null when the reader has not said. */
   residence: text("residence"),
-  /**
-   * Marginal rate as a percentage.
-   *
-   * Normally DERIVED from `taxInputs` via the jurisdiction pack rather than
-   * typed in — asking someone for "44.31" is asking them to do the app's work
-   * from inputs they already gave it. Kept as a column so a user who knows
-   * better than the estimate can override it, and so the value is stable even
-   * if a pack's brackets change mid-year.
-   */
-  marginalRate: real("marginal_rate"),
-  /** "derived" | "manual" — whether to recompute on the next settings save. */
-  marginalRateSource: text("marginal_rate_source").notNull().default("derived"),
-  /** Answers to the jurisdiction pack's own questions, as JSON. */
-  taxInputs: text("tax_inputs"),
   /** Everything under Preferences, as JSON. See src/lib/profile.ts. */
   preferences: text("preferences"),
   /** Free-text detail the user wants the analysis to know. Optional. */
@@ -2575,8 +2260,7 @@ export const meta = sqliteTable("meta", {
   /**
    * What the reader does for a living, as they would say it: free text, or null for
    * none (#57, ADR-0037). A fact ABOUT THE PERSON, so it lives beside `residence`
-   * and not in `preferences`, which is thresholds and display. The Work expense
-   * proposal prefills from it; it is never read as an instruction.
+   * and not in `preferences`, which is thresholds and display.
    */
   occupation: text("occupation"),
   updatedAt: text("updated_at"),
@@ -2756,23 +2440,6 @@ export const routeComparisons = sqliteTable(
   ],
 );
 
-/** Every LLM call, so spend and provenance are visible rather than mysterious. */
-export const aiCalls = sqliteTable("ai_calls", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: userId(),
-  task: text("task").notNull(),
-  model: text("model").notNull(),
-  promptTokens: integer("prompt_tokens").notNull().default(0),
-  completionTokens: integer("completion_tokens").notNull().default(0),
-  costUsd: real("cost_usd").notNull().default(0),
-  itemCount: integer("item_count").notNull().default(0),
-  /** Prompt tokens served from the provider's cache; 0 when none were reported. */
-  cachedTokens: integer("cached_tokens").notNull().default(0),
-  /** Prompt tokens this call wrote to the cache; 0 when none were reported. */
-  cacheWriteTokens: integer("cache_write_tokens").notNull().default(0),
-  ranAt: integer("ran_at").notNull().default(now),
-});
-
 /** Small key/value store for app preferences that are data, not code. */
 export const appSettings = sqliteTable(
   "app_settings",
@@ -2842,4 +2509,3 @@ export type Period = typeof periods.$inferSelect;
 export type PeriodLine = typeof periodLines.$inferSelect;
 export type Rule = typeof rules.$inferSelect;
 export type Connection = typeof connections.$inferSelect;
-export type AiCall = typeof aiCalls.$inferSelect;

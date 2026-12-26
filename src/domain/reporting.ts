@@ -503,28 +503,6 @@ export type TradedSecurity = {
    already answers is the drift ADR-0004 exists to stop.
 =========================================================================== */
 
-/* --- #47 ---
- * One row of capital income or of the Tax at source taken from it, for a Tax
- * pack (`../storage/sqlite/sql/tax-income.sql`). Unconverted and unsummed: the
- * pack pairs each tax with the payment it names and converts at the row's date.
- */
-export type TaxIncomeRow = {
-  id: number;
-  accountId: string;
-  externalId: string;
-  date: string;
-  amount: number;
-  currency: string;
-  description: string;
-  /** The Security it was paid on, when the Source named one. */
-  paidOn: string | null;
-  /** For a tax row, the payment it was taken from (its external id, same account). */
-  taxOf: string | null;
-  taxCountry: string | null;
-  kind: "dividend" | "interest" | "tax";
-};
-/* --- end #47 --- */
-
 /**
  * One trade: a transaction that moved a security. `src/lib/performance.ts`
  * restates the quantity for splits and resolves the traded symbol itself, from
@@ -1230,24 +1208,6 @@ export type LatestBalance = {
 };
 
 /**
- * One credit into an account, for a Goal's Pace.
- *
- * ONE ROW PER CREDIT AND NOT A SUM, because telling a single large credit from
- * a repeating one is the point and is lost by adding two rows. `baseAmount` is
- * null when no rate exists for the day — never a 1:1 fallback.
- */
-export type FundingCredit = {
-  accountId: string;
-  date: string;
-  amount: number;
-  currency: string;
-  baseAmount: number | null;
-  counterparty: string | null;
-  description: string;
-  peerAccountId: string | null;
-};
-
-/**
  * One day a set of accounts moved, summed and counted.
  *
  * WHAT `reachesTheOpening` IN `lib/balances.ts` WALKS. Grouped by date and
@@ -1267,36 +1227,18 @@ export type DailyNet = {
 };
 
 /* --- wip/147-ai-goals -------------------------------------------------------
-   THREE READS FOR THE AI MODULES AND ONE FOR GOALS' SPEND METER.
+   ONE READ LEFT FROM THE AI MODULES. `aiSpend`, the model spend meter over
+   `ai_calls`, went with the table when Khipu stopped calling a model (#180).
 
-   `aiSpend` IS A `COUNT` AND A `SUM` OVER ONE SCOPE'S `ai_calls`, so it carries
-   the same trap as `counts()` above: `count(*)` is `bigint` on Postgres and
-   `pg` returns a `bigint` as a STRING, so the cast is `::int` in the query and
-   not a `Number()` here. `costUsd` itself needs no cast — it is `real` against
-   `double precision`, which both drivers already return as a number, the same
-   as every other money figure ADR-0004 kept off `numeric`.
-
-   `uncategorisedTransactions` AND `transactionText` ARE NARROW PROJECTIONS FOR
-   `src/app/ai/actions.ts`, not a general transaction filter. Three of its flows
-   group the uncategorised, non-internal tail by merchant to ask a model about
-   it; one validates a model's proposal against the WHOLE corpus of counterparty
-   and description text. Both are read-only questions specific to what the AI
-   modules ask, which is why they are here rather than a widening of
+   `uncategorisedTransactions` IS A NARROW PROJECTION, not a general transaction
+   filter: the uncategorised, non-internal tail. It was written for the AI
+   categorisation flows, which grouped that tail by merchant to ask a model about
+   it; #178 removed them, and with them `transactionText`, the whole corpus a
+   model's proposal was checked against. It stays because it is the plain answer
+   to "what is still unfiled", which tests read back, and it is not a widening of
    `TransactionWrites.list()` — that method is `./transactions.ts`'s own
-   single-table CRUD read, and a filter only the AI flows use does not belong on
-   the aggregate every other caller reaches for a plain list.
+   single-table CRUD read.
 ----------------------------------------------------------------------------- */
-
-/** What this scope has spent on model calls. */
-export type AiSpend = {
-  /** `::int` on Postgres — see the header. */
-  calls: number;
-  totalUsd: number;
-  /** Prompt tokens served from the provider's cache, summed. `::int` on Postgres. */
-  cachedTokens: number;
-  /** Prompt tokens written to the provider's cache, summed. `::int` on Postgres. */
-  cacheWriteTokens: number;
-};
 
 /** One uncategorised, non-internal transaction's text and sign, for grouping. */
 export type UncategorisedTransaction = {
@@ -1305,12 +1247,6 @@ export type UncategorisedTransaction = {
   description: string;
   /** Signed. Used to tell an income category from a spending one. */
   amount: number;
-};
-
-/** One transaction's text, for matching a proposed pattern against real data. */
-export type TransactionText = {
-  counterparty: string | null;
-  description: string;
 };
 /* --- end wip/147-ai-goals --- */
 
@@ -1722,24 +1658,6 @@ export interface Reporting {
 
   /** Inflows nothing has claimed, newest first, for the equity link picker. */
   unclaimedInflows(): Promise<UnclaimedInflow[]>;
-  /**
-   * Which of these Transactions a Property has claimed, by any of the ways it claims:
-   * a cost, an instalment or a loan event, on the whole payment or on one split of it.
-   *
-   * ON THIS PORT AND NOT ON THE WORK EXPENSE STORE, FOR THE REASON `claimCounts` GIVES:
-   * the claim is derived in the allocations view, and a second derivation beside it
-   * would be the one that drifts. Property only, not a Grant's: a Work expense is a
-   * purchase, and the glossary's Claimed transaction is a Property's (#58).
-   */
-  propertyClaimedAmong(transactionIds: number[]): Promise<number[]>;
-
-  /**
-   * The debits of a Tax year no Work expense row accounts for yet, oldest first, at most `limit`,
-   * each with the count of ALL of them (#62). The rows a proposal run may send a model; the count is
-   * what the Assist states. One predicate for both, in SQL: see the `.sql` files for what it leaves out.
-   */
-  workExpenseCandidates(year: number, limit: number): Promise<{ rows: WorkExpenseCandidate[]; total: number }>;
-
   /* -- the allocation reads property needs (khipu-private#144) ------------------------ */
 
   /**
@@ -1952,22 +1870,12 @@ export interface Reporting {
   dailyNets(accountIds: string[]): Promise<DailyNet[]>;
 
   /**
-   * Every credit into these accounts in `(from, to]`, oldest first, converted to
-   * `base`. Internal or not: salary paid straight to savings is funding too.
-   * Share movements are excluded — a sale's proceeds are not money arriving.
-   */
-  fundingCredits(
-    accountIds: string[], from: string, to: string, base: string,
-  ): Promise<FundingCredit[]>;
-
-  /**
    * The date of the earliest transaction of ANY kind in each of these accounts,
    * for the accounts that have one. An account with no transactions is absent,
    * which is the answer: nothing has started.
    *
-   * FOR GOAL PACE'S WINDOW. A Funding source whose history starts inside the last
-   * six months must be divided by the months it has existed, not by six; the
-   * first row of any kind, trades and debits included, is when the history began.
+   * The first row of any kind, trades and debits included, is when the history
+   * began; Wrapped reads it for exactly that.
    */
   firstTransactions(accountIds: string[]): Promise<Array<{ accountId: string; date: string }>>;
 
@@ -2006,14 +1914,8 @@ export interface Reporting {
 
   /* --- wip/147-ai-goals --- */
 
-  /** Calls made and total cost, for this scope's `ai_calls`. See the header. */
-  aiSpend(): Promise<AiSpend>;
-
-  /** The uncategorised, non-internal tail, for the AI grouping flows. */
+  /** The uncategorised, non-internal tail: what is still unfiled. See the header. */
   uncategorisedTransactions(): Promise<UncategorisedTransaction[]>;
-
-  /** Every transaction's text, for checking a proposal against real data. */
-  transactionText(): Promise<TransactionText[]>;
   /* --- end wip/147-ai-goals --- */
 
   /* --- wip/147-portfolio ----------------------------------------------- */
@@ -2035,11 +1937,6 @@ export interface Reporting {
 
   /** Every dividend, net per payer-day and currency, oldest first. */
   dividendPayments(): Promise<DividendPaymentRow[]>;
-
-  /* --- #47 --- */
-  /** Every dividend, interest payment and Tax at source row, oldest first, unsummed. */
-  taxIncome(): Promise<TaxIncomeRow[]>;
-  /* --- end #47 --- */
 
   /** Spend rows against categorised ones, for onboarding and the signals rail. */
   uncategorisedSpend(brokers: readonly string[]): Promise<UncategorisedSpend>;
@@ -2088,14 +1985,3 @@ export type WindowSpendLine = {
 };
 /* --- end #155 --- */
 
-/** One purchase a proposal run may send: what a model is shown of it, and nothing more (#62). */
-export type WorkExpenseCandidate = {
-  id: number;
-  date: string;
-  merchant: string | null;
-  description: string;
-  /** Signed as the Transaction holds it: a purchase is negative. */
-  amount: number;
-  currency: string;
-  category: string | null;
-};

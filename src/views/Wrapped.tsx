@@ -9,7 +9,7 @@ import { shareCardsFor } from "@/wrapped/share";
 /* --- end #160 --- */
 
 /* ---------------------------------------------------------------------------
-   /insights/wrapped/{year}: a year's story, or the screen before it is wrapped.
+   /account/wrapped/{year}: a year's story, or the screen before it is wrapped.
 
    FULL SCREEN, OUTSIDE THE FRAME. The route sits beside `(dashboard)` rather than
    in it, so there is no sidebar or app bar, and it is on `FRAMELESS_ROUTES` with
@@ -56,7 +56,7 @@ export function WrappedStory({ snapshot, privacy = false }: { snapshot: WrappedS
   const story = (
     <main data-privacy={privacy ? "" : undefined}>
       <h1 className="sr-only">{label}</h1>
-      <Player cards={cards} label={label} closeHref="/insights" designCss={design.css} designVersion={design.version} stage={design.stage} share={share} />
+      <Player cards={cards} label={label} closeHref="/account/wrapped" designCss={design.css} designVersion={design.version} stage={design.stage} share={share} />
     </main>
   );
   /* Only when on: an outer provider (a render test's) is not overridden with "off". */

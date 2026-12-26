@@ -76,7 +76,9 @@ test("THE EYE SITS BESIDE THE THEME TOGGLE, inside the trailing cluster", () => 
 
 test("SETTINGS → PREFERENCES OFFERS NO PRIVACY SWITCH: the eye is the one control", () => {
   const prefs = render(<AppPreferences currency="EUR" preferences={{ ...DEFAULT_PREFERENCES, privacyMode: true }} />);
-  assert.match(prefs, /role="switch"/, "the preferences page did not render (no switch at all)");
+  /* It read `role="switch"` as proof the page rendered; the AI switch was the last one
+     and went with #180, so the proof is the page's own first row. */
+  assert.match(prefs, /Opening tab/, "the preferences page did not render");
   assert.doesNotMatch(prefs, /Privacy mode/i, "the preferences page still offers privacy mode");
   const framed = render(
     <Frame rail="auto" privacy bar={<AppBar />}>

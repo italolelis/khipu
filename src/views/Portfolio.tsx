@@ -30,7 +30,6 @@ import type { DividendSummary } from "@/lib/dividends";
 import type { FinanceData } from "@/lib/schema";
 import { portfolioHoldings } from "@/lib/selectors";
 import type { LotHolding, RealisedSummary } from "@/lib/lots";
-import type { CryptoHoldingPeriod } from "@/lib/tax/types";
 
 /* ---------------------------------------------------------------------------
    SEVEN QUESTIONS, NOT ONE SCROLL.
@@ -41,8 +40,8 @@ import type { CryptoHoldingPeriod } from "@/lib/tax/types";
    sections that described less and less — including "By geography", which
    describes none of this portfolio at all.
 
-   So it becomes a list of readings: one hero, one notices slot, one assist, and
-   exactly one body below them. THREE, THEN FIVE, NOW SEVEN — and the last step is
+   So it becomes a list of readings: one hero, one notices slot, and exactly one
+   body below them (there was one assist too, until #180 removed the slot). THREE, THEN FIVE, NOW SEVEN — and the last step is
    the one worth reading, because it was measured rather than felt. Splitting the
    route into five left two of the five at 2.8 screens each, still several questions
    on one scroll: a split fixes the level it is applied at and says nothing about
@@ -62,8 +61,7 @@ import type { CryptoHoldingPeriod } from "@/lib/tax/types";
    is load-bearing: it says the figures are cost basis, not market value. Under
    a per-view arrangement it would either be repeated on every view or vanish
    from most, and the second is how a reader ends up trusting a number the app
-   has already disclaimed. Same argument for the assist, and docs/concepts/design.md's rule that
-   there is one AI affordance per page, in one place.
+   has already disclaimed.
 
    EACH READING IS A ROUTE NOW (ADR-0030, khipu-private#410), and this file is still the one
    view that draws all eight, given the reading by the tab's page. The earlier
@@ -106,7 +104,7 @@ function NoTrades() {
 type MonthlyPerf = Pick<Perf, "byMonth" | "tradesWithheld">;
 
 export function Portfolio({
-  reading: view, data, dividends, performance, lots, realised, hasTrades, holdingPeriod, lotsAsOf,
+  reading: view, data, dividends, performance, lots, realised, hasTrades, lotsAsOf,
 }: ({
   /** Which tab this is, from the route. */
   reading: "months";
@@ -132,7 +130,6 @@ export function Portfolio({
   /** Realised's empty-state test: whether any trade is on record. */
   hasTrades?: boolean;
   /** The reader's jurisdiction rule, absent for most of them. */
-  holdingPeriod?: CryptoHoldingPeriod;
   /** The date the lots were aged against, read once on the server. */
   lotsAsOf?: string;
 }) {
@@ -216,7 +213,7 @@ export function Portfolio({
     <Crypto
       summary={a} currency={currency}
       hasCustodyAccount={data.accounts.some((x) => x.kind === "custody")}
-      lots={lots ?? {}} holdingPeriod={holdingPeriod} asOf={lotsAsOf ?? ""}
+      lots={lots ?? {}} asOf={lotsAsOf ?? ""}
     />
   );
   if (view === "crypto" && a.positions.some((p) => inferAssetClass(p) === CRYPTO_LABEL)) return crypto;

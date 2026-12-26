@@ -366,12 +366,10 @@ export const getLots: Handler<"getLots"> = async ({ request, ctx, query }) => {
           unit_cost: money(l.unitCost, out.currency),
           cost_basis: money(l.quantity * l.unitCost, out.currency),
           held_days: l.heldDays,
-          ...opt({ holding_period_passed: l.passed, passes_on: l.passesOn }),
         })),
         ...nextLink(request, out.next),
         count: out.total,
         refused_trades: out.refusals,
-        ...opt({ holding_period_years: out.holdingPeriod?.years }),
       },
     };
   } catch (e) {

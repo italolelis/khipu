@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { leadsWithTitle } from "@/lib/page-contract";
 import {
-  ACCOUNT_NAV, CASHFLOW_NAV, EQUITY_NAV, GOALS_NAV, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SUB_NAVS, TRANSACTIONS_NAV,
+  ACCOUNT_NAV, CASHFLOW_NAV, EQUITY_NAV, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SUB_NAVS, TRANSACTIONS_NAV,
   MOVED_ROUTES, SOURCES_NAV, legacyTabTarget, recordPath, splitTabs, subHref, tabActive, tabsFor,
   type SubNav,
 } from "@/lib/navigation";
@@ -77,10 +77,12 @@ test("SETTINGS' THREE PANELS AND ACCOUNT'S THREE READINGS ARE TABS AT ROUTES (kh
   ]);
   assert.equal(SETTINGS_NAV.items[0]!.key, "providers");
   assert.deepEqual(ACCOUNT_NAV.items.map((i) => subHref(ACCOUNT_NAV, i.key)), [
-    "/account", "/account/security", "/account/tokens",
+    "/account", "/account/security", "/account/tokens", "/account/wrapped",
   ]);
   assert.equal(tabsFor("/settings/preferences"), SETTINGS_NAV);
   assert.equal(tabsFor("/account/tokens"), ACCOUNT_NAV);
+  /* WRAPPED IS ACCOUNT'S FOURTH TAB (#172): it outlived Insights there. */
+  assert.equal(tabsFor("/account/wrapped"), ACCOUNT_NAV);
 });
 
 test("A SETTINGS #HASH LINK LANDS ON ITS ROUTE, and each hash has one", () => {
@@ -118,20 +120,6 @@ test("EVERY SETTINGS AND ACCOUNT TAB LEADS WITH A TITLE, so each is on the exemp
       assert.ok(leadsWithTitle(href), `${href} is a ${nav.label} tab and is not on TITLE_ROUTES`);
     }
   }
-});
-
-test("GOALS IS TABBED: Goals at the bare route, Retirement under it, and no reading called Targets", () => {
-  assert.equal(subHref(GOALS_NAV, "goals"), "/goals");
-  assert.equal(subHref(GOALS_NAV, "retirement"), "/goals/retirement");
-  assert.equal(tabsFor("/goals/retirement"), GOALS_NAV);
-  // The glossary lists Target as a word to avoid for Budget.
-  assert.deepEqual(GOALS_NAV.items.map((i) => i.label), ["Goals", "Retirement"]);
-});
-
-test("an old Goals ?view= link lands on its route", () => {
-  assert.equal(legacyTabTarget(GOALS_NAV, new URLSearchParams("view=retirement")), "/goals/retirement");
-  assert.equal(legacyTabTarget(GOALS_NAV, new URLSearchParams("view=goals")), "/goals");
-  assert.equal(legacyTabTarget(GOALS_NAV, new URLSearchParams(""), "#retirement"), "/goals/retirement");
 });
 
 /* Portfolio's eight readings are tabs (khipu-private#410), asserted on the data like Equity's. */

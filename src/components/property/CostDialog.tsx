@@ -5,7 +5,6 @@ import { Dialog } from "@/components/ui/dialog";
 import { Field, inputClass } from "@/components/ui/field";
 import { NumberInput } from "@/components/ui/number-input";
 import { DateInput } from "@/components/ui/date-input";
-import { Money } from "@/components/ui/money";
 import { PURPOSE_LABEL } from "@/lib/property/labels";
 import type { CostOptions } from "@/lib/property/options";
 import type { CostView } from "@/lib/property";
@@ -21,17 +20,9 @@ import { amountOf } from "@/lib/money/parse";
    kind by hand, and then `kind` drifts into "stamp-duty", "stamp duty", "SDLT"
    and "transfer tax" until nothing can group or total across properties.
 
-   A SUGGESTION PREFILLS AND IS NOT A ROW. The pack's expectation, priced against
-   this purchase, fills the amount and the kind for the reader to confirm or
-   correct. Pressing it writes nothing. This is the trap the three-way cost
-   distinction exists to prevent: a guessed transfer duty is one keystroke from
-   looking like a figure somebody checked.
-
-   AND A RANGE STAYS A RANGE. Where the statutory scale is degressive the pack
-   gives a band rather than a rate, and pressing it fills in the KIND ONLY — no
-   amount. Deriving a midpoint would collapse the band into exactly the single
-   figure the pack declined to give, and be confidently wrong by four figures on
-   a normal purchase. The band stays on screen as a hint while the reader types
+   NOTHING HERE SUGGESTS AN AMOUNT. The jurisdiction packs used to offer a
+   priced expectation per kind; they left with #177, and a guessed transfer duty
+   is one keystroke from looking like a figure somebody checked. The reader types
    what their own invoice says.
 --------------------------------------------------------------------------- */
 
@@ -57,20 +48,6 @@ export function CostDialog({ propertyId, currency, existing, options, onClose, o
     setForm((f) => ({ ...f, [key]: value }));
 
   const chosen = options.kinds.find((k) => k.key === form.kind);
-
-  /**
-   * Prefills only. Nothing is written until the reader saves, and the amount
-   * stays editable — the difference between a Suggested cost and an Incurred one.
-   *
-   * IT ALWAYS SETS THE AMOUNT, INCLUDING TO EMPTY. Leaving the previous figure
-   * in place looked harmless and was not: press Grunderwerbsteuer, which has a
-   * regional rate and fills in a five-figure sum, then change your mind and press
-   * Maklerprovision, which is a band and fills in nothing — and the form now
-   * shows an agent's commission of that same sum. Found by driving it. The field
-   * always describes the kind sitting above it.
-   */
-  const applySuggestion = (kind: string, amount?: number) =>
-    setForm((f) => ({ ...f, kind, amount: amount != null ? String(amount) : "" }));
 
   async function submit() {
     setError(null);
@@ -105,49 +82,11 @@ export function CostDialog({ propertyId, currency, existing, options, onClose, o
       onSubmit={submit}
     >
 
-        {!existing && options.suggestions.length > 0 && (
-          <div className="flex flex-col gap-2">
-            <span className="text-[11.5px] font-medium text-muted-foreground">
-              What buying here usually involves
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              {options.suggestions.map((sug) => (
-                <button
-                  key={sug.kind}
-                  type="button"
-                  disabled={pending}
-                  /* A RANGE PREFILLS THE KIND AND NOT THE AMOUNT. Deriving a
-                     midpoint would collapse the band into exactly the single
-                     figure the pack declined to give — the statutory scale is
-                     degressive, which is why it is a band at all. The reader
-                     types what their own invoice says. */
-                  onClick={() => applySuggestion(sug.kind, sug.amount)}
-                  className="rounded-lg border border-border px-2 py-1 text-left text-[11.5px] hover:border-[var(--brand)] disabled:opacity-55"
-                >
-                  <span className="font-medium">{sug.localName ?? sug.label}</span>
-                  <span className="text-muted-foreground">
-                    {" "}
-                    {sug.amount != null
-                      ? <Money n={sug.amount} currency={currency} />
-                      : sug.typicalPctRange
-                        ? `${sug.typicalPctRange[0]}–${sug.typicalPctRange[1]}%`
-                        : sug.ratePct != null ? `${sug.ratePct}%` : ""}
-                  </span>
-                </button>
-              ))}
-            </div>
-            <span className="text-[11px] leading-snug text-muted-foreground">
-              These prefill the form. Nothing is saved until you do, and the figure to keep is the
-              one on your own completion statement.
-            </span>
-          </div>
-        )}
-
         <div className="grid gap-4 sm:grid-cols-2">
           <Field
             label="Kind"
             className="sm:col-span-2"
-            hint={[chosen?.note, bandFor(options, form.kind)].filter(Boolean).join(" ")}
+            hint={chosen?.note}
           >
             <select
               className={inputClass} value={form.kind} disabled={pending}
@@ -197,12 +136,4 @@ export function CostDialog({ propertyId, currency, existing, options, onClose, o
 
     </Dialog>
   );
-}
-
-/** The pack's band for a kind, as a sentence, or nothing. */
-function bandFor(options: CostOptions, kind: string): string | undefined {
-  const sug = options.suggestions.find((x) => x.kind === kind);
-  if (!sug?.typicalPctRange) return undefined;
-  const [lo, hi] = sug.typicalPctRange;
-  return `Usually ${lo}–${hi}% here — a band, not a rate, because the scale is degressive.`;
 }

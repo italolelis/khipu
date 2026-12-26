@@ -70,11 +70,9 @@ import type {
   NewCategory,
   NewOneOff,
   NewPension,
-  NewStateProvision,
   NewPeriod,
   NewPeriodLine,
   StoredPension,
-  StoredStateProvision,
   NewSplit,
   NewTransaction,
   MetaPatch,
@@ -114,14 +112,12 @@ import type {
   EmployerPatch,
   GrantPatch,
   NewEmployer,
-  NewFinancingEvent,
   NewGrant,
   NewLiquidation,
   NewRule,
   NewTranche,
   RulePatch,
   StoredEmployer,
-  StoredFinancingEvent,
   StoredGrant,
   StoredLiquidation,
   StoredRule,
@@ -130,21 +126,8 @@ import type {
 /* --- end khipu-private#145 --- */
 /* --- wip/147-subs --- */
 import type { NewSubscription, StoredSubscription, SubscriptionPatch } from "@/domain/store";
-import type { StoredTaxClassification } from "@/domain/store";
-import type { StoredWorkExpense } from "@/domain/work-expenses";
 import type { StoredWrappedSnapshot } from "@/domain/wrapped";
 /* --- end wip/147-subs --- */
-/* --- wip/147-ai-goals --- */
-import type {
-  GoalFundingLink,
-  GoalPatch,
-  NewAdvice,
-  NewAiCall,
-  NewGoal,
-  StoredAdvice,
-  StoredGoal,
-} from "@/domain/store";
-/* --- end wip/147-ai-goals --- */
 import { sqliteReporting } from "./reporting";
 import { gate } from "./serialise";
 /* khipu-private#146 — the import and price repositories, in their own file so that this one
@@ -213,18 +196,6 @@ function wrappedToRow(w: StoredWrappedSnapshot) {
   };
 }
 /* --- end #152 --- */
-
-/** A stored row as the port states it: the key columns dropped, the two enums narrowed (the columns are text). */
-function storedWorkExpense(r: typeof schema.workExpenses.$inferSelect, date: string): StoredWorkExpense {
-  return {
-    /* THE YEAR IS THE TRANSACTION'S, READ OFF ITS DATE NOW: `work_expenses.year` is a copy taken when the row was
-       written and an import that moves the date does not touch it, so it is never read (a projection that no event
-       refreshes is a second source of truth; the Tax pack places by `transactions.date`). */
-    transactionId: r.transactionId, year: Number(date.slice(0, 4)), state: r.state as StoredWorkExpense["state"],
-    itemKind: r.itemKind, formLine: r.formLine, workShare: r.workShare, usefulLifeYears: r.usefulLifeYears,
-    author: r.author as StoredWorkExpense["author"], basis: r.basis, runId: r.runId, setAt: r.setAt,
-  };
-}
 
 function importerFacts(incoming: NewTransaction): Partial<NewTransaction> {
   const facts: Record<string, unknown> = {};
@@ -391,9 +362,6 @@ export function createStore(userId: UserId): Store {
     and(eq(schema.loans.id, id), eq(schema.loans.userId, userId));
   const ownedLoanEvent = (id: number) =>
     and(eq(schema.loanEvents.id, id), eq(schema.loanEvents.userId, userId));
-  /* wip/147-ai-goals */
-  const ownedGoal = (id: string) =>
-    and(eq(schema.goals.id, id), eq(schema.goals.userId, userId));
 
   /**
    * Only what the caller supplied. `undefined` is dropped, `null` is kept.
@@ -1498,26 +1466,6 @@ export function createStore(userId: UserId): Store {
       },
     },
 
-    financingEvents: {
-      async list(): Promise<StoredFinancingEvent[]> {
-        return db.select().from(schema.financingEvents)
-          .where(eq(schema.financingEvents.userId, userId))
-          // `on` is NOT NULL. Newest announcement first, `id` breaking the tie.
-          .orderBy(desc(schema.financingEvents.on), desc(schema.financingEvents.id)).all();
-      },
-
-      async create(event: NewFinancingEvent): Promise<StoredFinancingEvent> {
-        return db.insert(schema.financingEvents).values({ ...event, userId }).returning().get();
-      },
-
-      async removeFor(employerId: number): Promise<void> {
-        db.delete(schema.financingEvents).where(and(
-          eq(schema.financingEvents.userId, userId),
-          eq(schema.financingEvents.employerId, employerId),
-        )).run();
-      },
-    },
-
     rules: {
       async list(): Promise<StoredRule[]> {
         /* INSERTION ORDER, NOT PRIORITY ORDER, AND `src/domain/rules.ts` SAYS
@@ -1727,186 +1675,6 @@ export function createStore(userId: UserId): Store {
       },
     },
 
-    /* STATE PROVISION (khipu-private#63): `../../domain/state-provisions.ts` says why this is
-       its own store. Every field overwrites on conflict; the Service merges an
-       edit over the stored row before it reaches here. */
-    stateProvisions: {
-      async list() {
-        return db.select().from(schema.stateProvisions)
-          .where(eq(schema.stateProvisions.userId, userId))
-          .orderBy(asc(schema.stateProvisions.startsOn), asc(schema.stateProvisions.id)).all();
-      },
-
-      async upsert(row: NewStateProvision): Promise<StoredStateProvision> {
-        return db.insert(schema.stateProvisions).values({ ...row, userId })
-          .onConflictDoUpdate({
-            target: schema.stateProvisions.id,
-            /* THE OWNER IS PART OF THE MATCH: `id` alone is the key, so without it
-               a caller handing over another reader's id would overwrite their row. */
-            set: {
-              name: row.name, amount: row.amount, period: row.period,
-              startsOn: row.startsOn, currency: row.currency, note: row.note ?? null,
-            },
-            setWhere: eq(schema.stateProvisions.userId, userId),
-          })
-          .returning().get();
-      },
-
-      async find(id: string): Promise<StoredStateProvision | undefined> {
-        return db.select().from(schema.stateProvisions).where(and(
-          eq(schema.stateProvisions.userId, userId), eq(schema.stateProvisions.id, id),
-        )).get();
-      },
-
-      async remove(id: string): Promise<void> {
-        db.delete(schema.stateProvisions).where(and(
-          eq(schema.stateProvisions.userId, userId), eq(schema.stateProvisions.id, id),
-        )).run();
-      },
-    },
-
-    /* --- #46 THE TAX PACK'S READER STATE (`../../domain/tax.ts`). Every write
-       is an upsert on the natural key, the owner included in the key, so one
-       reader's row can never be matched by another's. --- */
-    tax: {
-      /* --- #47 --- */
-      async classifications(jurisdiction) {
-        return db.select({
-          securityId: schema.taxClassifications.securityId, jurisdiction: schema.taxClassifications.jurisdiction,
-          value: schema.taxClassifications.value, provenance: schema.taxClassifications.provenance,
-          confirmed: schema.taxClassifications.confirmed, citation: schema.taxClassifications.citation,
-          setAt: schema.taxClassifications.setAt,
-        }).from(schema.taxClassifications).where(and(
-          eq(schema.taxClassifications.userId, userId), eq(schema.taxClassifications.jurisdiction, jurisdiction),
-        )).orderBy(asc(schema.taxClassifications.securityId)).all() as StoredTaxClassification[];
-      },
-
-      async setClassification(row) {
-        db.insert(schema.taxClassifications).values({ ...row, userId })
-          .onConflictDoUpdate({
-            target: [schema.taxClassifications.userId, schema.taxClassifications.securityId,
-              schema.taxClassifications.jurisdiction],
-            set: {
-              value: row.value, provenance: row.provenance, confirmed: row.confirmed,
-              citation: row.citation, setAt: row.setAt,
-            },
-          }).run();
-      },
-      /* --- end #47 --- */
-
-      /* --- #61 THE YEAR'S OCCUPATION --- */
-      async occupations() {
-        return db.select({ year: schema.taxOccupations.year, occupation: schema.taxOccupations.occupation })
-          .from(schema.taxOccupations).where(eq(schema.taxOccupations.userId, userId))
-          .orderBy(asc(schema.taxOccupations.year)).all();
-      },
-
-      async setOccupation(year, occupation) {
-        db.insert(schema.taxOccupations).values({ userId, year, occupation }).onConflictDoUpdate({
-          target: [schema.taxOccupations.userId, schema.taxOccupations.year], set: { occupation },
-        }).run();
-      },
-
-      async clearOccupation(year) {
-        db.delete(schema.taxOccupations).where(and(
-          eq(schema.taxOccupations.userId, userId), eq(schema.taxOccupations.year, year),
-        )).run();
-      },
-      /* --- end #61 --- */
-
-      async residences() {
-        return db.select({
-          year: schema.taxResidences.year, country: schema.taxResidences.country,
-          changedResidence: schema.taxResidences.changedResidence,
-        }).from(schema.taxResidences)
-          .where(eq(schema.taxResidences.userId, userId))
-          .orderBy(asc(schema.taxResidences.year)).all();
-      },
-
-      async setResidence(row) {
-        db.insert(schema.taxResidences).values({ ...row, userId })
-          .onConflictDoUpdate({
-            target: [schema.taxResidences.userId, schema.taxResidences.year],
-            set: { country: row.country, changedResidence: row.changedResidence },
-          }).run();
-      },
-
-      async lineMarks(jurisdiction, year) {
-        return db.select({
-          jurisdiction: schema.taxLineMarks.jurisdiction, year: schema.taxLineMarks.year,
-          lineKey: schema.taxLineMarks.lineKey, entered: schema.taxLineMarks.entered,
-          override: schema.taxLineMarks.override,
-        }).from(schema.taxLineMarks).where(and(
-          eq(schema.taxLineMarks.userId, userId), eq(schema.taxLineMarks.jurisdiction, jurisdiction),
-          year === undefined ? undefined : eq(schema.taxLineMarks.year, year),
-        )).orderBy(asc(schema.taxLineMarks.year), asc(schema.taxLineMarks.lineKey)).all();
-      },
-
-      async markLine(row) {
-        db.insert(schema.taxLineMarks).values({ ...row, userId })
-          .onConflictDoUpdate({
-            target: [schema.taxLineMarks.userId, schema.taxLineMarks.jurisdiction,
-              schema.taxLineMarks.year, schema.taxLineMarks.lineKey],
-            set: { entered: row.entered, override: row.override },
-          }).run();
-      },
-
-      async documentMarks(jurisdiction, year) {
-        return db.select({
-          jurisdiction: schema.taxDocumentMarks.jurisdiction, year: schema.taxDocumentMarks.year,
-          documentKey: schema.taxDocumentMarks.documentKey, gathered: schema.taxDocumentMarks.gathered,
-          note: schema.taxDocumentMarks.note,
-        }).from(schema.taxDocumentMarks).where(and(
-          eq(schema.taxDocumentMarks.userId, userId), eq(schema.taxDocumentMarks.jurisdiction, jurisdiction),
-          year === undefined ? undefined : eq(schema.taxDocumentMarks.year, year),
-        )).orderBy(asc(schema.taxDocumentMarks.year), asc(schema.taxDocumentMarks.documentKey)).all();
-      },
-
-      async markDocument(row) {
-        db.insert(schema.taxDocumentMarks).values({ ...row, userId })
-          .onConflictDoUpdate({
-            target: [schema.taxDocumentMarks.userId, schema.taxDocumentMarks.jurisdiction,
-              schema.taxDocumentMarks.year, schema.taxDocumentMarks.documentKey],
-            set: { gathered: row.gathered, note: row.note },
-          }).run();
-      },
-
-      /* --- #51 FILED SNAPSHOTS. `inputs` is stored as JSON text and parsed here, so
-         the port speaks in objects and the dialects cannot disagree about a JSON type. */
-      async filedSnapshot(jurisdiction, year) {
-        const row = db.select().from(schema.taxFiledSnapshots).where(and(
-          eq(schema.taxFiledSnapshots.userId, userId), eq(schema.taxFiledSnapshots.jurisdiction, jurisdiction),
-          eq(schema.taxFiledSnapshots.year, year),
-        )).get();
-        return row ? { jurisdiction, year, filedOn: row.filedOn, inputs: JSON.parse(row.inputs), occupation: row.occupation } : null;
-      },
-
-      async filedSnapshots(jurisdiction) {
-        return db.select().from(schema.taxFiledSnapshots).where(and(
-          eq(schema.taxFiledSnapshots.userId, userId), eq(schema.taxFiledSnapshots.jurisdiction, jurisdiction),
-        )).orderBy(asc(schema.taxFiledSnapshots.year)).all()
-          .map((r) => ({ jurisdiction, year: r.year, filedOn: r.filedOn, inputs: JSON.parse(r.inputs), occupation: r.occupation }));
-      },
-
-      async saveFiledSnapshot(row) {
-        const inputs = JSON.stringify(row.inputs);
-        db.insert(schema.taxFiledSnapshots).values({
-          userId, jurisdiction: row.jurisdiction, year: row.year, filedOn: row.filedOn, inputs, occupation: row.occupation,
-        }).onConflictDoUpdate({
-          target: [schema.taxFiledSnapshots.userId, schema.taxFiledSnapshots.jurisdiction, schema.taxFiledSnapshots.year],
-          set: { filedOn: row.filedOn, inputs, occupation: row.occupation },
-        }).run();
-      },
-
-      async discardFiledSnapshot(jurisdiction, year) {
-        db.delete(schema.taxFiledSnapshots).where(and(
-          eq(schema.taxFiledSnapshots.userId, userId), eq(schema.taxFiledSnapshots.jurisdiction, jurisdiction),
-          eq(schema.taxFiledSnapshots.year, year),
-        )).run();
-      },
-      /* --- end #51 --- */
-    },
-    /* --- end #46 --- */
     /* --- #152 WRAPPED SNAPSHOTS (`../../domain/wrapped.ts`). Insert once, never update:
        the conflict clause does nothing and `changes` says whether a row was written. */
     wrapped: {
@@ -1930,210 +1698,7 @@ export function createStore(userId: UserId): Store {
       },
     },
     /* --- end #152 --- */
-    /* --- #58 WORK EXPENSES (`../../domain/work-expenses.ts`). One row per Transaction,
-       the owner in the key, so a Transaction that is not the reader's can neither
-       be written nor matched. --- */
-    workExpenses: {
-      async find(transactionId) {
-        const row = db.select({ we: schema.workExpenses, date: schema.transactions.date }).from(schema.workExpenses)
-          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
-          .where(and(
-            eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.transactionId, transactionId),
-          )).get();
-        return row ? storedWorkExpense(row.we, row.date) : null;
-      },
-
-      async save(row) {
-        /* THE TRANSACTION IS CHECKED HERE TOO, not only by the Service: `transaction_id`
-           is a foreign key to a table shared by every reader, so without it a crafted id
-           would write a row of mine against someone else's payment. */
-        const owned = db.select({ id: schema.transactions.id }).from(schema.transactions).where(and(
-          eq(schema.transactions.id, row.transactionId), eq(schema.transactions.userId, userId),
-        )).get();
-        if (!owned) {
-          throw new Error(`Not found, or not yours. Scope ${userId} attempted to write a Work expense on transaction ${row.transactionId}.`);
-        }
-        const { transactionId: _key, ...set } = row;
-        db.insert(schema.workExpenses).values({ ...row, userId })
-          .onConflictDoUpdate({
-            target: [schema.workExpenses.userId, schema.workExpenses.transactionId], set,
-          }).run();
-      },
-
-      async insertIfAbsent(row) {
-        const owned = db.select({ id: schema.transactions.id }).from(schema.transactions).where(and(
-          eq(schema.transactions.id, row.transactionId), eq(schema.transactions.userId, userId),
-        )).get();
-        if (!owned) {
-          throw new Error(`Not found, or not yours. Scope ${userId} attempted to write a Work expense on transaction ${row.transactionId}.`);
-        }
-        /* ONE STATEMENT, so there is no window between "is there a row" and "write it" for a reader's own write to
-           fall into; `changes` is 0 when the conflict made it a no-op. */
-        const r = db.insert(schema.workExpenses).values({ ...row, userId })
-          .onConflictDoNothing({ target: [schema.workExpenses.userId, schema.workExpenses.transactionId] }).run();
-        return r.changes > 0;
-      },
-
-      async remove(transactionId) {
-        db.delete(schema.workExpenses).where(and(
-          eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.transactionId, transactionId),
-        )).run();
-      },
-
-      async page(year, state, { limit, offset, after }) {
-        /* THE YEAR IS THE TRANSACTION'S DATE, as a range (a plain YYYY-MM-DD, so the compare is exact), for the count
-           and the page alike: never `work_expenses.year`, a copy an import that moves the date leaves behind. */
-        const where = and(
-          eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.state, state),
-          gte(schema.transactions.date, `${year}-01-01`), lte(schema.transactions.date, `${year}-12-31`),
-        );
-        const total = db.select({ n: sql<number>`count(*)` }).from(schema.workExpenses)
-          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
-          .where(where).get()?.n ?? 0;
-        /* THE KEYSET FORM, strictly after (date, transaction id) in the list's own order. `date` is
-           NOT NULL, so no `coalesce`; the count above stays over the whole year, never the remainder. */
-        const past = after ? or(
-          lt(schema.transactions.date, after.date),
-          and(eq(schema.transactions.date, after.date), lt(schema.workExpenses.transactionId, after.transactionId)),
-        ) : undefined;
-        const rows = db.select({
-          we: schema.workExpenses,
-          date: schema.transactions.date, description: schema.transactions.description,
-          counterparty: schema.transactions.counterparty, amount: schema.transactions.amount,
-          currency: schema.transactions.currency,
-        }).from(schema.workExpenses)
-          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
-          .where(and(where, past))
-          .orderBy(desc(schema.transactions.date), desc(schema.workExpenses.transactionId))
-          .limit(limit).offset(after ? 0 : offset).all();
-        return {
-          total,
-          rows: rows.map(({ we, ...t }) => ({ ...storedWorkExpense(we, t.date), ...t })),
-        };
-      },
-
-      async confirmedThrough(to) {
-        const rows = db.select({
-          we: schema.workExpenses,
-          date: schema.transactions.date, description: schema.transactions.description,
-          counterparty: schema.transactions.counterparty, amount: schema.transactions.amount,
-          currency: schema.transactions.currency,
-        }).from(schema.workExpenses)
-          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
-          .where(and(
-            eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.state, "confirmed"),
-            lte(schema.transactions.date, to),
-          ))
-          .orderBy(asc(schema.transactions.date), asc(schema.workExpenses.transactionId)).all();
-        return rows.map(({ we, ...t }) => ({ ...storedWorkExpense(we, t.date), ...t }));
-      },
-
-      async confirmedAmong(transactionIds) {
-        if (!transactionIds.length) return [];
-        return db.select({ transactionId: schema.workExpenses.transactionId, date: schema.transactions.date })
-          .from(schema.workExpenses)
-          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
-          .where(and(
-            eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.state, "confirmed"),
-            inArray(schema.workExpenses.transactionId, transactionIds),
-          )).all().map((r) => ({ transactionId: r.transactionId, year: Number(r.date.slice(0, 4)) }));
-      },
-    },
-    /* --- end #58 --- */
     /* --- end khipu-private#147 --- */
-
-    /* =======================================================================
-       wip/147-ai-goals: GOALS, AND THE AI INFRASTRUCTURE TABLES.
-    ======================================================================= */
-    goals: {
-      async create(goal: NewGoal): Promise<StoredGoal> {
-        return db.insert(schema.goals).values({ ...goal, userId }).returning().get();
-      },
-
-      async upsert(goal: NewGoal & { id: string }): Promise<StoredGoal> {
-        /* KEYED ON THE CALLER'S OWN ID, which is what makes `npm run seed`
-           idempotent: the legacy JSON carries stable goal ids, so `create` here
-           would add the whole set again on every run.
-           `../../domain/goals.ts` § upsert argues why it is not `create`. */
-        return db.insert(schema.goals).values({ ...goal, userId })
-          .onConflictDoUpdate({ target: schema.goals.id, set: goal })
-          .returning().get();
-      },
-
-      async find(id: string): Promise<StoredGoal | undefined> {
-        return db.select().from(schema.goals).where(ownedGoal(id)).get();
-      },
-
-      async update(id: string, patch: GoalPatch): Promise<StoredGoal> {
-        // Ownership in the WHERE clause and a throw on no-row, for the reason
-        // `accounts.update` above gives in full.
-        const changes = supplied(patch);
-        const row = Object.keys(changes).length
-          ? db.update(schema.goals).set(changes).where(ownedGoal(id)).returning().get()
-          : db.select().from(schema.goals).where(ownedGoal(id)).get();
-        return updated(row, "goal", id);
-      },
-
-      async remove(id: string): Promise<void> {
-        // Funding links go by cascade: `goal_funding.goal_id` references
-        // `goals.id` with `ON DELETE CASCADE`.
-        db.delete(schema.goals).where(ownedGoal(id)).run();
-      },
-
-      async list(): Promise<StoredGoal[]> {
-        return db.select().from(schema.goals)
-          .where(eq(schema.goals.userId, userId))
-          .orderBy(asc(schema.goals.id)).all();
-      },
-
-      async setFunding(goalId: string, accountIds: string[]): Promise<void> {
-        /* ONE TRANSACTION: DELETE EVERY LINK THIS GOAL HAS, THEN INSERT THE SET
-           HANDED OVER. `src/lib/goals/records.ts` § relink already validated the
-           whole set against `funding()` — an account taken by another Goal, a
-           kind that cannot fund one — so this is the write side of a decision
-           already made, not a second place to make it. Landing the delete
-           without the insert would silently strip a Goal's progress, which is
-           the defect this file's test suite exists to catch one layer up. */
-        db.transaction((tx) => {
-          tx.delete(schema.goalFunding).where(and(
-            eq(schema.goalFunding.userId, userId), eq(schema.goalFunding.goalId, goalId),
-          )).run();
-          if (accountIds.length) {
-            tx.insert(schema.goalFunding)
-              .values(accountIds.map((accountId) => ({ userId, goalId, accountId }))).run();
-          }
-        });
-      },
-
-      async funding(): Promise<GoalFundingLink[]> {
-        return db.select({
-          goalId: schema.goalFunding.goalId, accountId: schema.goalFunding.accountId,
-        }).from(schema.goalFunding).where(eq(schema.goalFunding.userId, userId))
-          .orderBy(asc(schema.goalFunding.goalId), asc(schema.goalFunding.accountId)).all();
-      },
-    },
-
-    aiCalls: {
-      async record(call: NewAiCall): Promise<void> {
-        db.insert(schema.aiCalls).values({ ...call, userId }).run();
-      },
-    },
-
-    advice: {
-      async find(scopeName: string): Promise<StoredAdvice | undefined> {
-        return db.select().from(schema.advice).where(and(
-          eq(schema.advice.userId, userId), eq(schema.advice.scope, scopeName),
-        )).get();
-      },
-
-      async upsert(row: NewAdvice): Promise<StoredAdvice> {
-        return db.insert(schema.advice).values({ ...row, userId })
-          .onConflictDoUpdate({
-            target: [schema.advice.userId, schema.advice.scope],
-            set: row,
-          }).returning().get();
-      },
-    },
 
     healthScores: {
       async record(row: NewHealthScore): Promise<void> {

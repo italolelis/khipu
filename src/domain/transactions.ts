@@ -327,12 +327,11 @@ export interface TransactionWrites {
     /**
      * A human chose this category, so no rule may overwrite it. wip/147-ai-goals.
      *
-     * ADDED FOR `src/app/ai/actions.ts` § acceptCategories, which used to set
-     * this column with a raw `scope.db.update`. The protection AGENTS.md gives
-     * a category a person picked applies just as much to one accepted from an
-     * AI suggestion — `reapplyRules` skips any row where this is true, so
-     * leaving it unset here would let the next rule sweep re-file what the
-     * reader had just approved.
+     * Added for the AI category acceptance (removed by #178), which used to set
+     * this column with a raw `scope.db.update`; the Review queue's "Just these"
+     * and the bulk categorisation set it now. `reapplyRules` skips any row where
+     * this is true, so leaving it unset would let the next rule sweep re-file
+     * what the reader had just chosen.
      */
     manualCategory?: boolean;
   }): Promise<void>;
