@@ -30,7 +30,7 @@
 import {
   getProfile as readProfile, saveProfile, type Profile, type ProfilePatch,
 } from "@/lib/profile";
-import { AUTO_RULE_CONFIDENCES, type RailState } from "@/lib/preferences";
+import type { RailState } from "@/lib/preferences";
 import { OCCUPATION_MAX } from "@/lib/profile-cards";
 import { COMMON_CURRENCIES } from "@/lib/money/common-currencies";
 import { currencyName } from "@/lib/money/currency";
@@ -107,9 +107,6 @@ function check(patch: ProfilePatch): void {
   }
   if (p?.sidebar !== undefined && !RAIL.includes(p.sidebar)) {
     throw new OperationRefused(`sidebar is one of ${RAIL.join(", ")}.`);
-  }
-  if (p?.autoRuleConfidence !== undefined && !AUTO_RULE_CONFIDENCES.includes(p.autoRuleConfidence)) {
-    throw new OperationRefused(`autoRuleConfidence is one of ${AUTO_RULE_CONFIDENCES.join(", ")}.`);
   }
   if (p?.dateFormat !== undefined && !DATES.includes(p.dateFormat)) {
     throw new OperationRefused(`dateFormat is one of ${DATES.join(", ")}.`);

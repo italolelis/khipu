@@ -589,7 +589,7 @@ export type { AdviceStore, AiCallStore, NewAdvice, NewAiCall, StoredAdvice } fro
 export type {
   GoalFundingLink, GoalPatch, GoalWrites, NewGoal, StoredGoal,
 } from "./goals";
-export type { AiSpend, TransactionText, UncategorisedTransaction } from "./reporting";
+export type { AiSpend, UncategorisedTransaction } from "./reporting";
 /* --- end wip/147-ai-goals --- */
 
 /* --- wip/147-portfolio --- */

@@ -44,10 +44,7 @@ and audit trail apply. Why it is built that way: `docs/adr/0012-the-mcp-server-i
 | `create_goal` / `update_goal` / `delete_goal` | Manage savings goals; a delete previews what it removes. | `khipu.goals.write` |
 | `start_sync` | Start syncing one Source (`source_id`) or all (`all`); returns the job ids. A Source already syncing is an error naming its job. | `khipu.sources.write` |
 | `refresh_prices` | Start a market price refresh; returns the job. | `khipu.portfolio.write` |
-| `wait_for_job` | Wait at most `max_seconds` (default 20, cap 60) for a job; says FINISHED with the result link, or STILL_RUNNING. Includes a suggestion job's proposals. | `khipu.jobs.read` |
-| `suggest_rules` / `suggest_categories` | Start an AI job proposing rules, or a Category per merchant. Nothing is stored; refused when no model is connected. | `khipu.ai.write`, `khipu.transactions.read`, `khipu.categories.read` |
-| `accept_rule_suggestions` | Create the proposed rules and re-run the ruleset; the preview gives the counts. | `khipu.rules.write`, `khipu.categories.write` |
-| `accept_category_suggestions` | File each named merchant's uncategorised transactions under the chosen Category. Preview, then confirm. | `khipu.transactions.write` |
+| `wait_for_job` | Wait at most `max_seconds` (default 20, cap 60) for a job; says FINISHED with the result link, or STILL_RUNNING. | `khipu.jobs.read` |
 
 Facts that are not recorded are omitted from a result, never `null`.
 

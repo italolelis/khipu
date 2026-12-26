@@ -64,7 +64,6 @@ export default async function TransactionsPage(
       reviewCount={review.reviewCount}
       groups={review.groups}
       categories={cats}
-      aiConnected={context.aiConnected}
       table={{
         rows: rows.map((r) => ({
           id: r.id, date: r.date, amount: r.amount, currency: r.currency,

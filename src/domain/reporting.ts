@@ -1267,7 +1267,7 @@ export type DailyNet = {
 };
 
 /* --- wip/147-ai-goals -------------------------------------------------------
-   THREE READS FOR THE AI MODULES AND ONE FOR GOALS' SPEND METER.
+   TWO READS FOR THE AI MODULES AND ONE FOR GOALS' SPEND METER.
 
    `aiSpend` IS A `COUNT` AND A `SUM` OVER ONE SCOPE'S `ai_calls`, so it carries
    the same trap as `counts()` above: `count(*)` is `bigint` on Postgres and
@@ -1276,15 +1276,14 @@ export type DailyNet = {
    `double precision`, which both drivers already return as a number, the same
    as every other money figure ADR-0004 kept off `numeric`.
 
-   `uncategorisedTransactions` AND `transactionText` ARE NARROW PROJECTIONS FOR
-   `src/app/ai/actions.ts`, not a general transaction filter. Three of its flows
-   group the uncategorised, non-internal tail by merchant to ask a model about
-   it; one validates a model's proposal against the WHOLE corpus of counterparty
-   and description text. Both are read-only questions specific to what the AI
-   modules ask, which is why they are here rather than a widening of
+   `uncategorisedTransactions` IS A NARROW PROJECTION, not a general transaction
+   filter: the uncategorised, non-internal tail. It was written for the AI
+   categorisation flows, which grouped that tail by merchant to ask a model about
+   it; #178 removed them, and with them `transactionText`, the whole corpus a
+   model's proposal was checked against. It stays because it is the plain answer
+   to "what is still unfiled", which tests read back, and it is not a widening of
    `TransactionWrites.list()` — that method is `./transactions.ts`'s own
-   single-table CRUD read, and a filter only the AI flows use does not belong on
-   the aggregate every other caller reaches for a plain list.
+   single-table CRUD read.
 ----------------------------------------------------------------------------- */
 
 /** What this scope has spent on model calls. */
@@ -1305,12 +1304,6 @@ export type UncategorisedTransaction = {
   description: string;
   /** Signed. Used to tell an income category from a spending one. */
   amount: number;
-};
-
-/** One transaction's text, for matching a proposed pattern against real data. */
-export type TransactionText = {
-  counterparty: string | null;
-  description: string;
 };
 /* --- end wip/147-ai-goals --- */
 
@@ -1993,9 +1986,6 @@ export interface Reporting {
 
   /** The uncategorised, non-internal tail, for the AI grouping flows. */
   uncategorisedTransactions(): Promise<UncategorisedTransaction[]>;
-
-  /** Every transaction's text, for checking a proposal against real data. */
-  transactionText(): Promise<TransactionText[]>;
   /* --- end wip/147-ai-goals --- */
 
   /* --- wip/147-portfolio ----------------------------------------------- */

@@ -101,9 +101,6 @@ const post = (path: string | ((c: Ctx) => Promise<string>), json?: unknown): Cas
 
 const CASES: Record<string, Case> = {
   requestPriceRefresh: post("/api/price-refreshes"),
-  requestRuleSuggestions: post("/api/rule-suggestions"),
-  requestCategorySuggestions: post("/api/category-suggestions"),
-  requestStructureSuggestions: post("/api/structure-suggestions"),
   suggestGoals: post("/api/goal-suggestions"),
   requestBudgetPlan: post("/api/budget-plan-suggestions"),
   requestAdviceRefresh: post("/api/advice-refreshes"),

@@ -6,8 +6,7 @@ import { randomUUID } from "node:crypto";
    A TOKEN CAN ONLY SEE, AND ONLY CLEAR, A JOB WHOSE DATA ITS PERMISSIONS NAME
    (security audit F-8d7b5c8ab0, F-ef87fd4e2a, X-e32b06b322).
 
-   A job row is where an AI proposal, a news finding or the held sort's patterns
-   are stored, and `khipu.jobs.read` was the only thing between a token and all
+   A job row is where an AI proposal or a news finding is stored, and `khipu.jobs.read` was the only thing between a token and all
    of it. Starting a job already demands companion Permissions (`guarded`);
    reading its result and deleting it must demand the same, or `jobs.*` is a
    back door around every resource Permission the token was kept off.
@@ -16,9 +15,8 @@ process.env.KHIPU_KEY = "ab".repeat(32);
 
 const { scopeFor } = await import("@/lib/scope");
 const { start, finish } = await import("@/lib/jobs");
-const { PermissionDenied, sessionContext } = await import("@/services/operation");
+const { PermissionDenied } = await import("@/services/operation");
 const jobs = await import("@/services/jobs");
-const { AI_JOB_KINDS } = await import("@/services/ai");
 const { GOAL_SUGGESTION_JOB_KIND } = await import("@/services/goal-suggestions");
 const { ADVICE_JOB_KIND } = await import("@/services/advice");
 const { BUDGET_JOB_KIND } = await import("@/services/budgets");
@@ -45,7 +43,6 @@ async function finishedJob(scope: Scope, kind: string): Promise<string> {
 }
 
 const KINDS = [
-  AI_JOB_KINDS.rules, AI_JOB_KINDS.categories, AI_JOB_KINDS.structure, AI_JOB_KINDS.sorted,
   GOAL_SUGGESTION_JOB_KIND, ADVICE_JOB_KIND, BUDGET_JOB_KIND, EQUITY_JOB_KINDS.news, TERMS_JOB_KIND,
   PRICE_JOB_KIND, "property-valuation", "sync",
 ];
@@ -53,6 +50,21 @@ const KINDS = [
 test("EVERY JOB KIND THE SERVICES START HAS AN ENTRY, AND AN UNKNOWN KIND NEEDS EVERY READ", () => {
   for (const k of KINDS) assert.ok(k in jobs.JOB_KIND_ACCESS, `${k} has no entry in JOB_KIND_ACCESS`);
   assert.deepEqual(jobs.accessFor("a-kind-nobody-declared").read, ["khipu.read"]);
+});
+
+test("A ROW LEFT BY A REMOVED CATEGORISATION JOB (#178) NEEDS EVERY READ, AND CLOSES TO A NARROW TOKEN", async () => {
+  /* The suggestion and sort kinds no longer start, but their rows can outlive the
+     upgrade in the jobs feed. Their entries went with them, so the fallback holds:
+     every read at once, which a narrow token does not have. */
+  for (const kind of ["ai-rules", "ai-categories", "ai-structure", "ai-sort"]) {
+    assert.ok(!(kind in jobs.JOB_KIND_ACCESS), `${kind} still has an entry`);
+    assert.deepEqual(jobs.accessFor(kind).read, ["khipu.read"]);
+  }
+  const scope = await user();
+  const id = await finishedJob(scope, "ai-sort");
+  const tx = tokenCtx(scope, ["khipu.jobs.read", "khipu.transactions.read", "khipu.categories.read", "khipu.rules.read"]);
+  await assert.rejects(jobs.getJobResult(tx, { id }), PermissionDenied);
+  assert.equal((await jobs.getJobResult(tokenCtx(scope, ["khipu.jobs.read", "khipu.read"]), { id })).kind, "ai-sort");
 });
 
 test("A TOKEN WITH ONLY jobs.read CANNOT READ THE RESULT OF A JOB WHOSE DATA IT MAY NOT READ", async () => {
@@ -64,22 +76,9 @@ test("A TOKEN WITH ONLY jobs.read CANNOT READ THE RESULT OF A JOB WHOSE DATA IT 
   }
 });
 
-test("THE HELD SORT'S PATTERNS NEED THE READS THE SORT WAS MADE FROM", async () => {
-  const scope = await user();
-  const id = await finishedJob(scope, AI_JOB_KINDS.sorted);
-  const some = tokenCtx(scope, ["khipu.jobs.read", "khipu.transactions.read"]);
-  await assert.rejects(jobs.getJobResult(some, { id }), PermissionDenied);
-  const all = tokenCtx(scope, ["khipu.jobs.read", "khipu.transactions.read", "khipu.categories.read", "khipu.rules.read"]);
-  const out = await jobs.getJobResult(all, { id });
-  assert.equal(out.kind, AI_JOB_KINDS.sorted);
-  /* khipu.read covers every .read, as everywhere else. */
-  assert.equal((await jobs.getJobResult(tokenCtx(scope, ["khipu.jobs.read", "khipu.read"]), { id })).kind, AI_JOB_KINDS.sorted);
-  assert.equal((await jobs.getJobResult(sessionContext(scope), { id })).kind, AI_JOB_KINDS.sorted);
-});
-
 test("THE JOB'S MESSAGE IS WITHHELD TOO, WHILE ITS STATUS STAYS READABLE FOR POLLING", async () => {
   const scope = await user();
-  const id = await finishedJob(scope, AI_JOB_KINDS.categories);
+  const id = await finishedJob(scope, PRICE_JOB_KIND);
   const narrow = tokenCtx(scope, ["khipu.jobs.read"]);
   const one = await jobs.getJob(narrow, { id });
   assert.equal(one.status, "done");
@@ -88,25 +87,20 @@ test("THE JOB'S MESSAGE IS WITHHELD TOO, WHILE ITS STATUS STAYS READABLE FOR POL
   assert.equal(listed.message, null);
   const feed = (await jobs.getJobFeed(narrow, undefined)).find((j) => String(j.id) === id)!;
   assert.equal(feed.message, null);
-  const full = tokenCtx(scope, ["khipu.jobs.read", "khipu.transactions.read", "khipu.categories.read"]);
+  const full = tokenCtx(scope, ["khipu.jobs.read", "khipu.portfolio.read"]);
   assert.match((await jobs.getJob(full, { id })).message ?? "", /SECRET-MERCHANT/);
 });
 
-test("A TOKEN WITH ONLY jobs.write CANNOT DISMISS A JOB, AND THE HELD SORT NEEDS rules.write", async () => {
+test("A TOKEN WITH ONLY jobs.write CANNOT DISMISS A JOB; ONE THAT MAY READ ITS DATA CAN", async () => {
   const scope = await user();
   const writer = tokenCtx(scope, ["khipu.jobs.write"]);
-  for (const kind of [AI_JOB_KINDS.sorted, AI_JOB_KINDS.rules, GOAL_SUGGESTION_JOB_KIND]) {
+  for (const kind of [PRICE_JOB_KIND, GOAL_SUGGESTION_JOB_KIND]) {
     const id = await finishedJob(scope, kind);
     await assert.rejects(jobs.dismissJob(writer, { id }), PermissionDenied, kind);
     assert.ok(await scope.store.jobs.find(Number(id)), `${kind} survived`);
   }
-  const held = await finishedJob(scope, AI_JOB_KINDS.sorted);
-  const readsOnly = tokenCtx(scope, ["khipu.jobs.write", "khipu.read"]);
-  await assert.rejects(jobs.dismissJob(readsOnly, { id: held }), PermissionDenied);
-  const owner = tokenCtx(scope, ["khipu.jobs.write", "khipu.read", "khipu.rules.write"]);
-  assert.deepEqual(await jobs.dismissJob(owner, { id: held }), { id: held });
-  assert.equal(await scope.store.jobs.find(Number(held)), undefined);
-  const rules = await finishedJob(scope, AI_JOB_KINDS.rules);
-  const holder = tokenCtx(scope, ["khipu.jobs.write", "khipu.transactions.read", "khipu.categories.read"]);
-  assert.deepEqual(await jobs.dismissJob(holder, { id: rules }), { id: rules });
+  const prices = await finishedJob(scope, PRICE_JOB_KIND);
+  const holder = tokenCtx(scope, ["khipu.jobs.write", "khipu.portfolio.read"]);
+  assert.deepEqual(await jobs.dismissJob(holder, { id: prices }), { id: prices });
+  assert.equal(await scope.store.jobs.find(Number(prices)), undefined);
 });

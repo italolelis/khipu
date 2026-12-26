@@ -162,7 +162,6 @@ const UI_ONLY: Record<string, string> = {
   getInsights: "The insights screen's composition of the signals, the cached advice and whether a model is connected: the API serves the parts, `GET /signals` and `GET /advice`.",
   getSettings: "One Settings panel's composition of connections, AI configuration or profile: each part has its own resource and Permission, and a token must not read the credential list through a screen's composition.",
   getRulesPage: "The Categories and rules tab's composition of the categories, the rules in the order they apply and the transaction count: an agent reads each from its own resource (`GET /categories`, `GET /rules`) with its own Permission.",
-  resolveHeldProposals: "Approve or dismiss the patterns a sort held back, as Needs review lists them. An agent already has the proposals in the sorting's reply and writes a chosen one with `acceptRuleProposals`; the held list is the screen's memory of that reply.",
   dismissFinishedJobs: "The app bar's clear-all, a UI convenience; an agent dismisses a job by id with `dismissJob`.",
   setSubscriptionKind: "A named patch of `updateSubscription` (kind only), kept as its own Operation so the audit row says what the screen's control did; an API caller sends the patch.",
   endSubscription: "A named patch of `updateSubscription` (an end date), kept separate so the audit row reads as a cancellation; an API caller sends the patch.",

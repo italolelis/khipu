@@ -97,7 +97,7 @@ export async function setRailState(rail: RailState): Promise<{ ok: true }> {
  * no longer offers it.
  */
 export type PreferencePatch = Partial<Pick<NonNullable<ProfilePatch["preferences"]>,
-  "defaultTab" | "dateFormat" | "aiEnabled" | "autoRuleConfidence">>;
+  "defaultTab" | "dateFormat" | "aiEnabled">>;
 
 export async function savePreferenceAction(
   patch: PreferencePatch,
@@ -109,7 +109,7 @@ export async function savePreferenceAction(
      flipped the AI switch. The allow-list also keeps this action from writing a
      key the page does not offer. */
   const preferences = Object.fromEntries(
-    (["defaultTab", "dateFormat", "aiEnabled", "autoRuleConfidence"] as const)
+    (["defaultTab", "dateFormat", "aiEnabled"] as const)
       .filter((k) => patch[k] !== undefined).map((k) => [k, patch[k]]),
   ) as PreferencePatch;
   try {
