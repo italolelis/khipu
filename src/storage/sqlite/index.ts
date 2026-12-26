@@ -131,7 +131,6 @@ import type {
 /* --- wip/147-subs --- */
 import type { NewSubscription, StoredSubscription, SubscriptionPatch } from "@/domain/store";
 import type { StoredTaxClassification } from "@/domain/store";
-import type { StoredWorkExpense } from "@/domain/work-expenses";
 import type { StoredWrappedSnapshot } from "@/domain/wrapped";
 /* --- end wip/147-subs --- */
 /* --- wip/147-ai-goals --- */
@@ -213,18 +212,6 @@ function wrappedToRow(w: StoredWrappedSnapshot) {
   };
 }
 /* --- end #152 --- */
-
-/** A stored row as the port states it: the key columns dropped, the two enums narrowed (the columns are text). */
-function storedWorkExpense(r: typeof schema.workExpenses.$inferSelect, date: string): StoredWorkExpense {
-  return {
-    /* THE YEAR IS THE TRANSACTION'S, READ OFF ITS DATE NOW: `work_expenses.year` is a copy taken when the row was
-       written and an import that moves the date does not touch it, so it is never read (a projection that no event
-       refreshes is a second source of truth; the Tax pack places by `transactions.date`). */
-    transactionId: r.transactionId, year: Number(date.slice(0, 4)), state: r.state as StoredWorkExpense["state"],
-    itemKind: r.itemKind, formLine: r.formLine, workShare: r.workShare, usefulLifeYears: r.usefulLifeYears,
-    author: r.author as StoredWorkExpense["author"], basis: r.basis, runId: r.runId, setAt: r.setAt,
-  };
-}
 
 function importerFacts(incoming: NewTransaction): Partial<NewTransaction> {
   const facts: Record<string, unknown> = {};
@@ -1930,116 +1917,6 @@ export function createStore(userId: UserId): Store {
       },
     },
     /* --- end #152 --- */
-    /* --- #58 WORK EXPENSES (`../../domain/work-expenses.ts`). One row per Transaction,
-       the owner in the key, so a Transaction that is not the reader's can neither
-       be written nor matched. --- */
-    workExpenses: {
-      async find(transactionId) {
-        const row = db.select({ we: schema.workExpenses, date: schema.transactions.date }).from(schema.workExpenses)
-          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
-          .where(and(
-            eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.transactionId, transactionId),
-          )).get();
-        return row ? storedWorkExpense(row.we, row.date) : null;
-      },
-
-      async save(row) {
-        /* THE TRANSACTION IS CHECKED HERE TOO, not only by the Service: `transaction_id`
-           is a foreign key to a table shared by every reader, so without it a crafted id
-           would write a row of mine against someone else's payment. */
-        const owned = db.select({ id: schema.transactions.id }).from(schema.transactions).where(and(
-          eq(schema.transactions.id, row.transactionId), eq(schema.transactions.userId, userId),
-        )).get();
-        if (!owned) {
-          throw new Error(`Not found, or not yours. Scope ${userId} attempted to write a Work expense on transaction ${row.transactionId}.`);
-        }
-        const { transactionId: _key, ...set } = row;
-        db.insert(schema.workExpenses).values({ ...row, userId })
-          .onConflictDoUpdate({
-            target: [schema.workExpenses.userId, schema.workExpenses.transactionId], set,
-          }).run();
-      },
-
-      async insertIfAbsent(row) {
-        const owned = db.select({ id: schema.transactions.id }).from(schema.transactions).where(and(
-          eq(schema.transactions.id, row.transactionId), eq(schema.transactions.userId, userId),
-        )).get();
-        if (!owned) {
-          throw new Error(`Not found, or not yours. Scope ${userId} attempted to write a Work expense on transaction ${row.transactionId}.`);
-        }
-        /* ONE STATEMENT, so there is no window between "is there a row" and "write it" for a reader's own write to
-           fall into; `changes` is 0 when the conflict made it a no-op. */
-        const r = db.insert(schema.workExpenses).values({ ...row, userId })
-          .onConflictDoNothing({ target: [schema.workExpenses.userId, schema.workExpenses.transactionId] }).run();
-        return r.changes > 0;
-      },
-
-      async remove(transactionId) {
-        db.delete(schema.workExpenses).where(and(
-          eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.transactionId, transactionId),
-        )).run();
-      },
-
-      async page(year, state, { limit, offset, after }) {
-        /* THE YEAR IS THE TRANSACTION'S DATE, as a range (a plain YYYY-MM-DD, so the compare is exact), for the count
-           and the page alike: never `work_expenses.year`, a copy an import that moves the date leaves behind. */
-        const where = and(
-          eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.state, state),
-          gte(schema.transactions.date, `${year}-01-01`), lte(schema.transactions.date, `${year}-12-31`),
-        );
-        const total = db.select({ n: sql<number>`count(*)` }).from(schema.workExpenses)
-          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
-          .where(where).get()?.n ?? 0;
-        /* THE KEYSET FORM, strictly after (date, transaction id) in the list's own order. `date` is
-           NOT NULL, so no `coalesce`; the count above stays over the whole year, never the remainder. */
-        const past = after ? or(
-          lt(schema.transactions.date, after.date),
-          and(eq(schema.transactions.date, after.date), lt(schema.workExpenses.transactionId, after.transactionId)),
-        ) : undefined;
-        const rows = db.select({
-          we: schema.workExpenses,
-          date: schema.transactions.date, description: schema.transactions.description,
-          counterparty: schema.transactions.counterparty, amount: schema.transactions.amount,
-          currency: schema.transactions.currency,
-        }).from(schema.workExpenses)
-          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
-          .where(and(where, past))
-          .orderBy(desc(schema.transactions.date), desc(schema.workExpenses.transactionId))
-          .limit(limit).offset(after ? 0 : offset).all();
-        return {
-          total,
-          rows: rows.map(({ we, ...t }) => ({ ...storedWorkExpense(we, t.date), ...t })),
-        };
-      },
-
-      async confirmedThrough(to) {
-        const rows = db.select({
-          we: schema.workExpenses,
-          date: schema.transactions.date, description: schema.transactions.description,
-          counterparty: schema.transactions.counterparty, amount: schema.transactions.amount,
-          currency: schema.transactions.currency,
-        }).from(schema.workExpenses)
-          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
-          .where(and(
-            eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.state, "confirmed"),
-            lte(schema.transactions.date, to),
-          ))
-          .orderBy(asc(schema.transactions.date), asc(schema.workExpenses.transactionId)).all();
-        return rows.map(({ we, ...t }) => ({ ...storedWorkExpense(we, t.date), ...t }));
-      },
-
-      async confirmedAmong(transactionIds) {
-        if (!transactionIds.length) return [];
-        return db.select({ transactionId: schema.workExpenses.transactionId, date: schema.transactions.date })
-          .from(schema.workExpenses)
-          .innerJoin(schema.transactions, eq(schema.transactions.id, schema.workExpenses.transactionId))
-          .where(and(
-            eq(schema.workExpenses.userId, userId), eq(schema.workExpenses.state, "confirmed"),
-            inArray(schema.workExpenses.transactionId, transactionIds),
-          )).all().map((r) => ({ transactionId: r.transactionId, year: Number(r.date.slice(0, 4)) }));
-      },
-    },
-    /* --- end #58 --- */
     /* --- end khipu-private#147 --- */
 
     /* =======================================================================

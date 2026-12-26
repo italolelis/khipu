@@ -60,7 +60,7 @@ test("GERMANY'S FIVE FORMS COME BACK BY NAME; A YEAR NOT BEGUN IS 404", async ()
   const o = await owner("DE");
   const r = await callApi("GET", `/api/tax/years/${OPEN}`, { headers: o.headers });
   assert.equal(r.status, 200);
-  assert.deepEqual((r.body as Pack).forms.map((f) => f.name), ["Anlage KAP", "Anlage KAP-INV", "Anlage SO", "Anlage V", "Anlage N"]);
+  assert.deepEqual((r.body as Pack).forms.map((f) => f.name), ["Anlage KAP", "Anlage KAP-INV", "Anlage SO", "Anlage V"]);
   const later = await callApi("GET", `/api/tax/years/${OPEN + 1}`, { headers: o.headers });
   assert.equal(later.status, 404);
 });

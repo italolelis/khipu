@@ -1055,32 +1055,6 @@ export const taxOccupations = pgTable("tax_occupations", {
 }, (t) => [uniqueIndex("tax_occupations_user_year").on(t.userId, t.year)]);
 /* --- end #61 --- */
 
-/* --- #58 WORK EXPENSES: the SQLite schema's copy carries the argument. --- */
-export const workExpenses = pgTable("work_expenses", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  transactionId: integer("transaction_id").notNull()
-    .references(() => transactions.id, { onDelete: "cascade" }),
-  /** WRITTEN WHEN THE ROW IS, NEVER READ: every read derives the year from the joined `transactions.date`, because an
-   *  import that changes the date does not refresh this copy. Dropping it (and its index) is a migration of its own. */
-  year: integer("year").notNull(),
-  /** `proposed | confirmed | rejected`. */
-  state: text("state").notNull(),
-  itemKind: text("item_kind"),
-  formLine: text("form_line"),
-  workShare: doublePrecision("work_share"),
-  usefulLifeYears: integer("useful_life_years"),
-  /** `READER | MODEL`: who authored the proposal. */
-  author: text("author").notNull(),
-  basis: text("basis"),
-  runId: text("run_id"),
-  setAt: text("set_at").notNull(),
-}, (t) => [
-  uniqueIndex("work_expenses_user_transaction").on(t.userId, t.transactionId),
-  index("work_expenses_user_year_state").on(t.userId, t.year, t.state),
-]);
-/* --- end #58 --- */
-
 export const goals = pgTable("goals", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
   userId: userId(),

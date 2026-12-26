@@ -50,8 +50,8 @@ export function AboutYouTax({
             {jurisdictions.map((j) => <option key={j.code} value={j.code}>{j.name}</option>)}
           </select>
         </label>
-        {/* OCCUPATION BESIDE RESIDENCE (ADR-0037): both are facts about the person, and the
-            Work expense proposal reads this one. Free text, capped by the Operation. */}
+        {/* OCCUPATION BESIDE RESIDENCE (ADR-0037): both are facts about the person. Free
+            text, capped by the Operation. */}
         <label className="flex flex-col gap-1.5">
           <span className="text-[11.5px] font-medium text-muted-foreground">Occupation (optional)</span>
           <input
@@ -60,7 +60,7 @@ export function AboutYouTax({
             placeholder="Software engineer, nurse, teacher…"
           />
           <span className="text-[11px] text-muted-foreground">
-            What you do for a living. Tax years that look at work expenses read it; leave it blank to say nothing.
+            What you do for a living. Leave it blank to say nothing.
           </span>
         </label>
       </div>

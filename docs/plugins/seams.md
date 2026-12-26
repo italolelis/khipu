@@ -36,4 +36,37 @@ Removed in #<issue>. Code last present at <commit or tag>.
 
 ## Entries
 
-None yet.
+### Work expenses
+
+Removed in #175. Code last present at `9e922e2`.
+
+- **Core reads.** A Transaction by id (`scope.store.transactions.find`), for its
+  date, sign, amount and currency, when one was marked or confirmed. The Transactions
+  page, to show a marker on each row (`listTransactions` joined
+  `workExpenses.confirmedAmong` onto the page) and a control in the drawer. A
+  Tax year's debits with their merchant and Category name, not yet accounted for
+  (`reports.workExpenseCandidates`), for the model's proposal. Which Transactions a
+  Property claimed, through the `transaction_allocations` view
+  (`reports.propertyClaimedAmong`), so a claimed purchase was refused. FX rates at
+  each purchase's own date (`loadFxRates`). The profile's occupation
+  (`meta.occupation`, `src/lib/profile.ts`), offered per Tax year. Outside core: the
+  Tax year's residence, occupation and pack, a model client and the job queue (job
+  kind `ai-work-expenses`).
+- **Events reacted to.** None, read on request; a proposal ran only when the reader
+  pressed for one. A Transaction deleted by a re-import took its row with it (foreign
+  key `ON DELETE CASCADE`), and a date moved by an import was picked up because the
+  year was read from `transactions.date` on every read, never from the stored copy.
+- **Core figures contributed to.** None. A Work expense stayed in spending by design.
+  It added a marker to a Transactions row ("Work expense 2025") and a control to the
+  Transaction drawer, and its only figures were Anlage N's work-item lines on the Tax
+  year.
+- **Notes.** The dependency also ran the other way: Property, which stays in core,
+  called into work expenses on every write that links a Transaction (a cost, an
+  instalment's payment, a loan event, an accepted series) to refuse claiming one. A
+  plugin that needs "this Transaction is taken" will need core to ask it, or a claim
+  core owns. The occupation's storage (`meta.occupation`, `tax_occupations`,
+  `updateTaxOccupation`, `tax_filings.occupation`) stays: the profile field is kept
+  as #170 decides for every profile field, and the rest is Tax year state that #177
+  removes. The Tax year's Employment reading and its Anlage N went with this, since
+  every line on it derived from Work expenses; `/tax/{year}/employment` now 404s
+  until #177 redirects all of `/tax`.

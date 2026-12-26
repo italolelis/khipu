@@ -47,7 +47,7 @@ import { CopyFromEntry, CrossCheckNote, DiffersMark } from "@/components/tax/cer
 
 export function TaxFiling({ pack, reading, below, assist }: {
   pack: Pack; reading: FormReading; below?: ReactNode;
-  /** The page's one Assist (the Employment reading's work expense proposals), drawn below the figures. */
+  /** The page's one Assist, drawn below the figures. No reading passes one since work expenses left (#175). */
   assist?: ReactNode;
 }) {
   const params = useSearchParams();

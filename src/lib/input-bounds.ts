@@ -37,8 +37,7 @@ export const inPlanYears = (iso: string): boolean => {
 };
 
 /**
- * The earliest tax year Khipu will build a pack for. The same floor
- * `work-expenses.ts` already applies to its own years.
+ * The earliest tax year Khipu will build a pack for.
  */
 export const MIN_TAX_YEAR = 1900;
 

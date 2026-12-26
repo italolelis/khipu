@@ -53,8 +53,9 @@ export type Profile = {
   taxNotes: string | null;
   /**
    * What the reader does for a living, in their words, or null (#57, ADR-0037). An
-   * About-you fact beside residence, not a preference: the Work expense proposal
-   * prefills from it and the reader confirms it per Tax year.
+   * About-you fact beside residence, not a preference: the reader confirms it per
+   * Tax year. Its one reader, the Work expense proposal, left with #175; the field
+   * stays, as every profile field does (#170).
    */
   occupation: string | null;
   preferences: Preferences;
