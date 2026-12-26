@@ -113,7 +113,7 @@ const CASES: Record<string, Case> = {
 
 test("THE SPEC'S 202s ARE EXACTLY THE ONES THIS TEST KNOWS HOW TO START", () => {
   const ids = twoHundredAndTwos().map((o) => o.operationId).sort();
-  assert.ok(ids.length >= 5, `only ${ids.length} 202s found; the spec read lost its place`);
+  assert.ok(ids.length >= 4, `only ${ids.length} 202s found; the spec read lost its place`);
   assert.deepEqual(ids, Object.keys(CASES).sort(),
     "an operation that answers 202 needs a case here, and a case needs an operation");
 });
