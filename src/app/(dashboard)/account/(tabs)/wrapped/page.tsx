@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
    Account → Wrapped (#172, spec #170): the reader's wrapped years, each a link to
    its story at `/account/wrapped/{year}`.
 
-   HERE BECAUSE INSIGHTS IS LEAVING CORE AND WRAPPED IS NOT. A Wrapped year is the
+   HERE BECAUSE INSIGHTS LEFT CORE AND WRAPPED DID NOT. A Wrapped year is the
    reader's own year told back to them, which belongs with who they are rather than
    with a page of findings. The story stays frameless beside `(dashboard)`; only the
    list is a tab. `/insights/wrapped/**` redirects to the same path here
@@ -19,8 +19,8 @@ export const dynamic = "force-dynamic";
    A TITLE AND NO HERO CARD, on `TITLE_ROUTES` like Account's other tabs. A list of
    years reports nothing about money; each year's figures are on its own cards.
 
-   READS ONLY THE YEARS: `getWrappedYears`, the same read Insights made for its list,
-   and nothing from the snapshots themselves.
+   READS ONLY THE YEARS: `getWrappedYears`, the read Insights made for its list
+   before it left, and nothing from the snapshots themselves.
 --------------------------------------------------------------------------- */
 
 export default async function AccountWrappedPage() {

@@ -262,8 +262,8 @@ and Committed (the future) would silently ignore it.
 
 ### Sources is a row above the groups, and its count is the page's figure (#103, ADR-0038)
 
-`SOURCES` sits in the ungrouped head of the rail beside Overview and Insights, where
-Import was; Accounts (last in Money) is gone as a row and `/accounts` is a line in
+`SOURCES` sits in the ungrouped head of the rail beside Overview (and beside Insights,
+until #174 removed it), where Import was; Accounts (last in Money) is gone as a row and `/accounts` is a line in
 `MOVED_ROUTES`. Import is not a rail row either: it is Sources' second tab (#116, below), so
 `IMPORT` is gone from `navigation.ts` and `/sources/import` is named by the app bar through the
 longest prefix, `/sources`. `frame.test.ts` holds the head of the rail as a named list.
@@ -301,8 +301,8 @@ a narrower store read or none, not a cache across requests (AGENTS.md § Models,
 
 **No balance is drawn on Sources.** The balance column, the converted and positions
 lines and the "summed from" note left with it; Net worth is the one place a balance is
-drawn. A route that carries a count needs its row in `RAIL_COUNT_ROWS`, and Insights
-still is not in it.
+drawn. A route that carries a count needs its row in `RAIL_COUNT_ROWS`; Insights was never
+in it, and #174 removed the row itself.
 
 ### Sources is three tabs: Accounts, Import and Connections (#116, ADR-0038)
 

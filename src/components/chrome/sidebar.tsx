@@ -41,8 +41,9 @@ import { cn } from "@/lib/utils";
    COUNTS COME FROM THE FRAME'S OWN DATA, as a prop, so the rail reads nothing and
    polls nothing: a poll is a route handler, and a server action's reply re-renders
    the page (AGENTS.md § Performance). WHICH rows may carry one is a table
-   (`RAIL_COUNT_ROWS` in `lib/navigation.ts`), not a condition in this file, and
-   Insights is deliberately absent from it. The second count is Sources' stale
+   (`RAIL_COUNT_ROWS` in `lib/navigation.ts`), not a condition in this file, and a
+   row is absent from it unless its count means something (Insights was the row it
+   was written to refuse, until #174 removed it). The second count is Sources' stale
    count (#103), fed through the same prop.
 
    NOTHING WAS ADDED TO THE TRAILING CLUSTER. The collapse toggle belongs to the rail

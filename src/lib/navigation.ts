@@ -639,9 +639,9 @@ export const ACCOUNT_VIEWS: SubSection[] = [
     blurb: "How you get in: passkeys, password, Google, and the second step." },
   { key: "tokens", label: "Access tokens", icon: Plug,
     blurb: "Tokens you have given to scripts and agents, and what each can do." },
-  /* WRAPPED OUTLIVES INSIGHTS HERE (#172, spec #170). It is the reader's own year told back
-     to them, which is theirs the way a profile is, and Insights is leaving core. Last,
-     because it is the tab a reader visits once a year. A year's story stays frameless at
+  /* WRAPPED OUTLIVED INSIGHTS HERE (#172, spec #170). It is the reader's own year told back
+     to them, which is theirs the way a profile is, and it stayed in core when Insights
+     left. Last, because it is the tab a reader visits once a year. A year's story stays frameless at
      `/account/wrapped/{year}`; `/insights/wrapped/**` redirects (`MOVED_ROUTES`). */
   { key: "wrapped", label: "Wrapped", icon: Gift,
     blurb: "Each year Khipu has wrapped for you, and the ones ready to wrap." },
