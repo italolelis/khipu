@@ -1,7 +1,5 @@
-import { Gift } from "lucide-react";
 import { Page, PageTitle } from "@/components/ui/page";
-import { Empty, Section } from "@/components/ui/section";
-import { WrappedYears } from "@/components/wrapped/WrappedYears";
+import { WrappedYearsCard } from "@/components/wrapped/WrappedYearsCard";
 import { currentScope } from "@/lib/auth/current";
 import { sessionContext } from "@/services/operation";
 import { getWrappedYears } from "@/services/wrapped";
@@ -29,15 +27,7 @@ export default async function AccountWrappedPage() {
   const { years } = await getWrappedYears(sessionContext(await currentScope()), undefined);
   return (
     <Page title={<PageTitle>Account</PageTitle>}>
-      <Section
-        icon={Gift}
-        title="Wrapped"
-        description="Your year in money, one card at a time. Open a year to play it or share a card as an image."
-      >
-        {years.length > 0
-          ? <WrappedYears years={years} />
-          : <Empty>You have no years to wrap yet. Your first one appears here shortly before the year ends.</Empty>}
-      </Section>
+      <WrappedYearsCard years={years} />
     </Page>
   );
 }
