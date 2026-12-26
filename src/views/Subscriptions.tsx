@@ -16,7 +16,6 @@ import { DetectedProposals } from "@/components/subscriptions/DetectedProposals"
 import { Logo } from "@/components/ui/logo";
 import { brandDomain } from "@/lib/subscriptions/brands";
 import { SubscriptionDialog } from "@/components/subscriptions/SubscriptionDialog";
-import { TermsLookup } from "@/components/subscriptions/TermsLookup";
 import {
   confirmTerms, endSubscription, rematch, removeSubscription, reviveSubscription, saveKind,
 } from "@/app/subscriptions/actions";
@@ -353,13 +352,6 @@ export function Subscriptions({
                 }
               >
                 <p className="text-[12.5px] leading-relaxed text-muted-foreground"><WithAmounts text={insight.detail} /></p>
-                {insight.kind === "terms-unknown" && (
-                  <TermsLookup
-                    ids={insight.ids}
-                    label={`Look up all ${insight.ids.length}`}
-                    onDone={announce}
-                  />
-                )}
                 {target && (
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="secondary" onClick={() => setEditing(target)}>
@@ -549,7 +541,6 @@ export function Subscriptions({
                             the app knows, not a promise that there is no deadline. It is on the
                             contract, and it is usually published.
                           </p>
-                          <TermsLookup ids={[s.id]} onDone={announce} />
                         </div>
                       )}
 
@@ -652,16 +643,13 @@ export function Subscriptions({
 
 
       {/* The data gap, as a footnote to the list it is about rather than a card
-          above it. It is the prompt to look the terms up, not the headline. */}
+          above it. It is the prompt to fill the terms in, not the headline. */}
       {gaps.map((gap) => (
         <div key={gap.kind} className="flex items-start gap-2.5 rounded-xl bg-surface-2 px-4 py-3">
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
           <div className="min-w-0 flex-1">
             <p className="text-[12.5px] font-medium">{gap.title}</p>
             <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">{gap.detail}</p>
-            <div className="mt-2">
-              <TermsLookup ids={gap.ids} label={`Look up all ${gap.ids.length}`} onDone={announce} />
-            </div>
           </div>
         </div>
       ))}

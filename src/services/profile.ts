@@ -30,7 +30,7 @@
 import {
   getProfile as readProfile, saveProfile, type Profile, type ProfilePatch,
 } from "@/lib/profile";
-import { AUTO_RULE_CONFIDENCES, type RailState } from "@/lib/preferences";
+import type { RailState } from "@/lib/preferences";
 import { OCCUPATION_MAX } from "@/lib/profile-cards";
 import { COMMON_CURRENCIES } from "@/lib/money/common-currencies";
 import { currencyName } from "@/lib/money/currency";
@@ -80,10 +80,10 @@ function check(patch: ProfilePatch): void {
     }
   }
   const p = patch.preferences;
-  /* THE RETIREMENT PLAN IS REFUSED HERE, NOT LEFT TO THE PROJECTION: `projectPot` refuses a
-     bad date or rate at read time, but by then it is stored, shown back as the reader's
-     plan, and read by the horizon too. The ranges are the ones the projection and the
-     shortfall already refuse. The date is checked as a real day ("2026-02-30" has the
+  /* THE RETIREMENT PLAN IS REFUSED HERE, ON THE WAY IN: a bad date or rate, once stored,
+     is shown back as the reader's plan and read by the horizon too. The projection that
+     first refused these left core with Goals (#173); the fields and their ranges stayed,
+     because a later feature will read them. The date is checked as a real day ("2026-02-30" has the
      shape and is not one); empty means none. */
   if (p?.retirementDate !== undefined && p.retirementDate !== "") {
     const d = p.retirementDate;
@@ -107,9 +107,6 @@ function check(patch: ProfilePatch): void {
   }
   if (p?.sidebar !== undefined && !RAIL.includes(p.sidebar)) {
     throw new OperationRefused(`sidebar is one of ${RAIL.join(", ")}.`);
-  }
-  if (p?.autoRuleConfidence !== undefined && !AUTO_RULE_CONFIDENCES.includes(p.autoRuleConfidence)) {
-    throw new OperationRefused(`autoRuleConfidence is one of ${AUTO_RULE_CONFIDENCES.join(", ")}.`);
   }
   if (p?.dateFormat !== undefined && !DATES.includes(p.dateFormat)) {
     throw new OperationRefused(`dateFormat is one of ${DATES.join(", ")}.`);

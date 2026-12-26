@@ -1,4 +1,4 @@
-import { Award, Banknote, Building2, ChartPie, Database, Landmark, PiggyBank, Receipt, Repeat } from "lucide-react";
+import { Award, Banknote, Building2, ChartPie, Database, Landmark, Receipt, Repeat } from "lucide-react";
 import type { Domain } from "@/lib/signals";
 
 /* ---------------------------------------------------------------------------
@@ -19,17 +19,15 @@ export const DOMAIN_ICON: Record<Domain, typeof Banknote> = {
      who follows one of these rows lands on that page. */
   commitments: Repeat,
   data: Database,
-  /* THE MARKS THE RAIL ALREADY GIVES TWO OF THESE PAGES (`Building2`, `Award`), for
-     the reason `commitments` borrows Subscriptions': a reader who follows a row
-     lands there. Retirement is a reading of Goals, whose mark is `Target`, and
-     `Landmark` is Tax's, so it takes `PiggyBank` — distinct from all eight others. */
+  /* THE MARKS THE RAIL ALREADY GIVES THESE PAGES (`Building2`, `Award`), for the
+     reason `commitments` borrows Subscriptions': a reader who follows a row lands
+     there. */
   property: Building2,
-  retirement: PiggyBank,
   equity: Award,
 };
 
 export const DOMAIN_LABEL: Record<Domain, string> = {
   cash: "Cash", portfolio: "Portfolio", tax: "Tax", income: "Income",
   commitments: "Commitments", data: "Data",
-  property: "Property", retirement: "Retirement", equity: "Equity",
+  property: "Property", equity: "Equity",
 };

@@ -22,14 +22,10 @@
    the detector and picks by `key`; a key that is no longer proposed is refused
    (the history moved on, or somebody already confirmed it) instead of trusted.
 
-   LOOKING UP TERMS IS A JOB. A model call with web search takes tens of seconds,
-   so it follows the template in `jobs.ts`: refuse what cannot run BEFORE a job is
-   claimed (no OpenRouter key, nothing to look up), claim, answer, and report the
-   proposals as the job's result. It only PROPOSES: nothing is stored until
-   `applyTerms`, which re-checks what it is given (`validateTerms`) rather than
-   trusting that it came from the lookup, because over HTTP it need not have.
-   The permission is `khipu.subscriptions.write` plus the companion
-   `khipu.ai.write`, as for every call that spends the owner's money.
+   RESEARCHED TERMS ARRIVE FROM OUTSIDE. Khipu no longer asks a model for a
+   provider's terms (#170, removed in #179); an agent the reader points at the API
+   may, and sends them to `applyTerms`, which re-checks what it is given
+   (`validateTerms`) and marks it unconfirmed until the reader confirms it.
 
    THE CANCELLATION LETTER IS A READ. It is a template over the stored terms; no
    model is involved and nothing is written, so it needs only `.read`.
@@ -53,17 +49,13 @@ import { CYCLES, type Cycle } from "@/lib/subscriptions/cadence";
 import { MAX_NOTICE_DAYS, MAX_TERM_MONTHS } from "@/lib/subscriptions/deadlines";
 import { fetchLogo, isFetchableHost, type CachedLogo } from "@/lib/subscriptions/logo";
 import { cancellationLetter, type Letter } from "@/lib/subscriptions/letter";
-import { getAiConfig, recordCall } from "@/lib/ai/config";
-import { researchTerms } from "@/lib/ai/tasks";
-import { termsWorthOffering, urlOnProviderDomain, validateTerms, type CheckedTerms } from "@/lib/ai/validate";
+import { termsWorthOffering, urlOnProviderDomain, validateTerms, type CheckedTerms } from "@/lib/subscriptions/terms";
 import { URL_MAX_CHARS } from "@/lib/input-bounds";
 import {
   clampLimit, decodeCursor, encodeCursor, fingerprint, windowOf,
 } from "@/lib/pagination/cursor";
 import type { UnattachedCharge } from "@/domain/reporting";
 import { InvalidCursor } from "@/lib/pagination/cursor";
-import { apiKeyOf, guarded } from "./ai";
-import { defineJobOperation } from "./jobs";
 import {
   defineOperation, OperationNotFound, OperationRefused, PermissionDenied, isFirstParty, type Ctx,
   type Permission,
@@ -661,9 +653,8 @@ export type TermsApplied = {
 /**
  * Apply a researched set, marked as researched rather than confirmed.
  *
- * RE-CHECKED HERE. The screen only ever offers terms that already passed
- * `validateTerms`, but this Operation is also an API call and a client can send
- * anything; the check that matters for security (a cancellation link that is not
+ * RE-CHECKED HERE, because whoever researched them (an agent, over the API) can
+ * send anything; the check that matters for security (a cancellation link that is not
  * on the provider's own domain is a phishing surface) must not depend on who the
  * caller is. Running it twice is harmless: it drops only what is still wrong.
  */
@@ -721,76 +712,6 @@ export const confirmTerms = defineOperation({
     };
   },
 });
-
-/* ------------------------------ looking them up ---------------------------- */
-
-export const TERMS_JOB_KIND = "subscription-terms";
-
-export type FoundTerms = CheckedTerms & { subscriptionId: number; name: string };
-export type TermsLookupResult = { found: FoundTerms[]; model: string; costUsd: number; note: string };
-
-async function lookupSubjects(scope: Ctx["scope"], ids: number[]) {
-  const wanted = new Set(ids);
-  return (await listRows(scope)).filter((x) => wanted.has(x.id));
-}
-
-async function lookupWork(scope: Ctx["scope"], ids: number[]) {
-  const apiKey = await apiKeyOf(scope);
-  const config = await getAiConfig(scope);
-  const subs = await lookupSubjects(scope, ids);
-  if (!subs.length) throw new OperationRefused("Nothing to look up.");
-  const profile = await getProfile(scope);
-  const r = await researchTerms({
-    apiKey,
-    models: config.categoriseModels,
-    providers: subs.map((x) => ({
-      name: x.name, kind: x.kind, domain: x.domain,
-      // The country decides the terms. Without it the model is guessing which
-      // jurisdiction's contract it is describing.
-      country: profile.residence,
-    })),
-  });
-  await recordCall(scope, "subscription-terms", r, subs.length);
-
-  const found = r.terms.flatMap((t) => {
-    const sub = subs.find((x) => x.name.toLowerCase() === t.provider.toLowerCase());
-    if (!sub) return [];
-    const terms = validateTerms({ ...t, dropped: [] }, sub.domain);
-    if (!termsWorthOffering(terms)) return [];
-    return [{ ...terms, subscriptionId: sub.id, name: sub.name }];
-  });
-  const result: TermsLookupResult = {
-    found, model: r.model, costUsd: r.costUsd,
-    note: found.length
-      ? "Nothing has been saved. Terms differ by country and tariff, so check anything you rely on against the contract."
-      : "Nothing usable came back. That is the right answer when the terms are not published, or not published for your country.",
-  };
-  return {
-    message: `${found.length} set${found.length === 1 ? "" : "s"} of terms proposed.`,
-    result,
-  };
-}
-
-/**
- * Ask the assistant for providers' cancellation terms, as a job.
- * PROPOSES ONLY: nothing is written until `applyTerms`. See `researchTerms` for
- * why this is a model's job at all, and `validateTerms` for the one check that
- * is about security rather than quality.
- */
-export const lookUpTerms = guarded(
-  defineJobOperation<{ ids: number[] }>({
-    name: "lookUpTerms",
-    permission: "khipu.subscriptions.write",
-    jobKind: TERMS_JOB_KIND,
-    phase: "Looking up cancellation terms…",
-    work: (scope, _beat, input) => lookupWork(scope, input.ids),
-  }),
-  ["khipu.ai.write"],
-  async (ctx, input) => {
-    await apiKeyOf(ctx.scope);
-    if (!(await lookupSubjects(ctx.scope, input.ids)).length) throw new OperationRefused("Nothing to look up.");
-  },
-);
 
 /* ----------------------------------- logos -------------------------------- */
 

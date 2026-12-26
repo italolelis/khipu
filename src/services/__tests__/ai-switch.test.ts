@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 /* ---------------------------------------------------------------------------
    "AI ANALYSIS" OFF MEANS NOTHING LEAVES THIS MACHINE (Settings says so). Only
-   advice, goal suggestions and the post-sync sort read the switch; every other
+   advice, goal suggestions and the post-sync sort (removed by #178) read the switch; every other
    model flow checked for a stored key and went ahead, so an agent token or a click
    on an assist button sent merchant text and the profile brief to the provider
    with the switch off (X-53eece6c6d).
@@ -23,9 +23,8 @@ mock.module("@/lib/ai/client", {
 } as Parameters<typeof mock.module>[1]);
 
 const { scopeFor } = await import("@/lib/scope");
-const { sessionContext, systemContext, OperationRefused } = await import("@/services/operation");
+const { sessionContext, OperationRefused } = await import("@/services/operation");
 const ai = await import("@/services/ai");
-const { requestBudgetPlan } = await import("@/services/budgets");
 const { saveCredentials } = await import("@/lib/sources/credentials");
 const { saveProfile } = await import("@/lib/profile");
 
@@ -51,14 +50,6 @@ test("WITH THE SWITCH OFF, THE KEY HELPER REFUSES SO NO FLOW CAN REACH THE MODEL
   await assert.rejects(ai.apiKeyOf(scope), (e) => e instanceof OperationRefused && SWITCHED_OFF.test(e.message));
 });
 
-test("WITH THE SWITCH OFF, THE SORT, THE RULE SUGGESTIONS AND THE BUDGET PLAN SEND NOTHING", async () => {
-  const scope = await fresh(false);
-  await assert.rejects(ai.sortUncategorised(systemContext(scope), undefined), SWITCHED_OFF);
-  await assert.rejects(ai.requestRuleSuggestions(sessionContext(scope), undefined), SWITCHED_OFF);
-  await assert.rejects(requestBudgetPlan(sessionContext(scope), undefined), SWITCHED_OFF);
-  assert.equal(modelCalls, 0);
-});
-
 test("WITH THE SWITCH ON THE KEY IS RETURNED AS BEFORE", async () => {
   const scope = await fresh(true);
   assert.equal(await ai.apiKeyOf(scope), "sk-test");
@@ -79,7 +70,9 @@ test("EVERY READER OF THE MODEL KEY ALSO READS THE SWITCH", () => {
     }
   };
   walk(join(process.cwd(), "src"));
-  assert.ok(readers.length >= 5, `the walk found ${readers.length} readers; its pattern has gone stale`);
+  /* FEWER EVERY TIME A MODEL CALL IS REMOVED (#170): property research and financing
+     news went in #179. Zero is a stale pattern until the last reader goes with #180. */
+  assert.ok(readers.length >= 1, `the walk found ${readers.length} readers; its pattern has gone stale`);
   for (const file of readers) {
     assert.match(readFileSync(file, "utf8"), /assertAiEnabled|aiEnabled/, `${file} reads the model key without the switch`);
   }

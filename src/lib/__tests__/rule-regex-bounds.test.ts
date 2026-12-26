@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkPattern, ruleMatches, SEED_RULES, STARTER_PACKS } from "@/lib/rules";
-import { validateProposal } from "@/lib/ai/validate";
-import { planAutoRules } from "@/lib/ai/auto-rules";
 import type { StoredRule } from "@/domain/store";
 
 /* ---------------------------------------------------------------------------
@@ -10,9 +8,9 @@ import type { StoredRule } from "@/domain/store";
    transaction, on every import, edit and delete. `checkPattern` used to prove
    only that a pattern PARSES, so `/(a+)+$/` saved cleanly and the next sweep
    backtracked exponentially on any description ending in the wrong character.
-   The pattern arrives from the reader, from a token holding `rules.write`, and
-   from the categorisation model (whose prompt is built from imported merchant
-   text), so the check cannot assume a friendly author.
+   The pattern arrives from the reader and from a token holding `rules.write` (an
+   agent whose prompt may be built from imported merchant text), so the check
+   cannot assume a friendly author.
 
    WHAT IS ASSERTED is the attack, not the mechanism: a pattern that backtracks
    catastrophically is refused when written, is never run when it is already
@@ -99,30 +97,6 @@ test("an ordinary regex rule still matches", () => {
   assert.equal(ruleMatches(stored("/^amazon.*prime/i"), tx("PAYPAL")), false);
 });
 
-test("a model's catastrophic proposal is blocked before it is offered", () => {
-  const v = validateProposal(
-    { pattern: "/(a+)+$/", category: "Food", bucket: "needs", confidence: "high", reasoning: "" } as never,
-    [`${"a".repeat(40)}!`, "aaa"],
-  );
-  assert.equal(v.ok, false);
-  assert.equal(v.severity, "block");
-});
-
-test("a model's catastrophic pattern cannot stall the auto-rule sweep", () => {
-  const rows = Array.from({ length: 200 }, (_, i) => ({
-    id: i, description: `${"a".repeat(40)}!`, counterparty: null, accountId: "a", categoryId: null, amount: -5,
-  }));
-  const plan = fast("planAutoRules", () => planAutoRules({
-    proposals: [{ pattern: "/(a+)+$/", category: "Food", confidence: "high", reasoning: "" }],
-    categories: [{ id: "c1", name: "Food", bucket: "needs" }],
-    transactions: rows,
-    gap: new Set(rows.map((r) => r.id)),
-    existingPatterns: new Set<string>(),
-    threshold: "low",
-  } as never));
-  assert.equal(plan.write.length, 0, "nothing is written from it");
-});
-
 /* ---------------------------------------------------------------------------
    A GUARD THAT COUNTS SHAPES IS BEATEN BY THE SHAPES IT DOES NOT COUNT. The
    re-audit got past the first version twice: a chain of UNQUANTIFIED
@@ -196,16 +170,5 @@ test("a stored pattern the new check refuses is skipped, not run and not thrown"
 test("every starter-pack pattern is still accepted", () => {
   for (const pack of Object.values(STARTER_PACKS)) {
     for (const r of pack.rules) assert.equal(checkPattern(r.pattern).ok, true, r.pattern);
-  }
-});
-
-test("a model's proposal in a shape the old guard missed is blocked before it runs over the corpus", () => {
-  for (const pattern of [`/${times("(a|a)", 22)}b/`, `/${times("a{0,50}", 4)}b/`]) {
-    const v = fast(pattern, () => validateProposal(
-      { pattern, category: "Food", bucket: "needs", confidence: "high", reasoning: "" } as never,
-      [WORST_TEXT, "aaa"],
-    ));
-    assert.equal(v.ok, false, pattern);
-    assert.equal(v.severity, "block", pattern);
   }
 });

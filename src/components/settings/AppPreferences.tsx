@@ -13,8 +13,7 @@ import { cn } from "@/lib/utils";
 
 const TABS: Array<[string, string]> = [
   ["overview", "Overview"], ["cashflow", "Cashflow"], ["networth", "Net worth"],
-  ["portfolio", "Portfolio"], ["property", "Property"], ["retirement", "Retirement"],
-  ["goals", "Goals"],
+  ["portfolio", "Portfolio"], ["property", "Property"],
 ];
 
 /* ---------------------------------------------------------------------------
@@ -144,17 +143,6 @@ export function AppPreferences({ preferences, currency: storedCurrency }: {
             {(labelledBy, describedBy) => (
               <Switch aria-labelledby={labelledBy} aria-describedby={describedBy}
                 checked={prefs.aiEnabled} onChange={(v) => save("aiEnabled", v)} />
-            )}
-          </Row>
-          <Row title="Sort by itself" stack
-            description="How sure the model must be before it files uncategorised transactions on its own.">
-            {(labelledBy) => (
-              <Select labelledBy={labelledBy} value={prefs.autoRuleConfidence ?? "high"}
-                onChange={(v) => save("autoRuleConfidence", v as Preferences["autoRuleConfidence"])}>
-                <option value="high">Only when high</option>
-                <option value="medium">When medium or high</option>
-                <option value="low">Whenever it proposes one</option>
-              </Select>
             )}
           </Row>
         </Rows>

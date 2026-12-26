@@ -97,7 +97,7 @@ export async function setRailState(rail: RailState): Promise<{ ok: true }> {
  * no longer offers it.
  */
 export type PreferencePatch = Partial<Pick<NonNullable<ProfilePatch["preferences"]>,
-  "defaultTab" | "dateFormat" | "aiEnabled" | "autoRuleConfidence">>;
+  "defaultTab" | "dateFormat" | "aiEnabled">>;
 
 export async function savePreferenceAction(
   patch: PreferencePatch,
@@ -109,7 +109,7 @@ export async function savePreferenceAction(
      flipped the AI switch. The allow-list also keeps this action from writing a
      key the page does not offer. */
   const preferences = Object.fromEntries(
-    (["defaultTab", "dateFormat", "aiEnabled", "autoRuleConfidence"] as const)
+    (["defaultTab", "dateFormat", "aiEnabled"] as const)
       .filter((k) => patch[k] !== undefined).map((k) => [k, patch[k]]),
   ) as PreferencePatch;
   try {
@@ -157,31 +157,4 @@ export async function setPrivacyMode(on: boolean): Promise<{ ok: true }> {
   const scope = await currentScope();
   await updateProfile(sessionContext(scope), { preferences: { privacyMode: on } });
   return { ok: true };
-}
-
-/**
- * The five retirement assumptions, saved from the projected-pot card (khipu-private#434, ADR-0033), and
- * NOTHING ELSE: a five-key preferences patch through `updateProfile`, which merges over what
- * is stored, so the tax answers and every other switch survive. No new Operation.
- *
- * Its own action rather than `saveProfileAction` for `setRailState`'s reason: it sends only
- * its own members, and the card pairs it with `useRefresh()` (AGENTS.md § Performance,
- * rule 3). Every key is named, so a caller cannot slip a sixth preference in
- * through this door.
- */
-export async function saveRetirementPlanAction(plan: {
-  retirementDate: string; expectedRealReturn: number; retirementMonthlyFunding: number;
-  targetRetirementIncome: number; withdrawalRate: number;
-}): Promise<{ ok: true } | { ok: false; message: string }> {
-  const scope = await currentScope();
-  const { retirementDate, expectedRealReturn, retirementMonthlyFunding, targetRetirementIncome, withdrawalRate } = plan;
-  try {
-    await updateProfile(sessionContext(scope), {
-      preferences: { retirementDate, expectedRealReturn, retirementMonthlyFunding, targetRetirementIncome, withdrawalRate },
-    });
-    return { ok: true };
-  } catch (e) {
-    if (e instanceof OperationRefused) return { ok: false, message: e.message };
-    throw e;
-  }
 }

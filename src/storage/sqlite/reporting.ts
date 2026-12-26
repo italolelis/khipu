@@ -87,13 +87,11 @@ import type {
   AccountActivityRow,
   AccountOverviewRow,
   DailyNet,
-  FundingCredit,
   LatestBalance,
   /* --- end khipu-private#147 --- */
 
   /* --- wip/147-ai-goals --- */
   AiSpend,
-  TransactionText,
   WindowSpendLine, // #155
   UncategorisedTransaction,
   /* --- end wip/147-ai-goals --- */
@@ -106,7 +104,7 @@ import { sourcePrefix, sqlIn } from "../sql";
 const EVERY_DAY = "9999-12-31";
 
 /* ===========================================================================
-   khipu-private#145: THE THREE READS THAT NEED A COERCION, AND WHY IT IS NOT A MAPPER.
+   khipu-private#145: THE READS THAT NEED A COERCION, AND WHY IT IS NOT A MAPPER.
 
    The header above says the rows are returned without being touched, and names
    the one exception `hasTransactions` already was: SQLite has no boolean type,
@@ -114,9 +112,9 @@ const EVERY_DAY = "9999-12-31";
    would return anything else. The port promises a boolean, so the coercion has
    to happen on exactly one side, and this is the side that cannot express one.
 
-   khipu-private#145 ADDS THREE MORE OF EXACTLY THAT, and they are the same case rather than
-   a new one. `employers.watch_news` is one flag on a row; `transactionPage`
-   returns three per row over a page of fifty. The write side of this adapter
+   khipu-private#145 ADDS MORE OF EXACTLY THAT, and they are the same case rather than
+   a new one: `transactionPage` returns three flags per row over a page of fifty.
+   (`employers.watch_news` was a fourth until #179 removed financing news.) The write side of this adapter
    already does the identical widening one level further down — Drizzle's
    `integer(…, { mode: "boolean" })` is where `Transaction.isInternal` becomes a
    boolean — so the alternative was not "no coercion" but "a coercion the reader
@@ -344,13 +342,7 @@ export function sqliteReporting(userId: UserId): Reporting {
     },
 
     async employerRecords(): Promise<EmployerRecord[]> {
-      /* THE ONE COERCED FIELD ON THIS ROW. `watch_news` is `integer` here and a
-         real `boolean` on Postgres — see the block at the top of this file for
-         why the widening is on this side and why it is not the mapping layer the
-         header otherwise refuses. Every other column is returned untouched. */
-      const rows = db.$client.prepare(queries("employer-records"))
-        .all({ userId }) as Array<Omit<EmployerRecord, "watchNews"> & { watchNews: number }>;
-      return rows.map((row) => ({ ...row, watchNews: flag(row.watchNews) }));
+      return db.$client.prepare(queries("employer-records")).all({ userId }) as EmployerRecord[];
     },
 
     async grantRecords(): Promise<GrantRecord[]> {
@@ -570,13 +562,6 @@ export function sqliteReporting(userId: UserId): Reporting {
         .all({ userId, accountIds: JSON.stringify(accountIds) }) as DailyNet[];
     },
 
-    async fundingCredits(
-      accountIds: string[], from: string, to: string, base: string,
-    ): Promise<FundingCredit[]> {
-      return db.$client.prepare(queries("funding-credits"))
-        .all({ userId, accountIds: JSON.stringify(accountIds), from, to, base }) as FundingCredit[];
-    },
-
     async firstTransactions(accountIds: string[]): Promise<Array<{ accountId: string; date: string }>> {
       return db.$client.prepare(queries("first-transactions"))
         .all({ userId, accountIds: JSON.stringify(accountIds) }) as Array<{ accountId: string; date: string }>;
@@ -617,11 +602,6 @@ export function sqliteReporting(userId: UserId): Reporting {
     async uncategorisedTransactions(): Promise<UncategorisedTransaction[]> {
       return db.$client.prepare(queries("uncategorised-transactions"))
         .all({ userId }) as UncategorisedTransaction[];
-    },
-
-    async transactionText(): Promise<TransactionText[]> {
-      return db.$client.prepare(queries("transaction-text"))
-        .all({ userId }) as TransactionText[];
     },
     /* --- end wip/147-ai-goals --- */
 

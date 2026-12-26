@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import Link from "next/link";
+import { DateInput } from "@/components/ui/date-input";
 import { Section } from "@/components/ui/section";
 import { aboutYouPatch, taxLine } from "@/lib/profile-cards";
 import { today } from "@/lib/subscriptions/cadence";
@@ -16,7 +16,7 @@ import { fieldClass, useCardSave } from "./profile-card-save";
 
    READ-FIRST. Shut, the card is two lines of what is saved: residence and tax status
    ending in the marginal rate they produce, then dependants, take-home pay, risk
-   tolerance and horizon. Open, it edits exactly those members and saves exactly those
+   tolerance, horizon and retirement date. Open, it edits exactly those members and saves exactly those
    (`aboutYouPatch`), so the tax answers and the rate override are no longer a form
    the Targets have to wait behind.
 
@@ -27,6 +27,10 @@ import { fieldClass, useCardSave } from "./profile-card-save";
    (`effectiveHorizon`) and shown, not typed, and the card does not send it. It
    uses the SAVED date, never an input, so an edit cannot flip it before the reader
    has committed to a date.
+
+   THE RETIREMENT DATE IS EDITED HERE since Goals and its Retirement reading left
+   core (#173). It was saved from the projected-pot card there; it is a profile
+   field, and Settings is where every profile field stays editable.
 --------------------------------------------------------------------------- */
 
 
@@ -43,6 +47,7 @@ export function AboutYouCard({ profile, jurisdictions, fieldsByCode, defaultOpen
   const [netMonthlyIncome, setNetMonthlyIncome] = useState(p.netMonthlyIncome);
   const [riskTolerance, setRiskTolerance] = useState<Preferences["riskTolerance"]>(p.riskTolerance);
   const [horizonYears, setHorizonYears] = useState(p.horizonYears);
+  const [retirementDate, setRetirementDate] = useState(p.retirementDate ?? "");
   const fields = useMemo(() => fieldsByCode[residence] ?? [], [fieldsByCode, residence]);
 
   const horizon = effectiveHorizon(
@@ -67,7 +72,7 @@ export function AboutYouCard({ profile, jurisdictions, fieldsByCode, defaultOpen
   return (
     <Section
       title="About you" collapsible defaultOpen={defaultOpen} summary={summary}
-      description="Facts about you that the analysis, the goals and the budgets read."
+      description="Facts about you that the analysis and the budgets read."
     >
       <AboutYouTax
         residence={residence} onResidence={setResidence}
@@ -86,7 +91,7 @@ export function AboutYouCard({ profile, jurisdictions, fieldsByCode, defaultOpen
       <div className="grid gap-3.5 sm:grid-cols-2">
         <Num label="People who depend on your income" step={1} value={dependants}
           onChange={(v) => setDependants(Math.max(0, Math.round(v)))}
-          help="A whole number. Each one adds a quarter to the emergency fund Khipu proposes for you; the proposal states that it did." />
+          help="A whole number." />
         <TakeHomePayRow value={netMonthlyIncome} currency={profile.currency} onChange={setNetMonthlyIncome}
           inferred={inferredTakeHome} />
         <label className="flex flex-col gap-1.5">
@@ -108,22 +113,24 @@ export function AboutYouCard({ profile, jurisdictions, fieldsByCode, defaultOpen
             onChange={(e) => setHorizonYears(Number(e.target.value))}
           />
           <span className="text-[11px] text-muted-foreground">
-            {derived
-              ? <>To your retirement date. Change or clear the date in{" "}
-                  <Link href="/goals/retirement" className="underline">Goals, Retirement</Link>{" "}
-                  to type a horizon.</>
-              : "As typed."}
+            {derived ? "To your retirement date. Clear the date to type a horizon." : "As typed."}
+          </span>
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[11.5px] font-medium text-muted-foreground">Retirement date</span>
+          <DateInput
+            className={fieldClass} value={retirementDate}
+            onChange={(e) => setRetirementDate(e.target.value)}
+          />
+          <span className="text-[11px] text-muted-foreground">
+            Optional. When one is saved, your horizon runs to it.
           </span>
         </label>
       </div>
-      <p className="text-[12px] text-muted-foreground">
-        Retirement assumptions are saved from the projection they move:{" "}
-        <Link href="/goals/retirement" className="underline">Goals, Retirement</Link>.
-      </p>
 
       <SaveRow pending={pending} msg={msg} onSave={() => save(aboutYouPatch({
         residence, answers, manualRate, marginalRate, taxNotes, occupation, dependants, netMonthlyIncome,
-        riskTolerance, horizonYears, horizonDerived: derived,
+        riskTolerance, horizonYears, horizonDerived: derived, retirementDate,
       }))} />
     </Section>
   );

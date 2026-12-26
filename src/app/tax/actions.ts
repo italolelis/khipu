@@ -7,9 +7,6 @@ import {
 import { OperationNotFound, OperationRefused, sessionContext } from "@/services/operation";
 /* --- #47 --- */
 import { updateAccount } from "@/services/accounts";
-import {
-  confirmTaxClassifications, proposeTaxClassifications, setTaxClassification,
-} from "@/services/tax-classification";
 import { JobBusy } from "@/services/jobs";
 /* --- end #47 --- */
 
@@ -59,43 +56,6 @@ export async function recordTaxResidence(year: number, country: string, changedR
 }
 
 /* --- #47 ------------------------------------------------------------------- */
-
-/** The reader's own Tax classification of one security. */
-export async function classifyTaxSecurity(year: number, securityId: string, value: string): Promise<Reply> {
-  const scope = await currentScope();
-  try {
-    await setTaxClassification(sessionContext(scope), { securityId, value, year });
-    return { ok: true };
-  } catch (e) { return refusal(e); }
-}
-
-/** Confirm a model's proposals, all those named at once. */
-export async function confirmTaxProposals(year: number, securityIds: string[]): Promise<Reply> {
-  const scope = await currentScope();
-  try {
-    await confirmTaxClassifications(sessionContext(scope), { securityIds, year });
-    return { ok: true };
-  } catch (e) { return refusal(e); }
-}
-
-export type ClassificationResearch = { ok: true; jobId: string } | { ok: false; message: string };
-
-/**
- * Start the model's research into what each unclassified security is. Proposals
- * only. ANSWERS WITH THE JOB'S ID, which the screen polls: it used to answer a
- * bare `ok`, so the screen could not tell running from finished from failed, and
- * a job that failed looked exactly like a press that did nothing.
- */
-export async function researchTaxClassifications(year: number): Promise<ClassificationResearch> {
-  const scope = await currentScope();
-  try {
-    const job = await proposeTaxClassifications(sessionContext(scope), { year });
-    return { ok: true, jobId: job.id };
-  } catch (e) {
-    if (e instanceof JobBusy) return { ok: false, message: "Classifications are already being proposed." };
-    return refusal(e);
-  }
-}
 
 /** The reader's Ownership share of an account, as a fraction; null returns it to the default. */
 export async function setAccountShare(accountId: string, share: number | null): Promise<Reply> {

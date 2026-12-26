@@ -34,12 +34,12 @@
    by the German paying agent whichever broker holds them, so they are left out
    and named.
 
-   A FUND IS A TAX CLASSIFICATION, NEVER A GUESS. KAP-INV splits everything by the
-   fund's type, which decides its partial exemption; nothing a broker exports
-   says it, so a fund with no confirmed classification withholds every line of
-   that kind and names itself, with a model's proposal if there is one, for the
-   reader to confirm in one action (ADR-0031). Whether a thing is a fund at all
-   may come from the Source's asset class, which is the Source saying so.
+   A FUND'S TYPE IS NEVER A GUESS. KAP-INV splits everything by the fund's type,
+   which decides its partial exemption; nothing a broker exports says it, and
+   since #176 Khipu records no Tax classification either, so a fund withholds
+   every line of that kind and names itself, and the reader may type the line
+   from the fund's documents. Whether a thing is a fund at all may come from the
+   Source's asset class, which is the Source saying so.
 
    AMOUNTS AS THE FORM TAKES THEM: KAP-INV before partial exemption and including
    foreign tax ("vor Teilfreistellung und einschließlich des ausländischen
@@ -56,7 +56,7 @@ import { round2 } from "@/lib/utils";
 import { lotsHeldAt, type TaxDisposal } from "../ledger";
 import { shareWorking } from "../share";
 import type {
-  CauseFix, ClassificationValue, DatedRate, FormInput, FormLine, FormNeed, FormRule, InvestmentFacts,
+  CauseFix, DatedRate, FormInput, FormLine, FormNeed, FormRule, InvestmentFacts,
   LinePlacement, TaxAccountFacts, TaxDocument, TaxFacts, TaxSecurityFacts, WithheldCause,
 } from "../types";
 import { deemedReceived, monthFactor, vorabpauschalePerUnit } from "./vorabpauschale";
@@ -89,56 +89,6 @@ export const GERMAN_BASISZINS: DatedRate[] = [
 
 type FundType = "EQUITY_FUND" | "MIXED_FUND" | "REAL_ESTATE_FUND" | "FOREIGN_REAL_ESTATE_FUND" | "OTHER_FUND";
 
-/**
- * The values a German Tax classification takes: the five fund types of §2
- * InvStG, and the two things that are not a fund. A SHARE IS ITS OWN VALUE
- * because Anlage KAP keeps share gains and losses apart (§20 Abs. 6 Satz 4 EStG),
- * and a Source with no asset class (a CSV export) leaves nothing else to tell a
- * share from a bond by.
- */
-export const GERMAN_CLASSIFICATIONS: ClassificationValue[] = [
-  { value: "EQUITY_FUND", label: "Equity fund (Aktienfonds, §2 Abs. 6 InvStG)", fund: true },
-  { value: "MIXED_FUND", label: "Mixed fund (Mischfonds, §2 Abs. 7 InvStG)", fund: true },
-  { value: "REAL_ESTATE_FUND", label: "Real estate fund (Immobilienfonds, §2 Abs. 9 Satz 1 InvStG)", fund: true },
-  { value: "FOREIGN_REAL_ESTATE_FUND", label: "Foreign real estate fund (Auslands-Immobilienfonds, §2 Abs. 9 Satz 2 InvStG)", fund: true },
-  { value: "OTHER_FUND", label: "Other fund (sonstiger Investmentfonds)", fund: true },
-  { value: "SHARE", label: "A company's share (Aktie), not a fund", fund: false },
-  { value: "NOT_A_FUND", label: "Neither a fund nor a share, such as a bond", fund: false },
-];
-
-/**
- * The same values, as a model is told them before it reads a fund's documents
- * (`researchClassifications`, ADR-0031). Each is defined by the statute's test,
- * the equity or real-estate quota in the fund's own terms, because a fund's name
- * or index is not evidence of either. Moved here from the AI task, which carried
- * Germany's statute and its own copy of these values.
- */
-export const GERMAN_CLASSIFICATION_BRIEF = `The classification is for the German Investment Tax Act (InvStG). Return exactly one value per ISIN:
-- EQUITY_FUND: an investment fund whose terms commit it to hold more than 50% of its assets in equities continuously (Aktienfonds, §2 Abs. 6 InvStG).
-- MIXED_FUND: an investment fund whose terms commit it to at least 25% in equities continuously (Mischfonds, §2 Abs. 7 InvStG).
-- REAL_ESTATE_FUND: more than 50% in real estate under its terms, investing mainly in Germany (Immobilienfonds, §2 Abs. 9 Satz 1).
-- FOREIGN_REAL_ESTATE_FUND: more than 50% in foreign real estate under its terms (Auslands-Immobilienfonds, §2 Abs. 9 Satz 2).
-- OTHER_FUND: an investment fund that is none of the above, such as a bond fund.
-- SHARE: a share in a company (an Aktie), including a REIT's share, that is not an investment fund.
-- NOT_A_FUND: a bond, or anything else that is neither an investment fund nor a share.
-
-Decide from the fund's terms, prospectus, KID or factsheet, or the issuer's tax information. An index name alone is not evidence of an equity quota.`;
-
-/**
- * What a Source's asset class proposes (`FormsPack.classificationFromAssetClass`).
- * A PROPOSAL, NEVER A FACT: an equity fund under §2 Abs. 6 InvStG is one whose
- * terms commit it to more than 50% in equities, which a broker's "equity-etf"
- * suggests and does not prove, and a bond ETF is a fund with no equity quota at
- * all. A REIT ETF, a mixed or a plain "fund" says nothing about the quota either
- * way, so it proposes nothing and the reader or a model reads the documents.
- */
-export const GERMAN_CLASSIFICATION_FROM_ASSET_CLASS: Record<string, string> = {
-  stock: "SHARE",
-  "equity-etf": "EQUITY_FUND",
-  "bond-etf": "OTHER_FUND",
-  bond: "NOT_A_FUND",
-};
-
 const FUND_TYPES: Array<{ type: FundType; slug: string; plain: string; offset: number; official: string }> = [
   { type: "EQUITY_FUND", slug: "equity", plain: "equity funds", offset: 0, official: "Aktienfonds i. S. d. § 2 Abs. 6 InvStG (vor Teilfreistellung)" },
   { type: "MIXED_FUND", slug: "mixed", plain: "mixed funds", offset: 1, official: "Mischfonds i. S. d. § 2 Abs. 7 InvStG (vor Teilfreistellung)" },
@@ -157,7 +107,7 @@ type What =
   | { fund: null };
 
 /** What a security is for these forms, from the confirmed classification first and the Source's asset class after. */
-export function germanKindOf(s: TaxSecurityFacts | undefined): What {
+function germanKindOf(s: TaxSecurityFacts | undefined): What {
   if (!s) return { fund: null };
   const c = s.classification?.value;
   if (c === "SHARE") return { fund: false, share: true };
@@ -173,13 +123,13 @@ export function germanKindOf(s: TaxSecurityFacts | undefined): What {
 export type Item = { label: string; amount: number; account: TaxAccountFacts };
 /** What one line is summed from, what stops it (a cause per thing, keyed by its sentence so it is said once), and its notes. */
 export type Bucket = {
-  items: Item[]; problems: Map<string, WithheldCause>; needs: Map<string, FormNeed>;
+  items: Item[]; problems: Map<string, WithheldCause>;
   /** Short notes, one idea each, said once. Their statutes go in `cites`, shown under Authority. */
   notes: Set<string>;
   cites: Set<string>;
 };
 
-export const emptyBucket = (): Bucket => ({ items: [], problems: new Map(), needs: new Map(), notes: new Set(), cites: new Set() });
+export const emptyBucket = (): Bucket => ({ items: [], problems: new Map(), notes: new Set(), cites: new Set() });
 
 /**
  * A note in the workings, and the statute it rests on kept apart from it. The
@@ -195,22 +145,19 @@ export const note = (b: Pick<Bucket, "notes" | "cites">, text: string, ...cites:
 export const withhold = (b: { problems: Map<string, WithheldCause> }, c: WithheldCause): void => { b.problems.set(c.text, c); };
 
 /* THE CAUSES THESE LINES SHARE, so the same thing to do reads the same on every line and collapses into one entry. */
-const CLASSIFY: CauseFix = { kind: "need", need: "tax-classification", label: "Choose what each security is" };
+/* A FUND'S TYPE IS NOT RECORDED (#176): Khipu keeps no Tax classification of a
+   security, so nothing in the app can say which §2 InvStG type a fund is. What is
+   left to the reader is the line itself, typed from the fund's own documents. */
+const CLASSIFY: CauseFix = { kind: "override", label: "Enter the line from your funds' documents" };
 const asAccount = (a: TaxAccountFacts) => ({ kind: "account" as const, id: a.id, name: a.name });
 const asSecurity = (s: TaxSecurityFacts | undefined, id: string) => ({ kind: "security" as const, id, name: s?.name ?? id });
 const noRate = (accountName: string, date: string): WithheldCause => ({
   about: { kind: "payment", id: null, name: `${accountName}, ${date}` },
   text: `A payment to ${accountName} on ${date} has no exchange rate for that day.`, group: "No exchange rate on the day",
 });
-/** A classification the reader can give, and the cause that asks for it. */
-function needsType(s: TaxSecurityFacts | undefined, id: string, why: string): { cause: WithheldCause; need: FormNeed } {
-  return {
-    cause: { about: asSecurity(s, id), text: `${s?.name ?? id} ${why}.`, group: "No confirmed type", fix: CLASSIFY },
-    need: {
-      kind: "tax-classification", securityId: id, name: s?.name ?? id, isin: s?.isin ?? null, proposal: s?.proposal ?? null,
-      choices: GERMAN_CLASSIFICATIONS,
-    },
-  };
+/** A security whose type is not known, as the cause that names it. */
+function needsType(s: TaxSecurityFacts | undefined, id: string, why: string): WithheldCause {
+  return { about: asSecurity(s, id), text: `${s?.name ?? id} ${why}.`, group: "No confirmed type", fix: CLASSIFY };
 }
 /** A payment the Source recorded without its security: nothing to classify, so it is named as a payment. */
 const noSecurity = (accountName: string, date: string): WithheldCause => ({
@@ -270,14 +217,10 @@ async function analyse(inv: InvestmentFacts, facts: TaxFacts): Promise<Map<strin
   const securityName = (id: string | null) => (id ? inv.securities.get(id)?.name ?? id : "an unnamed security");
   const covered = new Set<string>();
 
-  /** Mark every line a not-yet-classified security could belong to, and say what fills it. */
+  /** Mark every line a security of unknown type could belong to. */
   const unclassified = (keys: string[], s: TaxSecurityFacts | undefined, id: string, why = "has no confirmed type, so the line its income belongs on is not known") => {
-    const { cause, need } = needsType(s, id, why);
-    for (const k of keys) {
-      const b = bucket(k);
-      withhold(b, cause);
-      b.needs.set(`class:${id}`, need);
-    }
+    const cause = needsType(s, id, why);
+    for (const k of keys) withhold(bucket(k), cause);
   };
   const allOf = (kind: "dist" | "vp" | "gain") => FUND_TYPES.map((f) => KEYS[kind](f.type));
   /** An account the forms cannot read: says nothing about tax, or could not be converted. */
@@ -547,7 +490,6 @@ type DomesticYear = {
   other: number;
   parts: string[];
   problems: Map<string, WithheldCause>;
-  needs: Map<string, FormNeed>;
 };
 
 const domesticMemo = new WeakMap<InvestmentFacts, Promise<Map<string, Map<number, DomesticYear>>>>();
@@ -570,13 +512,11 @@ async function collectDomestic(inv: InvestmentFacts): Promise<Map<string, Map<nu
     if (!years) { years = new Map(); out.set(accountId, years); }
     const y = Number(date.slice(0, 4));
     let d = years.get(y);
-    if (!d) { d = { share: 0, other: 0, parts: [], problems: new Map(), needs: new Map() }; years.set(y, d); }
+    if (!d) { d = { share: 0, other: 0, parts: [], problems: new Map() }; years.set(y, d); }
     return d;
   };
   const unclassified = (d: DomesticYear, s: TaxSecurityFacts | undefined, id: string, why = "has no confirmed type, so whether its income counts after a fund's partial exemption is not known") => {
-    const { cause, need } = needsType(s, id, why);
-    withhold(d, cause);
-    d.needs.set(`class:${id}`, need);
+    withhold(d, needsType(s, id, why));
   };
   /** A fund's amount after its partial exemption, with the step that says so. */
   const exempted = (amount: number, type: FundType, label: string, d: DomesticYear): number => {
@@ -705,13 +645,11 @@ async function domesticBuckets(inv: InvestmentFacts, year: number): Promise<Map<
           withhold(b, carriedIn);
           for (const e of earlier) {
             for (const c of e.d.problems.values()) withhold(b, { ...c, text: `In ${e.year}: ${c.text}` });
-            for (const [k, n] of e.d.needs) b.needs.set(k, n);
           }
         }
         continue;
       }
       for (const c of d.problems.values()) { withhold(income, c); withhold(shares, c); }
-      for (const [k, n] of d.needs) { income.needs.set(k, n); shares.needs.set(k, n); }
       if (d.problems.size) continue;
       /* A COUNT AND TWO TOTALS, NOT EVERY ROW. One entry per payment and sale was a
          paragraph a hundred clauses long; the rows are in the account's history. */
@@ -781,7 +719,7 @@ export function inputOf(b: Bucket | undefined): FormInput {
     });
   }
   if (b.problems.size) {
-    return { kind: "withheld", causes: [...b.problems.values()], needs: [...b.needs.values(), ...shares.values()] };
+    return { kind: "withheld", causes: [...b.problems.values()], ...(shares.size ? { needs: [...shares.values()] } : {}) };
   }
   const value = round2(b.items.reduce((s, i) => s + i.amount * i.account.share.share, 0));
   /* ONE PRESENTATION. The rows are the sources, each after its account's share;

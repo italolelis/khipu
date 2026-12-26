@@ -6,10 +6,6 @@
    editors that belong in its drawer and nothing else. What a value means and who
    may set it are the Service's.
 
-   NOT THE TAX CLASSIFICATIONS. The same securities withhold many lines, so they
-   are one task on the reading (`./classify.tsx`), and a line's cause points at
-   it. Drawn here they were one card and one Save per security, in every drawer.
-
    ONE FORM, ONE SAVE. The Ownership shares a line applied are one small form:
    change the ones that differ and save them together. Charges found in the
    transactions are one list and one Confirm, which records each through the

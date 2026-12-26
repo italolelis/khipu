@@ -58,9 +58,6 @@ export async function PropertyReading({ id, reading }: { id: string; reading: st
       proposals={page.proposals}
       dismissedProposals={page.dismissed}
       seriesProposals={page.series}
-      /* With no key the Assist degrades to one muted sentence pointing at
-         Settings, never a dead button. */
-      aiConnected={page.aiConnected}
       /* COMPUTED WHERE THE CLOCK IS READ, once, from the reader's residence
          pack: a date, or the reason there is none. */
       holding={page.holding}

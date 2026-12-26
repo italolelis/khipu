@@ -457,8 +457,8 @@ export type WithheldCause = {
 /* --- #47 ---------------------------------------------------------------------
    WHAT A LINE ASKS OF THE READER, as data the line's drawer turns into editors.
    A known line carries the Ownership shares it applied, so each is shown and
-   changeable where it was used; a withheld one carries the Tax classifications
-   that would fill it. Generic: #48 adds a Property's share as another kind. */
+   changeable where it was used. Generic: #48 adds a Property's share as another
+   kind. A Tax classification of a security was one until #176 removed it. */
 export type FormNeed =
   | {
     kind: "ownership-share";
@@ -467,16 +467,6 @@ export type FormNeed =
     share: number;
     basis: "READER" | "JOINT_DEFAULT" | "WHOLE";
     authority: string | null;
-  }
-  | {
-    kind: "tax-classification";
-    securityId: string;
-    name: string;
-    isin: string | null;
-    /** A proposal awaiting the reader, and whose it is; null when none. */
-    proposal: TaxProposal | null;
-    /** The values the reader picks from: the pack's, carried so the editor needs no second read. */
-    choices: ClassificationValue[];
   }
   /**
    * Charges the property's pack recognised in the reader's transactions and
@@ -497,16 +487,6 @@ export type FormNeed =
     currency: string;
   };
 
-/**
- * A Tax classification proposed and not yet confirmed. `from` says whose: a
- * model's, with the document it cited, or the Source's asset class read through
- * the pack's own map (`FormsPack.classificationFromAssetClass`). Either counts
- * for nothing until the reader saves it (ADR-0031).
- */
-export type TaxProposal = { value: string; citation: string | null; from: "MODEL" | "SOURCE" };
-
-/** One value a jurisdiction's Tax classification can take, with its plain label. */
-export type ClassificationValue = { value: string; label: string; fund: boolean };
 /* --- end #47 --- */
 
 /**
@@ -621,10 +601,13 @@ export type TaxSecurityFacts = {
   assetClass: string | null;
   /** A coin, by its asset class (`isCoin`), so it is matched on the crypto ledger and never as a share. */
   coin: boolean;
-  /** Confirmed only: a Source's, the reader's, or a model's the reader confirmed. */
+  /**
+   * What the security is for the pack's forms, as a fund type. NULL FROM
+   * `investmentFacts` SINCE #176: Khipu records no Tax classification, so a
+   * fund's type is unknown and the lines it decides withhold. Kept as a field so
+   * a pack reads that as unknown rather than guessing from a broker's label.
+   */
   classification: { value: string; provenance: "SOURCE" | "READER" | "MODEL" } | null;
-  /** A proposal awaiting the reader: a model's, or the Source's asset class through the pack's map. */
-  proposal: TaxProposal | null;
 };
 
 /** One Reward: coins that arrived for nothing paid, income at their value on the day they arrived. */
@@ -814,30 +797,6 @@ export type FormsPack = {
   /** Dated money limits a statute sets (an exemption limit), by year; a year absent has none declared. */
   limits?: DatedLimit[];
   /* --- end #49 --- */
-  /* --- #47 --- */
-  /**
-   * The values this jurisdiction's Tax classification takes, in the order a
-   * reader picks from. Absent means the pack classifies nothing, and the
-   * classification Operations refuse.
-   */
-  classifications?: ClassificationValue[];
-  /**
-   * What each of those values means, as prose a model reads before proposing one
-   * (`researchClassifications`). The pack's, because the statute is the pack's:
-   * the model task knows no country. Required in practice wherever
-   * `classifications` is declared, and a pack without one has no proposals.
-   */
-  classificationBrief?: string;
-  /**
-   * What a Source's asset class (`securities.asset_class`) PROPOSES, as one of
-   * `classifications`. The pack's, because what a broker's "equity-etf" means for
-   * tax is the statute's: in Germany an equity fund is one whose terms hold more
-   * than half in equities, which a label does not prove. So a mapped class is a
-   * proposal the reader saves in one press, never a classification, and a class
-   * absent here proposes nothing.
-   */
-  classificationFromAssetClass?: Record<string, string>;
-  /* --- end #47 --- */
   /* --- #50 --- */
   /** Dated things worth doing before a date, on `/insights`. Absent means none are declared. */
   yearEnd?: YearEndRule[];

@@ -835,30 +835,11 @@ export const employers = pgTable("employers", {
   priceSource: text("price_source"),
   leftOn: text("left_on"),
   website: text("website"),
-  watchNews: boolean("watch_news").notNull().default(false),
-  newsCheckedAt: text("news_checked_at"),
   note: text("note"),
   createdAt: integer("created_at").notNull().default(now),
 }, (t) => [
   /* One row per company, per reader, enforced rather than intended. */
   uniqueIndex("employers_name").on(t.userId, t.name),
-]);
-
-export const financingEvents = pgTable("financing_events", {
-  id: serial("id").primaryKey(),
-  userId: userId(),
-  employerId: integer("employer_id").notNull()
-    .references(() => employers.id, { onDelete: "cascade" }),
-  event: text("event").notNull(),
-  on: text("on").notNull(),
-  url: text("url").notNull(),
-  source: text("source").notNull(),
-  valuation: doublePrecision("valuation"),
-  valuationCurrency: text("valuation_currency"),
-  foundAt: text("found_at").notNull(),
-  createdAt: integer("created_at").notNull().default(now),
-}, (t) => [
-  uniqueIndex("financing_events_url").on(t.userId, t.employerId, t.url),
 ]);
 
 export const grants = pgTable("grants", {
@@ -938,28 +919,6 @@ export const pensions = pgTable("pensions", {
   note: text("note"),
 });
 
-/* ---------------------------------------------------------------------------
-   STATE PROVISION (khipu-private#63): an entitlement to income in retirement with no pot
-   behind it. THE SHAPE IS THE GUARANTEE. There is no `value`, `balance` or
-   `market_value` column here, so there is nowhere to type a current worth, and
-   the table is deliberately NOT `pensions`: that one carries `current_value`,
-   which `getFinanceData` maps into the shape `netWorth` sums. Nothing maps this
-   table into `FinanceData` at all; its one reader is the Retirement reading.
-   A figure with no pot behind it cannot be a balance, and giving it one would
-   put an invented number into the total this app is least entitled to invent in.
-   `amount` is per `period` ("month" | "year"), in `currency`, from `starts_on`.
---------------------------------------------------------------------------- */
-export const stateProvisions = pgTable("state_provisions", {
-  id: text("id").primaryKey(),
-  userId: userId(),
-  name: text("name").notNull(),
-  amount: doublePrecision("amount").notNull(),
-  period: text("period").notNull(),
-  startsOn: text("starts_on").notNull(),
-  currency: text("currency").notNull(),
-  note: text("note"),
-});
-
 /* THE TAX PACK'S READER STATE (#46): the SQLite schema's copy carries the argument. */
 export const taxResidences = pgTable("tax_residences", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -989,19 +948,6 @@ export const taxDocumentMarks = pgTable("tax_document_marks", {
   note: text("note"),
 }, (t) => [uniqueIndex("tax_document_marks_user_pack_doc").on(t.userId, t.jurisdiction, t.year, t.documentKey)]);
 
-/* --- #47 Tax classification, per reader. The SQLite declaration carries the argument. --- */
-export const taxClassifications = pgTable("tax_classifications", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  securityId: text("security_id").notNull(),
-  jurisdiction: text("jurisdiction").notNull(),
-  value: text("value").notNull(),
-  provenance: text("provenance").notNull(),
-  confirmed: boolean("confirmed").notNull().default(false),
-  citation: text("citation"),
-  setAt: text("set_at").notNull(),
-}, (t) => [uniqueIndex("tax_classifications_user_security").on(t.userId, t.securityId, t.jurisdiction)]);
-/* --- end #47 --- */
 /* --- #51 FILED SNAPSHOTS: the SQLite schema's copy carries the argument. --- */
 export const taxFiledSnapshots = pgTable("tax_filed_snapshots", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -1040,32 +986,6 @@ export const taxOccupations = pgTable("tax_occupations", {
   occupation: text("occupation").notNull(),
 }, (t) => [uniqueIndex("tax_occupations_user_year").on(t.userId, t.year)]);
 /* --- end #61 --- */
-
-export const goals = pgTable("goals", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  name: text("name").notNull(),
-  target: doublePrecision("target").notNull(),
-  targetDate: text("target_date"),
-  note: text("note"),
-  /** What the Goal is FOR, when Khipu created it for a reason: only `"emergency"` so far.
-   *  Null for every Goal a reader made by hand. It is how the emergency candidate is known
-   *  to be taken up without matching on a name. */
-  purpose: text("purpose"),
-});
-
-export const goalFunding = pgTable("goal_funding", {
-  userId: userId(),
-  goalId: text("goal_id").notNull().references(() => goals.id, { onDelete: "cascade" }),
-  accountId: text("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
-}, (t) => [
-  primaryKey({ columns: [t.goalId, t.accountId] }),
-  /* AN ACCOUNT FUNDS AT MOST ONE GOAL, and this index is what makes it
-     impossible rather than discouraged: an account linked to two goals would
-     report its balance as the progress of each, and any total across goals
-     would count that money twice. */
-  uniqueIndex("goal_funding_account").on(t.userId, t.accountId),
-]);
 
 export const meta = pgTable("meta", {
   /* One profile row per user, and the primary key IS the foreign key. */

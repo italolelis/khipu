@@ -98,10 +98,10 @@ export const NEVER_COPIED = ["schema_migrations"];
  * A count declared here and compared on every run is the outside observer.
  *
  * ADR-0004 counted 25 of the 42 tables; `health_scores` (migration 3, ADR-0008)
- * made it 26 of 43, and ADR-0010's `api_audit` (migration 4) 27 of 44; `personal_access_tokens` (migration 5, a text key) adds a table and no sequence; `consents` (migration 27, #79) has a serial id and makes it 28 (`consent_states` is keyed on a hash); `route_comparisons` (migration 30, #85) has a serial id and makes it 29; dropping `advice` (migration 40, #174) takes it back to 28. If a migration legitimately adds or removes one, this number
+ * made it 26 of 43, and ADR-0010's `api_audit` (migration 4) 27 of 44; `personal_access_tokens` (migration 5, a text key) adds a table and no sequence; `consents` (migration 27, #79) has a serial id and makes it 28 (`consent_states` is keyed on a hash); `route_comparisons` (migration 30, #85) has a serial id and makes it 29; dropping `financing_events` (migration 39, #179) takes it back to 28; dropping `advice` (migration 43, #174) takes it to 27. If a migration legitimately adds or removes one, this number
  * changes in the same commit — which is the point.
  */
-export const EXPECTED_SEQUENCES = 28;
+export const EXPECTED_SEQUENCES = 27;
 
 /** Postgres's bind-parameter ceiling: the wire protocol counts them in a uint16. */
 const MAX_BIND_PARAMETERS = 65535;

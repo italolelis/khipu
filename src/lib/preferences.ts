@@ -12,10 +12,6 @@
 
 import { DEFAULT_STALE_DAYS, type StaleThresholds } from "@/lib/source-freshness";
 
-/** The model's own confidence scale, which is what the threshold is measured on. */
-export type AutoRuleConfidence = "high" | "medium" | "low";
-export const AUTO_RULE_CONFIDENCES: readonly AutoRuleConfidence[] = ["high", "medium", "low"];
-
 export type RiskTolerance = "conservative" | "moderate" | "aggressive";
 
 /**
@@ -193,15 +189,6 @@ export type Preferences = {
   /** Master switch for anything that calls a model. */
   aiEnabled: boolean;
   /**
-   * The least confidence at which the model may WRITE a Rule by itself rather than
-   * propose one (ADR-0031). `high` is the default and the strictest the model's own
-   * scale offers short of never: a Rule it writes is applied at once, to
-   * uncategorised Transactions only, and stays unconfirmed until the reader acts.
-   * A default, not a law: a reader who would rather confirm everything can leave it,
-   * and one who trusts the model's `medium` can lower it.
-   */
-  autoRuleConfidence: AutoRuleConfidence;
-  /**
    * Fetch a logo from each provider's OWN website.
    *
    * On by default, and worth understanding rather than just toggling. Nothing is
@@ -248,7 +235,6 @@ export const DEFAULT_PREFERENCES: Preferences = {
   defaultTab: "overview",
   sidebar: "auto",
   aiEnabled: true,
-  autoRuleConfidence: "high",
   /* OFF, AND THE ONLY MODEL FEATURE THAT IS. See the field's own note: this one
      posts a document the reader supplied rather than figures the app imported. */
   fetchLogos: true,

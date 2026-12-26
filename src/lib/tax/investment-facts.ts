@@ -46,12 +46,11 @@ export async function investmentFacts(
   scope: Scope, jurisdiction: { code: string; currency: string; forms: FormsPack },
 ): Promise<InvestmentFacts> {
   const to = jurisdiction.currency;
-  const [rates, accounts, securities, holdings, classifications, income, trades] = await Promise.all([
+  const [rates, accounts, securities, holdings, income, trades] = await Promise.all([
     loadFxRates(scope),
     scope.store.accounts.list(),
     readerSecurities(scope),
     scope.store.holdings.list(),
-    scope.store.tax.classifications(jurisdiction.code),
     scope.store.reports.taxIncome(),
     loadTrades(scope),
   ]);
@@ -75,36 +74,27 @@ export async function investmentFacts(
      reader's fund onto the crypto ledger and off Anlage KAP (ADR-0041). Nothing
      shared decides `coin`: `assetClass` (the shared row's) is not read here. */
   const heldClass = new Map(holdings.filter((h) => h.isin && h.assetClass).map((h) => [h.isin!.toUpperCase(), h.assetClass!]));
-  const byId = new Map(classifications.map((c) => [c.securityId, c]));
   const securityFacts = new Map<string, TaxSecurityFacts>();
   const known = new Map(securities.map((s) => [s.id, s]));
   /* THE READER'S SECURITIES, NOT THE CATALOGUE'S. `shared.securities` is every
      Security any reader holds, shared so a price is fetched once; it used to be
-     listed whole, so the classification task showed one reader another's funds
-     and sent them to a model with theirs. A Security is the reader's when they
-     traded it, were paid on it, hold it, or classified it. */
+     listed whole, and showed one reader another's funds. A Security is the
+     reader's when they traded it, were paid on it, or hold it. */
   const heldIsins = new Set(holdings.flatMap((h) => (h.isin ? [h.isin.toUpperCase()] : [])));
   const ids = new Set([
     ...securities.filter((s) => s.isin && heldIsins.has(s.isin.toUpperCase())).map((s) => s.id),
-    ...classifications.map((c) => c.securityId),
     ...trades.map((t) => t.securityId),
     ...income.map((r) => r.paidOn).filter((x): x is string => x !== null),
   ]);
   for (const id of ids) {
     const s = known.get(id);
-    const c = byId.get(id);
     const assetClass = s?.readerClass ?? heldClass.get(id.toUpperCase()) ?? null;
-    const classification = c && (c.provenance !== "MODEL" || c.confirmed) ? { value: c.value, provenance: c.provenance } : null;
-    /* A MODEL'S PROPOSAL FIRST, THEN THE SOURCE'S LABEL through the pack's map:
-       both are proposals, pre-selected for the reader and counting for nothing
-       until saved. A model read the fund's documents; a broker's label did not. */
-    const fromClass = assetClass ? jurisdiction.forms.classificationFromAssetClass?.[assetClass] : undefined;
-    const proposal: TaxSecurityFacts["proposal"] = c && c.provenance === "MODEL" && !c.confirmed
-      ? { value: c.value, citation: c.citation, from: "MODEL" }
-      : !classification && fromClass ? { value: fromClass, citation: null, from: "SOURCE" } : null;
     securityFacts.set(id, {
       id, name: s?.name ?? id, isin: s?.isin ?? (isIsin(id) ? id : null),
-      assetClass, coin: isCoin({ id, assetClass }), classification, proposal,
+      assetClass, coin: isCoin({ id, assetClass }),
+      /* NO TAX CLASSIFICATION IS RECORDED (#176), so a fund's type is unknown and
+         every line it decides withholds. A broker's label is not one. */
+      classification: null,
     });
   }
 

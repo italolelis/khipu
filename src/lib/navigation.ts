@@ -11,18 +11,17 @@
      Overview   what is going on
      Money      what happens month to month     — it moves, you sort it, you plan it
      Wealth     what you own and owe            — it accumulates
-     Plan       what you are aiming at          — it is in the future
 
-   Retirement is gone as a top-level idea, because it is a goal with a date on
-   it and nothing else. Keeping it separate implied the app treats it as a
-   different KIND of thing, which it does not and should not.
+   A fourth group, Plan, held Goals (with Retirement as a reading of it) and a
+   placeholder for Insurance. Both left core with #173 (ADR-0044), and a group
+   with nothing in it went with them.
 
    NOT-YET-BUILT SECTIONS STAY IN THE MENU and stay clickable. Hiding them
    would make the app look smaller than it is and give a reader no way to find
    out what is coming; greying them out invites clicking something that does
    nothing. They open a page that says what the section will do and what it
    will read from — which is also the honest answer to "does this app do
-   insurance?": not yet, and here is the shape of it.
+   that?": not yet, and here is the shape of it.
 
    One list, consumed by the nav and by the dashboard's content switch, so a
    section cannot exist in the menu without a panel or the other way round.
@@ -32,11 +31,11 @@ import {
   Activity, ArrowLeftRight, Award, Bitcoin, Briefcase, Building2, CalendarDays, ChartPie,
   ClipboardList, Coins, Cog, FileText, FileUp, FolderOpen, HandCoins, KeyRound, Landmark, LayoutDashboard, LineChart,
   Plug, Receipt, Repeat, Ruler, Scale, ScrollText, SlidersHorizontal, Table2,
-  Tags, Target, Umbrella, UserRound, Wallet, ListChecks,
+  Tags, UserRound, Wallet, ListChecks,
   type LucideIcon,
 } from "lucide-react";
 /* The three groups' own marks (#110), on their own line so a neighbouring edit to the list above does not meet this one. */
-import { Banknote, Compass, TrendingUp } from "lucide-react";
+import { Banknote, TrendingUp } from "lucide-react";
 /* Account's Wrapped tab (#172), on its own line for the same reason. */
 import { Gift } from "lucide-react";
 
@@ -187,27 +186,6 @@ export const NAV_GROUPS: NavGroup[] = [
          to state (ADR-0036). */
       { key: "tax", href: "/tax", label: "Tax", status: "ready", icon: FileText,
         blurb: "Each year's official forms, line by line, with the figure to type in. Never the tax owed." },
-    ],
-  },
-  {
-    key: "plan",
-    icon: Compass,
-    label: "Plan",
-    items: [
-      /* NO LONGER "SOON", and the blurb's promise of retirement is kept by the
-         section's second reading (`GOALS_NAV`): a Goal with a longer date on it
-         and a different kind of funding. */
-      { key: "goals", href: "/goals", label: "Goals", status: "ready", icon: Target,
-        blurb: "Goals with dates — retirement included — and whether you are on pace." },
-      /* A LENS OVER COMMITMENTS, NOT A SECOND STORE. A policy already lives in
-         Commitments: it has a premium, a cycle, a notice period, a minimum term
-         and a rollover, and every one of those is the same machinery a phone
-         contract needs. What Insurance adds is the half a bank feed can never
-         show — what the money BUYS. Building it as its own table would mean two
-         renewal dates for one policy, and the one that is wrong would be
-         whichever the reader did not open. */
-      { key: "insurance", href: "/insurance", label: "Insurance", status: "soon", icon: Umbrella,
-        blurb: "What your policies actually cover, read alongside the premiums already in Commitments." },
     ],
   },
 ];
@@ -756,32 +734,6 @@ export const EQUITY_NAV: SubNav = {
 };
 
 /**
- * Goals' readings. TWO, AND RETIREMENT IS A READING AND NOT A SECTION (khipu-private#55).
- *
- * A pension is a goal with a very long date and a different kind of funding, and
- * the reader's question on it, what provision do I have and is it already in
- * what I am worth, is a different question from "am I on pace for the roof".
- *
- * TABS AT ROUTES (ADR-0030): `/goals` and `/goals/retirement`, each its own server
- * render reading only what it shows. The first reading was labelled "Targets",
- * which the glossary lists as a word to avoid for Budget; it is "Goals", the
- * section's own noun. Its KEY stays `goals`, so an old `?view=goals` link resolves.
- *
- * TWO ENTRIES ALSO SATISFY `frame.test.ts`, which refuses a rail with one.
- */
-export const GOALS_VIEWS: SubSection[] = [
-  { key: "goals", label: "Goals", icon: Target,
-    blurb: "What you are saving toward, how far along each is, and what it needs a month." },
-  { key: "retirement", label: "Retirement", icon: Landmark,
-    blurb: "The provision you have recorded and what each part is worth today, and where it already sits in net worth." },
-];
-
-export const GOALS_NAV: SubNav = {
-  section: "goals", label: "Goals", path: "/goals",
-  carry: [], items: GOALS_VIEWS,
-};
-
-/**
  * Transactions' readings: the ledger, the queue of what has no Category (khipu-private#414),
  * and the Categories and Rules that empty it.
  *
@@ -897,7 +849,7 @@ export const SOURCES_NAV: SubNav = {
 /* ---- Sources' readings: end ---- */
 
 export const SUB_NAVS: SubNav[] = [
-  SOURCES_NAV, CASHFLOW_NAV, PORTFOLIO_NAV, PROPERTY_NAV, EQUITY_NAV, GOALS_NAV, SETTINGS_NAV, ACCOUNT_NAV, TRANSACTIONS_NAV, TAX_NAV,
+  SOURCES_NAV, CASHFLOW_NAV, PORTFOLIO_NAV, PROPERTY_NAV, EQUITY_NAV, SETTINGS_NAV, ACCOUNT_NAV, TRANSACTIONS_NAV, TAX_NAV,
 ];
 
 /**

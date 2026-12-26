@@ -1114,243 +1114,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/rule-suggestions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Ask the model for categorisation rules
-         * @description Asks the model to propose RULES covering the uncategorised tail. Only merchant strings leave the machine: no amounts, dates or account names. Answers `202 Accepted` at once with `Location` at the job; poll it, and
-         *     when it is `done` its result holds the proposals (`RuleSuggestionResult`). The model only
-         *     PROPOSES: nothing is written until you accept a proposal. It refuses with `422`
-         *     and starts no job when OpenRouter is not connected or there is nothing to work
-         *     on, and with `409` `already-running` while one of this kind is running, so a
-         *     retry cannot bill you twice. Needs `khipu.ai.write`, and also
-         *     `khipu.transactions.read` and `khipu.categories.read` (the result carries
-         *     merchant labels and category names); follow the job with `khipu.jobs.read`.
-         *
-         *     `dry_run=true` claims and rolls back the job and calls no model.
-         */
-        post: operations["requestRuleSuggestions"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/category-suggestions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Ask the model to file the uncategorised tail
-         * @description Asks the model which existing category each uncategorised merchant belongs in. The sign of every suggestion is checked in code, not trusted from the model. Answers `202 Accepted` at once with `Location` at the job; poll it, and
-         *     when it is `done` its result holds the proposals (`CategorySuggestionResult`). The model only
-         *     PROPOSES: nothing is written until you accept a proposal. It refuses with `422`
-         *     and starts no job when OpenRouter is not connected or there is nothing to work
-         *     on, and with `409` `already-running` while one of this kind is running, so a
-         *     retry cannot bill you twice. Needs `khipu.ai.write`, and also
-         *     `khipu.transactions.read` and `khipu.categories.read` (the result carries
-         *     merchant labels and category names); follow the job with `khipu.jobs.read`.
-         *
-         *     `dry_run=true` claims and rolls back the job and calls no model.
-         */
-        post: operations["requestCategorySuggestions"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/structure-suggestions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Ask the model to group categories
-         * @description Asks the model for Subcategories under existing parents, or new parents over existing categories. The model is never asked for a Bucket: a grouping whose children do not already share one is dropped before you see it. Answers `202 Accepted` at once with `Location` at the job; poll it, and
-         *     when it is `done` its result holds the proposals (`StructureSuggestionResult`). The model only
-         *     PROPOSES: nothing is written until you accept a proposal. It refuses with `422`
-         *     and starts no job when OpenRouter is not connected or there is nothing to work
-         *     on, and with `409` `already-running` while one of this kind is running, so a
-         *     retry cannot bill you twice. Needs `khipu.ai.write`, and also
-         *     `khipu.transactions.read` and `khipu.categories.read` (the result carries
-         *     merchant labels and category names); follow the job with `khipu.jobs.read`.
-         *
-         *     `dry_run=true` claims and rolls back the job and calls no model.
-         */
-        post: operations["requestStructureSuggestions"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/goal-suggestions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read the Goals last suggested
-         * @description The last set of proposals that passed the validator, with `stale: true` when your figures,
-         *     existing Goals or profile have moved since, or the ladder can no longer be computed. It never
-         *     calls a model: a stale set stays until you ask again with `POST /goal-suggestions`. `404`
-         *     when none has been generated. Needs `khipu.goals.read`.
-         */
-        get: operations["getGoalSuggestions"];
-        put?: never;
-        /**
-         * Ask the model which Goals to take up first
-         * @description Khipu computes a ladder of candidate Goals (the emergency fund first, then a tax-advantaged
-         *     wrapper where your jurisdiction pack dates one, then long-horizon saving from the surplus
-         *     left) with every figure and what it rests on. The model is handed that finished table and
-         *     your profile and chooses among the candidates, orders them and says why. It neither sizes nor
-         *     creates anything: a proposal naming a figure or a candidate Khipu did not compute is dropped,
-         *     and a set that does not lead with the emergency fund, when one is needed, is refused whole
-         *     and not reordered (`rejected` says why). Answers `202 Accepted` at once with `Location` at
-         *     the job; poll it, and when it is `done` its result holds the proposals
-         *     (`GoalSuggestionResult`). When nothing the proposals rest on has moved since the last
-         *     accepted set, the stored set is returned and no model is called. Nothing is written but the
-         *     stored result: take a proposal up with `POST /goals`.
-         *
-         *     It refuses with `422` and starts no job when AI analysis is switched off in the profile,
-         *     OpenRouter is not connected, or there is nothing to propose from (the message says which, for
-         *     instance that no closed month of cashflow exists yet), and with `409` `already-running` while
-         *     one is running, so a retry cannot bill you twice. Needs `khipu.ai.write`, and also
-         *     `khipu.goals.read` (the result carries living costs and surplus in its `basis`); follow the
-         *     job with `khipu.jobs.read`.
-         *
-         *     `dry_run=true` claims and rolls back the job and calls no model.
-         */
-        post: operations["suggestGoals"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/rule-suggestion-acceptances": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Accept rule proposals
-         * @description Creates a rule for each proposal you send (creating the named category when it does not exist, with the given bucket, and never changing the bucket of one that does) and re-runs the ruleset over history. A category set by hand is never overwritten. The proposals are re-checked, not trusted: a pattern that cannot be used is `422`. The noun is the event of accepting, the way a rule application is. An acceptance is an event, not a stored resource, so it answers `200` with
-         *     what it did and has no `Location`. Needs `khipu.rules.write` and `khipu.categories.write` (a rule can create its category); it does not need
-         *     `khipu.ai.write`, because it calls no model.
-         *
-         *     `dry_run=true` does everything and rolls it back, so you learn the counts
-         *     first.
-         */
-        post: operations["acceptRuleProposals"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/uncategorised-sortings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Have the model sort what is uncategorised
-         * @description Asks the model for patterns over the uncategorised transactions only. A pattern at or above the
-         *     reader's confidence threshold (`auto_rule_confidence`, default `HIGH`) is written as a rule authored by
-         *     the model and left unconfirmed, then applied to the uncategorised transactions it was checked against.
-         *     Every other pattern comes back in `proposals` with the reason it was held, and writes nothing. A pattern
-         *     that would match any transaction already categorised, by a rule or by hand, is always a proposal; a
-         *     pattern naming a category that does not exist is a proposal, and a rule never creates one. The model is
-         *     never asked for a bucket. The app runs the same Operation after every import and sync, audited as the
-         *     system. An event, not a stored resource: `200` with what it did and no `Location`. It calls a model, so
-         *     it needs `khipu.rules.write` together with `khipu.ai.write`, `khipu.transactions.read` and
-         *     `khipu.categories.read`. `422` when OpenRouter is not connected or nothing is uncategorised.
-         */
-        post: operations["createUncategorisedSorting"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/category-suggestion-acceptances": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Accept category suggestions
-         * @description Files every uncategorised transaction of each merchant you name under the category you chose, marked as set by hand so a later rule run cannot undo it. A category that is not yours is `404` and the whole acceptance is rolled back. An acceptance is an event, not a stored resource, so it answers `200` with
-         *     what it did and has no `Location`. Needs `khipu.transactions.write`; it does not need
-         *     `khipu.ai.write`, because it calls no model.
-         *
-         *     `dry_run=true` does everything and rolls it back, so you learn the counts
-         *     first.
-         */
-        post: operations["acceptCategorySuggestions"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/structure-suggestion-acceptances": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Accept structure proposals
-         * @description Applies the groupings you send. Names arrive, not ids and not a Bucket: each is re-resolved against the tree as it is now and re-validated, so a stale grouping is listed in `refused` and the rest still apply. No transaction changes bucket. An acceptance is an event, not a stored resource, so it answers `200` with
-         *     what it did and has no `Location`. Needs `khipu.categories.write`; it does not need
-         *     `khipu.ai.write`, because it calls no model.
-         *
-         *     `dry_run=true` does everything and rolls it back, so you learn the counts
-         *     first.
-         */
-        post: operations["acceptStructureProposals"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/ai-models": {
         parameters: {
             query?: never;
@@ -1392,46 +1155,6 @@ export interface paths {
          *     `dry_run=true` returns the lists the call would store and stores nothing.
          */
         put: operations["saveAiModels"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/ai-snapshot": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * See exactly what the analysis sends
-         * @description The figures brief the insights analysis transmits to a model: computed findings, aggregates, account names with balances and holdings by name. Built when asked, because it is the whole read model. It needs `khipu.read` (every read) rather than `khipu.ai.read`, because it summarises everything.
-         */
-        get: operations["previewSnapshot"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/ai-portfolio-snapshot": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * See the allocation table the analysis sends
-         * @description The portfolio allocation table on its own, a subset of the snapshot. Needs `khipu.read`.
-         */
-        get: operations["previewPortfolioSnapshot"];
-        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -2082,36 +1805,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/properties/{id}/valuation-researches": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The property's id. */
-                id: components["parameters"]["PropertyId"];
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Ask a model what a property might be worth
-         * @description Starts the lookup and answers `202 Accepted` at once, with `Location` pointing
-         *     at the job. When the job is `done` its result holds the figure with its source,
-         *     or says nothing usable came back, which is the right answer when there is no
-         *     published evidence. Nothing is saved: record the answer with
-         *     `POST .../valuations` and `method: model`, which is never counted as an asset
-         *     value. The address is sent to the model only when `send_address` is true. One
-         *     lookup per property runs at a time; a second is `409` `already-running`. Needs
-         *     `khipu.property.write`; follow the job with `khipu.jobs.read`.
-         */
-        post: operations["requestValuationResearch"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/cashflow-months": {
         parameters: {
             query?: never;
@@ -2310,38 +2003,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/budget-plan-suggestions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Ask the model for a budget plan
-         * @description Hands the model finished arithmetic (each category's typical month, income, your
-         *     target savings rate and profile brief) and asks for judgement. Everything it sends
-         *     back is checked against the same figures: a category it invented is dropped, a
-         *     figure outside the observed range is flagged, and whether the plan fits the
-         *     income is computed here. Answers `202 Accepted` at once with `Location` at the
-         *     job; when it is `done` its result is a `BudgetPlanResult`. The model only
-         *     PROPOSES: nothing is saved until you accept budgets. It refuses with `422` and
-         *     starts no job when OpenRouter is not connected, there is too little history or no
-         *     income, and with `409` `already-running` while one is running. Needs
-         *     `khipu.ai.write`, and also `khipu.budgets.read`, `khipu.transactions.read` and
-         *     `khipu.categories.read`; follow the job with `khipu.jobs.read`.
-         *
-         *     `dry_run=true` claims and rolls back the job and calls no model.
-         */
-        post: operations["requestBudgetPlan"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/budget-suggestion-acceptances": {
         parameters: {
             query?: never;
@@ -2369,103 +2030,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/goals": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read your goals and how far along each is
-         * @description Every goal with its progress, what is still to go and what must go in each month
-         *     to land on the date. Each is a figure that is `KNOWN` or `WITHHELD` with the
-         *     reason: a goal with no funding account has no progress rather than a progress of
-         *     zero, and a funding account with no exchange rate is named in `unconverted` and
-         *     left out of progress. A funding account with no known balance is left out too,
-         *     and progress is withheld when no funding account is left. `excluded` names the
-         *     goals the total misses. Reading progress also reveals the balances of the funding
-         *     accounts. Needs `khipu.goals.read` (or `khipu.read`).
-         */
-        get: operations["getGoals"];
-        put?: never;
-        /**
-         * Add a goal
-         * @description Adds a goal. An empty `funded_by` is legitimate: the goal then withholds its
-         *     progress. An account funds at most one goal, and some kinds of account cannot
-         *     fund one at all; either is `422` with a reason a reader can act on. Answers `201`
-         *     with the goal and a `Location` header. Needs `khipu.goals.write`.
-         */
-        post: operations["createGoal"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/goals/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The goal's id. */
-                id: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Delete a goal
-         * @description Deletes the goal and its funding links; the accounts and their transactions are
-         *     untouched. Answers `200` with `{ deleted: { id } }` (`note` and `effects` where there is something to say about what went with it); with `dry_run=true` it answers the same plus `dry_run: true`, rolled back,
-         *     with `Dry-Run: true`. A goal that is not the owner's is `404`. Needs
-         *     `khipu.goals.write`.
-         */
-        delete: operations["deleteGoal"];
-        options?: never;
-        head?: never;
-        /**
-         * Change a goal
-         * @description A JSON Merge Patch (RFC 7396, `application/merge-patch+json`): send only the
-         *     members to change. What is left out stays as stored, `funded_by` included, so
-         *     naming only the target cannot clear the funding. `target_date` may be `null` to
-         *     clear the date; `name`, `target` and `funded_by` cannot be removed. A goal that
-         *     is not the owner's is `404`. Needs `khipu.goals.write`.
-         */
-        patch: operations["updateGoal"];
-        trace?: never;
-    };
-    "/retirement": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read your retirement provision, the pot it is projected to reach and the shortfall
-         * @description Four readings that are never added together. `provision` is what your pensions
-         *     are worth today, and is already inside net worth under pensions. `state_provision`
-         *     is income the state will pay from a date: a rate, never a balance, so it is in no
-         *     net worth and never in `provision`. `projection` is the pot provision is expected
-         *     to reach by your retirement date, and `shortfall` the income you want less the
-         *     income that pot and state provision would produce. Both are conditional, in
-         *     today's money, at the assumptions they carry, which are your own preferences.
-         *     Either is `WITHHELD` with the condition that stopped it rather than guessed: no
-         *     retirement date, no target income, a pension recorded twice, a fund with no
-         *     price. Needs `khipu.goals.read` (or `khipu.read`).
-         */
-        get: operations["getRetirement"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/reported-pensions": {
         parameters: {
             query?: never;
@@ -2482,7 +2046,7 @@ export interface paths {
          *     the day they gave it for. The date is required, because nothing can refresh the
          *     figure; a date after today is `422` with a reason. A pension held as an account
          *     with holdings is a funded pension and is recorded as an account, not here. Answers
-         *     `201` with the pension and a `Location` header. Needs `khipu.goals.write`.
+         *     `201` with the pension and a `Location` header. Needs `khipu.accounts.write`.
          */
         post: operations["createPension"];
         delete?: never;
@@ -2509,7 +2073,7 @@ export interface paths {
          * @description Deletes the pension; nothing else refers to one. Answers `200` with
          *     `{ deleted: { id } }`; with `dry_run=true` it answers the same plus
          *     `dry_run: true`, rolled back, with `Dry-Run: true`. A pension that is not the
-         *     owner's is `404`. Needs `khipu.goals.write`.
+         *     owner's is `404`. Needs `khipu.accounts.write`.
          */
         delete: operations["deletePension"];
         options?: never;
@@ -2520,65 +2084,9 @@ export interface paths {
          *     members to change, and what is left out stays as stored. `kind` may be `null`
          *     to clear it; `name`, `value` and `value_date` cannot be removed. A pension
          *     recorded before dates were asked for cannot be changed without giving one, which
-         *     is `422`. A pension that is not the owner's is `404`. Needs `khipu.goals.write`.
+         *     is `422`. A pension that is not the owner's is `404`. Needs `khipu.accounts.write`.
          */
         patch: operations["updatePension"];
-        trace?: never;
-    };
-    "/state-provisions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Record state provision
-         * @description Records income the state will pay in retirement: an amount per month or per year,
-         *     its currency and the day it starts, which may be in the future. There is no value
-         *     to give and none is kept, so it never reaches net worth. An amount of zero or a
-         *     period other than `MONTH` or `YEAR` is refused with a reason. Answers `201` with
-         *     the entitlement and a `Location` header. Needs `khipu.goals.write`.
-         */
-        post: operations["createStateProvision"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/state-provisions/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The state provision's id. */
-                id: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Delete state provision
-         * @description Deletes the entitlement; nothing else refers to one. Answers `200` with
-         *     `{ deleted: { id } }`; with `dry_run=true` it answers the same plus
-         *     `dry_run: true`, rolled back, with `Dry-Run: true`. One that is not the owner's
-         *     is `404`. Needs `khipu.goals.write`.
-         */
-        delete: operations["deleteStateProvision"];
-        options?: never;
-        head?: never;
-        /**
-         * Change state provision
-         * @description A JSON Merge Patch (RFC 7396, `application/merge-patch+json`): send only the
-         *     members to change, and what is left out stays as stored. No member can be
-         *     removed. One that is not the owner's is `404`. Needs `khipu.goals.write`.
-         */
-        patch: operations["updateStateProvision"];
         trace?: never;
     };
     "/subscriptions": {
@@ -2652,8 +2160,8 @@ export interface paths {
          *     ending (`status: ENDED` with `ended_on`) and reviving (`status: ACTIVE`,
          *     `ended_on: null`). `IGNORED` is what a dismissed proposal is stored as and
          *     cannot be set. Members that may be empty accept `null` to clear them. An empty
-         *     object changes nothing and answers `200`. Terms researched by the assistant
-         *     are applied through `term-applications`, not here, so they stay marked as
+         *     object changes nothing and answers `200`. Terms researched elsewhere (by an
+         *     agent, say) are applied through `term-applications`, not here, so they stay marked as
          *     unchecked. Needs `khipu.subscriptions.write`; takes `dry_run` and
          *     `Idempotency-Key` like every write.
          */
@@ -2759,7 +2267,7 @@ export interface paths {
         put?: never;
         /**
          * Apply researched terms
-         * @description Records terms (typically from a term lookup) and marks them `ASSISTANT`, which
+         * @description Records terms someone researched (an agent, say) and marks them `ASSISTANT`, which
          *     keeps the deadline flagged as unchecked until `term-confirmations`. The noun
          *     is the event of applying, as `rule-applications` is: an application is not a
          *     stored resource, so it answers `200` with what it did and has no `Location`.
@@ -2952,37 +2460,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/subscription-term-lookups": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Ask the model for cancellation terms
-         * @description Asks the model, with web search, what the named subscriptions' contracts say
-         *     about leaving, in the owner's country. Answers `202 Accepted` at once with
-         *     `Location` at the job; poll it, and when it is `done` its result holds the
-         *     proposals (`SubscriptionTermsLookupResult`). The model only PROPOSES: nothing
-         *     is stored until you apply a proposal. Only provider names, kinds and domains
-         *     and the country leave the machine. It refuses with `422` and starts no job
-         *     when OpenRouter is not connected or none of the ids is the owner's, and with
-         *     `409` `already-running` while one is running, so a retry cannot bill twice.
-         *     Needs `khipu.subscriptions.write` and, because it spends the owner's money,
-         *     `khipu.ai.write`; follow the job with `khipu.jobs.read`.
-         *
-         *     `dry_run=true` claims and rolls back the job and calls no model.
-         */
-        post: operations["lookUpTerms"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/employers": {
         parameters: {
             query?: never;
@@ -2992,7 +2469,7 @@ export interface paths {
         };
         /**
          * List the companies you hold equity from
-         * @description Every employer on file, with its price and financing-news state. Employers
+         * @description Every employer on file, with its price. Employers
          *     grow with a career, not with imported data, so the list is not paged. Needs
          *     `khipu.equity.read` (or `khipu.read`).
          */
@@ -3000,8 +2477,7 @@ export interface paths {
         put?: never;
         /**
          * Record an employer
-         * @description Adds a company. Financing-news checks start off and are turned on per company
-         *     with `PUT /employers/{id}/news-watch`. A name already on file is `422`. Answers
+         * @description Adds a company. A name already on file is `422`. Answers
          *     `201` with the employer and a `Location` header. Needs `khipu.equity.write`;
          *     takes `dry_run` and `Idempotency-Key` like every write.
          */
@@ -3043,8 +2519,8 @@ export interface paths {
          * Change an employer
          * @description A JSON Merge Patch (RFC 7396, `application/merge-patch+json`): send only the
          *     members to change. `null` clears `location`, `note`, `left_on` and `website`;
-         *     `name` cannot be removed. The price and the news switch have their own
-         *     sub-resources. Setting `left_on` stops every grant under the company vesting
+         *     `name` cannot be removed. The price has its own
+         *     sub-resource. Setting `left_on` stops every grant under the company vesting
          *     on that day. Needs `khipu.equity.write`; takes `dry_run` and `Idempotency-Key`.
          */
         patch: operations["updateEmployer"];
@@ -3076,62 +2552,6 @@ export interface paths {
          *     number nobody stands behind. Answers `200` with `{ deleted: { id } }` (`note` and `effects` where there is something to say about what went with it); with `dry_run=true` it answers the same plus `dry_run: true`, rolled back, with `Dry-Run: true`. Needs `khipu.equity.write`.
          */
         delete: operations["clearEmployerPrice"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/employers/{id}/news-watch": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The employer's id. */
-                id: number;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Turn financing-news checks on or off for a company
-         * @description The consent for naming this company to a model and its search backend, stored
-         *     against the company. Turning it off forgets every announcement a check had
-         *     found. Needs `khipu.equity.write`; takes `dry_run` and `Idempotency-Key`.
-         */
-        put: operations["setNewsWatch"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/employers/{id}/news-checks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The employer's id. */
-                id: number;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Check a company's financing news
-         * @description Asks a model, with web search, what was announced about the company. Only the
-         *     company's name leaves the machine, and that is two hops: the model provider and
-         *     the search backend it picks. Answers `202 Accepted` with `Location` at the job;
-         *     when it is `done` the announcements are on the employer's `news`. Refuses with
-         *     `422` and starts no job when the company's news switch is off or no OpenRouter
-         *     key is configured, and with `409` `already-running` while a check for this
-         *     company is running. Needs `khipu.equity.write` and `khipu.ai.write`; follow the
-         *     job with `khipu.jobs.read`. `dry_run=true` claims and rolls back the job and
-         *     calls no model.
-         */
-        post: operations["requestNewsCheck"];
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3879,106 +3299,6 @@ export interface paths {
          *     pack is `422`. Needs `khipu.tax.write`.
          */
         patch: operations["updateTaxDocument"];
-        trace?: never;
-    };
-    "/tax/classifications": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List your securities with their Tax classification
-         * @description Every security you hold or held, with what it is for your country's tax forms (for
-         *     Germany: which fund type, a share, or neither), who said so, and a model's proposal
-         *     waiting for you, if any. `values` are the classifications your country's pack
-         *     declares. The country is the one `year` was prepared under, the open year's when
-         *     `year` is absent. A country whose pack classifies nothing, or a year with no
-         *     residence recorded, is `422`. Needs `khipu.tax.read` (or `khipu.read`).
-         */
-        get: operations["getTaxClassifications"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tax/classifications/{security_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The security's id, as `GET /tax/classifications` lists it. */
-                security_id: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set a security's Tax classification yourself
-         * @description Your classification is final: no model proposal overwrites it. A value your
-         *     country's pack does not declare is `422`; a security that is not yours is `404`.
-         *     Needs `khipu.tax.write`.
-         */
-        put: operations["setTaxClassification"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tax/classifications/confirmations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Confirm a model's proposed classifications, many at once
-         * @description A model's proposal counts for nothing until you confirm it. Name the securities
-         *     whose proposals you accept; a security with no proposal waiting is `422`, naming
-         *     it, and nothing is confirmed. Needs `khipu.tax.write`.
-         */
-        post: operations["confirmTaxClassifications"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tax/classifications/proposals": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Ask a model, with web search, to propose classifications
-         * @description For each security with an ISIN and no classification, a model reads the fund's own
-         *     documents and proposes a value, citing the https page it read. A proposal without
-         *     a citation, for an ISIN not asked about, or with a value your pack does not declare
-         *     is dropped. Proposals are stored unconfirmed and change no figure until you confirm
-         *     them with `POST /tax/classifications/confirmations`; your own classifications are
-         *     never overwritten. Answers `202 Accepted` with `Location` at the job. `422` when
-         *     OpenRouter is not connected or your country classifies nothing; `409` while one is
-         *     running. Needs `khipu.ai.write` and `khipu.tax.read`; follow the job with
-         *     `khipu.jobs.read`. `dry_run=true` claims and rolls back the job and calls no model.
-         */
-        post: operations["proposeTaxClassifications"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/tax/years/{year}/filing": {
@@ -5382,7 +4702,7 @@ export interface components {
          * @description What a job produced, by the job's `kind`. A later slow operation adds its own
          *     result schema to this list.
          */
-        JobResult: components["schemas"]["PriceRefreshResult"] | components["schemas"]["ValuationResearchResult"] | components["schemas"]["RuleSuggestionResult"] | components["schemas"]["CategorySuggestionResult"] | components["schemas"]["StructureSuggestionResult"] | components["schemas"]["GoalSuggestionResult"] | components["schemas"]["NewsCheckResult"] | components["schemas"]["BudgetPlanResult"] | components["schemas"]["SubscriptionTermsLookupResult"];
+        JobResult: components["schemas"]["PriceRefreshResult"];
         /** @description The result of a `prices` job. */
         PriceRefreshResult: {
             /**
@@ -5840,248 +5160,6 @@ export interface components {
              */
             dry_run?: true;
         };
-        /** @description The result of an `ai-rules` job. */
-        RuleSuggestionResult: {
-            rule_proposals: components["schemas"]["RuleSuggestion"][];
-            /** @description The model that answered. */
-            model: string;
-            /**
-             * Format: double
-             * @description What the call cost, as OpenRouter reported it.
-             */
-            cost_usd: number;
-        };
-        RuleSuggestion: {
-            /** @description In the syntax rules read, `/body/i` for a regex or the bare text for a substring. */
-            pattern: string;
-            /** @description The category it would file under, existing or new. */
-            category: string;
-            /** @description Used only to name the bucket of a category that does not exist yet. */
-            bucket: string;
-            confidence: components["schemas"]["AiConfidence"];
-            reasoning: string;
-            /** @description The merchant strings the model says it covers. */
-            matches: string[];
-            verdict: components["schemas"]["AiVerdict"];
-        };
-        /** @description How sure the model said it was, `high`, `medium` or `low`. Open-ended on purpose. */
-        AiConfidence: string;
-        /** @description Khipu's own check of the proposal against your real transactions, in code. */
-        AiVerdict: {
-            ok: boolean;
-            /** @description `block` proposals are never shown; `warn` ones are shown unchecked. */
-            severity: string;
-            reason: string;
-        };
-        /** @description The result of an `ai-categories` job. */
-        CategorySuggestionResult: {
-            category_proposals: components["schemas"]["CategorySuggestion"][];
-            model: string;
-            /** Format: double */
-            cost_usd: number;
-            /** @description Batches that failed, in words; the rest are still here. */
-            warnings: string[];
-        };
-        CategorySuggestion: {
-            merchant: string;
-            category_id: string;
-            category_name: string;
-            bucket: string;
-            confidence: components["schemas"]["AiConfidence"];
-            reasoning: string;
-            /**
-             * Format: int32
-             * @description How many uncategorised transactions it would file.
-             */
-            count: number;
-        };
-        /** @description The result of an `ai-goals` job. */
-        GoalSuggestionResult: {
-            /** @description In the order to take them up. Empty when `rejected`. */
-            proposals: components["schemas"]["GoalProposal"][];
-            /** @description One sentence for each proposal removed before you saw it. */
-            dropped: string[];
-            /** @description Why the whole set was refused, or null. A refused set is never stored. */
-            rejected: string | null;
-            /** Format: iso-4217 */
-            currency: string;
-            model: string;
-            /** Format: double */
-            cost_usd: number;
-        };
-        /** @description The last accepted set of Goal suggestions. */
-        GoalSuggestions: {
-            proposals: components["schemas"]["GoalProposal"][];
-            dropped: string[];
-            /** Format: iso-4217 */
-            currency: string;
-            model: string;
-            /** Format: double */
-            cost_usd: number;
-            /**
-             * Format: int64
-             * @description Unix seconds.
-             */
-            generated_at: number;
-            /** @description True when the inputs have moved since this was generated. */
-            stale: boolean;
-        };
-        /**
-         * @description A candidate Goal Khipu computed, with the model's reason. Every figure is the candidate's,
-         *     copied by Khipu; the model supplies only `reason`. Create the Goal with `POST /goals` using
-         *     `name`, `target` and `by` (as `target_date`).
-         */
-        GoalProposal: {
-            /** @description Stable across runs, for example `emergency`. */
-            id: string;
-            /**
-             * @description One of `emergency`, `tax-advantaged` or `long-horizon`; a client treats an unknown value as a Goal with no special meaning.
-             * @example emergency
-             */
-            kind: string;
-            name: string;
-            /**
-             * Format: decimal
-             * @description In `currency`.
-             */
-            target: number;
-            /**
-             * Format: date
-             * @description When the figure is meant to be reached. Omitted when none.
-             * @example 2027-04-30
-             */
-            by?: string;
-            /** Format: iso-4217 */
-            currency: string;
-            /** @description What the figure rests on, one checkable fact per line. */
-            basis: string[];
-            /** @description The model's short reason for proposing it. */
-            reason: string;
-        };
-        /** @description The result of an `ai-structure` job. */
-        StructureSuggestionResult: {
-            structure_proposals: components["schemas"]["StructureSuggestion"][];
-            flags: string[];
-            model: string;
-            /** Format: double */
-            cost_usd: number;
-        };
-        StructureSuggestion: {
-            parent: {
-                name: string;
-                /** @description Null when the parent does not exist yet and would be created. */
-                id: string | null;
-            };
-            /** @description The bucket every category here already shares. Derived, never proposed. */
-            bucket: string;
-            /** @description Existing categories that would become Subcategories. */
-            moving: {
-                id: string;
-                name: string;
-                /** Format: int32 */
-                transactions: number;
-            }[];
-            /** @description Names with no category behind them, which would be created empty. */
-            creating: string[];
-            confidence: components["schemas"]["AiConfidence"];
-            reasoning: string;
-            flags: string[];
-        };
-        RuleProposalAcceptanceRequest: {
-            proposals: {
-                pattern: string;
-                category: string;
-                /** @description One of `fixed`, `invest`, `variable` or `income`. Only names the bucket of a category that does not exist yet. */
-                bucket: string;
-                /** @description Stored on the rule's note, prefixed with AI. */
-                reasoning?: string;
-            }[];
-        };
-        RuleProposalAcceptance: {
-            /** Format: int32 */
-            rules_added: number;
-            /** Format: int32 */
-            categories_created: number;
-            /**
-             * Format: int32
-             * @description Transactions re-filed by the sweep.
-             */
-            recategorised: number;
-            /**
-             * @description Present and true when nothing was stored.
-             * @constant
-             */
-            dry_run?: true;
-        };
-        UncategorisedSorting: {
-            /**
-             * Format: int32
-             * @description Rules the model wrote, unconfirmed.
-             */
-            rules_written: number;
-            /**
-             * Format: int32
-             * @description Uncategorised transactions those rules filed.
-             */
-            filed: number;
-            /** @description Patterns held back for the reader, each with why. */
-            proposals: {
-                pattern: string;
-                category: string;
-                confidence: string;
-                reasoning: string;
-                /** @description Why this was not written automatically. */
-                reason: string;
-            }[];
-            /**
-             * @description Present and true when nothing was stored.
-             * @constant
-             */
-            dry_run?: true;
-        };
-        CategorySuggestionAcceptanceRequest: {
-            picks: {
-                merchant: string;
-                category_id: string;
-            }[];
-        };
-        CategorySuggestionAcceptance: {
-            /**
-             * Format: int32
-             * @description Transactions filed.
-             */
-            filed: number;
-            /**
-             * @description Present and true when nothing was stored.
-             * @constant
-             */
-            dry_run?: true;
-        };
-        StructureSuggestionAcceptanceRequest: {
-            picks: {
-                parent: string;
-                children: string[];
-            }[];
-        };
-        StructureSuggestionAcceptance: {
-            /**
-             * Format: int32
-             * @description Categories created.
-             */
-            created: number;
-            /**
-             * Format: int32
-             * @description Categories moved under a parent.
-             */
-            moved: number;
-            /** @description Groupings that were no longer legal, in words. */
-            refused: string[];
-            /**
-             * @description Present and true when nothing was stored.
-             * @constant
-             */
-            dry_run?: true;
-        };
         AvailableModelList: {
             items: {
                 id: string;
@@ -6110,10 +5188,6 @@ export interface components {
              * @constant
              */
             dry_run?: true;
-        };
-        AiSnapshot: {
-            /** @description The text, exactly as it would be sent. */
-            snapshot: string;
         };
         /**
          * @description One position. `cost_basis` and `market_value` are separate fields and are never
@@ -7182,41 +6256,6 @@ export interface components {
             /** @constant */
             dry_run?: true;
         };
-        ValuationResearchRequest: {
-            /**
-             * @description Whether the property's address is sent to the model. Off by default.
-             * @default false
-             */
-            send_address: boolean;
-        };
-        /** @description The result of a `property-valuation` job. Nothing has been saved. */
-        ValuationResearchResult: {
-            /** Format: int64 */
-            property_id: number;
-            /** @description Absent when nothing usable came back. */
-            found?: {
-                /** Format: decimal */
-                value: number;
-                /** Format: decimal */
-                low?: number;
-                /** Format: decimal */
-                high?: number;
-                /**
-                 * Format: date
-                 * @example 2026-03-15
-                 */
-                as_of?: string;
-                confidence: string;
-                basis: string;
-                url?: string;
-                /** @description What a check removed from the model's answer, and why. */
-                dropped: string[];
-            };
-            model: string;
-            /** Format: double */
-            cost_usd: number;
-            note: string;
-        };
         CashflowMonthRef: {
             /**
              * @description The month, as `YYYY-MM`.
@@ -7465,351 +6504,6 @@ export interface components {
              */
             dry_run?: true;
         };
-        /** @description The result of an `ai-budgets` job. */
-        BudgetPlanResult: {
-            headline: string;
-            budget_proposals: {
-                category_id: string;
-                name: string;
-                /**
-                 * Format: decimal
-                 * @description What the deterministic trimmed mean says, always shown beside the proposal.
-                 */
-                baseline: number;
-                /** Format: decimal */
-                proposed: number;
-                intent: string;
-                reasoning: string;
-                /** @description The proposed parent this is a sub-limit inside. */
-                within_id: string | null;
-                flags: string[];
-            }[];
-            /** @description Whether the plan as a whole fits the income, computed in code. */
-            plan_flags: string[];
-            model: string;
-            /** Format: double */
-            cost_usd: number;
-        };
-        GoalFunder: {
-            id: string;
-            name: string;
-        };
-        Goal: {
-            id: string;
-            name: string;
-            target: components["schemas"]["Money"];
-            /** Format: date */
-            target_date: string | null;
-            progress: components["schemas"]["MoneyFigure"];
-            remaining: components["schemas"]["MoneyFigure"];
-            required_per_month: components["schemas"]["MoneyFigure"];
-            /**
-             * Format: int32
-             * @description The horizon `required_per_month` is spread over; null whenever that figure is withheld.
-             */
-            months_to_target: number | null;
-            funded_by: components["schemas"]["GoalFunder"][];
-            /** @description Funding accounts left out of progress because no exchange rate exists, in their own currency. */
-            unconverted: {
-                name: string;
-                balance: components["schemas"]["Money"];
-            }[];
-            met: boolean;
-            overdue: boolean;
-        };
-        Goals: {
-            /** Format: iso-4217 */
-            base_currency: string;
-            total_target: components["schemas"]["MoneyFigure"];
-            total_progress: components["schemas"]["MoneyFigure"];
-            items: components["schemas"]["Goal"][];
-            /** @description Goals whose figure is missing from `total_progress`, in whole or in part. */
-            excluded: {
-                id: string;
-                name: string;
-                reason: string;
-                partial: boolean;
-            }[];
-            /** @description Accounts a goal may be funded by; one funds at most one goal. */
-            fundable_accounts: {
-                id: string;
-                name: string;
-                /** Format: iso-4217 */
-                currency: string;
-                /** @description The name of the goal that already has this account. */
-                taken_by: string | null;
-            }[];
-        };
-        GoalCreate: {
-            name: string;
-            /**
-             * Format: decimal
-             * @description In the reporting currency.
-             */
-            target: number;
-            /** Format: date */
-            target_date?: string | null;
-            /** @description Ids of the accounts that fund it. Empty or absent means no progress is reported. */
-            funded_by?: string[];
-        };
-        GoalPatch: {
-            name?: string;
-            /** Format: decimal */
-            target?: number;
-            /** Format: date */
-            target_date?: string | null;
-            funded_by?: string[];
-        };
-        GoalWritten: {
-            id: string;
-            name: string;
-            /**
-             * @description Present and true when nothing was stored.
-             * @constant
-             */
-            dry_run?: true;
-        };
-        /**
-         * @description Retirement provision and what it is expected to become. The four parts are never
-         *     added together: provision today is a balance already inside net worth, state
-         *     provision is a rate of income, and the projected pot and the shortfall are
-         *     conditional figures in today's money. A figure that rests on a funded pension
-         *     whose balance Khipu worked out from your transactions is `DERIVED` and names it.
-         */
-        Retirement: {
-            /**
-             * Format: date
-             * @description The day the projection was made from.
-             * @example 2026-10-13
-             */
-            as_of: string;
-            /**
-             * Format: iso-4217
-             * @description The reporting currency every figure here is in, unless it says otherwise.
-             */
-            base_currency: string;
-            provision: components["schemas"]["RetirementProvision"];
-            state_provision: components["schemas"]["StateProvisionIncome"];
-            projection: components["schemas"]["ProjectedPot"];
-            shortfall: components["schemas"]["Shortfall"];
-        };
-        /** @description What your pensions are worth today, each saying on what basis. */
-        RetirementProvision: {
-            /**
-             * @description What net worth counts under pensions: reported pensions at the provider's
-             *     figure, funded pensions at cost plus their cash. A pension that cannot be valued
-             *     is left out and named in `excluded`. `WITHHELD` when no pension is recorded,
-             *     because zero would read as "worth nothing" when the truth is "told nothing", and
-             *     when every one is excluded.
-             */
-            total: components["schemas"]["MoneyFigure"];
-            items: components["schemas"]["ProvisionItem"][];
-            /**
-             * @description One plan recorded both as a reported pension and as a funded one. Net worth
-             *     counts both, so the pot is counted twice; neither is dropped, because which
-             *     is right is yours to say, and the projection refuses while one stands.
-             */
-            conflicts: components["schemas"]["PensionConflict"][];
-            /** @description Pensions left out of `total`, each with the reason. */
-            excluded: components["schemas"]["RetirementExclusion"][];
-        };
-        /** @description One pension. Branch on `basis`. */
-        ProvisionItem: components["schemas"]["ReportedProvision"] | components["schemas"]["FundedProvision"];
-        /**
-         * @description A pension that publishes one value: the provider's figure, which travels with the
-         *     date they gave it because nothing can refresh it. Change it at
-         *     `/reported-pensions/{id}`.
-         */
-        ReportedProvision: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            basis: "REPORTED";
-            id: string;
-            name: string;
-            /** @description What kind of plan it is, in your own words, such as private, state or an insurer. */
-            kind: string | null;
-            /** @description The provider's figure, in the reporting currency. */
-            value: components["schemas"]["Money"];
-            /**
-             * Format: date
-             * @description The day the provider gave `value` for. Null only for a pension recorded before
-             *     the date was asked for; such a pension cannot be projected.
-             */
-            value_date: string | null;
-        };
-        /**
-         * @description A pension held as an account with holdings, valued like any other. Its id is the
-         *     account's, at `/accounts/{id}`. Cost basis and market value are separate figures.
-         */
-        FundedProvision: {
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            basis: "FUNDED";
-            id: string;
-            name: string;
-            /**
-             * @description Holdings at cost plus the account's cash, which is what net worth counts.
-             *     `WITHHELD` when the account's currency has no exchange rate.
-             */
-            cost_basis: components["schemas"]["MoneyFigure"];
-            /**
-             * @description Holdings at market plus cash, `KNOWN` only when every holding is priced: a
-             *     part-priced figure beside a full cost would be a gain that is simply wrong.
-             *     The projection grows this figure, never the cost.
-             */
-            market_value: components["schemas"]["MoneyFigure"];
-            /** @description The holdings with no market price, which are why `market_value` is withheld. */
-            unpriced: string[];
-        };
-        PensionConflict: {
-            /** @description The name both are recorded under, without case, accents or punctuation. */
-            plan: string;
-            reported: components["schemas"]["RetirementNamed"];
-            funded: components["schemas"]["RetirementNamed"];
-        };
-        RetirementNamed: {
-            id: string;
-            name: string;
-        };
-        RetirementExclusion: {
-            id: string;
-            name: string;
-            reason: string;
-        };
-        /**
-         * @description Income the state will pay from a date. A rate and never a balance: it is in no
-         *     net worth and never added to provision.
-         */
-        StateProvisionIncome: {
-            /**
-             * @description A year of it, in the reporting currency, over the entitlements that can be
-             *     stated there; `excluded` names those left out. `WITHHELD` when none is
-             *     recorded, because zero would read as "the state pays you nothing" when the
-             *     truth is "told nothing", and when none can be stated.
-             */
-            per_year: components["schemas"]["MoneyFigure"];
-            items: components["schemas"]["StateProvision"][];
-            /** @description Entitlements with no exchange rate to the reporting currency, named and left out of `per_year`. */
-            excluded: components["schemas"]["RetirementExclusion"][];
-        };
-        StateProvision: {
-            id: string;
-            name: string;
-            /** @description The amount as recorded, per `period`, in the currency it is paid in. */
-            amount: components["schemas"]["Money"];
-            period: string;
-            /**
-             * Format: date
-             * @example 2051-06-01
-             */
-            starts_on: string;
-            /** @description A year of it at face value, in the currency it is paid in. No indexation or tax is guessed. */
-            per_year: components["schemas"]["Money"];
-            /**
-             * @description A year of it in the reporting currency. Where it is paid in another currency
-             *     this is converted at the latest rate, an estimate of a future payment that
-             *     moves with the rate; `WITHHELD` when no rate exists.
-             */
-            per_year_base: components["schemas"]["MoneyFigure"];
-        };
-        /**
-         * @description What provision is expected to be worth at the retirement date, conditional on
-         *     `assumptions` and in today's money (the return is real, net of inflation). Never
-         *     stored and never summed with anything. When Khipu will not project, `pot`,
-         *     `from_holdings` and `from_funding` are `WITHHELD` with the same reason, `parts` is
-         *     empty and `months` is null.
-         */
-        ProjectedPot: {
-            pot: components["schemas"]["MoneyFigure"];
-            /** @description Today's provision grown to the retirement date, apart from any funding. */
-            from_holdings: components["schemas"]["MoneyFigure"];
-            /** @description The assumed monthly funding with its own growth. */
-            from_funding: components["schemas"]["MoneyFigure"];
-            /** @description Each pension's share of `from_holdings`. */
-            parts: components["schemas"]["ProjectedPart"][];
-            /**
-             * Format: double
-             * @description Calendar months from `as_of` to the retirement date; null whenever the pot is withheld.
-             */
-            months: number | null;
-            assumptions: components["schemas"]["ProjectionAssumptions"];
-            /** @description What the amounts are measured in. `TODAYS_MONEY` because the return is real. */
-            basis: string;
-        };
-        ProjectedPart: {
-            id: string;
-            name: string;
-            basis: string;
-            /** @description What it is worth now, at market for a funded pension and the provider's figure for a reported one. */
-            today: components["schemas"]["Money"];
-            /** @description What it grows to by the retirement date. A reported figure grows from the day the provider gave it. */
-            projected: components["schemas"]["Money"];
-        };
-        /** @description Your own defaults, from your preferences. Every figure in the projection rests on them. */
-        ProjectionAssumptions: {
-            /**
-             * Format: decimal
-             * @description Annual return net of inflation, in percent. 3 means 3%. Null when what is
-             *     stored is not a number, in which case nothing is projected.
-             */
-            real_return: number | null;
-            /**
-             * @description Paid in at the end of each month until the retirement date, in today's money.
-             *     Null when what is stored is not a number, in which case nothing is projected.
-             */
-            monthly_funding: components["schemas"]["Money"] | null;
-            /**
-             * Format: date
-             * @description Null when none is set, in which case nothing is projected.
-             */
-            retirement_date: string | null;
-        };
-        /**
-         * @description The income you want in retirement less the income the projected pot and state
-         *     provision would produce, in today's money. A surplus is said as `SURPLUS` with
-         *     an amount of zero or more, never as a negative shortfall. When it cannot be
-         *     stated, `per_year`, `per_month`, `from_pot` and `from_state` are `WITHHELD` with
-         *     the same reason, `kind` is null and the lists are empty.
-         */
-        Shortfall: {
-            /** @description Null whenever `per_year` is withheld. */
-            kind: string | null;
-            /** @description The shortfall or surplus a year. Never negative. */
-            per_year: components["schemas"]["MoneyFigure"];
-            per_month: components["schemas"]["MoneyFigure"];
-            /** @description What the projected pot yields a year at the withdrawal rate. */
-            from_pot: components["schemas"]["MoneyFigure"];
-            /**
-             * @description State provision a year that has started by the retirement date. Where any of it
-             *     is paid in another currency it is converted at the latest rate, so it may move;
-             *     `state_converted` names which.
-             */
-            from_state: components["schemas"]["MoneyFigure"];
-            /** @description The state provision in `from_state`. */
-            state_counted: components["schemas"]["RetirementNamed"][];
-            /** @description The part of `state_counted` paid in another currency and converted at the latest rate. */
-            state_converted: components["schemas"]["RetirementNamed"][];
-            /** @description State provision that starts after the retirement date, so is named and not counted. */
-            state_not_started: components["schemas"]["RetirementNamed"][];
-            assumptions: components["schemas"]["ShortfallAssumptions"];
-            basis: string;
-        };
-        /** @description Your own defaults, from your preferences. */
-        ShortfallAssumptions: {
-            /** @description What you want to live on each month in retirement, in today's money. Null when none is set; one is never assumed. */
-            target_monthly_income: components["schemas"]["Money"] | null;
-            /**
-             * Format: decimal
-             * @description Percent of the pot drawn each year. 4 means 4%, a rule of thumb and not a
-             *     forecast. Null when what is stored is not a number, in which case no shortfall
-             *     is stated.
-             */
-            withdrawal_rate: number | null;
-        };
         ReportedPensionCreate: {
             name: string;
             /** @description What kind of plan it is, in your own words, such as private, state or an insurer. */
@@ -7838,47 +6532,6 @@ export interface components {
             value_date?: string;
         };
         ReportedPensionWritten: {
-            id: string;
-            name: string;
-            /**
-             * @description Present and true when nothing was stored.
-             * @constant
-             */
-            dry_run?: true;
-        };
-        StateProvisionCreate: {
-            name: string;
-            /**
-             * Format: decimal
-             * @description Paid per `period`, in `currency`.
-             */
-            amount: number;
-            period: string;
-            /**
-             * Format: date
-             * @description The day it starts. May be in the future.
-             * @example 2051-06-01
-             */
-            starts_on: string;
-            /**
-             * @description The currency it is paid in, as an ISO 4217 code.
-             * @example EUR
-             */
-            currency: string;
-        };
-        StateProvisionPatch: {
-            name?: string;
-            /** Format: decimal */
-            amount?: number;
-            period?: string;
-            /**
-             * Format: date
-             * @example 2051-06-01
-             */
-            starts_on?: string;
-            currency?: string;
-        };
-        StateProvisionWritten: {
             id: string;
             name: string;
             /**
@@ -8399,40 +7052,6 @@ export interface components {
              */
             dry_run?: true;
         };
-        SubscriptionTermsLookupRequest: {
-            /** @description The subscriptions to look up. Ids that are not the owner's are ignored; if none is, `422`. */
-            subscription_ids: number[];
-        };
-        /** @description The result of a `subscription-terms` job. Nothing in it has been stored. */
-        SubscriptionTermsLookupResult: {
-            found: {
-                /** Format: int64 */
-                subscription_id: number;
-                name: string;
-                provider: string;
-                /** Format: int32 */
-                notice_days: number | null;
-                /** Format: int32 */
-                min_term_months: number | null;
-                cancel_at_term_only: boolean | null;
-                /** @description Only ever on the provider's own domain; anything else was dropped. */
-                cancel_url: string | null;
-                confidence: string;
-                /** @description What the terms are based on. */
-                basis: string;
-                /** @description What the checks removed, and why. Prose. */
-                dropped: string[];
-            }[];
-            /** @description The model that answered. */
-            model: string;
-            /**
-             * Format: double
-             * @description What the call cost, as OpenRouter reported it.
-             */
-            cost_usd: number;
-            /** @description A caution to read before relying on anything above. Prose. */
-            note: string;
-        };
         /** @description Where a share price came from. The set can grow. Upper snake case, as every enum on the wire. */
         PriceSource: string;
         /**
@@ -8466,40 +7085,6 @@ export interface components {
             on: string;
             source: components["schemas"]["PriceSource"];
         };
-        /** @description One announcement a financing-news check found, with the evidence to check it. */
-        NewsEvent: {
-            /** Format: int64 */
-            id: number;
-            /** @description What happened, briefly, in the model's words. */
-            event: string;
-            /**
-             * Format: date
-             * @example 2024-03-01
-             */
-            announced_on: string;
-            /** @description The article. An event nobody can open is a rumour with a date. */
-            url: string;
-            /** @description The sentence the claim came from, verbatim. */
-            source: string;
-            /** @description A valuation the ARTICLE stated, never one worked out. Absent when it stated none. */
-            valuation?: components["schemas"]["Money"];
-            /**
-             * Format: date
-             * @description When Khipu found it, which is not when it happened.
-             * @example 2024-03-01
-             */
-            found_at: string;
-        };
-        NewsState: {
-            watching: boolean;
-            /**
-             * Format: date
-             * @description When a check last ran. Absent means nobody has looked, which is not the same as "nothing was announced".
-             * @example 2024-03-01
-             */
-            checked_at?: string;
-            events: components["schemas"]["NewsEvent"][];
-        };
         Employer: {
             /** Format: int64 */
             id: number;
@@ -8526,7 +7111,6 @@ export interface components {
              *     WITHHELD when none is on file or what is typed cannot make one.
              */
             share_price: components["schemas"]["MoneyFigure"];
-            news: components["schemas"]["NewsState"];
         };
         EmployerList: {
             items: components["schemas"]["Employer"][];
@@ -8565,10 +7149,6 @@ export interface components {
              */
             left_on?: string | null;
             website?: string | null;
-        };
-        NewsWatchSet: {
-            /** @description `true` consents to naming this company to a model and its search backend. */
-            watching: boolean;
         };
         /** @description Three numbers and a date, which is what a plan document usually states. All four or none. */
         VestingTerms: {
@@ -8855,17 +7435,6 @@ export interface components {
              */
             withheld_grants: number;
         };
-        /** @description The result of an `equity-news` job. The announcements are on the employer's `news`. */
-        NewsCheckResult: {
-            model: string;
-            /**
-             * Format: date
-             * @example 2024-03-01
-             */
-            checked_at: string;
-            /** Format: int32 */
-            findings: number;
-        };
         /**
          * @description Who the figures are for, the answers the jurisdiction's tax pack asked for,
          *     and the thresholds and display choices. Every field has a default, so an
@@ -8998,8 +7567,6 @@ export interface components {
             sidebar: string;
             /** @description Master switch for anything that calls a model. */
             ai_enabled: boolean;
-            /** @description The least confidence at which the model may write a rule by itself rather than propose one. */
-            auto_rule_confidence: string;
             fetch_logos: boolean;
         };
         /**
@@ -9062,7 +7629,6 @@ export interface components {
             default_tab?: string;
             sidebar?: string;
             ai_enabled?: boolean;
-            auto_rule_confidence?: string;
             fetch_logos?: boolean;
         };
         /**
@@ -9711,8 +8277,8 @@ export interface components {
             dry_run?: true;
         };
         /**
-         * @description What a line asks of you, where its figure is: an Ownership share it applied, or a
-         *     security whose Tax classification would fill it.
+         * @description What a line asks of you, where its figure is: an Ownership share it applied, or
+         *     charges that would fill it once confirmed as Costs of a property.
          */
         TaxLineNeed: {
             /** @constant */
@@ -9726,13 +8292,6 @@ export interface components {
             share: number;
             basis: string;
             authority?: string;
-        } | {
-            /** @constant */
-            kind: "TAX_CLASSIFICATION";
-            security_id: string;
-            name: string;
-            isin?: string;
-            proposal?: components["schemas"]["TaxClassificationProposal"];
         } | {
             /** @constant */
             kind: "COST_PROPOSALS";
@@ -9751,70 +8310,6 @@ export interface components {
             }[];
             /** Format: decimal */
             total: number;
-        };
-        TaxClassificationProposal: {
-            value: string;
-            /** @description The https page the model read. */
-            citation?: string;
-        };
-        TaxClassificationValue: {
-            value: string;
-            label: string;
-            fund: boolean;
-        };
-        TaxClassifications: {
-            country: components["schemas"]["TaxCountry"];
-            values: components["schemas"]["TaxClassificationValue"][];
-            securities: {
-                security_id: string;
-                name: string;
-                isin?: string;
-                /** @description What the Source said it is, which is not a classification. */
-                asset_class?: string;
-                classification?: {
-                    value: string;
-                    provenance: string;
-                };
-                proposal?: components["schemas"]["TaxClassificationProposal"];
-            }[];
-        };
-        TaxClassificationPut: {
-            value: string;
-            /**
-             * Format: int32
-             * @description The Tax year whose residence decides the country, as that year's pack is
-             *     prepared under it. Absent: the open year.
-             */
-            year?: number;
-        };
-        TaxClassificationWritten: {
-            security_id: string;
-            value: string;
-            /** @constant */
-            provenance: "READER";
-            /**
-             * @description Present and true when nothing was stored.
-             * @constant
-             */
-            dry_run?: true;
-        };
-        TaxClassificationConfirmation: {
-            security_ids: string[];
-            /**
-             * Format: int32
-             * @description The Tax year whose residence decides the country, as that year's pack is
-             *     prepared under it. Absent: the open year.
-             */
-            year?: number;
-        };
-        TaxClassificationsConfirmed: {
-            /** Format: int32 */
-            confirmed: number;
-            /**
-             * @description Present and true when nothing was stored.
-             * @constant
-             */
-            dry_run?: true;
         };
         TaxFilingPatch: {
             /** @description `true` marks the pack filed and stores its snapshot; `false` unfiles it. */
@@ -9968,11 +8463,6 @@ export interface components {
         WrappedYear: number;
         /** @description The Tax year, such as 2025. */
         TaxYear: number;
-        /**
-         * @description The Tax year whose residence decides the country, as that year's pack is prepared
-         *     under it. Absent: the open year.
-         */
-        ClassificationYear: number;
     };
     requestBodies: never;
     headers: never;
@@ -11871,394 +10361,6 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    requestRuleSuggestions: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The suggestion was accepted and is running. */
-            202: {
-                headers: {
-                    /** @description The job, to poll. */
-                    Location?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JobStarted"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    requestCategorySuggestions: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The suggestion was accepted and is running. */
-            202: {
-                headers: {
-                    /** @description The job, to poll. */
-                    Location?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JobStarted"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    requestStructureSuggestions: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The suggestion was accepted and is running. */
-            202: {
-                headers: {
-                    /** @description The job, to poll. */
-                    Location?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JobStarted"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    getGoalSuggestions: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The suggestions. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GoalSuggestions"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    suggestGoals: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The suggestion was accepted and is running. */
-            202: {
-                headers: {
-                    /** @description The job, to poll. */
-                    Location?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JobStarted"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    acceptRuleProposals: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RuleProposalAcceptanceRequest"];
-            };
-        };
-        responses: {
-            /** @description What the acceptance did. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RuleProposalAcceptance"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    createUncategorisedSorting: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description What the sorting did. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UncategorisedSorting"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    acceptCategorySuggestions: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CategorySuggestionAcceptanceRequest"];
-            };
-        };
-        responses: {
-            /** @description What the acceptance did. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CategorySuggestionAcceptance"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    acceptStructureProposals: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StructureSuggestionAcceptanceRequest"];
-            };
-        };
-        responses: {
-            /** @description What the acceptance did. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StructureSuggestionAcceptance"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
     availableModels: {
         parameters: {
             query?: never;
@@ -12349,52 +10451,6 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    previewSnapshot: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The answer. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AiSnapshot"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    previewPortfolioSnapshot: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The answer. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AiSnapshot"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
         };
     };
@@ -13672,60 +11728,6 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    requestValuationResearch: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                /** @description The property's id. */
-                id: components["parameters"]["PropertyId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ValuationResearchRequest"];
-            };
-        };
-        responses: {
-            /** @description The lookup was accepted and is running. */
-            202: {
-                headers: {
-                    /** @description The job, to poll. */
-                    Location?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JobStarted"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            415: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
     getCashflowMonths: {
         parameters: {
             query?: never;
@@ -13966,51 +11968,6 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    requestBudgetPlan: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The request was accepted and is running. */
-            202: {
-                headers: {
-                    /** @description The job, to poll. */
-                    Location?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JobStarted"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
     acceptBudgets: {
         parameters: {
             query?: {
@@ -14057,200 +12014,6 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             415: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    getGoals: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The goals. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Goals"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    createGoal: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GoalCreate"];
-            };
-        };
-        responses: {
-            /** @description The goal that was created. */
-            201: {
-                headers: {
-                    /** @description Where the new goal is. */
-                    Location?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GoalWritten"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Problem"];
-            415: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    deleteGoal: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                /** @description The goal's id. */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The goal is gone. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Deleted"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    updateGoal: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                /** @description The goal's id. */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/merge-patch+json": components["schemas"]["GoalPatch"];
-            };
-        };
-        responses: {
-            /** @description The goal after the change. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["GoalWritten"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            415: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    getRetirement: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The retirement reading. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Retirement"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
         };
     };
@@ -14391,154 +12154,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReportedPensionWritten"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            415: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    createStateProvision: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["StateProvisionCreate"];
-            };
-        };
-        responses: {
-            /** @description The state provision that was recorded. */
-            201: {
-                headers: {
-                    /** @description Where the new state provision is. */
-                    Location?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StateProvisionWritten"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Problem"];
-            415: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    deleteStateProvision: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                /** @description The state provision's id. */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The state provision is gone. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Deleted"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    updateStateProvision: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                /** @description The state provision's id. */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/merge-patch+json": components["schemas"]["StateProvisionPatch"];
-            };
-        };
-        responses: {
-            /** @description The state provision after the change. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StateProvisionWritten"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -15221,55 +12836,6 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
-    lookUpTerms: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SubscriptionTermsLookupRequest"];
-            };
-        };
-        responses: {
-            /** @description The lookup was accepted and is running. */
-            202: {
-                headers: {
-                    /** @description The job, to poll. */
-                    Location?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JobStarted"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
     getEmployers: {
         parameters: {
             query?: never;
@@ -15559,107 +13125,6 @@ export interface operations {
                     "application/json": components["schemas"]["Deleted"];
                 };
             };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    setNewsWatch: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                /** @description The employer's id. */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewsWatchSet"];
-            };
-        };
-        responses: {
-            /** @description The employer with its news state. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["EmployerWritten"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            415: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    requestNewsCheck: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                /** @description The employer's id. */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The check was accepted and is running. */
-            202: {
-                headers: {
-                    /** @description The job, to poll. */
-                    Location?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JobStarted"];
-                };
-            };
-            400: components["responses"]["Problem"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
@@ -17218,183 +14683,6 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             415: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    getTaxClassifications: {
-        parameters: {
-            query?: {
-                /**
-                 * @description The Tax year whose residence decides the country, as that year's pack is prepared
-                 *     under it. Absent: the open year.
-                 */
-                year?: components["parameters"]["ClassificationYear"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The classifications. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaxClassifications"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    setTaxClassification: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                /** @description The security's id, as `GET /tax/classifications` lists it. */
-                security_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TaxClassificationPut"];
-            };
-        };
-        responses: {
-            /** @description The classification as stored. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaxClassificationWritten"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    confirmTaxClassifications: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TaxClassificationConfirmation"];
-            };
-        };
-        responses: {
-            /** @description How many were confirmed. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaxClassificationsConfirmed"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    proposeTaxClassifications: {
-        parameters: {
-            query?: {
-                /**
-                 * @description The Tax year whose residence decides the country, as that year's pack is prepared
-                 *     under it. Absent: the open year.
-                 */
-                year?: components["parameters"]["ClassificationYear"];
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The research was accepted and is running. */
-            202: {
-                headers: {
-                    /** @description The job, to poll. */
-                    Location?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JobStarted"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

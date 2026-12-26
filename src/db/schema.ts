@@ -193,8 +193,8 @@ export const accounts = sqliteTable(
   /**
    * Annual rate as a percentage, read by KIND. On a cash account it is what the
    * account PAYS, and drives the idle-cash check. On a `credit` account it is what
-   * the card CHARGES, and decides whether it is high-interest debt on the goal
-   * ladder (`debtsFrom`). One column, two readings; the kind says which.
+   * the card CHARGES; the goal ladder read that until Goals left core (#173), and
+   * the column stays for the card's own record. One column, two readings.
    */
   interestRate: real("interest_rate"),
   /** Identifier at the source system (IBAN, bunq account id) for importers. */
@@ -1910,16 +1910,6 @@ export const employers = sqliteTable("employers", {
    */
   website: text("website"),
 
-  watchNews: integer("watch_news", { mode: "boolean" }).notNull().default(false),
-  /**
-   * When a check last ran. NULL MEANS NOBODY HAS LOOKED.
-   *
-   * Distinct from "looked and found nothing", which is this column set and no
-   * `financing_events` rows. The coverage stamp draws the same distinction for
-   * the same reason: a quiet screen that means "unchecked" reads as an all-clear.
-   */
-  newsCheckedAt: text("news_checked_at"),
-
   note: text("note"),
   createdAt: integer("created_at").notNull().default(now),
 }, (t) => [
@@ -1930,47 +1920,6 @@ export const employers = sqliteTable("employers", {
      across a name and its typo. Per reader, because two people may work at the
      same company. */
   uniqueIndex("employers_name").on(t.userId, t.name),
-]);
-
-/**
- * A financing event somebody reported, with the evidence to check it.
- *
- * THERE IS NO SHARE COUNT COLUMN AND THERE NEVER WILL BE. An article stating a
- * valuation does not contain a fully-diluted count, and that count is the
- * denominator the payout rests on — deriving one would forge the least checkable
- * number in the app from the least accountable source in it. The absence is the
- * feature, and `equity-news.test.ts` asserts the model is not even asked.
- *
- * A VALUATION MAY BE STORED because an article may state one outright. It is
- * offered as a Suggested term in khipu-private#52's sense and reaches the employer's price only
- * when the reader confirms it — the row here is what was reported, not what is
- * believed.
- */
-export const financingEvents = sqliteTable("financing_events", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: userId(),
-  employerId: integer("employer_id").notNull()
-    .references(() => employers.id, { onDelete: "cascade" }),
-  /** What happened, briefly: "Series C". Reported words, not a template. */
-  event: text("event").notNull(),
-  /** `YYYY-MM-DD` — when it was announced, not when this app heard about it. */
-  on: text("on").notNull(),
-  /** The article. NOT NULL: an event nobody can open is a rumour with a date. */
-  url: text("url").notNull(),
-  /** The sentence stating it, verbatim, as a Suggested term carries one. */
-  source: text("source").notNull(),
-  /** A valuation the article STATED. Null is the normal case. */
-  valuation: real("valuation"),
-  valuationCurrency: text("valuation_currency"),
-  /** When this app found it. The gap between this and `on` is worth seeing. */
-  foundAt: text("found_at").notNull(),
-  createdAt: integer("created_at").notNull().default(now),
-}, (t) => [
-  /* ONE ROW PER ARTICLE PER EMPLOYER. Re-checking a company must refresh what is
-     known rather than stack another copy of the same round under it — a list that
-     grew by one every time the reader pressed a button would make the feature
-     look like it had found something new each time. */
-  uniqueIndex("financing_events_url").on(t.userId, t.employerId, t.url),
 ]);
 
 /**
@@ -2237,28 +2186,6 @@ export const pensions = sqliteTable("pensions", {
 });
 
 /* ---------------------------------------------------------------------------
-   STATE PROVISION (khipu-private#63): an entitlement to income in retirement with no pot
-   behind it. THE SHAPE IS THE GUARANTEE. There is no `value`, `balance` or
-   `market_value` column here, so there is nowhere to type a current worth, and
-   the table is deliberately NOT `pensions`: that one carries `current_value`,
-   which `getFinanceData` maps into the shape `netWorth` sums. Nothing maps this
-   table into `FinanceData` at all; its one reader is the Retirement reading.
-   A figure with no pot behind it cannot be a balance, and giving it one would
-   put an invented number into the total this app is least entitled to invent in.
-   `amount` is per `period` ("month" | "year"), in `currency`, from `starts_on`.
---------------------------------------------------------------------------- */
-export const stateProvisions = sqliteTable("state_provisions", {
-  id: text("id").primaryKey(),
-  userId: userId(),
-  name: text("name").notNull(),
-  amount: real("amount").notNull(),
-  period: text("period").notNull(),
-  startsOn: text("starts_on").notNull(),
-  currency: text("currency").notNull(),
-  note: text("note"),
-});
-
-/* ---------------------------------------------------------------------------
    THE TAX PACK'S READER STATE (#46, ADR-0036). Three small tables, and not one
    of them holds a figure Khipu derived: a Form input is recomputed from the
    transactions on every read, so these keep only what the reader SAID.
@@ -2303,29 +2230,6 @@ export const taxDocumentMarks = sqliteTable("tax_document_marks", {
   note: text("note"),
 }, (t) => [uniqueIndex("tax_document_marks_user_pack_doc").on(t.userId, t.jurisdiction, t.year, t.documentKey)]);
 
-/* --- #47 TAX CLASSIFICATION ---------------------------------------------------
-   What one jurisdiction treats a Security as for tax, per reader (GLOSSARY §
-   Tax classification). `securities` is shared and carries no `user_id`, and a
-   classification is someone's statement about it, so it lives here, scoped.
-
-   `provenance` says who said so: `SOURCE`, `READER` or `MODEL`. A `MODEL` row is
-   a proposal until `confirmed`, and a fund line reads only confirmed rows: an
-   unconfirmed proposal withholds exactly as an absent one does (ADR-0031's
-   pattern: a model's word reaches a figure only through the reader's hand).
-   `citation` is the document the model named, kept so the reader confirms
-   against something they can open. Never read off the Security's name. */
-export const taxClassifications = sqliteTable("tax_classifications", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  securityId: text("security_id").notNull(),
-  jurisdiction: text("jurisdiction").notNull(),
-  value: text("value").notNull(),
-  provenance: text("provenance").notNull(),
-  confirmed: integer("confirmed", { mode: "boolean" }).notNull().default(false),
-  citation: text("citation"),
-  setAt: text("set_at").notNull(),
-}, (t) => [uniqueIndex("tax_classifications_user_security").on(t.userId, t.securityId, t.jurisdiction)]);
-/* --- end #47 --- */
 /* --- #51 FILED SNAPSHOTS: the one tax table that HOLDS a derived figure --------
    Marking a pack Filed stores the Form inputs as they stood that day, and this is
    the exception to "a Form input is recomputed on every read" on purpose
@@ -2408,54 +2312,6 @@ export const taxOccupations = sqliteTable("tax_occupations", {
   occupation: text("occupation").notNull(),
 }, (t) => [uniqueIndex("tax_occupations_user_year").on(t.userId, t.year)]);
 /* --- end #61 --- */
-
-/* ---------------------------------------------------------------------------
-   What is being saved toward.
-
-   `current` USED TO BE A COLUMN HERE and it was a stored rollup — a number kept
-   beside the money it describes and free to drift from it, which is the shape
-   the grain rule exists to refuse. A Goal now names its Funding source and its
-   progress is read from those accounts, so the two cannot disagree. Nothing
-   writes progress; there is nowhere to write it to.
---------------------------------------------------------------------------- */
-export const goals = sqliteTable("goals", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  name: text("name").notNull(),
-  /** Always in the reader's reporting currency. */
-  target: real("target").notNull(),
-  /** `YYYY-MM-DD`, or null for an open-ended Goal. */
-  targetDate: text("target_date"),
-  note: text("note"),
-  /** What the Goal is FOR, when Khipu created it for a reason: only `"emergency"` so far.
-   *  Null for every Goal a reader made by hand. It is how the emergency candidate is known
-   *  to be taken up without matching on a name. */
-  purpose: text("purpose"),
-});
-
-/**
- * Which accounts fund which Goal.
- *
- * A TABLE RATHER THAN A COLUMN because a Goal can be funded from more than one
- * account — an instant-access pot and the current account it overflows into are
- * one Goal, not two.
- *
- * AND AN ACCOUNT FUNDS AT MOST ONE GOAL, enforced here rather than remembered.
- * A Goal's progress is the whole balance of its funding accounts, so an account
- * linked to two Goals would report its balance as the progress of each and any
- * total across Goals would count that money twice — both figures individually
- * plausible and the sum quietly wrong, which is the failure mode this schema
- * keeps having to design against. Making it structural is the same move
- * `custody` made for coins: impossible rather than discouraged.
- */
-export const goalFunding = sqliteTable("goal_funding", {
-  userId: userId(),
-  goalId: text("goal_id").notNull().references(() => goals.id, { onDelete: "cascade" }),
-  accountId: text("account_id").notNull().references(() => accounts.id, { onDelete: "cascade" }),
-}, (t) => [
-  primaryKey({ columns: [t.goalId, t.accountId] }),
-  uniqueIndex("goal_funding_account").on(t.userId, t.accountId),
-]);
 
 /**
  * The account holder's own settings.

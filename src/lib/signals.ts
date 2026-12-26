@@ -27,10 +27,7 @@ import {
 import type { FinanceData } from "@/lib/schema";
 import type { Preferences } from "@/lib/preferences";
 import { getJurisdiction } from "@/lib/tax/registry";
-import { goalsPlanFor, retirementReadingFor } from "@/lib/goals/read";
-import { retirementSignals } from "@/lib/goals/retirement-signal";
 import { today as todayIso } from "@/lib/subscriptions/cadence";
-import { goalSignals } from "@/lib/goals/signal";
 import { categorySpikes } from "@/lib/category-spike";
 import { review as reviewCommitments } from "@/lib/subscriptions";
 import type { Insight, InsightKind } from "@/lib/subscriptions/insights";
@@ -66,14 +63,14 @@ import { taxYearEndSignals } from "@/lib/tax/year-end-read";
    compute their value.
 --------------------------------------------------------------------------- */
 
-/* `property`, `retirement` and `equity` WERE ADDED AHEAD OF THEIR PRODUCERS, so
-   that each engine that followed added one pure module and touched none of the
-   rendering, the wire form or the icon maps. `buildSignals` now emits all three
-   (`lib/property/signal.ts`, `lib/goals/retirement-signal.ts`,
-   `lib/equity-signal.ts`); a further area is added the same way. */
+/* `property` and `equity` WERE ADDED AHEAD OF THEIR PRODUCERS, so that each
+   engine that followed added one pure module and touched none of the rendering,
+   the wire form or the icon maps. `buildSignals` now emits both
+   (`lib/property/signal.ts`, `lib/equity-signal.ts`); a further area is added
+   the same way. `retirement` went with Goals and the Retirement reading (#173). */
 export type Domain =
   | "cash" | "portfolio" | "tax" | "income" | "commitments" | "data"
-  | "property" | "retirement" | "equity";
+  | "property" | "equity";
 
 export type Signal = {
   id: string;
@@ -577,17 +574,6 @@ async function buildSignals(scope: Scope): Promise<SignalReport> {
      urgent ones at the top of `worthAttention` using the machinery that exists. */
   for (const i of await reviewCommitments(scope)) out.push(commitmentSignal(i));
 
-  /* -------------------------------- goals --------------------------------- */
-
-  /* A GOAL FALLING BEHIND, from the plan the Goals page reads — the same memoised
-     promise, so the overview pays for no second plan. Severity, no annual value:
-     `lib/goals/signal.ts`. */
-  {
-    const { plan, currency: goalCurrency } = await goalsPlanFor(
-      scope, { living, runway, metrics: m });
-    out.push(...goalSignals(plan, goalCurrency));
-  }
-
   /* ------------------------------- property ------------------------------- */
 
   /* MONEY ALREADY LATE, A FIXED RATE ENDING, A LARGE INSTALMENT AHEAD, read off
@@ -595,13 +581,6 @@ async function buildSignals(scope: Scope): Promise<SignalReport> {
      no new query. Loans with no property come from `listOtherLoans`, memoised the
      same way, because a car loan's rate ends as surely as a mortgage's. Severity, no annual value: `lib/property/signal.ts`. */
   out.push(...propertySignals(await listProperties(scope), todayIso(), await listOtherLoans(scope)));
-
-  /* ------------------------------ retirement ------------------------------ */
-
-  /* A RETIREMENT SHORTFALL, from the reading the Retirement panel and the Goal
-     ladder share (`retirementReadingFor`, once per request). Severity, no annual
-     value: `lib/goals/retirement-signal.ts`. */
-  out.push(...retirementSignals(await retirementReadingFor(scope, d, prefs, todayIso()), currency));
 
   /* -------------------------------- equity -------------------------------- */
 

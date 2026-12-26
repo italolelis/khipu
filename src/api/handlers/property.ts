@@ -1,6 +1,6 @@
 /* ---------------------------------------------------------------------------
    PROPERTY OVER HTTP (khipu-private#254): properties, their costs and cost proposals, their
-   valuations, and the lookup of a property's value, which is a job.
+   valuations.
 
    EVERY HANDLER CALLS THE SAME OPERATION THE PROPERTY SCREENS CALL (the server
    actions in `app/property/actions.ts`, the pages in `app/(dashboard)/property`),
@@ -41,7 +41,7 @@ import {
   getCostProposals as getCostProposalsOp, getProperties as getPropertiesOp,
   getProperty as getPropertyOp, listCosts as listCostsOp, listValuations as listValuationsOp,
   removeCost as removeCostOp, removeValuation as removeValuationOp,
-  requestValuationResearch as requestValuationResearchOp, restoreProposal as restoreProposalOp,
+  restoreProposal as restoreProposalOp,
   saveValuation as saveValuationOp, updateCost as updateCostOp,
   updateProperty as updatePropertyOp,
   type PropertyWithConflicts, type ValuationConflict,
@@ -49,7 +49,6 @@ import {
 import { moneyFigure, money, numberFigure, type Withhold } from "../figure";
 import { need, type Handler } from "../handler-types";
 import { memberLocation, writeCall, deleted } from "./writes";
-import { acceptedJob } from "./jobs";
 import type { components } from "../generated/openapi";
 
 type S = components["schemas"];
@@ -399,13 +398,4 @@ export const chooseValuation: Handler<"chooseValuation"> = async ({ ctx, path, q
     body: { ...propertyToWire(out.property, await baseCurrencyOf(c)), ...w.marker() },
     headers: w.headers(),
   };
-};
-
-/* ---------------------------- researching a value -------------------------- */
-
-export const requestValuationResearch: Handler<"requestValuationResearch"> = async ({ request, ctx, path, query, headers, body }) => {
-  const w = writeCall({ query, headers });
-  return acceptedJob(request, w, await requestValuationResearchOp(
-    need(ctx), { propertyId: path.id, sendAddress: body.send_address === true }, w.options,
-  ));
 };

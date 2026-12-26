@@ -107,7 +107,7 @@ async function mustFind(scope: Scope, raw: string): Promise<Job> {
 /* A JOB ROW CARRIES THE DATA OF THE RESOURCE IT WORKED ON, so `khipu.jobs.read`
    alone must not open it (security audit F-8d7b5c8ab0, F-ef87fd4e2a, X-e32b06b322).
    Starting an AI job already demands companion Permissions (`guarded`, ai.ts) because
-   its result names merchants, goals' living costs, holdings; reading the result back
+   its result names merchants, living costs, holdings; reading the result back
    or deleting the row must demand the same, or a token kept off those reads could
    take them from the jobs feed. Each entry names the reads the row's `message` and
    `result` stand for.
@@ -115,25 +115,16 @@ async function mustFind(scope: Scope, raw: string): Promise<Job> {
    Kinds are literals, not the constants the services own, because those services
    import this file; `job-permissions.test.ts` asserts every kind a service starts has
    an entry. A kind with none needs `khipu.read`, every read at once: a job added
-   without a line here is closed to a narrow token and not open to it. `dismiss` is
-   what clearing the row ALSO needs: the held sort (`ai-sort`) is review state that
-   `resolveHeldProposals` guards with `khipu.rules.write`, and a lesser Permission must
-   not be able to delete it. */
+   without a line here is closed to a narrow token and not open to it, which is where
+   rows of the categorisation kinds #178 removed (`ai-rules`, `ai-categories`,
+   `ai-structure`, `ai-sort`) now fall. `dismiss` is what clearing the row ALSO needs,
+   for a kind whose row is review state; the held sort was the one, and went with
+   #178. */
 const TX_READS = ["khipu.transactions.read", "khipu.categories.read"] as const;
 
 export type JobAccess = { read: readonly Permission[]; dismiss?: readonly Permission[] };
 
 export const JOB_KIND_ACCESS: Readonly<Record<string, JobAccess>> = {
-  "ai-rules": { read: TX_READS },
-  "ai-categories": { read: TX_READS },
-  "ai-structure": { read: TX_READS },
-  "ai-sort": { read: [...TX_READS, "khipu.rules.read"], dismiss: ["khipu.rules.write"] },
-  "ai-goals": { read: ["khipu.goals.read"] },
-  "ai-budgets": { read: ["khipu.budgets.read", ...TX_READS] },
-  "ai-tax-classifications": { read: ["khipu.tax.read"] },
-  "equity-news": { read: ["khipu.equity.read"] },
-  "subscription-terms": { read: ["khipu.subscriptions.read"] },
-  "property-valuation": { read: ["khipu.property.read"] },
   prices: { read: ["khipu.portfolio.read"] },
   sync: { read: ["khipu.sources.read"] },
   wrap: { read: ["khipu.wrapped.read"] },

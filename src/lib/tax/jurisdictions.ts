@@ -12,7 +12,7 @@ import { ANLAGE_V_2025, ANLAGE_V_DOCUMENTS, ANLAGE_V_LINES } from "./germany-pro
 /* --- end #48 --- */
 /* --- #47 --- */
 import {
-  GERMAN_BASISZINS, GERMAN_CLASSIFICATION_BRIEF, GERMAN_CLASSIFICATION_FROM_ASSET_CLASS, GERMAN_CLASSIFICATIONS, INVESTMENT_DOCUMENTS, INVESTMENT_LINE_MAPS, INVESTMENT_LINES,
+  GERMAN_BASISZINS, INVESTMENT_DOCUMENTS, INVESTMENT_LINE_MAPS, INVESTMENT_LINES,
 } from "./germany/investments";
 /* --- end #47 --- */
 /* --- #49 --- */
@@ -305,9 +305,6 @@ const GERMANY_FORMS: FormsPack = {
      agreed, which is the presumption a joint account starts from. */
   jointAccountShare: { share: 0.5, authority: "§430 BGB" },
   /* --- #47 --- */
-  classifications: GERMAN_CLASSIFICATIONS,
-  classificationBrief: GERMAN_CLASSIFICATION_BRIEF,
-  classificationFromAssetClass: GERMAN_CLASSIFICATION_FROM_ASSET_CLASS,
   /* --- end #47 --- */
   /* --- #50 --- */
   yearEnd: GERMAN_YEAR_END,

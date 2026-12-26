@@ -47,5 +47,4 @@ console.log(`  accounts   ${d.accounts.length}  ${t(d.accounts.reduce((s, a) => 
 console.log(`  holdings   ${d.holdings.length}  ${t(d.holdings.reduce((s, h) => s + h.value, 0))}`);
 console.log(`  property   ${d.properties.length}  ${t(d.properties.reduce((s, p2) => s + p2.atCost, 0))}`);
 console.log(`  pensions   ${d.pensions.length}  ${t(d.pensions.reduce((s, x) => s + x.currentValue, 0))}`);
-console.log(`  loans      ${d.loans.length}  ${t(d.loans.reduce((s, l) => s + l.outstanding, 0))} outstanding`);
-console.log(`  goals      ${d.goals.length}\n`);
+console.log(`  loans      ${d.loans.length}  ${t(d.loans.reduce((s, l) => s + l.outstanding, 0))} outstanding\n`);

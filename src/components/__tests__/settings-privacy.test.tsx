@@ -70,12 +70,9 @@ test("PRIVACY: a connection's status sentence blurs the amounts an adapter quote
   ));
 });
 
-test("the market-data table and the AI snapshot preview draw their amounts through WithAmounts, since a static render cannot reach them", () => {
-  /* The table is fetched on mount and the snapshot after a click, so neither is
-     in any server render. The last close is "12.34 EUR", the shape `WithAmounts`
+test("the market-data table draws its amounts through WithAmounts, since a static render cannot reach them", () => {
+  /* The table is fetched on mount, so it is in no server render. The last close is "12.34 EUR", the shape `WithAmounts`
      reads, which keeps the text as the provider quoted it. */
   const market = readFileSync(join(process.cwd(), "src/components/settings/MarketDataCard.tsx"), "utf8");
   assert.match(market, /<WithAmounts text=\{`\$\{sec\.lastPrice\.toFixed\(2\)\} \$\{sec\.currency\}`\} \/>/);
-  const ai = readFileSync(join(process.cwd(), "src/components/settings/OpenRouterCard.tsx"), "utf8");
-  assert.match(ai, /<WithAmounts text=\{preview\.value\.snapshot\} \/>/);
 });

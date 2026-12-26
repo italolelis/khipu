@@ -76,13 +76,11 @@ import type {
   AccountActivityRow,
   AccountOverviewRow,
   DailyNet,
-  FundingCredit,
   LatestBalance,
   /* --- end khipu-private#147 --- */
 
   /* --- wip/147-ai-goals --- */
   AiSpend,
-  TransactionText,
   WindowSpendLine, // #155
   UncategorisedTransaction,
   /* --- end wip/147-ai-goals --- */
@@ -328,7 +326,7 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
 
     /* --- khipu-private#145 ------------------------------------------------------------
        NOT ONE COERCION IN THIS BLOCK, AND THAT IS THE POINT OF THE CASTS BEING
-       IN THE `.sql` FILES. `watch_news` and the transaction page's three flags
+       IN THE `.sql` FILES. The transaction page's three flags
        are real booleans here, which `pg` parses to JavaScript booleans, so the
        SQLite half is the one that widens — the reverse of every `count(*)`,
        which is `bigint` here and needs `::int` in the query. Both directions are
@@ -561,12 +559,6 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
       return read<DailyNet>(queries("daily-nets"), [userId, accountIds]);
     },
 
-    async fundingCredits(
-      accountIds: string[], from: string, to: string, base: string,
-    ): Promise<FundingCredit[]> {
-      return read<FundingCredit>(queries("funding-credits"), [userId, accountIds, from, to, base]);
-    },
-
     async firstTransactions(accountIds: string[]): Promise<Array<{ accountId: string; date: string }>> {
       return read<{ accountId: string; date: string }>(queries("first-transactions"), [userId, accountIds]);
     },
@@ -602,10 +594,6 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
 
     async uncategorisedTransactions(): Promise<UncategorisedTransaction[]> {
       return read<UncategorisedTransaction>(queries("uncategorised-transactions"), [userId]);
-    },
-
-    async transactionText(): Promise<TransactionText[]> {
-      return read<TransactionText>(queries("transaction-text"), [userId]);
     },
     /* --- end wip/147-ai-goals --- */
 

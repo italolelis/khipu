@@ -19,7 +19,7 @@
         they land, as it would for a reader who set rules up first.
      3. The statements, through stage → commit: the path an upload takes.
      4. Everything that points at an imported row or account: splits, the loan's
-        overpayment, the equity payout, budgets, subscriptions, goals.
+        overpayment, the equity payout, budgets, subscriptions.
 
    WHAT IS LEFT OUT, AND WHY: anything only the network or a model can produce.
    Prices and FX (the command runs a price sync afterwards when it can), live
@@ -48,7 +48,7 @@ import {
   addCost, addInstalment, addLoanEvent, chooseValuation, createLoan, createProperty, saveValuation, setInstalmentPaid,
 } from "@/services/property";
 import { addLiquidation, addTranche, createEmployer, createGrant } from "@/services/equity";
-import { createGoal, createPension, createStateProvision } from "@/services/goals";
+import { createPension } from "@/services/pensions";
 import type { Bucket } from "@/lib/schema";
 import type { TransactionRow } from "@/lib/transactions/query";
 import { addDays, monthDay, monthKey, type Ymd } from "./calendar";
@@ -421,21 +421,10 @@ export async function loadDemo(ctx: Ctx, opts: LoadOptions): Promise<DemoSummary
       note: "Second buy-back tranche, agreed but not yet paid." });
   });
 
-  /* ---- pensions, the state pension, goals */
-  await step("a Riester contract and the state pension", async () => {
+  /* ---- a Reported pension. Goals and state provision left core with #173. */
+  await step("a Riester contract", async () => {
     await createPension(ctx, { name: "Riester-Rente (Vorsorge AG)", kind: "Riester", currentValue: 12_480,
       valueDate: `${today.slice(0, 4)}-01-01` });
-    await createStateProvision(ctx, { name: "Deutsche Rentenversicherung", amount: 1_460, period: "month",
-      startsOn: retirementDate, currency: "EUR" });
-  });
-  await step("three goals, each funded by its own savings account", async () => {
-    /* BY HAND, NOT `acceptGoalSuggestion`: the household's easy-access cash already
-       covers six months, so the ladder rightly offers no emergency candidate to accept. */
-    await createGoal(ctx, { name: "Emergency fund", target: 22_000, fundedBy: [account(/^tagesgeld$/i)] });
-    await createGoal(ctx, { name: "Kitchen and furniture for the new build", target: 18_000, targetDate: handover,
-      fundedBy: [account(/sparkonto neubau/i)] });
-    await createGoal(ctx, { name: "Japan, next spring", target: 7_500, targetDate: monthDay(today, 6, 1),
-      fundedBy: [account(/reisekasse/i)] });
   });
 
   return summary;

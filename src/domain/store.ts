@@ -32,7 +32,6 @@
 import type { AccountWrites } from "./accounts";
 /* --- wip/147-ai-goals --- */
 import type { AiCallStore } from "./ai";
-import type { GoalWrites } from "./goals";
 /* --- end wip/147-ai-goals --- */
 import type { CategoryWrites } from "./categories";
 import type { MetaStore } from "./meta";
@@ -57,7 +56,6 @@ import type { SettingsStore } from "./settings";
 import type { BudgetWrites } from "./budgets";
 import type {
   EmployerWrites,
-  FinancingEventWrites,
   GrantWrites,
   LiquidationWrites,
   TrancheWrites,
@@ -70,7 +68,6 @@ import type { SubscriptionWrites } from "./subscriptions";
 /* --- khipu-private#147 --- */
 import type { OneOffStore } from "./oneoffs";
 import type { PensionStore } from "./pensions";
-import type { StateProvisionStore } from "./state-provisions";
 import type { HealthScoreStore } from "./health-scores";
 import type { AuditWrites } from "./audit";
 import type { TokenWrites } from "./tokens";
@@ -312,8 +309,6 @@ export interface Store {
   grants: GrantWrites;
   liquidations: LiquidationWrites;
   tranches: TrancheWrites;
-  /** What a financing-news check found, and the fact that it ran. */
-  financingEvents: FinancingEventWrites;
   /** A monthly cap on a category. Three writes and no read; see `./budgets.ts`. */
   budgets: BudgetWrites;
 
@@ -335,8 +330,6 @@ export interface Store {
   oneOffs: OneOffStore;
   /** Reported pensions, read for the read model and upserted by `scripts/seed.ts`. */
   pensions: PensionStore;
-  /** State provision: income arriving, with no value field. Read only by the Retirement reading (khipu-private#63). */
-  stateProvisions: StateProvisionStore;
   /* --- end khipu-private#147 --- */
 
   /* --- #46 --- */
@@ -351,17 +344,15 @@ export interface Store {
   /* --- end #152 --- */
 
   /* --- wip/147-ai-goals ---------------------------------------------------
-     GOALS, AND THE AI INFRASTRUCTURE TABLES.
+     THE AI INFRASTRUCTURE TABLES. Goals lived here too and left core with
+     their feature (#173).
 
-     `goals` IS ITS OWN AGGREGATE FOR THE REASON `./periods.ts` ALREADY SETS:
-     a Goal and its funding links are one root and a child table with no
-     existence of its own. `aiCalls` is unrelated to it — spend metering has
-     no read here at all (the advice cache sat beside it until #174). It never
+     `aiCalls` lives in `./ai.ts` — spend metering has no read here at all
+     (the advice cache sat beside it until #174). It never
      reaches `settings`, which already carries the model-preference blob;
      `./ai.ts`'s header says why a second key/value store here would be the
      duplication that file exists to avoid.
   --------------------------------------------------------------------- */
-  goals: GoalWrites;
   aiCalls: AiCallStore;
   /* --- end wip/147-ai-goals --- */
 
@@ -525,17 +516,14 @@ export type { BudgetWrites } from "./budgets";
 export type {
   EmployerPatch,
   EmployerWrites,
-  FinancingEventWrites,
   GrantPatch,
   GrantWrites,
   LiquidationWrites,
   NewEmployer,
-  NewFinancingEvent,
   NewGrant,
   NewLiquidation,
   NewTranche,
   StoredEmployer,
-  StoredFinancingEvent,
   StoredGrant,
   StoredLiquidation,
   StoredTranche,
@@ -566,29 +554,21 @@ export type { SubscriptionCharge, UnattachedCharge } from "./reporting";
 /* --- khipu-private#147 --- */
 export type { NewOneOff, OneOffStore, StoredOneOff } from "./oneoffs";
 export type { NewPension, PensionStore, StoredPension } from "./pensions";
-export type {
-  NewStateProvision, StatePeriod, StateProvisionStore, StoredStateProvision,
-} from "./state-provisions";
 /* --- #46 --- */
 export type { StoredDocumentMark, StoredLineMark, StoredTaxOccupation, StoredTaxResidence, TaxStore } from "./tax";
-export type { StoredTaxClassification } from "./tax";
 /* --- end #46 --- */
 export type {
   AccountCounts,
   AccountActivityRow,
   AccountOverviewRow,
   DailyNet,
-  FundingCredit,
   LatestBalance,
 } from "./reporting";
 /* --- end khipu-private#147 --- */
 
 /* --- wip/147-ai-goals --- */
 export type { AiCallStore, NewAiCall } from "./ai";
-export type {
-  GoalFundingLink, GoalPatch, GoalWrites, NewGoal, StoredGoal,
-} from "./goals";
-export type { AiSpend, TransactionText, UncategorisedTransaction } from "./reporting";
+export type { AiSpend, UncategorisedTransaction } from "./reporting";
 /* --- end wip/147-ai-goals --- */
 
 /* --- wip/147-portfolio --- */

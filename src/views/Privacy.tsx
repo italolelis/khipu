@@ -179,32 +179,25 @@ export function Privacy({ signIn }: { signIn: SignInProvider }) {
       </Section>}
 
       {/* 5. WHAT GOES TO AN AI MODEL.
-          - Nothing without a key the owner supplies: `connectOpenRouter` in
-            `app/ai/actions.ts`; `hasCredentials(scope, "openrouter")` gates
-            every call.
-          - On a button: the AI affordances (`components/ai/*`,
-            `ValuationAssist.tsx`, `TermsLookup.tsx`, `ProposeBudgets.tsx`) are all
-            buttons calling server actions.
-          - `refreshAdviceAfterSync`, which rewrote the insights summary after an
-            import or sync by itself, was named here as the exception; #174 removed
-            it with the advice, and the page no longer mentions it.
-          - What is sent is shown by the OpenRouter card in Settings:
-            `components/settings/OpenRouterCard.tsx`, whose link reads
-            "Show exactly what gets sent". The page quotes that label so a reader
-            can find it, and `views/__tests__/privacy.test.tsx` pins the quote.
+          - Nothing at all: `chatJson` in `lib/ai/client.ts` has no caller left. A
+            key saved through `connectOpenRouter` (`app/ai/actions.ts`) stays in
+            the credential store, unread.
+          - No AI affordance is left: the last, the written advice and the
+            insights summary `refreshAdviceAfterSync` rewrote after every import
+            or sync, went with #174. The key, the switch and the client are
+            still stored until #180 removes them, so the page says the key is
+            kept and unused rather than pretending it was never there.
           - Prices and exchange rates: README table. Symbols, ISINs and currency
             pairs only. */}
       <Section title="What goes to an AI model">
         <P>
-          Nothing, until you add your own OpenRouter key in{" "}
-          <Link href="/settings" className="underline underline-offset-2">Settings</Link>.
-          Without a key, no AI model is ever contacted. With one, text is sent when you
-          press an AI button, such as asking for rule suggestions.
+          Nothing. Khipu no longer sends anything to an AI model. If you added your own
+          OpenRouter key in{" "}
+          <Link href="/settings" className="underline underline-offset-2">Settings</Link>,
+          it is still stored there, and nothing uses it.
         </P>
         <P>
-          Settings, under AI, has a link called &ldquo;Show exactly what gets sent&rdquo;. It shows the
-          real text that would leave, before you run anything. There is also a switch in Settings that turns AI off
-          completely.
+          There is a switch in Settings that turns AI off completely.
         </P>
         <P>
           Separately, looking up prices and exchange rates sends only investment codes and

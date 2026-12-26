@@ -1,17 +1,15 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Lightbulb, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Hero } from "@/components/ui/hero";
 import { Page } from "@/components/ui/page";
-import { Assist } from "@/components/ui/assist";
 import { Callout, Empty, Section } from "@/components/ui/section";
 import { Money } from "@/components/ui/money";
 import { CategoryPicker } from "@/components/category-picker";
 import { ReviewCard, reviewGroupId, useReviewQueue, type ReviewGroupView } from "@/components/transactions/ReviewCard";
 import { confirmModelRule, discardModelRule, reviseModelRule } from "@/app/transactions/actions";
-import { resolveHeldAction, sortUncategorisedAction } from "@/app/ai/actions";
 import { isSpend } from "@/lib/buckets";
 import { useRefresh } from "@/lib/use-refresh";
 
@@ -27,8 +25,8 @@ import { useRefresh } from "@/lib/use-refresh";
    category picker and the two ways to settle it moved to
    `components/transactions/ReviewCard.tsx`, because the All ledger works the same
    queue inline and a second copy would drift. This view keeps what only this tab
-   has: the model Rules to confirm, what the model held back, and the "Up next"
-   list, which jumps the shared card to a group.
+   has: the model Rules to confirm and the "Up next" list, which jumps the shared
+   card to a group.
 
    TWO BUTTONS, AND THE DIFFERENCE IS WRITTEN ON THEM (in the card). "Just these"
    files this group's rows by hand and writes no Rule. "These and future ones"
@@ -39,8 +37,9 @@ import { useRefresh } from "@/lib/use-refresh";
    per currency) until the reader acts: confirm it, move it to another Category
    (which confirms it), or delete it (its rows go back to the queue below). The
    figure counts these too, so a Rule that left no row uncategorised still shows
-   up as work. "Sort what's left" asks the model for more; it says first that what
-   it writes is unconfirmed and lands in this list.
+   up as work. NO NEW ONE ARRIVES: the model's sorting went with #178 (ADR-0043),
+   so this list only drains the Rules an earlier version wrote, and it keeps
+   working because their `author` and `confirmed` columns are unchanged.
 
    THE CATEGORIES OFFERED TO A MODEL RULE'S MOVE FOLLOW THE SIGN of what it filed,
    for the reason the card's picker does.
@@ -49,11 +48,6 @@ import { useRefresh } from "@/lib/use-refresh";
 export type ModelRuleView = {
   ruleId: number; pattern: string; categoryName: string | null;
   filed: Array<{ currency: string; count: number; total: number }>;
-};
-
-/** A pattern the model proposed and was not allowed to write itself (`HeldProposal`). */
-export type HeldProposalView = {
-  pattern: string; category: string; confidence: "high" | "medium" | "low"; reason: string;
 };
 
 export type { ReviewGroupView };
@@ -110,33 +104,8 @@ function ModelRuleRow({ rule, categories, disabled, onDone }: {
   );
 }
 
-function HeldRow({ proposal, disabled, onDone }: {
-  proposal: HeldProposalView; disabled: boolean; onDone: (r: { ok: boolean; message: string }) => void;
-}) {
-  const [pending, start] = useTransition();
-  const refresh = useRefresh();
-  const run = (approve: boolean) =>
-    start(async () => { const r = await resolveHeldAction([proposal.pattern], approve); onDone(r); if (r.ok) refresh(); });
-  const busy = pending || disabled;
-  return (
-    <li className="flex flex-col gap-2 py-3" data-record data-slot="held-proposal">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <span className="text-[13px]">
-          <span className="font-medium">“{proposal.pattern}”</span>
-          <span className="text-muted-foreground"> would file under {proposal.category}</span>
-        </span>
-        <span className="text-[12px] text-muted-foreground">{proposal.reason}</span>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" disabled={busy} onClick={() => run(true)}>Approve as my rule</Button>
-        <Button size="sm" variant="secondary" disabled={busy} onClick={() => run(false)}>Dismiss</Button>
-      </div>
-    </li>
-  );
-}
-
 export function TransactionsReview({
-  groups, groupCount, rowCount, categories, reviewCount, modelRules, held, aiConnected,
+  groups, groupCount, rowCount, categories, reviewCount, modelRules,
 }: {
   groups: ReviewGroupView[];
   groupCount: number;
@@ -145,14 +114,9 @@ export function TransactionsReview({
   /** Uncategorised Transactions plus model Rules to confirm: the tab's figure. */
   reviewCount: number;
   modelRules: ModelRuleView[];
-  /** What the last sort held back; nothing is written until the reader approves one. */
-  held: HeldProposalView[];
-  aiConnected: boolean;
 }) {
   const queue = useReviewQueue(groups, categories);
   const { flash, setFlash, pending, upNext, jumpTo } = queue;
-  const [sorting, startSort] = useTransition();
-  const refresh = useRefresh();
 
   return (
     <Page
@@ -168,21 +132,6 @@ export function TransactionsReview({
               ].filter(Boolean).join(" · ")}
         />
       }
-      assist={rowCount > 0 && (
-        <Assist
-          title="Sort what's left" connected={aiConnected}
-          promise="Asks your model to write rules for the merchants still uncategorised; only merchant names are sent. A rule it is sure of files its matching rows now and appears below as a rule to confirm, which you can move or delete. Anything less certain is held back, and no category you set by hand changes."
-          action={{
-            label: sorting ? "Sorting" : "Sort what's left",
-            pending: sorting,
-            onClick: () => startSort(async () => {
-              const r = await sortUncategorisedAction();
-              setFlash({ ok: r.ok, message: r.message });
-              if (r.ok) refresh();
-            }),
-          }}
-        />
-      )}
       notices={flash ? <Callout variant={flash.ok ? "info" : "warn"}>{flash.message}</Callout> : undefined}
     >
       {modelRules.length > 0 && (
@@ -192,20 +141,7 @@ export function TransactionsReview({
         >
           <ul className="flex flex-col divide-y divide-border">
             {modelRules.map((r) => (
-              <ModelRuleRow key={r.ruleId} rule={r} categories={categories} disabled={pending || sorting} onDone={setFlash} />
-            ))}
-          </ul>
-        </Section>
-      )}
-
-      {held.length > 0 && (
-        <Section
-          title="Held for your approval" icon={Lightbulb}
-          description="Patterns the model proposed but may not write itself: too broad, or they would re-file something already categorised. Approving writes a rule in your name."
-        >
-          <ul className="flex flex-col divide-y divide-border">
-            {held.map((h) => (
-              <HeldRow key={h.pattern} proposal={h} disabled={pending || sorting} onDone={setFlash} />
+              <ModelRuleRow key={r.ruleId} rule={r} categories={categories} disabled={pending} onDone={setFlash} />
             ))}
           </ul>
         </Section>

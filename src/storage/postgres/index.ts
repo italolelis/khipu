@@ -57,7 +57,6 @@ import type {
   NewCategory,
   NewOneOff,
   NewPension,
-  NewStateProvision,
   NewPeriod,
   NewPeriodLine,
   NewSplit,
@@ -67,7 +66,6 @@ import type {
   Store,
   StoredMeta,
   StoredPension,
-  StoredStateProvision,
   StoredPeriod,
   StoredPeriodLine,
   FxRate,
@@ -101,14 +99,12 @@ import type {
   EmployerPatch,
   GrantPatch,
   NewEmployer,
-  NewFinancingEvent,
   NewGrant,
   NewLiquidation,
   NewRule,
   NewTranche,
   RulePatch,
   StoredEmployer,
-  StoredFinancingEvent,
   StoredGrant,
   StoredLiquidation,
   StoredRule,
@@ -117,16 +113,11 @@ import type {
 /* --- end khipu-private#145 --- */
 /* --- wip/147-subs --- */
 import type { NewSubscription, StoredSubscription, SubscriptionPatch } from "@/domain/store";
-import type { StoredTaxClassification } from "@/domain/store";
 import type { StoredWrappedSnapshot } from "@/domain/wrapped";
 /* --- end wip/147-subs --- */
 /* --- wip/147-ai-goals --- */
 import type {
-  GoalFundingLink,
-  GoalPatch,
   NewAiCall,
-  NewGoal,
-  StoredGoal,
 } from "@/domain/store";
 /* --- end wip/147-ai-goals --- */
 import { postgresReporting } from "./reporting";
@@ -443,9 +434,6 @@ export function createStore(userId: UserId, held?: Held): Store {
     and(eq(schema.loans.id, id), eq(schema.loans.userId, userId));
   const ownedLoanEvent = (id: number) =>
     and(eq(schema.loanEvents.id, id), eq(schema.loanEvents.userId, userId));
-  /* wip/147-ai-goals */
-  const ownedGoal = (id: string) =>
-    and(eq(schema.goals.id, id), eq(schema.goals.userId, userId));
 
   /** Only what the caller supplied. `undefined` dropped, `null` kept. */
   const supplied = <T extends object>(patch: T) =>
@@ -1772,32 +1760,6 @@ export function createStore(userId: UserId, held?: Held): Store {
       },
     },
 
-    financingEvents: {
-      async list(): Promise<StoredFinancingEvent[]> {
-        return onClient((tx) => tx.select().from(schema.financingEvents)
-          .where(eq(schema.financingEvents.userId, userId))
-          // `on` is NOT NULL. Newest announcement first, `id` breaking the tie.
-          .orderBy(desc(schema.financingEvents.on), desc(schema.financingEvents.id)));
-      },
-
-      async create(event: NewFinancingEvent): Promise<StoredFinancingEvent> {
-        return onClient(async (tx) => {
-          const [row] = await tx.insert(schema.financingEvents)
-            .values({ ...event, userId }).returning();
-          return row!;
-        });
-      },
-
-      async removeFor(employerId: number): Promise<void> {
-        await onClient(async (tx) => {
-          await tx.delete(schema.financingEvents).where(and(
-            eq(schema.financingEvents.userId, userId),
-            eq(schema.financingEvents.employerId, employerId),
-          ));
-        });
-      },
-    },
-
     rules: {
       async list(): Promise<StoredRule[]> {
         /* INSERTION ORDER, NOT PRIORITY ORDER, AND `src/domain/rules.ts` SAYS
@@ -2049,74 +2011,8 @@ export function createStore(userId: UserId, held?: Held): Store {
       },
     },
 
-    // STATE PROVISION (khipu-private#63): the SQLite adapter's copy carries the argument.
-    stateProvisions: {
-      async list() {
-        return onClient((tx) => tx.select().from(schema.stateProvisions)
-          .where(eq(schema.stateProvisions.userId, userId))
-          .orderBy(asc(schema.stateProvisions.startsOn), asc(schema.stateProvisions.id)));
-      },
-
-      async upsert(row: NewStateProvision): Promise<StoredStateProvision> {
-        return onClient(async (tx) => {
-          const [saved] = await tx.insert(schema.stateProvisions).values({ ...row, userId })
-            .onConflictDoUpdate({
-              target: schema.stateProvisions.id,
-              set: {
-                name: row.name, amount: row.amount, period: row.period,
-                startsOn: row.startsOn, currency: row.currency, note: row.note ?? null,
-              },
-              setWhere: eq(schema.stateProvisions.userId, userId),
-            })
-            .returning();
-          return saved!;
-        });
-      },
-
-      async find(id: string): Promise<StoredStateProvision | undefined> {
-        return onClient(async (tx) => {
-          const [row] = await tx.select().from(schema.stateProvisions).where(and(
-            eq(schema.stateProvisions.userId, userId), eq(schema.stateProvisions.id, id),
-          ));
-          return row;
-        });
-      },
-
-      async remove(id: string): Promise<void> {
-        await onClient((tx) => tx.delete(schema.stateProvisions).where(and(
-          eq(schema.stateProvisions.userId, userId), eq(schema.stateProvisions.id, id),
-        )));
-      },
-    },
-
     /* --- #46 THE TAX PACK'S READER STATE: the SQLite adapter's copy carries the argument. --- */
     tax: {
-      /* --- #47 --- */
-      async classifications(jurisdiction) {
-        const rows = await onClient((tx) => tx.select({
-          securityId: schema.taxClassifications.securityId, jurisdiction: schema.taxClassifications.jurisdiction,
-          value: schema.taxClassifications.value, provenance: schema.taxClassifications.provenance,
-          confirmed: schema.taxClassifications.confirmed, citation: schema.taxClassifications.citation,
-          setAt: schema.taxClassifications.setAt,
-        }).from(schema.taxClassifications).where(and(
-          eq(schema.taxClassifications.userId, userId), eq(schema.taxClassifications.jurisdiction, jurisdiction),
-        )).orderBy(asc(schema.taxClassifications.securityId)));
-        return rows as StoredTaxClassification[];
-      },
-
-      async setClassification(row) {
-        await onClient((tx) => tx.insert(schema.taxClassifications).values({ ...row, userId })
-          .onConflictDoUpdate({
-            target: [schema.taxClassifications.userId, schema.taxClassifications.securityId,
-              schema.taxClassifications.jurisdiction],
-            set: {
-              value: row.value, provenance: row.provenance, confirmed: row.confirmed,
-              citation: row.citation, setAt: row.setAt,
-            },
-          }));
-      },
-      /* --- end #47 --- */
-
       /* --- #61 THE YEAR'S OCCUPATION: the SQLite adapter's copy carries the argument. --- */
       async occupations() {
         return onClient((tx) => tx.select({ year: schema.taxOccupations.year, occupation: schema.taxOccupations.occupation })
@@ -2258,81 +2154,8 @@ export function createStore(userId: UserId, held?: Held): Store {
     /* --- end khipu-private#147 --- */
 
     /* =======================================================================
-       wip/147-ai-goals: GOALS, AND THE AI INFRASTRUCTURE TABLES.
+       wip/147-ai-goals: THE AI INFRASTRUCTURE TABLES (Goals left with #173).
     ======================================================================= */
-    goals: {
-      async create(goal: NewGoal): Promise<StoredGoal> {
-        return onClient(async (tx) => {
-          const [row] = await tx.insert(schema.goals).values({ ...goal, userId }).returning();
-          return row!;
-        });
-      },
-
-      async upsert(goal: NewGoal & { id: string }): Promise<StoredGoal> {
-        // Keyed on the caller's own id, which is what makes `npm run seed`
-        // idempotent. The SQLite half and the port carry the argument.
-        return onClient(async (tx) => {
-          const [row] = await tx.insert(schema.goals).values({ ...goal, userId })
-            .onConflictDoUpdate({ target: schema.goals.id, set: goal }).returning();
-          return row!;
-        });
-      },
-
-      async find(id: string): Promise<StoredGoal | undefined> {
-        return onClient(async (tx) => {
-          const [row] = await tx.select().from(schema.goals).where(ownedGoal(id)).limit(1);
-          return row;
-        });
-      },
-
-      async update(id: string, patch: GoalPatch): Promise<StoredGoal> {
-        const changes = supplied(patch);
-        return onClient(async (tx) => {
-          const [row] = Object.keys(changes).length
-            ? await tx.update(schema.goals).set(changes).where(ownedGoal(id)).returning()
-            : await tx.select().from(schema.goals).where(ownedGoal(id)).limit(1);
-          return updated(row, "goal", id);
-        });
-      },
-
-      async remove(id: string): Promise<void> {
-        // Funding links go by cascade: `goal_funding.goal_id` references
-        // `goals.id` with `ON DELETE CASCADE`.
-        await onClient(async (tx) => {
-          await tx.delete(schema.goals).where(ownedGoal(id));
-        });
-      },
-
-      async list(): Promise<StoredGoal[]> {
-        return onClient((tx) => tx.select().from(schema.goals)
-          .where(eq(schema.goals.userId, userId))
-          .orderBy(asc(schema.goals.id)));
-      },
-
-      async setFunding(goalId: string, accountIds: string[]): Promise<void> {
-        /* ONE TRANSACTION ON THE SAME CLIENT: DELETE EVERY LINK, THEN INSERT THE
-           SET HANDED OVER. The SQLite half carries the argument for why this is
-           the write side of an already-validated decision rather than a second
-           place to make one. */
-        await onClient((tx) => tx.transaction(async (inner) => {
-          await inner.delete(schema.goalFunding).where(and(
-            eq(schema.goalFunding.userId, userId), eq(schema.goalFunding.goalId, goalId),
-          ));
-          if (accountIds.length) {
-            await inner.insert(schema.goalFunding)
-              .values(accountIds.map((accountId) => ({ userId, goalId, accountId })));
-          }
-        }));
-      },
-
-      async funding(): Promise<GoalFundingLink[]> {
-        return onClient((tx) => tx.select({
-          goalId: schema.goalFunding.goalId, accountId: schema.goalFunding.accountId,
-        }).from(schema.goalFunding).where(eq(schema.goalFunding.userId, userId))
-          .orderBy(asc(schema.goalFunding.goalId), asc(schema.goalFunding.accountId)));
-      },
-    },
-
     aiCalls: {
       async record(call: NewAiCall): Promise<void> {
         await onClient(async (tx) => {

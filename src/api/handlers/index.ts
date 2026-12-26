@@ -23,11 +23,8 @@
 --------------------------------------------------------------------------- */
 import type { Handlers } from "../handler-types";
 import {
-  acceptCategorySuggestions, acceptRuleProposals, acceptStructureProposals, availableModels, getAiModels,
-  createUncategorisedSorting, previewPortfolioSnapshot, previewSnapshot, requestCategorySuggestions, requestRuleSuggestions,
-  requestStructureSuggestions, saveAiModels,
+  availableModels, getAiModels, saveAiModels,
 } from "./ai";
-import { getGoalSuggestions, suggestGoals } from "./goal-suggestions";
 import { getProfile, updateProfile } from "./profile";
 import { createAccount, deleteAccount, getAccount, getAccounts, updateAccount } from "./accounts";
 import { dismissJob, getJob, getJobResult, listJobs, requestPriceRefresh } from "./jobs";
@@ -35,14 +32,10 @@ import { commitStagedImport, getStagedImport, stageImport } from "./imports";
 import { getNetWorth } from "./net-worth";
 import { getCashflow, getCashflowMonths, getCashPosition, getSignals } from "./cashflow";
 import {
-  acceptBudgets, clearBudget, getBudgets, requestBudgetPlan, setBudget, suggestBudgets,
+  acceptBudgets, clearBudget, getBudgets, setBudget, suggestBudgets,
 } from "./budgets";
-import { createGoal, deleteGoal, getGoals, updateGoal } from "./goals";
-// --- khipu-private#284 retirement ---
-import {
-  createPension, createStateProvision, deletePension, deleteStateProvision, getRetirement, updatePension,
-  updateStateProvision,
-} from "./retirement";
+// --- khipu-private#284 reported pensions ---
+import { createPension, deletePension, updatePension } from "./pensions";
 // --- end khipu-private#284 ---
 import {
   clearHoldingMarketValue, getAllocation, getDividendPayments, getDividends, getHoldings, getLots,
@@ -54,8 +47,7 @@ import {
 import {
   addLiquidation, addTranche, clearEmployerPrice, createEmployer, createGrant, deleteEmployer, deleteGrant,
   getEmployer, getEmployers, getEquityGrant, getEquityGrants, getEquitySummary, getTranches, removeLiquidation,
-  removeTranche, requestNewsCheck, setEmployerPrice,
-  setNewsWatch, updateEmployer, updateGrant,
+  removeTranche, setEmployerPrice, updateEmployer, updateGrant,
 } from "./equity";
 import { getApiRoot } from "./root";
 import {
@@ -81,7 +73,7 @@ import { disconnectBank, listBankConnections, listBanks } from "./bank-connectio
 import {
   acceptCostProposal, acceptInstalmentSeries, addCost, chooseValuation, createProperty,
   deleteProperty, dismissProposal, getCostProposals, getProperties, getProperty, listCosts,
-  listValuations, removeCost, removeValuation, requestValuationResearch, restoreProposal,
+  listValuations, removeCost, removeValuation, restoreProposal,
   saveValuation, updateCost, updateProperty,
 } from "./property";
 import {
@@ -95,7 +87,7 @@ import {
   applyTerms, confirmSubscriptionProposals, confirmTerms, createSubscription, deleteSubscription,
   dismissSubscriptionProposals, draftCancellation, getSubscription, getSubscriptionCharges,
   getSubscriptionProposals, getSubscriptions, getSubscriptionTerms, getUnattachedSubscriptionCharges,
-  linkSubscriptionCharge, lookUpTerms, rematchSubscriptions, unlinkSubscriptionCharge, updateSubscription,
+  linkSubscriptionCharge, rematchSubscriptions, unlinkSubscriptionCharge, updateSubscription,
 } from "./subscriptions";
 // --- end khipu-private#253 ---
 // --- khipu-private#270 token ---
@@ -107,11 +99,6 @@ import {
   updateTaxOccupation, // #61
 } from "./tax";
 // --- end #46 ---
-// --- #47 tax classification ---
-import {
-  confirmTaxClassifications, getTaxClassifications, proposeTaxClassifications, setTaxClassification,
-} from "./tax-classification";
-// --- end #47 ---
 // --- #152 wrapped ---
 import { getWrapped, wrapYear } from "./wrapped";
 // --- end #152 ---
@@ -139,12 +126,6 @@ export const handlers = {
   updateTaxFiling,
   updateTaxOccupation, // #61
   // --- end #46 ---
-  // --- #47 tax classification ---
-  getTaxClassifications,
-  setTaxClassification,
-  confirmTaxClassifications,
-  proposeTaxClassifications,
-  // --- end #47 ---
   getAccounts,
   getAccount,
   createAccount,
@@ -220,20 +201,10 @@ export const handlers = {
   saveValuation,
   removeValuation,
   chooseValuation,
-  requestValuationResearch,
   // --- khipu-private#250 ai ---
-  requestRuleSuggestions,
-  requestCategorySuggestions,
-  requestStructureSuggestions,
-  acceptRuleProposals,
-  createUncategorisedSorting,
-  acceptCategorySuggestions,
-  acceptStructureProposals,
   availableModels,
   getAiModels,
   saveAiModels,
-  previewSnapshot,
-  previewPortfolioSnapshot,
   // --- end khipu-private#250 ---
   // --- khipu-private#253 subscriptions ---
   getSubscriptions,
@@ -253,11 +224,8 @@ export const handlers = {
   dismissSubscriptionProposals,
   rematchSubscriptions,
   getUnattachedSubscriptionCharges,
-  lookUpTerms,
   // --- end khipu-private#253 ---
   // --- khipu-private#257 advice and profile ---
-  suggestGoals,
-  getGoalSuggestions,
   getProfile,
   updateProfile,
   // --- end khipu-private#257 ---
@@ -269,8 +237,6 @@ export const handlers = {
   deleteEmployer,
   setEmployerPrice,
   clearEmployerPrice,
-  setNewsWatch,
-  requestNewsCheck,
   getEquityGrants,
   createGrant,
   getEquityGrant,
@@ -283,7 +249,7 @@ export const handlers = {
   removeLiquidation,
   getEquitySummary,
   // --- end khipu-private#256 ---
-  // --- khipu-private#252 cashflow, budgets, goals ---
+  // --- khipu-private#252 cashflow, budgets ---
   getCashflowMonths,
   getCashflow,
   getSignals,
@@ -292,16 +258,10 @@ export const handlers = {
   setBudget,
   clearBudget,
   suggestBudgets,
-  requestBudgetPlan,
   acceptBudgets,
-  getGoals,
-  createGoal,
-  updateGoal,
-  deleteGoal,
   // --- end khipu-private#252 ---
-  // --- khipu-private#284 retirement ---
-  getRetirement, createPension, updatePension, deletePension,
-  createStateProvision, updateStateProvision, deleteStateProvision,
+  // --- khipu-private#284 reported pensions ---
+  createPension, updatePension, deletePension,
   // --- end khipu-private#284 ---
   // --- khipu-private#255 loans ---
   getLoans, createLoan, getLoan, updateLoan, removeLoan, closeLoan, addLoanEvent, removeLoanEvent,
