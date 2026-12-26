@@ -1003,19 +1003,6 @@ export const taxDocumentMarks = pgTable("tax_document_marks", {
   note: text("note"),
 }, (t) => [uniqueIndex("tax_document_marks_user_pack_doc").on(t.userId, t.jurisdiction, t.year, t.documentKey)]);
 
-/* --- #47 Tax classification, per reader. The SQLite declaration carries the argument. --- */
-export const taxClassifications = pgTable("tax_classifications", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  securityId: text("security_id").notNull(),
-  jurisdiction: text("jurisdiction").notNull(),
-  value: text("value").notNull(),
-  provenance: text("provenance").notNull(),
-  confirmed: boolean("confirmed").notNull().default(false),
-  citation: text("citation"),
-  setAt: text("set_at").notNull(),
-}, (t) => [uniqueIndex("tax_classifications_user_security").on(t.userId, t.securityId, t.jurisdiction)]);
-/* --- end #47 --- */
 /* --- #51 FILED SNAPSHOTS: the SQLite schema's copy carries the argument. --- */
 export const taxFiledSnapshots = pgTable("tax_filed_snapshots", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
