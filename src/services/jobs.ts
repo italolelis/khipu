@@ -130,7 +130,6 @@ export const JOB_KIND_ACCESS: Readonly<Record<string, JobAccess>> = {
   "ai-sort": { read: [...TX_READS, "khipu.rules.read"], dismiss: ["khipu.rules.write"] },
   "ai-goals": { read: ["khipu.goals.read"] },
   "ai-budgets": { read: ["khipu.budgets.read", ...TX_READS] },
-  "ai-tax-classifications": { read: ["khipu.tax.read"] },
   advice: { read: ["khipu.read"] },
   "equity-news": { read: ["khipu.equity.read"] },
   "subscription-terms": { read: ["khipu.subscriptions.read"] },

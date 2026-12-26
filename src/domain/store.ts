@@ -573,7 +573,6 @@ export type {
 } from "./state-provisions";
 /* --- #46 --- */
 export type { StoredDocumentMark, StoredLineMark, StoredTaxOccupation, StoredTaxResidence, TaxStore } from "./tax";
-export type { StoredTaxClassification } from "./tax";
 /* --- end #46 --- */
 export type {
   AccountCounts,

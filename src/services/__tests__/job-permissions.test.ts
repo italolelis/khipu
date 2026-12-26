@@ -24,7 +24,6 @@ const { ADVICE_JOB_KIND } = await import("@/services/advice");
 const { BUDGET_JOB_KIND } = await import("@/services/budgets");
 const { EQUITY_JOB_KINDS } = await import("@/services/equity");
 const { TERMS_JOB_KIND } = await import("@/services/subscriptions");
-const { TAX_CLASSIFICATION_JOB_KIND } = await import("@/services/tax-classification");
 const { PRICE_JOB_KIND } = await import("@/lib/prices/refresh-job");
 import type { Actor, Ctx, Permission } from "@/services/operation";
 import type { Scope } from "@/lib/scope";
@@ -48,7 +47,7 @@ async function finishedJob(scope: Scope, kind: string): Promise<string> {
 const KINDS = [
   AI_JOB_KINDS.rules, AI_JOB_KINDS.categories, AI_JOB_KINDS.structure, AI_JOB_KINDS.sorted,
   GOAL_SUGGESTION_JOB_KIND, ADVICE_JOB_KIND, BUDGET_JOB_KIND, EQUITY_JOB_KINDS.news, TERMS_JOB_KIND,
-  TAX_CLASSIFICATION_JOB_KIND, PRICE_JOB_KIND, "property-valuation", "sync",
+  PRICE_JOB_KIND, "property-valuation", "sync",
 ];
 
 test("EVERY JOB KIND THE SERVICES START HAS AN ENTRY, AND AN UNKNOWN KIND NEEDS EVERY READ", () => {

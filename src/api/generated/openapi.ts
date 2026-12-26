@@ -3933,106 +3933,6 @@ export interface paths {
         patch: operations["updateTaxDocument"];
         trace?: never;
     };
-    "/tax/classifications": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List your securities with their Tax classification
-         * @description Every security you hold or held, with what it is for your country's tax forms (for
-         *     Germany: which fund type, a share, or neither), who said so, and a model's proposal
-         *     waiting for you, if any. `values` are the classifications your country's pack
-         *     declares. The country is the one `year` was prepared under, the open year's when
-         *     `year` is absent. A country whose pack classifies nothing, or a year with no
-         *     residence recorded, is `422`. Needs `khipu.tax.read` (or `khipu.read`).
-         */
-        get: operations["getTaxClassifications"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tax/classifications/{security_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The security's id, as `GET /tax/classifications` lists it. */
-                security_id: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set a security's Tax classification yourself
-         * @description Your classification is final: no model proposal overwrites it. A value your
-         *     country's pack does not declare is `422`; a security that is not yours is `404`.
-         *     Needs `khipu.tax.write`.
-         */
-        put: operations["setTaxClassification"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tax/classifications/confirmations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Confirm a model's proposed classifications, many at once
-         * @description A model's proposal counts for nothing until you confirm it. Name the securities
-         *     whose proposals you accept; a security with no proposal waiting is `422`, naming
-         *     it, and nothing is confirmed. Needs `khipu.tax.write`.
-         */
-        post: operations["confirmTaxClassifications"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tax/classifications/proposals": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Ask a model, with web search, to propose classifications
-         * @description For each security with an ISIN and no classification, a model reads the fund's own
-         *     documents and proposes a value, citing the https page it read. A proposal without
-         *     a citation, for an ISIN not asked about, or with a value your pack does not declare
-         *     is dropped. Proposals are stored unconfirmed and change no figure until you confirm
-         *     them with `POST /tax/classifications/confirmations`; your own classifications are
-         *     never overwritten. Answers `202 Accepted` with `Location` at the job. `422` when
-         *     OpenRouter is not connected or your country classifies nothing; `409` while one is
-         *     running. Needs `khipu.ai.write` and `khipu.tax.read`; follow the job with
-         *     `khipu.jobs.read`. `dry_run=true` claims and rolls back the job and calls no model.
-         */
-        post: operations["proposeTaxClassifications"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/tax/years/{year}/filing": {
         parameters: {
             query?: never;
@@ -9826,8 +9726,8 @@ export interface components {
             dry_run?: true;
         };
         /**
-         * @description What a line asks of you, where its figure is: an Ownership share it applied, or a
-         *     security whose Tax classification would fill it.
+         * @description What a line asks of you, where its figure is: an Ownership share it applied, or
+         *     charges that would fill it once confirmed as Costs of a property.
          */
         TaxLineNeed: {
             /** @constant */
@@ -9841,13 +9741,6 @@ export interface components {
             share: number;
             basis: string;
             authority?: string;
-        } | {
-            /** @constant */
-            kind: "TAX_CLASSIFICATION";
-            security_id: string;
-            name: string;
-            isin?: string;
-            proposal?: components["schemas"]["TaxClassificationProposal"];
         } | {
             /** @constant */
             kind: "COST_PROPOSALS";
@@ -9866,70 +9759,6 @@ export interface components {
             }[];
             /** Format: decimal */
             total: number;
-        };
-        TaxClassificationProposal: {
-            value: string;
-            /** @description The https page the model read. */
-            citation?: string;
-        };
-        TaxClassificationValue: {
-            value: string;
-            label: string;
-            fund: boolean;
-        };
-        TaxClassifications: {
-            country: components["schemas"]["TaxCountry"];
-            values: components["schemas"]["TaxClassificationValue"][];
-            securities: {
-                security_id: string;
-                name: string;
-                isin?: string;
-                /** @description What the Source said it is, which is not a classification. */
-                asset_class?: string;
-                classification?: {
-                    value: string;
-                    provenance: string;
-                };
-                proposal?: components["schemas"]["TaxClassificationProposal"];
-            }[];
-        };
-        TaxClassificationPut: {
-            value: string;
-            /**
-             * Format: int32
-             * @description The Tax year whose residence decides the country, as that year's pack is
-             *     prepared under it. Absent: the open year.
-             */
-            year?: number;
-        };
-        TaxClassificationWritten: {
-            security_id: string;
-            value: string;
-            /** @constant */
-            provenance: "READER";
-            /**
-             * @description Present and true when nothing was stored.
-             * @constant
-             */
-            dry_run?: true;
-        };
-        TaxClassificationConfirmation: {
-            security_ids: string[];
-            /**
-             * Format: int32
-             * @description The Tax year whose residence decides the country, as that year's pack is
-             *     prepared under it. Absent: the open year.
-             */
-            year?: number;
-        };
-        TaxClassificationsConfirmed: {
-            /** Format: int32 */
-            confirmed: number;
-            /**
-             * @description Present and true when nothing was stored.
-             * @constant
-             */
-            dry_run?: true;
         };
         TaxFilingPatch: {
             /** @description `true` marks the pack filed and stores its snapshot; `false` unfiles it. */
@@ -10083,11 +9912,6 @@ export interface components {
         WrappedYear: number;
         /** @description The Tax year, such as 2025. */
         TaxYear: number;
-        /**
-         * @description The Tax year whose residence decides the country, as that year's pack is prepared
-         *     under it. Absent: the open year.
-         */
-        ClassificationYear: number;
     };
     requestBodies: never;
     headers: never;
@@ -17402,183 +17226,6 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             415: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    getTaxClassifications: {
-        parameters: {
-            query?: {
-                /**
-                 * @description The Tax year whose residence decides the country, as that year's pack is prepared
-                 *     under it. Absent: the open year.
-                 */
-                year?: components["parameters"]["ClassificationYear"];
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The classifications. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaxClassifications"];
-                };
-            };
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    setTaxClassification: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path: {
-                /** @description The security's id, as `GET /tax/classifications` lists it. */
-                security_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TaxClassificationPut"];
-            };
-        };
-        responses: {
-            /** @description The classification as stored. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaxClassificationWritten"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Problem"];
-            409: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    confirmTaxClassifications: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TaxClassificationConfirmation"];
-            };
-        };
-        responses: {
-            /** @description How many were confirmed. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["TaxClassificationsConfirmed"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    proposeTaxClassifications: {
-        parameters: {
-            query?: {
-                /**
-                 * @description The Tax year whose residence decides the country, as that year's pack is prepared
-                 *     under it. Absent: the open year.
-                 */
-                year?: components["parameters"]["ClassificationYear"];
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The research was accepted and is running. */
-            202: {
-                headers: {
-                    /** @description The job, to poll. */
-                    Location?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JobStarted"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };

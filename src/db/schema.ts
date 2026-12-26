@@ -2337,29 +2337,6 @@ export const taxDocumentMarks = sqliteTable("tax_document_marks", {
   note: text("note"),
 }, (t) => [uniqueIndex("tax_document_marks_user_pack_doc").on(t.userId, t.jurisdiction, t.year, t.documentKey)]);
 
-/* --- #47 TAX CLASSIFICATION ---------------------------------------------------
-   What one jurisdiction treats a Security as for tax, per reader (GLOSSARY §
-   Tax classification). `securities` is shared and carries no `user_id`, and a
-   classification is someone's statement about it, so it lives here, scoped.
-
-   `provenance` says who said so: `SOURCE`, `READER` or `MODEL`. A `MODEL` row is
-   a proposal until `confirmed`, and a fund line reads only confirmed rows: an
-   unconfirmed proposal withholds exactly as an absent one does (ADR-0031's
-   pattern: a model's word reaches a figure only through the reader's hand).
-   `citation` is the document the model named, kept so the reader confirms
-   against something they can open. Never read off the Security's name. */
-export const taxClassifications = sqliteTable("tax_classifications", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  securityId: text("security_id").notNull(),
-  jurisdiction: text("jurisdiction").notNull(),
-  value: text("value").notNull(),
-  provenance: text("provenance").notNull(),
-  confirmed: integer("confirmed", { mode: "boolean" }).notNull().default(false),
-  citation: text("citation"),
-  setAt: text("set_at").notNull(),
-}, (t) => [uniqueIndex("tax_classifications_user_security").on(t.userId, t.securityId, t.jurisdiction)]);
-/* --- end #47 --- */
 /* --- #51 FILED SNAPSHOTS: the one tax table that HOLDS a derived figure --------
    Marking a pack Filed stores the Form inputs as they stood that day, and this is
    the exception to "a Form input is recomputed on every read" on purpose

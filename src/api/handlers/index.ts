@@ -108,11 +108,6 @@ import {
   updateTaxOccupation, // #61
 } from "./tax";
 // --- end #46 ---
-// --- #47 tax classification ---
-import {
-  confirmTaxClassifications, getTaxClassifications, proposeTaxClassifications, setTaxClassification,
-} from "./tax-classification";
-// --- end #47 ---
 // --- #152 wrapped ---
 import { getWrapped, wrapYear } from "./wrapped";
 // --- end #152 ---
@@ -140,12 +135,6 @@ export const handlers = {
   updateTaxFiling,
   updateTaxOccupation, // #61
   // --- end #46 ---
-  // --- #47 tax classification ---
-  getTaxClassifications,
-  setTaxClassification,
-  confirmTaxClassifications,
-  proposeTaxClassifications,
-  // --- end #47 ---
   getAccounts,
   getAccount,
   createAccount,

@@ -10,7 +10,7 @@ import type { WithheldCause } from "@/lib/tax/types";
    again. Invented names.
 --------------------------------------------------------------------------- */
 
-const classify = { kind: "need", need: "tax-classification", label: "Choose what each security is" } as const;
+const classify = { kind: "override", label: "Enter the line from your funds' documents" } as const;
 const unclassified = (name: string): WithheldCause => ({
   about: { kind: "security", id: name.toLowerCase(), name },
   text: `${name} has no confirmed type, so the line its income belongs on is not known.`,

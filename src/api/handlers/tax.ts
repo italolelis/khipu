@@ -90,16 +90,9 @@ function needToWire(n: FormNeed): Schemas["TaxLineNeed"] {
       ...(n.authority ? { authority: n.authority } : {}),
     };
   }
-  if (n.kind === "cost-proposals") {
-    return {
-      kind: "COST_PROPOSALS", property_id: String(n.propertyId), cost_kind: n.costKind, total: n.total,
-      proposals: n.proposals.map((p) => ({ key: p.key, date: p.date, amount: p.amount, description: p.description })),
-    };
-  }
   return {
-    kind: "TAX_CLASSIFICATION", security_id: n.securityId, name: n.name,
-    ...(n.isin ? { isin: n.isin } : {}),
-    ...(n.proposal?.from === "MODEL" ? { proposal: { value: n.proposal.value, ...(n.proposal.citation ? { citation: n.proposal.citation } : {}) } } : {}),
+    kind: "COST_PROPOSALS", property_id: String(n.propertyId), cost_kind: n.costKind, total: n.total,
+    proposals: n.proposals.map((p) => ({ key: p.key, date: p.date, amount: p.amount, description: p.description })),
   };
 }
 /* --- end #47 --- */

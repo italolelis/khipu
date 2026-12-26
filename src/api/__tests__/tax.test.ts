@@ -170,14 +170,15 @@ test("A CERTIFICATE LINE ON THE WIRE: `figure` asks for the document until enter
 });
 /* --- end #43 certificate lines --- */
 
-test("CLASSIFICATIONS ARE READ UNDER THE YEAR ASKED FOR: last year's Germany, though Portugal now", async () => {
-  const o = await owner("PT");
-  await callApi("PUT", `/api/tax/years/${LAST}/residence`, { headers: o.headers, json: { country: "DE" } });
-  const now = await callApi("GET", "/api/tax/classifications", { headers: o.headers });
-  assert.equal(now.status, 422, JSON.stringify(now.body));
-  const then = await callApi("GET", `/api/tax/classifications?year=${LAST}`, { headers: o.headers });
-  assert.equal(then.status, 200, JSON.stringify(then.body));
-  assert.equal((then.body as { country: { code: string } }).country.code, "DE");
+test("TAX CLASSIFICATION IS GONE (#176): its routes answer as any path the spec does not serve", async () => {
+  const o = await owner("DE");
+  for (const [method, path] of [
+    ["GET", "/api/tax/classifications"], ["PUT", "/api/tax/classifications/some-security"],
+    ["POST", "/api/tax/classifications/confirmations"], ["POST", "/api/tax/classifications/proposals"],
+  ] as const) {
+    const r = await callApi(method, path, { headers: o.headers, ...(method === "GET" ? {} : { json: {} }) });
+    assert.equal(r.status, 404, `${method} ${path}: ${JSON.stringify(r.body)}`);
+  }
 });
 
 test("PERMISSIONS: READ-ONLY CANNOT TICK, AND ANOTHER PERMISSION FAMILY CANNOT READ", async () => {

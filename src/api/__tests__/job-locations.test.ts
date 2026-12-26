@@ -133,12 +133,6 @@ const CASES: Record<string, Case> = {
     return post(`/api/wrapped/${year}`)(c);
   },
   /* --- end #152 --- */
-  /* --- #47 --- a country whose pack classifies securities, which the research needs */
-  proposeTaxClassifications: async (c) => {
-    await saveProfile(c.scope, { residence: "DE" });
-    return post("/api/tax/classifications/proposals")(c);
-  },
-  /* --- end #47 --- */
   // Two start together, so the reply is a list and `Location` is the collection.
   createSync: async (c) => {
     await connected(c);

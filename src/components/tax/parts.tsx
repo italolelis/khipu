@@ -35,7 +35,6 @@ import { lineLabel, useLineMark } from "./line";
 import { LineNeeds } from "./needs"; // #47
 import { CauseList } from "./causes";
 import type { CauseFix } from "@/lib/tax/types";
-import { CLASSIFY_ID } from "./classify";
 import { CopyFromEntry, CrossCheckNote } from "./certificate"; // #43
 
 /* Where a fix in the cause list scrolls to: the editors a line asks for, and the reader's own figure. */
@@ -212,18 +211,12 @@ export function LineDrawer({ pack, line, formName, onClose }: {
      sentence and leaves the action to the editor below it, so there is one
      button for one job rather than a button that scrolls to a button. */
   const editors = new Set((d.needs ?? []).map((n) => n.kind));
-  const answeredBelow = (fix: CauseFix) => fix.kind === "need" && fix.need !== "tax-classification" && editors.has(fix.need);
+  const answeredBelow = (fix: CauseFix) => fix.kind === "need" && editors.has(fix.need);
   const authorities = line.authority.split("; ").filter(Boolean);
   /* #43: A CERTIFICATE LINE's figure is copied from a document, so the entry leads
      and Khipu's sum, with everything that fills it, is the check folded under it. */
   const certified = line.figureFrom !== null;
   const onFix = (fix: CauseFix) => {
-    /* THE CLASSIFICATION TASK IS THE READING'S, not the drawer's: close and go to it. */
-    if (fix.kind === "need" && fix.need === "tax-classification") {
-      onClose();
-      requestAnimationFrame(() => document.getElementById(CLASSIFY_ID)?.scrollIntoView({ block: "start", behavior: "smooth" }));
-      return;
-    }
     const target = document.getElementById(fix.kind === "override" ? OVERRIDE_ID : NEEDS_ID);
     target?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     if (fix.kind === "override") target?.querySelector("input")?.focus();
