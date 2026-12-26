@@ -1,7 +1,7 @@
 "use server";
 import { currentScope } from "@/lib/auth/current";
 import {
-  createPension as createPensionOp, deletePension as removePensionOp,
+  createPension as createPensionOp, deletePension as deletePensionOp,
   updatePension as updatePensionOp, type PensionInput,
 } from "@/services/pensions";
 import { OperationNotFound, OperationRefused, sessionContext } from "@/services/operation";
@@ -48,6 +48,6 @@ export async function updatePension(id: string, draft: PensionInput) {
 
 export async function removePension(id: string) {
   const scope = await currentScope();
-  const { name } = await removePensionOp(sessionContext(scope), { id });
+  const { name } = await deletePensionOp(sessionContext(scope), { id });
   return { ok: true as const, message: `Removed ${name}.` };
 }
