@@ -32,7 +32,7 @@ export const getSignals = defineTool({
   title: "Get signals",
   description:
     "What Khipu ranks as worth acting on, computed from the owner's balances, spending, holdings and subscriptions and never invented by a model. "
-    + "Each signal belongs to an area (`domain`): cash, portfolio, tax, income, commitments, data, property or equity. The set can grow, so treat an unfamiliar value as a new area rather than an error. "
+    + "Each signal belongs to an area (`domain`): cash, portfolio, income, commitments, data, property or equity. The set can grow, so treat an unfamiliar value as a new area rather than an error. "
     + "`worth_money` is ordered by what each is worth a year (`annual_value`), `worth_attention` by severity. "
     + "Each signal carries `based_on`, the figures it rests on, so it can be checked. "
     + "`total_on_the_table` is KNOWN or WITHHELD with a reason; a withheld total is not zero. An empty list means nothing was found, not that nothing was checked. "

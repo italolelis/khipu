@@ -13,9 +13,8 @@ import { Callout, Empty, Section } from "@/components/ui/section";
 import { Stat } from "@/components/ui/stat";
 import { PropertyDialog } from "@/components/property/PropertyDialog";
 import { CostProposals } from "@/components/property/CostProposals";
-import type { CostProposal } from "@/lib/property/detect";
 import type { ValuationConflict } from "@/lib/property/conflicts";
-import type { DismissedProposal, HoldingReading, UnlinkedInstalment } from "@/lib/property";
+import type { DismissedProposal, UnlinkedInstalment } from "@/lib/property";
 import type { InstalmentProposal } from "@/lib/property/series";
 import { SeriesProposals } from "@/components/property/SeriesProposals";
 import { CostDialog } from "@/components/property/CostDialog";
@@ -58,8 +57,8 @@ import { PROPERTY_VIEWS } from "@/lib/navigation";
 --------------------------------------------------------------------------- */
 
 export function PropertyDetail({
-  property, reading: readingKey, options, costOptions, proposals, dismissedProposals, seriesProposals,
-  holding, unlinked, currencies, conflicts = [], taxRow = null,
+  property, reading: readingKey, options, costOptions, dismissedProposals, seriesProposals,
+  unlinked, currencies, conflicts = [],
 }: {
   property: PropertyInBase;
   /** Which reading this route is, from the segment beneath the record (ADR-0030). */
@@ -68,25 +67,8 @@ export function PropertyDetail({
   /** What the property and loan dialogs' currency pickers offer. From `getCurrencyOptions`. */
   currencies: CurrencyOption[];
   costOptions: CostOptions;
-  proposals: CostProposal[];
   dismissedProposals: DismissedProposal[];
   seriesProposals: InstalmentProposal[];
-  /**
-   * The holding period of the READER'S RESIDENCE applied to this property: a date,
-   * or the reason there is none, plus the treaty notice on a property abroad.
-   *
-   * THE RESIDENCE DECLARES IT, NOT THE PROPERTY'S COUNTRY (spec #43, ADR-0036).
-   * Neither half set draws nothing; a withheld reason draws the reason, so a
-   * missing date is told apart from a rule that does not exist.
-   */
-  holding: HoldingReading;
-  /* --- #48 --- */
-  /**
-   * The one row linking to this property's lines in the Tax section. A link and
-   * nothing else: no tax figure appears on this page (spec #43).
-   */
-  taxRow?: { href: string; form: string; year: number } | null;
-  /* --- end #48 --- */
   /**
    * Paid instalments with no bank payment linked, each with its candidate.
    *
@@ -535,7 +517,7 @@ export function PropertyDetail({
         )}
 
         {/* AFTER the recorded costs, never before them — and on the same reading as
-            them, for the same reason. What the reader HAS is the fact; what the pack
+            them, for the same reason. What the reader HAS is the fact; what the app
             thinks it recognised is a suggestion, and a suggestion on a screen with no
             facts beside it reads as though the app were more confident than the
             reader. */}
@@ -551,7 +533,6 @@ export function PropertyDetail({
         <CostProposals
           propertyId={p.id}
           currency={p.currency}
-          proposals={proposals}
           dismissed={dismissedProposals}
           onDone={(m) => { setFlash(m); refresh(); }}
         />
@@ -595,64 +576,10 @@ export function PropertyDetail({
         />
         )}
 
-        {/* COMPUTED SINCE THE PROPERTY SPEC SHIPPED AND NEVER RENDERED, which is
-            the whole of khipu-private#17: `holdingMilestone` was written, tested, and called
-            by nothing outside its own tests. A figure the app derives and never
-            shows is worse than one it does not derive — the work is done and the
-            reader still cannot see the most consequential date on the purchase.
-
-            A DATE AND A COUNTDOWN, AND NOTHING ELSE. Not a recommendation to
-            sell, not a figure net of anything. Same rule as the coin lots, which
-            is not a coincidence: both read the statute through
-            `lib/holding-period`, so the two screens cannot disagree about it. */}
-        {view === "purchase" && (holding.milestone || holding.withheld) && (
-          <Section
-            title={holding.milestone?.localName ?? "Holding period"}
-            description={holding.milestone?.label ?? "Follows your tax residence"}
-          >
-            {holding.milestone ? (
-              <>
-                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <span className="text-[15px] font-semibold tnum">
-                    <Dt iso={holding.milestone.on} />
-                  </span>
-                  <span className="text-[12.5px] text-muted-foreground">
-                    {holding.milestone.reached
-                      ? `reached ${countdown(-holding.milestone.daysAway)} ago`
-                      : `in ${countdown(holding.milestone.daysAway)}`}
-                  </span>
-                </div>
-                <p className="mt-2 text-[11.5px] leading-relaxed text-muted-foreground">
-                  {holding.milestone.note} This app states the date; it computes no tax figure,
-                  and none of this is advice.
-                </p>
-              </>
-            ) : (
-              <p className="text-[12.5px] text-muted-foreground">
-                <span className="tnum">&mdash;</span> No date: {holding.withheld}.
-              </p>
-            )}
-            {/* A PROPERTY ABROAD IS TWO COUNTRIES' BUSINESS and Khipu models one
-                of them. Said beside the date it qualifies, not on a page of its own. */}
-            {holding.treatyNotice && (
-              <Callout className="mt-3">{holding.treatyNotice}</Callout>
-            )}
-          </Section>
-        )}
-
-        {/* --- #48 --- ONE ROW, A LINK AND NO FIGURE. The tax lines of this property
-            live in the Tax section; a number here would be a second place for it
-            to drift, and spec #43 allows this page exactly this door. */}
-        {view === "purchase" && taxRow && (
-          <Link
-            href={taxRow.href} data-slot="tax-row"
-            className="flex items-center justify-between rounded-md border px-4 py-3 text-[12.5px] hover:bg-muted/50"
-          >
-            <span>{taxRow.form} lines for this property, {taxRow.year}</span>
-            <span className="text-muted-foreground">Open in Tax</span>
-          </Link>
-        )}
-        {/* --- end #48 --- */}
+        {/* NO HOLDING PERIOD AND NO DOOR TO TAX LINES (#177, ADR-0044). The date a
+            residence's holding period was reached, the treaty notice on a property abroad
+            and the link to the Tax section's letting lines all came from the Tax pack,
+            and Property says nothing about tax without it. */}
 
         {/* ON THE PURCHASE READING, because it removes the RECORD rather than any of
             the four lists — and filing the one destructive control on this route under
@@ -760,22 +687,4 @@ function Detail({ label, value, hint }: { label: string; value: ReactNode; hint?
  */
 function COST_KIND_LABEL(kind: string): string {
   return kind.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
-}
-
-/**
- * A number of days, in the units a reader thinks in.
- *
- * Ten years of a countdown is 3,653 days, which nobody can read. Days stay days
- * under a month, because "0 months" says less than "12 days" — the same rule
- * `elapsedLabel` follows, and deliberately not shared with it: that one takes
- * two dates and counts calendar months between them, which is the right answer
- * for an age and unavailable here, where all that survives the server is a
- * count. Two functions with one honest input each beats one that lies about half.
- */
-function countdown(days: number): string {
-  if (days < 31) return `${days} ${days === 1 ? "day" : "days"}`;
-  const months = Math.round(days / 30.44);
-  if (months < 12) return `${months} ${months === 1 ? "month" : "months"}`;
-  const years = Math.floor(months / 12), rest = months % 12;
-  return rest ? `${years}y ${rest}m` : `${years} ${years === 1 ? "year" : "years"}`;
 }

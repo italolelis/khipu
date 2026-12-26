@@ -650,7 +650,7 @@ test("A SEVERE FINDING FROM EACH NEW AREA IS A CARD, with its area's icon and na
     };
   };
   const taken = new Set(
-    (["cash", "portfolio", "tax", "income", "commitments", "data"] as const).map((d) => cardOf(d).icon),
+    (["cash", "portfolio", "income", "commitments", "data"] as const).map((d) => cardOf(d).icon),
   );
   assert.equal(taken.has(undefined), false, "an existing area's card lost its icon");
 

@@ -87,9 +87,8 @@ export const PERMISSION_RESOURCES = [
      names `khipu.goals.*` stays valid, and the retired Permission grants nothing. */
   "equity", "subscriptions", "budgets", "imports", "sources", "jobs",
   "ai", "profile",
-  /* #46: the Tax pack. Its own family, because a token that may read the
-     portfolio is not thereby one that may read what the reader files. */
-  "tax",
+  /* `tax` WAS HERE and was retired with the Tax pack (#177), as `goals` was:
+     a stored token that still names `khipu.tax.*` stays valid and grants nothing. */
   /* #152: Wrapped. Its own family, because the year's story is a summary of
      everything else, and a token that may read one feature is not thereby one that
      may read the year. */

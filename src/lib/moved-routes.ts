@@ -59,6 +59,12 @@ export interface MovedRoute {
    * with `:path*`, which matches zero or more segments, so the bare path moves too.
    */
   subtree?: true;
+  /**
+   * THE PATH AND EVERY PATH BELOW IT LAND ON `to` ITSELF (#177), for a removed section
+   * whose dynamic children have no new home each: `/tax/2025/investments` lands on `/`,
+   * where a `subtree` move would carry the rest along to a 404 at `/2025/investments`.
+   */
+  collapse?: true;
 }
 
 /* The moves the redesign makes are added by the tickets that move them
@@ -101,6 +107,10 @@ export const MOVED_ROUTES: readonly MovedRoute[] = [
   { from: "/goals", to: "/" },
   { from: "/goals/retirement", to: "/" },
   { from: "/insurance", to: "/" },
+  /* THE TAX PACK LEFT CORE (#177, ADR-0044): its years, their readings, the print sheet
+     and the export all land on the Overview. Collapsed, because a Tax year has no home
+     to carry its path to. */
+  { from: "/tax", to: "/", collapse: true },
 ];
 
 /** One Next `redirects()` entry per move: permanent, query string carried by Next. */
@@ -110,7 +120,7 @@ export function movedRedirects(
   source: string; destination: string; permanent: true; has?: { type: "query"; key: string }[];
 }[] {
   return moves.map((m) => ({
-    source: m.subtree ? `${m.from}/:path*` : m.from,
+    source: m.subtree || m.collapse ? `${m.from}/:path*` : m.from,
     destination: m.subtree ? `${m.to}/:path*` : m.to,
     permanent: true,
     ...(m.whenQuery ? { has: [{ type: "query" as const, key: m.whenQuery }] } : {}),
@@ -132,7 +142,7 @@ export function movedRouteProblems(
 ): string[] {
   const problems: string[] = [];
   const froms = new Set<string>();
-  for (const { from, to, whenQuery, subtree } of moves) {
+  for (const { from, to, whenQuery, subtree, collapse } of moves) {
     if (!from.startsWith("/") || !to.startsWith("/")) problems.push(`${from} -> ${to}: paths start with "/"`);
     if (PATTERN_SYNTAX.test(from)) problems.push(`${from}: a source with pattern syntax is not an exact path`);
     if (whenQuery !== undefined && PATTERN_SYNTAX.test(whenQuery)) {
@@ -148,8 +158,9 @@ export function movedRouteProblems(
     /* A SUBTREE SHADOWS EVERYTHING UNDER IT, so a page left down there is the same fault. And
        it carries no condition: `has` would have to hold for every child, which is a second
        kind of move nobody has asked for. */
-    if (subtree && routeBelow(from)) problems.push(`${from}: still has a page below it, so the subtree redirect would shadow it`);
-    if (subtree && whenQuery !== undefined) problems.push(`${from}: a subtree move cannot be conditional on a query`);
+    if ((subtree || collapse) && routeBelow(from)) problems.push(`${from}: still has a page below it, so the subtree redirect would shadow it`);
+    if ((subtree || collapse) && whenQuery !== undefined) problems.push(`${from}: a subtree move cannot be conditional on a query`);
+    if (subtree && collapse) problems.push(`${from}: a move either carries its subtree or collapses it, not both`);
     if (!routeExists(to)) problems.push(`${from} -> ${to}: ${to} is not a route`);
   }
   for (const { from, to } of moves) {

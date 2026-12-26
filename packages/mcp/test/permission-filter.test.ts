@@ -128,3 +128,11 @@ test("THE GOAL TOOLS ARE NOT REGISTERED, AND get_signals STILL IS", async () => 
   }
   assert.ok(names.includes("get_signals"));
 });
+
+/* TAX LEFT CORE (#177), and `get_tax_pack` with it. `khipu.tax.read` is no Permission
+   any more, so a token reading everything is the widest one there is to ask with. */
+test("get_tax_pack IS NOT REGISTERED", async () => {
+  const names = await namesFor(["khipu.read"]);
+  assert.ok(!names.includes("get_tax_pack"), "get_tax_pack is not listed");
+  assert.ok(!TOOLS.some((t) => t.name === "get_tax_pack"), "get_tax_pack is not in TOOLS");
+});

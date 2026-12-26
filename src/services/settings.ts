@@ -41,7 +41,7 @@ import { getProfile } from "@/lib/profile";
 import { listConnections } from "@/lib/sources/credentials";
 import { ADAPTERS } from "@/lib/sources/registry";
 import { isApiAdapter, type SourceAdapter } from "@/lib/sources/types";
-import { jurisdictionOptions, JURISDICTIONS } from "@/lib/tax/registry";
+import { countryOptions, NO_COUNTRY } from "@/lib/countries";
 import { defineOperation, type Ctx } from "./operation";
 import { getBankApplication, type BankApplicationView } from "./bank-application";
 import { bankConnectReadiness, listBankConnections, type BankConnectReadiness, type BankConnections } from "./bank-connections";
@@ -85,9 +85,8 @@ export type SettingsPanelData =
   | {
     panel: "situation";
     profile: Awaited<ReturnType<typeof getProfile>>;
-    jurisdictions: ReturnType<typeof jurisdictionOptions>;
-    /** What to ask per residence, by pack code. */
-    fieldsByCode: Record<string, (typeof JURISDICTIONS)[number]["fields"]>;
+    /** The residence picker's options: "Not specified" (`NO_COUNTRY`) first, then every country. */
+    countries: Array<{ code: string; name: string }>;
     /** What Budget reads as take-home pay when none is set: a figure or why there is none (khipu-private#438). */
     inferredTakeHome: TakeHomeInference;
   }
@@ -131,8 +130,7 @@ export const getSettings = defineOperation({
         const [profile, inferredTakeHome] = await Promise.all([getProfile(scope), inferTakeHomePay(scope)]);
         return {
           panel: "situation", profile,
-          jurisdictions: jurisdictionOptions(),
-          fieldsByCode: Object.fromEntries(JURISDICTIONS.map((j) => [j.code, j.fields])),
+          countries: [{ code: NO_COUNTRY, name: "Not specified" }, ...countryOptions()],
           inferredTakeHome,
         };
       }

@@ -2219,77 +2219,6 @@ export const pensions = sqliteTable("pensions", {
   note: text("note"),
 });
 
-/* ---------------------------------------------------------------------------
-   THE TAX PACK'S READER STATE (#46, ADR-0036). Three small tables, and not one
-   of them holds a figure Khipu derived: a Form input is recomputed from the
-   transactions on every read, so these keep only what the reader SAID.
-
-   `tax_residences`: where the reader lived for tax in one Tax year. A pack is
-   built under its year's residence; the open year falls back to the profile's
-   when no row exists, and an earlier year with no row has no pack. A year marked
-   `changed_residence` is unsupported and shows no figures.
-
-   `tax_line_marks` and `tax_document_marks` are keyed by PACK, the jurisdiction
-   and the year together, because a line key means something only within the
-   pack that declared it: the same key under another country's forms is another
-   line. `override` is a Line override, the reader's own figure, which outranks
-   the derived one and is shown beside it; null means none.
---------------------------------------------------------------------------- */
-export const taxResidences = sqliteTable("tax_residences", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  year: integer("year").notNull(),
-  /** ISO 3166-1 alpha-2. */
-  country: text("country").notNull(),
-  changedResidence: integer("changed_residence", { mode: "boolean" }).notNull().default(false),
-}, (t) => [uniqueIndex("tax_residences_user_year").on(t.userId, t.year)]);
-
-export const taxLineMarks = sqliteTable("tax_line_marks", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  jurisdiction: text("jurisdiction").notNull(),
-  year: integer("year").notNull(),
-  lineKey: text("line_key").notNull(),
-  entered: integer("entered", { mode: "boolean" }).notNull().default(false),
-  override: real("override"),
-}, (t) => [uniqueIndex("tax_line_marks_user_pack_line").on(t.userId, t.jurisdiction, t.year, t.lineKey)]);
-
-export const taxDocumentMarks = sqliteTable("tax_document_marks", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  jurisdiction: text("jurisdiction").notNull(),
-  year: integer("year").notNull(),
-  documentKey: text("document_key").notNull(),
-  gathered: integer("gathered", { mode: "boolean" }).notNull().default(false),
-  note: text("note"),
-}, (t) => [uniqueIndex("tax_document_marks_user_pack_doc").on(t.userId, t.jurisdiction, t.year, t.documentKey)]);
-
-/* --- #51 FILED SNAPSHOTS: the one tax table that HOLDS a derived figure --------
-   Marking a pack Filed stores the Form inputs as they stood that day, and this is
-   the exception to "a Form input is recomputed on every read" on purpose
-   (ADR-0008, a history the inputs cannot give back): once a re-import moves a
-   figure, the figure that was filed is gone from the transactions, and "changed
-   since filed" has nothing to compare against. The ADR's second condition holds
-   in a different shape here: an import must NOT refresh it, because refreshing it
-   would erase exactly the difference it exists to show. Deleting the row loses
-   only the past it recorded, never a figure the app cannot recompute; unfiling
-   does exactly that.
-
-   `inputs` is JSON, `{ [lineKey]: { figure, derived } }`, each a number or null
-   (withheld). One row per pack, keyed like the marks. `filed_on` is an ISO date. */
-export const taxFiledSnapshots = sqliteTable("tax_filed_snapshots", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  jurisdiction: text("jurisdiction").notNull(),
-  year: integer("year").notNull(),
-  filedOn: text("filed_on").notNull(),
-  inputs: text("inputs").notNull(),
-  /* --- #61 --- The occupation the pack was prepared under; null when none was confirmed that year. */
-  occupation: text("occupation"),
-  /* --- end #61 --- */
-}, (t) => [uniqueIndex("tax_filed_snapshots_user_pack").on(t.userId, t.jurisdiction, t.year)]);
-/* --- end #51 --- */
-
 /* --- #152 WRAPPED SNAPSHOTS (ADR-0042) ------------------------------------------
    A reader's Wrapped year, computed once when they press Wrap and never again.
 
@@ -2302,8 +2231,9 @@ export const taxFiledSnapshots = sqliteTable("tax_filed_snapshots", {
    Wrap of a wrapped year is a conflict (409), not a re-wrap. Deleting a row loses
    that year's story and nothing the app cannot recompute from the grain.
 
-   `tax_filed_snapshots` is the precedent; the difference is that a Filed pack can
-   be unfiled, and a Wrapped year cannot be unwrapped.
+   `tax_filed_snapshots` was the precedent (dropped with the Tax pack, #177); the
+   difference was that a Filed pack could be unfiled, and a Wrapped year cannot be
+   unwrapped.
 
    The row carries what it was made with, so a later Khipu can still read it:
      cutoff          the Wrapped cutoff (`MM-DD`) in force when it was wrapped
@@ -2311,8 +2241,9 @@ export const taxFiledSnapshots = sqliteTable("tax_filed_snapshots", {
      facts_version   which shape `facts` has; a new shape is a new version and the
                      reader for every version in use stays (ADR-0042, consequences)
      design_version  which design folder draws it, normally the year
-     benchmarks      JSON, the population figures in force from the reader's pack
-                     (`lib/wrapped/benchmarks.ts`); `{}` when it has none
+     benchmarks      JSON, the population figures that were in force from the
+                     reader's Tax pack when it was wrapped; `{}` when it had none,
+                     and `{}` for every year wrapped after the Tax pack left (#177)
      inputs_hash     over the facts' inputs, like `advice.inputs_hash`
      facts           JSON, every figure and the reason for each one withheld
      sync_failures   JSON, the Sources whose last sync failed, for the intro caveat */
@@ -2331,22 +2262,6 @@ export const wrappedSnapshots = sqliteTable("wrapped_snapshots", {
 }, (t) => [uniqueIndex("wrapped_snapshots_user_year").on(t.userId, t.year)]);
 /* --- end #152 --- */
 
-/* --- #61 THE YEAR'S OCCUPATION (ADR-0037) -------------------------------------
-   What the reader confirmed they did for a living IN one Tax year. The profile's
-   `occupation` is today's answer and moves whenever they edit it; this is the
-   year's own, stored by confirming (or by stating a different value for that year
-   alone) and never touched by a profile edit, so a proposal run for 2023 reads
-   what 2023 was prepared under. Keyed by year and not by jurisdiction: it is a
-   fact about the person, and a row exists only once confirmed (no row = not yet
-   confirmed, which is different from confirmed-as-nothing). */
-export const taxOccupations = sqliteTable("tax_occupations", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  year: integer("year").notNull(),
-  occupation: text("occupation").notNull(),
-}, (t) => [uniqueIndex("tax_occupations_user_year").on(t.userId, t.year)]);
-/* --- end #61 --- */
-
 /**
  * The account holder's own settings.
  *
@@ -2356,35 +2271,22 @@ export const taxOccupations = sqliteTable("tax_occupations", {
  * was described to the model with the same nationality and residence, and
  * every figure was labelled EUR whatever currency they actually held.
  *
- * `residence` selects a jurisdiction pack (see src/lib/tax). Leaving it unset
- * is a supported, safe state: the analysis then says nothing about tax at all
- * rather than guessing a country.
+ * `residence` is a plain fact about the reader. It selected a jurisdiction pack
+ * until the Tax pack left core (#177, ADR-0044); nothing in core reasons about
+ * tax from it now. The marginal rate, its source and the pack's answers
+ * (`tax_inputs`) went with it.
  */
 export const meta = sqliteTable("meta", {
   /**
    * One profile row per user. Was `id: 1`, hardcoded in four places — the
-   * second user's save overwrote the first's currency, residence, tax inputs
-   * and every preference.
+   * second user's save overwrote the first's currency, residence and every
+   * preference.
    */
   userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
   /** Reporting currency. Everything is converted into this. */
   currency: text("currency").notNull().default("EUR"),
-  /** ISO 3166-1 alpha-2 tax residence, or null for "do not reason about tax". */
+  /** ISO 3166-1 alpha-2 country of residence, or null when the reader has not said. */
   residence: text("residence"),
-  /**
-   * Marginal rate as a percentage.
-   *
-   * Normally DERIVED from `taxInputs` via the jurisdiction pack rather than
-   * typed in — asking someone for "44.31" is asking them to do the app's work
-   * from inputs they already gave it. Kept as a column so a user who knows
-   * better than the estimate can override it, and so the value is stable even
-   * if a pack's brackets change mid-year.
-   */
-  marginalRate: real("marginal_rate"),
-  /** "derived" | "manual" — whether to recompute on the next settings save. */
-  marginalRateSource: text("marginal_rate_source").notNull().default("derived"),
-  /** Answers to the jurisdiction pack's own questions, as JSON. */
-  taxInputs: text("tax_inputs"),
   /** Everything under Preferences, as JSON. See src/lib/profile.ts. */
   preferences: text("preferences"),
   /** Free-text detail the user wants the analysis to know. Optional. */

@@ -409,7 +409,8 @@ export const financeSchema = z.object({
     owner: z.string().optional(),
     currency: z.string().length(3).default("EUR"),
     updatedAt: isoDate.optional(),
-    /** Marginal tax rate as a percentage — used for after-tax framing. */
+    /** Accepted so an older dashboard file still parses, and ignored: the marginal
+        rate left with the Tax pack (#177), and nothing stores it now. */
     marginalRate: z.number().optional(),
     /**
      * The user's thresholds, carried alongside the figures.

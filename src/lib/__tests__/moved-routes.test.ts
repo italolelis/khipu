@@ -164,3 +164,29 @@ test("/insights/wrapped AND EVERYTHING BELOW IT MOVED TO /account/wrapped (#172)
   assert.ok(!routeBelow("/insights/wrapped"), "no page is left under the old prefix");
   assert.ok(routeExists("/account/wrapped/2026") && routeExists("/account/wrapped/2026/share"));
 });
+
+test("A MOVE CAN COLLAPSE ITS SUBTREE ONTO ONE PAGE: the path and every path below it land on `to` itself (#177)", () => {
+  /* A removed section with dynamic children (`/tax/2025/investments`) has no new home for
+     each child, so carrying the rest of the path along would land on `/2025/investments`,
+     a 404. `collapse` sends every one of them to `to` exactly. */
+  assert.deepEqual(movedRedirects([{ from: "/old", to: "/cashflow", collapse: true }]), [
+    { source: "/old/:path*", destination: "/cashflow", permanent: true },
+  ]);
+  assert.deepEqual(movedRouteProblems([{ from: "/old", to: "/cashflow", collapse: true }], routeExists), []);
+  assert.match(
+    movedRouteProblems([{ from: "/equity", to: "/cashflow", collapse: true }], routeExists, routeBelow).join("\n"),
+    /page below it/,
+  );
+  assert.match(
+    movedRouteProblems([{ from: "/old", to: "/cashflow", collapse: true, subtree: true }], routeExists).join("\n"),
+    /both/,
+  );
+});
+
+test("/tax AND EVERYTHING BELOW IT REDIRECT TO / (#177)", () => {
+  /* The Tax pack left core (ADR-0044) and has no new home, so a Tax year, its readings and
+     its print sheet all land on the Overview rather than a 404. */
+  assert.deepEqual(MOVED_ROUTES.find((m) => m.from === "/tax"), { from: "/tax", to: "/", collapse: true });
+  assert.ok(movedRedirects().some((r) => r.source === "/tax/:path*" && r.destination === "/" && r.permanent));
+  assert.ok(!routeExists("/tax") && !routeBelow("/tax"), "no page is left under /tax");
+});

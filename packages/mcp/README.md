@@ -30,7 +30,6 @@ and audit trail apply. Why it is built that way: `docs/adr/0012-the-mcp-server-i
 | `get_rule_drift` | How many transactions the rules would re-file now. | `khipu.rules.read` |
 | `list_properties` | Properties with their loans; figures known or withheld. | `khipu.property.read` |
 | `get_equity_summary` | Employer equity: scenario, realised and owed, kept apart. Optional `employer_id`. | `khipu.equity.read` |
-| `get_tax_pack` | One Tax year's Form inputs, keyed to form and line, each known or withheld, with any Line override beside Khipu's figure. Never the tax owed. Optional `year`. | `khipu.tax.read` |
 | `get_job` | A background job's state, phase, message and result link, by id. | `khipu.jobs.read` |
 | `get_wrapped` | One wrapped year (`year`), frozen as it was computed the day it was wrapped; withheld figures carry their reason. A year before the Wrapped cutoff, or not wrapped yet, is an error saying which. | `khipu.wrapped.read` |
 | `wrap_year` | Wrap a year: a last sync and price refresh where the token may, then the facts, frozen for good. Returns the job. Asks the owner first, because a year is wrapped once. | `khipu.wrapped.write` |

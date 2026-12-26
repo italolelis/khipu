@@ -10,7 +10,6 @@ import { getProfile, profileBrief } from "@/lib/profile";
 import { getCredentials, hasCredentials } from "@/lib/sources/credentials";
 import { validateFinding, type Verdict } from "./validate";
 import type { Scope } from "@/lib/scope";
-import { taxBrief } from "@/lib/tax/registry";
 import { portfolioHoldings } from "@/lib/selectors";
 import { money } from "@/lib/format";
 import { ownTransfersNote } from "@/lib/own-transfers";
@@ -364,7 +363,10 @@ async function buildPrompt(scope: Scope): Promise<{ user: string; hash: string }
     `  ${profileBrief(p)}`,
     ``,
     `TAX CONTEXT`,
-    taxBrief(p.residence),
+    /* The jurisdiction packs left core (#177), the XX fallback with them; this is what
+       that fallback told the model, now for every reader. */
+    `Khipu holds no tax rules for this person. Say nothing about tax: no allowance, rate, `
+      + `deadline or form, however confident you are about their country.`,
     ``,
     ...(brief ? [brief, ``] : [`No securities are held, so there is no portfolio to review.`, ``]),
     `Produce three to five actions. Fewer only if there genuinely is nothing else worth doing.`,

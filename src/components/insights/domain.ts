@@ -1,4 +1,4 @@
-import { Award, Banknote, Building2, ChartPie, Database, Landmark, Receipt, Repeat } from "lucide-react";
+import { Award, Banknote, Building2, ChartPie, Database, Receipt, Repeat } from "lucide-react";
 import type { Domain } from "@/lib/signals";
 
 /* ---------------------------------------------------------------------------
@@ -14,7 +14,7 @@ import type { Domain } from "@/lib/signals";
 --------------------------------------------------------------------------- */
 
 export const DOMAIN_ICON: Record<Domain, typeof Banknote> = {
-  cash: Banknote, portfolio: ChartPie, tax: Landmark, income: Receipt,
+  cash: Banknote, portfolio: ChartPie, income: Receipt,
   /* The same mark the Subscriptions rail row carries, deliberately: a reader
      who follows one of these rows lands on that page. */
   commitments: Repeat,
@@ -27,7 +27,7 @@ export const DOMAIN_ICON: Record<Domain, typeof Banknote> = {
 };
 
 export const DOMAIN_LABEL: Record<Domain, string> = {
-  cash: "Cash", portfolio: "Portfolio", tax: "Tax", income: "Income",
+  cash: "Cash", portfolio: "Portfolio", income: "Income",
   commitments: "Commitments", data: "Data",
   property: "Property", equity: "Equity",
 };

@@ -1,9 +1,7 @@
 import { invalidate } from "@/lib/cache";
 import { DEFAULT_PREFERENCES, effectiveHorizon, type Preferences } from "@/lib/preferences";
 import { today } from "@/lib/subscriptions/cadence";
-import { getJurisdiction } from "@/lib/tax/registry";
 import type { Scope } from "@/lib/scope";
-import type { MarginalEstimate, TaxAnswers } from "@/lib/tax/types";
 
 export { DEFAULT_PREFERENCES } from "@/lib/preferences";
 export type { Preferences, RiskTolerance } from "@/lib/preferences";
@@ -12,21 +10,16 @@ export type { Preferences, RiskTolerance } from "@/lib/preferences";
    The user profile.
 
    One place that answers "who is this, and what do they want the numbers to
-   mean". Three groups, and the split matters:
+   mean". Two groups, and the split matters:
 
      IDENTITY    currency, residence. Changes what figures ARE.
-     TAX         the jurisdiction pack's own questions. Changes what they imply.
      PREFERENCES thresholds and display. Changes what counts as worth flagging.
 
-   Two principles keep this from becoming a chore:
+   A third group, the jurisdiction pack's tax questions and the marginal rate
+   derived from them, left with the Tax pack (#177, ADR-0044). Residence stays
+   as a plain fact about the reader: nothing in core reasons about tax from it.
 
-   1. ASK FOR INPUTS, NOT ANSWERS. The marginal tax rate is derived from things
-      the user knows — roughly what they earn, whether they are jointly
-      assessed, whether they pay church tax — rather than typed in. Nobody
-      knows their marginal rate off-hand, and the ones who think they do are
-      usually quoting their bracket rather than their rate.
-
-   2. EVERY FIELD HAS A DEFENSIBLE DEFAULT. A profile that is entirely
+   EVERY FIELD HAS A DEFENSIBLE DEFAULT. A profile that is entirely
       untouched must still produce a working app. Preferences are therefore
       merged over defaults, so a key added in a later version appears without a
       migration and an old stored blob never breaks.
@@ -47,9 +40,8 @@ export type Profile = {
   /** Read-only here — it comes from the Auth0 account. Edit it under Account, behind the avatar menu. */
   owner: string | null;
   currency: string;
-  /** ISO 3166-1 alpha-2, or null for "do not reason about tax". */
+  /** ISO 3166-1 alpha-2 country of residence, or null when the reader has not said. */
   residence: string | null;
-  taxAnswers: TaxAnswers;
   taxNotes: string | null;
   /**
    * What the reader does for a living, in their words, or null (#57, ADR-0037). An
@@ -59,11 +51,6 @@ export type Profile = {
    */
   occupation: string | null;
   preferences: Preferences;
-  /** The rate actually in use, whether derived or overridden. */
-  marginalRate: number | null;
-  marginalRateSource: "derived" | "manual";
-  /** Present when the rate was derived, so the UI can show its workings. */
-  estimate: MarginalEstimate | null;
 };
 
 const parseJson = <T,>(raw: string | null | undefined, fallback: T): T => {
@@ -89,8 +76,7 @@ const parseJson = <T,>(raw: string | null | undefined, fallback: T): T => {
  *
  * IT READS THE ROW AND NOT THE `Profile`, which is the whole of why it is a
  * second function rather than reaching for `.currency` on one. A `Profile` also
- * needs the `users` row and runs the jurisdiction pack's estimator; the rollup
- * wants three letters. One query, no estimator.
+ * needs the `users` row; the rollup wants three letters. One query.
  */
 export async function getBaseCurrency(scope: Scope): Promise<string> {
   return (await scope.store.meta.read())?.currency ?? DEFAULT_CURRENCY;
@@ -110,51 +96,24 @@ export async function getProfile(scope: Scope): Promise<Profile> {
     scope.store.users.current(),
   ]);
   const residence = m?.residence ?? null;
-  const taxAnswers = parseJson<TaxAnswers>(m?.taxInputs, {});
   const preferences = parseJson<Preferences>(m?.preferences, DEFAULT_PREFERENCES);
-
-  const source = (m?.marginalRateSource === "manual" ? "manual" : "derived") as "derived" | "manual";
-  const estimate = source === "derived" ? estimateMarginal(residence, taxAnswers) : null;
 
   return {
     owner: user?.name ?? user?.email ?? null,
     currency: m?.currency ?? DEFAULT_CURRENCY,
     residence,
-    taxAnswers,
     taxNotes: m?.taxNotes ?? null,
     occupation: m?.occupation ?? null,
     preferences,
-    // A derived rate is recomputed on read rather than stored, so a corrected
-    // bracket in a jurisdiction pack takes effect without anyone re-saving.
-    marginalRate: source === "manual" ? (m?.marginalRate ?? null) : (estimate?.rate ?? null),
-    marginalRateSource: source,
-    estimate,
   };
-}
-
-/** Run the jurisdiction's own estimator over the stored answers. */
-export function estimateMarginal(
-  residence: string | null, answers: TaxAnswers,
-): MarginalEstimate | null {
-  if (!residence) return null;
-  const j = getJurisdiction(residence);
-  if (!j.marginal) return null;
-  try {
-    return j.marginal(answers);
-  } catch {
-    return null;   // a broken pack must not take the settings page down
-  }
 }
 
 export type ProfilePatch = Partial<{
   currency: string;
   residence: string | null;
-  taxAnswers: TaxAnswers;
   taxNotes: string | null;
   occupation: string | null;
   preferences: Partial<Preferences>;
-  marginalRate: number | null;
-  marginalRateSource: "derived" | "manual";
 }>;
 
 export async function saveProfile(scope: Scope, patch: ProfilePatch): Promise<Profile> {
@@ -166,14 +125,7 @@ export async function saveProfile(scope: Scope, patch: ProfilePatch): Promise<Pr
     /* A blank occupation is none, whatever the caller sent: a box the reader emptied
        must read as "not said", never as an occupation of nothing. */
     occupation: patch.occupation !== undefined ? (patch.occupation?.trim() || null) : current.occupation,
-    marginalRateSource: patch.marginalRateSource ?? current.marginalRateSource,
-    taxInputs: JSON.stringify(patch.taxAnswers ?? current.taxAnswers),
     preferences: JSON.stringify({ ...current.preferences, ...(patch.preferences ?? {}) }),
-    // Only a manual rate is persisted. A derived one is recomputed on read, so
-    // storing it would let a stale copy outlive the inputs it came from.
-    marginalRate: (patch.marginalRateSource ?? current.marginalRateSource) === "manual"
-      ? (patch.marginalRate !== undefined ? patch.marginalRate : current.marginalRate)
-      : null,
     updatedAt: new Date().toISOString().slice(0, 10),
   };
 
@@ -198,12 +150,6 @@ export async function saveProfile(scope: Scope, patch: ProfilePatch): Promise<Pr
  */
 export function profileBrief(p: Profile): string {
   const bits: string[] = [`Reporting currency ${p.currency}.`];
-  if (p.marginalRate != null) {
-    bits.push(
-      `Marginal tax rate approximately ${p.marginalRate.toFixed(1)}%` +
-      (p.marginalRateSource === "derived" ? " (estimated from their stated situation)." : "."),
-    );
-  }
   bits.push(
     `Risk tolerance: ${p.preferences.riskTolerance}. ` +
     `Investment horizon: about ${effectiveHorizon(p.preferences, today()).years} years.`,

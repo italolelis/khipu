@@ -26,21 +26,19 @@ import {
 } from "@/lib/selectors";
 import type { FinanceData } from "@/lib/schema";
 import type { Preferences } from "@/lib/preferences";
-import { getJurisdiction } from "@/lib/tax/registry";
 import { today as todayIso } from "@/lib/subscriptions/cadence";
 import { categorySpikes } from "@/lib/category-spike";
 import { review as reviewCommitments } from "@/lib/subscriptions";
 import type { Insight, InsightKind } from "@/lib/subscriptions/insights";
 import { equitySignals } from "@/lib/equity-signal";
 import { listEmployers, listGrants } from "@/lib/equity-records";
-import { taxYearEndSignals } from "@/lib/tax/year-end-read";
 
 /* ---------------------------------------------------------------------------
    Signals: everything worth telling the user, computed and ranked.
 
    THE RANKING PROBLEM IS THE WHOLE PROBLEM.
 
-   Producing observations across cash, portfolio and tax is easy. Ordering them
+   Producing observations across cash, portfolio and income is easy. Ordering them
    is not: "move EUR 90,000 of idle cash" and "a position drifted three points"
    are not comparable until both carry a number. Advice that cannot be ordered
    is advice the user has to triage themselves, which is precisely what makes
@@ -67,9 +65,10 @@ import { taxYearEndSignals } from "@/lib/tax/year-end-read";
    engine that followed added one pure module and touched none of the rendering,
    the wire form or the icon maps. `buildSignals` now emits both
    (`lib/property/signal.ts`, `lib/equity-signal.ts`); a further area is added
-   the same way. `retirement` went with Goals and the Retirement reading (#173). */
+   the same way. `retirement` went with Goals and the Retirement reading (#173), and
+   `tax` with the Tax pack and its year-end findings (#177). */
 export type Domain =
-  | "cash" | "portfolio" | "tax" | "income" | "commitments" | "data"
+  | "cash" | "portfolio" | "income" | "commitments" | "data"
   | "property" | "equity";
 
 export type Signal = {
@@ -351,51 +350,6 @@ async function buildSignals(scope: Scope): Promise<SignalReport> {
     });
   }
 
-  /* ---------------------------------- tax --------------------------------- */
-
-  const dividends = await analyseDividends(scope, pf.total);
-  const jurisdiction = getJurisdiction(profile.residence);
-  const allowance = jurisdiction.allowances[0];
-
-  if (allowance?.amount && dividends.projected12 > 0 && profile.residence) {
-    const unused = allowance.amount - dividends.projected12;
-    if (unused > allowance.amount * 0.25) {
-      out.push({
-        id: "allowance-unused",
-        domain: "tax",
-        title: `${allowance.localName ?? allowance.label} largely unused`,
-        detail:
-          `Projected investment income is ${money(dividends.projected12)} against an allowance of ` +
-          `${allowance.currency ?? currency} ${allowance.amount.toLocaleString("en-US")}. ` +
-          `${money(unused)} of tax-free room goes unused this year.`,
-        action:
-          "Tax-free room does not carry forward. Distributing funds or interest-bearing " +
-          "cash held inside the allowance costs nothing to use.",
-        href: "/settings",
-        severity: "low",
-        basedOn: [`projected dividends ${money(dividends.projected12)}`,
-                  `allowance ${allowance.amount}`],
-      });
-    } else if (unused < 0) {
-      // Above the allowance the excess is taxed, so the saving from a filed
-      // exemption order is real money and can be ranked.
-      const taxed = -unused;
-      const rate = 26.375;   // flat investment-income rate where one applies
-      out.push({
-        id: "allowance-exceeded",
-        domain: "tax",
-        title: `Investment income above the ${allowance.localName ?? allowance.label}`,
-        detail:
-          `Projected ${money(dividends.projected12)} against an allowance of ` +
-          `${allowance.amount.toLocaleString("en-US")}. About ${money(taxed)} is taxable.`,
-        action: allowance.note,
-        href: "/settings",
-        annualValue: taxed * (rate / 100),
-        basedOn: [`projected ${money(dividends.projected12)}`, `allowance ${allowance.amount}`],
-      });
-    }
-  }
-
   /* -------------------------------- income -------------------------------- */
 
   if (m && !m.savingsWithheld && m.surplus > 0 && m.savingsRate < prefs.targetSavingsRate) {
@@ -591,15 +545,6 @@ async function buildSignals(scope: Scope): Promise<SignalReport> {
     const [employers, grants] = await Promise.all([listEmployers(scope), listGrants(scope)]);
     out.push(...equitySignals(grants, employers, todayIso()));
   }
-
-  /* ------------------------------ tax year-end ----------------------------- */
-
-  /* DATED THINGS TO DO BEFORE A DATE, from the residence's Tax pack: a loss
-     certificate request, next year's allowance split, a coin lot's one-year mark.
-     Each is gone the day after its date and none carries an annual value, so they
-     reach `worthAttention` and never the headline total. A residence with no forms
-     yields none: `lib/tax/year-end.ts`. */
-  out.push(...await taxYearEndSignals(scope, todayIso()));
 
   /* -------------------------------- ranking ------------------------------- */
 

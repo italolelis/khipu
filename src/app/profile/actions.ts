@@ -1,7 +1,6 @@
 "use server";
 import { currentScope } from "@/lib/auth/current";
 import type { RailState } from "@/lib/preferences";
-import type { MarginalEstimate } from "@/lib/tax/types";
 import { OperationRefused, sessionContext } from "@/services/operation";
 import {
   completeFirstRun, setRailState as setRail, updateProfile, type ProfilePatch,
@@ -31,10 +30,8 @@ export async function completeFirstRunAction(
    file also holds `setCategory`, which reaches the transactions actions, and a
    moved feature's adapter directory may import only its Service.
 
-   Takes a structured patch rather than a FormData because the tax section is
-   dynamic: the fields depend on the selected jurisdiction, so the server cannot
-   know their names ahead of time. What is allowed in the patch, and the marginal
-   rate's 0-100 bound, are `updateProfile`'s.
+   Takes a structured patch rather than a FormData: each card builds its own
+   (`lib/profile-cards.ts`), and what is allowed in it is `updateProfile`'s.
 
    A PARTIAL PATCH, AND NO `revalidatePath` (khipu-private#436). Each card on Your situation sends
    only its own members and `updateProfile` merges them, so this takes whatever subset
@@ -43,20 +40,11 @@ export async function completeFirstRunAction(
    action's reply wait for the whole dashboard to re-render.
 --------------------------------------------------------------------------- */
 
-export async function saveProfileAction(patch: ProfilePatch): Promise<{
-  ok: boolean; message: string; estimate?: MarginalEstimate | null;
-}> {
+export async function saveProfileAction(patch: ProfilePatch): Promise<{ ok: boolean; message: string }> {
   const scope = await currentScope();
   try {
-    const { profile: saved } = await updateProfile(sessionContext(scope), patch);
-    const rate = saved.marginalRate;
-    return {
-      ok: true,
-      message: rate != null
-        ? `Saved. Marginal rate ${rate.toFixed(1)}%${saved.marginalRateSource === "derived" ? " (estimated)" : ""}.`
-        : "Saved.",
-      estimate: saved.estimate,
-    };
+    await updateProfile(sessionContext(scope), patch);
+    return { ok: true, message: "Saved." };
   } catch (e) {
     if (e instanceof OperationRefused) return { ok: false, message: e.message };
     throw e;
@@ -72,8 +60,7 @@ export async function saveProfileAction(patch: ProfilePatch): Promise<{
  *
  * Its own action rather than `saveProfileAction`, because it sends only its own
  * member: the input is a rail state, so a caller cannot slip another preference in
- * through a display toggle, and `saveProfileAction`'s reply (the marginal-rate
- * estimate) is of no use here. The rail has already moved on the client; this is a
+ * through a display toggle. The rail has already moved on the client; this is a
  * note for the next visit, paired with `useRefresh()` (AGENTS.md § Performance, rule 3).
  */
 export async function setRailState(rail: RailState): Promise<{ ok: true }> {
@@ -90,7 +77,7 @@ export async function setRailState(rail: RailState): Promise<{ ok: true }> {
  * not a patch a caller composes. The page
  * pairs it with `useRefresh()` (AGENTS.md § Performance, rule 3). Through
  * `updateProfile`, so there is still one write path, and a partial patch merges
- * over what is stored, so it cannot clobber the tax answers or the other switches.
+ * over what is stored, so it cannot clobber the other switches.
  *
  * NOT `privacyMode` and NOT `compactNumbers`: the first is the eye's
  * (`setPrivacyMode`), and the second does nothing yet (ROADMAP § 4), so the page

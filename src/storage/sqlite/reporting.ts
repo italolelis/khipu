@@ -52,7 +52,6 @@ import type {
   ClaimCount,
   /* -- wip/147-portfolio -- */
   DividendPaymentRow,
-  TaxIncomeRow,
   PerformanceIncome,
   SecurityTrade,
   UncategorisedSpend,
@@ -621,13 +620,6 @@ export function sqliteReporting(userId: UserId): Reporting {
       return db.$client.prepare(queries("dividend-payments"))
         .all({ userId }) as DividendPaymentRow[];
     },
-
-    /* --- #47 --- */
-    async taxIncome(): Promise<TaxIncomeRow[]> {
-      return db.$client.prepare(queries("tax-income"))
-        .all({ userId }) as TaxIncomeRow[];
-    },
-    /* --- end #47 --- */
 
     async uncategorisedSpend(brokers: readonly string[]): Promise<UncategorisedSpend> {
       return db.$client.prepare(queries("uncategorised-spend"))

@@ -461,7 +461,7 @@ export const seedFromDashboardFile = defineOperation<{ raw: unknown; fileName: s
     // `owner` lives on the identity (users.name); `ensure` writes only a supplied field.
     if (d.meta.owner) await scope.store.users.ensure({ name: d.meta.owner });
     await scope.store.meta.save({
-      currency: d.meta.currency, marginalRate: d.meta.marginalRate,
+      currency: d.meta.currency,
       updatedAt: d.meta.updatedAt,
     });
 

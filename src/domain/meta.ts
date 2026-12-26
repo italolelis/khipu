@@ -31,31 +31,26 @@
 /**
  * The `meta` row for one user, unparsed.
  *
- * `taxInputs` AND `preferences` ARE STRINGS HERE, AND DELIBERATELY. They are
- * JSON text columns on both adapters, and the port's job is to say so: parsing
+ * `preferences` IS A STRING HERE, AND DELIBERATELY. It is a
+ * JSON text column on both adapters, and the port's job is to say so: parsing
  * them behind the adapter would mean a malformed blob failed inside storage,
  * where the only available answer is to throw, rather than inside
  * `src/lib/profile.ts`, which falls back to the defaults on the principle that
  * "a profile that is entirely untouched must still produce a working app". A
  * blob corrupted by hand must not take the settings page down.
  *
- * EVERY FIELD IS NULLABLE EXCEPT THE TWO THE SCHEMA DEFAULTS, which is the
- * row as stored rather than the row as wished for. `currency` and
- * `marginalRateSource` are `NOT NULL DEFAULT` in both schemas; the rest are
- * genuinely absent until somebody fills the form in.
+ * EVERY FIELD IS NULLABLE EXCEPT THE ONE THE SCHEMA DEFAULTS, which is the
+ * row as stored rather than the row as wished for. `currency` is
+ * `NOT NULL DEFAULT` in both schemas; the rest are genuinely absent until
+ * somebody fills the form in. (`marginal_rate`, its source and `tax_inputs`
+ * were dropped with the Tax pack, #177.)
  */
 export type StoredMeta = {
   userId: string;
   /** ISO 4217. `EUR` by schema default, never null. */
   currency: string;
-  /** ISO 3166-1 alpha-2, or null for "do not reason about tax". */
+  /** ISO 3166-1 alpha-2 country of residence, or null when the reader has not said. */
   residence: string | null;
-  /** A percentage, not a fraction. Only ever stored when it was typed in. */
-  marginalRate: number | null;
-  /** `derived` or `manual`. `derived` by schema default, never null. */
-  marginalRateSource: string;
-  /** JSON: the jurisdiction pack's own answers. Null until one is answered. */
-  taxInputs: string | null;
   /** JSON: everything under Preferences. Null until one is changed. */
   preferences: string | null;
   taxNotes: string | null;
@@ -72,11 +67,10 @@ export type StoredMeta = {
  * the wrong one unwritable — `./store.ts` argues it in full.
  *
  * THE COLUMNS ARE WHAT ARRIVE, NOT A `ProfilePatch`. `src/lib/profile.ts` has
- * its own patch type in the shape the settings form posts — nested tax answers,
- * partial preferences to be merged over what is stored. Flattening that into
- * columns is policy: it is where "a derived rate is not persisted" is decided,
- * and where a partial preferences object is merged rather than replacing the
- * blob. That decision belongs above the port, so the port takes the result of
+ * its own patch type in the shape the settings form posts — partial
+ * preferences to be merged over what is stored. Flattening that into columns is
+ * policy: it is where a partial preferences object is merged rather than
+ * replacing the blob. That decision belongs above the port, so the port takes the result of
  * it.
  */
 export type MetaPatch = Partial<Omit<StoredMeta, "userId">>;

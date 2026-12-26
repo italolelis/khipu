@@ -284,7 +284,7 @@ test("A COIN IS A QUANTITY IN COIN UNITS, under a heading that does not say Shar
     lots: {
       "coin:BTC": [{
         date: "2024-03-11", quantity: 0.00456422, unitCost: 43_842,
-        heldDays: 901, passed: true,
+        heldDays: 901,
       }],
     },
   }));
@@ -411,7 +411,7 @@ const READING_BODY: Record<string, () => string> = {
   crypto: () => draw({
     reading: "crypto",
     data: coinData(),
-    lots: { "coin:BTC": [{ date: "2024-03-11", quantity: 0.5, unitCost: 36_000, heldDays: 901, passed: true }] },
+    lots: { "coin:BTC": [{ date: "2024-03-11", quantity: 0.5, unitCost: 36_000, heldDays: 901 }] },
   }),
   /* A week, so the market is neither open nor closed and the status says only when
      the latest trade was; two positions, so the table has rows and a footer. */

@@ -68,7 +68,7 @@ import { AGGREGATOR_ROUTE, importingConnections } from "@/domain/connections";
 import type { PsuHeaders } from "@/lib/aggregators/types";
 /* --- end #153 --- */
 /* --- #158 --- */
-import { benchmarksFor, readBenchmarks, type WrappedBenchmarks } from "@/lib/wrapped/benchmarks";
+import { NO_BENCHMARKS, readBenchmarks, type WrappedBenchmarks } from "@/lib/wrapped/benchmarks";
 /* --- end #158 --- */
 /* --- #160 --- */
 import { isShareCard, shareInputs, type ShareInputs } from "@/lib/wrapped/share";
@@ -315,8 +315,9 @@ async function wrap(
      never sees again: the intro names it as a caveat for as long as the year is kept. */
   const facts = { ...computed.facts, intro: { ...computed.facts.intro, syncSkipped: sync.skipped } };
   const inputsHash = computed.inputsHash;
-  /* --- #158 --- */
-  const benchmarks = await benchmarksFor(scope, year);
+  /* --- #158 --- NO BENCHMARKS FOR A NEW YEAR (#177): the Tax pack that supplied them
+     left core. A year already wrapped keeps the ones it froze. */
+  const benchmarks = NO_BENCHMARKS;
   /* --- end #158 --- */
   const stored = await scope.store.wrapped.insert({
     year, cutoff: cutoff.text, generatedAt: nowSeconds(), factsVersion: FACTS_VERSION,

@@ -210,17 +210,18 @@ test("A COST UNDER THE WRONG PROPERTY IS 404, AND PATCH AND DELETE WORK UNDER TH
 
 /* --------------------------------- proposals ------------------------------- */
 
-test("PROPOSALS: AN UNKNOWN KEY CANNOT BE ACCEPTED, A DISMISSAL IS IDEMPOTENT AND CAN BE TAKEN BACK", async () => {
+test("PROPOSALS: A COST PROPOSAL CANNOT BE ACCEPTED ANY MORE, A DISMISSAL IS IDEMPOTENT AND CAN BE TAKEN BACK", async () => {
   const { headers, id } = await withProperty();
   const read = await callApi("GET", `/api/properties/${id}/cost-proposals`, { headers });
   assert.equal(read.status, 200);
-  assert.deepEqual(read.body, { proposals: [], dismissed: [], series: [] });
+  assert.deepEqual(read.body, { dismissed: [], series: [] });
 
+  /* Statutory cost detection left with the jurisdiction packs (#177), and its
+     acceptance with it: the route is gone, not refusing. */
   const accept = await callApi("POST", `/api/properties/${id}/cost-proposals/${encodeURIComponent("tx:999999")}/acceptances`, {
     headers, json: { kind: "notary" },
   });
-  assert.equal(accept.status, 422);
-  assert.match((accept.body as { detail: string }).detail, /no longer being proposed/);
+  assert.equal(accept.status, 404);
   const series = await callApi("POST", `/api/properties/${id}/instalment-series-proposals/${encodeURIComponent("series:x|y|1")}/acceptances`, {
     headers, json: { kind: "INSTALMENT" },
   });

@@ -355,7 +355,7 @@ const NEW_AREAS = [
   { domain: "equity", label: "Equity" },
 ] as const;
 
-const OLD_AREAS = ["cash", "portfolio", "tax", "income", "commitments", "data"] as const;
+const OLD_AREAS = ["cash", "portfolio", "income", "commitments", "data"] as const;
 
 /** The mark a row draws and the name it gives it, as a reader or a screen reader meets them. */
 const markOf = (domain: Signal["domain"]) => {

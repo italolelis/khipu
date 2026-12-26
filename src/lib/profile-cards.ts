@@ -1,5 +1,4 @@
 import type { Preferences, ProfilePatch } from "@/lib/profile";
-import type { TaxAnswers } from "@/lib/tax/types";
 import { DEFAULT_PREFERENCES } from "@/lib/preferences"; // khipu-private#437
 
 /* ---------------------------------------------------------------------------
@@ -71,10 +70,6 @@ export function thresholdsPatch(s: ThresholdsState): CardPatch {
 export type AboutYouState = {
   /** A country code, or "XX" for none. */
   residence: string;
-  answers: TaxAnswers;
-  manualRate: boolean;
-  /** As typed, so an empty box is distinguishable from a zero. */
-  marginalRate: string;
   taxNotes: string;
   /** As typed; blank is none. */
   occupation: string;
@@ -109,20 +104,11 @@ export function aboutYouPatch(s: AboutYouState): CardPatch {
   if (s.occupation.trim().length > OCCUPATION_MAX) {
     return refuse(`Occupation is at most ${OCCUPATION_MAX} characters.`);
   }
-  /* EMPTY IS NO RATE, NOT ZERO: a manual rate the reader never typed must not become 0%. */
-  const typed = s.marginalRate.trim();
-  /* `|| null` here read a typed 0 as empty and saved no rate; only a blank box is no rate. */
-  const rate = s.manualRate && typed !== "" ? Number(typed) : null;
-  if (rate != null && !Number.isFinite(rate)) return refuse("Marginal rate must be a number.");
-  if (rate != null && (rate < 0 || rate > 100)) return refuse("Marginal rate must be between 0 and 100.");
   return { ok: true, patch: {
     residence: s.residence === "XX" ? null : s.residence,
-    taxAnswers: s.answers,
     taxNotes: s.taxNotes.trim() || null,
     /* NULL, NOT "": over the wire only null clears, and the Operation reads blank as none too. */
     occupation: s.occupation.trim() || null,
-    marginalRateSource: s.manualRate ? "manual" : "derived",
-    marginalRate: rate,
     preferences: {
       dependants: Math.max(0, Math.round(s.dependants)),
       netMonthlyIncome: s.netMonthlyIncome,
@@ -135,48 +121,18 @@ export function aboutYouPatch(s: AboutYouState): CardPatch {
 }
 
 /* ---------------------------------------------------------------------------
-   THE ABOUT YOU CARD'S TAX LINE: residence, then the tax status the pack asked about,
-   then the rate those answers produce.
+   THE ABOUT YOU CARD'S RESIDENCE LINE: the country, named, and nothing more.
 
-   A RESIDENCE WITH NO PACK IS NAMED AND NOTHING MORE. "Tax status" and a derived rate
-   are the pack's; without one there is nothing to say that Khipu could defend, and
-   the fallback pack exists to be silent (AGENTS.md § The discipline). A rate the
-   READER typed is still shown, labelled theirs: it is their claim, not ours.
-
-   ONLY THE PACK'S CHOICE QUESTIONS ARE NAMED. A money answer is the reader's income,
-   which has no business in a line that is printed shut, and a yes/no's label is a
-   question rather than a status.
+   IT WAS A TAX LINE: residence, the tax status a jurisdiction pack asked about and the
+   marginal rate those answers produced. The packs left core (#177, ADR-0044), so the
+   line names where the reader lives and says nothing about what that implies.
 --------------------------------------------------------------------------- */
 
-type Option = { value: string; label: string };
-type PackField = { key: string; type: string; label: string; options?: Option[] };
-
-export function taxLine(
-  p: {
-    residence: string | null; taxAnswers: TaxAnswers;
-    marginalRate: number | null; marginalRateSource: "derived" | "manual";
-  },
-  jurisdictions: Array<{ code: string; name: string }>,
-  fieldsByCode: Record<string, readonly PackField[]>,
+export function residenceLine(
+  residence: string | null, countries: ReadonlyArray<{ code: string; name: string }>,
 ): string {
-  if (!p.residence) return "No tax residence set, so the analysis will not reason about tax.";
-  const name = jurisdictions.find((j) => j.code === p.residence)?.name ?? p.residence;
-  const hasPack = p.residence in fieldsByCode;
-  const parts = [name];
-  if (hasPack) {
-    for (const f of fieldsByCode[p.residence] ?? []) {
-      if (f.type !== "choice") continue;
-      const answer = p.taxAnswers[f.key];
-      const option = f.options?.find((o) => o.value === String(answer ?? ""));
-      if (!option) continue;
-      parts.push(`${f.label.replace(/\s*\(.*\)\s*$/, "")} ${option.label.split(" — ")[0]}`);
-    }
-  }
-  if (p.marginalRate != null && (hasPack || p.marginalRateSource === "manual")) {
-    parts.push(`marginal rate ${p.marginalRate.toFixed(1)}% ` +
-      (p.marginalRateSource === "manual" ? "(set by you)" : "(estimated)"));
-  }
-  return parts.join(" · ");
+  if (!residence) return "No country of residence set.";
+  return `Lives in ${countries.find((c) => c.code === residence)?.name ?? residence}`;
 }
 
 /* ---- khipu-private#437 BEGIN: which Thresholds differ from their defaults --------------------------

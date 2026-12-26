@@ -41,7 +41,6 @@ import type {
   ClaimCount,
   /* -- wip/147-portfolio -- */
   DividendPaymentRow,
-  TaxIncomeRow,
   PerformanceIncome,
   SecurityTrade,
   UncategorisedSpend,
@@ -610,12 +609,6 @@ export function postgresReporting(userId: UserId, bound?: PoolClient): Reporting
     async dividendPayments(): Promise<DividendPaymentRow[]> {
       return read<DividendPaymentRow>(queries("dividend-payments"), [userId]);
     },
-
-    /* --- #47 --- */
-    async taxIncome(): Promise<TaxIncomeRow[]> {
-      return read<TaxIncomeRow>(queries("tax-income"), [userId]);
-    },
-    /* --- end #47 --- */
 
     async uncategorisedSpend(brokers: readonly string[]): Promise<UncategorisedSpend> {
       const [row] = await read<UncategorisedSpend>(queries("uncategorised-spend"), [userId, [...brokers]]);

@@ -24,35 +24,29 @@ const { AboutYouCard } = await import("@/components/settings/AboutYouCard");
 const { TargetsCard } = await import("@/components/settings/TargetsCard");
 const { FlagThresholdsCard } = await import("@/components/settings/FlagThresholdsCard");
 const { DEFAULT_PREFERENCES } = await import("@/lib/preferences");
-const { estimateMarginal } = await import("@/lib/profile");
-const { JURISDICTIONS } = await import("@/lib/tax/registry");
-const { jurisdictionOptions } = await import("@/lib/tax/registry");
+const { countryOptions } = await import("@/lib/countries");
 import type { Profile } from "@/lib/profile";
 
-const jurisdictions = jurisdictionOptions();
-const fieldsByCode = Object.fromEntries(JURISDICTIONS.map((j) => [j.code, j.fields]));
+const countries = [{ code: "XX", name: "Not specified" }, ...countryOptions()];
 
 const profile = (over: Partial<Profile> = {}): Profile => {
   const residence = over.residence === undefined ? "DE" : over.residence;
-  const taxAnswers = over.taxAnswers ?? { income: 80_000, churchTax: "9", taxClass: "1" };
-  const estimate = estimateMarginal(residence, taxAnswers);
   return {
-    owner: null, currency: "EUR", residence, taxAnswers, taxNotes: null, occupation: null,
+    owner: null, currency: "EUR", residence, taxNotes: null, occupation: null,
     preferences: { ...DEFAULT_PREFERENCES, dependants: 2, netMonthlyIncome: 4200, ...(over.preferences ?? {}) },
-    marginalRate: estimate?.rate ?? null, marginalRateSource: "derived", estimate,
     ...over,
     ...(over.preferences ? { preferences: { ...DEFAULT_PREFERENCES, ...over.preferences } } : {}),
   };
 };
 
 const tab = (p: Profile) => render(
-  <YourSituation profile={p} jurisdictions={jurisdictions} fieldsByCode={fieldsByCode} />);
+  <YourSituation profile={p} countries={countries} />);
 const card = (Card: typeof AboutYouCard, p: Profile) => text(render(
-  <Card profile={p} jurisdictions={jurisdictions} fieldsByCode={fieldsByCode} />));
+  <Card profile={p} countries={countries} />));
 
 test("THE TAB KEEPS THE TITLE-ROUTE PAGE CONTRACT, populated and with nothing set", () => {
   pageContract(tab(profile()), "/settings/situation");
-  pageContract(tab(profile({ residence: null, taxAnswers: {}, preferences: { ...DEFAULT_PREFERENCES } })),
+  pageContract(tab(profile({ residence: null, preferences: { ...DEFAULT_PREFERENCES } })),
     "/settings/situation, nothing set");
 });
 
@@ -65,12 +59,10 @@ test("THERE ARE THREE CARDS, EACH SHUT, EACH SHOWING ITS CURRENT VALUES", () => 
   assert.doesNotMatch(html, /<input/);
 });
 
-test("ABOUT YOU: ONE LINE OF RESIDENCE AND TAX STATUS THAT ENDS IN THE RATE IT PRODUCES", () => {
+test("ABOUT YOU: ONE LINE OF RESIDENCE, AND NO TAX STATUS OR RATE (#177)", () => {
   const t = card(AboutYouCard, profile());
-  assert.match(t, /Germany/);
-  assert.match(t, /Church tax 9%/);
-  assert.match(t, /Tax class I\b/);
-  assert.match(t, /Germany.*marginal rate \d+\.\d% \(estimated\)/);
+  assert.match(t, /Lives in Germany/);
+  assert.doesNotMatch(t, /marginal|tax rate|tax class|church/i);
   /* THE OTHER MEMBERS FOLLOW ON THEIR OWN LINE. */
   assert.match(t, /2 dependants/);
   assert.match(t, /moderate/i);
@@ -83,11 +75,10 @@ test("ABOUT YOU NAMES THE SAVED OCCUPATION, AND SAYS NOTHING WHEN THERE IS NONE"
 });
 
 test("OPEN, ABOUT YOU EDITS THE OCCUPATION BESIDE THE RESIDENCE, PREFILLED WITH THE SAVED ONE", () => {
-  const html = render(<AboutYouCard profile={profile({ occupation: "Nurse" })} jurisdictions={jurisdictions}
-    fieldsByCode={fieldsByCode} defaultOpen />);
+  const html = render(<AboutYouCard profile={profile({ occupation: "Nurse" })} countries={countries} defaultOpen />);
   assert.match(html, /<input[^>]*value="Nurse"/);
   const t = text(html);
-  assert.ok(t.indexOf("Tax residence") < t.indexOf("Occupation"), "the occupation follows the residence");
+  assert.ok(t.indexOf("Country of residence") < t.indexOf("Occupation"), "the occupation follows the residence");
   assert.match(t, /Occupation \(optional\)/);
 });
 
@@ -98,21 +89,18 @@ test("A SAVED RETIREMENT DATE IS WHAT THE HORIZON SUMMARY NAMES, NOT THE TYPED F
   assert.match(t, /retirement date/);
 });
 
-test("A RESIDENCE WITH NO TAX PACK IS NAMED, AND NOTHING IS CLAIMED ABOUT ITS TAX", () => {
-  const t = card(AboutYouCard, profile({ residence: "ZZ", taxAnswers: {} }));
-  assert.match(t, /ZZ/);
-  assert.doesNotMatch(t, /marginal|tax rate|tax class|church/i);
+test("A RESIDENCE THE LIST DOES NOT KNOW IS NAMED BY ITS CODE, NOT DROPPED", () => {
+  assert.match(card(AboutYouCard, profile({ residence: "ZZ" })), /Lives in ZZ/);
 });
 
-test("NO RESIDENCE SAYS THE ANALYSIS WILL NOT REASON ABOUT TAX, AND SHOWS NO RATE", () => {
-  const t = card(AboutYouCard, profile({ residence: null, taxAnswers: {} }));
-  assert.match(t, /No tax residence/i);
-  assert.doesNotMatch(t, /marginal rate/);
+test("NO RESIDENCE SAYS SO", () => {
+  assert.match(card(AboutYouCard, profile({ residence: null })), /No country of residence set/);
 });
 
-test("A RATE THE READER SET IS SHOWN AS THEIRS", () => {
-  const t = card(AboutYouCard, profile({ residence: "ZZ", marginalRateSource: "manual", marginalRate: 31.5, taxAnswers: {} }));
-  assert.match(t, /marginal rate 31\.5% \(set by you\)/);
+test("THE OPEN CARD OFFERS EVERY COUNTRY, NOT THE FEW A TAX PACK COVERED", () => {
+  const html = render(<AboutYouCard profile={profile()} countries={countries} defaultOpen />);
+  assert.ok((html.match(/<option/g) ?? []).length > 200);
+  assert.match(html, /<option[^>]*value="JP"/);
 });
 
 test("TAKE-HOME PAY OF ZERO SAYS IT IS INFERRED, AND IS NOT PRINTED AS €0", () => {
@@ -132,11 +120,11 @@ test("TAKE-HOME PAY IS MASKED UNDER PRIVACY MODE", (t) => {
 });
 
 test("NO CARD PRINTS A NON-FIGURE, SHUT OR OPEN", () => {
-  for (const p of [profile(), profile({ residence: null, taxAnswers: {} })]) {
+  for (const p of [profile(), profile({ residence: null })]) {
     assert.doesNotMatch(text(tab(p)), FORBIDDEN);
     /* WHEN TO FLAG draws no field until "Adjust" (khipu-private#437), so its open reading is in the khipu-private#437 block. */
     for (const Card of [AboutYouCard, TargetsCard]) {
-      const open = render(<Card profile={p} jurisdictions={jurisdictions} fieldsByCode={fieldsByCode} defaultOpen />);
+      const open = render(<Card profile={p} countries={countries} defaultOpen />);
       assert.match(open, /<input|<select/, "an open card draws its fields");
       assert.match(text(open), /Save/);
       assert.doesNotMatch(text(open), FORBIDDEN);
@@ -148,14 +136,13 @@ test("NO CARD PRINTS A NON-FIGURE, SHUT OR OPEN", () => {
 {
   const zero = () => profile({ preferences: { ...DEFAULT_PREFERENCES, netMonthlyIncome: 0 } });
   const openAbout = (p: Profile, inferredTakeHome: { monthly: number; months: number } | { withheld: string }) =>
-    render(<AboutYouCard profile={p} jurisdictions={jurisdictions} fieldsByCode={fieldsByCode}
+    render(<AboutYouCard profile={p} countries={countries}
       inferredTakeHome={inferredTakeHome} defaultOpen />);
   const inferred = { monthly: 3875, months: 9 };
   const withheld = { withheld: "no month of income has landed in a checking account yet" };
 
   test("TAKE-HOME AT 0 SHOWS THE INFERRED FIGURE AND WHAT IT WAS READ FROM, SHUT AND OPEN", () => {
-    const shut = text(render(<AboutYouCard profile={zero()} jurisdictions={jurisdictions}
-      fieldsByCode={fieldsByCode} inferredTakeHome={inferred} />));
+    const shut = text(render(<AboutYouCard profile={zero()} countries={countries} inferredTakeHome={inferred} />));
     assert.match(shut, /take-home.*3,875.*a month.*inferred/i);
     assert.match(shut, /9 complete months/);
     const open = text(openAbout(zero(), inferred));
@@ -166,8 +153,7 @@ test("NO CARD PRINTS A NON-FIGURE, SHUT OR OPEN", () => {
   });
 
   test("A WITHHELD INFERENCE SHOWS ITS REASON, NOT A NUMBER", () => {
-    const shut = text(render(<AboutYouCard profile={zero()} jurisdictions={jurisdictions}
-      fieldsByCode={fieldsByCode} inferredTakeHome={withheld} />));
+    const shut = text(render(<AboutYouCard profile={zero()} countries={countries} inferredTakeHome={withheld} />));
     assert.match(shut, /no month of income has landed/);
     assert.doesNotMatch(shut, /€0/);
     const open = text(openAbout(zero(), withheld));
@@ -186,7 +172,7 @@ test("NO CARD PRINTS A NON-FIGURE, SHUT OR OPEN", () => {
 
   test("THE INFERRED FIGURE IS MASKED UNDER PRIVACY MODE", (t) => {
     privacyContract(t, "/settings/situation", () => render(
-      <AboutYouCard profile={zero()} jurisdictions={jurisdictions} fieldsByCode={fieldsByCode}
+      <AboutYouCard profile={zero()} countries={countries}
         inferredTakeHome={inferred} defaultOpen />));
   });
 }
@@ -196,7 +182,7 @@ test("NO CARD PRINTS A NON-FIGURE, SHUT OR OPEN", () => {
 
 const flag = (prefs: Partial<typeof DEFAULT_PREFERENCES>, extra: { defaultOpen?: boolean; adjusting?: boolean } = {}) =>
   render(<FlagThresholdsCard profile={profile({ preferences: { ...DEFAULT_PREFERENCES, ...prefs } })}
-    jurisdictions={jurisdictions} fieldsByCode={fieldsByCode} {...extra} />);
+    countries={countries} {...extra} />);
 
 test("WHEN TO FLAG, NOTHING CHANGED: SAYS EVERY THRESHOLD IS AT ITS DEFAULT AND LISTS NONE", () => {
   const t = text(flag({}));

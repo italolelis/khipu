@@ -75,7 +75,6 @@ import type { IdempotencyWrites } from "./idempotency";
 import type { StagedImportWrites } from "./staged-imports";
 /* --- end khipu-private#147 --- */
 /* --- #46 --- */
-import type { TaxStore } from "./tax";
 /* --- end #46 --- */
 /* --- #58 --- */
 /* --- end #58 --- */
@@ -333,8 +332,6 @@ export interface Store {
   /* --- end khipu-private#147 --- */
 
   /* --- #46 --- */
-  /** The Tax pack's reader state: residence by year, line and document marks. See `./tax.ts`. */
-  tax: TaxStore;
   /* --- end #46 --- */
   /* --- #58 --- */
   /* --- end #58 --- */
@@ -557,7 +554,6 @@ export type { SubscriptionCharge, UnattachedCharge } from "./reporting";
 export type { NewOneOff, OneOffStore, StoredOneOff } from "./oneoffs";
 export type { NewPension, PensionStore, StoredPension } from "./pensions";
 /* --- #46 --- */
-export type { StoredDocumentMark, StoredLineMark, StoredTaxOccupation, StoredTaxResidence, TaxStore } from "./tax";
 /* --- end #46 --- */
 export type {
   AccountCounts,
@@ -576,7 +572,6 @@ export type { AiSpend, UncategorisedTransaction } from "./reporting";
 /* --- wip/147-portfolio --- */
 export type {
   DividendPaymentRow,
-  TaxIncomeRow,
   PerformanceIncome,
   SecurityTrade,
   UncategorisedSpend,

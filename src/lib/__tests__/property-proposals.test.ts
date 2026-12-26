@@ -3,19 +3,17 @@ import { test } from "node:test";
 import { scopeFor } from "@/lib/scope";
 import { setSplits } from "@/db/allocations";
 import {
-  acceptCostProposal, acceptInstalmentSeries, costProposals, createProperty,
-  dismissCostProposal, dismissedProposals, instalmentProposals, listProperties,
-  restoreCostProposal,
+  acceptInstalmentSeries, addCost, createProperty, dismissCostProposal, dismissedProposals,
+  instalmentProposals, listProperties, restoreCostProposal,
 } from "@/lib/property";
 
 /* ---------------------------------------------------------------------------
-   Costs proposed against a Property that already exists.
+   Proposals against a Property that already exists: instalment series, and
+   the dismissals the reader keeps.
 
-   NOTHING IS WRITTEN BY DETECTING. That is the rule this file exists to hold,
-   and it is the same promise `suggestedCosts` makes about form prefills: a
-   pack's expectation must never become part of what somebody's property cost
-   without them saying so. Every test here that calls `costProposals` asserts
-   afterwards that nothing moved.
+   NOTHING IS WRITTEN BY DETECTING. Statutory cost detection read the
+   jurisdiction packs and left with them (#177); the instalment detector, the
+   dismissals and the claims are core and stay here.
 
    A DISMISSAL IS A JUDGEMENT, AND JUDGEMENTS SURVIVE RE-RUNS. The reader looked
    at a charge and said it is not theirs. Detection running again must not argue
@@ -63,90 +61,21 @@ async function property(name: string, countryCode = "DE") {
 
 const only = async (id: number) =>
   (await listProperties(scope)).find((p) => p.id === id)!;
-const keysFor = async (id: number) => (await costProposals(scope, id)).map((p) => p.key);
+const dismissedKeys = async (id: number) => (await dismissedProposals(scope, id)).map((d) => d.key);
+/* A split's proposal key, as `proposalKey` spells it. */
+const splitKeys = async (t: number) => (await scope.store.splits.list(t)).map((s) => `split:${s.id}`);
 
-test("a recognised charge is proposed, and detecting it writes nothing", async () => {
-  const id = await property("Grunderwerb");
-  const t = await tx(-21_000, "2026-02-03", "FINANZAMT GRUNDERWERBSTEUER");
-
-  const found = await costProposals(scope, id);
-  const mine = found.find((p) => p.transactionId === t);
-  assert.ok(mine, "proposed");
-  assert.equal(mine!.best.kind, "transfer-tax");
-  assert.equal(mine!.amount, 21_000, "the magnitude, not the signed amount");
-  assert.equal(mine!.key, `tx:${t}`);
-
-  /* THE PROMISE. Detecting is a read: no cost, and the property has not moved. */
-  const p = await only(id);
-  assert.equal(p.costs.length, 0, "nothing was written");
-  assert.equal(p.atCost, 400_000, "and what it cost has not changed");
-});
-
-test("a country with no pack proposes nothing, even with matching text", async () => {
-  const id = await property("Unresearched", "GB");
-  await tx(-4_000, "2026-02-04", "NOTAR DR SCHMIDT");
-  await tx(-9_000, "2026-02-05", "HMRC Stamp Duty Land Tax");
-  assert.deepEqual(await costProposals(scope, id), []);
-});
-
-test("accepting writes one cost, and the proposal disappears", async () => {
-  const id = await property("Accepted");
-  const t = await tx(-3_400, "2026-02-06", "NOTAR DR SCHMIDT");
-  const key = `tx:${t}`;
-  assert.ok((await keysFor(id)).includes(key), "offered first");
-
-  const costId = await acceptCostProposal(scope, id, key, "notary");
-
-  const p = await only(id);
-  assert.equal(p.costs.length, 1, "exactly one cost");
-  assert.equal(p.costs[0]!.id, costId);
-  assert.equal(p.costs[0]!.kind, "notary");
-  assert.equal(p.costs[0]!.amount, 3_400);
-  assert.equal(p.costs[0]!.paidOn, "2026-02-06", "the money left on the transaction's date");
-  assert.equal(p.costs[0]!.state, "incurred");
-  assert.equal(p.costs[0]!.transactionId, t, "and it points back at the charge");
-
-  assert.ok(
-    !(await keysFor(id)).includes(key),
-    "no longer proposed — it is claimed now, with no second write to make that true",
-  );
-});
-
-test("a charge already claimed is never proposed, to this property or another", async () => {
-  /* The claim lives in `transaction_allocations`, so it is one rule rather than
-     one per screen. A second property must not be offered a charge the first has
-     already taken. */
-  const first = await property("First");
-  const second = await property("Second");
-  const t = await tx(-1_900, "2026-02-07", "GRUNDBUCH AMTSGERICHT");
-  const key = `tx:${t}`;
-  assert.ok((await keysFor(second)).includes(key), "offered to both while unclaimed");
-
-  await acceptCostProposal(scope, first, key, "registry");
-
-  assert.ok(!(await keysFor(first)).includes(key));
-  assert.ok(!(await keysFor(second)).includes(key), "and the other property stops seeing it too");
-});
-
-test("dismissing persists, survives a re-run, and is reversible", async () => {
+test("dismissing persists and is reversible, and writes no cost", async () => {
   const id = await property("Dismissed");
   const t = await tx(-800, "2026-02-08", "MAKLER PROVISION");
   const key = `tx:${t}`;
-  assert.ok((await keysFor(id)).includes(key));
 
   await dismissCostProposal(scope, id, key);
-  assert.ok(!(await keysFor(id)).includes(key), "gone");
-  assert.ok(
-    !(await keysFor(id)).includes(key),
-    "and still gone on a second run — a judgement, not a filter",
-  );
-
   const listed = await dismissedProposals(scope, id);
-  assert.ok(listed.some((d) => d.key === key), "and findable, or the reader cannot change their mind");
+  assert.ok(listed.some((d) => d.key === key), "findable, or the reader cannot change their mind");
   assert.equal(listed.find((d) => d.key === key)!.amount, 800);
 
   await restoreCostProposal(scope, id, key);
-  assert.ok((await keysFor(id)).includes(key), "back");
   assert.deepEqual((await dismissedProposals(scope, id)).filter((d) => d.key === key), [],
     "and the dismissal leaves no trace, so there is no third state to explain");
 
@@ -160,8 +89,8 @@ test("dismissing for one property says nothing about another", async () => {
   const key = `tx:${t}`;
 
   await dismissCostProposal(scope, a, key);
-  assert.ok(!(await keysFor(a)).includes(key));
-  assert.ok((await keysFor(b)).includes(key), "the other property never made that judgement");
+  assert.ok((await dismissedKeys(a)).includes(key));
+  assert.ok(!(await dismissedKeys(b)).includes(key), "the other property never made that judgement");
 });
 
 test("dismissing twice is not an error", async () => {
@@ -170,90 +99,6 @@ test("dismissing twice is not an error", async () => {
   await dismissCostProposal(scope, id, `tx:${t}`);
   await dismissCostProposal(scope, id, `tx:${t}`);
   assert.equal((await dismissedProposals(scope, id)).length, 1, "one dismissal, not two rows");
-});
-
-test("accepting a kind that was not proposed is refused", async () => {
-  /* The key and the kind arrive from a form through a server action. An id from
-     a client is a handle to any row until something checks it — and a kind from
-     a client would otherwise let a charge be filed as anything at all. */
-  const id = await property("Checked");
-  const t = await tx(-2_000, "2026-02-11", "NOTAR DR SCHMIDT");
-  await assert.rejects(
-    () => acceptCostProposal(scope, id, `tx:${t}`, "repair"), /not one of the kinds/,
-  );
-  await assert.rejects(
-    () => acceptCostProposal(scope, id, "tx:99999", "notary"), /no longer being proposed/,
-  );
-  assert.equal((await only(id)).costs.length, 0, "and neither wrote anything");
-});
-
-test("a German invoice split in two offers each half, and claiming one keeps the other", async () => {
-  /* THE CASE THE WHOLE ALLOCATION GRAIN EXISTS FOR. At transaction grain the
-     second half would vanish the moment the first was claimed, and the reader
-     would have to know that had happened. */
-  const id = await property("Split invoice");
-  const t = await tx(-5_000, "2026-02-12", "NOTAR KAUFVERTRAG UND GRUNDSCHULD");
-  await setSplits(scope, t, [{ amount: -3_000, categoryId: null }, { amount: -2_000, categoryId: null }]);
-
-  const mine = (await costProposals(scope, id)).filter((p) => p.transactionId === t);
-  assert.equal(mine.length, 2, `both halves offered, got ${mine.length}`);
-  assert.ok(mine.every((p) => p.splitId != null), "and each is an allocation, not the parent");
-  assert.deepEqual(mine.map((p) => p.amount).sort((x, y) => x - y), [2_000, 3_000]);
-
-  /* Both readings are on the table, because the text names both and they have
-     opposite purposes. */
-  assert.ok(mine[0]!.alternatives.some((a) => a.kind === "loan-security"));
-
-  await acceptCostProposal(scope, id, mine[0]!.key, "notary");
-  const left = (await costProposals(scope, id)).filter((p) => p.transactionId === t);
-  assert.equal(left.length, 1, "the other half is still offered");
-  assert.equal(left[0]!.key, mine[1]!.key);
-});
-
-test("an internal transfer is never a property cost", async () => {
-  /* Money moved between the reader's own accounts bought nothing. The same
-     exclusions the spending scan applies have to apply here, or a transfer whose
-     reference happens to say "Notar" becomes a five-figure acquisition cost. */
-  const id = await property("Internal");
-  const t = (await scope.store.transactions.create({
-    accountId: account, date: "2026-02-13", amount: -10_000, currency: "EUR",
-    description: "NOTAR ANDERKONTO", counterparty: "NOTAR ANDERKONTO",
-    externalId: `prp-int-${seq++}`, isInternal: true,
-  })).id;
-
-  assert.ok(!(await keysFor(id)).includes(`tx:${t}`), "an internal transfer is not a cost");
-});
-
-test("money coming in is never proposed", async () => {
-  const id = await property("Refund");
-  const t = await tx(1_200, "2026-02-14", "NOTAR DR SCHMIDT RUECKZAHLUNG");
-  assert.ok(
-    !(await keysFor(id)).includes(`tx:${t}`),
-    "a refund would put a negative into what it cost",
-  );
-});
-
-test("each allocation gets its own key, so half an invoice can be dismissed", async () => {
-  /* WRITTEN BECAUSE A MUTATION SURVIVED. Collapsing the key to the transaction
-     left every earlier test green — both halves still appeared, both still
-     carried a splitId, and the accept path still claimed one. What it broke is
-     invisible from those assertions: two proposals sharing one key means
-     dismissing one dismisses both, and the reader loses the half they wanted. */
-  const id = await property("Distinct keys");
-  const t = await tx(-9_000, "2026-02-16", "NOTAR KAUFVERTRAG UND GRUNDSCHULD");
-  await setSplits(scope, t, [{ amount: -6_000, categoryId: null }, { amount: -3_000, categoryId: null }]);
-
-  const mine = (await costProposals(scope, id)).filter((p) => p.transactionId === t);
-  assert.equal(mine.length, 2);
-  assert.equal(new Set(mine.map((p) => p.key)).size, 2, "two charges, two keys");
-  assert.ok(mine.every((p) => p.key.startsWith("split:")), "and each names its allocation");
-
-  await dismissCostProposal(scope, id, mine[0]!.key);
-  const left = (await costProposals(scope, id)).filter((p) => p.transactionId === t);
-  assert.deepEqual(
-    left.map((p) => p.key), [mine[1]!.key],
-    "dismissing one half leaves the other on the screen",
-  );
 });
 
 test("the dismissed list is asked for by id, and copes with one kind of key alone", async () => {
@@ -265,19 +110,14 @@ test("the dismissed list is asked for by id, and copes with one kind of key alon
   const id = await property("One-sided");
   const plain = await tx(-310, "2026-02-17", "NOTAR EINS");
   await dismissCostProposal(scope, id, `tx:${plain}`);
-  assert.deepEqual(
-    (await dismissedProposals(scope, id)).map((d) => d.key), [`tx:${plain}`],
-    "transactions only",
-  );
+  assert.deepEqual(await dismissedKeys(id), [`tx:${plain}`], "transactions only");
 
   const parent = await tx(-1_400, "2026-02-18", "NOTAR ZWEI");
   await setSplits(scope, parent, [{ amount: -900, categoryId: null }, { amount: -500, categoryId: null }]);
-  const half = (await costProposals(scope, id)).find((p) => p.transactionId === parent)!;
+  const [half] = await splitKeys(parent);
   await restoreCostProposal(scope, id, `tx:${plain}`);
-  await dismissCostProposal(scope, id, half.key);
-  assert.deepEqual(
-    (await dismissedProposals(scope, id)).map((d) => d.key), [half.key], "splits only",
-  );
+  await dismissCostProposal(scope, id, half!);
+  assert.deepEqual(await dismissedKeys(id), [half], "splits only");
 
   await dismissCostProposal(scope, id, `tx:${plain}`);
   assert.equal((await dismissedProposals(scope, id)).length, 2, "and both kinds together");
@@ -441,16 +281,18 @@ test("THE CLAIM COUNT IS A NUMBER, AND IT COUNTS PAYMENTS RATHER THAN CLAIMS", a
   await setSplits(scope, split, [
     { amount: -3_000, categoryId: null }, { amount: -2_000, categoryId: null },
   ]);
-  const halves = (await costProposals(scope, id)).filter((p) => p.transactionId === split);
+  const halves = await scope.store.splits.list(split);
   assert.equal(halves.length, 2, "the fixture is a split invoice, or this proves nothing");
 
   const whole = await tx(-1_100, "2026-03-02", "GRUNDBUCH AMTSGERICHT");
 
   assert.equal((await only(id)).claimedTransactions, 0, "nothing is claimed yet");
 
-  await acceptCostProposal(scope, id, halves[0]!.key, "notary");
-  await acceptCostProposal(scope, id, halves[1]!.key, "loan-security");
-  await acceptCostProposal(scope, id, `tx:${whole}`, "registry");
+  const claim = (kind: string, amount: number, transactionId: number, splitId: number | null) =>
+    addCost(scope, { propertyId: id, kind, amount, paidOn: "2026-03-02", transactionId, splitId });
+  await claim("notary", 3_000, split, halves[0]!.id);
+  await claim("loan-security", 2_000, split, halves[1]!.id);
+  await claim("registry", 1_100, whole, null);
 
   const counted = (await only(id)).claimedTransactions;
   assert.equal(typeof counted, "number", `the count arrived as a ${typeof counted}`);

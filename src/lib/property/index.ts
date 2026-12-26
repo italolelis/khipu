@@ -1,5 +1,4 @@
 import { matchInstalmentPayment, type PaymentCharge, type PaymentMatch } from "./payments";
-import { daysUntil, periodPassesOn } from "@/lib/holding-period";
 import { MAX_LOAN_TERM_MONTHS } from "@/lib/input-bounds";
 import { PROPERTY_CLAIM } from "@/db/allocations";
 import type {
@@ -16,13 +15,11 @@ import type {
 import type { Scope } from "@/lib/scope";
 import { memo } from "@/lib/cache";
 import { daysBetween } from "@/lib/subscriptions/cadence";
-import { getJurisdiction } from "@/lib/tax/registry";
+import { getBaseCurrency } from "@/lib/profile";
 import { isKnownCurrency } from "@/lib/money/currency";
-import { countryNameOf, treatyNoticeFor } from "@/lib/tax/geography";
 import { balanceAt, drawdowns, schedule, type LoanTerms, type Method } from "./schedule";
 import { addMonths } from "@/lib/holding-period";
 import { COST_KINDS, costKind, purposeOf, type CostPurpose } from "./kinds";
-import { detectCosts, type CostProposal } from "./detect";
 import { detectInstalmentSeries, type InstalmentProposal } from "./series";
 import type { ChargeRow } from "@/lib/subscriptions/detect";
 
@@ -387,20 +384,18 @@ function statusOf(
 }
 
 /**
- * One cost row, with the pack's local name and its purpose resolved.
+ * One cost row, with its label and its purpose resolved.
  *
- * The label comes from the pack where there is one — Grunderwerbsteuer, ITBI —
- * and from the neutral list where there is not. The purpose comes from the kind
- * and nothing else: whether registering a lender's charge bought an asset does
- * not vary by legal system.
+ * The label is the neutral kind's. It was the jurisdiction pack's local name
+ * where one existed (Grunderwerbsteuer, ITBI) until the packs left core (#177).
+ * The purpose comes from the kind and nothing else: whether registering a
+ * lender's charge bought an asset does not vary by legal system.
  */
-function viewCost(c: PropertyCost, countryCode: string | null): CostView {
-  const pack = getJurisdiction(countryCode).property;
-  const local = pack?.costs.find((t) => t.kind === c.kind)?.localName;
+function viewCost(c: PropertyCost): CostView {
   return {
     id: c.id,
     kind: c.kind,
-    label: local ?? costKind(c.kind)?.label ?? c.kind,
+    label: costKind(c.kind)?.label ?? c.kind,
     purpose: purposeOf(c.kind),
     amount: c.amount,
     currency: c.currency,
@@ -586,7 +581,7 @@ async function build(scope: Scope): Promise<PropertyView[]> {
     const costs: CostView[] = costRows
       .slice()
       .sort((a, b) => (b.paidOn ?? b.dueOn ?? "").localeCompare(a.paidOn ?? a.dueOn ?? "") || b.id - a.id)
-      .map((c) => viewCost(c, p.countryCode));
+      .map((c) => viewCost(c));
 
     /* INCURRED ONLY, and this is the correction the glossary always implied:
        "a cost that has been paid — THE ONLY KIND that counts toward what a
@@ -848,9 +843,8 @@ function checkProperty(input: Partial<PropertyInput>, partial: boolean) {
   if (input.countryCode !== undefined || !partial) {
     /* ONE OF THE FOUR, and it was the one going unchecked — the form's own
        "Select a country…" placeholder submits an empty string, which fell
-       through to `|| null` and produced a property in no jurisdiction at all:
-       no local names, no regions, no suggested costs, and a currency silently
-       defaulted to the neutral pack's. A property is somewhere. */
+       through to `|| null` and produced a property in no country at all. A
+       property is somewhere. */
     if (!input.countryCode?.trim()) throw new Error("A property needs a country.");
   }
   checkCurrency(input.currency);
@@ -913,11 +907,10 @@ export async function createProperty(scope: Scope, input: PropertyInput): Promis
   const created = await scope.store.properties.create({
     name: input.name.trim(),
     countryCode: input.countryCode || null,
-    /* The pack's own currency, because a Brazilian flat is priced in reais and
-       making the reader pick that every time is a question the app can answer.
-       An override still wins — purchases really are settled in third
-       currencies. */
-    currency: input.currency ?? getJurisdiction(input.countryCode).currency,
+    /* THE READER'S REPORTING CURRENCY when none is sent. It was the country pack's
+       currency until the packs left core (#177); the form sends one, so this is
+       an API caller that named none. */
+    currency: input.currency ?? await getBaseCurrency(scope),
     purchasePrice: input.purchasePrice,
     contractDate: input.contractDate,
     use: input.use ?? "investment",
@@ -1804,9 +1797,14 @@ export async function loanPayments(
 
    NOTHING HERE WRITES ANYTHING. Detecting is a read. The reader accepts a
    proposal or dismisses it, and until they do, the only trace this feature
-   leaves is nothing at all — which is the same promise `suggestedCosts` makes
-   about the form prefills, and for the same reason: a pack's expectation must
-   never become part of what somebody's property cost by accident.
+   leaves is nothing at all: a guess must never become part of what somebody's
+   property cost by accident.
+
+   ONE DETECTOR IS LEFT: a run of payments that looks like an instalment plan, a
+   rhythm any country has. The other matched a jurisdiction pack's statutory cost
+   names (Grunderwerbsteuer, ITBI) against one charge at a time, and left core
+   with the packs (#177). A charge it proposed and the reader dismissed is still
+   listed, so the decision can still be taken back.
 
    NEVER "YOU APPEAR TO HAVE BOUGHT A FLAT". Proposals are offered against a
    Property the reader has already created. The app has no business inferring a
@@ -1820,24 +1818,18 @@ export async function loanPayments(
 --------------------------------------------------------------------------- */
 
 /**
- * How many unclaimed allocations the cost scan reads, and how many the series
- * scan reads.
+ * How many charges the series scan reads.
  *
  * NAMED HERE RATHER THAN WRITTEN INTO THE `.sql` FILES, because a cap is a
  * decision about this feature and not about the dialect — and because a number
- * in two files is a number that can disagree with itself. They differ because
- * the questions differ: a pack matches a statutory NAME against one charge, so
- * two thousand is already far more than any pack will match; a rhythm is a
- * property of a RUN, so the detector wants a wider window to find one in.
+ * in two files is a number that can disagree with itself. A rhythm is a
+ * property of a RUN, so the detector wants a wide window to find one in.
  *
- * NEITHER IS TOLD TO THE READER WHEN IT BITES, and that is the honest
+ * IT IS NOT TOLD TO THE READER WHEN IT BITES, and that is the honest
  * description of it. If a reader ever has more unclaimed outflows than this,
  * the oldest ones silently stop being proposed. The alternative — a count and a
- * warning — is a sentence about a state nobody has ever been in, and
- * `src/storage/sqlite/sql/unclaimed-allocations.sql` says so where the cap is
- * applied.
+ * warning — is a sentence about a state nobody has ever been in.
  */
-const COST_PROPOSAL_SCAN = 2000;
 const SERIES_PROPOSAL_SCAN = 4000;
 
 /** Every proposal this property has said no to. Both kinds share the table. */
@@ -1848,122 +1840,6 @@ async function dismissedKeys(scope: Scope, propertyId: number): Promise<Set<stri
 /** `tx:<id>` for a whole transaction, `split:<id>` for one part of one. */
 const proposalKey = (transactionId: number, splitId: number | null) =>
   splitId == null ? `tx:${transactionId}` : `split:${splitId}`;
-
-/**
- * Charges this property's pack recognises and nobody has claimed.
- *
- * Returns nothing for a country with no pack, which is the whole design rather
- * than a missing feature — see `lib/property/detect`.
- */
-export async function costProposals(
-  scope: Scope, propertyId: number,
-): Promise<CostProposal[]> {
-  const property = await owned(scope, propertyId);
-  /* PERFORMANCE ONLY, AND MUTATION SAID SO. `detectCosts` already returns
-     nothing without a pack, so deleting this line changes no answer: it only
-     stops the scan reading two thousand rows to match none of them. Kept for
-     that, not for correctness, and labelled so nobody adds a test that pretends
-     otherwise. */
-  if (!getJurisdiction(property.countryCode).property) return [];
-
-  /* THROUGH THE REPORTING PORT, BECAUSE `transaction_allocations` IS A VIEW AND
-     THE CLAIM IS THE WHOLE POINT OF READING IT. This was a raw
-     `$client.prepare` against SQLite; the predicate, the cap and the reason for
-     each clause now live in `src/storage/{sqlite,postgres}/sql/
-     unclaimed-allocations.sql`, one file per dialect, which is where ADR-0004
-     wants the queries that carry domain knowledge. */
-  const [rows, loans] = await Promise.all([unclaimedCharges(scope), scope.store.loans.list()]);
-  return proposalsAmong(scope, property, rows, loans);
-}
-
-/** The charges nobody has claimed, as `unclaimedAllocations` returns them. */
-export type UnclaimedRows = Awaited<ReturnType<Scope["store"]["reports"]["unclaimedAllocations"]>>;
-
-/** The charges a proposal scan looks at, capped as `costProposals` caps them. */
-export function unclaimedCharges(scope: Scope): Promise<UnclaimedRows> {
-  return scope.store.reports.unclaimedAllocations(COST_PROPOSAL_SCAN);
-}
-
-/**
- * `costProposals` over reads the caller already holds.
- *
- * THE TAX PACK ASKS FOR EVERY PROPERTY'S AT ONCE, for every year it lists, and
- * re-reading the loans and the scan per property per year is the loop of
- * queries `lib/tax/property-facts.ts` exists to avoid. Same answer by
- * construction: `costProposals` is this with its own reads.
- */
-export async function proposalsAmong(
-  scope: Scope, property: Pick<Property, "id" | "countryCode" | "currency">,
-  rows: UnclaimedRows, loans: Loan[],
-): Promise<CostProposal[]> {
-  if (!getJurisdiction(property.countryCode).property) return [];
-  const propertyId = property.id;
-  const dismissed = await dismissedKeys(scope, propertyId);
-  /* EVERY LOAN, NOT ONLY THIS PROPERTY'S: a lender's debit names the loan it is
-     for, so one naming another property's loan is that property's to propose. */
-  const ref = (l: Loan) => ({ name: l.name, lender: l.lender, reference: l.reference });
-  const named = {
-    own: loans.filter((l) => l.propertyId === propertyId).map(ref),
-    others: loans.filter((l) => l.propertyId !== propertyId).map(ref),
-  };
-
-  return detectCosts(
-    rows
-      .map((r) => ({
-        key: proposalKey(r.transactionId, r.splitId),
-        transactionId: r.transactionId,
-        splitId: r.splitId,
-        date: r.date,
-        amount: r.amount,
-        /* The property's currency, NOT the transaction's: the view does not
-           carry one. Accepting writes a cost in the property's currency, so
-           showing anything else here would promise a conversion that the accept
-           path does not perform. */
-        currency: property.currency,
-        description: r.description ?? "",
-        counterparty: r.counterparty,
-      }))
-      .filter((r) => !dismissed.has(r.key)),
-    property.countryCode,
-    named,
-  );
-}
-
-/**
- * Take a proposal as a cost. Returns the new cost's id.
- *
- * THE KIND IS PASSED IN RATHER THAN TAKEN FROM THE PROPOSAL, because a charge
- * whose text names both the purchase and the lender's charge has two readings
- * with different purposes, and the reader is the one who decides. Accepting the
- * app's first guess silently is how a financing fee ends up inflating what the
- * property cost.
- */
-export async function acceptCostProposal(
-  scope: Scope, propertyId: number, key: string, kind: string,
-): Promise<number> {
-  const proposal = (await costProposals(scope, propertyId)).find((p) => p.key === key);
-  /* Re-derived rather than trusted from the client. The key arrives through a
-     server action, and an id from a form is a handle to any row in the table
-     until something checks it — the same reason `checkLinks` exists. */
-  if (!proposal) throw new Error("That charge is no longer being proposed.");
-
-  const offered = [proposal.best, ...proposal.alternatives];
-  if (!offered.some((m) => m.kind === kind)) {
-    throw new Error("That is not one of the kinds proposed for this charge.");
-  }
-
-  return addCost(scope, {
-    propertyId,
-    kind,
-    amount: proposal.amount,
-    currency: proposal.currency,
-    // The money has left, so it is Incurred, and it counts toward what the
-    // property cost from the moment it is accepted.
-    paidOn: proposal.date,
-    transactionId: proposal.transactionId,
-    splitId: proposal.splitId,
-  });
-}
 
 /** Record that this charge is not a cost of this property. */
 export async function dismissCostProposal(
@@ -2406,201 +2282,16 @@ export async function deleteValuation(scope: Scope, id: number): Promise<void> {
   await scope.store.properties.removeValuation(id);
 }
 
-/* ---------------------------------------------------------------------------
-   What the local pack says about a property, if anything.
---------------------------------------------------------------------------- */
-
-/** A cost the pack expects, priced against this purchase where it can be. */
-export type SuggestedCost = {
-  kind: string;
-  /** The neutral name, from the core kind. */
-  label: string;
-  /** The local name where a pack supplies one. */
-  localName?: string;
-  purpose: CostPurpose;
-  /** The applicable rate, once the region is known. Undefined when it varies. */
-  ratePct?: number;
-  /** What that rate comes to on this price. Undefined without a rate or a price. */
-  amount?: number;
-  /** Where the pack gives a spread instead of a rate. */
-  typicalPctRange?: [number, number];
-  note: string;
-};
-
 /**
- * The costs buying here normally involves, priced where possible.
+ * The cost kinds to offer for a property: the neutral list, always whole.
  *
- * FOR PREFILLING A FORM, NOT FOR COMPUTING A TOTAL. Every figure is the pack's
- * expectation, not this reader's invoice, and nothing here is written anywhere
- * until they accept it — the completion statement is the fact and this is a
- * prompt to go and find it.
- *
- * An unknown country returns nothing. That is the correct output: a guessed
- * transfer-duty rate is worse than an empty field.
+ * A jurisdiction pack once renamed the lines (and suggested what buying there
+ * cost, recognised its statutory names in bank text, priced its regions and
+ * dated its holding period). The packs left core (#177, ADR-0044), so Property
+ * says nothing about tax and every country gets the same list.
  */
-export function suggestedCosts(
-  countryCode: string | null, region: string | null, price?: number | null,
-): SuggestedCost[] {
-  const pack = getJurisdiction(countryCode).property;
-  if (!pack) return [];
-
-  const regional = region
-    ? pack.regions.find((r) => r.code === region || r.name === region)
-    : undefined;
-
-  /* ACQUISITION AND FINANCING ONLY. This list prefills the form a reader opens
-     while recording a PURCHASE, and a pack now also carries recurring charges —
-     Grundsteuer, IPTU — so that detection can recognise them in a bank export.
-     Offering an annual tax as a suggested purchase cost would invite it into
-     `atCost`, where it would inflate the cost base a little more every year.
-     The header above says this list is for prefilling a form; this is what that
-     means once a pack knows about more than buying. */
-  /* Nor loan interest: a financing cost, but a monthly one, which a purchase form
-     would put into the cost base the same way. */
-  return pack.costs.filter((c) => purposeOf(c.kind) !== "running" && !c.recurring).map((c) => {
-    const ratePct = c.byRegion ? regional?.transferTaxPct : c.ratePct;
-    const core = costKind(c.kind);
-    return {
-      kind: c.kind,
-      /* The pack names it; the core says what it IS. A pack that referenced a
-         kind the core does not know would otherwise show a blank line. */
-      label: core?.label ?? c.kind,
-      localName: c.localName,
-      purpose: purposeOf(c.kind),
-      ratePct,
-      amount: ratePct != null && price ? round((price * ratePct) / 100) : undefined,
-      typicalPctRange: c.typicalPctRange,
-      note: c.note,
-    };
-  });
-}
-
-/**
- * The cost kinds to offer for a property, local names applied.
- *
- * ALWAYS RETURNS THE FULL NEUTRAL LIST, whether or not a pack exists — that is
- * the difference between silence about figures and an empty form. A pack only
- * changes what the lines are called.
- */
-export function costKindOptions(countryCode: string | null): Array<{
+export function costKindOptions(): Array<{
   key: string; label: string; purpose: CostPurpose; note: string;
 }> {
-  const pack = getJurisdiction(countryCode).property;
-  const local = new Map((pack?.costs ?? []).map((c) => [c.kind, c.localName]));
-  return COST_KINDS.map((k) => ({
-    key: k.key,
-    label: local.get(k.key) ?? k.label,
-    purpose: k.purpose,
-    note: k.note,
-  }));
+  return COST_KINDS.map((k) => ({ key: k.key, label: k.label, purpose: k.purpose, note: k.note }));
 }
-
-/**
- * Which cost kind a bank description looks like, if any.
- *
- * Patterns are local and live in the pack — "Grunderwerbsteuer" is a statutory
- * name, not a guess, and would match nothing outside Germany. No pack means no
- * match, which is silence working correctly rather than a gap.
- *
- * Returns undefined rather than a best guess. A misfiled cost moves money
- * between the asset and the expense side, and the reader has to be the one who
- * decides.
- */
-/** The regions a country prices differently, for a picker. Empty means one rate. */
-export function propertyRegions(countryCode: string | null) {
-  return getJurisdiction(countryCode).property?.regions ?? [];
-}
-
-export type HoldingMilestone = {
-  label: string;
-  localName?: string;
-  /** YYYY-MM-DD. */
-  on: string;
-  /** Negative once passed. */
-  daysAway: number;
-  reached: boolean;
-  note: string;
-};
-
-/** What the holding-period section of a Property draws: a date, or why there is none. */
-export type HoldingReading = {
-  milestone?: HoldingMilestone;
-  /** Present exactly when there is no milestone; names the condition, not the absence. */
-  withheld?: string;
-  /** Present on a Property outside the reader's residence, whatever the milestone. */
-  treatyNotice?: string;
-};
-
-
-/**
- * When a holding period is reached, for a property the reader's residence has a
- * rule for.
- *
- * THE RESIDENCE DECLARES THE PERIOD, NOT THE PROPERTY'S COUNTRY (spec #43,
- * ADR-0036, GLOSSARY "Holding period"). A resident's own tax follows the
- * resident, so a flat abroad has the same date as one at home. This used to
- * read the property's own country pack, which gave a Portuguese resident the
- * German ten years on a flat in Germany: a rule that is not theirs, shown as a
- * date. The property's country pack keeps its local facts (costs, regions) and
- * nothing here.
- *
- * Derived from the CONTRACT date where the pack says so, because on an off-plan
- * purchase the contract can precede handover by years and using the wrong one
- * moves this date by that much. With no rule or no date the answer is a
- * withheld reason, never a guess.
- *
- * A Property abroad also carries a notice that two countries are involved and
- * that Khipu does not model treaties, because a treaty may give the Property's
- * country the right to tax the sale instead.
- */
-export function holdingReading(p: {
-  countryCode: string | null; contractDate: string | null;
-  completionDate?: string | null; handoverDate?: string | null;
-}, asOf: string, residence: string | null): HoldingReading {
-  const home = residence?.toUpperCase() ?? null;
-  const abroad = p.countryCode?.toUpperCase() ?? null;
-  const treatyNotice = home && abroad && home !== abroad
-    ? `${treatyNoticeFor(home, abroad)}, so the date above follows your residence; `
-      + `a treaty may give ${countryNameOf(abroad)} the right to tax a sale instead.`
-    : undefined;
-
-  if (!home) {
-    return { withheld: "needs your tax residence, which has not been set (Settings, Your situation)", treatyNotice };
-  }
-  const rule = getJurisdiction(home).property?.holdingPeriod;
-  if (!rule) {
-    return { withheld: `${countryNameOf(home)} has no holding period in Khipu's rules for it`, treatyNotice };
-  }
-
-  const fromDate = rule.from === "contract" ? p.contractDate
-    : rule.from === "completion" ? p.completionDate
-    : p.handoverDate;
-  if (!fromDate) {
-    return { withheld: `needs the ${rule.from} date, which has not been entered`, treatyNotice };
-  }
-
-  /* THE DATE WAS A YEAR-ADDITION AND IT WAS A DAY EARLY. `Date.UTC(y + years,
-     …)` is the anniversary, and §188(2) BGB ends the period at the END of that
-     day — so a contract on 28 May 2026 is still inside the ten years on 28 May
-     2036 and outside from the 29th. On the more consequential of the app's two
-     holding periods, and it would have been surfaced as settled.
-
-     Shared with the crypto rule now: `lib/holding-period` is the one place the
-     statute is expressed, because two implementations of a legal rule had
-     already produced two different dates for one reader. */
-  const on = periodPassesOn(fromDate, rule.years);
-  if (!on) return { withheld: `the ${rule.from} date is not a valid date`, treatyNotice };
-  const daysAway = daysUntil(on, asOf);
-
-  return {
-    milestone: {
-      label: rule.label, localName: rule.localName, on, daysAway,
-      reached: daysAway <= 0, note: rule.note,
-    },
-    treatyNotice,
-  };
-}
-
-export const holdingMilestone = (
-  p: Parameters<typeof holdingReading>[0], asOf: string, residence: string | null,
-): HoldingMilestone | undefined => holdingReading(p, asOf, residence).milestone;

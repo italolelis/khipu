@@ -3,7 +3,6 @@ import { SettingsShell } from "@/components/settings/SettingsShell";
 import { ProfileForm } from "@/components/settings/ProfileForm";
 import type { TakeHomeInference } from "@/lib/categories";
 import type { Profile } from "@/lib/profile";
-import type { Jurisdiction } from "@/lib/tax/types";
 
 /* ---------------------------------------------------------------------------
    Settings → Your situation, as the route's page hands it its data (khipu-private#436).
@@ -14,16 +13,15 @@ import type { Jurisdiction } from "@/lib/tax/types";
    it reports no figure of its own, and its three cards are what it is for.
 --------------------------------------------------------------------------- */
 
-export function YourSituation({ profile, jurisdictions, fieldsByCode, inferredTakeHome }: {
+export function YourSituation({ profile, countries, inferredTakeHome }: {
   profile: Profile;
-  jurisdictions: Array<{ code: string; name: string }>;
-  fieldsByCode: Record<string, Jurisdiction["fields"]>;
+  countries: Array<{ code: string; name: string }>;
   inferredTakeHome?: TakeHomeInference;
 }) {
   return (
     <Page title={<PageTitle>Settings</PageTitle>}>
       <SettingsShell panel="situation" hint={profile.residence ?? undefined}>
-        <ProfileForm profile={profile} jurisdictions={jurisdictions} fieldsByCode={fieldsByCode}
+        <ProfileForm profile={profile} countries={countries}
           inferredTakeHome={inferredTakeHome} />
       </SettingsShell>
     </Page>
