@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ACCOUNT_NAV, EQUITY_NAV, FRAME, NAV_GROUPS, OVERVIEW, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SOURCES_NAV, SUB_NAVS, TAX_NAV, subHref } from "../src/lib/navigation";
+import { ACCOUNT_NAV, EQUITY_NAV, FRAME, NAV_GROUPS, OVERVIEW, PORTFOLIO_NAV, PROPERTY_NAV, SETTINGS_NAV, SOURCES_NAV, SUB_NAVS, subHref } from "../src/lib/navigation";
 import { leadsWithGreeting, leadsWithTitle, TITLE_ROUTES } from "../src/lib/page-contract";
 import { PRIVACY_EXEMPT } from "../src/lib/privacy-exempt";
 import { amountPattern } from "../src/lib/format";
@@ -1626,12 +1626,11 @@ test.describe("navigation", () => {
 
   test("a coin's lots say when each was bought and how long it has been held @responsive", async ({ page }) => {
     /* -----------------------------------------------------------------------
-       A DATE AND AN ELAPSED TIME, AND NOTHING ELSE. A holding period is the
-       point after which disposal is treated differently; saying when that point
-       is or was is a fact, and saying what it would be worth is not. So this
-       asserts the facts are present AND that no rate follows them — the failure
-       worth guarding is not an absent date, it is a helpful percentage appearing
-       beside one.
+       A DATE AND AN ELAPSED TIME, AND NOTHING ELSE. The holding-period rule
+       that used to follow them came from the jurisdiction packs and left with
+       #177. So this asserts the facts are present AND that no rate follows them
+       — the failure worth guarding is not an absent date, it is a helpful
+       percentage appearing beside one.
 
        SKIPS OUT LOUD rather than folding the check into an `if (count)`, which is
        the shape that reports a pass when the table it checks was never rendered.
@@ -1664,13 +1663,8 @@ test.describe("navigation", () => {
     await expect(held.first()).toBeVisible();
     for (const line of await held.all()) await expect(line).toBeVisible();
 
-    /* Either it has passed or it says when it will, and never neither. A lot in
-       a jurisdiction this app has no rule for shows neither, which is correct —
-       so the assertion is conditional on the rule being on screen at all. */
-    const rule = page.getByText(/§23 EStG|IRC §1222/);
-    if (await rule.count()) {
-      await expect(row.getByText(/past .+|passes /).first()).toBeVisible();
-    }
+    /* No holding-period rule is named: it came from the packs (#177). */
+    await expect(page.getByText(/§23 EStG|IRC §1222/)).toHaveCount(0);
 
     /* ONE ROW PER SECURITY. A Holding is per ACCOUNT, so the same coin held at
        two custody accounts is two Positions — while a lot belongs to the
@@ -2034,29 +2028,15 @@ test.describe("navigation", () => {
 });
 
 test.describe("settings", () => {
-  test("tax fields follow the selected jurisdiction", async ({ page }) => {
-    // Its own route since khipu-private#413. The section is "situation" since
-    // identity moved out to Account.
+  test("residence offers every country, and no tax questions follow it", async ({ page }) => {
+    // Its own route since khipu-private#413. The fields live in the "About you"
+    // card, which ships shut since khipu-private#436. The tax questions that used
+    // to follow the residence left with the jurisdiction packs (#177).
     await page.goto("/settings/situation");
-    // The fields live in the "About you" card, which ships shut since the
-    // profile became three read-first cards (khipu-private#436).
     await page.getByRole("button", { name: /About you/ }).click();
-    const residence = page.getByLabel("Tax residence");
-
-    // Match the field LABEL, not any prose that happens to mention church tax —
-    // the caveat list under the estimate contains the phrase too.
-    const churchField = page.getByText("Church tax (optional)");
-
-    await residence.selectOption("DE");
-    await expect(churchField).toBeVisible();
-    await expect(page.getByText("Tax class (Steuerklasse) (optional)")).toBeVisible();
-
-    await residence.selectOption("BR");
-    await expect(churchField).toBeHidden();
-    await expect(page.getByText("Declaration regime")).toBeVisible();
-
-    await residence.selectOption("XX");
-    await expect(page.getByText(/will not reason about tax at all/)).toBeVisible();
+    const residence = page.getByLabel("Country of residence");
+    await residence.selectOption("JP");
+    await expect(page.getByText(/Church tax|Tax class|Declaration regime|marginal rate/i)).toHaveCount(0);
   });
 
   test("thresholds are collapsed until asked for", async ({ page }) => {
@@ -2683,8 +2663,6 @@ const PAGES = [
   /* ...and its third, Categories & rules (ADR-0038), which leads with its count of
      rules. It was Settings' second panel and was walked as a title route there. */
   "/transactions/rules",
-  /* The Tax section's list of years (#46). Each year is a record, walked below. */
-  "/tax",
 ];
 
 /* A RECORD'S TABS ARE ROUTES TOO, AND THEY ESCAPED THIS LOOP (ADR-0030, khipu-private#412).
@@ -2696,9 +2674,6 @@ const PAGES = [
    reading is walked the day it is added. */
 const RECORD_TABS = [
   ...PROPERTY_NAV.items.map((i) => subHref(PROPERTY_NAV, i.key, undefined, "/property/:first")),
-  /* A TAX YEAR IS A RECORD TOO (#46): `:first` is the newest year on `/tax`. A year
-     with no pack redirects every tab to its Overview, which is walked all the same. */
-  ...TAX_NAV.items.map((i) => subHref(TAX_NAV, i.key, undefined, "/tax/:first")),
 ];
 const CONTRACT_WALK = [...PAGES, ...RECORD_TABS];
 
@@ -3117,12 +3092,10 @@ test.describe("the page contract", () => {
     await expect(page).toHaveURL(new RegExp(`${base}/loans$`), { timeout: 15_000 });
   });
 
-  test("a suggested cost prefills and is never saved by looking at it", async ({ page }) => {
-    /* THE ACCEPTANCE CRITERION VERBATIM: open the form, abandon it, and no cost
-       row exists. The unit test for this asserts the absence of a row after
-       calling `suggestedCosts`, which is a pure read over the packs and could
-       never have written one — true, and vacuous. The path that could write is
-       the dialog, and only a browser can press it. */
+  test("opening the cost form and walking away saves nothing", async ({ page }) => {
+    /* THE ACCEPTANCE CRITERION: open the form, abandon it, and no cost row
+       exists. It pressed every priced suggestion the pack offered first; those
+       left with the jurisdiction packs (#177), and the dialog offers none. */
     await page.goto("/property");
     await page.waitForLoadState("domcontentloaded");
     const first = page.locator('a[href^="/property/"]').first();
@@ -3132,11 +3105,7 @@ test.describe("the page contract", () => {
 
     await first.click();
     await page.waitForURL(/\/property\/\d+/);
-    /* AND THEN ONTO THE COSTS READING, because that is where the costs are. This
-       route is five readings now and the one it opens on is the purchase — the
-       "Add cost" button is not on it, which is correct and is why this says which
-       screen it wants rather than assuming the route has only one. It is a route
-       beneath the record (ADR-0030), not a `?view=`. */
+    /* The costs reading is a route beneath the record (ADR-0030), not a `?view=`. */
     await page.goto(`${new URL(page.url()).pathname}/costs`);
     await page.waitForLoadState("domcontentloaded");
 
@@ -3146,18 +3115,14 @@ test.describe("the page contract", () => {
     await page.getByRole("button", { name: "Add cost" }).click();
     const dialog = page.locator("[role=dialog]");
     await expect(dialog).toBeVisible();
-
-    // Press every suggestion the pack offers, then walk away.
-    const suggestions = dialog.locator("button").filter({ hasNotText: /Cancel|Add cost|Save/ });
-    const n = await suggestions.count();
-    for (let i = 0; i < n; i++) await suggestions.nth(i).click();
+    await expect(dialog.getByText("What buying here usually involves")).toHaveCount(0);
     await page.getByRole("button", { name: "Cancel" }).click();
     await expect(dialog).toBeHidden();
 
     await page.reload();
     await page.waitForLoadState("domcontentloaded");
     await page.waitForTimeout(300);
-    expect(await rows(), "a suggestion is a prefill, not a row").toBe(before);
+    expect(await rows(), "walking away is not a row").toBe(before);
   });
 
   /* ---------------------------------------------------------------------------
@@ -3736,6 +3701,24 @@ test.describe("removed sections", () => {
       await page.waitForLoadState("domcontentloaded");
     });
   }
+
+  /* TAX LEFT CORE (#177, ADR-0044): the years, their readings, the print view and
+     the export. Every path below `/tax` collapses onto the Overview, not a 404. */
+  for (const from of ["/tax", "/tax/2025", "/tax/2025/investments"]) {
+    test(`${from} redirects to the Overview`, async ({ page }) => {
+      await page.goto(from);
+      await page.waitForURL((u) => u.pathname === "/");
+      await page.waitForLoadState("domcontentloaded");
+    });
+  }
+
+  test("the navigation has no Tax entry", async ({ page }) => {
+    await page.goto("/transactions");
+    await page.waitForLoadState("domcontentloaded");
+    const box = rail(page);
+    await expect(box.getByRole("link", { name: "Overview", exact: true })).toBeVisible();
+    await expect(box.getByRole("link", { name: "Tax", exact: true })).toHaveCount(0);
+  });
 
   test("the navigation has no Plan group, Goals, Retirement or Insurance", async ({ page }) => {
     await page.goto("/transactions");

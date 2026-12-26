@@ -25,18 +25,13 @@ export const MAX_LOAN_TERM_MONTHS = 600;
 /** A vesting period, in months: fifty years. Plans run four years; a founder's may reach ten. */
 export const MAX_VESTING_MONTHS = 600;
 
-/**
- * The earliest tax year Khipu will build a pack for.
- */
-export const MIN_TAX_YEAR = 1900;
-
 /** Parts one transaction may be split into. The REST schema's `maxItems` for the same list. */
 export const MAX_SPLIT_PARTS = 50;
 
 /** A transaction's description or counterparty. `TransactionCreate` in `api/openapi.yaml` caps both at this. */
 export const DESCRIPTION_MAX_CHARS = 500;
 
-/** A free-text note on a transaction, split part or tax document. `TransactionCreate.note` in `api/openapi.yaml`. */
+/** A free-text note on a transaction or split part. `TransactionCreate.note` in `api/openapi.yaml`. */
 export const NOTE_MAX_CHARS = 2_000;
 
 /**

@@ -190,9 +190,8 @@ export async function loadDemo(ctx: Ctx, opts: LoadOptions): Promise<DemoSummary
   await step("profile, manual accounts and six reconstructed months", () =>
     seedFromDashboardFile(ctx, { raw: dashboardFile(today), fileName: "demo-dashboard.json" }));
   const retirementDate = `${Number(today.slice(0, 4)) + 29}-09-01`;
-  await step("financial profile (Germany, tax answers, retirement plan)", () => updateProfile(ctx, {
+  await step("financial profile (Germany, retirement plan)", () => updateProfile(ctx, {
     currency: "EUR", residence: "DE",
-    taxAnswers: { income: 78_400, incomeIsTaxable: false, jointAssessment: false, churchTax: "0", taxClass: "1" },
     preferences: {
       netMonthlyIncome: MONTHLY.salaryAfter,
       retirementDate, targetRetirementIncome: 3_400, retirementMonthlyFunding: 600 + MONTHLY.riester,

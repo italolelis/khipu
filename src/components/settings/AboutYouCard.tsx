@@ -1,12 +1,10 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { DateInput } from "@/components/ui/date-input";
 import { Section } from "@/components/ui/section";
-import { aboutYouPatch, taxLine } from "@/lib/profile-cards";
+import { aboutYouPatch, OCCUPATION_MAX, residenceLine } from "@/lib/profile-cards";
 import { today } from "@/lib/subscriptions/cadence";
 import { effectiveHorizon, type Preferences } from "@/lib/preferences";
-import type { TaxAnswers } from "@/lib/tax/types";
-import { AboutYouTax } from "./AboutYouTax";
 import { TakeHomePayRow, TakeHomePaySummary } from "./TakeHomePayRow";
 import { Num, SaveRow, type CardProps } from "./profile-card";
 import { fieldClass, useCardSave } from "./profile-card-save";
@@ -14,11 +12,13 @@ import { fieldClass, useCardSave } from "./profile-card-save";
 /* ---------------------------------------------------------------------------
    ABOUT YOU (khipu-private#436, ADR-0033): the facts about the reader that several pages read.
 
-   READ-FIRST. Shut, the card is two lines of what is saved: residence and tax status
-   ending in the marginal rate they produce, then dependants, take-home pay, risk
-   tolerance, horizon and retirement date. Open, it edits exactly those members and saves exactly those
-   (`aboutYouPatch`), so the tax answers and the rate override are no longer a form
-   the Targets have to wait behind.
+   READ-FIRST. Shut, the card is two lines of what is saved: residence, then
+   dependants, take-home pay, risk tolerance, horizon and retirement date. Open, it
+   edits exactly those members and saves exactly those (`aboutYouPatch`).
+
+   NO TAX HALF (#177, ADR-0044). The jurisdiction pack's questions, the marginal rate
+   they produced and its override left with the Tax pack. Residence stays, as a plain
+   country with nothing derived from it.
 
    THE SUMMARY READS THE SAVED PROFILE, NOT THE FIELDS BELOW IT. An unsaved edit must
    not change a line that claims to be what is stored.
@@ -34,13 +34,10 @@ import { fieldClass, useCardSave } from "./profile-card-save";
 --------------------------------------------------------------------------- */
 
 
-export function AboutYouCard({ profile, jurisdictions, fieldsByCode, defaultOpen = false, inferredTakeHome }: CardProps) {
+export function AboutYouCard({ profile, countries, defaultOpen = false, inferredTakeHome }: CardProps) {
   const { pending, msg, save } = useCardSave();
   const p = profile.preferences;
   const [residence, setResidence] = useState(profile.residence ?? "XX");
-  const [answers, setAnswers] = useState<TaxAnswers>(profile.taxAnswers);
-  const [manualRate, setManualRate] = useState(profile.marginalRateSource === "manual");
-  const [marginalRate, setMarginalRate] = useState(profile.marginalRate != null ? String(profile.marginalRate) : "");
   const [taxNotes, setTaxNotes] = useState(profile.taxNotes ?? "");
   const [occupation, setOccupation] = useState(profile.occupation ?? "");
   const [dependants, setDependants] = useState(p.dependants);
@@ -48,7 +45,6 @@ export function AboutYouCard({ profile, jurisdictions, fieldsByCode, defaultOpen
   const [riskTolerance, setRiskTolerance] = useState<Preferences["riskTolerance"]>(p.riskTolerance);
   const [horizonYears, setHorizonYears] = useState(p.horizonYears);
   const [retirementDate, setRetirementDate] = useState(p.retirementDate ?? "");
-  const fields = useMemo(() => fieldsByCode[residence] ?? [], [fieldsByCode, residence]);
 
   const horizon = effectiveHorizon(
     { horizonYears: p.horizonYears, retirementDate: p.retirementDate }, today());
@@ -57,7 +53,7 @@ export function AboutYouCard({ profile, jurisdictions, fieldsByCode, defaultOpen
   const summary = (
     <>
       <span className="block">
-        {taxLine(profile, jurisdictions, fieldsByCode)}
+        {residenceLine(profile.residence, countries)}
       </span>
       <span className="block text-[12.5px] text-muted-foreground">
         {profile.occupation ? <>{profile.occupation}{" · "}</> : null}
@@ -74,19 +70,37 @@ export function AboutYouCard({ profile, jurisdictions, fieldsByCode, defaultOpen
       title="About you" collapsible defaultOpen={defaultOpen} summary={summary}
       description="Facts about you that the analysis and the budgets read."
     >
-      <AboutYouTax
-        residence={residence} onResidence={setResidence}
-        jurisdictions={jurisdictions} fields={fields}
-        answers={answers} onAnswer={(k, v) => setAnswers((a) => ({ ...a, [k]: v }))}
-        /* THE SAVED ESTIMATE, AND ONLY FOR THE SAVED RESIDENCE: a country picked here and
-           not yet saved has no estimate, and showing the old country's rate under it
-           would be a figure for the wrong place. */
-        estimate={residence === (profile.residence ?? "XX") ? profile.estimate : null}
-        manualRate={manualRate} onManualRate={setManualRate}
-        marginalRate={marginalRate} onMarginalRate={setMarginalRate}
-        taxNotes={taxNotes} onTaxNotes={setTaxNotes}
-        occupation={occupation} onOccupation={setOccupation}
-      />
+      <div className="grid gap-3.5 sm:grid-cols-2">
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[11.5px] font-medium text-muted-foreground">Country of residence</span>
+          <select value={residence} onChange={(e) => setResidence(e.target.value)} className={fieldClass}>
+            {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+          </select>
+        </label>
+        {/* OCCUPATION BESIDE RESIDENCE (ADR-0037): both are facts about the person. Free
+            text, capped by the Operation. */}
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[11.5px] font-medium text-muted-foreground">Occupation (optional)</span>
+          <input
+            type="text" className={fieldClass} value={occupation} maxLength={OCCUPATION_MAX}
+            onChange={(e) => setOccupation(e.target.value)}
+            placeholder="Software engineer, nurse, teacher…"
+          />
+          <span className="text-[11px] text-muted-foreground">
+            What you do for a living. Leave it blank to say nothing.
+          </span>
+        </label>
+      </div>
+
+      <label className="flex flex-col gap-1.5">
+        <span className="text-[11.5px] font-medium text-muted-foreground">
+          Anything else the analysis should know (optional)
+        </span>
+        <textarea
+          value={taxNotes} onChange={(e) => setTaxNotes(e.target.value)} rows={2} className={fieldClass}
+          placeholder="Income in a second country, a pending move…"
+        />
+      </label>
 
       <div className="grid gap-3.5 sm:grid-cols-2">
         <Num label="People who depend on your income" step={1} value={dependants}
@@ -129,7 +143,7 @@ export function AboutYouCard({ profile, jurisdictions, fieldsByCode, defaultOpen
       </div>
 
       <SaveRow pending={pending} msg={msg} onSave={() => save(aboutYouPatch({
-        residence, answers, manualRate, marginalRate, taxNotes, occupation, dependants, netMonthlyIncome,
+        residence, taxNotes, occupation, dependants, netMonthlyIncome,
         riskTolerance, horizonYears, horizonDerived: derived, retirementDate,
       }))} />
     </Section>

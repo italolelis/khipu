@@ -47,9 +47,7 @@ function toWire(p: ProfilePatch): Record<string, unknown> {
     if (k === "preferences") {
       out.preferences = Object.fromEntries(Object.entries(v as object).map(([pk, pv]) =>
         [snake(pk), pk === "riskTolerance" ? upper(pv) : pv]));
-    } else if (k === "taxAnswers") out.tax_answers = v;
-    else if (k === "marginalRateSource") out.marginal_rate_source = upper(v);
-    else out[snake(k)] = v;
+    } else out[snake(k)] = v;
   }
   return out;
 }
@@ -63,8 +61,7 @@ const read = async (headers: Record<string, string>) =>
 
 /** Every member the three cards own, so "only its own" can be compared whole. */
 const members = (p: Awaited<ReturnType<typeof read>>) => ({
-  about: [p.residence, p.tax_answers, p.tax_notes, p.occupation, p.marginal_rate_source,
-    p.preferences.dependants, p.preferences.net_monthly_income, p.preferences.risk_tolerance,
+  about: [p.residence, p.tax_notes, p.occupation, p.preferences.dependants, p.preferences.net_monthly_income, p.preferences.risk_tolerance,
     p.preferences.horizon_years, p.preferences.retirement_date],
   targets: [p.preferences.target_savings_rate, p.preferences.emergency_months],
   flags: [p.preferences.high_interest_rate, p.preferences.idle_cash_rate,
@@ -114,15 +111,14 @@ test("SAVING ABOUT YOU MOVES ITS MEMBERS, THE RETIREMENT DATE INCLUDED, AND LEAV
   const before = await read(headers);
 
   const patch = ok(aboutYouPatch({
-    residence: "DE", answers: { jointAssessment: true }, manualRate: false, marginalRate: "",
-    taxNotes: "second income abroad", occupation: "Nurse", dependants: 2, netMonthlyIncome: 4200,
+    residence: "DE", taxNotes: "second income abroad", occupation: "Nurse", dependants: 2, netMonthlyIncome: 4200,
     riskTolerance: "aggressive", horizonYears: 12, horizonDerived: false, retirementDate: "2050-01-31",
   }));
   assert.equal((await send(headers, patch)).status, 200);
   const after = await read(headers);
 
   assert.deepEqual(members(after).about,
-    ["DE", { jointAssessment: true }, "second income abroad", "Nurse", "DERIVED", 2, 4200, "AGGRESSIVE", 12, "2050-01-31"]);
+    ["DE", "second income abroad", "Nurse", 2, 4200, "AGGRESSIVE", 12, "2050-01-31"]);
   assert.deepEqual(members(after).targets, members(before).targets);
   assert.deepEqual(members(after).flags, members(before).flags);
   assert.equal(after.preferences.withdrawal_rate, 3.5, "the other retirement assumptions survive");
@@ -131,7 +127,7 @@ test("SAVING ABOUT YOU MOVES ITS MEMBERS, THE RETIREMENT DATE INCLUDED, AND LEAV
 
 test("A CARD'S PATCH NEVER NAMES A RETIREMENT ASSUMPTION OTHER THAN THE DATE", () => {
   const about = ok(aboutYouPatch({
-    residence: "DE", answers: {}, manualRate: true, marginalRate: "30", taxNotes: "", occupation: "",
+    residence: "DE", taxNotes: "", occupation: "",
     dependants: 0, netMonthlyIncome: 0, riskTolerance: "moderate", horizonYears: 15, horizonDerived: false,
     retirementDate: "",
   }));
@@ -151,15 +147,6 @@ test("A VALUE THAT IS NOT A NUMBER IS REFUSED BY ITS OWN CARD, AND ANOTHER CARD 
   const fine = ok(thresholdsPatch({ highInterestRate: 8, idleCashRate: 1, cashBenchmarkRate: 2.5, concentrationWarn: 30 }));
   assert.equal((await send(headers, fine)).status, 200, "an invalid Targets card does not block Thresholds");
   assert.deepEqual(members(await read(headers)).flags, [8, 1, 2.5, 30]);
-});
-
-test("A MANUAL RATE OUTSIDE 0 TO 100 IS REFUSED BEFORE IT IS SENT", () => {
-  const r = aboutYouPatch({
-    residence: "XX", answers: {}, manualRate: true, marginalRate: "130", taxNotes: "", occupation: "",
-    dependants: 0, netMonthlyIncome: 0, riskTolerance: "moderate", horizonYears: 15, horizonDerived: false,
-    retirementDate: "",
-  });
-  assert.equal(r.ok, false);
 });
 
 const patchRaw = (headers: Record<string, string>, body: unknown) =>
@@ -189,22 +176,14 @@ test("THE OTHER RETIREMENT NUMBERS ARE REFUSED OUT OF RANGE: 422, NOTHING STORED
 });
 
 const ABOUT = {
-  residence: "XX", answers: {}, taxNotes: "", occupation: "", dependants: 0, netMonthlyIncome: 0,
+  residence: "XX", taxNotes: "", occupation: "", dependants: 0, netMonthlyIncome: 0,
   riskTolerance: "moderate", horizonYears: 15, horizonDerived: false, retirementDate: "",
 } as const;
 
-test("A TYPED MANUAL RATE OF 0 IS SAVED AS 0, AN EMPTY BOX AS NO RATE, TEXT IS REFUSED", () => {
-  assert.equal(ok(aboutYouPatch({ ...ABOUT, manualRate: true, marginalRate: "0" })).marginalRate, 0);
-  assert.equal(ok(aboutYouPatch({ ...ABOUT, manualRate: true, marginalRate: "" })).marginalRate, null);
-  const bad = aboutYouPatch({ ...ABOUT, manualRate: true, marginalRate: "abc" });
-  assert.equal(bad.ok, false);
-  assert.match(bad.ok ? "" : bad.message, /must be a number/);
-});
-
 test("ABOUT YOU SENDS A TYPED RETIREMENT DATE, AND REFUSES ONE THAT IS NOT A DAY BEFORE SENDING IT", () => {
-  assert.equal(ok(aboutYouPatch({ ...ABOUT, manualRate: false, marginalRate: "", retirementDate: " 2051-03-31 " }))
+  assert.equal(ok(aboutYouPatch({ ...ABOUT, retirementDate: " 2051-03-31 " }))
     .preferences?.retirementDate, "2051-03-31");
-  const bad = aboutYouPatch({ ...ABOUT, manualRate: false, marginalRate: "", retirementDate: "2051-02-30" });
+  const bad = aboutYouPatch({ ...ABOUT, retirementDate: "2051-02-30" });
   assert.equal(bad.ok, false);
   assert.match(bad.ok ? "" : bad.message, /retirement date/i);
 });
@@ -222,9 +201,9 @@ test("A CLEARED NUMBER FIELD READS AS NOT A NUMBER AND IS REFUSED, NOT SAVED AS 
 --------------------------------------------------------------------------- */
 
 test("THE CARD SENDS A TRIMMED OCCUPATION, AND A BLANK BOX CLEARS IT", () => {
-  assert.equal(ok(aboutYouPatch({ ...ABOUT, manualRate: false, marginalRate: "", occupation: "  Teacher " })).occupation,
+  assert.equal(ok(aboutYouPatch({ ...ABOUT, occupation: "  Teacher " })).occupation,
     "Teacher");
-  const cleared = ok(aboutYouPatch({ ...ABOUT, manualRate: false, marginalRate: "", occupation: "   " }));
+  const cleared = ok(aboutYouPatch({ ...ABOUT, occupation: "   " }));
   assert.equal(cleared.occupation, null, "null, not an empty string: only null clears over the wire");
 });
 

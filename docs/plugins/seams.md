@@ -333,3 +333,66 @@ Removed in #174. Code last present at `0a86872`.
   flagged overlaps and linked there; the count stays, the link went. A plugin that
   narrates the findings needs `computeSignals`' report and an event after each import
   and sync, which is the hook the health score uses.
+
+
+### Tax years and the jurisdiction packs
+
+Removed in #177. Code last present at `0a86872` (`src/lib/tax/`,
+`src/services/tax.ts`, `src/api/handlers/tax.ts`, `src/components/tax/`,
+`src/views/Tax*.tsx`, `src/lib/property/detect.ts`, `packages/mcp/src/tools/tax.ts`).
+
+- **Core reads.**
+  - The profile (`src/lib/profile.ts`, `store.meta.read`): residence, tax notes,
+    occupation, and the base currency. Residence picked the pack.
+  - Transactions marked as tax paid (`taxOf`, `taxCountry`, `paidOn`) and dividend and
+    interest income by year, through `store.reports.taxIncome` (`tax-income.sql`, one
+    per dialect). That read had no other caller and was removed with it.
+  - Trades and lots, through `loadTrades` (`src/lib/performance.ts`), with FX at the
+    trade date (`loadFxRates`, `convert`), each Source adapter's declared capabilities
+    (`getAdapter`), and the reader's own security classes (`readerSecurities`), to
+    build the year's disposal ledger and decide what counted as crypto.
+  - Holdings and accounts (`store.holdings.list`, `store.accounts.list`), including
+    each account's `ownership_share` and joint flag, to split a joint figure per person.
+  - Loans (`store.loans.list`), and properties and their costs
+    (`store.properties.list`, `store.properties.costs`), for the property and rental
+    facts.
+  - The span of transactions (`store.reports.transactionSpan`), to list the years.
+  - The cash position (`src/lib/signals.ts`) for the allowance and year-end findings.
+  - Writes of its own only: `tax_residences`, `tax_line_marks`, `tax_document_marks`,
+    `tax_filed_snapshots` and `tax_occupations`, plus the profile's `marginal_rate`,
+    `marginal_rate_source` and `tax_inputs` columns.
+- **Events reacted to.** None, read on request. A year's figures were recomputed from
+  the record on every read, so an import, a sync, a Rule change or a price sync moved
+  them without an event. The one stored result, a filed snapshot, was written only
+  when the reader marked a year filed, and nothing refreshed it.
+- **Core figures contributed to.**
+  - Signals: an allowance finding and the year-end findings, under the `tax` domain,
+    in the Overview's attention cards and `get_signals`. Both producers
+    are gone and the domain with them.
+  - The profile: an estimated marginal rate from the pack's questions, shown in
+    Settings and handed to the advice prompt (which left with #174).
+  - Property: local cost-kind names, regions, priced cost suggestions, statutory-word
+    cost detection with its `acceptCostProposal` Operation, the holding-period
+    milestone and treaty notice, the default currency from the country, and a link to
+    the year's property line. Each figure Property shows is unchanged: a cost's kind
+    and purpose were always core.
+  - Portfolio: the crypto lots' holding-period date (§23 EStG and its US equivalent).
+    The lots keep their date and days held.
+  - Wrapped: the household-saving-rate benchmark beside the reader's own rate. A year
+    wrapped before #177 keeps the benchmark it stored; a new wrap stores none.
+  - The Tax section in the navigation, its print sheet and its CSV export.
+- **Notes.**
+  - Residence, tax notes and occupation stay as profile fields. Settings now offers
+    every ISO country (`src/lib/countries.ts`) rather than the few with a pack.
+  - Kept on purpose: `transactions.tax_of`, `tax_country` and `paid_on` are part of
+    the record; accounts' `ownership_share` is the reader's own data and still edited,
+    though nothing reads it now.
+  - `store.reports.unclaimedAllocations` lost its only caller, Property's cost
+    detection. It is left on the port for whoever removes it deliberately.
+  - The `khipu.tax.*` Permission family was retired. A token that carries it stays
+    valid and the Permission grants nothing.
+  - `/tax` and every path below it redirect to `/` (`MOVED_ROUTES`' new `collapse`).
+  - A Tax plugin needs, at minimum: the profile's residence, trades with their lots and
+    FX at the trade date, income rows by year, holdings and accounts with ownership,
+    properties with their costs and loans, and a way to add a finding to the signals
+    report and a line to Property.

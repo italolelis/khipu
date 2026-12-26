@@ -59,8 +59,8 @@ test("EACH SETTINGS PANEL READS ITS OWN DATA AND DRAWS ONLY API SOURCES", async 
   assert.doesNotMatch(JSON.stringify(providers.bankApplication), /PRIVATE|BEGIN/);
 
   const profile = expectPanel(await getSettings(ctx, { panel: "situation" }), "situation");
-  assert.ok(profile.jurisdictions.length > 0);
-  assert.ok(Object.keys(profile.fieldsByCode).length > 0);
+  assert.ok(profile.countries.length > 200, "every country, not the few a pack covered");
+  assert.equal(profile.countries[0]!.code, "XX", "and \"not specified\" first");
 
 });
 
@@ -114,15 +114,14 @@ test("A PROPERTY'S READING COMPUTES ONLY WHAT ITS TAB SHOWS (ADR-0030)", async (
   });
 
   /* A tab that shows none of the detected suggestions is not handed them: the
-     substring matching over the packs and the sweep for unclaimed payments are
-     what each tab used to pay for on every render. */
+     sweep for instalment series is what each tab used to pay for on every render. */
   const loans = await getPropertyPage(ctx, { id, reading: "loans" });
   assert.equal(loans.property.id, id);
-  assert.deepEqual([loans.proposals, loans.dismissed, loans.series, loans.unlinked], [[], [], [], []]);
+  assert.deepEqual([loans.dismissed, loans.series, loans.unlinked], [[], [], []]);
 
   // No reading named is the whole page, which is what the API and scripts ask for.
   const all = await getPropertyPage(ctx, { id });
-  assert.ok(Array.isArray(all.proposals) && Array.isArray(all.unlinked));
+  assert.ok(Array.isArray(all.series) && Array.isArray(all.unlinked));
 });
 
 /* khipu-private#438 BEGIN */

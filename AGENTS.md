@@ -231,23 +231,6 @@ key with the same 401. A bank arrives already named as a Source (`identity.ts`),
 bank read this way is still that bank. A Connection has a Route, `api` or `aggregator`,
 and bunq's two are compared before the reader switches (`switch-conditions.ts`).
 
-### Jurisdiction packs — `src/lib/tax/types.ts`
-
-Not a conventional port, but the same idea: each country is a self-describing
-module.
-
-```
-brief        prose handed to a model
-allowances   the few figures worth naming, each dated
-fields       WHAT TO ASK the user — declared by the pack
-marginal()   turn those answers into a rate, with breakdown and caveats
-```
-
-`fields` is what stops the settings page carrying every country's questions at
-once. **Adding a country adds no UI code.** The fallback pack (`XX`) instructs
-the model to say nothing about tax, which is the correct behaviour for an
-unknown residence.
-
 ### The service layer — `src/services/` (ADR-0009)
 
 Every caller — server actions, the public API in `/api`, the `/internal/*` route
@@ -349,7 +332,6 @@ src/
   lib/
     sources/      the import port + adapters
     prices/       the market-data port + Yahoo, openFIGI, ECB FX
-    tax/          jurisdiction packs and marginal-rate estimation
     ai/           client, tasks, deterministic validators
     signals.ts    deterministic findings, ranked. The overview's substance
     performance.ts TWR, XIRR, drawdown, reconciliation

@@ -34,7 +34,7 @@ import type { RailState } from "@/lib/preferences";
 import { OCCUPATION_MAX } from "@/lib/profile-cards";
 import { COMMON_CURRENCIES } from "@/lib/money/common-currencies";
 import { currencyName } from "@/lib/money/currency";
-import { GENERIC, JURISDICTIONS } from "@/lib/tax/registry";
+import { countryOptions, isCountry, NO_COUNTRY } from "@/lib/countries";
 import { defineOperation, OperationRefused, type Ctx } from "./operation";
 
 export type { Profile, ProfilePatch };
@@ -64,15 +64,6 @@ function check(patch: ProfilePatch): void {
   }
   if (patch.occupation != null && patch.occupation.trim().length > OCCUPATION_MAX) {
     throw new OperationRefused(`An occupation is at most ${OCCUPATION_MAX} characters.`);
-  }
-  if (patch.marginalRateSource !== undefined && !["derived", "manual"].includes(patch.marginalRateSource)) {
-    throw new OperationRefused("marginalRateSource is derived or manual.");
-  }
-  if (patch.marginalRateSource === "manual") {
-    const r = patch.marginalRate;
-    if (r != null && (!Number.isFinite(r) || r < 0 || r > 100)) {
-      throw new OperationRefused("Marginal rate must be between 0 and 100.");
-    }
   }
   for (const [key, value] of Object.entries(patch.preferences ?? {})) {
     if (typeof value === "number" && !Number.isFinite(value)) {
@@ -162,7 +153,7 @@ export const setRailState = defineOperation({
 export type FirstRun = {
   needed: boolean;
   currencies: ReadonlyArray<{ code: string; name: string }>;
-  /** What the tax packs declare, plus the honest "Somewhere else". `XX` is the fallback. */
+  /** Every country, then the honest "Somewhere else" (`NO_COUNTRY`), which stores no residence. */
   countries: ReadonlyArray<{ code: string; name: string }>;
 };
 
@@ -176,14 +167,11 @@ export const getFirstRun = defineOperation({
   run: async (ctx: Ctx, _input: void): Promise<FirstRun> => ({
     needed: (await ctx.scope.store.meta.read()) === undefined,
     currencies: COMMON_CURRENCIES.map((code) => ({ code, name: currencyName(code) })),
-    countries: [
-      ...JURISDICTIONS.map((j) => ({ code: j.code, name: j.name })),
-      { code: GENERIC.code, name: SOMEWHERE_ELSE },
-    ],
+    countries: [...countryOptions(), { code: NO_COUNTRY, name: SOMEWHERE_ELSE }],
   }),
 });
 
-/** Save the two answers. Somewhere else (`XX`) stores no residence, so Khipu says nothing about tax. */
+/** Save the two answers. Somewhere else (`XX`) stores no residence. */
 export const completeFirstRun = defineOperation({
   name: "completeFirstRun",
   permission: "khipu.profile.write",
@@ -194,11 +182,11 @@ export const completeFirstRun = defineOperation({
     if (!COMMON_CURRENCIES.includes(input.currency)) {
       throw new OperationRefused("Pick a currency from the list.");
     }
-    const known = input.country === GENERIC.code || JURISDICTIONS.some((j) => j.code === input.country);
+    const known = input.country === NO_COUNTRY || isCountry(input.country);
     if (!known) throw new OperationRefused("Pick a country from the list, or Somewhere else.");
     const profile = await saveProfile(ctx.scope, {
       currency: input.currency,
-      residence: input.country === GENERIC.code ? null : input.country,
+      residence: input.country === NO_COUNTRY ? null : input.country,
     });
     return { profile };
   },

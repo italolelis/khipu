@@ -32,14 +32,11 @@ import { globalScope, scopeFor } from "@/lib/scope";
    request and no session; it goes through the same factory the app does. */
 const { shared } = globalScope();
 import {
-  createProperty, addCost, listProperties, suggestedCosts,
-  costProposals, instalmentProposals, recordValuation, carryAtValuation, propertyRegions,
-  costKindOptions, holdingMilestone,
+  createProperty, addCost, listProperties, instalmentProposals, recordValuation,
+  carryAtValuation, costKindOptions,
 } from "@/lib/property";
-import { matchCostPattern } from "@/lib/property/detect";
 import { expectations } from "@/lib/planning";
 import { purposeOf, COST_KINDS } from "@/lib/property/kinds";
-import { readFileSync } from "node:fs";
 
 /* ---------------------------------------------------------------------------
    REFUSES TO RUN AGAINST THE REAL DATABASE, because the comment above did not.
@@ -98,31 +95,17 @@ const check = (n: string, ok: boolean, detail = "") => {
 const id = await createProperty(scope, { name: "Audit flat", countryCode: "DE", purchasePrice: 500_000, contractDate: "2026-01-10" });
 check("1,2  four fields create a Property", (await listProperties(scope)).some((p) => p.id === id));
 
-// 3,4 — regions from the pack; none where there is no pack
-check("3    DE offers named regions", propertyRegions("DE").length > 10);
-check("4    GB offers none", propertyRegions("GB").length === 0);
+/* Stories 3, 4, 6, 7, 8, 10, 31, 32, 36–38, 40 and 41 checked the jurisdiction
+   packs' part of Property — regions, local labels, priced suggestions, the
+   holding milestone and statutory-word detection. The packs left with #177, so
+   those checks went with them. */
 
-// 5,6 — kinds identical everywhere, labels local
+// 5 — one list of kinds, in every country
 /* `key`, not `kind` — the first version of this read `k.kind`, got `undefined`
    from every row, and compared two arrays of nulls. It passed, and it asserted
-   nothing. The keys are what must match across countries; the labels are what
-   must differ. */
-const deKeys = costKindOptions("DE").map((k) => k.key);
-const brKeys = costKindOptions("BR").map((k) => k.key);
-check("5    cost kinds identical in every country",
-  deKeys.length > 0 && JSON.stringify(deKeys) === JSON.stringify(brKeys), `${deKeys.length} kinds`);
-const deLabels = costKindOptions("DE").map((k) => k.label);
-check("6    DE labels are local", deLabels.includes("Grunderwerbsteuer"),
-  deLabels.slice(0, 3).join(", "));
-check("6b   and GB falls back to the neutral names",
-  costKindOptions("GB").map((k) => k.label).includes("Transfer tax"));
-
-// 7,8,10 — suggestions priced, prefill only, ranges
-const sug = suggestedCosts("DE", "BE", 500_000);
-check("7    suggestions priced against the price", sug.some((x) => (x.amount ?? 0) > 0));
-check("10   a degressive scale is a range", sug.some((x) => Array.isArray(x.typicalPctRange)),
-  sug.filter((x)=>x.typicalPctRange).map((x)=>`${x.kind} ${x.typicalPctRange![0]}-${x.typicalPctRange![1]}%`).join(", "));
-check("8    suggesting writes nothing", (await listProperties(scope)).find((p)=>p.id===id)!.costs.length === 0);
+   nothing. */
+const keys = costKindOptions().map((k) => k.key);
+check("5    cost kinds are one list", keys.length > 0 && new Set(keys).size === keys.length, `${keys.length} kinds`);
 
 // 17,18,19,21 — cost states and what At cost counts
 await addCost(scope, { propertyId: id, kind: "notary", amount: 8_000, paidOn: "2026-02-01" });
@@ -137,35 +120,6 @@ check("18   an unpaid cost requires a due date", due);
 
 // 14 — status is derived
 check("14   status is derived, not chosen", typeof p1.status === "string" && p1.status.length > 0);
-
-// 31,32 — holding period
-/* THE LIBRARY HAS IT AND NO SCREEN CALLS IT. `holdingMilestone` returns the
-   milestone with `daysAway`, and is tested — but grep the tree outside tests and
-   the only hits are its own definition. Story 31 asks for it ON THE SCREEN, so
-   this checks both halves and the second one fails on purpose until a view
-   renders it. See docs/research/property-acceptance.md. */
-/* The clock is an argument now, and there is no fallback to today: every
-   interesting case in a holding period is a boundary, and a function that reads
-   the date cannot be tested at one. */
-const AUDIT_ASOF = new Date().toISOString().slice(0, 10);
-const dm = holdingMilestone({ countryCode: "DE", contractDate: "2026-01-10" }, AUDIT_ASOF, "DE");
-check("31a  the milestone is computable", dm != null && typeof dm.daysAway === "number",
-  dm ? `${dm.label} in ${dm.daysAway}d` : "");
-const rendered = readFileSync("src/views/PropertyDetail.tsx", "utf8").includes("holdingMilestone")
-  || readFileSync("src/lib/property/present.ts", "utf8").includes("holdingMilestone");
-check("31b  and a screen shows it", rendered, rendered ? "" : "GAP — no view calls holdingMilestone");
-check("32   a GB residence says nothing about one",
-  holdingMilestone({ countryCode: "DE", contractDate: "2026-01-10" }, AUDIT_ASOF, "GB") == null);
-
-// 37,38,40 — detection by statutory word
-check("37   statutory word matches", matchCostPattern("DE","FINANZAMT GRUNDERWERBSTEUER")[0]?.kind === "transfer-tax");
-check("38   no pack, no proposals", matchCostPattern("GB","HMRC Stamp Duty")?.length === 0);
-check("40   a match names what matched", (matchCostPattern("DE","NOTAR")[0]?.matched ?? "") === "notar");
-
-// 36,41 — proposals against an existing property, nothing written
-const before = (await listProperties(scope)).find((p)=>p.id===id)!.costs.length;
-const props = await costProposals(scope, id);
-check("36,41 detecting writes nothing", (await listProperties(scope)).find((p)=>p.id===id)!.costs.length === before, `${props.length} proposed`);
 
 // 39,46 — indexed series detected with its rate
 /* THE ASSERTION FLIPPED WHEN THE DATA DID, and the new one is stronger. This

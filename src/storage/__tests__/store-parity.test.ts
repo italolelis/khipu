@@ -526,8 +526,7 @@ test("THE PROFILE ROW IS ONE READ, and the base currency comes out of it", async
   const saved = await fresh.store.meta.save({ currency: "CHF", residence: "CH" });
   assert.equal(saved.currency, "CHF", "the upsert did not create the row on first save");
   assert.equal(saved.userId, fresh.userId, "the row was written against the wrong user");
-  assert.equal(saved.marginalRateSource, "derived", "the schema default did not apply on insert");
-  assert.equal(saved.marginalRate, null, "nothing was sent, so nothing should be stored");
+  assert.equal(saved.occupation, null, "nothing was sent, so nothing should be stored");
   assert.equal(saved.preferences, null,
     "the JSON columns are unparsed strings on this port — `src/domain/meta.ts` says why");
 
@@ -535,12 +534,10 @@ test("THE PROFILE ROW IS ONE READ, and the base currency comes out of it", async
      A patch is a patch on both adapters: an upsert whose DO UPDATE set every
      column would silently clear the residence a reader entered once, which is
      the kind of loss nothing on screen would report. */
-  const again = await fresh.store.meta.save({ marginalRate: 42.5, marginalRateSource: "manual" });
+  const again = await fresh.store.meta.save({ occupation: "Nurse" });
   assert.equal(again.residence, "CH", "the second save cleared a column it was not given");
   assert.equal(again.currency, "CHF", "the second save cleared a column it was not given");
-  assert.equal(typeof again.marginalRate, "number",
-    "the rate came back as something other than a number");
-  assert.equal(again.marginalRate, 42.5);
+  assert.equal(again.occupation, "Nurse");
 
   /* AND THE ACCOUNT CURRENCIES ARE DISTINCT AND SCOPED. Two accounts in one
      currency is one entry, and the neighbour's currency is not in the answer —

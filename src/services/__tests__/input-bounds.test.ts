@@ -2,14 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { scopeFor } from "@/lib/scope";
-import { saveProfile } from "@/lib/profile";
 import { OperationRefused, sessionContext } from "@/services/operation";
 import { createAccount } from "@/services/accounts";
 import { createManualTransaction, replaceTransactionSplits } from "@/services/transactions";
-import { getTaxYears, setTaxResidence, updateTaxDocument } from "@/services/tax";
 import { stageImport } from "@/services/imports";
 import { MAX_STAGED_IMPORTS } from "@/lib/input-bounds";
-import { LAST, withTestPack } from "./tax-test-pack";
 
 /* ---------------------------------------------------------------------------
    Values a caller sets, bounded where every caller passes through.
@@ -21,8 +18,6 @@ import { LAST, withTestPack } from "./tax-test-pack";
    path skip that validator, so the Operation is the last place a bound holds
    for every caller.
 --------------------------------------------------------------------------- */
-
-withTestPack();
 
 async function fresh() {
   const scope = scopeFor(randomUUID());
@@ -72,41 +67,7 @@ test("fifty parts are allowed, and a part's note has a length limit", async () =
   );
 });
 
-/* -------------------------------- tax year ---------------------------------- */
-
-test("a transaction dated year 1 does not make the tax list build two thousand packs", async () => {
-  const { ctx, account } = await withAccount();
-  await createManualTransaction(ctx, { accountId: account.id, date: "0001-01-01", amount: -1, description: "Old" });
-
-  const t0 = performance.now();
-  const list = await getTaxYears(ctx, undefined);
-  assert.ok(performance.now() - t0 < FAST_MS, "the list returns quickly");
-  assert.ok(list.years.every((y) => y.year >= 1900), `the oldest year listed is ${list.years.at(-1)?.year}`);
-});
-
-test("a residence cannot be recorded for a year before 1900", async () => {
-  const { ctx } = await fresh();
-  await assert.rejects(
-    setTaxResidence(ctx, { year: 1850, country: "DE", changedResidence: false }),
-    (e: unknown) => e instanceof OperationRefused && /1900/.test(e.message),
-  );
-  await setTaxResidence(ctx, { year: 1900, country: "DE", changedResidence: false });
-});
-
 /* ------------------------------ free-text length ----------------------------- */
-
-test("a tax document note longer than 2000 characters is refused; 2000 is kept", async () => {
-  const { scope, ctx } = await fresh();
-  await saveProfile(scope, { residence: "ZZ" });
-  await setTaxResidence(ctx, { year: LAST, country: "ZZ", changedResidence: false });
-
-  await assert.rejects(
-    updateTaxDocument(ctx, { year: LAST, document: "statement", change: { note: "n".repeat(2_001) } }),
-    (e: unknown) => e instanceof OperationRefused && /2000/.test(e.message),
-  );
-  const kept = await updateTaxDocument(ctx, { year: LAST, document: "statement", change: { note: "n".repeat(2_000) } });
-  assert.equal(kept.note?.length, 2_000);
-});
 
 test("a manual transaction's description, counterparty and note are bounded like the API's", async () => {
   const { ctx, account } = await withAccount();

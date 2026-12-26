@@ -44,13 +44,9 @@ function preferencesToWire(p: Preferences): WirePreferences {
 }
 
 export function profileToWire(p: Profile): WireProfile {
-  const answers: WireProfile["tax_answers"] = {};
-  for (const [k, v] of Object.entries(p.taxAnswers)) if (v !== undefined) answers[k] = v;
   return {
     owner: p.owner, currency: p.currency, residence: p.residence,
-    tax_answers: answers, tax_notes: p.taxNotes, occupation: p.occupation, preferences: preferencesToWire(p.preferences),
-    marginal_rate: p.marginalRate, marginal_rate_source: word(p.marginalRateSource),
-    estimate: p.estimate,
+    tax_notes: p.taxNotes, occupation: p.occupation, preferences: preferencesToWire(p.preferences),
   };
 }
 
@@ -92,14 +88,9 @@ function patchFromWire(b: WirePatch): ProfilePatch {
   const out: ProfilePatch = {};
   if (b.currency !== undefined) out.currency = b.currency;
   if (b.residence !== undefined) out.residence = b.residence;
-  if (b.tax_answers !== undefined) out.taxAnswers = b.tax_answers;
   if (b.tax_notes !== undefined) out.taxNotes = b.tax_notes;
   if (b.occupation !== undefined) out.occupation = b.occupation;
   if (b.preferences !== undefined) out.preferences = preferencesFromWire(b.preferences);
-  if (b.marginal_rate !== undefined) out.marginalRate = b.marginal_rate;
-  if (b.marginal_rate_source !== undefined) {
-    out.marginalRateSource = unword(b.marginal_rate_source) as "derived" | "manual";
-  }
   return out;
 }
 

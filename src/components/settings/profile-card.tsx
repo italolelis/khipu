@@ -8,7 +8,6 @@ import { Info as InfoDisclosure } from "@/components/ui/info";
 import { INLINE_HINT_CHARS } from "@/components/ui/field";
 import { numberFromInput } from "@/lib/profile-cards";
 import type { Profile } from "@/lib/profile";
-import type { Jurisdiction } from "@/lib/tax/types";
 import { fieldClass } from "./profile-card-save";
 import { cn } from "@/lib/utils";
 
@@ -30,9 +29,8 @@ import { cn } from "@/lib/utils";
 /** What every card is handed. `defaultOpen` is for a test or a deep link; the cards ship shut. */
 export type CardProps = {
   profile: Profile;
-  jurisdictions: Array<{ code: string; name: string }>;
-  /** Field definitions per jurisdiction, so switching country needs no round trip. */
-  fieldsByCode: Record<string, Jurisdiction["fields"]>;
+  /** The residence picker's options, "Not specified" (`XX`) first. */
+  countries: Array<{ code: string; name: string }>;
   defaultOpen?: boolean;
   /** About you's take-home inference (khipu-private#438); absent where a caller has none to give. */
   inferredTakeHome?: TakeHomeInference;

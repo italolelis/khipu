@@ -8,7 +8,7 @@ const { PropertyDetail } = await import("@/views/PropertyDetail");
 const { propertyFormOptions, costOptions } = await import("@/lib/property/options");
 const { PROPERTY_VIEWS } = await import("@/lib/navigation");
 import type { PropertyInBase } from "@/lib/property/present";
-import type { HoldingReading, UnlinkedInstalment } from "@/lib/property/index";
+import type { UnlinkedInstalment } from "@/lib/property/index";
 
 /* ---------------------------------------------------------------------------
    One property, five readings, and four different reasons a total is short.
@@ -27,7 +27,7 @@ import type { HoldingReading, UnlinkedInstalment } from "@/lib/property/index";
    here.
 --------------------------------------------------------------------------- */
 
-const options = propertyFormOptions();
+const options = propertyFormOptions("EUR");
 
 /**
  * One loan, written out in full rather than cast.
@@ -92,7 +92,6 @@ const at = (key: string) => { current = key; };
 
 const draw = (opts: {
   property?: PropertyInBase;
-  holding?: HoldingReading;
   unlinked?: UnlinkedInstalment[];
 } = {}) => {
   const p = opts.property ?? property();
@@ -102,11 +101,9 @@ const draw = (opts: {
       reading={current}
       options={options}
       currencies={[]}
-      costOptions={costOptions(p.countryCode, p.region, p.purchasePrice)}
-      proposals={[]}
+      costOptions={costOptions()}
       dismissedProposals={[]}
       seriesProposals={[]}
-      holding={opts.holding ?? {}}
       unlinked={opts.unlinked ?? []}
     />,
   );
@@ -284,53 +281,10 @@ test("A FIXED RATE ENDING INSIDE A YEAR NAMES THE BALANCE THAT HAS TO BE REFINAN
   assert.match(read, /That is the figure to plan against, not the end of the term/);
 });
 
-test("A HOLDING PERIOD IS SHOWN WHERE A RULE EXISTS", () => {
-  /* Only Germany declares one today. Where one is declared the app states the
-     date and nothing more: no tax figure, and no advice. */
+test("NO HOLDING PERIOD IS DRAWN: it came from the jurisdiction packs, which left with #177", () => {
   at("purchase");
-  const read = reading(draw({
-    holding: {
-      milestone: {
-        label: "Ten years from the contract date", localName: "Spekulationsfrist",
-        on: "2033-04-11", daysAway: 2_417, reached: false,
-        note: "A sale after this date is free of German speculation tax on the gain.",
-      },
-    },
-  }));
-  at("purchase");
-
-  assert.match(read, /Spekulationsfrist/);
-  assert.match(read, /Ten years from the contract date/);
-  assert.match(read, /This app states the date; it computes no tax figure/);
-  assert.match(read, /none of this is advice/);
-});
-
-test("AND WHERE THE RESIDENCE DECLARES NONE THE REASON IS SAID, not another country's rule", () => {
-  at("purchase");
-  const read = reading(draw({
-    property: property({ countryCode: "DE" }),
-    holding: { withheld: "Portugal has no holding period in Khipu's rules for it" },
-  }));
-  at("purchase");
-
-  assert.match(read, /No date: Portugal has no holding period/);
-  assert.doesNotMatch(read, /Spekulationsfrist/);
-});
-
-test("A PROPERTY ABROAD SHOWS THE TREATY NOTICE BESIDE THE DATE", () => {
-  at("purchase");
-  const read = reading(draw({
-    holding: { withheld: "needs the contract date", treatyNotice: "This property is in Portugal and your tax residence is Germany. Khipu does not model tax treaties." },
-    property: property({ countryCode: "PT" }),
-  }));
-  at("purchase");
-
-  assert.match(read, /does not model tax treaties/);
-});
-
-test("AND NOTHING AT ALL IS DRAWN WHEN THERE IS NEITHER A DATE NOR A REASON", () => {
-  at("purchase");
-  assert.doesNotMatch(reading(draw()), /Holding period/);
+  const read = reading(draw());
+  assert.doesNotMatch(read, /Holding period|Spekulationsfrist|tax treaties/);
 });
 
 test("A PAID INSTALMENT WITH NO PAYMENT LINKED IS SURFACED, and offers its candidate", () => {

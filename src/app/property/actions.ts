@@ -67,22 +67,12 @@ export async function saveCost(id: number | null, input: CostInput): Promise<Res
 }
 
 /* ---------------------------------------------------------------------------
-   Accepting and dismissing a proposal.
+   Accepting an instalment series, and dismissing or restoring a proposal.
 
    THE KEY AND THE KIND ARRIVE FROM A FORM, so neither is trusted: the Operation
-   re-derives the proposal and refuses a kind it did not offer.
+   re-derives the proposal and refuses a kind it did not offer. (Statutory cost
+   proposals left with the jurisdiction packs, #177.)
 --------------------------------------------------------------------------- */
-
-export async function acceptProposal(
-  propertyId: number, key: string, kind: string,
-): Promise<Result> {
-  try {
-    const out = await svc.acceptCostProposal(sessionContext(await currentScope()), { propertyId, key, kind });
-    return { ok: true, message: out.message, id: out.id };
-  } catch (e) {
-    return fail(e);
-  }
-}
 
 export async function acceptSeries(
   propertyId: number, key: string, kind: InstalmentKind,

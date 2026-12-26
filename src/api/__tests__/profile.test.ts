@@ -45,7 +45,6 @@ const changes = async (scope: ReturnType<typeof scopeFor>) =>
 type WireProfile = {
   currency: string; residence: string | null; dry_run?: boolean;
   preferences: { risk_tolerance: string; emergency_months: number; sidebar: string; date_format: string };
-  marginal_rate: number | null; marginal_rate_source: string;
 };
 /* --------------------------------- profile --------------------------------- */
 
@@ -62,19 +61,19 @@ test("A PROFILE NOBODY HAS SAVED READS AS ITS DEFAULTS, IN SNAKE_CASE WITH UPPER
   );
 });
 
-test("PATCH MERGES: ONE PREFERENCE MOVES, THE OTHERS AND THE TAX ANSWERS STAY, AND THE TOKEN IS AUDITED", async () => {
+test("PATCH MERGES: ONE PREFERENCE MOVES, THE OTHERS AND THE RESIDENCE STAY, AND THE TOKEN IS AUDITED", async () => {
   const { scope, tokenId, headers } = await owner();
-  const first = await patch(headers, { residence: "DE", tax_answers: { grossIncome: 90000, churchTax: true } });
+  const first = await patch(headers, { residence: "DE", tax_notes: "second income abroad" });
   assert.equal(first.status, 200);
 
   const r = await patch(headers, { preferences: { risk_tolerance: "AGGRESSIVE", date_format: "DMY_SLASH" } });
   assert.equal(r.status, 200);
-  const p = r.body as WireProfile & { tax_answers: Record<string, unknown> };
+  const p = r.body as WireProfile & { tax_notes: string | null };
   assert.equal(p.preferences.risk_tolerance, "AGGRESSIVE");
   assert.equal(p.preferences.date_format, "DMY_SLASH");
   assert.equal(p.preferences.emergency_months, 6, "an untouched preference is unchanged");
   assert.equal(p.residence, "DE");
-  assert.deepEqual(p.tax_answers, { grossIncome: 90000, churchTax: true }, "tax answers the patch never named survive");
+  assert.equal(p.tax_notes, "second income abroad", "a member the patch never named survives");
   assert.ok(!("dry_run" in p));
 
   const stored = await scope.store.meta.read();
@@ -88,7 +87,7 @@ test("PATCH MERGES: ONE PREFERENCE MOVES, THE OTHERS AND THE TAX ANSWERS STAY, A
 
 test("THE FIVE RETIREMENT ASSUMPTIONS ARE ONE PATCH (khipu-private#434), AND EVERY OTHER PROFILE MEMBER STAYS", async () => {
   const { headers } = await owner();
-  await patch(headers, { residence: "DE", tax_answers: { grossIncome: 90000 }, preferences: { emergency_months: 9 } });
+  assert.equal((await patch(headers, { residence: "DE", preferences: { emergency_months: 9 } })).status, 200);
   const before = (await callApi("GET", "/api/profile", { headers })).body as WireProfile & Record<string, unknown>;
 
   const r = await patch(headers, { preferences: {
@@ -145,7 +144,7 @@ test("VALUES THE SHAPE CANNOT REFUSE ARE REFUSED BY THE OPERATION: 422, AND NOTH
   const r = await patch(headers, { preferences: { risk_tolerance: "RECKLESS" } });
   assert.equal(r.status, 422);
   const rate = await patch(headers, { marginal_rate_source: "MANUAL", marginal_rate: 130 });
-  assert.equal(rate.status, 400, "the spec's own bound catches a rate over 100 first");
+  assert.equal(rate.status, 400, "the marginal rate left the profile with #177, so the spec refuses the member");
   assert.equal((await changes(scope)).length, 0);
 });
 

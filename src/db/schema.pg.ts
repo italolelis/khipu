@@ -919,49 +919,6 @@ export const pensions = pgTable("pensions", {
   note: text("note"),
 });
 
-/* THE TAX PACK'S READER STATE (#46): the SQLite schema's copy carries the argument. */
-export const taxResidences = pgTable("tax_residences", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  year: integer("year").notNull(),
-  country: text("country").notNull(),
-  changedResidence: boolean("changed_residence").notNull().default(false),
-}, (t) => [uniqueIndex("tax_residences_user_year").on(t.userId, t.year)]);
-
-export const taxLineMarks = pgTable("tax_line_marks", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  jurisdiction: text("jurisdiction").notNull(),
-  year: integer("year").notNull(),
-  lineKey: text("line_key").notNull(),
-  entered: boolean("entered").notNull().default(false),
-  override: doublePrecision("override"),
-}, (t) => [uniqueIndex("tax_line_marks_user_pack_line").on(t.userId, t.jurisdiction, t.year, t.lineKey)]);
-
-export const taxDocumentMarks = pgTable("tax_document_marks", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  jurisdiction: text("jurisdiction").notNull(),
-  year: integer("year").notNull(),
-  documentKey: text("document_key").notNull(),
-  gathered: boolean("gathered").notNull().default(false),
-  note: text("note"),
-}, (t) => [uniqueIndex("tax_document_marks_user_pack_doc").on(t.userId, t.jurisdiction, t.year, t.documentKey)]);
-
-/* --- #51 FILED SNAPSHOTS: the SQLite schema's copy carries the argument. --- */
-export const taxFiledSnapshots = pgTable("tax_filed_snapshots", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  jurisdiction: text("jurisdiction").notNull(),
-  year: integer("year").notNull(),
-  filedOn: text("filed_on").notNull(),
-  inputs: text("inputs").notNull(),
-  /* --- #61 --- The SQLite schema's copy carries the argument. */
-  occupation: text("occupation"),
-  /* --- end #61 --- */
-}, (t) => [uniqueIndex("tax_filed_snapshots_user_pack").on(t.userId, t.jurisdiction, t.year)]);
-/* --- end #51 --- */
-
 /* --- #152 WRAPPED SNAPSHOTS (ADR-0042): the SQLite schema's copy carries the
    argument. Written by Wrap alone, once per reader per year, never updated. --- */
 export const wrappedSnapshots = pgTable("wrapped_snapshots", {
@@ -978,23 +935,11 @@ export const wrappedSnapshots = pgTable("wrapped_snapshots", {
   syncFailures: text("sync_failures").notNull(),
 }, (t) => [uniqueIndex("wrapped_snapshots_user_year").on(t.userId, t.year)]);
 /* --- end #152 --- */
-/* --- #61 THE YEAR'S OCCUPATION: the SQLite schema's copy carries the argument. --- */
-export const taxOccupations = pgTable("tax_occupations", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  year: integer("year").notNull(),
-  occupation: text("occupation").notNull(),
-}, (t) => [uniqueIndex("tax_occupations_user_year").on(t.userId, t.year)]);
-/* --- end #61 --- */
-
 export const meta = pgTable("meta", {
   /* One profile row per user, and the primary key IS the foreign key. */
   userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
   currency: text("currency").notNull().default("EUR"),
   residence: text("residence"),
-  marginalRate: doublePrecision("marginal_rate"),
-  marginalRateSource: text("marginal_rate_source").notNull().default("derived"),
-  taxInputs: text("tax_inputs"),
   preferences: text("preferences"),
   taxNotes: text("tax_notes"),
   occupation: text("occupation"),

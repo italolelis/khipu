@@ -77,7 +77,7 @@ test("A 403 NAMES THE MISSING PERMISSION IN A FIELD, NOT ONLY IN PROSE", async (
   assert.ok(p.detail?.includes("khipu.accounts.read"), "detail is kept");
 });
 
-/* A RETIRED PERMISSION (#173: `khipu.goals.*` went with Goals). A token minted before
+/* A RETIRED PERMISSION (#173: `khipu.goals.*` went with Goals; #177: `khipu.tax.*` with Tax). A token minted before
    the retirement still carries the string; it stays valid, and the string grants
    nothing. Written to the store directly, because `createToken` now refuses it. */
 test("A TOKEN HOLDING A RETIRED PERMISSION STILL AUTHENTICATES, AND THE PERMISSION GRANTS NOTHING", async () => {
@@ -86,13 +86,14 @@ test("A TOKEN HOLDING A RETIRED PERMISSION STILL AUTHENTICATES, AND THE PERMISSI
   const secret = TOKEN_PREFIX + randomBytes(32).toString("base64url");
   const createdAt = nowS();
   await scope.store.tokens.create({
-    name: "from before #173", permissions: ["khipu.goals.read", "khipu.subscriptions.read"],
+    name: "from before #173", permissions: ["khipu.goals.read", "khipu.tax.read", "khipu.subscriptions.read"],
     prefix: secret.slice(0, 12), tokenHash: hashToken(secret), createdAt, expiresAt: createdAt + 86_400,
   });
   assert.equal((await callApi("GET", "/api/token", { headers: bearer(secret) })).status, 200);
   assert.equal((await callApi("GET", "/api/subscriptions", { headers: bearer(secret) })).status, 200);
   assert.equal((await callApi("GET", "/api/net-worth", { headers: bearer(secret) })).status, 403);
   assert.equal((await callApi("GET", "/api/goals", { headers: bearer(secret) })).status, 404);
+  assert.equal((await callApi("GET", "/api/tax/years", { headers: bearer(secret) })).status, 404);
 });
 
 test("NO CREDENTIAL IS A 401", async () => {

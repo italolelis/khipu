@@ -31,11 +31,10 @@
    `key` OF A PROPOSAL IS PERCENT-ENCODED IN A PATH; the router decodes it.
 --------------------------------------------------------------------------- */
 import type { CostView, ValuationView } from "@/lib/property";
-import type { CostProposal } from "@/lib/property/detect";
 import type { InstalmentProposal } from "@/lib/property/series";
 import type { CostInput, PropertyInput } from "@/services/property";
 import {
-  acceptCostProposal as acceptCostProposalOp, acceptInstalmentSeries as acceptInstalmentSeriesOp,
+  acceptInstalmentSeries as acceptInstalmentSeriesOp,
   addCost as addCostOp, chooseValuation as chooseValuationOp, createProperty as createPropertyOp,
   deleteProperty as deletePropertyOp, dismissProposal as dismissProposalOp,
   getCostProposals as getCostProposalsOp, getProperties as getPropertiesOp,
@@ -186,28 +185,12 @@ export function propertyToWire(p: PropertyWithConflicts, baseCurrency: string): 
   }) as S["Property"];
 }
 
-const proposalToWire = (p: CostProposal): S["CostProposal"] => {
-  const match = (m: CostProposal["best"]): S["CostMatch"] => ({
-    kind: m.kind, label: m.label, local_name: m.localName, matched: m.matched,
-    matched_in: up(m.matchedIn) as S["CostMatch"]["matched_in"],
-  });
-  return compact({
-    key: p.key, transaction_id: p.transactionId, split_id: p.splitId, date: p.date,
-    amount: money(p.amount, p.currency), description: p.description,
-    best: match(p.best), alternatives: p.alternatives.map(match),
-  }) as S["CostProposal"];
-};
-
 const seriesToWire = (p: InstalmentProposal): S["SeriesProposal"] => ({
   key: p.key, name: p.name, currency: p.currency, cycle: p.cycle,
   charges: p.charges.map((c) => ({ transaction_id: c.id, date: c.date, amount: c.amount })),
   first: p.first, last: p.last, latest_amount: p.latestAmount,
   implied_rate_pct: p.impliedRatePct, indexed: p.indexed, next_due: p.nextDue,
 });
-
-/** Where a cost sits, derived from the proposal path: `/properties/1/costs/5`. */
-const costLocation = (request: Request, id: number): string =>
-  `${new URL(request.url).pathname.replace(/\/(cost-proposals|costs)\/.*$/, "")}/costs/${id}`;
 
 /* ---------------------------------- reads ---------------------------------- */
 
@@ -244,7 +227,6 @@ export const getCostProposals: Handler<"getCostProposals"> = async ({ ctx, path 
   return {
     status: 200,
     body: {
-      proposals: out.proposals.map(proposalToWire),
       dismissed: out.dismissed.map((d) => compact({
         key: d.key, kind: up(d.kind), date: d.date, amount: d.amount, description: d.description,
       }) as S["DismissedProposal"]),
@@ -323,18 +305,6 @@ export const removeCost: Handler<"removeCost"> = async ({ ctx, path, query, head
 };
 
 /* ---------------------------- proposals and series ------------------------- */
-
-export const acceptCostProposal: Handler<"acceptCostProposal"> = async ({ request, ctx, path, query, headers, body }) => {
-  const w = writeCall({ query, headers });
-  const out = await acceptCostProposalOp(
-    need(ctx), { propertyId: path.id, key: path.key, kind: body.kind }, w.options,
-  );
-  return {
-    status: 201,
-    body: { ...costToWire(out.cost), ...w.marker() },
-    headers: { location: costLocation(request, out.id), ...w.headers() },
-  };
-};
 
 export const acceptInstalmentSeries: Handler<"acceptInstalmentSeries"> = async ({ ctx, path, query, headers, body }) => {
   const w = writeCall({ query, headers });

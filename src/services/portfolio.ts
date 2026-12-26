@@ -52,8 +52,6 @@ import {
 import { defaultBenchmark } from "@/lib/prices/benchmark";
 import { getProfile } from "@/lib/profile";
 import type { FinanceData } from "@/lib/schema";
-import { getJurisdiction } from "@/lib/tax/registry";
-import type { CryptoHoldingPeriod } from "@/lib/tax/types";
 import { portfolioHoldings } from "@/lib/selectors";
 import { readerSecurities } from "@/lib/prices/sync";
 import { defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";
@@ -201,7 +199,6 @@ export type LotsData = Listed<LotRow> & {
   currency: string;
   /** The date `heldDays` is counted to. Read once, here, never from a client's clock. */
   asOf: string;
-  holdingPeriod: CryptoHoldingPeriod | undefined;
   /** Trades the ledgers could not account for. Always complete; the rows are the page. */
   refusals: number;
 };
@@ -221,7 +218,6 @@ export const getLots = defineOperation({
   kind: "read",
   run: async (ctx: Ctx, input: ListInput & { securityId?: string }): Promise<LotsData> => {
     const asOf = new Date().toISOString().slice(0, 10);
-    const holdingPeriod = getJurisdiction((await getProfile(ctx.scope)).residence).cryptoHoldingPeriod;
     const [ledgers, names] = await Promise.all([lotsFor(ctx.scope), namesOfSecurities(ctx)]);
 
     const all: LotRow[] = [];
@@ -230,12 +226,12 @@ export const getLots = defineOperation({
       if (input.securityId !== undefined && securityId !== input.securityId) continue;
       refusals += ledger.refusals.length;
       for (const lot of ledger.lots) {
-        all.push({ ...lotHoldingStatus(lot, asOf, holdingPeriod), securityId, name: names.get(securityId) ?? securityId });
+        all.push({ ...lotHoldingStatus(lot, asOf), securityId, name: names.get(securityId) ?? securityId });
       }
     }
     return {
       ...pageOf(all, input, { securityId: input.securityId }),
-      currency: (await getProfile(ctx.scope)).currency, asOf, holdingPeriod, refusals,
+      currency: (await getProfile(ctx.scope)).currency, asOf, refusals,
     };
   },
 });
@@ -259,7 +255,6 @@ export type PortfolioPageData = {
   realised?: RealisedSummary;
   /** Whether any trade is on record, from the lot ledgers: Realised's empty-state test. */
   hasTrades?: boolean;
-  holdingPeriod?: CryptoHoldingPeriod | undefined;
   lotsAsOf?: string;
   dividends?: DividendSummary;
   performance?: Performance | null;
@@ -308,18 +303,16 @@ export const getPortfolioPage = defineOperation({
       /* THE CLOCK IS READ HERE, ONCE, because a client rendering "held for N days"
          from the browser's own clock would disagree with the server that rendered
          the page, and `lotHoldingStatus` takes the date so it can be tested at a
-         boundary. The rule comes from the jurisdiction pack and is usually absent;
-         the view renders that as silence, not as "not passed yet". */
+         boundary. No holding period is applied: it came from the jurisdiction pack,
+         which left core (#177). */
       const asOf = new Date().toISOString().slice(0, 10);
       const ledgers = await lotsFor(scope);
       page.lotsAsOf = asOf;
       page.hasTrades = ledgers.size > 0;
       if (reading === "crypto") {
-        const holdingPeriod = getJurisdiction((await getProfile(scope)).residence).cryptoHoldingPeriod;
-        page.holdingPeriod = holdingPeriod;
         const lots: Record<string, LotHolding[]> = {};
         for (const [securityId, ledger] of ledgers) {
-          lots[securityId] = ledger.lots.map((l) => lotHoldingStatus(l, asOf, holdingPeriod));
+          lots[securityId] = ledger.lots.map((l) => lotHoldingStatus(l, asOf));
         }
         page.lots = lots;
       } else {

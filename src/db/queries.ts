@@ -158,7 +158,6 @@ async function buildFinanceData(scope: Scope, periodCount: number): Promise<Fina
       owner: profile.owner ?? undefined,
       currency: m?.currency ?? "EUR",
       updatedAt: m?.updatedAt ?? undefined,
-      marginalRate: profile.marginalRate ?? undefined,
       preferences: profile.preferences as unknown as Record<string, unknown>,
     },
     periods: allPeriods,

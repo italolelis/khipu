@@ -69,7 +69,7 @@ const RESOURCE_LABEL: Record<string, string> = {
   transactions: "Transactions", categories: "Categories", rules: "Rules", accounts: "Accounts",
   portfolio: "Portfolio", property: "Property", equity: "Equity", subscriptions: "Subscriptions",
   budgets: "Budgets", imports: "Imports", sources: "Sources",
-  jobs: "Background jobs", ai: "AI", profile: "Profile", tax: "Tax",
+  jobs: "Background jobs", ai: "AI", profile: "Profile",
 };
 const labelOf = (r: string) => RESOURCE_LABEL[r] ?? r;
 

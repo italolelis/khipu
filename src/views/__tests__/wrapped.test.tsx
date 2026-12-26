@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { all, attr, element, FORBIDDEN, mockNavigation, privacyContract, reading, render, text } from "./render";
 /* --- #157 --- */
 import { SHARE_ALLOW_LIST } from "@/lib/wrapped/facts";
+import { NO_BENCHMARKS } from "@/lib/wrapped/benchmarks";
 /* --- end #157 --- */
 import { known, wrapped, withheld } from "./wrapped-fixture";
 
@@ -557,7 +558,10 @@ test("a snapshot without a personality plays no personality card", () => {
   assert.equal(cardOf(html, "personality"), null);
 });
 
-test("the population line: Germany's figure under the money card, with its source and date, and none without a pack figure", () => {
+/* FROZEN MEANS FROZEN (#177, ADR-0042). A year wrapped while the Tax pack was in core stored
+   Germany's figure and keeps drawing it; a year wrapped since stores `NO_BENCHMARKS` and draws
+   no population line. */
+test("the population line: a frozen year draws the figure it stored, with its source and date; a new year stores none and draws none", () => {
   const de = cardOf(render(<WrappedStory snapshot={{ ...wrapped(), benchmarks: GERMAN_BENCHMARKS }} />), "money")!;
   const line = "Households in Germany saved 10.1% of their disposable income in 2025, according to Destatis";
   assert.ok(face(de).includes(`${line}.`), face(de));
@@ -565,7 +569,7 @@ test("the population line: Germany's figure under the money card, with its sourc
   assert.match(howOf(de), /published 25 August 2026/);
   assert.match(howOf(de), /rough comparison/);
 
-  const none = cardOf(render(<WrappedStory snapshot={wrapped()} />), "money")!;
+  const none = cardOf(render(<WrappedStory snapshot={{ ...wrapped(), benchmarks: NO_BENCHMARKS }} />), "money")!;
   assert.doesNotMatch(face(none), /Households/);
   assert.ok(!srList(none).some((l) => l.includes("Households")));
   assert.doesNotMatch(howOf(none), /Destatis/);

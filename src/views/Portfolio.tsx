@@ -30,7 +30,6 @@ import type { DividendSummary } from "@/lib/dividends";
 import type { FinanceData } from "@/lib/schema";
 import { portfolioHoldings } from "@/lib/selectors";
 import type { LotHolding, RealisedSummary } from "@/lib/lots";
-import type { CryptoHoldingPeriod } from "@/lib/tax/types";
 
 /* ---------------------------------------------------------------------------
    SEVEN QUESTIONS, NOT ONE SCROLL.
@@ -106,7 +105,7 @@ function NoTrades() {
 type MonthlyPerf = Pick<Perf, "byMonth" | "tradesWithheld">;
 
 export function Portfolio({
-  reading: view, data, dividends, performance, lots, realised, hasTrades, holdingPeriod, lotsAsOf,
+  reading: view, data, dividends, performance, lots, realised, hasTrades, lotsAsOf,
 }: ({
   /** Which tab this is, from the route. */
   reading: "months";
@@ -132,7 +131,6 @@ export function Portfolio({
   /** Realised's empty-state test: whether any trade is on record. */
   hasTrades?: boolean;
   /** The reader's jurisdiction rule, absent for most of them. */
-  holdingPeriod?: CryptoHoldingPeriod;
   /** The date the lots were aged against, read once on the server. */
   lotsAsOf?: string;
 }) {
@@ -216,7 +214,7 @@ export function Portfolio({
     <Crypto
       summary={a} currency={currency}
       hasCustodyAccount={data.accounts.some((x) => x.kind === "custody")}
-      lots={lots ?? {}} holdingPeriod={holdingPeriod} asOf={lotsAsOf ?? ""}
+      lots={lots ?? {}} asOf={lotsAsOf ?? ""}
     />
   );
   if (view === "crypto" && a.positions.some((p) => inferAssetClass(p) === CRYPTO_LABEL)) return crypto;

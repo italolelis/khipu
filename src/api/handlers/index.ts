@@ -71,7 +71,7 @@ import {
 import { disconnectBank, listBankConnections, listBanks } from "./bank-connections";
 // --- end #82 ---
 import {
-  acceptCostProposal, acceptInstalmentSeries, addCost, chooseValuation, createProperty,
+  acceptInstalmentSeries, addCost, chooseValuation, createProperty,
   deleteProperty, dismissProposal, getCostProposals, getProperties, getProperty, listCosts,
   listValuations, removeCost, removeValuation, restoreProposal,
   saveValuation, updateCost, updateProperty,
@@ -93,11 +93,6 @@ import {
 // --- khipu-private#270 token ---
 import { describeCaller } from "./token";
 // --- end khipu-private#270 ---
-// --- #46 tax pack ---
-import {
-  exportTaxPack, getTaxPack, getTaxYears, setTaxResidence, updateTaxDocument, updateTaxFiling, updateTaxLine,
-  updateTaxOccupation, // #61
-} from "./tax";
 // --- end #46 ---
 // --- #152 wrapped ---
 import { getWrapped, wrapYear } from "./wrapped";
@@ -116,15 +111,6 @@ export const handlers = {
   listBankConnections,
   disconnectBank,
   // --- end #82 ---
-  // --- #46 tax pack ---
-  getTaxYears,
-  getTaxPack,
-  exportTaxPack,
-  setTaxResidence,
-  updateTaxLine,
-  updateTaxDocument,
-  updateTaxFiling,
-  updateTaxOccupation, // #61
   // --- end #46 ---
   getAccounts,
   getAccount,
@@ -193,7 +179,6 @@ export const handlers = {
   updateCost,
   removeCost,
   getCostProposals,
-  acceptCostProposal,
   dismissProposal,
   restoreProposal,
   acceptInstalmentSeries,
