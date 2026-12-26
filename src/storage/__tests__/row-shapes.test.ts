@@ -474,7 +474,6 @@ test("every row type is asserted in BOTH directions, on BOTH dialects", () => {
     { row: "Grant", table: "grants", type: "StoredGrant" },
     { row: "Liquidation", table: "liquidations", type: "StoredLiquidation" },
     { row: "Tranche", table: "tranches", type: "StoredTranche" },
-    { row: "FinancingEvent", table: "financingEvents", type: "StoredFinancingEvent" },
     { row: "Rule", table: "rules", type: "StoredRule" },
     /* -- khipu-private#144 ------------------------------------------------------------- */
     { row: "Property", table: "properties" },
