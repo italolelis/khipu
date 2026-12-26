@@ -22,7 +22,6 @@ const SHOTS = "tests/__screens__";
    the wrong page is worse than no review tool. */
 const SURFACES: Array<{ name: string; path: string }> = [
   { name: "overview", path: "/" },
-  { name: "insights", path: "/insights" },
   { name: "accounts", path: "/accounts" },
   { name: "cashflow", path: "/cashflow" },
   { name: "cashflow-trend", path: "/cashflow/trend" },

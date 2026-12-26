@@ -33,7 +33,7 @@
    SIGNALS AND THE CASH POSITION are the overview's substance, served here as
    `getSignals` and `getCashPosition` so an agent reads what the page ranks and
    quotes (spec story 25/26). They fold several resources (balances, spending,
-   holdings, subscriptions), so they need `khipu.read`, as `getAdvice` does.
+   holdings, subscriptions), so they need `khipu.read`, as `getAdvice` did.
 --------------------------------------------------------------------------- */
 import { getFinanceData } from "@/db/queries";
 import { monthIndex, periodFor, type MonthRef } from "@/db/rollup";

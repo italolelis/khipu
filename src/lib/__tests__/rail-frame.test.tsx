@@ -31,9 +31,9 @@ test("AND DISAPPEARS AT ZERO, leaving no empty badge behind", () => {
   assert.ok(!html.includes('data-slot="rail-count"'), "a zero count left its badge in the rail");
 });
 
-test("NO OTHER ROW CARRIES A COUNT, Insights least of all", () => {
+test("NO OTHER ROW CARRIES A COUNT", () => {
   const html = rail({ counts: { review: 17 } });
-  assert.ok(!row(html, "/insights").includes("rail-count"));
+  assert.ok(!row(html, "/").includes("rail-count"));
   assert.equal(html.match(/data-slot="rail-count"/g)?.length, 1);
 });
 

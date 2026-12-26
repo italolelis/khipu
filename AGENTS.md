@@ -332,7 +332,7 @@ src/
   lib/
     sources/      the import port + adapters
     prices/       the market-data port + Yahoo, openFIGI, ECB FX
-    ai/           client, tasks, cached advice, deterministic validators
+    ai/           client, tasks, deterministic validators
     signals.ts    deterministic findings, ranked. The overview's substance
     performance.ts TWR, XIRR, drawdown, reconciliation
     portfolio.ts  allocation, concentration, overlap, duplicates
@@ -624,7 +624,8 @@ The short version:
 - **AI is `Assist`**, once per page, below the numbers, and it must state what
   pressing it does to your data before you press it.
 - **And an `Assist` that only OBSERVES does not belong on the page at all.** It
-  goes on `/insights`, which is the one surface for narration. The slot stays for
+  went on `/insights`, the one surface for narration, until #174 removed that
+  page with the advice; an observation now has no in-app surface. The slot stays for
   AI that WRITES — proposing a rule, a budget, a notice period, a valuation —
   because the object it edits is on the page. The rule said *where* for a year
   and never *how many*, and the app reached twenty AI surfaces across eight of

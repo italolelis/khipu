@@ -93,7 +93,6 @@ const post = (path: string | ((c: Ctx) => Promise<string>), json?: unknown): Cas
 
 const CASES: Record<string, Case> = {
   requestPriceRefresh: post("/api/price-refreshes"),
-  requestAdviceRefresh: post("/api/advice-refreshes"),
   /* --- #152 --- the newest year past its Wrapped cutoff on the real clock */
   wrapYear: async (c) => {
     const { today } = await import("@/lib/clock");
@@ -113,7 +112,7 @@ const CASES: Record<string, Case> = {
 
 test("THE SPEC'S 202s ARE EXACTLY THE ONES THIS TEST KNOWS HOW TO START", () => {
   const ids = twoHundredAndTwos().map((o) => o.operationId).sort();
-  assert.ok(ids.length >= 4, `only ${ids.length} 202s found; the spec read lost its place`);
+  assert.ok(ids.length >= 3, `only ${ids.length} 202s found; the spec read lost its place`);
   assert.deepEqual(ids, Object.keys(CASES).sort(),
     "an operation that answers 202 needs a case here, and a case needs an operation");
 });

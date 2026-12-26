@@ -130,9 +130,7 @@ import type { StoredWrappedSnapshot } from "@/domain/wrapped";
 /* --- end wip/147-subs --- */
 /* --- wip/147-ai-goals --- */
 import type {
-  NewAdvice,
   NewAiCall,
-  StoredAdvice,
 } from "@/domain/store";
 /* --- end wip/147-ai-goals --- */
 import { sqliteReporting } from "./reporting";
@@ -1713,22 +1711,6 @@ export function createStore(userId: UserId): Store {
     aiCalls: {
       async record(call: NewAiCall): Promise<void> {
         db.insert(schema.aiCalls).values({ ...call, userId }).run();
-      },
-    },
-
-    advice: {
-      async find(scopeName: string): Promise<StoredAdvice | undefined> {
-        return db.select().from(schema.advice).where(and(
-          eq(schema.advice.userId, userId), eq(schema.advice.scope, scopeName),
-        )).get();
-      },
-
-      async upsert(row: NewAdvice): Promise<StoredAdvice> {
-        return db.insert(schema.advice).values({ ...row, userId })
-          .onConflictDoUpdate({
-            target: [schema.advice.userId, schema.advice.scope],
-            set: row,
-          }).returning().get();
       },
     },
 

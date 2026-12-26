@@ -29,7 +29,7 @@
 
 import {
   Activity, ArrowLeftRight, Award, Bitcoin, Briefcase, Building2, CalendarDays, ChartPie,
-  Coins, Cog, FileUp, HandCoins, KeyRound, Landmark, LayoutDashboard, Lightbulb, LineChart,
+  Coins, Cog, FileUp, HandCoins, KeyRound, Landmark, LayoutDashboard, LineChart,
   Plug, Receipt, Repeat, Ruler, Scale, ScrollText, SlidersHorizontal, Table2,
   Tags, UserRound, Wallet, ListChecks,
   type LucideIcon,
@@ -99,37 +99,6 @@ export const OVERVIEW: NavItem = {
   status: "ready",
   icon: LayoutDashboard,
   blurb: "Where things stand, and what is worth doing next.",
-};
-
-/**
- * What is worth doing, ranked by what it is worth.
- *
- * BESIDE OVERVIEW AND OUTSIDE THE GROUPS, because it belongs to none of them.
- * A finding about idle cash, a concentrated position and an unused allowance is
- * one ranked list that spans Money and Wealth, and filing it under either would
- * make the reader look in the wrong place for half of it.
- *
- * NOT `Sparkles`, WHICH IS THE ASSIST MARK. This route is deterministic first —
- * `lib/signals.ts` computes every figure on it and a model only orders and
- * explains them. An icon that says "AI tab" would describe the one part of the
- * page that is optional and degrade-able, and would put the app's most
- * checkable numbers behind a mark meaning "generated".
- *
- * AND NO COUNT BADGE ON THE ROW. `docs/concepts/design.md` § Patterns to refuse names a
- * persistent badge that means nothing, with the review quote attached: "I have
- * to launch and close the app several times for the annoying red number to
- * disappear". The figure lives on the page, where it can be checked. The rail
- * now DOES carry counts on other rows (`RAIL_COUNT_ROWS`), which is why the
- * refusal is asserted rather than assumed: `rail-counts.test.ts` fails the day
- * this key appears in that table.
- */
-export const INSIGHTS: NavItem = {
-  key: "insights",
-  label: "Insights",
-  href: "/insights",
-  status: "ready",
-  icon: Lightbulb,
-  blurb: "What is worth doing, ranked by what it is worth a year.",
 };
 
 /* --- SOURCES (#103, ADR-0038). One delimited block, because other tickets edit this
@@ -247,7 +216,7 @@ export const SETTINGS_SECTION: NavItem = {
 
 /** Every row the rail draws: places that show money, and Sources. Not Settings or Account (`AVATAR_MENU`), and no Import or Connections row: they are Sources' tabs (`SOURCES_NAV`). */
 export const NAV_ITEMS: NavItem[] = [
-  OVERVIEW, INSIGHTS, SOURCES, ...NAV_GROUPS.flatMap((g) => g.items),
+  OVERVIEW, SOURCES, ...NAV_GROUPS.flatMap((g) => g.items),
 ];
 
 /**
@@ -321,11 +290,12 @@ export const RAIL_COUNT_SLOTS: Record<RailCountSlot, { tone: RailTextTone; text:
 /**
  * WHICH ROWS MAY CARRY A COUNT, by nav key — and the absence of a row here is the rule.
  *
- * INSIGHTS IS DELIBERATELY NOT IN IT AND WILL NOT BE. The figure on that route lives
- * on the page, where it can be checked; a persistent badge that means nothing is
- * the one pattern the reviews are specific about ("I have to launch and close the
- * app several times for the annoying red number to disappear" — design.md §
- * Patterns to refuse). `rail-counts.test.ts` holds the refusal.
+ * A ROW WITH NO SLOT CARRIES NO COUNT, and that is the default for a reason: a
+ * persistent badge that means nothing is the one pattern the reviews are specific
+ * about ("I have to launch and close the app several times for the annoying red
+ * number to disappear" — design.md § Patterns to refuse). Insights was the row
+ * this was written to refuse, until #174 removed it; `rail-counts.test.ts` holds
+ * the refusal for every row without a slot.
  */
 export const RAIL_COUNT_ROWS: Readonly<Record<string, RailCountSlot>> = {
   transactions: "review",
@@ -357,8 +327,8 @@ export function railCount(
    tickets edit this file at the same time. ---------------------------------------
 
    WHAT THE BAR HOLDS, AS DATA OFF THE TABLE THE SIDEBAR READS. Overview, then one
-   entry per `NAV_GROUPS` group, then Insights: the two rows the rail keeps above
-   and beside the groups, with the groups between them in the rail's own order. A
+   entry per `NAV_GROUPS` group in the rail's own order. (Insights closed the bar
+   until #174 removed it.) A
    group is not a destination; it opens a sheet listing `group.items`, so a
    section added to a group appears in the sidebar and in the sheet from the same
    edit, and there is no second list to forget. Sources is not here, and not an
@@ -375,7 +345,6 @@ export type BarEntry =
 export const BOTTOM_BAR: readonly BarEntry[] = [
   { kind: "link", item: OVERVIEW },
   ...NAV_GROUPS.map((group): BarEntry => ({ kind: "group", group })),
-  { kind: "link", item: INSIGHTS },
 ];
 
 /** The most entries the bar may hold. */

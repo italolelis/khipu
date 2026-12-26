@@ -107,6 +107,10 @@ export const MOVED_ROUTES: readonly MovedRoute[] = [
   { from: "/goals", to: "/" },
   { from: "/goals/retirement", to: "/" },
   { from: "/insurance", to: "/" },
+  /* INSIGHTS LEFT CORE (#174, spec #170). The page and the advice on it are gone; the
+     findings it ranked are still computed (`lib/signals.ts`, `GET /signals`) and the
+     Overview's banner still shows the ones worth a card, so a bookmark lands there. */
+  { from: "/insights", to: "/" },
   /* THE TAX PACK LEFT CORE (#177, ADR-0044): its years, their readings, the print sheet
      and the export all land on the Overview. Collapsed, because a Tax year has no home
      to carry its path to. */

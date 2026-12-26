@@ -971,45 +971,11 @@ export const holdings = sqliteTable("holdings", {
 });
 
 /**
- * Cached advice.
- *
- * Generating recommendations on page load would be slow and would bill the user
- * for every glance at the dashboard. Generating them on a timer would regenerate
- * identical advice from unchanged data. So it is cached against a hash of the
- * inputs: regenerated when a sync actually changes something, and otherwise
- * served instantly and marked with when it was produced.
- *
- * `inputsHash` is the honesty mechanism. Advice describing a position you closed
- * last week is worse than no advice, so the UI compares the stored hash against
- * the current one and says plainly when the ground has moved.
- */
-export const advice = sqliteTable(
-  "advice",
-  {
-    id: integer("id").primaryKey({ autoIncrement: true }),
-    userId: userId(),
-    /** What it covers — "overview" today; per-domain advice can follow. */
-    scope: text("scope").notNull(),
-  /** The generated payload. Shape lives in src/lib/ai/advice.ts. */
-  payload: text("payload").notNull(),
-  /** Hash of the deterministic signals this was generated from. */
-  inputsHash: text("inputs_hash").notNull(),
-    model: text("model"),
-    costUsd: real("cost_usd"),
-    generatedAt: integer("generated_at").notNull().default(now),
-  },
-  // Was unique on `scope` alone, so exactly one advice row could exist in the
-  // whole database — the second user's plan replaced the first's, and the
-  // first then read the second's financial advice.
-  (t) => [uniqueIndex("advice_user_scope").on(t.userId, t.scope)],
-);
-
-/**
  * The financial health score, one snapshot a day — what the trend is drawn from.
  *
  * A PRECOMPUTED RESULT, AND THE RULE THAT ALLOWS IT IS ADR-0008: the score is
  * a projection of transactions and balances, rebuildable from them, and the
- * events that change its inputs (an import, a sync, advice, the daily
+ * events that change its inputs (an import, a sync, the daily
  * trigger) write it. It is stored because half its inputs are balances, which
  * have no history to recompute last month's score from. The current score on
  * the overview is still worked out on read; this table is its past.
@@ -1029,7 +995,7 @@ export const healthScores = sqliteTable(
     measurable: integer("measurable").notNull(),
     /** The checks, as `lib/health-score.ts` returns them. */
     breakdown: text("breakdown").notNull(),
-    /** What wrote it: `sync`, `import`, `advice`, `daily`. */
+    /** What wrote it: `sync`, `import`, `daily` (and `advice`, on rows from before #174). */
     trigger: text("trigger").notNull(),
     recordedAt: integer("recorded_at").notNull().default(now),
   },
@@ -2244,7 +2210,7 @@ export const pensions = sqliteTable("pensions", {
      benchmarks      JSON, the population figures that were in force from the
                      reader's Tax pack when it was wrapped; `{}` when it had none,
                      and `{}` for every year wrapped after the Tax pack left (#177)
-     inputs_hash     over the facts' inputs, like `advice.inputs_hash`
+     inputs_hash     over the facts' inputs, so a changed input marks it stale
      facts           JSON, every figure and the reason for each one withheld
      sync_failures   JSON, the Sources whose last sync failed, for the intro caveat */
 export const wrappedSnapshots = sqliteTable("wrapped_snapshots", {

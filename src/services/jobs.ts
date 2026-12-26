@@ -125,7 +125,6 @@ const TX_READS = ["khipu.transactions.read", "khipu.categories.read"] as const;
 export type JobAccess = { read: readonly Permission[]; dismiss?: readonly Permission[] };
 
 export const JOB_KIND_ACCESS: Readonly<Record<string, JobAccess>> = {
-  advice: { read: ["khipu.read"] },
   prices: { read: ["khipu.portfolio.read"] },
   sync: { read: ["khipu.sources.read"] },
   wrap: { read: ["khipu.wrapped.read"] },

@@ -1845,7 +1845,7 @@ export interface paths {
          * @description Everything the overview ranks as worth acting on, computed and never invented by
          *     a model: `worth_money` is ordered by what each is worth a year, `worth_attention`
          *     by severity. Each carries `based_on`, the figures it rests on, so a claim can be
-         *     checked. The same report the Overview and Insights pages draw. It is built from
+         *     checked. The same report the Overview draws its cards from. It is built from
          *     balances, spending, holdings and subscriptions together, so it needs `khipu.read`
          *     (every read) and no narrower Permission is enough.
          */
@@ -2724,58 +2724,6 @@ export interface paths {
          *     `khipu.equity.read` (or `khipu.read`).
          */
         get: operations["getEquitySummary"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/advice-refreshes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Regenerate the advice
-         * @description Asks the model for fresh advice and answers `202 Accepted` at once with
-         *     `Location` at the job; poll it, and when it is `done` its result is the advice
-         *     (`Advice`). It always regenerates, and it spends your own OpenRouter credit.
-         *     It refuses with `422` and starts no job when AI analysis is switched off in
-         *     the profile or OpenRouter is not connected, and with `409` `already-running`
-         *     while one is running, so a retry cannot bill you twice. Needs
-         *     `khipu.ai.write`, and also `khipu.read`, because the result is a summary of
-         *     everything you own; follow the job with `khipu.jobs.read`.
-         *
-         *     `dry_run=true` claims and rolls back the job and calls no model.
-         */
-        post: operations["requestAdviceRefresh"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/advice": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read the advice
-         * @description The advice last generated, with `stale: true` when your figures have moved
-         *     since. `404` when none has been generated yet; start one with
-         *     `POST /advice-refreshes`. Advice quotes balances, categories and holdings, so
-         *     it needs `khipu.read` (every read) rather than `khipu.ai.read`.
-         */
-        get: operations["getAdvice"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4489,7 +4437,7 @@ export interface components {
          * @description What a job produced, by the job's `kind`. A later slow operation adds its own
          *     result schema to this list.
          */
-        JobResult: components["schemas"]["PriceRefreshResult"] | components["schemas"]["Advice"];
+        JobResult: components["schemas"]["PriceRefreshResult"];
         /** @description The result of a `prices` job. */
         PriceRefreshResult: {
             /**
@@ -7178,69 +7126,6 @@ export interface components {
              * @description Grants with no scenario figure, each saying why in `GET /equity-grants`.
              */
             withheld_grants: number;
-        };
-        /**
-         * @description The advice last generated. `stale` is true when the figures it was written
-         *     from have moved since, so a client can show it as describing last month
-         *     rather than today. It is also what an `advice` job's result holds.
-         */
-        Advice: {
-            advice: components["schemas"]["AdviceBody"];
-            /**
-             * @description One per portfolio finding, in order: whether the finding's figures trace
-             *     to what was sent to the model. Empty for advice written before the check
-             *     existed.
-             */
-            verdicts: components["schemas"]["AdviceVerdict"][];
-            /**
-             * Format: date-time
-             * @example 2026-10-06T09:30:00Z
-             */
-            generated_at: string;
-            /** @description The model that answered; null when it was not recorded. */
-            model: string | null;
-            /** @description What the call cost in US dollars; null when it was not recorded. */
-            cost_usd: number | null;
-            stale: boolean;
-        };
-        AdviceBody: {
-            /** @description One sentence on the state of things. */
-            headline: string;
-            actions: components["schemas"]["AdviceAction"][];
-            /** @description Things the computed findings cannot see. */
-            watch_out: string[];
-            portfolio?: components["schemas"]["PortfolioReview"];
-        };
-        AdviceAction: {
-            title: string;
-            why: string;
-            how: string;
-            /** @description Quantified where the findings allow it. */
-            impact: string;
-            effort: string;
-            horizon: string;
-            /** @description The ids of the computed findings this rests on; each exists in the report. */
-            signals: string[];
-        };
-        PortfolioReview: {
-            /** @description Empty when no holdings were sent. */
-            assessment: string;
-            findings: components["schemas"]["AdviceFinding"][];
-            /** @description Gaps in the data rather than in the portfolio. */
-            data_gaps: string[];
-        };
-        AdviceFinding: {
-            title: string;
-            severity: string;
-            observation: string;
-            implication: string;
-            suggestion: string;
-            based_on: string[];
-        };
-        AdviceVerdict: {
-            ok: boolean;
-            severity: string;
-            reason: string;
         };
         /**
          * @description Who the figures are for, and the thresholds and display choices. Every field has a default, so an
@@ -12940,75 +12825,6 @@ export interface operations {
                 };
             };
             400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    requestAdviceRefresh: {
-        parameters: {
-            query?: {
-                /**
-                 * @description `true` runs the write for real and rolls it back: you get the response the
-                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
-                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
-                 */
-                dry_run?: components["parameters"]["DryRun"];
-            };
-            header?: {
-                /**
-                 * @description Makes a retry safe. The same key with the same request replays the first
-                 *     response without repeating the effect, and says so with
-                 *     `Idempotent-Replayed: true`. The same key with a different request is `422`
-                 *     `idempotency-key-reused`; a request racing the first on one key is `409`
-                 *     `idempotency-in-flight`, and retrying gets the replay. A key belongs to its
-                 *     owner and to one operation, is kept 24 hours, and a refused request does not
-                 *     keep its key, so the corrected request may reuse it.
-                 */
-                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The refresh was accepted and is running. */
-            202: {
-                headers: {
-                    /** @description The job, to poll. */
-                    Location?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["JobStarted"];
-                };
-            };
-            400: components["responses"]["Problem"];
-            401: components["responses"]["Unauthenticated"];
-            403: components["responses"]["Forbidden"];
-            409: components["responses"]["Problem"];
-            default: components["responses"]["Problem"];
-        };
-    };
-    getAdvice: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The advice. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Advice"];
-                };
-            };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];

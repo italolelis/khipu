@@ -155,15 +155,11 @@ to:
       <img alt="Transactions: what is left to sort, one merchant at a time" src="docs/assets/screenshots/transactions-light.png">
     </picture><br><sub><b>Transactions</b>: what is left to sort, one merchant at a time</sub></td>
     <td width="50%" valign="top"><picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/insights-dark.png">
-      <img alt="Insights: what is worth acting on, ranked by what it costs you" src="docs/assets/screenshots/insights-light.png">
-    </picture><br><sub><b>Insights</b>: what is worth acting on, ranked by what it costs you</sub></td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top"><picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/sources-dark.png">
       <img alt="Sources: every account, how it arrives and how fresh it is" src="docs/assets/screenshots/sources-light.png">
     </picture><br><sub><b>Sources</b>: every account, how it arrives and how fresh it is</sub></td>
+  </tr>
+  <tr>
     <td width="50%" valign="top"><picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/palette-dark.png">
       <img alt="The command palette: any page, account or search, from the keyboard" src="docs/assets/screenshots/palette-light.png">

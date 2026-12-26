@@ -18,10 +18,10 @@ export type AiConfig = {
    that batch. A second key/value store here for one JSON blob would be the
    duplication that file's header exists to refuse.
 
-   `ai_calls` AND `advice` ARE DIFFERENT TABLES WITH THEIR OWN AGGREGATES,
-   `store.aiCalls` and `store.advice` (`src/domain/ai.ts`), because neither is
-   an open key/value pair: one is an append-only metering row and the other is
-   a cache keyed on `(user, scope)`. `aiSpend` moved to `Reporting` rather than
+   `ai_calls` IS A TABLE WITH ITS OWN AGGREGATE, `store.aiCalls`
+   (`src/domain/ai.ts`), because it is not an open key/value pair but an
+   append-only metering row. (The `advice` cache sat beside it until #174.)
+   `aiSpend` moved to `Reporting` rather than
    onto `aiCalls` because it is a `COUNT` and a `SUM` over the whole table, not
    a row — the same line `./budgets.ts` draws for its own three writes.
 

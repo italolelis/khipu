@@ -85,7 +85,6 @@ db.transaction(() => {
     imports: ["id", "source", "account_id", "file_name", "rows_inserted", "rows_skipped",
               "period_from", "period_to", "ran_at", "note"],
     ai_calls: ["id", "task", "model", "prompt_tokens", "completion_tokens", "cost_usd", "item_count", "ran_at"],
-    advice: ["id", "scope", "payload", "inputs_hash", "model", "cost_usd", "generated_at"],
     connections: ["id", "source_id", "label", "secret", "fingerprint", "status", "status_detail",
                   "last_tested_at", "last_synced_at", "created_at"],
     app_settings: ["key", "value"],
