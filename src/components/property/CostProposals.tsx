@@ -13,12 +13,9 @@ import { Dt } from "@/components/ui/date-text";
 /* ---------------------------------------------------------------------------
    Charges the pack recognised, offered one at a time.
 
-   A SECTION, NOT AN ASSIST, and that is a rule rather than a preference. Nothing
-   here calls a model: it is substring matching against statutory names the
-   jurisdiction pack carries. `Assist` is the page's one AI affordance and it is
-   reserved for the valuation; spending it on deterministic matching would both
-   break the one-per-page rule and tell the reader something untrue about where
-   these figures came from.
+   A SECTION, and nothing here calls a model: it is substring matching against
+   statutory names the jurisdiction pack carries. (It was argued once against the
+   page's AI `Assist`, which went when Khipu stopped calling a model, #180.)
 
    IT SHOWS THE EVIDENCE, NOT THE VERDICT. Every row names the word that matched
    and where it matched it, because a proposal the reader cannot check is one

@@ -25,7 +25,7 @@ import { LiveCoins, StatusMark } from "./LiveCoins";
    net worth and the allocation bar and the concentration figures. A sibling
    route would therefore need a second hero quoting a figure that overlaps the
    first, and two headline totals for one portfolio is the ambiguity this app is
-   written against. A view keeps one hero, one set of caveats and one assist.
+   written against. A view keeps one hero and one set of caveats.
 
    IT EXISTS FOR ONE READING PROBLEM AND ONE MISSING QUESTION. A fraction of a
    coin under a column headed "Shares" reads as a fraction of a share — the

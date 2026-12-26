@@ -44,10 +44,8 @@ import type { PackForm } from "@/lib/tax/pack";
 import type { FormReading } from "@/lib/tax/types";
 import { CopyFromEntry, CrossCheckNote, DiffersMark } from "@/components/tax/certificate"; // #43
 
-export function TaxFiling({ pack, reading, below, assist }: {
+export function TaxFiling({ pack, reading, below }: {
   pack: Pack; reading: FormReading; below?: ReactNode;
-  /** The page's one Assist, drawn below the figures. No reading passes one since work expenses left (#175). */
-  assist?: ReactNode;
 }) {
   const params = useSearchParams();
   const forms = pack.forms.filter((f) => f.reading === reading);
@@ -56,17 +54,17 @@ export function TaxFiling({ pack, reading, below, assist }: {
 
   if (!form) {
     return (
-      <Page assist={assist} hero={<Hero label={`Tax year ${pack.year}`} value={0} note={<span className="font-mono text-[12px]">forms in this reading</span>} />}>
+      <Page hero={<Hero label={`Tax year ${pack.year}`} value={0} note={<span className="font-mono text-[12px]">forms in this reading</span>} />}>
         <Empty>{pack.country.name}&apos;s pack declares no form for this reading.</Empty>
         {below}
       </Page>
     );
   }
-  return <FilingPane key={form.ref} pack={pack} forms={forms} form={form} reading={reading} below={below} assist={assist} />;
+  return <FilingPane key={form.ref} pack={pack} forms={forms} form={form} reading={reading} below={below} />;
 }
 
-function FilingPane({ pack, forms, form, reading, below, assist }: {
-  pack: Pack; forms: PackForm[]; form: PackForm; reading: FormReading; below?: ReactNode; assist?: ReactNode;
+function FilingPane({ pack, forms, form, reading, below }: {
+  pack: Pack; forms: PackForm[]; form: PackForm; reading: FormReading; below?: ReactNode;
 }) {
   const lines = form.lines;
   const [at, setAt] = useState(0);
@@ -92,7 +90,6 @@ function FilingPane({ pack, forms, form, reading, below, assist }: {
 
   return (
     <Page
-      assist={assist}
       hero={<Hero label={formTitle(form)}
         value={<>{form.entered} <span className="text-muted-foreground">of {lines.length}</span></>}
         note={<span className="font-mono text-[12px]">entered · {form.plain} · {pack.year}</span>} />}

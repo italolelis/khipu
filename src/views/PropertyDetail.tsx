@@ -153,7 +153,7 @@ export function PropertyDetail({
 
   /* THE READING IS THE ROUTE'S, handed down by the page that read the segment, and
      validated rather than trusted: an unknown key lands on the first reading rather
-     than on a page with a hero, an assist and no body at all. The tab strip marks the
+     than on a page with a hero and no body at all. The tab strip marks the
      same reading from the same pathname (`tabActive`), so they cannot disagree. */
   const view = PROPERTY_VIEWS.some((v) => v.key === readingKey) ? readingKey : PROPERTY_VIEWS[0]!.key;
   const reading = PROPERTY_VIEWS.find((v) => v.key === view)!;

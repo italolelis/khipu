@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
 import { Page, PageTitle } from "@/components/ui/page";
@@ -545,6 +545,41 @@ test("…and the contract would fire on either shape rendered wrong", () => {
     + "</div></div>",
     /renders something above its figure, inside the card/,
   );
+  /* #180: the order is hero → notices → stats → sections, and no page has an Assist. */
+  refuses(
+    '<div data-slot="page"><div data-slot="hero-card">'
+    + '<div data-slot="page-hero"><h1>Net worth</h1></div>'
+    + '<div data-slot="page-stats">tiles</div><div data-slot="page-notices">a caveat</div>'
+    + "</div></div>",
+    /the card's parts are out of order/,
+  );
+  refuses(
+    '<div data-slot="page"><div data-slot="hero-card">'
+    + '<div data-slot="page-hero"><h1>Net worth</h1></div></div>'
+    + '<div data-slot="assist">Ask the model</div></div>',
+    /renders an Assist region/,
+  );
+  /* And the four-tile cap, which read a class the row never had until #180 named the slot. */
+  refuses(
+    '<div data-slot="page"><div data-slot="hero-card">'
+    + '<div data-slot="page-hero"><h1>Net worth</h1></div>'
+    + `<div data-slot="page-stats">${"<div>tile</div>".repeat(5)}</div>`
+    + "</div></div>",
+    /has a stat row of 5/,
+  );
+});
+
+test("THE SHELL DRAWS HERO, NOTICES AND STATS IN THAT ORDER, AND HAS NO ASSIST SLOT (#180)", () => {
+  const html = render(createElement(Page, {
+    hero: createElement("h1", null, "Net worth"),
+    notices: createElement("p", null, "a caveat"),
+    stats: createElement("div", null, "a tile"),
+  }));
+  pageContract(html, "every slot");
+  const at = (slot: string) => html.indexOf(`data-slot="${slot}"`);
+  assert.ok(at("page-hero") >= 0 && at("page-hero") < at("page-notices") && at("page-notices") < at("page-stats"),
+    "the shell no longer names its notices and stats, or draws them out of order");
+  assert.equal(existsSync(join(process.cwd(), "src/components/ui/assist.tsx")), false, "the Assist component is back");
 });
 
 /* ---------------------------------------------------------------------------
