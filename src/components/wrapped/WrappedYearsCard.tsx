@@ -1,11 +1,16 @@
 "use client";
-import { Gift } from "lucide-react";
+import { ArrowRight, Gift } from "lucide-react";
+import Link from "next/link";
 import { Empty, Section } from "@/components/ui/section";
-import { WrappedYears } from "./WrappedYears";
 
 /* ---------------------------------------------------------------------------
-   Account → Wrapped's one card (#172): the years, or what happens before there
-   are any.
+   Account → Wrapped's one card (#172): one row per open Wrapped year, newest
+   first, each a link to its story (#161), or what happens before there are any.
+
+   THE LIST IS INLINE. It was its own component while two pages listed the years,
+   Account's Wrapped tab and Insights; Insights left core (#172) and Account is the
+   only host, so a second file bought nothing. The smoke suite finds the rows by
+   `data-slot="wrapped-years"`.
 
    A CLIENT FILE ONLY BECAUSE `Section` IS ONE. Its `icon` is a component, and a
    server page cannot pass a function to a client component: the first version
@@ -22,7 +27,20 @@ export function WrappedYearsCard({ years }: { years: { year: number; wrapped: bo
       description="Your year in money, one card at a time. Open a year to play it or share a card as an image."
     >
       {years.length > 0
-        ? <WrappedYears years={years} />
+        ? (
+          <ul data-slot="wrapped-years" className="flex flex-col gap-1.5">
+            {years.map((w) => (
+              <li key={w.year}>
+                <Link href={`/account/wrapped/${w.year}`}
+                  className="flex items-center gap-3 rounded-lg bg-surface-2 px-3 py-2 text-[13px] hover:bg-muted">
+                  <span className="font-medium tnum">{w.year}</span>
+                  <span className="text-muted-foreground">{w.wrapped ? "Wrapped" : "Ready to wrap"}</span>
+                  <ArrowRight className="ml-auto size-3.5 text-muted-foreground" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )
         : <Empty>You have no years to wrap yet. Your first one appears here shortly before the year ends.</Empty>}
     </Section>
   );

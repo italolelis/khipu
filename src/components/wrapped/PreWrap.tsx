@@ -121,7 +121,7 @@ export function PreWrap({ year, today, sources, stage, closeHref = "/account/wra
         ) : <p>You have no sources yet, so there is nothing to sync.</p>}
         <div className="wr-pre-actions">
           <button type="button" onClick={wrap} disabled={pending} aria-busy={pending}>{pending ? `Wrapping ${year}…` : `Wrap ${year}`}</button>
-          <Link href={closeHref}>Back to Insights</Link>
+          <Link href={closeHref}>Back to Wrapped</Link>
         </div>
         <p role="status">{message ?? ""}</p>
       </section>
