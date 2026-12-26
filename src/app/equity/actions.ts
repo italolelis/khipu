@@ -25,11 +25,9 @@ import { OperationNotFound, OperationRefused, sessionContext } from "@/services/
    payload to invalidate and the call can only force a re-render that ships inside
    the action's own response. The view pairs its writes with `useRefresh()`.
 
-   THE MODEL CALLS ARE JOBS AND THESE WAIT FOR THEM IN THE SERVER, so the
-   dialogs keep their one-click behaviour while an agent over HTTP gets a `202`.
-   THE PLAN DOCUMENT'S TEXT IS NEVER STORED. Reading it is a plain Operation that
-   answers with the text, and the term extraction's stored result carries only
-   where each cited sentence sits, not the sentence.
+   EVERY ACTION HERE IS A PLAIN WRITE. The plan-document reading and the term
+   extraction that once ran as model jobs behind these dialogs left with every
+   other model call (#179, ADR-0043); `services/equity.ts` § NO PLAN DOCUMENTS.
 --------------------------------------------------------------------------- */
 
 type Result = { ok: true; message: string; id?: number } | { ok: false; message: string };

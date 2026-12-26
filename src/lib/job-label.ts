@@ -23,15 +23,15 @@ export function describeJob(job: Pick<Job, "kind" | "target">): JobLabel {
       about: "Shares and funds from Yahoo Finance, coins from Binance, exchange rates from the ECB",
     };
   }
-  /* THE AI JOBS (khipu-private#250): the feed names what was asked, never the kind. The
-     rule, category and structure suggestions and the held sort went with #178; a row of
-     one left in the feed keeps its name rather than printing the raw kind. */
+  /* THE OLD AI JOBS (khipu-private#250). Khipu calls no model since #180 (ADR-0043), so
+     no new row of these kinds is written; one left in the feed from before keeps its name
+     rather than printing the raw kind, and says it is from then. */
   const AI_LABELS: Record<string, string> = {
     "ai-rules": "Rule suggestions", "ai-categories": "Category suggestions", "ai-structure": "Structure suggestions", "ai-goals": "Goal suggestions",
     "ai-sort": "Rules held for review",
   };
   if (AI_LABELS[job.kind]) {
-    return { label: AI_LABELS[job.kind]!, about: "Merchant names only go to the model; nothing is written until you accept" };
+    return { label: AI_LABELS[job.kind]!, about: "From before Khipu stopped calling a model" };
   }
   /* `institutionLabel`, so a bank read through the Aggregator is named from its key
      rather than printed as `enablebanking:DE:…` (#82). */
