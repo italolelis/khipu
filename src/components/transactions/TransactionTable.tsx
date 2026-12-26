@@ -29,8 +29,6 @@ export type Row = {
   categoryId: string | null; isInternal: boolean; manual: boolean; account: string;
   /** How many parts this payment is divided into. 0 when it is not split. */
   splitInto?: number;
-  /** The Tax year of the CONFIRMED Work expense this is, or absent/null when it is not one (#58). */
-  workExpenseYear?: number | null;
 };
 /**
  * `parentId` IS HERE SO THE PICKER CAN NAME A SUBCATEGORY AFTER ITS PARENT.
@@ -53,11 +51,8 @@ type Filter = (typeof FILTERS)[number];
 
 export function TransactionTable({
   rows, categories, counts, accounts, view, total, totals, page, pageCount, pageSize,
-  accountList, query, workItemKinds = {},
+  accountList, query,
 }: {
-  /** The pack's closed list of Work expense item kinds, for the drawer's picker (#62). */
-  /** The pack's item kinds by Tax year of the purchase, for the drawer (#62). */
-  workItemKinds?: Record<number, Array<{ key: string; label: string; hint: string }>>;
   rows: Row[]; categories: Cat[]; counts: Record<string, number>; accounts: Acct[];
   /** The server-side filter this page was rendered for. */
   view: string;
@@ -345,11 +340,6 @@ export function TransactionTable({
                 </span>
                 <span className="block text-[10.5px] text-muted-foreground">
                   {r.account}
-                  {r.workExpenseYear != null && (
-                    <span title="You marked this as a Work expense. It stays in your spending." data-slot="work-expense-marker">
-                      {" "}&middot; Work expense {r.workExpenseYear}
-                    </span>
-                  )}
                 </span>
               </button>
             ),
@@ -480,7 +470,6 @@ export function TransactionTable({
         <TransactionDrawer
           row={openRow}
           categories={categories}
-          workItemKinds={workItemKinds}
           onClose={() => setOpenRow(null)}
           onSaved={saved}
           onSplit={(r) => setSplitFor(r)}

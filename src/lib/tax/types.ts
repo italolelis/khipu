@@ -325,7 +325,7 @@ export type Benchmarks = {
 =========================================================================== */
 
 /** Which reading of a Tax year a form is filled on. Each is a route, so a closed list. */
-export type FormReading = "investments" | "property" | "employment";
+export type FormReading = "investments" | "property";
 
 /** One official form the pack declares. */
 export type TaxForm = {
@@ -352,7 +352,7 @@ export type TaxForm = {
 };
 
 /** What a form can be filed once per. A closed list: each kind needs the service to find its subjects. */
-export type FormSubjectKind = "property" | "work-expense";
+export type FormSubjectKind = "property";
 
 /** One subject a per-subject form is filed for. `id` is the subject's own id, as text. */
 export type FormSubject = { kind: FormSubjectKind; id: string; name: string };
@@ -542,16 +542,6 @@ export interface TaxFacts {
    */
   properties(): Promise<PropertyTaxFact[]>;
   /* --- end #48 --- */
-  /* --- #60 --- */
-  /**
-   * The reader's confirmed Work expenses bought on or before the Tax year's last
-   * day, each in the pack's currency. LAZY AND SHARED, like `properties`: a pack
-   * with no work-item line never reads them, and every line of the reading shares
-   * one read. Every year BEFORE this one is included on purpose: an item bought
-   * in 2023 and spread over five years has a slice in 2025.
-   */
-  workExpenses(): Promise<WorkExpenseFact[]>;
-  /* --- end #60 --- */
   /* --- #47 --- */
   /**
    * The reader's investments, across their whole history, for the pack's
@@ -562,33 +552,6 @@ export interface TaxFacts {
   investments(): Promise<InvestmentFacts>;
   /* --- end #47 --- */
 }
-
-/* --- #60 --- */
-/**
- * One confirmed Work expense, as a Tax year's rules read it: plain data in the
- * pack's currency. The service converts the Transaction at its OWN date and records
- * a gap instead of passing an unconverted figure (`fxGap`), so no rule adds two
- * currencies. Only what the reader said and what the bank recorded is here; the
- * deduction is the rules' arithmetic and is never stored.
- */
-export type WorkExpenseFact = {
-  transactionId: number;
-  /** The Transaction's description, which names the item on the screen and in the workings. */
-  name: string;
-  /** The purchase date, `YYYY-MM-DD`: its year picks the limit, its month the pro rata, its date the VAT rate. */
-  date: string;
-  /** What was paid, as a positive amount in the pack's currency; 0 when `fxGap` is set. */
-  amount: number;
-  /** A fraction in (0, 1], the reader's own: there is no default. */
-  workShare: number;
-  /** A key of the pack's closed list; null when none was recorded. */
-  itemKind: string | null;
-  /** The reader's override of the pack's useful life, in whole years; null when the pack decides. */
-  usefulLifeYears: number | null;
-  /** Set when the amount had no exchange rate on its date: every figure from this item is then withheld. */
-  fxGap: string | null;
-};
-/* --- end #60 --- */
 
 /* --- #48 --- */
 /**
@@ -811,71 +774,12 @@ export type DatedLimit = {
 };
 /* --- end #49 --- */
 
-/* --- #56 --- */
-/**
- * A statutory or administrative rule a pack takes as a parameter, with the source it
- * was read on and the day it was read. `unverified` means it could NOT be confirmed
- * against a primary source: it carries no `value`, and arithmetic that needs it
- * withholds with the reason (never a figure from memory).
- */
-export type SourcedRule = {
-  key: string;
-  status: "verified" | "unverified";
-  /** Absent exactly when `status` is `unverified`. */
-  value?: string | number | boolean | string[];
-  /** The first Tax year it applies, where the source dates it. */
-  effectiveFrom?: string;
-  authority: string;
-  /** The page it was read on. */
-  url: string;
-  /** ISO date the source was read. */
-  checked: string;
-  note: string;
-};
-/* --- end #56 --- */
-
-/* --- #60 --- */
-/** One entry of a pack's closed list of work item kinds. */
-export type WorkItemKind = {
-  key: string;
-  label: string;
-  /** An example or two, for the picker. */
-  hint: string;
-  /**
-   * The useful life in whole years the pack VERIFIED for this kind; null when none was,
-   * so an item of it above the limit is withheld until the reader gives a life.
-   */
-  usefulLifeYears: number | null;
-  /** The kind's goods can carry a reduced VAT rate, so a price in the VAT band cannot be judged on the standard rate. */
-  reducedVat?: boolean;
-};
-/* --- end #60 --- */
-
-/* --- #62 --- */
-/**
- * What a model is told when it proposes Work expenses, declared by the pack (ADR-0037): the
- * template's text with `{{named}}` variables, filled from facts only. The variables the run
- * supplies are `country`, `taxYear`, `currency`, `limit`, `itemKinds`, `formLines` and
- * `occupation` for `prefix`, and `batch` for `tail`.
- */
-export type WorkExpensePrompt = {
-  /** Sections of the stable prefix, most stable first. */
-  prefix: string[];
-  /** The per-call tail. */
-  tail: string;
-  /** The `DatedLimit.key` that names the low-value limit, for the `limit` fact. */
-  limitKey: string;
-  /** The `FormLine.kind` of the lines a proposal may name. */
-  lineKind: string;
-};
-/* --- end #62 --- */
-
 /** A document a line rests on, for the checklist. */
 export type TaxDocument = {
   /**
    * One copy per subject of this kind, among those the line's figure names
-   * (`FormInput.documentSubjects`): a Work expense's receipt is the purchase's own,
-   * so two purchases are two receipts to gather. Absent: one document for the line.
+   * (`FormInput.documentSubjects`), so two subjects are two copies to gather.
+   * Absent: one document for the line.
    */
   per?: FormSubjectKind;
   /** Stable key, in stored ticks. */
@@ -910,21 +814,6 @@ export type FormsPack = {
   /** Dated money limits a statute sets (an exemption limit), by year; a year absent has none declared. */
   limits?: DatedLimit[];
   /* --- end #49 --- */
-  /* --- #56 --- */
-  /** The rules behind a Work expense, each cited and dated; see `germany/work-expenses.ts`. */
-  workExpenseRules?: SourcedRule[];
-  /* --- end #56 --- */
-  /* --- #60 --- */
-  /**
-   * The closed list of item kinds a Work expense can be, with each kind's useful life
-   * where one is verified. Absent means the pack has no employment reading.
-   */
-  workItemKinds?: WorkItemKind[];
-  /* --- end #60 --- */
-  /* --- #62 --- */
-  /** The prompt a model proposes Work expenses from. Absent means a model proposes none for this country. */
-  workExpensePrompt?: WorkExpensePrompt;
-  /* --- end #62 --- */
   /* --- #47 --- */
   /**
    * The values this jurisdiction's Tax classification takes, in the order a

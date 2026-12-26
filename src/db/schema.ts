@@ -2443,45 +2443,6 @@ export const taxOccupations = sqliteTable("tax_occupations", {
 }, (t) => [uniqueIndex("tax_occupations_user_year").on(t.userId, t.year)]);
 /* --- end #61 --- */
 
-/* --- #58 WORK EXPENSES (ADR-0037) --------------------------------------------
-   A Transaction the reader confirmed they spent for their job, and the model's
-   proposals about the rest. ONE ROW PER TRANSACTION in any state, so "at most one
-   Work expense" and "a rejected proposal is never offered again" are the one
-   uniqueness rule below. Only `state = 'confirmed'` is a Work expense: a proposal
-   counts for nothing and a rejection is a memory.
-
-   NOTHING DERIVED IS STORED. The deduction is arithmetic over the Transaction and
-   is recomputed on every read; what is here is the reader's word (the share, the
-   item kind, a useful-life override) and the model's reasoning (author, basis, run).
-   `work_share` is a fraction in (0, 1], null until confirmed and with no default.
-   `year` is the Tax year of the Transaction's date, kept so a year's list is one
-   indexed read. The transaction cascades: a Work expense for a Transaction that is
-   gone has nothing left to declare. */
-export const workExpenses = sqliteTable("work_expenses", {
-  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
-  userId: userId(),
-  transactionId: integer("transaction_id").notNull()
-    .references(() => transactions.id, { onDelete: "cascade" }),
-  /** WRITTEN WHEN THE ROW IS, NEVER READ: every read derives the year from the joined `transactions.date`, because an
-   *  import that changes the date does not refresh this copy. Dropping it (and its index) is a migration of its own. */
-  year: integer("year").notNull(),
-  /** `proposed | confirmed | rejected`. */
-  state: text("state").notNull(),
-  itemKind: text("item_kind"),
-  formLine: text("form_line"),
-  workShare: real("work_share"),
-  usefulLifeYears: integer("useful_life_years"),
-  /** `READER | MODEL`: who authored the proposal. */
-  author: text("author").notNull(),
-  basis: text("basis"),
-  runId: text("run_id"),
-  setAt: text("set_at").notNull(),
-}, (t) => [
-  uniqueIndex("work_expenses_user_transaction").on(t.userId, t.transactionId),
-  index("work_expenses_user_year_state").on(t.userId, t.year, t.state),
-]);
-/* --- end #58 --- */
-
 /* ---------------------------------------------------------------------------
    What is being saved toward.
 
@@ -2575,8 +2536,7 @@ export const meta = sqliteTable("meta", {
   /**
    * What the reader does for a living, as they would say it: free text, or null for
    * none (#57, ADR-0037). A fact ABOUT THE PERSON, so it lives beside `residence`
-   * and not in `preferences`, which is thresholds and display. The Work expense
-   * proposal prefills from it; it is never read as an instruction.
+   * and not in `preferences`, which is thresholds and display.
    */
   occupation: text("occupation"),
   updatedAt: text("updated_at"),

@@ -113,12 +113,6 @@ import {
   confirmTaxClassifications, getTaxClassifications, proposeTaxClassifications, setTaxClassification,
 } from "./tax-classification";
 // --- end #47 ---
-// --- #58 work expenses ---
-import {
-  confirmWorkExpense, listWorkExpenses, markWorkExpense, proposeWorkExpenses, rejectWorkExpense, setWorkExpenseUsefulLife,
-  undoWorkExpense,
-} from "./work-expenses";
-// --- end #58 ---
 // --- #152 wrapped ---
 import { getWrapped, wrapYear } from "./wrapped";
 // --- end #152 ---
@@ -152,15 +146,6 @@ export const handlers = {
   confirmTaxClassifications,
   proposeTaxClassifications,
   // --- end #47 ---
-  // --- #58 work expenses ---
-  confirmWorkExpense,
-  listWorkExpenses,
-  markWorkExpense,
-  proposeWorkExpenses,
-  rejectWorkExpense,
-  setWorkExpenseUsefulLife,
-  undoWorkExpense,
-  // --- end #58 ---
   getAccounts,
   getAccount,
   createAccount,

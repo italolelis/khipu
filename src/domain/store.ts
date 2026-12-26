@@ -81,7 +81,6 @@ import type { StagedImportWrites } from "./staged-imports";
 import type { TaxStore } from "./tax";
 /* --- end #46 --- */
 /* --- #58 --- */
-import type { WorkExpenseStore } from "./work-expenses";
 /* --- end #58 --- */
 /* --- #152 --- */
 import type { WrappedStore } from "./wrapped";
@@ -345,8 +344,6 @@ export interface Store {
   tax: TaxStore;
   /* --- end #46 --- */
   /* --- #58 --- */
-  /** Work expenses and the model's proposals about them, one row per Transaction. See `./work-expenses.ts`. */
-  workExpenses: WorkExpenseStore;
   /* --- end #58 --- */
   /* --- #152 --- */
   /** Each Wrapped year, frozen when the reader wrapped it and never updated. See `./wrapped.ts`. */
@@ -565,7 +562,7 @@ export type {
 } from "./reporting";
 /* --- end khipu-private#145 --- */
 /* --- wip/147-subs --- */
-export type { SubscriptionCharge, UnattachedCharge, WorkExpenseCandidate } from "./reporting";
+export type { SubscriptionCharge, UnattachedCharge } from "./reporting";
 /* --- end wip/147-subs --- */
 
 /* --- khipu-private#147 --- */

@@ -1,8 +1,7 @@
 /* ---------------------------------------------------------------------------
    WHAT THE READER DID FOR A LIVING IN ONE TAX YEAR (#61, ADR-0037), read from the
-   reader's scope. Split out of the Tax service, as `residence.ts` is, so the work
-   that proposes Work expenses (#62), which lives below the services, asks the same
-   question in the same words.
+   reader's scope. Split out of the Tax service, as `residence.ts` is. The Work
+   expense proposal (#62) that also asked it left with #175.
 
    TWO ANSWERS, AND THE DIFFERENCE IS THE POINT. The profile's occupation is what
    the reader does today and moves whenever they edit it; the year's is what they

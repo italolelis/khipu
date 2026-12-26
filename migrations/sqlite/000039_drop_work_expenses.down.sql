@@ -1,0 +1,25 @@
+/* ---------------------------------------------------------------------------
+   The reverse of 000039: the table as #58 created it, empty. The rows it held are
+   not restored; a backup taken before the upgrade is the only copy
+   (docs/self-hosting/backups.md). drizzle-kit's statements, copied in.
+--------------------------------------------------------------------------- */
+
+CREATE TABLE `work_expenses` (
+	`id` text PRIMARY KEY NOT NULL,
+	`user_id` text NOT NULL,
+	`transaction_id` integer NOT NULL,
+	`year` integer NOT NULL,
+	`state` text NOT NULL,
+	`item_kind` text,
+	`form_line` text,
+	`work_share` real,
+	`useful_life_years` integer,
+	`author` text NOT NULL,
+	`basis` text,
+	`run_id` text,
+	`set_at` text NOT NULL,
+	FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`transaction_id`) REFERENCES `transactions`(`id`) ON UPDATE no action ON DELETE cascade
+);
+CREATE UNIQUE INDEX `work_expenses_user_transaction` ON `work_expenses` (`user_id`,`transaction_id`);
+CREATE INDEX `work_expenses_user_year_state` ON `work_expenses` (`user_id`,`year`,`state`);
