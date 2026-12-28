@@ -31,13 +31,14 @@ const NOTHING_RECORDED: Withhold = {
   withheld: "nothing is recorded yet: no accounts, holdings, property, pensions or loans, so there is no total to state",
 };
 
-export function toWire(d: NetWorthData): WireNetWorth {
+/** Takes only what it states, so `GET /overview` can hand over the Overview's own net worth. */
+export function toWire(d: Pick<NetWorthData, "netWorth" | "currency" | "empty">, nothing = NOTHING_RECORDED): WireNetWorth {
   const { netWorth: nw, currency, empty } = d;
   const named = (bucket?: NetWorthBucket) =>
     nw.derived.filter((a) => bucket === undefined || a.bucket === bucket).map((a) => a.name);
   const total = (v: number, bucket?: NetWorthBucket) =>
-    moneyFigure(empty ? NOTHING_RECORDED : v, currency, { derivedFrom: named(bucket) });
-  const plain = (v: number) => moneyFigure(empty ? NOTHING_RECORDED : v, currency);
+    moneyFigure(empty ? nothing : v, currency, { derivedFrom: named(bucket) });
+  const plain = (v: number) => moneyFigure(empty ? nothing : v, currency);
 
   const unpriced = nw.unpricedPositions;
   return {
@@ -52,7 +53,7 @@ export function toWire(d: NetWorthData): WireNetWorth {
     // Upper-case on the wire: the API's enum rule (Zalando, `x-extensible-enum`) is UPPER_SNAKE_CASE.
     investments_basis: nw.investmentsBasis === "market" ? "MARKET" : "MIXED",
     investments_market_value: moneyFigure(
-      empty ? NOTHING_RECORDED
+      empty ? nothing
         : nw.investmentsMarketValue === null
           ? {
             withheld: `${unpriced} of the invested positions ${unpriced === 1 ? "has" : "have"} no market price, `
@@ -64,7 +65,7 @@ export function toWire(d: NetWorthData): WireNetWorth {
     property: plain(nw.property),
     pensions: total(nw.pensions, "pensions"),
     leverage_ratio: numberFigure(
-      empty ? NOTHING_RECORDED
+      empty ? nothing
         : nw.assets > 0 ? nw.leverageRatio
           : { withheld: "there are no assets to measure debt against" },
       { derivedFrom: named() },

@@ -60,7 +60,7 @@ tags:
   # --- end khipu-private#247 ---
   # --- khipu-private#248 sources ---
   - name: Sources
-    description: The banks and brokers Khipu pulls from. List their connections and test one, sync one or all as jobs, and disconnect. Storing credentials needs a signed-in session and is not here.
+    description: The banks and brokers Khipu pulls from. List their connections and test one, sync one or all as jobs, and disconnect. Storing credentials is for a native app's App Session only.
   # --- end khipu-private#248 ---
   # --- khipu-private#251 portfolio ---
   - name: Portfolio
@@ -69,6 +69,8 @@ tags:
     description: Which listing each instrument is priced on, the benchmark it is compared with, and today's session.
   # --- end khipu-private#251 ---
 
+  - name: Overview
+    description: The web's landing page as one read, for a client that draws the same screen.
   # --- khipu-private#252 cashflow, budgets ---
   - name: Cashflow
     description: What came in and went out in a month, by category and bucket, computed by the function the Cashflow page uses.
@@ -1579,8 +1581,7 @@ paths:
         is `configured` (credentials saved, never tested), `connected` (tested and
         working) or `error` (tested and failing); an untested one is not a fault. Only
         Sources with an API appear: the AI provider's key is a connection too and is
-        not a bank. No secret, and no fingerprint of one, is ever returned. Storing
-        credentials is not in this API; it needs a signed-in session. Needs
+        not a bank. No secret, and no fingerprint of one, is ever returned. Needs
         `khipu.sources.read` (or `khipu.read`).
       tags: [Sources]
       security:
@@ -1607,12 +1608,68 @@ paths:
         description: The Source's id, such as `bunq`.
         schema:
           type: string
+    # --- #191 connect a source ---
+    put:
+      operationId: connectSource
+      summary: Connect a source, or replace its credentials
+      description: |
+        **App Session only.** Called with the `khipu_app_...` token of a native app. A
+        Personal Access Token or an Auth0 access token is `403` whatever Permissions it
+        holds: credentials handed to an agent pass through a model's context.
+
+        Asks the bank whether the credentials work and stores them, encrypted, only if
+        they do. This takes as long as the bank takes. A missing field or a refused key
+        is `422` and changes nothing; an id that is no Source with an API is `404`. The
+        credentials are never returned. Nothing is imported yet: start the first sync
+        with `POST /syncs`.
+
+        `credentials` holds one entry per field the Source asks for, and any other is
+        ignored:
+
+        - `bunq`: `apiKey`, `ownIbans` (optional)
+        - `trading212`: `apiKey`, `apiSecret` (optional), `environment` (optional)
+        - `kraken`: `apiKey`, `apiSecret`
+        - `binance`: `apiKey`, `apiSecret`
+
+        There is no `Idempotency-Key`: sending the same credentials again tests and
+        stores them again. With `dry_run=true` the bank is still asked and nothing is
+        stored.
+      tags: [Sources]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConnectionCredentials"
+      responses:
+        "200":
+          description: The connection as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectionWritten"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/AppSessionOnly"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+    # --- end #191 ---
     delete:
       operationId: disconnectSource
       summary: Disconnect a source
       description: |
         Removes the stored credentials. Everything already imported is kept: it is
-        yours and was filed under your rules. Reconnecting needs a signed-in session.
+        yours and was filed under your rules. Reconnecting needs a signed-in session or
+        an App Session.
         Answers `200` with `{ deleted: { id } }` (`note` and `effects` where there is something to say about what went with it); with `dry_run=true` it answers the same plus `dry_run: true`, nothing removed, and
         the `Dry-Run: true` header says so. Needs `khipu.sources.write`.
       tags: [Sources]
@@ -3431,6 +3488,35 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /overview:
+    get:
+      operationId: getOverview
+      summary: Read the overview
+      description: |
+        The Overview page's figures, from the function the page calls: Left over,
+        what needs you, the month so far, net worth and what you own, and what is
+        committed over the next twelve months. The financial health score is not
+        here. `left_over` and `window` are `GET /money-flow`'s default window; read
+        that for the three terms, the charts and other windows. With nothing
+        imported yet every figure is `WITHHELD` and the lists beside them are empty. It is built
+        from every kind of record, so it needs `khipu.read`.
+      tags: [Overview]
+      security:
+        - bearerAuth: [khipu.read]
+      responses:
+        "200":
+          description: The overview.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Overview"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         default:
           $ref: "#/components/responses/Problem"
 
@@ -6202,7 +6288,9 @@ components:
         authorization code flow with PKCE (S256), client `khipu-app`, no secret and no
         scope. An access token lasts 15 minutes and each refresh returns a new pair; on
         `invalid_grant` the reader signs in again. These two addresses are outside `/api`
-        and answer as RFC 6749 says, not with a Problem.
+        and answer as RFC 6749 says, not with a Problem. An operation that lists this
+        scheme takes that token and no other; an App Session holds every Permission, so
+        it may call the ones that list `bearerAuth` too.
       flows:
         authorizationCode:
           authorizationUrl: /oauth/authorize
@@ -8408,6 +8496,32 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Connection"
+
+    # --- #191 connect a source ---
+    ConnectionCredentials:
+      type: object
+      additionalProperties: false
+      required: [credentials]
+      properties:
+        credentials:
+          type: object
+          description: The Source's fields by name, as `connectSource` lists them.
+          additionalProperties:
+            type: string
+
+    ConnectionWritten:
+      description: |
+        The connection with its new credentials. On a dry run this is what a real call
+        would leave, with `dry_run: true`; nothing was stored.
+      allOf:
+        - $ref: "#/components/schemas/Connection"
+        - type: object
+          properties:
+            dry_run:
+              type: boolean
+              const: true
+              description: Present and true when nothing was stored.
+    # --- end #191 ---
 
     ConnectionTestWritten:
       description: |
@@ -10905,6 +11019,195 @@ components:
           items:
             $ref: "#/components/schemas/BudgetVariance"
 
+    MoneyFlowWindow:
+      type: object
+      description: The closed months the figures cover, or why they cover none.
+      required: [status, months, open_months]
+      properties:
+        status:
+          type: string
+          x-extensible-enum: [KNOWN, WITHHELD]
+        reason:
+          type: string
+          description: Why the window covers no closed month. Present when `WITHHELD`.
+        months:
+          type: array
+          description: The months covered, newest first.
+          items:
+            type: string
+        span:
+          type: string
+          description: The covered months in words. Present when `KNOWN`.
+          examples: ["Jan–Jun 2026"]
+        open_months:
+          type: array
+          description: Months the window includes that have ended and are not closed, so are not counted.
+          items:
+            type: string
+
+    Overview:
+      type: object
+      required: [base_currency, window, left_over, left_over_share, attention, month_so_far, net_worth, portfolio_change, assets, commitments]
+      properties:
+        base_currency:
+          type: string
+          format: iso-4217
+        greet_name:
+          type: string
+          description: The first word of the account's name. Absent when there is none; never an email address.
+        wrapped_year:
+          type: integer
+          format: int32
+          description: A year that is ready to be wrapped. Absent when the page shows no such notice.
+        window:
+          $ref: "#/components/schemas/MoneyFlowWindow"
+        left_over:
+          description: "`typical_month.left_over` of `GET /money-flow`, the page's lead figure."
+          $ref: "#/components/schemas/MoneyFigure"
+        left_over_share:
+          $ref: "#/components/schemas/NumberFigure"
+        attention:
+          $ref: "#/components/schemas/OverviewAttention"
+        month_so_far:
+          $ref: "#/components/schemas/OverviewMonthSoFar"
+        net_worth:
+          description: As `GET /net-worth` answers it; the page's headline is `net`.
+          $ref: "#/components/schemas/NetWorth"
+        portfolio_change:
+          type: object
+          description: The change in the portfolio's value over the past year, not in net worth.
+          required: [amount]
+          properties:
+            amount:
+              $ref: "#/components/schemas/MoneyFigure"
+            since:
+              type: string
+              format: date
+              example: "2026-03-14"
+        assets:
+          type: array
+          description: What you own by kind, as the page's bar draws it. Debt is `net_worth.liabilities`.
+          items:
+            type: object
+            required: [label, value]
+            properties:
+              label:
+                type: string
+              value:
+                $ref: "#/components/schemas/Money"
+        commitments:
+          $ref: "#/components/schemas/OverviewCommitments"
+
+    OverviewAttention:
+      type: object
+      description: The page's "what needs you" cards, at most four, gaps in the data first.
+      required: [gaps, findings, total_findings]
+      properties:
+        gaps:
+          type: array
+          description: Sources that have stopped feeding the figures.
+          items:
+            type: object
+            required: [source, since, failing]
+            properties:
+              source:
+                type: string
+              since:
+                type: string
+                format: date
+                example: "2026-03-14"
+              failing:
+                type: boolean
+                description: Whether the last sync failed, or merely has not run lately.
+        findings:
+          type: array
+          items:
+            $ref: "#/components/schemas/Signal"
+        total_findings:
+          type: integer
+          format: int32
+          description: Every finding in `GET /signals`, shown here or not.
+
+    OverviewMonthSoFar:
+      type: object
+      description: The running month's discretionary spending against a typical month.
+      required: [discretionary_spent, typical_month, projected]
+      properties:
+        label:
+          type: string
+          examples: ["Mar 2026"]
+        day:
+          type: integer
+          format: int32
+        days_in_month:
+          type: integer
+          format: int32
+        discretionary_spent:
+          $ref: "#/components/schemas/MoneyFigure"
+        typical_month:
+          $ref: "#/components/schemas/MoneyFigure"
+        projected:
+          description: Where the month lands at the pace so far.
+          $ref: "#/components/schemas/MoneyFigure"
+        pace:
+          type: string
+          x-extensible-enum: [UNDER, ABOUT_TYPICAL, OVER]
+          description: "`projected` against a typical month. Absent when it is withheld."
+
+    OverviewCommitments:
+      type: object
+      description: Subscriptions, memberships and insurance over the next twelve months.
+      required: [total, left_out, months, deadlines]
+      properties:
+        total:
+          $ref: "#/components/schemas/MoneyFigure"
+        left_out:
+          type: integer
+          format: int32
+          description: Commitments with no exchange rate, in no month, so `total` is short by them.
+        months:
+          type: array
+          items:
+            type: object
+            required: [month, total, charges]
+            properties:
+              month:
+                type: string
+                examples: ["2026-03"]
+              total:
+                $ref: "#/components/schemas/Money"
+              charges:
+                type: array
+                items:
+                  type: object
+                  required: [name, date, amount]
+                  properties:
+                    name:
+                      type: string
+                    date:
+                      type: string
+                      format: date
+                      example: "2026-03-14"
+                    amount:
+                      $ref: "#/components/schemas/Money"
+        deadlines:
+          type: array
+          description: Notice deadlines still ahead.
+          items:
+            type: object
+            required: [date, name, cost_of_missing, urgent]
+            properties:
+              date:
+                type: string
+                format: date
+                example: "2026-03-14"
+              name:
+                type: string
+              cost_of_missing:
+                $ref: "#/components/schemas/Money"
+              urgent:
+                type: boolean
+
     MoneyFlow:
       type: object
       required: [base_currency, window, closed_months, typical_month, target_invested_share, totals, monthly, day_to_day, income_streams]
@@ -10913,30 +11216,7 @@ components:
           type: string
           format: iso-4217
         window:
-          type: object
-          description: The closed months the figures cover, or why they cover none.
-          required: [status, months, open_months]
-          properties:
-            status:
-              type: string
-              x-extensible-enum: [KNOWN, WITHHELD]
-            reason:
-              type: string
-              description: Why the window covers no closed month. Present when `WITHHELD`.
-            months:
-              type: array
-              description: The months covered, newest first.
-              items:
-                type: string
-            span:
-              type: string
-              description: The covered months in words. Present when `KNOWN`.
-              examples: ["Jan–Jun 2026"]
-            open_months:
-              type: array
-              description: Months the window includes that have ended and are not closed, so are not counted.
-              items:
-                type: string
+          $ref: "#/components/schemas/MoneyFlowWindow"
         closed_months:
           type: array
           description: Every closed month within reach, newest first; the months `from` and `to` can usefully name.
@@ -13688,6 +13968,16 @@ components:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/Problem"
+    # --- #191 connect a source ---
+    AppSessionOnly:
+      description: |
+        The token is valid and is not an App Session's. No Permission would change
+        that, so there is no `required_permission`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    # --- end #191 ---
     Problem:
       description: The request failed; the body says how.
       content:

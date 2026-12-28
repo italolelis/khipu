@@ -267,7 +267,7 @@ export function Overview({
             the rest and says which is which. */}
         <Section title={`Committed to ${COMMITMENT_SCOPES.subscriptions.phrase}, next twelve months`}
           badges={<span className="text-[12px] text-muted-foreground">
-            <Money n={data.committed.reduce((n, m) => n + m.total, 0)} currency={c} />
+            <Money n={data.committedTotal} currency={c} />
             {data.committedLeftOut > 0 && ` · ${data.committedLeftOut} more with no exchange rate, not counted`}
             {" · "}the diamonds are notice deadlines
           </span>}>

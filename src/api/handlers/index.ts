@@ -29,6 +29,7 @@ import { commitStagedImport, getStagedImport, listStatementInstitutions, stageIm
 import { getNetWorth } from "./net-worth";
 import { getCashflow, getCashflowMonths, getCashPosition, getSignals } from "./cashflow";
 import { getMoneyFlow } from "./money-flow";
+import { getOverview } from "./overview";
 import {
   acceptBudgets, clearBudget, getBudgets, setBudget, suggestBudgets,
 } from "./budgets";
@@ -59,7 +60,7 @@ import {
 import {
   confirmRule, createRule, createRuleApplication, createRulePatternValidation, deleteRule, getRuleDrift, getRules, updateRule,
 } from "./rules";
-import { createConnectionTest, createSync, disconnectSource, listConnections } from "./sources";
+import { connectSource, createConnectionTest, createSync, disconnectSource, listConnections } from "./sources";
 // --- #81 bank application ---
 import {
   getBankApplication, getBankApplicationPublicKey, saveBankApplicationId, testBankApplication,
@@ -170,6 +171,7 @@ export const handlers = {
   getLivePrices,
   // --- end khipu-private#251 ---
   listConnections,
+  connectSource,
   disconnectSource,
   createConnectionTest,
   createSync,
@@ -237,6 +239,7 @@ export const handlers = {
   getCashflowMonths,
   getCashflow,
   getMoneyFlow,
+  getOverview,
   getSignals,
   getCashPosition,
   getBudgets,

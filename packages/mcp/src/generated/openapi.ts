@@ -768,8 +768,7 @@ export interface paths {
          *     is `configured` (credentials saved, never tested), `connected` (tested and
          *     working) or `error` (tested and failing); an untested one is not a fault. Only
          *     Sources with an API appear: the AI provider's key is a connection too and is
-         *     not a bank. No secret, and no fingerprint of one, is ever returned. Storing
-         *     credentials is not in this API; it needs a signed-in session. Needs
+         *     not a bank. No secret, and no fingerprint of one, is ever returned. Needs
          *     `khipu.sources.read` (or `khipu.read`).
          */
         get: operations["listConnections"];
@@ -792,12 +791,37 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /**
+         * Connect a source, or replace its credentials
+         * @description **App Session only.** Called with the `khipu_app_...` token of a native app. A
+         *     Personal Access Token or an Auth0 access token is `403` whatever Permissions it
+         *     holds: credentials handed to an agent pass through a model's context.
+         *
+         *     Asks the bank whether the credentials work and stores them, encrypted, only if
+         *     they do. This takes as long as the bank takes. A missing field or a refused key
+         *     is `422` and changes nothing; an id that is no Source with an API is `404`. The
+         *     credentials are never returned. Nothing is imported yet: start the first sync
+         *     with `POST /syncs`.
+         *
+         *     `credentials` holds one entry per field the Source asks for, and any other is
+         *     ignored:
+         *
+         *     - `bunq`: `apiKey`, `ownIbans` (optional)
+         *     - `trading212`: `apiKey`, `apiSecret` (optional), `environment` (optional)
+         *     - `kraken`: `apiKey`, `apiSecret`
+         *     - `binance`: `apiKey`, `apiSecret`
+         *
+         *     There is no `Idempotency-Key`: sending the same credentials again tests and
+         *     stores them again. With `dry_run=true` the bank is still asked and nothing is
+         *     stored.
+         */
+        put: operations["connectSource"];
         post?: never;
         /**
          * Disconnect a source
          * @description Removes the stored credentials. Everything already imported is kept: it is
-         *     yours and was filed under your rules. Reconnecting needs a signed-in session.
+         *     yours and was filed under your rules. Reconnecting needs a signed-in session or
+         *     an App Session.
          *     Answers `200` with `{ deleted: { id } }` (`note` and `effects` where there is something to say about what went with it); with `dry_run=true` it answers the same plus `dry_run: true`, nothing removed, and
          *     the `Dry-Run: true` header says so. Needs `khipu.sources.write`.
          */
@@ -1849,6 +1873,32 @@ export interface paths {
          *     the page's variance bars do. Needs `khipu.transactions.read` (or `khipu.read`).
          */
         get: operations["getCashflow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the overview
+         * @description The Overview page's figures, from the function the page calls: Left over,
+         *     what needs you, the month so far, net worth and what you own, and what is
+         *     committed over the next twelve months. The financial health score is not
+         *     here. `left_over` and `window` are `GET /money-flow`'s default window; read
+         *     that for the three terms, the charts and other windows. With nothing
+         *     imported yet every figure is `WITHHELD` and the lists beside them are empty. It is built
+         *     from every kind of record, so it needs `khipu.read`.
+         */
+        get: operations["getOverview"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4610,6 +4660,23 @@ export interface components {
         ConnectionList: {
             items: components["schemas"]["Connection"][];
         };
+        ConnectionCredentials: {
+            /** @description The Source's fields by name, as `connectSource` lists them. */
+            credentials: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * @description The connection with its new credentials. On a dry run this is what a real call
+         *     would leave, with `dry_run: true`; nothing was stored.
+         */
+        ConnectionWritten: components["schemas"]["Connection"] & {
+            /**
+             * @description Present and true when nothing was stored.
+             * @constant
+             */
+            dry_run?: true;
+        };
         /**
          * @description The verdict of a test. On a dry run `connection` is what a real test would
          *     leave, with `dry_run: true`; nothing was recorded.
@@ -6177,24 +6244,128 @@ export interface components {
             /** @description Each budget against what this month spent, the most over first. Empty when no budget is set. */
             budget_variance: components["schemas"]["BudgetVariance"][];
         };
+        /** @description The closed months the figures cover, or why they cover none. */
+        MoneyFlowWindow: {
+            status: string;
+            /** @description Why the window covers no closed month. Present when `WITHHELD`. */
+            reason?: string;
+            /** @description The months covered, newest first. */
+            months: string[];
+            /**
+             * @description The covered months in words. Present when `KNOWN`.
+             * @example Jan–Jun 2026
+             */
+            span?: string;
+            /** @description Months the window includes that have ended and are not closed, so are not counted. */
+            open_months: string[];
+        };
+        Overview: {
+            /** Format: iso-4217 */
+            base_currency: string;
+            /** @description The first word of the account's name. Absent when there is none; never an email address. */
+            greet_name?: string;
+            /**
+             * Format: int32
+             * @description A year that is ready to be wrapped. Absent when the page shows no such notice.
+             */
+            wrapped_year?: number;
+            window: components["schemas"]["MoneyFlowWindow"];
+            /** @description `typical_month.left_over` of `GET /money-flow`, the page's lead figure. */
+            left_over: components["schemas"]["MoneyFigure"];
+            left_over_share: components["schemas"]["NumberFigure"];
+            attention: components["schemas"]["OverviewAttention"];
+            month_so_far: components["schemas"]["OverviewMonthSoFar"];
+            /** @description As `GET /net-worth` answers it; the page's headline is `net`. */
+            net_worth: components["schemas"]["NetWorth"];
+            /** @description The change in the portfolio's value over the past year, not in net worth. */
+            portfolio_change: {
+                amount: components["schemas"]["MoneyFigure"];
+                /**
+                 * Format: date
+                 * @example 2026-03-14
+                 */
+                since?: string;
+            };
+            /** @description What you own by kind, as the page's bar draws it. Debt is `net_worth.liabilities`. */
+            assets: {
+                label: string;
+                value: components["schemas"]["Money"];
+            }[];
+            commitments: components["schemas"]["OverviewCommitments"];
+        };
+        /** @description The page's "what needs you" cards, at most four, gaps in the data first. */
+        OverviewAttention: {
+            /** @description Sources that have stopped feeding the figures. */
+            gaps: {
+                source: string;
+                /**
+                 * Format: date
+                 * @example 2026-03-14
+                 */
+                since: string;
+                /** @description Whether the last sync failed, or merely has not run lately. */
+                failing: boolean;
+            }[];
+            findings: components["schemas"]["Signal"][];
+            /**
+             * Format: int32
+             * @description Every finding in `GET /signals`, shown here or not.
+             */
+            total_findings: number;
+        };
+        /** @description The running month's discretionary spending against a typical month. */
+        OverviewMonthSoFar: {
+            /** @example Mar 2026 */
+            label?: string;
+            /** Format: int32 */
+            day?: number;
+            /** Format: int32 */
+            days_in_month?: number;
+            discretionary_spent: components["schemas"]["MoneyFigure"];
+            typical_month: components["schemas"]["MoneyFigure"];
+            /** @description Where the month lands at the pace so far. */
+            projected: components["schemas"]["MoneyFigure"];
+            /** @description `projected` against a typical month. Absent when it is withheld. */
+            pace?: string;
+        };
+        /** @description Subscriptions, memberships and insurance over the next twelve months. */
+        OverviewCommitments: {
+            total: components["schemas"]["MoneyFigure"];
+            /**
+             * Format: int32
+             * @description Commitments with no exchange rate, in no month, so `total` is short by them.
+             */
+            left_out: number;
+            months: {
+                /** @example 2026-03 */
+                month: string;
+                total: components["schemas"]["Money"];
+                charges: {
+                    name: string;
+                    /**
+                     * Format: date
+                     * @example 2026-03-14
+                     */
+                    date: string;
+                    amount: components["schemas"]["Money"];
+                }[];
+            }[];
+            /** @description Notice deadlines still ahead. */
+            deadlines: {
+                /**
+                 * Format: date
+                 * @example 2026-03-14
+                 */
+                date: string;
+                name: string;
+                cost_of_missing: components["schemas"]["Money"];
+                urgent: boolean;
+            }[];
+        };
         MoneyFlow: {
             /** Format: iso-4217 */
             base_currency: string;
-            /** @description The closed months the figures cover, or why they cover none. */
-            window: {
-                status: string;
-                /** @description Why the window covers no closed month. Present when `WITHHELD`. */
-                reason?: string;
-                /** @description The months covered, newest first. */
-                months: string[];
-                /**
-                 * @description The covered months in words. Present when `KNOWN`.
-                 * @example Jan–Jun 2026
-                 */
-                span?: string;
-                /** @description Months the window includes that have ended and are not closed, so are not counted. */
-                open_months: string[];
-            };
+            window: components["schemas"]["MoneyFlowWindow"];
             /** @description Every closed month within reach, newest first; the months `from` and `to` can usefully name. */
             closed_months: string[];
             /**
@@ -7992,6 +8163,18 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /**
+         * @description The token is valid and is not an App Session's. No Permission would change
+         *     that, so there is no `required_permission`.
+         */
+        AppSessionOnly: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description The request failed; the body says how. */
         Problem: {
             headers: {
@@ -9482,6 +9665,45 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    connectSource: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: never;
+            path: {
+                /** @description The Source's id, such as `bunq`. */
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionCredentials"];
+            };
+        };
+        responses: {
+            /** @description The connection as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionWritten"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["AppSessionOnly"];
+            404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
@@ -11277,6 +11499,29 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The overview. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
         };
     };

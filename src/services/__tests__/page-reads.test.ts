@@ -99,10 +99,11 @@ test("NO API OPERATION IS A SCREEN-SHAPED READ; THEIR SUBSTANCE IS SERVED BY THE
   const { loadSpec, METHODS } = await import("@/api/spec");
   const ids = new Set<string>();
   for (const item of Object.values(loadSpec().paths)) for (const m of METHODS) { const id = item[m]?.operationId; if (id) ids.add(id); }
-  for (const op of [getFrame, getSettings, getOverview, getOnboarding]) {
+  for (const op of [getFrame, getSettings, getOnboarding]) {
     assert.equal(ids.has(op.operationName), false, op.operationName);
   }
-  for (const served of ["getSignals", "getCashPosition"]) assert.ok(ids.has(served), served);
+  /* The overview itself is served since #201: an app draws that screen. */
+  for (const served of ["getOverview", "getSignals", "getCashPosition"]) assert.ok(ids.has(served), served);
   for (const gone of ["getAdvice", "requestAdviceRefresh"]) assert.equal(ids.has(gone), false, `${gone} is back in the spec`);
 });
 
