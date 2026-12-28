@@ -112,6 +112,7 @@ const flowAt = (x: Per | undefined): { data: OverviewData; flow: MoneyFlowWindow
 const data = (over: Partial<OverviewData> = {}): OverviewData => ({
   currency: "EUR",
   netWorth: nw,
+  netWorthEmpty: false,
   netWorthTrendAvailable: true,
   portfolioValue: 61_000,
   runwayTarget: 6,

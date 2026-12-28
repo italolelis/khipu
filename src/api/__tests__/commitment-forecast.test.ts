@@ -132,3 +132,23 @@ test("THE DEMO HOUSEHOLD: the API says what the page draws, and what the Committ
   assert.equal(f.subscriptions.length, rung.things);
   assert.equal(cents(f.subscriptions.reduce((n, s) => n + s.total.amount, 0)), cents(f.total.amount));
 });
+
+test("THE OVERVIEW'S DEADLINE SAYS THE SAME COST, in the contract's currency and not the reader's (#201)", async () => {
+  const { scope, headers } = await person(["khipu.read"]);
+  const account = await scope.store.accounts.create({
+    name: "Main", sourceKey: `manual-main-${randomUUID()}`, institution: null, kind: "checking", currency: "EUR",
+  });
+  await scope.store.transactions.create({
+    accountId: account.id, date: monthsFromNow(-2), amount: 100, description: "IN", counterparty: "IN", externalId: "in-1",
+  });
+  await add(scope, {
+    name: "Policy", amount: 240, currency: "KPW", cycle: "yearly", kind: "insurance",
+    anchorOn: monthsFromNow(-6), noticeDays: 30, minTermMonths: 12,
+  });
+
+  const r = await callApi("GET", "/api/overview", { headers });
+  assert.equal(r.status, 200);
+  const [d] = (r.body as { commitments: { deadlines: Array<{ cost_of_missing: { status: string; value?: Money } }> } })
+    .commitments.deadlines;
+  assert.deepEqual(d!.cost_of_missing.value, { amount: 240, currency: "KPW" });
+});

@@ -21,6 +21,7 @@ import type { Pin } from "@/lib/subscriptions/pins";
 import { money as fmtMoney, monthLabel } from "@/lib/format";
 import {
   emergencyRunway, idleCash, monthlyBars, netWorth, portfolioHoldings, type MonthBar,
+  nothingRecorded,
 } from "@/lib/selectors";
 import type { FinanceData } from "@/lib/schema";
 import type { Preferences } from "@/lib/preferences";
@@ -580,6 +581,10 @@ export type Overview = {
    */
   greetName?: string;
   netWorth: ReturnType<typeof netWorth>;
+  /** Nothing is recorded that a net worth could be stated from. */
+  netWorthEmpty: boolean;
+  /** Why `portfolioChange` is absent. */
+  portfolioChangeWithheld?: string;
   /**
    * Change in PORTFOLIO value over the last year — not net worth.
    *
@@ -622,9 +627,9 @@ export type Overview = {
   assets: Array<{ label: string; value: number }>;
   /** Committed spending, the next twelve months, and its notice cliffs. */
   committed: Array<{ month: string; total: number; charges: Array<{ name: string; date: string; amount: number }> }>;
-  /** Commitments in that scope with no exchange rate, so in no month. The figure is short by them. */
-  /** The twelve months added up, so no screen adds them again. */
+  /** `committed` added up, the figure the section's heading states, so no screen adds it again. */
   committedTotal: number;
+  /** Commitments in that scope with no exchange rate, so in no month. The figure is short by them. */
   committedLeftOut: number;
   pins: Pin[];
   /** This month so far, against a typical one; absent before any closed month. */
@@ -634,6 +639,8 @@ export type Overview = {
     /** A source that has stopped syncing, so this month is short of its spending. */
     incompleteBecause?: string;
   };
+  /** Why there is no `soFar`, in words. */
+  soFarWithheld?: string;
   periodLabel?: string;
   portfolioValue: number;
   portfolioReturn?: number;
@@ -757,7 +764,11 @@ async function buildOverview(scope: Scope): Promise<Overview> {
     currency: profile.currency,
     greetName: owner && !owner.includes("@") ? owner.split(/\s+/)[0] : undefined,
     netWorth: nw,
+    netWorthEmpty: nothingRecorded(d),
     portfolioChange,
+    ...(portfolioChange ? {} : {
+      portfolioChangeWithheld: "there is not yet a priced portfolio history reaching back far enough to compare with a year ago",
+    }),
     netWorthTrendAvailable: snapshotDates >= 3,
     monthlySurplus: m?.surplus,
     /* No rate on no income: a month with nothing earned has no share of it
@@ -787,6 +798,11 @@ async function buildOverview(scope: Scope): Promise<Overview> {
        without a `Scope` and so nothing tested it. */
     months: bars,
     soFar,
+    ...(soFar ? {} : {
+      soFarWithheld: m
+        ? "nothing is recorded for this month yet"
+        : "no month has closed yet, so there is no typical month to compare this one with",
+    }),
     ...(await overviewCharts(scope, nw, pf)),
     health: await scoreFor(scope),
     healthHistory: await scoreHistory(scope),

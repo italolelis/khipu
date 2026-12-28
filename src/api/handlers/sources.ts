@@ -4,12 +4,13 @@
    the wire shape: snake_case, `state` and `range` as UPPER_SNAKE_CASE enums (the
    Zalando ruleset's spelling), times as ISO strings.
 
-   STORING CREDENTIALS IS NOT HERE, AND THAT IS THE POINT. `connectSource` is
-   `sessionOnly` (ADR-0010) and has no operation in the spec;
-   `operation-parity.test.ts` names it, with its reason, as one of the Operations
-   no token can call. A `GET /connections` shows what is connected and the answer
-   to "is it working" and nothing a stolen token could replay: no secret and no
-   fingerprint of one.
+   STORING CREDENTIALS IS FOR AN APP SESSION ALONE (#191, ADR-0045). `connectSource`
+   is `sessionOnly` (ADR-0010), so a PAT or an Auth0 token is refused by the Operation
+   before the bank is contacted, whatever its Permissions. It takes no
+   `Idempotency-Key`: a `PUT` of the same key is already the same outcome, and a stored
+   key would keep a fingerprint of the credentials. A `GET /connections` shows what is
+   connected and the answer to "is it working" and nothing a stolen token could replay:
+   no secret and no fingerprint of one.
 
    THE VERBS. A test is `POST /connections/{source_id}/tests`, which the ruleset
    asks for in place of a `/test` verb: it creates an event and answers `200` with
@@ -31,7 +32,7 @@
    EVERY one was already running is it the 409.
 --------------------------------------------------------------------------- */
 import {
-  disconnectSource as disconnectSourceOp, listConnections as listConnectionsOp,
+  connectSource as connectSourceOp, disconnectSource as disconnectSourceOp, listConnections as listConnectionsOp,
   requestSync, requestSyncAll, testConnection, type ConnectionView, type SyncRange,
 } from "@/services/sources";
 import { psuHeadersFrom } from "@/services/bank-connections";
@@ -62,6 +63,12 @@ const RANGE: Record<WireRange, SyncRange> = { RECENT: "recent", YTD: "ytd", YEAR
 export const listConnections: Handler<"listConnections"> = async ({ ctx }) => {
   const items = await listConnectionsOp(need(ctx), undefined);
   return { status: 200, body: { items: items.map(toWire) } };
+};
+
+export const connectSource: Handler<"connectSource"> = async ({ ctx, path, query, body }) => {
+  const w = writeCall({ query, headers: {} });
+  const out = await connectSourceOp(need(ctx), { sourceId: path.source_id, credentials: body.credentials }, w.options);
+  return { status: 200, body: { ...toWire(out.connection), ...w.marker() }, headers: w.headers() };
 };
 
 export const disconnectSource: Handler<"disconnectSource"> = async ({ ctx, path, query, headers }) => {

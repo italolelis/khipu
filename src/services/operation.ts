@@ -42,7 +42,8 @@
    `sessionOnly` ADMITS `SESSION` AND `SYSTEM`, and no token. ADR-0010 withholds
    those Operations from tokens so a stolen one cannot mint more or lock the
    owner out; `SYSTEM` is the app's own scripts and jobs, not a credential
-   anybody holds.
+   anybody holds. An App Session is admitted to the few in `APP_SESSION_OPERATIONS`
+   and refused the rest (ADR-0045).
 
    IDEMPOTENCY LIVES HERE, NOT IN THE HTTP LAYER (khipu-private#241), so every adapter that
    passes a key gets it. For a write with a key, inside the write's transaction:
@@ -132,8 +133,8 @@ export type Auth0TokenActor = {
 };
 /**
  * A native app's App Session (ADR-0045): the reader, on one device, so it holds every
- * Permission. `id` is which device. IT IS NOT FIRST-PARTY (`isFirstParty`): a phone is
- * lost more often than a laptop, so what only the web may do stays refused to it.
+ * Permission. `id` is which device. IT IS NOT A SESSION, except for the Operations in
+ * `APP_SESSION_OPERATIONS`: a phone is lost more often than a laptop.
  */
 export type AppSessionActor = {
   kind: "APP_SESSION"; id: string;
@@ -146,16 +147,39 @@ export type Actor = SessionActor | SystemActor | PatActor | Auth0TokenActor | Ap
 export type Ctx = { scope: Scope; actor: Actor };
 
 /**
- * The owner at the keyboard (SESSION) or Khipu's own code (SYSTEM): the two Actors no
- * token stands behind. What only they may do (ADR-0010's `sessionOnly`, a credential
- * stored, a cancellation link set) is refused to everyone else with `PermissionDenied`.
- *
- * ONE PREDICATE, because the two-kind comparison was written out at nine call sites,
- * and a third first-party kind, or a typo in one copy, would change who may do what at
- * some of them and not the others.
+ * The `sessionOnly` Operations an App Session may also call (ADR-0045 § What it may do).
+ * The reader types a bank's credentials into the app and no model sees them, which was
+ * the reason to withhold these. ADDING ONE IS A REVIEWED CHANGE: a phone is lost more
+ * often than a laptop. `operation-parity.test.ts` holds each one's reason, and refuses
+ * a name here that has none or is not `sessionOnly`.
  */
-export function isFirstParty(actor: Actor): boolean {
-  return actor.kind === "SESSION" || actor.kind === "SYSTEM";
+export const APP_SESSION_OPERATIONS: ReadonlySet<string> = new Set([
+  "connectSource", "saveConnection",
+]);
+
+/**
+ * The owner at the keyboard (SESSION) or Khipu's own code (SYSTEM): the two Actors no
+ * token stands behind. NOT EXPORTED: a guard written on it alone would refuse an App
+ * Session what the list above allows, so every guard goes through `countsAsSession`.
+ */
+const isFirstParty = (actor: Actor): boolean => actor.kind === "SESSION" || actor.kind === "SYSTEM";
+
+/**
+ * Whether this Actor may do what only a signed-in session may (ADR-0010's `sessionOnly`,
+ * a credential stored, a cancellation link set), asked about one named Operation.
+ *
+ * ONE PREDICATE, because the comparison was once written out at nine call sites, and a
+ * change in one copy would change who may do what at some of them and not the others.
+ */
+export function countsAsSession(actor: Actor, operation: string): boolean {
+  return isFirstParty(actor) || (actor.kind === "APP_SESSION" && APP_SESSION_OPERATIONS.has(operation));
+}
+
+/** The `sessionOnly` check. Also called directly by an Operation that must refuse before it calls out. */
+export function assertSession(actor: Actor, operation: string): void {
+  if (countsAsSession(actor, operation)) return;
+  const where = APP_SESSION_OPERATIONS.has(operation) ? "a signed-in session or the Khipu app" : "a signed-in session";
+  throw new PermissionDenied(`${operation} can only be done from ${where}.`);
 }
 
 export const sessionContext = (scope: Scope): Ctx => ({ scope, actor: { kind: "SESSION" } });
@@ -332,9 +356,7 @@ export function defineOperation<I, O>(spec: OperationSpec<I, O>): Operation<I, O
 
   const call = async (ctx: Ctx, input: I, options: RunOptions = {}): Promise<O> => {
     /* 1. THE ACTOR. Before anything else, so a refused caller costs nothing. */
-    if (spec.sessionOnly && !isFirstParty(ctx.actor)) {
-      throw new PermissionDenied(`${spec.name} can only be done from a signed-in session.`);
-    }
+    if (spec.sessionOnly) assertSession(ctx.actor, spec.name);
     const held = permissionsOf(ctx.actor);
     if (held !== "ALL" && !covers(held, spec.permission)) {
       throw new PermissionDenied(`${spec.name} needs ${spec.permission}.`, spec.permission);

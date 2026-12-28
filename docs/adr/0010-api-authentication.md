@@ -100,8 +100,8 @@ claim of an Auth0 JWT.
 ### Operations no token can call
 
 These are declared `sessionOnly: true` in the service wrapper, which enforces it.
-They are left out of the spec, and the parity test names each one with its
-reason:
+They are left out of the spec, except the ones ADR-0045 lets an App Session call,
+and the parity test names each one with its reason:
 
 - **Creating, listing and revoking PATs**, so a stolen token cannot mint more.
 - **Auth0 account security**: changing the email, resetting the password,

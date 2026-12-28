@@ -3,17 +3,21 @@ import { test } from "node:test";
 import { globSync, readFileSync } from "node:fs";
 import ts from "typescript";
 import { loadSpec, METHODS } from "@/api/spec";
+import { APP_SESSION_OPERATIONS } from "@/services/operation";
 
 /* ---------------------------------------------------------------------------
    THE OPERATIONS NO TOKEN CAN CALL, AND WHY (ADR-0010 § "Operations no token can
    call"). The ADR says they "are left out of the spec, and the parity test names
    each one with its reason". This is that test.
 
-   IT READS BOTH WAYS. A Service Operation declared `sessionOnly` must be on the
-   list below with a reason, so a new one cannot slip in unexplained; an entry
-   here must still be a real `sessionOnly` Operation, so a reason cannot outlive
-   what it explains; and none of them may be an `operationId` in the spec, so the
-   one place a token would learn the route exists never names it.
+   THE EXCEPTION IS APP_SESSION (ADR-0045): the few an App Session, and no other
+   bearer, may call. Those are in the spec, marked with the `appSession` scheme.
+
+   IT READS BOTH WAYS. A Service Operation declared `sessionOnly` must be on one of
+   the two lists below with a reason, so a new one cannot slip in unexplained; an
+   entry here must still be a real `sessionOnly` Operation, so a reason cannot outlive
+   what it explains; and no route may reach a WITHHELD one, so the one place a token
+   would learn the route exists never names it.
 
    WHAT IT DOES NOT CLAIM: that every other Operation is in the spec. Page-only
    reads (the Import screen's data, the app bar's job feed) are Operations that an
@@ -34,8 +38,6 @@ const WITHHELD: Record<string, string> = {
     "Exchanging a sign-in code for an App Session: the token endpoint runs it as SYSTEM on the proof it was sent, and a bearer has no code of its own to exchange.",
   endReusedAppSession:
     "Ending an App Session whose token was presented twice: Khipu's own reaction to a copied credential, run by the token endpoint, and a stolen token must not be able to sign its owner's devices out.",
-  saveConnection:
-    "Storing a Connection's credentials: a bank password handed to an agent passes through a model's context, and a stolen token must not be able to replace the key a sync runs on.",
   generateBankApplicationKey:
     "Making the bank-connections key: the private half is stored sealed and is the master credential every bank read is signed with, and a stolen token must not be able to be the one that decides which key that is.",
   rotateBankApplicationKey:
@@ -44,8 +46,6 @@ const WITHHELD: Record<string, string> = {
     "Removing the bank-connections application: it destroys the sealed key and ends every bank session at the vendor, a lock-out stronger than rotating the key, so a stolen token must not be able to do it.",
   storeBankApplicationKey:
     "Storing a freshly sealed bank-connections key: the write half of generate and rotate, refused to every token for the same reason, so it cannot be called with a key the caller chose.",
-  connectSource:
-    "Connecting a Source: tests and stores credentials, so it is `saveConnection`'s caller and is refused before the bank is contacted, or a token could probe credentials against it.",
   accountOverview:
     "Reading the account: it lists the enrolled second factors and identities, the inventory a thief would use to choose what to attack, and it needs the session's own Auth0 subject, which a token does not have.",
   changeName:
@@ -74,8 +74,20 @@ const WITHHELD: Record<string, string> = {
     "Recording an account change Auth0 has accepted: it is the local half of the five account Operations above and is refused to a token for the same reason, so it cannot be used to forge the audit trail of one.",
 };
 
+/* THE ONES AN APP SESSION MAY CALL TOO, each with why a PAT may not and an app may. The
+   keys must equal `APP_SESSION_OPERATIONS`, so adding to that list means writing the
+   reason here. */
+const APP_SESSION: Record<string, string> = {
+  connectSource:
+    "Connecting a Source: a bank password handed to an agent passes through a model's context, while the reader types it into the app themselves. Any other token is refused before the bank is contacted, or it could probe credentials against it.",
+  saveConnection:
+    "Storing a Connection's credentials: the write half of `connectSource`, which calls it as the same Actor. A stolen PAT must not be able to replace the key a sync runs on.",
+};
+/* Listed only because a listed Operation calls them; they have no route of their own. */
+const NO_ROUTE = ["saveConnection"];
+
 /* ADR-0010 NAMES THREE GROUPS no token may call, and `sessionOnly` is for those and
-   nothing else. Every WITHHELD entry is filed under one, and the test below refuses
+   nothing else. Every entry of either list is filed under one, and the test below refuses
    an entry with none: "a screen's composition" is not a reason a token cannot read
    it, only a reason nobody built the route, and that belongs on UI_ONLY. */
 const GROUPS: Record<string, "token management" | "Auth0 account security" | "credential storage"> = {
@@ -97,8 +109,10 @@ const GROUPS: Record<string, "token management" | "Auth0 account security" | "cr
   storeBankApplicationKey: "credential storage",
 };
 
-test("EVERY WITHHELD ENTRY NAMES ONE OF ADR-0010'S THREE GROUPS", () => {
-  assert.deepEqual(Object.keys(GROUPS).sort(), Object.keys(WITHHELD).sort());
+const SESSION_ONLY = { ...WITHHELD, ...APP_SESSION };
+
+test("EVERY SESSION-ONLY ENTRY NAMES ONE OF ADR-0010'S THREE GROUPS", () => {
+  assert.deepEqual(Object.keys(GROUPS).sort(), Object.keys(SESSION_ONLY).sort());
 });
 
 type Declared = { operationName?: unknown; sessionOnly?: unknown };
@@ -122,20 +136,64 @@ test("EVERY sessionOnly OPERATION IS NAMED WITH ITS REASON, AND EVERY REASON NAM
   const ops = await declared();
   assert.ok(ops.has("listJobs") && ops.has("requestSync"), "the check did not see the Services it exists to audit");
   const sessionOnly = [...ops].filter(([, only]) => only).map(([name]) => name).sort();
-  assert.deepEqual(sessionOnly, Object.keys(WITHHELD).sort());
-  for (const [name, why] of Object.entries(WITHHELD)) assert.ok(why.length > 30, `${name} has no real reason`);
+  assert.deepEqual(sessionOnly, Object.keys(SESSION_ONLY).sort());
+  for (const [name, why] of Object.entries(SESSION_ONLY)) assert.ok(why.length > 30, `${name} has no real reason`);
 });
 
-test("NO sessionOnly OPERATION IS IN THE SPEC", async () => {
-  const ids = new Set<string>();
-  for (const item of Object.values(loadSpec().paths)) {
-    for (const m of METHODS) { const id = item[m]?.operationId; if (id) ids.add(id); }
+test("THE SERVICE'S LIST FOR APP SESSIONS IS THE ONE WITH REASONS HERE", () => {
+  assert.deepEqual([...APP_SESSION_OPERATIONS].sort(), Object.keys(APP_SESSION).sort());
+  for (const name of Object.keys(APP_SESSION)) assert.equal(name in WITHHELD, false, `${name} is on both lists`);
+});
+
+/**
+ * How the spec's routes break the rule for Session-only Operations; [] when they do not.
+ * BY WHAT THE HANDLER CALLS, not by `operationId` alone: a handler named for its
+ * resource can call a Session-only Operation of another name.
+ */
+export function sessionOnlyProblems(
+  routes: { id: string; security: unknown; operations: string[] }[], ops: OpInfo,
+): string[] {
+  const problems: string[] = [];
+  for (const r of routes) {
+    const only = r.operations.map((e) => ops.get(e)).filter((o) => o?.sessionOnly).map((o) => o!.name);
+    if (r.id in SESSION_ONLY && !only.includes(r.id)) only.push(r.id);
+    for (const name of only) {
+      if (!(name in APP_SESSION)) problems.push(`${r.id} is in the spec and reaches ${name}, which no token may call`);
+    }
+    const marked = JSON.stringify(r.security) === JSON.stringify([{ appSession: [] }]);
+    if (marked !== only.length > 0) {
+      problems.push(marked ? `${r.id} is marked appSession and reaches nothing Session-only`
+        : `${r.id} reaches ${only.join(", ")} and is not marked appSession alone`);
+    }
   }
+  return problems;
+}
+
+function specRoutes() {
+  const calls = new Map(globSync("src/api/handlers/*.ts")
+    .flatMap((f) => callsOf(f, readFileSync(f, "utf8"), false)).map((h) => [h.action, h.operations]));
+  return Object.values(loadSpec().paths).flatMap((item) => METHODS.flatMap((m) => {
+    const op = item[m];
+    return op ? [{ id: op.operationId, security: op.security, operations: calls.get(op.operationId) ?? [] }] : [];
+  }));
+}
+
+test("THE ONLY sessionOnly OPERATIONS IN THE SPEC ARE THE LISTED ONES, MARKED FOR AN APP SESSION ALONE", async () => {
+  const routes = specRoutes();
+  const ids = new Set(routes.map((r) => r.id));
   assert.ok(ids.size > 20 && ids.has("createSync"), "the spec read looks empty");
-  for (const name of Object.keys(WITHHELD)) assert.equal(ids.has(name), false, `${name} is in the spec`);
-  for (const [name, only] of await declared()) {
-    if (ids.has(name)) assert.equal(only, false, `${name} is in the spec and is sessionOnly`);
-  }
+  const ops = await operationsByExport();
+  assert.deepEqual(sessionOnlyProblems(routes, ops), []);
+  assert.deepEqual(Object.keys(APP_SESSION).filter((name) => !ids.has(name)), NO_ROUTE);
+
+  /* And it can fail, each way round. */
+  const app = [{ appSession: [] }], bearer = [{ bearerAuth: ["khipu.sources.write"] }];
+  const route = (id: string, security: unknown, operations = [id]) => sessionOnlyProblems([{ id, security, operations }], ops).join();
+  assert.match(route("listTokens", app), /no token may call/);
+  assert.match(route("createThing", app, ["createToken"]), /reaches createToken, which no token may call/);
+  assert.match(route("connectSource", bearer), /not marked appSession alone/);
+  assert.match(route("connectSource", [...bearer, ...app]), /not marked appSession alone/);
+  assert.match(route("listConnections", app), /reaches nothing Session-only/);
 });
 
 /* ---------------------------------------------------------------------------
@@ -158,9 +216,7 @@ test("NO sessionOnly OPERATION IS IN THE SPEC", async () => {
 --------------------------------------------------------------------------- */
 
 const UI_ONLY: Record<string, string> = {
-  getOverview: "The overview screen's composition of every gauge, chart and the health score. What an agent needs from it is served: the ranked signals by `GET /signals`, runway and idle cash by `GET /cash-position`, and the rest by the feature reads, each with its own Permission.",
   getFrame: "The dashboard chrome's counts behind the Sync button, the profile and the command palette's account names: layout data with no figure an agent cannot read from the feature reads (`GET /profile`, `GET /jobs`).",
-  getOnboarding: "Where a new reader is in setup, as the checklist screen draws it: every step is a fact an agent reads from the feature resources.",
   getSettings: "One Settings panel's composition of connections, AI configuration or profile: each part has its own resource and Permission, and a token must not read the credential list through a screen's composition.",
   getRulesPage: "The Categories and rules tab's composition of the categories, the rules in the order they apply and the transaction count: an agent reads each from its own resource (`GET /categories`, `GET /rules`) with its own Permission.",
   dismissFinishedJobs: "The app bar's clear-all, a UI convenience; an agent dismisses a job by id with `dismissJob`.",
@@ -335,7 +391,7 @@ export function parityProblems(
     }
     for (const e of called) {
       const { name, sessionOnly } = ops.get(e)!;
-      const accounted = inSpec.has(e) || (sessionOnly && name in WITHHELD) || name in uiOnly;
+      const accounted = inSpec.has(e) || (sessionOnly && name in SESSION_ONLY) || name in uiOnly;
       if (!accounted) problems.push(`${a.file}: ${a.action} calls ${name}, which is not in the spec, sessionOnly, or UI_ONLY`);
     }
   }
@@ -370,7 +426,7 @@ test("EVERY UI_ONLY ENTRY IS A REAL, UNREACHABLE OPERATION AN ACTION CALLS, WITH
     assert.ok(ops.has(name), `${name} is not an Operation any more`);
     assert.ok(used.has(name), `${name} is called by no action or page any more`);
     assert.equal(reach.has(name), false, `${name} is reachable from the spec now; drop it from UI_ONLY`);
-    assert.equal(name in WITHHELD, false, `${name} is on both lists`);
+    assert.equal(name in SESSION_ONLY, false, `${name} is on both lists`);
   }
 });
 

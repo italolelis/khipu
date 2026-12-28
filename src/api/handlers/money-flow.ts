@@ -42,7 +42,7 @@ function queryOf(period: string | undefined, from: string | undefined, to: strin
   return { period: preset };
 }
 
-function typicalMonth({ flow: f, printed, currency: cur }: MoneyFlowRead) {
+export function typicalMonth({ flow: f, printed, currency: cur }: MoneyFlowRead) {
   const known = f.kind === "known" ? { f, shown: printed! } : undefined;
   const no = f.kind === "withheld" ? { withheld: f.reason } : undefined;
   const amount = (n: number | undefined) => moneyFigure(no ?? n!, cur);
@@ -62,6 +62,10 @@ function typicalMonth({ flow: f, printed, currency: cur }: MoneyFlowRead) {
   };
 }
 
+export const windowToWire = (resolved: MoneyFlowRead["resolved"]) => "withheld" in resolved
+  ? { status: "WITHHELD", reason: resolved.withheld, months: [], open_months: [] }
+  : { status: "KNOWN", months: resolved.ids, span: resolved.span, open_months: resolved.open };
+
 export const getMoneyFlow: Handler<"getMoneyFlow"> = async ({ ctx, query }) => {
   const r = await getMoneyFlowOp(need(ctx), { query: queryOf(query.period, query.from, query.to) });
   const { resolved, view: { year, flow, dayToDay }, income, currency: cur } = r;
@@ -70,9 +74,7 @@ export const getMoneyFlow: Handler<"getMoneyFlow"> = async ({ ctx, query }) => {
     status: 200,
     body: {
       base_currency: cur,
-      window: "withheld" in resolved
-        ? { status: "WITHHELD", reason: resolved.withheld, months: [], open_months: [] }
-        : { status: "KNOWN", months: resolved.ids, span: resolved.span, open_months: resolved.open },
+      window: windowToWire(resolved),
       closed_months: r.closed,
       typical_month: typicalMonth(r),
       target_invested_share: r.investTarget,
