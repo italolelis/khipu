@@ -150,9 +150,7 @@ test("NO sessionOnly OPERATION IS IN THE SPEC", async () => {
 --------------------------------------------------------------------------- */
 
 const UI_ONLY: Record<string, string> = {
-  getOverview: "The overview screen's composition of every gauge, chart and the health score. What an agent needs from it is served: the ranked signals by `GET /signals`, runway and idle cash by `GET /cash-position`, and the rest by the feature reads, each with its own Permission.",
   getFrame: "The dashboard chrome's counts behind the Sync button, the profile and the command palette's account names: layout data with no figure an agent cannot read from the feature reads (`GET /profile`, `GET /jobs`).",
-  getOnboarding: "Where a new reader is in setup, as the checklist screen draws it: every step is a fact an agent reads from the feature resources.",
   getSettings: "One Settings panel's composition of connections, AI configuration or profile: each part has its own resource and Permission, and a token must not read the credential list through a screen's composition.",
   getRulesPage: "The Categories and rules tab's composition of the categories, the rules in the order they apply and the transaction count: an agent reads each from its own resource (`GET /categories`, `GET /rules`) with its own Permission.",
   dismissFinishedJobs: "The app bar's clear-all, a UI convenience; an agent dismisses a job by id with `dismissJob`.",

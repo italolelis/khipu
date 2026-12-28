@@ -1822,6 +1822,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the overview
+         * @description The Overview page's figures, from the function the page calls: Left over,
+         *     what needs you, the month so far, net worth and what you own, and what is
+         *     committed over the next twelve months. The financial health score is not
+         *     here. `left_over` and `window` are `GET /money-flow`'s default window; read
+         *     that for the three terms, the charts and other windows. With nothing
+         *     imported yet every figure is `WITHHELD` and the lists beside them are empty. It is built
+         *     from every kind of record, so it needs `khipu.read`.
+         */
+        get: operations["getOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/money-flow": {
         parameters: {
             query?: never;
@@ -6022,24 +6048,128 @@ export interface components {
             /** @description Each budget against what this month spent, the most over first. Empty when no budget is set. */
             budget_variance: components["schemas"]["BudgetVariance"][];
         };
+        /** @description The closed months the figures cover, or why they cover none. */
+        MoneyFlowWindow: {
+            status: string;
+            /** @description Why the window covers no closed month. Present when `WITHHELD`. */
+            reason?: string;
+            /** @description The months covered, newest first. */
+            months: string[];
+            /**
+             * @description The covered months in words. Present when `KNOWN`.
+             * @example Jan–Jun 2026
+             */
+            span?: string;
+            /** @description Months the window includes that have ended and are not closed, so are not counted. */
+            open_months: string[];
+        };
+        Overview: {
+            /** Format: iso-4217 */
+            base_currency: string;
+            /** @description The first word of the account's name. Absent when there is none; never an email address. */
+            greet_name?: string;
+            /**
+             * Format: int32
+             * @description A year that is ready to be wrapped. Absent when the page shows no such notice.
+             */
+            wrapped_year?: number;
+            window: components["schemas"]["MoneyFlowWindow"];
+            /** @description `typical_month.left_over` of `GET /money-flow`, the page's lead figure. */
+            left_over: components["schemas"]["MoneyFigure"];
+            left_over_share: components["schemas"]["NumberFigure"];
+            attention: components["schemas"]["OverviewAttention"];
+            month_so_far: components["schemas"]["OverviewMonthSoFar"];
+            /** @description As `GET /net-worth` answers it; the page's headline is `net`. */
+            net_worth: components["schemas"]["NetWorth"];
+            /** @description The change in the portfolio's value over the past year, not in net worth. */
+            portfolio_change: {
+                amount: components["schemas"]["MoneyFigure"];
+                /**
+                 * Format: date
+                 * @example 2026-03-14
+                 */
+                since?: string;
+            };
+            /** @description What you own by kind, as the page's bar draws it. Debt is `net_worth.liabilities`. */
+            assets: {
+                label: string;
+                value: components["schemas"]["Money"];
+            }[];
+            commitments: components["schemas"]["OverviewCommitments"];
+        };
+        /** @description The page's "what needs you" cards, at most four, gaps in the data first. */
+        OverviewAttention: {
+            /** @description Sources that have stopped feeding the figures. */
+            gaps: {
+                source: string;
+                /**
+                 * Format: date
+                 * @example 2026-03-14
+                 */
+                since: string;
+                /** @description Whether the last sync failed, or merely has not run lately. */
+                failing: boolean;
+            }[];
+            findings: components["schemas"]["Signal"][];
+            /**
+             * Format: int32
+             * @description Every finding in `GET /signals`, shown here or not.
+             */
+            total_findings: number;
+        };
+        /** @description The running month's discretionary spending against a typical month. */
+        OverviewMonthSoFar: {
+            /** @example Mar 2026 */
+            label?: string;
+            /** Format: int32 */
+            day?: number;
+            /** Format: int32 */
+            days_in_month?: number;
+            discretionary_spent: components["schemas"]["MoneyFigure"];
+            typical_month: components["schemas"]["MoneyFigure"];
+            /** @description Where the month lands at the pace so far. */
+            projected: components["schemas"]["MoneyFigure"];
+            /** @description `projected` against a typical month. Absent when it is withheld. */
+            pace?: string;
+        };
+        /** @description Subscriptions, memberships and insurance over the next twelve months. */
+        OverviewCommitments: {
+            total: components["schemas"]["MoneyFigure"];
+            /**
+             * Format: int32
+             * @description Commitments with no exchange rate, in no month, so `total` is short by them.
+             */
+            left_out: number;
+            months: {
+                /** @example 2026-03 */
+                month: string;
+                total: components["schemas"]["Money"];
+                charges: {
+                    name: string;
+                    /**
+                     * Format: date
+                     * @example 2026-03-14
+                     */
+                    date: string;
+                    amount: components["schemas"]["Money"];
+                }[];
+            }[];
+            /** @description Notice deadlines still ahead. */
+            deadlines: {
+                /**
+                 * Format: date
+                 * @example 2026-03-14
+                 */
+                date: string;
+                name: string;
+                cost_of_missing: components["schemas"]["Money"];
+                urgent: boolean;
+            }[];
+        };
         MoneyFlow: {
             /** Format: iso-4217 */
             base_currency: string;
-            /** @description The closed months the figures cover, or why they cover none. */
-            window: {
-                status: string;
-                /** @description Why the window covers no closed month. Present when `WITHHELD`. */
-                reason?: string;
-                /** @description The months covered, newest first. */
-                months: string[];
-                /**
-                 * @description The covered months in words. Present when `KNOWN`.
-                 * @example Jan–Jun 2026
-                 */
-                span?: string;
-                /** @description Months the window includes that have ended and are not closed, so are not counted. */
-                open_months: string[];
-            };
+            window: components["schemas"]["MoneyFlowWindow"];
             /** @description Every closed month within reach, newest first; the months `from` and `to` can usefully name. */
             closed_months: string[];
             /**
@@ -11064,6 +11194,29 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The overview. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
         };
     };
