@@ -102,6 +102,8 @@ export const bunqCryptoAdapter: SourceAdapter = {
   id: "bunq-crypto",
   name: "bunq crypto",
   kind: "csv",
+  country: "NL",
+  formats: ["csv"],
   category: "broker",
   capabilities: {
     accounts: true, transactions: true, balances: false,

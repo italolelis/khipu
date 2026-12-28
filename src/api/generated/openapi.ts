@@ -1060,6 +1060,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/statement-institutions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the institutions whose Statements can be imported
+         * @description Every institution whose exported file `POST /imports` reads, with the formats
+         *     each one accepts, so an import screen can show what works before an upload
+         *     fails. Send an entry's `id` as `source_id` to skip detection. Needs
+         *     `khipu.imports.read` (or `khipu.read`).
+         */
+        get: operations["listStatementInstitutions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/imports/{id}": {
         parameters: {
             query?: never;
@@ -4680,6 +4703,17 @@ export interface components {
              *     Khipu detect it from the file.
              */
             source_id?: string;
+        };
+        StatementInstitution: {
+            /** @description The Source's id, as `source_id` on `POST /imports`. */
+            id: string;
+            name: string;
+            /** @description Two-letter country code of the institution, or of the export that is read where it differs by country. Absent when the format belongs to no country, such as Khipu's own template. */
+            country?: string;
+            formats: string[];
+        };
+        StatementInstitutionList: {
+            items: components["schemas"]["StatementInstitution"][];
         };
         StagedImport: {
             id: string;
@@ -9500,6 +9534,29 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Problem"];
             415: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listStatementInstitutions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The institutions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementInstitutionList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
         };
     };

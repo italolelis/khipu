@@ -70,6 +70,9 @@ export const khipuPensionAdapter: SourceAdapter = {
   id: "khipu-pension",
   name: "Pension (Khipu CSV)",
   kind: "csv",
+  // Khipu's own template, filled in from any provider's statement: no country.
+  country: null,
+  formats: ["csv"],
   category: "pension",
   description:
     "A pension's funds, from a CSV you fill in. One row per fund; each plan becomes a " +
