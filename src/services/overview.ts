@@ -6,12 +6,9 @@
    `khipu.read`, THE PERMISSION THAT COVERS EVERY READ. The overview is signals
    over the whole ledger and the portfolio, and a narrower Permission would let a
    token read through it what it was refused through the accounts (the same
-   argument `getAdvice` made, before #174 removed it).    They are not routes of their own: the overview is a screen. What an agent needs
-   from it is served by `GET /signals` and `GET /cash-position` (`services/cashflow.ts`,
-   the same `computeSignals` and cash position the overview embeds), and the rest
-   from the feature reads. `sessionOnly` is reserved for ADR-0010's three groups
-   (token management, Auth0 account security, credential storage); these are on
-   `UI_ONLY` in the parity test with their reasons instead.
+   argument `getAdvice` made, before #174 removed it).    THE OVERVIEW IS `GET /overview` (#201), for an app that draws the same screen:
+   `getOverview` with `getMoneyFlow`'s default window beside it, less the health
+   score. The frame is chrome, on `UI_ONLY` in the parity test with its reason.
 
    NOTHING IS CACHED HERE. `computeOverview` and `computeSignals` memoise their
    PROMISE per request (`lib/cache.ts`), so the overview and the signals rail
@@ -21,6 +18,7 @@
 import { getDbStats } from "@/db/queries";
 import { accountDirectory, staleSourceFreshness } from "@/lib/accounts";
 import { staleThresholdsOf } from "@/lib/preferences";
+import { attentionOf } from "@/lib/attention";
 import { memo } from "@/lib/cache";
 import { onboarding, type Onboarding } from "@/lib/onboarding";
 import type { RailCounts } from "@/lib/navigation";
@@ -29,12 +27,14 @@ import { getProfile, type Profile } from "@/lib/profile";
 import { computeOverview } from "@/lib/signals";
 import { moneyFlowWindow, type MoneyFlowWindow } from "@/lib/money-flow-read";
 import { PRESET_LABEL, type PresetKey } from "@/lib/overview-period";
-import { asPrinted, windowFlow, type MoneyFlow } from "@/lib/pillars";
+import { asPrinted, monthPace, windowFlow, type MoneyFlow } from "@/lib/pillars";
 import { defineOperation, type Ctx } from "./operation";
 import { reviewQueueCount } from "./review";
 
 export type Overview = Awaited<ReturnType<typeof computeOverview>>;
 export type { Onboarding };
+/** The page's two judgements on the overview's figures, for `GET /overview` to make the same ones. */
+export { attentionOf, monthPace };
 
 /** The overview's six answers, ranked. */
 export const getOverview = defineOperation({

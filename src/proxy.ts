@@ -179,9 +179,9 @@ const SIGN_IN_AGAIN_PATHS = new Set([
 /**
  * THE BANK'S ANSWER TO A CONSENT THE NATIVE APP STARTED GOES TO THE APP (#192, ADR-0045), from here
  * and not from the route, because the phone's browser may hold no session and would be sent to sign
- * in first. `services/bank-consent-return.ts` decides; null is every other address
- * and every other state, known or not, and the request then goes on as if this had not been asked. A code is in the address, so neither the
- * browser's cache nor a Referer may keep it.
+ * in first. `services/bank-consent-return.ts` decides; null is every other address and every other
+ * state, known or not, and the request then goes on as if this had not been asked. A code is in the
+ * address, so neither the browser's cache nor a Referer may keep it.
  */
 async function forwardToApp(request: NextRequest): Promise<NextResponse | null> {
   const to = await appConsentReturn(request.nextUrl);

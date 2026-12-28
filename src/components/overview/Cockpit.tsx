@@ -8,6 +8,7 @@ import { Dt } from "@/components/ui/date-text";
 import { Money, WithAmounts } from "@/components/ui/money";
 import { TONE_TEXT, TONE_TINT, TONE_VAR, SEVERITY_TONE, type Tone } from "@/components/ui/tone";
 import { DOMAIN_ICON, DOMAIN_LABEL } from "./domain";
+import { attentionOf } from "@/lib/attention";
 import { monthPace } from "@/lib/pillars";
 import type { Domain, Overview } from "@/lib/signals";
 
@@ -22,9 +23,6 @@ import type { Domain, Overview } from "@/lib/signals";
    reaches for data — the banner reads the ranked findings and the sync gaps the
    overview already carries, the month reads the current period.
 --------------------------------------------------------------------------- */
-
-/** How many cards the banner holds; the full ranked report is `GET /signals`. */
-const CARDS = 4;
 
 type Card = {
   key: string;
@@ -43,16 +41,6 @@ type Card = {
    */
   href?: string;
 };
-
-/* ---------------------------------------------------------------------------
-   WHAT NEEDS YOU IS A RANKED LIST, AND A GAP IN THE DATA IS ALWAYS AHEAD OF A
-   MONEY FINDING (#105). A figure that a stopped bank has left short is wrong
-   until the bank is fixed, so every finding below it, "move this idle cash",
-   is advice drawn from numbers that may be false. Fix the data, then act on the
-   finances: the two are told apart in those words, "a gap in the data", and the
-   first is listed first. Then the money findings, largest a year first, then
-   what is severe, which is the order `lib/signals.ts` ranks them in.
---------------------------------------------------------------------------- */
 
 const CARD = "flex h-full items-start gap-3 rounded-xl bg-card px-3 py-2 ring-1 ring-border";
 
@@ -89,14 +77,14 @@ function CardFrame({ href, children, ...data }: {
  */
 export function Attention({ data }: { data: Overview }) {
   const { signals } = data;
-  const severe = signals.worthAttention.filter((s) => s.severity === "critical" || s.severity === "high");
-  const gaps: Card[] = data.gaps.map((g) => ({
+  const shown = attentionOf(data);
+  const gaps: Card[] = shown.gaps.map((g) => ({
     key: `gap-${g.name}`, icon: Unplug, tone: "warn",
     title: `${g.name} ${g.failing ? "stopped syncing" : "has not synced lately"}`,
     meta: <>a gap in the data since <Dt iso={g.since} /></>, metaTone: "muted",
     href: "/sources",
   }));
-  const findings: Card[] = [...signals.worthMoney, ...severe].map((s) => {
+  const findings: Card[] = shown.findings.map((s) => {
     const valued = s.annualValue !== undefined;
     return {
       key: s.id, icon: DOMAIN_ICON[s.domain], domain: s.domain, tone: valued ? "pos" : SEVERITY_TONE[s.severity ?? "medium"],
@@ -106,8 +94,8 @@ export function Attention({ data }: { data: Overview }) {
       href: s.href,
     };
   });
-  const cards = [...gaps, ...findings].slice(0, CARDS);
-  const total = signals.worthMoney.length + signals.worthAttention.length;
+  const cards = [...gaps, ...findings];
+  const total = shown.total;
   const n = cards.length;
   const urgent = gaps.length > 0 || cards.some((c) => c.tone === "warn" || c.tone === "neg");
   /* "NOTHING NEEDS YOU" IS SAID ONLY WHEN THE REPORT IS EMPTY. With findings in it

@@ -25,10 +25,10 @@
 import {
   getAllocation as getAllocationOp, getDividendPayments as getDividendPaymentsOp,
   getDividends as getDividendsOp, getHoldings as getHoldingsOp, getLots as getLotsOp,
-  getPerformance as getPerformanceOp,
-  getPerformancePoints as getPerformancePointsOp, InvalidCursor, setManualMarketValue,
+  getPerformance as getPerformanceOp, getPerformancePoints as getPerformancePointsOp,
+  getRealisedGains as getRealisedGainsOp, getRefusedTrades as getRefusedTradesOp, InvalidCursor, setManualMarketValue,
   type DividendsData, type HoldingsData, type ManualValueResult, type PerformanceData,
-  type PerformancePointsData,
+  type PerformancePointsData, type RealisedGainsData,
 } from "@/services/portfolio";
 import { ApiProblem } from "../problem";
 import { moneyFigure, money, numberFigure, withheld, type Withhold } from "../figure";
@@ -433,6 +433,82 @@ export const getLots: Handler<"getLots"> = async ({ request, ctx, query }) => {
         ...nextLink(request, out.next),
         count: out.total,
         refused_trades: out.refusals,
+      },
+    };
+  } catch (e) {
+    if (e instanceof InvalidCursor) throw invalid("query.cursor", e.message);
+    throw e;
+  }
+};
+
+/* ------------------------------ realised gains ------------------------------ */
+
+const MATCHED = "trades matched first-in, first-out";
+
+/**
+ * The three totals of a selection, or of one year of it.
+ *
+ * NOTHING SOLD IS A ZERO; NOTHING COSTED IS NOT. A selection with no sale and a
+ * refused trade has no matched money to add up, and `0` there would read as a
+ * year that broke even. With no trade history at all the gap is in the data.
+ */
+function realisedTotals(
+  t: { proceeds: number; cost: number; net: number }, sales: number, refused: number,
+  currency: string, hasTrades: boolean,
+): Pick<S["RealisedPeriod"], "proceeds" | "cost_basis" | "gain"> {
+  const why: Withhold | undefined = !hasTrades
+    ? { withheld: "no trade history is imported, so there are no sales to account for" }
+    : sales === 0 && refused > 0
+      ? { withheld: `no sale here could be accounted for: ${refused} ${refused === 1 ? "trade is" : "trades are"} listed by GET /refused-trades, each with its reason` }
+      : undefined;
+  const derivedFrom = [MATCHED, ...(refused > 0
+    ? [`excludes ${refused} ${refused === 1 ? "trade" : "trades"} the ledgers could not account for`]
+    : [])];
+  const figure = (v: number) => moneyFigure(why ?? v, currency, { derivedFrom });
+  return { proceeds: figure(t.proceeds), cost_basis: figure(t.cost), gain: figure(t.net) };
+}
+
+export function realisedGainsToWire(d: RealisedGainsData, year: number | undefined): Omit<S["RealisedGainList"], "next"> {
+  const m = (v: number) => money(v, d.currency);
+  return {
+    base_currency: d.currency,
+    ...opt({ year }),
+    items: d.rows.map((r) => ({
+      security_id: r.securityId, name: r.name, sold_on: r.date, quantity: r.quantity,
+      proceeds: m(r.proceeds), cost_basis: m(r.cost), gain: m(r.gain),
+    })),
+    count: d.total,
+    totals: realisedTotals(d.totals, d.total, d.refused, d.currency, d.hasTrades),
+    periods: d.years.map((y) => ({
+      year: y.year, sales: y.sales, refused_trades: y.refused,
+      ...realisedTotals(y, y.sales, y.refused, d.currency, d.hasTrades),
+    })),
+    refused_trades: d.refused,
+  };
+}
+
+export const getRealisedGains: Handler<"getRealisedGains"> = async ({ request, ctx, query }) => {
+  try {
+    const out = await getRealisedGainsOp(need(ctx), { limit: query.limit, cursor: query.cursor, year: query.year });
+    return { status: 200, body: { ...realisedGainsToWire(out, query.year), ...nextLink(request, out.next) } };
+  } catch (e) {
+    if (e instanceof InvalidCursor) throw invalid("query.cursor", e.message);
+    throw e;
+  }
+};
+
+export const getRefusedTrades: Handler<"getRefusedTrades"> = async ({ request, ctx, query }) => {
+  try {
+    const out = await getRefusedTradesOp(need(ctx), { limit: query.limit, cursor: query.cursor, year: query.year });
+    return {
+      status: 200,
+      body: {
+        items: out.rows.map((r) => ({
+          security_id: r.securityId, name: r.name, on: r.date, quantity: r.quantity,
+          kind: upper(r.kind), reason: r.reason, gain: withheld(r.reason),
+        })),
+        ...nextLink(request, out.next),
+        count: out.total,
       },
     };
   } catch (e) {

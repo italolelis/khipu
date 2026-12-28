@@ -1454,6 +1454,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/realised-gains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read what you made on what you sold
+         * @description Each sale, newest first, by cursor, with the totals and a breakdown by
+         *     calendar year. Lots are matched first-in, first-out. `totals` covers every
+         *     sale the request selects, never the page; `periods` covers every year,
+         *     whatever `year` asks for. A trade whose cost cannot be derived is left out
+         *     of the sales and counted in `refused_trades`; `GET /refused-trades` lists
+         *     every one with its reason. A total with no sale that could be costed is
+         *     `WITHHELD`, never zero. Nothing here is a tax figure. Needs
+         *     `khipu.portfolio.read` (or `khipu.read`).
+         */
+        get: operations["getRealisedGains"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/refused-trades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the trades your realised gains leave out
+         * @description Every trade the lot ledgers could not account for, newest first, by cursor,
+         *     each with why. Its gain is `WITHHELD`. `reason` is the ledger's own. Needs
+         *     `khipu.portfolio.read` (or `khipu.read`).
+         */
+        get: operations["getRefusedTrades"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/securities": {
         parameters: {
             query?: never;
@@ -1939,6 +1988,32 @@ export interface paths {
          *     the page's variance bars do. Needs `khipu.transactions.read` (or `khipu.read`).
          */
         get: operations["getCashflow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the overview
+         * @description The Overview page's figures, from the function the page calls: Left over,
+         *     what needs you, the month so far, net worth and what you own, and what is
+         *     committed over the next twelve months. The financial health score is not
+         *     here. `left_over` and `window` are `GET /money-flow`'s default window; read
+         *     that for the three terms, the charts and other windows. With nothing
+         *     imported yet every figure is `WITHHELD` and the lists beside them are empty. It is built
+         *     from every kind of record, so it needs `khipu.read`.
+         */
+        get: operations["getOverview"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3231,6 +3306,30 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Sign out of the Khipu app
+         * @description Ends the App Session that makes the call: signing out on the phone. Its access
+         *     and refresh tokens stop working at once. It names no device, so it can reach no
+         *     other. Only an App Session may call it; any other token gets `403`, whatever its
+         *     Permissions. Listing devices and signing another one out is done in the app's
+         *     web page under Account. With `dry_run=true` nothing is ended.
+         */
+        delete: operations["endOwnAppSession"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5632,6 +5731,106 @@ export interface components {
              */
             refused_trades: number;
         };
+        RealisedSale: {
+            security_id: string;
+            name: string;
+            /**
+             * Format: date
+             * @example 2024-03-01
+             */
+            sold_on: string;
+            /**
+             * Format: double
+             * @description Units matched to lots. A part that could not be matched is a refused trade.
+             */
+            quantity: number;
+            /** @description What the matched units fetched, in the reporting currency. */
+            proceeds: components["schemas"]["Money"];
+            /** @description What the matched units cost. */
+            cost_basis: components["schemas"]["Money"];
+            /** @description `proceeds` less `cost_basis`. Negative on a loss. */
+            gain: components["schemas"]["Money"];
+        };
+        RealisedTotals: {
+            proceeds: components["schemas"]["MoneyFigure"];
+            cost_basis: components["schemas"]["MoneyFigure"];
+            gain: components["schemas"]["MoneyFigure"];
+        };
+        RealisedPeriod: {
+            /** Format: int32 */
+            year: number;
+            /** Format: int32 */
+            sales: number;
+            /** Format: int32 */
+            refused_trades: number;
+            proceeds: components["schemas"]["MoneyFigure"];
+            cost_basis: components["schemas"]["MoneyFigure"];
+            gain: components["schemas"]["MoneyFigure"];
+        };
+        RealisedGainList: {
+            /** Format: iso-4217 */
+            base_currency: string;
+            /**
+             * Format: int32
+             * @description The year asked for. Absent means every year.
+             */
+            year?: number;
+            items: components["schemas"]["RealisedSale"][];
+            /**
+             * @description A link to the next page, the same request with `cursor` set. Absent on the last page.
+             * @example /api/realised-gains?limit=50&cursor=eyJ2IjoxfQ
+             */
+            next?: string;
+            /**
+             * Format: int32
+             * @description How many sales match, across every page.
+             */
+            count: number;
+            totals: components["schemas"]["RealisedTotals"];
+            /** @description One per calendar year that has a sale or a refused trade, newest first. */
+            periods: components["schemas"]["RealisedPeriod"][];
+            /**
+             * Format: int32
+             * @description Trades the selection leaves out, as `GET /refused-trades` lists them.
+             */
+            refused_trades: number;
+        };
+        RefusedTrade: {
+            security_id: string;
+            name: string;
+            /**
+             * Format: date
+             * @example 2024-03-01
+             */
+            on: string;
+            /**
+             * Format: double
+             * @description The units concerned; what they are depends on `kind`.
+             */
+            quantity: number;
+            /**
+             * @description `UNMATCHED`: sold beyond the lots on record. `UNCOSTED`: no usable cost.
+             *     `UNPRICED`: no exchange rate on the date. `TRANSFERRED`: left without
+             *     payment, so there is no gain.
+             */
+            kind: string;
+            reason: string;
+            /** @description Always `WITHHELD`, with `reason`. */
+            gain: components["schemas"]["MoneyFigure"];
+        };
+        RefusedTradeList: {
+            items: components["schemas"]["RefusedTrade"][];
+            /**
+             * @description A link to the next page, the same request with `cursor` set. Absent on the last page.
+             * @example /api/refused-trades?limit=50&cursor=eyJ2IjoxfQ
+             */
+            next?: string;
+            /**
+             * Format: int32
+             * @description How many refused trades match, across every page.
+             */
+            count: number;
+        };
         Security: {
             id: string;
             name: string;
@@ -6327,24 +6526,128 @@ export interface components {
             /** @description Each budget against what this month spent, the most over first. Empty when no budget is set. */
             budget_variance: components["schemas"]["BudgetVariance"][];
         };
+        /** @description The closed months the figures cover, or why they cover none. */
+        MoneyFlowWindow: {
+            status: string;
+            /** @description Why the window covers no closed month. Present when `WITHHELD`. */
+            reason?: string;
+            /** @description The months covered, newest first. */
+            months: string[];
+            /**
+             * @description The covered months in words. Present when `KNOWN`.
+             * @example Jan–Jun 2026
+             */
+            span?: string;
+            /** @description Months the window includes that have ended and are not closed, so are not counted. */
+            open_months: string[];
+        };
+        Overview: {
+            /** Format: iso-4217 */
+            base_currency: string;
+            /** @description The first word of the account's name. Absent when there is none; never an email address. */
+            greet_name?: string;
+            /**
+             * Format: int32
+             * @description A year that is ready to be wrapped. Absent when the page shows no such notice.
+             */
+            wrapped_year?: number;
+            window: components["schemas"]["MoneyFlowWindow"];
+            /** @description `typical_month.left_over` of `GET /money-flow`, the page's lead figure. */
+            left_over: components["schemas"]["MoneyFigure"];
+            left_over_share: components["schemas"]["NumberFigure"];
+            attention: components["schemas"]["OverviewAttention"];
+            month_so_far: components["schemas"]["OverviewMonthSoFar"];
+            /** @description As `GET /net-worth` answers it; the page's headline is `net`. */
+            net_worth: components["schemas"]["NetWorth"];
+            /** @description The change in the portfolio's value over the past year, not in net worth. */
+            portfolio_change: {
+                amount: components["schemas"]["MoneyFigure"];
+                /**
+                 * Format: date
+                 * @example 2026-03-14
+                 */
+                since?: string;
+            };
+            /** @description What you own by kind, as the page's bar draws it. Debt is `net_worth.liabilities`. */
+            assets: {
+                label: string;
+                value: components["schemas"]["Money"];
+            }[];
+            commitments: components["schemas"]["OverviewCommitments"];
+        };
+        /** @description The page's "what needs you" cards, at most four, gaps in the data first. */
+        OverviewAttention: {
+            /** @description Sources that have stopped feeding the figures. */
+            gaps: {
+                source: string;
+                /**
+                 * Format: date
+                 * @example 2026-03-14
+                 */
+                since: string;
+                /** @description Whether the last sync failed, or merely has not run lately. */
+                failing: boolean;
+            }[];
+            findings: components["schemas"]["Signal"][];
+            /**
+             * Format: int32
+             * @description Every finding in `GET /signals`, shown here or not.
+             */
+            total_findings: number;
+        };
+        /** @description The running month's discretionary spending against a typical month. */
+        OverviewMonthSoFar: {
+            /** @example Mar 2026 */
+            label?: string;
+            /** Format: int32 */
+            day?: number;
+            /** Format: int32 */
+            days_in_month?: number;
+            discretionary_spent: components["schemas"]["MoneyFigure"];
+            typical_month: components["schemas"]["MoneyFigure"];
+            /** @description Where the month lands at the pace so far. */
+            projected: components["schemas"]["MoneyFigure"];
+            /** @description `projected` against a typical month. Absent when it is withheld. */
+            pace?: string;
+        };
+        /** @description Subscriptions, memberships and insurance over the next twelve months. */
+        OverviewCommitments: {
+            total: components["schemas"]["MoneyFigure"];
+            /**
+             * Format: int32
+             * @description Commitments with no exchange rate, in no month, so `total` is short by them.
+             */
+            left_out: number;
+            months: {
+                /** @example 2026-03 */
+                month: string;
+                total: components["schemas"]["Money"];
+                charges: {
+                    name: string;
+                    /**
+                     * Format: date
+                     * @example 2026-03-14
+                     */
+                    date: string;
+                    amount: components["schemas"]["Money"];
+                }[];
+            }[];
+            /** @description Notice deadlines still ahead. */
+            deadlines: {
+                /**
+                 * Format: date
+                 * @example 2026-03-14
+                 */
+                date: string;
+                name: string;
+                cost_of_missing: components["schemas"]["Money"];
+                urgent: boolean;
+            }[];
+        };
         MoneyFlow: {
             /** Format: iso-4217 */
             base_currency: string;
-            /** @description The closed months the figures cover, or why they cover none. */
-            window: {
-                status: string;
-                /** @description Why the window covers no closed month. Present when `WITHHELD`. */
-                reason?: string;
-                /** @description The months covered, newest first. */
-                months: string[];
-                /**
-                 * @description The covered months in words. Present when `KNOWN`.
-                 * @example Jan–Jun 2026
-                 */
-                span?: string;
-                /** @description Months the window includes that have ended and are not closed, so are not counted. */
-                open_months: string[];
-            };
+            window: components["schemas"]["MoneyFlowWindow"];
             /** @description Every closed month within reach, newest first; the months `from` and `to` can usefully name. */
             closed_months: string[];
             /**
@@ -10524,6 +10827,68 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    getRealisedGains: {
+        parameters: {
+            query?: {
+                /** @description Only trades dated in this calendar year. Not a tax year. */
+                year?: number;
+                /** @description Rows per page. */
+                limit?: number;
+                /** @description Where to resume, as given by `next` of the previous page. Opaque. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of sales. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RealisedGainList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getRefusedTrades: {
+        parameters: {
+            query?: {
+                /** @description Only trades dated in this calendar year. Not a tax year. */
+                year?: number;
+                /** @description Rows per page. */
+                limit?: number;
+                /** @description Where to resume, as given by `next` of the previous page. Opaque. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of trades. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusedTradeList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
     getSecurities: {
         parameters: {
             query?: never;
@@ -11542,6 +11907,29 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The overview. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
         };
     };
@@ -14246,6 +14634,36 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    endOwnAppSession: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description This device is signed out. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deleted"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
         };
     };

@@ -7,9 +7,10 @@ import type { Route } from "@/api/router";
 import { globalScope, scopeFor } from "@/lib/scope";
 import { signOutEverywhere } from "@/services/account";
 import {
-  appSessionLive, authorizeAppSession, exchangeAppCode, refreshAppSession, type SignInMode,
+  appSessionLive, authorizeAppSession, endAppSession, exchangeAppCode, listAppSessions, refreshAppSession,
+  type SignInMode,
 } from "@/services/app-sessions";
-import { PermissionDenied, sessionContext, type Actor } from "@/services/operation";
+import { OperationNotFound, PermissionDenied, sessionContext, type Actor } from "@/services/operation";
 import { SignInAgain } from "@/services/recent-sign-in";
 import { createToken, hashToken } from "@/services/tokens";
 
@@ -345,4 +346,95 @@ test("a use is stamped, and the next sign-in drops what is dead and keeps what i
   assert.equal(await appSessionAuth.byRefreshHash(hashToken(dead.refreshToken)), undefined);
   assert.ok(await appSessionAuth.byRefreshHash(hashToken(live.refreshToken)));
   assert.equal((await scope.store.appSessions.list()).length, 2, "the row stays, for the log to name");
+});
+
+/* ----------------------------- signed-in devices -------------------------- */
+
+const devices = async (scope: S, mode: SignInMode = MODE) =>
+  (await listAppSessions(sessionContext(scope), { mode })).map((d) => d.deviceName);
+const named = async (scope: S, deviceName: string) => {
+  const { id, code } = await authorize(scope, { deviceName });
+  return { id, ...(await exchange(code))! };
+};
+
+test("SIGNED-IN DEVICES lists this reader's live App Sessions, with when each signed in and was last used", async () => {
+  const scope = await reader();
+  await named(await reader(), "Somebody else's");
+  const signedIn = now();
+  const s = await named(scope, "Phone");
+  pass(DAY);
+  assert.ok(await refresh(s.refreshToken));
+  assert.deepEqual(await listAppSessions(sessionContext(scope), { mode: MODE }),
+    [{ id: s.id, deviceName: "Phone", signedInAt: signedIn, lastUsedAt: signedIn + DAY }]);
+  assert.deepEqual(await devices(scope, "oidc"), [], "made under another sign-in mode");
+});
+
+test("a lapsed App Session, and one the reader's cutoff ended, are not listed", async () => {
+  const scope = await reader();
+  await named(scope, "Lapsed");
+  pass(31 * DAY);
+  await named(scope, "Phone");
+  assert.deepEqual(await devices(scope), ["Phone"]);
+  pass(1);
+  await signOutEverywhere(sessionContext(scope));
+  assert.deepEqual(await devices(scope), []);
+});
+
+test("SIGNING A DEVICE OUT ENDS IT AT ONCE, that device and no other, and the log says who", async () => {
+  const scope = await reader();
+  const lost = await named(scope, "Lost");
+  const kept = await named(scope, "Kept");
+  assert.deepEqual(await endAppSession(sessionContext(scope), { id: lost.id }), { ended: true });
+
+  assert.equal((await call(lost.accessToken)).status, 401);
+  assert.equal(await refresh(lost.refreshToken), null);
+  assert.ok(await works(kept.accessToken));
+  assert.deepEqual(await devices(scope), ["Kept"]);
+  assert.deepEqual((await audit(scope))[0], ["SESSION", "endAppSession", `app-session:${lost.id}`]);
+  assert.deepEqual(await endAppSession(sessionContext(scope), { id: lost.id }), { ended: false });
+});
+
+test("nobody signs out another reader's device", async () => {
+  const theirs = await reader();
+  const s = await named(theirs, "Theirs");
+  await assert.rejects(endAppSession(sessionContext(await reader()), { id: s.id }), OperationNotFound);
+  assert.ok(await works(s.accessToken));
+});
+
+test("LISTING AND ENDING ANOTHER DEVICE ARE THE WEB'S: a phone and a token get 403", async () => {
+  const scope = await reader();
+  const s = await named(scope, "Phone");
+  for (const actor of [
+    { kind: "PAT", id: "x", permissions: ["khipu.profile.write", "khipu.profile.read"] },
+    { kind: "APP_SESSION", id: s.id },
+  ] as Actor[]) {
+    await assert.rejects(listAppSessions({ scope, actor }, { mode: MODE }), PermissionDenied);
+    await assert.rejects(endAppSession({ scope, actor }, { id: s.id }), PermissionDenied);
+  }
+});
+
+test("AN APP SESSION ENDS ITSELF through the API, and its next request gets 401", async () => {
+  const scope = await reader();
+  const s = await named(scope, "Phone");
+  const other = await named(scope, "Tablet");
+
+  const preview = await call(s.accessToken, "DELETE", "/api/app-session?dry_run=true");
+  assert.equal(preview.status, 200);
+  assert.ok(await works(s.accessToken), "a dry run ends nothing");
+
+  const r = await call(s.accessToken, "DELETE", "/api/app-session");
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, { deleted: { id: s.id } });
+  assert.equal((await call(s.accessToken)).status, 401);
+  assert.equal(await refresh(s.refreshToken), null);
+  assert.ok(await works(other.accessToken), "it reaches no other device");
+  assert.deepEqual((await audit(scope))[0], ["APP_SESSION", "endOwnAppSession", `app-session:${s.id}`]);
+});
+
+test("ENDING ITSELF IS THE APP'S ALONE: a PAT gets 403", async () => {
+  const scope = await reader();
+  const pat = await createToken(sessionContext(scope), {
+    signIn: { auth: "off" }, name: "t", permissions: ["khipu.profile.write"],
+  });
+  assert.equal((await call(pat.secret, "DELETE", "/api/app-session")).status, 403);
 });

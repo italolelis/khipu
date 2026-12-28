@@ -38,6 +38,10 @@ const WITHHELD: Record<string, string> = {
     "Exchanging a sign-in code for an App Session: the token endpoint runs it as SYSTEM on the proof it was sent, and a bearer has no code of its own to exchange.",
   endReusedAppSession:
     "Ending an App Session whose token was presented twice: Khipu's own reaction to a copied credential, run by the token endpoint, and a stolen token must not be able to sign its owner's devices out.",
+  listAppSessions:
+    "Listing signed-in devices: the inventory a thief would use to choose which device to sign out, shown to the owner on the web.",
+  endAppSession:
+    "Signing another device out: a stolen phone or token must not be able to lock its owner out. An App Session ends only itself, with `endOwnAppSession`.",
   generateBankApplicationKey:
     "Making the bank-connections key: the private half is stored sealed and is the master credential every bank read is signed with, and a stolen token must not be able to be the one that decides which key that is.",
   rotateBankApplicationKey:
@@ -99,6 +103,7 @@ const GROUPS: Record<string, "token management" | "Auth0 account security" | "cr
   listTokenChanges: "token management", revokeAllTokens: "token management",
   authorizeAppSession: "token management", createAppSession: "token management",
   endReusedAppSession: "token management",
+  listAppSessions: "token management", endAppSession: "token management",
   signOutEverywhere: "Auth0 account security",
   accountOverview: "Auth0 account security", changeName: "Auth0 account security",
   changeEmail: "Auth0 account security", requestPasswordReset: "Auth0 account security",
@@ -221,9 +226,7 @@ test("THE ONLY sessionOnly OPERATIONS IN THE SPEC ARE THE LISTED ONES, MARKED FO
 --------------------------------------------------------------------------- */
 
 const UI_ONLY: Record<string, string> = {
-  getOverview: "The overview screen's composition of every gauge, chart and the health score. What an agent needs from it is served: the ranked signals by `GET /signals`, runway and idle cash by `GET /cash-position`, and the rest by the feature reads, each with its own Permission.",
   getFrame: "The dashboard chrome's counts behind the Sync button, the profile and the command palette's account names: layout data with no figure an agent cannot read from the feature reads (`GET /profile`, `GET /jobs`).",
-  getOnboarding: "Where a new reader is in setup, as the checklist screen draws it: every step is a fact an agent reads from the feature resources.",
   getSettings: "One Settings panel's composition of connections, AI configuration or profile: each part has its own resource and Permission, and a token must not read the credential list through a screen's composition.",
   getRulesPage: "The Categories and rules tab's composition of the categories, the rules in the order they apply and the transaction count: an agent reads each from its own resource (`GET /categories`, `GET /rules`) with its own Permission.",
   dismissFinishedJobs: "The app bar's clear-all, a UI convenience; an agent dismisses a job by id with `dismissJob`.",

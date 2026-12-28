@@ -918,7 +918,7 @@ a person.
 One device's sign-in to Khipu through a native app. The reader signs in the way they
 do on the web, and the app stays signed in until they sign that device out, stop using
 it for a month, or reach 90 days. It is always the reader who signed in, and holds
-every Permission. It counts as a session for adding and renewing banks, and for
+every Permission. The account page lists them under Signed-in devices. It counts as a session for adding and renewing banks, and for
 nothing else that is Session-only.
 _Avoid_: Device token, app token, mobile PAT. A Personal Access Token is made by hand,
 for something else to act as the reader; an App Session is the reader, on a phone.

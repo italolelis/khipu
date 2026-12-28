@@ -26,7 +26,9 @@ import type { AuthConfig } from "@/lib/auth/config";
 import type { SignInProof } from "@/lib/auth/recent-sign-in";
 import { nowSeconds } from "@/lib/clock";
 import { globalScope, scopeFor, systemScopeFor, transact, type Scope } from "@/lib/scope";
-import { defineOperation, OperationRefused, systemContext, type Ctx } from "./operation";
+import {
+  defineOperation, OperationNotFound, OperationRefused, PermissionDenied, systemContext, type Ctx,
+} from "./operation";
 import { assertRecentSignIn, SignInAgain } from "./recent-sign-in";
 import { hashToken } from "./tokens";
 
@@ -201,6 +203,58 @@ export async function exchangeAppCode(
   });
   return made && made.tokens;
 }
+
+/* ----------------------------- signed-in devices -------------------------- */
+
+export type SignedInDevice = { id: string; deviceName: string; signedInAt: number; lastUsedAt: number };
+
+/** The devices signed in now, newest sign-in first: the ones `appSessionLive` would let in. */
+export const listAppSessions = defineOperation({
+  name: "listAppSessions",
+  permission: "khipu.profile.read",
+  kind: "read",
+  sessionOnly: true,
+  run: async (ctx: Ctx, input: { mode: SignInMode }): Promise<SignedInDevice[]> => {
+    const sessionsValidAfter = (await ctx.scope.store.users.current())?.sessionsValidAfter ?? null;
+    return (await ctx.scope.store.appSessions.list())
+      .filter((s) => appSessionLive(s, { mode: input.mode, sessionsValidAfter }))
+      .map(({ id, deviceName, signedInAt, lastUsedAt }) => ({ id, deviceName, signedInAt, lastUsedAt }));
+  },
+});
+
+/** Sign one device out. Web only: a stolen phone must not be able to sign the others out. */
+export const endAppSession = defineOperation({
+  name: "endAppSession",
+  permission: "khipu.profile.write",
+  kind: "write",
+  sessionOnly: true,
+  target: (i: { id: string }) => targetOf(i.id),
+  changed: (out: { ended: boolean }) => out.ended,
+  run: async (ctx: Ctx, input: { id: string }) => {
+    const { appSessions } = ctx.scope.store;
+    if (!(await appSessions.find(input.id))) throw new OperationNotFound("No such device.");
+    return { ended: await appSessions.end(input.id, nowSeconds()) };
+  },
+});
+
+/**
+ * Signing out on the phone. THE ONE OPERATION THAT IS AN APP SESSION'S ALONE (ADR-0045),
+ * so it checks the Actor here and is not `sessionOnly`: the id is the Actor's own, and
+ * the caller names none, so it can reach no other device.
+ */
+export const endOwnAppSession = defineOperation({
+  name: "endOwnAppSession",
+  permission: "khipu.profile.write",
+  kind: "write",
+  target: (_in: void, out: { id: string }) => targetOf(out.id),
+  run: async (ctx: Ctx): Promise<{ id: string }> => {
+    if (ctx.actor.kind !== "APP_SESSION") {
+      throw new PermissionDenied("endOwnAppSession can only be done by the Khipu app, for itself.");
+    }
+    await ctx.scope.store.appSessions.end(ctx.actor.id, nowSeconds());
+    return { id: ctx.actor.id };
+  },
+});
 
 /* -------------------------------- the tokens ------------------------------ */
 
