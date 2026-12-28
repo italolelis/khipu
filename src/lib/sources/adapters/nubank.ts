@@ -299,6 +299,8 @@ export const nubankAdapter: SourceAdapter = {
   id: "nubank",
   name: "Nubank (BR)",
   kind: "csv",
+  country: "BR",
+  formats: ["csv", "ofx"],
   category: "bank",
   description:
     "Conta statement exported from the app. The OFX carries the currency, the closing balance " +

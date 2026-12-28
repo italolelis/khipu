@@ -47,8 +47,8 @@ test("THE REAL SPEC PASSES THE ZALANDO LINT, warnings included", () => {
 });
 
 for (const [name, from, to, rule] of [
-  ["camel-case-property", "      required: [name, version, links]\n      properties:\n        name:",
-    "      required: [name, version, links]\n      properties:\n        apiName:", "must-use-snake-case-for-property-names"],
+  ["camel-case-property", "      required: [name, version, server_version, capabilities, links]\n      properties:\n        name:",
+    "      required: [name, version, server_version, capabilities, links]\n      properties:\n        apiName:", "must-use-snake-case-for-property-names"],
   ["versioned-path", "  /:\n    get:", "  /v1/things:\n    get:", "must-not-use-uri-versioning"],
   ["underscore-path", "  /:\n    get:", "  /Bad_Path:\n    get:", "must-use-lowercase-with-hypens"],
   /* Anchored on the root operation, which no feature lane edits; it used to be the LAST

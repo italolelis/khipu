@@ -101,9 +101,13 @@ paths:
       operationId: getApiRoot
       summary: Start here
       description: |
-        The API's front door: its name, its version and where to find the reference
-        and the raw spec. Public, like the reference itself, so a client can discover
-        the rest before it holds a token.
+        The API's front door: its name, the version of this contract, the server's
+        release, what the server can do, and where to find the reference and the raw
+        spec. Public, like the reference itself, so a client can discover the rest
+        before it holds a token. It says nothing about how the server is configured.
+
+        A client checks `capabilities` before it connects. A server that answers
+        without `server_version` predates both fields and has none of them.
       tags: [Meta]
       security: []
       responses:
@@ -1661,6 +1665,11 @@ paths:
         never neither. `range` says how far back (`RECENT` is the last 90 days; the
         default), and a full history can take minutes.
 
+        A sync counts as the reader being present: for a bank read through an
+        aggregator, the request's address, `User-Agent`, `Referer` and `Accept*`
+        headers are forwarded to the bank. Call it when the reader asks, not on a
+        schedule.
+
         One job per Source, because Sources are independent. A Source already syncing
         is left alone: for one Source that is `409` `already-running`, and for `all` it
         is listed in `skipped` while the rest start (`409` only when every one was
@@ -2018,6 +2027,32 @@ paths:
           $ref: "#/components/responses/Problem"
         "415":
           $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /statement-institutions:
+    get:
+      operationId: listStatementInstitutions
+      summary: List the institutions whose Statements can be imported
+      description: |
+        Every institution whose exported file `POST /imports` reads, with the formats
+        each one accepts, so an import screen can show what works before an upload
+        fails. Send an entry's `id` as `source_id` to skip detection. Needs
+        `khipu.imports.read` (or `khipu.read`).
+      tags: [Imports]
+      security:
+        - bearerAuth: [khipu.imports.read]
+      responses:
+        "200":
+          description: The institutions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatementInstitutionList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         default:
           $ref: "#/components/responses/Problem"
 
@@ -6082,7 +6117,7 @@ components:
 
     ApiRoot:
       type: object
-      required: [name, version, links]
+      required: [name, version, server_version, capabilities, links]
       properties:
         name:
           type: string
@@ -6091,6 +6126,21 @@ components:
           type: string
           description: The version of this contract, semantic.
           examples: [0.1.0]
+        server_version:
+          type: string
+          description: The Khipu release this server runs, semantic.
+          examples: [1.0.0]
+        capabilities:
+          type: array
+          description: |
+            What a client can do on this server beyond the base API, sorted. A name is
+            listed once the server has the operation or sign-in flow it stands for,
+            whatever its configuration. Ignore names you do not know. Names in use are
+            `app_sessions` (sign in from a native app) and `native_bank_consent`
+            (connect a bank from one).
+          items:
+            type: string
+          examples: [[]]
         links:
           type: array
           description: Where to go next, as `rel` and `href`.
@@ -8482,6 +8532,36 @@ components:
           description: |
             The institution's id, such as `ing`, when you would rather name it than have
             Khipu detect it from the file.
+
+    StatementInstitution:
+      type: object
+      required: [id, name, formats]
+      properties:
+        id:
+          type: string
+          description: The Source's id, as `source_id` on `POST /imports`.
+        name:
+          type: string
+        country:
+          type: string
+          description: >-
+            Two-letter country code of the institution, or of the export that is read
+            where it differs by country. Absent when the format belongs to no country,
+            such as Khipu's own template.
+        formats:
+          type: array
+          items:
+            type: string
+            x-extensible-enum: [CSV, OFX, PDF]
+
+    StatementInstitutionList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatementInstitution"
 
     StagedImport:
       type: object

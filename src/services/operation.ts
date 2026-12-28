@@ -288,6 +288,12 @@ export type OperationSpec<I, O> = {
    * to be empty is a write that did not happen, and the log must not say it did.
    */
   changed?: (output: O) => boolean;
+  /**
+   * The part of the input that says WHAT WAS ASKED, for the Idempotency-Key
+   * comparison. Defaults to all of it. Leave out what rides along with a request
+   * and differs on an honest retry, such as the caller's address.
+   */
+  fingerprint?: (input: I) => unknown;
   run: (ctx: Ctx, input: I) => Promise<O>;
 };
 
@@ -348,7 +354,7 @@ export function defineOperation<I, O>(spec: OperationSpec<I, O>): Operation<I, O
     try {
       return await transact(ctx.scope, async (tx) => {
         const nowSeconds = Math.floor(Date.now() / 1000);
-        const fingerprint = key === undefined ? "" : fingerprintOf(input);
+        const fingerprint = key === undefined ? "" : fingerprintOf(spec.fingerprint ? spec.fingerprint(input) : input);
 
         if (key !== undefined) {
           const stored = await tx.store.idempotency.find(spec.name, key);

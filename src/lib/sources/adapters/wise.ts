@@ -141,6 +141,8 @@ export const wiseAdapter: SourceAdapter = {
   id: "wise",
   name: "Wise",
   kind: "csv",
+  country: "GB",
+  formats: ["csv"],
   category: "bank",
   description:
     "One statement per currency balance. Carries a closing balance and Wise's own " +

@@ -119,6 +119,9 @@ institution makes you touch the importer, push that into the adapter.
 2. Write `src/lib/sources/adapters/<institution>.ts` with `detect()` and `parse()` (files)
    or `test()` and `fetch()` (APIs). Return raw accounts, transactions and holdings;
    persistence, categorisation and idempotency live once, in the importer.
+   A file adapter also declares its `country` (`null` if the format belongs to none) and
+   the `formats` it reads; the upload control and `GET /api/statement-institutions` are
+   built from them.
 3. Give every row a **stable external id** from the export itself. Never one made from
    the row index: a different export range shifts every index and double-counts.
 4. Check the raw payload before you sign a quantity. Brokers usually export sells already
