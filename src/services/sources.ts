@@ -232,7 +232,7 @@ export type SyncRequest = {
    * The reader's own request headers, forwarded to the bank on the `aggregator`
    * route so a bank sees the reader present (ADR-0017, story 37). Only a person's
    * request carries them: a job never sees the request, so the adapter that did
-   * (a server action, the consent callback) puts them here. An API call sends none.
+   * (a server action, the consent callback, `POST /syncs`) puts them here.
    */
   psu?: PsuHeaders;
 };
@@ -284,6 +284,8 @@ export const requestSync = defineJobOperation<SyncRequest>({
      Connections never pull at once and the importer never files one Source twice
      in parallel. */
   jobTarget: (i) => i.sourceId,
+  /* NOT THE READER'S HEADERS: a phone that retries from another network is asking for the same sync. */
+  fingerprint: ({ psu: _psu, ...asked }) => asked,
   phase: (i) => `Contacting ${syncName(i)}…`,
   workingPhase: (i) => `Fetching from ${syncName(i)}…`,
   precheck: async (scope, i) => {

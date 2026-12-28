@@ -21,6 +21,10 @@
    request nobody meant to make. The body schema cannot say "exactly one of" in a
    way the generated types keep, so the handler does, as a 400.
 
+   A SYNC HERE IS THE READER'S (#193). Whoever holds the token is the owner
+   (ADR-0011), so the request's `Psu-*` headers are forwarded and an Aggregator
+   does not count the fetch as an unattended one.
+
    A SECOND SYNC OF A SOURCE THAT IS RUNNING is `409 already-running` for one
    Source, the same answer as a second price refresh. For `all` it is data, not an
    error (`skipped`), because the other Sources should still start; only when
@@ -30,6 +34,7 @@ import {
   disconnectSource as disconnectSourceOp, listConnections as listConnectionsOp,
   requestSync, requestSyncAll, testConnection, type ConnectionView, type SyncRange,
 } from "@/services/sources";
+import { psuHeadersFrom } from "@/services/bank-connections";
 import { ApiProblem } from "../problem";
 import { need, type Handler } from "../handler-types";
 import { acceptedJob, toWire as jobToWire } from "./jobs";
@@ -88,9 +93,11 @@ export const createSync: Handler<"createSync"> = async ({ request, ctx, query, h
   }
   const range = body.range === undefined ? undefined : RANGE[body.range];
 
+  /* THE CALLER'S OWN HEADERS GO TO THE BANK, as the web's Sync button sends them (ADR-0017, #193). */
+  const psu = psuHeadersFrom(request.headers);
   const out = body.source_id !== undefined
-    ? { jobs: [await requestSync(need(ctx), { sourceId: body.source_id, range }, w.options)], skipped: [] as string[] }
-    : await requestSyncAll(need(ctx), { range }, w.options);
+    ? { jobs: [await requestSync(need(ctx), { sourceId: body.source_id, range, psu }, w.options)], skipped: [] as string[] }
+    : await requestSyncAll(need(ctx), { range, psu }, w.options);
   return acceptedJob(request, w, out.jobs, {
     items: out.jobs.map((j) => jobToWire(j, request)), skipped: out.skipped,
   });

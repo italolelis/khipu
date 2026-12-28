@@ -1661,6 +1661,11 @@ paths:
         never neither. `range` says how far back (`RECENT` is the last 90 days; the
         default), and a full history can take minutes.
 
+        A sync counts as the reader being present: for a bank read through an
+        aggregator, the request's address, `User-Agent`, `Referer` and `Accept*`
+        headers are forwarded to the bank. Call it when the reader asks, not on a
+        schedule.
+
         One job per Source, because Sources are independent. A Source already syncing
         is left alone: for one Source that is `409` `already-running`, and for `all` it
         is listed in `skipped` while the rest start (`409` only when every one was

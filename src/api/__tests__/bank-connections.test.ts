@@ -16,8 +16,8 @@ import { callApi } from "./harness";
    NO TEST HERE REACHES THE NETWORK.
 
    Pinned: the bank list, a bank's row with its renew-by date and what it sends,
-   `EXPIRED` on the wire, that a token's sync of a bank sends no PSU headers (a
-   token is not the reader at the bank), disconnecting, and that one reader's
+   `EXPIRED` on the wire, that a sync started here carries the
+   request's `Psu-*` headers (#193: the reader is present), disconnecting, and that one reader's
    token sees none of another's banks.
 --------------------------------------------------------------------------- */
 
@@ -89,14 +89,42 @@ test("A BANK'S ROW: RENEW-BY, WHAT IT SENDS, AND HOW TO CONNECT", async () => {
   assert.deepEqual((sends.withheld as Array<{ account: string }>).map((w) => w.account), ["Current"]);
 });
 
-test("AN ENDED PERMISSION IS EXPIRED ON THE WIRE, AND A TOKEN'S SYNC IS A BACKGROUND ONE", async () => {
+test("A SYNC STARTED THROUGH THE API COUNTS AS THE READER BEING PRESENT", async () => {
+  const { scope, headers } = await owner();
+  const sourceId = await connected(scope);
+  const from = (ip: string) => ({ ...headers, "x-forwarded-for": `${ip}, 10.0.0.1`, "user-agent": "Khipu iOS" });
+  const psu = { "Psu-Ip-Address": "192.0.2.7", "Psu-User-Agent": "Khipu iOS" };
+  for (const json of [{ source_id: sourceId }, { all: true }]) {
+    const before = fake.calls.filter((c) => c.op === "fetch").length;
+    const sync = await callApi("POST", "/api/syncs", { headers: from("192.0.2.7"), json });
+    assert.equal(sync.status, 202);
+    await settle(scope, (sync.body as { items: Array<{ id: string }> }).items[0]!.id);
+    const fetches = fake.calls.filter((c) => c.op === "fetch");
+    assert.equal(fetches.length, before + 1);
+    assert.deepEqual(fetches.at(-1)?.psu, psu);
+  }
+});
+
+test("A RETRY FROM ANOTHER NETWORK UNDER THE SAME IDEMPOTENCY-KEY IS A REPLAY", async () => {
+  const { scope, headers } = await owner();
+  const sourceId = await connected(scope);
+  const send = (ip: string) => callApi("POST", "/api/syncs", {
+    headers: { ...headers, "x-forwarded-for": ip, "idempotency-key": "retry-1" }, json: { source_id: sourceId },
+  });
+  const first = await send("192.0.2.7");
+  const id = (first.body as { items: Array<{ id: string }> }).items[0]!.id;
+  await settle(scope, id);
+  const again = await send("198.51.100.4");
+  assert.equal(again.status, 202);
+  assert.equal((again.body as { items: Array<{ id: string }> }).items[0]!.id, id);
+});
+
+test("AN ENDED PERMISSION IS EXPIRED ON THE WIRE", async () => {
   const { scope, headers } = await owner();
   const sourceId = await connected(scope);
   const sync = await callApi("POST", "/api/syncs", { headers, json: { source_id: sourceId } });
   assert.equal(sync.status, 202);
   await settle(scope, (sync.body as { items: Array<{ id: string }> }).items[0]!.id);
-  assert.equal(fake.calls.filter((c) => c.op === "fetch").at(-1)?.psu, undefined, "no PSU headers from a token");
-
   fake.revoke((await scope.store.aggregator.consent(sourceId))!.sessionId);
   const again = await callApi("POST", "/api/syncs", { headers, json: { source_id: sourceId } });
   await settle(scope, (again.body as { items: Array<{ id: string }> }).items[0]!.id);
