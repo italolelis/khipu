@@ -2557,6 +2557,115 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
 
+  /realised-gains:
+    get:
+      operationId: getRealisedGains
+      summary: Read what you made on what you sold
+      description: |
+        Each sale, newest first, by cursor, with the totals and a breakdown by
+        calendar year. Lots are matched first-in, first-out. `totals` covers every
+        sale the request selects, never the page; `periods` covers every year,
+        whatever `year` asks for. A trade whose cost cannot be derived is left out
+        of the sales and counted in `refused_trades`; `GET /refused-trades` lists
+        every one with its reason. A total with no sale that could be costed is
+        `WITHHELD`, never zero. Nothing here is a tax figure. Needs
+        `khipu.portfolio.read` (or `khipu.read`).
+      tags: [Portfolio]
+      security:
+        - bearerAuth: [khipu.portfolio.read]
+      parameters:
+        - name: year
+          in: query
+          description: Only trades dated in this calendar year. Not a tax year.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1000
+            maximum: 9999
+        - name: limit
+          in: query
+          description: Rows per page.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: cursor
+          in: query
+          description: Where to resume, as given by `next` of the previous page. Opaque.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 512
+      responses:
+        "200":
+          description: One page of sales.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RealisedGainList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /refused-trades:
+    get:
+      operationId: getRefusedTrades
+      summary: List the trades your realised gains leave out
+      description: |
+        Every trade the lot ledgers could not account for, newest first, by cursor,
+        each with why. Its gain is `WITHHELD`. `reason` is the ledger's own. Needs
+        `khipu.portfolio.read` (or `khipu.read`).
+      tags: [Portfolio]
+      security:
+        - bearerAuth: [khipu.portfolio.read]
+      parameters:
+        - name: year
+          in: query
+          description: Only trades dated in this calendar year. Not a tax year.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1000
+            maximum: 9999
+        - name: limit
+          in: query
+          description: Rows per page.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: cursor
+          in: query
+          description: Where to resume, as given by `next` of the previous page. Opaque.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 512
+      responses:
+        "200":
+          description: One page of trades.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RefusedTradeList"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+
   /securities:
     get:
       operationId: getSecurities
@@ -6190,6 +6299,37 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
   # --- end khipu-private#270 ---
+
+  # --- #190 signed-in devices ---
+  /app-session:
+    delete:
+      operationId: endOwnAppSession
+      summary: Sign out of the Khipu app
+      description: |
+        Ends the App Session that makes the call: signing out on the phone. Its access
+        and refresh tokens stop working at once. It names no device, so it can reach no
+        other. Only an App Session may call it; any other token gets `403`, whatever its
+        Permissions. Listing devices and signing another one out is done in the app's
+        web page under Account. With `dry_run=true` nothing is ended.
+      tags: [Meta]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+      responses:
+        "200":
+          description: This device is signed out.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Deleted"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+  # --- end #190 ---
 
   # --- #152 wrapped ---
   /wrapped/{year}:
@@ -9928,6 +10068,144 @@ components:
           type: integer
           format: int32
           description: Trades the ledgers could not account for. A ledger resting on a gap says so here.
+
+    RealisedSale:
+      type: object
+      required: [security_id, name, sold_on, quantity, proceeds, cost_basis, gain]
+      properties:
+        security_id:
+          type: string
+        name:
+          type: string
+        sold_on:
+          type: string
+          format: date
+          example: "2024-03-01"
+        quantity:
+          type: number
+          format: double
+          description: Units matched to lots. A part that could not be matched is a refused trade.
+        proceeds:
+          description: What the matched units fetched, in the reporting currency.
+          $ref: "#/components/schemas/Money"
+        cost_basis:
+          description: What the matched units cost.
+          $ref: "#/components/schemas/Money"
+        gain:
+          description: "`proceeds` less `cost_basis`. Negative on a loss."
+          $ref: "#/components/schemas/Money"
+
+    RealisedTotals:
+      type: object
+      required: [proceeds, cost_basis, gain]
+      properties:
+        proceeds:
+          $ref: "#/components/schemas/MoneyFigure"
+        cost_basis:
+          $ref: "#/components/schemas/MoneyFigure"
+        gain:
+          $ref: "#/components/schemas/MoneyFigure"
+
+    RealisedPeriod:
+      type: object
+      required: [year, sales, refused_trades, proceeds, cost_basis, gain]
+      properties:
+        year:
+          type: integer
+          format: int32
+        sales:
+          type: integer
+          format: int32
+        refused_trades:
+          type: integer
+          format: int32
+        proceeds:
+          $ref: "#/components/schemas/MoneyFigure"
+        cost_basis:
+          $ref: "#/components/schemas/MoneyFigure"
+        gain:
+          $ref: "#/components/schemas/MoneyFigure"
+
+    RealisedGainList:
+      type: object
+      required: [base_currency, items, count, totals, periods, refused_trades]
+      properties:
+        base_currency:
+          type: string
+          format: iso-4217
+        year:
+          type: integer
+          format: int32
+          description: The year asked for. Absent means every year.
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RealisedSale"
+        next:
+          type: string
+          description: A link to the next page, the same request with `cursor` set. Absent on the last page.
+          examples: ["/api/realised-gains?limit=50&cursor=eyJ2IjoxfQ"]
+        count:
+          type: integer
+          format: int32
+          description: How many sales match, across every page.
+        totals:
+          $ref: "#/components/schemas/RealisedTotals"
+        periods:
+          type: array
+          description: One per calendar year that has a sale or a refused trade, newest first.
+          items:
+            $ref: "#/components/schemas/RealisedPeriod"
+        refused_trades:
+          type: integer
+          format: int32
+          description: Trades the selection leaves out, as `GET /refused-trades` lists them.
+
+    RefusedTrade:
+      type: object
+      required: [security_id, name, on, quantity, kind, reason, gain]
+      properties:
+        security_id:
+          type: string
+        name:
+          type: string
+        on:
+          type: string
+          format: date
+          example: "2024-03-01"
+        quantity:
+          type: number
+          format: double
+          description: The units concerned; what they are depends on `kind`.
+        kind:
+          type: string
+          description: |
+            `UNMATCHED`: sold beyond the lots on record. `UNCOSTED`: no usable cost.
+            `UNPRICED`: no exchange rate on the date. `TRANSFERRED`: left without
+            payment, so there is no gain.
+          x-extensible-enum: [UNMATCHED, UNCOSTED, UNPRICED, TRANSFERRED]
+        reason:
+          type: string
+        gain:
+          description: Always `WITHHELD`, with `reason`.
+          $ref: "#/components/schemas/MoneyFigure"
+
+    RefusedTradeList:
+      type: object
+      required: [items, count]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RefusedTrade"
+        next:
+          type: string
+          description: A link to the next page, the same request with `cursor` set. Absent on the last page.
+          examples: ["/api/refused-trades?limit=50&cursor=eyJ2IjoxfQ"]
+        count:
+          type: integer
+          format: int32
+          description: How many refused trades match, across every page.
 
     Security:
       type: object
