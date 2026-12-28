@@ -1,11 +1,13 @@
 import { ManagedProfile } from "@/components/account/ManagedProfile";
 import { Profile } from "@/components/account/Profile";
 import { Security } from "@/components/account/Security";
+import { SignedInDevices } from "@/components/account/SignedInDevices";
 import { SignOutEverywhere } from "@/components/account/SignOutEverywhere";
 import { securityApplies } from "@/components/account/security-applies";
 import type { ProviderProfile } from "@/lib/auth/current";
 import { REAUTH_DONE, REAUTH_DONE_MANAGED } from "@/lib/auth/recent-sign-in";
 import type { AccountOverview } from "@/services/account";
+import type { SignedInDevice } from "@/services/app-sessions";
 import type { SecurityStatus } from "@/services/security-status";
 import type { SignInMethods } from "@/services/sign-in-methods";
 
@@ -36,9 +38,11 @@ export type AccountSignIn =
  * sign-in methods, so what is drawn is the managed variant and what a recent
  * sign-in allows is access tokens alone.
  */
-export function AccountProfile({ signIn, account, signedInAgain }: {
+export function AccountProfile({ signIn, account, signedInAgain, devices }: {
   signIn: AccountSignIn;
   account: AccountOverview;
+  /** The App Sessions that are signed in now (ADR-0045). */
+  devices: SignedInDevice[];
   /** Back from signing in again (khipu-private#327), and the page has checked the session agrees. */
   signedInAgain: boolean;
 }) {
@@ -47,6 +51,7 @@ export function AccountProfile({ signIn, account, signedInAgain }: {
       <>
         <ManagedProfile account={account} providerUrl={signIn.home} provider={signIn.profile}
           notice={signedInAgain ? REAUTH_DONE_MANAGED : null} />
+        <SignedInDevices devices={devices} />
         <SignOutEverywhere />
       </>
     );
@@ -55,6 +60,7 @@ export function AccountProfile({ signIn, account, signedInAgain }: {
   return (
     <>
       <Profile account={account} notice={signedInAgain ? REAUTH_DONE : null} />
+      <SignedInDevices devices={devices} />
       {signIn.mode === "auth0" && <SignOutEverywhere />}
     </>
   );
@@ -74,17 +80,18 @@ export function AccountSecurity({ signIn, account, methods, status, notice }: {
 }
 
 /** Both, in one scroll: what the render test of every provider mode draws. */
-export function AccountSections({ signIn, account, methods, status, notice, signedInAgain }: {
+export function AccountSections({ signIn, account, methods, status, notice, signedInAgain, devices }: {
   signIn: AccountSignIn;
   account: AccountOverview;
   methods: SignInMethods;
   status: SecurityStatus;
   notice: string | null;
   signedInAgain: boolean;
+  devices: SignedInDevice[];
 }) {
   return (
     <>
-      <AccountProfile signIn={signIn} account={account} signedInAgain={signedInAgain} />
+      <AccountProfile signIn={signIn} account={account} signedInAgain={signedInAgain} devices={devices} />
       <AccountSecurity signIn={signIn} account={account} methods={methods} status={status} notice={notice} />
     </>
   );

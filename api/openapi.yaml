@@ -6266,6 +6266,37 @@ paths:
           $ref: "#/components/responses/Problem"
   # --- end khipu-private#270 ---
 
+  # --- #190 signed-in devices ---
+  /app-session:
+    delete:
+      operationId: endOwnAppSession
+      summary: Sign out of the Khipu app
+      description: |
+        Ends the App Session that makes the call: signing out on the phone. Its access
+        and refresh tokens stop working at once. It names no device, so it can reach no
+        other. Only an App Session may call it; any other token gets `403`, whatever its
+        Permissions. Listing devices and signing another one out is done in the app's
+        web page under Account. With `dry_run=true` nothing is ended.
+      tags: [Meta]
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+      responses:
+        "200":
+          description: This device is signed out.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Deleted"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+  # --- end #190 ---
+
   # --- #152 wrapped ---
   /wrapped/{year}:
     parameters:

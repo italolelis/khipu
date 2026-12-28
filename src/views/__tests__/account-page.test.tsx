@@ -30,11 +30,15 @@ mock.module("@/app/account/actions", {
     startGoogleLink: async () => ({ ok: true, url: "/" }),
   },
 } as unknown as Parameters<typeof mock.module>[1]);
+mock.module("@/app/account/devices/actions", {
+  [EXPORTS_KEY]: { signOutDevice: ok },
+} as unknown as Parameters<typeof mock.module>[1]);
 mockNavigation("/account");
 const { Profile } = await import("@/components/account/Profile");
 const { ManagedProfile } = await import("@/components/account/ManagedProfile");
 const { AccountSections } = await import("@/components/account/AccountSections");
 const { Security } = await import("@/components/account/Security");
+const { SignedInDevices } = await import("@/components/account/SignedInDevices");
 const { SaidLine } = await import("@/components/account/Said");
 const { REAUTH_DONE, REAUTH_DONE_MANAGED, SIGN_IN_AGAIN, reauthUrl } = await import("@/lib/auth/recent-sign-in");
 
@@ -258,13 +262,14 @@ test("the sign-in sections follow the configured provider", () => {
   const a = account({ factors: [totp, recovery] });
   const m = methods([password, passkey, google]);
   const draw = (signIn: Parameters<typeof AccountSections>[0]["signIn"], over = a, signedInAgain = false) => render(
-    <AccountSections signIn={signIn} account={over} methods={m} status={securityStatus(m, over)} notice={null} signedInAgain={signedInAgain} />);
+    <AccountSections signIn={signIn} account={over} methods={m} status={securityStatus(m, over)} notice={null} signedInAgain={signedInAgain} devices={[]} />);
 
   const oidc = draw({ mode: "oidc", home: "https://id.example/", profile: { email: "ana@example.test", emailVerified: true } });
   assert.match(text(oidc), /managed by your sign-in provider/i);
   assert.doesNotMatch(text(oidc), /sign-in & security|second step|add a passkey|set a password/i);
   assert.deepEqual([...oidc.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => text(m[1]!)),
     ["Save", "Sign out everywhere"], "two controls: the name's Save, and ending every session (ADR-0040)");
+  assert.match(text(oidc), /signed-in devices/i);
 
   const auth0 = draw({ mode: "auth0" });
   assert.match(text(auth0), /sign-in & security/i);
@@ -279,6 +284,7 @@ test("the sign-in sections follow the configured provider", () => {
 
   const none = draw({ mode: "single-user" }, account({ authEnabled: false, canEdit: false }));
   assert.match(text(none), /no sign-in set up/i);
+  for (const page of [auth0, none]) assert.match(text(page), /signed-in devices/i, "every mode lists devices (ADR-0045)");
   assert.doesNotMatch(text(none), /sign-in & security/i);
 });
 
@@ -289,7 +295,7 @@ test("sign out everywhere is offered wherever someone signs in, and says what it
   const a = account({ factors: [totp, recovery] });
   const m = methods([password, passkey, google]);
   const draw = (signIn: Parameters<typeof AccountSections>[0]["signIn"], over = a) => text(render(
-    <AccountSections signIn={signIn} account={over} methods={m} status={securityStatus(m, over)} notice={null} signedInAgain={false} />));
+    <AccountSections signIn={signIn} account={over} methods={m} status={securityStatus(m, over)} notice={null} signedInAgain={false} devices={[]} />));
   for (const signIn of [{ mode: "auth0" as const }, { mode: "oidc" as const, home: "https://id.example/", profile: { email: "ana@example.test", emailVerified: true } }]) {
     const page = draw(signIn);
     assert.match(page, /sign out everywhere/i, signIn.mode);
@@ -297,4 +303,18 @@ test("sign out everywhere is offered wherever someone signs in, and says what it
     assert.match(page, /every access token/i, signIn.mode);
   }
   assert.doesNotMatch(draw({ mode: "single-user" }, account({ authEnabled: false, canEdit: false })), /sign out everywhere/i);
+});
+
+test("SIGNED-IN DEVICES names each device, when it signed in and was last used, with Sign out on each", () => {
+  const at = (day: string) => Date.parse(`${day}T12:00:00Z`) / 1000;
+  const html = render(<SignedInDevices devices={[
+    { id: "a", deviceName: "Ana's phone", signedInAt: at("2026-10-01"), lastUsedAt: at("2026-10-09") },
+    { id: "b", deviceName: "Tablet", signedInAt: at("2026-09-02"), lastUsedAt: at("2026-09-02") },
+  ]} />);
+  assert.match(html, /datetime="2026-10-01"/i);
+  assert.match(html, /datetime="2026-10-09"/i);
+  assert.match(text(html), /Ana(&#x27;|')s phone.*Signed in.*last used/);
+  assert.equal(html.match(/data-record/g)?.length, 2, "a device is a record, not prose");
+  for (const name of ["phone", "Tablet"]) assert.match(html, new RegExp(`aria-label="Sign out [^"]*${name}"`));
+  assert.match(text(render(<SignedInDevices devices={[]} />)), /No device is signed in with the Khipu app\./);
 });

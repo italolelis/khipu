@@ -38,6 +38,10 @@ const WITHHELD: Record<string, string> = {
     "Exchanging a sign-in code for an App Session: the token endpoint runs it as SYSTEM on the proof it was sent, and a bearer has no code of its own to exchange.",
   endReusedAppSession:
     "Ending an App Session whose token was presented twice: Khipu's own reaction to a copied credential, run by the token endpoint, and a stolen token must not be able to sign its owner's devices out.",
+  listAppSessions:
+    "Listing signed-in devices: the inventory a thief would use to choose which device to sign out, shown to the owner on the web.",
+  endAppSession:
+    "Signing another device out: a stolen phone or token must not be able to lock its owner out. An App Session ends only itself, with `endOwnAppSession`.",
   generateBankApplicationKey:
     "Making the bank-connections key: the private half is stored sealed and is the master credential every bank read is signed with, and a stolen token must not be able to be the one that decides which key that is.",
   rotateBankApplicationKey:
@@ -95,6 +99,7 @@ const GROUPS: Record<string, "token management" | "Auth0 account security" | "cr
   listTokenChanges: "token management", revokeAllTokens: "token management",
   authorizeAppSession: "token management", createAppSession: "token management",
   endReusedAppSession: "token management",
+  listAppSessions: "token management", endAppSession: "token management",
   signOutEverywhere: "Auth0 account security",
   accountOverview: "Auth0 account security", changeName: "Auth0 account security",
   changeEmail: "Auth0 account security", requestPasswordReset: "Auth0 account security",

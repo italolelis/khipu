@@ -3245,6 +3245,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/app-session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Sign out of the Khipu app
+         * @description Ends the App Session that makes the call: signing out on the phone. Its access
+         *     and refresh tokens stop working at once. It names no device, so it can reach no
+         *     other. Only an App Session may call it; any other token gets `403`, whatever its
+         *     Permissions. Listing devices and signing another one out is done in the app's
+         *     web page under Account. With `dry_run=true` nothing is ended.
+         */
+        delete: operations["endOwnAppSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/wrapped/{year}": {
         parameters: {
             query?: never;
@@ -14413,6 +14437,36 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    endOwnAppSession: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description This device is signed out. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deleted"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
         };
     };
