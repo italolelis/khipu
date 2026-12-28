@@ -2026,6 +2026,32 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
 
+  /statement-institutions:
+    get:
+      operationId: listStatementInstitutions
+      summary: List the institutions whose Statements can be imported
+      description: |
+        Every institution whose exported file `POST /imports` reads, with the formats
+        each one accepts, so an import screen can show what works before an upload
+        fails. Send an entry's `id` as `source_id` to skip detection. Needs
+        `khipu.imports.read` (or `khipu.read`).
+      tags: [Imports]
+      security:
+        - bearerAuth: [khipu.imports.read]
+      responses:
+        "200":
+          description: The institutions.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatementInstitutionList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+
   /imports/{id}:
     parameters:
       - name: id
@@ -8486,6 +8512,36 @@ components:
           description: |
             The institution's id, such as `ing`, when you would rather name it than have
             Khipu detect it from the file.
+
+    StatementInstitution:
+      type: object
+      required: [id, name, formats]
+      properties:
+        id:
+          type: string
+          description: The Source's id, as `source_id` on `POST /imports`.
+        name:
+          type: string
+        country:
+          type: string
+          description: >-
+            Two-letter country code of the institution, or of the export that is read
+            where it differs by country. Absent when the format belongs to no country,
+            such as Khipu's own template.
+        formats:
+          type: array
+          items:
+            type: string
+            x-extensible-enum: [CSV, OFX, PDF]
+
+    StatementInstitutionList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/StatementInstitution"
 
     StagedImport:
       type: object

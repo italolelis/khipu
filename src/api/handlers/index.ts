@@ -25,7 +25,7 @@ import type { Handlers } from "../handler-types";
 import { getProfile, updateProfile } from "./profile";
 import { createAccount, deleteAccount, getAccount, getAccounts, updateAccount } from "./accounts";
 import { dismissJob, getJob, getJobResult, listJobs, requestPriceRefresh } from "./jobs";
-import { commitStagedImport, getStagedImport, stageImport } from "./imports";
+import { commitStagedImport, getStagedImport, listStatementInstitutions, stageImport } from "./imports";
 import { getNetWorth } from "./net-worth";
 import { getCashflow, getCashflowMonths, getCashPosition, getSignals } from "./cashflow";
 import {
@@ -114,6 +114,7 @@ export const handlers = {
   createAccount,
   updateAccount,
   deleteAccount,
+  listStatementInstitutions,
   stageImport,
   getStagedImport,
   commitStagedImport,
