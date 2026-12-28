@@ -43,6 +43,8 @@ export type ResponseObject = { description?: string; content?: MediaTypes };
 
 export type OperationObject = {
   operationId: string;
+  /** What a client can do once this operation exists; see `capabilitiesOf`. */
+  "x-capability"?: string;
   /** `[]` is the only way an operation is public; see `dispatch.ts`. */
   security?: unknown[];
   parameters?: (ParameterObject | Ref)[];
@@ -101,3 +103,17 @@ export const specText = (): string => read().text;
 
 /** The parsed document. Treat it as read-only. */
 export const loadSpec = (): OpenApiDocument => read().document;
+
+/**
+ * What this server can do for a client, as `GET /api/` announces it.
+ *
+ * READ OFF THE OPERATIONS, not kept in a list of its own and not configured. An
+ * operation in the spec has a handler or the build fails (`satisfies Handlers`),
+ * so a name appears with the code that serves it and cannot be claimed early.
+ * Whoever adds the operation a client needs marks it `x-capability: <name>`.
+ */
+export function capabilitiesOf(doc: OpenApiDocument): string[] {
+  const names = Object.values(doc.paths).flatMap((item) =>
+    METHODS.map((method) => item[method]?.["x-capability"]).filter((name) => name !== undefined));
+  return [...new Set(names)].sort();
+}

@@ -10,9 +10,13 @@ export interface paths {
         };
         /**
          * Start here
-         * @description The API's front door: its name, its version and where to find the reference
-         *     and the raw spec. Public, like the reference itself, so a client can discover
-         *     the rest before it holds a token.
+         * @description The API's front door: its name, the version of this contract, the server's
+         *     release, what the server can do, and where to find the reference and the raw
+         *     spec. Public, like the reference itself, so a client can discover the rest
+         *     before it holds a token. It says nothing about how the server is configured.
+         *
+         *     A client checks `capabilities` before it connects. A server that answers
+         *     without `server_version` predates both fields and has none of them.
          */
         get: operations["getApiRoot"];
         put?: never;
@@ -3153,6 +3157,20 @@ export interface components {
              * @example 0.1.0
              */
             version: string;
+            /**
+             * @description The Khipu release this server runs, semantic.
+             * @example 1.0.0
+             */
+            server_version: string;
+            /**
+             * @description What a client can do on this server beyond the base API, sorted. A name is
+             *     listed once the server has the operation it stands for, whatever its
+             *     configuration. Ignore names you do not know. Names in use are
+             *     `app_sessions` (sign in from a native app) and `native_bank_consent`
+             *     (connect a bank from one).
+             * @example []
+             */
+            capabilities: string[];
             /** @description Where to go next, as `rel` and `href`. */
             links: components["schemas"]["Link"][];
         };
