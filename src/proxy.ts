@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { APP_TOKEN_PATH } from "@/lib/auth/app-handoff";
 import { resolveAuthConfig } from "@/lib/auth/config";
 import { hostRefusal } from "@/lib/auth/hosts";
 import { oidcProxy } from "@/lib/auth/oidc";
@@ -206,6 +207,14 @@ export async function proxy(request: NextRequest) {
   if (request.nextUrl.pathname === "/account/security" && authConfig.mode !== "auth0") {
     return NextResponse.redirect(new URL("/account", request.nextUrl.origin));
   }
+  /* THE NATIVE APP'S TOKEN ENDPOINT, WHICH HAS NO COOKIE TO SHOW (ADR-0045). A redirect to
+     sign in would answer an app's refresh with a login page. One exact path: it takes a code
+     or a refresh token and decides on that alone. ONLY WHERE THERE IS A SIGN-IN: in
+     single-user mode it falls through to the host check below, or a page that rebinds its own
+     name could turn a code into an App Session. `/oauth/authorize` is not exempt anywhere: it
+     needs the session this file sends a visitor to get. */
+  const signsIn = authConfig.mode === "oidc" || authEnabled;
+  if (signsIn && request.nextUrl.pathname === APP_TOKEN_PATH) return NextResponse.next();
   /* One list of public pages for both providers. `/signup` is the exception under
      OIDC: it has no form there, so the adapter sends it on to the provider. */
   const isPublic = PUBLIC_PAGES.has(request.nextUrl.pathname);

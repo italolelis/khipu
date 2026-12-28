@@ -1011,9 +1011,9 @@ export const healthScores = sqliteTable(
  * that committed cannot lack one. Nothing else inserts here: a caller that could
  * is a caller able to forget, which is what the wrapper exists to remove.
  *
- * `actor` IS THE KIND (`SESSION`, `SYSTEM`, later `PAT` and `AUTH0_TOKEN`) AND
- * `actorId` IS WHICH ONE — null for kinds that are one thing, a token's id for
- * kinds that are many. Not a foreign key: the tokens table does not exist yet,
+ * `actor` IS THE KIND (`SESSION`, `SYSTEM`, `PAT`, `AUTH0_TOKEN`, `APP_SESSION`) AND
+ * `actorId` IS WHICH ONE — null for kinds that are one thing, a token's or an App
+ * Session's id for kinds that are many. Not a foreign key: it names rows of two tables,
  * and the row must outlive a revoked token, since "which token did this" is the
  * question the log is kept to answer. `target` is `<resource>:<id>`, or null.
  *
@@ -1070,6 +1070,91 @@ export const personalAccessTokens = sqliteTable(
   (t) => [
     uniqueIndex("pat_token_hash").on(t.tokenHash),
     index("pat_user").on(t.userId, t.createdAt),
+  ],
+);
+
+/**
+ * App Sessions: one device each, signed in through a native app. ADR-0045.
+ *
+ * A ROW AND NOT A STATELESS TOKEN, so one device can be signed out and stops on its
+ * next request. `signedInAt` is when the WEB SESSION that authorized it was created,
+ * copied once and never changed: it is what ADR-0040's cutoff is compared with and
+ * what the 90 days count from, so no refresh can make a device look newer than a
+ * "sign out everywhere".
+ *
+ * `signInMode` is the mode it was made in (`auth0`, `oidc`, `single-user`); under any
+ * other it does not count, or switching sign-in on would leave whoever had reached the
+ * open port signed in past the login that was added to keep them out.
+ *
+ * `expiresAt` is the newest refresh token's expiry, never past the 90 days. An ended or
+ * lapsed row is KEPT, like a revoked token's, so the audit log's `actor_id` still names
+ * a device; its tokens are not (`prune`).
+ */
+export const appSessions = sqliteTable(
+  "app_sessions",
+  {
+    id: text("id").primaryKey(),
+    userId: userId(),
+    deviceName: text("device_name").notNull(),
+    signInMode: text("sign_in_mode").notNull(),
+    signedInAt: integer("signed_in_at").notNull(),
+    lastUsedAt: integer("last_used_at").notNull(),
+    expiresAt: integer("expires_at").notNull(),
+    endedAt: integer("ended_at"),
+  },
+  (t) => [index("app_sessions_user").on(t.userId, t.signedInAt)],
+);
+
+/**
+ * The single-use codes a sign-in hands to the app. ADR-0045 § The handoff.
+ *
+ * `appSessionId` IS CHOSEN WHEN THE READER AUTHORIZES, before any App Session exists,
+ * so the audit row written in the browser names the device it let in. That is why it is
+ * not a foreign key. A used code is kept with its App Session: presented again it ends
+ * that App Session, which a deleted row could not say.
+ */
+export const appSessionCodes = sqliteTable(
+  "app_session_codes",
+  {
+    codeHash: text("code_hash").primaryKey(),
+    userId: userId(),
+    appSessionId: text("app_session_id").notNull(),
+    /** The PKCE S256 challenge: base64url of the verifier's SHA-256. */
+    codeChallenge: text("code_challenge").notNull(),
+    deviceName: text("device_name").notNull(),
+    signInMode: text("sign_in_mode").notNull(),
+    signedInAt: integer("signed_in_at").notNull(),
+    expiresAt: integer("expires_at").notNull(),
+    usedAt: integer("used_at"),
+  },
+  (t) => [index("app_session_codes_user").on(t.userId)],
+);
+
+/**
+ * Every token pair an App Session was issued, hashes only. ADR-0045 § Rotation.
+ *
+ * ALL OF THEM ARE KEPT WHILE THE APP SESSION LASTS, because a refresh token whose hash
+ * was deleted reads as unknown and not as reused, and reuse is what ends it.
+ * `state` is one of `unused`, `current`, `spent`, `replaced`; `domain/app-sessions.ts`
+ * says what each means and how a pair moves between them.
+ */
+export const appSessionTokens = sqliteTable(
+  "app_session_tokens",
+  {
+    id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+    userId: userId(),
+    appSessionId: text("app_session_id").notNull().references(() => appSessions.id, { onDelete: "cascade" }),
+    accessHash: text("access_hash").notNull(),
+    refreshHash: text("refresh_hash").notNull(),
+    state: text("state").notNull(),
+    accessExpiresAt: integer("access_expires_at").notNull(),
+    refreshExpiresAt: integer("refresh_expires_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("app_session_tokens_access").on(t.accessHash),
+    uniqueIndex("app_session_tokens_refresh").on(t.refreshHash),
+    index("app_session_tokens_session").on(t.appSessionId, t.state),
+    index("app_session_tokens_user").on(t.userId),
   ],
 );
 

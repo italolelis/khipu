@@ -68,6 +68,7 @@ import type { PensionStore } from "./pensions";
 import type { HealthScoreStore } from "./health-scores";
 import type { AuditWrites } from "./audit";
 import type { TokenWrites } from "./tokens";
+import type { AppSessionWrites } from "./app-sessions";
 import type { IdempotencyWrites } from "./idempotency";
 import type { StagedImportWrites } from "./staged-imports";
 /* --- end khipu-private#147 --- */
@@ -345,6 +346,8 @@ export interface Store {
 
   /** The owner's Personal Access Tokens. `./tokens.ts`; ADR-0010. */
   tokens: TokenWrites;
+  /** The owner's App Sessions, their codes and token pairs. `./app-sessions.ts`; ADR-0045. */
+  appSessions: AppSessionWrites;
   /** Idempotency keys and stored responses, used by the Operation wrapper only. `./idempotency.ts`; ADR-0009. */
   idempotency: IdempotencyWrites;
   /** Statements received and previewed, with their bytes, until committed or expired. `./staged-imports.ts`; khipu-private#249. */

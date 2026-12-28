@@ -28,6 +28,7 @@ import { dismissJob, getJob, getJobResult, listJobs, requestPriceRefresh } from 
 import { commitStagedImport, getStagedImport, listStatementInstitutions, stageImport } from "./imports";
 import { getNetWorth } from "./net-worth";
 import { getCashflow, getCashflowMonths, getCashPosition, getSignals } from "./cashflow";
+import { getMoneyFlow } from "./money-flow";
 import {
   acceptBudgets, clearBudget, getBudgets, setBudget, suggestBudgets,
 } from "./budgets";
@@ -36,7 +37,7 @@ import { createPension, deletePension, updatePension } from "./pensions";
 // --- end khipu-private#284 ---
 import {
   clearHoldingMarketValue, getAllocation, getDividendPayments, getDividends, getHoldings, getLots,
-  getPerformance, setHoldingMarketValue,
+  getPerformance, getPerformancePoints, setHoldingMarketValue,
 } from "./portfolio";
 import {
   clearSecuritySymbol, getBenchmark, getLivePrices, getSecurities, setBenchmark, setSecuritySymbol,
@@ -153,6 +154,7 @@ export const handlers = {
   clearHoldingMarketValue,
   getAllocation,
   getPerformance,
+  getPerformancePoints,
   getDividends,
   getDividendPayments,
   getLots,
@@ -231,6 +233,7 @@ export const handlers = {
   // --- khipu-private#252 cashflow, budgets ---
   getCashflowMonths,
   getCashflow,
+  getMoneyFlow,
   getSignals,
   getCashPosition,
   getBudgets,

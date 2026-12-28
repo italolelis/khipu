@@ -28,6 +28,12 @@ const WITHHELD: Record<string, string> = {
   listTokenChanges: "What a token changed: shown to the signed-in owner when deciding to revoke it.",
   revokeAllTokens:
     "Revoking every token at once: run by the account-security changes (ADR-0040), and a stolen token must not be able to lock its owner's other tokens out.",
+  authorizeAppSession:
+    "Letting a native app in (ADR-0045): it mints a credential that holds every Permission for 90 days, so a stolen token must not be able to turn itself into one.",
+  createAppSession:
+    "Exchanging a sign-in code for an App Session: the token endpoint runs it as SYSTEM on the proof it was sent, and a bearer has no code of its own to exchange.",
+  endReusedAppSession:
+    "Ending an App Session whose token was presented twice: Khipu's own reaction to a copied credential, run by the token endpoint, and a stolen token must not be able to sign its owner's devices out.",
   saveConnection:
     "Storing a Connection's credentials: a bank password handed to an agent passes through a model's context, and a stolen token must not be able to replace the key a sync runs on.",
   generateBankApplicationKey:
@@ -75,6 +81,8 @@ const WITHHELD: Record<string, string> = {
 const GROUPS: Record<string, "token management" | "Auth0 account security" | "credential storage"> = {
   createToken: "token management", listTokens: "token management", revokeToken: "token management",
   listTokenChanges: "token management", revokeAllTokens: "token management",
+  authorizeAppSession: "token management", createAppSession: "token management",
+  endReusedAppSession: "token management",
   signOutEverywhere: "Auth0 account security",
   accountOverview: "Auth0 account security", changeName: "Auth0 account security",
   changeEmail: "Auth0 account security", requestPasswordReset: "Auth0 account security",
@@ -151,7 +159,6 @@ test("NO sessionOnly OPERATION IS IN THE SPEC", async () => {
 
 const UI_ONLY: Record<string, string> = {
   getOverview: "The overview screen's composition of every gauge, chart and the health score. What an agent needs from it is served: the ranked signals by `GET /signals`, runway and idle cash by `GET /cash-position`, and the rest by the feature reads, each with its own Permission.",
-  getMoneyFlow: "The overview's money flow over a timeframe the screen's picker chose, with the picker's calendar: a composition for one control. An agent reads the same months from `GET /cashflow-months` and each month from `GET /cashflow-months/{month}`.",
   getFrame: "The dashboard chrome's counts behind the Sync button, the profile and the command palette's account names: layout data with no figure an agent cannot read from the feature reads (`GET /profile`, `GET /jobs`).",
   getOnboarding: "Where a new reader is in setup, as the checklist screen draws it: every step is a fact an agent reads from the feature resources.",
   getSettings: "One Settings panel's composition of connections, AI configuration or profile: each part has its own resource and Permission, and a token must not read the credential list through a screen's composition.",
