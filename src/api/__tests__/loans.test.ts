@@ -484,9 +484,17 @@ test("A LOAN DECLARES ITS DAY COUNT, AND A FORECAST ON AN ASSUMED ONE SAYS SO (#
   });
   assert.equal(((await patch("ACTUAL_360")).body as Dated).day_count, "ACTUAL_360");
   const declared = await schedule();
-  assert.ok(!declared.total_interest.derived_from!.some((s) => s.includes("assumed")));
+  assert.ok(!declared.total_interest.derived_from!.some((s) => s.includes("assumed because the loan declares")));
+  assert.ok(declared.total_interest.derived_from!.some((s) => s.includes("act/360")),
+    "a declared convention is named, so the schedule reads on its own");
   assert.ok(declared.total_interest.value!.amount > assumed.total_interest.value!.amount,
     "act/360 charges more days than 30/360");
+
+  /* HOW THE FIRST PERIOD WAS CHARGED is said too: whole where no payout is recorded,
+     and with what is left out where one predates the period. */
+  const says = async (what: RegExp) =>
+    (await schedule()).total_interest.derived_from!.some((s) => what.test(s));
+  assert.equal(await says(/no payout date is recorded/), !loan.events.some((e) => e.kind === "DISBURSEMENT"));
 
   assert.equal((await patch("LUNAR")).status, 422);
   assert.equal(((await patch(null)).body as Dated).day_count, undefined, "null takes the declaration back");

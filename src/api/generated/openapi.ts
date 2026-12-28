@@ -7481,7 +7481,8 @@ export interface components {
         /**
          * @description A derived plan, or the reason there is none, never both and never neither.
          *     `KNOWN` carries `yearly` and the totals; `WITHHELD` carries `reason` and
-         *     `reason_code`.
+         *     `reason_code`. The totals' `derived_from` names the day count they use and how the
+         *     first period was charged.
          */
         LoanSchedule: {
             status: string;

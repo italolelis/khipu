@@ -65,13 +65,13 @@ export type Method = "annuity" | "constant-principal" | "bullet";
  * the loan's own row and schedule say it was assumed.
  *
  * THESE THREE ARE NOT A CLAIM TO MATCH EVERY LENDER. #42 records one whose full
- * month came in about 0.4% under 30/360, which none of them reproduces. The cause is
- * not known, so no factor is applied for it: one fitted to a single statement would
+ * month came in slightly under 30/360, which none of them reproduces. The cause is not
+ * known, so no factor is applied for it: one fitted to a single statement would
  * be wrong for every other loan and look like knowledge.
  */
 export type DayCount = "thirty-360" | "actual-360" | "actual-365";
 
-/** What a loan that declares no convention is forecast on. The label, form, API and glossary name it in words. */
+/** What a loan that declares no convention is forecast on. Screens and the API name it through `labels.ts`. */
 export const ASSUMED_DAY_COUNT: DayCount = "thirty-360";
 
 /** A payment the borrower has already made outside the schedule. */
@@ -173,7 +173,7 @@ const actualDays = (from: string, to: string) =>
 
 /**
  * The days of interest in the period ending on `due`, and in the part of it after
- * a payout on `drawnOn`.
+ * a date in it: a payout, or the end of the commitment-free period.
  *
  * THE PAYOUT DAY ITSELF IS NOT COUNTED and the due date is. One end of a period has
  * to be left out or consecutive periods count their shared day twice, and this is
@@ -187,13 +187,17 @@ const actualDays = (from: string, to: string) =>
  * loan due on the 31st would otherwise get a 28-day February. `anchor` is the day of
  * the month the loan is due on, which `due` has lost where the month was too short
  * for it; the last day of February counts as the 30th, as the convention has it.
+ *
+ * THE OPENING DAY IS COMPARED AS A DATE, BEFORE ANY DAY IS COUNTED. That February rule
+ * otherwise reads a payout on the 28th, for a loan due on the 28th, as two days late
+ * for a period it was there for from the start.
  */
 function periodDays(convention: DayCount, firstPaymentOn: string, i: number) {
   const opens = addMonths(firstPaymentOn, i - 1);
   const due = addMonths(firstPaymentOn, i);
   if (convention !== "thirty-360") {
     const full = actualDays(opens, due);
-    return { full, after: (drawnOn: string) => Math.min(actualDays(drawnOn, due), full) };
+    return { full, after: (since: string) => Math.min(Math.max(actualDays(since, due), 0), full) };
   }
   const anchor = Math.min(Number(firstPaymentOn.slice(8, 10)), 30);
   const dayOf = (iso: string) => {
@@ -203,8 +207,8 @@ function periodDays(convention: DayCount, firstPaymentOn: string, i: number) {
   const months = (iso: string) => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7));
   return {
     full: 30,
-    after: (drawnOn: string) => Math.min(Math.max(
-      (months(due) - months(drawnOn)) * 30 + anchor - dayOf(drawnOn), 0), 30),
+    after: (since: string) => since <= opens ? 30 : Math.min(Math.max(
+      (months(due) - months(since)) * 30 + anchor - dayOf(since), 0), 30),
   };
 }
 
@@ -256,6 +260,26 @@ export function drawdowns(terms: LoanTerms): Disbursement[] {
   return (terms.commitmentRate ?? 0) > 0
     ? []
     : [{ date: terms.firstPaymentOn, amount: terms.principal }];
+}
+
+/**
+ * How the first period came to be charged, where that is not simply the days since a
+ * recorded payout. Null when it is.
+ *
+ *   assumed-full   no payout is recorded, so its date is not known and the period is
+ *                  charged whole.
+ *   capped         a payout is recorded from before the first period opened, and the
+ *                  schedule charges nothing for the time before `from`.
+ *
+ * DECIDED HERE because both are this file's own rules, and a total resting on one has
+ * to be able to say so.
+ */
+export type FirstPeriod = { basis: "assumed-full" } | { basis: "capped"; from: string } | null;
+
+export function firstPeriod(terms: LoanTerms): FirstPeriod {
+  if (!terms.disbursements?.length) return { basis: "assumed-full" };
+  const from = addMonths(terms.firstPaymentOn, -1);
+  return drawdowns(terms)[0]!.date < from ? { basis: "capped", from } : null;
 }
 
 /**
@@ -342,13 +366,16 @@ export function schedule(terms: LoanTerms): Instalment[] {
     const factor = terms.indexFactor?.(month(date)) ?? 1;
     const indexation = round(balance * (factor - 1));
     balance += indexation;
+    // The correction on a draw is no older than the draw, so its late part grows with it.
+    late *= factor;
 
     // This period in months of the convention's year: exactly 1 on 30/360.
     const accrual = days.full / (YEAR_DAYS[dayCount] / 12);
     const interest = round((balance - late) * rate * accrual);
-    const undrawn = Math.max(facility - drawn, 0) + lateUndrawn;
+    /* WHAT IS STILL UNDRAWN PAYS FOR THE CHARGEABLE DAYS ONLY, as `lateUndrawn` does. The
+       period the free months end in used to be billed whole here. */
+    const undrawn = Math.max(facility - drawn, 0) * (chargeable / days.full) + lateUndrawn;
     const commitmentFee = commitmentRate > 0
-      && (!terms.commitmentFreeUntil || date > terms.commitmentFreeUntil)
       ? round(((undrawn * (commitmentRate / 100)) / 12) * accrual)
       : 0;
 

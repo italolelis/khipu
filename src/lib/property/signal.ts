@@ -4,7 +4,7 @@ import { addDays, daysBetween } from "@/lib/subscriptions/cadence";
 import type { Signal } from "@/lib/signals";
 import type { InstalmentView, LoanView, PropertyView } from ".";
 import { costKind } from "./kinds";
-import { INSTALMENT_KIND_LABEL, refinancingSoon } from "./labels";
+import { INSTALMENT_KIND_LABEL, dayCountBasis, refinancingSoon } from "./labels";
 
 /* ---------------------------------------------------------------------------
    Property, as findings on the overview: money already late, a fixed rate
@@ -53,7 +53,7 @@ import { INSTALMENT_KIND_LABEL, refinancingSoon } from "./labels";
 --------------------------------------------------------------------------- */
 
 export type LoanSignalInput =
-  Pick<LoanView, "id" | "name" | "currency" | "fixedUntil" | "balanceAtFixedEnd">;
+  Pick<LoanView, "id" | "name" | "currency" | "fixedUntil" | "balanceAtFixedEnd" | "dayCount">;
 
 export type InstalmentSignalInput = Pick<
   InstalmentView, "id" | "kind" | "dueOn" | "baseAmount" | "currency" | "indexed" | "indexCode" | "state"
@@ -176,7 +176,7 @@ function rateSignals(loans: LoanSignalInput[], place: RatePlace, asOf: string): 
       severity: date <= highBy ? "high" : "medium",
       basedOn: [
         `fixed until ${date}`,
-        ...(balance !== undefined ? [`balance on that date ${fmt(balance, l.currency)}`] : []),
+        ...(balance !== undefined ? [`balance on that date ${fmt(balance, l.currency)}`, dayCountBasis(l.dayCount)] : []),
       ],
     });
   }

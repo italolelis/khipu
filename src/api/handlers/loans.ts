@@ -32,6 +32,7 @@ import type {
 import {
   addInstalment as addInstalmentOp, addInstalmentSeries as addInstalmentSeriesOp,
   addLoanEvent as addLoanEventOp, closeLoan as closeLoanOp, createLoan as createLoanOp,
+  dayCountBasis, forecastBasis,
   getLoan as getLoanOp, getLoans as getLoansOp, getLoanSchedule as getLoanScheduleOp,
   linkInstalmentPayment as linkInstalmentPaymentOp, listInstalments as listInstalmentsOp,
   removeInstalment as removeInstalmentOp, removeLoan as removeLoanOp,
@@ -96,13 +97,8 @@ function instalmentInput<T>(body: object): T {
 
 const DERIVED_BALANCE = { derivedFrom: ["the loan's terms and events, recomputed today"] };
 
-/** The same, for a figure that forecasts interest: it names a convention nobody declared. */
-const forecast = (l: LoanRecord) => l.dayCount ? DERIVED_BALANCE : {
-  derivedFrom: [
-    ...DERIVED_BALANCE.derivedFrom,
-    "interest counted 30/360, which is assumed because the loan declares no day_count",
-  ],
-};
+/** The same, for a figure that forecasts interest: what that forecast rests on goes with it. */
+const forecast = (...basis: string[]) => ({ derivedFrom: [...DERIVED_BALANCE.derivedFrom, ...basis] });
 
 export function loanToWire(l: LoanRecord): S["Loan"] {
   const cur = l.currency;
@@ -112,14 +108,14 @@ export function loanToWire(l: LoanRecord): S["Loan"] {
     facility: money(l.facility, cur),
     drawn: moneyFigure(l.drawn, cur, { derivedFrom: ["disbursement events dated up to today"] }),
     assumed_drawn_on: l.assumedDrawnOn,
-    outstanding: moneyFigure(l.outstanding, cur, l.termMonths && l.firstPaymentOn ? forecast(l) : DERIVED_BALANCE),
+    outstanding: moneyFigure(l.outstanding, cur, l.termMonths && l.firstPaymentOn ? forecast(dayCountBasis(l.dayCount)) : DERIVED_BALANCE),
     // The rates and allowance below are TERMS the owner typed from the contract (inputs), not figures Khipu worked out, so they are plain numbers.
     annual_rate_pct: l.annualRate, method: up(l.method),
     day_count: l.dayCount ? up(l.dayCount) : undefined,
     term_months: l.termMonths, first_payment_on: l.firstPaymentOn,
     interest_only_months: l.interestOnlyMonths, fixed_until: l.fixedUntil,
     balance_at_fixed_end: l.balanceAtFixedEnd === undefined
-      ? undefined : moneyFigure(l.balanceAtFixedEnd, cur, forecast(l)),
+      ? undefined : moneyFigure(l.balanceAtFixedEnd, cur, forecast(dayCountBasis(l.dayCount))),
     next_payment: l.nextPayment
       ? { date: l.nextPayment.date, amount: money(l.nextPayment.amount, cur) } : undefined,
     monthly_fees: l.monthlyFees === null ? undefined : money(l.monthlyFees, cur),
@@ -161,16 +157,17 @@ const NO_SCHEDULE = {
 } as const;
 
 export const getLoanSchedule: Handler<"getLoanSchedule"> = async ({ ctx, path, query }) => {
-  const c = need(ctx);
-  const loan = await getLoanOp(c, { id: path.id });
-  const view = await getLoanScheduleOp(c, { id: path.id, year: query.year });
+  /* ONE READ. The loan used to be fetched beside its schedule for the currency and the day
+     count, and an edit between the two named a convention the totals were not on. */
+  const view = await getLoanScheduleOp(need(ctx), { id: path.id, year: query.year });
   if (view.withheld) {
     return {
       status: 200,
       body: { status: "WITHHELD", reason: NO_SCHEDULE[view.withheld], reason_code: up(view.withheld) as "NO_TERMS" },
     };
   }
-  const cur = loan.currency;
+  const cur = view.currency;
+  const basis = forecast(...forecastBasis(view));
   const m = (n: number) => money(n, cur);
   return {
     status: 200,
@@ -185,8 +182,8 @@ export const getLoanSchedule: Handler<"getLoanSchedule"> = async ({ ctx, path, q
         principal: m(r.principal), extra: m(r.extra), commitment_fee: m(r.commitmentFee),
         fees: m(r.fees), payment: m(r.payment), closing: m(r.closing),
       })),
-      total_interest: moneyFigure(view.totalInterest, cur, forecast(loan)),
-      total_cost_of_credit: moneyFigure(view.totalCostOfCredit, cur, forecast(loan)),
+      total_interest: moneyFigure(view.totalInterest, cur, basis),
+      total_cost_of_credit: moneyFigure(view.totalCostOfCredit, cur, basis),
     },
   };
 };

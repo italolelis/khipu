@@ -17,7 +17,9 @@ import { memo } from "@/lib/cache";
 import { daysBetween } from "@/lib/subscriptions/cadence";
 import { getBaseCurrency } from "@/lib/profile";
 import { isKnownCurrency } from "@/lib/money/currency";
-import { balanceAt, drawdowns, schedule, type DayCount, type LoanTerms, type Method } from "./schedule";
+import {
+  balanceAt, drawdowns, firstPeriod, schedule, type DayCount, type FirstPeriod, type LoanTerms, type Method,
+} from "./schedule";
 import { addMonths } from "@/lib/holding-period";
 import { COST_KINDS, costKind, purposeOf, type CostPurpose } from "./kinds";
 import { detectInstalmentSeries, type InstalmentProposal } from "./series";
@@ -1671,6 +1673,12 @@ export type LoanYear = {
  */
 export type LoanScheduleView =
   | {
+      /* WHAT THE FIGURES WERE WORKED OUT ON, from the same read as the figures. Taken
+         from a separately fetched loan, an edit between the two puts one convention's
+         name over another's totals. */
+      currency: string;
+      dayCount: DayCount | null;
+      firstPeriod: FirstPeriod;
       yearly: LoanYear[];
       /** Only the year that was asked for. Empty otherwise — see the header. */
       months: ReturnType<typeof schedule>;
@@ -1686,6 +1694,9 @@ export type LoanScheduleView =
        * so there is no instalment to quote.
        */
       withheld: "no-terms" | "nothing-drawn";
+      currency?: never;
+      dayCount?: never;
+      firstPeriod?: never;
       yearly?: never;
       months?: never;
       totalInterest?: never;
@@ -1743,6 +1754,9 @@ export async function loanSchedule(
   }
 
   return {
+    currency: loan.currency,
+    dayCount: loan.dayCount as DayCount | null,
+    firstPeriod: firstPeriod(terms),
     yearly: [...byYear.values()],
     months: year == null ? [] : rows.filter((r) => r.date.startsWith(String(year))),
     totalInterest: round(rows.reduce((n, r) => n + r.interest, 0)),

@@ -5,8 +5,8 @@ import { Loader2 } from "lucide-react";
 import { DataTable } from "@/components/ui/data-table";
 import { ExpandableRow } from "@/components/ui/section";
 import { Money } from "@/components/ui/money";
-import type { LoanScheduleView, LoanView } from "@/lib/property";
-import { dayCountNote } from "@/lib/property/labels";
+import type { LoanScheduleView } from "@/lib/property";
+import { forecastBasis } from "@/lib/property/labels";
 import { fetchLoanSchedule } from "@/app/property/loan-actions";
 import { Dt } from "@/components/ui/date-text";
 
@@ -57,9 +57,15 @@ const NO_PLAN: Record<NonNullable<LoanScheduleView["withheld"]>, string> = {
     + " re-quotes at completion.",
 };
 
-export function LoanSchedule({ loanId, currency, dayCount }: {
-  loanId: number; currency: string; dayCount: LoanView["dayCount"];
-}) {
+/** A basis as a sentence. The list is written to be read in the API's `derived_from` too. */
+const sentence = (s: string) => `${s[0]!.toUpperCase()}${s.slice(1)}.`;
+
+/**
+ * MOUNT IT WITH A KEY THAT CHANGES WITH THE LOAN'S TERMS AND EVENTS. It fetches once, when it
+ * mounts, and the buttons that edit the loan sit in the same open row: without the key a
+ * saved change left the old totals and months on screen.
+ */
+export function LoanSchedule({ loanId, currency }: { loanId: number; currency: string }) {
   const [view, setView] = useState<LoanScheduleView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Set<number>>(new Set());
@@ -124,7 +130,7 @@ export function LoanSchedule({ loanId, currency, dayCount }: {
           <> · <Money n={view.totalCostOfCredit} currency={currency} /> including fees and commitment charges</>
         )}
       </p>
-      <p className="text-[12px] text-muted-foreground">{dayCountNote(dayCount)}</p>
+      <p className="text-[12px] text-muted-foreground">{forecastBasis(view).map(sentence).join(" ")}</p>
 
       {view.yearly.map((y) => (
         <ExpandableRow

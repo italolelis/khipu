@@ -35,6 +35,7 @@ import type {
   PropertyView, UnlinkedInstalment, ValuationInput, ValuationView,
 } from "@/lib/property";
 import { valuationConflicts, type ValuationConflict } from "@/lib/property/conflicts";
+import { dayCountBasis, forecastBasis } from "@/lib/property/labels";
 import {
   costOptions, propertyFormOptions, type CostOptions, type PropertyFormOptions,
 } from "@/lib/property/options";
@@ -53,6 +54,8 @@ export type {
   LoanEventInput, LoanInput, LoanScheduleView, LoanView, PropertyInput, PropertyRow,
   ValuationConflict, ValuationInput, ValuationView,
 };
+/** What a loan's forecast rests on, in the words the screen uses. */
+export { dayCountBasis, forecastBasis };
 
 /* -------------------------------- refusals -------------------------------- */
 

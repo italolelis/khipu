@@ -378,3 +378,47 @@ test("a short first period costs less interest and changes nothing after it", ()
   assert.equal(short[0]!.interest, 500.5);
   assert.deepEqual(short.slice(1), full.slice(1));
 });
+
+test("a payout on the day the first period opens is charged the whole period", () => {
+  /* The end-of-February rule read 28 February as the 30th here too, so a payout on
+     the opening day itself lost two days, and one made a day EARLIER cost more. */
+  const first = (drawnOn: string, firstPaymentOn: string) => schedule({
+    principal: 120_000, annualRate: 3, termMonths: 24, interestOnlyMonths: 12,
+    firstPaymentOn, method: "annuity", disbursements: [{ date: drawnOn, amount: 120_000 }],
+  })[0]!.interest;
+  // 120,000 × 3% × 30/360.
+  assert.equal(first("2026-02-28", "2026-03-28"), 300);
+  assert.equal(first("2028-02-29", "2028-03-29"), 300, "leap year");
+  assert.equal(first("2026-02-28", "2026-03-31"), 300, "due at month end");
+  // The day after it opens: 27 of 30.
+  assert.equal(first("2026-03-01", "2026-03-28"), 270);
+});
+
+test("an indexed draw is charged for its days and no others", () => {
+  const first = (drawnOn: string) => schedule({
+    principal: 120_000, annualRate: 3, termMonths: 24, interestOnlyMonths: 12,
+    firstPaymentOn: "2026-04-15", method: "annuity", indexFactor: () => 1.01,
+    disbursements: [{ date: drawnOn, amount: 120_000 }],
+  })[0]!.interest;
+  assert.equal(first("2026-04-15"), 0, "paid out on the due date: no days, so no interest on its correction");
+  // 121,200 × 3% × 15/360, and × 30/360.
+  assert.equal(first("2026-03-30"), 151.5);
+  assert.equal(first("2026-03-15"), 303);
+});
+
+test("money still undrawn pays commitment only for the days after the free period", () => {
+  const may = (over: Partial<LoanTerms>) => schedule({
+    principal: 120_000, annualRate: 3, termMonths: 24, interestOnlyMonths: 12,
+    firstPaymentOn: "2026-04-30", method: "annuity", commitmentRate: 3, ...over,
+  })[1]!.commitmentFee;
+  // 120,000 × 3% × 30/360, then the ten days after the 20th.
+  assert.equal(may({}), 300);
+  assert.equal(may({ commitmentFreeUntil: "2026-05-20" }), 100);
+  assert.equal(may({ commitmentFreeUntil: "2026-05-30" }), 0, "free to the due date");
+  assert.equal(may({ commitmentFreeUntil: "2026-08-15" }), 0, "and beyond it");
+  assert.equal(may({ commitmentFreeUntil: "2026-08-15", dayCount: "actual-365" }), 0);
+  // Half drawn on the 25th: 60,000 for all ten chargeable days, 60,000 for five of them.
+  assert.equal(may({
+    commitmentFreeUntil: "2026-05-20", disbursements: [{ date: "2026-05-25", amount: 60_000 }],
+  }), 75);
+});

@@ -9,7 +9,7 @@ import { NumberInput } from "@/components/ui/number-input";
 import { DateInput } from "@/components/ui/date-input";
 import { Callout, Empty, ExpandableRow, Section } from "@/components/ui/section";
 import { Money } from "@/components/ui/money";
-import { METHOD_LABEL } from "@/lib/property/labels";
+import { DAY_COUNT_ASSUMED, METHOD_LABEL } from "@/lib/property/labels";
 import type { LoanView } from "@/lib/property";
 import type { CurrencyOption } from "@/lib/money/currency";
 import { LoanDialog } from "@/components/property/LoanDialog";
@@ -125,7 +125,7 @@ export function PropertyLoans({ propertyId, currency, currencies, loans, onFlash
                     ? <>next <Money n={l.nextPayment.amount} currency={l.currency} /> on {l.nextPayment.date}</>
                     : null,
                   // The forecast rests on a convention nobody declared; the schedule says more.
-                  l.nextPayment && !l.dayCount ? "30/360 assumed" : null,
+                  l.nextPayment && !l.dayCount ? DAY_COUNT_ASSUMED : null,
                 ])}
                 trailing={
                   <span className="flex flex-col items-end">
@@ -138,7 +138,9 @@ export function PropertyLoans({ propertyId, currency, currencies, loans, onFlash
               >
                 <div className="flex flex-col gap-3">
                   {l.drawn === 0 && <Undrawn loan={l} />}
-                  <LoanSchedule loanId={l.id} currency={l.currency} dayCount={l.dayCount} />
+                  {/* KEYED ON THE WHOLE LOAN, events included, so a saved edit works the
+                      schedule out again. See `LoanSchedule`. */}
+                  <LoanSchedule key={JSON.stringify(l)} loanId={l.id} currency={l.currency} />
 
                   {l.events.length > 0 && (
                     <ul className="flex flex-col gap-1 text-[12px]">
@@ -228,7 +230,7 @@ export function PropertyLoans({ propertyId, currency, currencies, loans, onFlash
  * withholds itself in the third case below, because an instalment cannot be
  * quoted before the drawdown — but Bereitstellungszinsen are charged monthly on
  * the undrawn facility and are a real, deductible cost that most models never
- * show at all. A month and a date is defensible; the whole-life total this
+ * show at all. The next charge and its date is defensible; the whole-life total this
  * replaced was not.
  *
  * THREE REASONS NOTHING IS DRAWN, AND THEY ARE NOT THE SAME SENTENCE. A tranche
@@ -280,11 +282,11 @@ function Undrawn({ loan }: { loan: LoanView }) {
           </p>
           {loan.commitmentRate && loan.nextPayment ? (
             <p>
-              Waiting is not free: the undrawn facility costs{" "}
-              <Money n={loan.nextPayment.amount} currency={loan.currency} /> a month in commitment charges from{" "}
+              Waiting is not free: the next commitment charge on the undrawn facility is{" "}
+              <Money n={loan.nextPayment.amount} currency={loan.currency} />, due{" "}
               <Dt iso={loan.nextPayment.date} />, at {loan.commitmentRate}% a year on what has not
-              been handed over. That is the whole cost of holding it undrawn, and it is the only
-              payment this loan has until a tranche arrives.
+              been handed over. Later charges can differ with the days in each period. They are the
+              only payments this loan has until a tranche arrives.
             </p>
           ) : null}
         </>

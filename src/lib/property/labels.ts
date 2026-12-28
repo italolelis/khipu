@@ -12,7 +12,7 @@
 --------------------------------------------------------------------------- */
 
 import type { CostPurpose } from "./kinds";
-import type { DayCount, Method } from "./schedule";
+import { ASSUMED_DAY_COUNT, type DayCount, type FirstPeriod, type Method } from "./schedule";
 import type { InstalmentKind, InstalmentState } from ".";
 import type { PropertyStatus } from ".";
 
@@ -108,18 +108,29 @@ export const DAY_COUNT_CHOICES: Array<{ value: DayCount; label: string }> = [
   { value: "actual-365", label: "act/365 — calendar days over 365" },
 ];
 
+/** Short enough to sit beside one figure. From the engine's own default, never retyped. */
+export const DAY_COUNT_ASSUMED = `${DAY_COUNT_LABEL[ASSUMED_DAY_COUNT]} assumed`;
+
+/** How a forecast's interest was counted. AN ASSUMPTION IS NAMED AS ONE: every figure rests on it. */
+export const dayCountBasis = (dayCount: DayCount | null): string => dayCount
+  ? `interest counted ${DAY_COUNT_LABEL[dayCount]}, as the loan declares`
+  : `interest counted ${DAY_COUNT_LABEL[ASSUMED_DAY_COUNT]}, which is assumed because the loan declares no`
+    + " day count, so the lender's own figures may differ";
+
 /**
- * The line saying how a schedule's interest was counted.
+ * Everything a schedule's totals rest on that the reader did not enter.
  *
- * AN ASSUMPTION IS NAMED AS ONE. A loan that declares no convention is still
- * forecast, and the difference between that and the contract's own rule is a
- * difference in every figure under this line.
+ * ONE LIST FOR THE SCREEN AND THE API, so neither can disclose less than the other.
  */
-export function dayCountNote(dayCount: DayCount | null): string {
-  return dayCount
-    ? `Interest counted ${DAY_COUNT_LABEL[dayCount]}, as this loan declares.`
-    : "Interest counted 30/360, which is assumed: this loan declares no day-count convention, so"
-      + " the lender's own figures may differ.";
+export function forecastBasis(plan: { dayCount: DayCount | null; firstPeriod: FirstPeriod }): string[] {
+  const out = [dayCountBasis(plan.dayCount)];
+  if (plan.firstPeriod?.basis === "assumed-full") {
+    out.push("the first period is charged in full, because no payout date is recorded");
+  } else if (plan.firstPeriod?.basis === "capped") {
+    out.push(`interest before ${plan.firstPeriod.from} is not included: the first payout is more than one`
+      + " period before the first payment, and whether the lender billed that time separately is not known");
+  }
+  return out;
 }
 
 /**

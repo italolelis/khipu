@@ -6,7 +6,7 @@ import {
   listProperties, loanPayments, loanSchedule, updateLoan,
   type LoanScheduleView,
 } from "@/lib/property";
-import { refinancingSoon } from "@/lib/property/labels";
+import { forecastBasis, refinancingSoon } from "@/lib/property/labels";
 
 /* ---------------------------------------------------------------------------
    Borrowed money, and the balance that is never stored.
@@ -46,6 +46,7 @@ const only = async (id: number) =>
 function derived(view: LoanScheduleView) {
   assert.equal(view.withheld, undefined, `expected a plan, withheld as "${view.withheld}"`);
   return {
+    currency: view.currency!, dayCount: view.dayCount!, firstPeriod: view.firstPeriod!,
     yearly: view.yearly!, months: view.months!,
     totalInterest: view.totalInterest!, totalCostOfCredit: view.totalCostOfCredit!,
   };
@@ -431,6 +432,31 @@ test("a loan may exist without a property, and does not appear on one", async ()
   assert.ok(
     derived(await loanSchedule(scope, car)).yearly.length > 0, "but it still has a schedule",
   );
+});
+
+test("a schedule carries what it was worked out on, and says it", async () => {
+  /* FROM THE SAME READ AS THE FIGURES. The screen used to label them from its own copy
+     of the loan, so an edit could put one convention's name over another's totals. */
+  const plan = async (dates: string[], dayCount: "actual-360" | null) => {
+    const id = await addLoan(scope, {
+      propertyId: null, name: "Basis", principal: 100_000, currency: "EUR", annualRate: 3, method: "annuity",
+      termMonths: 120, firstPaymentOn: "2026-03-28", dayCount,
+    });
+    for (const date of dates) await addLoanEvent(scope, { loanId: id, kind: "disbursement", date, amount: 50_000 });
+    return derived(await loanSchedule(scope, id));
+  };
+
+  const plain = await plan([], null);
+  assert.deepEqual([plain.currency, plain.dayCount, plain.firstPeriod], ["EUR", null, { basis: "assumed-full" }]);
+  assert.match(forecastBasis(plain).join("; "), /30\/360, which is assumed.*charged in full.*no payout date/);
+
+  const dated = await plan(["2026-02-28", "2026-03-10"], "actual-360");
+  assert.equal(dated.firstPeriod, null, "opening day: the days since it are the period");
+  assert.deepEqual(forecastBasis(dated), ["interest counted act/360, as the loan declares"]);
+
+  const early = await plan(["2025-12-01"], null);
+  assert.deepEqual(early.firstPeriod, { basis: "capped", from: "2026-02-28" });
+  assert.match(forecastBasis(early).join("; "), /before 2026-02-28 is not included/);
 });
 
 test("the refinancing notice covers a year ahead and says nothing beyond it", () => {
