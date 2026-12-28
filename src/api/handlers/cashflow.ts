@@ -22,7 +22,7 @@
 --------------------------------------------------------------------------- */
 import {
   getCashflow as getCashflowOp, getCashflowMonths as getCashflowMonthsOp,
-  getCashPosition as getCashPositionOp, getSignals as getSignalsOp,
+  getCashPosition as getCashPositionOp, getSignals as getSignalsOp, type MonthFigures,
 } from "@/services/cashflow";
 import type { Signal } from "@/lib/signals";
 import { ApiProblem } from "../problem";
@@ -31,14 +31,60 @@ import { need, type Handler } from "../handler-types";
 
 const coverage = (c: string) => (c === "partial" ? "PARTIAL" : "FULL") as "FULL" | "PARTIAL";
 
-export const getCashflowMonths: Handler<"getCashflowMonths"> = async ({ ctx }) => {
-  const months = await getCashflowMonthsOp(need(ctx), undefined);
+/** Three years: how far back the money flow reaches too (`lib/money-flow-read.ts`). */
+const MAX_RANGE_MONTHS = 36;
+
+const monthNumber = (id: string) => Number(id.slice(0, 4)) * 12 + Number(id.slice(5)) - 1;
+
+/** The range a list query asks for, or undefined for the plain list. Half a range is not guessed at. */
+function rangeOf(from: string | undefined, to: string | undefined) {
+  if (from === undefined && to === undefined) return undefined;
+  if (from === undefined || to === undefined) {
+    throw new ApiProblem("invalid-request", "Give `from` and `to` together, or neither.");
+  }
+  if (from > to) throw new ApiProblem("invalid-request", "`from` is after `to`.");
+  if (monthNumber(to) - monthNumber(from) >= MAX_RANGE_MONTHS) {
+    throw new ApiProblem("invalid-request", `A range covers at most ${MAX_RANGE_MONTHS} months.`);
+  }
+  return { from, to };
+}
+
+/** One month in full: what `GET /cashflow-months/{month}` answers, and what a range carries per month. */
+function monthToWire({ period: p, metrics: m, variance, currency: cur }: MonthFigures) {
+  return {
+    id: p.id, label: p.label, coverage: coverage(p.coverage), coverage_note: p.coverageNote ?? null,
+    derived: p.derived, base_currency: cur,
+    net_income: moneyFigure(p.netIncome, cur),
+    spending: {
+      fixed: moneyFigure(m.fixed, cur), invest: moneyFigure(m.invest, cur),
+      variable: moneyFigure(m.variable, cur), total: moneyFigure(m.spend, cur),
+      surplus: moneyFigure(m.surplus, cur),
+    },
+    savings_rate: numberFigure(m.savingsWithheld ? { withheld: m.savingsWithheld } : m.savingsRate),
+    net_sales: money(p.netSales ?? 0, cur),
+    own_transfers: { in: money(p.ownTransfers?.in ?? 0, cur), out: money(p.ownTransfers?.out ?? 0, cur) },
+    income_sources: (p.income ?? []).map((i) => ({ source: i.source, amount: money(i.amount, cur) })),
+    budget_variance: variance.map((v) => ({
+      category_id: v.categoryId, name: v.category, limit: money(v.monthly, cur),
+      actual: money(v.actual, cur), difference: money(v.delta, cur), over: v.over,
+    })),
+    lines: p.lines.map((l) => ({
+      category_id: l.categoryId ?? null, category: l.category,
+      bucket: l.bucket.toUpperCase() as "FIXED" | "INVEST" | "VARIABLE",
+      amount: money(l.amount, cur), reconstructed: l.reconstructed === true,
+    })),
+  };
+}
+
+export const getCashflowMonths: Handler<"getCashflowMonths"> = async ({ ctx, query }) => {
+  const months = await getCashflowMonthsOp(need(ctx), rangeOf(query.from, query.to));
   return {
     status: 200,
     body: {
       items: months.map((m) => ({
         id: m.id, label: m.label, coverage: coverage(m.coverage),
         coverage_note: m.coverageNote ?? null, derived: m.derived,
+        ...(m.figures ? { figures: monthToWire(m.figures) } : {}),
       })),
     },
   };
@@ -46,35 +92,9 @@ export const getCashflowMonths: Handler<"getCashflowMonths"> = async ({ ctx }) =
 
 export const getCashflow: Handler<"getCashflow"> = async ({ ctx, path }) => {
   const c = await getCashflowOp(need(ctx), { month: path.month, lean: true });
-  const { period: p, metrics: m } = c;
-  if (!p || !m || p.id !== path.month) throw new ApiProblem("not-found", "There is no cashflow for that month.");
-  const cur = c.data.meta.currency;
-  return {
-    status: 200,
-    body: {
-      id: p.id, label: p.label, coverage: coverage(p.coverage), coverage_note: p.coverageNote ?? null,
-      derived: p.derived, base_currency: cur,
-      net_income: moneyFigure(p.netIncome, cur),
-      spending: {
-        fixed: moneyFigure(m.fixed, cur), invest: moneyFigure(m.invest, cur),
-        variable: moneyFigure(m.variable, cur), total: moneyFigure(m.spend, cur),
-        surplus: moneyFigure(m.surplus, cur),
-      },
-      savings_rate: numberFigure(m.savingsWithheld ? { withheld: m.savingsWithheld } : m.savingsRate),
-      net_sales: money(p.netSales ?? 0, cur),
-      own_transfers: { in: money(p.ownTransfers?.in ?? 0, cur), out: money(p.ownTransfers?.out ?? 0, cur) },
-      income_sources: (p.income ?? []).map((i) => ({ source: i.source, amount: money(i.amount, cur) })),
-      budget_variance: c.variance.map((v) => ({
-        category_id: v.categoryId, name: v.category, limit: money(v.monthly, cur),
-        actual: money(v.actual, cur), difference: money(v.delta, cur), over: v.over,
-      })),
-      lines: p.lines.map((l) => ({
-        category_id: l.categoryId ?? null, category: l.category,
-        bucket: l.bucket.toUpperCase() as "FIXED" | "INVEST" | "VARIABLE",
-        amount: money(l.amount, cur), reconstructed: l.reconstructed === true,
-      })),
-    },
-  };
+  const { period: p, metrics } = c;
+  if (!p || !metrics || p.id !== path.month) throw new ApiProblem("not-found", "There is no cashflow for that month.");
+  return { status: 200, body: monthToWire({ period: p, metrics, variance: c.variance, currency: c.data.meta.currency }) };
 };
 
 export const signalToWire = (sig: Signal, currency: string) => ({
