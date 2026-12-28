@@ -241,7 +241,10 @@ opened, `dry_run` rolled back, `Idempotency-Key` honoured and the audit row writ
 The public API is spec-first: `api/openapi.yaml`, Zalando's guidelines, snake_case
 on the wire, routed by the spec, `operationId` equal to the Operation's name. It
 takes bearer tokens only — Personal Access Tokens first — and a token is always its
-owner (ADR-0010).
+owner (ADR-0010). The Actor is `SESSION` (the web), `PAT`, `AUTH0_TOKEN`, `SYSTEM`
+(scripts and jobs) or `APP_SESSION` (a native app, ADR-0045; decided, built in #189). An
+`APP_SESSION` holds every Permission but is not first-party: it may call only the
+`sessionOnly` Operations on its own list.
 
 **The migration is finished, and the guards are total.** No adapter reaches logic or
 storage around a Service, and three tests keep it so:

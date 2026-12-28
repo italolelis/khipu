@@ -3,7 +3,7 @@
 Date: 2026-12-12
 
 Status: Accepted. Settled by the owner after a security review. Refines ADR-0010
-(tokens) and ADR-0018 (sessions). Implemented.
+(tokens) and ADR-0018 (sessions). Implemented. Extended by ADR-0045 to App Sessions.
 
 ## Context
 
