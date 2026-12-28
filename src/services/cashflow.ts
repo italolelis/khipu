@@ -5,7 +5,7 @@
 
    TWO READS, because the picker and the month are different sizes. A period is
    a MONTH and months accrue with time, so `getCashflowMonths` is the index (no
-   lines) and `getCashflow` is ONE month in full, chosen by `month` and clamped
+   lines, unless a range is asked for, #197) and `getCashflow` is ONE month in full, chosen by `month` and clamped
    to the most recent when it names none that exists, as the page always did. The
    API refuses an unknown month with 404 instead; it is the handler that compares
    `period.id` with what was asked.
@@ -36,7 +36,7 @@
    holdings, subscriptions), so they need `khipu.read`, as `getAdvice` did.
 --------------------------------------------------------------------------- */
 import { getFinanceData } from "@/db/queries";
-import { monthIndex, periodFor, type MonthRef } from "@/db/rollup";
+import { mergedPeriods, monthIndex, periodFor, type MonthRef } from "@/db/rollup";
 import { baselineFor } from "@/lib/baseline-read";
 import type { YearTotals } from "@/lib/baseline";
 import { paceOf, pickMonth, type Pace } from "@/lib/cashflow-month";
@@ -52,6 +52,7 @@ import type { ExcludedCharge } from "@/lib/planning/types";
 import type { FinanceData, Period } from "@/lib/schema";
 import { budgetVariance, cashflowMetrics } from "@/lib/selectors";
 import { computeCashPosition, computeSignals, type SignalReport } from "@/lib/signals";
+import { memo } from "@/lib/cache";
 import { defineOperation, type Ctx } from "./operation";
 
 const MONTH = /^\d{4}-\d{2}$/;
@@ -69,6 +70,22 @@ export type CashflowTrend = {
   /** The reader's savings target, a percentage of income: what Invested is judged against. */
   investTarget: number;
 };
+
+/** What a month says beside its lines: the bucket totals, surplus and savings rate, and each budget against it. */
+export type MonthFigures = {
+  period: Period;
+  metrics: ReturnType<typeof cashflowMetrics>;
+  variance: ReturnType<typeof budgetVariance>;
+  currency: string;
+};
+
+/* ONE DEFINITION, so a month read on its own and the same month in a range cannot differ. */
+const figuresOf = (period: Period, data: FinanceData, tree: Awaited<ReturnType<typeof listCategories>>): MonthFigures => ({
+  period,
+  metrics: cashflowMetrics(period),
+  variance: data.budgets.length ? budgetVariance(period, data.budgets, tree) : [],
+  currency: data.meta.currency,
+});
 
 export type CashflowData = {
   data: FinanceData;
@@ -162,9 +179,10 @@ export const getCashflow = defineOperation({
     /* THE TREE IS NEEDED EVEN WHEN `lean` DROPS IT FROM THE REPLY: a parent's budget
        caps its whole area, so variance rolls Subcategories up through it. */
     const tree = await listCategories(ctx.scope);
+    const figures = period ? figuresOf(period, data, tree) : undefined;
     return {
-      data, months, period, metrics: period ? cashflowMetrics(period) : undefined,
-      variance: period && data.budgets.length ? budgetVariance(period, data.budgets, tree) : [],
+      data, months, period, metrics: figures?.metrics,
+      variance: figures?.variance ?? [],
       categories: input.lean ? [] : tree,
       committed: [], committedExcluded: [], committedSources: [],
       ...(pace ? { pace } : {}),
@@ -173,12 +191,32 @@ export const getCashflow = defineOperation({
   },
 });
 
-/** Every month there is, newest first, with how completely each is covered. No lines. */
+/**
+ * Every month there is, newest first, with how completely each is covered. No lines.
+ *
+ * WITH A RANGE (`from` and `to`, `YYYY-MM`, inclusive) only the months inside it, each with its
+ * figures. ONE READ OF EACH INPUT, not one per month: the rollup already holds every month.
+ */
 export const getCashflowMonths = defineOperation({
   name: "getCashflowMonths",
   permission: "khipu.transactions.read",
   kind: "read",
-  run: async (ctx: Ctx, _input: void): Promise<MonthRef[]> => monthIndex(ctx.scope),
+  run: async (ctx: Ctx, input: { from: string; to: string } | void): Promise<Array<MonthRef & { figures?: MonthFigures }>> => {
+    if (!input) return monthIndex(ctx.scope);
+    const [data, periods, tree] = await Promise.all([
+      getFinanceData(ctx.scope, { periods: 0 }),
+      /* The request's one full rollup, under the key `rollup.ts` keeps it by. */
+      memo(`periods:${ctx.scope.userId}`, () => mergedPeriods(ctx.scope)),
+      listCategories(ctx.scope),
+    ]);
+    return periods
+      .filter((p) => p.id >= input.from && p.id <= input.to)
+      .map((p) => ({
+        id: p.id, label: p.label, shortLabel: p.shortLabel,
+        coverage: p.coverage, coverageNote: p.coverageNote, derived: p.derived,
+        figures: figuresOf(p, data, tree),
+      }));
+  },
 });
 
 /** The overview's ranked findings: what is worth money, what needs attention, and the sum on the table. */
