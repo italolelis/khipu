@@ -173,7 +173,13 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read a transaction and how it is filed
+         * @description The transaction as the list returns it, plus `filing`: who set its category
+         *     and why, its bucket, whether it is paired as a transfer, and its split parts.
+         *     Needs `khipu.transactions.read` (or `khipu.read`).
+         */
+        get: operations["getTransaction"];
         put?: never;
         post?: never;
         /**
@@ -3598,6 +3604,46 @@ export interface components {
              * @example USD
              */
             original_currency: string | null;
+        };
+        TransactionDetail: components["schemas"]["Transaction"] & {
+            filing: components["schemas"]["TransactionFiling"];
+        };
+        /** @description How a transaction is filed, and why. */
+        TransactionFiling: {
+            /** @description The counterparty, else the description; what a rule made from this row would match. */
+            merchant: string;
+            /**
+             * @description `UNKNOWN` is a row that has a category that neither a hand decision nor
+             *     an existing rule explains.
+             */
+            filed_by: string;
+            /** @description The rule that filed it; null unless `filed_by` is `RULE` or `INTERNAL` by a rule. */
+            rule: null | {
+                /** Format: int32 */
+                id: number;
+                pattern: string;
+                author: string;
+                confirmed: boolean;
+            };
+            /**
+             * Format: int32
+             * @description Rows of this merchant filed under the same category as this one, this one included.
+             */
+            merchant_matches: number;
+            /** @description The bucket of this row's own category; null without one, which includes a split row. */
+            bucket: string | null;
+            /**
+             * @description Set when the row is marked internal or paired with a movement in another
+             *     account; null otherwise. A paired row can still count (`is_internal` false).
+             */
+            transfer: null | {
+                /** @description Why it was marked internal; null on rows from before this was recorded. */
+                reason: string | null;
+                /** @description The account holding the other side; null when none is held. */
+                peer_account_id: string | null;
+            };
+            /** @description The parts the row is divided into; empty when it is not split. */
+            splits: components["schemas"]["SplitPart"][];
         };
         /** @description A JSON Merge Patch. A member left out is unchanged; `category_id` may be `null` to clear. */
         TransactionPatch: {
@@ -8433,6 +8479,33 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getTransaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The transaction's id. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The transaction with its filing. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionDetail"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
