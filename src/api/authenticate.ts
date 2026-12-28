@@ -182,7 +182,8 @@ async function authenticatePat(secret: string): Promise<Ctx> {
 async function authenticateApp(secret: string, mode: SignInMode): Promise<Ctx> {
   const found = await findAppSession(secret, mode);
   if (!found) throw unauthenticated();
-  /* scope-audit: as for a PAT, keyed on the id the lookup found. */
+  /* scope-audit: reaches the client directly because stamping a use is keyed on the App
+     Session's id, which the lookup above found, not on anything the request said. */
   await touch(found.id, Math.floor(Date.now() / 1000), (id, at) => globalScope().shared.appSessionAuth.touch(id, at));
   return { scope: found.scope, actor: { kind: "APP_SESSION", id: found.id, expiresAt: found.expiresAt } };
 }
