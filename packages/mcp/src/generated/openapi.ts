@@ -1765,8 +1765,13 @@ export interface paths {
          * List the months Khipu has a cashflow for
          * @description Every month, newest first, with how completely each is covered. No lines: read
          *     one month with `GET /cashflow-months/{month}`. A month that is `PARTIAL` says
-         *     what is missing in `coverage_note`. Needs `khipu.transactions.read` (or
-         *     `khipu.read`).
+         *     what is missing in `coverage_note`.
+         *
+         *     With `from` and `to` (both, inclusive, at most 36 months) only the months
+         *     inside that range are listed, each with its `figures`: exactly what
+         *     `GET /cashflow-months/{month}` answers for it. A month Khipu has no cashflow
+         *     for is left out. Half a range, `from` after `to` or a longer one is `400`.
+         *     Needs `khipu.transactions.read` (or `khipu.read`).
          */
         get: operations["getCashflowMonths"];
         put?: never;
@@ -1809,6 +1814,35 @@ export interface paths {
          *     the page's variance bars do. Needs `khipu.transactions.read` (or `khipu.read`).
          */
         get: operations["getCashflow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/money-flow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the overview's money flow over a timeframe
+         * @description Money in, spent, invested and left over across a window of closed months, as
+         *     the Overview's tiles and charts show it; with no parameter the window is the
+         *     Overview's and the Cashflow trend's default, the last twelve closed months.
+         *     Pick another with `period`, or with `from` and `to` (both, inclusive). Only
+         *     the last 36 months are within reach. A running month, or one a source has not
+         *     synced through, is in no window: `window.open_months` names those a calendar
+         *     window had to leave out. A window with no closed month is `200` with
+         *     `window.status` `WITHHELD`, the reason, and every `typical_month` figure
+         *     withheld with it. An unknown `period`, half a range or both forms is `400`.
+         *     Needs `khipu.read`.
+         */
+        get: operations["getMoneyFlow"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5940,6 +5974,8 @@ export interface components {
             coverage_note: string | null;
             /** @description True for a synthesised month, such as an average of others. */
             derived: boolean;
+            /** @description The month in full. Present only when the list was asked for a range. */
+            figures?: components["schemas"]["CashflowMonth"];
         };
         CashflowMonthList: {
             items: components["schemas"]["CashflowMonthRef"][];
@@ -5985,6 +6021,110 @@ export interface components {
             }[];
             /** @description Each budget against what this month spent, the most over first. Empty when no budget is set. */
             budget_variance: components["schemas"]["BudgetVariance"][];
+        };
+        MoneyFlow: {
+            /** Format: iso-4217 */
+            base_currency: string;
+            /** @description The closed months the figures cover, or why they cover none. */
+            window: {
+                status: string;
+                /** @description Why the window covers no closed month. Present when `WITHHELD`. */
+                reason?: string;
+                /** @description The months covered, newest first. */
+                months: string[];
+                /**
+                 * @description The covered months in words. Present when `KNOWN`.
+                 * @example Jan–Jun 2026
+                 */
+                span?: string;
+                /** @description Months the window includes that have ended and are not closed, so are not counted. */
+                open_months: string[];
+            };
+            /** @description Every closed month within reach, newest first; the months `from` and `to` can usefully name. */
+            closed_months: string[];
+            /**
+             * @description An average month of the window, in whole units of the reporting currency
+             *     and whole percent of income, as the tiles print it: `left_over` is income
+             *     less spent less invested after rounding.
+             */
+            typical_month: {
+                income: components["schemas"]["MoneyFigure"];
+                spent: components["schemas"]["MoneyFigure"];
+                invested: components["schemas"]["MoneyFigure"];
+                left_over: components["schemas"]["MoneyFigure"];
+                spent_share: components["schemas"]["NumberFigure"];
+                invested_share: components["schemas"]["NumberFigure"];
+                left_over_share: components["schemas"]["NumberFigure"];
+                /** @description Fixed costs a month above the share of income they are judged against; zero within it. */
+                fixed_over_limit: components["schemas"]["MoneyFigure"];
+                /** @description The same for day-to-day spending. */
+                day_to_day_over_limit: components["schemas"]["MoneyFigure"];
+                /** @description How much more a month would meet your investing target; zero when it is met. */
+                invested_short_of_target: components["schemas"]["MoneyFigure"];
+            };
+            /**
+             * Format: double
+             * @description The investing target on your profile, in percent of income (a setting).
+             */
+            target_invested_share: number;
+            /** @description Sums over the window. A month left out for `own_transfers` is in neither income nor the buckets. */
+            totals: {
+                income: components["schemas"]["Money"];
+                fixed: components["schemas"]["Money"];
+                variable: components["schemas"]["Money"];
+                invest: components["schemas"]["Money"];
+                net_sales: components["schemas"]["Money"];
+                own_transfers: {
+                    in: components["schemas"]["Money"];
+                    out: components["schemas"]["Money"];
+                };
+                /** Format: int32 */
+                months_counted: number;
+                /** Format: int32 */
+                months_left_out: number;
+            };
+            /** @description Each covered month's income and buckets, oldest first. */
+            monthly: {
+                month: string;
+                income: components["schemas"]["Money"];
+                fixed: components["schemas"]["Money"];
+                variable: components["schemas"]["Money"];
+                invest: components["schemas"]["Money"];
+            }[];
+            /** @description The largest day-to-day categories over the window, at most eight, largest first. */
+            day_to_day: {
+                category: string;
+                amount: components["schemas"]["Money"];
+            }[];
+            /** @description Where income came from over the window. */
+            income_streams: {
+                status: string;
+                /** @description Present when `WITHHELD`. */
+                reason?: string;
+                /** @description An average month's income by stream, largest first. */
+                rows: {
+                    key: string;
+                    kind: string;
+                    label: string;
+                    category_id: string | null;
+                    amount: components["schemas"]["Money"];
+                    /**
+                     * Format: double
+                     * @description Percent of income.
+                     */
+                    share: number;
+                }[];
+                /** @description Each month's income split by the rows' `key`. Present when `KNOWN`. */
+                by_month?: {
+                    month: string;
+                    parts: {
+                        key: string;
+                        amount: components["schemas"]["Money"];
+                    }[];
+                }[];
+                /** @description By how much an average month's rows add up to more than its income. Present when `KNOWN`. */
+                over_itemised?: components["schemas"]["Money"];
+            };
         };
         Signal: {
             /** @example idle-cash */
@@ -10873,7 +11013,12 @@ export interface operations {
     };
     getCashflowMonths: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The first month of the range, as `YYYY-MM`. Given with `to`. */
+                from?: string;
+                /** @description The last month of the range, as `YYYY-MM`. Given with `from`. */
+                to?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -10889,6 +11034,7 @@ export interface operations {
                     "application/json": components["schemas"]["CashflowMonthList"];
                 };
             };
+            400: components["responses"]["Problem"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
@@ -10918,6 +11064,37 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getMoneyFlow: {
+        parameters: {
+            query?: {
+                /** @description A preset window. */
+                period?: string;
+                /** @description The first month of a custom window, as `YYYY-MM`. Given with `to`. */
+                from?: string;
+                /** @description The last month of a custom window, as `YYYY-MM`. Given with `from`. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The window. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoneyFlow"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
         };
     };
