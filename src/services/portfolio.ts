@@ -50,6 +50,7 @@ import {
   analysePortfolio, costOf, inferAssetClass, inferGeography, isCostUnknown, type Position, type PortfolioSummary,
 } from "@/lib/portfolio";
 import { defaultBenchmark } from "@/lib/prices/benchmark";
+import { returnsWindow, type ReturnsKey, type ReturnsWindow } from "@/lib/returns-window";
 import { getProfile } from "@/lib/profile";
 import type { FinanceData } from "@/lib/schema";
 import { portfolioHoldings } from "@/lib/selectors";
@@ -114,19 +115,47 @@ export type PerformanceData = {
   benchmark: { symbol: string; label: string } | null;
 };
 
+async function performanceOf(ctx: Ctx): Promise<PerformanceData> {
+  const bench = await defaultBenchmark(ctx.scope);
+  return {
+    currency: (await getProfile(ctx.scope)).currency,
+    performance: await analysePerformance(ctx.scope, {
+      benchmarkSymbol: bench?.symbol, benchmarkLabel: bench?.label,
+    }),
+    benchmark: bench ?? null,
+  };
+}
+
 /** Time-weighted and money-weighted return, drawdown and risk. */
 export const getPerformance = defineOperation({
   name: "getPerformance",
   permission: "khipu.portfolio.read",
   kind: "read",
-  run: async (ctx: Ctx, _input: void): Promise<PerformanceData> => {
-    const bench = await defaultBenchmark(ctx.scope);
+  run: (ctx: Ctx, _input: void): Promise<PerformanceData> => performanceOf(ctx),
+});
+
+export type PerformancePointsData = {
+  currency: string;
+  period: ReturnsKey;
+  /** Null when no trade is recorded, exactly as `getPerformance` says it. */
+  performance: Performance | null;
+  window: ReturnsWindow | null;
+};
+
+/** The daily series behind the Returns chart, over one of the chart's own windows. */
+export const getPerformancePoints = defineOperation({
+  name: "getPerformancePoints",
+  permission: "khipu.portfolio.read",
+  kind: "read",
+  run: async (ctx: Ctx, input: { period: ReturnsKey }): Promise<PerformancePointsData> => {
+    const { currency, performance } = await performanceOf(ctx);
     return {
-      currency: (await getProfile(ctx.scope)).currency,
-      performance: await analysePerformance(ctx.scope, {
-        benchmarkSymbol: bench?.symbol, benchmarkLabel: bench?.label,
-      }),
-      benchmark: bench ?? null,
+      currency, period: input.period, performance,
+      /* THE CHART'S OWN WINDOW, so a client never cuts or rebases a series itself
+         and cannot disagree with the screen about where "one month" begins. */
+      window: performance
+        ? returnsWindow(performance.points, performance.benchmark, input.period, new Date())
+        : null,
     };
   },
 });

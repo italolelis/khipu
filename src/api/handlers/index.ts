@@ -36,7 +36,7 @@ import { createPension, deletePension, updatePension } from "./pensions";
 // --- end khipu-private#284 ---
 import {
   clearHoldingMarketValue, getAllocation, getDividendPayments, getDividends, getHoldings, getLots,
-  getPerformance, setHoldingMarketValue,
+  getPerformance, getPerformancePoints, setHoldingMarketValue,
 } from "./portfolio";
 import {
   clearSecuritySymbol, getBenchmark, getLivePrices, getSecurities, setBenchmark, setSecuritySymbol,
@@ -153,6 +153,7 @@ export const handlers = {
   clearHoldingMarketValue,
   getAllocation,
   getPerformance,
+  getPerformancePoints,
   getDividends,
   getDividendPayments,
   getLots,
