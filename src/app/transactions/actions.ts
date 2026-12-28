@@ -13,7 +13,7 @@ import { revalidatePath } from "next/cache";
 import { currentScope } from "@/lib/auth/current";
 import {
   applyTransactionCategory, createManualTransaction, deleteManualTransaction as deleteManualTransactionOp,
-  getTransactionFiling, getTransactionSplits, replaceTransactionSplits, updateTransaction,
+  getTransaction, getTransactionSplits, replaceTransactionSplits, updateTransaction,
   type CategoryApplyTo,
 } from "@/services/transactions";
 import { OperationRefused, sessionContext } from "@/services/operation";
@@ -84,7 +84,7 @@ export async function applyCategory(id: number, categoryId: string | null, apply
 /** How a row is filed and why, for the drawer. */
 export async function filingFor(id: number) {
   const scope = await currentScope();
-  return getTransactionFiling(sessionContext(scope), { id });
+  return (await getTransaction(sessionContext(scope), { id })).filing;
 }
 
 /** Divide one payment between several categories; an empty list is the undo. */
