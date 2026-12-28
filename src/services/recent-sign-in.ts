@@ -1,5 +1,5 @@
 import { isRecent, SIGN_IN_AGAIN, type SignInProof } from "@/lib/auth/recent-sign-in";
-import { OperationRefused, PermissionDenied, isFirstParty, type Ctx } from "./operation";
+import { OperationRefused, PermissionDenied, type Ctx } from "./operation";
 
 /* ---------------------------------------------------------------------------
    THE CHECK EVERY SENSITIVE ACCOUNT OPERATION MAKES FIRST (khipu-private#327).
@@ -18,6 +18,10 @@ import { OperationRefused, PermissionDenied, isFirstParty, type Ctx } from "./op
    did, it is refused here too rather than waved through by default. An instance
    with no sign-in at all is not asked either: there is nothing to repeat, and it
    is how such an instance mints a token in the first place (ADR-0010).
+
+   THIS DOES NOT ASK `APP_SESSION_OPERATIONS`. The question is not who may call the
+   Operation, which its own guard answered, but who has a sign-in to be recent, and an
+   App Session has none however it is listed.
 --------------------------------------------------------------------------- */
 
 /** A refusal whose remedy is to sign in again; adapters say so, and the page builds the link. */
@@ -26,8 +30,8 @@ export class SignInAgain extends OperationRefused {
 }
 
 export function assertRecentSignIn(ctx: Ctx, proof: SignInProof, now?: number): void {
-  if (!isFirstParty(ctx.actor)) throw new PermissionDenied("This can only be done from a signed-in session.");
   if (ctx.actor.kind === "SYSTEM") return;
+  if (ctx.actor.kind !== "SESSION") throw new PermissionDenied("This can only be done from a signed-in session.");
   if (proof.auth === "off") return;
   if (!isRecent(proof.signedInAt, now)) throw new SignInAgain();
 }

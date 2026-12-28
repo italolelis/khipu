@@ -57,7 +57,7 @@ import {
 import type { UnattachedCharge } from "@/domain/reporting";
 import { InvalidCursor } from "@/lib/pagination/cursor";
 import {
-  defineOperation, OperationNotFound, OperationRefused, PermissionDenied, isFirstParty, type Ctx,
+  defineOperation, OperationNotFound, OperationRefused, PermissionDenied, countsAsSession, type Ctx,
   type Permission,
 } from "./operation";
 
@@ -87,6 +87,9 @@ export const SUBSCRIPTION_KINDS = ["subscription", "membership", "insurance", "b
 export const SETTABLE_STATUSES = ["trial", "active", "ended"] as const;
 export const ROLLOVERS = ["monthly", "term", "none"] as const;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+/* What the two guards on a cancellation link ask `countsAsSession` about. A FIELD, NOT AN
+   OPERATION, so it can never join `APP_SESSION_OPERATIONS`: ADR-0045 keeps the link web-only. */
+const SET_CANCEL_LINK = "setCancelLink";
 
 /**
  * Validate before writing, and name the field.
@@ -181,7 +184,7 @@ async function checked(
   if (input.cancelUrl && input.cancelUrl !== existing?.cancelUrl) {
     /* `PermissionDenied`, as every refusal by WHO is asking is (403): a 422 would tell
        the client the link was wrong, and no link a token sends would be right. */
-    if (!isFirstParty(ctx.actor)) {
+    if (!countsAsSession(ctx.actor, SET_CANCEL_LINK)) {
       throw new PermissionDenied(
         "A cancellation link can only be set from the Subscriptions page: it is shown as the provider's own, and a token is not trusted to say which website that is.",
       );
@@ -671,7 +674,7 @@ export const applyTerms = defineOperation<{ id: number; terms: TermsInput }, Ter
     /* A LINK IS THE OWNER'S TO SET (see `checked`): `input.terms` is whatever the caller
        sent, and `sub.domain` is a field a token can write, so for a token the website
        the link was just checked against proves nothing. The rest of the terms stand. */
-    if (terms.cancelUrl && !isFirstParty(ctx.actor)) {
+    if (terms.cancelUrl && !countsAsSession(ctx.actor, SET_CANCEL_LINK)) {
       terms.dropped.push("a cancellation link can only be set from the Subscriptions page");
       terms.cancelUrl = null;
     }
