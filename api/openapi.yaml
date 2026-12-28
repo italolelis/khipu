@@ -6015,6 +6015,21 @@ components:
         `khipu_app_...`. It is always the user who made it; no header or
         parameter selects another. Cookies are never accepted. Each operation lists
         the Permission it needs; `khipu.read` covers every `.read`.
+    appSession:
+      type: oauth2
+      x-capability: app_sessions
+      description: |
+        How the Khipu app gets the `khipu_app_...` token it sends as `bearerAuth`: the
+        authorization code flow with PKCE (S256), client `khipu-app`, no secret and no
+        scope. An access token lasts 15 minutes and each refresh returns a new pair; on
+        `invalid_grant` the reader signs in again. These two addresses are outside `/api`
+        and answer as RFC 6749 says, not with a Problem.
+      flows:
+        authorizationCode:
+          authorizationUrl: /oauth/authorize
+          tokenUrl: /oauth/token
+          refreshUrl: /oauth/token
+          scopes: {}
 
   schemas:
     AccountList:
