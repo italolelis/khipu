@@ -3,7 +3,8 @@
 Date: 2026-10-05
 
 Status: Accepted. Refined by ADR-0018: the configured sign-in provider, Auth0 or
-OIDC, is the root of trust.
+OIDC, is the root of trust. Refined by ADR-0045: a native app's App Session is a third
+bearer, and may call the Session-only Operations that ADR lists.
 
 ## Context
 
@@ -99,15 +100,16 @@ claim of an Auth0 JWT.
 ### Operations no token can call
 
 These are declared `sessionOnly: true` in the service wrapper, which enforces it.
-They are left out of the spec, and the parity test names each one with its
-reason:
+They are left out of the spec, except the ones ADR-0045 lets an App Session call,
+and the parity test names each one with its reason:
 
 - **Creating, listing and revoking PATs**, so a stolen token cannot mint more.
 - **Auth0 account security**: changing the email, resetting the password,
   enrolling or removing two-factor. A stolen token must not be able to lock its
   owner out.
 - **Storing credentials**: a bank Connection, the OpenRouter key. Credentials
-  handed to an agent pass through a model's context.
+  handed to an agent pass through a model's context. Giving a bank Consent is here
+  too (#192): only the reader can approve at their bank.
 
 Nothing else is withheld. Destructive operations that can be undone, such as
 deleting an account or re-applying rules to all history, are callable with the

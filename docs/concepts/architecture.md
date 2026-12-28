@@ -55,7 +55,9 @@ reaches Khipu's logic only through a **Service**, one module per feature
 one place that checks Permissions, opens the transaction, honours `dry_run` and an
 `Idempotency-Key`, and writes the audit row. Tests keep it that way: an adapter that
 imports storage around a Service fails the build. The public API
-([reference](../reference/api.md)) is spec-first and speaks bearer tokens only.
+([reference](../reference/api.md)) is spec-first and speaks bearer tokens only. Beside it, `/oauth/authorize` and
+`/oauth/token` sign a native app in
+([ADR-0045](../adr/0045-a-native-app-holds-an-app-session.md)).
 
 ## Storage
 

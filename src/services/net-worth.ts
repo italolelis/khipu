@@ -25,7 +25,7 @@
 import { getFinanceData } from "@/db/queries";
 import { baselineFor } from "@/lib/baseline-read";
 import { equityPresentation } from "@/lib/equity-present";
-import { netWorth } from "@/lib/selectors";
+import { netWorth, nothingRecorded } from "@/lib/selectors";
 import { today } from "@/lib/subscriptions/cadence";
 import type { FinanceData } from "@/lib/schema";
 import { defineOperation, type Ctx } from "./operation";
@@ -51,10 +51,7 @@ export const getNetWorth = defineOperation({
       currency: data.meta.currency,
       netWorth: netWorth(data),
       data,
-      /* Pensions and loans count as records too: a reader with only a mortgage
-         has a net worth, and "nothing recorded" would be a lie about them. */
-      empty: !data.accounts.length && !data.holdings.length && !data.properties.length
-        && !data.pensions.length && !data.loans.length,
+      empty: nothingRecorded(data),
     };
   },
 });

@@ -10,9 +10,13 @@ export interface paths {
         };
         /**
          * Start here
-         * @description The API's front door: its name, its version and where to find the reference
-         *     and the raw spec. Public, like the reference itself, so a client can discover
-         *     the rest before it holds a token.
+         * @description The API's front door: its name, the version of this contract, the server's
+         *     release, what the server can do, and where to find the reference and the raw
+         *     spec. Public, like the reference itself, so a client can discover the rest
+         *     before it holds a token. It says nothing about how the server is configured.
+         *
+         *     A client checks `capabilities` before it connects. A server that answers
+         *     without `server_version` predates both fields and has none of them.
          */
         get: operations["getApiRoot"];
         put?: never;
@@ -169,7 +173,13 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Read a transaction and how it is filed
+         * @description The transaction as the list returns it, plus `filing`: who set its category
+         *     and why, its bucket, whether it is paired as a transfer, and its split parts.
+         *     Needs `khipu.transactions.read` (or `khipu.read`).
+         */
+        get: operations["getTransaction"];
         put?: never;
         post?: never;
         /**
@@ -758,8 +768,7 @@ export interface paths {
          *     is `configured` (credentials saved, never tested), `connected` (tested and
          *     working) or `error` (tested and failing); an untested one is not a fault. Only
          *     Sources with an API appear: the AI provider's key is a connection too and is
-         *     not a bank. No secret, and no fingerprint of one, is ever returned. Storing
-         *     credentials is not in this API; it needs a signed-in session. Needs
+         *     not a bank. No secret, and no fingerprint of one, is ever returned. Needs
          *     `khipu.sources.read` (or `khipu.read`).
          */
         get: operations["listConnections"];
@@ -782,12 +791,37 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /**
+         * Connect a source, or replace its credentials
+         * @description **App Session only.** Called with the `khipu_app_...` token of a native app. A
+         *     Personal Access Token or an Auth0 access token is `403` whatever Permissions it
+         *     holds: credentials handed to an agent pass through a model's context.
+         *
+         *     Asks the bank whether the credentials work and stores them, encrypted, only if
+         *     they do. This takes as long as the bank takes. A missing field or a refused key
+         *     is `422` and changes nothing; an id that is no Source with an API is `404`. The
+         *     credentials are never returned. Nothing is imported yet: start the first sync
+         *     with `POST /syncs`.
+         *
+         *     `credentials` holds one entry per field the Source asks for, and any other is
+         *     ignored:
+         *
+         *     - `bunq`: `apiKey`, `ownIbans` (optional)
+         *     - `trading212`: `apiKey`, `apiSecret` (optional), `environment` (optional)
+         *     - `kraken`: `apiKey`, `apiSecret`
+         *     - `binance`: `apiKey`, `apiSecret`
+         *
+         *     There is no `Idempotency-Key`: sending the same credentials again tests and
+         *     stores them again. With `dry_run=true` the bank is still asked and nothing is
+         *     stored.
+         */
+        put: operations["connectSource"];
         post?: never;
         /**
          * Disconnect a source
          * @description Removes the stored credentials. Everything already imported is kept: it is
-         *     yours and was filed under your rules. Reconnecting needs a signed-in session.
+         *     yours and was filed under your rules. Reconnecting needs a signed-in session or
+         *     an App Session.
          *     Answers `200` with `{ deleted: { id } }` (`note` and `effects` where there is something to say about what went with it); with `dry_run=true` it answers the same plus `dry_run: true`, nothing removed, and
          *     the `Dry-Run: true` header says so. Needs `khipu.sources.write`.
          */
@@ -842,6 +876,11 @@ export interface paths {
          *     `source_id` or ask for every connected one with `all: true`, never both and
          *     never neither. `range` says how far back (`RECENT` is the last 90 days; the
          *     default), and a full history can take minutes.
+         *
+         *     A sync counts as the reader being present: for a bank read through an
+         *     aggregator, the request's address, `User-Agent`, `Referer` and `Accept*`
+         *     headers are forwarded to the bank. Call it when the reader asks, not on a
+         *     schedule.
          *
          *     One job per Source, because Sources are independent. A Source already syncing
          *     is left alone: for one Source that is `409` `already-running`, and for `all` it
@@ -988,8 +1027,8 @@ export interface paths {
          *     accounts the last fetch did not return). `renewal_notice` is set from fourteen
          *     days before the end. `connect` says whether a bank can be connected here at all
          *     (it needs this installation's address on HTTPS) and the exact redirect URL to
-         *     whitelist. Starting a permission happens in a browser, at the bank, from
-         *     Settings. Makes no call to the vendor. Needs `khipu.sources.read` (or `khipu.read`).
+         *     whitelist. A permission is given at the bank, in a browser: from Khipu on the web,
+         *     or from a native app with `POST /bank-consents`. Makes no call to the vendor. Needs `khipu.sources.read` (or `khipu.read`).
          */
         get: operations["listBankConnections"];
         put?: never;
@@ -1029,6 +1068,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bank-consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a bank for permission, or renew it
+         * @description **App Session only.** Called with the `khipu_app_...` token of a native app. A
+         *     Personal Access Token or an Auth0 access token is `403` whatever Permissions it
+         *     holds: only the reader can approve at their bank.
+         *
+         *     Answers with `authorization_url`, the bank's own page. Open it in a browser. When
+         *     the reader is done the bank sends that browser to this server, which forwards it to
+         *     `https://khipu.money/app/callback` with `state` and `code`, or `state` and
+         *     `error`. Send those to `POST /bank-consents/completions` before `expires_at`.
+         *
+         *     Name the bank as `GET /banks` does. To renew one, send the `bank_name` and
+         *     `country` of its `GET /bank-connections` row: the new permission replaces the old
+         *     and every account keeps its history. Where that `country` is `null`, find the bank in
+         *     `GET /banks` by its `source_id`.
+         *
+         *     A bank that is not on the list is `404`. Without this installation's address on
+         *     HTTPS, or without a usable application, it is `422`. With `dry_run=true` no permission
+         *     is asked for, and `authorization_url` is `null`.
+         */
+        post: operations["startBankConsent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bank-consents/completions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete a bank's permission
+         * @description **App Session only**, as `POST /bank-consents` is. Send what the bank answered,
+         *     exactly as it reached the app. It stores the permission and starts pulling the
+         *     whole history the bank gives; follow `job` with `GET /jobs/{id}`. The request counts
+         *     as the reader being present: its address, `User-Agent`, `Referer` and `Accept*`
+         *     headers are forwarded to the bank.
+         *
+         *     A `state` works once, for thirty minutes, and only for the reader who started it.
+         *     One that was used, has expired, or is another reader's is `422`
+         *     `bank-consent-state-invalid`, which does not say which: start again. Every other
+         *     refusal is `422` `refused` and spends the `state` too: the reader declined
+         *     (`error`), or the bank did not accept the `code`.
+         */
+        post: operations["completeBankConsent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/imports": {
         parameters: {
             query?: never;
@@ -1054,6 +1159,29 @@ export interface paths {
          *     safe; see the parameter.
          */
         post: operations["stageImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/statement-institutions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the institutions whose Statements can be imported
+         * @description Every institution whose exported file `POST /imports` reads, with the formats
+         *     each one accepts, so an import screen can show what works before an upload
+         *     fails. Send an entry's `id` as `source_id` to skip detection. Needs
+         *     `khipu.imports.read` (or `khipu.read`).
+         */
+        get: operations["listStatementInstitutions"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1228,6 +1356,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/performance-points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read your portfolio's value day by day
+         * @description The series behind the Returns chart: one point per calendar day, with the
+         *     market value of what was held that day, the money paid in, and the
+         *     time-weighted growth index rebased to 100 at the window's first day. A day
+         *     on which a held position had no price states no `value`: it says how many of
+         *     how many positions had none, and gives the sum of the priced ones as
+         *     `priced_value`, which is not the portfolio's value. When a trade could not
+         *     be converted to the reporting currency, `invested` and `index` are
+         *     `WITHHELD` with that reason and there is no `benchmark`; the values stand.
+         *     `warnings` names what the reconstruction cannot see. Needs
+         *     `khipu.portfolio.read` (or `khipu.read`).
+         */
+        get: operations["getPerformancePoints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dividends": {
         parameters: {
             query?: never;
@@ -1289,6 +1446,57 @@ export interface paths {
          *     so. Needs `khipu.portfolio.read` (or `khipu.read`).
          */
         get: operations["getLots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/realised-gains": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read what you made on what you sold
+         * @description Each sale, newest first, by cursor, with the totals and a breakdown by
+         *     calendar year. Lots are matched first-in, first-out. `totals` covers every
+         *     sale the request selects, never the page; `periods` covers every year,
+         *     whatever `year` asks for. A trade whose cost cannot be derived is left out
+         *     of the sales and counted in `refused_trades`; `GET /refused-trades` lists
+         *     every one with its reason. Units transferred out are listed there too and
+         *     counted again in `transferred_out`: they are not sales, so a year with nothing
+         *     else in it sold nothing and its totals are zero. A total whose only sales could
+         *     not be costed is `WITHHELD`, never zero. Nothing here is a tax figure. Needs
+         *     `khipu.portfolio.read` (or `khipu.read`).
+         */
+        get: operations["getRealisedGains"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/refused-trades": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the trades your realised gains leave out
+         * @description Every trade the lot ledgers could not account for, newest first, by cursor,
+         *     each with why. Its gain is `WITHHELD`. `reason` is the ledger's own. Needs
+         *     `khipu.portfolio.read` (or `khipu.read`).
+         */
+        get: operations["getRefusedTrades"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1733,8 +1941,13 @@ export interface paths {
          * List the months Khipu has a cashflow for
          * @description Every month, newest first, with how completely each is covered. No lines: read
          *     one month with `GET /cashflow-months/{month}`. A month that is `PARTIAL` says
-         *     what is missing in `coverage_note`. Needs `khipu.transactions.read` (or
-         *     `khipu.read`).
+         *     what is missing in `coverage_note`.
+         *
+         *     With `from` and `to` (both, inclusive, at most 36 months) only the months
+         *     inside that range are listed, each with its `figures`: exactly what
+         *     `GET /cashflow-months/{month}` answers for it. A month Khipu has no cashflow
+         *     for is left out. Half a range, `from` after `to` or a longer one is `400`.
+         *     Needs `khipu.transactions.read` (or `khipu.read`).
          */
         get: operations["getCashflowMonths"];
         put?: never;
@@ -1777,6 +1990,64 @@ export interface paths {
          *     the page's variance bars do. Needs `khipu.transactions.read` (or `khipu.read`).
          */
         get: operations["getCashflow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the overview
+         * @description The Overview page's figures, from the function the page calls: Left over,
+         *     what needs you, the month so far, net worth and what you own, and what is
+         *     committed over the next twelve months. The financial health score is not
+         *     here. `left_over` and `window` are `GET /money-flow`'s default window; read
+         *     that for the three terms, the charts and other windows. With nothing
+         *     imported yet every figure is `WITHHELD` and the lists beside them are empty. It is built
+         *     from every kind of record, so it needs `khipu.read`.
+         */
+        get: operations["getOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/money-flow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the overview's money flow over a timeframe
+         * @description Money in, spent, invested and left over across a window of closed months, as
+         *     the Overview's tiles and charts show it; with no parameter the window is the
+         *     Overview's and the Cashflow trend's default, the last twelve closed months.
+         *     Pick another with `period`, or with `from` and `to` (both, inclusive, at most 36
+         *     months). Only the latest 36 months on record are within reach:
+         *     `window.out_of_reach_months` names those a range asks for from before them, and a
+         *     range wholly before them is `WITHHELD` saying so. A running month, or one a source has not
+         *     synced through, is in no window: `window.open_months` names those a calendar
+         *     window had to leave out. A window with no closed month is `200` with
+         *     `window.status` `WITHHELD`, the reason, and every `typical_month` figure
+         *     and every sum withheld with it. An unknown `period`, half a range, `from` after
+         *     `to`, a longer range or both forms is `400`.
+         *     Needs `khipu.read`.
+         */
+        get: operations["getMoneyFlow"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2035,6 +2306,37 @@ export interface paths {
          *     real call would give, with `dry_run: true`, and nothing is stored.
          */
         post: operations["createSubscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/commitment-forecast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What you are committed to over the next twelve months
+         * @description The subscriptions, memberships and insurance expected to bill over twelve
+         *     months starting with the current one, month by month and per subscription, with
+         *     the notice deadlines that fall in those months. The same reading the web app's
+         *     commitment timeline draws. Rent, utilities, instalments and loan repayments are
+         *     not in it. Every charge is projected from a billing rhythm: none of it has
+         *     happened yet, and the current month holds only what is still to come.
+         *
+         *     `total`, the months and the charges are in `currency`, converted at today's
+         *     rate. A commitment with no rate is in no total and is named in `left_out`, so
+         *     a non-empty `left_out` means the totals are short. A deadline's `cost` is in
+         *     the subscription's own currency. Needs `khipu.subscriptions.read` (or
+         *     `khipu.read`).
+         */
+        get: operations["getCommitmentForecast"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3029,8 +3331,8 @@ export interface paths {
         };
         /**
          * Describe the token you are calling with
-         * @description The calling token's own `name` (a Personal Access Token only), its Permissions,
-         *     its expiry and its `kind`. Never the secret, its hash or any other token.
+         * @description The calling token's own `name` (a Personal Access Token's, or the device an App
+         *     Session signed in on), its Permissions, its expiry and its `kind`. Never the secret, its hash or any other token.
          *
          *     Needs no Permission beyond a valid credential: it describes the caller, so
          *     even the narrowest token may ask what it may do. An Auth0 access token has
@@ -3040,6 +3342,30 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/app-session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Sign out of the Khipu app
+         * @description Ends the App Session that makes the call: signing out on the phone. Its access
+         *     and refresh tokens stop working at once. It names no device, so it can reach no
+         *     other. Only an App Session may call it; any other token gets `403`, whatever its
+         *     Permissions. Listing devices and signing another one out is done in the app's
+         *     web page under Account. With `dry_run=true` nothing is ended.
+         */
+        delete: operations["endOwnAppSession"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3153,6 +3479,20 @@ export interface components {
              * @example 0.1.0
              */
             version: string;
+            /**
+             * @description The Khipu release this server runs, semantic.
+             * @example 1.0.0
+             */
+            server_version: string;
+            /**
+             * @description What a client can do on this server beyond the base API, sorted. A name is
+             *     listed once the server has the operation or sign-in flow it stands for,
+             *     whatever its configuration. Ignore names you do not know. Names in use are
+             *     `app_sessions` (sign in from a native app) and `native_bank_consent`
+             *     (connect a bank from one).
+             * @example []
+             */
+            capabilities: string[];
             /** @description Where to go next, as `rel` and `href`. */
             links: components["schemas"]["Link"][];
         };
@@ -3212,6 +3552,7 @@ export interface components {
          *     | `wrapped-not-open` | 404 | The year has not reached the Wrapped cutoff, or is before 2026, so it has no Wrapped yet. |
          *     | `not-wrapped` | 404 | The year is open and you have not wrapped it; `POST /wrapped/{year}` wraps it. |
          *     | `already-wrapped` | 409 | The year is wrapped already, and a wrapped year is never wrapped again. |
+         *     | `bank-consent-state-invalid` | 422 | The bank's answer belongs to an attempt that was used, has expired, or was not started here; start again with `POST /bank-consents`. |
          *     | `internal-error` | 500 | A bug. Nothing about it is the caller's to fix. |
          *
          *     The prefix is `https://khipu.money/problems/`. The set is open: a
@@ -3463,6 +3804,46 @@ export interface components {
              * @example USD
              */
             original_currency: string | null;
+        };
+        TransactionDetail: components["schemas"]["Transaction"] & {
+            filing: components["schemas"]["TransactionFiling"];
+        };
+        /** @description How a transaction is filed, and why. */
+        TransactionFiling: {
+            /** @description The counterparty, else the description; what a rule made from this row would match. */
+            merchant: string;
+            /**
+             * @description `UNKNOWN` is a row that has a category that neither a hand decision nor
+             *     an existing rule explains.
+             */
+            filed_by: string;
+            /** @description The rule that filed it; null unless `filed_by` is `RULE` or `INTERNAL` by a rule. */
+            rule: null | {
+                /** Format: int32 */
+                id: number;
+                pattern: string;
+                author: string;
+                confirmed: boolean;
+            };
+            /**
+             * Format: int32
+             * @description Rows of this merchant filed under the same category as this one, this one included.
+             */
+            merchant_matches: number;
+            /** @description The bucket of this row's own category; null without one, which includes a split row. */
+            bucket: string | null;
+            /**
+             * @description Set when the row is marked internal or paired with a movement in another
+             *     account; null otherwise. A paired row can still count (`is_internal` false).
+             */
+            transfer: null | {
+                /** @description Why it was marked internal; null on rows from before this was recorded. */
+                reason: string | null;
+                /** @description The account holding the other side; null when none is held. */
+                peer_account_id: string | null;
+            };
+            /** @description The parts the row is divided into; empty when it is not split. */
+            splits: components["schemas"]["SplitPart"][];
         };
         /** @description A JSON Merge Patch. A member left out is unchanged; `category_id` may be `null` to clear. */
         TransactionPatch: {
@@ -4431,6 +4812,23 @@ export interface components {
         ConnectionList: {
             items: components["schemas"]["Connection"][];
         };
+        ConnectionCredentials: {
+            /** @description The Source's fields by name, as `connectSource` lists them. */
+            credentials: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * @description The connection with its new credentials. On a dry run this is what a real call
+         *     would leave, with `dry_run: true`; nothing was stored.
+         */
+        ConnectionWritten: components["schemas"]["Connection"] & {
+            /**
+             * @description Present and true when nothing was stored.
+             * @constant
+             */
+            dry_run?: true;
+        };
         /**
          * @description The verdict of a test. On a dry run `connection` is what a real test would
          *     leave, with `dry_run: true`; nothing was recorded.
@@ -4637,6 +5035,11 @@ export interface components {
             source_id: string;
             bank_name: string;
             /**
+             * @description The bank's two-letter country code, to renew it with. `null` for a bank Khipu
+             *     also knows another way, such as bunq.
+             */
+            country: string | null;
+            /**
              * @description `CONFIGURED`: permission given, nothing pulled yet, or no accounts shared
              *     (`state_detail` says what to do). `CONNECTED`: the last sync worked. `ERROR`:
              *     the last sync failed. `EXPIRED`: the permission ended on its date or was
@@ -4669,6 +5072,67 @@ export interface components {
             connect: components["schemas"]["BankConnectReadiness"];
             items: components["schemas"]["BankConnection"][];
         };
+        BankConsentRequest: {
+            /** @description The bank's name exactly as `GET /banks` lists it. */
+            bank_name: string;
+            /** @description The bank's two-letter country code. */
+            country: string;
+            /**
+             * Format: date-time
+             * @description When the permission should end, more than a day from now. Defaults to the
+             *     longest the bank grants, and a later time is brought back to that.
+             * @example 2027-06-01T00:00:00Z
+             */
+            valid_until?: string;
+        };
+        BankConsentStarted: {
+            /**
+             * Format: uri
+             * @description The bank's page to open in a browser. `null` on a dry run.
+             */
+            authorization_url: string | null;
+            /** @description The Source this bank is. */
+            source_id: string;
+            /**
+             * Format: date-time
+             * @description When the permission will end, if the reader gives it.
+             * @example 2027-06-01T00:00:00Z
+             */
+            valid_until: string;
+            /**
+             * Format: date-time
+             * @description When this attempt stops working, thirty minutes after it started.
+             * @example 2026-12-01T10:00:00Z
+             */
+            expires_at: string;
+            /**
+             * @description Present and true when nothing was started.
+             * @constant
+             */
+            dry_run?: true;
+        };
+        /** @description What the bank sent back. `code` when the reader approved, `error` when not. */
+        BankConsentAnswer: {
+            state: string;
+            code?: string;
+            /** @description The bank's error code, such as `access_denied`. */
+            error?: string;
+        };
+        BankConsentCompleted: {
+            source_id: string;
+            bank_name: string;
+            /**
+             * @description `CONNECTED`: its history is being pulled, and `job` is that pull. `NO_ACCOUNTS`:
+             *     the reader gave permission and the bank shared no accounts; `note` says what
+             *     to do. `SYNC_NOT_STARTED`: the bank is connected and its first pull could not
+             *     start; `POST /syncs` tries again.
+             */
+            outcome: string;
+            /** @description The outcome in a sentence, to show the reader. Prose; do not parse it. */
+            note: string;
+            /** @description The pull that was started, or `null` when none was. */
+            job: components["schemas"]["Job"] | null;
+        };
         StagedImportUpload: {
             /**
              * Format: binary
@@ -4680,6 +5144,17 @@ export interface components {
              *     Khipu detect it from the file.
              */
             source_id?: string;
+        };
+        StatementInstitution: {
+            /** @description The Source's id, as `source_id` on `POST /imports`. */
+            id: string;
+            name: string;
+            /** @description Two-letter country code of the institution, or of the export that is read where it differs by country. Absent when the format belongs to no country, such as Khipu's own template. */
+            country?: string;
+            formats: string[];
+        };
+        StatementInstitutionList: {
+            items: components["schemas"]["StatementInstitution"][];
         };
         StagedImport: {
             id: string;
@@ -5108,6 +5583,62 @@ export interface components {
              */
             by_month_withheld?: string;
         };
+        PerformancePoint: {
+            /**
+             * Format: date
+             * @example 2024-03-01
+             */
+            date: string;
+            /** @description Market value of what was held that day. Withheld when a held position had no price. */
+            value: components["schemas"]["MoneyFigure"];
+            /** @description Money paid in up to that day, net of withdrawals, at cost. */
+            invested: components["schemas"]["MoneyFigure"];
+            /** @description Time-weighted growth index, 100 on the window's first day. */
+            index: components["schemas"]["NumberFigure"];
+            /**
+             * Format: int32
+             * @description Held positions with no price that day. Present only when above zero.
+             */
+            unpriced?: number;
+            /**
+             * Format: int32
+             * @description Positions held that day. Present with `unpriced`.
+             */
+            held?: number;
+            /**
+             * @description Present with `unpriced`: the sum of the positions that did have a price,
+             *     which the web chart draws. It is not the portfolio's value.
+             */
+            priced_value?: components["schemas"]["Money"];
+        };
+        PerformancePoints: {
+            /** Format: iso-4217 */
+            base_currency: string;
+            period: string;
+            /** @description Oldest first. */
+            points: components["schemas"]["PerformancePoint"][];
+            /**
+             * @description Present when `points` is empty, and then why: no trade is recorded, or the
+             *     window holds fewer than two days.
+             */
+            points_withheld?: string;
+            /** @description What the reconstruction cannot see, to be shown beside any figure here. */
+            warnings: string[];
+            /** @description The benchmark over the same window, rebased to 100. Absent when none can be drawn. */
+            benchmark?: {
+                symbol: string;
+                label: string;
+                points: {
+                    /**
+                     * Format: date
+                     * @example 2024-03-01
+                     */
+                    date: string;
+                    /** Format: double */
+                    index: number;
+                }[];
+            };
+        };
         DividendPayer: {
             name: string;
             total: components["schemas"]["Money"];
@@ -5235,6 +5766,119 @@ export interface components {
              * @description Trades the ledgers could not account for. A ledger resting on a gap says so here.
              */
             refused_trades: number;
+        };
+        RealisedSale: {
+            security_id: string;
+            name: string;
+            /**
+             * Format: date
+             * @example 2024-03-01
+             */
+            sold_on: string;
+            /**
+             * Format: double
+             * @description Units matched to lots. A part that could not be matched is a refused trade.
+             */
+            quantity: number;
+            /** @description What the matched units fetched, in the reporting currency. */
+            proceeds: components["schemas"]["Money"];
+            /** @description What the matched units cost. */
+            cost_basis: components["schemas"]["Money"];
+            /** @description `proceeds` less `cost_basis`. Negative on a loss. */
+            gain: components["schemas"]["Money"];
+        };
+        RealisedTotals: {
+            proceeds: components["schemas"]["MoneyFigure"];
+            cost_basis: components["schemas"]["MoneyFigure"];
+            gain: components["schemas"]["MoneyFigure"];
+        };
+        RealisedPeriod: {
+            /** Format: int32 */
+            year: number;
+            /** Format: int32 */
+            sales: number;
+            /**
+             * Format: int32
+             * @description Trades of the year left out of its sales, `transferred_out` among them.
+             */
+            refused_trades: number;
+            /**
+             * Format: int32
+             * @description Of `refused_trades`, units that left for no consideration. Not sales.
+             */
+            transferred_out: number;
+            proceeds: components["schemas"]["MoneyFigure"];
+            cost_basis: components["schemas"]["MoneyFigure"];
+            gain: components["schemas"]["MoneyFigure"];
+        };
+        RealisedGainList: {
+            /** Format: iso-4217 */
+            base_currency: string;
+            /**
+             * Format: int32
+             * @description The year asked for. Absent means every year.
+             */
+            year?: number;
+            items: components["schemas"]["RealisedSale"][];
+            /**
+             * @description A link to the next page, the same request with `cursor` set. Absent on the last page.
+             * @example /api/realised-gains?limit=50&cursor=eyJ2IjoxfQ
+             */
+            next?: string;
+            /**
+             * Format: int32
+             * @description How many sales match, across every page.
+             */
+            count: number;
+            totals: components["schemas"]["RealisedTotals"];
+            /** @description One per calendar year that has a sale or a refused trade, newest first. */
+            periods: components["schemas"]["RealisedPeriod"][];
+            /**
+             * Format: int32
+             * @description Trades the selection leaves out, as `GET /refused-trades` lists them.
+             */
+            refused_trades: number;
+            /**
+             * Format: int32
+             * @description Of `refused_trades`, units that left for no consideration. Not sales.
+             */
+            transferred_out: number;
+        };
+        RefusedTrade: {
+            security_id: string;
+            name: string;
+            /**
+             * Format: date
+             * @example 2024-03-01
+             */
+            on: string;
+            /**
+             * Format: double
+             * @description The units concerned; what they are depends on `kind`.
+             */
+            quantity: number;
+            /**
+             * @description `UNMATCHED`: sold beyond the lots on record. `UNCOSTED`: no usable cost.
+             *     `UNPRICED`: no exchange rate on the date. `TRANSFERRED`: left without
+             *     payment, so there is no gain.
+             */
+            kind: string;
+            reason: string;
+            /** @description Always `WITHHELD`, with `reason`. */
+            gain: components["schemas"]["MoneyFigure"];
+        };
+        RefusedTradeList: {
+            items: components["schemas"]["RefusedTrade"][];
+            /**
+             * @description A link to the next page, the same request with `cursor` set. Absent on the last page.
+             * @example /api/refused-trades?limit=50&cursor=eyJ2IjoxfQ
+             */
+            next?: string;
+            /**
+             * Format: int32
+             * @description How many refused trades match, across every page.
+             */
+            count: number;
         };
         Security: {
             id: string;
@@ -5883,6 +6527,8 @@ export interface components {
             coverage_note: string | null;
             /** @description True for a synthesised month, such as an average of others. */
             derived: boolean;
+            /** @description The month in full. Present only when the list was asked for a range. */
+            figures?: components["schemas"]["CashflowMonth"];
         };
         CashflowMonthList: {
             items: components["schemas"]["CashflowMonthRef"][];
@@ -5912,6 +6558,13 @@ export interface components {
             own_transfers: {
                 in: components["schemas"]["Money"];
                 out: components["schemas"]["Money"];
+                /**
+                 * Format: int32
+                 * @description Transfers in a currency with no exchange rate, in neither amount. Zero when every one was converted.
+                 */
+                unconverted: number;
+                /** @description Why the amounts are short. Present when `unconverted` is not zero. */
+                unconverted_reason?: string;
             };
             /** @description Where income came from, when that is knowable; empty for a month typed in by hand. */
             income_sources: {
@@ -5928,6 +6581,230 @@ export interface components {
             }[];
             /** @description Each budget against what this month spent, the most over first. Empty when no budget is set. */
             budget_variance: components["schemas"]["BudgetVariance"][];
+        };
+        /** @description The closed months the figures cover, or why they cover none. */
+        MoneyFlowWindow: {
+            status: string;
+            /** @description Why the window covers no closed month. Present when `WITHHELD`. */
+            reason?: string;
+            /** @description The months covered, newest first. */
+            months: string[];
+            /**
+             * @description The covered months in words. Present when `KNOWN`.
+             * @example Jan–Jun 2026
+             */
+            span?: string;
+            /** @description Months the window includes that have ended and are not closed, so are not counted. */
+            open_months: string[];
+            /** @description Months `from` and `to` include from before the latest 36 on record, oldest first. They were not read, so they are not counted and nothing is said about them. */
+            out_of_reach_months: string[];
+        };
+        Overview: {
+            /** Format: iso-4217 */
+            base_currency: string;
+            /** @description The first word of the account's name. Absent when there is none; never an email address. */
+            greet_name?: string;
+            /**
+             * Format: int32
+             * @description A year that is ready to be wrapped. Absent when the page shows no such notice.
+             */
+            wrapped_year?: number;
+            window: components["schemas"]["MoneyFlowWindow"];
+            /** @description `typical_month.left_over` of `GET /money-flow`, the page's lead figure. */
+            left_over: components["schemas"]["MoneyFigure"];
+            left_over_share: components["schemas"]["NumberFigure"];
+            attention: components["schemas"]["OverviewAttention"];
+            month_so_far: components["schemas"]["OverviewMonthSoFar"];
+            /** @description As `GET /net-worth` answers it; the page's headline is `net`. */
+            net_worth: components["schemas"]["NetWorth"];
+            /** @description The change in the portfolio's value over the past year, not in net worth. */
+            portfolio_change: {
+                amount: components["schemas"]["MoneyFigure"];
+                /**
+                 * Format: date
+                 * @example 2026-03-14
+                 */
+                since?: string;
+            };
+            /** @description What you own by kind, as the page's bar draws it. Debt is `net_worth.liabilities`. */
+            assets: {
+                label: string;
+                value: components["schemas"]["Money"];
+            }[];
+            commitments: components["schemas"]["OverviewCommitments"];
+        };
+        /** @description The page's "what needs you" cards, at most four, gaps in the data first. */
+        OverviewAttention: {
+            /** @description Sources that have stopped feeding the figures. */
+            gaps: {
+                source: string;
+                /**
+                 * Format: date
+                 * @example 2026-03-14
+                 */
+                since: string;
+                /** @description Whether the last sync failed, or merely has not run lately. */
+                failing: boolean;
+            }[];
+            findings: components["schemas"]["Signal"][];
+            /**
+             * Format: int32
+             * @description Every finding in `GET /signals`, shown here or not.
+             */
+            total_findings: number;
+        };
+        /** @description The running month's discretionary spending against a typical month. */
+        OverviewMonthSoFar: {
+            /** @example Mar 2026 */
+            label?: string;
+            /** Format: int32 */
+            day?: number;
+            /** Format: int32 */
+            days_in_month?: number;
+            discretionary_spent: components["schemas"]["MoneyFigure"];
+            typical_month: components["schemas"]["MoneyFigure"];
+            /** @description Where the month lands at the pace so far. */
+            projected: components["schemas"]["MoneyFigure"];
+            /** @description `projected` against a typical month. Absent when it is withheld. */
+            pace?: string;
+        };
+        /** @description Subscriptions, memberships and insurance over the next twelve months. */
+        OverviewCommitments: {
+            total: components["schemas"]["MoneyFigure"];
+            /**
+             * Format: int32
+             * @description Commitments with no exchange rate, in no month, so `total` is short by them.
+             */
+            left_out: number;
+            months: {
+                /** @example 2026-03 */
+                month: string;
+                total: components["schemas"]["Money"];
+                charges: {
+                    name: string;
+                    /**
+                     * Format: date
+                     * @example 2026-03-14
+                     */
+                    date: string;
+                    amount: components["schemas"]["Money"];
+                }[];
+            }[];
+            /** @description Notice deadlines still ahead. */
+            deadlines: {
+                /**
+                 * Format: date
+                 * @example 2026-03-14
+                 */
+                date: string;
+                name: string;
+                /** @description What one further term costs, in the subscription's own currency. Withheld when no price is known. */
+                cost_of_missing: components["schemas"]["MoneyFigure"];
+                urgent: boolean;
+            }[];
+        };
+        MoneyFlow: {
+            /** Format: iso-4217 */
+            base_currency: string;
+            window: components["schemas"]["MoneyFlowWindow"];
+            /** @description Every closed month within reach, newest first; the months `from` and `to` can usefully name. */
+            closed_months: string[];
+            /**
+             * @description An average month of the window, in whole units of the reporting currency
+             *     and whole percent of income, as the tiles print it: `left_over` is income
+             *     less spent less invested after rounding.
+             */
+            typical_month: {
+                income: components["schemas"]["MoneyFigure"];
+                spent: components["schemas"]["MoneyFigure"];
+                invested: components["schemas"]["MoneyFigure"];
+                left_over: components["schemas"]["MoneyFigure"];
+                spent_share: components["schemas"]["NumberFigure"];
+                invested_share: components["schemas"]["NumberFigure"];
+                left_over_share: components["schemas"]["NumberFigure"];
+                /** @description Fixed costs a month above the share of income they are judged against; zero within it, or when over by less than half a unit. */
+                fixed_over_limit: components["schemas"]["MoneyFigure"];
+                /** @description The same for day-to-day spending. */
+                day_to_day_over_limit: components["schemas"]["MoneyFigure"];
+                /** @description How much more a month would meet your investing target; zero when it is met, or short by less than half a unit. */
+                invested_short_of_target: components["schemas"]["MoneyFigure"];
+            };
+            /**
+             * Format: double
+             * @description The investing target on your profile, in percent of income (a setting).
+             */
+            target_invested_share: number;
+            /**
+             * @description Sums over the window. A month left out for `own_transfers` is in neither income
+             *     nor the buckets. With no month to sum (`months_counted` 0) those four are
+             *     `WITHHELD`, never zero; `net_sales` and `own_transfers` cover the months left
+             *     out too, so they are `WITHHELD` only when the window is.
+             */
+            totals: {
+                income: components["schemas"]["MoneyFigure"];
+                fixed: components["schemas"]["MoneyFigure"];
+                variable: components["schemas"]["MoneyFigure"];
+                invest: components["schemas"]["MoneyFigure"];
+                net_sales: components["schemas"]["MoneyFigure"];
+                /** @description Money that moved to or from accounts Khipu does not hold, gross, over every month of the window. */
+                own_transfers: {
+                    in: components["schemas"]["MoneyFigure"];
+                    out: components["schemas"]["MoneyFigure"];
+                    /**
+                     * Format: int32
+                     * @description Transfers in a currency with no exchange rate, in neither amount. Zero when every one was converted.
+                     */
+                    unconverted: number;
+                    /** @description Why the amounts are short. Present when `unconverted` is not zero. */
+                    unconverted_reason?: string;
+                };
+                /** Format: int32 */
+                months_counted: number;
+                /** Format: int32 */
+                months_left_out: number;
+            };
+            /** @description Each covered month's income and buckets, oldest first. */
+            monthly: {
+                month: string;
+                income: components["schemas"]["Money"];
+                fixed: components["schemas"]["Money"];
+                variable: components["schemas"]["Money"];
+                invest: components["schemas"]["Money"];
+            }[];
+            /** @description The largest day-to-day categories over the window, at most eight, largest first. */
+            day_to_day: {
+                category: string;
+                amount: components["schemas"]["Money"];
+            }[];
+            /** @description Where income came from over the window. */
+            income_streams: {
+                status: string;
+                /** @description Present when `WITHHELD`. */
+                reason?: string;
+                /** @description An average month's income by stream, largest first. */
+                rows: {
+                    key: string;
+                    kind: string;
+                    label: string;
+                    category_id: string | null;
+                    amount: components["schemas"]["Money"];
+                    /**
+                     * Format: double
+                     * @description Percent of income.
+                     */
+                    share: number;
+                }[];
+                /** @description Each month's income split by the rows' `key`. Present when `KNOWN`. */
+                by_month?: {
+                    month: string;
+                    parts: {
+                        key: string;
+                        amount: components["schemas"]["Money"];
+                    }[];
+                }[];
+                /** @description By how much an average month's rows add up to more than its income. Present when `KNOWN`. */
+                over_itemised?: components["schemas"]["Money"];
+            };
         };
         Signal: {
             /** @example idle-cash */
@@ -6309,6 +7186,70 @@ export interface components {
                 lock_in_months: number;
                 basis: string;
             } | null;
+        };
+        CommitmentForecast: {
+            /**
+             * Format: iso-4217
+             * @description What the totals and charges are in.
+             */
+            currency: string;
+            total: components["schemas"]["Money"];
+            /** @description Twelve months from the current one, empty ones included. */
+            months: components["schemas"]["CommitmentMonth"][];
+            /** @description Each subscription's share of `total`, largest first. */
+            subscriptions: components["schemas"]["CommitmentShare"][];
+            /** @description The last days to give notice that fall in these months, soonest first. A rolling monthly contract has none. */
+            notice_deadlines: components["schemas"]["NoticeDeadline"][];
+            /** @description Commitments with no exchange rate, so in no total. */
+            left_out: components["schemas"]["CommitmentLeftOut"][];
+        };
+        CommitmentMonth: {
+            /**
+             * @description YYYY-MM.
+             * @example 2026-11
+             */
+            month: string;
+            total: components["schemas"]["Money"];
+            charges: components["schemas"]["CommitmentCharge"][];
+        };
+        CommitmentCharge: {
+            /** Format: int64 */
+            subscription_id: number;
+            name: string;
+            /**
+             * Format: date
+             * @example 2026-11-04
+             */
+            date: string;
+            amount: components["schemas"]["Money"];
+        };
+        CommitmentShare: {
+            /** Format: int64 */
+            subscription_id: number;
+            name: string;
+            total: components["schemas"]["Money"];
+        };
+        NoticeDeadline: {
+            /** Format: int64 */
+            subscription_id: number;
+            name: string;
+            /**
+             * Format: date
+             * @description The last day to give notice.
+             * @example 2026-11-04
+             */
+            date: string;
+            cost: components["schemas"]["MoneyFigure"];
+            /** @description Two weeks away or less. */
+            urgent: boolean;
+        };
+        CommitmentLeftOut: {
+            /** Format: int64 */
+            subscription_id: number;
+            name: string;
+            /** Format: iso-4217 */
+            currency: string;
+            reason: string;
         };
         SubscriptionCreate: {
             name: string;
@@ -7604,9 +8545,9 @@ export interface components {
             transaction_id: number;
         };
         Token: {
-            /** @description A Personal Access Token, or an Auth0 access token. */
+            /** @description A Personal Access Token, an Auth0 access token, or the access token of a native app's App Session. */
             kind: string;
-            /** @description The name its owner gave it. Absent on an Auth0 access token, which has none. */
+            /** @description The name its owner gave it, or an App Session's device name. Absent on an Auth0 access token, which has none. */
             name?: string;
             /** @description Every Permission the token holds, as spelled on the operations (`khipu.read` covers every `.read`). */
             permissions: string[];
@@ -7633,6 +8574,18 @@ export interface components {
         };
         /** @description The token is valid and lacks the Permission named in `detail`. */
         Forbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
+         * @description The token is valid and is not an App Session's. No Permission would change
+         *     that, so there is no `required_permission`.
+         */
+        AppSessionOnly: {
             headers: {
                 [name: string]: unknown;
             };
@@ -8021,6 +8974,33 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getTransaction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The transaction's id. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The transaction with its filing. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionDetail"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
@@ -9106,6 +10086,45 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    connectSource: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: never;
+            path: {
+                /** @description The Source's id, such as `bunq`. */
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionCredentials"];
+            };
+        };
+        responses: {
+            /** @description The connection as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionWritten"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["AppSessionOnly"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
     disconnectSource: {
         parameters: {
             query?: {
@@ -9453,6 +10472,70 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    startBankConsent: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankConsentRequest"];
+            };
+        };
+        responses: {
+            /** @description Where to send the reader. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankConsentStarted"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["AppSessionOnly"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    completeBankConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankConsentAnswer"];
+            };
+        };
+        responses: {
+            /** @description The permission is stored; `outcome` says what happens next. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankConsentCompleted"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["AppSessionOnly"];
+            default: components["responses"]["Problem"];
+        };
+    };
     stageImport: {
         parameters: {
             query?: {
@@ -9500,6 +10583,29 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Problem"];
             415: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listStatementInstitutions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The institutions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementInstitutionList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
         };
     };
@@ -9743,6 +10849,37 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    getPerformancePoints: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The window, ending today. Defaults to `ALL`, the whole history. The set
+                 *     can grow. Anything outside the current set is a `400` naming
+                 *     `query.period`.
+                 */
+                period?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The series. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PerformancePoints"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
     getDividends: {
         parameters: {
             query?: never;
@@ -9818,6 +10955,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LotList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getRealisedGains: {
+        parameters: {
+            query?: {
+                /** @description Only trades dated in this calendar year. Not a tax year. */
+                year?: number;
+                /** @description Rows per page. */
+                limit?: number;
+                /** @description Where to resume, as given by `next` of the previous page. Opaque. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of sales. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RealisedGainList"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getRefusedTrades: {
+        parameters: {
+            query?: {
+                /** @description Only trades dated in this calendar year. Not a tax year. */
+                year?: number;
+                /** @description Rows per page. */
+                limit?: number;
+                /** @description Where to resume, as given by `next` of the previous page. Opaque. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of trades. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefusedTradeList"];
                 };
             };
             400: components["responses"]["Problem"];
@@ -10793,7 +11992,12 @@ export interface operations {
     };
     getCashflowMonths: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The first month of the range, as `YYYY-MM`. Given with `to`. */
+                from?: string;
+                /** @description The last month of the range, as `YYYY-MM`. Given with `from`. */
+                to?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -10809,6 +12013,7 @@ export interface operations {
                     "application/json": components["schemas"]["CashflowMonthList"];
                 };
             };
+            400: components["responses"]["Problem"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
@@ -10838,6 +12043,60 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The overview. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overview"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getMoneyFlow: {
+        parameters: {
+            query?: {
+                /** @description A preset window. */
+                period?: string;
+                /** @description The first month of a custom window, as `YYYY-MM`. Given with `to`. */
+                from?: string;
+                /** @description The last month of a custom window, as `YYYY-MM`. Given with `from`. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The window. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoneyFlow"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
         };
     };
@@ -11298,6 +12557,29 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Problem"];
             415: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getCommitmentForecast: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The forecast. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommitmentForecast"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
         };
     };
@@ -13511,6 +14793,36 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthenticated"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    endOwnAppSession: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description This device is signed out. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deleted"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
         };
     };

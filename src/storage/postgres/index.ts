@@ -123,7 +123,8 @@ import {
   sourceRepositories,
   type Runner,
 } from "./sources";
-import { aggregatorRepository } from "./aggregator";
+import { aggregatorRepository, consentReturnsRepository } from "./aggregator";
+import { appSessionAuthRepository, appSessionRepository } from "./app-sessions";
 /* --- wip/147-jobs --- */
 import { jobRepository } from "./jobs";
 /* --- end wip/147-jobs --- */
@@ -1483,6 +1484,10 @@ export function createStore(userId: UserId, held?: Held): Store {
     aggregator: aggregatorRepository(userId, onClient),
     /* --- end #79 --- */
 
+    /* --- ADR-0045 --- the native apps signed in as this reader. */
+    appSessions: appSessionRepository(userId, onClient),
+    /* --- end ADR-0045 --- */
+
     /* --- wip/147-jobs --- */
     jobs: jobRepository(userId, onClient),
     /* --- end wip/147-jobs --- */
@@ -2538,6 +2543,13 @@ export function createGlobalStore(): GlobalStore {
         await onClient((tx) => tx.delete(schema.users).where(eq(schema.users.id, id)));
       },
     },
+
+    /* ==================== ADR-0045 — THE NATIVE APP ======================
+       Both asked before any user is known: whose App Session a token is
+       (`./app-sessions.ts`), and whether an app started a bank Consent, which
+       decides where the bank's answer goes (`./aggregator.ts`). */
+    appSessionAuth: appSessionAuthRepository(onClient),
+    consentReturns: consentReturnsRepository(onClient),
 
     /* ==================== ADR-0010 — WHO HOLDS THIS SECRET ===============
        Found by hash, before any user is known. `../../domain/tokens.ts`. */

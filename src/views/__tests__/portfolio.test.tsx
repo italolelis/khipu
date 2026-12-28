@@ -386,7 +386,7 @@ const sold = (): RealisedSummary => realised({
     quantity: 10, cost: 1_000.5, proceeds: 1_250.25, gain: 249.75,
     consumed: [{ date: "2024-03-11", quantity: 10, unitCost: 100.05 }],
   }],
-  years: [{ year: 2026, sales: 1, cost: 1_000.5, proceeds: 1_250.25, net: 249.75, refused: 0 }],
+  years: [{ year: 2026, sales: 1, cost: 1_000.5, proceeds: 1_250.25, net: 249.75, refused: 0, transferred: 0 }],
   total: 1, net: 249.75, cost: 1_000.5, proceeds: 1_250.25, from: "2026-05-11", to: "2026-05-11",
 });
 

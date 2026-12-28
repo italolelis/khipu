@@ -11,8 +11,14 @@
    arrived on. A fixed `/api/docs` would be wrong the day a proxy serves this on
    its own host and strips the prefix; `new URL(request.url).pathname` is `/api`
    one way and `/` the other, and the links follow.
+
+   IT IS PUBLIC, so it says what the server is and nothing about how it is set up:
+   no sign-in mode, no reader, no configuration value. `server_version` is the
+   release, from `package.json`, which the release commit bumps; `version` stays
+   the contract's.
 --------------------------------------------------------------------------- */
-import { loadSpec } from "../spec";
+import pkg from "../../../package.json";
+import { capabilitiesOf, loadSpec } from "../spec";
 import type { Handler } from "../handler-types";
 
 export const getApiRoot: Handler<"getApiRoot"> = async ({ request }) => {
@@ -22,6 +28,8 @@ export const getApiRoot: Handler<"getApiRoot"> = async ({ request }) => {
     body: {
       name: "Khipu API",
       version: loadSpec().info.version,
+      server_version: pkg.version,
+      capabilities: capabilitiesOf(loadSpec()),
       links: [
         { rel: "self", href: prefix || "/" },
         { rel: "docs", href: `${prefix}/docs` },

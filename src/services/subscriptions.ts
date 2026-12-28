@@ -37,8 +37,7 @@
 --------------------------------------------------------------------------- */
 import { listCategories } from "@/lib/categories";
 import { getProfile } from "@/lib/profile";
-import { committedOfScope } from "@/lib/planning";
-import type { ScopedMonth } from "@/lib/planning/ladder";
+import { commitmentForecast, type CommitmentForecast } from "@/lib/subscriptions/forecast";
 import {
   acceptProposal as acceptProposalOf, attachCharge, createSubscription as createRow,
   deleteSubscription as deleteRow, ignoreProposal as ignoreProposalOf, listSubscriptions as listRows,
@@ -57,7 +56,7 @@ import {
 import type { UnattachedCharge } from "@/domain/reporting";
 import { InvalidCursor } from "@/lib/pagination/cursor";
 import {
-  defineOperation, OperationNotFound, OperationRefused, PermissionDenied, isFirstParty, type Ctx,
+  defineOperation, OperationNotFound, OperationRefused, PermissionDenied, isWebOrSystem, type Ctx,
   type Permission,
 } from "./operation";
 
@@ -181,7 +180,7 @@ async function checked(
   if (input.cancelUrl && input.cancelUrl !== existing?.cancelUrl) {
     /* `PermissionDenied`, as every refusal by WHO is asking is (403): a 422 would tell
        the client the link was wrong, and no link a token sends would be right. */
-    if (!isFirstParty(ctx.actor)) {
+    if (!isWebOrSystem(ctx.actor)) {
       throw new PermissionDenied(
         "A cancellation link can only be set from the Subscriptions page: it is shown as the provider's own, and a token is not trusted to say which website that is.",
       );
@@ -213,39 +212,37 @@ async function checked(
 export type SubscriptionsPage = {
   subscriptions: Subscription[];
   insights: Awaited<ReturnType<typeof review>>;
-  /** The next twelve months of subscriptions, memberships and insurance, in `currency`. */
-  timeline: ScopedMonth[];
-  /** Commitments in that scope with no exchange rate, so in no month of `timeline`. */
-  timelineLeftOut: number;
-  /** The reporting currency `timeline` is converted into. */
-  currency: string;
   categories: Awaited<ReturnType<typeof listCategories>>;
   accounts: Array<{ id: string; name: string; institution: string | null }>;
 };
 
-/** Everything the Subscriptions screen shows, in one read. */
+/** The Subscriptions screen's list, its findings and what its dialog picks from. */
 export const getSubscriptionsPage = defineOperation({
   name: "getSubscriptionsPage",
   permission: "khipu.subscriptions.read",
   kind: "read",
   run: async (ctx: Ctx, _input: void): Promise<SubscriptionsPage> => {
     const { scope } = ctx;
-    /* THE SAME LIST THE COMMITTED LADDER ADDS UP (#118), narrowed to the scope this page names, and
-       converted into the reporting currency. It was a separate forecast in each subscription's
-       own currency, summed at par. */
-    const ahead = await committedOfScope(scope, "subscriptions");
     return {
       subscriptions: await listRows(scope),
       insights: await review(scope),
-      timeline: ahead.months,
-      timelineLeftOut: ahead.leftOut,
-      currency: (await getProfile(scope)).currency,
       categories: await listCategories(scope),
       accounts: (await scope.store.accounts.list()).map((a) => ({
         id: a.id, name: a.name, institution: a.institution ?? null,
       })),
     };
   },
+});
+
+/**
+ * What the reader is committed to over the next twelve months. The Subscriptions
+ * page's timeline and `GET /commitment-forecast` are this read (#200).
+ */
+export const getCommitmentForecast = defineOperation({
+  name: "getCommitmentForecast",
+  permission: "khipu.subscriptions.read",
+  kind: "read",
+  run: async (ctx: Ctx, _input: void): Promise<CommitmentForecast> => commitmentForecast(ctx.scope),
 });
 
 /** Every subscription, most expensive per year first. Bounded by what a person signs up to. */
@@ -671,7 +668,7 @@ export const applyTerms = defineOperation<{ id: number; terms: TermsInput }, Ter
     /* A LINK IS THE OWNER'S TO SET (see `checked`): `input.terms` is whatever the caller
        sent, and `sub.domain` is a field a token can write, so for a token the website
        the link was just checked against proves nothing. The rest of the terms stand. */
-    if (terms.cancelUrl && !isFirstParty(ctx.actor)) {
+    if (terms.cancelUrl && !isWebOrSystem(ctx.actor)) {
       terms.dropped.push("a cancellation link can only be set from the Subscriptions page");
       terms.cancelUrl = null;
     }

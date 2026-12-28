@@ -11,6 +11,8 @@ import { commitStatement, stageStatement, type PreviewResult } from "@/app/impor
 import { pct } from "@/lib/format";
 import { WithAmounts } from "@/components/ui/money";
 import { cn } from "@/lib/utils";
+import { acceptList } from "@/lib/sources/formats";
+import type { StatementFormat } from "@/lib/sources/types";
 
 /* Who already has a day, in the words `lib/sources/spans.ts` § routeLabel uses.
    Repeated rather than imported: that module reads the adapter registry, which
@@ -54,6 +56,7 @@ const COVERED_BY = {
 
 export type FileSource = {
   id: string; name: string; kind: string; setupHint: string;
+  formats: readonly StatementFormat[];
   /** Only a format Khipu defines itself has one: a blank file to fill in. */
   template?: { href: string; fileName: string; label: string };
 };
@@ -311,12 +314,7 @@ export function ImportFile({ sources }: { sources: FileSource[] }) {
           </p>
           <input
             ref={input} type="file" multiple className="sr-only"
-            /* `.ofx` was missing, which greyed out the file this app asks for
-               by name: the Nubank OFX carries the currency, the balance and a
-               stable id, and its CSV carries none of them. An accept list is a
-               filter on what the user can even choose, so anything an adapter
-               can parse belongs in it. */
-            accept=".csv,text/csv,.ofx,application/x-ofx"
+            accept={acceptList(sources.flatMap((s) => s.formats))}
             onChange={(e) => {
               const fs = [...(e.target.files ?? [])];
               if (fs.length) inspect(fs);

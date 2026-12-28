@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { APP_TOKEN_PATH } from "@/lib/auth/app-handoff";
 import { resolveAuthConfig } from "@/lib/auth/config";
 import { hostRefusal } from "@/lib/auth/hosts";
 import { oidcProxy } from "@/lib/auth/oidc";
@@ -7,6 +8,7 @@ import { safeReturnTo } from "@/lib/auth/passwordless-flow";
 import { isRecent, SIGN_IN_AGAIN, signedInAtOf } from "@/lib/auth/recent-sign-in";
 import { credentialEnded } from "@/lib/auth/access";
 import { recordPasskeyAddedFor } from "@/services/sign-in-methods";
+import { appConsentReturn } from "@/services/bank-consent-return";
 import { auth0SessionCreatedAt } from "@/lib/auth/sign-in";
 
 /* ---------------------------------------------------------------------------
@@ -174,6 +176,21 @@ const SIGN_IN_AGAIN_PATHS = new Set([
   "/auth/passkey/register", "/auth/passkey/challenge", "/auth/passkey/get-token",
 ]);
 
+/**
+ * THE BANK'S ANSWER TO A CONSENT THE NATIVE APP STARTED GOES TO THE APP (#192, ADR-0045), from here
+ * and not from the route, because the phone's browser may hold no session and would be sent to sign
+ * in first. `services/bank-consent-return.ts` decides; null is every other address and every other
+ * state, known or not, and the request then goes on as if this had not been asked. A code is in the
+ * address, so neither the browser's cache nor a Referer may keep it.
+ */
+async function forwardToApp(request: NextRequest): Promise<NextResponse | null> {
+  const to = await appConsentReturn(request.nextUrl);
+  if (!to) return null;
+  return NextResponse.redirect(to, {
+    status: 302, headers: { "cache-control": "no-store", "referrer-policy": "no-referrer" },
+  });
+}
+
 async function endedSdkSession(request: NextRequest): Promise<boolean> {
   const path = sdkPath(request.nextUrl.pathname);
   if (!path.startsWith("/auth/") || SIGN_IN_AGAIN_PATHS.has(path)) return false;
@@ -206,6 +223,18 @@ export async function proxy(request: NextRequest) {
   if (request.nextUrl.pathname === "/account/security" && authConfig.mode !== "auth0") {
     return NextResponse.redirect(new URL("/account", request.nextUrl.origin));
   }
+  /* THE NATIVE APP'S TOKEN ENDPOINT, WHICH HAS NO COOKIE TO SHOW (ADR-0045). A redirect to
+     sign in would answer an app's refresh with a login page. One exact path: it takes a code
+     or a refresh token and decides on that alone. ONLY WHERE THERE IS A SIGN-IN: in
+     single-user mode it falls through to the host check below, or a page that rebinds its own
+     name could turn a code into an App Session. `/oauth/authorize` is not exempt anywhere: it
+     needs the session this file sends a visitor to get. */
+  const signsIn = authConfig.mode === "oidc" || authEnabled;
+  if (signsIn && request.nextUrl.pathname === APP_TOKEN_PATH) return NextResponse.next();
+  if (signsIn) {
+    const forwarded = await forwardToApp(request);
+    if (forwarded) return forwarded;
+  }
   /* One list of public pages for both providers. `/signup` is the exception under
      OIDC: it has no form there, so the adapter sends it on to the provider. */
   const isPublic = PUBLIC_PAGES.has(request.nextUrl.pathname);
@@ -226,7 +255,7 @@ export async function proxy(request: NextRequest) {
       origin: request.headers.get("origin"),
     }, process.env);
     if (refusal) return new NextResponse(refusal, { status: 421, headers: { "content-type": "text/plain; charset=utf-8" } });
-    return NextResponse.next();
+    return (await forwardToApp(request)) ?? NextResponse.next();
   }
 
   if (await endedSdkSession(request)) return NextResponse.redirect(new URL("/auth/logout", request.nextUrl.origin));

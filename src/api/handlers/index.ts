@@ -25,9 +25,11 @@ import type { Handlers } from "../handler-types";
 import { getProfile, updateProfile } from "./profile";
 import { createAccount, deleteAccount, getAccount, getAccounts, updateAccount } from "./accounts";
 import { dismissJob, getJob, getJobResult, listJobs, requestPriceRefresh } from "./jobs";
-import { commitStagedImport, getStagedImport, stageImport } from "./imports";
+import { commitStagedImport, getStagedImport, listStatementInstitutions, stageImport } from "./imports";
 import { getNetWorth } from "./net-worth";
 import { getCashflow, getCashflowMonths, getCashPosition, getSignals } from "./cashflow";
+import { getMoneyFlow } from "./money-flow";
+import { getOverview } from "./overview";
 import {
   acceptBudgets, clearBudget, getBudgets, setBudget, suggestBudgets,
 } from "./budgets";
@@ -36,7 +38,8 @@ import { createPension, deletePension, updatePension } from "./pensions";
 // --- end khipu-private#284 ---
 import {
   clearHoldingMarketValue, getAllocation, getDividendPayments, getDividends, getHoldings, getLots,
-  getPerformance, setHoldingMarketValue,
+  getRealisedGains, getRefusedTrades,
+  getPerformance, getPerformancePoints, setHoldingMarketValue,
 } from "./portfolio";
 import {
   clearSecuritySymbol, getBenchmark, getLivePrices, getSecurities, setBenchmark, setSecuritySymbol,
@@ -52,20 +55,20 @@ import {
 } from "./categories";
 import {
   createTransaction, createTransactionCategorisation, createTransactionRule, deleteManualTransaction,
-  getTransactionSplits,
+  getTransaction, getTransactionSplits,
   listTransactions, replaceTransactionSplits, updateTransaction, getNeedsReview, settleReviewGroup,
 } from "./transactions";
 import {
   confirmRule, createRule, createRuleApplication, createRulePatternValidation, deleteRule, getRuleDrift, getRules, updateRule,
 } from "./rules";
-import { createConnectionTest, createSync, disconnectSource, listConnections } from "./sources";
+import { connectSource, createConnectionTest, createSync, disconnectSource, listConnections } from "./sources";
 // --- #81 bank application ---
 import {
   getBankApplication, getBankApplicationPublicKey, saveBankApplicationId, testBankApplication,
 } from "./bank-application";
 // --- end #81 ---
 // --- #82 bank connections ---
-import { disconnectBank, listBankConnections, listBanks } from "./bank-connections";
+import { completeBankConsent, disconnectBank, listBankConnections, listBanks, startBankConsent } from "./bank-connections";
 // --- end #82 ---
 import {
   acceptInstalmentSeries, addCost, chooseValuation, createProperty,
@@ -83,13 +86,16 @@ import {
 import {
   applyTerms, confirmSubscriptionProposals, confirmTerms, createSubscription, deleteSubscription,
   dismissSubscriptionProposals, draftCancellation, getSubscription, getSubscriptionCharges,
-  getSubscriptionProposals, getSubscriptions, getSubscriptionTerms, getUnattachedSubscriptionCharges,
+  getCommitmentForecast, getSubscriptionProposals, getSubscriptions, getSubscriptionTerms, getUnattachedSubscriptionCharges,
   linkSubscriptionCharge, rematchSubscriptions, unlinkSubscriptionCharge, updateSubscription,
 } from "./subscriptions";
 // --- end khipu-private#253 ---
 // --- khipu-private#270 token ---
 import { describeCaller } from "./token";
 // --- end khipu-private#270 ---
+// --- #190 signed-in devices ---
+import { endOwnAppSession } from "./app-session";
+// --- end #190 ---
 // --- end #46 ---
 // --- #152 wrapped ---
 import { getWrapped, wrapYear } from "./wrapped";
@@ -107,6 +113,8 @@ export const handlers = {
   listBanks,
   listBankConnections,
   disconnectBank,
+  startBankConsent,
+  completeBankConsent,
   // --- end #82 ---
   // --- end #46 ---
   getAccounts,
@@ -114,6 +122,7 @@ export const handlers = {
   createAccount,
   updateAccount,
   deleteAccount,
+  listStatementInstitutions,
   stageImport,
   getStagedImport,
   commitStagedImport,
@@ -129,6 +138,7 @@ export const handlers = {
   requestPriceRefresh,
   getNetWorth,
   listTransactions,
+  getTransaction,
   updateTransaction,
   createTransaction,
   deleteManualTransaction,
@@ -152,9 +162,12 @@ export const handlers = {
   clearHoldingMarketValue,
   getAllocation,
   getPerformance,
+  getPerformancePoints,
   getDividends,
   getDividendPayments,
   getLots,
+  getRealisedGains,
+  getRefusedTrades,
   getSecurities,
   setSecuritySymbol,
   clearSecuritySymbol,
@@ -163,6 +176,7 @@ export const handlers = {
   getLivePrices,
   // --- end khipu-private#251 ---
   listConnections,
+  connectSource,
   disconnectSource,
   createConnectionTest,
   createSync,
@@ -184,6 +198,7 @@ export const handlers = {
   removeValuation,
   chooseValuation,
   // --- khipu-private#253 subscriptions ---
+  getCommitmentForecast,
   getSubscriptions,
   createSubscription,
   getSubscription,
@@ -229,6 +244,8 @@ export const handlers = {
   // --- khipu-private#252 cashflow, budgets ---
   getCashflowMonths,
   getCashflow,
+  getMoneyFlow,
+  getOverview,
   getSignals,
   getCashPosition,
   getBudgets,
@@ -248,6 +265,9 @@ export const handlers = {
   // --- khipu-private#270 token ---
   describeCaller,
   // --- end khipu-private#270 ---
+  // --- #190 signed-in devices ---
+  endOwnAppSession,
+  // --- end #190 ---
   // --- #152 wrapped ---
   getWrapped, wrapYear,
   // --- end #152 ---

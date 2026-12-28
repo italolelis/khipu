@@ -55,7 +55,7 @@
    are the ones the account screen already needs: read:authentication_methods to list
    passkeys and delete:authentication_methods to remove one.
 --------------------------------------------------------------------------- */
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { globalScope, scopeFor } from "@/lib/scope";
 import { ManagementError } from "@/lib/auth/management-core";
 import { passkeyProvider, type PasskeyProvider } from "@/lib/auth/passkey-providers";
@@ -63,9 +63,10 @@ import type { AuthMethod } from "@/lib/auth/management";
 import { canSetPassword, management, recordAccountChange } from "./account";
 import { inTurn } from "./in-turn";
 import type { SignInProof } from "@/lib/auth/recent-sign-in";
+import { sha256Hex } from "@/lib/sha256";
 import { assertRecentSignIn } from "./recent-sign-in";
 import {
-  assertMay, defineOperation, OperationRefused, PermissionDenied, sessionContext, isFirstParty,
+  assertMay, defineOperation, OperationRefused, sessionContext, assertSession,
   type Actor, type Ctx,
 } from "./operation";
 
@@ -134,12 +135,6 @@ const providerOf = (sub: string): string => sub.split("|")[0] ?? sub;
 function syncsOf(m: AuthMethod): boolean | null {
   if (typeof m.credential_backed_up === "boolean") return m.credential_backed_up;
   return m.credential_device_type === "single_device" ? false : null;
-}
-
-function sessionOnly(actor: Actor, name: string): void {
-  if (!isFirstParty(actor)) {
-    throw new PermissionDenied(`${name} can only be done from a signed-in session.`);
-  }
 }
 
 const refusal = (e: unknown): OperationRefused =>
@@ -242,7 +237,7 @@ export const removeSignInMethod = Object.assign(
    processes; the queue is what covers the passkeys within one. */
 
 async function removeOne(ctx: Ctx, input: { sub: string | null; key: string; signIn: SignInProof }): Promise<Done> {
-    sessionOnly(ctx.actor, "removeSignInMethod");
+    assertSession(ctx.actor, "removeSignInMethod");
     assertMay(ctx, "removeSignInMethod", "khipu.profile.write");
     assertRecentSignIn(ctx, input.signIn);
     if (!management.enabled()) throw new OperationRefused("Changing how you sign in is not available on this instance.");
@@ -287,7 +282,7 @@ async function removeOne(ctx: Ctx, input: { sub: string | null; key: string; sig
  */
 export const recordPasskeyAdded = Object.assign(
   async (ctx: Ctx): Promise<Done> => {
-    sessionOnly(ctx.actor, "recordPasskeyAdded");
+    assertSession(ctx.actor, "recordPasskeyAdded");
     assertMay(ctx, "recordPasskeyAdded", "khipu.profile.write");
     await recordAccountChange(ctx, { change: "sign-in-method-added" });
     return { message: "Passkey added." };
@@ -307,7 +302,6 @@ export async function recordPasskeyAddedFor(sub: string): Promise<void> {
   if (owner) await recordPasskeyAdded(sessionContext(scopeFor(owner.id)));
 }
 
-const hashOf = (secret: string): string => createHash("sha256").update(secret).digest("hex");
 
 /**
  * Begin linking Google to the signed-in user. Returns the secret, once, for the adapter
@@ -315,13 +309,13 @@ const hashOf = (secret: string): string => createHash("sha256").update(secret).d
  */
 export const startGoogleLink = Object.assign(
   async (ctx: Ctx, input: { signIn: SignInProof; now?: number }): Promise<{ secret: string; expiresInSeconds: number }> => {
-    sessionOnly(ctx.actor, "startGoogleLink");
+    assertSession(ctx.actor, "startGoogleLink");
     assertMay(ctx, "startGoogleLink", "khipu.profile.write");
     /* Linking someone else's Google is the quietest way to keep an account (khipu-private#327). */
     assertRecentSignIn(ctx, input.signIn);
     const now = input.now ?? Math.floor(Date.now() / 1000);
     const secret = randomBytes(32).toString("base64url");
-    await ctx.scope.shared.identities.startLink(ctx.scope.userId, hashOf(secret), now + LINK_INTENT_SECONDS, now);
+    await ctx.scope.shared.identities.startLink(ctx.scope.userId, sha256Hex(secret), now + LINK_INTENT_SECONDS, now);
     await recordAccountChange(ctx, { change: "google-link-started" });
     return { secret, expiresInSeconds: LINK_INTENT_SECONDS };
   },
@@ -349,14 +343,14 @@ export const completeGoogleLink = Object.assign(
   async (
     actor: Actor, input: { secret: string | null; sub: string; email?: string | null; emailVerified?: boolean; now?: number },
   ): Promise<LinkOutcome> => {
-    sessionOnly(actor, "completeGoogleLink");
+    assertSession(actor, "completeGoogleLink");
     if (!input.secret) return { linked: false, why: "no-intent" };
     if (providerOf(input.sub) !== GOOGLE_CONNECTION) return { linked: false, why: "not-google" };
     const now = input.now ?? Math.floor(Date.now() / 1000);
     /* scope-audit: reaches the client directly because the session at this
        point is the GOOGLE one and names no user yet; the intent names the user. */
     const { shared } = globalScope();
-    const userId = await shared.identities.redeemLink(hashOf(input.secret), now);
+    const userId = await shared.identities.redeemLink(sha256Hex(input.secret), now);
     if (userId === undefined) return { linked: false, why: "no-intent" };
 
     const owner = await shared.identities.bySub(input.sub);

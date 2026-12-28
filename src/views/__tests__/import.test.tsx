@@ -29,9 +29,9 @@ import type { ImportReading } from "@/lib/imports";
 --------------------------------------------------------------------------- */
 
 const SOURCES: FileSource[] = [
-  { id: "ing", name: "ING (DE)", kind: "csv", setupHint: "ing.de → Banking → Umsätze → CSV." },
-  { id: "nubank", name: "Nubank", kind: "csv", setupHint: "In the app: Exportar extrato → upload the OFX." },
-  { id: "amex", name: "American Express", kind: "csv", setupHint: "americanexpress.com → Umsätze → CSV." },
+  { id: "ing", name: "ING (DE)", kind: "csv", formats: ["csv"], setupHint: "ing.de → Banking → Umsätze → CSV." },
+  { id: "nubank", name: "Nubank", kind: "csv", formats: ["csv", "ofx"], setupHint: "In the app: Exportar extrato → upload the OFX." },
+  { id: "amex", name: "American Express", kind: "csv", formats: ["csv"], setupHint: "americanexpress.com → Umsätze → CSV." },
 ];
 
 const CHECK = "Unrecognised types: TAX_EXCHANGE (2×) — imported but not classified.";
@@ -210,4 +210,12 @@ test("the preview's and the result's prose goes through WithAmounts, since a sta
   assert.match(src, /<WithAmounts text=\{w\} \/>/);
   assert.match(src, /<WithAmounts text=\{done\.message\} \/>/);
   assert.match(src, /<WithAmounts text=\{preview\.message\} \/>/);
+});
+
+/* An accept list filters what the reader can even choose, so it follows the sources' declared formats (#196). */
+test("THE FILE INPUT ADMITS EXACTLY THE FORMATS THE SOURCES DECLARE", () => {
+  const accept = (sources: FileSource[]) =>
+    /accept="([^"]*)"/.exec(render(<Import reading={first()} sources={sources} />))?.[1];
+  assert.equal(accept(SOURCES), ".csv,text/csv,.ofx,application/x-ofx");
+  assert.equal(accept(SOURCES.filter((s) => s.id === "ing")), ".csv,text/csv");
 });

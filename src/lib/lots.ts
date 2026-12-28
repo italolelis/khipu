@@ -395,6 +395,11 @@ export type RealisedYear = {
    * row is the one who needs to know.
    */
   refused: number;
+  /**
+   * Of `refused`, the ones that were units leaving for no consideration. NOT SALES, so a year
+   * with nothing else in it sold nothing: its zeroes are measured, not missing.
+   */
+  transferred: number;
 };
 
 /** One trade the ledgers could not account for, with what went unaccounted. */
@@ -505,17 +510,20 @@ export type RealisedSummary = {
  */
 const yearOf = (iso: string) => Number(iso.slice(0, 4));
 
-export function summariseDisposals(
+/**
+ * The whole selection, unsliced: every sale and every refusal, newest first, and
+ * the totals over them. THE ONE DERIVATION: the tab takes a page of it and a
+ * sample of the refusals (`summariseDisposals`), the API pages through both.
+ */
+export type RealisedRecord = Pick<RealisedSummary, "years" | "net" | "cost" | "proceeds" | "from" | "to"> & {
+  rows: RealisedDisposal[];
+  refusals: RealisedRefusal[];
+};
+
+export function recordDisposals(
   ledgers: Iterable<readonly [string, LotLedger]>,
-  opts: {
-    names?: Map<string, string>;
-    /** Calendar year to narrow to. Absent means the whole record. */
-    year?: number;
-    page?: number;
-    pageSize?: number;
-  } = {},
-): RealisedSummary {
-  const pageSize = opts.pageSize ?? DEFAULT_PAGE_SIZE;
+  opts: { names?: Map<string, string>; year?: number } = {},
+): RealisedRecord {
   const inYear = (iso: string) => opts.year === undefined || yearOf(iso) === opts.year;
 
   const every: RealisedDisposal[] = [];
@@ -525,9 +533,13 @@ export function summariseDisposals(
      "the first 25 of whichever securities came back first". */
   const refusedEvery: RealisedRefusal[] = [];
   const refusedByYear = new Map<number, number>();
+  const transferredByYear = new Map<number, number>();
   for (const [securityId, ledger] of ledgers) {
     for (const f of ledger.refusals) {
       refusedByYear.set(yearOf(f.date), (refusedByYear.get(yearOf(f.date)) ?? 0) + 1);
+      if (f.kind === "transferred") {
+        transferredByYear.set(yearOf(f.date), (transferredByYear.get(yearOf(f.date)) ?? 0) + 1);
+      }
       if (!inYear(f.date)) continue;
       refusedEvery.push({
         securityId,
@@ -565,11 +577,12 @@ export function summariseDisposals(
   for (const year of refusedByYear.keys()) {
     byYear.set(year, {
       year, sales: 0, cost: 0, proceeds: 0, net: 0, refused: refusedByYear.get(year) ?? 0,
+      transferred: transferredByYear.get(year) ?? 0,
     });
   }
   for (const d of every) {
     const year = yearOf(d.date);
-    const y = byYear.get(year) ?? { year, sales: 0, cost: 0, proceeds: 0, net: 0, refused: 0 };
+    const y = byYear.get(year) ?? { year, sales: 0, cost: 0, proceeds: 0, net: 0 };
     byYear.set(year, {
       year,
       sales: y.sales + 1,
@@ -577,6 +590,7 @@ export function summariseDisposals(
       proceeds: y.proceeds + d.proceeds,
       net: y.net + d.gain,
       refused: refusedByYear.get(year) ?? 0,
+      transferred: transferredByYear.get(year) ?? 0,
     });
   }
   const years = [...byYear.values()].sort((a, b) => b.year - a.year);
@@ -596,6 +610,35 @@ export function summariseDisposals(
   all.sort((a, b) =>
     b.date.localeCompare(a.date) || a.securityId.localeCompare(b.securityId));
 
+  refusedEvery.sort((a, b) => b.date.localeCompare(a.date) || a.securityId.localeCompare(b.securityId));
+
+  return {
+    rows: all,
+    years,
+    refusals: refusedEvery,
+    net: all.reduce((s, d) => s + d.gain, 0),
+    cost: all.reduce((s, d) => s + d.cost, 0),
+    proceeds: all.reduce((s, d) => s + d.proceeds, 0),
+    // `at()` rather than an index: the empty case has to be undefined, not a
+    // read past the end that TypeScript would let through as a string.
+    from: all.at(-1)?.date,
+    to: all.at(0)?.date,
+  };
+}
+
+export function summariseDisposals(
+  ledgers: Iterable<readonly [string, LotLedger]>,
+  opts: {
+    names?: Map<string, string>;
+    /** Calendar year to narrow to. Absent means the whole record. */
+    year?: number;
+    page?: number;
+    pageSize?: number;
+  } = {},
+): RealisedSummary {
+  const pageSize = opts.pageSize ?? DEFAULT_PAGE_SIZE;
+  const { rows: all, refusals, ...totals } = recordDisposals(ledgers, opts);
+
   const total = all.length;
   /* At least one page, so an empty record is page 1 of 1 rather than of 0 —
      which prints as "1 / 0" on the control and reads as a broken app. */
@@ -603,23 +646,11 @@ export function summariseDisposals(
   const page = Math.min(Math.max(Math.trunc(opts.page ?? 0), 0), pageCount - 1);
 
   return {
+    ...totals,
     rows: all.slice(page * pageSize, page * pageSize + pageSize),
-    years,
     total, page, pageCount, pageSize,
     ...(opts.year === undefined ? {} : { year: opts.year }),
-    net: all.reduce((s, d) => s + d.gain, 0),
-    cost: all.reduce((s, d) => s + d.cost, 0),
-    proceeds: all.reduce((s, d) => s + d.proceeds, 0),
-    refused: {
-      total: refusedEvery.length,
-      shown: [...refusedEvery]
-        .sort((a, b) => b.date.localeCompare(a.date) || a.securityId.localeCompare(b.securityId))
-        .slice(0, REFUSALS_SHOWN),
-    },
-    // `at()` rather than an index: the empty case has to be undefined, not a
-    // read past the end that TypeScript would let through as a string.
-    from: all.at(-1)?.date,
-    to: all.at(0)?.date,
+    refused: { total: refusals.length, shown: refusals.slice(0, REFUSALS_SHOWN) },
   };
 }
 

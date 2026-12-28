@@ -41,6 +41,7 @@ generic problem for its status.
 | [`wrapped-not-open`](#wrapped-not-open) | 404 | The year has no Wrapped yet |
 | [`not-wrapped`](#not-wrapped) | 404 | You have not wrapped this year |
 | [`already-wrapped`](#already-wrapped) | 409 | The year is wrapped already |
+| [`bank-consent-state-invalid`](#bank-consent-state-invalid) | 422 | This bank permission link is no longer valid |
 | [`internal-error`](#internal-error) | 500 | Something went wrong on our side |
 
 ## not-found
@@ -132,6 +133,12 @@ generic problem for its status.
 **409. The year is wrapped already.** A wrapped year is frozen and is never wrapped again, so nothing was recomputed.
 
 *What to do:* Read it with `GET /wrapped/{year}`.
+
+## bank-consent-state-invalid
+
+**422. This bank permission link is no longer valid.** The `state` was already used, is more than thirty minutes old, or was not started here, by you and from this Khipu. The answer is the same for all three.
+
+*What to do:* Start again with `POST /bank-consents`.
 
 ## internal-error
 

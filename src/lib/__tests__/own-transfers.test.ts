@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  OWN_TRANSFER_GAP_SHARE, OWN_TRANSFER_REMEDY, ownTransfersNote, ownTransfersWithheld, type OwnTransfers,
+  OWN_TRANSFER_GAP_SHARE, OWN_TRANSFER_REMEDY, ownTransfersNote, ownTransfersWithheld, unconvertedTransfers, type OwnTransfers,
 } from "@/lib/own-transfers";
 import { cashflowMetrics } from "@/lib/selectors";
 import { moneyFlow } from "@/lib/pillars";
@@ -27,6 +27,12 @@ test("AN UNCONVERTED LEG WITHHOLDS EVEN WHEN THE KNOWN GAP IS SMALL", () => {
   const totals = totalsOfMonths([{ month: "2026-07", income: 5_000, fixed: 0, variable: 0, invest: 0, ownTransfers: { ...gap(0, 0), unconverted: 1 } }]);
   assert.equal(totals.months, 0);
   assert.equal(totals.ownTransfers?.unconverted, 1);
+});
+
+test("LEGS WITH NO RATE ARE COUNTED IN WORDS, AND NONE SAYS NOTHING", () => {
+  assert.equal(unconvertedTransfers(gap(10, 0)), undefined);
+  assert.match(unconvertedTransfers({ ...gap(10, 0), unconverted: 1 }) ?? "", /^1 transfer has no exchange rate/);
+  assert.match(unconvertedTransfers({ ...gap(10, 0), unconverted: 2 }) ?? "", /^2 transfers have no exchange rate/);
 });
 
 const period = (id: string, netIncome: number, own?: OwnTransfers): Period => ({

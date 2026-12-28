@@ -524,6 +524,52 @@ export const personalAccessTokens = pgTable("personal_access_tokens", {
   index("pat_user").on(t.userId, t.createdAt),
 ]);
 
+/** App Sessions, one device each. See `./schema.ts` § appSessions. */
+export const appSessions = pgTable("app_sessions", {
+  id: text("id").primaryKey(),
+  userId: userId(),
+  deviceName: text("device_name").notNull(),
+  signInMode: text("sign_in_mode").notNull(),
+  signedInAt: integer("signed_in_at").notNull(),
+  lastUsedAt: integer("last_used_at").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+  endedAt: integer("ended_at"),
+}, (t) => [
+  index("app_sessions_user").on(t.userId, t.signedInAt),
+]);
+
+/** Single-use sign-in codes, hash only. See `./schema.ts` § appSessionCodes. */
+export const appSessionCodes = pgTable("app_session_codes", {
+  codeHash: text("code_hash").primaryKey(),
+  userId: userId(),
+  appSessionId: text("app_session_id").notNull(),
+  codeChallenge: text("code_challenge").notNull(),
+  deviceName: text("device_name").notNull(),
+  signInMode: text("sign_in_mode").notNull(),
+  signedInAt: integer("signed_in_at").notNull(),
+  expiresAt: integer("expires_at").notNull(),
+  usedAt: integer("used_at"),
+}, (t) => [
+  index("app_session_codes_user").on(t.userId),
+]);
+
+/** Every pair an App Session was issued, hashes only. See `./schema.ts` § appSessionTokens. */
+export const appSessionTokens = pgTable("app_session_tokens", {
+  id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: userId(),
+  appSessionId: text("app_session_id").notNull().references(() => appSessions.id, { onDelete: "cascade" }),
+  accessHash: text("access_hash").notNull(),
+  refreshHash: text("refresh_hash").notNull(),
+  state: text("state").notNull(),
+  accessExpiresAt: integer("access_expires_at").notNull(),
+  refreshExpiresAt: integer("refresh_expires_at").notNull(),
+}, (t) => [
+  uniqueIndex("app_session_tokens_access").on(t.accessHash),
+  uniqueIndex("app_session_tokens_refresh").on(t.refreshHash),
+  index("app_session_tokens_session").on(t.appSessionId, t.state),
+  index("app_session_tokens_user").on(t.userId),
+]);
+
 /** Idempotency keys and their stored responses. See `./schema.ts` § idempotencyKeys. */
 export const idempotencyKeys = pgTable("idempotency_keys", {
   id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
@@ -1001,6 +1047,7 @@ export const consentStates = pgTable("consent_states", {
   userId: userId(),
   sourceId: text("source_id").notNull(),
   expiresAt: integer("expires_at").notNull(),
+  startedByApp: boolean("started_by_app").notNull().default(false),
   createdAt: integer("created_at").notNull().default(now),
 }, (t) => [index("consent_states_user_idx").on(t.userId)]);
 

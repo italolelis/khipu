@@ -39,10 +39,16 @@
    with their own Permission, and a token that may sync must not thereby be able to
    revalue the portfolio.
 
-   STORING CREDENTIALS IS `sessionOnly` AND IS NOT IN THE SPEC (ADR-0010):
-   credentials handed to an agent pass through a model's context. `connectSource`
-   refuses a token BEFORE it contacts the bank, because a stolen token that could
-   only "test" credentials would still be a way to probe one.
+   STORING CREDENTIALS IS `sessionOnly` (ADR-0010): credentials handed to an agent
+   pass through a model's context. The one token let in is an App Session's (ADR-0045),
+   where the reader types them into the app. `connectSource` refuses any other BEFORE
+   it contacts the bank, because a stolen token that could only "test" credentials
+   would still be a way to probe one.
+
+   A KEY IS WRITTEN TO THE SEALED CONNECTION AND NOWHERE ELSE. An adapter's error can
+   quote it (`fetch` does, for a key pasted with a line break; a server may, sending the
+   request back), and that text goes to the reader, the stored state and the log. So
+   the only call to an adapter's `test` is `askBank`, which takes the key out again.
 
    NETWORK CALLS STAY OUT OF TRANSACTIONS. Testing a connection and connecting talk
    to a bank; holding a database transaction open across that would block every
@@ -63,10 +69,12 @@ import { ingest, type ImportSummary } from "@/lib/sources/importer";
 import {
   CredentialsUnreadableError, deleteConnection, getCredentials, hasCredentials, saveCredentials, sessionSink, setStatus,
 } from "@/lib/sources/credentials";
-import { isApiAdapter, SESSION_KEY, type FetchResult } from "@/lib/sources/types";
+import {
+  isApiAdapter, SESSION_KEY, type Credentials, type FetchResult, type SessionSink, type TestResult,
+} from "@/lib/sources/types";
 import type { Scope } from "@/lib/scope";
 import {
-  assertMay, defineOperation, OperationNotFound, OperationRefused, PermissionDenied, isFirstParty,
+  assertMay, defineOperation, OperationNotFound, OperationRefused, PermissionDenied, assertSession,
   type Ctx, type RunOptions,
 } from "./operation";
 import { defineJobOperation, JobBusy, requestPriceRefresh, type JobView } from "./jobs";
@@ -137,6 +145,20 @@ async function viewOf(scope: Scope, sourceId: string): Promise<ConnectionView> {
   };
 }
 
+/** `adapter.test`, with every secret in `creds` taken out of whatever it says or throws. See the header. */
+async function askBank(adapter: ApiAdapter, creds: Credentials, session: SessionSink): Promise<TestResult> {
+  const secrets = adapter.credentialFields.filter((f) => f.type === "secret").map((f) => creds[f.key]).filter(Boolean);
+  const clean = (text: string) => secrets.reduce((t, secret) => t.replaceAll(secret, "[hidden]"), text);
+  let verdict: TestResult;
+  try {
+    verdict = await adapter.test(creds, session);
+  } catch (e) {
+    /* A NEW ERROR, WITH NO `cause`: a logger prints the original's message and stack through one. */
+    throw new Error(`${adapter.name} could not be tested: ${clean(e instanceof Error ? e.message : String(e))}`);
+  }
+  return verdict.ok ? { ok: true, detail: clean(verdict.detail) } : { ok: false, error: clean(verdict.error) };
+}
+
 /* -------------------------------- the read --------------------------------- */
 
 export const listConnections = defineOperation({
@@ -186,7 +208,7 @@ export async function testConnection(
   }
   if (!creds) throw new OperationNotFound("This source is not connected.");
 
-  const verdict = await adapter.test(creds, sessionSink(ctx.scope, input.sourceId, creds));
+  const verdict = await askBank(adapter, creds, sessionSink(ctx.scope, input.sourceId, creds));
   const detail = verdict.ok ? verdict.detail : verdict.error;
   /* The key is not forwarded: a test is naturally repeatable, and a replayed
      verdict would be a stale answer to "does it work now". */
@@ -232,7 +254,7 @@ export type SyncRequest = {
    * The reader's own request headers, forwarded to the bank on the `aggregator`
    * route so a bank sees the reader present (ADR-0017, story 37). Only a person's
    * request carries them: a job never sees the request, so the adapter that did
-   * (a server action, the consent callback) puts them here. An API call sends none.
+   * (a server action, the consent callback, `POST /syncs`) puts them here.
    */
   psu?: PsuHeaders;
 };
@@ -284,6 +306,8 @@ export const requestSync = defineJobOperation<SyncRequest>({
      Connections never pull at once and the importer never files one Source twice
      in parallel. */
   jobTarget: (i) => i.sourceId,
+  /* NOT THE READER'S HEADERS: a phone that retries from another network is asking for the same sync. */
+  fingerprint: ({ psu: _psu, ...asked }) => asked,
   phase: (i) => `Contacting ${syncName(i)}…`,
   workingPhase: (i) => `Fetching from ${syncName(i)}…`,
   precheck: async (scope, i) => {
@@ -443,11 +467,11 @@ export const saveConnection = defineOperation({
   target: (i: { sourceId: string; credentials: Record<string, string>; detail: string }) => `connection:${i.sourceId}`,
   run: async (
     ctx: Ctx, input: { sourceId: string; credentials: Record<string, string>; detail: string },
-  ): Promise<{ sourceId: string }> => {
+  ): Promise<ConnectionView> => {
     await refuseIfRetired(ctx.scope, input.sourceId);
     await saveCredentials(ctx.scope, input.sourceId, input.credentials);
     await setStatus(ctx.scope, input.sourceId, "connected", input.detail, true);
-    return { sourceId: input.sourceId };
+    return viewOf(ctx.scope, input.sourceId);
   },
 });
 
@@ -455,14 +479,16 @@ export const saveConnection = defineOperation({
  * Verify credentials against the bank and, only if they work, store them. A
  * credential already known to be bad is never persisted. Never echoes the secret.
  * `sessionOnly`, and checked BEFORE the bank is contacted; see the header.
+ *
+ * AN IDEMPOTENCY KEY IS NOT PASSED ON: its record would keep a fingerprint of the
+ * credentials, and there is nothing to protect. The same call again tests the same key
+ * and stores it over itself.
  */
 export const connectSource = Object.assign(
   async (
     ctx: Ctx, input: { sourceId: string; credentials: Record<string, string> }, options: RunOptions = {},
-  ): Promise<{ sourceId: string; detail: string }> => {
-    if (!isFirstParty(ctx.actor)) {
-      throw new PermissionDenied("connectSource can only be done from a signed-in session.");
-    }
+  ): Promise<{ sourceId: string; detail: string; connection: ConnectionView }> => {
+    assertSession(ctx.actor, "connectSource");
     assertMay(ctx, "connectSource", "khipu.sources.write");
     const adapter = apiAdapter(input.sourceId);
 
@@ -477,14 +503,14 @@ export const connectSource = Object.assign(
        sealed below, with the key it was opened with. A key that fails is never saved, and its half-built
        registration dies with this call instead of replacing anyone's. */
     let session: string | undefined;
-    const test = await adapter.test(creds, { save: async (state) => { session = state; } });
+    const test = await askBank(adapter, creds, { save: async (state) => { session = state; } });
     if (!test.ok) throw new OperationRefused(`Could not connect: ${test.error}`);
     if (session) creds[SESSION_KEY] = session;
 
-    await saveConnection(ctx, { sourceId: input.sourceId, credentials: creds, detail: test.detail }, {
+    const connection = await saveConnection(ctx, { sourceId: input.sourceId, credentials: creds, detail: test.detail }, {
       dryRun: options.dryRun,
     });
-    return { sourceId: input.sourceId, detail: test.detail };
+    return { sourceId: input.sourceId, detail: test.detail, connection };
   },
   { operationName: "connectSource", permission: "khipu.sources.write" as const, kind: "write" as const, sessionOnly: true },
 );

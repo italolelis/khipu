@@ -1,5 +1,6 @@
 import { totalsOfMonths } from "@/lib/baseline";
 import { monthLabel } from "@/lib/format";
+import { MAX_RANGE_MONTHS } from "@/lib/month-range";
 import { topDayToDay, yearFlow, type OverviewMonth } from "@/lib/overview-charts";
 import { incomeFor, type IncomeView } from "@/lib/income-flow";
 import type { Period } from "@/lib/schema";
@@ -103,11 +104,15 @@ const addMonths = (id: string, n: number) => {
   return d.toISOString().slice(0, 7);
 };
 
-export type Resolved =
+export type Resolved = (
   /** `ids` newest first; `open` the months the window covers that have ended and are not closed. */
   | { ids: string[]; span: string; open: string[] }
   /** `withheld` is the sentence; `short` is the same reason in a few words, for a list of presets. */
-  | { withheld: string; short: string };
+  | { withheld: string; short: string }
+) & {
+  /** Months a custom range names from before what was read, oldest first. Absent when there are none. */
+  beyond?: string[];
+};
 
 /**
  * The closed months a choice covers.
@@ -115,8 +120,14 @@ export type Resolved =
  * `closed` is every closed month on record, newest first; `today` is passed so
  * the function has no clock; `scoreYear` is the score's own months, which the
  * default window takes whole.
+ *
+ * `reachFrom` is the oldest month that was read, given ONLY when older ones were left
+ * unread. A range that starts before it is told so: nothing was looked up there, so
+ * "nothing is recorded" would be a claim about records nobody read.
  */
-export function resolveChoice(c: PeriodChoice, closed: string[], today: string, scoreYear: string[]): Resolved {
+export function resolveChoice(
+  c: PeriodChoice, closed: string[], today: string, scoreYear: string[], reachFrom?: string,
+): Resolved {
   if (closed.length === 0) {
     return { withheld: "no month has closed yet, so there is no month to measure", short: "nothing closed yet" };
   }
@@ -136,11 +147,22 @@ export function resolveChoice(c: PeriodChoice, closed: string[], today: string, 
     const have = new Set(closed);
     const ids = ended.filter((id) => have.has(id)).reverse();
     const open = ended.filter((id) => id > newestClosed);
-    if (ids.length) return { ids, span: spanOf(ids), open };
+    /* A RANGE ONLY: no preset goes back further than two years. */
+    const cut = "from" in c && reachFrom ? ended.filter((id) => id < reachFrom) : [];
+    const beyond = cut.length ? { beyond: cut } : {};
+    if (ids.length) return { ids, span: spanOf(ids), open, ...beyond };
+    if (cut.length && !open.length) {
+      const rest = ended.slice(cut.length);
+      return {
+        withheld: `${spanOf(cut)} is out of reach: only the latest ${MAX_RANGE_MONTHS} months are read, from ${monthLabel(reachFrom!)} on`
+          + (rest.length ? `, and nothing is recorded for ${spanOf(rest)}` : ""),
+        short: "out of reach", ...beyond,
+      };
+    }
     return open.length
       ? {
           withheld: `${spanOf(open)} ${open.length === 1 ? "is" : "are"} not closed yet — a source has not synced past ${open.length === 1 ? "it" : "them"}`,
-          short: `${spanOf(open)} not closed yet`,
+          short: `${spanOf(open)} not closed yet`, ...beyond,
         }
       : { withheld: `nothing is recorded for ${spanOf(ended)}`, short: "nothing recorded" };
   };
@@ -208,9 +230,11 @@ export function windowOf(
   choice: PeriodChoice, months: OverviewMonth[], today: string, scoreYear: string[],
   /** The rollup's months WITH their income streams, for the income card. Without them it has no streams to name. */
   periods: Period[] = [],
+  /** The oldest month read, when older ones were not (`resolveChoice`). */
+  reachFrom?: string,
 ): MoneyFlowWindow {
   const closed = months.map((m) => m.month);
-  const resolve = (c: PeriodChoice) => resolveChoice(c, closed, today, scoreYear);
+  const resolve = (c: PeriodChoice) => resolveChoice(c, closed, today, scoreYear, reachFrom);
   const resolved = resolve(choice);
   return {
     choice,

@@ -137,7 +137,7 @@ test("THE POSTGRES CHAIN APPLIES TO AN EMPTY DATABASE and lands at the top, not 
   assert.deepEqual(at, { version: top(), dirty: false });
 });
 
-test("and it built 50 tables, their sequences and their foreign keys", { skip }, async () => {
+test("and it built 53 tables, their sequences and their foreign keys", { skip }, async () => {
   /* Asserted as four numbers rather than compared against SQLite at runtime,
      because `schema:parity` already compares the two DECLARATIONS statically
      and in both directions. What was unknown here is whether the Postgres
@@ -145,7 +145,7 @@ test("and it built 50 tables, their sequences and their foreign keys", { skip },
      are the cheapest signal that a `CREATE TABLE` or an `ALTER TABLE ADD
      CONSTRAINT` went missing between the two. */
   assert.deepEqual(await shape(), {
-    tables: 50,
+    tables: 53,
     views: 1,
     // One per `serial` primary key. ADR-0004 counted 25 of 42; ADR-0008's
     // `health_scores` made it 26 of 43; ADR-0010 and khipu-private#235 added api_audit, personal_access_tokens,
@@ -153,7 +153,8 @@ test("and it built 50 tables, their sequences and their foreign keys", { skip },
     // Dropping `financing_events`, `advice` and `ai_calls` (migrations 41, 43 and 45, #170)
     // takes it to 26, the number `EXPECTED_SEQUENCES` in `src/db/copy.ts` carries.
     sequences: 26,
-    foreignKeys: 75,
+    // The App Session tables (migration 46, ADR-0045) add four foreign keys and no sequence.
+    foreignKeys: 79,
   });
 });
 

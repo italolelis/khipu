@@ -19,6 +19,7 @@ import { createHash } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { isLoopback, type OidcConfig } from "./config";
 import { safeReturnTo } from "./passwordless-flow";
+import { standalonePage } from "./standalone-page";
 import { SIGN_IN_MAX_AGE_SECONDS } from "./recent-sign-in";
 import { credentialEnded } from "./access";
 
@@ -387,26 +388,6 @@ function describeFailure(error: unknown): string {
 /** The provider refused this reader at the authorization step (its client policy), not a fault. */
 const isRefusal = (error: unknown) =>
   error instanceof oidc.AuthorizationResponseError && error.error === "access_denied";
-
-/* THE TWO PAGES BELOW ARE PLAIN HTML, NOT REACT VIEWS, on purpose: they are answered by the
-   proxy before any page renders, for a reader who has no session yet, so there is no frame or
-   design-system page to put them in. The head makes them readable on a phone and in either
-   colour scheme. */
-/* The look of the app's sign-in card (`AuthCard`), in a few lines of CSS: a centred card,
-   the system font, and the same two colour schemes, so a refusal does not read as a crash. */
-const PAGE_STYLE = "body{margin:0;min-height:100vh;display:grid;place-items:center;font:14px/1.5 system-ui,sans-serif;" +
-  "background:#fbfbf9;color:#111}main{width:min(360px,calc(100vw - 32px));padding:28px;border:1px solid #e4e4e0;" +
-  "border-radius:14px;background:#fff}h1{font-size:22px;line-height:1.2;margin:0 0 10px}p{margin:0 0 20px;color:#555}" +
-  "a{display:block;text-align:center;padding:9px;border-radius:8px;background:#111;color:#fff;text-decoration:none}" +
-  "@media (prefers-color-scheme:dark){body{background:#111;color:#eee}main{background:#1a1a1a;border-color:#333}" +
-  "p{color:#aaa}a{background:#eee;color:#111}}";
-
-/** A page the proxy answers itself, with one way on. */
-const standalonePage = (title: string, heading: string, text: string, link: { href: string; label: string }) =>
-  '<!doctype html><html lang="en"><head><meta charset="utf-8">' +
-  '<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark">' +
-  `<title>${title}</title><style>${PAGE_STYLE}</style></head><body><main><h1>${heading}</h1><p>${text}</p>` +
-  `<a href="${link.href}">${link.label}</a></main></body></html>`;
 
 /* NO "SIGN IN" LINK HERE ON PURPOSE: it would go straight back to the provider, which would
    refuse the same identity again. Signing out (of Khipu and, where it can, the provider) is

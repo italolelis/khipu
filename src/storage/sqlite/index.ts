@@ -133,7 +133,8 @@ import { gate } from "./serialise";
 /* khipu-private#146 — the import and price repositories, in their own file so that this one
    keeps a spread per store rather than eleven more blocks. See that file. */
 import { marketRepositories, sourceRepositories } from "./sources";
-import { aggregatorRepository } from "./aggregator";
+import { aggregatorRepository, consentReturnsRepository } from "./aggregator";
+import { appSessionAuthRepository, appSessionRepository } from "./app-sessions";
 /* --- wip/147-jobs --- */
 import { jobRepository } from "./jobs";
 /* --- end wip/147-jobs --- */
@@ -1295,6 +1296,10 @@ export function createStore(userId: UserId): Store {
     aggregator: aggregatorRepository(userId),
     /* --- end #79 --- */
 
+    /* --- ADR-0045 --- the native apps signed in as this reader. */
+    appSessions: appSessionRepository(userId),
+    /* --- end ADR-0045 --- */
+
     /* --- wip/147-jobs --- */
     jobs: jobRepository(userId),
     /* --- end wip/147-jobs --- */
@@ -2167,6 +2172,13 @@ export function createGlobalStore(): GlobalStore {
         db.delete(schema.users).where(eq(schema.users.id, id)).run();
       },
     },
+
+    /* ==================== ADR-0045 — THE NATIVE APP ======================
+       Both asked before any user is known: whose App Session a token is
+       (`./app-sessions.ts`), and whether an app started a bank Consent, which
+       decides where the bank's answer goes (`./aggregator.ts`). */
+    appSessionAuth: appSessionAuthRepository(),
+    consentReturns: consentReturnsRepository(),
 
     /* ==================== ADR-0010 — WHO HOLDS THIS SECRET ===============
        Found by hash, before any user is known. `../../domain/tokens.ts`. */
