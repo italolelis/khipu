@@ -242,7 +242,7 @@ The public API is spec-first: `api/openapi.yaml`, Zalando's guidelines, snake_ca
 on the wire, routed by the spec, `operationId` equal to the Operation's name. It
 takes bearer tokens only — Personal Access Tokens first — and a token is always its
 owner (ADR-0010). The Actor is `SESSION` (the web), `PAT`, `AUTH0_TOKEN`, `SYSTEM`
-(scripts and jobs) or `APP_SESSION` (a native app, ADR-0045; decided, built in #189). An
+(scripts and jobs) or `APP_SESSION` (a native app, ADR-0045). An
 `APP_SESSION` holds every Permission but is not first-party: it may call only the
 `sessionOnly` Operations on its own list.
 

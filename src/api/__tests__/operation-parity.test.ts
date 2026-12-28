@@ -28,6 +28,12 @@ const WITHHELD: Record<string, string> = {
   listTokenChanges: "What a token changed: shown to the signed-in owner when deciding to revoke it.",
   revokeAllTokens:
     "Revoking every token at once: run by the account-security changes (ADR-0040), and a stolen token must not be able to lock its owner's other tokens out.",
+  authorizeAppSession:
+    "Letting a native app in (ADR-0045): it mints a credential that holds every Permission for 90 days, so a stolen token must not be able to turn itself into one.",
+  createAppSession:
+    "Exchanging a sign-in code for an App Session: the token endpoint runs it as SYSTEM on the proof it was sent, and a bearer has no code of its own to exchange.",
+  endReusedAppSession:
+    "Ending an App Session whose token was presented twice: Khipu's own reaction to a copied credential, run by the token endpoint, and a stolen token must not be able to sign its owner's devices out.",
   saveConnection:
     "Storing a Connection's credentials: a bank password handed to an agent passes through a model's context, and a stolen token must not be able to replace the key a sync runs on.",
   generateBankApplicationKey:
@@ -75,6 +81,8 @@ const WITHHELD: Record<string, string> = {
 const GROUPS: Record<string, "token management" | "Auth0 account security" | "credential storage"> = {
   createToken: "token management", listTokens: "token management", revokeToken: "token management",
   listTokenChanges: "token management", revokeAllTokens: "token management",
+  authorizeAppSession: "token management", createAppSession: "token management",
+  endReusedAppSession: "token management",
   signOutEverywhere: "Auth0 account security",
   accountOverview: "Auth0 account security", changeName: "Auth0 account security",
   changeEmail: "Auth0 account security", requestPasswordReset: "Auth0 account security",

@@ -2,7 +2,8 @@
 
 Date: 2026-12-28
 
-Status: Accepted, not yet built (spec #187; #189 to #192 build it). Refines ADR-0010
+Status: Accepted. The handoff, tokens and `authenticate` are built (#189); #190 to #192
+build the rest of spec #187. Refines ADR-0010
 (credentials and Session-only Operations) and ADR-0018 (what `/api` accepts under OIDC).
 Extends ADR-0040's cutoff to App Sessions.
 
