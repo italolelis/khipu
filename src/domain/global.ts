@@ -50,6 +50,7 @@ import type {
 import type { Identities } from "./identity";
 import type { Logos } from "./logos";
 import type { TokenAuth } from "./tokens";
+import type { AppSessionAuth } from "./app-sessions";
 
 /** One day's rate for one currency, quoted in units per euro. */
 export type FxRate = {
@@ -209,6 +210,9 @@ export interface GlobalStore {
    * known. `./tokens.ts` says why it is here and not on `Store`. khipu-private#240's way in.
    */
   tokenAuth: TokenAuth;
+
+  /** Find an App Session by a token's hash, before any user is known. `./app-sessions.ts`; ADR-0045. */
+  appSessionAuth: AppSessionAuth;
 }
 
 export type GlobalStoreFactory = () => GlobalStore;

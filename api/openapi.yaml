@@ -6049,8 +6049,8 @@ paths:
       operationId: describeCaller
       summary: Describe the token you are calling with
       description: |
-        The calling token's own `name` (a Personal Access Token only), its Permissions,
-        its expiry and its `kind`. Never the secret, its hash or any other token.
+        The calling token's own `name` (a Personal Access Token's, or the device an App
+        Session signed in on), its Permissions, its expiry and its `kind`. Never the secret, its hash or any other token.
 
         Needs no Permission beyond a valid credential: it describes the caller, so
         even the narrowest token may ask what it may do. An Auth0 access token has
@@ -6159,9 +6159,25 @@ components:
       scheme: bearer
       description: |
         A Personal Access Token, `Authorization: Bearer khipu_pat_...`, minted in the
-        app under Account. It is always the user who minted it; no header or
+        app under Account, or the access token of a native app's App Session,
+        `khipu_app_...`. It is always the user who made it; no header or
         parameter selects another. Cookies are never accepted. Each operation lists
         the Permission it needs; `khipu.read` covers every `.read`.
+    appSession:
+      type: oauth2
+      x-capability: app_sessions
+      description: |
+        How the Khipu app gets the `khipu_app_...` token it sends as `bearerAuth`: the
+        authorization code flow with PKCE (S256), client `khipu-app`, no secret and no
+        scope. An access token lasts 15 minutes and each refresh returns a new pair; on
+        `invalid_grant` the reader signs in again. These two addresses are outside `/api`
+        and answer as RFC 6749 says, not with a Problem.
+      flows:
+        authorizationCode:
+          authorizationUrl: /oauth/authorize
+          tokenUrl: /oauth/token
+          refreshUrl: /oauth/token
+          scopes: {}
 
   schemas:
     AccountList:
@@ -13609,11 +13625,11 @@ components:
       properties:
         kind:
           type: string
-          x-extensible-enum: [PAT, AUTH0_TOKEN]
-          description: A Personal Access Token, or an Auth0 access token.
+          x-extensible-enum: [PAT, AUTH0_TOKEN, APP_SESSION]
+          description: A Personal Access Token, an Auth0 access token, or the access token of a native app's App Session.
         name:
           type: string
-          description: The name its owner gave it. Absent on an Auth0 access token, which has none.
+          description: The name its owner gave it, or an App Session's device name. Absent on an Auth0 access token, which has none.
         permissions:
           type: array
           description: Every Permission the token holds, as spelled on the operations (`khipu.read` covers every `.read`).

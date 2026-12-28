@@ -3130,8 +3130,8 @@ export interface paths {
         };
         /**
          * Describe the token you are calling with
-         * @description The calling token's own `name` (a Personal Access Token only), its Permissions,
-         *     its expiry and its `kind`. Never the secret, its hash or any other token.
+         * @description The calling token's own `name` (a Personal Access Token's, or the device an App
+         *     Session signed in on), its Permissions, its expiry and its `kind`. Never the secret, its hash or any other token.
          *
          *     Needs no Permission beyond a valid credential: it describes the caller, so
          *     even the narrowest token may ask what it may do. An Auth0 access token has
@@ -7932,9 +7932,9 @@ export interface components {
             transaction_id: number;
         };
         Token: {
-            /** @description A Personal Access Token, or an Auth0 access token. */
+            /** @description A Personal Access Token, an Auth0 access token, or the access token of a native app's App Session. */
             kind: string;
-            /** @description The name its owner gave it. Absent on an Auth0 access token, which has none. */
+            /** @description The name its owner gave it, or an App Session's device name. Absent on an Auth0 access token, which has none. */
             name?: string;
             /** @description Every Permission the token holds, as spelled on the operations (`khipu.read` covers every `.read`). */
             permissions: string[];
