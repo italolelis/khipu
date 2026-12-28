@@ -25,10 +25,10 @@
 import {
   getAllocation as getAllocationOp, getDividendPayments as getDividendPaymentsOp,
   getDividends as getDividendsOp, getHoldings as getHoldingsOp, getLots as getLotsOp,
-  getPerformance as getPerformanceOp, getRealisedGains as getRealisedGainsOp,
-  getRefusedTrades as getRefusedTradesOp, InvalidCursor, setManualMarketValue,
+  getPerformance as getPerformanceOp, getPerformancePoints as getPerformancePointsOp,
+  getRealisedGains as getRealisedGainsOp, getRefusedTrades as getRefusedTradesOp, InvalidCursor, setManualMarketValue,
   type DividendsData, type HoldingsData, type ManualValueResult, type PerformanceData,
-  type RealisedGainsData,
+  type PerformancePointsData, type RealisedGainsData,
 } from "@/services/portfolio";
 import { ApiProblem } from "../problem";
 import { moneyFigure, money, numberFigure, withheld, type Withhold } from "../figure";
@@ -272,6 +272,67 @@ export function performanceToWire(d: PerformanceData): S["Performance"] {
 
 export const getPerformance: Handler<"getPerformance"> = async ({ ctx }) =>
   ({ status: 200, body: performanceToWire(await getPerformanceOp(need(ctx), undefined)) });
+
+/* --------------------------- the daily series ------------------------------ */
+
+const PERIODS = ["day", "week", "month", "year", "all"] as const;
+
+/**
+ * THE CHART'S SERIES, DAY BY DAY (#198). Withholds what the chart does not draw:
+ * with a trade that could not be converted, the money-paid-in line and the growth
+ * index (and the benchmark beside it, which the domain already dropped) go, and
+ * the value line stays, since it rests on quantities.
+ *
+ * A DAY WITH AN UNPRICED POSITION STATES NO PORTFOLIO VALUE. The chart draws the
+ * sum of what was priced, so that sum is served too, under a name that says it is
+ * not the portfolio's, with the day's `unpriced` of `held`.
+ */
+export function performancePointsToWire(d: PerformancePointsData): S["PerformancePoints"] {
+  const { currency, performance: p, window } = d;
+  const head = { base_currency: currency, period: upper(d.period) };
+  if (!p || !window) return { ...head, points: [], points_withheld: NO_TRADES.withheld, warnings: [] };
+
+  const fromTrades = { derivedFrom: FROM_TRADES };
+  const broken: Withhold | undefined = p.tradesWithheld ? { withheld: p.tradesWithheld } : undefined;
+  return {
+    ...head,
+    points: window.points.map((x, i) => ({
+      date: x.date,
+      value: moneyFigure(
+        x.unpriced
+          ? { withheld: `${x.unpriced} of ${x.held} held positions had no price on ${x.date}, `
+            + "so a value that leaves them out would understate the portfolio" }
+          : x.value,
+        currency, fromTrades,
+      ),
+      ...(x.unpriced ? { unpriced: x.unpriced, held: x.held, priced_value: money(x.value, currency) } : {}),
+      invested: moneyFigure(broken ?? x.invested, currency, { derivedFrom: ["trade history"] }),
+      index: numberFigure(broken ?? window.growth[i]!.value, fromTrades),
+    })),
+    ...(window.tooLittle
+      ? { points_withheld: `not enough days of history yet to draw ${window.scope}; ask for a longer period` }
+      : {}),
+    warnings: p.warnings,
+    ...(p.benchmark && window.benchmark
+      ? { benchmark: {
+        symbol: p.benchmark.symbol, label: p.benchmark.label,
+        points: window.benchmark.map((b) => ({ date: b.date, index: b.value })),
+      } }
+      : {}),
+  };
+}
+
+export const getPerformancePoints: Handler<"getPerformancePoints"> = async ({ ctx, query }) => {
+  const wanted = query.period ?? "ALL";
+  const period = PERIODS.find((k) => upper(k) === wanted);
+  if (!period) {
+    const message = `must be one of ${PERIODS.map(upper).join(", ")}.`;
+    throw new ApiProblem("invalid-request", `query.period ${message}`, {
+      errors: [{ location: "query.period", message }],
+    });
+  }
+  return { status: 200, body: performancePointsToWire(await getPerformancePointsOp(need(ctx), { period })) };
+};
 
 /* -------------------------------- dividends --------------------------------- */
 

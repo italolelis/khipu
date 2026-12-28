@@ -2307,6 +2307,51 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
 
+  /performance-points:
+    get:
+      operationId: getPerformancePoints
+      summary: Read your portfolio's value day by day
+      description: |
+        The series behind the Returns chart: one point per calendar day, with the
+        market value of what was held that day, the money paid in, and the
+        time-weighted growth index rebased to 100 at the window's first day. A day
+        on which a held position had no price states no `value`: it says how many of
+        how many positions had none, and gives the sum of the priced ones as
+        `priced_value`, which is not the portfolio's value. When a trade could not
+        be converted to the reporting currency, `invested` and `index` are
+        `WITHHELD` with that reason and there is no `benchmark`; the values stand.
+        `warnings` names what the reconstruction cannot see. Needs
+        `khipu.portfolio.read` (or `khipu.read`).
+      tags: [Portfolio]
+      security:
+        - bearerAuth: [khipu.portfolio.read]
+      parameters:
+        - name: period
+          in: query
+          description: |
+            The window, ending today. Defaults to `ALL`, the whole history. The set
+            can grow. Anything outside the current set is a `400` naming
+            `query.period`.
+          schema:
+            type: string
+            default: ALL
+            x-extensible-enum: [DAY, WEEK, MONTH, YEAR, ALL]
+      responses:
+        "200":
+          description: The series.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PerformancePoints"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+
   /dividends:
     get:
       operationId: getDividends
@@ -9437,6 +9482,85 @@ components:
             withheld (a trade that could not be converted to the reporting currency), and
             then the reason. Absent when `by_month` is empty only because no month has
             finished.
+
+    PerformancePoint:
+      type: object
+      required: [date, value, invested, index]
+      properties:
+        date:
+          type: string
+          format: date
+          example: "2024-03-01"
+        value:
+          description: Market value of what was held that day. Withheld when a held position had no price.
+          $ref: "#/components/schemas/MoneyFigure"
+        invested:
+          description: Money paid in up to that day, net of withdrawals, at cost.
+          $ref: "#/components/schemas/MoneyFigure"
+        index:
+          description: Time-weighted growth index, 100 on the window's first day.
+          $ref: "#/components/schemas/NumberFigure"
+        unpriced:
+          type: integer
+          format: int32
+          description: Held positions with no price that day. Present only when above zero.
+        held:
+          type: integer
+          format: int32
+          description: Positions held that day. Present with `unpriced`.
+        priced_value:
+          description: |
+            Present with `unpriced`: the sum of the positions that did have a price,
+            which the web chart draws. It is not the portfolio's value.
+          $ref: "#/components/schemas/Money"
+
+    PerformancePoints:
+      type: object
+      required: [base_currency, period, points, warnings]
+      properties:
+        base_currency:
+          type: string
+          format: iso-4217
+        period:
+          type: string
+          x-extensible-enum: [DAY, WEEK, MONTH, YEAR, ALL]
+        points:
+          type: array
+          description: Oldest first.
+          items:
+            $ref: "#/components/schemas/PerformancePoint"
+        points_withheld:
+          type: string
+          description: |
+            Present when `points` is empty, and then why: no trade is recorded, or the
+            window holds fewer than two days.
+        warnings:
+          type: array
+          description: What the reconstruction cannot see, to be shown beside any figure here.
+          items:
+            type: string
+        benchmark:
+          type: object
+          description: The benchmark over the same window, rebased to 100. Absent when none can be drawn.
+          required: [symbol, label, points]
+          properties:
+            symbol:
+              type: string
+            label:
+              type: string
+            points:
+              type: array
+              items:
+                type: object
+                required: [date, index]
+                properties:
+                  date:
+                    type: string
+                    format: date
+                    example: "2024-03-01"
+                  index:
+                    type: number
+                    format: double
 
     DividendPayer:
       type: object
