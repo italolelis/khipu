@@ -2478,6 +2478,11 @@ export const consentStates = sqliteTable("consent_states", {
   /** The Source the reader chose to connect. */
   sourceId: text("source_id").notNull(),
   expiresAt: integer("expires_at").notNull(),
+  /**
+   * A native app started this one (#192, ADR-0045), so the bank's answer is forwarded to
+   * it. Read by the callback before any user is known, and the only thing it may read.
+   */
+  startedByApp: integer("started_by_app", { mode: "boolean" }).notNull().default(false),
   createdAt: integer("created_at").notNull().default(now),
 }, (t) => [index("consent_states_user_idx").on(t.userId)]);
 

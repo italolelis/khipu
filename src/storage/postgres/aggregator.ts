@@ -16,6 +16,7 @@ import { AGGREGATOR_ROUTE } from "@/domain/connections";
 import * as schema from "@/db/schema.pg";
 import {
   APPLICATION_ROUTE, APPLICATION_SOURCE_ID, CONSENT_STATE_TTL_SECONDS, type AggregatorStore, type ApplicationSummary,
+  type ConsentReturns,
   type ApplicationWrites, type ConsentStatus, type NewConsent, type SpentConsentState, type StoredApplication,
   type StoredConsent, type RouteComparison,
 } from "@/domain/aggregator";
@@ -174,14 +175,14 @@ export function aggregatorRepository(userId: UserId, onClient: Runner): Aggregat
       });
     },
 
-    async issueConsentState(stateHash: string, sourceId: string, now: number): Promise<{ expiresAt: number }> {
+    async issueConsentState(stateHash: string, sourceId: string, now: number, startedByApp = false): Promise<{ expiresAt: number }> {
       const expiresAt = now + CONSENT_STATE_TTL_SECONDS;
       await onClient((tx) => tx.transaction(async (unit) => {
         /* This reader's abandoned attempts; a state at its expiry second is expired (`consume` agrees). */
         await unit.delete(schema.consentStates).where(and(
           eq(schema.consentStates.userId, userId), lte(schema.consentStates.expiresAt, now),
         ));
-        await unit.insert(schema.consentStates).values({ stateHash, userId, sourceId, expiresAt });
+        await unit.insert(schema.consentStates).values({ stateHash, userId, sourceId, expiresAt, startedByApp });
       }));
       return { expiresAt };
     },
@@ -227,6 +228,17 @@ export function aggregatorRepository(userId: UserId, onClient: Runner): Aggregat
         return rows.map(({ accountId, day, comparedOn, apiRows, apiSum, aggregatorRows, aggregatorSum, apiBalance, aggregatorBalance, apiInternal, aggregatorInternal }) =>
           ({ accountId, day, comparedOn, apiRows, apiSum, aggregatorRows, aggregatorSum, apiBalance, aggregatorBalance, apiInternal, aggregatorInternal }));
       });
+    },
+  };
+}
+
+/** Found by hash, before any user is known: one column, never whose it is. */
+export function consentReturnsRepository(onClient: Runner): ConsentReturns {
+  return {
+    async startedByApp(stateHash) {
+      const [row] = await onClient((tx) => tx.select({ startedByApp: schema.consentStates.startedByApp })
+        .from(schema.consentStates).where(eq(schema.consentStates.stateHash, stateHash)));
+      return row?.startedByApp ?? false;
     },
   };
 }

@@ -169,3 +169,22 @@ test("the token endpoint takes a form of a sensible size, and only a neighbour o
     assert.equal(passed(await proxy(new NextRequest(`${ORIGIN}${path}`))), false, path);
   }
 });
+
+test("A BANK'S ANSWER TO THE APP IS FORWARDED WITH NO SESSION; any other state is sent to sign in", async () => {
+  await signIn();
+  const scope = scopeFor(await currentUserId());
+  jar.clear();
+  const { createHash } = await import("node:crypto");
+  const issue = (state: string, byApp: boolean) => scope.store.aggregator.issueConsentState(
+    createHash("sha256").update(state).digest("hex"), "bunq", now(), byApp);
+  const [app, web] = [randomUUID(), randomUUID()];
+  await issue(app, true); await issue(web, false);
+
+  assert.equal(outcomeOf(await visit(`/banks/callback?state=${app}&code=c`), app).get("code"), "c");
+  for (const state of [web, "nobody-issued-this"]) {
+    const path = `/banks/callback?state=${state}&code=c`;
+    const login = new URL(pathOf(await visit(path)), ORIGIN);
+    assert.equal(login.pathname, "/auth/login");
+    assert.equal(login.searchParams.get("returnTo"), path);
+  }
+});

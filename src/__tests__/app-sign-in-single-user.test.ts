@@ -58,3 +58,14 @@ test("A REBOUND NAME REACHES NEITHER ROUTE", async () => {
   assert.equal((await proxy(tokenRequest(evil, codeGrant("x", "v".repeat(43))))).status, 421);
   assert.equal((await proxy(tokenRequest(ORIGIN, codeGrant("x", "v".repeat(43)), { origin: evil }))).status, 421);
 });
+
+test("A BANK'S ANSWER TO THE APP IS FORWARDED HERE TOO, on this Khipu's own names", async () => {
+  const state = randomUUID();
+  const { createHash } = await import("node:crypto");
+  await scope.store.aggregator.issueConsentState(
+    createHash("sha256").update(state).digest("hex"), "bunq", Math.floor(Date.now() / 1000), true);
+  const path = `/banks/callback?state=${state}&code=c`;
+  assert.equal(outcomeOf(await proxy(at(ORIGIN, path)), state).get("code"), "c");
+  assert.equal((await proxy(at("http://attacker.example:3000", path))).status, 421);
+  assert.ok(passed(await proxy(at(ORIGIN, "/banks/callback?state=nobody-issued-this&code=c"))), "the route answers the rest");
+});

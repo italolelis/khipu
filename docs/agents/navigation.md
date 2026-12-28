@@ -330,7 +330,8 @@ heading is the section naming itself.
   vendor breaks. What moved is where the callback lands afterwards: `bankConsentReturnUrl` sends
   the reader to `/sources/connections?bank=…&reason=…` (it said `/settings`), where the result
   notice is, because on the bare `/settings` it would be on a tab that never draws it. Two
-  tests pin the landing (`bank-consent-callback.test.ts`, `bank-connections.test.ts`).
+  tests pin the landing (`bank-consent-callback.test.ts`, `bank-connections.test.ts`). A Consent
+  the native app started is forwarded to the app by `proxy.ts` and never reaches the route (ADR-0045).
 - **The Providers step a bank needs is inline on Connections.** A bank is read through the
   reader's own application at a vendor (ADR-0016) and until it passes Test there is no list of
   banks to offer. `views/Connections.tsx` draws `BankApplicationCard`, the Providers panel's own

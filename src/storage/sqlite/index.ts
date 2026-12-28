@@ -133,7 +133,7 @@ import { gate } from "./serialise";
 /* khipu-private#146 — the import and price repositories, in their own file so that this one
    keeps a spread per store rather than eleven more blocks. See that file. */
 import { marketRepositories, sourceRepositories } from "./sources";
-import { aggregatorRepository } from "./aggregator";
+import { aggregatorRepository, consentReturnsRepository } from "./aggregator";
 import { appSessionAuthRepository, appSessionRepository } from "./app-sessions";
 /* --- wip/147-jobs --- */
 import { jobRepository } from "./jobs";
@@ -2173,6 +2173,7 @@ export function createGlobalStore(): GlobalStore {
     /* ==================== ADR-0010 — WHO HOLDS THIS SECRET ===============
        Found by hash, before any user is known. `../../domain/tokens.ts`. */
     appSessionAuth: appSessionAuthRepository(),
+    consentReturns: consentReturnsRepository(),
     tokenAuth: {
       async byHash(hash: string): Promise<TokenCredential | undefined> {
         const row = db.select({

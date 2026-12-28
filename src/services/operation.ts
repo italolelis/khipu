@@ -154,7 +154,7 @@ export type Ctx = { scope: Scope; actor: Actor };
  * a name here that has none or is not `sessionOnly`.
  */
 export const APP_SESSION_OPERATIONS: ReadonlySet<string> = new Set([
-  "connectSource", "saveConnection",
+  "connectSource", "saveConnection", "startBankConsent", "completeBankConsent",
 ]);
 
 /**

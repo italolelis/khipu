@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { inspect } from "node:util";
 import { scopeFor, type Scope } from "@/lib/scope";
 import { ADAPTERS } from "@/lib/sources/registry";
@@ -9,10 +9,10 @@ import type { FetchResult, SourceAdapter, TestResult } from "@/lib/sources/types
 import { createDispatcher } from "@/api/dispatch";
 import { handlers as apiHandlers } from "@/api/handlers";
 import { loadSpec } from "@/api/spec";
-import { authorizeAppSession, exchangeAppCode } from "@/services/app-sessions";
 import { createToken } from "@/services/tokens";
 import { sessionContext, type Permission } from "@/services/operation";
 import { callApi } from "./harness";
+import { phone } from "./phone";
 
 /* ---------------------------------------------------------------------------
    SOURCES AND SYNCS OVER HTTP (khipu-private#248), through `callApi`, so every response is
@@ -258,18 +258,6 @@ test("khipu.read COVERS THE LIST BUT NOT A SYNC", async () => {
 });
 
 /* --- #191: storing credentials, which only an App Session may do here --- */
-
-/** The reader's phone, signed in the way a real one is (ADR-0045). */
-async function phone(scope: Scope) {
-  const verifier = "v".repeat(43);
-  const { id, code } = await authorizeAppSession(sessionContext(scope), {
-    codeChallenge: createHash("sha256").update(verifier).digest("base64url"), deviceName: "Phone",
-    mode: "single-user", signIn: { auth: "off" }, sessionCreatedAt: Math.floor(Date.now() / 1000),
-  });
-  const tokens = await exchangeAppCode({ code, verifier, mode: "single-user" });
-  assert.ok(tokens);
-  return { id, headers: { authorization: `Bearer ${tokens.accessToken}` } };
-}
 
 /** Everything this process logs while `run` does, as one string. */
 async function logged(run: () => Promise<unknown>): Promise<string> {

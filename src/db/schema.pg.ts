@@ -1047,6 +1047,7 @@ export const consentStates = pgTable("consent_states", {
   userId: userId(),
   sourceId: text("source_id").notNull(),
   expiresAt: integer("expires_at").notNull(),
+  startedByApp: boolean("started_by_app").notNull().default(false),
   createdAt: integer("created_at").notNull().default(now),
 }, (t) => [index("consent_states_user_idx").on(t.userId)]);
 

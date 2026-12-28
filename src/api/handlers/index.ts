@@ -66,7 +66,7 @@ import {
 } from "./bank-application";
 // --- end #81 ---
 // --- #82 bank connections ---
-import { disconnectBank, listBankConnections, listBanks } from "./bank-connections";
+import { completeBankConsent, disconnectBank, listBankConnections, listBanks, startBankConsent } from "./bank-connections";
 // --- end #82 ---
 import {
   acceptInstalmentSeries, addCost, chooseValuation, createProperty,
@@ -108,6 +108,8 @@ export const handlers = {
   listBanks,
   listBankConnections,
   disconnectBank,
+  startBankConsent,
+  completeBankConsent,
   // --- end #82 ---
   // --- end #46 ---
   getAccounts,

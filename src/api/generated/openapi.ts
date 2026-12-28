@@ -1027,8 +1027,8 @@ export interface paths {
          *     accounts the last fetch did not return). `renewal_notice` is set from fourteen
          *     days before the end. `connect` says whether a bank can be connected here at all
          *     (it needs this installation's address on HTTPS) and the exact redirect URL to
-         *     whitelist. Starting a permission happens in a browser, at the bank, from
-         *     Settings. Makes no call to the vendor. Needs `khipu.sources.read` (or `khipu.read`).
+         *     whitelist. A permission is given at the bank, in a browser: from Khipu on the web,
+         *     or from a native app with `POST /bank-consents`. Makes no call to the vendor. Needs `khipu.sources.read` (or `khipu.read`).
          */
         get: operations["listBankConnections"];
         put?: never;
@@ -1063,6 +1063,72 @@ export interface paths {
          *     `dry_run=true` nothing is ended or removed. Needs `khipu.sources.write`.
          */
         delete: operations["disconnectBank"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bank-consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a bank for permission, or renew it
+         * @description **App Session only.** Called with the `khipu_app_...` token of a native app. A
+         *     Personal Access Token or an Auth0 access token is `403` whatever Permissions it
+         *     holds: only the reader can approve at their bank.
+         *
+         *     Answers with `authorization_url`, the bank's own page. Open it in a browser. When
+         *     the reader is done the bank sends that browser to this server, which forwards it to
+         *     `https://khipu.money/app/callback` with `state` and `code`, or `state` and
+         *     `error`. Send those to `POST /bank-consents/completions` before `expires_at`.
+         *
+         *     Name the bank as `GET /banks` does. To renew one, send the `bank_name` and
+         *     `country` of its `GET /bank-connections` row: the new permission replaces the old
+         *     and every account keeps its history. Where that `country` is `null`, find the bank in
+         *     `GET /banks` by its `source_id`.
+         *
+         *     A bank that is not on the list is `404`. Without this installation's address on
+         *     HTTPS, or without a usable application, it is `422`. With `dry_run=true` no permission
+         *     is asked for, and `authorization_url` is `null`.
+         */
+        post: operations["startBankConsent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bank-consents/completions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete a bank's permission
+         * @description **App Session only**, as `POST /bank-consents` is. Send what the bank answered,
+         *     exactly as it reached the app. It stores the permission and starts pulling the
+         *     whole history the bank gives; follow `job` with `GET /jobs/{id}`. The request counts
+         *     as the reader being present: its address, `User-Agent`, `Referer` and `Accept*`
+         *     headers are forwarded to the bank.
+         *
+         *     A `state` works once, for thirty minutes, and only for the reader who started it.
+         *     One that was used, has expired, or is another reader's is `422`
+         *     `bank-consent-state-invalid`, which does not say which: start again. Every other
+         *     refusal is `422` `refused` and spends the `state` too: the reader declined
+         *     (`error`), or the bank did not accept the `code`.
+         */
+        post: operations["completeBankConsent"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3351,6 +3417,7 @@ export interface components {
          *     | `wrapped-not-open` | 404 | The year has not reached the Wrapped cutoff, or is before 2026, so it has no Wrapped yet. |
          *     | `not-wrapped` | 404 | The year is open and you have not wrapped it; `POST /wrapped/{year}` wraps it. |
          *     | `already-wrapped` | 409 | The year is wrapped already, and a wrapped year is never wrapped again. |
+         *     | `bank-consent-state-invalid` | 422 | The bank's answer belongs to an attempt that was used, has expired, or is not yours; start again with `POST /bank-consents`. |
          *     | `internal-error` | 500 | A bug. Nothing about it is the caller's to fix. |
          *
          *     The prefix is `https://khipu.money/problems/`. The set is open: a
@@ -4833,6 +4900,11 @@ export interface components {
             source_id: string;
             bank_name: string;
             /**
+             * @description The bank's two-letter country code, to renew it with. `null` for a bank Khipu
+             *     also knows another way, such as bunq.
+             */
+            country: string | null;
+            /**
              * @description `CONFIGURED`: permission given, nothing pulled yet, or no accounts shared
              *     (`state_detail` says what to do). `CONNECTED`: the last sync worked. `ERROR`:
              *     the last sync failed. `EXPIRED`: the permission ended on its date or was
@@ -4864,6 +4936,67 @@ export interface components {
         BankConnectionList: {
             connect: components["schemas"]["BankConnectReadiness"];
             items: components["schemas"]["BankConnection"][];
+        };
+        BankConsentRequest: {
+            /** @description The bank's name exactly as `GET /banks` lists it. */
+            bank_name: string;
+            /** @description The bank's two-letter country code. */
+            country: string;
+            /**
+             * Format: date-time
+             * @description When the permission should end, more than a day from now. Defaults to the
+             *     longest the bank grants, and a later time is brought back to that.
+             * @example 2027-06-01T00:00:00Z
+             */
+            valid_until?: string;
+        };
+        BankConsentStarted: {
+            /**
+             * Format: uri
+             * @description The bank's page to open in a browser. `null` on a dry run.
+             */
+            authorization_url: string | null;
+            /** @description The Source this bank is. */
+            source_id: string;
+            /**
+             * Format: date-time
+             * @description When the permission will end, if the reader gives it.
+             * @example 2027-06-01T00:00:00Z
+             */
+            valid_until: string;
+            /**
+             * Format: date-time
+             * @description When this attempt stops working, thirty minutes after it started.
+             * @example 2026-12-01T10:00:00Z
+             */
+            expires_at: string;
+            /**
+             * @description Present and true when nothing was started.
+             * @constant
+             */
+            dry_run?: true;
+        };
+        /** @description What the bank sent back. `code` when the reader approved, `error` when not. */
+        BankConsentAnswer: {
+            state: string;
+            code?: string;
+            /** @description The bank's error code, such as `access_denied`. */
+            error?: string;
+        };
+        BankConsentCompleted: {
+            source_id: string;
+            bank_name: string;
+            /**
+             * @description `CONNECTED`: its history is being pulled, and `job` is that pull. `NO_ACCOUNTS`:
+             *     the reader gave permission and the bank shared no accounts; `note` says what
+             *     to do. `SYNC_NOT_STARTED`: the bank is connected and its first pull could not
+             *     start; `POST /syncs` tries again.
+             */
+            outcome: string;
+            /** @description The outcome in a sentence, to show the reader. Prose; do not parse it. */
+            note: string;
+            /** @description The pull that was started, or `null` when none was. */
+            job: components["schemas"]["Job"] | null;
         };
         StagedImportUpload: {
             /**
@@ -9897,6 +10030,70 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    startBankConsent: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankConsentRequest"];
+            };
+        };
+        responses: {
+            /** @description Where to send the reader. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankConsentStarted"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["AppSessionOnly"];
+            404: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    completeBankConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BankConsentAnswer"];
+            };
+        };
+        responses: {
+            /** @description The permission is stored; `outcome` says what happens next. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BankConsentCompleted"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["AppSessionOnly"];
             default: components["responses"]["Problem"];
         };
     };

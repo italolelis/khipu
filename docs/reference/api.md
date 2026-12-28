@@ -19,7 +19,8 @@ validation are the same ones.
   Session's own tokens
   ([ADR-0045](../adr/0045-a-native-app-holds-an-app-session.md)). A token is always its owner: an agent
   holding yours acts as you ([ADR-0011](../adr/0011-an-agent-holding-your-token-acts-as-you.md)),
-  so grant as little as will do.
+  so grant as little as will do. Storing a bank's credentials and giving a bank permission
+  (`POST /bank-consents`) take an App Session and no other token.
 - **Writes:** every write takes `dry_run=true`, which runs it and rolls it back
   so the answer is exactly what the real call would give, and an `Idempotency-Key`
   header, which makes a retry safe.

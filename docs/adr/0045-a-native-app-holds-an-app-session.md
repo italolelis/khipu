@@ -3,8 +3,8 @@
 Date: 2026-12-28
 
 Status: Accepted. The handoff, tokens and `authenticate` are built (#189), and so is the
-list of Session-only Operations with `connectSource` (#191); #190 and #192 build the rest
-of spec #187. Refines ADR-0010
+list of Session-only Operations with `connectSource` (#191) and Bank Consent (#192); #190
+builds the rest of spec #187. Refines ADR-0010
 (credentials and Session-only Operations) and ADR-0018 (what `/api` accepts under OIDC).
 Extends ADR-0040's cutoff to App Sessions.
 
@@ -159,7 +159,7 @@ also admit it, and `operation-parity.test.ts` gives each its reason:
 | Operation | Why |
 |---|---|
 | `connectSource`, `saveConnection` | Storing a Connection's credentials. The reader types them into the app, and no model sees them. `saveConnection` is listed because `connectSource` calls it; only `connectSource` needs a route. |
-| `startBankConsent`, `completeBankConsent` | Adding a bank and renewing its Consent. Neither is Session-only today; they are only absent from the spec. They become Session-only when #192 adds them to it, or any PAT with `khipu.sources.write` could start one. |
+| `startBankConsent`, `completeBankConsent` | Adding a bank and renewing its Consent. Both became Session-only when #192 added them to the spec, or any PAT with `khipu.sources.write` could start one. |
 
 A PAT or an Auth0 token calling any of these still gets a 403. Hand-written guards, such
 as the one that refuses before `connectSource` contacts the bank, must ask the same list.
@@ -172,6 +172,24 @@ listing App Sessions and ending others; the bank application and its key; accoun
 security, "sign out everywhere" included; and a Subscription's cancellation link. A stolen
 phone must not be able to mint a longer-lived credential, lock its owner out, or
 replace the key every bank read is signed with. Adding to the list is a reviewed change.
+
+### Bank Consent
+
+An app starts a Consent and completes it on the API. In between, the bank sends the phone's
+browser to `/banks/callback`, the one address the reader whitelisted, whoever started it.
+
+- **The state records that an app started it**, read from the Actor and never from the
+  request. For those the callback forwards `state` and `code`, or `error`, to
+  `https://khipu.money/app/callback`. `error_description` is dropped and an `error` that is
+  not a code becomes `server_error`, so no text a link carries reaches the app.
+- **`proxy.ts` forwards before it looks for a session.** That browser may hold none, or
+  another reader's. The lookup is by the state's hash and answers one yes or no. A state no
+  app started and one nobody issued go on as they always did, to sign-in or to Connections.
+- **Forwarding spends nothing and asks the bank nothing.** Completing does both, inside the
+  caller's Scope, so a link sent to somebody else finds nothing in their Khipu. The code is
+  no use to whoever sees it: only the reader's own application key can redeem it.
+- **A dead state is one Problem, `bank-consent-state-invalid`**, for used, expired and another
+  reader's alike. An expired one is still forwarded, so the app can say so.
 
 ## Considered options
 

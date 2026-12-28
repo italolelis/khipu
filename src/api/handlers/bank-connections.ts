@@ -3,17 +3,22 @@
    Operation Settings calls (`src/services/bank-connections.ts`) and maps the wire:
    snake_case, UPPER_SNAKE enums, ISO times.
 
-   WHAT IS NOT HERE, AND WHY. Starting a permission (`startBankConsent`) ends with
-   the reader at their bank, in a browser, and completes through the callback under
-   their session: an agent can do nothing with the URL but hand it to the owner, who
-   starts it from Settings. A sync is `POST /syncs` with the bank's `source_id`,
+   GIVING A PERMISSION IS FOR AN APP SESSION ALONE (#192, ADR-0045). It ends with the
+   reader at their bank, so an agent can do nothing with the address but hand it over;
+   the app opens it, gets the bank's answer back through `/banks/callback`, and
+   completes it here with the reader's own `Psu-*` headers, as the web's callback does.
+   Neither takes an `Idempotency-Key`: a stored reply would keep a live bank address,
+   and a completion is spent with its state. A sync is `POST /syncs` with the bank's `source_id`,
    which forwards the request's `Psu-*` headers (ADR-0017, `./sources.ts`).
 --------------------------------------------------------------------------- */
 import {
+  BankConsentRefused, completeBankConsent as completeBankConsentOp, psuHeadersFrom, startBankConsent as startBankConsentOp,
   disconnectBank as disconnectBankOp, listBankConnections as listBankConnectionsOp,
   listBanks as listBanksOp, type BankConnectionView,
 } from "@/services/bank-connections";
+import { ApiProblem } from "../problem";
 import { need, type Handler } from "../handler-types";
+import { toWire as jobToWire } from "./jobs";
 import { writeCall } from "./writes";
 import type { components } from "../generated/openapi";
 
@@ -29,7 +34,7 @@ const STATE = { configured: "CONFIGURED", connected: "CONNECTED", error: "ERROR"
 
 export function toWire(c: BankConnectionView): WireBankConnection {
   return {
-    source_id: c.sourceId, bank_name: c.bankName, state: STATE[c.state], state_detail: c.stateDetail,
+    source_id: c.sourceId, bank_name: c.bankName, country: c.country, state: STATE[c.state], state_detail: c.stateDetail,
     last_synced_at: iso(c.lastSyncedAt), renew_by: iso(c.renewBy), days_left: c.daysLeft,
     renewal_notice: c.renewalNotice, consent_status: c.consentStatus ? upper(c.consentStatus) : null,
     accounts: c.accounts,
@@ -80,4 +85,38 @@ export const disconnectBank: Handler<"disconnectBank"> = async ({ ctx, path, que
     },
     headers: w.headers(),
   };
+};
+
+export const startBankConsent: Handler<"startBankConsent"> = async ({ ctx, query, body }) => {
+  const w = writeCall({ query, headers: {} });
+  const out = await startBankConsentOp(need(ctx), {
+    bank: { name: body.bank_name, country: body.country },
+    ...(body.valid_until === undefined ? {} : { validUntil: Math.floor(Date.parse(body.valid_until) / 1000) }),
+  }, w.options);
+  return {
+    status: 200,
+    body: {
+      authorization_url: out.url, source_id: out.sourceId, valid_until: iso(out.validUntil)!, expires_at: iso(out.expiresAt)!,
+      ...w.marker(),
+    },
+    headers: w.headers(),
+  };
+};
+
+export const completeBankConsent: Handler<"completeBankConsent"> = async ({ request, ctx, body }) => {
+  try {
+    const out = await completeBankConsentOp(need(ctx), {
+      state: body.state, code: body.code, error: body.error, psu: psuHeadersFrom(request.headers),
+    });
+    return {
+      status: 200,
+      body: {
+        source_id: out.sourceId, bank_name: out.bankName, outcome: upper(out.reason), note: out.message,
+        job: out.job && jobToWire(out.job, request),
+      },
+    };
+  } catch (e) {
+    if (e instanceof BankConsentRefused && e.reason === "state-invalid") throw new ApiProblem("bank-consent-state-invalid", e.message);
+    throw e;
+  }
 };

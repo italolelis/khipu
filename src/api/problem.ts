@@ -35,6 +35,8 @@ export const PROBLEMS = {
   "wrapped-not-open": { status: 404, title: "This year has no Wrapped yet" },
   "not-wrapped": { status: 404, title: "This year is not wrapped yet" },
   "already-wrapped": { status: 409, title: "This year is wrapped already" },
+  /* #192: the app starts the Consent again on this one, and on no other refusal of it. */
+  "bank-consent-state-invalid": { status: 422, title: "This bank permission link is no longer valid" },
   "internal-error": { status: 500, title: "Something went wrong on our side" },
 } as const;
 

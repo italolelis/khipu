@@ -60,7 +60,7 @@ tags:
   # --- end khipu-private#247 ---
   # --- khipu-private#248 sources ---
   - name: Sources
-    description: The banks and brokers Khipu pulls from. List their connections and test one, sync one or all as jobs, and disconnect. Storing credentials is for a native app's App Session only.
+    description: The banks and brokers Khipu pulls from. List their connections and test one, sync one or all as jobs, and disconnect. Storing credentials and asking a bank for permission are for a native app's App Session only.
   # --- end khipu-private#248 ---
   # --- khipu-private#251 portfolio ---
   - name: Portfolio
@@ -1989,8 +1989,8 @@ paths:
         accounts the last fetch did not return). `renewal_notice` is set from fourteen
         days before the end. `connect` says whether a bank can be connected here at all
         (it needs this installation's address on HTTPS) and the exact redirect URL to
-        whitelist. Starting a permission happens in a browser, at the bank, from
-        Settings. Makes no call to the vendor. Needs `khipu.sources.read` (or `khipu.read`).
+        whitelist. A permission is given at the bank, in a browser: from Khipu on the web,
+        or from a native app with `POST /bank-consents`. Makes no call to the vendor. Needs `khipu.sources.read` (or `khipu.read`).
       tags: [Sources]
       security:
         - bearerAuth: [khipu.sources.read]
@@ -2054,6 +2054,101 @@ paths:
           $ref: "#/components/responses/Problem"
         default:
           $ref: "#/components/responses/Problem"
+
+  # --- #192 a bank's permission, from the app ---
+  /bank-consents:
+    post:
+      operationId: startBankConsent
+      summary: Ask a bank for permission, or renew it
+      description: |
+        **App Session only.** Called with the `khipu_app_...` token of a native app. A
+        Personal Access Token or an Auth0 access token is `403` whatever Permissions it
+        holds: only the reader can approve at their bank.
+
+        Answers with `authorization_url`, the bank's own page. Open it in a browser. When
+        the reader is done the bank sends that browser to this server, which forwards it to
+        `https://khipu.money/app/callback` with `state` and `code`, or `state` and
+        `error`. Send those to `POST /bank-consents/completions` before `expires_at`.
+
+        Name the bank as `GET /banks` does. To renew one, send the `bank_name` and
+        `country` of its `GET /bank-connections` row: the new permission replaces the old
+        and every account keeps its history. Where that `country` is `null`, find the bank in
+        `GET /banks` by its `source_id`.
+
+        A bank that is not on the list is `404`. Without this installation's address on
+        HTTPS, or without a usable application, it is `422`. With `dry_run=true` no permission
+        is asked for, and `authorization_url` is `null`.
+      tags: [Sources]
+      security:
+        - appSession: []
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BankConsentRequest"
+      responses:
+        "200":
+          description: Where to send the reader.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BankConsentStarted"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/AppSessionOnly"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /bank-consents/completions:
+    post:
+      operationId: completeBankConsent
+      x-capability: native_bank_consent
+      summary: Complete a bank's permission
+      description: |
+        **App Session only**, as `POST /bank-consents` is. Send what the bank answered,
+        exactly as it reached the app. It stores the permission and starts pulling the
+        whole history the bank gives; follow `job` with `GET /jobs/{id}`. The request counts
+        as the reader being present: its address, `User-Agent`, `Referer` and `Accept*`
+        headers are forwarded to the bank.
+
+        A `state` works once, for thirty minutes, and only for the reader who started it.
+        One that was used, has expired, or is another reader's is `422`
+        `bank-consent-state-invalid`, which does not say which: start again. Every other
+        refusal is `422` `refused` and spends the `state` too: the reader declined
+        (`error`), or the bank did not accept the `code`.
+      tags: [Sources]
+      security:
+        - appSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BankConsentAnswer"
+      responses:
+        "200":
+          description: The permission is stored; `outcome` says what happens next.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BankConsentCompleted"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/AppSessionOnly"
+        default:
+          $ref: "#/components/responses/Problem"
+  # --- end #192 ---
   # --- end #82 ---
   # --- khipu-private#249 staged imports ---
   /imports:
@@ -6438,6 +6533,7 @@ components:
         | `wrapped-not-open` | 404 | The year has not reached the Wrapped cutoff, or is before 2026, so it has no Wrapped yet. |
         | `not-wrapped` | 404 | The year is open and you have not wrapped it; `POST /wrapped/{year}` wraps it. |
         | `already-wrapped` | 409 | The year is wrapped already, and a wrapped year is never wrapped again. |
+        | `bank-consent-state-invalid` | 422 | The bank's answer belongs to an attempt that was used, has expired, or is not yours; start again with `POST /bank-consents`. |
         | `internal-error` | 500 | A bug. Nothing about it is the caller's to fix. |
 
         The prefix is `https://khipu.money/problems/`. The set is open: a
@@ -8772,6 +8868,7 @@ components:
       required:
         - source_id
         - bank_name
+        - country
         - state
         - state_detail
         - last_synced_at
@@ -8786,6 +8883,11 @@ components:
           type: string
         bank_name:
           type: string
+        country:
+          type: [string, "null"]
+          description: |
+            The bank's two-letter country code, to renew it with. `null` for a bank Khipu
+            also knows another way, such as bunq.
         state:
           type: string
           x-extensible-enum: [CONFIGURED, CONNECTED, ERROR, EXPIRED]
@@ -8833,6 +8935,98 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/BankConnection"
+
+    # --- #192 a bank's permission, from the app ---
+    BankConsentRequest:
+      type: object
+      additionalProperties: false
+      required: [bank_name, country]
+      properties:
+        bank_name:
+          type: string
+          minLength: 1
+          description: The bank's name exactly as `GET /banks` lists it.
+        country:
+          type: string
+          pattern: "^[A-Za-z]{2}$"
+          description: The bank's two-letter country code.
+        valid_until:
+          type: string
+          format: date-time
+          example: "2027-06-01T00:00:00Z"
+          description: |
+            When the permission should end, more than a day from now. Defaults to the
+            longest the bank grants, and a later time is brought back to that.
+
+    BankConsentStarted:
+      type: object
+      required: [authorization_url, source_id, valid_until, expires_at]
+      properties:
+        authorization_url:
+          type: [string, "null"]
+          format: uri
+          description: The bank's page to open in a browser. `null` on a dry run.
+        source_id:
+          type: string
+          description: The Source this bank is.
+        valid_until:
+          type: string
+          format: date-time
+          example: "2027-06-01T00:00:00Z"
+          description: When the permission will end, if the reader gives it.
+        expires_at:
+          type: string
+          format: date-time
+          example: "2026-12-01T10:00:00Z"
+          description: When this attempt stops working, thirty minutes after it started.
+        dry_run:
+          type: boolean
+          const: true
+          description: Present and true when nothing was started.
+
+    BankConsentAnswer:
+      type: object
+      additionalProperties: false
+      description: What the bank sent back. `code` when the reader approved, `error` when not.
+      required: [state]
+      properties:
+        state:
+          type: string
+          minLength: 1
+          maxLength: 512
+        code:
+          type: string
+          minLength: 1
+        error:
+          type: string
+          pattern: "^[A-Za-z0-9_.-]{1,64}$"
+          description: The bank's error code, such as `access_denied`.
+
+    BankConsentCompleted:
+      type: object
+      required: [source_id, bank_name, outcome, note, job]
+      properties:
+        source_id:
+          type: string
+        bank_name:
+          type: string
+        outcome:
+          type: string
+          x-extensible-enum: [CONNECTED, NO_ACCOUNTS, SYNC_NOT_STARTED]
+          description: |
+            `CONNECTED`: its history is being pulled, and `job` is that pull. `NO_ACCOUNTS`:
+            the reader gave permission and the bank shared no accounts; `note` says what
+            to do. `SYNC_NOT_STARTED`: the bank is connected and its first pull could not
+            start; `POST /syncs` tries again.
+        note:
+          type: string
+          description: The outcome in a sentence, to show the reader. Prose; do not parse it.
+        job:
+          oneOf:
+            - $ref: "#/components/schemas/Job"
+            - type: "null"
+          description: The pull that was started, or `null` when none was.
+    # --- end #192 ---
     # --- end #82 ---
     # --- khipu-private#249 staged imports ---
     StagedImportUpload:

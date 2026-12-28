@@ -51,6 +51,7 @@ import type { Identities } from "./identity";
 import type { Logos } from "./logos";
 import type { TokenAuth } from "./tokens";
 import type { AppSessionAuth } from "./app-sessions";
+import type { ConsentReturns } from "./aggregator";
 
 /** One day's rate for one currency, quoted in units per euro. */
 export type FxRate = {
@@ -213,6 +214,9 @@ export interface GlobalStore {
 
   /** Find an App Session by a token's hash, before any user is known. `./app-sessions.ts`; ADR-0045. */
   appSessionAuth: AppSessionAuth;
+
+  /** Whether a bank's answer goes to the native app, before any user is known. `./aggregator.ts`; ADR-0045. */
+  consentReturns: ConsentReturns;
 }
 
 export type GlobalStoreFactory = () => GlobalStore;

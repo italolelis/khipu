@@ -82,6 +82,10 @@ const APP_SESSION: Record<string, string> = {
     "Connecting a Source: a bank password handed to an agent passes through a model's context, while the reader types it into the app themselves. Any other token is refused before the bank is contacted, or it could probe credentials against it.",
   saveConnection:
     "Storing a Connection's credentials: the write half of `connectSource`, which calls it as the same Actor. A stolen PAT must not be able to replace the key a sync runs on.",
+  startBankConsent:
+    "Asking the reader's bank for permission: its answer is an address the reader must open and approve at the bank themselves. An agent could only hand it over, and a stolen PAT could send its owner a genuine bank page they never asked for. The app opens it in the reader's hand.",
+  completeBankConsent:
+    "Finishing a permission: it stores the Consent every later read of that bank rests on, with the code the bank gave the reader. That code comes back to the browser or the app the reader approved from, and never to an agent.",
 };
 /* Listed only because a listed Operation calls them; they have no route of their own. */
 const NO_ROUTE = ["saveConnection"];
@@ -104,6 +108,7 @@ const GROUPS: Record<string, "token management" | "Auth0 account security" | "cr
   recordPasskeyAdded: "Auth0 account security", startGoogleLink: "Auth0 account security",
   completeGoogleLink: "Auth0 account security",
   saveConnection: "credential storage", connectSource: "credential storage",
+  startBankConsent: "credential storage", completeBankConsent: "credential storage",
   generateBankApplicationKey: "credential storage", rotateBankApplicationKey: "credential storage",
   removeBankApplication: "credential storage",
   storeBankApplicationKey: "credential storage",
@@ -230,7 +235,6 @@ const UI_ONLY: Record<string, string> = {
   setRailState: "Remembers whether the sidebar rail is collapsed: a browser-session preference with no figure behind it and nothing an agent can use.",
   switchBankToConnection: "Moves bunq from its API to the bank connection: irreversible, made after reading five conditions on the screen, and followed by revoking a key in another application. The Operation refuses unless every condition holds, so an agent could add nothing but the click, which is the reader's.",
   confirmBankKeyRevoked: "Ends the reminder to revoke the retired API key in the bunq app. Only the reader knows whether they did, in an application an agent cannot see.",
-  startBankConsent: "Starts a permission at the reader's bank: its answer is a URL the reader must open in their own browser, sign in at the bank and return through the callback under their session. An agent could only hand the URL to the owner, who starts it from Settings; the banks and their state are served by `GET /banks` and `GET /bank-connections`.",
   /* --- #160 --- */
   getWrappedShare: "The PNG behind Wrapped's share sheet, for the reader's own device share sheet, clipboard or download: an agent has no share sheet, and every value the image can carry (the rates, the return, the country count, the top Category, the animal) is in `GET /wrapped/{year}` already.",
   /* --- end #160 --- */

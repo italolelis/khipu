@@ -108,7 +108,8 @@ and the parity test names each one with its reason:
   enrolling or removing two-factor. A stolen token must not be able to lock its
   owner out.
 - **Storing credentials**: a bank Connection, the OpenRouter key. Credentials
-  handed to an agent pass through a model's context.
+  handed to an agent pass through a model's context. Giving a bank Consent is here
+  too (#192): only the reader can approve at their bank.
 
 Nothing else is withheld. Destructive operations that can be undone, such as
 deleting an account or re-applying rules to all history, are callable with the
