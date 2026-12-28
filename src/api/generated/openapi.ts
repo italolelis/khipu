@@ -7287,6 +7287,11 @@ export interface components {
              */
             fixed_until?: string;
             balance_at_fixed_end?: components["schemas"]["MoneyFigure"];
+            /**
+             * @description The next instalment, forecast from the terms. Its interest is counted by
+             *     `day_count`, or on an assumed `THIRTY_360` when that is absent, so the lender's
+             *     own figure may differ.
+             */
             next_payment?: {
                 /**
                  * Format: date

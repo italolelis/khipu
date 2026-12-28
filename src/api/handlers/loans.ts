@@ -112,7 +112,7 @@ export function loanToWire(l: LoanRecord): S["Loan"] {
     facility: money(l.facility, cur),
     drawn: moneyFigure(l.drawn, cur, { derivedFrom: ["disbursement events dated up to today"] }),
     assumed_drawn_on: l.assumedDrawnOn,
-    outstanding: moneyFigure(l.outstanding, cur, DERIVED_BALANCE),
+    outstanding: moneyFigure(l.outstanding, cur, l.termMonths && l.firstPaymentOn ? forecast(l) : DERIVED_BALANCE),
     // The rates and allowance below are TERMS the owner typed from the contract (inputs), not figures Khipu worked out, so they are plain numbers.
     annual_rate_pct: l.annualRate, method: up(l.method),
     day_count: l.dayCount ? up(l.dayCount) : undefined,

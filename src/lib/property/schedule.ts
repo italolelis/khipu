@@ -62,7 +62,7 @@ export type Method = "annuity" | "constant-principal" | "bullet";
  *
  * DECLARED PER LOAN, NEVER GUESSED FROM A COUNTRY OR A LENDER (#42). It is a clause
  * in the contract. A loan that declares none is forecast on `ASSUMED_DAY_COUNT`, and
- * a screen showing the forecast says it was assumed.
+ * the loan's own row and schedule say it was assumed.
  *
  * THESE THREE ARE NOT A CLAIM TO MATCH EVERY LENDER. #42 records one whose full
  * month came in about 0.4% under 30/360, which none of them reproduces. The cause is
@@ -71,7 +71,7 @@ export type Method = "annuity" | "constant-principal" | "bullet";
  */
 export type DayCount = "thirty-360" | "actual-360" | "actual-365";
 
-/** What a loan that declares no convention is forecast on. */
+/** What a loan that declares no convention is forecast on. The label, form, API and glossary name it in words. */
 export const ASSUMED_DAY_COUNT: DayCount = "thirty-360";
 
 /** A payment the borrower has already made outside the schedule. */
@@ -160,6 +160,9 @@ export type Instalment = {
 
 const month = (iso: string) => iso.slice(0, 7);
 const round = (n: number) => Math.round(n * 100) / 100;
+
+/** The mean calendar year, leap days included. */
+const CALENDAR_DAYS_PER_YEAR = 365.25;
 
 const YEAR_DAYS: Record<DayCount, number> = {
   "thirty-360": 360, "actual-360": 360, "actual-365": 365,
@@ -279,7 +282,7 @@ export function schedule(terms: LoanTerms): Instalment[] {
      nominal rate: act/360 charges some 365 days a year over a basis of 360. Quoting at
      `rate` falls short every month and leaves the final instalment, which repays
      whatever is left, to collect the whole difference. */
-  const quoteRate = dayCount === "thirty-360" ? rate : rate * (365.25 / YEAR_DAYS[dayCount]);
+  const quoteRate = dayCount === "thirty-360" ? rate : rate * (CALENDAR_DAYS_PER_YEAR / YEAR_DAYS[dayCount]);
   const draws = drawdowns(terms);
   const facility = terms.principal;
 
@@ -312,10 +315,21 @@ export function schedule(terms: LoanTerms): Instalment[] {
        it would make the first month of every ordinary mortgage free. */
     let drewThisMonth = false;
     let late = 0;
+    /* THE SAME DAYS, THE OTHER WAY ROUND. Until a tranche lands it is undrawn, so the
+       days it is not charged interest for are charged commitment, where the loan has
+       such a fee. Not the days inside the free period, and not money drawn beyond the
+       facility, which was never the lender's to keep available. */
+    let lateUndrawn = 0;
+    const chargeable = terms.commitmentFreeUntil ? days.after(terms.commitmentFreeUntil) : days.full;
     while (di < draws.length && draws[di]!.date <= date) {
       const draw = draws[di]!;
+      if (terms.disbursements?.length) {
+        const outstanding = days.after(draw.date);
+        late += draw.amount * (1 - outstanding / days.full);
+        lateUndrawn += Math.min(draw.amount, Math.max(facility - drawn, 0))
+          * (Math.max(chargeable - outstanding, 0) / days.full);
+      }
       balance += draw.amount; drawn += draw.amount; di++;
-      if (terms.disbursements?.length) late += draw.amount * (1 - days.after(draw.date) / days.full);
       drewThisMonth = true;
     }
     // Anything disbursed before the first payment is already owed on day one.
@@ -332,9 +346,7 @@ export function schedule(terms: LoanTerms): Instalment[] {
     // This period in months of the convention's year: exactly 1 on 30/360.
     const accrual = days.full / (YEAR_DAYS[dayCount] / 12);
     const interest = round((balance - late) * rate * accrual);
-    /* THE SAME DAYS, THE OTHER WAY ROUND. Until a tranche lands it is undrawn, so the
-       days it is not charged interest for are days it is charged commitment for. */
-    const undrawn = Math.max(facility - drawn + late, 0);
+    const undrawn = Math.max(facility - drawn, 0) + lateUndrawn;
     const commitmentFee = commitmentRate > 0
       && (!terms.commitmentFreeUntil || date > terms.commitmentFreeUntil)
       ? round(((undrawn * (commitmentRate / 100)) / 12) * accrual)
@@ -365,7 +377,10 @@ export function schedule(terms: LoanTerms): Instalment[] {
            above it. Real lenders adjust the last payment for the same reason. */
         principal = balance;
       } else if (method === "annuity") {
-        principal = Math.min(round(payment - interest), balance);
+        /* AGAINST A FULL PERIOD'S INTEREST, not the interest charged. In the month a
+           draw lands they differ, and the instalment is smaller by the difference.
+           Taking it as principal instead closed a 360-month loan in 359. */
+        principal = Math.min(round(payment - round(balance * rate * accrual)), balance);
       } else if (method === "constant-principal") {
         principal = Math.min(round(balance / left), balance);
       }

@@ -12559,6 +12559,10 @@ components:
           $ref: "#/components/schemas/MoneyFigure"
         next_payment:
           type: object
+          description: |
+            The next instalment, forecast from the terms. Its interest is counted by
+            `day_count`, or on an assumed `THIRTY_360` when that is absent, so the lender's
+            own figure may differ.
           required: [date, amount]
           properties:
             date:

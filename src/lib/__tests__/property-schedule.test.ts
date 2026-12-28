@@ -347,3 +347,34 @@ test("counting actual days does not leave a balloon in the last instalment", () 
       `${dayCount}: last ${last.payment}, usual ${rows[0]!.payment}`);
   }
 });
+
+test("a draw's undrawn days cost commitment only after the free period, and only within the facility", () => {
+  const facility: LoanTerms = {
+    principal: 100_000, annualRate: 4, termMonths: 24, interestOnlyMonths: 12,
+    firstPaymentOn: "2026-01-30", method: "annuity", commitmentRate: 3,
+    disbursements: [{ date: "2025-12-30", amount: 40_000 }, { date: "2026-03-20", amount: 60_000 }],
+  };
+  const march = (over: Partial<LoanTerms>) => schedule({ ...facility, ...over })[2]!.commitmentFee;
+  // Undrawn from 28 February (the 30th) to 20 March: 60,000 × 3% × 20/360.
+  assert.equal(march({}), 100);
+  assert.equal(march({ commitmentFreeUntil: "2026-03-20" }), 0, "every undrawn day was free");
+  assert.equal(march({ commitmentFreeUntil: "2026-03-10" }), 50, "ten of the twenty were");
+  // 80,000 drawn, then 40,000 on the 15th: only 20,000 of it was ever undrawn facility.
+  assert.equal(march({
+    disbursements: [{ date: "2025-12-30", amount: 80_000 }, { date: "2026-03-15", amount: 40_000 }],
+  }), 25);
+});
+
+test("a short first period costs less interest and changes nothing after it", () => {
+  /* The saving is interest not charged, not extra principal: handing it to the
+     balance would close a 360-month loan in 359. */
+  const terms: LoanTerms = {
+    principal: 330_000, annualRate: 3.9, termMonths: 360, firstPaymentOn: "2026-01-31", method: "annuity",
+  };
+  const full = schedule(terms);
+  const short = schedule({ ...terms, disbursements: [{ date: "2026-01-16", amount: 330_000 }] });
+  assert.equal(short.length, 360);
+  // 14 of 30 days of 1,072.50.
+  assert.equal(short[0]!.interest, 500.5);
+  assert.deepEqual(short.slice(1), full.slice(1));
+});

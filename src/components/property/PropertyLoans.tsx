@@ -124,6 +124,8 @@ export function PropertyLoans({ propertyId, currency, currencies, loans, onFlash
                   l.nextPayment
                     ? <>next <Money n={l.nextPayment.amount} currency={l.currency} /> on {l.nextPayment.date}</>
                     : null,
+                  // The forecast rests on a convention nobody declared; the schedule says more.
+                  l.nextPayment && !l.dayCount ? "30/360 assumed" : null,
                 ])}
                 trailing={
                   <span className="flex flex-col items-end">

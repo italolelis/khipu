@@ -154,7 +154,7 @@ export function LoanDialog({ propertyId, currency, currencies, existing, onClose
             />
           </Field>
 
-          <Field label="First payment" hint="Needed before a schedule can be built.">
+          <Field label="First payment" hint="Needed before a schedule can be built. A payout more than a month earlier is charged one month of interest.">
             <DateInput value={form.firstPaymentOn} disabled={pending}
               onChange={(e) => set("firstPaymentOn", e.target.value)}
             />

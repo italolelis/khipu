@@ -485,7 +485,7 @@ the facility, and neither is what has been handed over.
 **Day count**:
 How a Loan's contract turns a period into days of interest: 30/360, act/360 or
 act/365. Declared per Loan, never inferred from a country or a lender. A Loan that
-declares none is forecast on 30/360 and the forecast says that was assumed.
+declares none is forecast on 30/360, and its row and schedule say that was assumed.
 _Avoid_: Interest method — the repayment METHOD is a different term
 
 **Instalment plan**:
