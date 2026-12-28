@@ -23,6 +23,8 @@ import { signalToWire } from "./cashflow";
 import { typicalMonth, windowToWire } from "./money-flow";
 import { toWire as netWorthToWire } from "./net-worth";
 
+const NO_COST = "no price is recorded, so what missing this date costs is unknown";
+
 const PACE = { under: "UNDER", on: "ABOUT_TYPICAL", over: "OVER" } as const;
 
 export function monthSoFarToWire({ currency, soFar: f, soFarWithheld }: Pick<Overview, "currency" | "soFar" | "soFarWithheld">) {
@@ -88,7 +90,8 @@ export const getOverview: Handler<"getOverview"> = async ({ ctx }) => {
           charges: m.charges.map((c) => ({ name: c.name, date: c.date, amount: money(c.amount, cur) })),
         })),
         deadlines: nothing ? [] : data.pins.map((p) => ({
-          date: p.date, name: p.name, cost_of_missing: money(p.cost, cur), urgent: p.urgent,
+          date: p.date, name: p.name, urgent: p.urgent,
+          cost_of_missing: moneyFigure(p.cost ?? { withheld: NO_COST }, p.currency),
         })),
       },
     },

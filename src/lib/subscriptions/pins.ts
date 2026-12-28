@@ -10,18 +10,31 @@ import type { Subscription } from "@/lib/subscriptions";
    two cannot disagree about which dates matter.
 --------------------------------------------------------------------------- */
 
-export type Pin = { date: string; name: string; cost: number; urgent: boolean };
+export type Pin = {
+  subscriptionId: number;
+  date: string;
+  name: string;
+  /** What one further term costs, in `currency`. Null when no price is known: not zero. */
+  cost: number | null;
+  /** The subscription's own currency, never the reporting one: nothing here is converted. */
+  currency: string;
+  urgent: boolean;
+};
 
 /** Days inside which a deadline is drawn as urgent. */
 export const URGENT_DAYS = 14;
 
-export function cliffPins(subs: Pick<Subscription, "name" | "decision">[], today: string): Pin[] {
+export function cliffPins(
+  subs: Pick<Subscription, "id" | "name" | "currency" | "effectiveAmount" | "decision">[], today: string,
+): Pin[] {
   return subs
     .filter((s) => s.decision && s.decision.basis !== "rolling" && s.decision.lockInMonths > 1)
     .map((s) => ({
+      subscriptionId: s.id,
       date: s.decision!.decideBy,
       name: s.name,
-      cost: s.decision!.costOfMissing,
+      cost: s.effectiveAmount === null ? null : s.decision!.costOfMissing,
+      currency: s.currency,
       urgent: s.decision!.daysLeft <= URGENT_DAYS,
     }))
     .filter((p) => p.date >= today);

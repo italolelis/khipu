@@ -37,7 +37,7 @@
 --------------------------------------------------------------------------- */
 import { listCategories } from "@/lib/categories";
 import { getProfile } from "@/lib/profile";
-import { committedOfScope } from "@/lib/planning";
+import { commitmentForecast, type CommitmentForecast } from "@/lib/subscriptions/forecast";
 import type { ScopedMonth } from "@/lib/planning/ladder";
 import {
   acceptProposal as acceptProposalOf, attachCharge, createSubscription as createRow,
@@ -216,39 +216,37 @@ async function checked(
 export type SubscriptionsPage = {
   subscriptions: Subscription[];
   insights: Awaited<ReturnType<typeof review>>;
-  /** The next twelve months of subscriptions, memberships and insurance, in `currency`. */
-  timeline: ScopedMonth[];
-  /** Commitments in that scope with no exchange rate, so in no month of `timeline`. */
-  timelineLeftOut: number;
-  /** The reporting currency `timeline` is converted into. */
-  currency: string;
   categories: Awaited<ReturnType<typeof listCategories>>;
   accounts: Array<{ id: string; name: string; institution: string | null }>;
 };
 
-/** Everything the Subscriptions screen shows, in one read. */
+/** The Subscriptions screen's list, its findings and what its dialog picks from. */
 export const getSubscriptionsPage = defineOperation({
   name: "getSubscriptionsPage",
   permission: "khipu.subscriptions.read",
   kind: "read",
   run: async (ctx: Ctx, _input: void): Promise<SubscriptionsPage> => {
     const { scope } = ctx;
-    /* THE SAME LIST THE COMMITTED LADDER ADDS UP (#118), narrowed to the scope this page names, and
-       converted into the reporting currency. It was a separate forecast in each subscription's
-       own currency, summed at par. */
-    const ahead = await committedOfScope(scope, "subscriptions");
     return {
       subscriptions: await listRows(scope),
       insights: await review(scope),
-      timeline: ahead.months,
-      timelineLeftOut: ahead.leftOut,
-      currency: (await getProfile(scope)).currency,
       categories: await listCategories(scope),
       accounts: (await scope.store.accounts.list()).map((a) => ({
         id: a.id, name: a.name, institution: a.institution ?? null,
       })),
     };
   },
+});
+
+/**
+ * What the reader is committed to over the next twelve months. The Subscriptions
+ * page's timeline and `GET /commitment-forecast` are this read (#200).
+ */
+export const getCommitmentForecast = defineOperation({
+  name: "getCommitmentForecast",
+  permission: "khipu.subscriptions.read",
+  kind: "read",
+  run: async (ctx: Ctx, _input: void): Promise<CommitmentForecast> => commitmentForecast(ctx.scope),
 });
 
 /** Every subscription, most expensive per year first. Bounded by what a person signs up to. */

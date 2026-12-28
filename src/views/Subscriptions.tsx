@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Callout, Empty, ExpandableRow, Section } from "@/components/ui/section";
 import { Hero } from "@/components/ui/hero";
 import { Page } from "@/components/ui/page";
-import { CommitmentTimeline, type TimelineMonth, type TimelinePin } from "@/components/charts/CommitmentTimeline";
+import { CommitmentTimeline } from "@/components/charts/CommitmentTimeline";
 import { COMMITMENT_SCOPES } from "@/lib/planning/ladder";
 import { CancelDialog } from "@/components/subscriptions/CancelDialog";
 import { CommitmentDetail } from "@/components/subscriptions/CommitmentDetail";
@@ -21,7 +21,7 @@ import {
 } from "@/app/subscriptions/actions";
 import { CYCLES } from "@/lib/subscriptions/cadence";
 import { KIND_LABEL, isPrimaryKind } from "@/lib/subscriptions/kinds";
-import { cliffPins } from "@/lib/subscriptions/pins";
+import type { CommitmentForecast } from "@/lib/subscriptions/forecast";
 import type { Insight } from "@/lib/subscriptions/insights";
 import type { Subscription } from "@/lib/subscriptions";
 import type { CurrencyOption } from "@/lib/money/currency";
@@ -87,17 +87,14 @@ const GROUP_TITLE: Record<string, string> = {
 };
 
 export function Subscriptions({
-  subscriptions, insights, timeline, timelineLeftOut = 0, timelineCurrency, categories, accounts, currencyOptions,
+  subscriptions, insights, forecast, categories, accounts, currencyOptions,
 }: {
   subscriptions: Subscription[];
   insights: Insight[];
-  /** The next twelve months of subscriptions, memberships and insurance, from the planning
-      outlook's "subscriptions" scope: the figure on the Committed ladder's first rung (#118). */
-  timeline: TimelineMonth[];
-  /** Commitments in that scope with no exchange rate, so in no month of `timeline`. */
-  timelineLeftOut?: number;
-  /** What `timeline` is converted into; the page's own largest currency when the caller has none. */
-  timelineCurrency?: string;
+  /** The next twelve months of subscriptions, memberships and insurance, with their notice
+      deadlines: `getCommitmentForecast`, whose total is the figure on the Committed ladder's
+      first rung (#118). */
+  forecast: CommitmentForecast;
   /* `parentId` travels through to the dialog's category picker, which names a
      Subcategory after its Parent category. Dropped here, every subscription
      would be offered a flat list while every other surface showed the tree. */
@@ -221,10 +218,6 @@ export function Subscriptions({
   // const read before its initialiser is a temporal dead zone error that the
   // type checker does not catch across statement order — it crashed the whole
   // page with "Cannot access 'z' before initialization" in the minified build.
-
-  /* `lib/subscriptions/pins.ts` decides which deadlines are cliffs — the overview
-     draws the same chart and must pin the same dates. */
-  const pins: TimelinePin[] = cliffPins(live, new Date().toISOString().slice(0, 10));
 
   const urgent = insights.filter((i) => i.daysLeft !== null && i.daysLeft <= 30);
   /* A GAP IN THE DATA IS NOT AN ACTION. "2 commitments with no notice period
@@ -664,12 +657,12 @@ export function Subscriptions({
           title={`Committed to ${COMMITMENT_SCOPES.subscriptions.phrase}, next twelve months`}
           collapsible defaultOpen={false}
           badges={<>
-            <Badge variant="outline"><Money n={timeline.reduce((n, m) => n + m.total, 0)} currency={timelineCurrency ?? primary} /></Badge>
-            {timelineLeftOut > 0 && <Badge variant="secondary">{timelineLeftOut} more with no exchange rate, not counted</Badge>}
+            <Badge variant="outline"><Money n={forecast.total} currency={forecast.currency} /></Badge>
+            {forecast.leftOut.length > 0 && <Badge variant="secondary">{forecast.leftOut.length} more with no exchange rate, not counted</Badge>}
           </>}
           description="The diamonds are the days a notice period closes. Nothing here has happened: it is projected from each billing rhythm."
         >
-          <CommitmentTimeline months={timeline} pins={pins} currency={timelineCurrency ?? primary} />
+          <CommitmentTimeline months={forecast.months} pins={forecast.pins} currency={forecast.currency} />
         </Section>
       )}
 

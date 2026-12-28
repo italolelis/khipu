@@ -16,10 +16,8 @@ import type { YearTotals } from "@/lib/baseline";
 import type { OwnTransfers } from "@/lib/own-transfers";
 import type { HealthScorePoint } from "@/domain/health-scores";
 import { defaultBenchmark } from "@/lib/prices/benchmark";
-import { listSubscriptions } from "@/lib/subscriptions";
-import { committedOfScope } from "@/lib/planning";
-import { isPrimaryKind } from "@/lib/subscriptions/kinds";
-import { cliffPins, type Pin } from "@/lib/subscriptions/pins";
+import { commitmentForecast } from "@/lib/subscriptions/forecast";
+import type { Pin } from "@/lib/subscriptions/pins";
 import { money as fmtMoney, monthLabel } from "@/lib/format";
 import {
   emergencyRunway, idleCash, monthlyBars, netWorth, portfolioHoldings, type MonthBar,
@@ -629,10 +627,10 @@ export type Overview = {
   assets: Array<{ label: string; value: number }>;
   /** Committed spending, the next twelve months, and its notice cliffs. */
   committed: Array<{ month: string; total: number; charges: Array<{ name: string; date: string; amount: number }> }>;
+  /** `committed` added up, the figure the section's heading states, so no screen adds it again. */
+  committedTotal: number;
   /** Commitments in that scope with no exchange rate, so in no month. The figure is short by them. */
   committedLeftOut: number;
-  /** `committed` added up, the figure the section's heading states. */
-  committedTotal: number;
   pins: Pin[];
   /** This month so far, against a typical one; absent before any closed month. */
   soFar?: {
@@ -670,10 +668,9 @@ export function computeOverview(scope: Scope): Promise<Overview> {
 async function overviewCharts(
   scope: Scope, nw: ReturnType<typeof netWorth>, pf: ReturnType<typeof analysePortfolio>,
 ) {
-  const subs = await listSubscriptions(scope);
-  const today = new Date().toISOString().slice(0, 10);
-  /* THE SAME LIST THE COMMITTED LADDER ADDS UP, narrowed to the scope the Overview names (#118). */
-  const ahead = await committedOfScope(scope, "subscriptions");
+  /* THE SAME READING THE SUBSCRIPTIONS PAGE AND THE API DRAW (#200), over the scope the Committed
+     ladder's first rung adds up (#118). */
+  const ahead = await commitmentForecast(scope);
   return {
     assets: [
       { label: "Cash", value: nw.liquid }, { label: "Property", value: nw.property },
@@ -681,9 +678,9 @@ async function overviewCharts(
       ...pf.byAssetClass.map((a) => ({ label: a.label, value: a.value })),
     ].filter((x) => x.value > 0),
     committed: ahead.months,
-    committedTotal: ahead.months.reduce((n, m) => n + m.total, 0),
-    committedLeftOut: ahead.leftOut,
-    pins: cliffPins(subs.filter((x) => isPrimaryKind(x.kind)), today),
+    committedTotal: ahead.total,
+    committedLeftOut: ahead.leftOut.length,
+    pins: ahead.pins,
   };
 }
 

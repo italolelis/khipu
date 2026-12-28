@@ -86,7 +86,7 @@ import {
 import {
   applyTerms, confirmSubscriptionProposals, confirmTerms, createSubscription, deleteSubscription,
   dismissSubscriptionProposals, draftCancellation, getSubscription, getSubscriptionCharges,
-  getSubscriptionProposals, getSubscriptions, getSubscriptionTerms, getUnattachedSubscriptionCharges,
+  getCommitmentForecast, getSubscriptionProposals, getSubscriptions, getSubscriptionTerms, getUnattachedSubscriptionCharges,
   linkSubscriptionCharge, rematchSubscriptions, unlinkSubscriptionCharge, updateSubscription,
 } from "./subscriptions";
 // --- end khipu-private#253 ---
@@ -198,6 +198,7 @@ export const handlers = {
   removeValuation,
   chooseValuation,
   // --- khipu-private#253 subscriptions ---
+  getCommitmentForecast,
   getSubscriptions,
   createSubscription,
   getSubscription,

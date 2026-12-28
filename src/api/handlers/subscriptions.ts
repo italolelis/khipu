@@ -26,7 +26,7 @@ import { money, moneyFigure, type MoneyFigure } from "../figure";
 import {
   applyTerms as applyTermsOp, confirmSubscriptionProposals as confirmProposalsOp, confirmTerms as confirmTermsOp,
   createSubscription as createOp, deleteSubscription as deleteOp, dismissSubscriptionProposals as dismissProposalsOp,
-  draftCancellation as draftOp, getSubscription as getOp, getSubscriptionCharges as getChargesOp,
+  draftCancellation as draftOp, getCommitmentForecast as getForecastOp, getSubscription as getOp, getSubscriptionCharges as getChargesOp,
   getSubscriptionProposals as getProposalsOp, getSubscriptions as getListOp, getSubscriptionTerms as getTermsOp,
   getUnattachedSubscriptionCharges as getCandidatesOp, InvalidCursor, linkSubscriptionCharge as linkOp,
   rematchSubscriptions as rematchOp, unlinkSubscriptionCharge as unlinkOp,
@@ -181,6 +181,40 @@ function nextLink(request: Request, cursor: string | null): { next?: string } {
 }
 
 /* --------------------------------- the reads -------------------------------- */
+
+const NO_DEADLINE_COST = "no price is recorded, so what missing this date costs is unknown";
+
+export const getCommitmentForecast: Handler<"getCommitmentForecast"> = async ({ ctx }) => {
+  const f = await getForecastOp(need(ctx), undefined);
+  const inBase = (n: number) => money(n, f.currency);
+  return {
+    status: 200,
+    body: {
+      currency: f.currency,
+      total: inBase(f.total),
+      months: f.months.map((m) => ({
+        month: m.month,
+        total: inBase(m.total),
+        charges: m.charges.map((c) => ({
+          subscription_id: c.subscriptionId, name: c.name, date: c.date, amount: inBase(c.amount),
+        })),
+      })),
+      subscriptions: f.subscriptions.map((x) => ({
+        subscription_id: x.subscriptionId, name: x.name, total: inBase(x.total),
+      })),
+      notice_deadlines: f.pins.map((p) => ({
+        subscription_id: p.subscriptionId,
+        name: p.name,
+        date: p.date,
+        cost: optionalMoney(p.cost, p.currency, NO_DEADLINE_COST),
+        urgent: p.urgent,
+      })),
+      left_out: f.leftOut.map((x) => ({
+        subscription_id: x.subscriptionId, name: x.name, currency: x.currency, reason: x.reason,
+      })),
+    },
+  };
+};
 
 export const getSubscriptions: Handler<"getSubscriptions"> = async ({ ctx }) =>
   ({ status: 200, body: { items: (await getListOp(need(ctx), undefined)).map(toWire) } });

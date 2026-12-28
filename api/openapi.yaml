@@ -4231,6 +4231,40 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
 
+  /commitment-forecast:
+    get:
+      operationId: getCommitmentForecast
+      summary: What you are committed to over the next twelve months
+      description: |
+        The subscriptions, memberships and insurance expected to bill over twelve
+        months starting with the current one, month by month and per subscription, with
+        the notice deadlines that fall in those months. The same reading the web app's
+        commitment timeline draws. Rent, utilities, instalments and loan repayments are
+        not in it. Every charge is projected from a billing rhythm: none of it has
+        happened yet, and the current month holds only what is still to come.
+
+        `total`, the months and the charges are in `currency`, converted at today's
+        rate. A commitment with no rate is in no total and is named in `left_out`, so
+        a non-empty `left_out` means the totals are short. A deadline's `cost` is in
+        the subscription's own currency. Needs `khipu.subscriptions.read` (or
+        `khipu.read`).
+      tags: [Subscriptions]
+      security:
+        - bearerAuth: [khipu.subscriptions.read]
+      responses:
+        "200":
+          description: The forecast.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommitmentForecast"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+
   /subscriptions/{id}:
     parameters:
       - name: id
@@ -11645,7 +11679,8 @@ components:
               name:
                 type: string
               cost_of_missing:
-                $ref: "#/components/schemas/Money"
+                $ref: "#/components/schemas/MoneyFigure"
+                description: What one further term costs, in the subscription's own currency. Withheld when no price is known.
               urgent:
                 type: boolean
 
@@ -12426,6 +12461,115 @@ components:
             basis:
               type: string
               x-extensible-enum: [TRIAL, TERM, BILLING, ROLLING]
+
+    CommitmentForecast:
+      type: object
+      required: [currency, total, months, subscriptions, notice_deadlines, left_out]
+      properties:
+        currency:
+          type: string
+          format: iso-4217
+          description: What the totals and charges are in.
+        total:
+          $ref: "#/components/schemas/Money"
+        months:
+          type: array
+          description: Twelve months from the current one, empty ones included.
+          items:
+            $ref: "#/components/schemas/CommitmentMonth"
+        subscriptions:
+          type: array
+          description: Each subscription's share of `total`, largest first.
+          items:
+            $ref: "#/components/schemas/CommitmentShare"
+        notice_deadlines:
+          type: array
+          description: The last days to give notice that fall in these months, soonest first. A rolling monthly contract has none.
+          items:
+            $ref: "#/components/schemas/NoticeDeadline"
+        left_out:
+          type: array
+          description: Commitments with no exchange rate, so in no total.
+          items:
+            $ref: "#/components/schemas/CommitmentLeftOut"
+
+    CommitmentMonth:
+      type: object
+      required: [month, total, charges]
+      properties:
+        month:
+          type: string
+          description: YYYY-MM.
+          examples: ["2026-11"]
+        total:
+          $ref: "#/components/schemas/Money"
+        charges:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommitmentCharge"
+
+    CommitmentCharge:
+      type: object
+      required: [subscription_id, name, date, amount]
+      properties:
+        subscription_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        date:
+          type: string
+          format: date
+          example: "2026-11-04"
+        amount:
+          $ref: "#/components/schemas/Money"
+
+    CommitmentShare:
+      type: object
+      required: [subscription_id, name, total]
+      properties:
+        subscription_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        total:
+          $ref: "#/components/schemas/Money"
+
+    NoticeDeadline:
+      type: object
+      required: [subscription_id, name, date, cost, urgent]
+      properties:
+        subscription_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        date:
+          type: string
+          format: date
+          example: "2026-11-04"
+          description: The last day to give notice.
+        cost:
+          $ref: "#/components/schemas/MoneyFigure"
+        urgent:
+          type: boolean
+          description: Two weeks away or less.
+
+    CommitmentLeftOut:
+      type: object
+      required: [subscription_id, name, currency, reason]
+      properties:
+        subscription_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        currency:
+          type: string
+          format: iso-4217
+        reason:
+          type: string
 
     SubscriptionCreate:
       type: object
