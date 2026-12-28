@@ -59,7 +59,7 @@ import {
 import {
   confirmRule, createRule, createRuleApplication, createRulePatternValidation, deleteRule, getRuleDrift, getRules, updateRule,
 } from "./rules";
-import { createConnectionTest, createSync, disconnectSource, listConnections } from "./sources";
+import { connectSource, createConnectionTest, createSync, disconnectSource, listConnections } from "./sources";
 // --- #81 bank application ---
 import {
   getBankApplication, getBankApplicationPublicKey, saveBankApplicationId, testBankApplication,
@@ -166,6 +166,7 @@ export const handlers = {
   getLivePrices,
   // --- end khipu-private#251 ---
   listConnections,
+  connectSource,
   disconnectSource,
   createConnectionTest,
   createSync,

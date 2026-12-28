@@ -284,7 +284,7 @@ test("CONNECTING TESTS FIRST, STORES ONLY A GOOD CREDENTIAL, AND NEVER LEAKS IT"
   assert.equal(await scope.store.connections.find(bad.adapter.id), undefined, "a credential known to be bad is not kept");
 
   const ok = await connectSource(ctx, { sourceId: good.adapter.id, credentials: { apiKey: "secret-key-1234" } });
-  assert.deepEqual(ok, { sourceId: good.adapter.id, detail: "Stub account" });
+  assert.deepEqual([ok.sourceId, ok.detail, ok.connection.state], [good.adapter.id, "Stub account", "connected"]);
   const row = await scope.store.connections.find(good.adapter.id);
   assert.equal(row?.status, "connected");
   assert.ok(row?.secret && !row.secret.includes("secret-key-1234"), "stored sealed");

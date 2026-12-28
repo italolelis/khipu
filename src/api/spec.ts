@@ -43,6 +43,7 @@ export type ResponseObject = { description?: string; content?: MediaTypes };
 
 export type OperationObject = {
   operationId: string;
+  description?: string;
   /** What a client can do once this operation exists; see `capabilitiesOf`. */
   "x-capability"?: string;
   /** `[]` is the only way an operation is public; see `dispatch.ts`. */

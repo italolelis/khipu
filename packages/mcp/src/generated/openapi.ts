@@ -762,8 +762,7 @@ export interface paths {
          *     is `configured` (credentials saved, never tested), `connected` (tested and
          *     working) or `error` (tested and failing); an untested one is not a fault. Only
          *     Sources with an API appear: the AI provider's key is a connection too and is
-         *     not a bank. No secret, and no fingerprint of one, is ever returned. Storing
-         *     credentials is not in this API; it needs a signed-in session. Needs
+         *     not a bank. No secret, and no fingerprint of one, is ever returned. Needs
          *     `khipu.sources.read` (or `khipu.read`).
          */
         get: operations["listConnections"];
@@ -786,12 +785,37 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
+        /**
+         * Connect a source, or replace its credentials
+         * @description **App Session only.** Called with the `khipu_app_...` token of a native app. A
+         *     Personal Access Token or an Auth0 access token is `403` whatever Permissions it
+         *     holds: credentials handed to an agent pass through a model's context.
+         *
+         *     Asks the bank whether the credentials work and stores them, encrypted, only if
+         *     they do. This takes as long as the bank takes. A missing field or a refused key
+         *     is `422` and changes nothing; an id that is no Source with an API is `404`. The
+         *     credentials are never returned. Nothing is imported yet: start the first sync
+         *     with `POST /syncs`.
+         *
+         *     `credentials` holds one entry per field the Source asks for, and any other is
+         *     ignored:
+         *
+         *     - `bunq`: `apiKey`, `ownIbans` (optional)
+         *     - `trading212`: `apiKey`, `apiSecret` (optional), `environment` (optional)
+         *     - `kraken`: `apiKey`, `apiSecret`
+         *     - `binance`: `apiKey`, `apiSecret`
+         *
+         *     There is no `Idempotency-Key`: sending the same credentials again tests and
+         *     stores them again. With `dry_run=true` the bank is still asked and nothing is
+         *     stored.
+         */
+        put: operations["connectSource"];
         post?: never;
         /**
          * Disconnect a source
          * @description Removes the stored credentials. Everything already imported is kept: it is
-         *     yours and was filed under your rules. Reconnecting needs a signed-in session.
+         *     yours and was filed under your rules. Reconnecting needs a signed-in session or
+         *     an App Session.
          *     Answers `200` with `{ deleted: { id } }` (`note` and `effects` where there is something to say about what went with it); with `dry_run=true` it answers the same plus `dry_run: true`, nothing removed, and
          *     the `Dry-Run: true` header says so. Needs `khipu.sources.write`.
          */
@@ -4540,6 +4564,23 @@ export interface components {
         ConnectionList: {
             items: components["schemas"]["Connection"][];
         };
+        ConnectionCredentials: {
+            /** @description The Source's fields by name, as `connectSource` lists them. */
+            credentials: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * @description The connection with its new credentials. On a dry run this is what a real call
+         *     would leave, with `dry_run: true`; nothing was stored.
+         */
+        ConnectionWritten: components["schemas"]["Connection"] & {
+            /**
+             * @description Present and true when nothing was stored.
+             * @constant
+             */
+            dry_run?: true;
+        };
         /**
          * @description The verdict of a test. On a dry run `connection` is what a real test would
          *     leave, with `dry_run: true`; nothing was recorded.
@@ -7922,6 +7963,18 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /**
+         * @description The token is valid and is not an App Session's. No Permission would change
+         *     that, so there is no `required_permission`.
+         */
+        AppSessionOnly: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description The request failed; the body says how. */
         Problem: {
             headers: {
@@ -9385,6 +9438,45 @@ export interface operations {
             };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    connectSource: {
+        parameters: {
+            query?: {
+                /**
+                 * @description `true` runs the write for real and rolls it back: you get the response the
+                 *     real call would give, plus `dry_run: true`, and nothing is stored or logged.
+                 *     A dry run neither reads nor consumes an `Idempotency-Key`.
+                 */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: never;
+            path: {
+                /** @description The Source's id, such as `bunq`. */
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConnectionCredentials"];
+            };
+        };
+        responses: {
+            /** @description The connection as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionWritten"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["AppSessionOnly"];
+            404: components["responses"]["Problem"];
             default: components["responses"]["Problem"];
         };
     };
