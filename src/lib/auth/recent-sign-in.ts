@@ -110,9 +110,9 @@ export function isRecent(signedInAt: number | null, now: number = Math.floor(Dat
 /** Where the account page returns to after signing in again, and the notice it shows there. */
 export const REAUTH_RETURN = "/account?reauth=done";
 
-/** The sign-in screen, forced, and back to the account page. */
-export function reauthUrl(): string {
-  const params = new URLSearchParams({ prompt: "login", max_age: "0", returnTo: REAUTH_RETURN });
+/** The sign-in screen, forced, and back to the account page, or to `returnTo`, a path on this site. */
+export function reauthUrl(returnTo: string = REAUTH_RETURN): string {
+  const params = new URLSearchParams({ prompt: "login", max_age: "0", returnTo });
   return `/auth/login?${params}`;
 }
 

@@ -1260,6 +1260,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/performance-points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read your portfolio's value day by day
+         * @description The series behind the Returns chart: one point per calendar day, with the
+         *     market value of what was held that day, the money paid in, and the
+         *     time-weighted growth index rebased to 100 at the window's first day. A day
+         *     on which a held position had no price states no `value`: it says how many of
+         *     how many positions had none, and gives the sum of the priced ones as
+         *     `priced_value`, which is not the portfolio's value. When a trade could not
+         *     be converted to the reporting currency, `invested` and `index` are
+         *     `WITHHELD` with that reason and there is no `benchmark`; the values stand.
+         *     `warnings` names what the reconstruction cannot see. Needs
+         *     `khipu.portfolio.read` (or `khipu.read`).
+         */
+        get: operations["getPerformancePoints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dividends": {
         parameters: {
             query?: never;
@@ -3121,8 +3150,8 @@ export interface paths {
         };
         /**
          * Describe the token you are calling with
-         * @description The calling token's own `name` (a Personal Access Token only), its Permissions,
-         *     its expiry and its `kind`. Never the secret, its hash or any other token.
+         * @description The calling token's own `name` (a Personal Access Token's, or the device an App
+         *     Session signed in on), its Permissions, its expiry and its `kind`. Never the secret, its hash or any other token.
          *
          *     Needs no Permission beyond a valid credential: it describes the caller, so
          *     even the narrowest token may ask what it may do. An Auth0 access token has
@@ -5224,6 +5253,62 @@ export interface components {
              *     finished.
              */
             by_month_withheld?: string;
+        };
+        PerformancePoint: {
+            /**
+             * Format: date
+             * @example 2024-03-01
+             */
+            date: string;
+            /** @description Market value of what was held that day. Withheld when a held position had no price. */
+            value: components["schemas"]["MoneyFigure"];
+            /** @description Money paid in up to that day, net of withdrawals, at cost. */
+            invested: components["schemas"]["MoneyFigure"];
+            /** @description Time-weighted growth index, 100 on the window's first day. */
+            index: components["schemas"]["NumberFigure"];
+            /**
+             * Format: int32
+             * @description Held positions with no price that day. Present only when above zero.
+             */
+            unpriced?: number;
+            /**
+             * Format: int32
+             * @description Positions held that day. Present with `unpriced`.
+             */
+            held?: number;
+            /**
+             * @description Present with `unpriced`: the sum of the positions that did have a price,
+             *     which the web chart draws. It is not the portfolio's value.
+             */
+            priced_value?: components["schemas"]["Money"];
+        };
+        PerformancePoints: {
+            /** Format: iso-4217 */
+            base_currency: string;
+            period: string;
+            /** @description Oldest first. */
+            points: components["schemas"]["PerformancePoint"][];
+            /**
+             * @description Present when `points` is empty, and then why: no trade is recorded, or the
+             *     window holds fewer than two days.
+             */
+            points_withheld?: string;
+            /** @description What the reconstruction cannot see, to be shown beside any figure here. */
+            warnings: string[];
+            /** @description The benchmark over the same window, rebased to 100. Absent when none can be drawn. */
+            benchmark?: {
+                symbol: string;
+                label: string;
+                points: {
+                    /**
+                     * Format: date
+                     * @example 2024-03-01
+                     */
+                    date: string;
+                    /** Format: double */
+                    index: number;
+                }[];
+            };
         };
         DividendPayer: {
             name: string;
@@ -7931,9 +8016,9 @@ export interface components {
             transaction_id: number;
         };
         Token: {
-            /** @description A Personal Access Token, or an Auth0 access token. */
+            /** @description A Personal Access Token, an Auth0 access token, or the access token of a native app's App Session. */
             kind: string;
-            /** @description The name its owner gave it. Absent on an Auth0 access token, which has none. */
+            /** @description The name its owner gave it, or an App Session's device name. Absent on an Auth0 access token, which has none. */
             name?: string;
             /** @description Every Permission the token holds, as spelled on the operations (`khipu.read` covers every `.read`). */
             permissions: string[];
@@ -10088,6 +10173,37 @@ export interface operations {
                     "application/json": components["schemas"]["Performance"];
                 };
             };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getPerformancePoints: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The window, ending today. Defaults to `ALL`, the whole history. The set
+                 *     can grow. Anything outside the current set is a `400` naming
+                 *     `query.period`.
+                 */
+                period?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The series. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PerformancePoints"];
+                };
+            };
+            400: components["responses"]["Problem"];
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];

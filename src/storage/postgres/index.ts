@@ -124,6 +124,7 @@ import {
   type Runner,
 } from "./sources";
 import { aggregatorRepository } from "./aggregator";
+import { appSessionAuthRepository, appSessionRepository } from "./app-sessions";
 /* --- wip/147-jobs --- */
 import { jobRepository } from "./jobs";
 /* --- end wip/147-jobs --- */
@@ -1481,6 +1482,7 @@ export function createStore(userId: UserId, held?: Held): Store {
 
     /* --- #79 --- the Aggregator's application, Consents and consent states. */
     aggregator: aggregatorRepository(userId, onClient),
+    appSessions: appSessionRepository(userId, onClient),
     /* --- end #79 --- */
 
     /* --- wip/147-jobs --- */
@@ -2541,6 +2543,7 @@ export function createGlobalStore(): GlobalStore {
 
     /* ==================== ADR-0010 — WHO HOLDS THIS SECRET ===============
        Found by hash, before any user is known. `../../domain/tokens.ts`. */
+    appSessionAuth: appSessionAuthRepository(onClient),
     tokenAuth: {
       async byHash(hash: string): Promise<TokenCredential | undefined> {
         const [row] = await onClient((tx) => tx.select({
