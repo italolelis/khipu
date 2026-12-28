@@ -128,6 +128,7 @@ const data = (over: Partial<OverviewData> = {}): OverviewData => ({
   year: YEAR,
   assets: [{ label: "Cash", value: 25_000 }, { label: "Equity ETF", value: 60_000 }],
   committed: [{ month: "2026-11", total: 120, charges: [{ name: "Gym", date: "2026-11-01", amount: 40 }] }],
+  committedTotal: 120,
   committedLeftOut: 0,
   pins: [],
   periodLabel: "May–Jul 2026",

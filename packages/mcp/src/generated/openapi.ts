@@ -2073,6 +2073,37 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/commitment-forecast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What you are committed to over the next twelve months
+         * @description The subscriptions, memberships and insurance expected to bill over twelve
+         *     months starting with the current one, month by month and per subscription, with
+         *     the notice deadlines that fall in those months. The same reading the web app's
+         *     commitment timeline draws. Rent, utilities, instalments and loan repayments are
+         *     not in it. Every charge is projected from a billing rhythm: none of it has
+         *     happened yet, and the current month holds only what is still to come.
+         *
+         *     `total`, the months and the charges are in `currency`, converted at today's
+         *     rate. A commitment with no rate is in no total and is named in `left_out`, so
+         *     a non-empty `left_out` means the totals are short. A deadline's `cost` is in
+         *     the subscription's own currency. Needs `khipu.subscriptions.read` (or
+         *     `khipu.read`).
+         */
+        get: operations["getCommitmentForecast"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/subscriptions/{id}": {
         parameters: {
             query?: never;
@@ -6366,6 +6397,70 @@ export interface components {
                 lock_in_months: number;
                 basis: string;
             } | null;
+        };
+        CommitmentForecast: {
+            /**
+             * Format: iso-4217
+             * @description What the totals and charges are in.
+             */
+            currency: string;
+            total: components["schemas"]["Money"];
+            /** @description Twelve months from the current one, empty ones included. */
+            months: components["schemas"]["CommitmentMonth"][];
+            /** @description Each subscription's share of `total`, largest first. */
+            subscriptions: components["schemas"]["CommitmentShare"][];
+            /** @description The last days to give notice that fall in these months, soonest first. A rolling monthly contract has none. */
+            notice_deadlines: components["schemas"]["NoticeDeadline"][];
+            /** @description Commitments with no exchange rate, so in no total. */
+            left_out: components["schemas"]["CommitmentLeftOut"][];
+        };
+        CommitmentMonth: {
+            /**
+             * @description YYYY-MM.
+             * @example 2026-11
+             */
+            month: string;
+            total: components["schemas"]["Money"];
+            charges: components["schemas"]["CommitmentCharge"][];
+        };
+        CommitmentCharge: {
+            /** Format: int64 */
+            subscription_id: number;
+            name: string;
+            /**
+             * Format: date
+             * @example 2026-11-04
+             */
+            date: string;
+            amount: components["schemas"]["Money"];
+        };
+        CommitmentShare: {
+            /** Format: int64 */
+            subscription_id: number;
+            name: string;
+            total: components["schemas"]["Money"];
+        };
+        NoticeDeadline: {
+            /** Format: int64 */
+            subscription_id: number;
+            name: string;
+            /**
+             * Format: date
+             * @description The last day to give notice.
+             * @example 2026-11-04
+             */
+            date: string;
+            cost: components["schemas"]["MoneyFigure"];
+            /** @description Two weeks away or less. */
+            urgent: boolean;
+        };
+        CommitmentLeftOut: {
+            /** Format: int64 */
+            subscription_id: number;
+            name: string;
+            /** Format: iso-4217 */
+            currency: string;
+            reason: string;
         };
         SubscriptionCreate: {
             name: string;
@@ -11378,6 +11473,29 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Problem"];
             415: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getCommitmentForecast: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The forecast. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommitmentForecast"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
         };
     };
