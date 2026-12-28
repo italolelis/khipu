@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { test } from "node:test";
 import pkg from "../../../package.json";
-import { capabilitiesOf, loadSpec, type OpenApiDocument } from "@/api/spec";
+import { capabilitiesOf, loadSpec, METHODS, type OpenApiDocument } from "@/api/spec";
 import { callApi } from "./harness";
 
 /* What a client reads before it holds a token, to say "this server needs Khipu
@@ -36,4 +37,25 @@ test("a capability is announced once an operation in the spec carries it, and ne
   );
   /* What the root answers is that list and no other, so there is nothing to set. */
   assert.deepEqual(((await callApi("GET", "/api")).body as Root).capabilities, capabilitiesOf(loadSpec()));
+});
+
+/* ADR-0045's `/oauth` routes are outside `/api` and the spec's paths, so what
+   declares them is a security scheme: OpenAPI's own place for an OAuth flow. */
+test("a security scheme carries a capability too", () => {
+  const spec = structuredClone(loadSpec());
+  spec.components!.securitySchemes = { pretend: { "x-capability": "aa_scheme" } };
+  assert.ok(capabilitiesOf(spec).includes("aa_scheme"));
+});
+
+/* BOTH DIRECTIONS: the route or operation landing without its marker fails here,
+   and so does a marker with nothing behind it. */
+test("each capability ADR-0045 names is announced exactly when its code exists", () => {
+  const operations = Object.values(loadSpec().paths).flatMap((item) => METHODS.map((m) => item[m]?.operationId));
+  const built = {
+    app_sessions: existsSync("src/app/oauth/token/route.ts"),
+    native_bank_consent: operations.includes("completeBankConsent"),
+  };
+  for (const [name, exists] of Object.entries(built)) {
+    assert.equal(capabilitiesOf(loadSpec()).includes(name), exists, name);
+  }
 });

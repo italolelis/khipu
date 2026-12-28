@@ -3164,8 +3164,8 @@ export interface components {
             server_version: string;
             /**
              * @description What a client can do on this server beyond the base API, sorted. A name is
-             *     listed once the server has the operation it stands for, whatever its
-             *     configuration. Ignore names you do not know. Names in use are
+             *     listed once the server has the operation or sign-in flow it stands for,
+             *     whatever its configuration. Ignore names you do not know. Names in use are
              *     `app_sessions` (sign in from a native app) and `native_bank_consent`
              *     (connect a bank from one).
              * @example []
