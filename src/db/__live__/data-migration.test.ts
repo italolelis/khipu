@@ -35,7 +35,7 @@ import { dropScratch, environment, prepareScratch } from "./_server";
    WHAT THIS ADDS TO `src/db/__tests__/copy.test.ts`, which already covers the
    copier's decisions. That file reasons about a nine-table fixture and a
    recorder that answers no queries; it can prove the ORDER is topological and
-   cannot prove the order is SUFFICIENT. Only a real Postgres enforcing of the
+   cannot prove the order is SUFFICIENT. Only a real Postgres enforcing the
    real foreign keys can say that, and the two are different claims — the sort
    is derived from the SOURCE's `foreign_key_list` while the constraints being
    satisfied belong to the TARGET, so a disagreement between the two schema
