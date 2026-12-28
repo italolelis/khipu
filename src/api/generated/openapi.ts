@@ -847,6 +847,11 @@ export interface paths {
          *     never neither. `range` says how far back (`RECENT` is the last 90 days; the
          *     default), and a full history can take minutes.
          *
+         *     A sync counts as the reader being present: for a bank read through an
+         *     aggregator, the request's address, `User-Agent`, `Referer` and `Accept*`
+         *     headers are forwarded to the bank. Call it when the reader asks, not on a
+         *     schedule.
+         *
          *     One job per Source, because Sources are independent. A Source already syncing
          *     is left alone: for one Source that is `409` `already-running`, and for `all` it
          *     is listed in `skipped` while the rest start (`409` only when every one was
@@ -1058,6 +1063,29 @@ export interface paths {
          *     safe; see the parameter.
          */
         post: operations["stageImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/statement-institutions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the institutions whose Statements can be imported
+         * @description Every institution whose exported file `POST /imports` reads, with the formats
+         *     each one accepts, so an import screen can show what works before an upload
+         *     fails. Send an entry's `id` as `source_id` to skip detection. Needs
+         *     `khipu.imports.read` (or `khipu.read`).
+         */
+        get: operations["listStatementInstitutions"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4698,6 +4726,17 @@ export interface components {
              *     Khipu detect it from the file.
              */
             source_id?: string;
+        };
+        StatementInstitution: {
+            /** @description The Source's id, as `source_id` on `POST /imports`. */
+            id: string;
+            name: string;
+            /** @description Two-letter country code of the institution, or of the export that is read where it differs by country. Absent when the format belongs to no country, such as Khipu's own template. */
+            country?: string;
+            formats: string[];
+        };
+        StatementInstitutionList: {
+            items: components["schemas"]["StatementInstitution"][];
         };
         StagedImport: {
             id: string;
@@ -9518,6 +9557,29 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Problem"];
             415: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listStatementInstitutions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The institutions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatementInstitutionList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
         };
     };

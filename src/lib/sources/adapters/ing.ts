@@ -112,6 +112,8 @@ export const ingAdapter: SourceAdapter = {
   id: "ing",
   name: "ING (DE)",
   kind: "csv",
+  country: "DE",
+  formats: ["csv"],
   category: "bank",
   description:
     "Umsatzanzeige CSV from web banking. Carries a running balance, so the account's " +

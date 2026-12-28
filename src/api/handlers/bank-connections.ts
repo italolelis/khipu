@@ -6,9 +6,8 @@
    WHAT IS NOT HERE, AND WHY. Starting a permission (`startBankConsent`) ends with
    the reader at their bank, in a browser, and completes through the callback under
    their session: an agent can do nothing with the URL but hand it to the owner, who
-   starts it from Settings. A sync is `POST /syncs` with the bank's `source_id`, and
-   from a token it is a BACKGROUND fetch: the PSU headers say the reader is present,
-   and a token's request is not the reader at the bank (ADR-0017).
+   starts it from Settings. A sync is `POST /syncs` with the bank's `source_id`,
+   which forwards the request's `Psu-*` headers (ADR-0017, `./sources.ts`).
 --------------------------------------------------------------------------- */
 import {
   disconnectBank as disconnectBankOp, listBankConnections as listBankConnectionsOp,

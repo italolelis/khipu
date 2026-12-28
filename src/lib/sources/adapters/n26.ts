@@ -157,6 +157,8 @@ export const n26Adapter: SourceAdapter = {
   id: "n26",
   name: "N26",
   kind: "csv",
+  country: "DE",
+  formats: ["csv"],
   category: "bank",
   description:
     "Transactions CSV. One file covers every Space. Each Space becomes its own account, " +
