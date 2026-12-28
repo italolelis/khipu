@@ -29,9 +29,9 @@ type Sale = {
   proceeds: { amount: number }; cost_basis: { amount: number }; gain: { amount: number };
 };
 type Gains = {
-  items: Sale[]; next?: string; count: number; refused_trades: number; year?: number;
+  items: Sale[]; next?: string; count: number; refused_trades: number; transferred_out: number; year?: number;
   totals: { proceeds: Fig; cost_basis: Fig; gain: Fig };
-  periods: Array<{ year: number; sales: number; refused_trades: number; proceeds: Fig; cost_basis: Fig; gain: Fig }>;
+  periods: Array<{ year: number; sales: number; refused_trades: number; transferred_out: number; proceeds: Fig; cost_basis: Fig; gain: Fig }>;
 };
 type Refused = {
   items: Array<{ on: string; kind: string; quantity: number; reason: string; gain: Fig }>;
@@ -161,6 +161,27 @@ test("A TOTAL THAT LEAVES A TRADE OUT SAYS SO", async () => {
   const g = await get<Gains>("/api/realised-gains", await bearer(scope));
   assert.equal(g.totals.gain.value!.amount, 50);
   assert.match(g.totals.gain.derived_from!.join(" "), /excludes 1 trade/);
+});
+
+test("A TRANSFER OUT IS NOT A SALE: its year sold nothing, and nothing in it is unaccounted for", async () => {
+  const { scope, accountId } = await user();
+  await trade(scope, accountId, "AAA", "2023-01-10", 5, -500);
+  await trade(scope, accountId, "AAA", "2024-02-01", -2, 0);
+  const headers = await bearer(scope);
+  const g = await get<Gains>("/api/realised-gains", headers);
+  const [year] = g.periods;
+  assert.deepEqual([year!.year, year!.sales, year!.refused_trades, year!.transferred_out], [2024, 0, 1, 1]);
+  assert.deepEqual([g.refused_trades, g.transferred_out], [1, 1]);
+  for (const f of [year!.gain, year!.proceeds, year!.cost_basis, g.totals.gain]) {
+    assert.equal(f.value?.amount, 0, "nothing was sold, which is a zero");
+    assert.doesNotMatch(f.derived_from!.join(" "), /could not account for/);
+  }
+
+  /* A sale nobody can cost still withholds, and the transfer is not counted into its reason. */
+  await trade(scope, accountId, "GHOST", "2024-03-01", -1, 10);
+  const both = await get<Gains>("/api/realised-gains?year=2024", headers);
+  assert.match(both.totals.gain.reason!, /accounted for: 1 trade is/);
+  assert.deepEqual([both.refused_trades, both.transferred_out], [2, 1]);
 });
 
 test("NO TRADE HISTORY IS A GAP IN THE DATA, AND A HISTORY WITH NO SALE IS A ZERO", async () => {

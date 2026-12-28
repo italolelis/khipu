@@ -36,15 +36,17 @@
    holdings, subscriptions), so they need `khipu.read`, as `getAdvice` did.
 --------------------------------------------------------------------------- */
 import { getFinanceData } from "@/db/queries";
-import { mergedPeriods, monthIndex, periodFor, type MonthRef } from "@/db/rollup";
+import { allPeriods, monthIndex, periodFor, type MonthRef } from "@/db/rollup";
 import { baselineFor } from "@/lib/baseline-read";
 import type { YearTotals } from "@/lib/baseline";
 import { paceOf, pickMonth, type Pace } from "@/lib/cashflow-month";
 import { today as clockToday } from "@/lib/clock";
 import { listCategories } from "@/lib/categories";
 import { moneyFlowWindow } from "@/lib/money-flow-read";
+import { monthRange } from "@/lib/month-range";
 import type { FlowMonth } from "@/lib/overview-charts";
-import type { Resolved } from "@/lib/overview-period";
+import { unconvertedTransfers, type OwnTransfers } from "@/lib/own-transfers";
+import { DEFAULT_CHOICE, type Resolved } from "@/lib/overview-period";
 import { DEFAULT_PREFERENCES, type Preferences } from "@/lib/preferences";
 import { EXPECTATION_SOURCES, expectations, outlookByMonth } from "@/lib/planning";
 import type { ExpectedMonth } from "@/lib/planning/outlook";
@@ -52,8 +54,10 @@ import type { ExcludedCharge } from "@/lib/planning/types";
 import type { FinanceData, Period } from "@/lib/schema";
 import { budgetVariance, cashflowMetrics } from "@/lib/selectors";
 import { computeCashPosition, computeSignals, type SignalReport } from "@/lib/signals";
-import { memo } from "@/lib/cache";
 import { defineOperation, type Ctx } from "./operation";
+
+/** The sentence for transfers with no rate, for the wire to say what the shared read says. */
+export { unconvertedTransfers, type OwnTransfers };
 
 const MONTH = /^\d{4}-\d{2}$/;
 
@@ -133,7 +137,7 @@ export const getCashflow = defineOperation({
     if (reading === "trend") {
       /* THE SAME WINDOW THE OVERVIEW OPENS ON (the score's own year, twelve closed months), summed
          by the same function, so Trend and the Overview's tiles cannot disagree about a year. */
-      const [data, w] = await Promise.all([getFinanceData(ctx.scope, { periods: 0 }), moneyFlowWindow(ctx.scope, {})]);
+      const [data, w] = await Promise.all([getFinanceData(ctx.scope, { periods: 0 }), moneyFlowWindow(ctx.scope, DEFAULT_CHOICE)]);
       /* `meta.preferences` is a loose record on the read model; the target is the one key read. */
       const prefs = (data.meta.preferences ?? {}) as Partial<Preferences>;
       return {
@@ -195,22 +199,23 @@ export const getCashflow = defineOperation({
  * Every month there is, newest first, with how completely each is covered. No lines.
  *
  * WITH A RANGE (`from` and `to`, `YYYY-MM`, inclusive) only the months inside it, each with its
- * figures. ONE READ OF EACH INPUT, not one per month: the rollup already holds every month.
+ * figures; half a range, a backwards or a too long one is refused (`InvalidMonthRange`).
+ * ONE READ OF EACH INPUT, not one per month: the rollup already holds every month.
  */
 export const getCashflowMonths = defineOperation({
   name: "getCashflowMonths",
   permission: "khipu.transactions.read",
   kind: "read",
-  run: async (ctx: Ctx, input: { from: string; to: string } | void): Promise<Array<MonthRef & { figures?: MonthFigures }>> => {
-    if (!input) return monthIndex(ctx.scope);
+  run: async (ctx: Ctx, input: { from?: string; to?: string } | void): Promise<Array<MonthRef & { figures?: MonthFigures }>> => {
+    const range = monthRange(input?.from, input?.to);
+    if (!range) return monthIndex(ctx.scope);
     const [data, periods, tree] = await Promise.all([
       getFinanceData(ctx.scope, { periods: 0 }),
-      /* The request's one full rollup, under the key `rollup.ts` keeps it by. */
-      memo(`periods:${ctx.scope.userId}`, () => mergedPeriods(ctx.scope)),
+      allPeriods(ctx.scope),
       listCategories(ctx.scope),
     ]);
     return periods
-      .filter((p) => p.id >= input.from && p.id <= input.to)
+      .filter((p) => p.id >= range.from && p.id <= range.to)
       .map((p) => ({
         id: p.id, label: p.label, shortLabel: p.shortLabel,
         coverage: p.coverage, coverageNote: p.coverageNote, derived: p.derived,

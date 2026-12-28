@@ -450,19 +450,21 @@ const MATCHED = "trades matched first-in, first-out";
  *
  * NOTHING SOLD IS A ZERO; NOTHING COSTED IS NOT. A selection with no sale and a
  * refused trade has no matched money to add up, and `0` there would read as a
- * year that broke even. With no trade history at all the gap is in the data.
+ * year that broke even. A TRANSFER OUT IS NOT A SALE: `/refused-trades` lists it, but it
+ * leaves no sale unaccounted for, so it withholds nothing here. With no trade history at
+ * all the gap is in the data.
  */
 function realisedTotals(
-  t: { proceeds: number; cost: number; net: number }, sales: number, refused: number,
+  t: { proceeds: number; cost: number; net: number }, sales: number, unaccounted: number,
   currency: string, hasTrades: boolean,
 ): Pick<S["RealisedPeriod"], "proceeds" | "cost_basis" | "gain"> {
   const why: Withhold | undefined = !hasTrades
     ? { withheld: "no trade history is imported, so there are no sales to account for" }
-    : sales === 0 && refused > 0
-      ? { withheld: `no sale here could be accounted for: ${refused} ${refused === 1 ? "trade is" : "trades are"} listed by GET /refused-trades, each with its reason` }
+    : sales === 0 && unaccounted > 0
+      ? { withheld: `no sale here could be accounted for: ${unaccounted} ${unaccounted === 1 ? "trade is" : "trades are"} listed by GET /refused-trades, each with its reason` }
       : undefined;
-  const derivedFrom = [MATCHED, ...(refused > 0
-    ? [`excludes ${refused} ${refused === 1 ? "trade" : "trades"} the ledgers could not account for`]
+  const derivedFrom = [MATCHED, ...(unaccounted > 0
+    ? [`excludes ${unaccounted} ${unaccounted === 1 ? "trade" : "trades"} the ledgers could not account for`]
     : [])];
   const figure = (v: number) => moneyFigure(why ?? v, currency, { derivedFrom });
   return { proceeds: figure(t.proceeds), cost_basis: figure(t.cost), gain: figure(t.net) };
@@ -478,12 +480,13 @@ export function realisedGainsToWire(d: RealisedGainsData, year: number | undefin
       proceeds: m(r.proceeds), cost_basis: m(r.cost), gain: m(r.gain),
     })),
     count: d.total,
-    totals: realisedTotals(d.totals, d.total, d.refused, d.currency, d.hasTrades),
+    totals: realisedTotals(d.totals, d.total, d.refused - d.transferred, d.currency, d.hasTrades),
     periods: d.years.map((y) => ({
-      year: y.year, sales: y.sales, refused_trades: y.refused,
-      ...realisedTotals(y, y.sales, y.refused, d.currency, d.hasTrades),
+      year: y.year, sales: y.sales, refused_trades: y.refused, transferred_out: y.transferred,
+      ...realisedTotals(y, y.sales, y.refused - y.transferred, d.currency, d.hasTrades),
     })),
     refused_trades: d.refused,
+    transferred_out: d.transferred,
   };
 }
 

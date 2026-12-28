@@ -13,7 +13,7 @@ import { netSalesNote } from "@/lib/net-sales";
 import { ownTransfersNote } from "@/lib/own-transfers";
 import type { YearTotals } from "@/lib/baseline";
 import { spanOfMonths, windowIncomeLink, windowInvestedLink } from "@/lib/income-links";
-import { asPrinted, windowFlow } from "@/lib/pillars";
+import { asPrinted, moneyFlow, type MoneyFlow as Flow } from "@/lib/pillars";
 import { cn } from "@/lib/utils";
 
 /* ---------------------------------------------------------------------------
@@ -103,8 +103,8 @@ function Term({ href, pending, children }: { href: string; pending?: boolean; ch
 
 type Span = { year: YearTotals } | { withheld: string };
 
-const flowOf = (span: Span, investTarget: number) =>
-  windowFlow(span, "year" in span ? span.year : undefined, investTarget);
+const flowOf = (span: Span, investTarget: number): Flow =>
+  "withheld" in span ? { kind: "withheld", reason: span.withheld } : moneyFlow(span.year, investTarget);
 
 /**
  * THE LEAD FIGURE: Left over, a typical month of the window, as the page's `hero`.

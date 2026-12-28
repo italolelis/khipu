@@ -22,7 +22,7 @@
 --------------------------------------------------------------------------- */
 import {
   getCashflow as getCashflowOp, getCashflowMonths as getCashflowMonthsOp,
-  getCashPosition as getCashPositionOp, getSignals as getSignalsOp, type MonthFigures,
+  getCashPosition as getCashPositionOp, getSignals as getSignalsOp, unconvertedTransfers, type MonthFigures, type OwnTransfers,
 } from "@/services/cashflow";
 import type { Signal } from "@/lib/signals";
 import { ApiProblem } from "../problem";
@@ -31,22 +31,12 @@ import { need, type Handler } from "../handler-types";
 
 const coverage = (c: string) => (c === "partial" ? "PARTIAL" : "FULL") as "FULL" | "PARTIAL";
 
-/** Three years: how far back the money flow reaches too (`lib/money-flow-read.ts`). */
-const MAX_RANGE_MONTHS = 36;
-
-const monthNumber = (id: string) => Number(id.slice(0, 4)) * 12 + Number(id.slice(5)) - 1;
-
-/** The range a list query asks for, or undefined for the plain list. Half a range is not guessed at. */
-function rangeOf(from: string | undefined, to: string | undefined) {
-  if (from === undefined && to === undefined) return undefined;
-  if (from === undefined || to === undefined) {
-    throw new ApiProblem("invalid-request", "Give `from` and `to` together, or neither.");
-  }
-  if (from > to) throw new ApiProblem("invalid-request", "`from` is after `to`.");
-  if (monthNumber(to) - monthNumber(from) >= MAX_RANGE_MONTHS) {
-    throw new ApiProblem("invalid-request", `A range covers at most ${MAX_RANGE_MONTHS} months.`);
-  }
-  return { from, to };
+/** How many own-name legs are in neither sum, and why: a sum that is short has to say so. */
+export function unconvertedToWire(t: OwnTransfers | undefined) {
+  const why = t && unconvertedTransfers(t);
+  return why
+    ? { unconverted: t.unconverted!, unconverted_reason: `${why}, so ${t.unconverted === 1 ? "it is" : "they are"} not in these amounts` }
+    : { unconverted: 0 };
 }
 
 /** One month in full: what `GET /cashflow-months/{month}` answers, and what a range carries per month. */
@@ -62,7 +52,10 @@ function monthToWire({ period: p, metrics: m, variance, currency: cur }: MonthFi
     },
     savings_rate: numberFigure(m.savingsWithheld ? { withheld: m.savingsWithheld } : m.savingsRate),
     net_sales: money(p.netSales ?? 0, cur),
-    own_transfers: { in: money(p.ownTransfers?.in ?? 0, cur), out: money(p.ownTransfers?.out ?? 0, cur) },
+    own_transfers: {
+      in: money(p.ownTransfers?.in ?? 0, cur), out: money(p.ownTransfers?.out ?? 0, cur),
+      ...unconvertedToWire(p.ownTransfers),
+    },
     income_sources: (p.income ?? []).map((i) => ({ source: i.source, amount: money(i.amount, cur) })),
     budget_variance: variance.map((v) => ({
       category_id: v.categoryId, name: v.category, limit: money(v.monthly, cur),
@@ -77,7 +70,7 @@ function monthToWire({ period: p, metrics: m, variance, currency: cur }: MonthFi
 }
 
 export const getCashflowMonths: Handler<"getCashflowMonths"> = async ({ ctx, query }) => {
-  const months = await getCashflowMonthsOp(need(ctx), rangeOf(query.from, query.to));
+  const months = await getCashflowMonthsOp(need(ctx), { from: query.from, to: query.to });
   return {
     status: 200,
     body: {

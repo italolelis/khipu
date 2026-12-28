@@ -26,7 +26,8 @@ import type { PaletteDirectory } from "@/lib/command-palette";
 import { getProfile, type Profile } from "@/lib/profile";
 import { computeOverview } from "@/lib/signals";
 import { moneyFlowWindow, type MoneyFlowWindow } from "@/lib/money-flow-read";
-import { PRESET_LABEL, type PresetKey } from "@/lib/overview-period";
+import { InvalidMonthRange, monthRange } from "@/lib/month-range";
+import { DEFAULT_CHOICE, parseChoice, PRESET_LABEL, type PeriodChoice, type PresetKey } from "@/lib/overview-period";
 import { asPrinted, monthPace, windowFlow, type MoneyFlow } from "@/lib/pillars";
 import { defineOperation, type Ctx } from "./operation";
 import { reviewQueueCount } from "./review";
@@ -56,7 +57,25 @@ export type MoneyFlowRead = MoneyFlowWindow & {
 };
 
 /**
- * One timeframe of the overview's money flow: the window a query names, its
+ * Which window. `query` is A LINK'S OWN PARAMETERS, read leniently: anything unreadable is the
+ * default window, and a range longer than the reach is what of it can be read. The other form is
+ * A CALLER ASKING, held to `monthRange`: it is refused rather than handed another window.
+ */
+export type MoneyFlowInput =
+  | { query: Record<string, string | string[] | undefined> }
+  | { period?: PresetKey; from?: string; to?: string };
+
+function choiceOf(input: MoneyFlowInput): PeriodChoice {
+  if ("query" in input) return parseChoice(input.query);
+  const { period, from, to } = input;
+  if (period !== undefined && (from !== undefined || to !== undefined)) {
+    throw new InvalidMonthRange("Give `period`, or `from` and `to`, not both.");
+  }
+  return monthRange(from, to) ?? (period !== undefined ? { preset: period } : DEFAULT_CHOICE);
+}
+
+/**
+ * One timeframe of the overview's money flow: the window the input names, its
  * totals and its two charts, and the picker's calendar. Read when the window is
  * picked, never shipped ahead (`lib/money-flow-read.ts`).
  *
@@ -67,8 +86,8 @@ export const getMoneyFlow = defineOperation({
   name: "getMoneyFlow",
   permission: "khipu.read",
   kind: "read",
-  run: async (ctx: Ctx, input: { query: Record<string, string | string[] | undefined> }): Promise<MoneyFlowRead> => {
-    const [window, profile] = await Promise.all([moneyFlowWindow(ctx.scope, input.query), getProfile(ctx.scope)]);
+  run: async (ctx: Ctx, input: MoneyFlowInput): Promise<MoneyFlowRead> => {
+    const [window, profile] = await Promise.all([moneyFlowWindow(ctx.scope, choiceOf(input)), getProfile(ctx.scope)]);
     const investTarget = profile.preferences.targetSavingsRate;
     const flow = windowFlow(window.resolved, window.view.year, investTarget);
     return {

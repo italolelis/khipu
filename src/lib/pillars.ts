@@ -9,6 +9,7 @@
 import { FIXED_FULL_AT, VARIABLE_FULL_AT } from "@/lib/health-score";
 import type { YearTotals } from "@/lib/baseline";
 import { ownTransfersNote, type OwnTransfers } from "@/lib/own-transfers";
+import type { Resolved } from "@/lib/overview-period";
 import { INVESTED_MORE_THAN_INCOME, investedAboveIncome, leftOver } from "@/lib/selectors";
 
 /**
@@ -168,7 +169,7 @@ export function moneyFlow(year: YearTotals | undefined, investTarget: number): M
  * not closed yet"), which is more use than the flow's generic one.
  */
 export function windowFlow(
-  resolved: { withheld: string } | object, year: YearTotals | undefined, investTarget: number,
+  resolved: Resolved, year: YearTotals | undefined, investTarget: number,
 ): MoneyFlow {
   return "withheld" in resolved ? { kind: "withheld", reason: resolved.withheld } : moneyFlow(year, investTarget);
 }
@@ -183,6 +184,9 @@ export function windowFlow(
  * the equation in the first place, so it absorbs the rounding — by under one
  * unit — and the other three, the ones judged against a line, stay at their own
  * nearest value.
+ *
+ * THE GAPS TO EACH LINE ARE ROUNDED THE SAME WAY. One under half a unit is 0 here, where
+ * the tile says "just over" instead of a sum: `within` and `met` say which side it is on.
  */
 export function asPrinted(f: Extract<MoneyFlow, { kind: "known" }>) {
   const income = unsigned(Math.round(f.income));
@@ -193,5 +197,7 @@ export function asPrinted(f: Extract<MoneyFlow, { kind: "known" }>) {
   return {
     income, spent, invested, left: unsigned(income - spent - invested),
     spentShare, investedShare, leftShare: unsigned(100 - spentShare - investedShare),
+    fixedOver: Math.round(f.fixed.over), dayToDayOver: Math.round(f.dayToDay.over),
+    investedShort: Math.round(f.invested.short),
   };
 }

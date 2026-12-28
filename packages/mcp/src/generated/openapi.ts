@@ -1468,8 +1468,10 @@ export interface paths {
          *     sale the request selects, never the page; `periods` covers every year,
          *     whatever `year` asks for. A trade whose cost cannot be derived is left out
          *     of the sales and counted in `refused_trades`; `GET /refused-trades` lists
-         *     every one with its reason. A total with no sale that could be costed is
-         *     `WITHHELD`, never zero. Nothing here is a tax figure. Needs
+         *     every one with its reason. Units transferred out are listed there too and
+         *     counted again in `transferred_out`: they are not sales, so a year with nothing
+         *     else in it sold nothing and its totals are zero. A total whose only sales could
+         *     not be costed is `WITHHELD`, never zero. Nothing here is a tax figure. Needs
          *     `khipu.portfolio.read` (or `khipu.read`).
          */
         get: operations["getRealisedGains"];
@@ -2034,12 +2036,15 @@ export interface paths {
          * @description Money in, spent, invested and left over across a window of closed months, as
          *     the Overview's tiles and charts show it; with no parameter the window is the
          *     Overview's and the Cashflow trend's default, the last twelve closed months.
-         *     Pick another with `period`, or with `from` and `to` (both, inclusive). Only
-         *     the last 36 months are within reach. A running month, or one a source has not
+         *     Pick another with `period`, or with `from` and `to` (both, inclusive, at most 36
+         *     months). Only the latest 36 months on record are within reach:
+         *     `window.out_of_reach_months` names those a range asks for from before them, and a
+         *     range wholly before them is `WITHHELD` saying so. A running month, or one a source has not
          *     synced through, is in no window: `window.open_months` names those a calendar
          *     window had to leave out. A window with no closed month is `200` with
          *     `window.status` `WITHHELD`, the reason, and every `typical_month` figure
-         *     withheld with it. An unknown `period`, half a range or both forms is `400`.
+         *     and every sum withheld with it. An unknown `period`, half a range, `from` after
+         *     `to`, a longer range or both forms is `400`.
          *     Needs `khipu.read`.
          */
         get: operations["getMoneyFlow"];
@@ -3547,7 +3552,7 @@ export interface components {
          *     | `wrapped-not-open` | 404 | The year has not reached the Wrapped cutoff, or is before 2026, so it has no Wrapped yet. |
          *     | `not-wrapped` | 404 | The year is open and you have not wrapped it; `POST /wrapped/{year}` wraps it. |
          *     | `already-wrapped` | 409 | The year is wrapped already, and a wrapped year is never wrapped again. |
-         *     | `bank-consent-state-invalid` | 422 | The bank's answer belongs to an attempt that was used, has expired, or is not yours; start again with `POST /bank-consents`. |
+         *     | `bank-consent-state-invalid` | 422 | The bank's answer belongs to an attempt that was used, has expired, or was not started here; start again with `POST /bank-consents`. |
          *     | `internal-error` | 500 | A bug. Nothing about it is the caller's to fix. |
          *
          *     The prefix is `https://khipu.money/problems/`. The set is open: a
@@ -5792,8 +5797,16 @@ export interface components {
             year: number;
             /** Format: int32 */
             sales: number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Trades of the year left out of its sales, `transferred_out` among them.
+             */
             refused_trades: number;
+            /**
+             * Format: int32
+             * @description Of `refused_trades`, units that left for no consideration. Not sales.
+             */
+            transferred_out: number;
             proceeds: components["schemas"]["MoneyFigure"];
             cost_basis: components["schemas"]["MoneyFigure"];
             gain: components["schemas"]["MoneyFigure"];
@@ -5825,6 +5838,11 @@ export interface components {
              * @description Trades the selection leaves out, as `GET /refused-trades` lists them.
              */
             refused_trades: number;
+            /**
+             * Format: int32
+             * @description Of `refused_trades`, units that left for no consideration. Not sales.
+             */
+            transferred_out: number;
         };
         RefusedTrade: {
             security_id: string;
@@ -6540,6 +6558,13 @@ export interface components {
             own_transfers: {
                 in: components["schemas"]["Money"];
                 out: components["schemas"]["Money"];
+                /**
+                 * Format: int32
+                 * @description Transfers in a currency with no exchange rate, in neither amount. Zero when every one was converted.
+                 */
+                unconverted: number;
+                /** @description Why the amounts are short. Present when `unconverted` is not zero. */
+                unconverted_reason?: string;
             };
             /** @description Where income came from, when that is knowable; empty for a month typed in by hand. */
             income_sources: {
@@ -6571,6 +6596,8 @@ export interface components {
             span?: string;
             /** @description Months the window includes that have ended and are not closed, so are not counted. */
             open_months: string[];
+            /** @description Months `from` and `to` include from before the latest 36 on record, oldest first. They were not read, so they are not counted and nothing is said about them. */
+            out_of_reach_months: string[];
         };
         Overview: {
             /** Format: iso-4217 */
@@ -6695,11 +6722,11 @@ export interface components {
                 spent_share: components["schemas"]["NumberFigure"];
                 invested_share: components["schemas"]["NumberFigure"];
                 left_over_share: components["schemas"]["NumberFigure"];
-                /** @description Fixed costs a month above the share of income they are judged against; zero within it. */
+                /** @description Fixed costs a month above the share of income they are judged against; zero within it, or when over by less than half a unit. */
                 fixed_over_limit: components["schemas"]["MoneyFigure"];
                 /** @description The same for day-to-day spending. */
                 day_to_day_over_limit: components["schemas"]["MoneyFigure"];
-                /** @description How much more a month would meet your investing target; zero when it is met. */
+                /** @description How much more a month would meet your investing target; zero when it is met, or short by less than half a unit. */
                 invested_short_of_target: components["schemas"]["MoneyFigure"];
             };
             /**
@@ -6707,16 +6734,29 @@ export interface components {
              * @description The investing target on your profile, in percent of income (a setting).
              */
             target_invested_share: number;
-            /** @description Sums over the window. A month left out for `own_transfers` is in neither income nor the buckets. */
+            /**
+             * @description Sums over the window. A month left out for `own_transfers` is in neither income
+             *     nor the buckets. With no month to sum (`months_counted` 0) those four are
+             *     `WITHHELD`, never zero; `net_sales` and `own_transfers` cover the months left
+             *     out too, so they are `WITHHELD` only when the window is.
+             */
             totals: {
-                income: components["schemas"]["Money"];
-                fixed: components["schemas"]["Money"];
-                variable: components["schemas"]["Money"];
-                invest: components["schemas"]["Money"];
-                net_sales: components["schemas"]["Money"];
+                income: components["schemas"]["MoneyFigure"];
+                fixed: components["schemas"]["MoneyFigure"];
+                variable: components["schemas"]["MoneyFigure"];
+                invest: components["schemas"]["MoneyFigure"];
+                net_sales: components["schemas"]["MoneyFigure"];
+                /** @description Money that moved to or from accounts Khipu does not hold, gross, over every month of the window. */
                 own_transfers: {
-                    in: components["schemas"]["Money"];
-                    out: components["schemas"]["Money"];
+                    in: components["schemas"]["MoneyFigure"];
+                    out: components["schemas"]["MoneyFigure"];
+                    /**
+                     * Format: int32
+                     * @description Transfers in a currency with no exchange rate, in neither amount. Zero when every one was converted.
+                     */
+                    unconverted: number;
+                    /** @description Why the amounts are short. Present when `unconverted` is not zero. */
+                    unconverted_reason?: string;
                 };
                 /** Format: int32 */
                 months_counted: number;

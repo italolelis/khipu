@@ -283,6 +283,8 @@ export type RealisedGainsData = Listed<RealisedDisposal> & {
   /** Every year on record, whatever year was asked for, as the tab's picker. */
   years: RealisedYear[];
   refused: number;
+  /** Of `refused`, units transferred out: not sales (`RealisedYear.transferred`). */
+  transferred: number;
 };
 
 async function recordOf(ctx: Ctx, year: number | undefined) {
@@ -304,6 +306,7 @@ export const getRealisedGains = defineOperation({
       totals: { proceeds: record.proceeds, cost: record.cost, net: record.net },
       years: record.years,
       refused: record.refusals.length,
+      transferred: record.refusals.filter((r) => r.kind === "transferred").length,
     };
   },
 });

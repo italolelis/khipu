@@ -83,7 +83,7 @@ type Flow = {
   window: { status: string; reason?: string; months: string[]; span: string | null; open_months: string[] };
   typical_month: Record<"income" | "spent" | "invested" | "left_over" | "spent_share" | "invested_share" | "left_over_share", Fig>;
   target_invested_share: number;
-  totals: { income: { amount: number } };
+  totals: { income: Fig };
   monthly: Array<{ month: string; income: { amount: number } }>;
   day_to_day: Array<{ category: string; amount: { amount: number } }>;
   income_streams: { status: string; rows: Array<{ label: string; amount: { amount: number } }> };
@@ -108,7 +108,7 @@ test("THE MONEY FLOW IS THE OVERVIEW'S TILES AND CASHFLOW'S TREND, over the same
   assert.equal(amount(wire.typical_month.left_over), shown.left);
   assert.equal(amount(wire.typical_month.left_over_share), shown.leftShare);
   assert.equal(wire.target_invested_share, overview.savingsTarget);
-  assert.equal(wire.totals.income.amount, page.view.year.income);
+  assert.equal(amount(wire.totals.income), page.view.year.income);
   assert.deepEqual(wire.monthly.map((m) => [m.month, m.income.amount]), trend.trend!.flow.map((m) => [m.month, m.income]));
   assert.deepEqual(wire.day_to_day.map((d) => [d.category, d.amount.amount]), page.view.dayToDay.map((d) => [d.label, d.amount]));
   assert.equal(wire.income_streams.status, "KNOWN");

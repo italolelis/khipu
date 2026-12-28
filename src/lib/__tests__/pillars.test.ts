@@ -134,3 +134,13 @@ test("AS PRINTED, THE TILES SUBTRACT EXACTLY: left over takes the rounding, neve
     assert.equal(o.spentShare + o.investedShare + o.leftShare, 100);
   }
 });
+
+test("AS PRINTED, THE GAPS TO EACH LINE ARE WHOLE UNITS TOO", () => {
+  const f = moneyFlow(year({ months: 3, income: 1_000, fixed: 700, variable: 400, invest: 10 }), 20);
+  assert.equal(f.kind, "known");
+  if (f.kind !== "known") return;
+  assert.ok(![f.fixed.over, f.dayToDay.over, f.invested.short].some(Number.isInteger), "precondition: each carries cents");
+  const p = asPrinted(f);
+  assert.deepEqual([p.fixedOver, p.dayToDayOver, p.investedShort],
+    [f.fixed.over, f.dayToDay.over, f.invested.short].map(Math.round));
+});

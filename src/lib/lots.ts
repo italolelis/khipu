@@ -395,6 +395,11 @@ export type RealisedYear = {
    * row is the one who needs to know.
    */
   refused: number;
+  /**
+   * Of `refused`, the ones that were units leaving for no consideration. NOT SALES, so a year
+   * with nothing else in it sold nothing: its zeroes are measured, not missing.
+   */
+  transferred: number;
 };
 
 /** One trade the ledgers could not account for, with what went unaccounted. */
@@ -528,9 +533,13 @@ export function recordDisposals(
      "the first 25 of whichever securities came back first". */
   const refusedEvery: RealisedRefusal[] = [];
   const refusedByYear = new Map<number, number>();
+  const transferredByYear = new Map<number, number>();
   for (const [securityId, ledger] of ledgers) {
     for (const f of ledger.refusals) {
       refusedByYear.set(yearOf(f.date), (refusedByYear.get(yearOf(f.date)) ?? 0) + 1);
+      if (f.kind === "transferred") {
+        transferredByYear.set(yearOf(f.date), (transferredByYear.get(yearOf(f.date)) ?? 0) + 1);
+      }
       if (!inYear(f.date)) continue;
       refusedEvery.push({
         securityId,
@@ -568,11 +577,12 @@ export function recordDisposals(
   for (const year of refusedByYear.keys()) {
     byYear.set(year, {
       year, sales: 0, cost: 0, proceeds: 0, net: 0, refused: refusedByYear.get(year) ?? 0,
+      transferred: transferredByYear.get(year) ?? 0,
     });
   }
   for (const d of every) {
     const year = yearOf(d.date);
-    const y = byYear.get(year) ?? { year, sales: 0, cost: 0, proceeds: 0, net: 0, refused: 0 };
+    const y = byYear.get(year) ?? { year, sales: 0, cost: 0, proceeds: 0, net: 0 };
     byYear.set(year, {
       year,
       sales: y.sales + 1,
@@ -580,6 +590,7 @@ export function recordDisposals(
       proceeds: y.proceeds + d.proceeds,
       net: y.net + d.gain,
       refused: refusedByYear.get(year) ?? 0,
+      transferred: transferredByYear.get(year) ?? 0,
     });
   }
   const years = [...byYear.values()].sort((a, b) => b.year - a.year);
