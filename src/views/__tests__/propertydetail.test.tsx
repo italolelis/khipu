@@ -44,7 +44,7 @@ const loan = (over: Partial<PropertyInBase["loans"][number]> = {}): PropertyInBa
      recorded, no commitment rate, so the facility counts as handed over on the
      first payment date. An undrawn facility carries null here instead. */
   assumedDrawnOn: "2024-11-01",
-  annualRate: 3.4, method: "annuity", fixedUntil: "2033-05-01",
+  annualRate: 3.4, method: "annuity", dayCount: null, fixedUntil: "2033-05-01",
   termMonths: 300, firstPaymentOn: "2024-11-01", interestOnlyMonths: 0,
   monthlyFees: null, commitmentRate: null, commitmentFreeUntil: null,
   overpayAllowancePct: 5, reference: null, note: null, events: [],

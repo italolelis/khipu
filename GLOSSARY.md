@@ -482,6 +482,12 @@ assumed and nothing is reported as owed until a tranche is recorded.
 _Avoid_: Balance, principal — the first is what is left to repay, the second is
 the facility, and neither is what has been handed over.
 
+**Day count**:
+How a Loan's contract turns a period into days of interest: 30/360, act/360 or
+act/365. Declared per Loan, never inferred from a country or a lender. A Loan that
+declares none is forecast on 30/360 and the forecast says that was assumed.
+_Avoid_: Interest method — the repayment METHOD is a different term
+
 **Instalment plan**:
 Payments owed directly to a seller, with no lender involved, typically before
 the Property exists. Distinct from a Loan: no interest, no security, often no

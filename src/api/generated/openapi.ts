@@ -7267,6 +7267,11 @@ export interface components {
              */
             annual_rate_pct: number;
             method: string;
+            /**
+             * @description How the contract counts a period's interest days. Absent when the owner has not
+             *     declared it; the forecast then assumes `THIRTY_360`.
+             */
+            day_count?: string;
             /** Format: int32 */
             term_months?: number;
             /**
@@ -7337,6 +7342,11 @@ export interface components {
             /** Format: decimal */
             annual_rate_pct: number;
             method: string;
+            /**
+             * @description How the contract counts a period's interest days. Leave it out when unknown;
+             *     the forecast then assumes `THIRTY_360`.
+             */
+            day_count?: string;
             /** Format: int32 */
             term_months?: number;
             /**
@@ -7378,6 +7388,8 @@ export interface components {
             /** Format: decimal */
             annual_rate_pct?: number;
             method?: string;
+            /** @description How the contract counts a period's interest days; `null` for not declared. */
+            day_count?: string | null;
             /** Format: int32 */
             term_months?: number | null;
             /**

@@ -12,7 +12,7 @@
 --------------------------------------------------------------------------- */
 
 import type { CostPurpose } from "./kinds";
-import type { Method } from "./schedule";
+import type { DayCount, Method } from "./schedule";
 import type { InstalmentKind, InstalmentState } from ".";
 import type { PropertyStatus } from ".";
 
@@ -94,6 +94,33 @@ export const METHOD_CHOICES: Array<{ value: Method; label: string }> = [
   { value: "constant-principal", label: "Constant principal — payment falls (SAC)" },
   { value: "bullet", label: "Bullet — interest only, capital at the end (endfälliges)" },
 ];
+
+/** The day-count conventions, by the names a contract prints. */
+export const DAY_COUNT_LABEL: Record<DayCount, string> = {
+  "thirty-360": "30/360",
+  "actual-360": "act/360",
+  "actual-365": "act/365",
+};
+
+export const DAY_COUNT_CHOICES: Array<{ value: DayCount; label: string }> = [
+  { value: "thirty-360", label: "30/360 — every month is 30 days (deutsche Zinsmethode)" },
+  { value: "actual-360", label: "act/360 — calendar days over 360 (Eurozinsmethode)" },
+  { value: "actual-365", label: "act/365 — calendar days over 365" },
+];
+
+/**
+ * The line saying how a schedule's interest was counted.
+ *
+ * AN ASSUMPTION IS NAMED AS ONE. A loan that declares no convention is still
+ * forecast, and the difference between that and the contract's own rule is a
+ * difference in every figure under this line.
+ */
+export function dayCountNote(dayCount: DayCount | null): string {
+  return dayCount
+    ? `Interest counted ${DAY_COUNT_LABEL[dayCount]}, as this loan declares.`
+    : "Interest counted 30/360, which is assumed: this loan declares no day-count convention, so"
+      + " the lender's own figures may differ.";
+}
 
 /**
  * Which loans are close enough to fixed-rate expiry to be worth a notice.

@@ -6,7 +6,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Field, inputClass } from "@/components/ui/field";
 import { NumberInput } from "@/components/ui/number-input";
 import { DateInput } from "@/components/ui/date-input";
-import { METHOD_CHOICES } from "@/lib/property/labels";
+import { DAY_COUNT_CHOICES, METHOD_CHOICES } from "@/lib/property/labels";
 import type { LoanView } from "@/lib/property";
 import { saveLoan } from "@/app/property/loan-actions";
 import { amountOf } from "@/lib/money/parse";
@@ -47,6 +47,7 @@ export function LoanDialog({ propertyId, currency, currencies, existing, onClose
     currency: existing?.currency ?? currency,
     annualRate: existing ? String(existing.annualRate) : "",
     method: existing?.method ?? "annuity",
+    dayCount: existing?.dayCount ?? "" as const,
     /* SEEDED FROM THE EXISTING LOAN, all of them. These were empty strings even
        when editing, which sent nulls that `updateLoan` wrote — so changing a rate
        erased the term and the start date, the schedule disappeared and the
@@ -79,6 +80,7 @@ export function LoanDialog({ propertyId, currency, currencies, existing, onClose
       currency: form.currency.trim() || currency,
       annualRate: amountOf(form.annualRate) ?? Number.NaN,
       method: form.method,
+      dayCount: form.dayCount || null,
       termMonths: num(form.termMonths),
       firstPaymentOn: form.firstPaymentOn.trim() || null,
       fixedUntil: form.fixedUntil.trim() || null,
@@ -194,6 +196,21 @@ export function LoanDialog({ propertyId, currency, currencies, existing, onClose
                 disabled={pending}
                 onValueChange={(v) => set("interestOnlyMonths", v)}
               />
+            </Field>
+
+            <Field
+              label="Day count" className="sm:col-span-2"
+              hint="How the contract counts interest days (Zinsberechnungsmethode). Left undeclared, 30/360 is assumed."
+            >
+              <select
+                className={inputClass} value={form.dayCount} disabled={pending}
+                onChange={(e) => set("dayCount", e.target.value as typeof form.dayCount)}
+              >
+                <option value="">Not declared</option>
+                {DAY_COUNT_CHOICES.map((d) => (
+                  <option key={d.value} value={d.value}>{d.label}</option>
+                ))}
+              </select>
             </Field>
 
             <Field label="Monthly fees" hint="Insurance or administration charged inside the instalment.">

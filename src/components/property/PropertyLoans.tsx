@@ -136,7 +136,7 @@ export function PropertyLoans({ propertyId, currency, currencies, loans, onFlash
               >
                 <div className="flex flex-col gap-3">
                   {l.drawn === 0 && <Undrawn loan={l} />}
-                  <LoanSchedule loanId={l.id} currency={l.currency} />
+                  <LoanSchedule loanId={l.id} currency={l.currency} dayCount={l.dayCount} />
 
                   {l.events.length > 0 && (
                     <ul className="flex flex-col gap-1 text-[12px]">

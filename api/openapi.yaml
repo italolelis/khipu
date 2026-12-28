@@ -12535,6 +12535,12 @@ components:
         method:
           type: string
           x-extensible-enum: [ANNUITY, CONSTANT_PRINCIPAL, BULLET]
+        day_count:
+          type: string
+          x-extensible-enum: [THIRTY_360, ACTUAL_360, ACTUAL_365]
+          description: |
+            How the contract counts a period's interest days. Absent when the owner has not
+            declared it; the forecast then assumes `THIRTY_360`.
         term_months:
           type: integer
           format: int32
@@ -12634,6 +12640,12 @@ components:
         method:
           type: string
           x-extensible-enum: [ANNUITY, CONSTANT_PRINCIPAL, BULLET]
+        day_count:
+          type: string
+          x-extensible-enum: [THIRTY_360, ACTUAL_360, ACTUAL_365]
+          description: |
+            How the contract counts a period's interest days. Leave it out when unknown;
+            the forecast then assumes `THIRTY_360`.
         term_months:
           type: integer
           format: int32
@@ -12696,6 +12708,11 @@ components:
         method:
           type: string
           x-extensible-enum: [ANNUITY, CONSTANT_PRINCIPAL, BULLET]
+        day_count:
+          type: [string, "null"]
+          x-extensible-enum: [THIRTY_360, ACTUAL_360, ACTUAL_365]
+          description: |
+            How the contract counts a period's interest days; `null` for not declared.
         term_months:
           type: [integer, "null"]
           format: int32

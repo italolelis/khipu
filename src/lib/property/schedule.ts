@@ -36,6 +36,9 @@
                          correction is applied to the balance BEFORE
                          amortisation, so the balance can rise while you pay.
 
+     dayCount            how a period's interest is counted in days. Lenders differ
+                         and the contract says which; see `DayCount`.
+
    NOTHING HERE KNOWS WHAT COUNTRY IT IS IN. No rates, no tax, no eligibility:
    this is arithmetic. (Those lived in jurisdiction packs, which left with Tax,
    ADR-0044; nothing in core supplies them now.)
@@ -48,6 +51,28 @@ import { addMonths } from "@/lib/holding-period";
 import { MAX_LOAN_TERM_MONTHS } from "@/lib/input-bounds";
 
 export type Method = "annuity" | "constant-principal" | "bullet";
+
+/**
+ * How the days of an interest period are counted, and what a year is taken to be.
+ *
+ *   thirty-360   every month is 30 days of a 360-day year, so a full month is
+ *                exactly a twelfth of the annual rate.
+ *   actual-360   the calendar days, over 360. About 1.4% more interest a year.
+ *   actual-365   the calendar days, over 365. A 31-day month costs more than a 30.
+ *
+ * DECLARED PER LOAN, NEVER GUESSED FROM A COUNTRY OR A LENDER (#42). It is a clause
+ * in the contract. A loan that declares none is forecast on `ASSUMED_DAY_COUNT`, and
+ * a screen showing the forecast says it was assumed.
+ *
+ * THESE THREE ARE NOT A CLAIM TO MATCH EVERY LENDER. #42 records one whose full
+ * month came in about 0.4% under 30/360, which none of them reproduces. The cause is
+ * not known, so no factor is applied for it: one fitted to a single statement would
+ * be wrong for every other loan and look like knowledge.
+ */
+export type DayCount = "thirty-360" | "actual-360" | "actual-365";
+
+/** What a loan that declares no convention is forecast on. */
+export const ASSUMED_DAY_COUNT: DayCount = "thirty-360";
 
 /** A payment the borrower has already made outside the schedule. */
 export type ExtraPayment = { date: string; amount: number };
@@ -69,6 +94,8 @@ export type LoanTerms = {
   /** YYYY-MM-DD. The first instalment; also when amortisation starts counting. */
   firstPaymentOn: string;
   method: Method;
+  /** The contract's day-count convention. `ASSUMED_DAY_COUNT` when not declared. */
+  dayCount?: DayCount;
 
   /**
    * Months at the start where only interest is paid.
@@ -133,6 +160,50 @@ export type Instalment = {
 
 const month = (iso: string) => iso.slice(0, 7);
 const round = (n: number) => Math.round(n * 100) / 100;
+
+const YEAR_DAYS: Record<DayCount, number> = {
+  "thirty-360": 360, "actual-360": 360, "actual-365": 365,
+};
+
+const actualDays = (from: string, to: string) =>
+  Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+
+/**
+ * The days of interest in the period ending on `due`, and in the part of it after
+ * a payout on `drawnOn`.
+ *
+ * THE PAYOUT DAY ITSELF IS NOT COUNTED and the due date is. One end of a period has
+ * to be left out or consecutive periods count their shared day twice, and this is
+ * the end that makes a payout on a due date cost nothing until the next one.
+ *
+ * A PAYOUT BEFORE THE PERIOD OPENED COUNTS FOR THE WHOLE PERIOD AND NO MORE. It can
+ * only happen on the first row, and the schedule has no row for the months before
+ * its first payment: whether the lender billed those separately is not known here.
+ *
+ * ON 30/360 A FULL PERIOD IS 30 DAYS BY DEFINITION, not by subtracting its dates: a
+ * loan due on the 31st would otherwise get a 28-day February. `anchor` is the day of
+ * the month the loan is due on, which `due` has lost where the month was too short
+ * for it; the last day of February counts as the 30th, as the convention has it.
+ */
+function periodDays(convention: DayCount, firstPaymentOn: string, i: number) {
+  const opens = addMonths(firstPaymentOn, i - 1);
+  const due = addMonths(firstPaymentOn, i);
+  if (convention !== "thirty-360") {
+    const full = actualDays(opens, due);
+    return { full, after: (drawnOn: string) => Math.min(actualDays(drawnOn, due), full) };
+  }
+  const anchor = Math.min(Number(firstPaymentOn.slice(8, 10)), 30);
+  const dayOf = (iso: string) => {
+    const nextDay = new Date(Date.parse(iso) + 86_400_000).toISOString().slice(5, 10);
+    return nextDay === "03-01" ? 30 : Math.min(Number(iso.slice(8, 10)), 30);
+  };
+  const months = (iso: string) => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7));
+  return {
+    full: 30,
+    after: (drawnOn: string) => Math.min(Math.max(
+      (months(due) - months(drawnOn)) * 30 + anchor - dayOf(drawnOn), 0), 30),
+  };
+}
 
 /**
  * The constant payment of an annuity, per period.
@@ -202,7 +273,13 @@ export function schedule(terms: LoanTerms): Instalment[] {
      every read; truncating instead would report a plausible, wrong balance. */
   if (termMonths > MAX_LOAN_TERM_MONTHS) return [];
 
+  const dayCount = terms.dayCount ?? ASSUMED_DAY_COUNT;
   const rate = annualRate / 100 / 12;
+  /* WHAT THE ANNUITY IS QUOTED AT, which on a calendar count is not a twelfth of the
+     nominal rate: act/360 charges some 365 days a year over a basis of 360. Quoting at
+     `rate` falls short every month and leaves the final instalment, which repays
+     whatever is left, to collect the whole difference. */
+  const quoteRate = dayCount === "thirty-360" ? rate : rate * (365.25 / YEAR_DAYS[dayCount]);
   const draws = drawdowns(terms);
   const facility = terms.principal;
 
@@ -216,31 +293,33 @@ export function schedule(terms: LoanTerms): Instalment[] {
   let drawn = 0;
   let di = 0;
 
-  /* Anything disbursed before the first payment is already owed on day one. */
-  while (di < draws.length && draws[di]!.date <= firstPaymentOn) {
-    balance += draws[di]!.amount; drawn += draws[di]!.amount; di++;
-  }
-
-  const amortMonths = Math.max(termMonths - interestOnlyMonths, 0);
-  /* The annuity is fixed once, on the balance at the moment amortisation
-     begins. On a staged build that balance is not known until the last tranche
-     lands, which is exactly why a lender re-quotes the payment at completion —
-     so this is recomputed when a disbursement arrives during the
-     interest-only period. */
-  let payment = method === "annuity" ? annuityPayment(balance, rate, amortMonths) : 0;
+  /* The annuity, quoted below in the month amortisation begins and again whenever
+     the balance moves under it. */
+  let payment = 0;
 
   for (let i = 0; i < termMonths; i++) {
     const date = addMonths(firstPaymentOn, i);
-    const opening = balance;
+    const days = periodDays(dayCount, firstPaymentOn, i);
+    let opening = balance;
 
-    /* Draws land at the START of the month they fall in, so interest is charged
-       on them from that month. Erring the other way would silently understate
-       the cost of a build that runs long. */
+    /* A DRAW IS CHARGED FOR THE DAYS IT WAS OUTSTANDING (#42). `late` is the part of
+       this period's balance that was not there yet: a tranche paid out with 26 of 30
+       days left adds 4/30 of itself. This used to charge the whole month, which
+       overstated the first period of every tranche.
+
+       ONLY A RECORDED DRAW HAS A DATE TO COUNT FROM. The one `drawdowns` assumes is
+       dated on the first payment because nothing better is known, and counting from
+       it would make the first month of every ordinary mortgage free. */
     let drewThisMonth = false;
+    let late = 0;
     while (di < draws.length && draws[di]!.date <= date) {
-      balance += draws[di]!.amount; drawn += draws[di]!.amount; di++;
+      const draw = draws[di]!;
+      balance += draw.amount; drawn += draw.amount; di++;
+      if (terms.disbursements?.length) late += draw.amount * (1 - days.after(draw.date) / days.full);
       drewThisMonth = true;
     }
+    // Anything disbursed before the first payment is already owed on day one.
+    if (i === 0) opening = balance;
 
     /* INDEXATION FIRST. On a TR- or IPCA-linked loan the balance is corrected
        before amortisation is applied, which is how a Brazilian borrower can pay
@@ -250,11 +329,15 @@ export function schedule(terms: LoanTerms): Instalment[] {
     const indexation = round(balance * (factor - 1));
     balance += indexation;
 
-    const interest = round(balance * rate);
-    const undrawn = Math.max(facility - drawn, 0);
+    // This period in months of the convention's year: exactly 1 on 30/360.
+    const accrual = days.full / (YEAR_DAYS[dayCount] / 12);
+    const interest = round((balance - late) * rate * accrual);
+    /* THE SAME DAYS, THE OTHER WAY ROUND. Until a tranche lands it is undrawn, so the
+       days it is not charged interest for are days it is charged commitment for. */
+    const undrawn = Math.max(facility - drawn + late, 0);
     const commitmentFee = commitmentRate > 0
       && (!terms.commitmentFreeUntil || date > terms.commitmentFreeUntil)
-      ? round((undrawn * (commitmentRate / 100)) / 12)
+      ? round(((undrawn * (commitmentRate / 100)) / 12) * accrual)
       : 0;
 
     const amortising = i >= interestOnlyMonths;
@@ -269,7 +352,7 @@ export function schedule(terms: LoanTerms): Instalment[] {
        lender re-quotes at completion for exactly this reason. */
     if (method === "annuity"
       && (i === interestOnlyMonths || (amortising && (drewThisMonth || indexation !== 0)))) {
-      payment = annuityPayment(balance, rate, left);
+      payment = annuityPayment(balance, quoteRate, left);
     }
 
     let principal = 0;

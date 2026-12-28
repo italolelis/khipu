@@ -1574,6 +1574,12 @@ export const loans = sqliteTable("loans", {
   method: text("method").notNull().default("annuity"),
   termMonths: integer("term_months"),
   firstPaymentOn: text("first_payment_on"),
+  /**
+   * thirty-360 | actual-360 | actual-365, from the contract. See `DayCount` in
+   * lib/property/schedule.ts. NULL is "not declared": the forecast then assumes
+   * 30/360 and says so, which a default here would have hidden.
+   */
+  dayCount: text("day_count"),
   /** Months of interest only at the start. Raises the balance at every later date. */
   interestOnlyMonths: integer("interest_only_months").notNull().default(0),
 

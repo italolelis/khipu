@@ -5,7 +5,8 @@ import { Loader2 } from "lucide-react";
 import { DataTable } from "@/components/ui/data-table";
 import { ExpandableRow } from "@/components/ui/section";
 import { Money } from "@/components/ui/money";
-import type { LoanScheduleView } from "@/lib/property";
+import type { LoanScheduleView, LoanView } from "@/lib/property";
+import { dayCountNote } from "@/lib/property/labels";
 import { fetchLoanSchedule } from "@/app/property/loan-actions";
 import { Dt } from "@/components/ui/date-text";
 
@@ -56,7 +57,9 @@ const NO_PLAN: Record<NonNullable<LoanScheduleView["withheld"]>, string> = {
     + " re-quotes at completion.",
 };
 
-export function LoanSchedule({ loanId, currency }: { loanId: number; currency: string }) {
+export function LoanSchedule({ loanId, currency, dayCount }: {
+  loanId: number; currency: string; dayCount: LoanView["dayCount"];
+}) {
   const [view, setView] = useState<LoanScheduleView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Set<number>>(new Set());
@@ -121,6 +124,7 @@ export function LoanSchedule({ loanId, currency }: { loanId: number; currency: s
           <> · <Money n={view.totalCostOfCredit} currency={currency} /> including fees and commitment charges</>
         )}
       </p>
+      <p className="text-[12px] text-muted-foreground">{dayCountNote(dayCount)}</p>
 
       {view.yearly.map((y) => (
         <ExpandableRow

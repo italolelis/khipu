@@ -33,6 +33,7 @@ const Loan = z.object({
   outstanding: MoneyFigure,
   annual_rate_pct: z.number(),
   method: z.string(),
+  day_count: z.string().optional(),
   term_months: z.number().optional(),
   first_payment_on: z.string().optional(),
   interest_only_months: z.number(),

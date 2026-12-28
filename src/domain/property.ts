@@ -331,6 +331,8 @@ export type Loan = {
   annualRate: number;
   /** annuity | constant-principal | bullet. */
   method: string;
+  /** thirty-360 | actual-360 | actual-365. Null where the reader declared none. */
+  dayCount: string | null;
   termMonths: number | null;
   firstPaymentOn: string | null;
   interestOnlyMonths: number;
@@ -366,6 +368,7 @@ export type NewLoan = {
   currency?: string;
   annualRate?: number;
   method?: string;
+  dayCount?: string | null;
   termMonths?: number | null;
   firstPaymentOn?: string | null;
   interestOnlyMonths?: number;

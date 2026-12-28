@@ -340,6 +340,9 @@ test("what cannot be a loan is refused, in words", async () => {
   await assert.rejects(
     () => addLoan(scope, { propertyId: id, ...ANNUITY, termMonths: 0 }), /term/i,
   );
+  await assert.rejects(
+    () => addLoan(scope, { propertyId: id, ...ANNUITY, dayCount: "30/360" as never }), /day-count/i,
+  );
 });
 
 test("editing a loan through the FORM'S OWN PAYLOAD keeps its schedule", async () => {
@@ -353,7 +356,7 @@ test("editing a loan through the FORM'S OWN PAYLOAD keeps its schedule", async (
      The old test only ever patched `annualRate` on its own, which is the one
      shape that could not fail. This sends what the form sends. */
   const id = await property("Round trip");
-  const loan = await addLoan(scope, { propertyId: id, ...ANNUITY, fixedUntil: "2030-03-01" });
+  const loan = await addLoan(scope, { propertyId: id, ...ANNUITY, dayCount: "actual-365", fixedUntil: "2030-03-01" });
   const before = (await only(id)).loans[0]!;
 
   const view = (await only(id)).loans[0]!;
@@ -365,6 +368,7 @@ test("editing a loan through the FORM'S OWN PAYLOAD keeps its schedule", async (
     currency: view.currency,
     annualRate: 4.5,
     method: view.method,
+    dayCount: view.dayCount,
     termMonths: view.termMonths,
     firstPaymentOn: view.firstPaymentOn,
     fixedUntil: view.fixedUntil,
@@ -377,6 +381,7 @@ test("editing a loan through the FORM'S OWN PAYLOAD keeps its schedule", async (
   const after = (await only(id)).loans[0]!;
   assert.equal(after.annualRate, 4.5, "the change landed");
   assert.equal(after.termMonths, 360, "and the term survived");
+  assert.equal(after.dayCount, "actual-365", "and so did the declared convention");
   assert.equal(after.firstPaymentOn, "2020-03-01");
   assert.ok(after.outstanding < before.facility, "so the balance is still derived, not the facility");
   assert.ok(

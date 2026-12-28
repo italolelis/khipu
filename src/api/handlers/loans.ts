@@ -66,7 +66,7 @@ function pick<T>(body: object, table: Record<string, string>): T {
 
 const LOAN_FIELDS = {
   property_id: "propertyId", name: "name", lender: "lender", reference: "reference",
-  facility: "principal", currency: "currency", annual_rate_pct: "annualRate", method: "method",
+  facility: "principal", currency: "currency", annual_rate_pct: "annualRate", method: "method", day_count: "dayCount",
   term_months: "termMonths", first_payment_on: "firstPaymentOn",
   interest_only_months: "interestOnlyMonths", fixed_until: "fixedUntil",
   commitment_rate_pct: "commitmentRate", commitment_free_until: "commitmentFreeUntil",
@@ -78,10 +78,11 @@ const INSTALMENT_FIELDS = {
   index_code: "indexCode", note: "note",
 };
 
-/** A body's loan members as the domain names them; `method` is lower-cased and hyphenated. */
+/** A body's loan members as the domain names them; the enums are lower-cased and hyphenated. */
 function loanInput<T>(body: object): T {
   const out = pick<Record<string, unknown>>(body, LOAN_FIELDS);
   if (typeof out.method === "string") out.method = down(out.method);
+  if (typeof out.dayCount === "string") out.dayCount = down(out.dayCount);
   return out as T;
 }
 
@@ -95,6 +96,14 @@ function instalmentInput<T>(body: object): T {
 
 const DERIVED_BALANCE = { derivedFrom: ["the loan's terms and events, recomputed today"] };
 
+/** The same, for a figure that forecasts interest: it names a convention nobody declared. */
+const forecast = (l: LoanRecord) => l.dayCount ? DERIVED_BALANCE : {
+  derivedFrom: [
+    ...DERIVED_BALANCE.derivedFrom,
+    "interest counted 30/360, which is assumed because the loan declares no day_count",
+  ],
+};
+
 export function loanToWire(l: LoanRecord): S["Loan"] {
   const cur = l.currency;
   return compact({
@@ -106,10 +115,11 @@ export function loanToWire(l: LoanRecord): S["Loan"] {
     outstanding: moneyFigure(l.outstanding, cur, DERIVED_BALANCE),
     // The rates and allowance below are TERMS the owner typed from the contract (inputs), not figures Khipu worked out, so they are plain numbers.
     annual_rate_pct: l.annualRate, method: up(l.method),
+    day_count: l.dayCount ? up(l.dayCount) : undefined,
     term_months: l.termMonths, first_payment_on: l.firstPaymentOn,
     interest_only_months: l.interestOnlyMonths, fixed_until: l.fixedUntil,
     balance_at_fixed_end: l.balanceAtFixedEnd === undefined
-      ? undefined : moneyFigure(l.balanceAtFixedEnd, cur, DERIVED_BALANCE),
+      ? undefined : moneyFigure(l.balanceAtFixedEnd, cur, forecast(l)),
     next_payment: l.nextPayment
       ? { date: l.nextPayment.date, amount: money(l.nextPayment.amount, cur) } : undefined,
     monthly_fees: l.monthlyFees === null ? undefined : money(l.monthlyFees, cur),
@@ -175,8 +185,8 @@ export const getLoanSchedule: Handler<"getLoanSchedule"> = async ({ ctx, path, q
         principal: m(r.principal), extra: m(r.extra), commitment_fee: m(r.commitmentFee),
         fees: m(r.fees), payment: m(r.payment), closing: m(r.closing),
       })),
-      total_interest: moneyFigure(view.totalInterest, cur, DERIVED_BALANCE),
-      total_cost_of_credit: moneyFigure(view.totalCostOfCredit, cur, DERIVED_BALANCE),
+      total_interest: moneyFigure(view.totalInterest, cur, forecast(loan)),
+      total_cost_of_credit: moneyFigure(view.totalCostOfCredit, cur, forecast(loan)),
     },
   };
 };
