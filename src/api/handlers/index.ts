@@ -29,6 +29,7 @@ import { commitStagedImport, getStagedImport, listStatementInstitutions, stageIm
 import { getNetWorth } from "./net-worth";
 import { getCashflow, getCashflowMonths, getCashPosition, getSignals } from "./cashflow";
 import { getMoneyFlow } from "./money-flow";
+import { getOverview } from "./overview";
 import {
   acceptBudgets, clearBudget, getBudgets, setBudget, suggestBudgets,
 } from "./budgets";
@@ -235,6 +236,7 @@ export const handlers = {
   getCashflowMonths,
   getCashflow,
   getMoneyFlow,
+  getOverview,
   getSignals,
   getCashPosition,
   getBudgets,

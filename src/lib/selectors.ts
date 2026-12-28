@@ -709,6 +709,14 @@ const calendarDaysBetween = (from: string, to: string) =>
   Math.floor((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 
 /**
+ * Whether nothing at all is recorded, so no net worth total can be stated.
+ * Pensions and loans count as records too: a reader with only a mortgage has a
+ * net worth, and "nothing recorded" would be a lie about them.
+ */
+export const nothingRecorded = (d: FinanceData) =>
+  !d.accounts.length && !d.holdings.length && !d.properties.length && !d.pensions.length && !d.loans.length;
+
+/**
  * `today` is a parameter so staleness is a pure function of its inputs; callers
  * that do not care get the current UTC date.
  */
