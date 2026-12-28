@@ -91,6 +91,9 @@ import {
 // --- khipu-private#270 token ---
 import { describeCaller } from "./token";
 // --- end khipu-private#270 ---
+// --- #190 signed-in devices ---
+import { endOwnAppSession } from "./app-session";
+// --- end #190 ---
 // --- end #46 ---
 // --- #152 wrapped ---
 import { getWrapped, wrapYear } from "./wrapped";
@@ -252,6 +255,9 @@ export const handlers = {
   // --- khipu-private#270 token ---
   describeCaller,
   // --- end khipu-private#270 ---
+  // --- #190 signed-in devices ---
+  endOwnAppSession,
+  // --- end #190 ---
   // --- #152 wrapped ---
   getWrapped, wrapYear,
   // --- end #152 ---
