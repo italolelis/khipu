@@ -260,6 +260,8 @@ export type JobOperationSpec<I> = {
   /** What the job says it is doing at the start. A function when it names the target. */
   phase: string | ((input: I) => string);
   work: JobWork<I>;
+  /** As `OperationSpec.fingerprint`. */
+  fingerprint?: (input: I) => unknown;
   /** What heartbeats and the first beat say; defaults to `phase`. */
   workingPhase?: string | ((input: I) => string);
   /**
@@ -283,6 +285,7 @@ export function defineJobOperation<I>(spec: JobOperationSpec<I>): Operation<I, J
     permission: spec.permission,
     kind: "write",
     target: (_in, out) => `job:${out.id}`,
+    fingerprint: spec.fingerprint,
     run: async (ctx, input) => {
       await spec.precheck?.(ctx.scope, input);
       return toView(await start(

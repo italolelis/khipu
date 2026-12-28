@@ -14,6 +14,7 @@
 --------------------------------------------------------------------------- */
 import {
   commitStagedImport as commitOp, getStagedImport as getOp, stageImport as stageOp,
+  listStatementInstitutions as institutionsOp,
   type CommittedImport, type StagedImport,
 } from "@/services/imports";
 import { ApiProblem } from "../problem";
@@ -101,3 +102,14 @@ export const commitStagedImport: Handler<"commitStagedImport"> = async ({ ctx, p
   const out = await commitOp(need(ctx), { id: path.id }, w.options);
   return { status: 200, body: { ...toWireCommitted(out), ...w.marker() }, headers: w.headers() };
 };
+
+export const listStatementInstitutions: Handler<"listStatementInstitutions"> = async ({ ctx }) => ({
+  status: 200,
+  body: {
+    items: (await institutionsOp(need(ctx), undefined)).map((i) => ({
+      id: i.id, name: i.name,
+      ...(i.country === null ? {} : { country: i.country }),
+      formats: i.formats.map((f) => f.toUpperCase() as "CSV" | "OFX" | "PDF"),
+    })),
+  },
+});
