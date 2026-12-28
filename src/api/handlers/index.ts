@@ -28,6 +28,7 @@ import { dismissJob, getJob, getJobResult, listJobs, requestPriceRefresh } from 
 import { commitStagedImport, getStagedImport, listStatementInstitutions, stageImport } from "./imports";
 import { getNetWorth } from "./net-worth";
 import { getCashflow, getCashflowMonths, getCashPosition, getSignals } from "./cashflow";
+import { getMoneyFlow } from "./money-flow";
 import {
   acceptBudgets, clearBudget, getBudgets, setBudget, suggestBudgets,
 } from "./budgets";
@@ -231,6 +232,7 @@ export const handlers = {
   // --- khipu-private#252 cashflow, budgets ---
   getCashflowMonths,
   getCashflow,
+  getMoneyFlow,
   getSignals,
   getCashPosition,
   getBudgets,

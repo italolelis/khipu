@@ -164,6 +164,16 @@ export function moneyFlow(year: YearTotals | undefined, investTarget: number): M
 }
 
 /**
+ * The flow of a picked window. A WINDOW WITH NO CLOSED MONTH says its own reason ("Sep 2026 is
+ * not closed yet"), which is more use than the flow's generic one.
+ */
+export function windowFlow(
+  resolved: { withheld: string } | object, year: YearTotals | undefined, investTarget: number,
+): MoneyFlow {
+  return "withheld" in resolved ? { kind: "withheld", reason: resolved.withheld } : moneyFlow(year, investTarget);
+}
+
+/**
  * The flow IN WHOLE UNITS, as the tiles print it, with left over taken as what
  * the other three leave — so the page subtracts exactly, in money and in shares.
  *

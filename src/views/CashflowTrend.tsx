@@ -10,7 +10,7 @@ import { bucketColor } from "@/lib/buckets";
 import { pct } from "@/lib/format";
 import { netSalesNote } from "@/lib/net-sales";
 import { ownTransfersNote } from "@/lib/own-transfers";
-import { asPrinted, moneyFlow, type MoneyFlow } from "@/lib/pillars";
+import { asPrinted, windowFlow } from "@/lib/pillars";
 import type { CashflowTrend as Trend } from "@/services/cashflow";
 
 /* ---------------------------------------------------------------------------
@@ -37,12 +37,8 @@ import type { CashflowTrend as Trend } from "@/services/cashflow";
 
 export function CashflowTrend({ currency, trend }: { currency: string; trend: Trend }) {
   const { resolved, year, flow, investTarget } = trend;
-  /* A WINDOW WITH NO CLOSED MONTH SAYS ITS OWN REASON ("no month has closed yet"), which is more
-     use than the flow's generic one; otherwise the flow is judged by `moneyFlow`. */
   const span = "withheld" in resolved ? resolved : { year };
-  const f: MoneyFlow = "withheld" in resolved
-    ? { kind: "withheld", reason: resolved.withheld }
-    : moneyFlow(year, investTarget);
+  const f = windowFlow(resolved, year, investTarget);
   /* THE HERO IS THE OVERVIEW'S (`leftOverHero`), NOT A SECOND ONE. This tab rebuilt it inline,
      with its own label and a note that spelled out the three terms the stat row says anyway, so
      the two pages could have printed different words for one figure (#113 review). */
