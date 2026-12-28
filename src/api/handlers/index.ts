@@ -52,7 +52,7 @@ import {
 } from "./categories";
 import {
   createTransaction, createTransactionCategorisation, createTransactionRule, deleteManualTransaction,
-  getTransactionSplits,
+  getTransaction, getTransactionSplits,
   listTransactions, replaceTransactionSplits, updateTransaction, getNeedsReview, settleReviewGroup,
 } from "./transactions";
 import {
@@ -129,6 +129,7 @@ export const handlers = {
   requestPriceRefresh,
   getNetWorth,
   listTransactions,
+  getTransaction,
   updateTransaction,
   createTransaction,
   deleteManualTransaction,

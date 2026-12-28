@@ -479,6 +479,31 @@ paths:
         schema:
           type: integer
           format: int64
+    get:
+      operationId: getTransaction
+      summary: Read a transaction and how it is filed
+      description: |
+        The transaction as the list returns it, plus `filing`: who set its category
+        and why, its bucket, whether it is paired as a transfer, and its split parts.
+        Needs `khipu.transactions.read` (or `khipu.read`).
+      tags: [Transactions]
+      security:
+        - bearerAuth: [khipu.transactions.read]
+      responses:
+        "200":
+          description: The transaction with its filing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionDetail"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
     patch:
       operationId: updateTransaction
       summary: Recategorise a transaction or mark it internal
@@ -6567,6 +6592,77 @@ components:
           pattern: "^[A-Z]{3}$"
           example: "USD"
           description: The ISO 4217 currency of `original_amount`, never the row's own `currency`; null with it.
+    # --- #195 one transaction ---
+    TransactionDetail:
+      allOf:
+        - $ref: "#/components/schemas/Transaction"
+        - type: object
+          required: [filing]
+          properties:
+            filing:
+              $ref: "#/components/schemas/TransactionFiling"
+
+    TransactionFiling:
+      type: object
+      description: How a transaction is filed, and why.
+      required: [merchant, filed_by, rule, merchant_matches, bucket, transfer, splits]
+      properties:
+        merchant:
+          type: string
+          description: The counterparty, else the description; what a rule made from this row would match.
+        filed_by:
+          type: string
+          x-extensible-enum: [HAND, RULE, INTERNAL, UNFILED, UNKNOWN]
+          description: |
+            `UNKNOWN` is a row that has a category that neither a hand decision nor
+            an existing rule explains.
+        rule:
+          description: The rule that filed it; null unless `filed_by` is `RULE` or `INTERNAL` by a rule.
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [id, pattern, author, confirmed]
+              properties:
+                id:
+                  type: integer
+                  format: int32
+                pattern:
+                  type: string
+                author:
+                  type: string
+                  x-extensible-enum: [READER, MODEL]
+                confirmed:
+                  type: boolean
+        merchant_matches:
+          type: integer
+          format: int32
+          description: Rows of this merchant filed under the same category as this one, this one included.
+        bucket:
+          type: [string, "null"]
+          x-extensible-enum: [FIXED, INVEST, VARIABLE, INCOME]
+          description: The bucket of this row's own category; null without one, which includes a split row.
+        transfer:
+          description: |
+            Set when the row is marked internal or paired with a movement in another
+            account; null otherwise. A paired row can still count (`is_internal` false).
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [reason, peer_account_id]
+              properties:
+                reason:
+                  type: [string, "null"]
+                  x-extensible-enum: [ADAPTER, NETTING, RULE, OWN_NAME, MANUAL]
+                  description: Why it was marked internal; null on rows from before this was recorded.
+                peer_account_id:
+                  type: [string, "null"]
+                  description: The account holding the other side; null when none is held.
+        splits:
+          type: array
+          description: The parts the row is divided into; empty when it is not split.
+          items:
+            $ref: "#/components/schemas/SplitPart"
+    # --- end #195 ---
     # --- khipu-private#244 transaction writes ---
     TransactionPatch:
       type: object

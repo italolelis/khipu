@@ -42,6 +42,7 @@ import {
   parseFilter, queryTransactions, type CurrencyTotal, type TransactionFilter, type TransactionRow,
 } from "@/lib/transactions/query";
 import type { Transaction, TransactionAfter } from "@/domain/store";
+import type { InternalReason } from "@/domain/transactions";
 import { plural } from "@/lib/format";
 import { round2 } from "@/lib/utils";
 import { assertMay, defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";
@@ -242,11 +243,12 @@ export const getTransactionSplits = defineOperation({
   kind: "read",
   run: async (ctx: Ctx, input: { id: number }): Promise<SplitPart[]> => {
     if (!(await ctx.scope.store.transactions.find(input.id))) throw new OperationNotFound("No such transaction.");
-    return (await getSplits(ctx.scope, input.id)).map((x) => ({
-      categoryId: x.categoryId, amount: x.amount, note: x.note,
-    }));
+    return partsOf(ctx, input.id);
   },
 });
+
+const partsOf = async (ctx: Ctx, id: number): Promise<SplitPart[]> =>
+  (await getSplits(ctx.scope, id)).map((x) => ({ categoryId: x.categoryId, amount: x.amount, note: x.note }));
 
 /**
  * Replace the parts, or clear them with an empty list. `setSplits` refuses a set
@@ -447,7 +449,7 @@ export const createRuleFromTransaction = defineOperation<
 
 /* ===========================================================================
    THE TRANSACTION DRAWER (khipu-private#419). A row's details open in a drawer, which says how
-   the row is filed and WHY (`getTransactionFiling`), and offers three ways to
+   the row is filed and WHY (`getTransaction`), and offers three ways to
    change the Category (`applyTransactionCategory`):
 
      one       just this row, by hand (what `updateTransaction` already did)
@@ -478,7 +480,6 @@ export const CATEGORY_APPLY_TO: readonly CategoryApplyTo[] = ["one", "merchant",
 
 /** Who filed a row: the reader's hand, a Rule (whose author the drawer names), or nobody. */
 export type TransactionFiling = {
-  id: number;
   /** The merchant as the drawer and the bulk choices read it: counterparty, else description. */
   merchant: string;
   /**
@@ -490,6 +491,15 @@ export type TransactionFiling = {
   rule: { id: number; pattern: string; author: string; confirmed: boolean } | null;
   /** Rows of this merchant filed under the same Category as this one, this one included. */
   merchantMatches: number;
+  /** The Bucket of the row's own Category; null without one, which includes a split row. */
+  bucket: string | null;
+  /**
+   * Set when the row is flagged internal or paired with a leg in another account.
+   * The two are separate: a pair into a broker stays countable (`InternalReason`).
+   */
+  transfer: { reason: InternalReason | null; peerAccountId: string | null } | null;
+  /** Empty when the row is not split. */
+  splits: SplitPart[];
 };
 
 /**
@@ -503,22 +513,30 @@ export type TransactionFiling = {
 const merchantOf = (t: Pick<Transaction, "counterparty" | "description">) =>
   (t.counterparty?.trim() || t.description.trim());
 
-export const getTransactionFiling = defineOperation({
-  name: "getTransactionFiling",
+/** One row as the list shows it, with how it is filed: the drawer's read and `GET /transactions/{id}`. */
+export const getTransaction = defineOperation({
+  name: "getTransaction",
   permission: "khipu.transactions.read",
   kind: "read",
-  run: async (ctx: Ctx, input: { id: number }): Promise<TransactionFiling> => {
+  run: async (ctx: Ctx, input: { id: number }): Promise<{ transaction: TransactionRow; filing: TransactionFiling }> => {
     const { scope } = ctx;
     const t = await scope.store.transactions.find(input.id);
     if (!t) throw new OperationNotFound("No such transaction.");
-    const merchant = merchantOf(t);
     const rule = !t.manualCategory && t.ruleId ? await scope.store.rules.find(t.ruleId) : undefined;
     const filedBy: TransactionFiling["filedBy"] = t.isInternal ? "internal"
       : t.manualCategory ? "hand" : rule ? "rule" : t.categoryId ? "unknown" : "unfiled";
+    const category = t.categoryId ? await scope.store.categories.find(t.categoryId) : undefined;
     return {
-      id: t.id, merchant, filedBy,
-      rule: rule ? { id: rule.id, pattern: rule.pattern, author: rule.author, confirmed: rule.confirmed } : null,
-      merchantMatches: (await scope.store.reports.merchantTransactionIds(t.id)).length,
+      transaction: toRow(t),
+      filing: {
+        merchant: merchantOf(t), filedBy,
+        rule: rule ? { id: rule.id, pattern: rule.pattern, author: rule.author, confirmed: rule.confirmed } : null,
+        merchantMatches: (await scope.store.reports.merchantTransactionIds(t.id)).length,
+        bucket: category?.bucket ?? null,
+        transfer: t.isInternal || t.transferPeerAccountId
+          ? { reason: t.internalReason, peerAccountId: t.transferPeerAccountId } : null,
+        splits: await partsOf(ctx, t.id),
+      },
     };
   },
 });

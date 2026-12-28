@@ -4,9 +4,9 @@ import { randomUUID } from "node:crypto";
 import { scopeFor } from "@/lib/scope";
 import { createCategory } from "@/lib/categories";
 import {
-  applyTransactionCategory, getTransactionFiling, type TotalsDelta,
+  applyTransactionCategory, getTransaction, type TotalsDelta,
 } from "@/services/transactions";
-import { OperationRefused, sessionContext } from "@/services/operation";
+import { OperationRefused, sessionContext, type Ctx } from "@/services/operation";
 
 /* ---------------------------------------------------------------------------
    THE TRANSACTION DRAWER (khipu-private#419). Two seams, both Operations: the read that says
@@ -14,6 +14,8 @@ import { OperationRefused, sessionContext } from "@/services/operation";
    The totals delta is the write's own dry run, so these tests drive `dryRun` and
    count rows afterwards rather than asserting any arithmetic of the browser's.
 --------------------------------------------------------------------------- */
+
+const filingOf = async (ctx: Ctx, input: { id: number }) => (await getTransaction(ctx, input)).filing;
 
 async function fresh() {
   const scope = scopeFor(randomUUID());
@@ -45,15 +47,15 @@ test("FILING: HAND-SET, BY A RULE WITH ITS AUTHOR, AND NOT FILED AT ALL", async 
   const ruled = await tx("Bakery", -5, { categoryId: groceries.id, ruleId: rule.id });
   const none = await tx("Mystery", -1);
 
-  const a = await getTransactionFiling(ctx, { id: hand.id });
+  const a = await filingOf(ctx, { id: hand.id });
   assert.equal(a.filedBy, "hand");
   assert.equal(a.rule, null);
 
-  const b = await getTransactionFiling(ctx, { id: ruled.id });
+  const b = await filingOf(ctx, { id: ruled.id });
   assert.equal(b.filedBy, "rule");
   assert.deepEqual(b.rule, { id: rule.id, pattern: "Bakery", author: "model", confirmed: false });
 
-  assert.equal((await getTransactionFiling(ctx, { id: none.id })).filedBy, "unfiled");
+  assert.equal((await filingOf(ctx, { id: none.id })).filedBy, "unfiled");
 });
 
 test("FILING: THE MERCHANT COUNT IS THE ROWS FILED THE SAME WAY, THIS ONE INCLUDED", async () => {
@@ -62,7 +64,7 @@ test("FILING: THE MERCHANT COUNT IS THE ROWS FILED THE SAME WAY, THIS ONE INCLUD
   await tx("corner shop ", -11, { categoryId: groceries.id });
   await tx("Corner Shop", -12, { categoryId: dining.id });
   await tx("Other", -13, { categoryId: groceries.id });
-  const f = await getTransactionFiling(ctx, { id: a.id });
+  const f = await filingOf(ctx, { id: a.id });
   assert.equal(f.merchantMatches, 2);
 });
 
@@ -165,8 +167,8 @@ test("FILING: A CATEGORY WITH NO HAND FLAG AND NO LIVE RULE IS 'UNKNOWN', NEVER 
   const orphan = await tx("Gone", -4, { categoryId: groceries.id, ruleId: rule.id });
   await scope.store.rules.remove(rule.id);
   const bare = await tx("Imported", -4, { categoryId: groceries.id });
-  assert.equal((await getTransactionFiling(ctx, { id: orphan.id })).filedBy, "unknown");
-  assert.equal((await getTransactionFiling(ctx, { id: bare.id })).filedBy, "unknown");
+  assert.equal((await filingOf(ctx, { id: orphan.id })).filedBy, "unknown");
+  assert.equal((await filingOf(ctx, { id: bare.id })).filedBy, "unknown");
 });
 
 test("THE DRAWER'S MERCHANT IS REVIEW'S GROUP: WHITESPACE AND A NON-ASCII NAME NAME THE SAME ROWS", async () => {
@@ -187,7 +189,7 @@ test("THE DRAWER'S MERCHANT IS REVIEW'S GROUP: WHITESPACE AND A NON-ASCII NAME N
   assert.ok(matched, "the row is in a Review group");
   assert.ok(drawer.includes(c.id), "surrounding whitespace must not split a merchant");
   void b;
-  assert.equal((await getTransactionFiling(ctx, { id: a.id })).merchantMatches, drawer.length);
+  assert.equal((await filingOf(ctx, { id: a.id })).merchantMatches, drawer.length);
 });
 
 test("THE TOTALS COME FROM THE DATABASE'S SUM, PER BUCKET AND CURRENCY", async () => {
