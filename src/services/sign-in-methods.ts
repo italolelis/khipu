@@ -55,7 +55,7 @@
    are the ones the account screen already needs: read:authentication_methods to list
    passkeys and delete:authentication_methods to remove one.
 --------------------------------------------------------------------------- */
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { globalScope, scopeFor } from "@/lib/scope";
 import { ManagementError } from "@/lib/auth/management-core";
 import { passkeyProvider, type PasskeyProvider } from "@/lib/auth/passkey-providers";
@@ -63,6 +63,7 @@ import type { AuthMethod } from "@/lib/auth/management";
 import { canSetPassword, management, recordAccountChange } from "./account";
 import { inTurn } from "./in-turn";
 import type { SignInProof } from "@/lib/auth/recent-sign-in";
+import { sha256Hex } from "@/lib/sha256";
 import { assertRecentSignIn } from "./recent-sign-in";
 import {
   assertMay, defineOperation, OperationRefused, sessionContext, assertSession,
@@ -301,7 +302,6 @@ export async function recordPasskeyAddedFor(sub: string): Promise<void> {
   if (owner) await recordPasskeyAdded(sessionContext(scopeFor(owner.id)));
 }
 
-const hashOf = (secret: string): string => createHash("sha256").update(secret).digest("hex");
 
 /**
  * Begin linking Google to the signed-in user. Returns the secret, once, for the adapter
@@ -315,7 +315,7 @@ export const startGoogleLink = Object.assign(
     assertRecentSignIn(ctx, input.signIn);
     const now = input.now ?? Math.floor(Date.now() / 1000);
     const secret = randomBytes(32).toString("base64url");
-    await ctx.scope.shared.identities.startLink(ctx.scope.userId, hashOf(secret), now + LINK_INTENT_SECONDS, now);
+    await ctx.scope.shared.identities.startLink(ctx.scope.userId, sha256Hex(secret), now + LINK_INTENT_SECONDS, now);
     await recordAccountChange(ctx, { change: "google-link-started" });
     return { secret, expiresInSeconds: LINK_INTENT_SECONDS };
   },
@@ -350,7 +350,7 @@ export const completeGoogleLink = Object.assign(
     /* scope-audit: reaches the client directly because the session at this
        point is the GOOGLE one and names no user yet; the intent names the user. */
     const { shared } = globalScope();
-    const userId = await shared.identities.redeemLink(hashOf(input.secret), now);
+    const userId = await shared.identities.redeemLink(sha256Hex(input.secret), now);
     if (userId === undefined) return { linked: false, why: "no-intent" };
 
     const owner = await shared.identities.bySub(input.sub);

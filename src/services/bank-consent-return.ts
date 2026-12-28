@@ -15,13 +15,13 @@
    A MODULE OF ITS OWN because the proxy runs on every request and imports it:
    `./bank-connections.ts` would bring the importer and every Source adapter along.
 --------------------------------------------------------------------------- */
-import { createHash } from "node:crypto";
 import { CONSENT_CALLBACK_PATH } from "@/lib/aggregators/redirect";
 import { appCallback } from "@/lib/auth/app-handoff";
 import { globalScope } from "@/lib/scope";
+import { sha256Hex } from "@/lib/sha256";
 
 /** What is stored of a state. The raw value is only ever in the redirect. */
-export const hashConsentState = (state: string): string => createHash("sha256").update(state, "utf8").digest("hex");
+export const hashConsentState = (state: string): string => sha256Hex(state);
 
 /* An OAuth error code, as the bank sends one. Anything else is somebody's text, and no text
    travels to the app: `error_description` is dropped for the same reason. */

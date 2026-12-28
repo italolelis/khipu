@@ -1482,8 +1482,11 @@ export function createStore(userId: UserId, held?: Held): Store {
 
     /* --- #79 --- the Aggregator's application, Consents and consent states. */
     aggregator: aggregatorRepository(userId, onClient),
-    appSessions: appSessionRepository(userId, onClient),
     /* --- end #79 --- */
+
+    /* --- ADR-0045 --- the native apps signed in as this reader. */
+    appSessions: appSessionRepository(userId, onClient),
+    /* --- end ADR-0045 --- */
 
     /* --- wip/147-jobs --- */
     jobs: jobRepository(userId, onClient),
@@ -2541,10 +2544,15 @@ export function createGlobalStore(): GlobalStore {
       },
     },
 
-    /* ==================== ADR-0010 — WHO HOLDS THIS SECRET ===============
-       Found by hash, before any user is known. `../../domain/tokens.ts`. */
+    /* ==================== ADR-0045 — THE NATIVE APP ======================
+       Both asked before any user is known: whose App Session a token is
+       (`./app-sessions.ts`), and whether an app started a bank Consent, which
+       decides where the bank's answer goes (`./aggregator.ts`). */
     appSessionAuth: appSessionAuthRepository(onClient),
     consentReturns: consentReturnsRepository(onClient),
+
+    /* ==================== ADR-0010 — WHO HOLDS THIS SECRET ===============
+       Found by hash, before any user is known. `../../domain/tokens.ts`. */
     tokenAuth: {
       async byHash(hash: string): Promise<TokenCredential | undefined> {
         const [row] = await onClient((tx) => tx.select({

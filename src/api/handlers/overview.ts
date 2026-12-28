@@ -22,8 +22,7 @@ import { need, type Handler } from "../handler-types";
 import { signalToWire } from "./cashflow";
 import { typicalMonth, windowToWire } from "./money-flow";
 import { toWire as netWorthToWire } from "./net-worth";
-
-const NO_COST = "no price is recorded, so what missing this date costs is unknown";
+import { NO_DEADLINE_COST } from "./subscriptions";
 
 const PACE = { under: "UNDER", on: "ABOUT_TYPICAL", over: "OVER" } as const;
 
@@ -91,7 +90,7 @@ export const getOverview: Handler<"getOverview"> = async ({ ctx }) => {
         })),
         deadlines: nothing ? [] : data.pins.map((p) => ({
           date: p.date, name: p.name, urgent: p.urgent,
-          cost_of_missing: moneyFigure(p.cost ?? { withheld: NO_COST }, p.currency),
+          cost_of_missing: moneyFigure(p.cost ?? { withheld: NO_DEADLINE_COST }, p.currency),
         })),
       },
     },

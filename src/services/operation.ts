@@ -160,7 +160,8 @@ export const APP_SESSION_OPERATIONS: ReadonlySet<string> = new Set([
 /**
  * The owner at the keyboard (SESSION) or Khipu's own code (SYSTEM): the two Actors no
  * token stands behind. NOT EXPORTED: a guard written on it alone would refuse an App
- * Session what the list above allows, so every guard goes through `countsAsSession`.
+ * Session what the list above allows, so a guard goes through `countsAsSession`, or
+ * through `isWebOrSystem` where ADR-0045 keeps the act off the app too.
  */
 const isFirstParty = (actor: Actor): boolean => actor.kind === "SESSION" || actor.kind === "SYSTEM";
 
@@ -174,6 +175,13 @@ const isFirstParty = (actor: Actor): boolean => actor.kind === "SESSION" || acto
 export function countsAsSession(actor: Actor, operation: string): boolean {
   return isFirstParty(actor) || (actor.kind === "APP_SESSION" && APP_SESSION_OPERATIONS.has(operation));
 }
+
+/**
+ * Whether this is the reader in the web app, or Khipu's own code: for what ADR-0045 keeps
+ * web-only, where an App Session is refused as a token is. It takes no name, so nothing
+ * added to `APP_SESSION_OPERATIONS` can open what it guards.
+ */
+export const isWebOrSystem = (actor: Actor): boolean => isFirstParty(actor);
 
 /** The `sessionOnly` check. Also called directly by an Operation that must refuse before it calls out. */
 export function assertSession(actor: Actor, operation: string): void {

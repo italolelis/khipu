@@ -182,7 +182,7 @@ function nextLink(request: Request, cursor: string | null): { next?: string } {
 
 /* --------------------------------- the reads -------------------------------- */
 
-const NO_DEADLINE_COST = "no price is recorded, so what missing this date costs is unknown";
+export const NO_DEADLINE_COST = "no price is recorded, so what missing this date costs is unknown";
 
 export const getCommitmentForecast: Handler<"getCommitmentForecast"> = async ({ ctx }) => {
   const f = await getForecastOp(need(ctx), undefined);

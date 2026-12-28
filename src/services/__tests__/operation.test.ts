@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { scopeFor } from "@/lib/scope";
 import {
-  countsAsSession, covers, defineOperation, IDEMPOTENCY_TTL_SECONDS, IdempotencyKeyReused, OperationRefused,
+  countsAsSession, covers, defineOperation, IDEMPOTENCY_TTL_SECONDS, IdempotencyKeyReused, isWebOrSystem, OperationRefused,
   PermissionDenied, sessionContext, systemContext, type Actor, type Ctx, type RunOptions, type RunReport,
 } from "@/services/operation";
 
@@ -139,6 +139,9 @@ test("AN APP SESSION COUNTS AS A SESSION FOR THE LISTED OPERATIONS AND NO OTHER"
     await assert.rejects(listed({ scope, actor: forged(kind) }, undefined), PermissionDenied);
     assert.equal(countsAsSession(forged(kind), "connectSource"), false, kind);
   }
+  /* What stays web-only (ADR-0045): the app is refused, as every token is. */
+  assert.deepEqual([{ kind: "SESSION" }, { kind: "SYSTEM" }, app, forged("PAT"), forged("AUTH0_TOKEN"), forged("MYSTERY")]
+    .map((a) => isWebOrSystem(a as Actor)), [true, true, false, false, false, false]);
 });
 
 /* ------------------------------- idempotency ------------------------------ */
