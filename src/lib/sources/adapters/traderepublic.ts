@@ -100,6 +100,8 @@ export const tradeRepublicAdapter: SourceAdapter = {
   id: "traderepublic",
   name: "Trade Republic",
   kind: "csv",
+  country: "DE",
+  formats: ["csv"],
   category: "broker",
   description:
     "CSV transaction export covering the cash and securities accounts. Trades build " +
