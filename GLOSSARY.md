@@ -879,7 +879,7 @@ reporting the same account.
 ### Who is calling, and what they may do
 
 The words for the public API, settled in a grilling session before any code
-(ADR-0009, ADR-0010, ADR-0011). Most of them exist to keep apart things that the
+(ADR-0009, ADR-0010, ADR-0011, ADR-0045). Most of them exist to keep apart things that the
 usual API vocabulary lumps together: a token and the person behind it, a
 Permission and a Scope, a preview and a write.
 
@@ -900,8 +900,8 @@ Operation, an action is the UI's way of calling one, and the two are not
 one-to-one.
 
 **Actor**:
-Who an Operation was performed by: the reader in the browser, a token, or the
-app itself (a sync, a script). Every write records one. NOT THE SAME AS THE
+Who an Operation was performed by: the reader in the browser, a native app's App
+Session, a token, or Khipu itself (a sync, a script). Every write records one. NOT THE SAME AS THE
 USER. The user is whose data it is, and that never varies between Actors; the
 Actor is the instrument, and it is what an audit trail is for.
 _Avoid_: Caller, client, principal.
@@ -913,6 +913,15 @@ there is no administrator who can make one that does. It carries Permissions and
 always expires.
 _Avoid_: API key, which suggests a credential for an application rather than for
 a person.
+
+**App Session**:
+One device's sign-in to Khipu through a native app. The reader signs in the way they
+do on the web, and the app stays signed in until they sign that device out, stop using
+it for a month, or reach 90 days. It is always the reader who signed in, and holds
+every Permission. It counts as a session for adding and renewing banks, and for
+nothing else that is Session-only.
+_Avoid_: Device token, app token, mobile PAT. A Personal Access Token is made by hand,
+for something else to act as the reader; an App Session is the reader, on a phone.
 
 **Permission**:
 What a token may do, named per resource and per read or write. It narrows what
@@ -952,7 +961,8 @@ it is.
 An Operation no token may perform, whatever its Permissions: making or revoking
 tokens, changing the sign-in's email, password or two-factor, and saving the
 credentials of a Connection. A stolen token must not be able to lock its owner
-out, mint more of itself, or pass a bank password through a model.
+out, mint more of itself, or pass a bank password through a model. An App Session
+may perform the few that connect a bank, and none of the others.
 
 **Staged Import**:
 An Import whose Statement has been received and previewed, and not yet applied.

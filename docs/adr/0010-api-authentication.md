@@ -3,7 +3,8 @@
 Date: 2026-10-05
 
 Status: Accepted. Refined by ADR-0018: the configured sign-in provider, Auth0 or
-OIDC, is the root of trust.
+OIDC, is the root of trust. Refined by ADR-0045: a native app's App Session is a third
+bearer, and may call the Session-only Operations that ADR lists.
 
 ## Context
 
