@@ -28,6 +28,8 @@ import type { PaletteDirectory } from "@/lib/command-palette";
 import { getProfile, type Profile } from "@/lib/profile";
 import { computeOverview } from "@/lib/signals";
 import { moneyFlowWindow, type MoneyFlowWindow } from "@/lib/money-flow-read";
+import { PRESET_LABEL, type PresetKey } from "@/lib/overview-period";
+import { asPrinted, windowFlow, type MoneyFlow } from "@/lib/pillars";
 import { defineOperation, type Ctx } from "./operation";
 import { reviewQueueCount } from "./review";
 
@@ -42,19 +44,38 @@ export const getOverview = defineOperation({
   run: async (ctx: Ctx, _input: void): Promise<Overview> => computeOverview(ctx.scope),
 });
 
-export type { MoneyFlowWindow };
+export type { MoneyFlowWindow, PresetKey };
+
+/** Every preset a window can be picked by. */
+export const MONEY_FLOW_PRESETS = Object.keys(PRESET_LABEL) as PresetKey[];
+
+export type MoneyFlowRead = MoneyFlowWindow & {
+  flow: MoneyFlow; investTarget: number; currency: string;
+  /** `flow` in the whole units the tiles print; absent when there is nothing to measure. */
+  printed?: ReturnType<typeof asPrinted>;
+};
 
 /**
  * One timeframe of the overview's money flow: the window a query names, its
  * totals and its two charts, and the picker's calendar. Read when the window is
  * picked, never shipped ahead (`lib/money-flow-read.ts`).
+ *
+ * With it, what the tiles print from that window: the typical month against the reader's
+ * investing target (`flow`), in their reporting `currency`.
  */
 export const getMoneyFlow = defineOperation({
   name: "getMoneyFlow",
   permission: "khipu.read",
   kind: "read",
-  run: async (ctx: Ctx, input: { query: Record<string, string | string[] | undefined> }): Promise<MoneyFlowWindow> =>
-    moneyFlowWindow(ctx.scope, input.query),
+  run: async (ctx: Ctx, input: { query: Record<string, string | string[] | undefined> }): Promise<MoneyFlowRead> => {
+    const [window, profile] = await Promise.all([moneyFlowWindow(ctx.scope, input.query), getProfile(ctx.scope)]);
+    const investTarget = profile.preferences.targetSavingsRate;
+    const flow = windowFlow(window.resolved, window.view.year, investTarget);
+    return {
+      ...window, investTarget, currency: profile.currency, flow,
+      ...(flow.kind === "known" ? { printed: asPrinted(flow) } : {}),
+    };
+  },
 });
 
 /** Where a new reader is in getting set up. */
