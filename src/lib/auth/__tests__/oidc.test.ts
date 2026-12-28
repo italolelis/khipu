@@ -2,66 +2,14 @@
    resolution against the test store. The issuer signs tokens rather than
    mocking the verifier, so a forged identity must survive the actual protocol. */
 import assert from "node:assert/strict";
-import { createServer, type Server } from "node:http";
+import { createServer } from "node:http";
 import { after, test, mock } from "node:test";
-import { generateKeyPair, exportJWK, SignJWT } from "jose";
 import { NextRequest } from "next/server";
+import { listen, startFakeIssuer } from "./fake-issuer";
 
-async function listen(server: Server): Promise<string> {
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-  const addr = server.address();
-  if (!addr || typeof addr === "string") throw new Error("No address");
-  return `http://127.0.0.1:${addr.port}`;
-}
-const keys = await generateKeyPair("RS256");
-const jwk = { ...await exportJWK(keys.publicKey), kid: "test", alg: "RS256", use: "sig" };
-let issuer = "";
-let claimsOverride: Record<string, unknown> = {};
-let badSignature = false;
-let endSession: string | undefined;
-let discoveryReads = 0;
-let clientAuthMethod = "client_secret_post";
-// Claims served only from userinfo, as a provider that keeps its ID tokens minimal does.
-let userinfo: Record<string, unknown> | null = null;
-// An OAuth error the token endpoint answers with, as a provider refusing the client does.
-let tokenRefusal: { error: string; error_description: string } | null = null;
-const wrongKeys = await generateKeyPair("RS256");
-const codes = new Map<string, URLSearchParams>();
-const idp = createServer(async (req, res) => {
-  res.setHeader("content-type", "application/json");
-  if (req.url?.endsWith("/.well-known/openid-configuration")) {
-    discoveryReads++;
-    res.end(JSON.stringify({ issuer, end_session_endpoint: endSession, authorization_endpoint: `${issuer}/authorize`, token_endpoint: `${issuer}/token`,
-      jwks_uri: `${issuer}/jwks`, userinfo_endpoint: `${issuer}/userinfo`,
-      response_types_supported: ["code"], subject_types_supported: ["public"],
-      id_token_signing_alg_values_supported: ["RS256"], token_endpoint_auth_methods_supported: [clientAuthMethod] }));
-  } else if (req.url?.endsWith("/jwks")) res.end(JSON.stringify({ keys: [jwk] }));
-  else if (req.url?.endsWith("/userinfo")) {
-    if (req.headers.authorization !== "Bearer discard-me" || !userinfo) { res.writeHead(401); res.end("{}"); return; }
-    res.end(JSON.stringify(userinfo));
-  }
-  else if (req.url?.endsWith("/token")) {
-    let body = "";
-    for await (const chunk of req) body += chunk;
-    const params = new URLSearchParams(body);
-    if (clientAuthMethod === "client_secret_basic" && !req.headers.authorization?.startsWith("Basic ")) {
-      res.writeHead(401); res.end('{}'); return;
-    }
-    if (tokenRefusal) { res.writeHead(400); res.end(JSON.stringify(tokenRefusal)); return; }
-    const auth = codes.get(params.get("code") ?? "");
-    if (!auth) { res.writeHead(400); res.end('{}'); return; }
-    codes.delete(params.get("code")!);
-    const { createHash } = await import("node:crypto");
-    assert.equal(createHash("sha256").update(params.get("code_verifier")!).digest("base64url"), auth.get("code_challenge"));
-    const token = await new SignJWT({ nonce: auth.get("nonce"), email: "reader@example.test", email_verified: true,
-      name: "Reader", auth_time: Math.floor(Date.now() / 1000), ...claimsOverride }).setProtectedHeader({ alg: "RS256", kid: "test" })
-      .setSubject(String(claimsOverride.sub ?? "reader")).setIssuer(String(claimsOverride.iss ?? issuer)).setAudience(String(claimsOverride.aud ?? "khipu")).setIssuedAt().setExpirationTime(typeof claimsOverride.exp === "number" ? claimsOverride.exp : "5m").sign(badSignature ? wrongKeys.privateKey : keys.privateKey);
-    res.end(JSON.stringify({ access_token: "discard-me", token_type: "Bearer", id_token: token }));
-  } else { res.writeHead(404); res.end('{}'); }
-});
-issuer = await listen(idp);
+const provider = await startFakeIssuer();
 Object.assign(process.env, { AUTH0_DOMAIN: "", AUTH0_CLIENT_ID: "", AUTH0_CLIENT_SECRET: "",
-  OIDC_ISSUER: issuer, OIDC_CLIENT_ID: "khipu", OIDC_CLIENT_SECRET: "secret",
+  OIDC_ISSUER: provider.url, OIDC_CLIENT_ID: "khipu", OIDC_CLIENT_SECRET: "secret",
   OIDC_SESSION_SECRET: "a-test-secret-long-enough-for-encryption", APP_BASE_URL: "https://khipu.test" });
 /* Each scenario models a separate deployment, so the configuration is re-read from
    process.env on every call instead of the once-per-process answer production keeps.
@@ -91,7 +39,7 @@ const app = createServer(async (req, res) => {
   } catch (error) { res.writeHead(500); res.end(String(error)); }
 });
 const base = await listen(app);
-after(() => { idp.close(); app.close(); });
+after(() => { provider.close(); app.close(); });
 const visit = (path: string, cookie = "", mode = "navigate") =>
   fetch(`${base}${path}`, { redirect: "manual", headers: { cookie, "x-test-fetch-mode": mode } });
 const cookieOf = (res: Response) => res.headers.getSetCookie().map(c => c.split(";")[0]).join("; ");
@@ -100,7 +48,7 @@ test("login redirects with PKCE S256, state, nonce and the ordinary max_age", as
   const res = await visit("/auth/login?returnTo=%2Faccount");
   assert.equal(res.status, 307);
   const url = new URL(res.headers.get("location")!);
-  assert.equal(url.origin, issuer);
+  assert.equal(url.origin, provider.url);
   assert.equal(url.searchParams.get("code_challenge_method"), "S256");
   assert.ok(url.searchParams.get("state"));
   assert.ok(url.searchParams.get("nonce"));
@@ -112,7 +60,7 @@ async function login(returnTo = "/account", query = "") {
   const start = await visit(`/auth/login?returnTo=${encodeURIComponent(returnTo)}${query}`);
   const auth = new URL(start.headers.get("location")!).searchParams;
   const code = crypto.randomUUID();
-  codes.set(code, auth);
+  provider.codes.set(code, auth);
   const response = await visit(`/auth/callback?code=${code}&state=${auth.get("state")}`, cookieOf(start));
   return response;
 }
@@ -146,13 +94,13 @@ test("callback establishes an encrypted secure session, returns safely, and reso
 
 for (const [name, changes] of Object.entries({ issuer: { iss: "https://evil.test" }, audience: { aud: "other" }, nonce: { nonce: "wrong" }, expiry: { exp: 1 }, signature: {} })) {
   test(`a token with wrong ${name} is refused without a session`, async () => {
-    claimsOverride = changes;
-    badSignature = name === "signature";
+    provider.claims = changes;
+    provider.badSignature = name === "signature";
     const response = await login();
       assert.equal(response.status, 502);
       assert.ok(!cookieOf(response).includes("__Host-khipu-oidc="));
-    claimsOverride = {};
-    badSignature = false;
+    provider.claims = {};
+    provider.badSignature = false;
   });
 }
 
@@ -165,7 +113,7 @@ test("two sign-ins started together both complete", async () => {
     const start = await visit("/auth/login?returnTo=%2Faccount");
     const auth = new URL(start.headers.get("location")!).searchParams;
     const code = crypto.randomUUID();
-    codes.set(code, auth);
+    provider.codes.set(code, auth);
     return { cookie: cookieOf(start), code, state: auth.get("state") };
   };
   const first = await startOf();
@@ -194,19 +142,19 @@ test("state mismatch and a callback with no transaction are refused", async t =>
 test("known subjects keep signing in when email confirmation changes", async () => {
   requestCookie = cookieOf(await login());
   const id = await current.currentUserId();
-  claimsOverride = { email_verified: false };
+  provider.claims = { email_verified: false };
   requestCookie = cookieOf(await login());
   assert.deepEqual(await current.currentSignIn(), { status: "signed-in", userId: id });
   // Absent from the ID token AND from userinfo: the provider does not say, so it is false.
-  claimsOverride = { email_verified: undefined };
-  userinfo = { sub: "reader" };
+  provider.claims = { email_verified: undefined };
+  provider.userinfo = { sub: "reader" };
   requestCookie = cookieOf(await login());
   assert.deepEqual(await current.currentSignIn(), { status: "signed-in", userId: id });
-  userinfo = null;
-  claimsOverride = { sub: "unconfirmed-new", email_verified: false };
+  provider.userinfo = null;
+  provider.claims = { sub: "unconfirmed-new", email_verified: false };
   requestCookie = cookieOf(await login());
   assert.deepEqual(await current.currentSignIn(), { status: "waiting", email: "reader@example.test" });
-  claimsOverride = {};
+  provider.claims = {};
   const { globalScope } = await import("@/lib/scope");
   await globalScope().shared.identities.remove(id);
 });
@@ -214,7 +162,7 @@ test("known subjects keep signing in when email confirmation changes", async () 
 test("a stale proof refuses token creation; a fresh one mints a Personal Access Token the API accepts under OIDC, and a provider token is refused", async () => {
   const { createToken } = await import("@/services/tokens");
   const { sessionContext } = await import("@/services/operation");
-  claimsOverride = { auth_time: Math.floor(Date.now() / 1000) - 31 * 86400 };
+  provider.claims = { auth_time: Math.floor(Date.now() / 1000) - 31 * 86400 };
   const stale = await login();
   assert.equal(stale.status, 307);
   requestCookie = cookieOf(stale);
@@ -227,7 +175,7 @@ test("a stale proof refuses token creation; a fresh one mints a Personal Access 
   const params = new URL(start.headers.get("location")!).searchParams;
   assert.equal(params.get("prompt"), "login");
   assert.equal(params.get("max_age"), "0");
-  claimsOverride = {};
+  provider.claims = {};
   requestCookie = cookieOf(await login("/account", "&prompt=login&max_age=0"));
   const token = await createToken(sessionContext(scope), { signIn: await current.currentSignInProof(), name: "test", permissions: ["khipu.read"] });
   const { callApi } = await import("@/api/__tests__/harness");
@@ -239,20 +187,20 @@ test("a stale proof refuses token creation; a fresh one mints a Personal Access 
 test("the same email or subject at another issuer never joins another user", async () => {
   requestCookie = cookieOf(await login());
   const first = await current.currentUserId();
-  const previous = issuer;
-  issuer += "/another";
-  process.env.OIDC_ISSUER = issuer;
+  const previous = provider.url;
+  provider.url += "/another";
+  process.env.OIDC_ISSUER = provider.url;
   requestCookie = cookieOf(await login());
   const second = await current.currentUserId();
   assert.notEqual(first, second);
-  claimsOverride = { sub: "another-reader" };
+  provider.claims = { sub: "another-reader" };
   requestCookie = cookieOf(await login());
   const third = await current.currentUserId();
   assert.notEqual(third, second);
   assert.notEqual(third, first);
-  claimsOverride = {};
-  issuer = previous;
-  process.env.OIDC_ISSUER = issuer;
+  provider.claims = {};
+  provider.url = previous;
+  process.env.OIDC_ISSUER = provider.url;
   const { globalScope } = await import("@/lib/scope");
   for (const id of [first, second, third]) await globalScope().shared.identities.remove(id);
 });
@@ -264,12 +212,12 @@ test("the same email or subject at another issuer never joins another user", asy
 test("the configured issuer's spelling never splits a reader into two users", async () => {
   requestCookie = cookieOf(await login());
   const first = await current.currentUserId();
-  process.env.OIDC_ISSUER = `${issuer}/`;
+  process.env.OIDC_ISSUER = `${provider.url}/`;
   const response = await login();
   assert.equal(response.status, 307, await response.clone().text());
   requestCookie = cookieOf(response);
   assert.equal(await current.currentUserId(), first);
-  process.env.OIDC_ISSUER = issuer;
+  process.env.OIDC_ISSUER = provider.url;
   const { globalScope } = await import("@/lib/scope");
   await globalScope().shared.identities.remove(first);
 });
@@ -279,8 +227,8 @@ test("the configured issuer's spelling never splits a reader into two users", as
    from the ID token alone, every first sign-in there would be "check your inbox". The access
    token is used for that one request during the callback and then dropped, like the rest. */
 test("claims the ID token omits are read from userinfo, so a minimal ID token still signs in", async () => {
-  claimsOverride = { sub: "minimal-reader", email: undefined, email_verified: undefined, name: undefined };
-  userinfo = { sub: "minimal-reader", email: "minimal@example.test", email_verified: true, name: "Min" };
+  provider.claims = { sub: "minimal-reader", email: undefined, email_verified: undefined, name: undefined };
+  provider.userinfo = { sub: "minimal-reader", email: "minimal@example.test", email_verified: true, name: "Min" };
   try {
     requestCookie = cookieOf(await login());
     const result = await current.currentSignIn();
@@ -290,8 +238,8 @@ test("claims the ID token omits are read from userinfo, so a minimal ID token st
       await globalScope().shared.identities.remove(result.userId);
     }
   } finally {
-    claimsOverride = {};
-    userinfo = null;
+    provider.claims = {};
+    provider.userinfo = null;
   }
 });
 
@@ -302,18 +250,18 @@ test("a userinfo failure is an unconfirmed email, not a failed sign-in", async t
   t.mock.method(console, "error", () => {});
   requestCookie = cookieOf(await login());
   const known = await current.currentUserId();
-  claimsOverride = { email_verified: undefined };
-  userinfo = null; // the fake answers 401
+  provider.claims = { email_verified: undefined };
+  provider.userinfo = null; // the fake answers 401
   try {
     const again = await login();
     assert.equal(again.status, 307, await again.clone().text());
     requestCookie = cookieOf(again);
     assert.deepEqual(await current.currentSignIn(), { status: "signed-in", userId: known });
-    claimsOverride = { sub: "userinfo-down", email_verified: undefined };
+    provider.claims = { sub: "userinfo-down", email_verified: undefined };
     requestCookie = cookieOf(await login());
     assert.equal((await current.currentSignIn()).status, "waiting");
   } finally {
-    claimsOverride = {};
+    provider.claims = {};
   }
   const { globalScope } = await import("@/lib/scope");
   await globalScope().shared.identities.remove(known);
@@ -322,8 +270,8 @@ test("a userinfo failure is an unconfirmed email, not a failed sign-in", async t
 /* AN EMAIL AND ITS FLAG COME FROM ONE SOURCE (khipu-private#395 review, round 7). Pairing the ID token's
    address with userinfo's `email_verified` would vouch for an address userinfo never confirmed. */
 test("when userinfo decides email_verified, the email shown is userinfo's too", async () => {
-  claimsOverride = { sub: "paired-reader", email: "token@example.test", email_verified: undefined };
-  userinfo = { sub: "paired-reader", email: "userinfo@example.test", email_verified: true };
+  provider.claims = { sub: "paired-reader", email: "token@example.test", email_verified: undefined };
+  provider.userinfo = { sub: "paired-reader", email: "userinfo@example.test", email_verified: true };
   try {
     requestCookie = cookieOf(await login());
     assert.deepEqual(await current.currentProviderProfile(), { email: "userinfo@example.test", emailVerified: true });
@@ -333,8 +281,8 @@ test("when userinfo decides email_verified, the email shown is userinfo's too", 
       await globalScope().shared.identities.remove(result.userId);
     }
   } finally {
-    claimsOverride = {};
-    userinfo = null;
+    provider.claims = {};
+    provider.userinfo = null;
   }
 });
 
@@ -343,9 +291,9 @@ test("when userinfo decides email_verified, the email shown is userinfo's too", 
    links say "your sign-in provider", so they go to the provider's own site, its origin. */
 test("pages link to the provider's site, not its issuer identifier", () => {
   const previous = process.env.OIDC_ISSUER;
-  process.env.OIDC_ISSUER = `${issuer}/realms/khipu`;
+  process.env.OIDC_ISSUER = `${provider.url}/realms/khipu`;
   try {
-    assert.deepEqual(current.signInProvider(), { mode: "oidc", home: `${new URL(issuer).origin}/` });
+    assert.deepEqual(current.signInProvider(), { mode: "oidc", home: `${new URL(provider.url).origin}/` });
   } finally {
     process.env.OIDC_ISSUER = previous;
   }
@@ -355,24 +303,24 @@ test("logout clears the session and uses endpoint, configured URL, then sign-in"
   const local = await visit("/auth/logout");
   assert.equal(local.headers.get("location"), "https://khipu.test/login");
   assert.match(local.headers.get("set-cookie")!, /__Host-khipu-oidc=;.*Max-Age=0/i);
-  process.env.OIDC_LOGOUT_URL = `${issuer}/logout`;
-  assert.equal((await visit("/auth/logout")).headers.get("location"), `${issuer}/logout`);
-  const previous = issuer;
-  issuer += "/logout-provider";
-  process.env.OIDC_ISSUER = issuer;
-  endSession = `${issuer}/end-session`;
+  process.env.OIDC_LOGOUT_URL = `${provider.url}/logout`;
+  assert.equal((await visit("/auth/logout")).headers.get("location"), `${provider.url}/logout`);
+  const previous = provider.url;
+  provider.url += "/logout-provider";
+  process.env.OIDC_ISSUER = provider.url;
+  provider.endSession = `${provider.url}/end-session`;
   const endpoint = new URL((await visit("/auth/logout")).headers.get("location")!);
   assert.equal(endpoint.pathname, "/logout-provider/end-session");
   assert.equal(endpoint.searchParams.get("post_logout_redirect_uri"), "https://khipu.test/login");
   assert.equal(endpoint.searchParams.has("id_token_hint"), false);
   assert.equal(endpoint.searchParams.get("client_id"), "khipu");
-  const reads = discoveryReads;
+  const reads = provider.discoveryReads;
   await visit("/auth/login");
-  assert.equal(discoveryReads, reads, "discovery is reused");
-  issuer = previous;
-  process.env.OIDC_ISSUER = issuer;
+  assert.equal(provider.discoveryReads, reads, "discovery is reused");
+  provider.url = previous;
+  process.env.OIDC_ISSUER = provider.url;
   delete process.env.OIDC_LOGOUT_URL;
-  endSession = undefined;
+  provider.endSession = undefined;
 });
 
 test("provider outages say what failed; signup redirects to login", async () => {
@@ -382,7 +330,7 @@ test("provider outages say what failed; signup redirects to login", async () => 
   const response = await visit("/auth/login");
   assert.equal(response.status, 502);
   assert.match(await response.text(), /provider may be unreachable/);
-  process.env.OIDC_ISSUER = issuer;
+  process.env.OIDC_ISSUER = provider.url;
 });
 
 test("contradictory and incomplete startup configuration refuses requests", async () => {
@@ -398,7 +346,7 @@ test("contradictory and incomplete startup configuration refuses requests", asyn
 
 test("missing auth_time is no recent proof, even after an explicit prompt=login (X-cf56ff1970)", async () => {
   const { isRecent } = await import("@/lib/auth/recent-sign-in");
-  claimsOverride = { auth_time: undefined };
+  provider.claims = { auth_time: undefined };
   requestCookie = cookieOf(await login());
   let proof = await current.currentSignInProof();
   assert.equal(proof.auth === "on" && isRecent(proof.signedInAt), false);
@@ -411,7 +359,7 @@ test("missing auth_time is no recent proof, even after an explicit prompt=login 
   const id = await current.currentUserId();
   const { globalScope } = await import("@/lib/scope");
   await globalScope().shared.identities.remove(id);
-  claimsOverride = {};
+  provider.claims = {};
 });
 
 /* THE SESSION COOKIE IS RE-ISSUED ONLY WHEN IT IS DUE (khipu-private#395 review, round 11). Re-sealed on every
@@ -477,11 +425,11 @@ test("tampered cookies are anonymous; rolling expiry is one day and never extend
    them the log said only that something failed. Neither field carries a token. */
 test("a provider's refusal of the token request is logged with its OAuth reason", async t => {
   const logged = t.mock.method(console, "error", () => {});
-  tokenRefusal = { error: "invalid_client", error_description: "client authentication failed" };
+  provider.tokenRefusal = { error: "invalid_client", error_description: "client authentication failed" };
   try {
     assert.equal((await login()).status, 502);
   } finally {
-    tokenRefusal = null;
+    provider.tokenRefusal = null;
   }
   const lines = logged.mock.calls.map((call) => call.arguments.join(" "));
   assert.ok(lines.some((line) => /invalid_client/.test(line) && /client authentication failed/.test(line)), lines.join("\n"));
@@ -508,12 +456,12 @@ test("a reader the provider refuses is told so, offered sign-out, and the reason
 });
 
 test("providers advertising basic client authentication can sign in", async () => {
-  const previous = issuer;
-  issuer += "/basic";
-  process.env.OIDC_ISSUER = issuer;
-  clientAuthMethod = "client_secret_basic";
+  const previous = provider.url;
+  provider.url += "/basic";
+  process.env.OIDC_ISSUER = provider.url;
+  provider.clientAuthMethod = "client_secret_basic";
   try { assert.equal((await login()).status, 307); }
-  finally { issuer = previous; process.env.OIDC_ISSUER = issuer; clientAuthMethod = "client_secret_post"; }
+  finally { provider.url = previous; process.env.OIDC_ISSUER = provider.url; provider.clientAuthMethod = "client_secret_post"; }
 });
 
 

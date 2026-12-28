@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import { after, mock, test } from "node:test";
+import { randomUUID } from "node:crypto";
+import { NextRequest } from "next/server";
+import { appRequest, codeGrant, outcomeOf, passed, tokenRequest, type Tokens } from "./app-sign-in";
+
+/* ---------------------------------------------------------------------------
+   A NATIVE APP AND A KHIPU WITH NO SIGN-IN (ADR-0045 § Single-user mode): straight back with a
+   code and no page, on the names this Khipu answers to and no other.
+
+   The shared test store holds many users, and this mode is defined by there being one, so "the
+   sole user" is answered by a stub; everything after that question is real.
+--------------------------------------------------------------------------- */
+
+for (const name of Object.keys(process.env)) if (/^(AUTH0|OIDC)_/.test(name)) delete process.env[name];
+const EXPORTS_KEY = Number(process.versions.node.split(".")[0]) >= 23 ? "exports" : "namedExports";
+const real = await import("@/lib/scope");
+const scope = real.scopeFor(randomUUID());
+await scope.store.users.ensure({});
+after(() => real.globalScope().shared.identities.remove(scope.userId));
+mock.module("@/lib/scope", { [EXPORTS_KEY]: {
+  ...real,
+  globalScope: () => {
+    const { shared } = real.globalScope();
+    const identities = new Proxy(shared.identities, {
+      get: (target, key) => (key === "ensureSole" ? async () => ({ id: scope.userId }) : Reflect.get(target, key)),
+    });
+    return { shared: new Proxy(shared, { get: (target, key) => (key === "identities" ? identities : Reflect.get(target, key)) }) };
+  },
+} } as unknown as Parameters<typeof mock.module>[1]);
+
+const { proxy } = await import("@/proxy");
+const { GET: authorize } = await import("@/app/oauth/authorize/route");
+const { POST: token } = await import("@/app/oauth/token/route");
+const { callApi } = await import("@/api/__tests__/harness");
+
+const ORIGIN = "http://localhost:3000";
+const at = (origin: string, path: string) =>
+  new NextRequest(`${origin}${path}`, { headers: { host: new URL(origin).host } });
+
+test("NO SIGN-IN PAGE: one redirect, a code, and tokens the API takes", async () => {
+  const app = appRequest();
+  const request = at(ORIGIN, app.path);
+  assert.ok(passed(await proxy(request)));
+  const code = outcomeOf(await authorize(request), app.state).get("code")!;
+
+  const exchange = tokenRequest(ORIGIN, codeGrant(code, app.verifier));
+  assert.ok(passed(await proxy(exchange)));
+  const tokens = await (await token(exchange)).json() as Tokens;
+  const r = await callApi("GET", "/api/profile", { headers: { authorization: `Bearer ${tokens.access_token}` } });
+  assert.equal(r.status, 200);
+  assert.equal((await scope.store.appSessions.list())[0]!.signInMode, "single-user");
+});
+
+test("A REBOUND NAME REACHES NEITHER ROUTE", async () => {
+  const evil = "http://attacker.example:3000";
+  assert.equal((await proxy(at(evil, appRequest().path))).status, 421);
+  assert.equal((await proxy(tokenRequest(evil, codeGrant("x", "v".repeat(43))))).status, 421);
+  assert.equal((await proxy(tokenRequest(ORIGIN, codeGrant("x", "v".repeat(43)), { origin: evil }))).status, 421);
+});

@@ -32,9 +32,9 @@
    `{ ok:false, message }`, the API will return Problem JSON). Anything that is
    not an `OperationRefused` is a bug and propagates.
 
-   THE ACTOR IS A UNION THAT IS MEANT TO GROW. Today `SESSION` and `SYSTEM`;
-   `PAT` and `AUTH0_TOKEN` (ADR-0010) slot in by adding a member and one `case`
-   in `permissionsOf`, which ends in a `never` check so the compiler lists the
+   THE ACTOR IS A UNION THAT IS MEANT TO GROW. `SESSION` and `SYSTEM` came first;
+   `PAT` and `AUTH0_TOKEN` (ADR-0010) and `APP_SESSION` (ADR-0045) each slotted in by
+   adding a member and one `case` in `permissionsOf`, which ends in a `never` check so the compiler lists the
    place that must learn about it. At runtime a kind nobody taught this file
    about holds NO Permission — failing open on an Actor this file has never
    heard of is the one failure here that nobody would see.
@@ -130,7 +130,17 @@ export type Auth0TokenActor = {
   /** The token's `exp`, Unix seconds. Optional only so a test can forge an Actor without one. */
   expiresAt?: number;
 };
-export type Actor = SessionActor | SystemActor | PatActor | Auth0TokenActor;
+/**
+ * A native app's App Session (ADR-0045): the reader, on one device, so it holds every
+ * Permission. `id` is which device. IT IS NOT FIRST-PARTY (`isFirstParty`): a phone is
+ * lost more often than a laptop, so what only the web may do stays refused to it.
+ */
+export type AppSessionActor = {
+  kind: "APP_SESSION"; id: string;
+  /** When the access token it called with runs out, Unix seconds. */
+  expiresAt?: number;
+};
+export type Actor = SessionActor | SystemActor | PatActor | Auth0TokenActor | AppSessionActor;
 
 /** What a context carries into every Operation. */
 export type Ctx = { scope: Scope; actor: Actor };
@@ -156,6 +166,7 @@ function permissionsOf(actor: Actor): "ALL" | readonly Permission[] {
   switch (actor.kind) {
     case "SESSION":
     case "SYSTEM":
+    case "APP_SESSION":
       return "ALL";
     case "PAT":
     case "AUTH0_TOKEN":
@@ -366,8 +377,8 @@ export function defineOperation<I, O>(spec: OperationSpec<I, O>): Operation<I, O
         if (!spec.changed || spec.changed(out)) {
           await tx.store.audit.record({
             actor: ctx.actor.kind,
-            /* WHICH token, so revoking one comes with a list of what it did. */
-            actorId: ctx.actor.kind === "PAT" ? ctx.actor.id
+            /* WHICH token or device, so revoking one comes with a list of what it did. */
+            actorId: ctx.actor.kind === "PAT" || ctx.actor.kind === "APP_SESSION" ? ctx.actor.id
               : ctx.actor.kind === "AUTH0_TOKEN" ? ctx.actor.clientId : null,
             operation: spec.name,
             target: spec.target?.(input, out) ?? null,

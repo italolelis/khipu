@@ -145,8 +145,8 @@ export const revokeAllTokens = defineOperation({
 });
 
 export type CallerDescription = {
-  kind: "PAT" | "AUTH0_TOKEN";
-  /** A PAT's name; null for an Auth0 token, which has none. */
+  kind: "PAT" | "AUTH0_TOKEN" | "APP_SESSION";
+  /** A PAT's name or an App Session's device; null for an Auth0 token, which has none. */
   name: string | null;
   permissions: readonly Permission[];
   /** Unix seconds. */
@@ -178,6 +178,13 @@ export async function describeCaller(ctx: Ctx): Promise<CallerDescription> {
     if (!row) throw new OperationRefused("No such token.");
     return {
       kind: "PAT", name: row.name, permissions: actor.permissions as readonly Permission[], expiresAt: row.expiresAt,
+    };
+  }
+  if (actor.kind === "APP_SESSION") {
+    const row = await ctx.scope.store.appSessions.find(actor.id);
+    if (!row) throw new OperationRefused("No such App Session.");
+    return {
+      kind: "APP_SESSION", name: row.deviceName, permissions: ALL_PERMISSIONS, expiresAt: actor.expiresAt ?? row.expiresAt,
     };
   }
   throw new OperationRefused("Only a token can be described; this caller is not one.");
