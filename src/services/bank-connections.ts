@@ -337,6 +337,9 @@ function reasonOfVendorFailure(e: unknown): BankConsentReason {
   }
 }
 
+/* NOT WHAT THE WEB SAYS: the callback redirects with the reason's code, and Connections has its own
+   sentence for it, which says where to start again (`components/settings/bank-model.ts`). This one is
+   the API's `detail`, so it names no page an app does not have. */
 const STATE_REFUSED =
   "This bank link is not valid: it was already used, it is more than thirty minutes old, or it was not started here. Start again.";
 

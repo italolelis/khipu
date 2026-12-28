@@ -136,7 +136,7 @@ generic problem for its status.
 
 ## bank-consent-state-invalid
 
-**422. This bank permission link is no longer valid.** The `state` was already used, is more than thirty minutes old, or was not started by you. The answer is the same for all three.
+**422. This bank permission link is no longer valid.** The `state` was already used, is more than thirty minutes old, or was not started here, by you and from this Khipu. The answer is the same for all three.
 
 *What to do:* Start again with `POST /bank-consents`.
 

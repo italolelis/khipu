@@ -168,8 +168,10 @@ as the one that refuses before `connectSource` contacts the bank, must ask the s
 phone. It names no id, so it can reach no other device.
 
 **Everything else Session-only stays web-only:** creating, listing and revoking PATs;
-listing App Sessions and ending others; the bank application and its key; account
-security, "sign out everywhere" included; and a Subscription's cancellation link. A stolen
+listing App Sessions and ending others; storing, making, replacing or removing the bank
+application's key; account security, "sign out everywhere" included; and a Subscription's
+cancellation link. The rest of the bank application, its id and its Test, was never
+Session-only: it takes `khipu.sources.write`, which an App Session holds. A stolen
 phone must not be able to mint a longer-lived credential, lock its owner out, or
 replace the key every bank read is signed with. Adding to the list is a reviewed change.
 
