@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { Section } from "@/components/ui/section";
 import { Stat } from "@/components/ui/stat";
@@ -14,13 +14,13 @@ import { coinUnits, money, pct } from "@/lib/format";
 import { Money } from "@/components/ui/money";
 import { cn } from "@/lib/utils";
 import { useDateFormat } from "@/components/ui/date-format";
-import { coinTotals, holdingLine, listNames as names, noLineReason, rangeBars, type CoinRow } from "@/lib/coin-view";
-import { readLine, TABLE_RANGE, type LiveBar, type LiveCoin } from "@/lib/prices/kraken-live";
 import {
-  axisTick, clock, CRYPTO_WAITING, RANGE_AXIS, RANGE_KEYS, RANGE_LABEL, type RangeKey,
-} from "@/lib/time-range";
+  coinLine, coinTotals, holdingLine, type FeedState, listNames as names, noLineReason, readChange, type CoinRow,
+} from "@/lib/coin-view";
+import type { LiveAnswer } from "@/lib/prices/yahoo-live";
+import { axisTick, clock, RANGE_AXIS, RANGE_KEYS, RANGE_LABEL, type RangeKey } from "@/lib/time-range";
 import { rangeViews } from "./time-range-options";
-import type { FeedStatus, LiveFeed } from "./use-live-feed";
+import { useLivePrices } from "./use-live-prices";
 
 /* ---------------------------------------------------------------------------
    THE COINS: a chart, and what is held — under a hero that says what it is
@@ -35,7 +35,7 @@ import type { FeedStatus, LiveFeed } from "./use-live-feed";
    THE CHART OPENS ON THE WHOLE HOLDING — every coin's quantity at its price,
    summed — because "how are my coins moving" is the question a reader arrives
    with, and one coin's price is the follow-up. A row click charts that coin;
-   "All coins" goes back. `holdingLine` argues what each point may include.
+   "All coins" goes back. `sumLive` argues what each point may include.
 
    AND IT IS TODAY'S HOLDING, NOT A RECORD. Each point is the quantities held now
    at that moment's prices — AGENTS.md's "returns need trade history, not
@@ -48,11 +48,13 @@ import type { FeedStatus, LiveFeed } from "./use-live-feed";
    buttons today and a wrapped wall of thirty the day the holdings grow; rows
    page at ten, filter, and sort.
 
-   EVERY RANGE, ONE SUBSCRIPTION. `kraken-live.ts` folds the socket's one-minute
-   bars into each, and `time-range.ts` names them: the control, its icons, the
-   axis and the waiting phrase are the shared ones. The table's sparkline and
-   change are always the table range, so a column means one thing whichever
-   range the chart is on.
+   THE PRICES ARE THE SERVER'S, checked every thirty seconds, and never called
+   a stream. The table's sparkline, price and change always read the Day, so a
+   column means one thing whichever range the chart is on; the chart reads the
+   chosen range, and on a Day it reuses the table's poll. `time-range.ts` names
+   the ranges: the control, its icons, the axis and the waiting phrase are the
+   shared ones. A coin's newest price carries the time it was READ, so it is
+   worded that way and not as a trade.
 
    WHAT YOU PAID IS ON THE CHART, as a dashed line — the cost of the coins on the
    line, or one coin's average cost. When it is outside the range drawn it is
@@ -66,71 +68,54 @@ const NARROW_AXIS = 10;
 /** Rows per page. The table is bounded by coins bought, not by time, so the browser pages it. */
 const PAGE = 10;
 
-/**
- * Everything a status means, in one place: the mark beside the heading, its
- * tone, and the reason a figure gives when there is none.
- */
-const STATUS: Record<FeedStatus, { label: string; tone: Tone; reason: string }> = {
-  connecting: { label: "Connecting", tone: "muted", reason: "waiting for the first live price" },
-  live: { label: "Live", tone: "pos", reason: "waiting for the first live price" },
-  reconnecting: { label: "Reconnecting", tone: "muted", reason: "live connection lost, reconnecting" },
-  unsupported: { label: "Unavailable here", tone: "muted", reason: "this browser cannot open a live connection" },
-};
-
 /** Outside the component, so the sparkline's memo sees the same function every render. */
-const closeOf = (b: LiveBar) => b.close;
+const priceOf = (p: { price: number }) => p.price;
 
-export function LiveCoins({ rows, feed, pairKey, currency, children }: {
-  /** One row per coin, from `coinRows` over the same feed — the hero reads the same rows. */
+export function LiveCoins({ rows, day, error, currency, children }: {
+  /** One row per coin, from `coinRows` over the same answer — the hero reads the same rows. */
   rows: CoinRow[];
-  feed: LiveFeed;
-  /** Every live pair, largest holding first, comma-joined. */
-  pairKey: string;
+  /** The Day answer the reading polls, and its failure if the last ask failed. */
+  day: LiveAnswer | null;
+  error: string | null;
   currency: string;
   /** Rendered under the table — the lots. */
   children?: ReactNode;
 }) {
-  const { state, status, connection, seed } = feed;
   const [chosen, setChosen] = useState<string | null>(null);
-  const [range, setRange] = useState<RangeKey>(TABLE_RANGE);
+  const [range, setRange] = useState<RangeKey>("day");
 
   /* `null` is the whole holding, which is where the chart opens. */
-  const charted = chosen ? rows.find((r) => r.pair === chosen) : undefined;
-  const chartPairs = charted ? charted.pair! : pairKey;
+  const charted = chosen ? rows.find((r) => r.key === chosen) : undefined;
+  const hasCoins = rows.some((r) => r.ticker);
 
-  /* THE CHART'S OWN RANGE. The feed seeds the table's range for every coin; any
-     other is seeded only for what the chart shows — one coin, or every coin for
-     the whole holding — and the feed skips what this connection already holds. */
-  useEffect(() => {
-    if (!chartPairs || range === TABLE_RANGE || connection === 0) return;
-    const aborts = new AbortController();
-    seed(chartPairs.split(","), range, aborts.signal);
-    return () => aborts.abort();
-  }, [chartPairs, range, connection, seed]);
+  /* A DAY IS THE POLL THE READING ALREADY RUNS; asking twice would be the same
+     answer twice. Any other range is polled only while the chart shows it. */
+  const other = useLivePrices(range !== "day" && hasCoins ? range : null);
+  const chart = range === "day" ? { answer: day, error } : other;
+
+  const excluded = rows.filter((r) => r.excluded);
 
   return (
     <Section
       title="Holdings"
       description="Quantities are in coin units, not shares. Choose a coin to chart it."
     >
-      {pairKey && (
+      {hasCoins && (
         <Charted
-          subject={charted
-            ? { kind: "coin", row: charted, live: state[charted.pair!] }
-            : { kind: "all", rows, state }}
+          rows={rows} charted={charted} answer={chart.answer} error={chart.error}
           range={range} onRange={setRange} onAll={() => setChosen(null)}
-          currency={currency} status={status}
+          currency={currency}
         />
       )}
 
-      <div className={cn(pairKey && "mt-5")}>
+      <div className={cn(hasCoins && "mt-5")}>
         <DataTable
           rows={rows}
           rowKey={(r) => r.key}
           pageSize={PAGE}
           initialSort={{ key: "value", dir: "desc" }}
           searchPlaceholder="Filter coins…"
-          onRowClick={(r) => { if (r.pair) setChosen(r.pair); }}
+          onRowClick={(r) => { if (r.ticker) setChosen(r.key); }}
           columns={[
             {
               key: "coin", header: "Coin",
@@ -146,10 +131,10 @@ export function LiveCoins({ rows, feed, pairKey, currency, children }: {
             },
             /* SECONDARY, so a phone keeps the figures and loses the drawing. */
             {
-              key: "line", header: RANGE_LABEL[TABLE_RANGE], secondary: true,
-              render: (r) => (r.live?.day
-                ? <Sparkline points={r.live.day.bars} value={closeOf}
-                    color={TONE_VAR[r.live.day.change < 0 ? "neg" : "pos"]} />
+              key: "line", header: RANGE_LABEL.day, secondary: true,
+              render: (r) => (r.live && r.live.points.length > 1
+                ? <Sparkline points={r.live.points} value={priceOf}
+                    color={TONE_VAR[(r.live.change ?? 0) < 0 ? "neg" : "pos"]} />
                 : null),
             },
             /* "Quantity", NEVER "Shares": 0.00456422 under "Shares" reads as a
@@ -164,14 +149,14 @@ export function LiveCoins({ rows, feed, pairKey, currency, children }: {
             {
               key: "price", header: "Price", align: "right",
               sort: (r) => r.live?.last ?? -1,
-              render: (r) => <PriceCell row={r} currency={currency} status={status} />,
+              render: (r) => <PriceCell row={r} currency={currency} error={error} />,
             },
             {
-              key: "change", header: `${RANGE_LABEL[TABLE_RANGE]} change`, align: "right", secondary: true,
-              sort: (r) => r.live?.day?.change ?? -Infinity,
-              render: (r) => (r.live?.day
-                ? <span className={TONE_TEXT[r.live.day.change >= 0 ? "pos" : "neg"]}>{signedPct(r.live.day.change)}</span>
-                : r.live ? <span className={TONE_TEXT.muted}>loading the day</span> : null),
+              key: "change", header: `${RANGE_LABEL.day} change`, align: "right", secondary: true,
+              sort: (r) => r.live?.change ?? -Infinity,
+              render: (r) => (!r.live ? null : r.live.change === undefined
+                ? <span className={TONE_TEXT.muted}>no opening price</span>
+                : <span className={TONE_TEXT[r.live.change >= 0 ? "pos" : "neg"]}>{signedPct(r.live.change)}</span>),
             },
             {
               key: "cost", header: "Cost", align: "right", secondary: true,
@@ -217,14 +202,20 @@ export function LiveCoins({ rows, feed, pairKey, currency, children }: {
         />
       </div>
 
+      {/* EVERY COIN LEFT OUT OF THE LIVE PRICES, WITH THE SERVER'S REASON. Its
+          row shows the last sync's value, and this says why. */}
+      {excluded.length > 0 && (
+        <ul className="mt-3 flex flex-col gap-1 text-[11.5px] text-muted-foreground" data-slot="crypto-excluded">
+          {excluded.map((r) => (
+            <li key={r.key}><span className="text-foreground">{r.name}</span> — {r.excluded}</li>
+          ))}
+        </ul>
+      )}
+
       {children}
     </Section>
   );
 }
-
-type Subject =
-  | { kind: "all"; rows: CoinRow[]; state: Record<string, LiveCoin> }
-  | { kind: "coin"; row: CoinRow; live?: LiveCoin };
 
 /**
  * What the chart shows, with its range and what was paid drawn across it.
@@ -234,63 +225,58 @@ type Subject =
  * it is plainly a reading of THIS line. One coin keeps three: its price, its
  * change, and the holding — figures the hero does not carry.
  */
-function Charted({ subject, range, onRange, onAll, currency, status }: {
-  subject: Subject;
+function Charted({ rows, charted, answer, error, range, onRange, onAll, currency }: {
+  rows: CoinRow[];
+  /** The one coin chosen, or undefined for the whole holding. */
+  charted?: CoinRow;
+  /** The answer for the chart; one for another range is not drawn. */
+  answer: LiveAnswer | null;
+  error: string | null;
   range: RangeKey;
   onRange: (r: RangeKey) => void;
   onAll: () => void;
   currency: string;
-  status: FeedStatus;
 }) {
   const dateFormat = useDateFormat();
   const fmtX = (iso: string) => axisTick(RANGE_AXIS[range], iso, dateFormat);
   const label = RANGE_LABEL[range];
-  const stale = status !== "live";
 
-  const whole = subject.kind === "all" ? holdingLine(subject.rows, subject.state, range) : null;
-  const bars = whole ? whole.bars : subject.kind === "coin" ? rangeBars(subject.live, range) : [];
-  const line = readLine(bars);
+  const line = charted ? coinLine(charted, answer, range) : holdingLine(rows, answer, range);
+  const end = readChange(line.points, line.previous);
+  const why = noLineReason(range, line, answer, error);
+  const answered = answer?.range === range;
 
   /* CENTS ON A NARROW AXIS. A coin that moved a euro all day would otherwise
      print "€107, €107, €106, €106" — ticks that look like a rounding bug. */
-  const closes = bars.map((b) => b.close);
-  const narrow = closes.length > 1 && Math.max(...closes) - Math.min(...closes) < NARROW_AXIS;
+  const values = line.points.map((p) => p.value);
+  const narrow = values.length > 1 && Math.max(...values) - Math.min(...values) < NARROW_AXIS;
   const fmtY = (n: number) => money(n, currency, { decimals: narrow });
 
-  const marker = whole
-    ? whole.cost > 0 ? { value: whole.cost, label: `what you paid for them, ${money(whole.cost, currency)}` } : undefined
-    : subject.kind === "coin" && subject.row.avgCost !== undefined
-      ? { value: subject.row.avgCost, label: `your average cost, ${money(subject.row.avgCost, currency, { decimals: true })}` }
-      : undefined;
-
-  /* Why there is no line, in the order a reader can act on. */
-  const why = subject.kind === "coin" && subject.row.refused
-    ? `${subject.row.refused} — ${subject.row.pair}. A price in another currency would need today's rate.`
-    : whole?.waiting.length && status === "live"
-      ? `waiting for ${names(whole.waiting)} to send ${CRYPTO_WAITING[range]}`
-      : noLineReason(range, subject.kind === "all"
-        ? { whole }
-        : { whole: null, coin: { name: subject.row.name, live: subject.live } })
-        ?? STATUS[status].reason;
+  const marker = line.cost > 0
+    ? {
+      value: line.cost,
+      label: charted
+        ? `your average cost, ${money(line.cost, currency, { decimals: true })}`
+        : `what you paid for them, ${money(line.cost, currency)}`,
+    }
+    : undefined;
 
   return (
-    <div data-range={range} data-settled={line || why ? "" : undefined}>
+    <div data-range={range} data-settled={answered || error ? "" : undefined}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <span className="flex flex-wrap items-baseline gap-x-2">
-          {subject.kind === "coin" && (
+          {charted && (
             <Button variant="ghost" size="sm" onClick={onAll} className="-ml-2 h-7 gap-1 px-2 text-[12px]">
               <ArrowLeft className="size-3.5" aria-hidden /> All coins
             </Button>
           )}
-          <span className="text-[13px] font-semibold">
-            {subject.kind === "coin" ? subject.row.name : "All coins"}
-          </span>
-          {whole && line && (
+          <span className="text-[13px] font-semibold">{charted ? charted.name : "All coins"}</span>
+          {!charted && end?.change !== undefined && (
             <span className="text-[12px] text-muted-foreground">
-              <span className={cn("font-semibold tnum", TONE_TEXT[line.change >= 0 ? "pos" : "neg"])}>
-                {signedPct(line.change)}
+              <span className={cn("font-semibold tnum", TONE_TEXT[end.change >= 0 ? "pos" : "neg"])}>
+                {signedPct(end.change)}
               </span>{" "}
-              since {fmtX(line.since)}, today&apos;s holding{stale && `, ${STATUS[status].label.toLowerCase()}`}
+              from each coin&apos;s first price in the range, today&apos;s holding{error && ", at the last prices seen"}
             </span>
           )}
         </span>
@@ -302,11 +288,11 @@ function Charted({ subject, range, onRange, onAll, currency, status }: {
         />
       </div>
 
-      {subject.kind === "coin" && <CoinTiles row={subject.row} line={line} label={label}
-        fmtX={fmtX} why={why} currency={currency} status={status} />}
+      {charted && <CoinTiles row={charted} end={end} label={label}
+        why={why ?? "no opening price for this range"} currency={currency} stale={!!error} />}
 
-      {line ? (
-        <div className={cn(subject.kind === "coin" && "mt-4")}>
+      {end ? (
+        <div className={cn(charted && "mt-4")}>
           <TimeSeries
             streaming
             height={220}
@@ -314,32 +300,31 @@ function Charted({ subject, range, onRange, onAll, currency, status }: {
             format={fmtY}
             marker={marker}
             series={[{
-              key: "value", label: subject.kind === "coin" ? subject.row.name : "All coins",
+              key: "value", label: charted ? charted.name : "All coins",
               color: SERIES_COLOR.portfolio, area: true,
-              points: bars.map((b) => ({ date: b.t, value: b.close })),
+              points: line.points.map((p) => ({ date: p.t, value: p.value })),
             }]}
           />
           {/* THE FIGURES WITHOUT THE DRAWING. Recharts lays out in the browser, so
               a reader without the SVG gets the line's two ends from here. */}
           <p className="sr-only">
-            From {money(bars[0]!.open, currency)} at {fmtX(line.since)} to{" "}
-            {money(line.last, currency)} at {clock(line.asOf)}.
+            From {money(line.points[0]!.value, currency)} at {fmtX(line.points[0]!.t)} to{" "}
+            {money(end.last, currency)}, read at {clock(end.at)}.
           </p>
         </div>
-      ) : subject.kind === "all" && (
+      ) : !charted && (
         <p className="py-10 text-center text-[12.5px] text-muted-foreground">No line yet: {why}.</p>
       )}
 
       {/* WHAT THE SUMMED LINE IS, AND WHAT IT LEAVES OUT. Unsaid, it would read
           as a record of the holding when it is today's coins at past prices, and
           as the whole holding when it may be most of it. */}
-      {whole && line && (
+      {!charted && end && (
         <p className="mt-1 text-[11.5px] text-muted-foreground">
           Today&apos;s quantities at each moment&apos;s price, so a purchase or sale within the
           range does not show.
-          {whole.excluded.length > 0 && <> Leaves out {names(whole.excluded)}, with no live price, no
-            trades in this range, or a range that could not be loaded; what you paid leaves {whole.excluded.length === 1 ? "it" : "them"} out
-            too.</>}
+          {line.excluded.length > 0 && <> Leaves out {names(line.excluded.map((e) => e.name))}, with no live
+            price; what you paid leaves {line.excluded.length === 1 ? "it" : "them"} out too.</>}
         </p>
       )}
     </div>
@@ -351,51 +336,46 @@ function Charted({ subject, range, onRange, onAll, currency, status }: {
  * figures the table and the hero total are built from — so a tile and the row
  * beneath it cannot disagree.
  */
-function CoinTiles({ row, line, label, fmtX, why, currency, status }: {
+function CoinTiles({ row, end, label, why, currency, stale }: {
   row: CoinRow;
-  line: ReturnType<typeof readLine>;
+  end: ReturnType<typeof readChange>;
   label: string;
-  fmtX: (iso: string) => string;
   why: string;
   currency: string;
-  status: FeedStatus;
+  stale: boolean;
 }) {
-  const stale = status !== "live";
-  const live = row.value?.basis === "live";
   return (
     <StatRow>
-      {line
-        ? <Stat label={`${row.name} price`} value={<Money n={line.last} currency={currency} decimals />}
-            note={stale ? `last seen at ${clock(line.asOf)}, ${STATUS[status].label.toLowerCase()}`
-              : `latest trade, ${clock(line.asOf)}`} />
+      {end
+        ? <Stat label={`${row.name} price`} value={<Money n={end.last} currency={currency} decimals />}
+            note={stale ? `last seen, read at ${clock(end.at)}` : `read at ${clock(end.at)}`} />
         : <Stat label={`${row.name} price`} withheld={why} />}
-      {line
-        ? <Stat label={`Change · ${label}`} value={signedPct(line.change)}
-            tone={line.change >= 0 ? "pos" : "neg"} note={`since ${fmtX(line.since)}`} />
+      {end?.change !== undefined
+        ? <Stat label={`Change · ${label}`} value={signedPct(end.change)}
+            tone={end.change >= 0 ? "pos" : "neg"} note="from its first price in the range" />
         : <Stat label={`Change · ${label}`} withheld={why} />}
-      {row.value && live
+      {row.value
         ? <Stat label={`Your ${row.name}`} value={<Money n={row.value.amount} currency={currency} />}
             note={<>
-              {coinUnits(row.quantity!)} {row.name} · paid <Money n={row.cost} currency={currency} />
+              {row.quantity !== undefined && <>{coinUnits(row.quantity)} {row.name} · </>}
+              paid <Money n={row.cost} currency={currency} />
               {row.gain && <> · <GainText amount={row.gain.amount} pct={row.gain.pct} currency={currency} /></>}
-              {stale && ", at the last price seen"}
+              {row.value.basis === "synced" ? ", at last sync" : stale && ", at the last price seen"}
             </>} />
         : <Stat label={`Your ${row.name}`}
-            withheld={row.quantity === undefined ? "the quantity held is not recorded" : why} />}
+            withheld={row.quantity === undefined ? "the quantity held is not recorded" : row.excluded ?? why} />}
     </StatRow>
   );
 }
 
 /**
  * A row's live price, or what stands in its place — said in words, because a
- * row with no price and no reason reads as a coin worth nothing.
+ * row with no price and no reason reads as a coin worth nothing. The reason in
+ * full is listed under the table.
  */
-function PriceCell({ row, currency, status }: { row: CoinRow; currency: string; status: FeedStatus }) {
+function PriceCell({ row, currency, error }: { row: CoinRow; currency: string; error: string | null }) {
   if (row.live) return <span className="tnum"><Money n={row.live.last} currency={currency} decimals /></span>;
-  const why = !row.pair ? "no live price"
-    : row.refused ? `no market in ${currency}`
-    : status === "reconnecting" ? "reconnecting" : "waiting";
-  return <span className={TONE_TEXT.muted}>{why}</span>;
+  return <span className={TONE_TEXT.muted}>{!row.ticker || row.excluded ? "no live price" : error ? "feed unavailable" : "waiting"}</span>;
 }
 
 /**
@@ -422,19 +402,24 @@ export function GainText({ amount, pct: p, currency }: { amount: number; pct: nu
   );
 }
 
-export function StatusMark({ status }: { status: FeedStatus }) {
-  const { label, tone } = STATUS[status];
+/** How fresh the prices are. A coin's newest price is dated by when it was read. */
+export function StatusMark({ state, at }: { state: FeedState; at?: string }) {
+  const tone: Tone = state === "checked" ? "pos" : "muted";
   return (
     <span
-      data-testid="live-status" data-status={status}
+      data-testid="live-status" data-status={state}
       className={cn("flex items-center gap-1.5 text-[11.5px]", tone === "muted" && TONE_TEXT.muted)}
     >
       <span
         aria-hidden
-        className={cn("size-1.5 rounded-full", status === "live" && "animate-pulse")}
+        className={cn("size-1.5 rounded-full", state === "checked" && "animate-pulse")}
         style={{ background: TONE_VAR[tone] }}
       />
-      {label}
+      {state === "loading" ? "Loading"
+        : state === "empty" ? "Checked every 30 seconds · no coin has a live price"
+        : state === "error"
+          ? at ? `Feed unavailable · prices last seen, read ${clock(at)}` : "Feed unavailable"
+          : `Checked every 30 seconds · latest price read ${clock(at!)}`}
     </span>
   );
 }

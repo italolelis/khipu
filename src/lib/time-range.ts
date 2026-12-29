@@ -43,7 +43,7 @@ export const TODAY_SINCE: Record<RangeKey, string> = {
   year: "the close before the range",
 };
 
-/** What Crypto's waiting message calls the span: "waiting for BTC to send the week". */
+/** What Crypto's waiting message calls the span: "waiting for the week". */
 export const CRYPTO_WAITING: Record<RangeKey, string> = {
   day: "the day", week: "the week", month: "the month", year: "the year",
 };

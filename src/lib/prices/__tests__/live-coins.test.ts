@@ -13,8 +13,8 @@ const T0 = Date.parse("2026-10-02T12:00:00.000Z");
 const iso = (min: number) => new Date(T0 + min * 60_000).toISOString();
 /* Two 15-minute bars of a Day; the second is still being formed. */
 const BARS = [
-  { t: iso(0), open: 10, close: 11, through: iso(14) },
-  { t: iso(15), open: 11, close: 12, through: iso(15) },
+  { t: iso(0), open: 10, close: 11 },
+  { t: iso(15), open: 11, close: 12 },
 ];
 const ASOF = iso(20);
 

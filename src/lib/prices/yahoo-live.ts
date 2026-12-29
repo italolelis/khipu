@@ -272,6 +272,14 @@ export type Live = {
   coins: number;
 };
 
+/** What a caller of the live prices gets: the positions, and their total as one line. */
+export type LiveAnswer = Live & {
+  range: RangeKey;
+  reporting: string;
+  fetchedAt: string;
+  total: ReturnType<typeof sumLive>;
+};
+
 /** The coins' answers for one range, all read at one instant. */
 export type CoinFeed = {
   range: RangeKey;
@@ -525,4 +533,31 @@ export function marketState(positions: LivePosition[], now: number):
 export function marketFor(range: RangeKey, positions: LivePosition[], now: number):
   ReturnType<typeof marketState> | null {
   return range === "day" ? marketState(positions, now) : null;
+}
+
+/**
+ * What the badge over securities and coins together may claim.
+ *
+ * THE BADGE IS ABOUT EXCHANGES. A coin has no session, so it neither opens a
+ * closed market nor is closed by one, and its last point is the time it was
+ * READ: the latest trade and the closing time come from securities only. Coins
+ * alone are always open.
+ */
+export function marketBadge(range: RangeKey, positions: LivePosition[], now: number): {
+  state: "open" | "closed" | "settled";
+  coins: "none" | "some" | "all";
+  tradedAt?: string;
+  readAt?: string;
+  opensAt?: string;
+  closedAt?: string;
+} {
+  const newest = (coin: boolean) => positions
+    .flatMap((p) => (!!p.coin === coin ? p.points.map((x) => x.t).slice(-1) : [])).sort().at(-1);
+  const count = positions.filter((p) => p.coin).length;
+  const coins = !count ? "none" : count === positions.length ? "all" : "some";
+  const times = { coins, tradedAt: newest(false), readAt: newest(true) } as const;
+  const market = marketFor(range, positions, now);
+  if (!market) return { state: "settled", ...times };
+  if (coins === "all") return { state: "open", ...times };
+  return { state: market.open ? "open" : "closed", opensAt: market.opensAt, closedAt: market.closedAt, ...times };
 }

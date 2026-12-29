@@ -37,7 +37,7 @@ import { loadFxRates } from "@/lib/money/currency";
 import { costOf } from "@/lib/portfolio";
 import { availableBenchmarks, defaultBenchmark, OVERRIDE_KEY, type Benchmark } from "@/lib/prices/benchmark";
 import { CRYPTO_PROVIDER } from "@/lib/prices/routing";
-import { coinAnswer, coinOf, seedUrl, type CoinAnswer } from "@/lib/prices/kraken-live";
+import { coinAnswer, seedUrl, type CoinAnswer } from "@/lib/prices/kraken-live";
 import {
   holdingSecurityIds, listSecurities, readerListings, resolvedSymbols, securityKeyFor, setSymbol,
   syncPrices, syncSecurities, type SyncReport,
@@ -45,7 +45,7 @@ import {
 import { PRICE_JOB_KIND, PRICE_JOB_PHASE } from "@/lib/prices/refresh-job";
 import {
   buildLive, chunkSymbols, coinPairs, parseSpark, parseStockRange, sparkUrl, sumLive, tailLong,
-  type Live, type LiveHolding, type LiveSecurity, type SparkSeries,
+  type LiveAnswer, type LiveHolding, type LiveSecurity, type SparkSeries,
 } from "@/lib/prices/yahoo-live";
 import { getBaseCurrency } from "@/lib/profile";
 import { normaliseSecurityId } from "@/lib/security-id";
@@ -354,12 +354,7 @@ async function pool<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>): Prom
   return out;
 }
 
-export type LivePrices = Live & {
-  range: RangeKey;
-  reporting: string;
-  fetchedAt: string;
-  total: ReturnType<typeof sumLive>;
-};
+export type LivePrices = LiveAnswer;
 
 /**
  * Today's prices for the securities and coins this reader holds. IT TAKES NO

@@ -438,6 +438,28 @@ const READING_BODY: Record<string, () => string> = {
   })),
 };
 
+test("TODAY WITH COINS says so: a coin's time is when it was read, and nothing says they are left out", () => {
+  const read = reading(render(createElement(TodayReading, {
+    currency: "EUR", range: "day", onRange: () => {}, error: null,
+    answer: {
+      range: "day", reporting: "EUR", fetchedAt: "2026-08-29T10:00:00Z", excluded: [], coins: 1,
+      holdings: [{
+        coin: true, key: "coin:BTC", name: "BTC", symbol: "BTC/EUR", currency: "EUR", quantity: 1, cost: 100,
+        points: [{ t: "2026-08-29T09:45:00Z", price: 120, value: 120 }, { t: "2026-08-29T10:00:00Z", price: 121, value: 121 }],
+        previous: { price: 110, value: 110 },
+      }],
+      total: {
+        points: [{ t: "2026-08-29T09:45:00Z", value: 120 }, { t: "2026-08-29T10:00:00Z", value: 121 }],
+        previous: 110,
+      },
+    },
+  })));
+  assert.match(read, /Coins trade around the clock/);
+  assert.match(read, /since the range began/);
+  assert.match(read, /or for a coin the time it was read/);
+  assert.doesNotMatch(read, /Coins are not included|stream|Markets closed/);
+});
+
 for (const v of PORTFOLIO_VIEWS) {
   test(`PRIVACY: every amount on /portfolio/${v.key} is behind <Money>`, (t) =>
     privacyContract(t, `/portfolio/${v.key}`, () =>
