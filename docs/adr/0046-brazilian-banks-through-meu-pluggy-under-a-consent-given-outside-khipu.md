@@ -118,8 +118,10 @@ open-source app whose Members each bring their own access.
 Brazilian listings, then the B3 file (ADR-0047). If Pluggy refuses, the B3 file and
 Brazilian listings go first.
 
-**The price feed needs B3 listings.** The ISIN lookup knows no Brazilian exchange, so a
-Brazilian share could resolve to a foreign listing and be priced in the wrong currency.
+**Brazilian listings rest on one search.** The ISIN lookup maps no Brazilian exchange, so
+a B3 share resolves only because Yahoo's own search returns it. That held for the six
+ISINs tried on 2026-12-29. If the search fails, the share stays unpriced or takes a
+foreign listing, so the exchange is mapped before positions depend on it.
 
 **Storage changes.** The Application is one row under a constant key, a Consent's end date
 is required, and the registry builds only Enable Banking. All three assume one vendor.
