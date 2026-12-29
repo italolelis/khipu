@@ -33,6 +33,7 @@
 --------------------------------------------------------------------------- */
 import {
   connectSource as connectSourceOp, disconnectSource as disconnectSourceOp, listConnections as listConnectionsOp,
+  listSources as listSourcesOp,
   requestSync, requestSyncAll, testConnection, type ConnectionView, type SyncRange,
 } from "@/services/sources";
 import { psuHeadersFrom } from "@/services/bank-connections";
@@ -64,6 +65,21 @@ export const listConnections: Handler<"listConnections"> = async ({ ctx }) => {
   const items = await listConnectionsOp(need(ctx), undefined);
   return { status: 200, body: { items: items.map(toWire) } };
 };
+
+export const listSources: Handler<"listSources"> = async ({ ctx }) => ({
+  status: 200,
+  body: {
+    items: (await listSourcesOp(need(ctx), undefined)).map((s) => ({
+      id: s.id, name: s.name,
+      fields: s.fields.map((f) => ({
+        name: f.key, label: f.label, required: f.required, secret: f.type === "secret",
+        ...(f.options ? { options: [...f.options] } : {}),
+        ...(f.placeholder ? { placeholder: f.placeholder } : {}),
+        ...(f.help ? { help: f.help } : {}),
+      })),
+    })),
+  },
+});
 
 export const connectSource: Handler<"connectSource"> = async ({ ctx, path, query, body }) => {
   const w = writeCall({ query, headers: {} });

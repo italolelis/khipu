@@ -368,13 +368,51 @@ test("A BODY THE CONTRACT REFUSES IS NAMED BY FIELD, NEVER BY VALUE; an unknown 
   assert.equal(s.tests, 0);
 });
 
-test("THE SPEC NAMES EVERY FIELD EACH SOURCE ASKS FOR, since no operation lists them", () => {
-  const said = loadSpec().paths["/connections/{source_id}"]!.put!.description!;
-  for (const a of ADAPTERS.filter((x) => x.kind === "api" && !x.id.startsWith("stub-"))) {
-    const line = said.split("\n").find((l) => l.startsWith(`- \`${a.id}\``)) ?? "";
-    for (const f of a.credentialFields ?? []) {
-      assert.ok(line.includes(`\`${f.key}\`${f.required ? "" : " (optional)"}`), `${a.id}.${f.key} is not described`);
-    }
-  }
-});
 /* --- end #191 --- */
+
+/* --- #206: the Sources that connect with a key. Expected by hand: a list derived the way
+   the code derives it could never disagree with it. --- */
+
+type Field = { name: string; label: string; required: boolean; secret: boolean; options?: string[] };
+type Listed = { id: string; name: string; fields: Field[] };
+
+test("EVERY SOURCE THAT TAKES A KEY IS LISTED WITH ITS FIELDS, and no file or Aggregator bank is", async () => {
+  const { headers } = await owner(["khipu.sources.read"]);
+  const r = await callApi("GET", "/api/sources", { headers });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const items = (r.body as { items: Listed[] }).items.filter((s) => !s.id.startsWith("stub-"));
+  const shape = Object.fromEntries(items.map((s) => [
+    s.id, s.fields.map((f) => `${f.name}${f.required ? "" : "?"}${f.secret ? " secret" : ""}`),
+  ]));
+  assert.deepEqual(shape, {
+    bunq: ["apiKey secret", "ownIbans?"],
+    trading212: ["apiKey secret", "apiSecret? secret", "environment?"],
+    kraken: ["apiKey secret", "apiSecret secret"],
+    binance: ["apiKey secret", "apiSecret secret"],
+  });
+  const environment = items.find((s) => s.id === "trading212")!.fields.at(-1)!;
+  assert.deepEqual([environment.label, environment.options], ["Environment", ["live", "demo"]]);
+  assert.equal("options" in items.find((s) => s.id === "bunq")!.fields[1]!, false);
+});
+
+test("LISTING SOURCES NEEDS khipu.sources.read", async () => {
+  const { headers } = await owner(["khipu.jobs.read"]);
+  assert.equal((await callApi("GET", "/api/sources", { headers })).status, 403);
+});
+
+test("A VALUE OUTSIDE A FIELD'S OPTIONS IS REFUSED BEFORE THE BANK IS ASKED, never read as the default", async () => {
+  const { scope } = await owner();
+  const { headers } = await phone(scope);
+  const s = stub();
+  const adapter = ADAPTERS.find((a) => a.id === s.id)!;
+  adapter.credentialFields!.push({ key: "environment", label: "Environment", type: "text", required: false, options: ["live", "demo"] });
+  const send = (environment: string) => callApi("PUT", `/api/connections/${s.id}`, {
+    headers, json: { credentials: { apiKey: SECRET, environment } },
+  });
+  const refused = await send("Demo");
+  assert.equal(refused.status, 422);
+  assert.match((refused.body as { detail: string }).detail, /Environment must be one of live, demo/);
+  assert.equal(s.tests, 0);
+  assert.equal((await send("demo")).status, 200);
+});
+/* --- end #206 --- */

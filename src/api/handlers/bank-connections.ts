@@ -112,7 +112,7 @@ export const completeBankConsent: Handler<"completeBankConsent"> = async ({ requ
       status: 200,
       body: {
         source_id: out.sourceId, bank_name: out.bankName, outcome: upper(out.reason), note: out.message,
-        job: out.job && jobToWire(out.job, request),
+        ...(out.job ? { job: jobToWire(out.job, request) } : {}),
       },
     };
   } catch (e) {

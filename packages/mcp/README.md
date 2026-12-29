@@ -54,8 +54,8 @@ app, and a refused argument is named in the error (`body.currency: must match â€
 
 **Some of the API's reads have no tool.** `GET /overview`, `GET /money-flow`,
 `GET /commitment-forecast`, `GET /performance-points`, `GET /realised-gains`,
-`GET /refused-trades`, `GET /transactions/{id}`, `GET /statement-institutions` and a range
-of `GET /cashflow-months` were added for a native app and are API-only.
+`GET /refused-trades`, `GET /transactions/{id}`, `GET /statement-institutions`,
+`GET /sources` and a range of `GET /cashflow-months` were added for a native app and are API-only.
 
 Every tool is read-only unless it says otherwise, and sets all four MCP annotations.
 

@@ -1572,6 +1572,31 @@ paths:
   # --- end khipu-private#247 jobs ---
 
   # --- khipu-private#248 sources ---
+  /sources:
+    get:
+      operationId: listSources
+      summary: List the Sources that connect with a key
+      description: |
+        Every Source `PUT /connections/{source_id}` takes, with the fields its form asks
+        for, whether or not it is connected. A bank connected by giving permission at the
+        bank is in `GET /banks` instead. Needs `khipu.sources.read` (or `khipu.read`).
+      tags: [Sources]
+      security:
+        - bearerAuth: [khipu.sources.read]
+      responses:
+        "200":
+          description: The Sources.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SourceList"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        default:
+          $ref: "#/components/responses/Problem"
+
   /connections:
     get:
       operationId: listConnections
@@ -1623,13 +1648,9 @@ paths:
         credentials are never returned. Nothing is imported yet: start the first sync
         with `POST /syncs`.
 
-        `credentials` holds one entry per field the Source asks for, and any other is
-        ignored:
-
-        - `bunq`: `apiKey`, `ownIbans` (optional)
-        - `trading212`: `apiKey`, `apiSecret` (optional), `environment` (optional)
-        - `kraken`: `apiKey`, `apiSecret`
-        - `binance`: `apiKey`, `apiSecret`
+        `GET /sources` lists the Sources and the fields each one asks for. `credentials`
+        holds one entry per field, by its `name`, and any other is ignored. A value
+        outside a field's `options` is `422`.
 
         There is no `Idempotency-Key`: sending the same credentials again tests and
         stores them again. With `dry_run=true` the bank is still asked and nothing is
@@ -2069,7 +2090,7 @@ paths:
 
         Answers with `authorization_url`, the bank's own page. Open it in a browser. When
         the reader is done the bank sends that browser to this server, which forwards it to
-        `https://khipu.money/app/callback` with `state` and `code`, or `state` and
+        `money.khipu.app:/callback` with `state` and `code`, or `state` and
         `error`. Send those to `POST /bank-consents/completions` before `expires_at`.
 
         Name the bank as `GET /banks` does. To renew one, send the `bank_name` and
@@ -6528,9 +6549,10 @@ components:
       x-capability: app_sessions
       description: |
         How the Khipu app gets the `khipu_app_...` token it sends as `bearerAuth`: the
-        authorization code flow with PKCE (S256), client `khipu-app`, no secret and no
-        scope. An access token lasts 15 minutes and each refresh returns a new pair; on
-        `invalid_grant` the reader signs in again. These two addresses are outside `/api`
+        authorization code flow with PKCE (S256), client `khipu-app`, redirect
+        `money.khipu.app:/callback`, no secret and no scope. The reader is asked to confirm
+        the device before the code is sent. An access token lasts 15 minutes and each refresh
+        returns a new pair; on `invalid_grant` the reader signs in again. These two addresses are outside `/api`
         and answer as RFC 6749 says, not with a Problem. An operation that lists this
         scheme takes that token and no other; an App Session holds every Permission, so
         it may call the ones that list `bearerAuth` too.
@@ -6621,18 +6643,16 @@ components:
             from the account's rows. Null when there is no balance.
         derived_from:
           description: What a derived balance was summed from; null otherwise.
-          oneOf:
-            - type: "null"
-            - type: object
-              required: [rows, from, across]
-              properties:
-                rows:
-                  type: integer
-                  format: int32
-                from:
-                  type: string
-                across:
-                  type: string
+          type: [object, "null"]
+          required: [rows, from, across]
+          properties:
+            rows:
+              type: integer
+              format: int32
+            from:
+              type: string
+            across:
+              type: string
         ownership_share:
           type: [number, "null"]
           format: decimal
@@ -7170,21 +7190,19 @@ components:
             an existing rule explains.
         rule:
           description: The rule that filed it; null unless `filed_by` is `RULE` or `INTERNAL` by a rule.
-          oneOf:
-            - type: "null"
-            - type: object
-              required: [id, pattern, author, confirmed]
-              properties:
-                id:
-                  type: integer
-                  format: int32
-                pattern:
-                  type: string
-                author:
-                  type: string
-                  x-extensible-enum: [READER, MODEL]
-                confirmed:
-                  type: boolean
+          type: [object, "null"]
+          required: [id, pattern, author, confirmed]
+          properties:
+            id:
+              type: integer
+              format: int32
+            pattern:
+              type: string
+            author:
+              type: string
+              x-extensible-enum: [READER, MODEL]
+            confirmed:
+              type: boolean
         merchant_matches:
           type: integer
           format: int32
@@ -7197,18 +7215,16 @@ components:
           description: |
             Set when the row is marked internal or paired with a movement in another
             account; null otherwise. A paired row can still count (`is_internal` false).
-          oneOf:
-            - type: "null"
-            - type: object
-              required: [reason, peer_account_id]
-              properties:
-                reason:
-                  type: [string, "null"]
-                  x-extensible-enum: [ADAPTER, NETTING, RULE, OWN_NAME, MANUAL]
-                  description: Why it was marked internal; null on rows from before this was recorded.
-                peer_account_id:
-                  type: [string, "null"]
-                  description: The account holding the other side; null when none is held.
+          type: [object, "null"]
+          required: [reason, peer_account_id]
+          properties:
+            reason:
+              type: [string, "null"]
+              x-extensible-enum: [ADAPTER, NETTING, RULE, OWN_NAME, MANUAL]
+              description: Why it was marked internal; null on rows from before this was recorded.
+            peer_account_id:
+              type: [string, "null"]
+              description: The account holding the other side; null when none is held.
         splits:
           type: array
           description: The parts the row is divided into; empty when it is not split.
@@ -7518,9 +7534,31 @@ components:
           properties:
             bucket_move:
               description: Present on a change of parent or Bucket.
-              oneOf:
-                - $ref: "#/components/schemas/BucketMove"
-                - type: "null"
+              type: [object, "null"]
+              required: [from, to, transaction_count, moving]
+              properties:
+                from:
+                  type: string
+                to:
+                  type: string
+                transaction_count:
+                  type: integer
+                  format: int32
+                  description: Transactions that re-bucket in total.
+                moving:
+                  type: array
+                  description: Every category whose Bucket changed, including Subcategories that follow.
+                  items:
+                    type: object
+                    required: [id, name, transaction_count]
+                    properties:
+                      id:
+                        type: string
+                      name:
+                        type: string
+                      transaction_count:
+                        type: integer
+                        format: int32
             dry_run:
               type: boolean
               const: true
@@ -7570,9 +7608,13 @@ components:
           items:
             $ref: "#/components/schemas/CategoryRef"
         into:
-          oneOf:
-            - $ref: "#/components/schemas/CategoryRef"
-            - type: "null"
+          type: [object, "null"]
+          required: [id, name]
+          properties:
+            id:
+              type: string
+            name:
+              type: string
         transaction_count:
           type: integer
           format: int32
@@ -7601,9 +7643,13 @@ components:
                 type: string
         subcategories_into:
           description: Where they landed; null means the top level.
-          oneOf:
-            - $ref: "#/components/schemas/CategoryRef"
-            - type: "null"
+          type: [object, "null"]
+          required: [id, name]
+          properties:
+            id:
+              type: string
+            name:
+              type: string
         subcategory_transaction_count:
           type: integer
           format: int32
@@ -8431,14 +8477,28 @@ components:
             $ref: "#/components/schemas/WrappedMonthReturn"
         best_month:
           description: The whole month with the highest time-weighted return. `null` with fewer than two months held.
-          oneOf:
-            - $ref: "#/components/schemas/WrappedMonthReturn"
-            - type: "null"
+          type: [object, "null"]
+          required: [month, pct]
+          properties:
+            month:
+              type: string
+              pattern: "^[0-9]{4}-[0-9]{2}$"
+            pct:
+              type: number
+              format: double
+              description: The month's time-weighted return, as a percentage.
         worst_month:
           description: The whole month with the lowest time-weighted return. `null` with fewer than two months held.
-          oneOf:
-            - $ref: "#/components/schemas/WrappedMonthReturn"
-            - type: "null"
+          type: [object, "null"]
+          required: [month, pct]
+          properties:
+            month:
+              type: string
+              pattern: "^[0-9]{4}-[0-9]{2}$"
+            pct:
+              type: number
+              format: double
+              description: The month's time-weighted return, as a percentage.
         dividends:
           $ref: "#/components/schemas/WrappedDividends"
 
@@ -8742,6 +8802,59 @@ components:
             $ref: "#/components/schemas/Connection"
 
     # --- #191 connect a source ---
+    Source:
+      type: object
+      required: [id, name, fields]
+      properties:
+        id:
+          type: string
+          description: The Source's id, as `source_id` on `PUT /connections/{source_id}`.
+        name:
+          type: string
+        fields:
+          type: array
+          description: What the Source asks for, in the order to ask it.
+          items:
+            $ref: "#/components/schemas/SourceField"
+
+    SourceField:
+      type: object
+      required: [name, label, required, secret]
+      properties:
+        name:
+          type: string
+          description: The field's key in `credentials`.
+        label:
+          type: string
+          description: What to call it on screen.
+        required:
+          type: boolean
+        secret:
+          type: boolean
+          description: True for a value to hide as it is typed.
+        options:
+          type: array
+          description: |
+            The only values it takes. Absent when any text is accepted. Leaving an
+            optional field out means the first.
+          items:
+            type: string
+        placeholder:
+          type: string
+          description: An example of what goes in it. Absent when there is none.
+        help:
+          type: string
+          description: A sentence to show under it. Absent when there is none.
+
+    SourceList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Source"
+
     ConnectionCredentials:
       type: object
       additionalProperties: false
@@ -8749,7 +8862,7 @@ components:
       properties:
         credentials:
           type: object
-          description: The Source's fields by name, as `connectSource` lists them.
+          description: The Source's fields by name, as `GET /sources` lists them.
           additionalProperties:
             type: string
 
@@ -9130,9 +9243,51 @@ components:
           format: int32
           description: Accounts the permission covers.
         sends:
-          oneOf:
-            - $ref: "#/components/schemas/BankFeed"
-            - type: "null"
+          type: [object, "null"]
+          required: [fetched_at, booked, gaps, refused, withheld, missing_accounts]
+          properties:
+            fetched_at:
+              type: string
+              format: date-time
+              example: "2026-12-01T09:30:00Z"
+            booked:
+              type: integer
+              format: int32
+            gaps:
+              type: array
+              items:
+                $ref: "#/components/schemas/BankFeedGap"
+            refused:
+              type: array
+              description: Booked rows refused rather than guessed, by reason.
+              items:
+                type: object
+                required: [reason, count, sentence]
+                properties:
+                  reason:
+                    type: string
+                    x-extensible-enum: [SIGN_CONFLICT, NO_DIRECTION, UNREADABLE_AMOUNT, UNKNOWN_CURRENCY, NO_DATE]
+                  count:
+                    type: integer
+                    format: int32
+                  sentence:
+                    type: string
+            withheld:
+              type: array
+              description: Accounts whose balance was withheld, and what the bank sent instead.
+              items:
+                type: object
+                required: [account, reason]
+                properties:
+                  account:
+                    type: string
+                  reason:
+                    type: string
+            missing_accounts:
+              type: array
+              description: Accounts the permission covers that the last fetch did not return. Their rows are kept.
+              items:
+                type: string
           description: What the bank sends, from the last fetch. `null` before the first.
 
     BankConnectionList:
@@ -9214,7 +9369,7 @@ components:
 
     BankConsentCompleted:
       type: object
-      required: [source_id, bank_name, outcome, note, job]
+      required: [source_id, bank_name, outcome, note]
       properties:
         source_id:
           type: string
@@ -9232,10 +9387,8 @@ components:
           type: string
           description: The outcome in a sentence, to show the reader. Prose; do not parse it.
         job:
-          oneOf:
-            - $ref: "#/components/schemas/Job"
-            - type: "null"
-          description: The pull that was started, or `null` when none was.
+          $ref: "#/components/schemas/Job"
+          description: The pull that was started. Absent when none was.
     # --- end #192 ---
     # --- end #82 ---
     # --- khipu-private#249 staged imports ---
@@ -9349,19 +9502,17 @@ components:
                 type: boolean
         range:
           description: The dates the file covers; `null` when it holds no dated rows.
-          oneOf:
-            - type: "null"
-            - type: object
-              required: [from, to]
-              properties:
-                from:
-                  type: string
-                  format: date
-                  example: "2026-01-02"
-                to:
-                  type: string
-                  format: date
-                  example: "2026-07-14"
+          type: [object, "null"]
+          required: [from, to]
+          properties:
+            from:
+              type: string
+              format: date
+              example: "2026-01-02"
+            to:
+              type: string
+              format: date
+              example: "2026-07-14"
         holdings:
           description: |
             Positions before and after. Holdings are replaced per source, so a truncated
@@ -9427,31 +9578,29 @@ components:
           description: Set when the file reaches further back than anything already stored.
         crypto:
           description: Present only for the bunq crypto export, whose rows add detail to existing transactions.
-          oneOf:
-            - type: "null"
-            - type: object
-              required: [read, enriched, created, refused]
-              properties:
-                read:
-                  type: integer
-                  format: int32
-                enriched:
-                  type: integer
-                  format: int32
-                created:
-                  type: integer
-                  format: int32
-                refused:
-                  type: array
-                  items:
-                    type: object
-                    required: [row, reason]
-                    properties:
-                      row:
-                        type: integer
-                        format: int32
-                      reason:
-                        type: string
+          type: [object, "null"]
+          required: [read, enriched, created, refused]
+          properties:
+            read:
+              type: integer
+              format: int32
+            enriched:
+              type: integer
+              format: int32
+            created:
+              type: integer
+              format: int32
+            refused:
+              type: array
+              items:
+                type: object
+                required: [row, reason]
+                properties:
+                  row:
+                    type: integer
+                    format: int32
+                  reason:
+                    type: string
 
     ImportSummary:
       type: object
@@ -13654,9 +13803,31 @@ components:
         note:
           type: [string, "null"]
         vesting:
-          oneOf:
-            - $ref: "#/components/schemas/VestingTerms"
-            - type: "null"
+          type: [object, "null"]
+          additionalProperties: false
+          required: [start, cliff_months, total_months, interval_months]
+          properties:
+            start:
+              type: string
+              format: date
+              example: "2024-03-01"
+              description: When the clock starts. Often the grant date, and routinely not.
+            cliff_months:
+              type: integer
+              format: int32
+              minimum: 0
+              description: Months before anything vests. Zero for no cliff.
+            total_months:
+              type: integer
+              format: int32
+              minimum: 1
+              maximum: 600
+              description: Months from `start` to fully vested. At most 600 (fifty years).
+            interval_months:
+              type: integer
+              format: int32
+              minimum: 1
+              description: 1 monthly, 3 quarterly, 12 annually.
 
     EquitySummary:
       type: object

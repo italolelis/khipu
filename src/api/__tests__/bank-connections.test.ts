@@ -165,7 +165,7 @@ test("ONE READER'S TOKEN SEES NONE OF ANOTHER'S BANKS", async () => {
 
 const EXAMPLE = { bank_name: "Example Bank", country: "DE" };
 type Started = { authorization_url: string | null; source_id: string; valid_until: string; expires_at: string; dry_run?: boolean };
-type Completed = { source_id: string; bank_name: string; outcome: string; note: string; job: { id: string } | null };
+type Completed = { source_id: string; bank_name: string; outcome: string; note: string; job?: { id: string } };
 type Problem = { type: string; detail: string; required_permission?: string };
 const STATE_INVALID = "https://khipu.money/problems/bank-consent-state-invalid";
 
@@ -252,6 +252,17 @@ test("DECLINING AT THE BANK IS A REFUSAL OF ANOTHER KIND, and it spends the stat
   const r = await complete(app.headers, { state, error: "access_denied" });
   assert.deepEqual([r.status, (r.body as Problem).type], [422, "https://khipu.money/problems/refused"]);
   await assertStateRefused(await complete(app.headers, { state, code: fake.codeFor(state) }));
+});
+
+test("A PERMISSION THAT STARTED NO PULL ANSWERS WITHOUT A JOB, not with a null one (#205)", async () => {
+  const { scope } = await owner();
+  const app = await phone(scope);
+  const state = await stateFrom(app.headers);
+  fake.failNext("completeConsent", "no-accounts");
+  const r = await complete(app.headers, { state, code: fake.codeFor(state) });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal((r.body as Completed).outcome, "NO_ACCOUNTS");
+  assert.equal("job" in (r.body as Completed), false);
 });
 
 test("HOW LONG TO ASK FOR IS THE APP'S TO SAY, up to the bank's maximum; a dry run asks nothing", async () => {
