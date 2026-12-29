@@ -1,11 +1,18 @@
 import { convert, type FxRates } from "@/lib/money/currency";
 import { CRYPTO_ASSET_CLASS } from "@/lib/portfolio";
 import type { RangeKey } from "@/lib/time-range";
+import { coinOf, coinPoints, krakenPair, type CoinAnswer } from "./kraken-live";
 import { normaliseCurrency } from "./yahoo";
 
 /* ---------------------------------------------------------------------------
-   Today's prices for the securities held, from Yahoo's spark endpoint. Read
-   and valued here; no network in this file.
+   Today's prices for the securities held, from Yahoo's spark endpoint, and for
+   the coins held, from the bars `kraken-live.ts` reads. Read and valued here;
+   no network in this file.
+
+   BOTH ARE ONE ANSWER. Coins used to be left out and streamed by the browser,
+   so no caller without a browser could see them. They are priced here the way
+   securities are: one line per key, the same exclusions in the same words, and
+   in the reporting currency only, from a pair quoted in it.
 
    NOT THE DAILY CLOSES, AND IT DOES NOT REPLACE THEM. Returns, drawdown and the
    portfolio's total are built from stored closes, back to first purchase; this
@@ -240,6 +247,8 @@ const DISAGREE = 1.5;
 
 /** One security, priced through the session, in its own currency AND the reporting one. */
 export type LivePosition = {
+  /** A coin: no session, and no price before its own first point. */
+  coin?: true;
   key: string;
   name: string;
   symbol: string;
@@ -258,10 +267,52 @@ export type LivePosition = {
 export type Live = {
   holdings: LivePosition[];
   /** Named, with the condition that keeps each one from being live. */
-  excluded: Array<{ name: string; reason: string }>;
-  /** Coins held. Not excluded — they stream on the Crypto reading. */
+  excluded: Array<{ key: string; name: string; reason: string }>;
+  /** Distinct coins held, priced or not. */
   coins: number;
 };
+
+/** The coins' answers for one range, all read at one instant. */
+export type CoinFeed = {
+  range: RangeKey;
+  asOf: string;
+  /** By pair. A pair with no answer is a feed that did not give one. */
+  answers: Record<string, CoinAnswer>;
+  /** The newest STORED close by security key, for the conflict check. */
+  closes?: Record<string, { close: number; currency: string; date: string }>;
+};
+
+/**
+ * The same for a coin, and wider: a coin moves more in the days since its
+ * stored close than a fund does. What this is for is two venues listing
+ * different coins under one ticker, which is silent and rarely within 3x.
+ */
+const COIN_DISAGREE = 3;
+
+const MANUAL = "valued by hand — a manual figure outranks a feed";
+const NO_SHARES = "no share count recorded";
+const NO_COIN_QUANTITY = "no quantity recorded";
+const FEED_DOWN = "the price feed did not answer";
+
+/** A coin by its asset class; the key only supplies the ticker to ask for. */
+const tickerOf = (h: LiveHolding) => (h.assetClass === CRYPTO_ASSET_CLASS ? coinOf(h.key) : null);
+
+/** The pairs a live answer needs: every coin that could be priced at all. */
+export function coinPairs(holdings: LiveHolding[], reporting: string): string[] {
+  const pairs = [...byKey(holdings.filter((h) => tickerOf(h)))].flatMap(([, hs]) =>
+    hs.some((h) => h.manual) || !(quantityOf(hs) > 0) ? [] : [krakenPair(tickerOf(hs[0]!)!, reporting)]);
+  return [...new Set(pairs)];
+}
+
+/* ONE LINE PER KEY. A Holding is per account, so a fund at two brokers is two
+   rows — the duplicate every other per-coin and per-fund view here has already
+   had to collapse. */
+function byKey(holdings: LiveHolding[]): Map<string, LiveHolding[]> {
+  const groups = new Map<string, LiveHolding[]>();
+  for (const h of holdings) groups.set(h.key, [...(groups.get(h.key) ?? []), h]);
+  return groups;
+}
+const quantityOf = (hs: LiveHolding[]) => hs.reduce((s, h) => s + h.quantity, 0);
 
 /**
  * Price every held security through the session, and say what could not be.
@@ -276,41 +327,42 @@ export function buildLive(input: {
   rates: FxRates;
   holdings: LiveHolding[];
   securities: LiveSecurity[];
-  spark: Record<string, SparkSeries>;
+  /** Null when the securities feed did not answer. */
+  spark: Record<string, SparkSeries> | null;
+  coinFeed?: CoinFeed;
 }): Live {
   const listing = new Map(input.securities.map((s) => [s.key, s]));
   const excluded: Live["excluded"] = [];
-  let coins = 0;
-
-  /* ONE LINE PER SECURITY. A Holding is per account, so a fund at two brokers
-     is two rows — the duplicate every other per-coin and per-fund view here has
-     already had to collapse. */
-  const groups = new Map<string, LiveHolding[]>();
-  for (const h of input.holdings) {
-    if (h.assetClass === CRYPTO_ASSET_CLASS) { coins++; continue; }
-    groups.set(h.key, [...(groups.get(h.key) ?? []), h]);
-  }
+  const coins = new Set(input.holdings.filter((h) => h.assetClass === CRYPTO_ASSET_CLASS).map((h) => h.key)).size;
 
   const holdings: LivePosition[] = [];
-  for (const [key, hs] of groups) {
+  for (const [key, hs] of byKey(input.holdings)) {
     const name = hs[0]!.name;
-    if (hs.some((h) => h.manual)) {
-      excluded.push({ name, reason: "valued by hand — a manual figure outranks a feed" });
+    const exclude = (reason: string) => excluded.push({ key, name, reason });
+    if (hs.some((h) => h.manual)) { exclude(MANUAL); continue; }
+    const quantity = quantityOf(hs);
+    const ticker = tickerOf(hs[0]!);
+    if (!(quantity > 0)) { exclude(ticker ? NO_COIN_QUANTITY : NO_SHARES); continue; }
+
+    const cost = hs.reduce((s, h) => s + h.cost, 0);
+    if (ticker) {
+      const priced = priceCoin(input, krakenPair(ticker, input.reporting), key, quantity);
+      if (typeof priced === "string") exclude(priced);
+      else holdings.push({ coin: true, key, name, currency: input.reporting, quantity, cost, ...priced });
       continue;
     }
-    const quantity = hs.reduce((s, h) => s + h.quantity, 0);
-    if (!(quantity > 0)) { excluded.push({ name, reason: "no share count recorded" }); continue; }
+
     const sec = listing.get(key);
-    if (!sec) { excluded.push({ name, reason: "no listing to price it against" }); continue; }
-    if (!sec.currency) { excluded.push({ name, reason: "its quote currency could not be read" }); continue; }
+    if (!sec) { exclude("no listing to price it against"); continue; }
+    if (!sec.currency) { exclude("its quote currency could not be read"); continue; }
+    if (!input.spark) { exclude(FEED_DOWN); continue; }
     const quote = sec.currency;
     const series = input.spark[sec.symbol];
     if (!series || (!series.points.length && series.previousClose === undefined)) {
-      excluded.push({ name, reason: "the feed returned nothing for it" });
+      exclude("the feed returned nothing for it");
       continue;
     }
 
-    const cost = hs.reduce((s, h) => s + h.cost, 0);
     const currency = normaliseCurrency(1, quote).currency;
     const price = (raw: number) => normaliseCurrency(raw, quote).price;
     const value = (p: number, date: string) => convert(quantity * p, currency, input.reporting, date, input.rates);
@@ -339,11 +391,7 @@ export function buildLive(input: {
     if (sec.stored && latest !== undefined) {
       const ratio = price(latest) / sec.stored;
       if (ratio > DISAGREE || ratio < 1 / DISAGREE) {
-        excluded.push({
-          name,
-          reason: `the live price, ${price(latest).toFixed(2)} ${currency}, disagrees with the stored close, `
-            + `${sec.stored.toFixed(2)}`,
-        });
+        exclude(disagreement(price(latest), currency, sec.stored));
         continue;
       }
     }
@@ -357,7 +405,7 @@ export function buildLive(input: {
       if (v == null) unconvertible = true;
       else previous = { price: p, value: v };
     }
-    if (unconvertible) { excluded.push({ name, reason: `no exchange rate for ${currency}` }); continue; }
+    if (unconvertible) { exclude(`no exchange rate for ${currency}`); continue; }
 
     holdings.push({
       key, name: sec.name || name, symbol: sec.symbol, currency, quantity, cost, points, previous,
@@ -368,6 +416,41 @@ export function buildLive(input: {
   return { holdings, excluded, coins };
 }
 
+const disagreement = (live: number, currency: string, stored: number) =>
+  `the live price, ${quoted(live)} ${currency}, disagrees with the stored close, ${quoted(stored)}`;
+
+/** Cents, except below one: a coin at a fraction of a cent would read "0.00 disagrees with 0.00". */
+const quoted = (n: number) => (n >= 1 ? n.toFixed(2) : n.toLocaleString("en", { maximumSignificantDigits: 3, useGrouping: false }));
+
+/** One coin's line, or the reason there is none. No rate is applied: the pair is quoted in the reporting currency. */
+function priceCoin(
+  input: { reporting: string; rates: FxRates; coinFeed?: CoinFeed }, pair: string, key: string, quantity: number,
+): Pick<LivePosition, "symbol" | "points" | "previous"> | string {
+  const feed = input.coinFeed;
+  const answer = feed?.answers[pair];
+  if (!feed || !answer || "down" in answer) return FEED_DOWN;
+  if ("refused" in answer) return answer.refused;
+  const { points, previous } = coinPoints(answer.bars, feed.range, feed.asOf);
+  const latest = points.at(-1);
+  if (!latest) return "the feed returned nothing for it";
+
+  /* THE STORED CLOSE IS CONVERTED AT ITS OWN DATE. With no close, or no rate
+     for it, there is nothing to check against. */
+  const close = feed.closes?.[key];
+  const stored = close && convert(close.close, close.currency, input.reporting, close.date, input.rates);
+  if (stored) {
+    const ratio = latest.price / stored;
+    if (ratio > COIN_DISAGREE || ratio < 1 / COIN_DISAGREE) {
+      return disagreement(latest.price, input.reporting, stored);
+    }
+  }
+  return {
+    symbol: pair,
+    points: points.map((p) => ({ ...p, value: quantity * p.price })),
+    previous: previous === undefined ? undefined : { price: previous, value: quantity * previous },
+  };
+}
+
 /**
  * The whole priced holding as one line.
  *
@@ -376,6 +459,10 @@ export function buildLive(input: {
  * that began when every line had a point would lose the European morning to a
  * US listing that opens at 15:30, and one that left the US listing out until
  * then would jump by its whole value at the open — a move no market made.
+ *
+ * NOT FOR A COIN. Its `previous` is the price where its own range began, which
+ * is later than a Friday session drawn beside it on a Sunday, so no instant
+ * before a coin's first point is totalled at all.
  *
  * `previous` is the sum of previous closes: what the change is measured from,
  * rather than the first point drawn, so "today" means since yesterday's close.
@@ -388,7 +475,7 @@ export function sumLive(positions: LivePosition[]): {
 } {
   const times = [...new Set(positions.flatMap((p) => p.points.map((x) => x.t)))].sort();
   const at = positions.map((p) => new Map(p.points.map((x) => [x.t, x.value])));
-  const carried = positions.map((p) => p.previous?.value);
+  const carried = positions.map((p) => (p.coin ? undefined : p.previous?.value));
 
   const points: Array<{ t: string; value: number }> = [];
   for (const t of times) {

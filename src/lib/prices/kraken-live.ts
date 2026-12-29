@@ -3,6 +3,12 @@ import { RANGE_KEYS, type RangeKey } from "@/lib/time-range";
 /* ---------------------------------------------------------------------------
    Live coin prices from Kraken, read. No network in this file.
 
+   TWO READERS OF IT NOW. The Server reads the REST bars (`coinAnswer`,
+   `coinPoints`) so a coin has a price in the same answer as the securities,
+   for every caller and not only a browser. The Crypto reading still streams in
+   the browser, which is what the socket half below is for and what the
+   argument further down is about.
+
    THE LIVE LAYER IS NOT THE PRICE PROVIDER, and the split is measured rather
    than preferred. Binance stays the provider of the DAILY CLOSES the totals,
    returns and drawdown are built from, because Kraken's REST OHLC is still
@@ -181,6 +187,50 @@ export function barsFromRest(body: unknown, range: RangeKey): Seed {
   return { bars: trimmed };
 }
 
+/** What the Server has for one coin over one range. */
+export type CoinAnswer =
+  | { bars: LiveBar[] }
+  /** The PAIR has no answer: asking again soon would get the same one. */
+  | { refused: string }
+  /** The FEED did not answer. Says nothing about the pair; `down` is the detail. */
+  | { down: string };
+
+/**
+ * A REST body as the Server reads it: the pair refused, or the feed down.
+ *
+ * ONLY AN UNKNOWN PAIR IS A REFUSAL. A throttle, a service error or a body that
+ * is not an OHLC answer is the feed's state, and filing it against the coin
+ * would take a coin that trades all day out of the answer.
+ */
+export function coinAnswer(body: unknown, range: RangeKey, currency: string): CoinAnswer {
+  const errors = (body as { error?: unknown } | null)?.error;
+  const said = Array.isArray(errors) ? errors.map(String) : [];
+  if (said.some((e) => UNKNOWN_PAIR.test(e))) return { refused: `no live market in ${currency}` };
+  if (said.length) return { down: said[0]! };
+  const seed = barsFromRest(body, range);
+  return "bars" in seed && !seed.gaveUp ? { bars: seed.bars } : { down: "an answer with no prices in it" };
+}
+
+/**
+ * Bars to the points of a line, and where the range began.
+ *
+ * A CLOSE IS STAMPED AT ITS BAR'S END, not its start: beside securities in one
+ * summed line, a four-hour bar stamped at its start would put noon's price at
+ * 08:00. The bar being formed has not ended, so it is stamped `asOf`.
+ *
+ * `previous` IS THE FIRST BAR'S OPEN. A coin has no session and no close; a Day
+ * is the last 24 hours, and the change is measured from where it began.
+ */
+export function coinPoints(bars: LiveBar[], range: RangeKey, asOf: string):
+  { points: Array<{ t: string; price: number }>; previous?: number } {
+  const span = RANGES[range].intervalMin * MINUTE;
+  const now = Date.parse(asOf);
+  return {
+    points: bars.map((b) => ({ t: iso(Math.min(Date.parse(b.t) + span, now)), price: b.close })),
+    previous: bars[0] && bars[0].open > 0 ? bars[0].open : undefined,
+  };
+}
+
 /** The message that subscribes a set of pairs: one channel, one-minute bars, snapshot on. */
 export function subscribeMessage(pairs: string[]): string {
   return JSON.stringify({
@@ -357,6 +407,8 @@ function trim(bars: LiveBar[], range: RangeKey): LiveBar[] {
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
+const UNKNOWN_PAIR = /unknown asset pair|pair not supported/i;
+
 /**
  * Kraken's error strings, made readable and venue-free. ONE IS RECOGNISED and
  * everything else gets the app's own sentence: the venue's messages do not name
@@ -364,6 +416,6 @@ const iso = (ms: number) => new Date(ms).toISOString();
  * screen" a fact about Kraken's copywriting rather than about this file.
  */
 function readableError(e: string): string {
-  if (/unknown asset pair|pair not supported/i.test(e)) return "no live market in this currency";
+  if (UNKNOWN_PAIR.test(e)) return "no live market in this currency";
   return "the live feed refused the request";
 }

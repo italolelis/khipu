@@ -109,7 +109,8 @@ export function livePricesToWire(d: LivePrices): S["LivePrices"] {
       ...(p.session ? { session: p.session } : {}),
       points: p.points.map((x) => ({ at: x.t, price: money(x.price, p.currency), market_value: m(x.value) })),
     })),
-    excluded: d.excluded,
+    /* The key is for the web, which matches on it; the wire names the holding. */
+    excluded: d.excluded.map(({ name, reason }) => ({ name, reason })),
     coins: d.coins,
     market_value: latest
       ? moneyFigure(latest.value, d.reporting)
