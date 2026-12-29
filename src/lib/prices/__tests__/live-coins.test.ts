@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fxRatesFrom } from "@/lib/money/currency";
 import { coinAnswer } from "../kraken-live";
-import { buildLive, coinPairs, sumLive, type LiveHolding } from "../yahoo-live";
+import {
+  buildLive, coinPairs, positionChange, sumLive, totalChange, type LiveHolding, type LivePosition,
+} from "../yahoo-live";
 
 /* ---------------------------------------------------------------------------
    Coins priced by the Server, apart from the network. Every expected figure is
@@ -178,4 +180,29 @@ test("one account with shares and no cost makes the line's cost unknown", () => 
   const out = live({ holdings: [coin(), coin({ cost: 0 })] });
   assert.equal(out.holdings[0]!.costUnknown, true);
   assert.equal(live().holdings[0]!.costUnknown, undefined);
+});
+
+test("change is in the reporting currency, and the positions' changes add up to the total's", () => {
+  const usd: LivePosition = {
+    key: "S", name: "S", symbol: "S", currency: "USD", quantity: 1, cost: 1,
+    points: [{ t: iso(10), price: 110, value: 99 }], previous: { price: 100, value: 100 },
+  };
+  assert.deepEqual(positionChange(usd), { amount: -1, pct: -1.0000000000000009 },
+    "up in dollars, down in euros: the amount and the percentage say the same thing");
+  const c = live().holdings[0]!;
+  const coinChange = positionChange(c);
+  assert.ok("amount" in coinChange);
+  assert.deepEqual([coinChange.amount, Math.round(coinChange.pct)], [4, 20]);
+  const total = totalChange(sumLive([usd, c]));
+  assert.ok("amount" in total && Math.abs(total.amount - 3) < 1e-9);
+});
+
+test("a change that cannot be measured says which condition stops it", () => {
+  const p: LivePosition = { key: "S", name: "S", symbol: "S", currency: "EUR", quantity: 1, cost: 1, points: [] };
+  const why = (x: ReturnType<typeof positionChange>) => ("withheld" in x ? x.withheld : "");
+  assert.match(why(positionChange(p)), /no previous close/);
+  assert.match(why(positionChange({ ...p, coin: true })), /no opening price/);
+  assert.match(why(positionChange({ ...p, previous: { price: 1, value: 1 } })), /not traded/);
+  assert.match(why(totalChange({ points: [] })), /no instant/);
+  assert.match(why(totalChange({ points: [{ t: iso(0), value: 1 }] })), /at least one has none/);
 });

@@ -529,6 +529,41 @@ export function sumLive(positions: LivePosition[]): {
   return { points, previous };
 }
 
+/** How far a value moved over the range, in the reporting currency, or the condition that stops it. */
+export type RangeChange = { amount: number; pct: number } | { withheld: string };
+
+const moved = (now: number, from: number): RangeChange =>
+  from > 0 ? { amount: now - from, pct: (now / from - 1) * 100 } : { withheld: "its value where the range began is zero" };
+
+/**
+ * One position's change over the range.
+ *
+ * IN THE REPORTING CURRENCY, both the amount and the percentage, so the two
+ * agree with each other and the positions' amounts add up to the total's. For a
+ * security quoted elsewhere that includes what the currency did.
+ *
+ * ONE FUNCTION FOR THE API AND THE WEB, so a phone and a browser cannot show two
+ * changes for one position.
+ */
+export function positionChange(p: LivePosition): RangeChange {
+  if (!p.previous) {
+    return { withheld: p.coin ? "the feed gave no opening price for this coin" : "the feed gave no previous close for this listing" };
+  }
+  const last = p.points.at(-1);
+  if (!last) return { withheld: "it has not traded in this range yet" };
+  return moved(last.value, p.previous.value);
+}
+
+/** The total's change, over everything that was priced. */
+export function totalChange(total: ReturnType<typeof sumLive>): RangeChange {
+  const last = total.points.at(-1);
+  if (!last) return { withheld: "no instant has a price for every position that is priced live" };
+  if (total.previous === undefined) {
+    return { withheld: "it needs a previous close for every position priced live, and at least one has none" };
+  }
+  return moved(last.value, total.previous);
+}
+
 const dayBefore = (iso: string) =>
   new Date(Date.parse(`${iso}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 

@@ -231,6 +231,19 @@ test("LIVE PRICES COME FROM THE FEED, IN THE LISTING'S CURRENCY, AND THE TOTALS 
     assert.ok(item.session.start);
     assert.deepEqual(b.market_value.value, { amount: 100, currency: "EUR" });
     assert.equal(b.previous_close.value.amount, 76);
+    /* The change is served, not left to the client: 100 less 76, over 76. And the
+       total is a line, at the items' own instants. */
+    const w = r.body as unknown as Record<"change" | "change_pct", { value: unknown }> & {
+      points: unknown; items: Array<Record<"change" | "change_pct", { value: unknown }>>;
+    };
+    for (const f of [w, w.items[0]!]) {
+      assert.deepEqual(f.change.value, { amount: 24, currency: "EUR" });
+      assert.ok(Math.abs((f.change_pct.value as number) - 31.578947) < 1e-5);
+    }
+    assert.deepEqual(w.points, [
+      { at: "2026-01-02T09:00:00.000Z", market_value: { amount: 80, currency: "EUR" } },
+      { at: "2026-01-02T10:00:00.000Z", market_value: { amount: 100, currency: "EUR" } },
+    ]);
     assert.deepEqual([b.excluded, b.coins], [[], 0]);
     assert.ok(fetchSpark.mock.callCount() >= 1);
 

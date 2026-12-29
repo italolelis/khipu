@@ -6079,6 +6079,15 @@ export interface components {
             /** @description The whole holding, in the reporting currency. */
             market_value: components["schemas"]["Money"];
         };
+        LiveTotalPoint: {
+            /**
+             * Format: date-time
+             * @example 2024-03-01T09:30:00Z
+             */
+            at: string;
+            /** @description Every priced position together, in the reporting currency. */
+            market_value: components["schemas"]["Money"];
+        };
         LivePosition: {
             security_id: string;
             name: string;
@@ -6093,6 +6102,13 @@ export interface components {
              *     value where the range began. Withheld when the feed gave none.
              */
             previous_close: components["schemas"]["MoneyFigure"];
+            /**
+             * @description The whole holding's newest value less `previous_close`, in the reporting currency.
+             *     Withheld when there is no previous close, or nothing has traded in the range yet.
+             */
+            change: components["schemas"]["MoneyFigure"];
+            /** @description `change` as a percentage of `previous_close`. Withheld when `change` is, for the same reason. */
+            change_pct: components["schemas"]["NumberFigure"];
             /** @description The listing's regular session, when the feed stated one. A coin has none. */
             session?: {
                 /**
@@ -6132,6 +6148,19 @@ export interface components {
             market_value: components["schemas"]["MoneyFigure"];
             /** @description The total previous close. Withheld unless every priced position has one. */
             previous_close: components["schemas"]["MoneyFigure"];
+            /**
+             * @description `market_value` less `previous_close`, over everything that was priced. Withheld when
+             *     either is.
+             */
+            change: components["schemas"]["MoneyFigure"];
+            /** @description `change` as a percentage of `previous_close`. Withheld when `change` is, for the same reason. */
+            change_pct: components["schemas"]["NumberFigure"];
+            /**
+             * @description The total through the range, oldest first, at the instants the items' points have.
+             *     A position between trades is carried at its last price. An instant where a priced
+             *     position has no value yet is left out, so the last point is `market_value`.
+             */
+            points: components["schemas"]["LiveTotalPoint"][];
         };
         PropertyList: {
             items: components["schemas"]["Property"][];

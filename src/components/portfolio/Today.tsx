@@ -15,7 +15,7 @@ import { Money } from "@/components/ui/money";
 import { cn } from "@/lib/utils";
 import { useDateFormat } from "@/components/ui/date-format";
 import { RANGE_ICON } from "@/components/portfolio/time-range-options";
-import { marketBadge, type LiveAnswer, type LivePosition } from "@/lib/prices/yahoo-live";
+import { marketBadge, positionChange, totalChange, type LiveAnswer, type LivePosition } from "@/lib/prices/yahoo-live";
 import { CHECKED_EVERY, useLivePrices } from "./use-live-prices";
 import {
   axisTick, clock, dayAndTime, RANGE_AXIS, RANGE_KEYS, RANGE_LABEL, TODAY_SINCE, type RangeKey,
@@ -102,7 +102,7 @@ export function TodayReading({ currency, range, onRange, answer, error }: {
   const current = answer && answer.range === range ? answer : null;
   const points = current?.total.points ?? [];
   const last = points.at(-1);
-  const prev = current?.total.previous;
+  const change = current ? totalChange(current.total) : null;
   /* THE GAIN COVERS WHAT HAS A KNOWN COST. A position without one is still in
      the total, and measured against nothing it would all read as gain. */
   const unknown = current?.holdings.filter((h) => h.costUnknown || (h.quantity > 0 && h.cost <= 0)) ?? [];
@@ -164,10 +164,10 @@ export function TodayReading({ currency, range, onRange, answer, error }: {
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         {/* THE RANGE'S CHANGE IS A READING OF THE CHART, so it sits on the chart. */}
         <span className="text-[12px] text-muted-foreground">
-          {last && prev
+          {change && "amount" in change
             ? <>
-                <span className={cn("font-semibold tnum", TONE_TEXT[last.value >= prev ? "pos" : "neg"])}>
-                  {last.value >= prev ? "+" : ""}<Money n={last.value - prev} currency={currency} /> ({signedPct((last.value / prev - 1) * 100)})
+                <span className={cn("font-semibold tnum", TONE_TEXT[change.amount >= 0 ? "pos" : "neg"])}>
+                  {change.amount >= 0 ? "+" : ""}<Money n={change.amount} currency={currency} /> ({signedPct(change.pct)})
                 </span>{" "}
                 {label} · since {coins === "all" ? RANGE_START
                   : coins === "some" ? `${TODAY_SINCE[range]}, and for coins since ${RANGE_START}` : TODAY_SINCE[range]}
@@ -224,7 +224,7 @@ export function TodayReading({ currency, range, onRange, answer, error }: {
                 key: "line", header: label, secondary: true,
                 render: (h) => (h.points.length > 1
                   ? <Sparkline points={h.points} value={priceOf}
-                      color={TONE_VAR[change(h) !== undefined && change(h)! < 0 ? "neg" : "pos"]} />
+                      color={TONE_VAR[(pctOf(h) ?? 0) < 0 ? "neg" : "pos"]} />
                   : null),
               },
               {
@@ -234,11 +234,11 @@ export function TodayReading({ currency, range, onRange, answer, error }: {
               },
               {
                 key: "change", header: "Change", align: "right",
-                sort: (h) => change(h) ?? -Infinity,
+                sort: (h) => pctOf(h) ?? -Infinity,
                 render: (h) => {
-                  const c = change(h);
+                  const c = pctOf(h);
                   return c === undefined
-                    ? <span className={TONE_TEXT.muted}>{h.coin ? "no opening price" : "no previous close"}</span>
+                    ? <span className={TONE_TEXT.muted}>{h.previous ? "no trades yet" : h.coin ? "no opening price" : "no previous close"}</span>
                     : <span className={TONE_TEXT[c >= 0 ? "pos" : "neg"]}>{signedPct(c)}</span>;
                 },
               },
@@ -273,11 +273,10 @@ function worth(h: LivePosition): number | undefined {
   return h.points.at(-1)?.value ?? h.previous?.value;
 }
 
-/** Change since the range's previous close, or for a coin its first price, in the listing's own currency. */
-function change(h: LivePosition): number | undefined {
-  const now = h.points.at(-1)?.price;
-  if (now === undefined || !h.previous || !(h.previous.price > 0)) return undefined;
-  return (now / h.previous.price - 1) * 100;
+/** The position's change over the range, as the API states it (`positionChange`). */
+function pctOf(h: LivePosition): number | undefined {
+  const c = positionChange(h);
+  return "pct" in c ? c.pct : undefined;
 }
 
 /**

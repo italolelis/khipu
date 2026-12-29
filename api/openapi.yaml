@@ -10727,9 +10727,21 @@ components:
           description: The whole holding, in the reporting currency.
           $ref: "#/components/schemas/Money"
 
+    LiveTotalPoint:
+      type: object
+      required: [at, market_value]
+      properties:
+        at:
+          type: string
+          format: date-time
+          example: "2024-03-01T09:30:00Z"
+        market_value:
+          description: Every priced position together, in the reporting currency.
+          $ref: "#/components/schemas/Money"
+
     LivePosition:
       type: object
-      required: [security_id, name, symbol, quantity, cost_basis, previous_close, points]
+      required: [security_id, name, symbol, quantity, cost_basis, previous_close, change, change_pct, points]
       properties:
         security_id:
           type: string
@@ -10749,6 +10761,15 @@ components:
             The previous close of the whole holding, in the reporting currency; for a coin, its
             value where the range began. Withheld when the feed gave none.
           $ref: "#/components/schemas/MoneyFigure"
+        change:
+          description: |
+            The whole holding's newest value less `previous_close`, in the reporting currency.
+            Withheld when there is no previous close, or nothing has traded in the range yet.
+          $ref: "#/components/schemas/MoneyFigure"
+        change_pct:
+          description: |
+            `change` as a percentage of `previous_close`. Withheld when `change` is, for the same reason.
+          $ref: "#/components/schemas/NumberFigure"
         session:
           type: object
           description: The listing's regular session, when the feed stated one. A coin has none.
@@ -10769,7 +10790,7 @@ components:
 
     LivePrices:
       type: object
-      required: [range, base_currency, fetched_at, items, excluded, coins, market_value, previous_close]
+      required: [range, base_currency, fetched_at, items, excluded, coins, market_value, previous_close, change, change_pct, points]
       properties:
         range:
           type: string
@@ -10806,6 +10827,23 @@ components:
         previous_close:
           description: The total previous close. Withheld unless every priced position has one.
           $ref: "#/components/schemas/MoneyFigure"
+        change:
+          description: |
+            `market_value` less `previous_close`, over everything that was priced. Withheld when
+            either is.
+          $ref: "#/components/schemas/MoneyFigure"
+        change_pct:
+          description: |
+            `change` as a percentage of `previous_close`. Withheld when `change` is, for the same reason.
+          $ref: "#/components/schemas/NumberFigure"
+        points:
+          type: array
+          description: |
+            The total through the range, oldest first, at the instants the items' points have.
+            A position between trades is carried at its last price. An instant where a priced
+            position has no value yet is left out, so the last point is `market_value`.
+          items:
+            $ref: "#/components/schemas/LiveTotalPoint"
     # --- end khipu-private#251 ---
     # --- khipu-private#254 property ---
     PropertyList:

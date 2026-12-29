@@ -44,8 +44,8 @@ import {
 } from "@/lib/prices/sync";
 import { PRICE_JOB_KIND, PRICE_JOB_PHASE } from "@/lib/prices/refresh-job";
 import {
-  buildLive, chunkSymbols, coinPairs, parseSpark, parseStockRange, sparkUrl, sumLive, tailLong,
-  type LiveAnswer, type LiveHolding, type LiveSecurity, type SparkSeries,
+  buildLive, chunkSymbols, coinPairs, parseSpark, parseStockRange, positionChange, sparkUrl, sumLive, tailLong, totalChange,
+  type LiveAnswer, type LiveHolding, type LiveSecurity, type RangeChange, type SparkSeries,
 } from "@/lib/prices/yahoo-live";
 import { getBaseCurrency } from "@/lib/profile";
 import { normaliseSecurityId } from "@/lib/security-id";
@@ -56,8 +56,8 @@ import {
 } from "./operation";
 import { defineJobOperation, getJob, getJobResult, JobBusy, requestPriceRefresh } from "./jobs";
 
-export { RANGE_KEYS };
-export type { Benchmark, RangeKey, SyncReport };
+export { positionChange, RANGE_KEYS, totalChange };
+export type { Benchmark, RangeChange, RangeKey, SyncReport };
 /** An unknown range is the caller's mistake, not a Day; null says so. */
 export const parseLiveRange = parseStockRange;
 
