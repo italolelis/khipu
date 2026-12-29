@@ -162,11 +162,17 @@ export function SourceCard({
               <span className="text-[11.5px] font-medium text-muted-foreground">
                 {f.label}{!f.required && " (optional)"}
               </span>
-              <input
-                name={f.key} type={f.type === "secret" ? "password" : "text"}
-                placeholder={f.placeholder} required={f.required} className={field}
-                autoComplete="off" spellCheck={false}
-              />
+              {f.options ? (
+                <select name={f.key} defaultValue={f.options[0]} required={f.required} className={field}>
+                  {f.options.map((o) => <option key={o} value={o}>{o}</option>)}
+                </select>
+              ) : (
+                <input
+                  name={f.key} type={f.type === "secret" ? "password" : "text"}
+                  placeholder={f.placeholder} required={f.required} className={field}
+                  autoComplete="off" spellCheck={false}
+                />
+              )}
               {f.help && <span className="text-[11px] text-muted-foreground/80">{f.help}</span>}
             </label>
           ))}

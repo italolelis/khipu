@@ -130,7 +130,7 @@ const pretend: OpenApiDocument = {
 
 let refusal: Error | undefined;
 const handlers: Record<string, AnyHandler> = {
-  getApiRoot: async () => ({ status: 200, body: { name: "x", version: "1.0.0", links: [] } }),
+  getApiRoot: async () => ({ status: 200, body: { name: "x", version: "1.0.0", server_version: "1.0.0", capabilities: [], links: [] } }),
   listWidgets: async ({ query, ctx }) => {
     assert.ok(ctx, "an authenticated operation gets a context");
     return { status: 200, body: { limit: query.limit, tags: query.tag ?? [] } };

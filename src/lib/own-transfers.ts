@@ -41,11 +41,17 @@ export const OWN_TRANSFER_GAP_SHARE = 0.5;
  */
 export const OWN_TRANSFER_REMEDY = "If this is your business paying you, file it as income with a Rule.";
 
+/** How many legs had no exchange rate, and so are in neither sum, in words. Undefined when every one had. */
+export function unconvertedTransfers(t: OwnTransfers): string | undefined {
+  return t.unconverted
+    ? `${t.unconverted} transfer${t.unconverted === 1 ? " has" : "s have"} no exchange rate` : undefined;
+}
+
 /** The note that goes beside a savings rate or a surplus whose period had own-name legs. */
 export function ownTransfersNote(t: OwnTransfers): string {
   return `Moved to or from accounts Khipu does not hold: in ${money(Math.round(t.in), t.currency)}, `
     + `out ${money(Math.round(t.out), t.currency)} this period.`
-    + (t.unconverted ? ` ${t.unconverted} transfer ${t.unconverted === 1 ? "has" : "have"} no exchange rate, so the gap could not be assessed.` : "");
+    + (t.unconverted ? ` ${unconvertedTransfers(t)}, so the gap could not be assessed.` : "");
 }
 
 /**

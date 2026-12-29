@@ -46,7 +46,7 @@ import { invalidate } from "@/lib/cache";
 import { recordHealthScore } from "@/lib/health-score-read";
 import { ingest, planImport, type ImportPlan } from "@/lib/sources/importer";
 import { ADAPTERS, detectAdapter, getAdapter } from "@/lib/sources/registry";
-import { isFileAdapter, type SourceAdapter } from "@/lib/sources/types";
+import { isFileAdapter, type FileSourceAdapter, type StatementFormat } from "@/lib/sources/types";
 import { bunqCryptoAdapter, parseBunqCryptoTrades } from "@/lib/sources/adapters/bunq-crypto";
 import { importCryptoTrades } from "@/lib/sources/crypto/import";
 import { encodeWarnings, gradeWarnings } from "@/lib/sources/warnings";
@@ -67,6 +67,7 @@ const nowSeconds = () => Math.floor(Date.now() / 1000);
 
 export type FileSourceChoice = {
   id: string; name: string; kind: string; setupHint: string;
+  formats: readonly StatementFormat[];
   template?: { href: string; fileName: string; label: string };
 };
 
@@ -105,8 +106,25 @@ export const getImportPage = defineOperation({
     // Plain data crosses to the view: an adapter carries functions, which cannot.
     sources: ADAPTERS.filter(isFileAdapter).map((a) => ({
       id: a.id, name: a.name, kind: a.kind, setupHint: a.setupHint ?? "", template: a.template,
+      formats: a.formats,
     })),
   }),
+});
+
+/** A Source whose Statements can be uploaded, as an app's import screen needs it (#196). */
+export type StatementInstitution = {
+  id: string; name: string; country: string | null; formats: readonly StatementFormat[];
+};
+
+/** The adapter registry read back: what can be uploaded, before anything fails. */
+export const listStatementInstitutions = defineOperation({
+  name: "listStatementInstitutions",
+  permission: "khipu.imports.read",
+  kind: "read",
+  run: async (_ctx: Ctx, _input: void): Promise<StatementInstitution[]> =>
+    ADAPTERS.filter(isFileAdapter).map((a) => ({
+      id: a.id, name: a.name, country: a.country, formats: a.formats,
+    })),
 });
 
 /** Delete this user's expired Staged Imports. Outside any transaction on purpose; see the header. */
@@ -144,8 +162,8 @@ export const getStagedImport = defineOperation({
 /* ------------------------------- reading a file --------------------------- */
 
 type Parsed = {
-  adapter: SourceAdapter & Required<Pick<SourceAdapter, "parse">>;
-  result: Awaited<ReturnType<NonNullable<SourceAdapter["parse"]>>>;
+  adapter: FileSourceAdapter;
+  result: Awaited<ReturnType<FileSourceAdapter["parse"]>>;
 };
 
 const asBuffer = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.byteLength);

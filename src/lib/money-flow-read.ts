@@ -1,8 +1,9 @@
 import { recentPeriodsWithStreams } from "@/db/rollup";
 import { baselineFor } from "@/lib/baseline-read";
 import { memo } from "@/lib/cache";
+import { MAX_RANGE_MONTHS } from "@/lib/month-range";
 import { monthOf } from "@/lib/overview-charts";
-import { parseChoice, windowOf, type MoneyFlowWindow } from "@/lib/overview-period";
+import { windowOf, type MoneyFlowWindow, type PeriodChoice } from "@/lib/overview-period";
 import type { Scope } from "@/lib/scope";
 
 /* ---------------------------------------------------------------------------
@@ -28,26 +29,27 @@ import type { Scope } from "@/lib/scope";
    page paying it for a card that a pick could not change.
 --------------------------------------------------------------------------- */
 
-/**
- * How many months a window may reach back: three years, which covers every
- * preset with room for a custom range. A slice of the request's rollup.
- */
-const REACH = 36;
-
 export type { MoneyFlowWindow };
 
-/** The window a query names (`?period=` or `?from=&to=`), resolved and summed. Memoised per request. */
-export function moneyFlowWindow(
-  scope: Scope, query: Record<string, string | string[] | undefined>,
-): Promise<MoneyFlowWindow> {
-  const choice = parseChoice(query);
+/**
+ * The window a choice names, resolved and summed. Memoised per request.
+ *
+ * IT REACHES BACK `MAX_RANGE_MONTHS`, which covers every preset with room for a custom range:
+ * a slice of the request's rollup. ONE MONTH MORE IS TAKEN, only to know whether the slice cut
+ * anything off, so a range from before it can say so.
+ */
+export function moneyFlowWindow(scope: Scope, choice: PeriodChoice): Promise<MoneyFlowWindow> {
   const key = "preset" in choice ? choice.preset : `${choice.from}:${choice.to}`;
   return memo(`money-flow:${scope.userId}:${key}`, async () => {
-    const [{ baseline: b }, periods] = await Promise.all([baselineFor(scope), recentPeriodsWithStreams(scope, REACH)]);
+    const [{ baseline: b }, read] = await Promise.all([
+      baselineFor(scope), recentPeriodsWithStreams(scope, MAX_RANGE_MONTHS + 1),
+    ]);
+    const periods = read.slice(0, MAX_RANGE_MONTHS);
+    const reachFrom = read.length > periods.length ? periods.at(-1)!.id : undefined;
     const closedPeriods = b.closedThrough
       ? periods.filter((p) => !p.derived && /^\d{4}-\d{2}$/.test(p.id) && p.id <= b.closedThrough!)
         .sort((x, y) => y.id.localeCompare(x.id))
       : [];
-    return windowOf(choice, closedPeriods.map(monthOf), new Date().toISOString().slice(0, 10), b.year?.ids ?? [], closedPeriods);
+    return windowOf(choice, closedPeriods.map(monthOf), new Date().toISOString().slice(0, 10), b.year?.ids ?? [], closedPeriods, reachFrom);
   });
 }

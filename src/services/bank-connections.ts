@@ -42,12 +42,16 @@
    Connection, and the accounts arrive under the same keys (IBAN, else the
    vendor's hash), so the importer reattaches them: renewal never makes an account.
 
+   STARTING AND COMPLETING ARE `sessionOnly` (#192, ADR-0045): the web, or the reader's
+   native app, and no other bearer. One an app started comes back to the same callback and
+   is forwarded to the app (`./bank-consent-return.ts`), which completes it here.
+
    HTTPS. Starting a Consent is refused without an `https:` base URL
    (`lib/aggregators/redirect.ts`, confirmed by spike #76), and
    `listBankConnections` says so up front, so a reader does not find out at
    their bank.
 --------------------------------------------------------------------------- */
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { aggregatorFor } from "@/lib/aggregators/registry";
 import { bankIdentity, mintedSourceCountry } from "@/lib/aggregators/identity";
 import { consentRedirect, type ConsentRedirect } from "@/lib/aggregators/redirect";
@@ -65,8 +69,9 @@ import type { Scope } from "@/lib/scope";
 import { consentInForce, type ConsentStatus } from "@/domain/aggregator";
 import { AGGREGATOR_ROUTE, CONNECTION_STATES, type ConnectionState } from "@/domain/connections";
 import {
-  assertMay, defineOperation, OperationNotFound, OperationRefused, type Ctx, type RunOptions,
+  assertMay, assertSession, defineOperation, OperationNotFound, OperationRefused, type Ctx, type RunOptions,
 } from "./operation";
+import { hashConsentState } from "./bank-consent-return";
 import { requestSync, JobBusy } from "./sources";
 import type { JobView } from "./jobs";
 import { isoDay } from "@/lib/iso-day";
@@ -133,8 +138,6 @@ export function bankConsentReturnUrl(requestUrl: string, outcome: { reason: Bank
   return to.toString();
 }
 
-const hashState = (state: string) => createHash("sha256").update(state, "utf8").digest("hex");
-
 const withCode = (e: AggregatorError): string =>
   e.code && !e.message.includes(e.code) ? `${e.message} (${e.code})` : e.message;
 
@@ -184,13 +187,19 @@ export async function listBanks(ctx: Ctx, input: { country?: string } = {}): Pro
 
 /* ------------------------------ starting one ------------------------------- */
 
-/** Store a state's hash for this reader and bank. The write half of `startBankConsent`. */
+/**
+ * Store a state's hash for this reader and bank. The write half of `startBankConsent`. WHETHER
+ * AN APP STARTED IT IS READ FROM THE ACTOR, never from the input: it decides where the bank's
+ * answer goes, so it is not a caller's to claim.
+ */
 export const issueBankConsentState = defineOperation<{ stateHash: string; sourceId: string }, { expiresAt: number }>({
   name: "issueBankConsentState",
   permission: "khipu.sources.write",
   kind: "write",
   target: (i) => `bank-consent:${i.sourceId}`,
-  run: async (ctx, i) => ctx.scope.store.aggregator.issueConsentState(i.stateHash, i.sourceId, nowSeconds()),
+  run: async (ctx, i) => ctx.scope.store.aggregator.issueConsentState(
+    i.stateHash, i.sourceId, nowSeconds(), ctx.actor.kind === "APP_SESSION",
+  ),
 });
 
 export type BankConsentStart = {
@@ -208,10 +217,12 @@ export type BankConsentStart = {
  * application, and for a bank the vendor does not list. `validUntil` (epoch seconds)
  * defaults to the bank's maximum and is clamped to it (decision 3 for #82: the port
  * passes it through, so this is the one place that bounds it).
+ * `sessionOnly`: see the header.
  */
-export async function startBankConsent(
+export const startBankConsent = Object.assign(async (
   ctx: Ctx, input: { bank: BankEntry; validUntil?: number; language?: string }, options: RunOptions = {},
-): Promise<BankConsentStart> {
+): Promise<BankConsentStart> => {
+  assertSession(ctx.actor, "startBankConsent");
   assertMay(ctx, "startBankConsent", "khipu.sources.write");
   const ready = bankConnectReadiness();
   if (!ready.available || !ready.url) throw new OperationRefused(ready.reason ?? "Connecting a bank is not available here.");
@@ -237,7 +248,7 @@ export async function startBankConsent(
 
   const state = randomBytes(32).toString("base64url");
   const { expiresAt } = await issueBankConsentState(
-    ctx, { stateHash: hashState(state), sourceId: bank.sourceId }, { dryRun: options.dryRun },
+    ctx, { stateHash: hashConsentState(state), sourceId: bank.sourceId }, { dryRun: options.dryRun },
   );
   if (options.dryRun) return { url: null, sourceId: bank.sourceId, validUntil, expiresAt };
 
@@ -248,7 +259,7 @@ export async function startBankConsent(
     });
     return { url, sourceId: bank.sourceId, validUntil, expiresAt };
   } catch (e) { refusedBy(e, "Your bank could not be asked for permission"); }
-}
+}, { operationName: "startBankConsent", permission: "khipu.sources.write" as const, kind: "write" as const, sessionOnly: true });
 
 /* ------------------------------ completing one ----------------------------- */
 
@@ -326,30 +337,35 @@ function reasonOfVendorFailure(e: unknown): BankConsentReason {
   }
 }
 
+/* NOT WHAT THE WEB SAYS: the callback redirects with the reason's code, and Connections has its own
+   sentence for it, which says where to start again (`components/settings/bank-model.ts`). This one is
+   the API's `detail`, so it names no page an app does not have. */
 const STATE_REFUSED =
-  "This bank link is not valid: it was already used, it is more than thirty minutes old, or it was not started here. Start again from Settings.";
+  "This bank link is not valid: it was already used, it is more than thirty minutes old, or it was not started here. Start again.";
 
 /**
  * The callback's work (spec #73 § Consent callback): verify and spend the state,
  * complete the Consent, store it, and start the full-history pull as a job. A bad,
  * reused or expired state is a refusal, as is the reader declining at the bank.
  * `psu` is the reader's own request, so the first pull is a user-present one.
+ * `sessionOnly`, and checked before the state is spent.
  */
-export async function completeBankConsent(
+export const completeBankConsent = Object.assign(async (
   ctx: Ctx,
   input: { state?: string | null; code?: string | null; error?: string | null; errorDescription?: string | null; psu?: PsuHeaders },
-): Promise<BankConsentOutcome> {
+): Promise<BankConsentOutcome> => {
+  assertSession(ctx.actor, "completeBankConsent");
   assertMay(ctx, "completeBankConsent", "khipu.sources.write");
   const state = typeof input.state === "string" ? input.state.trim() : "";
   if (!state) throw new BankConsentRefused("state-invalid", STATE_REFUSED);
-  const { sourceId } = await spendBankConsentState(ctx, { stateHash: hashState(state) });
+  const { sourceId } = await spendBankConsentState(ctx, { stateHash: hashConsentState(state) });
   if (!sourceId) throw new BankConsentRefused("state-invalid", STATE_REFUSED);
 
   if (input.error) {
     const why = input.errorDescription ? `${input.errorDescription} (${input.error})` : input.error;
     throw new BankConsentRefused("consent-refused", `Your bank did not give permission: ${why}. Nothing was changed.`);
   }
-  if (!input.code) throw new BankConsentRefused("no-code", "Your bank sent no authorisation code back. Start again from Settings.");
+  if (!input.code) throw new BankConsentRefused("no-code", "Your bank sent no authorisation code back. Start again.");
 
   const aggregator = await aggregatorOf(ctx.scope);
   let completed;
@@ -382,7 +398,7 @@ export async function completeBankConsent(
     if (!(e instanceof JobBusy) && !(e instanceof OperationRefused)) throw e;
     return { sourceId, reason: "sync-not-started", bankName, job: null, message: `${bankName} is connected, but its first sync could not start: ${e.message}` };
   }
-}
+}, { operationName: "completeBankConsent", permission: "khipu.sources.write" as const, kind: "write" as const, sessionOnly: true });
 
 /* ------------------------------ the bank rows ------------------------------ */
 

@@ -226,7 +226,7 @@ export const trading212Adapter: SourceAdapter = {
     { key: "apiSecret", label: "API secret", type: "secret", required: false,
       help: "Only if your key came as a key/secret pair. Leave blank otherwise." },
     { key: "environment", label: "Environment", type: "text", required: false,
-      placeholder: "live", help: "'demo' to test against paper trading first." },
+      options: ["live", "demo"], help: "'demo' to test against paper trading first." },
   ],
 
   async test(creds: Credentials): Promise<TestResult> {

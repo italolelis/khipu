@@ -80,6 +80,8 @@ export const amexAdapter: SourceAdapter = {
   id: "amex",
   name: "American Express",
   kind: "csv",
+  country: "DE",
+  formats: ["csv"],
   category: "card",
   description:
     "Activity CSV. Charges are re-signed to the app's convention, card settlements are " +

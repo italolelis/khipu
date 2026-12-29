@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { randomUUID } from "node:crypto";
-import { scopeFor } from "@/lib/scope";
+import { globalScope, scopeFor } from "@/lib/scope";
 import { CONSENT_STATE_TTL_SECONDS } from "@/domain/aggregator";
 
 /* ---------------------------------------------------------------------------
@@ -230,4 +230,17 @@ test("ONE READER'S APPLICATION, CONSENTS AND STATES ARE INVISIBLE TO ANOTHER", a
   await bob.store.aggregator.setConsentStatus("ing", "revoked");
   assert.equal((await alice.store.aggregator.application())?.appId, "alice-app");
   assert.equal((await alice.store.aggregator.consent("ing"))?.status, "active");
+});
+
+test("WHO STARTED A CONSENT IS READ BY ITS HASH ALONE, and reading it spends nothing (#192)", async () => {
+  const s = await reader("returns");
+  const { consentReturns } = globalScope().shared;
+  const [app, web] = [randomUUID(), randomUUID()];
+  await s.store.aggregator.issueConsentState(app, "ing", NOW, true);
+  await s.store.aggregator.issueConsentState(web, "ing", NOW);
+  assert.equal(await consentReturns.startedByApp(app), true);
+  assert.equal(await consentReturns.startedByApp(web), false);
+  assert.equal(await consentReturns.startedByApp(randomUUID()), false);
+  assert.deepEqual(await s.store.aggregator.consumeConsentState(app, NOW + 5), { sourceId: "ing" });
+  assert.equal(await consentReturns.startedByApp(app), false, "a spent one is a stranger");
 });

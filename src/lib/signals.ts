@@ -16,13 +16,12 @@ import type { YearTotals } from "@/lib/baseline";
 import type { OwnTransfers } from "@/lib/own-transfers";
 import type { HealthScorePoint } from "@/domain/health-scores";
 import { defaultBenchmark } from "@/lib/prices/benchmark";
-import { listSubscriptions } from "@/lib/subscriptions";
-import { committedOfScope } from "@/lib/planning";
-import { isPrimaryKind } from "@/lib/subscriptions/kinds";
-import { cliffPins, type Pin } from "@/lib/subscriptions/pins";
+import { commitmentForecast } from "@/lib/subscriptions/forecast";
+import type { Pin } from "@/lib/subscriptions/pins";
 import { money as fmtMoney, monthLabel } from "@/lib/format";
 import {
   emergencyRunway, idleCash, monthlyBars, netWorth, portfolioHoldings, type MonthBar,
+  nothingRecorded,
 } from "@/lib/selectors";
 import type { FinanceData } from "@/lib/schema";
 import type { Preferences } from "@/lib/preferences";
@@ -582,6 +581,10 @@ export type Overview = {
    */
   greetName?: string;
   netWorth: ReturnType<typeof netWorth>;
+  /** Nothing is recorded that a net worth could be stated from. */
+  netWorthEmpty: boolean;
+  /** Why `portfolioChange` is absent. */
+  portfolioChangeWithheld?: string;
   /**
    * Change in PORTFOLIO value over the last year — not net worth.
    *
@@ -624,6 +627,8 @@ export type Overview = {
   assets: Array<{ label: string; value: number }>;
   /** Committed spending, the next twelve months, and its notice cliffs. */
   committed: Array<{ month: string; total: number; charges: Array<{ name: string; date: string; amount: number }> }>;
+  /** `committed` added up, the figure the section's heading states, so no screen adds it again. */
+  committedTotal: number;
   /** Commitments in that scope with no exchange rate, so in no month. The figure is short by them. */
   committedLeftOut: number;
   pins: Pin[];
@@ -634,6 +639,8 @@ export type Overview = {
     /** A source that has stopped syncing, so this month is short of its spending. */
     incompleteBecause?: string;
   };
+  /** Why there is no `soFar`, in words. */
+  soFarWithheld?: string;
   periodLabel?: string;
   portfolioValue: number;
   portfolioReturn?: number;
@@ -661,10 +668,9 @@ export function computeOverview(scope: Scope): Promise<Overview> {
 async function overviewCharts(
   scope: Scope, nw: ReturnType<typeof netWorth>, pf: ReturnType<typeof analysePortfolio>,
 ) {
-  const subs = await listSubscriptions(scope);
-  const today = new Date().toISOString().slice(0, 10);
-  /* THE SAME LIST THE COMMITTED LADDER ADDS UP, narrowed to the scope the Overview names (#118). */
-  const ahead = await committedOfScope(scope, "subscriptions");
+  /* THE SAME READING THE SUBSCRIPTIONS PAGE AND THE API DRAW (#200), over the scope the Committed
+     ladder's first rung adds up (#118). */
+  const ahead = await commitmentForecast(scope);
   return {
     assets: [
       { label: "Cash", value: nw.liquid }, { label: "Property", value: nw.property },
@@ -672,8 +678,9 @@ async function overviewCharts(
       ...pf.byAssetClass.map((a) => ({ label: a.label, value: a.value })),
     ].filter((x) => x.value > 0),
     committed: ahead.months,
-    committedLeftOut: ahead.leftOut,
-    pins: cliffPins(subs.filter((x) => isPrimaryKind(x.kind)), today),
+    committedTotal: ahead.total,
+    committedLeftOut: ahead.leftOut.length,
+    pins: ahead.pins,
   };
 }
 
@@ -757,7 +764,11 @@ async function buildOverview(scope: Scope): Promise<Overview> {
     currency: profile.currency,
     greetName: owner && !owner.includes("@") ? owner.split(/\s+/)[0] : undefined,
     netWorth: nw,
+    netWorthEmpty: nothingRecorded(d),
     portfolioChange,
+    ...(portfolioChange ? {} : {
+      portfolioChangeWithheld: "there is not yet a priced portfolio history reaching back far enough to compare with a year ago",
+    }),
     netWorthTrendAvailable: snapshotDates >= 3,
     monthlySurplus: m?.surplus,
     /* No rate on no income: a month with nothing earned has no share of it
@@ -787,6 +798,11 @@ async function buildOverview(scope: Scope): Promise<Overview> {
        without a `Scope` and so nothing tested it. */
     months: bars,
     soFar,
+    ...(soFar ? {} : {
+      soFarWithheld: m
+        ? "nothing is recorded for this month yet"
+        : "no month has closed yet, so there is no typical month to compare this one with",
+    }),
     ...(await overviewCharts(scope, nw, pf)),
     health: await scoreFor(scope),
     healthHistory: await scoreHistory(scope),

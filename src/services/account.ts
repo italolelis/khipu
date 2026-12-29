@@ -47,7 +47,7 @@ import { nowSeconds } from "@/lib/clock";
 import { managementEnabled, ManagementError } from "@/lib/auth/management-core";
 import type { Auth0User, AuthMethod } from "@/lib/auth/management";
 import {
-  assertMay, defineOperation, OperationRefused, PermissionDenied, isFirstParty, type Ctx,
+  assertMay, defineOperation, OperationRefused, assertSession, type Ctx,
 } from "./operation";
 import type { SignInProof } from "@/lib/auth/recent-sign-in";
 import { assertRecentSignIn } from "./recent-sign-in";
@@ -123,9 +123,7 @@ function refusal(e: unknown): OperationRefused {
 
 /** The Actor check on its own, FIRST: a token must not cause an outbound call. */
 function sessionOnly(ctx: Ctx, name: string): void {
-  if (!isFirstParty(ctx.actor)) {
-    throw new PermissionDenied(`${name} can only be done from a signed-in session.`);
-  }
+  assertSession(ctx.actor, name);
 }
 
 /* --------------------------------- the read -------------------------------- */

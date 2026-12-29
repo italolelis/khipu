@@ -47,8 +47,10 @@ export type TimelinePin = {
   /** YYYY-MM-DD, the last day to give notice. */
   date: string;
   name: string;
-  /** What one further term costs if it slips. */
-  cost: number;
+  /** What one further term costs if it slips, in `currency`; null when no price is known. */
+  cost: number | null;
+  /** The contract's own currency, which need not be the one the bars are in. */
+  currency: string;
   urgent: boolean;
 };
 
@@ -178,8 +180,9 @@ export function CommitmentTimeline({
                 : "Nothing expected."}
             </p>
             {(pinsByMonth.get(active.month) ?? []).map((p) => (
-              <p key={p.name} className={cn("mt-0.5", p.urgent ? "text-[var(--neg)]" : "text-[var(--chart-4)]")}>
-                Decide by <Dt iso={p.date} /> — {p.name}, or <Money n={p.cost} currency={currency} /> more.
+              <p key={`${p.date}-${p.name}`} className={cn("mt-0.5", p.urgent ? "text-[var(--neg)]" : "text-[var(--chart-4)]")}>
+                Decide by <Dt iso={p.date} /> — {p.name}
+                {p.cost === null ? "." : <>, or <Money n={p.cost} currency={p.currency} /> more.</>}
               </p>
             ))}
           </>

@@ -13,7 +13,7 @@ import { netSalesNote } from "@/lib/net-sales";
 import { ownTransfersNote } from "@/lib/own-transfers";
 import type { YearTotals } from "@/lib/baseline";
 import { spanOfMonths, windowIncomeLink, windowInvestedLink } from "@/lib/income-links";
-import { asPrinted, moneyFlow, type MoneyFlow } from "@/lib/pillars";
+import { asPrinted, moneyFlow, type MoneyFlow as Flow } from "@/lib/pillars";
 import { cn } from "@/lib/utils";
 
 /* ---------------------------------------------------------------------------
@@ -103,9 +103,7 @@ function Term({ href, pending, children }: { href: string; pending?: boolean; ch
 
 type Span = { year: YearTotals } | { withheld: string };
 
-/* A WINDOW WITH NO CLOSED MONTH says its own reason — "Sep 2026 is not closed
-   yet" — which is more use than the flow's generic one. */
-const flowOf = (span: Span, investTarget: number): MoneyFlow =>
+const flowOf = (span: Span, investTarget: number): Flow =>
   "withheld" in span ? { kind: "withheld", reason: span.withheld } : moneyFlow(span.year, investTarget);
 
 /**

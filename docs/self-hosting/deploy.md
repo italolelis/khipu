@@ -102,7 +102,7 @@ and every entry of `KHIPU_ALLOWED_HOSTS` (comma-separated hostnames, ports ignor
 Reaching Khipu by a LAN name or IP, or behind a proxy that keeps the public `Host`,
 means listing that name, for example `KHIPU_ALLOWED_HOSTS=khipu.lan,192.168.1.20`; if
 the proxy sets `X-Forwarded-Host` too, list both. `/live`, `/ready` and `/api` are not
-checked, and the modes with a login are not affected.
+checked (the native app's sign-in under `/oauth` is), and the modes with a login are not affected.
 
 **Moving an existing single-user database to Auth0: name the owner first.** That
 database holds one user with all of the data and no sign-in. Auth0 hands it to the

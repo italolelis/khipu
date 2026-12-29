@@ -40,7 +40,7 @@ test("EACH SETTINGS PANEL READS ITS OWN DATA AND DRAWS ONLY API SOURCES", async 
   const connections = expectPanel(await getSettings(ctx, { panel: "connections" }), "connections");
   assert.ok(connections.apiSources.length > 0, "at least one institution has an API");
   for (const s of connections.apiSources) {
-    assert.ok(s.credentialFields.length > 0, `${s.id} asks for credentials`);
+    assert.ok(s.fields.length > 0, `${s.id} asks for credentials`);
     assert.doesNotThrow(() => JSON.stringify(s), `${s.id} crosses into a client component`);
   }
 
@@ -99,10 +99,11 @@ test("NO API OPERATION IS A SCREEN-SHAPED READ; THEIR SUBSTANCE IS SERVED BY THE
   const { loadSpec, METHODS } = await import("@/api/spec");
   const ids = new Set<string>();
   for (const item of Object.values(loadSpec().paths)) for (const m of METHODS) { const id = item[m]?.operationId; if (id) ids.add(id); }
-  for (const op of [getFrame, getSettings, getOverview, getOnboarding]) {
+  for (const op of [getFrame, getSettings, getOnboarding]) {
     assert.equal(ids.has(op.operationName), false, op.operationName);
   }
-  for (const served of ["getSignals", "getCashPosition"]) assert.ok(ids.has(served), served);
+  /* The overview itself is served since #201: an app draws that screen. */
+  for (const served of ["getOverview", "getSignals", "getCashPosition"]) assert.ok(ids.has(served), served);
   for (const gone of ["getAdvice", "requestAdviceRefresh"]) assert.equal(ids.has(gone), false, `${gone} is back in the spec`);
 });
 

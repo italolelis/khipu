@@ -3,7 +3,9 @@
 Date: 2026-11-08
 
 Status: Accepted. Refines ADR-0010 and ADR-0014. Decisions settled in khipu-private#394;
-configuration, sessions, routes and UI are delivered.
+configuration, sessions, routes and UI are delivered. Refined by ADR-0045: under OIDC,
+`/api` accepts App Sessions beside Personal Access Tokens, and a sign-in with no
+`auth_time` is never a recent one.
 
 ## Context
 

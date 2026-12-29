@@ -84,7 +84,7 @@ export function Connections({ reading, result }: {
         {apiSources.map((a) => (
           <SourceCard
             key={a.id} id={a.id} name={a.name} description={a.description}
-            setupHint={a.setupHint} fields={a.credentialFields}
+            setupHint={a.setupHint} fields={a.fields}
             capabilities={a.capabilities as unknown as Record<string, boolean>}
             backfill={a.backfill}
             connection={conns.get(a.id) ?? null}

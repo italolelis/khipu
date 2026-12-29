@@ -27,13 +27,14 @@
    way and calls `globalScope().shared.tokenAuth.byHash`. One function means the
    two ends cannot disagree about the encoding.
 --------------------------------------------------------------------------- */
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import type { AuditEntry } from "@/domain/audit";
 import type { StoredToken } from "@/domain/tokens";
 import {
   defineOperation, OperationRefused, PERMISSION_RESOURCES, type Ctx, type Permission,
 } from "./operation";
 import type { SignInProof } from "@/lib/auth/recent-sign-in";
+import { sha256Hex } from "@/lib/sha256";
 import { assertRecentSignIn } from "./recent-sign-in";
 
 export const TOKEN_PREFIX = "khipu_pat_";
@@ -52,8 +53,7 @@ export const ALL_PERMISSIONS: readonly Permission[] = [
 ];
 
 /** SHA-256 of a secret, lowercase hex: what is stored and what a lookup is keyed on. */
-export const hashToken = (secret: string): string =>
-  createHash("sha256").update(secret).digest("hex");
+export const hashToken = (secret: string): string => sha256Hex(secret);
 
 export type TokenSummary = StoredToken;
 
@@ -145,8 +145,8 @@ export const revokeAllTokens = defineOperation({
 });
 
 export type CallerDescription = {
-  kind: "PAT" | "AUTH0_TOKEN";
-  /** A PAT's name; null for an Auth0 token, which has none. */
+  kind: "PAT" | "AUTH0_TOKEN" | "APP_SESSION";
+  /** A PAT's name or an App Session's device; null for an Auth0 token, which has none. */
   name: string | null;
   permissions: readonly Permission[];
   /** Unix seconds. */
@@ -178,6 +178,13 @@ export async function describeCaller(ctx: Ctx): Promise<CallerDescription> {
     if (!row) throw new OperationRefused("No such token.");
     return {
       kind: "PAT", name: row.name, permissions: actor.permissions as readonly Permission[], expiresAt: row.expiresAt,
+    };
+  }
+  if (actor.kind === "APP_SESSION") {
+    const row = await ctx.scope.store.appSessions.find(actor.id);
+    if (!row) throw new OperationRefused("No such App Session.");
+    return {
+      kind: "APP_SESSION", name: row.deviceName, permissions: ALL_PERMISSIONS, expiresAt: actor.expiresAt ?? row.expiresAt,
     };
   }
   throw new OperationRefused("Only a token can be described; this caller is not one.");

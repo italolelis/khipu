@@ -30,6 +30,7 @@
      ApiProblem        -> itself (a body over its limit is `payload-too-large`, 413)
      PermissionDenied  -> 403 `forbidden`
      OperationNotFound -> 404 `not-found` (an id that is not the caller's reads like one that is not there)
+     InvalidMonthRange -> 400 `invalid-request`
      OperationRefused  -> 422 `refused`   (the Service declined; `detail` says why)
      JobBusy           -> 409 `already-running` (a client that sees it polls the job it has; mapped
                           ONCE here, because seven handlers each copied the same catch and an
@@ -44,6 +45,7 @@ import {
   IdempotencyInFlight, IdempotencyKeyReused, OperationNotFound, OperationRefused, PermissionDenied,
 } from "@/services/operation";
 import { authenticate as defaultAuthenticate, isPublic, type Authenticate } from "./authenticate";
+import { InvalidMonthRange } from "@/lib/month-range";
 import { MAX_UPLOAD_BODY_BYTES } from "@/lib/sources/upload-limit";
 import { MAX_JSON_BODY_BYTES, readBody } from "./body";
 import { ApiProblem, BASE_HEADERS, problemResponse } from "./problem";
@@ -243,6 +245,8 @@ export function createDispatcher(options: DispatcherOptions): Dispatcher {
         return problemResponse(new ApiProblem("idempotency-in-flight", e.message), instance);
       }
       if (e instanceof JobBusy) return problemResponse(new ApiProblem("already-running", e.message), instance);
+      /* The request is wrong whatever the data holds, so 400 and not `refused`. */
+      if (e instanceof InvalidMonthRange) return problemResponse(new ApiProblem("invalid-request", e.message), instance);
       if (e instanceof OperationRefused) return problemResponse(new ApiProblem("refused", e.message), instance);
       console.error(`api: ${request.method} ${instance} failed`, e);
       return problemResponse(new ApiProblem("internal-error"), instance);

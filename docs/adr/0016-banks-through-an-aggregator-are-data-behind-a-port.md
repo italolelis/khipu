@@ -173,7 +173,8 @@ console can, would carry the master credential through the browser and back.
 `APP_BASE_URL`, because the bank's redirect is a plain GET from outside the app. Its
 `state` is a single-use random value stored with the user and the bank for thirty
 minutes; anything else is refused. On success it starts the full-history pull at once,
-inside the bank's hour, then returns the reader to Settings. Without HTTPS on
+inside the bank's hour, then returns the reader to Settings. A Consent the native app started is forwarded to the
+app instead (ADR-0045 § Bank Consent). Without HTTPS on
 `APP_BASE_URL` connecting a bank is unavailable and the page says so (an assumption the
 spike tests).
 

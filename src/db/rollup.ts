@@ -147,7 +147,8 @@ export async function recentPeriods(scope: Scope, n = 12): Promise<Period[]> {
 }
 
 /**
- * The single rollup everything above is a view of. Memoised per request.
+ * Every month in full, newest first: the single rollup everything above is a view of.
+ * Memoised per request, under a key only this file spells.
  *
  * THE PROMISE IS WHAT IS CACHED, NOT THE ARRAY, and that is the right way round
  * rather than an accident of `memo` being synchronous. Three callers on one page
@@ -157,7 +158,7 @@ export async function recentPeriods(scope: Scope, n = 12): Promise<Period[]> {
  * Caching the resolved array would need an await inside `memo` and would let two
  * callers race past the `has` check before either had stored anything.
  */
-function allPeriods(scope: Scope): Promise<Period[]> {
+export function allPeriods(scope: Scope): Promise<Period[]> {
   return memo(`periods:${scope.userId}`, () => mergedPeriods(scope));
 }
 

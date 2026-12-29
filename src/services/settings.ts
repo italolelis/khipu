@@ -38,17 +38,18 @@ import { inferTakeHomePay, type TakeHomeInference } from "@/lib/categories";
 import { securityCoverage } from "@/lib/prices/sync";
 import { getProfile } from "@/lib/profile";
 import { listConnections } from "@/lib/sources/credentials";
-import { ADAPTERS } from "@/lib/sources/registry";
-import { isApiAdapter, type SourceAdapter } from "@/lib/sources/types";
+import { getAdapter } from "@/lib/sources/registry";
+import type { SourceAdapter } from "@/lib/sources/types";
 import { countryOptions, NO_COUNTRY } from "@/lib/countries";
 import { defineOperation, type Ctx } from "./operation";
+import { listSources, type ConnectableSource } from "./sources";
 import { getBankApplication, type BankApplicationView } from "./bank-application";
 import { bankConnectReadiness, listBankConnections, type BankConnectReadiness, type BankConnections } from "./bank-connections";
 
 /** What the Connected section draws for one institution: declared data, no functions. */
 export type ApiSourceDescriptor = Pick<
-  SourceAdapter, "id" | "name" | "description" | "setupHint" | "capabilities" | "backfill"
-> & { credentialFields: NonNullable<SourceAdapter["credentialFields"]> };
+  SourceAdapter, "description" | "setupHint" | "capabilities" | "backfill"
+> & ConnectableSource;
 
 /**
  * The panels, which are `SETTINGS_PANELS`' keys plus `connections`, which left Settings
@@ -106,10 +107,12 @@ export const getSettings = defineOperation({
       case "connections": {
         /* A COUNT OF INSTITUTIONS, NOT OF STORED CREDENTIALS: `connections` also
            holds the model provider and the price feed, neither of which is a bank. */
-        const apiSources: ApiSourceDescriptor[] = ADAPTERS.filter(isApiAdapter).map((a) => ({
-          id: a.id, name: a.name, description: a.description, setupHint: a.setupHint,
-          capabilities: a.capabilities, backfill: a.backfill, credentialFields: a.credentialFields,
-        }));
+        const apiSources: ApiSourceDescriptor[] = (await listSources(ctx, undefined)).map((s) => {
+          const a = getAdapter(s.id)!;
+          return {
+            ...s, description: a.description, setupHint: a.setupHint, capabilities: a.capabilities, backfill: a.backfill,
+          };
+        });
         const [connections, bankApplication, bank, profile] = await Promise.all([
           listConnections(scope), getBankApplication(ctx, undefined), listBankConnections(ctx, undefined), getProfile(scope),
         ]);

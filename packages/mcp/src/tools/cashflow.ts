@@ -31,7 +31,11 @@ export const CashflowMonth = z.object({
   }),
   savings_rate: NumberFigure,
   net_sales: Money,
-  own_transfers: z.object({ in: Money, out: Money }),
+  own_transfers: z.object({
+    in: Money, out: Money,
+    /* Optional: a Khipu older than this server does not send them. */
+    unconverted: z.number().int().optional(), unconverted_reason: z.string().optional(),
+  }),
   income_sources: z.array(z.object({ source: z.string(), amount: Money })),
   lines: z.array(z.object({
     category_id: z.string().optional(), category: z.string(), bucket: z.string(), amount: Money, reconstructed: z.boolean(),
@@ -53,7 +57,7 @@ export const getCashflow = defineTool({
     + "A month that has no cashflow is an error, never the nearest month. "
     + "`savings_rate` is WITHHELD, with the reason, when no income landed that month: dividing by nothing is not a rate of zero. "
     + "`spending.invest` is the month's share trades' buys minus sells (a month that sold more than it bought carries the shortfall forward); `net_sales` is what it sold over what it bought, which is neither income nor saving. "
-    + "`own_transfers` is what moved to or from accounts Khipu does not hold (in and out, gross): in neither income nor spending, so a savings rate cannot see it, and `savings_rate` is WITHHELD when it is more than half of the month's income. "
+    + "`own_transfers` is what moved to or from accounts Khipu does not hold (in and out, gross): in neither income nor spending, so a savings rate cannot see it, and `savings_rate` is WITHHELD when it is more than half of the month's income; `unconverted` counts transfers with no exchange rate, which are in neither amount. "
     + "`coverage` PARTIAL means the month is in progress or its statements do not all reach it, and `coverage_note` says what is missing. "
     + "`budget_variance` sets each budget's limit beside what the month spent. A figure that is not recorded is omitted, not null. "
     + "Needs the khipu.transactions.read Permission.",

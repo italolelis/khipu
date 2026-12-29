@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import { randomUUID } from "node:crypto";
+import { inspect } from "node:util";
 import { scopeFor, type Scope } from "@/lib/scope";
 import { ADAPTERS } from "@/lib/sources/registry";
-import { saveCredentials, setStatus } from "@/lib/sources/credentials";
-import type { FetchResult, SourceAdapter } from "@/lib/sources/types";
+import { getCredentials, saveCredentials, setStatus } from "@/lib/sources/credentials";
+import type { FetchResult, SourceAdapter, TestResult } from "@/lib/sources/types";
+import { createDispatcher } from "@/api/dispatch";
+import { handlers as apiHandlers } from "@/api/handlers";
+import { loadSpec } from "@/api/spec";
 import { createToken } from "@/services/tokens";
 import { sessionContext, type Permission } from "@/services/operation";
 import { callApi } from "./harness";
+import { phone } from "./phone";
 
 /* ---------------------------------------------------------------------------
    SOURCES AND SYNCS OVER HTTP (khipu-private#248), through `callApi`, so every response is
@@ -18,24 +23,29 @@ import { callApi } from "./harness";
    Pinned: `202` with `Location` and a job; a duplicate is `409 already-running`;
    `all` skips what runs and starts the rest; a dry run starts and stores nothing;
    disconnect is `204` and audited with the token that did it; a token belonging
-   to one user sees none of another's connections; and storing credentials is not
-   an operation of the API at all.
+   to one user sees none of another's connections; and storing credentials is for an
+   App Session alone, whose key is written nowhere but the sealed Connection.
 --------------------------------------------------------------------------- */
 
 const PROBLEMS = "https://khipu.money/problems/";
 const empty: FetchResult = { accounts: [], transactions: [], holdings: [], warnings: [] };
 
-type Stub = { id: string; fetches: number; hold(): void; release(): void };
+type Stub = { id: string; fetches: number; tests: number; hold(): void; release(): void };
 
-function stub(testOk = true): Stub {
+/** `verdict`: what the bank answers a test with, or the error the adapter throws instead. */
+function stub(verdict: TestResult | Error | false = { ok: true, detail: "Stub account" }): Stub {
   const id = `stub-${randomUUID().slice(0, 8)}`;
   let held = false;
-  const s: Stub = { id, fetches: 0, hold: () => { held = true; }, release: () => { held = false; } };
+  const s: Stub = { id, fetches: 0, tests: 0, hold: () => { held = true; }, release: () => { held = false; } };
   const adapter: SourceAdapter = {
     id, name: `Stub ${id}`, kind: "api", category: "bank",
     capabilities: {} as SourceAdapter["capabilities"], description: "A stub", setupHint: "",
     credentialFields: [{ key: "apiKey", label: "Key", type: "secret", required: true }],
-    test: async () => (testOk ? { ok: true, detail: "Stub account" } : { ok: false, error: "bad key" }),
+    test: async () => {
+      s.tests++;
+      if (verdict instanceof Error) throw verdict;
+      return verdict || { ok: false, error: "bad key" };
+    },
     fetch: async () => {
       s.fetches++;
       while (held) await new Promise((r) => setTimeout(r, 5));
@@ -247,10 +257,162 @@ test("khipu.read COVERS THE LIST BUT NOT A SYNC", async () => {
   assert.equal((await callApi("POST", "/api/syncs", { headers, json: { all: true } })).status, 403);
 });
 
-test("STORING CREDENTIALS HAS NO ROUTE: NOT A POST ON /connections, NOT A PUT", async () => {
-  const { headers } = await owner(["khipu.read", "khipu.sources.write"]);
-  for (const [method, path] of [["POST", "/api/connections"], ["PUT", "/api/connections/bunq"], ["POST", "/api/connections/bunq"]] as const) {
-    const r = await callApi(method, path, { headers, json: { credentials: { apiKey: "x" } } });
-    assert.ok(r.status === 404 || r.status === 405, `${method} ${path} answered ${r.status}`);
+/* --- #191: storing credentials, which only an App Session may do here --- */
+
+/** Everything this process logs while `run` does, as one string. */
+async function logged(run: () => Promise<unknown>): Promise<string> {
+  const spies = (["log", "info", "warn", "error", "debug"] as const).map((m) => mock.method(console, m, () => {}));
+  try { await run(); } finally { spies.forEach((s) => s.mock.restore()); }
+  return spies.flatMap((s) => s.mock.calls).map((c) => inspect(c.arguments, { depth: 9 })).join("\n");
+}
+
+const SECRET = "secret-key-5678";
+const put = (id: string, headers: Record<string, string>, query = "") =>
+  callApi("PUT", `/api/connections/${id}${query}`, { headers, json: { credentials: { apiKey: SECRET } } });
+
+test("AN APP SESSION CONNECTS A SOURCE, and the key is in no answer, log, audit row or stored reply", async () => {
+  const { scope } = await owner();
+  const s = stub();
+  const app = await phone(scope);
+  const headers = { ...app.headers, "Idempotency-Key": "retry-1" };
+
+  let r!: Awaited<ReturnType<typeof put>>;
+  const log = await logged(async () => { r = await put(s.id, headers); });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const body = r.body as { source_id: string; state: string; state_detail: string };
+  assert.deepEqual([body.source_id, body.state, body.state_detail], [s.id, "CONNECTED", "Stub account"]);
+  assert.equal((await getCredentials(scope, s.id))?.apiKey, SECRET, "a sync can open what was stored");
+
+  const rows = await scope.store.audit.list(10);
+  assert.deepEqual([rows[0].actor, rows[0].actorId, rows[0].operation, rows[0].target],
+    ["APP_SESSION", app.id, "saveConnection", `connection:${s.id}`]);
+  for (const said of [log, JSON.stringify(r.body), JSON.stringify(rows)]) assert.ok(!said.includes(SECRET));
+  for (const op of ["connectSource", "saveConnection"]) {
+    assert.equal(await scope.store.idempotency.find(op, "retry-1"), undefined, `${op} kept a record of the request`);
   }
 });
+
+test("A DRY RUN ASKS THE BANK AND STORES NOTHING", async () => {
+  const { scope } = await owner();
+  const s = stub();
+  const r = await put(s.id, (await phone(scope)).headers, "?dry_run=true");
+  assert.equal(r.status, 200);
+  assert.equal((r.body as { dry_run?: boolean }).dry_run, true);
+  assert.equal(r.headers.get("dry-run"), "true");
+  assert.equal(s.tests, 1);
+  assert.equal(await scope.store.connections.find(s.id), undefined);
+});
+
+test("A PAT OR AN AUTH0 TOKEN WITH EVERY PERMISSION IS 403, AND THE BANK IS NEVER ASKED", async () => {
+  const permissions: Permission[] = ["khipu.read", "khipu.sources.read", "khipu.sources.write"];
+  const { scope, headers } = await owner(permissions);
+  const s = stub();
+  const auth0 = createDispatcher({
+    spec: loadSpec(), handlers: apiHandlers,
+    authenticate: async () => ({ scope, actor: { kind: "AUTH0_TOKEN", clientId: "c", permissions } }),
+  });
+  const json = { credentials: { apiKey: SECRET } };
+  for (const via of [undefined, auth0]) {
+    const r = await callApi("PUT", `/api/connections/${s.id}`, { headers, json, via });
+    assert.equal(r.status, 403);
+    const problem = r.body as { type: string; detail: string; required_permission?: string };
+    assert.equal(problem.type, `${PROBLEMS}forbidden`);
+    assert.match(problem.detail, /signed-in session or the Khipu app/);
+    assert.equal(problem.required_permission, undefined, "no Permission would have helped");
+  }
+  assert.equal(s.tests, 0);
+  assert.equal(await scope.store.connections.find(s.id), undefined);
+});
+
+test("A REFUSED KEY IS 422 AND NOT STORED; a bank that repeats the key, or breaks, does not leak it", async () => {
+  const { scope } = await owner();
+  const { headers } = await phone(scope);
+  /* What `fetch` itself says of a key pasted with a line break, and what a server that
+     quotes the request back says: both reach `test()` as an error's message. */
+  const quoting = stub({ ok: false, error: `invalid header value "${SECRET}"` });
+  const throwing = stub(new Error(`socket closed sending ${SECRET}`));
+  const refused = await put(quoting.id, headers);
+  assert.equal(refused.status, 422);
+  assert.match((refused.body as { detail: string }).detail, /Could not connect: invalid header value/);
+  assert.ok(!JSON.stringify(refused.body).includes(SECRET));
+
+  let broke!: Awaited<ReturnType<typeof put>>;
+  const log = await logged(async () => { broke = await put(throwing.id, headers); });
+  assert.equal(broke.status, 500);
+  assert.match(log, /socket closed sending/, "the operator still learns what broke");
+  assert.ok(!log.includes(SECRET) && !JSON.stringify(broke.body).includes(SECRET));
+
+  for (const id of [quoting.id, throwing.id]) assert.equal(await scope.store.connections.find(id), undefined);
+});
+
+test("TESTING A STORED KEY RECORDS THE BANK'S ANSWER WITHOUT THE KEY", async () => {
+  const { scope, headers } = await owner();
+  const s = stub({ ok: false, error: "no such key: secret-key-1234" });
+  await connect(scope, s);
+  const r = await callApi("POST", `/api/connections/${s.id}/tests`, { headers });
+  assert.match((r.body as { detail: string }).detail, /^no such key: /);
+  assert.ok(!JSON.stringify(r.body).includes("secret-key-1234"));
+  assert.ok(!(await scope.store.connections.find(s.id))?.statusDetail?.includes("secret-key-1234"));
+});
+
+test("A BODY THE CONTRACT REFUSES IS NAMED BY FIELD, NEVER BY VALUE; an unknown Source is 404", async () => {
+  const { scope } = await owner();
+  const { headers } = await phone(scope);
+  const s = stub();
+  for (const json of [{ apiKey: SECRET }, { credentials: SECRET }, { credentials: { apiKey: [SECRET] } }]) {
+    const r = await callApi("PUT", `/api/connections/${s.id}`, { headers, json });
+    assert.equal(r.status, 400);
+    assert.ok(!JSON.stringify(r.body).includes(SECRET));
+  }
+  assert.equal((await put("nope", headers)).status, 404);
+  assert.equal(s.tests, 0);
+});
+
+/* --- end #191 --- */
+
+/* --- #206: the Sources that connect with a key. Expected by hand: a list derived the way
+   the code derives it could never disagree with it. --- */
+
+type Field = { name: string; label: string; required: boolean; secret: boolean; options?: string[] };
+type Listed = { id: string; name: string; fields: Field[] };
+
+test("EVERY SOURCE THAT TAKES A KEY IS LISTED WITH ITS FIELDS, and no file or Aggregator bank is", async () => {
+  const { headers } = await owner(["khipu.sources.read"]);
+  const r = await callApi("GET", "/api/sources", { headers });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const items = (r.body as { items: Listed[] }).items.filter((s) => !s.id.startsWith("stub-"));
+  const shape = Object.fromEntries(items.map((s) => [
+    s.id, s.fields.map((f) => `${f.name}${f.required ? "" : "?"}${f.secret ? " secret" : ""}`),
+  ]));
+  assert.deepEqual(shape, {
+    bunq: ["apiKey secret", "ownIbans?"],
+    trading212: ["apiKey secret", "apiSecret? secret", "environment?"],
+    kraken: ["apiKey secret", "apiSecret secret"],
+    binance: ["apiKey secret", "apiSecret secret"],
+  });
+  const environment = items.find((s) => s.id === "trading212")!.fields.at(-1)!;
+  assert.deepEqual([environment.label, environment.options], ["Environment", ["live", "demo"]]);
+  assert.equal("options" in items.find((s) => s.id === "bunq")!.fields[1]!, false);
+});
+
+test("LISTING SOURCES NEEDS khipu.sources.read", async () => {
+  const { headers } = await owner(["khipu.jobs.read"]);
+  assert.equal((await callApi("GET", "/api/sources", { headers })).status, 403);
+});
+
+test("A VALUE OUTSIDE A FIELD'S OPTIONS IS REFUSED BEFORE THE BANK IS ASKED, never read as the default", async () => {
+  const { scope } = await owner();
+  const { headers } = await phone(scope);
+  const s = stub();
+  const adapter = ADAPTERS.find((a) => a.id === s.id)!;
+  adapter.credentialFields!.push({ key: "environment", label: "Environment", type: "text", required: false, options: ["live", "demo"] });
+  const send = (environment: string) => callApi("PUT", `/api/connections/${s.id}`, {
+    headers, json: { credentials: { apiKey: SECRET, environment } },
+  });
+  const refused = await send("Demo");
+  assert.equal(refused.status, 422);
+  assert.match((refused.body as { detail: string }).detail, /Environment must be one of live, demo/);
+  assert.equal(s.tests, 0);
+  assert.equal((await send("demo")).status, 200);
+});
+/* --- end #206 --- */

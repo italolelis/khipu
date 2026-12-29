@@ -160,6 +160,20 @@ export type RouteComparison = {
   aggregatorInternal?: number | null;
 };
 
+/**
+ * Where a bank's answer goes, asked by the callback BEFORE ANY USER IS KNOWN (#192,
+ * ADR-0045): the phone's browser may hold no session, or somebody else's. So it is on
+ * `GlobalStore`, and it answers one yes or no and never whose state it is.
+ */
+export interface ConsentReturns {
+  /**
+   * Whether a native app started this one. False for a state nobody issued and for a spent
+   * one. An EXPIRED one not yet cleaned up is still true: the app is told it expired when it
+   * completes it, where the reader is, and not by a sign-in page. Spends nothing.
+   */
+  startedByApp(stateHash: string): Promise<boolean>;
+}
+
 export interface AggregatorStore {
   /** The reader's application, sealed key included, or `undefined` before one exists. */
   application(): Promise<StoredApplication | undefined>;
@@ -209,9 +223,10 @@ export interface AggregatorStore {
    * `stateHash` is the hash of the random value placed in the redirect (the caller
    * hashes it; the raw value is never stored). Also deletes this reader's expired
    * states, so the table does not grow with every abandoned attempt. Expires
-   * `CONSENT_STATE_TTL_SECONDS` after `now`.
+   * `CONSENT_STATE_TTL_SECONDS` after `now`. `startedByApp` (default false) is where the
+   * bank's answer goes: `ConsentReturns` reads it.
    */
-  issueConsentState(stateHash: string, sourceId: string, now: number): Promise<{ expiresAt: number }>;
+  issueConsentState(stateHash: string, sourceId: string, now: number, startedByApp?: boolean): Promise<{ expiresAt: number }>;
 
   /**
    * Spend a state. Returns the Source it was issued for, or `undefined` when there is no
