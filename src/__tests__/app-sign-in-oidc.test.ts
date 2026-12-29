@@ -3,7 +3,7 @@ import { after, mock, test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { startFakeIssuer } from "@/lib/auth/__tests__/fake-issuer";
-import { appRequest, codeGrant, outcomeOf, passed, refreshGrant, tokenRequest, type Tokens } from "./app-sign-in";
+import { appRequest, codeGrant, confirmation, outcomeOf, passed, press, refreshGrant, tokenRequest, type Tokens } from "./app-sign-in";
 
 /* ---------------------------------------------------------------------------
    A NATIVE APP SIGNS IN THROUGH AN OIDC PROVIDER (ADR-0045), over the real protocol: the
@@ -26,7 +26,7 @@ mock.module("next/headers", { [EXPORTS_KEY]: {
   cookies: async () => ({ get: (name: string) => (jar.has(name) ? { value: jar.get(name) } : undefined) }),
 } } as unknown as Parameters<typeof mock.module>[1]);
 
-const { GET: authorize } = await import("@/app/oauth/authorize/route");
+const { GET: authorize, POST: confirm } = await import("@/app/oauth/authorize/route");
 const { POST: token } = await import("@/app/oauth/token/route");
 const { currentUserId } = await import("@/lib/auth/current");
 const { globalScope, scopeFor } = await import("@/lib/scope");
@@ -48,6 +48,12 @@ async function visit(path: string): Promise<Response> {
     if (value) jar.set(name!, value); else jar.delete(name!);
   }
   return passed(res) ? authorize(request) : res;
+}
+/** The confirmation's button, pressed in that browser. */
+async function pressed(page: Response): Promise<Response> {
+  const request = press(ORIGIN, await confirmation(page), { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join("; ") });
+  assert.ok(passed(await proxy(request)));
+  return confirm(request);
 }
 const pathOf = (res: Response) => {
   const url = new URL(res.headers.get("location")!, ORIGIN);
@@ -83,12 +89,12 @@ async function signIn(): Promise<Tokens> {
   const app = appRequest();
   const { back } = await throughProvider(await visit(app.path));
   made.add(await currentUserId());
-  const res = await post(codeGrant(outcomeOf(back, app.state).get("code")!, app.verifier));
+  const res = await post(codeGrant(outcomeOf(await pressed(back), app.state).get("code")!, app.verifier));
   assert.equal(res.status, 200);
   return await res.json() as Tokens;
 }
 
-test("THE WHOLE HANDOFF: no session, the provider, a code, tokens, the API, a refresh", async () => {
+test("THE WHOLE HANDOFF: no session, the provider, the confirmation, a code, tokens, the API, a refresh", async () => {
   const tokens = await signIn();
   assert.equal(tokens.token_type, "Bearer");
   assert.equal(tokens.expires_in, 900);
@@ -117,7 +123,7 @@ test("A SIGN-IN THAT IS NOT RECENT IS REPEATED WITH prompt=login AND max_age=0, 
   const { asked, back } = await throughProvider(stale);
   assert.equal(asked.get("prompt"), "login");
   assert.equal(asked.get("max_age"), "0");
-  assert.ok(outcomeOf(back, app.state).get("code"));
+  assert.ok(outcomeOf(await pressed(back), app.state).get("code"));
 });
 
 test("A PROVIDER THAT NEVER SAYS WHEN IS ASKED ONCE, then the app is told, and nobody goes round for ever", async () => {
@@ -140,10 +146,16 @@ test("an unconfirmed email is no Khipu user, so it gets no code", async () => {
 
 test("ANOTHER REDIRECT GETS A PAGE AND NO REDIRECT, even with a session", async () => {
   await signIn();
-  const res = await visit(appRequest().path.replace("khipu.money", "evil.test"));
-  assert.equal(res.status, 400);
-  assert.equal(res.headers.get("location"), null);
-  assert.ok(!(await res.text()).includes("evil.test"));
+  for (const other of ["https://evil.test/cb", "https://khipu.money/app/callback"]) {
+    const params = new URLSearchParams(appRequest().path.split("?")[1]);
+    params.set("redirect_uri", other);
+    const path = `/oauth/authorize?${params}`;
+    for (const res of [await visit(path), await confirm(press(ORIGIN, path))]) {
+      assert.equal(res.status, 400);
+      assert.equal(res.headers.get("location"), null);
+      assert.ok(!(await res.text()).includes(other));
+    }
+  }
 });
 
 test("SIGN OUT EVERYWHERE SIGNS THE PHONE OUT", async () => {

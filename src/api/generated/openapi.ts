@@ -755,6 +755,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the Sources that connect with a key
+         * @description Every Source `PUT /connections/{source_id}` takes, with the fields its form asks
+         *     for, whether or not it is connected. A bank connected by giving permission at the
+         *     bank is in `GET /banks` instead. Needs `khipu.sources.read` (or `khipu.read`).
+         */
+        get: operations["listSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/connections": {
         parameters: {
             query?: never;
@@ -803,13 +825,9 @@ export interface paths {
          *     credentials are never returned. Nothing is imported yet: start the first sync
          *     with `POST /syncs`.
          *
-         *     `credentials` holds one entry per field the Source asks for, and any other is
-         *     ignored:
-         *
-         *     - `bunq`: `apiKey`, `ownIbans` (optional)
-         *     - `trading212`: `apiKey`, `apiSecret` (optional), `environment` (optional)
-         *     - `kraken`: `apiKey`, `apiSecret`
-         *     - `binance`: `apiKey`, `apiSecret`
+         *     `GET /sources` lists the Sources and the fields each one asks for. `credentials`
+         *     holds one entry per field, by its `name`, and any other is ignored. A value
+         *     outside a field's `options` is `422`.
          *
          *     There is no `Idempotency-Key`: sending the same credentials again tests and
          *     stores them again. With `dry_run=true` the bank is still asked and nothing is
@@ -1085,7 +1103,7 @@ export interface paths {
          *
          *     Answers with `authorization_url`, the bank's own page. Open it in a browser. When
          *     the reader is done the bank sends that browser to this server, which forwards it to
-         *     `https://khipu.money/app/callback` with `state` and `code`, or `state` and
+         *     `money.khipu.app:/callback` with `state` and `code`, or `state` and
          *     `error`. Send those to `POST /bank-consents/completions` before `expires_at`.
          *
          *     Name the bank as `GET /banks` does. To renew one, send the `bank_name` and
@@ -3458,12 +3476,12 @@ export interface components {
              */
             balance_source: string | null;
             /** @description What a derived balance was summed from; null otherwise. */
-            derived_from: null | {
+            derived_from: {
                 /** Format: int32 */
                 rows: number;
                 from: string;
                 across: string;
-            };
+            } | null;
             /**
              * Format: decimal
              * @description The fraction of this account that is yours, as you set it with
@@ -3818,13 +3836,13 @@ export interface components {
              */
             filed_by: string;
             /** @description The rule that filed it; null unless `filed_by` is `RULE` or `INTERNAL` by a rule. */
-            rule: null | {
+            rule: {
                 /** Format: int32 */
                 id: number;
                 pattern: string;
                 author: string;
                 confirmed: boolean;
-            };
+            } | null;
             /**
              * Format: int32
              * @description Rows of this merchant filed under the same category as this one, this one included.
@@ -3836,12 +3854,12 @@ export interface components {
              * @description Set when the row is marked internal or paired with a movement in another
              *     account; null otherwise. A paired row can still count (`is_internal` false).
              */
-            transfer: null | {
+            transfer: {
                 /** @description Why it was marked internal; null on rows from before this was recorded. */
                 reason: string | null;
                 /** @description The account holding the other side; null when none is held. */
                 peer_account_id: string | null;
-            };
+            } | null;
             /** @description The parts the row is divided into; empty when it is not split. */
             splits: components["schemas"]["SplitPart"][];
         };
@@ -4015,7 +4033,22 @@ export interface components {
          */
         CategoryWritten: components["schemas"]["Category"] & {
             /** @description Present on a change of parent or Bucket. */
-            bucket_move?: components["schemas"]["BucketMove"] | null;
+            bucket_move?: {
+                from: string;
+                to: string;
+                /**
+                 * Format: int32
+                 * @description Transactions that re-bucket in total.
+                 */
+                transaction_count: number;
+                /** @description Every category whose Bucket changed, including Subcategories that follow. */
+                moving: {
+                    id: string;
+                    name: string;
+                    /** Format: int32 */
+                    transaction_count: number;
+                }[];
+            } | null;
             /**
              * @description Present and true when nothing was stored.
              * @constant
@@ -4032,7 +4065,10 @@ export interface components {
         };
         CategoryMergeResult: {
             from: components["schemas"]["CategoryRef"][];
-            into: components["schemas"]["CategoryRef"] | null;
+            into: {
+                id: string;
+                name: string;
+            } | null;
             /**
              * Format: int32
              * @description Transactions moved to the destination.
@@ -4053,7 +4089,10 @@ export interface components {
                 to_bucket: string;
             }[];
             /** @description Where they landed; null means the top level. */
-            subcategories_into: components["schemas"]["CategoryRef"] | null;
+            subcategories_into: {
+                id: string;
+                name: string;
+            } | null;
             /** Format: int32 */
             subcategory_transaction_count: number;
             budgets_removed: {
@@ -4595,9 +4634,23 @@ export interface components {
              */
             months: components["schemas"]["WrappedMonthReturn"][];
             /** @description The whole month with the highest time-weighted return. `null` with fewer than two months held. */
-            best_month: components["schemas"]["WrappedMonthReturn"] | null;
+            best_month: {
+                month: string;
+                /**
+                 * Format: double
+                 * @description The month's time-weighted return, as a percentage.
+                 */
+                pct: number;
+            } | null;
             /** @description The whole month with the lowest time-weighted return. `null` with fewer than two months held. */
-            worst_month: components["schemas"]["WrappedMonthReturn"] | null;
+            worst_month: {
+                month: string;
+                /**
+                 * Format: double
+                 * @description The month's time-weighted return, as a percentage.
+                 */
+                pct: number;
+            } | null;
             dividends: components["schemas"]["WrappedDividends"];
         };
         WrappedMonthReturn: {
@@ -4812,8 +4865,36 @@ export interface components {
         ConnectionList: {
             items: components["schemas"]["Connection"][];
         };
+        Source: {
+            /** @description The Source's id, as `source_id` on `PUT /connections/{source_id}`. */
+            id: string;
+            name: string;
+            /** @description What the Source asks for, in the order to ask it. */
+            fields: components["schemas"]["SourceField"][];
+        };
+        SourceField: {
+            /** @description The field's key in `credentials`. */
+            name: string;
+            /** @description What to call it on screen. */
+            label: string;
+            required: boolean;
+            /** @description True for a value to hide as it is typed. */
+            secret: boolean;
+            /**
+             * @description The only values it takes. Absent when any text is accepted. Leaving an
+             *     optional field out means the first.
+             */
+            options?: string[];
+            /** @description An example of what goes in it. Absent when there is none. */
+            placeholder?: string;
+            /** @description A sentence to show under it. Absent when there is none. */
+            help?: string;
+        };
+        SourceList: {
+            items: components["schemas"]["Source"][];
+        };
         ConnectionCredentials: {
-            /** @description The Source's fields by name, as `connectSource` lists them. */
+            /** @description The Source's fields by name, as `GET /sources` lists them. */
             credentials: {
                 [key: string]: string;
             };
@@ -5066,7 +5147,30 @@ export interface components {
              */
             accounts: number;
             /** @description What the bank sends, from the last fetch. `null` before the first. */
-            sends: components["schemas"]["BankFeed"] | null;
+            sends: {
+                /**
+                 * Format: date-time
+                 * @example 2026-12-01T09:30:00Z
+                 */
+                fetched_at: string;
+                /** Format: int32 */
+                booked: number;
+                gaps: components["schemas"]["BankFeedGap"][];
+                /** @description Booked rows refused rather than guessed, by reason. */
+                refused: {
+                    reason: string;
+                    /** Format: int32 */
+                    count: number;
+                    sentence: string;
+                }[];
+                /** @description Accounts whose balance was withheld, and what the bank sent instead. */
+                withheld: {
+                    account: string;
+                    reason: string;
+                }[];
+                /** @description Accounts the permission covers that the last fetch did not return. Their rows are kept. */
+                missing_accounts: string[];
+            } | null;
         };
         BankConnectionList: {
             connect: components["schemas"]["BankConnectReadiness"];
@@ -5130,8 +5234,8 @@ export interface components {
             outcome: string;
             /** @description The outcome in a sentence, to show the reader. Prose; do not parse it. */
             note: string;
-            /** @description The pull that was started, or `null` when none was. */
-            job: components["schemas"]["Job"] | null;
+            /** @description The pull that was started. Absent when none was. */
+            job?: components["schemas"]["Job"];
         };
         StagedImportUpload: {
             /**
@@ -5197,7 +5301,7 @@ export interface components {
                 is_new: boolean;
             }[];
             /** @description The dates the file covers; `null` when it holds no dated rows. */
-            range: null | {
+            range: {
                 /**
                  * Format: date
                  * @example 2026-01-02
@@ -5208,7 +5312,7 @@ export interface components {
                  * @example 2026-07-14
                  */
                 to: string;
-            };
+            } | null;
             /**
              * @description Positions before and after. Holdings are replaced per source, so a truncated
              *     export can halve a position; this is where that shows.
@@ -5256,7 +5360,7 @@ export interface components {
              */
             extends_history_to: string | null;
             /** @description Present only for the bunq crypto export, whose rows add detail to existing transactions. */
-            crypto: null | {
+            crypto: {
                 /** Format: int32 */
                 read: number;
                 /** Format: int32 */
@@ -5268,7 +5372,7 @@ export interface components {
                     row: number;
                     reason: string;
                 }[];
-            };
+            } | null;
         };
         ImportSummary: {
             /** Format: int32 */
@@ -7941,7 +8045,29 @@ export interface components {
             state?: components["schemas"]["GrantState"];
             state_reason?: string | null;
             note?: string | null;
-            vesting?: components["schemas"]["VestingTerms"] | null;
+            vesting?: {
+                /**
+                 * Format: date
+                 * @description When the clock starts. Often the grant date, and routinely not.
+                 * @example 2024-03-01
+                 */
+                start: string;
+                /**
+                 * Format: int32
+                 * @description Months before anything vests. Zero for no cliff.
+                 */
+                cliff_months: number;
+                /**
+                 * Format: int32
+                 * @description Months from `start` to fully vested. At most 600 (fifty years).
+                 */
+                total_months: number;
+                /**
+                 * Format: int32
+                 * @description 1 monthly, 3 quarterly, 12 annually.
+                 */
+                interval_months: number;
+            } | null;
         };
         /**
          * @description Three kinds of number that must never be added together: a conditional scenario,
@@ -10060,6 +10186,29 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             409: components["responses"]["Problem"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    listSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Sources. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             default: components["responses"]["Problem"];
         };
     };

@@ -166,6 +166,8 @@ export type CredentialField = {
   placeholder?: string;
   help?: string;
   required: boolean;
+  /** The values it takes, where there is a fixed set. The first is what leaving it empty means. */
+  options?: readonly string[];
 };
 
 /* ------------------------- what adapters return -------------------------- */

@@ -70,7 +70,7 @@ import {
   CredentialsUnreadableError, deleteConnection, getCredentials, hasCredentials, saveCredentials, sessionSink, setStatus,
 } from "@/lib/sources/credentials";
 import {
-  isApiAdapter, SESSION_KEY, type Credentials, type FetchResult, type SessionSink, type TestResult,
+  isApiAdapter, SESSION_KEY, type CredentialField, type Credentials, type FetchResult, type SessionSink, type TestResult,
 } from "@/lib/sources/types";
 import type { Scope } from "@/lib/scope";
 import {
@@ -496,6 +496,10 @@ export const connectSource = Object.assign(
     for (const f of adapter.credentialFields) {
       const v = String(input.credentials[f.key] ?? "").trim();
       if (f.required && !v) throw new OperationRefused(`${f.label} is required.`);
+      /* An unknown value would fall through to the adapter's default: `Demo` read as live. */
+      if (v && f.options && !f.options.includes(v)) {
+        throw new OperationRefused(`${f.label} must be one of ${f.options.join(", ")}.`);
+      }
       if (v) creds[f.key] = v;
     }
 
@@ -516,6 +520,21 @@ export const connectSource = Object.assign(
 );
 
 /* ------------------------- the one-shot pull (scripts) ---------------------- */
+
+/** A Source a reader connects with a key, and the fields its form asks for (#206). */
+export type ConnectableSource = { id: string; name: string; fields: CredentialField[] };
+
+/**
+ * The adapter registry read back, for every form that connects a Source: the web's card
+ * (`getSettings`) and an app's. One list, so a new Source or field reaches both.
+ */
+export const listSources = defineOperation({
+  name: "listSources",
+  permission: "khipu.sources.read",
+  kind: "read",
+  run: async (_ctx: Ctx, _input: void): Promise<ConnectableSource[]> =>
+    ADAPTERS.filter(isApiAdapter).map((a) => ({ id: a.id, name: a.name, fields: a.credentialFields })),
+});
 
 /** Every adapter Khipu has, for a command line that lists them. Not the Connections: those are `listConnections`. */
 export const listSourceAdapters = defineOperation({

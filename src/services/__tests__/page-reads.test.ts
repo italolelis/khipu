@@ -40,7 +40,7 @@ test("EACH SETTINGS PANEL READS ITS OWN DATA AND DRAWS ONLY API SOURCES", async 
   const connections = expectPanel(await getSettings(ctx, { panel: "connections" }), "connections");
   assert.ok(connections.apiSources.length > 0, "at least one institution has an API");
   for (const s of connections.apiSources) {
-    assert.ok(s.credentialFields.length > 0, `${s.id} asks for credentials`);
+    assert.ok(s.fields.length > 0, `${s.id} asks for credentials`);
     assert.doesNotThrow(() => JSON.stringify(s), `${s.id} crosses into a client component`);
   }
 

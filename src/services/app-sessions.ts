@@ -79,6 +79,17 @@ type AuthorizeInput = {
 };
 
 /**
+ * Whether this sign-in may let a device in, asked before the reader is shown the question and
+ * again when they answer it. Throws `SignInAgain` when it is not recent, or has no known age.
+ */
+export function assertMayAuthorizeApp(
+  ctx: Ctx, proof: Pick<AuthorizeInput, "signIn" | "sessionCreatedAt">,
+): asserts proof is { signIn: SignInProof; sessionCreatedAt: number } {
+  assertRecentSignIn(ctx, proof.signIn);
+  if (proof.sessionCreatedAt === null) throw new SignInAgain();
+}
+
+/**
  * Let one device in: a code the app exchanges within a minute. Audited as SESSION,
  * because the reader does it in the browser, and naming the App Session's id, which is
  * chosen here so the log ties the reader's act to the device that came of it.
@@ -90,8 +101,7 @@ export const authorizeAppSession = defineOperation({
   sessionOnly: true,
   target: (_in: AuthorizeInput, out: { id: string }) => targetOf(out.id),
   run: async (ctx: Ctx, input: AuthorizeInput): Promise<{ id: string; code: string }> => {
-    assertRecentSignIn(ctx, input.signIn);
-    if (input.sessionCreatedAt === null) throw new SignInAgain();
+    assertMayAuthorizeApp(ctx, input);
     const deviceName = cleanDeviceName(input.deviceName);
     if (!deviceName) throw new OperationRefused("The device needs a name.");
 
