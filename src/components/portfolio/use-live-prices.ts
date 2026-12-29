@@ -20,6 +20,8 @@ import type { RangeKey } from "@/lib/time-range";
 --------------------------------------------------------------------------- */
 
 const POLL_MS = 30_000;
+/** The poll, as both readings say it. */
+export const CHECKED_EVERY = `checked every ${POLL_MS / 1000} seconds`;
 
 /** `null` asks for nothing: no coin to price, or the range another poll already reads. */
 export function useLivePrices(range: RangeKey | null): { answer: LiveAnswer | null; error: string | null } {

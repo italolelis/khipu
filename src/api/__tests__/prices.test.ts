@@ -6,7 +6,7 @@ import { syncSecurities } from "@/lib/prices/sync";
 import { PROVIDERS } from "@/lib/prices/registry";
 import { createToken } from "@/services/tokens";
 import { sessionContext, type Permission } from "@/services/operation";
-import { liveFeed } from "@/services/prices";
+import { liveBudget, liveFeed } from "@/services/prices";
 import { callApi } from "./harness";
 import { assertNoHoles } from "./figure-guard";
 
@@ -449,4 +449,28 @@ test("A COIN FAR FROM ITS STORED CLOSE IS A CONFLICT, NOT A PRICE", async () => 
     assert.deepEqual(r.body.items, []);
     assert.match(r.body.excluded[0]!.reason, /12\.00 EUR, disagrees with the stored close, 100\.00/);
   });
+});
+
+test("A HANGING SECURITIES FEED IS GIVEN UP ON, AND DOES NOT HOLD THE COINS", async () => {
+  const { scope, accountId } = await user("cf");
+  const id = isin();
+  const coin = ticker();
+  await holdCoins(scope, accountId, [{ symbol: coin, shares: 2 }], { id, symbol: `CF${id.slice(2, 8)}.DE` });
+  const budget = liveBudget.securitiesMs;
+  liveBudget.securitiesMs = 20;
+  try {
+    await withFeeds({}, async () => {
+      const hang = mock.method(liveFeed, "fetchSpark", () => new Promise<never>(() => {}));
+      try {
+        const r = await liveOf(scope);
+        assert.equal(r.status, 200);
+        assert.deepEqual(r.body.items.map((i) => i.security_id), [`coin:${coin}`]);
+        assert.deepEqual(r.body.excluded, [{ name: "Live Instrument", reason: "the price feed did not answer" }]);
+      } finally {
+        hang.mock.restore();
+      }
+    });
+  } finally {
+    liveBudget.securitiesMs = budget;
+  }
 });

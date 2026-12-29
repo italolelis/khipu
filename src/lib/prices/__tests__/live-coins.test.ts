@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fxRatesFrom } from "@/lib/money/currency";
 import { coinAnswer } from "../kraken-live";
-import { buildLive, sumLive, type LiveHolding } from "../yahoo-live";
+import { buildLive, coinPairs, sumLive, type LiveHolding } from "../yahoo-live";
 
 /* ---------------------------------------------------------------------------
    Coins priced by the Server, apart from the network. Every expected figure is
@@ -135,4 +135,47 @@ test("only an unknown pair is refused; a throttle, a service error or a strange 
   ]) assert.ok("down" in coinAnswer(body, "day", "EUR"), JSON.stringify(body));
   const ok = coinAnswer({ error: [], result: { XZZZ: [[T0 / 1000, "10", "0", "0", "11", "0", "0", 0]], last: 0 } }, "day", "EUR");
   assert.deepEqual("bars" in ok && ok.bars.map((b) => [b.open, b.close]), [[10, 11]]);
+});
+
+const stock = (points: Array<[number, number]>, previous = 90, key = "S") => ({
+  key, name: key, symbol: key, currency: "EUR", quantity: 1, cost: 1,
+  points: points.map(([m, v]) => ({ t: iso(m), price: v, value: v })),
+  previous: { price: previous, value: previous },
+});
+
+test("with coins in the sum, nothing is totalled before the first security trades", () => {
+  /* The coin's last 24 hours reach back into yesterday; carrying the fund at
+     its previous close there would draw those hours at a close not yet struck. */
+  const coins = live().holdings;
+  const total = sumLive([stock([[30, 100]]), stock([[60, 50]], 40, "T"), ...coins]);
+  assert.deepEqual(total.points, [{ t: iso(30), value: 164 }, { t: iso(60), value: 174 }]);
+  assert.equal(total.previous, 150, "the change is still measured from every previous");
+});
+
+test("and with no security traded yet, only the newest instant is totalled", () => {
+  const total = sumLive([stock([]), ...live().holdings]);
+  assert.deepEqual(total.points, [{ t: ASOF, value: 114 }]);
+  assert.equal(total.previous, 110);
+});
+
+test("an unrecorded share count on ONE account makes the whole quantity unknown", () => {
+  /* Priced on the other account's quantity, the line would be part of the
+     holding against the whole cost. */
+  const out = live({
+    holdings: [
+      coin(), coin({ quantity: null }),
+      coin({ key: "XS1", name: "Fund", assetClass: "etf" }), coin({ key: "XS1", name: "Fund", assetClass: "etf", quantity: null }),
+    ],
+    securities: [{ key: "XS1", name: "Fund", symbol: "F.DE", currency: "EUR" }],
+  });
+  assert.deepEqual(out.holdings, []);
+  assert.deepEqual(out.excluded.map((e) => [e.name, e.reason]),
+    [["ZZZ", "no quantity recorded"], ["Fund", "no share count recorded"]]);
+  assert.deepEqual(coinPairs([coin(), coin({ quantity: null })], "EUR"), []);
+});
+
+test("one account with shares and no cost makes the line's cost unknown", () => {
+  const out = live({ holdings: [coin(), coin({ cost: 0 })] });
+  assert.equal(out.holdings[0]!.costUnknown, true);
+  assert.equal(live().holdings[0]!.costUnknown, undefined);
 });

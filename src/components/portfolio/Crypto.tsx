@@ -7,7 +7,7 @@ import { Money } from "@/components/ui/money";
 import { Hero } from "@/components/ui/hero";
 import { Page } from "@/components/ui/page";
 import { PORTFOLIO_NAV } from "@/lib/navigation";
-import { coinRows, coinTotals, feedState, readAt } from "@/lib/coin-view";
+import { basisNote, coinRows, coinTotals, feedState, listNames, readAt } from "@/lib/coin-view";
 import { useLivePrices } from "./use-live-prices";
 import { Dt } from "@/components/ui/date-text";
 import { coinOf } from "@/lib/prices/kraken-live";
@@ -149,9 +149,8 @@ function CryptoReading({ coins, weight, currency, lots, asOf }: {
 
   /* WHICH PRICE THE FIGURE USED, said in the note. Until the first live price
      lands this is the last sync's figure, and then it is not a live one. */
-  const basis = !t.value ? "" : t.value.basis === "live"
-    ? `${error ? "at the last price seen" : "live"}, in ${currency}, where the portfolio total uses the last price sync`
-    : t.value.basis === "mixed" ? "partly at the last price sync" : "at the last price sync";
+  const basis = !t.value ? "" : basisNote(rows, "at the last price sync")
+    ?? `${error ? "at the last price seen" : "live"}, in ${currency}, where the portfolio total uses the last price sync`;
 
   return (
     <Page
@@ -166,6 +165,7 @@ function CryptoReading({ coins, weight, currency, lots, asOf }: {
             note={<>
               <Money n={t.cost} currency={currency} /> paid · {rows.length} {rows.length === 1 ? "coin" : "coins"} ·{" "}
               {pct(weight)} of the portfolio · {basis}
+              {t.gainExcludes.length > 0 && <> · gain leaves out {listNames(t.gainExcludes)}, with no cost recorded</>}
             </>}
           >
             {status}

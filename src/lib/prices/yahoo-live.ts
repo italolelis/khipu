@@ -1,5 +1,5 @@
 import { convert, type FxRates } from "@/lib/money/currency";
-import { CRYPTO_ASSET_CLASS } from "@/lib/portfolio";
+import { CRYPTO_ASSET_CLASS, isCostUnknown } from "@/lib/portfolio";
 import type { RangeKey } from "@/lib/time-range";
 import { coinOf, coinPoints, krakenPair, type CoinAnswer } from "./kraken-live";
 import { normaliseCurrency } from "./yahoo";
@@ -20,8 +20,8 @@ import { normaliseCurrency } from "./yahoo";
    written back. The Today reading says the total above it uses the last close.
 
    SPARK, BECAUSE IT IS ONE REQUEST FOR TWENTY SYMBOLS. The chart endpoint is
-   one per symbol, and a minute's poll over a hundred instruments would be a
-   hundred requests a minute against an unofficial, throttled endpoint. Spark
+   one per symbol, and a thirty-second poll over a hundred instruments would be
+   two hundred requests a minute against an unofficial, throttled endpoint. Spark
    answers for at most twenty — measured: twenty-five is "Number of symbols
    needs to be less than or equal to 20", not a partial answer — so the symbols
    are chunked.
@@ -219,7 +219,8 @@ export type LiveHolding = {
   /** The security key — `securityKeyFor` — so two brokers' rows of one fund group. */
   key: string;
   name: string;
-  quantity: number;
+  /** Null when this account records no share count. */
+  quantity: number | null;
   cost: number;
   /** Valued by hand. A manual figure outranks a feed, so it is not made live. */
   manual: boolean;
@@ -256,6 +257,12 @@ export type LivePosition = {
   currency: string;
   quantity: number;
   cost: number;
+  /**
+   * Some account holds shares of it at no recorded cost (`isCostUnknown`), so
+   * `cost` is part of what was paid and no gain may be measured against it. Said
+   * here because the sum over accounts hides it. NOT ON THE API WIRE.
+   */
+  costUnknown?: true;
   /** `price` in `currency`; `value` is the whole holding, in the reporting currency. */
   points: Array<{ t: string; price: number; value: number }>;
   /** The previous close, priced the same two ways. */
@@ -308,7 +315,7 @@ const tickerOf = (h: LiveHolding) => (h.assetClass === CRYPTO_ASSET_CLASS ? coin
 /** The pairs a live answer needs: every coin that could be priced at all. */
 export function coinPairs(holdings: LiveHolding[], reporting: string): string[] {
   const pairs = [...byKey(holdings.filter((h) => tickerOf(h)))].flatMap(([, hs]) =>
-    hs.some((h) => h.manual) || !(quantityOf(hs) > 0) ? [] : [krakenPair(tickerOf(hs[0]!)!, reporting)]);
+    hs.some((h) => h.manual) || !((quantityOf(hs) ?? 0) > 0) ? [] : [krakenPair(tickerOf(hs[0]!)!, reporting)]);
   return [...new Set(pairs)];
 }
 
@@ -320,7 +327,11 @@ function byKey(holdings: LiveHolding[]): Map<string, LiveHolding[]> {
   for (const h of holdings) groups.set(h.key, [...(groups.get(h.key) ?? []), h]);
   return groups;
 }
-const quantityOf = (hs: LiveHolding[]) => hs.reduce((s, h) => s + h.quantity, 0);
+
+/* ONE UNKNOWN MAKES THE SUM UNKNOWN. Counting it as zero priced part of a
+   holding against the whole of its cost. */
+const quantityOf = (hs: LiveHolding[]): number | null =>
+  hs.reduce<number | null>((s, h) => (s === null || h.quantity === null ? null : s + h.quantity), 0);
 
 /**
  * Price every held security through the session, and say what could not be.
@@ -350,20 +361,24 @@ export function buildLive(input: {
     if (hs.some((h) => h.manual)) { exclude(MANUAL); continue; }
     const quantity = quantityOf(hs);
     const ticker = tickerOf(hs[0]!);
-    if (!(quantity > 0)) { exclude(ticker ? NO_COIN_QUANTITY : NO_SHARES); continue; }
+    if (quantity === null || !(quantity > 0)) { exclude(ticker ? NO_COIN_QUANTITY : NO_SHARES); continue; }
 
     const cost = hs.reduce((s, h) => s + h.cost, 0);
+    const unknown = hs.some((h) => isCostUnknown({ shares: h.quantity, costBasis: h.cost, value: h.cost }))
+      ? { costUnknown: true as const } : {};
     if (ticker) {
       const priced = priceCoin(input, krakenPair(ticker, input.reporting), key, quantity);
       if (typeof priced === "string") exclude(priced);
-      else holdings.push({ coin: true, key, name, currency: input.reporting, quantity, cost, ...priced });
+      else holdings.push({ coin: true, key, name, currency: input.reporting, quantity, cost, ...unknown, ...priced });
       continue;
     }
 
     const sec = listing.get(key);
     if (!sec) { exclude("no listing to price it against"); continue; }
-    if (!sec.currency) { exclude("its quote currency could not be read"); continue; }
+    /* THE FEED FIRST: with it down, a currency that was never read is the same
+       outage, not a fact about the listing. */
     if (!input.spark) { exclude(FEED_DOWN); continue; }
+    if (!sec.currency) { exclude("its quote currency could not be read"); continue; }
     const quote = sec.currency;
     const series = input.spark[sec.symbol];
     if (!series || (!series.points.length && series.previousClose === undefined)) {
@@ -416,7 +431,7 @@ export function buildLive(input: {
     if (unconvertible) { exclude(`no exchange rate for ${currency}`); continue; }
 
     holdings.push({
-      key, name: sec.name || name, symbol: sec.symbol, currency, quantity, cost, points, previous,
+      key, name: sec.name || name, symbol: sec.symbol, currency, quantity, cost, ...unknown, points, previous,
       session: series.session,
     });
   }
@@ -472,6 +487,12 @@ function priceCoin(
  * is later than a Friday session drawn beside it on a Sunday, so no instant
  * before a coin's first point is totalled at all.
  *
+ * AND NOT BEFORE THE FIRST TRADE WHEN COINS ARE IN THE SUM. A coin's last 24
+ * hours reach back into yesterday, where a security would be carried at a
+ * `previous` close that had not been struck yet. So nothing is totalled before
+ * the earliest point of any security, and with no security traded in the range,
+ * only the newest instant.
+ *
  * `previous` is the sum of previous closes: what the change is measured from,
  * rather than the first point drawn, so "today" means since yesterday's close.
  * Absent when any position has no previous close, because then the sum would
@@ -485,6 +506,11 @@ export function sumLive(positions: LivePosition[]): {
   const at = positions.map((p) => new Map(p.points.map((x) => [x.t, x.value])));
   const carried = positions.map((p) => (p.coin ? undefined : p.previous?.value));
 
+  const stocks = positions.filter((p) => !p.coin);
+  const from = stocks.length && stocks.length < positions.length
+    ? stocks.flatMap((p) => p.points.map((x) => x.t)).sort()[0] ?? times.at(-1)
+    : undefined;
+
   const points: Array<{ t: string; value: number }> = [];
   for (const t of times) {
     let total = 0, complete = true;
@@ -494,7 +520,7 @@ export function sumLive(positions: LivePosition[]): {
       if (carried[i] === undefined) complete = false;
       else total += carried[i]!;
     });
-    if (complete) points.push({ t, value: total });
+    if (complete && !(from !== undefined && t < from)) points.push({ t, value: total });
   }
 
   const previous = positions.every((p) => p.previous)

@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { useDateFormat } from "@/components/ui/date-format";
 import { RANGE_ICON } from "@/components/portfolio/time-range-options";
 import { marketBadge, type LiveAnswer, type LivePosition } from "@/lib/prices/yahoo-live";
-import { useLivePrices } from "./use-live-prices";
+import { CHECKED_EVERY, useLivePrices } from "./use-live-prices";
 import {
   axisTick, clock, dayAndTime, RANGE_AXIS, RANGE_KEYS, RANGE_LABEL, TODAY_SINCE, type RangeKey,
 } from "@/lib/time-range";
@@ -103,7 +103,12 @@ export function TodayReading({ currency, range, onRange, answer, error }: {
   const points = current?.total.points ?? [];
   const last = points.at(-1);
   const prev = current?.total.previous;
-  const cost = current?.holdings.reduce((s, h) => s + h.cost, 0) ?? 0;
+  /* THE GAIN COVERS WHAT HAS A KNOWN COST. A position without one is still in
+     the total, and measured against nothing it would all read as gain. */
+  const unknown = current?.holdings.filter((h) => h.costUnknown || (h.quantity > 0 && h.cost <= 0)) ?? [];
+  const known = current?.holdings.filter((h) => !unknown.includes(h)) ?? [];
+  const cost = known.reduce((s, h) => s + h.cost, 0);
+  const measured = (last?.value ?? 0) - unknown.reduce((s, h) => s + (worth(h) ?? 0), 0);
   const badge = current ? marketBadge(current.range, current.holdings, Date.now()) : null;
   const coins = badge?.coins ?? "none";
   const open = badge?.state === "open";
@@ -133,11 +138,12 @@ export function TodayReading({ currency, range, onRange, answer, error }: {
             label="Holdings"
             value={<Money n={last.value} currency={currency} />}
             {...(cost > 0
-              ? { delta: { amount: last.value - cost, pct: (last.value / cost - 1) * 100, currency, of: "against what you paid" } }
+              ? { delta: { amount: measured - cost, pct: (measured / cost - 1) * 100, currency, of: "against what you paid" } }
               : { deltaWithheld: "gain needs a recorded cost to measure against" })}
             note={<>
               <Money n={cost} currency={currency} /> paid · {count} {count === 1 ? "position" : "positions"} · as of{" "}
               {dayAndTime(last.t)} · the portfolio total uses the last close
+              {unknown.length > 0 && <> · gain leaves out {names(unknown.map((h) => h.name))}, with no cost recorded</>}
             </>}
           >
             {status}
@@ -164,7 +170,7 @@ export function TodayReading({ currency, range, onRange, answer, error }: {
                   {last.value >= prev ? "+" : ""}<Money n={last.value - prev} currency={currency} /> ({signedPct((last.value / prev - 1) * 100)})
                 </span>{" "}
                 {label} · since {coins === "all" ? RANGE_START
-                  : coins === "some" ? `${TODAY_SINCE[range]}, and for coins ${RANGE_START}` : TODAY_SINCE[range]}
+                  : coins === "some" ? `${TODAY_SINCE[range]}, and for coins since ${RANGE_START}` : TODAY_SINCE[range]}
               </>
             : last ? "a position has no starting price to measure the change from" : null}
         </span>
@@ -183,7 +189,7 @@ export function TodayReading({ currency, range, onRange, answer, error }: {
             height={220}
             xFormat={fmtX}
             format={(n) => money(n, currency, { decimals: narrow })}
-            marker={cost > 0 ? { value: cost, label: `what you paid for them, ${money(cost, currency)}` } : undefined}
+            marker={cost > 0 && !unknown.length ? { value: cost, label: `what you paid for them, ${money(cost, currency)}` } : undefined}
             series={[{
               key: "value", label: "Holdings", color: SERIES_COLOR.portfolio, area: true,
               points: points.map((p) => ({ date: p.t, value: p.value })),
@@ -297,18 +303,22 @@ function PriceCell({ h, fmtX }: { h: LivePosition; fmtX: (iso: string) => string
  * where it says "read": a coin's newest price is dated by when it was asked.
  */
 function badgeWords(b: ReturnType<typeof marketBadge>, fmtX: (iso: string) => string): string {
-  const every = "checked every 30 seconds";
+  /* NEITHER TIME IS PROMISED: coins can be priced before any security has
+     traded, and a time that is not there is left out, never formatted. */
   if (b.coins === "all") {
-    return b.state === "settled" ? `Prices read ${fmtX(b.readAt!)}`
-      : `Coins trade around the clock · ${every} · latest price read ${clock(b.readAt!)}`;
+    if (b.state === "settled") return b.readAt ? `Prices read ${fmtX(b.readAt)}` : "Prices read";
+    const read = b.readAt ? ` · latest price read ${clock(b.readAt)}` : "";
+    return `Coins trade around the clock · ${CHECKED_EVERY}${read}`;
   }
-  if (b.state === "settled") return `Latest trade ${fmtX(b.tradedAt!)}`;
+  if (b.state === "settled") return b.tradedAt ? `Latest trade ${fmtX(b.tradedAt)}` : "No trades yet";
   /* What the page does, and how fresh the prices are, as two facts. */
-  if (b.state === "open") return `Market open · ${every} · latest trade ${clock(b.tradedAt!)}`;
+  if (b.state === "open") {
+    return `Market open · ${CHECKED_EVERY} · ${b.tradedAt ? `latest trade ${clock(b.tradedAt)}` : "no trades yet"}`;
+  }
   const markets = b.coins === "some" ? "Stock markets closed" : "Markets closed";
   if (b.opensAt && Date.parse(b.opensAt) - Date.now() < 24 * 3_600_000) return `${markets} · opens ${dayAndTime(b.opensAt)}`;
-  if (b.coins === "some") return b.closedAt ? `${markets} · closed ${dayAndTime(b.closedAt)}` : markets;
-  return `${markets} · last trade ${dayAndTime(b.tradedAt!)}`;
+  if (b.coins === "some") return b.closedAt ? `${markets} since ${dayAndTime(b.closedAt)}` : markets;
+  return b.tradedAt ? `${markets} · last trade ${dayAndTime(b.tradedAt)}` : markets;
 }
 
 function names(list: string[]): string {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  coinLine, coinRows, coinTotals, holdingLine, noLineReason, readChange, readAt, type CoinPosition,
+  basisNote, coinLine, coinRows, coinTotals, feedState, holdingLine, noLineReason, readChange, readAt, type CoinPosition,
 } from "../coin-view";
 import type { LiveAnswer, LivePosition } from "../prices/yahoo-live";
 import type { RangeKey } from "../time-range";
@@ -182,4 +182,56 @@ test("with no coin priced the reason is the Server's, with the coins named", () 
 test("the latest price's time is the newest read among the rows", () => {
   assert.equal(readAt(coinRows([pos({ securityId: "coin:BTC", name: "BTC" })], two())), at("10:30"));
   assert.equal(readAt(coinRows([pos({ securityId: "coin:BTC", name: "BTC" })], null)), undefined);
+});
+
+test("a coin valued by hand says so, not that it is the last sync's", () => {
+  const rows = coinRows([
+    pos({ securityId: "coin:BTC", name: "BTC", marketValueSource: "manual" }),
+    pos({ securityId: "coin:SOL", name: "SOL", marketValueSource: "provider" }),
+  ], null);
+  assert.deepEqual(rows.map((r) => r.value!.basis).sort(), ["manual", "synced"]);
+  assert.equal(coinTotals(rows).value!.basis, "mixed");
+  assert.equal(basisNote(rows.filter((r) => r.name === "BTC")), "valued by hand");
+  assert.equal(basisNote(rows.filter((r) => r.name === "SOL")), "at last sync");
+  assert.equal(basisNote(rows), "partly at last sync, partly valued by hand");
+});
+
+test("live beside by-hand is partly by hand, and two accounts of one coin can be part each", () => {
+  const live = answer([item("coin:ETH", 1, [["11:00", 70]], 60)]);
+  const rows = coinRows([
+    pos({ securityId: "coin:BTC", name: "BTC", marketValueSource: "manual" }),
+    pos({ securityId: "coin:ETH", name: "ETH" }),
+  ], live);
+  assert.equal(basisNote(rows), "partly valued by hand");
+  assert.equal(basisNote(rows.filter((r) => r.name === "ETH")), undefined);
+  const [split] = coinRows([
+    pos({ securityId: "coin:BTC", name: "BTC", marketValueSource: "manual" }),
+    pos({ securityId: "coin:BTC", name: "BTC" }),
+  ], null);
+  assert.equal(split!.value!.basis, "mixed");
+  assert.equal(basisNote([split!]), "partly at last sync, partly valued by hand");
+});
+
+test("a coin with no recorded cost is left out of the gain, named, and still in the value", () => {
+  const live = answer([item("coin:BTC", 1, [["11:00", 70]], 60), item("coin:ETH", 1, [["11:00", 500]], 400)]);
+  const rows = coinRows([
+    pos({ securityId: "coin:BTC", name: "BTC", value: 50 }),
+    pos({ securityId: "coin:ETH", name: "ETH", value: 10 }),
+    pos({ securityId: "coin:ETH", name: "ETH", value: 0 }),
+  ], live);
+  const eth = rows.find((r) => r.name === "ETH")!;
+  assert.deepEqual([eth.costUnknown, eth.gain, eth.avgCost], [true, undefined, undefined]);
+  const t = coinTotals(rows);
+  assert.equal(t.value!.amount, 1070);
+  assert.equal(t.cost, 50);
+  assert.deepEqual([t.gain?.amount, t.gain?.pct, t.gainExcludes], [20, (70 / 50 - 1) * 100, ["ETH"]]);
+  assert.equal(holdingLine(rows, live, "day").cost, 0, "no marker: the line holds a coin of unknown cost");
+  assert.equal(coinLine(eth, live, "day").cost, 0);
+});
+
+test("a failed poll is an error even with an earlier answer held", () => {
+  const held = answer([item("coin:BTC", 1, [["11:00", 70]], 60)]);
+  const rows = coinRows([pos({ securityId: "coin:BTC", name: "BTC" })], held);
+  assert.equal(feedState(rows, held, "no"), "error");
+  assert.equal(feedState(rows, held, null), "checked");
 });

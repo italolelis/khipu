@@ -15,12 +15,12 @@ import { Money } from "@/components/ui/money";
 import { cn } from "@/lib/utils";
 import { useDateFormat } from "@/components/ui/date-format";
 import {
-  coinLine, coinTotals, holdingLine, type FeedState, listNames as names, noLineReason, readChange, type CoinRow,
+  basisNote, coinLine, coinTotals, holdingLine, type FeedState, listNames as names, noLineReason, readChange, type CoinRow,
 } from "@/lib/coin-view";
 import type { LiveAnswer } from "@/lib/prices/yahoo-live";
 import { axisTick, clock, RANGE_AXIS, RANGE_KEYS, RANGE_LABEL, type RangeKey } from "@/lib/time-range";
 import { rangeViews } from "./time-range-options";
-import { useLivePrices } from "./use-live-prices";
+import { CHECKED_EVERY, useLivePrices } from "./use-live-prices";
 
 /* ---------------------------------------------------------------------------
    THE COINS: a chart, and what is held — under a hero that says what it is
@@ -161,7 +161,8 @@ export function LiveCoins({ rows, day, error, currency, children }: {
             {
               key: "cost", header: "Cost", align: "right", secondary: true,
               sort: (r) => r.cost,
-              render: (r) => <span className="text-muted-foreground"><Money n={r.cost} currency={currency} /></span>,
+              render: (r) => <span className="text-muted-foreground">{r.costUnknown
+                ? "unknown" : <Money n={r.cost} currency={currency} />}</span>,
               total: (rs) => <Money n={coinTotals(rs).cost} currency={currency} />,
             },
             {
@@ -176,9 +177,7 @@ export function LiveCoins({ rows, day, error, currency, children }: {
                   <span>
                     <Money n={t.value.amount} currency={currency} />
                     {t.value.basis !== "live" && (
-                      <span className="block text-[11px] font-normal text-muted-foreground">
-                        {t.value.basis === "mixed" ? "partly at last sync" : "at last sync"}
-                      </span>
+                      <span className="block text-[11px] font-normal text-muted-foreground">{basisNote(rs)}</span>
                     )}
                   </span>
                 );
@@ -189,12 +188,23 @@ export function LiveCoins({ rows, day, error, currency, children }: {
               sort: (r) => r.gain?.amount ?? -Infinity,
               render: (r) => (r.gain
                 ? <GainText amount={r.gain.amount} pct={r.gain.pct} currency={currency} />
-                : <span className={TONE_TEXT.muted}>{r.cost > 0 ? "needs a price" : "no cost recorded"}</span>),
+                : <span className={TONE_TEXT.muted}>{r.cost > 0 && !r.costUnknown ? "needs a price" : "no cost recorded"}</span>),
               /* WITHHELD IN WORDS, like the total beside it — a blank under a
                  column of gains reads as a gain of nothing. */
               total: (rs) => {
                 const t = coinTotals(rs);
-                if (t.gain) return <GainText amount={t.gain.amount} pct={t.gain.pct} currency={currency} />;
+                if (t.gain) {
+                  return (
+                    <span>
+                      <GainText amount={t.gain.amount} pct={t.gain.pct} currency={currency} />
+                      {t.gainExcludes.length > 0 && (
+                        <span className="block text-[11px] font-normal text-muted-foreground">
+                          leaves out {names(t.gainExcludes)}, with no cost recorded
+                        </span>
+                      )}
+                    </span>
+                  );
+                }
                 return <span className={TONE_TEXT.muted}>{t.value ? "no cost recorded" : "needs every price"}</span>;
               },
             },
@@ -324,7 +334,7 @@ function Charted({ rows, charted, answer, error, range, onRange, onAll, currency
           Today&apos;s quantities at each moment&apos;s price, so a purchase or sale within the
           range does not show.
           {line.excluded.length > 0 && <> Leaves out {names(line.excluded.map((e) => e.name))}, with no live
-            price; what you paid leaves {line.excluded.length === 1 ? "it" : "them"} out too.</>}
+            price{line.cost > 0 && <>; what you paid leaves {line.excluded.length === 1 ? "it" : "them"} out too</>}.</>}
         </p>
       )}
     </div>
@@ -358,9 +368,9 @@ function CoinTiles({ row, end, label, why, currency, stale }: {
         ? <Stat label={`Your ${row.name}`} value={<Money n={row.value.amount} currency={currency} />}
             note={<>
               {row.quantity !== undefined && <>{coinUnits(row.quantity)} {row.name} · </>}
-              paid <Money n={row.cost} currency={currency} />
+              {row.costUnknown ? "no cost recorded" : <>paid <Money n={row.cost} currency={currency} /></>}
               {row.gain && <> · <GainText amount={row.gain.amount} pct={row.gain.pct} currency={currency} /></>}
-              {row.value.basis === "synced" ? ", at last sync" : stale && ", at the last price seen"}
+              {row.value.basis === "live" ? stale && ", at the last price seen" : `, ${basisNote([row])}`}
             </>} />
         : <Stat label={`Your ${row.name}`}
             withheld={row.quantity === undefined ? "the quantity held is not recorded" : row.excluded ?? why} />}
@@ -387,8 +397,8 @@ function ValueCell({ row, currency }: { row: CoinRow; currency: string }) {
   return (
     <span className="font-semibold tnum">
       <Money n={row.value.amount} currency={currency} />
-      {row.value.basis === "synced" && (
-        <span className="block text-[11px] font-normal text-muted-foreground">at last sync</span>
+      {row.value.basis !== "live" && (
+        <span className="block text-[11px] font-normal text-muted-foreground">{basisNote([row])}</span>
       )}
     </span>
   );
@@ -401,6 +411,8 @@ export function GainText({ amount, pct: p, currency }: { amount: number; pct: nu
     </span>
   );
 }
+
+const EVERY = CHECKED_EVERY[0]!.toUpperCase() + CHECKED_EVERY.slice(1);
 
 /** How fresh the prices are. A coin's newest price is dated by when it was read. */
 export function StatusMark({ state, at }: { state: FeedState; at?: string }) {
@@ -416,10 +428,10 @@ export function StatusMark({ state, at }: { state: FeedState; at?: string }) {
         style={{ background: TONE_VAR[tone] }}
       />
       {state === "loading" ? "Loading"
-        : state === "empty" ? "Checked every 30 seconds · no coin has a live price"
+        : state === "empty" ? `${EVERY} · no coin has a live price`
         : state === "error"
           ? at ? `Feed unavailable · prices last seen, read ${clock(at)}` : "Feed unavailable"
-          : `Checked every 30 seconds · latest price read ${clock(at!)}`}
+          : `${EVERY} · latest price read ${clock(at!)}`}
     </span>
   );
 }

@@ -340,6 +340,29 @@ async function fetchCoins(pairs: string[], range: RangeKey): Promise<CoinBatch> 
   return batch;
 }
 
+/**
+ * How long one answer waits for the securities feed. Its calls have their own
+ * deadlines but run one after another (currencies, then each chunk of spark,
+ * then the Day tail), and the coins, already answered, were waiting behind them.
+ */
+const SECURITIES_BUDGET_MS = 15_000;
+/** The budget in use, so a test can shorten it. */
+export const liveBudget = { securitiesMs: SECURITIES_BUDGET_MS };
+
+/**
+ * `work`, or `late()` once `ms` has passed. The work is not cancelled: it
+ * finishes and fills its caches for the next poll, and `race` has already
+ * taken its rejection.
+ */
+async function within<T>(work: Promise<T>, ms: number, late: () => T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([work, new Promise<T>((done) => { timer = setTimeout(() => done(late()), ms); })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** The three outbound calls, and the only thing a test replaces. */
 export const liveFeed = { quoteCurrency, fetchSpark, fetchCoins };
 
@@ -378,7 +401,7 @@ export const getLivePrices = defineOperation({
     const routes = await readerListings(scope);
     const heldName = new Map(holdings.map((h) => [securityKeyFor(h), h.name] as const));
     const liveHoldings: LiveHolding[] = holdings.map((h) => ({
-      key: securityKeyFor(h), name: h.name, quantity: h.shares ?? 0, cost: costOf(h),
+      key: securityKeyFor(h), name: h.name, quantity: h.shares ?? null, cost: costOf(h),
       manual: h.marketValueSource === "manual", assetClass: h.assetClass,
     }));
     const listedKeys = [...new Set(liveHoldings.map((h) => h.key))];
@@ -397,7 +420,15 @@ export const getLivePrices = defineOperation({
     });
     const stored = await scope.shared.prices.latestMany(listedKeys.flatMap((key) => routes.get(key)?.symbol ?? []));
 
-    const securitiesFeed = async () => {
+    type Securities = { listings: LiveSecurity[]; spark: Record<string, SparkSeries> | null; down?: string };
+    /* EVERY SECURITY STILL NAMED when the budget runs out, as a feed that did
+       not answer rather than as having no listing. */
+    const late = (): Securities => ({
+      listings: keys.map((key) => ({ key, name: heldName.get(key) ?? "", symbol: routes.get(key)!.symbol, currency: null })),
+      spark: null,
+      down: `no answer within ${liveBudget.securitiesMs / 1000} seconds`,
+    });
+    const securitiesFeed = async (): Promise<Securities> => {
       /* A NULL CURRENCY STAYS IN THE LIST, so the position is excluded for THAT
          reason rather than for having no listing, which would be false. */
       const listings: LiveSecurity[] = await pool(keys, LOOKUP_CONCURRENCY, async (key) => {
@@ -421,7 +452,7 @@ export const getLivePrices = defineOperation({
     };
 
     const [securities, coins] = await Promise.all([
-      securitiesFeed(), liveFeed.fetchCoins(coinPairs(liveHoldings, reporting), range),
+      within(securitiesFeed(), liveBudget.securitiesMs, late), liveFeed.fetchCoins(coinPairs(liveHoldings, reporting), range),
     ]);
 
     const closes = Object.fromEntries(listedKeys.flatMap((key) => {

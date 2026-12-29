@@ -519,7 +519,7 @@ export const PORTFOLIO_VIEWS: SubSection[] = [
   { key: "positions", label: "Positions", icon: Table2,
     blurb: "Every holding, what it cost, what it is worth, and its weight in the whole." },
   /* THE SESSION IN PROGRESS, and not the first reading because it polls a
-     throttled feed once a minute — opening Portfolio should not start that.
+     throttled feed every thirty seconds — opening Portfolio should not start that.
      Its own address because "how is it doing today" is a question a reader
      arrives with and nothing else here answers: every other reading is built
      from closes. Securities and coins together. */
