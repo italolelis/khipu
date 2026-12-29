@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, mock, test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
-import { appRequest, codeGrant, outcomeOf, passed, tokenRequest, type Tokens } from "./app-sign-in";
+import { appRequest, codeGrant, confirmation, outcomeOf, passed, press, tokenRequest, type Tokens } from "./app-sign-in";
 
 /* A native app signing in where Auth0 is the provider (ADR-0045). The SDK is replaced, as in
    `proxy-ending-access.test.ts`; the store, the proxy and the routes are real. */
@@ -21,7 +21,7 @@ mock.module("@/lib/auth0", { [EXPORTS_KEY]: {
 } } as unknown as Parameters<typeof mock.module>[1]);
 
 const { proxy } = await import("@/proxy");
-const { GET: authorize } = await import("@/app/oauth/authorize/route");
+const { GET: authorize, POST: confirm } = await import("@/app/oauth/authorize/route");
 const { POST: token } = await import("@/app/oauth/token/route");
 const { globalScope, scopeFor } = await import("@/lib/scope");
 const { callApi } = await import("@/api/__tests__/harness");
@@ -56,7 +56,7 @@ test("a visitor with no session meets Khipu's sign-in page, which brings the app
 test("A RECENT SESSION GETS A CODE, and the App Session is as old as that session", async () => {
   const id = await signedIn(300);
   const app = appRequest();
-  const code = outcomeOf(await visit(app.path), app.state).get("code")!;
+  const code = outcomeOf(await confirm(press(ORIGIN, await confirmation(await visit(app.path)))), app.state).get("code")!;
   session = null; // the app's own request carries no cookie
   const request = tokenRequest(ORIGIN, codeGrant(code, app.verifier));
   assert.ok(passed(await proxy(request)));
@@ -67,6 +67,15 @@ test("A RECENT SESSION GETS A CODE, and the App Session is as old as that sessio
   const [row] = await scopeFor(id).store.appSessions.list();
   assert.equal(row!.signInMode, "auth0");
   assert.ok(Math.abs(row!.signedInAt - (now() - 300)) <= 2, "it copied the session's age, not the time of the exchange");
+});
+
+test("A PAGE LEFT OPEN UNTIL THE SIGN-IN IS OLD asks for it again, and gives no code", async () => {
+  await signedIn(300);
+  const path = await confirmation(await visit(appRequest().path));
+  session!.internal.createdAt -= 3600;
+  const again = new URL((await confirm(press(ORIGIN, path))).headers.get("location")!, ORIGIN);
+  assert.equal(again.pathname, "/auth/login");
+  assert.equal(again.searchParams.get("prompt"), "login");
 });
 
 test("A STALE ONE IS SENT TO SIGN IN AGAIN, forced, and only once", async () => {

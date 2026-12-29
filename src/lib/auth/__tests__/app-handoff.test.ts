@@ -10,7 +10,7 @@ import { safeReturnTo } from "../passwordless-flow";
    answered with a redirect. */
 
 const GOOD: Record<string, string> = {
-  response_type: "code", client_id: "khipu-app", redirect_uri: "https://khipu.money/app/callback",
+  response_type: "code", client_id: "khipu-app", redirect_uri: "money.khipu.app:/callback",
   code_challenge: "c".repeat(43), code_challenge_method: "S256", device_name: "Phone", state: "s t&a=te",
 };
 const query = (changes: Record<string, string | undefined> = {}) => {
@@ -28,6 +28,8 @@ test("a good request is read", () => {
 
 for (const [name, changes] of Object.entries({
   "another redirect": { redirect_uri: "https://evil.test/cb" },
+  "the link it was before #207": { redirect_uri: "https://khipu.money/app/callback" },
+  "our scheme with another path": { redirect_uri: "money.khipu.app://callback" },
   "a redirect that only starts like ours": { redirect_uri: `${APP_REDIRECT_URI}/x` },
   "our redirect with a query": { redirect_uri: `${APP_REDIRECT_URI}?a=1` },
   "no redirect": { redirect_uri: undefined },
@@ -58,7 +60,7 @@ for (const [name, changes, error] of [
     const parsed = parseAuthorize(query(changes));
     assert.equal(parsed.kind, "redirect");
     const url = new URL(parsed.kind === "redirect" ? parsed.to : "");
-    assert.equal(url.origin + url.pathname, "https://khipu.money/app/callback");
+    assert.equal(url.protocol + url.pathname, "money.khipu.app:/callback");
     assert.equal(url.searchParams.get("error"), error);
     assert.equal(url.searchParams.get("state"), "s t&a=te");
     assert.equal(url.searchParams.has("code"), false);
@@ -99,6 +101,7 @@ for (const [name, changes, error] of [
   ["no grant", { grant_type: undefined }, "invalid_request"],
   ["no verifier", { code_verifier: undefined }, "invalid_request"],
   ["a short verifier", { code_verifier: "v".repeat(42) }, "invalid_request"],
+  ["the redirect it was before #207", { redirect_uri: "https://khipu.money/app/callback" }, "invalid_grant"],
   ["another redirect than the code's", { redirect_uri: "https://evil.test" }, "invalid_grant"],
 ] as const) {
   test(`the token endpoint answers ${name} with ${error}`, () => {

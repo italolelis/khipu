@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import { after, mock, test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
-import { appRequest, codeGrant, outcomeOf, passed, tokenRequest, type Tokens } from "./app-sign-in";
+import { appRequest, codeGrant, confirmation, outcomeOf, passed, press, tokenRequest, type Tokens } from "./app-sign-in";
 
 /* ---------------------------------------------------------------------------
-   A NATIVE APP AND A KHIPU WITH NO SIGN-IN (ADR-0045 § Single-user mode): straight back with a
-   code and no page, on the names this Khipu answers to and no other.
+   A NATIVE APP AND A KHIPU WITH NO SIGN-IN (ADR-0045 § Single-user mode): no
+   sign-in, the same one confirmation, on the names this Khipu answers to and no other.
 
    The shared test store holds many users, and this mode is defined by there being one, so "the
    sole user" is answered by a stub; everything after that question is real.
@@ -30,7 +30,7 @@ mock.module("@/lib/scope", { [EXPORTS_KEY]: {
 } } as unknown as Parameters<typeof mock.module>[1]);
 
 const { proxy } = await import("@/proxy");
-const { GET: authorize } = await import("@/app/oauth/authorize/route");
+const { GET: authorize, POST: confirm } = await import("@/app/oauth/authorize/route");
 const { POST: token } = await import("@/app/oauth/token/route");
 const { callApi } = await import("@/api/__tests__/harness");
 
@@ -38,11 +38,15 @@ const ORIGIN = "http://localhost:3000";
 const at = (origin: string, path: string) =>
   new NextRequest(`${origin}${path}`, { headers: { host: new URL(origin).host } });
 
-test("NO SIGN-IN PAGE: one redirect, a code, and tokens the API takes", async () => {
+test("NO SIGN-IN, ONE CONFIRMATION, and tokens the API takes", async () => {
   const app = appRequest();
   const request = at(ORIGIN, app.path);
   assert.ok(passed(await proxy(request)));
-  const code = outcomeOf(await authorize(request), app.state).get("code")!;
+  const path = await confirmation(await authorize(request));
+  assert.equal((await scope.store.appSessions.list()).length, 0, "looking at the page let nobody in");
+  const pressed = press(ORIGIN, path);
+  assert.ok(passed(await proxy(pressed)));
+  const code = outcomeOf(await confirm(pressed), app.state).get("code")!;
 
   const exchange = tokenRequest(ORIGIN, codeGrant(code, app.verifier));
   assert.ok(passed(await proxy(exchange)));
@@ -50,6 +54,29 @@ test("NO SIGN-IN PAGE: one redirect, a code, and tokens the API takes", async ()
   const r = await callApi("GET", "/api/profile", { headers: { authorization: `Bearer ${tokens.access_token}` } });
   assert.equal(r.status, 200);
   assert.equal((await scope.store.appSessions.list())[0]!.signInMode, "single-user");
+});
+
+test("ANOTHER SITE CANNOT PRESS THE BUTTON: with no sign-in there is no cookie to miss either", async () => {
+  const path = await confirmation(await authorize(at(ORIGIN, appRequest().path)));
+  for (const origin of ["https://evil.test", "http://localhost:4000", "null", ""]) {
+    const res = await confirm(press(ORIGIN, path, { origin }));
+    assert.equal(res.status, 403, origin);
+    assert.equal(res.headers.get("location"), null);
+  }
+});
+
+test("BEHIND A PROXY THE NAME THE BROWSER USED IS THE ONE COMPARED", async () => {
+  const app = appRequest();
+  const path = await confirmation(await authorize(at(ORIGIN, app.path)));
+  const res = await confirm(press(ORIGIN, path, { origin: "https://khipu.test", "x-forwarded-host": "khipu.test" }));
+  assert.ok(outcomeOf(res, app.state).get("code"));
+});
+
+test("A DEVICE'S NAME IS TEXT ON THE PAGE, never markup", async () => {
+  const path = appRequest().path.replace("device_name=Phone", `device_name=${encodeURIComponent('<img src=x onerror="a">&')}`);
+  const html = await (await authorize(at(ORIGIN, path))).text();
+  assert.ok(html.includes("Sign in on &lt;img src=x onerror=&quot;a&quot;&gt;&amp;?"));
+  assert.ok(!html.includes("<img"));
 });
 
 test("A REBOUND NAME REACHES NEITHER ROUTE", async () => {

@@ -4,7 +4,8 @@ Date: 2026-12-28
 
 Status: Accepted. The handoff, tokens and `authenticate` are built (#189), and so are
 Signed-in devices and signing out on the phone (#190), the list of Session-only
-Operations with `connectSource` (#191), and Bank Consent (#192). Refines ADR-0010
+Operations with `connectSource` (#191), and Bank Consent (#192). The redirect became a
+private-use scheme, and authorizing asks first, on 2026-12-29 (#207). Refines ADR-0010
 (credentials and Session-only Operations) and ADR-0018 (what `/api` accepts under OIDC).
 Extends ADR-0040's cutoff to App Sessions.
 
@@ -48,10 +49,15 @@ later Android app needs nothing new.
 - **One client, `khipu-app`, with no secret and no registration.** A secret shipped in an
   app is public. There is no `scope` to ask for either: an App Session holds every
   Permission, as a cookie session does.
-- **One redirect, `https://khipu.money/app/callback`**, a universal link the app claims.
-  It is a constant, so any other value is refused on an error page and never redirected
-  to. It is the same for every install, so a server on any domain works. A claimed
-  `https` link is also what lets RFC 8252 § 8.6 skip a consent page.
+- **One redirect, `money.khipu.app:/callback`**, a private-use scheme in the reverse-domain
+  form of RFC 8252 § 7.1. It is a constant, so any other value is refused on an error page
+  and never redirected to. It is the same for every install and names no server, so a Khipu
+  on a home network or a tailnet works as one on the internet does. The sign-in sheet
+  catches it and hands it only to the app that opened the sheet.
+- **Authorizing asks the reader once, naming the device**, in every sign-in mode. Another
+  app could claim the scheme, so RFC 8252 § 8.6 says not to skip this. `GET` shows the page
+  and changes nothing; its one button posts back, and only that issues a code. The post
+  must carry this server's own `Origin`, and the page refuses to be framed.
 - **A code lasts 60 seconds and works once.** Presented a second time with the right
   verifier, it is refused and ends the App Session it made. An app that lost the answer
   starts the handoff again.
@@ -133,8 +139,9 @@ stateless cookies.
 
 ### Single-user mode
 
-There is no sign-in, so there is none to repeat: authorizing redirects straight back with
-a code and shows no page. This is the trust ADR-0010 already gives that mode, where
+There is no sign-in, so there is none to repeat: authorizing goes straight to the
+confirmation. Its `Origin` check matters most here, where no cookie stands between another
+site's form and a code. This is the trust ADR-0010 already gives that mode, where
 anyone who can reach the port can mint a PAT. The App Session's age counts from the
 moment of authorizing. The host check of `lib/auth/hosts.ts` covers both routes, or a
 page that rebinds its own name could mint one.
@@ -182,7 +189,7 @@ browser to `/banks/callback`, the one address the reader whitelisted, whoever st
 
 - **The state records that an app started it**, read from the Actor and never from the
   request. For those the callback forwards `state` and `code`, or `error`, to
-  `https://khipu.money/app/callback`. `error_description` is dropped and an `error` that is
+  `money.khipu.app:/callback`. `error_description` is dropped and an `error` that is
   not a code becomes `server_error`, so no text a link carries reaches the app.
 - **`proxy.ts` forwards before it looks for a session.** That browser may hold none, or
   another reader's. The lookup is by the state's hash and answers one yes or no. A state no
@@ -204,6 +211,12 @@ browser to `/banks/callback`, the one address the reader whitelisted, whoever st
 - **Provider tokens as bearers.** Rejected, as in ADR-0018. Khipu would keep or verify
   tokens whose format, lifetime and revocation differ by provider, and could not end
   one device.
+- **A universal link, `https://khipu.money/app/callback`.** The first form of this decision,
+  replaced by #207 before any app shipped. iOS opens the app on one only after Apple's own
+  servers have read an association file from the domain, and the domain is fixed when the
+  app is built. A Khipu served as `khipu.money` on a home network can never show Apple that
+  file, and nothing its owner configures helps. It also made every install rely on that one
+  domain. What it bought was no confirmation page, and a scheme no other app could claim.
 - **Rotation that spends a refresh token as soon as it is exchanged.** The textbook form.
   Rejected because one lost answer signs the reader out and reads as theft in the log.
 - **A grace period of some seconds for reuse.** The usual remedy. Rejected because it is
@@ -224,10 +237,11 @@ browser to `/banks/callback`, the one address the reader whitelisted, whoever st
 - **The app is not authenticated, only the reader.** A public client cannot be. A reader who
   completes the handoff by hand gets an App Session in a script, which is still the reader
   (ADR-0011).
-- **Every install relies on `khipu.money`.** On a phone without the app the redirect
-  loads that site, which then sees the code, the `state` and the visitor's address. The
-  code is useless without the verifier, which never leaves the app. Losing the domain
-  would let someone else claim the link, and with it the handoff.
+- **Another app can claim the scheme.** One that did could receive a code, which is useless
+  without the verifier that never leaves the app that asked. It could also start a handoff
+  of its own, and the confirmation is what stands in the way: the reader is asked about a
+  sign-in they did not start.
+- On a phone without the app the redirect opens nothing, and the code dies in a minute.
 - **A provider that omits `auth_time` cannot sign an app in**, as it cannot mint a PAT
   today. OpenID Connect requires the claim when `max_age` is sent.
 - The handoff leaves a web session in the browser that ran it. Signing out on the phone

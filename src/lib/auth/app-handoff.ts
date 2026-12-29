@@ -14,8 +14,13 @@
 /** The one client: public, so there is no secret, and no registration. */
 export const APP_CLIENT_ID = "khipu-app";
 
-/** The one redirect: a universal link the app claims, the same for every install. */
-export const APP_REDIRECT_URI = "https://khipu.money/app/callback";
+/**
+ * The one redirect: the app's private-use scheme (RFC 8252 § 7.1), the same for every install.
+ * It was a universal link on khipu.money until #207: iOS honours one only after Apple's servers
+ * read a file from that domain, which no Khipu on a home network can offer them. ANOTHER APP
+ * COULD CLAIM THE SCHEME, which is why authorizing asks the reader first.
+ */
+export const APP_REDIRECT_URI = "money.khipu.app:/callback";
 
 /** The path that must reach its route with no session; `proxy.ts` matches it whole. */
 export const APP_TOKEN_PATH = "/oauth/token";
@@ -115,15 +120,23 @@ export function parseAuthorize(params: URLSearchParams): ParsedAuthorize {
   };
 }
 
-/** This request again, for after the reader has signed in again: rebuilt, so nothing unread rides along. */
+/** This request again, for the confirmation's button: rebuilt, so nothing unread rides along. */
+export const authorizePath = (request: AuthorizeRequest): string => `${AUTHORIZE_PATH}?${paramsOf(request)}`;
+
+/** The same for after the reader has signed in again, marked so that is asked once. */
 export function authorizeAgainPath(request: AuthorizeRequest): string {
+  const params = paramsOf(request);
+  params.set(REAUTH_PARAM, "done");
+  return `${AUTHORIZE_PATH}?${params}`;
+}
+
+function paramsOf(request: AuthorizeRequest): URLSearchParams {
   const params = new URLSearchParams({
     response_type: "code", client_id: APP_CLIENT_ID, redirect_uri: APP_REDIRECT_URI,
     code_challenge: request.codeChallenge, code_challenge_method: "S256", device_name: request.deviceName,
   });
   if (request.state !== null) params.set("state", request.state);
-  params.set(REAUTH_PARAM, "done");
-  return `${AUTHORIZE_PATH}?${params}`;
+  return params;
 }
 
 export type TokenRequest =
