@@ -701,7 +701,9 @@ _Avoid_: Provider — reserved for a price feed, which is a different port.
 
 **Route**:
 One way a Source's data reaches Khipu: the Source's own API, a Statement the
-reader uploads, or an Aggregator. An account belongs to its Source and never to a
+reader uploads, or an Aggregator. A securities depository's file is a Route too:
+it lists what the reader holds at each broker, so its rows belong to those brokers
+and the depository is not a Source. An account belongs to its Source and never to a
 Route, so moving an account to another Route does not make it a second account.
 
 EACH ROUTE OWNS THE DAYS IT DELIVERED. Two Routes never both supply the same day
@@ -741,23 +743,29 @@ regulator's names for the role — right in research, opaque on screen.
 
 **Consent**:
 The reader's permission, given at their own bank, for an Aggregator to read
-named accounts until a date. It ends on that date whatever Khipu does, can be
-withdrawn at the bank without Khipu being told, and only the reader can renew
-it — so a Connection resting on one is unattended only until then.
+named accounts, usually until a date. It ends on that date whatever Khipu does,
+can be withdrawn at the bank without Khipu being told, and only the reader can
+renew it — so a Connection resting on one is unattended only until then. Where
+the Aggregator states no date, Khipu says so and does not assume one.
+
+It begins in one of two ways: Khipu sends the reader to their bank, or the reader
+gives it on the Aggregator's own site and ATTACHES it to Khipu afterwards.
 _Avoid_: Authorisation, which is the bank's step that grants a Consent and reads
 like signing in to Khipu. Session, the Aggregator's own record of it, which
 changes identity every time the Consent is renewed. Link.
 
 **Application**:
 The reader's own registration with their Aggregator, which every read of a bank
-is signed under: an id the Aggregator issued and a private key Khipu made on the
-server and never shows. One per reader, so a leaked key exposes only its owner.
+is made under: an id the Aggregator issued and a secret, which is either a private
+key Khipu made on the server and never shows, or one the Aggregator issued and the
+reader pasted. One per reader and Aggregator, so a leaked secret exposes only its
+owner.
 It is a Connection's credential and not a Source or a bank, and the reader meets
-the Aggregator's name only where they set it up. The key ages, and Khipu suggests
-replacing it after a year; replacing it needs the reader to upload the new public
+the Aggregator's name only where they set it up. A key Khipu made ages, and Khipu
+suggests replacing it after a year; replacing it needs the reader to upload the new public
 half before any bank reads again.
-_Avoid_: App, Account (a bank account is a different thing), API key — the
-Aggregator's credential is a key pair and only the public half is ever shared.
+_Avoid_: App, Account (a bank account is a different thing), API key — it names
+the secret alone, and where that is a key pair only the public half is shared.
 
 **Statement**:
 A file the reader exported from a Source themselves. The reader's artefact, not

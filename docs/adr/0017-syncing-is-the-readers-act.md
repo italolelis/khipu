@@ -36,6 +36,11 @@ updates when they choose.
 **Market prices keep refreshing on page load.** No consent and no fetch limit apply
 to them, and nothing here was about them.
 
+**An Aggregator may hold a copy that is already a day old** (proposed 2026-12-29, with
+ADR-0046; not built). Meu Pluggy reads the bank every 24 hours on its own schedule, so
+there "Sync" fetches Pluggy's latest copy, and the screen says when Pluggy last read the
+bank. The rule is unchanged: Khipu fetches only when the reader presses.
+
 ## Considered options
 
 - **Keep the page-load trigger, capped at three a day for Aggregator Connections**,
