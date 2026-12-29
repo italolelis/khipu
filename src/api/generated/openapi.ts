@@ -1615,14 +1615,24 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read today's session for what you hold
-         * @description Each held security priced through the session, in the reporting currency. It
-         *     takes no symbols: it prices exactly what you hold. A position that cannot be
-         *     priced live is named in `excluded` with the condition that stops it (valued
-         *     by hand, no share count, no listing, no quote currency). Coins are counted in
-         *     `coins`, not priced here. A feed that does not answer is `502`
-         *     `upstream-unavailable`, never an empty portfolio. Needs
-         *     `khipu.portfolio.read` (or `khipu.read`).
+         * Read today's prices for what you hold
+         * @description Each held security priced through the session, and each held coin over the
+         *     same range, in the reporting currency. It takes no symbols: it prices exactly
+         *     what you hold. A position that cannot be priced live is named in `excluded`
+         *     with the condition that stops it (valued by hand, no share count, no listing,
+         *     no quote currency, no live market in your currency, the price feed did not
+         *     answer).
+         *
+         *     A coin has no session and no close. Its `DAY` is the last 24 hours, its
+         *     `previous_close` is where the range began, each point is stamped at the end
+         *     of the bar it closes, and the newest point is the live price. It is priced
+         *     only from a market quoted in your reporting currency.
+         *
+         *     Securities and coins are read from separate feeds. When one does not answer,
+         *     its positions are named in `excluded` and the others are returned. The answer
+         *     is `502` `upstream-unavailable` only when a feed did not answer and nothing
+         *     could be priced, never an empty portfolio. Needs `khipu.portfolio.read` (or
+         *     `khipu.read`).
          */
         get: operations["getLivePrices"];
         put?: never;
@@ -6060,6 +6070,7 @@ export interface components {
         LiveSeriesPoint: {
             /**
              * Format: date-time
+             * @description For a coin, the end of the bar this closes; the newest one is the time it was read.
              * @example 2024-03-01T09:30:00Z
              */
             at: string;
@@ -6068,17 +6079,37 @@ export interface components {
             /** @description The whole holding, in the reporting currency. */
             market_value: components["schemas"]["Money"];
         };
+        LiveTotalPoint: {
+            /**
+             * Format: date-time
+             * @example 2024-03-01T09:30:00Z
+             */
+            at: string;
+            /** @description Every priced position together, in the reporting currency. */
+            market_value: components["schemas"]["Money"];
+        };
         LivePosition: {
             security_id: string;
             name: string;
+            /** @description The listing's symbol, or a coin's market as `COIN/CURRENCY`. */
             symbol: string;
             /** Format: double */
             quantity: number;
             /** @description In the reporting currency; always a separate field from the values in `points`. */
             cost_basis: components["schemas"]["Money"];
-            /** @description The previous close of the whole holding, in the reporting currency. Withheld when the feed gave none. */
+            /**
+             * @description The previous close of the whole holding, in the reporting currency; for a coin, its
+             *     value where the range began. Withheld when the feed gave none.
+             */
             previous_close: components["schemas"]["MoneyFigure"];
-            /** @description The listing's regular session, when the feed stated one. */
+            /**
+             * @description The whole holding's newest value less `previous_close`, in the reporting currency.
+             *     Withheld when there is no previous close, or nothing has traded in the range yet.
+             */
+            change: components["schemas"]["MoneyFigure"];
+            /** @description `change` as a percentage of `previous_close`. Withheld when `change` is, for the same reason. */
+            change_pct: components["schemas"]["NumberFigure"];
+            /** @description The listing's regular session, when the feed stated one. A coin has none. */
             session?: {
                 /**
                  * Format: date-time
@@ -6110,13 +6141,26 @@ export interface components {
             }[];
             /**
              * Format: int32
-             * @description Coins held. Not excluded; they stream elsewhere.
+             * @description Distinct coins held, whether or not they could be priced.
              */
             coins: number;
             /** @description The total at the latest instant every priced position has a value. Withheld when none does. */
             market_value: components["schemas"]["MoneyFigure"];
             /** @description The total previous close. Withheld unless every priced position has one. */
             previous_close: components["schemas"]["MoneyFigure"];
+            /**
+             * @description `market_value` less `previous_close`, over everything that was priced. Withheld when
+             *     either is.
+             */
+            change: components["schemas"]["MoneyFigure"];
+            /** @description `change` as a percentage of `previous_close`. Withheld when `change` is, for the same reason. */
+            change_pct: components["schemas"]["NumberFigure"];
+            /**
+             * @description The total through the range, oldest first, at the instants the items' points have.
+             *     A position between trades is carried at its last price. An instant where a priced
+             *     position has no value yet is left out, so the last point is `market_value`.
+             */
+            points: components["schemas"]["LiveTotalPoint"][];
         };
         PropertyList: {
             items: components["schemas"]["Property"][];
@@ -11378,7 +11422,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The session. */
+            /** @description The prices. */
             200: {
                 headers: {
                     [name: string]: unknown;

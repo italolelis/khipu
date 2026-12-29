@@ -13,6 +13,9 @@ import { considerPriceRefresh } from "@/services/prices";
    `considerPriceRefresh` (src/services/prices.ts), and the job it starts is
    the one `POST /price-refreshes` starts, through the same Operation (khipu-private#258).
 
+   THE SERVER ALSO ASKS ITSELF, on a timer (`services/price-schedule.ts`), for a
+   reader who loads no page. Same function, same cooldown.
+
    THE ACTOR IS SYSTEM: nobody pressed anything. An automatic pull against a
    rate-limited provider is the app acting on its own behalf, and the audit row
    should say so rather than claim the reader asked.

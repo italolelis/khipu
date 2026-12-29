@@ -9,6 +9,7 @@ const { Portfolio } = await import("@/views/Portfolio");
 const { PORTFOLIO_VIEWS } = await import("@/lib/navigation");
 const { financeSchema } = await import("@/lib/schema");
 const { TodayReading } = await import("@/components/portfolio/Today");
+const { sumLive } = await import("@/lib/prices/yahoo-live");
 import type { FinanceData } from "@/lib/schema";
 import type { PortfolioReading } from "@/services/portfolio";
 import type { DividendSummary } from "@/lib/dividends";
@@ -438,6 +439,28 @@ const READING_BODY: Record<string, () => string> = {
   })),
 };
 
+test("TODAY WITH COINS says so: a coin's time is when it was read, and nothing says they are left out", () => {
+  const read = reading(render(createElement(TodayReading, {
+    currency: "EUR", range: "day", onRange: () => {}, error: null,
+    answer: {
+      range: "day", reporting: "EUR", fetchedAt: "2026-08-29T10:00:00Z", excluded: [], coins: 1,
+      holdings: [{
+        coin: true, key: "coin:BTC", name: "BTC", symbol: "BTC/EUR", currency: "EUR", quantity: 1, cost: 100,
+        points: [{ t: "2026-08-29T09:45:00Z", price: 120, value: 120 }, { t: "2026-08-29T10:00:00Z", price: 121, value: 121 }],
+        previous: { price: 110, value: 110 },
+      }],
+      total: {
+        points: [{ t: "2026-08-29T09:45:00Z", value: 120 }, { t: "2026-08-29T10:00:00Z", value: 121 }],
+        previous: 110,
+      },
+    },
+  })));
+  assert.match(read, /Coins trade around the clock/);
+  assert.match(read, /since the range began/);
+  assert.match(read, /or for a coin the time it was read/);
+  assert.doesNotMatch(read, /Coins are not included|stream|Markets closed/);
+});
+
 for (const v of PORTFOLIO_VIEWS) {
   test(`PRIVACY: every amount on /portfolio/${v.key} is behind <Money>`, (t) =>
     privacyContract(t, `/portfolio/${v.key}`, () =>
@@ -460,4 +483,70 @@ test("PRIVACY: the readings' own bodies carry the amounts the check is reading",
     const html = READING_BODY[key]!();
     assert.match(html, marker, `/portfolio/${key}: the fixture no longer reaches the reading's body`);
   }
+});
+
+/* ---------------------------------------------------------------------------
+   TODAY AND CRYPTO, where securities and coins share the reading.
+--------------------------------------------------------------------------- */
+
+type Pos = Parameters<typeof sumLive>[0][number];
+
+const position = (over: Partial<Pos> = {}): Pos => ({
+  key: "IE00BK5BQT80", name: "Vanguard FTSE All-World", symbol: "VWCE", currency: "EUR",
+  quantity: 10, cost: 100, points: [], previous: { price: 12, value: 120 }, ...over,
+});
+const coinAt = (t: string, over: Partial<Pos> = {}): Pos => position({
+  coin: true, key: "coin:BTC", name: "BTC", symbol: "BTC/EUR", quantity: 1, cost: 40,
+  points: [{ t, price: 50, value: 50 }], previous: { price: 45, value: 45 }, ...over,
+});
+
+const todayOf = (holdings: Pos[], range: "day" | "week" = "day") => render(createElement(TodayReading, {
+  currency: "EUR", range, onRange: () => {}, error: null,
+  answer: { range, reporting: "EUR", fetchedAt: new Date().toISOString(), excluded: [], coins: 1,
+    holdings, total: sumLive(holdings) },
+}));
+
+test("priced coins before any security has traded never print an invalid date", () => {
+  const now = new Date().toISOString();
+  const hours = (n: number) => new Date(Date.now() + n * 3_600_000).toISOString();
+  const open = reading(todayOf([position({ session: { start: hours(-1), end: hours(1) } }), coinAt(now)]));
+  assert.match(open, /Market open · checked every 30 seconds · no trades yet/);
+  const closed = reading(todayOf([position({ session: { start: hours(-48), end: hours(-40) } }), coinAt(now)]));
+  assert.match(closed, /Stock markets closed/);
+  const settled = reading(todayOf([position(), coinAt(now)], "week"));
+  assert.match(settled, /No trades yet/);
+  for (const read of [open, closed, settled]) assert.doesNotMatch(read, /Invalid Date|NaN/);
+});
+
+test("TODAY'S GAIN LEAVES OUT A POSITION WITH NO RECORDED COST, AND NAMES IT", () => {
+  const now = new Date().toISOString();
+  const known = position({ points: [{ t: now, price: 13, value: 130 }] });
+  for (const unknown of [coinAt(now, { cost: 0 }), coinAt(now, { costUnknown: true })]) {
+    const html = todayOf([known, unknown]);
+    const read = reading(html);
+    assert.equal(heroOf(html)!.value, "€180", "the total still holds it");
+    assert.match(read, /\+€30\s*\(30\.0%\)/);
+    assert.match(read, /€100 paid/);
+    assert.match(read, /gain leaves out BTC, with no cost recorded/);
+  }
+});
+
+test("CRYPTO'S GAIN DOES THE SAME, and a coin valued by hand is not 'at last sync'", () => {
+  const html = draw({
+    reading: "crypto",
+    data: data({
+      accounts: [{ id: "c1", name: "Kraken", kind: "custody", balance: 0, baseBalance: 0 }],
+      holdings: [
+        coinHolding(),
+        holding({ name: "Ether", isin: undefined, symbol: "ETH", securityId: "coin:ETH", accountId: "c1",
+          assetClass: "crypto", shares: 2, value: 0, costBasis: 0, marketValue: 4_000, marketValueSource: "manual" }),
+      ],
+    }),
+  });
+  const read = reading(html);
+  assert.equal(heroOf(html)!.value, "€30,500");
+  assert.match(read, /\+€8,500/);
+  assert.match(read, /gain leaves out ETH, with no cost recorded/);
+  assert.match(read, /partly at the last price sync, partly valued by hand/);
+  assert.match(read, /valued by hand/);
 });

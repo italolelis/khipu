@@ -6,7 +6,7 @@ import { syncSecurities } from "@/lib/prices/sync";
 import { PROVIDERS } from "@/lib/prices/registry";
 import { createToken } from "@/services/tokens";
 import { sessionContext, type Permission } from "@/services/operation";
-import { liveFeed } from "@/services/prices";
+import { liveBudget, liveFeed } from "@/services/prices";
 import { callApi } from "./harness";
 import { assertNoHoles } from "./figure-guard";
 
@@ -231,6 +231,19 @@ test("LIVE PRICES COME FROM THE FEED, IN THE LISTING'S CURRENCY, AND THE TOTALS 
     assert.ok(item.session.start);
     assert.deepEqual(b.market_value.value, { amount: 100, currency: "EUR" });
     assert.equal(b.previous_close.value.amount, 76);
+    /* The change is served, not left to the client: 100 less 76, over 76. And the
+       total is a line, at the items' own instants. */
+    const w = r.body as unknown as Record<"change" | "change_pct", { value: unknown }> & {
+      points: unknown; items: Array<Record<"change" | "change_pct", { value: unknown }>>;
+    };
+    for (const f of [w, w.items[0]!]) {
+      assert.deepEqual(f.change.value, { amount: 24, currency: "EUR" });
+      assert.ok(Math.abs((f.change_pct.value as number) - 31.578947) < 1e-5);
+    }
+    assert.deepEqual(w.points, [
+      { at: "2026-01-02T09:00:00.000Z", market_value: { amount: 80, currency: "EUR" } },
+      { at: "2026-01-02T10:00:00.000Z", market_value: { amount: 100, currency: "EUR" } },
+    ]);
     assert.deepEqual([b.excluded, b.coins], [[], 0]);
     assert.ok(fetchSpark.mock.callCount() >= 1);
 
@@ -289,5 +302,188 @@ test("A FEED THAT DOES NOT ANSWER IS 502 upstream-unavailable, AND AN UNKNOWN RA
   } finally {
     quoteCurrency.mock.restore();
     fetchSpark.mock.restore();
+  }
+});
+
+/* ------------------------------- live coins --------------------------------- */
+
+type LiveBody = {
+  items: Array<{
+    security_id: string; symbol: string; quantity: number; session?: unknown;
+    cost_basis: { amount: number }; previous_close: { value: { amount: number } };
+    points: Array<{ at: string; price: { amount: number; currency: string }; market_value: { amount: number } }>;
+  }>;
+  market_value: { status: string; value?: { amount: number; currency: string } };
+  previous_close: { value?: { amount: number } };
+  excluded: Array<{ name: string; reason: string }>; coins: number;
+};
+
+/** A ticker no other test holds. */
+const ticker = () => `Z${randomUUID().slice(0, 6).toUpperCase()}`;
+
+async function holdCoins(
+  scope: Scope, accountId: string,
+  coins: Array<{ symbol: string; shares: number; manual?: boolean }>,
+  fund?: { id: string; symbol: string },
+) {
+  await scope.store.holdings.replace([accountId], [
+    ...coins.map((c) => ({
+      accountId, name: c.symbol, value: 15, shares: c.shares, assetClass: "crypto",
+      ...(c.manual ? { marketValue: 99, marketValueSource: "manual" as const } : {}),
+    })),
+    ...(fund ? [{ accountId, name: "Live Instrument", value: 500, shares: 4, isin: fund.id, assetClass: "equity" }] : []),
+  ]);
+  await syncSecurities(scope);
+  if (fund) {
+    await scope.shared.securities.resolve(fund.id, {
+      symbol: fund.symbol, currency: "EUR", exchange: "XETRA", provider: "yahoo", resolvedAt: "2026-01-02",
+    });
+  }
+}
+
+/** Both feeds replaced. `down` names the ones that do not answer. */
+async function withFeeds(
+  down: { coins?: boolean; securities?: boolean; refused?: boolean },
+  run: (asked: string[][]) => Promise<void>,
+) {
+  const asked: string[][] = [];
+  const quoteCurrency = mock.method(liveFeed, "quoteCurrency", async () => "EUR");
+  const fetchSpark = mock.method(liveFeed, "fetchSpark", async (symbols: string[]) => {
+    if (down.securities) throw new Error("spark 429");
+    return Object.fromEntries(symbols.map((s) => [s, {
+      points: [{ t: "2026-01-02T10:00:00.000Z", close: 25 }], previousClose: 19,
+    }]));
+  });
+  const fetchCoins = mock.method(liveFeed, "fetchCoins", async (pairs: string[]) => {
+    asked.push(pairs);
+    return {
+      asOf: "2026-01-02T12:00:00.000Z",
+      answers: Object.fromEntries(pairs.map((p) => [p,
+        down.coins ? { down: "ohlc 503" }
+          : down.refused ? { refused: "no live market in EUR" }
+            : { bars: [{ t: "2026-01-02T11:45:00.000Z", open: 10, close: 12, through: "2026-01-02T11:45:00.000Z" }] }])),
+    };
+  });
+  try {
+    await run(asked);
+  } finally {
+    quoteCurrency.mock.restore();
+    fetchSpark.mock.restore();
+    fetchCoins.mock.restore();
+  }
+}
+
+const liveOf = async (scope: Scope) => {
+  const r = await callApi("GET", "/api/live-prices", { headers: (await bearer(scope, READ)).headers });
+  return { status: r.status, body: r.body as LiveBody, detail: (r.body as { detail?: string }).detail };
+};
+
+test("A HELD COIN IS PRICED BESIDE THE SECURITIES, AND THE TOTAL INCLUDES IT", async () => {
+  const { scope, accountId } = await user("ca");
+  const id = isin();
+  const coin = ticker();
+  await holdCoins(scope, accountId, [{ symbol: coin, shares: 2 }], { id, symbol: `CA${id.slice(2, 8)}.DE` });
+  await withFeeds({}, async (asked) => {
+    const r = await liveOf(scope);
+    assert.equal(r.status, 200);
+    assertNoHoles(r.body);
+    assert.deepEqual(asked, [[`${coin}/EUR`]]);
+    const item = r.body.items.find((i) => i.security_id === `coin:${coin}`)!;
+    assert.deepEqual([item.symbol, item.quantity, item.cost_basis.amount, item.session], [`${coin}/EUR`, 2, 15, undefined]);
+    assert.deepEqual(item.points.map((p) => [p.at, p.price.amount, p.price.currency, p.market_value.amount]),
+      [["2026-01-02T12:00:00.000Z", 12, "EUR", 24]]);
+    assert.equal(item.previous_close.value.amount, 20);
+    // The fund is 4 at 25, the coin 2 at 12; before the range, 4 at 19 and 2 at 10.
+    assert.deepEqual(r.body.market_value.value, { amount: 124, currency: "EUR" });
+    assert.equal(r.body.previous_close.value!.amount, 96);
+    assert.deepEqual([r.body.coins, r.body.excluded], [1, []]);
+  });
+});
+
+test("A COIN VALUED BY HAND IS NAMED AND NOT ASKED FOR; A REFUSED ONE IS A 200 THAT SAYS SO", async () => {
+  const { scope, accountId } = await user("cb");
+  const [hand, odd] = [ticker(), ticker()];
+  await holdCoins(scope, accountId, [{ symbol: hand, shares: 1, manual: true }, { symbol: odd, shares: 1 }]);
+  await withFeeds({ refused: true }, async (asked) => {
+    const r = await liveOf(scope);
+    assert.equal(r.status, 200);
+    assert.deepEqual(asked, [[`${odd}/EUR`]]);
+    assert.deepEqual(r.body.items, []);
+    assert.equal(r.body.coins, 2);
+    assert.deepEqual(r.body.excluded.toSorted((a, b) => a.reason.localeCompare(b.reason)), [
+      { name: odd, reason: "no live market in EUR" },
+      { name: hand, reason: "valued by hand — a manual figure outranks a feed" },
+    ]);
+  });
+});
+
+test("THE TWO FEEDS FAIL APART, AND 502 ONLY WHEN NOTHING WAS PRICED", async () => {
+  const { scope, accountId } = await user("cc");
+  const id = isin();
+  const coin = ticker();
+  await holdCoins(scope, accountId, [{ symbol: coin, shares: 2 }], { id, symbol: `CC${id.slice(2, 8)}.DE` });
+  await withFeeds({ coins: true }, async () => {
+    const r = await liveOf(scope);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.items.map((i) => i.security_id), [id]);
+    assert.deepEqual(r.body.excluded, [{ name: coin, reason: "the price feed did not answer" }]);
+  });
+  await withFeeds({ securities: true }, async () => {
+    const r = await liveOf(scope);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.items.map((i) => i.security_id), [`coin:${coin}`]);
+    assert.deepEqual(r.body.excluded, [{ name: "Live Instrument", reason: "the price feed did not answer" }]);
+  });
+  await withFeeds({ coins: true, securities: true }, async () => {
+    const r = await liveOf(scope);
+    assert.equal(r.status, 502);
+    assert.match(r.detail!, /the price feed did not answer \(spark 429\)/);
+  });
+  const only = await user("cd");
+  await holdCoins(only.scope, only.accountId, [{ symbol: ticker(), shares: 1 }]);
+  await withFeeds({ coins: true }, async () => {
+    const r = await liveOf(only.scope);
+    assert.equal(r.status, 502);
+    assert.match(r.detail!, /the price feed did not answer \(ohlc 503\)/);
+  });
+});
+
+test("A COIN FAR FROM ITS STORED CLOSE IS A CONFLICT, NOT A PRICE", async () => {
+  const { scope, accountId } = await user("ce");
+  const coin = ticker();
+  await holdCoins(scope, accountId, [{ symbol: coin, shares: 1 }]);
+  await scope.shared.securities.resolve(`coin:${coin}`, {
+    symbol: `${coin}EUR`, currency: "EUR", exchange: "BINANCE", provider: "binance", resolvedAt: "2026-01-02",
+  });
+  await scope.shared.prices.record(`${coin}EUR`, [{ date: "2026-01-02", close: 100, adjClose: 100 }], "EUR");
+  await withFeeds({}, async () => {
+    const r = await liveOf(scope);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.items, []);
+    assert.match(r.body.excluded[0]!.reason, /12\.00 EUR, disagrees with the stored close, 100\.00/);
+  });
+});
+
+test("A HANGING SECURITIES FEED IS GIVEN UP ON, AND DOES NOT HOLD THE COINS", async () => {
+  const { scope, accountId } = await user("cf");
+  const id = isin();
+  const coin = ticker();
+  await holdCoins(scope, accountId, [{ symbol: coin, shares: 2 }], { id, symbol: `CF${id.slice(2, 8)}.DE` });
+  const budget = liveBudget.securitiesMs;
+  liveBudget.securitiesMs = 20;
+  try {
+    await withFeeds({}, async () => {
+      const hang = mock.method(liveFeed, "fetchSpark", () => new Promise<never>(() => {}));
+      try {
+        const r = await liveOf(scope);
+        assert.equal(r.status, 200);
+        assert.deepEqual(r.body.items.map((i) => i.security_id), [`coin:${coin}`]);
+        assert.deepEqual(r.body.excluded, [{ name: "Live Instrument", reason: "the price feed did not answer" }]);
+      } finally {
+        hang.mock.restore();
+      }
+    });
+  } finally {
+    liveBudget.securitiesMs = budget;
   }
 });

@@ -521,7 +521,7 @@ would let it.
 
    **A reading answers its own question, so it leads with its own figure.** When
    a reading has a headline of its own — Portfolio → Crypto's coins at live
-   prices, Portfolio → Today's securities this session — that figure is the
+   prices, Portfolio → Today's live holdings — that figure is the
    hero, and the route's hero is not drawn above it. The route's figure belongs
    to the readings that answer the route's question. Stacking both puts two
    values with one label on one screen, and the reader has to work out which one

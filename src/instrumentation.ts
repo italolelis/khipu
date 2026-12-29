@@ -8,5 +8,11 @@ export async function register() {
     resolveAuthConfig();
     const { wrappedCutoff } = await import("./lib/wrapped/cutoff");
     wrappedCutoff();
+    /* THE CLOSES REFRESH ON A SCHEDULE (#215), off with the same switch as the
+       page-load refresh. Never during a build, which also evaluates this file. */
+    if (process.env.KHIPU_NO_AUTO_PRICES !== "1" && process.env.NEXT_PHASE !== "phase-production-build") {
+      const { startPriceSchedule } = await import("./services/price-schedule");
+      startPriceSchedule();
+    }
   }
 }

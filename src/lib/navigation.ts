@@ -519,12 +519,12 @@ export const PORTFOLIO_VIEWS: SubSection[] = [
   { key: "positions", label: "Positions", icon: Table2,
     blurb: "Every holding, what it cost, what it is worth, and its weight in the whole." },
   /* THE SESSION IN PROGRESS, and not the first reading because it polls a
-     throttled feed once a minute — opening Portfolio should not start that.
+     throttled feed every thirty seconds — opening Portfolio should not start that.
      Its own address because "how is it doing today" is a question a reader
      arrives with and nothing else here answers: every other reading is built
-     from closes. Coins are not in it; they stream on Crypto. */
+     from closes. Securities and coins together. */
   { key: "today", label: "Today", overflow: true, icon: Activity,
-    blurb: "Your securities through today's session, at prices that say when they traded." },
+    blurb: "Your securities and coins through the day, at prices that say when they traded or were read." },
   { key: "returns", label: "Returns", icon: LineChart,
     blurb: "What the investments did, time-weighted, against money paid in and a benchmark." },
   { key: "months", label: "By month", overflow: true, icon: CalendarDays,

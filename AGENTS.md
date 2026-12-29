@@ -854,7 +854,9 @@ the hand-drawn SVG and records what that cost.
   action it would double the cost of every page load to ask a question that is
   usually answered "no". It takes no arguments, decides server-side whether
   anything is due (and also writes the day's health snapshot, ADR-0008, which
-  rode the removed Source trigger's call), and is the only one. **A Source sync is never a background
+  rode the removed Source trigger's call), and is the only one a page makes. The
+  Server asks the same question on a timer (`services/price-schedule.ts`), for a reader
+  who never opens the web, and rides the same decision. **A Source sync is never a background
   trigger** (ADR-0017): it starts when the reader presses Sync, because an
   Aggregator's rules about fetching while the reader is away would otherwise decide
   how the rest of the app behaves. A second trigger is a sign it wants to ride this

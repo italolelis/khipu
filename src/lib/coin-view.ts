@@ -1,8 +1,7 @@
-import { costOf } from "@/lib/portfolio";
-import {
-  coinOf, krakenPair, readLine, TABLE_RANGE, type LiveBar, type LiveCoin,
-} from "@/lib/prices/kraken-live";
-import { CRYPTO_WAITING, RANGE_LABEL, type RangeKey } from "@/lib/time-range";
+import { costOf, isCostUnknown } from "@/lib/portfolio";
+import { coinOf } from "@/lib/prices/kraken-live";
+import { sumLive, type LiveAnswer, type LivePosition } from "@/lib/prices/yahoo-live";
+import { CRYPTO_WAITING, type RangeKey } from "@/lib/time-range";
 
 /* ---------------------------------------------------------------------------
    What is held, and what it is worth NOW — one row per coin.
@@ -15,17 +14,24 @@ import { CRYPTO_WAITING, RANGE_LABEL, type RangeKey } from "@/lib/time-range";
    it is worth at the live price — and the synced figure appears only where
    there IS no live price, marked as such.
 
-   EVERY VALUE SAYS WHICH PRICE IT USED. `basis` is `live` or `synced`, and the
-   view renders the second differently. Same discipline as a balance being
+   EVERY VALUE SAYS WHICH PRICE IT USED. `basis` is `live`, `synced` or `manual`
+   (`mixed` for one coin at two accounts, part each), and the view names all but
+   the first. Same discipline as a balance being
    `reported` or `derived`: a figure the app had to fall back for says so.
 
    THE TOTAL FOLLOWS THE PORTFOLIO'S WITHHOLDING RULE. A value total only when
    every coin has a value, and a gain only when there is also a cost base to
    measure against — a part-priced total against a full cost base is simply a
    wrong number. `analysePortfolio` argues it; this is the same rule over the
-   coins alone.
+   coins alone, and so is the one for an unknown cost (`isCostUnknown`): such a
+   coin stays in the value, leaves the gain and is named.
 
-   NO NETWORK AND NO REACT. Positions and live state in, rows out, so the
+   THE PRICES ARE THE SERVER'S. It answers for securities and coins in one
+   `LiveAnswer`; this reads the `coin:` items of it, and what it left out with
+   its reason. AN ANSWER FOR ANOTHER RANGE IS NOT READ: its change and line
+   would be drawn under this range's label.
+
+   NO NETWORK AND NO REACT. Positions and an answer in, rows out, so the
    withholding can be tested at its boundaries instead of read off a screen.
 --------------------------------------------------------------------------- */
 
@@ -38,34 +44,50 @@ export type CoinPosition = {
   costBasis?: number | null;
   marketValue?: number | null;
   priced: boolean;
+  marketValueSource?: string | null;
 };
 
-export type Basis = "live" | "synced";
+export type Basis = "live" | "synced" | "manual" | "mixed";
 
 export type CoinRow = {
   /** Stable across renders: the security, or the name for a position without one. */
   key: string;
   name: string;
-  /** The live pair, or null for anything that is not a `coin:` security. */
-  pair: string | null;
+  /** The coin's ticker, or null for anything that is not a `coin:` security. */
+  ticker: string | null;
   quantity?: number;
   cost: number;
-  /** Cost over quantity. Absent without a quantity — never a division by zero. */
+  /** Some account holds it at no recorded cost, so `cost` is not what was paid. */
+  costUnknown: boolean;
+  /** Cost over quantity. Absent without a quantity or a known cost. */
   avgCost?: number;
   /**
-   * The live market. `last` as soon as any price has arrived; `day` — the
-   * table's sparkline and change, read at `TABLE_RANGE` — only once that range
-   * has been SEEDED, because minutes folded off the socket since the page
-   * opened are not the range.
+   * The Server's Day: the newest price, when it was READ (a coin's last point
+   * is the read time, not a trade), the change from where the Day began, and
+   * the line.
    */
-  live: { last: number; day?: { change: number; bars: LiveBar[] } } | null;
-  /** Live where there is a live price; the last sync's value otherwise; absent if neither. */
+  live: { last: number; at: string; change?: number; points: LivePosition["points"] } | null;
+  /** Live where there is a live price; the last sync's or the hand-entered value otherwise; absent if neither. */
   value?: { amount: number; basis: Basis };
-  /** Against `cost`, on the same basis as `value`. Absent with no value or no cost base. */
+  /** Against `cost`, on the same basis as `value`. Absent with no value or no known cost base. */
   gain?: { amount: number; pct: number; basis: Basis };
-  /** Why there is no live price, when the feed said why. */
-  refused?: string;
+  /** Why there is no live price, in the Server's words. */
+  excluded?: string;
 };
+
+/** The Server's line for one row, if this answer is for this range and priced it as a coin. */
+function itemOf(key: string, answer: LiveAnswer | null, range: RangeKey): LivePosition | undefined {
+  if (answer?.range !== range || !coinOf(key)) return undefined;
+  return answer.holdings.find((h) => h.key === key && h.points.length);
+}
+
+const reasonFor = (answer: LiveAnswer, key: string) => answer.excluded.find((e) => e.key === key)?.reason;
+
+/** What a value that is not live rests on: the last sync, the reader's hand, or both. */
+function unsyncedBasis(ps: CoinPosition[]): Basis {
+  const manual = ps.filter((p) => p.marketValueSource === "manual").length;
+  return !manual ? "synced" : manual === ps.length ? "manual" : "mixed";
+}
 
 /**
  * Group positions per coin and price each one at the best price on hand.
@@ -76,9 +98,7 @@ export type CoinRow = {
  *
  * Ordered largest first, by the value shown; a row with no value at the end.
  */
-export function coinRows(
-  positions: CoinPosition[], state: Record<string, LiveCoin>, currency: string,
-): CoinRow[] {
+export function coinRows(positions: CoinPosition[], day: LiveAnswer | null): CoinRow[] {
   const groups = new Map<string, CoinPosition[]>();
   for (const p of positions) {
     const key = p.securityId ?? `name:${p.name}`;
@@ -86,18 +106,15 @@ export function coinRows(
   }
 
   const rows = [...groups].map(([key, ps]): CoinRow => {
-    const coin = coinOf(ps[0]!.securityId);
-    const pair = coin ? krakenPair(coin, currency) : null;
+    const ticker = coinOf(ps[0]!.securityId);
     const known = ps.every((p) => p.shares != null && Number.isFinite(p.shares));
     const quantity = known ? ps.reduce((s, p) => s + p.shares!, 0) : undefined;
     const cost = ps.reduce((s, p) => s + costOf(p), 0);
+    const costUnknown = ps.some(isCostUnknown);
 
-    const feed = pair ? state[pair] : undefined;
-    const bars = feed?.series[TABLE_RANGE] ?? [];
-    const line = readLine(bars);
-    const live = line
-      ? { last: line.last, day: feed?.seeded?.[TABLE_RANGE] && !feed.gaveUp?.[TABLE_RANGE] ? { change: line.change, bars } : undefined }
-      : null;
+    const item = itemOf(key, day, "day");
+    const line = item ? readChange(item.points.map((p) => ({ t: p.t, value: p.price })), item.previous?.price) : null;
+    const live = item && line ? { last: line.last, at: line.at, change: line.change, points: item.points } : null;
 
     /* LIVE ONLY WITH A QUANTITY, because the live figure is quantity times
        price. Otherwise the sync's own figure — and only if EVERY position in
@@ -105,14 +122,15 @@ export function coinRows(
     const value = live && quantity !== undefined
       ? { amount: quantity * live.last, basis: "live" as const }
       : ps.every((p) => p.priced && p.marketValue != null)
-        ? { amount: ps.reduce((s, p) => s + p.marketValue!, 0), basis: "synced" as const }
+        ? { amount: ps.reduce((s, p) => s + p.marketValue!, 0), basis: unsyncedBasis(ps) }
         : undefined;
 
     return {
-      key, name: coin ?? ps[0]!.name, pair, quantity, cost,
-      avgCost: quantity ? cost / quantity : undefined,
-      live, value, refused: feed?.refused,
-      gain: value && cost > 0
+      key, name: ticker ?? ps[0]!.name, ticker, quantity, cost, costUnknown,
+      avgCost: quantity && !costUnknown ? cost / quantity : undefined,
+      live, value,
+      excluded: day?.range === "day" ? reasonFor(day, key) : undefined,
+      gain: value && cost > 0 && !costUnknown
         ? { amount: value.amount - cost, pct: (value.amount / cost - 1) * 100, basis: value.basis }
         : undefined,
     };
@@ -122,9 +140,12 @@ export function coinRows(
 }
 
 export type CoinTotals = {
+  /** Paid for the coins whose cost is known. */
   cost: number;
+  /** Coins in the value and left out of `cost` and `gain`: their cost is unknown. */
+  gainExcludes: string[];
   /** Absent with a reason when any coin has no value at all. */
-  value?: { amount: number; basis: Basis | "mixed" };
+  value?: { amount: number; basis: Basis };
   gain?: { amount: number; pct: number };
   withheld?: string;
 };
@@ -137,60 +158,129 @@ export type CoinTotals = {
  * and the label has to say which coins it is not live for.
  */
 export function coinTotals(rows: CoinRow[]): CoinTotals {
-  const cost = rows.reduce((s, r) => s + r.cost, 0);
+  const known = rows.filter((r) => !r.costUnknown);
+  const cost = known.reduce((s, r) => s + r.cost, 0);
+  const gainExcludes = rows.filter((r) => r.costUnknown).map((r) => r.name);
   const missing = rows.filter((r) => !r.value);
   if (missing.length) {
     return {
-      cost,
+      cost, gainExcludes,
       withheld: `${missing.length} ${missing.length === 1 ? "coin has" : "coins have"} no price yet`,
     };
   }
   const amount = rows.reduce((s, r) => s + r.value!.amount, 0);
   const bases = new Set(rows.map((r) => r.value!.basis));
-  const basis = bases.size === 1 ? [...bases][0]! : "mixed";
+  const basis: Basis = bases.size === 1 ? [...bases][0]! : "mixed";
+  const measured = known.reduce((s, r) => s + r.value!.amount, 0);
   return {
-    cost,
+    cost, gainExcludes,
     value: { amount, basis },
-    gain: cost > 0 ? { amount: amount - cost, pct: (amount / cost - 1) * 100 } : undefined,
+    gain: cost > 0 ? { amount: measured - cost, pct: (measured / cost - 1) * 100 } : undefined,
   };
 }
 
-/** The whole holding as one line, and what it does and does not include. */
-export type HoldingLine = {
-  /** Bars of the summed value, shaped like a coin's so `readLine` reads both. */
-  bars: LiveBar[];
-  /** What the INCLUDED coins cost. The level the line has to clear. */
+/**
+ * What these rows' values rest on besides live prices, in words, or undefined
+ * when all are live. `sync` is how the caller words the last sync.
+ */
+export function basisNote(rows: CoinRow[], sync = "at last sync"): string | undefined {
+  const bases = new Set(rows.flatMap((r) => (r.value ? [r.value.basis] : [])));
+  const split = bases.has("mixed");
+  const synced = split || bases.has("synced"), manual = split || bases.has("manual");
+  if (synced && manual) return `partly ${sync}, partly valued by hand`;
+  const only = synced ? sync : manual ? "valued by hand" : undefined;
+  return only && bases.has("live") ? `partly ${only}` : only;
+}
+
+/** A charted line: the summed holding's value, or one coin's price. */
+export type ChartLine = {
+  points: Array<{ t: string; value: number }>;
+  /** Where the range began, in the line's own unit. Absent when the Server gave none. */
+  previous?: number;
+  /** The level the line has to clear: what the coins ON it cost, or one coin's average. 0 when not known. */
   cost: number;
-  /** Coins left out because they have no live price at all, by name. */
-  excluded: string[];
-  /** Coins that will have a price but have not yet sent one. While any do, no line. */
-  waiting: string[];
-  /** Excluded coins whose range was answered with nothing to draw: gave up, or no trades. */
-  unloaded: string[];
+  /** Coins left off, each with the Server's reason. */
+  excluded: Array<{ name: string; reason: string }>;
 };
 
-/** A coin's bars over one range. A seed that gave up has none: the socket's folded minutes are not the range. */
-export function rangeBars(feed: LiveCoin | undefined, range: RangeKey): LiveBar[] {
-  return feed && !feed.gaveUp?.[range] ? feed.series[range] : [];
+const NOT_READ = "no live price";
+
+const leftOff = (rows: CoinRow[], answer: LiveAnswer | null, range: RangeKey) =>
+  answer?.range !== range ? [] : rows.filter((r) => !itemOf(r.key, answer, range)).map((r) => ({
+    name: r.name, reason: reasonFor(answer, r.key) ?? NOT_READ,
+  }));
+
+/**
+ * Every priced coin's quantity at its price, summed. `sumLive` decides what an
+ * instant may total: none before every coin on the line has a price, since a
+ * coin's opening price did not exist before its first point.
+ *
+ * THE COST LEAVES WITH THE COIN. Three coins' value against four coins' cost
+ * reads as a loss the size of the fourth.
+ */
+export function holdingLine(rows: CoinRow[], answer: LiveAnswer | null, range: RangeKey): ChartLine {
+  const on = rows.flatMap((r) => {
+    const item = itemOf(r.key, answer, range);
+    return item ? [{ row: r, item }] : [];
+  });
+  const total = sumLive(on.map((o) => o.item));
+  return {
+    points: on.length ? total.points : [],
+    previous: on.length ? total.previous : undefined,
+    cost: on.some((o) => o.row.costUnknown) ? 0 : on.reduce((s, o) => s + o.row.cost, 0),
+    excluded: leftOff(rows, answer, range),
+  };
+}
+
+/** One coin's price over the range, against its average cost. */
+export function coinLine(row: CoinRow, answer: LiveAnswer | null, range: RangeKey): ChartLine {
+  const item = itemOf(row.key, answer, range);
+  return {
+    points: item?.points.map((p) => ({ t: p.t, value: p.price })) ?? [],
+    previous: item?.previous?.price,
+    cost: row.avgCost ?? 0,
+    excluded: leftOff([row], answer, range),
+  };
+}
+
+/** Where a line ends, when that was read, and how far it is from where the range began. */
+export function readChange(points: ChartLine["points"], previous: number | undefined):
+  { last: number; at: string; change?: number } | null {
+  const end = points.at(-1);
+  if (!end) return null;
+  return {
+    last: end.value, at: end.t,
+    change: previous !== undefined && previous > 0 ? (end.value / previous - 1) * 100 : undefined,
+  };
 }
 
 /**
- * Why a range has no line, when the feed has an answer of its own to give;
- * undefined leaves the reason to the connection's status. Without this a coin
- * whose range could not be loaded reads as "waiting for the first live price",
- * and names nobody.
+ * Why there is no line, or undefined when there is one. The Server's own reason
+ * where it gave one: a coin filed under "waiting" for ever names nobody.
  */
 export function noLineReason(
-  range: RangeKey,
-  who: { whole: HoldingLine | null; coin?: undefined } | { whole?: null; coin: { name: string; live?: LiveCoin } },
+  range: RangeKey, line: ChartLine, answer: LiveAnswer | null, error: string | null,
 ): string | undefined {
-  if (who.whole) {
-    const { bars, waiting, unloaded } = who.whole;
-    if (bars.length || waiting.length || !unloaded.length) return undefined;
-    return `${listNames(unloaded)} sent nothing to draw for ${CRYPTO_WAITING[range]}: it could not be loaded, or had no trades. Pick another range and back to try again`;
+  if (line.points.length) return undefined;
+  if (answer?.range !== range) {
+    return error ? "the price feed is unavailable" : `waiting for ${CRYPTO_WAITING[range]}`;
   }
-  if (!who.coin?.live?.gaveUp?.[range]) return undefined;
-  return `${who.coin.name}'s ${RANGE_LABEL[range]} range could not be loaded. Pick another range and back to try again`;
+  const names = listNames(line.excluded.map((e) => e.name));
+  const reasons = new Set(line.excluded.map((e) => e.reason));
+  if (reasons.size === 1) return `${names}: ${[...reasons][0]}`;
+  return names ? `${names} have no live price` : "no coin has a price in this range";
+}
+
+/** When the newest price on screen was read. */
+export function readAt(rows: CoinRow[]): string | undefined {
+  return rows.flatMap((r) => (r.live ? [r.live.at] : [])).sort().at(-1);
+}
+
+/** Where the figures stand: awaiting a first answer, checked, failing, or with no coin priced. */
+export type FeedState = "loading" | "checked" | "error" | "empty";
+
+export function feedState(rows: CoinRow[], answer: LiveAnswer | null, error: string | null): FeedState {
+  return error ? "error" : !answer ? "loading" : readAt(rows) ? "checked" : "empty";
 }
 
 /** "A", "A and B", "A, B and C", "A, B, C and 27 more": thirty names in a sentence is a list, not a reason. */
@@ -198,71 +288,4 @@ export function listNames(list: string[], shown = 3): string {
   if (list.length <= 1) return list.join("");
   if (list.length > shown) return `${list.slice(0, shown).join(", ")} and ${list.length - shown} more`;
   return `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
-}
-
-/**
- * Every live coin's quantity at its price, summed, at each bar of one range.
- *
- * EACH POINT IS A FIGURE THAT COULD STAND ON ITS OWN, which decides three things:
- *
- * - A coin with no trade in a bar CARRIES its last price forward. An illiquid
- *   coin can go a quarter-hour without one and the feed sends no bar; its price
- *   did not become zero.
- * - The line STARTS at the first bar where every included coin has a price.
- *   Before that the sum would be some of the holding, drawn as all of it.
- * - A coin with NO live price at all — no pair, or the feed refused it — is
- *   left out and NAMED, and its cost leaves the comparison too. Three coins'
- *   value against four coins' cost reads as a loss the size of the fourth.
- *
- * A coin still WAITING for its first price is different: it will arrive, and a
- * line drawn without it would jump when it did — a move no market made. So
- * while any coin waits, there is no line, and the view says which.
- */
-export function holdingLine(
-  rows: CoinRow[], state: Record<string, LiveCoin>, range: RangeKey,
-): HoldingLine {
-  const included: Array<{ quantity: number; bars: LiveBar[] }> = [];
-  const excluded: string[] = [];
-  const waiting: string[] = [];
-  const unloaded: string[] = [];
-  let cost = 0;
-
-  for (const r of rows) {
-    const feed = r.pair ? state[r.pair] : undefined;
-    if (!feed || feed.refused || r.quantity === undefined) { excluded.push(r.name); continue; }
-    const bars = feed.series[range];
-    /* UNANSWERED IS WAITING, whatever the socket has folded: bars from the
-       minutes since the page opened would start the line there, under a label
-       that says a day or a week. ANSWERED WITH NO BARS is no trades in this
-       window — left out and named rather than waited for, since an illiquid
-       coin can go a long while without a trade. A seed that gave up counts as
-       answered, so one failing coin cannot hold the line back for ever, but it
-       is left out and named even when the socket has folded bars into it: they
-       start when the page opened, and would collapse the line to that. */
-    if (!feed.seeded?.[range]) { waiting.push(r.name); continue; }
-    if (feed.gaveUp?.[range] || !bars.length) { excluded.push(r.name); unloaded.push(r.name); continue; }
-    included.push({ quantity: r.quantity, bars });
-    cost += r.cost;
-  }
-  if (waiting.length || !included.length) return { bars: [], cost, excluded, waiting, unloaded };
-
-  const starts = [...new Set(included.flatMap((c) => c.bars.map((b) => b.t)))].sort();
-  const at = included.map((c) => new Map(c.bars.map((b) => [b.t, b])));
-  const carried: Array<number | undefined> = included.map(() => undefined);
-
-  const out: LiveBar[] = [];
-  for (const t of starts) {
-    let open = 0, close = 0, through = t, priced = true;
-    included.forEach((c, i) => {
-      const b = at[i]!.get(t);
-      const o = b ? b.open : carried[i];
-      const cl = b ? b.close : carried[i];
-      if (b) { carried[i] = b.close; if (b.through > through) through = b.through; }
-      if (o === undefined || cl === undefined) { priced = false; return; }
-      open += c.quantity * o;
-      close += c.quantity * cl;
-    });
-    if (priced) out.push({ t, open, close, through });
-  }
-  return { bars: out, cost, excluded, waiting, unloaded };
 }

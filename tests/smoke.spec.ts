@@ -1500,7 +1500,7 @@ test.describe("navigation", () => {
     const group = page.locator('[data-slot="view-switch"][aria-label="Chart range"]');
     await group.waitFor({ state: "visible", timeout: 10_000 }).catch(() => {});
     test.skip(!(await group.isVisible().catch(() => false)),
-      "no securities in this database — Today has no chart to range over");
+      "nothing held in this database — Today has no chart to range over");
 
     const buttons = group.getByRole("button");
     const words = (await buttons.allTextContents()).map((t) => t.trim());
@@ -1517,7 +1517,7 @@ test.describe("navigation", () => {
          read 'loading' past four seconds on a real database. */
       await expect(status).not.toHaveAttribute("data-status", "loading", { timeout: 10_000 });
       const state = await status.getAttribute("data-status");
-      test.skip(state === "empty", `no security has a price for ${key} — nothing to draw`);
+      test.skip(state === "empty", `nothing has a live price for ${key} — nothing to draw`);
       expect(state, `the ${key} answer`).not.toBe("error");
       const text = await page.locator("main").innerText();
       expect(text, `${key}: unprintable value on screen`).not.toMatch(/NaN|undefined|Infinity/);
@@ -1538,17 +1538,17 @@ test.describe("navigation", () => {
     const group = page.locator('[data-slot="view-switch"][aria-label="Chart range"]');
     await group.waitFor({ state: "visible", timeout: 10_000 }).catch(() => {});
     test.skip(!(await group.isVisible().catch(() => false)),
-      "no securities in this database — Today has no range to select");
+      "nothing held in this database — Today has no range to select");
     await group.getByRole("button", { name: "Week" }).click();
     const status = page.locator("[data-testid=today-status]");
     await expect(status).toHaveAttribute("data-range", "week");
     await expect(status).not.toHaveAttribute("data-status", "loading", { timeout: 10_000 });
     const state = await status.getAttribute("data-status");
-    test.skip(state === "empty", "no security has a price for the week — no status to read");
+    test.skip(state === "empty", "nothing has a live price for the week — no status to read");
     expect(state, "the week answer").not.toBe("error");
     expect(state).not.toBe("open");
     expect(state).not.toBe("closed");
-    expect(await status.innerText()).not.toMatch(/Market open|Markets closed/);
+    expect(await status.innerText()).not.toMatch(/Market open|[Mm]arkets closed/);
   });
 
   test("Crypto offers Day, Week, Month and Year on the shared control and answers each without NaN", async ({ page }) => {
@@ -1562,7 +1562,7 @@ test.describe("navigation", () => {
     const group = page.locator('[data-slot="view-switch"][aria-label="Chart range"]');
     await group.waitFor({ state: "visible", timeout: 10_000 }).catch(() => {});
     test.skip(!(await group.isVisible().catch(() => false)),
-      "no crypto pairs in this database — Crypto has no chart to range over");
+      "no coins in this database — Crypto has no chart to range over");
 
     const buttons = group.getByRole("button");
     expect((await buttons.allTextContents()).map((t) => t.trim())).toEqual(["Day", "Week", "Month", "Year"]);
@@ -1572,9 +1572,9 @@ test.describe("navigation", () => {
       await buttons.nth(i).click();
       const chart = page.locator(`[data-range="${key}"][data-settled]`);
       await expect(chart).toBeVisible({ timeout: 10_000 });
-      /* `data-settled` lands with `data-range`, before a range's bars arrive, so
-         the line is waited for on its own. Only when none draws is a stated
-         reason accepted. */
+      /* `data-settled` lands once the answer for this range, or its failure, has
+         arrived; the drawing follows a render later, so it is waited for on its
+         own. Only when none draws is a stated reason accepted. */
       const drawn = await chart.locator(".recharts-surface").waitFor({ state: "visible", timeout: 10_000 })
         .then(() => true, () => false);
       if (!drawn) {
