@@ -140,7 +140,7 @@ export function PropertyLoans({ propertyId, currency, currencies, loans, onFlash
                   {l.drawn === 0 && <Undrawn loan={l} />}
                   {/* KEYED ON THE WHOLE LOAN, events included, so a saved edit works the
                       schedule out again. See `LoanSchedule`. */}
-                  <LoanSchedule key={JSON.stringify(l)} loanId={l.id} currency={l.currency} />
+                  <LoanSchedule key={JSON.stringify(l)} loanId={l.id} />
 
                   {l.events.length > 0 && (
                     <ul className="flex flex-col gap-1 text-[12px]">

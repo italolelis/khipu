@@ -394,6 +394,21 @@ test("a payout on the day the first period opens is charged the whole period", (
   assert.equal(first("2026-03-01", "2026-03-28"), 270);
 });
 
+test("a period due on the last day of February ends on the 30th, whatever day the loan is due on", () => {
+  // 120,000 × 3% / 360 is 10 a day, so each figure is its days times ten.
+  const interest = (firstPaymentOn: string, ...drawnOn: string[]) => schedule({
+    principal: 120_000 * drawnOn.length, annualRate: 3, termMonths: 24, interestOnlyMonths: 12,
+    firstPaymentOn, method: "annuity", disbursements: drawnOn.map((date) => ({ date, amount: 120_000 })),
+  }).map((r) => r.interest);
+  assert.equal(interest("2026-02-28", "2026-02-27")[0], 30, "the 27th to the 30th");
+  assert.equal(interest("2026-02-28", "2026-02-28")[0], 0, "paid out on the due date");
+  assert.equal(interest("2026-01-29", "2026-02-27")[1], 30, "due on the 29th, in a month without one");
+  assert.equal(interest("2028-02-29", "2028-02-28")[0], 20, "leap year");
+  assert.equal(interest("2028-02-28", "2028-02-27")[0], 10, "the 28th is not the last day of a leap February");
+  // The rule is February's and not the loan's: in March the same loan is due on the 28th.
+  assert.equal(interest("2026-02-28", "2026-01-28", "2026-03-18")[1], 400, "300, and ten days of the second");
+});
+
 test("an indexed draw is charged for its days and no others", () => {
   const first = (drawnOn: string) => schedule({
     principal: 120_000, annualRate: 3, termMonths: 24, interestOnlyMonths: 12,

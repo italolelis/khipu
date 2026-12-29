@@ -494,7 +494,15 @@ test("A LOAN DECLARES ITS DAY COUNT, AND A FORECAST ON AN ASSUMED ONE SAYS SO (#
      and with what is left out where one predates the period. */
   const says = async (what: RegExp) =>
     (await schedule()).total_interest.derived_from!.some((s) => what.test(s));
-  assert.equal(await says(/no payout date is recorded/), !loan.events.some((e) => e.kind === "DISBURSEMENT"));
+  assert.equal(await says(/no payout date is recorded/), true);
+  assert.equal(await says(/is not included/), false);
+  // The first payment is 1 January, so the period opens on 1 December and this is before it.
+  const paidOut = await callApi("POST", `/api/loans/${loan.id}/events`, {
+    headers: o.headers, json: { kind: "DISBURSEMENT", date: "2025-11-15", amount: 300000 },
+  });
+  assert.equal(paidOut.status, 201, JSON.stringify(paidOut.body));
+  assert.equal(await says(/interest before 2025-12-01 is not included/), true);
+  assert.equal(await says(/no payout date is recorded/), false);
 
   assert.equal((await patch("LUNAR")).status, 422);
   assert.equal(((await patch(null)).body as Dated).day_count, undefined, "null takes the declaration back");

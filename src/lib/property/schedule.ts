@@ -183,10 +183,13 @@ const actualDays = (from: string, to: string) =>
  * only happen on the first row, and the schedule has no row for the months before
  * its first payment: whether the lender billed those separately is not known here.
  *
- * ON 30/360 A FULL PERIOD IS 30 DAYS BY DEFINITION, not by subtracting its dates: a
- * loan due on the 31st would otherwise get a 28-day February. `anchor` is the day of
- * the month the loan is due on, which `due` has lost where the month was too short
- * for it; the last day of February counts as the 30th, as the convention has it.
+ * ON 30/360 A FULL PERIOD IS 30 DAYS BY DEFINITION, not by subtracting its dates: the
+ * 31st and the last day of February both count as the 30th, so a loan due on the 28th
+ * would otherwise get 32 days to the end of February and 28 after it.
+ *
+ * BOTH ENDS ARE READ BY THAT ONE RULE. The due date used to keep the loan's nominal day
+ * instead, so a payout on 27 February, on a loan due on the 28th, was charged to a 28th
+ * that every payout date was told was the 30th: one day where the rule gives three.
  *
  * THE OPENING DAY IS COMPARED AS A DATE, BEFORE ANY DAY IS COUNTED. That February rule
  * otherwise reads a payout on the 28th, for a loan due on the 28th, as two days late
@@ -199,7 +202,6 @@ function periodDays(convention: DayCount, firstPaymentOn: string, i: number) {
     const full = actualDays(opens, due);
     return { full, after: (since: string) => Math.min(Math.max(actualDays(since, due), 0), full) };
   }
-  const anchor = Math.min(Number(firstPaymentOn.slice(8, 10)), 30);
   const dayOf = (iso: string) => {
     const nextDay = new Date(Date.parse(iso) + 86_400_000).toISOString().slice(5, 10);
     return nextDay === "03-01" ? 30 : Math.min(Number(iso.slice(8, 10)), 30);
@@ -208,7 +210,7 @@ function periodDays(convention: DayCount, firstPaymentOn: string, i: number) {
   return {
     full: 30,
     after: (since: string) => since <= opens ? 30 : Math.min(Math.max(
-      (months(due) - months(since)) * 30 + anchor - dayOf(since), 0), 30),
+      (months(due) - months(since)) * 30 + dayOf(due) - dayOf(since), 0), 30),
   };
 }
 
