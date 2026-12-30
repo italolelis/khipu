@@ -34,7 +34,9 @@
 import type { ClassConflict } from "@/domain/market";
 import { recordDailyScore } from "@/lib/health-score-read";
 import { loadFxRates } from "@/lib/money/currency";
-import { costOf } from "@/lib/portfolio";
+import { costOf, storedValue } from "@/lib/portfolio";
+import { parseAccountKind } from "@/lib/schema";
+import { portfolioHoldings } from "@/lib/selectors";
 import { availableBenchmarks, defaultBenchmark, OVERRIDE_KEY, type Benchmark } from "@/lib/prices/benchmark";
 import { CRYPTO_PROVIDER } from "@/lib/prices/routing";
 import { coinAnswer, seedUrl, type CoinAnswer } from "@/lib/prices/kraken-live";
@@ -44,7 +46,7 @@ import {
 } from "@/lib/prices/sync";
 import { PRICE_JOB_KIND, PRICE_JOB_PHASE } from "@/lib/prices/refresh-job";
 import {
-  buildLive, chunkSymbols, coinPairs, parseSpark, parseStockRange, positionChange, sparkUrl, sumLive, tailLong, totalChange,
+  buildLive, chunkSymbols, coinPairs, effectiveTotal, parseSpark, parseStockRange, positionChange, sparkUrl, sumLive, tailLong, totalChange,
   type LiveAnswer, type LiveHolding, type LiveSecurity, type RangeChange, type SparkSeries,
 } from "@/lib/prices/yahoo-live";
 import { getBaseCurrency } from "@/lib/profile";
@@ -377,7 +379,10 @@ async function pool<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>): Prom
   return out;
 }
 
-export type LivePrices = LiveAnswer;
+export type LivePrices = LiveAnswer & {
+  /** The portfolio as `effective_total` counts it, live where priced live; null when it holds nothing. */
+  effective: ReturnType<typeof effectiveTotal> | null;
+};
 
 /**
  * Today's prices for the securities and coins this reader holds. IT TAKES NO
@@ -400,10 +405,11 @@ export const getLivePrices = defineOperation({
     const holdings = await scope.store.holdings.list();
     const routes = await readerListings(scope);
     const heldName = new Map(holdings.map((h) => [securityKeyFor(h), h.name] as const));
-    const liveHoldings: LiveHolding[] = holdings.map((h) => ({
+    const toLive = (h: (typeof holdings)[number]): LiveHolding => ({
       key: securityKeyFor(h), name: h.name, quantity: h.shares ?? null, cost: costOf(h),
       manual: h.marketValueSource === "manual", assetClass: h.assetClass,
-    }));
+    });
+    const liveHoldings = holdings.map(toLive);
     const listedKeys = [...new Set(liveHoldings.map((h) => h.key))];
 
     /* Only listings the STOCK provider prices. A coin resolves too — at the
@@ -461,13 +467,13 @@ export const getLivePrices = defineOperation({
       return close ? [[key, close]] : [];
     }));
 
-    const live = buildLive({
+    const answers = {
       reporting, today: new Date().toISOString().slice(0, 10), rates: await loadFxRates(scope),
-      holdings: liveHoldings,
       securities: securities.listings,
       spark: securities.spark,
       coinFeed: { range, ...coins, closes },
-    });
+    };
+    const live = buildLive({ ...answers, holdings: liveHoldings });
 
     /* SAID AS A CONDITION, and only when a failed feed left nothing to show.
        The reading keeps what it last drew and names the failure; a blank would
@@ -476,7 +482,24 @@ export const getLivePrices = defineOperation({
     if (!live.holdings.length && down !== undefined) {
       throw new PriceFeedUnavailable(`the price feed did not answer (${down})`);
     }
-    return { range, reporting, fetchedAt: new Date().toISOString(), ...live, total: sumLive(live.holdings) };
+
+    /* THE PORTFOLIO ALONE, PRICED AGAIN FROM THE SAME ANSWERS. `effective_total`
+       leaves a pension's funds out, so its live twin must, and an ISIN held in
+       both a pension and a depot is priced for the depot's shares only. Accounts
+       are classified as the read model classifies them, or the two sets differ. */
+    const accounts = await scope.store.accounts.list();
+    const portfolio = portfolioHoldings({
+      accounts: accounts.map((a) => ({ id: a.id, kind: parseAccountKind(a.kind, a.name) })),
+      holdings: holdings.map((row) => ({ accountId: row.accountId ?? undefined, row })),
+    }).map((h) => h.row);
+    const own = buildLive({ ...answers, holdings: portfolio.map(toLive) });
+    const priced = new Set(own.holdings.map((p) => p.key));
+    const rest = portfolio.filter((h) => !priced.has(securityKeyFor(h))).reduce((s, h) => s + storedValue(h), 0);
+
+    return {
+      range, reporting, fetchedAt: new Date().toISOString(), ...live, total: sumLive(live.holdings),
+      effective: portfolio.length ? effectiveTotal(own.holdings, rest) : null,
+    };
   },
 });
 

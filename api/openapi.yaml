@@ -10739,6 +10739,18 @@ components:
           description: Every priced position together, in the reporting currency.
           $ref: "#/components/schemas/Money"
 
+    LiveEffectivePoint:
+      type: object
+      required: [at, effective_value]
+      properties:
+        at:
+          type: string
+          format: date-time
+          example: "2024-03-01T09:30:00Z"
+        effective_value:
+          description: The whole portfolio at this instant, in the reporting currency.
+          $ref: "#/components/schemas/Money"
+
     LivePosition:
       type: object
       required: [security_id, name, symbol, quantity, cost_basis, previous_close, change, change_pct, points]
@@ -10790,7 +10802,23 @@ components:
 
     LivePrices:
       type: object
-      required: [range, base_currency, fetched_at, items, excluded, coins, market_value, previous_close, change, change_pct, points]
+      required:
+        - range
+        - base_currency
+        - fetched_at
+        - items
+        - excluded
+        - coins
+        - market_value
+        - previous_close
+        - change
+        - change_pct
+        - points
+        - effective_value
+        - effective_previous_close
+        - effective_change
+        - effective_change_pct
+        - effective_points
       properties:
         range:
           type: string
@@ -10844,6 +10872,40 @@ components:
             position has no value yet is left out, so the last point is `market_value`.
           items:
             $ref: "#/components/schemas/LiveTotalPoint"
+        effective_value:
+          description: |
+            The whole portfolio: the positions `getAllocation`'s `effective_total` counts, so a
+            pension account's funds are left out. Each is at its live value where it is priced
+            live, else as `effective_total` counts it (stored market value, the value typed in by
+            hand, or its recorded value when there is no price). With nothing excluded and no
+            pension funds it equals `market_value`. A position whose feed did not answer is at its
+            stored value too, and `excluded` names it. Withheld when no position is recorded, or
+            when the positions priced live have no instant in common.
+          $ref: "#/components/schemas/MoneyFigure"
+        effective_previous_close:
+          description: |
+            `effective_value` on the same basis at the previous close: live positions at their
+            previous close, the others at their stored value. Withheld when nothing in the
+            portfolio is priced live, or a position priced live has no previous close.
+          $ref: "#/components/schemas/MoneyFigure"
+        effective_change:
+          description: |
+            `effective_value` less `effective_previous_close`. A position not priced live adds
+            nothing to it, including one left out because its feed did not answer, and
+            `excluded` names it. Withheld when either is.
+          $ref: "#/components/schemas/MoneyFigure"
+        effective_change_pct:
+          description: |
+            `effective_change` as a percentage of `effective_previous_close`. Withheld when
+            `effective_change` is, for the same reason.
+          $ref: "#/components/schemas/NumberFigure"
+        effective_points:
+          type: array
+          description: |
+            `effective_value` through the range, oldest first, on the same basis. Empty when
+            nothing in the portfolio is priced live.
+          items:
+            $ref: "#/components/schemas/LiveEffectivePoint"
     # --- end khipu-private#251 ---
     # --- khipu-private#254 property ---
     PropertyList:

@@ -23,6 +23,7 @@ import {
 import { ApiProblem } from "../problem";
 import { moneyFigure, money, numberFigure, withheld } from "../figure";
 import { need, type Handler } from "../handler-types";
+import { NO_POSITIONS } from "./portfolio";
 import { writeCall, deleted } from "./writes";
 import type { components } from "../generated/openapi";
 
@@ -95,10 +96,27 @@ export const setBenchmark: Handler<"setBenchmark"> = async ({ ctx, query, header
 /* ------------------------------- live prices -------------------------------- */
 
 /** `change` and `change_pct`: both known, or both withheld for one reason. */
-function changeToWire(c: RangeChange, currency: string): Pick<S["LivePosition"], "change" | "change_pct"> {
+function changeToWire(
+  c: RangeChange | typeof NO_POSITIONS, currency: string, from = ["market_value", "previous_close"],
+): Pick<S["LivePosition"], "change" | "change_pct"> {
   if ("withheld" in c) return { change: withheld(c.withheld), change_pct: withheld(c.withheld) };
-  const source = { derivedFrom: ["market_value", "previous_close"] };
+  const source = { derivedFrom: from };
   return { change: moneyFigure(c.amount, currency, source), change_pct: numberFigure(c.pct, source) };
+}
+
+function effectiveToWire(d: LivePrices): Pick<S["LivePrices"],
+  "effective_value" | "effective_previous_close" | "effective_change" | "effective_change_pct" | "effective_points"> {
+  const e = d.effective;
+  const { change, change_pct } = changeToWire(
+    e?.change ?? NO_POSITIONS, d.reporting, ["effective_value", "effective_previous_close"],
+  );
+  return {
+    effective_value: moneyFigure(e?.value ?? NO_POSITIONS, d.reporting),
+    effective_previous_close: moneyFigure(e?.previous ?? NO_POSITIONS, d.reporting),
+    effective_change: change,
+    effective_change_pct: change_pct,
+    effective_points: (e?.points ?? []).map((x) => ({ at: x.t, effective_value: money(x.value, d.reporting) })),
+  };
 }
 
 export function livePricesToWire(d: LivePrices): S["LivePrices"] {
@@ -129,6 +147,7 @@ export function livePricesToWire(d: LivePrices): S["LivePrices"] {
       : withheld("a total previous close needs one for every position priced live, and at least one has none"),
     ...changeToWire(totalChange(d.total), d.reporting),
     points: d.total.points.map((x) => ({ at: x.t, market_value: m(x.value) })),
+    ...effectiveToWire(d),
   };
 }
 

@@ -51,7 +51,7 @@ function opt<T extends Record<string, unknown>>(o: T): Partial<{ [K in keyof T]:
 
 const pctText = (n: number) => `${n.toFixed(0)}%`;
 
-const NO_POSITIONS: Withhold = {
+export const NO_POSITIONS: Withhold = {
   withheld: "no positions are recorded yet, so there is nothing to total",
 };
 

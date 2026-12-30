@@ -564,6 +564,43 @@ export function totalChange(total: ReturnType<typeof sumLive>): RangeChange {
   return moved(last.value, total.previous);
 }
 
+/** A figure, or the condition that stops it. */
+type Stated = number | { withheld: string };
+
+const NO_COMMON_INSTANT = "no instant has a price for every position that is priced live";
+const NO_PREVIOUS = "a total previous close needs one for every position priced live, and at least one has none";
+const NONE_LIVE = "no position in the portfolio is priced live, so there is no previous close to measure from";
+
+/**
+ * The whole portfolio: what is priced live, plus `stored`, the value of every
+ * position that is not. The constant is in every point and in `previous`, so a
+ * position without a live price moves by nothing and the change stays the live
+ * positions' own, measured against the whole.
+ *
+ * WITH NOTHING LIVE THERE IS NO DAY TO MEASURE. `sumLive` of no positions has a
+ * previous of 0, which would state a change of nothing as a fact about a market.
+ */
+export function effectiveTotal(live: LivePosition[], stored: number): {
+  points: Array<{ t: string; value: number }>;
+  value: Stated;
+  previous: Stated;
+  change: RangeChange;
+} {
+  if (!live.length) {
+    const none = { withheld: NONE_LIVE };
+    return { points: [], value: stored, previous: none, change: none };
+  }
+  const sum = sumLive(live);
+  const points = sum.points.map((p) => ({ t: p.t, value: p.value + stored }));
+  const previous = sum.previous === undefined ? undefined : sum.previous + stored;
+  return {
+    points,
+    value: points.at(-1)?.value ?? { withheld: NO_COMMON_INSTANT },
+    previous: previous ?? { withheld: NO_PREVIOUS },
+    change: totalChange({ points, previous }),
+  };
+}
+
 const dayBefore = (iso: string) =>
   new Date(Date.parse(`${iso}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 
