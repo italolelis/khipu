@@ -6088,6 +6088,15 @@ export interface components {
             /** @description Every priced position together, in the reporting currency. */
             market_value: components["schemas"]["Money"];
         };
+        LiveEffectivePoint: {
+            /**
+             * Format: date-time
+             * @example 2024-03-01T09:30:00Z
+             */
+            at: string;
+            /** @description The whole portfolio at this instant, in the reporting currency. */
+            effective_value: components["schemas"]["Money"];
+        };
         LivePosition: {
             security_id: string;
             name: string;
@@ -6161,6 +6170,43 @@ export interface components {
              *     position has no value yet is left out, so the last point is `market_value`.
              */
             points: components["schemas"]["LiveTotalPoint"][];
+            /**
+             * @description The whole portfolio: the positions `getAllocation`'s `effective_total` counts, so a
+             *     pension account's funds are left out. Each is at its live value where it is priced
+             *     live, else as `effective_total` counts it (stored market value, the value typed in by
+             *     hand, or its recorded value when there is no price). With nothing excluded and no
+             *     pension funds it equals `market_value`. A position whose feed did not answer is at its
+             *     stored value too, and `excluded` names it. `excluded` covers every holding, pension funds
+             *     included, so it can name a fund that `effective_value` leaves out or prices for another
+             *     account. Withheld when no position is recorded, or
+             *     when the positions priced live have no instant in common.
+             */
+            effective_value: components["schemas"]["MoneyFigure"];
+            /**
+             * @description `effective_value` on the same basis at the previous close: live positions at their
+             *     previous close, the others at their stored value. Withheld when nothing in the
+             *     portfolio is priced live, or a position priced live has no previous close. Beyond
+             *     `DAY`, also withheld when any position in the portfolio is not priced live, because
+             *     its value at the start of the range is not known.
+             */
+            effective_previous_close: components["schemas"]["MoneyFigure"];
+            /**
+             * @description `effective_value` less `effective_previous_close`. Over `DAY`, a position not priced
+             *     live adds nothing to it, including one left out because its feed did not answer, and
+             *     `excluded` names it. Withheld when either is.
+             */
+            effective_change: components["schemas"]["MoneyFigure"];
+            /**
+             * @description `effective_change` as a percentage of `effective_previous_close`. Withheld when
+             *     `effective_change` is, for the same reason.
+             */
+            effective_change_pct: components["schemas"]["NumberFigure"];
+            /**
+             * @description `effective_value` through the range, oldest first, on the same basis. Empty when
+             *     nothing in the portfolio is priced live, and beyond `DAY` when any position in it
+             *     is not.
+             */
+            effective_points: components["schemas"]["LiveEffectivePoint"][];
         };
         PropertyList: {
             items: components["schemas"]["Property"][];

@@ -554,14 +554,66 @@ export function positionChange(p: LivePosition): RangeChange {
   return moved(last.value, p.previous.value);
 }
 
+/* Said by `totalChange`, `effectiveTotal` and the API's totals alike. */
+export const NO_COMMON_INSTANT = "no instant has a price for every position that is priced live";
+export const NO_PREVIOUS = "a total previous close needs one for every position priced live, and at least one has none";
+
 /** The total's change, over everything that was priced. */
 export function totalChange(total: ReturnType<typeof sumLive>): RangeChange {
   const last = total.points.at(-1);
-  if (!last) return { withheld: "no instant has a price for every position that is priced live" };
+  if (!last) return { withheld: NO_COMMON_INSTANT };
   if (total.previous === undefined) {
     return { withheld: "it needs a previous close for every position priced live, and at least one has none" };
   }
   return moved(last.value, total.previous);
+}
+
+/** A figure, or the condition that stops it. */
+type Stated = number | { withheld: string };
+
+const NONE_LIVE = "no position in the portfolio is priced live, so there is no previous close to measure from";
+const START_UNKNOWN = "some positions are not priced live, and their value at the start of this range is not known";
+
+/**
+ * The whole portfolio: what is priced live, plus `rest`, the stored value of each
+ * position that is not. Their sum is in every point and in `previous`, so over a
+ * Day a position without a live price moves by nothing and the change stays the
+ * live positions' own, measured against the whole.
+ *
+ * ONLY OVER A DAY. "It did not move today" can be defended; "it was worth the
+ * same a week, a month or a year ago" cannot, and adding today's value to those
+ * points draws a flat past nobody observed. So beyond a Day, one position not
+ * priced live withholds the previous close, the change and the line. Its
+ * PRESENCE decides, not the sum, which can be zero.
+ *
+ * WITH NOTHING LIVE THERE IS NO DAY TO MEASURE. `sumLive` of no positions has a
+ * previous of 0, which would state a change of nothing as a fact about a market.
+ */
+export function effectiveTotal(live: LivePosition[], rest: number[], range: RangeKey): {
+  points: Array<{ t: string; value: number }>;
+  value: Stated;
+  previous: Stated;
+  change: RangeChange;
+} {
+  const stored = rest.reduce((s, v) => s + v, 0);
+  if (!live.length) {
+    const none = { withheld: NONE_LIVE };
+    return { points: [], value: stored, previous: none, change: none };
+  }
+  const sum = sumLive(live);
+  const points = sum.points.map((p) => ({ t: p.t, value: p.value + stored }));
+  const previous = sum.previous === undefined ? undefined : sum.previous + stored;
+  const value = points.at(-1)?.value ?? { withheld: NO_COMMON_INSTANT };
+  if (range !== "day" && rest.length) {
+    const unknown = { withheld: START_UNKNOWN };
+    return { points: [], value, previous: unknown, change: unknown };
+  }
+  return {
+    points,
+    value,
+    previous: previous ?? { withheld: NO_PREVIOUS },
+    change: totalChange({ points, previous }),
+  };
 }
 
 const dayBefore = (iso: string) =>

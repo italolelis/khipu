@@ -245,6 +245,12 @@ test("LIVE PRICES COME FROM THE FEED, IN THE LISTING'S CURRENCY, AND THE TOTALS 
       { at: "2026-01-02T10:00:00.000Z", market_value: { amount: 100, currency: "EUR" } },
     ]);
     assert.deepEqual([b.excluded, b.coins], [[], 0]);
+    // Nothing excluded: the effective figures are the live ones.
+    const e = r.body as unknown as Effective & Record<"previous_close" | "change" | "change_pct", unknown>;
+    assert.deepEqual(e.effective_value.value, b.market_value.value);
+    assert.deepEqual(e.effective_previous_close.value, b.previous_close.value);
+    assert.deepEqual(e.effective_change.value, { amount: 24, currency: "EUR" });
+    assert.deepEqual(e.effective_points.map((p) => p.effective_value.amount), [80, 100]);
     assert.ok(fetchSpark.mock.callCount() >= 1);
 
     // Another reader's holdings are not priced for this one.
@@ -254,6 +260,9 @@ test("LIVE PRICES COME FROM THE FEED, IN THE LISTING'S CURRENCY, AND THE TOTALS 
     const tb = theirs.body as { items: unknown[]; market_value: { status: string; reason: string } };
     assert.deepEqual(tb.items, []);
     assert.equal(tb.market_value.status, "WITHHELD");
+    const empty = (theirs.body as Effective).effective_value;
+    assert.equal(empty.status, "WITHHELD");
+    assert.match(empty.reason!, /no positions are recorded yet/);
     assert.deepEqual(asked, [], "nothing of the first reader's was looked up");
   } finally {
     quoteCurrency.mock.restore();
@@ -486,4 +495,136 @@ test("A HANGING SECURITIES FEED IS GIVEN UP ON, AND DOES NOT HOLD THE COINS", as
   } finally {
     liveBudget.securitiesMs = budget;
   }
+});
+
+/* --------------------- the whole portfolio, live where priced --------------- */
+
+type Money = { status: string; reason?: string; value?: { amount: number; currency: string } };
+type Effective = {
+  effective_value: Money; effective_previous_close: Money; effective_change: Money;
+  effective_change_pct: { status: string; reason?: string; value?: number };
+  effective_points: Array<{ at: string; effective_value: { amount: number; currency: string } }>;
+};
+type Whole = Effective & {
+  market_value: Money; excluded: Array<{ name: string; reason: string }>;
+  items: Array<{ security_id: string; quantity: number }>;
+};
+
+type Held = Parameters<Scope["store"]["holdings"]["replace"]>[1][number];
+
+/** Put on a listing: 19 at the previous close, then 20 and 25. */
+async function listed(scope: Scope, id: string) {
+  await scope.shared.securities.resolve(id, {
+    symbol: `EF${id.slice(2, 8)}.DE`, currency: "EUR", exchange: "XETRA", provider: "yahoo", resolvedAt: "2026-01-02",
+  });
+}
+
+async function wholeOf(scope: Scope, range = "DAY"): Promise<Whole> {
+  const quoteCurrency = mock.method(liveFeed, "quoteCurrency", async () => "EUR");
+  const fetchSpark = mock.method(liveFeed, "fetchSpark", async (symbols: string[]) =>
+    Object.fromEntries(symbols.map((s) => [s, {
+      points: [{ t: "2026-01-02T09:00:00.000Z", close: 20 }, { t: "2026-01-02T10:00:00.000Z", close: 25 }],
+      previousClose: 19,
+    }])));
+  try {
+    const r = await callApi("GET", `/api/live-prices?range=${range}`, { headers: (await bearer(scope, READ)).headers });
+    assert.equal(r.status, 200);
+    assertNoHoles(r.body);
+    return r.body as Whole;
+  } finally {
+    quoteCurrency.mock.restore();
+    fetchSpark.mock.restore();
+  }
+}
+
+const eur = (amount: number) => ({ amount, currency: "EUR" });
+
+const byHand = (accountId: string): Held => ({
+  accountId, name: "By hand", value: 800, shares: 1, marketValue: 1000, marketValueSource: "manual", assetClass: "equity",
+});
+/** No listing and no market value: it counts at `value`, not at its cost basis. */
+const unpriced = (accountId: string): Held => ({
+  accountId, name: "Unlisted", value: 300, costBasis: 250, shares: 1, isin: isin(), assetClass: "equity",
+});
+
+test("EFFECTIVE VALUE IS THE LIVE PRICE WHERE THERE IS ONE, AND THE STORED VALUE WHERE THERE IS NOT", async () => {
+  const { scope, accountId } = await user("ev");
+  const id = isin();
+  await scope.store.holdings.replace([accountId], [
+    { accountId, name: "Fund", value: 500, shares: 4, isin: id, assetClass: "equity" },
+    byHand(accountId), unpriced(accountId),
+  ]);
+  await syncSecurities(scope);
+  await listed(scope, id);
+  const b = await wholeOf(scope);
+  assert.deepEqual(b.excluded.map((e) => e.name).toSorted(), ["By hand", "Unlisted"]);
+  assert.deepEqual(b.market_value.value, eur(100));
+  // 4 at 25, plus 1000 by hand, plus 300 unlisted. The previous is 4 at 19 plus the same 1300.
+  assert.deepEqual(b.effective_value.value, eur(1400));
+  assert.deepEqual(b.effective_previous_close.value, eur(1376));
+  assert.deepEqual(b.effective_change.value, eur(24));
+  assert.ok(Math.abs(b.effective_change_pct.value! - (24 / 1376) * 100) < 1e-9);
+  assert.deepEqual(b.effective_points, [
+    { at: "2026-01-02T09:00:00.000Z", effective_value: eur(1380) },
+    { at: "2026-01-02T10:00:00.000Z", effective_value: eur(1400) },
+  ]);
+});
+
+test("BEYOND A DAY, AN UNPRICED POSITION WITHHOLDS THE EFFECTIVE CHANGE AND ITS LINE, NOT THE VALUE", async () => {
+  const { scope, accountId } = await user("ey");
+  const id = isin();
+  await scope.store.holdings.replace([accountId], [
+    { accountId, name: "Fund", value: 500, shares: 4, isin: id, assetClass: "equity" },
+    byHand(accountId),
+  ]);
+  await syncSecurities(scope);
+  await listed(scope, id);
+  const day = await wholeOf(scope, "DAY");
+  const year = await wholeOf(scope, "YEAR");
+  assert.deepEqual([day.effective_value.value, year.effective_value.value], [eur(1100), eur(1100)]);
+  assert.deepEqual(day.effective_change.value, eur(24));
+  assert.equal(day.effective_points.length, 2);
+  for (const f of [year.effective_previous_close, year.effective_change, year.effective_change_pct]) {
+    assert.equal(f.status, "WITHHELD");
+    assert.match(f.reason!, /their value at the start of this range is not known/);
+  }
+  assert.deepEqual(year.effective_points, []);
+});
+
+test("WITH NOTHING PRICED LIVE, EFFECTIVE VALUE IS THE ALLOCATION'S EFFECTIVE TOTAL AND NOTHING HAS A CHANGE", async () => {
+  const { scope, accountId } = await user("ew");
+  await scope.store.holdings.replace([accountId], [byHand(accountId), unpriced(accountId)]);
+  await syncSecurities(scope);
+  const b = await wholeOf(scope);
+  const allocation = await callApi("GET", "/api/allocation", { headers: (await bearer(scope, READ)).headers });
+  assert.deepEqual(b.effective_value.value, (allocation.body as { effective_total: Money }).effective_total.value);
+  assert.deepEqual(b.effective_value.value, eur(1300));
+  for (const f of [b.effective_previous_close, b.effective_change, b.effective_change_pct]) {
+    assert.equal(f.status, "WITHHELD");
+    assert.match(f.reason!, /no position in the portfolio is priced live/);
+  }
+  assert.deepEqual(b.effective_points, []);
+});
+
+test("A PENSION'S FUNDS ARE LEFT OUT OF EFFECTIVE VALUE, AND STAY IN MARKET VALUE", async () => {
+  const { scope, accountId } = await user("ex");
+  const pension = await scope.store.accounts.create({
+    sourceKey: `pension-${scope.userId}`, name: "Pension", institution: null, kind: "pension", currency: "EUR",
+  });
+  const [both, only] = [isin(), isin()];
+  const fund = (account: string, id: string, shares: number): Held =>
+    ({ accountId: account, name: "Fund", value: 500, shares, isin: id, assetClass: "equity" });
+  await scope.store.holdings.replace([accountId, pension.id], [
+    fund(accountId, both, 4), fund(pension.id, both, 6), fund(pension.id, only, 2), byHand(pension.id),
+  ]);
+  await syncSecurities(scope);
+  await listed(scope, both);
+  await listed(scope, only);
+  const b = await wholeOf(scope);
+  // Every account: 10 and 2 shares at 25. The depot's alone: 4 at 25.
+  assert.deepEqual(b.market_value.value, eur(300));
+  assert.deepEqual(b.items.map((i) => i.quantity).toSorted((x, y) => x - y), [2, 10]);
+  assert.deepEqual(b.effective_value.value, eur(100));
+  assert.deepEqual(b.effective_previous_close.value, eur(76));
+  assert.deepEqual(b.effective_points.map((p) => p.effective_value.amount), [80, 100]);
 });
