@@ -46,7 +46,7 @@ import {
 } from "@/lib/prices/sync";
 import { PRICE_JOB_KIND, PRICE_JOB_PHASE } from "@/lib/prices/refresh-job";
 import {
-  buildLive, chunkSymbols, coinPairs, effectiveTotal, parseSpark, parseStockRange, positionChange, sparkUrl, sumLive, tailLong, totalChange,
+  buildLive, chunkSymbols, coinPairs, effectiveTotal, parseSpark, parseStockRange, positionChange, NO_COMMON_INSTANT, NO_PREVIOUS, sparkUrl, sumLive, tailLong, totalChange,
   type LiveAnswer, type LiveHolding, type LiveSecurity, type RangeChange, type SparkSeries,
 } from "@/lib/prices/yahoo-live";
 import { getBaseCurrency } from "@/lib/profile";
@@ -58,7 +58,7 @@ import {
 } from "./operation";
 import { defineJobOperation, getJob, getJobResult, JobBusy, requestPriceRefresh } from "./jobs";
 
-export { positionChange, RANGE_KEYS, totalChange };
+export { NO_COMMON_INSTANT, NO_PREVIOUS, positionChange, RANGE_KEYS, totalChange };
 export type { Benchmark, RangeChange, RangeKey, SyncReport };
 /** An unknown range is the caller's mistake, not a Day; null says so. */
 export const parseLiveRange = parseStockRange;
@@ -494,11 +494,11 @@ export const getLivePrices = defineOperation({
     }).map((h) => h.row);
     const own = buildLive({ ...answers, holdings: portfolio.map(toLive) });
     const priced = new Set(own.holdings.map((p) => p.key));
-    const rest = portfolio.filter((h) => !priced.has(securityKeyFor(h))).reduce((s, h) => s + storedValue(h), 0);
+    const rest = portfolio.filter((h) => !priced.has(securityKeyFor(h))).map(storedValue);
 
     return {
       range, reporting, fetchedAt: new Date().toISOString(), ...live, total: sumLive(live.holdings),
-      effective: portfolio.length ? effectiveTotal(own.holdings, rest) : null,
+      effective: portfolio.length ? effectiveTotal(own.holdings, rest, range) : null,
     };
   },
 });

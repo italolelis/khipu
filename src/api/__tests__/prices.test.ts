@@ -519,7 +519,7 @@ async function listed(scope: Scope, id: string) {
   });
 }
 
-async function wholeOf(scope: Scope): Promise<Whole> {
+async function wholeOf(scope: Scope, range = "DAY"): Promise<Whole> {
   const quoteCurrency = mock.method(liveFeed, "quoteCurrency", async () => "EUR");
   const fetchSpark = mock.method(liveFeed, "fetchSpark", async (symbols: string[]) =>
     Object.fromEntries(symbols.map((s) => [s, {
@@ -527,7 +527,7 @@ async function wholeOf(scope: Scope): Promise<Whole> {
       previousClose: 19,
     }])));
   try {
-    const r = await callApi("GET", "/api/live-prices", { headers: (await bearer(scope, READ)).headers });
+    const r = await callApi("GET", `/api/live-prices?range=${range}`, { headers: (await bearer(scope, READ)).headers });
     assert.equal(r.status, 200);
     assertNoHoles(r.body);
     return r.body as Whole;
@@ -568,6 +568,27 @@ test("EFFECTIVE VALUE IS THE LIVE PRICE WHERE THERE IS ONE, AND THE STORED VALUE
     { at: "2026-01-02T09:00:00.000Z", effective_value: eur(1380) },
     { at: "2026-01-02T10:00:00.000Z", effective_value: eur(1400) },
   ]);
+});
+
+test("BEYOND A DAY, AN UNPRICED POSITION WITHHOLDS THE EFFECTIVE CHANGE AND ITS LINE, NOT THE VALUE", async () => {
+  const { scope, accountId } = await user("ey");
+  const id = isin();
+  await scope.store.holdings.replace([accountId], [
+    { accountId, name: "Fund", value: 500, shares: 4, isin: id, assetClass: "equity" },
+    byHand(accountId),
+  ]);
+  await syncSecurities(scope);
+  await listed(scope, id);
+  const day = await wholeOf(scope, "DAY");
+  const year = await wholeOf(scope, "YEAR");
+  assert.deepEqual([day.effective_value.value, year.effective_value.value], [eur(1100), eur(1100)]);
+  assert.deepEqual(day.effective_change.value, eur(24));
+  assert.equal(day.effective_points.length, 2);
+  for (const f of [year.effective_previous_close, year.effective_change, year.effective_change_pct]) {
+    assert.equal(f.status, "WITHHELD");
+    assert.match(f.reason!, /their value at the start of this range is not known/);
+  }
+  assert.deepEqual(year.effective_points, []);
 });
 
 test("WITH NOTHING PRICED LIVE, EFFECTIVE VALUE IS THE ALLOCATION'S EFFECTIVE TOTAL AND NOTHING HAS A CHANGE", async () => {

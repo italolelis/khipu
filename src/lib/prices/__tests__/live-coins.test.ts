@@ -210,7 +210,7 @@ test("a change that cannot be measured says which condition stops it", () => {
 /* ------------------- the whole portfolio, live where priced ----------------- */
 
 test("the effective total adds what is not priced live to every point and to previous", () => {
-  const out = effectiveTotal([stock([[30, 100], [60, 120]])], 1000);
+  const out = effectiveTotal([stock([[30, 100], [60, 120]])], [1000], "day");
   assert.deepEqual(out.points, [{ t: iso(30), value: 1100 }, { t: iso(60), value: 1120 }]);
   assert.deepEqual([out.value, out.previous], [1120, 1090]);
   assert.ok("amount" in out.change);
@@ -220,7 +220,7 @@ test("the effective total adds what is not priced live to every point and to pre
 
 test("with nothing priced live, the effective total is the stored value and it has no change", () => {
   const why = "no position in the portfolio is priced live, so there is no previous close to measure from";
-  assert.deepEqual(effectiveTotal([], 1300), {
+  assert.deepEqual(effectiveTotal([], [800, 500], "day"), {
     points: [], value: 1300, previous: { withheld: why }, change: { withheld: why },
   });
 });
@@ -228,9 +228,25 @@ test("with nothing priced live, the effective total is the stored value and it h
 test("live positions with no common instant withhold the effective value, as they do the market value", () => {
   const coins = live().holdings;
   const untraded = { ...coins[0]!, key: "late", points: [], previous: undefined };
-  const out = effectiveTotal([...coins, untraded], 500);
+  const out = effectiveTotal([...coins, untraded], [500], "day");
   assert.deepEqual(out.points, []);
   assert.deepEqual(out.value, { withheld: "no instant has a price for every position that is priced live" });
   assert.ok(typeof out.previous === "object" && /previous close/.test(out.previous.withheld));
   assert.ok("withheld" in out.change);
+});
+
+test("beyond a day, a position not priced live leaves the start of the range unknown", () => {
+  const priced = [stock([[30, 100], [60, 120]])];
+  const why = "some positions are not priced live, and their value at the start of this range is not known";
+  for (const range of ["week", "month", "year"] as const) {
+    /* A stored value of zero is still a position: presence decides, not the sum. */
+    for (const stored of [1000, 0]) {
+      assert.deepEqual(effectiveTotal(priced, [stored], range), {
+        points: [], value: 120 + stored, previous: { withheld: why }, change: { withheld: why },
+      });
+    }
+    const whole = effectiveTotal(priced, [], range);
+    assert.deepEqual([whole.points.length, whole.value, whole.previous], [2, 120, 90]);
+    assert.ok("amount" in whole.change);
+  }
 });
