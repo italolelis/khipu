@@ -1973,7 +1973,8 @@ export interface paths {
          *
          *     With `from` and `to` (both, inclusive, at most 36 months) only the months
          *     inside that range are listed, each with its `figures`: exactly what
-         *     `GET /cashflow-months/{month}` answers for it. A month Khipu has no cashflow
+         *     `GET /cashflow-months/{month}` answers for it, except `daily_spent`, which
+         *     only that read carries. A month Khipu has no cashflow
          *     for is left out. Half a range, `from` after `to` or a longer one is `400`.
          *     Needs `khipu.transactions.read` (or `khipu.read`).
          */
@@ -2015,7 +2016,18 @@ export interface paths {
          *     withheld when that gross exceeds half of the month's remaining income.
          *     `budget_variance` sets each budget's limit beside
          *     what the month spent against it (a parent's budget covers its subcategories), as
-         *     the page's variance bars do. Needs `khipu.transactions.read` (or `khipu.read`).
+         *     the page's variance bars do.
+         *     `daily_spent` is the month's Spent (`spending.spent`) added up day by day,
+         *     from the 1st to today for the running month and to the month's end once it
+         *     has ended. A refund makes it go down. The last point equals
+         *     `spending.spent`, except that the running month's Spent also counts rows
+         *     dated after today, which the days do not reach. It is `WITHHELD`, with the
+         *     reason, for a month that has not started and for one typed in as monthly
+         *     totals. Its `typical_month` is the same curve for a typical month (the
+         *     median, bucket by bucket, of up to three closed months) on every day of
+         *     this month. It is Spent, fixed plus day-to-day, so it is not the Overview's
+         *     `month_so_far.typical_month`, which is day-to-day alone.
+         *     Needs `khipu.transactions.read` (or `khipu.read`).
          */
         get: operations["getCashflow"];
         put?: never;
@@ -6737,12 +6749,13 @@ export interface components {
             /** Format: iso-4217 */
             base_currency: string;
             net_income: components["schemas"]["MoneyFigure"];
-            /** @description What went out, by bucket. `surplus` is net income less all of it. */
+            /** @description What went out, by bucket. `total` is all three, and `surplus` is net income less it. `spent` is `fixed` plus `variable`, without `invest`. */
             spending: {
                 fixed: components["schemas"]["MoneyFigure"];
                 invest: components["schemas"]["MoneyFigure"];
                 variable: components["schemas"]["MoneyFigure"];
                 total: components["schemas"]["MoneyFigure"];
+                spent: components["schemas"]["MoneyFigure"];
                 surplus: components["schemas"]["MoneyFigure"];
             };
             savings_rate: components["schemas"]["NumberFigure"];
@@ -6775,6 +6788,36 @@ export interface components {
             }[];
             /** @description Each budget against what this month spent, the most over first. Empty when no budget is set. */
             budget_variance: components["schemas"]["BudgetVariance"][];
+            daily_spent?: components["schemas"]["DailySpent"];
+        };
+        /** @description The month's Spent added up day by day. On `GET /cashflow-months/{month}` only, not in a range's `figures`. */
+        DailySpent: {
+            status: string;
+            /** @description Why there are no days. Present when `WITHHELD`. */
+            reason?: string;
+            /** @description One per day from the 1st, without gaps, each the Spent up to and including that day. Empty when `WITHHELD`. */
+            days: {
+                /**
+                 * Format: date
+                 * @example 2026-03-14
+                 */
+                date: string;
+                spent: components["schemas"]["Money"];
+            }[];
+            /** @description A typical month's Spent up to each day of this month, including days still to come. `WITHHELD` whenever the days are. */
+            typical_month: {
+                status: string;
+                /** @description Why there is no typical month. Present when `WITHHELD`. */
+                reason?: string;
+                days: {
+                    /**
+                     * Format: int32
+                     * @description Day of the month, from 1.
+                     */
+                    day: number;
+                    spent: components["schemas"]["Money"];
+                }[];
+            };
         };
         /** @description The closed months the figures cover, or why they cover none. */
         MoneyFlowWindow: {

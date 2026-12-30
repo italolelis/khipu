@@ -483,7 +483,7 @@ export async function computeFacts(
   const savingsRate = rateOf(total);
 
   const tight = whole
-    .filter((p) => { const b = bucketTotals(p); return b.fixed + b.variable > p.netIncome + 0.005; })
+    .filter((p) => bucketTotals(p).spent > p.netIncome + 0.005)
     .map((p) => p.id)
     .sort();
 
@@ -551,7 +551,7 @@ export async function computeFacts(
   /* --- #154 --- */
   const categoryRows: CategoryRow[] = (await scope.store.reports.categoryRows())
     .map((r) => ({ id: r.id, name: r.name, bucket: r.bucket, parentId: r.parentId }));
-  const spentTotal = t.fixed + t.variable;
+  const spentTotal = t.spent;
   const thisYear = spendByCategory(counted, categoryRows);
   const ranked = [...thisYear.totals.entries()]
     .filter(([, c]) => c.amount > 0.005)
@@ -560,7 +560,7 @@ export async function computeFacts(
   const top = ranked
     .map(([, c]) => ({ name: c.name, amount: round2(c.amount), share: spentTotal > 0 ? round2((c.amount / spentTotal) * 100) : 0 }));
   const biggestChange = changeOf(ranked, lastYearWindow, categoryRows);
-  const spentIn = (p: Period) => { const b = bucketTotals(p); return round2(b.fixed + b.variable); };
+  const spentIn = (p: Period) => round2(bucketTotals(p).spent);
   const monthSpend = [
     ...whole.map((p) => ({ month: p.id, amount: spentIn(p), partial: false })),
     ...(partial && !leftOut ? [{ month: partial.id, amount: spentIn(partial), partial: true }] : []),
@@ -581,7 +581,7 @@ export async function computeFacts(
     },
     money: {
       moneyIn: round2(total.netIncome),
-      spent: round2(t.fixed + t.variable),
+      spent: round2(t.spent),
       invested: round2(t.invest),
       savingsRate,
       lastYearSavingsRate,
@@ -601,8 +601,8 @@ export async function computeFacts(
     /* --- #158 --- */
     personality: personalityOf(
       savingsRate,
-      spendChangeOf(whole.map((p) => { const b = bucketTotals(p); return { month: p.id, spent: b.fixed + b.variable }; })),
-      investedShareOf({ moneyIn: total.netIncome, spent: t.fixed + t.variable, invested: t.invest }),
+      spendChangeOf(whole.map((p) => ({ month: p.id, spent: bucketTotals(p).spent }))),
+      investedShareOf({ moneyIn: total.netIncome, spent: t.spent, invested: t.invest }),
     ),
     /* --- end #158 --- */
     /* --- #155 --- */

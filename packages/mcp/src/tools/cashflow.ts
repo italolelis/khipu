@@ -28,6 +28,8 @@ export const CashflowMonth = z.object({
   net_income: MoneyFigure,
   spending: z.object({
     fixed: MoneyFigure, invest: MoneyFigure, variable: MoneyFigure, total: MoneyFigure, surplus: MoneyFigure,
+    /* Optional: a Khipu older than this server does not send it. */
+    spent: MoneyFigure.optional(),
   }),
   savings_rate: NumberFigure,
   net_sales: Money,
@@ -41,6 +43,15 @@ export const CashflowMonth = z.object({
     category_id: z.string().optional(), category: z.string(), bucket: z.string(), amount: Money, reconstructed: z.boolean(),
   })),
   budget_variance: z.array(BudgetVariance),
+  /* Optional: a Khipu older than this server does not send it, and a range never does. */
+  daily_spent: z.object({
+    status: z.string(), reason: z.string().optional(),
+    days: z.array(z.object({ date: z.string(), spent: Money })),
+    typical_month: z.object({
+      status: z.string(), reason: z.string().optional(),
+      days: z.array(z.object({ day: z.number().int(), spent: Money })),
+    }),
+  }).optional(),
 });
 
 const Output = z.object({ months: z.array(CashflowMonth) });
@@ -54,6 +65,8 @@ export const getCashflow = defineTool({
   description:
     "What came in, what went out by bucket (fixed, invest, variable) and by category, and what was left, for one month "
     + "(`month`, as YYYY-MM) or for the most recent months (`recent`, default 3, newest first). Give one of the two, not both. "
+    + "`spending.spent` is fixed plus variable; `spending.total` also includes invest. "
+    + "`daily_spent` is `spending.spent` added up day by day (to today for the running month), with `typical_month` the same curve for a typical month on every day of this one. "
     + "A month that has no cashflow is an error, never the nearest month. "
     + "`savings_rate` is WITHHELD, with the reason, when no income landed that month: dividing by nothing is not a rate of zero. "
     + "`spending.invest` is the month's share trades' buys minus sells (a month that sold more than it bought carries the shortfall forward); `net_sales` is what it sold over what it bought, which is neither income nor saving. "

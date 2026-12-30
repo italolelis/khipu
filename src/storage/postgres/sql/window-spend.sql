@@ -31,7 +31,15 @@ select
   t.description                    as "description",
   t.counterparty                   as "counterparty",
   -t.amount                        as "spent",
-  t.currency                       as "currency"
+  t.currency                       as "currency",
+  /* The four columns `./monthly-spend.sql` groups a line by, derived as it
+     derives them, so the daily series (#223) can net and key rows as the month does. */
+  coalesce(a.institution, 'other') as "institution",
+  c.id                             as "categoryId",
+  /* The WHERE keeps only the two spend Buckets, so `monthly-spend.sql`'s
+     broker-peer branches (`Into …`, `invest`) can never apply to a row here. */
+  coalesce(c.name, 'Uncategorised') as "category",
+  coalesce(c.bucket, 'variable')    as "bucket"
 from (
   select al.*, tx.movement
     from transaction_allocations al

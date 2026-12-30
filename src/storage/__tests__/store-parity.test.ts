@@ -2016,8 +2016,17 @@ test("THE WINDOW'S SPENDING LINES: money out in the spend Buckets, with its text
 
   const lines = await s.store.reports.windowSpend([], "2026-03-01", "2026-03-31");
   assert.deepEqual(lines, [
-    { date: "2026-03-01", description: "CAFE", counterparty: "Cafe Kante", spent: 12.5, currency: "EUR" },
+    { date: "2026-03-01", description: "CAFE", counterparty: "Cafe Kante", spent: 12.5, currency: "EUR",
+      institution: "parity", categoryId: food, category: "Food", bucket: "variable" },
   ]);
+
+  /* The line a row with no Category falls on, and an account with no institution (#223). */
+  const loose = await s.store.accounts.create({ name: "Loose", kind: "checking", currency: "EUR" });
+  await s.store.transactions.create({
+    accountId: loose.id, date: "2026-03-04", amount: -3, currency: "EUR", description: "KIOSK", externalId: `ws-${randomUUID()}`,
+  });
+  const after = await s.store.reports.windowSpend([], "2026-03-04", "2026-03-04");
+  assert.deepEqual(after.map((l) => [l.institution, l.categoryId, l.category, l.bucket]), [["other", null, "Uncategorised", "variable"]]);
 });
 /* --- end #155 --- */
 

@@ -673,6 +673,12 @@ toward saving and is already subtracted here, so a month can save a fifth of its
 income and leave nothing over.
 _Avoid_: Surplus, unallocated surplus, savings.
 
+**Spent**:
+A month's fixed and day-to-day spending, refunds netted, investing left out. It
+is what the month's living costs actually came to; Living costs names the same
+two buckets as a measure of what a month takes.
+_Avoid_: Expenses, outgoings, total spend (that includes investing).
+
 **Living costs**:
 Fixed costs and day-to-day spending: what it costs to live for a month, without
 investing. What an emergency fund is measured in, and what the runway is divided

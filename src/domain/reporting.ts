@@ -1962,7 +1962,8 @@ export interface Reporting {
   /* --- #155 --- */
   /**
    * Every fixed and variable spending line dated in `[from, through]`, one per
-   * allocation, in its own currency (#155, the Wrapped merchant card).
+   * allocation, in its own currency (#155, the Wrapped merchant card; #223, the
+   * daily Spent series).
    *
    * THE SAME LINES `monthlySpend` CALLS SPENDING, ungrouped, with the text they
    * were printed with, because the merchant is decided by `merchantKey` in
@@ -1982,6 +1983,11 @@ export type WindowSpendLine = {
   /** Positive for money out; a refund on a credit card is negative. In `currency`, unconverted. */
   spent: number;
   currency: string;
+  /** The account's institution or `other`, and the category line it falls on, as `monthlySpend` derives them. */
+  institution: string;
+  categoryId: string | null;
+  category: string;
+  bucket: "fixed" | "variable";
 };
 /* --- end #155 --- */
 

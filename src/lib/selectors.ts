@@ -55,6 +55,8 @@ export type BucketTotals = {
   invest: number;
   variable: number;
   spend: number;
+  /** Fixed plus Day-to-day, the Overview's Spent. Not `spend`, which includes Invested. */
+  spent: number;
   surplus: number;
 };
 
@@ -62,7 +64,7 @@ export function bucketTotals(period: Period): BucketTotals {
   const t = { fixed: 0, invest: 0, variable: 0 };
   for (const l of period.lines) t[l.bucket] += l.amount;
   const spend = t.fixed + t.invest + t.variable;
-  return { ...t, spend, surplus: period.netIncome - spend };
+  return { ...t, spend, spent: t.fixed + t.variable, surplus: period.netIncome - spend };
 }
 
 /* ---------------------------------------------------------------------------
