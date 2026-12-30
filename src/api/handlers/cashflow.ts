@@ -48,7 +48,7 @@ function monthToWire({ period: p, metrics: m, variance, currency: cur }: MonthFi
     spending: {
       fixed: moneyFigure(m.fixed, cur), invest: moneyFigure(m.invest, cur),
       variable: moneyFigure(m.variable, cur), total: moneyFigure(m.spend, cur),
-      surplus: moneyFigure(m.surplus, cur),
+      spent: moneyFigure(m.spent, cur), surplus: moneyFigure(m.surplus, cur),
     },
     savings_rate: numberFigure(m.savingsWithheld ? { withheld: m.savingsWithheld } : m.savingsRate),
     net_sales: money(p.netSales ?? 0, cur),

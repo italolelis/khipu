@@ -11714,8 +11714,8 @@ components:
           $ref: "#/components/schemas/MoneyFigure"
         spending:
           type: object
-          description: What went out, by bucket. `surplus` is net income less all of it.
-          required: [fixed, invest, variable, total, surplus]
+          description: What went out, by bucket. `total` is all three, and `surplus` is net income less it. `spent` is `fixed` plus `variable`, without `invest`.
+          required: [fixed, invest, variable, total, spent, surplus]
           properties:
             fixed:
               $ref: "#/components/schemas/MoneyFigure"
@@ -11724,6 +11724,8 @@ components:
             variable:
               $ref: "#/components/schemas/MoneyFigure"
             total:
+              $ref: "#/components/schemas/MoneyFigure"
+            spent:
               $ref: "#/components/schemas/MoneyFigure"
             surplus:
               $ref: "#/components/schemas/MoneyFigure"

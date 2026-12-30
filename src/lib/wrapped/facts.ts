@@ -483,7 +483,7 @@ export async function computeFacts(
   const savingsRate = rateOf(total);
 
   const tight = whole
-    .filter((p) => { const b = bucketTotals(p); return b.fixed + b.variable > p.netIncome + 0.005; })
+    .filter((p) => bucketTotals(p).spent > p.netIncome + 0.005)
     .map((p) => p.id)
     .sort();
 
@@ -560,7 +560,7 @@ export async function computeFacts(
   const top = ranked
     .map(([, c]) => ({ name: c.name, amount: round2(c.amount), share: spentTotal > 0 ? round2((c.amount / spentTotal) * 100) : 0 }));
   const biggestChange = changeOf(ranked, lastYearWindow, categoryRows);
-  const spentIn = (p: Period) => { const b = bucketTotals(p); return round2(b.fixed + b.variable); };
+  const spentIn = (p: Period) => round2(bucketTotals(p).spent);
   const monthSpend = [
     ...whole.map((p) => ({ month: p.id, amount: spentIn(p), partial: false })),
     ...(partial && !leftOut ? [{ month: partial.id, amount: spentIn(partial), partial: true }] : []),
@@ -601,7 +601,7 @@ export async function computeFacts(
     /* --- #158 --- */
     personality: personalityOf(
       savingsRate,
-      spendChangeOf(whole.map((p) => { const b = bucketTotals(p); return { month: p.id, spent: b.fixed + b.variable }; })),
+      spendChangeOf(whole.map((p) => ({ month: p.id, spent: bucketTotals(p).spent }))),
       investedShareOf({ moneyIn: total.netIncome, spent: t.fixed + t.variable, invested: t.invest }),
     ),
     /* --- end #158 --- */

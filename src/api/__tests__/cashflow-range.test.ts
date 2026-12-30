@@ -139,3 +139,26 @@ test("the money flow needs khipu.read, not only the transactions", async () => {
   const narrow = await tokenFor(ctx.scope, ["khipu.transactions.read"]);
   assert.equal((await callApi("GET", "/api/money-flow", { headers: narrow })).status, 403);
 });
+
+type Spending = Record<"fixed" | "invest" | "variable" | "total" | "spent", Fig>;
+
+test("A MONTH'S SPENT IS FIXED PLUS DAY-TO-DAY, the Overview's Spent for that month, alone or in a range", async () => {
+  const r = await callApi("GET", `/api/cashflow-months?from=${ids[11]!}&to=${ids[0]!}`, { headers });
+  const months = items(r.body).map((m) => m.figures!);
+  let invested = 0, compared = 0;
+  for (const m of months) {
+    const s = m.spending as Spending;
+    assert.equal(s.spent.status, "KNOWN", m.id);
+    assert.ok(Math.abs(amount(s.spent) as number - ((amount(s.fixed) as number) + (amount(s.variable) as number))) < 0.005, m.id);
+    if ((amount(s.invest) as number) > 0) invested++;
+    const flow = (await callApi("GET", `/api/money-flow?from=${m.id}&to=${m.id}`, { headers })).body as Flow;
+    /* A running month is in no window, and one left out of it has no typical month. */
+    const theirs = flow.typical_month.spent;
+    if (theirs.status !== "KNOWN") continue;
+    compared++;
+    /* The flow is in whole units; the month is to the cent. */
+    assert.equal(Math.round(amount(s.spent) as number), amount(theirs), m.id);
+  }
+  assert.ok(invested > 0, "precondition: some month invested, so spent and total differ");
+  assert.ok(compared >= 10, `precondition: closed months were compared (${compared})`);
+});

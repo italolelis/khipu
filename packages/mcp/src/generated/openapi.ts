@@ -6737,12 +6737,13 @@ export interface components {
             /** Format: iso-4217 */
             base_currency: string;
             net_income: components["schemas"]["MoneyFigure"];
-            /** @description What went out, by bucket. `surplus` is net income less all of it. */
+            /** @description What went out, by bucket. `total` is all three, and `surplus` is net income less it. `spent` is `fixed` plus `variable`, without `invest`. */
             spending: {
                 fixed: components["schemas"]["MoneyFigure"];
                 invest: components["schemas"]["MoneyFigure"];
                 variable: components["schemas"]["MoneyFigure"];
                 total: components["schemas"]["MoneyFigure"];
+                spent: components["schemas"]["MoneyFigure"];
                 surplus: components["schemas"]["MoneyFigure"];
             };
             savings_rate: components["schemas"]["NumberFigure"];
