@@ -57,7 +57,9 @@ test("A RANGE CARRIES EACH MONTH'S FIGURES, the same as reading that month alone
   assert.deepEqual(got.map((m) => m.id), ids.slice(0, 12), "newest first, both ends included");
   for (const m of got) {
     const one = await callApi("GET", `/api/cashflow-months/${m.id}`, { headers });
-    assert.deepEqual(m.figures, one.body, m.id);
+    /* `daily_spent` is on the single month only (#223). */
+    const { daily_spent: _days, ...alone } = one.body as Record<string, unknown>;
+    assert.deepEqual(m.figures, alone, m.id);
     assert.equal(m.coverage, (one.body as Item).coverage);
     assert.equal(m.coverage_note, (one.body as Item).coverage_note);
   }

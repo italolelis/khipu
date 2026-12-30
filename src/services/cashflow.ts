@@ -40,6 +40,8 @@ import { allPeriods, monthIndex, periodFor, type MonthRef } from "@/db/rollup";
 import { baselineFor } from "@/lib/baseline-read";
 import type { YearTotals } from "@/lib/baseline";
 import { paceOf, pickMonth, type Pace } from "@/lib/cashflow-month";
+import type { DailySpent } from "@/lib/daily-spent";
+import { dailySpentFor } from "@/lib/daily-spent-read";
 import { today as clockToday } from "@/lib/clock";
 import { listCategories } from "@/lib/categories";
 import { moneyFlowWindow } from "@/lib/money-flow-read";
@@ -105,6 +107,8 @@ export type CashflowData = {
   committedSources: string[];
   /** The month still running, as one line. Month reading only, and absent when none is running. */
   pace?: Pace;
+  /** The month's Spent day by day (#223), when `daily` asked for it and `month` names it. */
+  daily?: DailySpent;
   /** The last Closed month (`baseline()`), which the month picker marks the months after. Month reading only. */
   closedThrough?: string;
   /** Trend reading only. */
@@ -124,6 +128,8 @@ export const getCashflow = defineOperation({
     /** Skip the forward outlook, the Category tree and the pace, which only the page draws. */
     lean?: boolean;
     reading?: CashflowReading;
+    /** Also the month's Spent day by day, which no page draws, so no page pays for its read. */
+    daily?: boolean;
   }): Promise<CashflowData> => {
     const reading = input.reading ?? "month";
     /* Validated, not trusted: `pickMonth` falls back to the last closed month, so
@@ -184,12 +190,17 @@ export const getCashflow = defineOperation({
        caps its whole area, so variance rolls Subcategories up through it. */
     const tree = await listCategories(ctx.scope);
     const figures = period ? figuresOf(period, data, tree) : undefined;
+    /* Only for the month that was asked for: a clamped one is refused by the caller. */
+    const daily = input.daily && period && period.id === asked
+      ? await dailySpentFor(ctx.scope, { period, baselineIds: b.months, base: data.meta.currency, today })
+      : undefined;
     return {
       data, months, period, metrics: figures?.metrics,
       variance: figures?.variance ?? [],
       categories: input.lean ? [] : tree,
       committed: [], committedExcluded: [], committedSources: [],
       ...(pace ? { pace } : {}),
+      ...(daily ? { daily } : {}),
       ...(b.closedThrough ? { closedThrough: b.closedThrough } : {}),
     };
   },

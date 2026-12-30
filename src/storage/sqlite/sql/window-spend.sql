@@ -1,5 +1,7 @@
 -- Every spending line in a window, one row per allocation, unconverted. SQLite.
 --
+-- READ BY THE DAILY SPENT SERIES (#223) TOO.
+--
 -- WHAT THE WRAPPED MERCHANT CARD GROUPS (#155). A merchant is decided in
 -- TypeScript, by `merchantKey` in `src/lib/subscriptions/normalise.ts`, which no
 -- SQL expression can reproduce; so this read hands back the lines and the text
@@ -27,7 +29,21 @@ select
   t.description                    as "description",
   t.counterparty                   as "counterparty",
   -t.amount                        as "spent",
-  t.currency                       as "currency"
+  t.currency                       as "currency",
+  /* The four columns `./monthly-spend.sql` groups a line by, derived as it
+     derives them, so the daily series (#223) can net and key rows as the month does. */
+  coalesce(a.institution, 'other') as "institution",
+  c.id                             as "categoryId",
+  case
+    when c.name is not null then c.name
+    when peer.kind in ('brokerage', 'pension') then 'Into ' || peer.name
+    else 'Uncategorised'
+  end                              as "category",
+  case
+    when c.bucket is not null then c.bucket
+    when peer.kind in ('brokerage', 'pension') then 'invest'
+    else 'variable'
+  end                              as "bucket"
 from (
   select al.*, tx.movement
     from transaction_allocations al
