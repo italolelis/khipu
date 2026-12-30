@@ -243,3 +243,40 @@ test("A MONTH SUMMARISED FROM OTHER MONTHS is withheld", async () => {
   assert.equal(d.status, "WITHHELD");
   assert.match(d.reason!, /worked out/);
 });
+
+/* January to March, so the typical month is checked against the same rule. */
+const endsOnSpent = (m: Month) =>
+  assert.equal(m.daily_spent.days.at(-1)!.spent.amount, Math.round(m.spending.spent.value.amount * 100) / 100);
+
+test("A SOURCE WHOSE SHARE IS UNDER HALF A CENT is still in the month, so it is in the days", async () => {
+  const r = await reader();
+  await r.scope.shared.fx.record([{ quote: "JPY", date: "2026-03-01", rate: 250 }]);
+  const food = await category(r.scope, "Food", "variable");
+  await (await seeder(r.scope, "a"))("2026-03-02", -1, food, "JPY");
+  await (await seeder(r.scope, "b"))("2026-03-02", -251, food, "JPY");
+  await (await seeder(r.scope, "c"))("2026-03-02", -10, food);
+  const m = await month(r, "2026-03");
+  assert.equal(m.spending.spent.value.amount, 11.01);
+  endsOnSpent(m);
+});
+
+test("A CATEGORY NAMED LIKE THE NET SALES LINE is left out of the days as it is out of Spent", async () => {
+  const r = await reader();
+  const row = await seeder(r.scope);
+  await row("2026-03-02", -100, await category(r.scope, "Investments, net of sales", "variable"));
+  await row("2026-03-03", -10);
+  const m = await month(r, "2026-03");
+  assert.equal(m.spending.spent.value.amount, 10);
+  endsOnSpent(m);
+});
+
+test("A ROW DATED PAST ITS MONTH'S END is drawn on the last day", async () => {
+  const r = await reader();
+  const row = await seeder(r.scope);
+  await row("2026-02-10", -10);
+  await row("2026-02-30", -100);
+  const m = await month(r, "2026-02");
+  assert.equal(m.spending.spent.value.amount, 110);
+  assert.equal(on(m.daily_spent, "2026-02-27"), 10);
+  assert.equal(on(m.daily_spent, "2026-02-28"), 110);
+});

@@ -157,7 +157,7 @@ export function totalsOfMonths(
 /** How many closed months the year totals reach back. */
 export const YEAR_MONTHS = 12;
 
-const median = (xs: number[]) => {
+export const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b), mid = Math.floor(s.length / 2);
   return s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
 };

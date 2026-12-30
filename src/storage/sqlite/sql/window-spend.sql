@@ -34,16 +34,10 @@ select
      derives them, so the daily series (#223) can net and key rows as the month does. */
   coalesce(a.institution, 'other') as "institution",
   c.id                             as "categoryId",
-  case
-    when c.name is not null then c.name
-    when peer.kind in ('brokerage', 'pension') then 'Into ' || peer.name
-    else 'Uncategorised'
-  end                              as "category",
-  case
-    when c.bucket is not null then c.bucket
-    when peer.kind in ('brokerage', 'pension') then 'invest'
-    else 'variable'
-  end                              as "bucket"
+  /* The WHERE keeps only the two spend Buckets, so `monthly-spend.sql`'s
+     broker-peer branches (`Into …`, `invest`) can never apply to a row here. */
+  coalesce(c.name, 'Uncategorised') as "category",
+  coalesce(c.bucket, 'variable')    as "bucket"
 from (
   select al.*, tx.movement
     from transaction_allocations al

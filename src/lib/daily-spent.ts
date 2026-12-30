@@ -17,7 +17,9 @@
    PURE. The rows, the rates and the rollup's periods are handed in.
 --------------------------------------------------------------------------- */
 import type { WindowSpendLine } from "@/domain/store";
+import { median } from "@/lib/baseline";
 import { convert, type FxRates } from "@/lib/money/currency";
+import { NET_SALES_LINE } from "@/lib/net-sales";
 import type { Period } from "@/lib/schema";
 import { round2 } from "@/lib/utils";
 
@@ -33,6 +35,10 @@ const NOT_STARTED = "this month has not started";
 const SUMMARY = "this month is a summary worked out from other months, not a record of days";
 const TYPED = "this month's spending was typed in from a statement as monthly totals, so it has no dates";
 const NONE_CLOSED = "no month has closed yet, so there is no typical month";
+
+/* The rollup keeps any group summing above zero, however small. The margin only
+   drops the float residue of a group refunded in full. */
+const RESIDUE = 1e-9;
 
 const daysIn = (month: string) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
 
@@ -60,6 +66,8 @@ function curveOf(period: Period, rows: WindowSpendLine[], base: string, rates: F
   const groups = new Map<string, { sum: number; rows: Array<{ row: WindowSpendLine; amount: number }> }>();
   for (const row of rows) {
     if (!row.date.startsWith(period.id) || covered.has(row.institution)) continue;
+    /* The rollup takes this name for its own trade line and adds no row under it. */
+    if (row.category === NET_SALES_LINE) continue;
     /* A row with no rate is in no figure; the month's coverage note counts it. */
     const amount = convert(row.spent, row.currency, base, row.date, rates);
     if (amount === null) continue;
@@ -75,13 +83,14 @@ function curveOf(period: Period, rows: WindowSpendLine[], base: string, rates: F
   const buckets = new Map(period.lines.map((l) => [l.categoryId ?? l.category, l.bucket]));
   const lines = new Map<string, { bucket: string; perDay: number[] }>();
   for (const group of groups.values()) {
-    if (round2(group.sum) <= 0) continue;
+    if (group.sum <= RESIDUE) continue;
     for (const { row, amount } of group.rows) {
       const key = row.categoryId ?? row.category;
       const line = lines.get(key)
         ?? { bucket: buckets.get(key) ?? row.bucket, perDay: new Array<number>(length).fill(0) };
       lines.set(key, line);
-      line.perDay[Number(row.date.slice(8, 10)) - 1]! += amount;
+      /* A date past the month's end (2026-02-30) is in the month, so on its last day. */
+      line.perDay[Math.min(Number(row.date.slice(8, 10)), length) - 1]! += amount;
     }
   }
 
@@ -97,11 +106,6 @@ function curveOf(period: Period, rows: WindowSpendLine[], base: string, rates: F
   }
   return curve;
 }
-
-const median = (xs: number[]) => {
-  const s = [...xs].sort((a, b) => a - b), mid = Math.floor(s.length / 2);
-  return s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
-};
 
 /**
  * `period`'s Spent to each day, and a typical month's on the same days.

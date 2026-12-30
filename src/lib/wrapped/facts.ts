@@ -551,7 +551,7 @@ export async function computeFacts(
   /* --- #154 --- */
   const categoryRows: CategoryRow[] = (await scope.store.reports.categoryRows())
     .map((r) => ({ id: r.id, name: r.name, bucket: r.bucket, parentId: r.parentId }));
-  const spentTotal = t.fixed + t.variable;
+  const spentTotal = t.spent;
   const thisYear = spendByCategory(counted, categoryRows);
   const ranked = [...thisYear.totals.entries()]
     .filter(([, c]) => c.amount > 0.005)
@@ -581,7 +581,7 @@ export async function computeFacts(
     },
     money: {
       moneyIn: round2(total.netIncome),
-      spent: round2(t.fixed + t.variable),
+      spent: round2(t.spent),
       invested: round2(t.invest),
       savingsRate,
       lastYearSavingsRate,
@@ -602,7 +602,7 @@ export async function computeFacts(
     personality: personalityOf(
       savingsRate,
       spendChangeOf(whole.map((p) => ({ month: p.id, spent: bucketTotals(p).spent }))),
-      investedShareOf({ moneyIn: total.netIncome, spent: t.fixed + t.variable, invested: t.invest }),
+      investedShareOf({ moneyIn: total.netIncome, spent: t.spent, invested: t.invest }),
     ),
     /* --- end #158 --- */
     /* --- #155 --- */

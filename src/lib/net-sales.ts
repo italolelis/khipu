@@ -18,6 +18,10 @@ import { money } from "@/lib/format";
    them end up claiming a sale is income.
 --------------------------------------------------------------------------- */
 
+/** The line a month's share buying is filed under. The rollup matches on it, so it
+    takes any row under that name for its own. */
+export const NET_SALES_LINE = "Investments, net of sales";
+
 /** The note that goes beside a savings rate whose period sold more than it bought. */
 export function netSalesNote(amount: number, currency: string): string {
   return `Net sales ${money(Math.round(amount), currency)}, not counted as income or saving.`;

@@ -8,7 +8,7 @@ import { isKnownCurrency, normaliseCurrency, PIVOT } from "@/lib/money/currency"
 import { money } from "@/lib/format";
 import { round2 } from "@/lib/utils";
 import { INVESTMENT_INSTITUTION_LIST } from "@/lib/transfers";
-import { netTradesByMonth, type TradeDay } from "@/lib/net-sales";
+import { NET_SALES_LINE, netTradesByMonth, type TradeDay } from "@/lib/net-sales";
 
 /* ---------------------------------------------------------------------------
    One period per month, composed from every source.
@@ -365,7 +365,7 @@ export async function mergedPeriods(
      scanning every spend row for every month. */
   const tradeDays: TradeDay[] = [];
   for (const r of txSpend) {
-    if (r.category !== "Investments, net of sales" || coverage(r.month).covered.has(r.institution)) continue;
+    if (r.category !== NET_SALES_LINE || coverage(r.month).covered.has(r.institution)) continue;
     tradeDays.push({ day: r.day ?? `${r.month}-01`, net: r.amount ?? 0 });
   }
   const tradeFigures = netTradesByMonth(tradeDays);
@@ -483,13 +483,13 @@ export async function mergedPeriods(
     const additive = [...txSources].filter((src) => !covered.has(src));
     const trade = tradeFigures.get(month) ?? { amount: 0, netSales: 0 };
     const netSales = trade.netSales;
-    if (trade.amount > 0.005) add("Investments, net of sales", "invest", trade.amount);
+    if (trade.amount > 0.005) add(NET_SALES_LINE, "invest", trade.amount);
     for (const r of txSpend) {
       /* A GROUP KEPT ONLY TO BE COUNTED IS NOT A LINE. Its amount is NULL — every
          row in it was unconvertible — and adding it would put a category on the
          chart with no figure in it, or worse, NaN through the arithmetic below.
          The coverage note is where it is accounted for. */
-      if (r.amount == null || r.category === "Investments, net of sales") continue;
+      if (r.amount == null || r.category === NET_SALES_LINE) continue;
       if (r.month !== month || !additive.includes(r.institution)) continue;
       if (r.amount > 0) add(r.category, r.bucket, r.amount, r.categoryId);
     }
