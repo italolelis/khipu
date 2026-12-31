@@ -59,7 +59,7 @@ export function ReportedPensions({ pensions, currency }: { pensions: Pension[]; 
     >
       {flash && <Callout variant="info">{flash}</Callout>}
       {pensions.length === 0
-        ? <p className="text-[12.5px] text-muted-foreground">None recorded.</p>
+        ? <p className="text-base text-muted-foreground">None recorded.</p>
         : <div className="flex flex-col gap-3">
             {pensions.map((p) => (
               <div
@@ -67,15 +67,15 @@ export function ReportedPensions({ pensions, currency }: { pensions: Pension[]; 
                 className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-xl bg-surface-2 px-4 py-3.5"
               >
                 <div className="flex flex-col gap-0.5">
-                  <span className="text-[13.5px] font-medium">{p.name}</span>
-                  <span className="text-[11.5px] text-muted-foreground">
+                  <span className="text-base font-medium">{p.name}</span>
+                  <span className="text-sm text-muted-foreground">
                     reported{p.kind ? ` · ${p.kind}` : ""}
                   </span>
                 </div>
-                <div className="flex items-center gap-3">
-                  <span className="flex flex-col items-end text-[13.5px] tabular-nums">
+                <div className="flex items-center gap-3 max-sm:w-full">
+                  <span className="flex flex-col text-base tabular-nums max-sm:flex-1 sm:items-end">
                     <strong><Money n={p.currentValue} currency={currency} /></strong>
-                    <span className="text-[11.5px] text-muted-foreground">
+                    <span className="text-sm text-muted-foreground">
                       {p.valueDate ? <>as of <Dt iso={p.valueDate} /></> : "no date given"}
                     </span>
                   </span>
@@ -91,7 +91,7 @@ export function ReportedPensions({ pensions, currency }: { pensions: Pension[]; 
           </div>}
       {removing && (
         <div className="mt-3 flex flex-wrap items-center gap-2.5 border-t border-border pt-3">
-          <span className="text-[12.5px]">Remove {removing.name}?</span>
+          <span className="text-base">Remove {removing.name}?</span>
           <Button size="sm" variant="destructive" onClick={remove} disabled={pending}>
             {pending ? "Removing…" : "Remove"}
           </Button>
