@@ -975,9 +975,32 @@ test.describe("navigation", () => {
     test.skip(bare, "no trade history imported — nothing to chart");
     await expect(page.getByText("Time-weighted return")).toBeVisible();
     await expect(page.getByText("Value and money paid in")).toBeVisible();
-    await expect(page.getByText("Growth, rebased to 100")).toBeVisible();
-    // The library draws after the page has loaded, so this waits for the second line.
-    await expect(page.locator("svg path[stroke-width='2']").nth(1)).toBeAttached();
+    /* TWO CHARTS, EACH WITH A DRAWN LINE. Counted by the charts' own line labels
+       (`data-line`), which arrive with the page, and by a path of real length: a label
+       over an empty plot would satisfy the first alone. */
+    expect(await page.locator("[data-line]").count(), "fewer than two lines are named").toBeGreaterThan(1);
+    const drawn = await page.locator("main svg path").evaluateAll(
+      (els) => els.filter((e) => (e as SVGPathElement).getTotalLength() > 100).length);
+    expect(drawn, "a chart has no line in it").toBeGreaterThan(1);
+  });
+
+  test("tiles in one row are one height, whatever their notes @responsive", async ({ page }) => {
+    /* A TILE'S NOTE MAY RUN TO ONE LINE OR TWO, and the row must not show it: a one-line
+       tile was once left shorter than its neighbour, and the owner saw it on screen before
+       anything here did. Rows are found by their top edge, so this holds for a row of four
+       and for a list on a phone alike. On Returns, whose three tiles have the notes most
+       unlike each other; the Overview, where this began, has no tiles now (ADR-0048). */
+    await page.goto("/portfolio/returns");
+    await page.waitForLoadState("domcontentloaded");
+    await settled(page, /Time-weighted return|No return history yet|No holdings yet/);
+    const boxes = await page.locator('[data-slot="stat"]').evaluateAll((els) => els.map((e) => {
+      const r = e.getBoundingClientRect();
+      return { top: Math.round(r.top), height: Math.round(r.height) };
+    }));
+    test.skip(boxes.length < 2, "no trade history imported — no row of tiles to measure");
+    for (const [top, row] of Map.groupBy(boxes, (b) => b.top)) {
+      expect(new Set(row.map((b) => b.height)).size, `the tiles in the row at y=${top} differ in height`).toBe(1);
+    }
   });
 
   test("the monthly matrix agrees with itself, and leaves blanks blank @responsive", async ({ page }) => {
@@ -1024,20 +1047,11 @@ test.describe("navigation", () => {
     const matrix = page.locator('[data-slot="card"]').filter({ hasText: "Monthly returns" });
     test.skip(!(await matrix.first().isVisible()), "no trade history imported — no months to show");
 
-    /* SCOPE, ON THE TABLE, IN WORDS — and it matters MORE now that the table has a
-       screen of its own, not less. The two scopes used to share one view: the charts
-       were moved by a chart range and this was not, so the table had to say which
-       it was. On its own screen a reader arrives with no range control in sight and could
-       reasonably assume the last one they touched still applies. It says so either
-       way, which is why this assertion stayed here while the two below it moved to
-       the Returns view where their subjects now live. */
-    await expect(matrix).toContainText("since inception");
-    /* NOT `toContainText("not")`, which was the first version of this line and
-       proved nothing — a substring match that "cannot" and "nothing" both satisfy.
-       The claim is that the table disclaims a control on ANOTHER screen, so the
-       assertion has to be the disclaimer. */
-    await expect(matrix, "the table no longer disclaims the Returns chart range")
-      .toContainText(/not.{0,20}moved by that view/s);
+    /* SCOPE, ON THE TABLE, IN WORDS. The charts on Returns follow a range and this does not,
+       and a reader arriving here could assume the last range they touched still applies. The
+       heading says which it is; it used to say which it was not, about a control on
+       another tab. */
+    await expect(matrix.getByText("Monthly returns, since inception")).toBeVisible();
 
     const rows = matrix.locator("tbody tr");
     expect(await rows.count(), "no year rows").toBeGreaterThan(0);
@@ -1152,14 +1166,11 @@ test.describe("navigation", () => {
     test.skip(!(await risk.first().isVisible()), "no trade history imported — no risk to report");
     await expect(risk).toHaveCount(2);
 
-    /* THE TWO SCOPES ON THIS SCREEN, and these assertions moved here from the matrix
-       test when the matrix moved to its own reading. The tiles beside the chart say
-       the chart range does not move them; the one figure it DOES move — the benchmark
-       badge — names the window it used. Both are statements about THIS view, and
-       asserting them from a test whose subject is a table on another screen was only
-       ever an accident of them having shared one. */
-    await expect(page.getByText(/chart range reshapes the curve/)).toBeVisible();
-    await expect(page.getByText(/(ahead of|behind).*over the whole history/)).toBeVisible();
+    /* THE TWO SCOPES ON THIS SCREEN. The risk figures have a section of their own that says
+       the range does not move them, and the one figure it DOES move, the comparison with the
+       benchmark, names the window it used, in its heading. */
+    await expect(page.getByText(/Since your first trade, whatever range the charts show/)).toBeVisible();
+    await expect(page.getByText(/^(Ahead of|Behind) .* over the whole history$/)).toBeVisible();
 
     const lines = await risk.allInnerTexts();
     let label = "";
@@ -1218,7 +1229,9 @@ test.describe("navigation", () => {
        asking why, not a silent pass. */
     const worst = page.getByText(/Worst day/).first();
     await expect(worst).toBeVisible();
-    const line = await worst.evaluate((el) => el.closest("div")!.textContent ?? "");
+    // The line is a paragraph of its own now; its nearest `div` is the whole section.
+    const line = await worst.textContent() ?? "";
+    expect(line, "the line reports both days").toMatch(/Worst day.*best day/);
     // Against the label the comparison actually used, not a list of index names
     // this test would have to be edited to keep current.
     expect(label, "no benchmark label was captured above").not.toBe("");
@@ -1527,7 +1540,7 @@ test.describe("navigation", () => {
       /* `data-settled` lands once the answer for this range, or its failure, has
          arrived; the drawing follows a render later, so it is waited for on its
          own. Only when none draws is a stated reason accepted. */
-      const drawn = await chart.locator(".recharts-surface").waitFor({ state: "visible", timeout: 10_000 })
+      const drawn = await chart.locator("[data-line]").first().waitFor({ state: "visible", timeout: 10_000 })
         .then(() => true, () => false);
       if (!drawn) {
         await expect(chart.getByText(/No line yet|waiting for/i).first(), `${key}: neither a line nor a reason`)
@@ -1537,10 +1550,9 @@ test.describe("navigation", () => {
       expect(text, `${key}: unprintable value on screen`).not.toMatch(/NaN|undefined|Infinity/);
       /* React prints an undefined tick as nothing, so the scan above cannot see
          a missing axis wording. A drawn line must label its time axis. */
-      if (await chart.locator(".recharts-surface").count() > 0) {
-        const tick = chart.locator(".recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value");
-        await expect(tick.first(), `${key}: the time axis has ticks`).toBeVisible();
-        const ticks = (await tick.allTextContents()).map((t) => t.trim());
+      if (drawn) {
+        const ticks = (await chart.locator('[data-slot="time-axis"] > span').allTextContents()).map((t) => t.trim());
+        expect(ticks.length, `${key}: the time axis has no ticks`).toBeGreaterThan(1);
         expect(ticks.filter((t) => t === ""), `${key}: blank axis ticks`).toEqual([]);
       }
     }
@@ -1549,7 +1561,7 @@ test.describe("navigation", () => {
   test("Returns offers Day, Week, Month, Year and All and answers each without NaN", async ({ page }) => {
     /* STRUCTURE, NEVER FIGURES: the history is the owner's. React prints an
        undefined label as nothing, so the NaN scan alone cannot see a missing
-       legend name; a drawn chart must therefore NAME both of its lines, and a
+       legend name; each drawn chart must therefore NAME its line, and a
        short window with too little history must say so instead. */
     test.setTimeout(45_000);
     await page.goto("/portfolio/returns");
@@ -1568,11 +1580,12 @@ test.describe("navigation", () => {
     for (const [i, name] of ["Day", "Week", "Month", "Year", "All"].entries()) {
       await buttons.nth(i).click();
       await expect(buttons.nth(i), `${name}: pressed`).toHaveAttribute("aria-pressed", "true");
-      const chart = page.locator("main .recharts-surface");
+      const chart = page.locator("main [data-line]");
       await expect(chart.or(reason).first(), `${name}: neither a chart nor a reason`).toBeVisible();
       if (await reason.count() === 0) {
-        await expect(page.getByText("Portfolio value").first(), `${name}: value legend`).toBeVisible();
-        await expect(page.getByText("Portfolio (time-weighted)").first(), `${name}: growth legend`).toBeVisible();
+        const names = (await chart.locator("dt").allTextContents()).map((t) => t.trim());
+        expect(names, `${name}: a line without its name`).toEqual(expect.arrayContaining(["Worth", "Your investments"]));
+        expect(names.filter((t) => t === ""), `${name}: a line with a blank name`).toEqual([]);
       }
       const text = await page.locator("main").innerText();
       expect(text, `${name}: unprintable value on screen`).not.toMatch(/NaN|undefined|Infinity/);
@@ -3519,28 +3532,38 @@ test.describe("privacy mode", () => {
     expect(mc, `${grantPath}: no marked amounts found`).toBeGreaterThan(0);
   });
 
-  for (const path of ["/", "/cashflow", "/portfolio"]) {
-    test(`${path}: chart tooltips stay private @mutates @responsive`, async ({ page }) => {
+  /* POINTING AT A CHART PUTS NEW FIGURES ON THE PAGE, and each kind does it its own way: a
+     month column writes its parts under the drawing, a line moves its labels to the
+     crosshair's day, and the flow opens a tooltip. The sweep above reads a page at rest,
+     so it sees none of them. One route per kind; `MARK` is what is pointed at. */
+  for (const { path, mark, view } of [
+    { path: "/", mark: "[data-month]" },
+    { path: "/cashflow", mark: ".recharts-wrapper", view: "Cords" },
+    { path: "/portfolio/returns", mark: '[data-slot="plot"]' },
+  ] as { path: string; mark: string; view?: string }[]) {
+    test(`${path}: what a chart says under the pointer stays private @mutates @responsive`, async ({ page }) => {
       await page.goto(path);
-      const charts = page.locator(".recharts-wrapper");
+      await page.waitForLoadState("domcontentloaded");
+      if (view) await page.getByRole("main").getByRole("button", { name: view, exact: true }).click();
+      const charts = page.locator(`main ${mark}`);
       await expect(charts.first()).toBeVisible();
-      let shown = 0;
-      for (const chart of await charts.all()) {
+      const words = () => page.locator("main").evaluate((m) => m.textContent);
+      const rest = await words();
+      let answered = 0;
+      for (const chart of (await charts.all()).slice(-6)) {
         await chart.scrollIntoViewIfNeeded();
         const box = await chart.boundingBox();
         if (!box) continue;
-        for (const fraction of [0.15, 0.35, 0.65, 0.85]) {
+        for (const fraction of [0.15, 0.5, 0.85]) {
           await page.mouse.move(box.x + box.width * fraction, box.y + box.height * 0.5);
-          const tooltip = page.locator('.recharts-tooltip-wrapper').filter({ visible: true });
-          const opened = await tooltip.first().waitFor({ state: "visible", timeout: 250 })
-            .then(() => true).catch(() => false);
-          if (opened) {
-            shown++;
-            await assertPrivatePage(page, `${path} with a chart tooltip open`);
-          }
+          // Reads the DOM after the frame the move caused, not the frame before it.
+          await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+          if ((await words()) === rest) continue;
+          answered++;
+          await assertPrivatePage(page, `${path} with the pointer on a chart`);
         }
       }
-      expect(shown, `${path}: no tooltip was exercised`).toBeGreaterThan(0);
+      expect(answered, `${path}: pointing at the chart changed nothing, so nothing was checked`).toBeGreaterThan(0);
     });
   }
 

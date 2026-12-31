@@ -124,7 +124,7 @@ export function LiveCoins({ rows, day, error, currency, children }: {
                 <span className="flex items-center gap-2">
                   <span className={cn("font-medium", r.key === charted?.key && "font-semibold")}>{r.name}</span>
                   {r.key === charted?.key && (
-                    <span aria-current="true" className="text-[11px] text-muted-foreground">charted</span>
+                    <span aria-current="true" className="text-sm text-muted-foreground">charted</span>
                   )}
                 </span>
               ),
@@ -177,7 +177,7 @@ export function LiveCoins({ rows, day, error, currency, children }: {
                   <span>
                     <Money n={t.value.amount} currency={currency} />
                     {t.value.basis !== "live" && (
-                      <span className="block text-[11px] font-normal text-muted-foreground">{basisNote(rs)}</span>
+                      <span className="block text-sm font-normal text-muted-foreground">{basisNote(rs)}</span>
                     )}
                   </span>
                 );
@@ -198,7 +198,7 @@ export function LiveCoins({ rows, day, error, currency, children }: {
                     <span>
                       <GainText amount={t.gain.amount} pct={t.gain.pct} currency={currency} />
                       {t.gainExcludes.length > 0 && (
-                        <span className="block text-[11px] font-normal text-muted-foreground">
+                        <span className="block text-sm font-normal text-muted-foreground">
                           leaves out {names(t.gainExcludes)}, with no cost recorded
                         </span>
                       )}
@@ -215,7 +215,7 @@ export function LiveCoins({ rows, day, error, currency, children }: {
       {/* EVERY COIN LEFT OUT OF THE LIVE PRICES, WITH THE SERVER'S REASON. Its
           row shows the last sync's value, and this says why. */}
       {excluded.length > 0 && (
-        <ul className="mt-3 flex flex-col gap-1 text-[11.5px] text-muted-foreground" data-slot="crypto-excluded">
+        <ul className="mt-3 flex flex-col gap-1 text-sm text-muted-foreground" data-slot="crypto-excluded">
           {excluded.map((r) => (
             <li key={r.key}><span className="text-foreground">{r.name}</span> — {r.excluded}</li>
           ))}
@@ -276,13 +276,13 @@ function Charted({ rows, charted, answer, error, range, onRange, onAll, currency
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <span className="flex flex-wrap items-baseline gap-x-2">
           {charted && (
-            <Button variant="ghost" size="sm" onClick={onAll} className="-ml-2 h-7 gap-1 px-2 text-[12px]">
+            <Button variant="ghost" size="sm" onClick={onAll} className="-ml-2 h-7 gap-1 px-2 text-sm">
               <ArrowLeft className="size-3.5" aria-hidden /> All coins
             </Button>
           )}
-          <span className="text-[13px] font-semibold">{charted ? charted.name : "All coins"}</span>
+          <span className="text-base font-semibold">{charted ? charted.name : "All coins"}</span>
           {!charted && end?.change !== undefined && (
-            <span className="text-[12px] text-muted-foreground">
+            <span className="text-sm text-muted-foreground">
               <span className={cn("font-semibold tnum", TONE_TEXT[end.change >= 0 ? "pos" : "neg"])}>
                 {signedPct(end.change)}
               </span>{" "}
@@ -304,33 +304,32 @@ function Charted({ rows, charted, answer, error, range, onRange, onAll, currency
       {end ? (
         <div className={cn(charted && "mt-4")}>
           <TimeSeries
-            streaming
             height={220}
             xFormat={fmtX}
             format={fmtY}
             marker={marker}
             series={[{
               key: "value", label: charted ? charted.name : "All coins",
-              color: SERIES_COLOR.portfolio, area: true,
+              color: SERIES_COLOR.portfolio,
               points: line.points.map((p) => ({ date: p.t, value: p.value })),
             }]}
           />
-          {/* THE FIGURES WITHOUT THE DRAWING. Recharts lays out in the browser, so
-              a reader without the SVG gets the line's two ends from here. */}
+          {/* THE FIGURES WITHOUT THE DRAWING. A reader who cannot see the
+              line gets its two ends from here. */}
           <p className="sr-only">
             From {money(line.points[0]!.value, currency)} at {fmtX(line.points[0]!.t)} to{" "}
             {money(end.last, currency)}, read at {clock(end.at)}.
           </p>
         </div>
       ) : !charted && (
-        <p className="py-10 text-center text-[12.5px] text-muted-foreground">No line yet: {why}.</p>
+        <p className="py-10 text-center text-base text-muted-foreground">No line yet: {why}.</p>
       )}
 
       {/* WHAT THE SUMMED LINE IS, AND WHAT IT LEAVES OUT. Unsaid, it would read
           as a record of the holding when it is today's coins at past prices, and
           as the whole holding when it may be most of it. */}
       {!charted && end && (
-        <p className="mt-1 text-[11.5px] text-muted-foreground">
+        <p className="mt-1 text-sm text-muted-foreground">
           Today&apos;s quantities at each moment&apos;s price, so a purchase or sale within the
           range does not show.
           {line.excluded.length > 0 && <> Leaves out {names(line.excluded.map((e) => e.name))}, with no live
@@ -398,7 +397,7 @@ function ValueCell({ row, currency }: { row: CoinRow; currency: string }) {
     <span className="font-semibold tnum">
       <Money n={row.value.amount} currency={currency} />
       {row.value.basis !== "live" && (
-        <span className="block text-[11px] font-normal text-muted-foreground">{basisNote([row])}</span>
+        <span className="block text-sm font-normal text-muted-foreground">{basisNote([row])}</span>
       )}
     </span>
   );
@@ -420,7 +419,7 @@ export function StatusMark({ state, at }: { state: FeedState; at?: string }) {
   return (
     <span
       data-testid="live-status" data-status={state}
-      className={cn("flex items-center gap-1.5 text-[11.5px]", tone === "muted" && TONE_TEXT.muted)}
+      className={cn("flex items-center gap-1.5 text-sm", tone === "muted" && TONE_TEXT.muted)}
     >
       <span
         aria-hidden

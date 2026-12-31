@@ -312,29 +312,31 @@ const NAMED_CALL_SITES: ExemptSite[] = [
   },
   {
     file: "src/components/portfolio/Dividends.tsx",
-    enclosing: "title",
-    reason: "SVG chart element title — string-only; blurred gate required; [title] covered by rendered check",
+    enclosing: "detail",
+    // What a month of the forecast is made of, as the column's `title`: a string attribute,
+    // which cannot hold a React element. The blurred gate leaves only the payers' names.
+    reason: "chart column title — string-only; blurred gate required; [title] covered by rendered check",
   },
   {
     file: "src/components/portfolio/LiveCoins.tsx",
     enclosing: "fmtY",
-    // `fmtY` is a local variable holding a chart axis format callback. Its result
-    // is a string the chart renders in its own SVG. The assignment is not in a JSX
-    // attribute (so the structural check does not reach it), but its only consumer
-    // is the chart's `format` prop.
-    reason: "chart axis format callback assigned to local variable — renders in chart SVG",
+    // `fmtY` is a local variable holding a chart format callback. The assignment is not
+    // in a JSX attribute (so the structural check does not reach it), but its only
+    // consumer is the chart's `format` prop, and TimeSeries prints what it returns
+    // through <WithAmounts> beside a line and through the privacy gate on the axis.
+    reason: "chart format callback assigned to local variable — TimeSeries prints it behind the privacy gate",
   },
   {
     file: "src/components/portfolio/LiveCoins.tsx",
     enclosing: "label",
-    // `label` is a string in the marker/reference-line object passed to TimeSeries.
-    // The chart renders it inside its SVG, not as a DOM text node.
-    reason: "chart marker label — string in TimeSeries marker object, rendered in SVG",
+    // `label` is a string in the marker object passed to TimeSeries, which prints it
+    // under the chart through <WithAmounts>.
+    reason: "chart marker label — string in TimeSeries marker object, printed through <WithAmounts>",
   },
   {
     file: "src/components/portfolio/Today.tsx",
     enclosing: "label",
-    reason: "chart marker label — string in TimeSeries marker object, rendered in SVG",
+    reason: "chart marker label — string in TimeSeries marker object, printed through <WithAmounts>",
   },
 ];
 

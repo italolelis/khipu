@@ -1,11 +1,10 @@
 "use client";
 import Link from "next/link";
-import { CalendarDays, TrendingUp } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Empty } from "@/components/ui/section";
+import { AheadColumns } from "@/components/charts/AheadColumns";
+import { Empty, Section } from "@/components/ui/section";
 import { Stat } from "@/components/ui/stat";
-import { StatRow } from "@/components/ui/page";
+import type { ReactNode } from "react";
 import { DataTable } from "@/components/ui/data-table";
 import { money, pct } from "@/lib/format";
 import { Money } from "@/components/ui/money";
@@ -15,8 +14,28 @@ import { cn } from "@/lib/utils";
 import { Dt } from "@/components/ui/date-text";
 
 const CONF: Record<string, string> = {
-  high: "var(--pos)", medium: "var(--chart-4)", low: "var(--muted-foreground)",
+  high: "var(--pos)", medium: "var(--warn)", low: "var(--muted-foreground)",
 };
+
+/** The four figures, for the page's stats slot. None when nothing has ever been paid. */
+export function dividendStats(d: DividendSummary, currency: string): ReactNode {
+  return d.payers.length > 0 && (
+    <>
+      <Stat label="Received, all time" value={<Money n={d.totalReceived} currency={currency} />}
+        note={`${d.payers.length} payers`} />
+      <Stat label="Trailing 12 months" value={<Money n={d.trailing12} currency={currency} />} />
+      <Stat label="Projected next 12m" value={<Money n={d.projected12} currency={currency} />} tone="pos"
+        note="held positions only" />
+      {d.yieldOnValue === undefined
+        ? <Stat
+            label="Yield on value"
+            withheld="the portfolio has no priced value to divide into — a yield needs a denominator, and an unpriced holding cannot supply one"
+          />
+        : <Stat label="Yield on value" value={pct(d.yieldOnValue, 2)}
+            note="projected ÷ portfolio value" />}
+    </>
+  );
+}
 
 export function Dividends({ d, currency }: { d: DividendSummary; currency: string }) {
   /* A TOOLTIP CANNOT HOLD A MARKER, so the calendar's per-payer amounts are dropped
@@ -43,97 +62,43 @@ export function Dividends({ d, currency }: { d: DividendSummary; currency: strin
       </Empty>
     );
   }
-  const peak = Math.max(...d.calendar.map((c) => c.expected), 1);
-  const monthName = (m: string) =>
-    new Date(`${m}-01`).toLocaleDateString("en-US", { month: "short" });
 
   return (
-    <div className="flex flex-col gap-5">
-      <StatRow>
-        <Stat label="Received, all time" value={<Money n={d.totalReceived} currency={currency} />}
-          note={`${d.payers.length} payers`} />
-        <Stat label="Trailing 12 months" value={<Money n={d.trailing12} currency={currency} />} />
-        <Stat label="Projected next 12m" value={<Money n={d.projected12} currency={currency} />} tone="pos"
-          note="held positions only" />
-        {d.yieldOnValue === undefined
-          ? <Stat
-              label="Yield on value"
-              withheld="the portfolio has no priced value to divide into — a yield needs a denominator, and an unpriced holding cannot supply one"
-            />
-          : <Stat label="Yield on value" value={pct(d.yieldOnValue, 2)}
-              note="projected ÷ portfolio value" />}
-      </StatRow>
+    <div className="flex flex-col gap-10 sm:gap-16">
+      <Section
+        title="Expected over the next 12 months"
+        description="From each holding's own payment rhythm and its median recent payment, so one large settled backlog does not raise the forecast. Sold positions are left out."
+      >
+        <AheadColumns currency={currency} months={d.calendar.map((c) => ({ month: c.month, amount: c.expected }))}
+          detail={(month) => d.calendar.find((c) => c.month === month)?.items
+            .map((i) => blurred ? i.payer : `${i.payer}: ${money(i.amount, currency, { decimals: true })}`).join("\n") || "Nothing expected"} />
+      </Section>
 
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <CalendarDays className="size-4 text-[var(--chart-5)]" aria-hidden />
-            <CardTitle>Expected over the next 12 months</CardTitle>
-          </div>
-          <p className="text-[12.5px] leading-relaxed text-muted-foreground">
-            Projected from your own payment rhythm, using the <strong>median</strong> recent
-            payment rather than the mean — a broker settling a backlog in one go would otherwise
-            drag the whole forecast up. Sold positions are excluded.
-          </p>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-12">
-            {d.calendar.map((c) => (
-              <div key={c.month} className="flex flex-col items-center gap-1"
-                title={c.items.map((i) => blurred ? i.payer : `${i.payer}: ${money(i.amount, currency, { decimals: true })}`).join("\n") || "nothing expected"}>
-                <div className="flex h-24 w-full items-end">
-                  <div className="w-full rounded-t transition-[height]"
-                    style={{
-                      height: `${Math.max((c.expected / peak) * 100, c.expected > 0 ? 4 : 0)}%`,
-                      background: "var(--chart-5)",
-                    }} />
-                </div>
-                <span className="text-[10px] text-muted-foreground">{monthName(c.month)}</span>
-                <span className="text-[10px] font-semibold tnum">
-                  {c.expected > 0 ? Math.round(c.expected) : "—"}
-                </span>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+      {/* ONE ROW HERE IS AN INSTRUMENT, NOT A PAYMENT. This table aggregates every dividend
+          ever received into one row per payer, which is the right shape for "who pays me" and
+          no help at all for "when did that €38 arrive". The payments are the unbounded set, so
+          they live in the server-paged transactions table rather than a second one here.
 
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <TrendingUp className="size-4 text-[var(--chart-2)]" aria-hidden />
-            <CardTitle>Payers</CardTitle>
-            {/* ONE ROW HERE IS AN INSTRUMENT, NOT A PAYMENT. This table
-                aggregates every dividend ever received into one row per payer,
-                which is the right shape for "who pays me" and no help at all for
-                "when did that €38 arrive". The payments themselves had nowhere
-                to be seen; they are the unbounded set, so they live in the
-                server-paged transactions table rather than a second one here. */}
-            <Link
-              href="/transactions?kind=dividend"
-              className="ml-auto text-[11.5px] text-muted-foreground underline underline-offset-2 hover:text-foreground"
-            >
-              See every payment
-            </Link>
-          </div>
-          {/* THE BASIS, said where the figures are. Cash received, net of tax
-              withheld where the broker reports it: Degiro books that tax as its
-              own line and it is subtracted, Trading 212 reports the amount
-              already net. A reversal cancels the payment it reverses. */}
-          <p className="text-[12.5px] leading-relaxed text-muted-foreground">
-            Net of tax withheld where the broker reports it.
-            {d.unconverted
-              ? ` ${d.unconverted} payment${d.unconverted === 1 ? "" : "s"} in a currency with no published rate on the day ${d.unconverted === 1 ? "is" : "are"} not counted.`
-              : ""}
-          </p>
-        </CardHeader>
-        <CardContent>
+          THE BASIS, said where the figures are. Cash received, net of tax withheld where the
+          broker reports it: Degiro books that tax as its own line and it is subtracted,
+          Trading 212 reports the amount already net. A reversal cancels the payment it
+          reverses. */}
+      <Section title="Who pays you"
+        actions={<Link href="/transactions?kind=dividend"
+          className="text-base underline decoration-border underline-offset-4 hover:decoration-foreground">Every payment</Link>}
+        description={<>
+          Net of tax withheld where the broker reports it.
+          {d.unconverted
+            ? ` ${d.unconverted} payment${d.unconverted === 1 ? "" : "s"} in a currency with no published rate on the day ${d.unconverted === 1 ? "is" : "are"} not counted.`
+            : ""}
+        </>}
+      >
           <DataTable
             rows={d.payers}
             rowKey={(p) => p.name}
             pageSize={10}
             initialSort={{ key: "total", dir: "desc" }}
-            searchPlaceholder="Filter payers…"
+            searchPlaceholder="Search payers"
             empty="No dividends recorded yet."
             columns={[
               {
@@ -144,7 +109,7 @@ export function Dividends({ d, currency }: { d: DividendSummary; currency: strin
                     <div className="max-w-[16rem] truncate font-medium" title={p.name}>{p.name}</div>
                     {!p.open && <Badge variant="outline" className="mt-0.5">position sold</Badge>}
                     {p.outliers.length > 0 && (
-                      <div className="mt-0.5 text-[10.5px] text-[var(--chart-4)]">
+                      <div className="mt-0.5 text-sm text-[var(--warn)]">
                         {p.outliers.length} payment{p.outliers.length === 1 ? "" : "s"} far above the
                         median — looks like a settled backlog, excluded from the run-rate
                       </div>
@@ -158,7 +123,7 @@ export function Dividends({ d, currency }: { d: DividendSummary; currency: strin
                 render: (p) => (
                   <span className="text-muted-foreground">
                     {p.cadence}
-                    {p.medianGapDays > 0 && <span className="text-[10.5px]"> · ~{p.medianGapDays}d</span>}
+                    {p.medianGapDays > 0 && <span className="text-sm"> · ~{p.medianGapDays}d</span>}
                   </span>
                 ),
               },
@@ -188,12 +153,11 @@ export function Dividends({ d, currency }: { d: DividendSummary; currency: strin
                     <span className="size-1.5 rounded-full" style={{ background: CONF[p.confidence] }}
                       title={`${p.confidence} confidence`} />
                   </span>
-                ) : <span className="text-muted-foreground">—</span>,
+                ) : <span className="text-muted-foreground">–</span>,
               },
             ]}
           />
-        </CardContent>
-      </Card>
+      </Section>
     </div>
   );
 }

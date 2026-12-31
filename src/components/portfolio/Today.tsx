@@ -1,10 +1,9 @@
 "use client";
 import { useState } from "react";
-import { Activity } from "lucide-react";
+
 import { Section } from "@/components/ui/section";
 import { Hero } from "@/components/ui/hero";
 import { Page } from "@/components/ui/page";
-import { PORTFOLIO_NAV } from "@/lib/navigation";
 import { DataTable } from "@/components/ui/data-table";
 import { ViewSwitch } from "@/components/ui/view-switch";
 import { TimeSeries } from "@/components/charts/TimeSeries";
@@ -14,7 +13,6 @@ import { money, pct } from "@/lib/format";
 import { Money } from "@/components/ui/money";
 import { cn } from "@/lib/utils";
 import { useDateFormat } from "@/components/ui/date-format";
-import { RANGE_ICON } from "@/components/portfolio/time-range-options";
 import { marketBadge, positionChange, totalChange, type LiveAnswer, type LivePosition } from "@/lib/prices/yahoo-live";
 import { CHECKED_EVERY, useLivePrices } from "./use-live-prices";
 import {
@@ -94,7 +92,6 @@ export function TodayReading({ currency, range, onRange, answer, error }: {
   answer: LiveAnswer | null;
   error: string | null;
 }) {
-  const blurb = PORTFOLIO_NAV.items.find((v) => v.key === "today")?.blurb;
   const dateFormat = useDateFormat();
 
   /* An answer for the OTHER range is not this range's figure. While the new
@@ -122,7 +119,7 @@ export function TodayReading({ currency, range, onRange, answer, error }: {
 
   const state = error ? "error" : !badge ? "loading" : !last ? "empty" : badge.state;
   const status = (
-    <span className={cn("flex items-center gap-1.5 text-[11.5px] normal-case tracking-normal", (!open || error || !last) && TONE_TEXT.muted)}
+    <span className={cn("flex items-center gap-1.5 text-sm normal-case tracking-normal", (!open || error || !last) && TONE_TEXT.muted)}
       data-testid="today-status" data-range={current ? current.range : range} data-status={state}>
       <span aria-hidden className={cn("size-1.5 rounded-full", last && open && !error && "animate-pulse")}
         style={{ background: TONE_VAR[last && open && !error ? "pos" : "muted"] }} />
@@ -135,14 +132,15 @@ export function TodayReading({ currency, range, onRange, answer, error }: {
       hero={last
         ? (
           <Hero
-            label="Holdings"
+            label="Everything with a live price"
             value={<Money n={last.value} currency={currency} />}
             {...(cost > 0
               ? { delta: { amount: measured - cost, pct: (measured / cost - 1) * 100, currency, of: "against what you paid" } }
               : { deltaWithheld: "gain needs a recorded cost to measure against" })}
             note={<>
               <Money n={cost} currency={currency} /> paid · {count} {count === 1 ? "position" : "positions"} · as of{" "}
-              {dayAndTime(last.t)} · the portfolio total uses the last close
+              {dayAndTime(last.t)} · the portfolio total uses the last
+              close, and leaves pension funds out
               {unknown.length > 0 && <> · gain leaves out {names(unknown.map((h) => h.name))}, with no cost recorded</>}
             </>}
           >
@@ -152,18 +150,16 @@ export function TodayReading({ currency, range, onRange, answer, error }: {
         /* Before the first answer there is no figure, and the reason is said
            in the slot it will occupy — never the last close standing in for a
            live one under a live label. */
-        : <Hero label="Holdings" withheld={why}>{status}</Hero>}
+        : <Hero label="Everything with a live price" withheld={why}>{status}</Hero>}
     >
-      <p data-slot="view-blurb" className="text-[12.5px] leading-relaxed text-muted-foreground">{blurb}</p>
     <Section
       title="Today"
-      icon={Activity}
       description={<>Today&apos;s quantities at each moment&apos;s price, in {currency}. Each price names
         the time of its trade{coins !== "none" && ", or for a coin the time it was read"}.</>}
     >
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         {/* THE RANGE'S CHANGE IS A READING OF THE CHART, so it sits on the chart. */}
-        <span className="text-[12px] text-muted-foreground">
+        <span className="text-sm text-muted-foreground">
           {change && "amount" in change
             ? <>
                 <span className={cn("font-semibold tnum", TONE_TEXT[change.amount >= 0 ? "pos" : "neg"])}>
@@ -176,7 +172,7 @@ export function TodayReading({ currency, range, onRange, answer, error }: {
         </span>
         <ViewSwitch
           label="Chart range"
-          views={RANGE_KEYS.map((k) => ({ key: k, label: RANGE_LABEL[k], icon: RANGE_ICON[k] }))}
+          views={RANGE_KEYS.map((k) => ({ key: k, label: RANGE_LABEL[k] }))}
           value={range}
           onChange={onRange}
         />
@@ -185,20 +181,19 @@ export function TodayReading({ currency, range, onRange, answer, error }: {
       {points.length > 1 && (
         <div className="mt-4">
           <TimeSeries
-            streaming
             height={220}
             xFormat={fmtX}
             format={(n) => money(n, currency, { decimals: narrow })}
             marker={cost > 0 && !unknown.length ? { value: cost, label: `what you paid for them, ${money(cost, currency)}` } : undefined}
             series={[{
-              key: "value", label: "Holdings", color: SERIES_COLOR.portfolio, area: true,
+              key: "value", label: "Holdings", color: SERIES_COLOR.portfolio,
               points: points.map((p) => ({ date: p.t, value: p.value })),
             }]}
           />
           <p className="sr-only">
             From {money(points[0]!.value, currency)} at {fmtX(points[0]!.t)} to {money(last!.value, currency)} at {fmtX(last!.t)}.
           </p>
-          <p className="mt-1 text-[11.5px] text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground">
             A purchase or sale within the range does not show.
             {current && current.excluded.length > 0 && <> Leaves out {names(current.excluded.map((e) => e.name))},
               each named below.</>}
@@ -257,7 +252,7 @@ export function TodayReading({ currency, range, onRange, answer, error }: {
       {/* EVERY EXCLUSION WITH ITS REASON. A position missing from a total with
           nothing to say so reads as a total of everything. */}
       {current && current.excluded.length > 0 && (
-        <ul className="mt-3 flex flex-col gap-1 text-[11.5px] text-muted-foreground" data-slot="today-excluded">
+        <ul className="mt-3 flex flex-col gap-1 text-sm text-muted-foreground" data-slot="today-excluded">
           {current.excluded.map((e, i) => (
             <li key={`${e.name}-${i}`}><span className="text-foreground">{e.name}</span> — {e.reason}</li>
           ))}
@@ -290,7 +285,7 @@ function PriceCell({ h, fmtX }: { h: LivePosition; fmtX: (iso: string) => string
   return (
     <span className="tnum">
       {shown === undefined ? "" : <Money n={shown} currency={h.currency} decimals />}
-      <span className="block text-[11px] text-muted-foreground">
+      <span className="block text-sm text-muted-foreground">
         {p ? `${h.coin ? "read " : ""}${fmtX(p.t)}` : "previous close"}
       </span>
     </span>
