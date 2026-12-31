@@ -3,6 +3,7 @@ import type { MonthlyIncomeStream } from "@/domain/reporting";
 import type { Scope } from "@/lib/scope";
 import { memo } from "@/lib/cache";
 import { getBaseCurrency } from "@/lib/profile";
+import { institutionLabel } from "@/lib/sources/registry";
 import { findByName } from "@/lib/category-tree";
 import { isKnownCurrency, normaliseCurrency, PIVOT } from "@/lib/money/currency";
 import { money } from "@/lib/format";
@@ -110,15 +111,18 @@ const monthLabel = (m: string) => {
    it. What changes is what crosses the wire.
 --------------------------------------------------------------------------- */
 
+/** "A, B, and C", for the Sources a month was built from. */
+const LIST = new Intl.ListFormat("en-GB", { type: "conjunction" });
+
 /** A month, with no lines: enough to label a picker, 77 bytes instead of 1.8 kB. */
 export type MonthRef = Pick<Period,
-  "id" | "label" | "shortLabel" | "coverage" | "coverageNote" | "derived">;
+  "id" | "label" | "shortLabel" | "coverage" | "builtFrom" | "coverageNote" | "derived">;
 
 /** Every month that exists, for the picker. */
 export async function monthIndex(scope: Scope): Promise<MonthRef[]> {
   return (await allPeriods(scope)).map((p) => ({
     id: p.id, label: p.label, shortLabel: p.shortLabel,
-    coverage: p.coverage, coverageNote: p.coverageNote, derived: p.derived,
+    coverage: p.coverage, builtFrom: p.builtFrom, coverageNote: p.coverageNote, derived: p.derived,
   }));
 }
 
@@ -574,9 +578,13 @@ export async function mergedPeriods(
     const isCurrent = month === nowMonth;
 
     const notesFirst: string[] = [];
-    const parts: string[] = [];
-    if (agg) parts.push(`${[...covered].join(" + ") || "manual"} (reconstructed)`);
-    if (additive.length) parts.push(`${additive.join(" + ")} (live)`);
+    /* WHERE THE MONTH CAME FROM, IN WORDS AND APART FROM WHAT IS WRONG WITH IT. This was
+       "amex + bunq + wise (live)" at the front of the coverage note: Source keys and a word
+       about plumbing, in the callout a page keeps for a month that is short. */
+    const named = (ids: Iterable<string>) => LIST.format([...ids].map((id) => institutionLabel(id)));
+    const from: string[] = [];
+    if (agg) from.push(covered.size ? `a summary entered by hand for ${named(covered)}` : "a summary entered by hand");
+    if (additive.length) from.push(`transactions from ${named(additive)}`);
 
     if (superseded) {
       notesFirst.push(
@@ -627,17 +635,15 @@ export async function mergedPeriods(
       label: monthLabel(month),
       shortLabel: monthLabel(month).split(" ")[0]!.slice(0, 3),
       coverage: ((agg || superseded) && !isCurrent ? "full" : "partial") as "full" | "partial",
-      coverageNote: [...notesFirst, ...notes].length || parts.length
-        ? `${parts.join(" · ")}${[...notesFirst, ...notes].length ? (parts.length ? " — " : "") + [...notesFirst, ...notes].join(" ") : ""}`
-        : undefined,
+      builtFrom: from.length ? `Built from ${from.join(", and ")}.` : undefined,
+      coverageNote: [...notesFirst, ...notes].join(" ") || undefined,
       /* PLAIN TEXT, NOT HTML. The note is rendered through WithAmounts in
          Cashflow.tsx, so amounts it contains are blurred in privacy mode.
          The €-symbol was hardcoded before (khipu-private#369 B3); it now uses the base
          currency so a non-euro household sees their own symbol. */
       note: agg?.note ?? (uncategorised
-        ? `${money(Math.round(uncategorised.amount), base)} is still uncategorised. ` +
-          `Open Transactions, filter to uncategorised and add a rule — ` +
-          `these totals update as soon as you do.`
+        ? `${money(Math.round(uncategorised.amount), base)} is not sorted yet. ` +
+          `File it under Transactions, in To sort, and these totals update.`
         : undefined),
       netIncome: Math.round(netIncome * 100) / 100,
       income: income.length ? income : undefined,

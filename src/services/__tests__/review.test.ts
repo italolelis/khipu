@@ -222,3 +222,18 @@ test("a merchant with a non-ASCII capital settles under the key the queue gave i
   });
   assert.equal(out.filed, 1);
 });
+
+test("the categories offered first are the ones this reader files most, and only their own", async () => {
+  const { scope, ctx, add } = await world();
+  const [food, rent] = await Promise.all(["variable", "fixed"].map((bucket) =>
+    createCategory(scope, `Usual ${bucket} ${randomUUID()}`, bucket as "variable")));
+  await add({ counterparty: "Landlord", categoryId: rent!.id, date: "2024-03-09" });
+  await add({ counterparty: "Lidl", categoryId: food!.id, date: "2024-03-02" });
+  await add({ counterparty: "Aldi", categoryId: food!.id, date: "2024-03-01" });
+  await add({ counterparty: "Unknown", date: "2024-03-10" });
+  assert.deepEqual((await getNeedsReview(ctx, {})).usual, [food!.id, rent!.id]);
+
+  const other = await world();
+  await other.add({ counterparty: "Unknown" });
+  assert.deepEqual((await getNeedsReview(other.ctx, {})).usual, [], "nothing filed yet, so nothing is usual");
+});

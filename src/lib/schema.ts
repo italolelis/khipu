@@ -76,7 +76,9 @@ export const periodSchema = z.object({
   /** Short form for the filter pills, e.g. "Jun". Falls back to `label`. */
   shortLabel: z.string().optional(),
   coverage: z.enum(COVERAGE).default("full"),
-  /** Shown under the filter row — say what is missing when coverage is partial. */
+  /** Where the month's figures came from, as a sentence. Provenance, and never a warning. */
+  builtFrom: z.string().optional(),
+  /** What is missing or unusual about the month, in words: the part a reader may act on. */
   coverageNote: z.string().optional(),
   /** Longer commentary rendered in the callout below the charts. */
   note: z.string().optional(),
@@ -262,6 +264,8 @@ export const accountSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   institution: z.string().optional(),
+  /** The institution as a reader writes it. `institution` is the Source's key, and is what code compares. */
+  institutionLabel: z.string().optional(),
   kind: z.enum(ACCOUNT_KINDS),
   currency: z.string().length(3).default("EUR"),
   /** In the account's OWN currency. What the bank says, unconverted. */

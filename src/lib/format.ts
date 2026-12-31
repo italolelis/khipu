@@ -276,6 +276,21 @@ export function spelledDate(iso: string): string {
   return `${Number(d)} ${MONTHS_LONG[Number(mo) - 1] ?? mo} ${y}`;
 }
 
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/**
+ * A day as the heading of what happened on it: "Thursday 10 December", with the year when it
+ * is not `thisYear`. Written out by hand and not through `Intl`, whose comma after the weekday
+ * depends on the ICU a server and a browser each shipped with.
+ */
+export function dayHeading(iso: string, thisYear: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return iso;
+  const [, y, mo, d] = m as unknown as [string, string, string, string];
+  const weekday = WEEKDAYS[new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d))).getUTCDay()];
+  return `${weekday} ${Number(d)} ${MONTHS_LONG[Number(mo) - 1] ?? mo}${y === thisYear ? "" : ` ${y}`}`;
+}
+
 /**
  * A moment (epoch seconds) in the reader's own date spelling, with the clock when asked.
  *

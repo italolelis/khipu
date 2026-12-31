@@ -194,9 +194,15 @@ export function asPrinted(f: Extract<MoneyFlow, { kind: "known" }>) {
   const invested = unsigned(Math.round(f.invested.amount));
   const spentShare = unsigned(Math.round(f.spent.share));
   const investedShare = unsigned(Math.round(f.invested.share));
+  /* SPENT'S TWO PARTS ADD UP TO IT, the same way: fixed is at its nearest value and
+     day-to-day is what is left of Spent, so the Overview's four cords add up to Money in. */
+  const fixed = unsigned(Math.round(f.fixed.amount));
+  const fixedShare = unsigned(Math.round(f.fixed.share));
   return {
     income, spent, invested, left: unsigned(income - spent - invested),
+    fixed, dayToDay: unsigned(spent - fixed),
     spentShare, investedShare, leftShare: unsigned(100 - spentShare - investedShare),
+    fixedShare, dayToDayShare: unsigned(spentShare - fixedShare),
     fixedOver: Math.round(f.fixed.over), dayToDayOver: Math.round(f.dayToDay.over),
     investedShort: Math.round(f.invested.short),
   };

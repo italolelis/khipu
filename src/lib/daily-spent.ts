@@ -152,3 +152,20 @@ export function dailySpent({ period, baselineMonths, rows, base, rates, today }:
     },
   };
 }
+
+/**
+ * Day-to-day spending alone, as a running total to each day, for the Overview's pace.
+ *
+ * DAY-TO-DAY AND NOT SPENT, because that is what `monthPace` projects: rent on the 1st
+ * would put the line over a typical month before the reader had bought anything. The
+ * last point is the month's Day-to-day, by the same arithmetic as `dailySpent`.
+ * Undefined where there are no days to draw (`seriesWithheld`).
+ */
+export function dayToDayByDay({ period, rows, base, rates, today }: {
+  period: Period; rows: WindowSpendLine[]; base: string; rates: FxRates; today: string;
+}): number[] | undefined {
+  if (seriesWithheld(period, today)) return undefined;
+  const { variable } = curveOf(period, rows, base, rates);
+  const last = period.id === today.slice(0, 7) ? Number(today.slice(8, 10)) : variable.length;
+  return variable.slice(0, last).map(round2);
+}
