@@ -117,7 +117,7 @@ export function LiquidationDialog({
       {grant.liquidations.length > 0 && (
         <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
           {grant.liquidations.map((l) => (
-            <li key={l.id} className="flex items-center gap-3 px-3 py-2 text-[13px]">
+            <li key={l.id} className="flex items-center gap-3 px-3 py-2 text-base">
               <span className="flex flex-col">
                 <span>
                   {l.receivedOn
@@ -129,7 +129,7 @@ export function LiquidationDialog({
                       ? <><Money n={l.gross} currency={l.currency} /> gross</>
                       : "—"}
                 </span>
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-sm text-muted-foreground">
                   {unitCount(l.units)} units ·{" "}
                   {/* TRACED OR THE READER'S WORD, said on every row. The realised
                       total is only as good as this, and a reader deciding whether
@@ -242,7 +242,7 @@ export function LiquidationDialog({
           filled in already says whether the money arrived, and a third source of
           truth for one fact drifts — the argument `property_costs` settled when it
           chose two dates over a state. This only decides which date to ask for. */}
-      <label className="flex items-center gap-2 text-[12.5px]">
+      <label className="flex items-center gap-2 text-base">
         <input
           type="checkbox"
           checked={!arrived}

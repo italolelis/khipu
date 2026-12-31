@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Banknote, CalendarClock, Pencil, Sigma } from "lucide-react";
+import { ArrowLeft, Pencil } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/data-table";
@@ -109,7 +109,9 @@ export function GrantDetail({ data, currencies }: {
       <Page
         hero={
           <Hero
-            label={scenario.value === null ? grant.employer : "Scenario value"}
+            /* WHOSE GRANT IT IS, IN THE HEADING, so the page names what it is about before it
+               says what that might come to. */
+            label={scenario.value === null ? grant.employer : `Scenario value, ${grant.employer}`}
             {...(scenario.value === null
               ? { withheld: scenario.withheld ?? "nothing to compute this from yet" }
               : {
@@ -141,18 +143,10 @@ export function GrantDetail({ data, currencies }: {
                   : "Not part of net worth.",
               })}
           >
-            {/* THE IDENTITY BESIDE THE FIGURE, NOT UNDER IT IN A CALLOUT. It was
-                in one, which is the wrong primitive twice over: a Callout is for a
-                caveat that qualifies the figure, and this is a breadcrumb and a
-                subtitle. `Hero`'s children are for "anything that belongs beside
-                the figure", which is exactly what whose-grant-is-this is. */}
-            <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px]">
-              <Link href="/equity" className="text-muted-foreground hover:underline">
-                <ArrowLeft className="mr-1 inline size-3" />
-                Equity
-              </Link>
-              <span className="text-muted-foreground">·</span>
-              <span className="font-medium">{grant.employer}</span>
+            {/* WHICH OF THAT EMPLOYER'S GRANTS, BESIDE THE FIGURE, NOT UNDER IT IN A
+                CALLOUT: a Callout is for a caveat that qualifies the figure. The way
+                back is at the foot of the page, where the property record keeps its. */}
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-base">
               <span className="text-muted-foreground">
                 {instrumentLabel(grant.kind)} · {unitCount(grant.units)} units ·{" "}
                 <Dt iso={grant.grantedOn} />
@@ -163,8 +157,8 @@ export function GrantDetail({ data, currencies }: {
                   {grant.stateReason ? ` — ${grant.stateReason}` : ""}
                 </Badge>
               )}
-              <Button size="xs" variant="secondary" onClick={() => setEditing(true)}>
-                <Pencil className="size-3" />
+              <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+                <Pencil className="size-3.5" />
                 Terms
               </Button>
             </span>
@@ -223,7 +217,6 @@ export function GrantDetail({ data, currencies }: {
       >
         <Section
           title="Vesting"
-          icon={CalendarClock}
           description="The axis is time; the bar is what has vested. The gap between the bar and today is the cliff."
         >
           <VestingTimeline grant={grant} asOf={asOf} />
@@ -231,7 +224,6 @@ export function GrantDetail({ data, currencies }: {
 
         <Section
           title="If you stay"
-          icon={Sigma}
           /* THE DESCRIPTION FOLLOWS THE PRICE, and the first version did not: it
              said "at the price on file" and "nothing here assumes the company
              grows" while a 4× what-if was driving every figure in the card. The
@@ -284,7 +276,7 @@ export function GrantDetail({ data, currencies }: {
             description={v.source === "stated"
               ? "Typed by hand, because the plan does not fit a cliff and a period."
               : "Worked out from the terms on the grant. Nothing here is stored."}
-            badges={<Badge>{v.tranches.length} tranches</Badge>}
+            badges={<Badge variant="outline">{v.tranches.length} tranches</Badge>}
             collapsible
             defaultOpen={false}
           >
@@ -304,7 +296,7 @@ export function GrantDetail({ data, currencies }: {
                   header: "",
                   render: (t: Tranche) => (t.vestsOn <= asOf
                     ? <Badge>vested</Badge>
-                    : <span className="text-[12px] text-muted-foreground">{VESTING_LABELS.condition}</span>),
+                    : <span className="text-sm text-muted-foreground">{VESTING_LABELS.condition}</span>),
                 },
                 {
                   key: "units",
@@ -323,7 +315,6 @@ export function GrantDetail({ data, currencies }: {
 
         <Section
           title="What it has actually paid"
-          icon={Banknote}
           description="Money that arrived, and money agreed but not yet paid. Kept apart, because one is a bank balance and the other is a promise with a date on it."
           actions={
             <Button size="sm" variant="secondary" onClick={() => setPayouts(true)}>
@@ -337,10 +328,10 @@ export function GrantDetail({ data, currencies }: {
             <>
               <div className="flex flex-wrap items-baseline gap-x-8 gap-y-2">
                 <span className="flex flex-col gap-1">
-                  <span className="font-display text-[26px] leading-none">
+                  <span className="text-2xl font-semibold">
                     <Money n={realised} currency={grant.currency} />
                   </span>
-                  <span className="text-[11.5px] text-muted-foreground">
+                  <span className="text-sm text-muted-foreground">
                     arrived
                   </span>
                 </span>
@@ -349,10 +340,10 @@ export function GrantDetail({ data, currencies }: {
                      figure rather than a note under that one. A promise and a
                      bank balance render alike the moment they share a total. */
                   <span className="flex flex-col gap-1">
-                    <span className="font-display text-[26px] leading-none text-muted-foreground">
+                    <span className="text-2xl font-semibold text-muted-foreground">
                       <Money n={owed} currency={grant.currency} />
                     </span>
-                    <span className="text-[11.5px] text-muted-foreground">
+                    <span className="text-sm text-muted-foreground">
                       agreed, not yet paid
                       {owedNext && <> · due <Dt iso={owedNext} /></>}
                     </span>
@@ -416,7 +407,7 @@ export function GrantDetail({ data, currencies }: {
                     /* TRACED OR THE READER'S WORD, on every row. The figure above
                        is only as good as this. */
                     render: (l) => (
-                      <span className="text-[11.5px] text-muted-foreground">
+                      <span className="text-sm text-muted-foreground">
                         {l.transactionId != null ? "traced to a deposit" : "no deposit linked"}
                       </span>
                     ),
@@ -429,10 +420,9 @@ export function GrantDetail({ data, currencies }: {
 
         <Section
           title="The terms"
-          icon={Sigma}
           description="What the plan states, as recorded. Nothing here is derived."
         >
-          <dl className="grid gap-x-8 gap-y-3 text-[13px] sm:grid-cols-2">
+          <dl className="grid gap-x-8 gap-y-3 text-base sm:grid-cols-2">
             {[
               ["Instrument", instrumentLabel(grant.kind)],
               ["Units", unitCount(grant.units)],
@@ -460,10 +450,17 @@ export function GrantDetail({ data, currencies }: {
             ))}
           </dl>
           {grant.note && (
-            <p className="text-[12.5px] text-muted-foreground">{grant.note}</p>
+            <p className="text-base text-muted-foreground">{grant.note}</p>
           )}
         </Section>
 
+        <Link
+          href="/equity"
+          className="flex items-center gap-1.5 self-start text-base text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="size-3.5" />
+          All grants
+        </Link>
       </Page>
 
       {editing && (

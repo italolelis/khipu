@@ -55,14 +55,14 @@ export function CostProposals({
     >
       {showDismissed && (
         <div className="flex flex-col gap-2 rounded-lg border border-border px-3 py-2.5">
-          <p className="text-[11.5px] text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             You said these are not costs of this property. They stay out of the list until you say
             otherwise.
           </p>
           {dismissed.map((d) => (
             <div key={d.key} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="min-w-0 flex-1 truncate text-[12px]"><WithAmounts text={d.description} verbatim /></span>
-              <span className="text-[11.5px] tnum text-muted-foreground">
+              <span className="min-w-0 flex-1 truncate text-sm"><WithAmounts text={d.description} verbatim /></span>
+              <span className="text-sm tnum text-muted-foreground">
                 {/* A series has no single date — it is a run of them. Printing an
                     empty string where a date goes reads as missing data. */}
                 {d.date ?? `a run of payments`} · <Money n={d.amount} currency={currency} />

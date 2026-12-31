@@ -1,7 +1,7 @@
 "use client";
 
 import { Dt } from "@/components/ui/date-text";
-import { TONE_VAR } from "@/components/ui/tone";
+import { SERIES_COLOR, TONE_VAR } from "@/components/ui/tone";
 import { unitCount } from "@/lib/format";
 import { timelineOf, vestingOf, type Grant } from "@/lib/equity";
 
@@ -24,7 +24,7 @@ import { timelineOf, vestingOf, type Grant } from "@/lib/equity";
    at a boundary rather than by eye.
 
    COLOUR COMES FROM `tone.ts`, AND THE FIRST VERSION DID NOT. It asked for
-   `var(--warn)`, which does not exist — the warn tone is `--chart-4` — so the
+   a variable that did not exist, so the
    cliff marker rendered with no colour and was invisible on the one grant whose
    cliff is still ahead, which is the case this chart was drawn for. Found by
    looking at a screenshot and failing to find the mark.
@@ -44,7 +44,7 @@ export function VestingTimeline({ grant, asOf }: { grant: Grant; asOf: string })
      dates reads as "vested nothing"; the truth is that nobody has said. */
   if (!t) {
     return (
-      <p className="text-[12.5px] text-muted-foreground">
+      <p className="text-base text-muted-foreground">
         No vesting schedule on file, so there is nothing to draw. Set the terms on the grant
         — a start, a cliff and a period — and the schedule is worked out from them.
       </p>
@@ -55,14 +55,14 @@ export function VestingTimeline({ grant, asOf }: { grant: Grant; asOf: string })
 
   return (
     <figure className="flex flex-col gap-2">
-      <figcaption className="flex items-baseline justify-between text-[12px]">
+      <figcaption className="flex items-baseline justify-between text-sm">
         <span className="flex flex-col">
           <Dt iso={t.start} />
-          <span className="text-[11px] text-muted-foreground">Vesting starts</span>
+          <span className="text-sm text-muted-foreground">Vesting starts</span>
         </span>
         <span className="flex flex-col text-right">
           <Dt iso={t.end} />
-          <span className="text-[11px] text-muted-foreground">Fully vested</span>
+          <span className="text-sm text-muted-foreground">Fully vested</span>
         </span>
       </figcaption>
 
@@ -74,9 +74,9 @@ export function VestingTimeline({ grant, asOf }: { grant: Grant; asOf: string })
             the case the whole arrangement exists to show. */}
         <div
           className="absolute top-3 h-2.5 rounded-full"
-          // The reader's, in the app's positive tone rather than a named colour.
-          data-tone="pos"
-          style={{ left: 0, width: `${t.vestedTo}%`, background: TONE_VAR.pos }}
+          // What the reader owns, in the colour of things owned. Vesting is not a gain.
+          data-series="portfolio"
+          style={{ left: 0, width: `${t.vestedTo}%`, background: SERIES_COLOR.portfolio }}
         />
 
         {t.cliffAt != null && (
@@ -101,12 +101,14 @@ export function VestingTimeline({ grant, asOf }: { grant: Grant; asOf: string })
         />
       </div>
 
-      <div className="relative h-4 text-[11px] text-muted-foreground">
+      <div className="relative h-4 text-sm text-muted-foreground">
         {t.ticks.map((tick) => (
           <span
             key={tick.label}
-            className="absolute -translate-x-1/2 tnum"
-            style={{ left: `${tick.at}%` }}
+            className="absolute tnum"
+            /* Pulled back by its own share of its width, so the first year starts at the
+               track's edge and the last ends at it. Centred, both hung outside the page. */
+            style={{ left: `${tick.at}%`, transform: `translateX(-${tick.at}%)` }}
           >
             {tick.label}
           </span>
@@ -116,7 +118,7 @@ export function VestingTimeline({ grant, asOf }: { grant: Grant; asOf: string })
       {/* ONE LINE, AND IT SAYS THE THING THE PICTURE CANNOT: what happens next.
           A date on an axis is a position; "1,315 units on 1 February 2027" is the
           fact a reader writes down. */}
-      <p className="text-[12px] text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         {t.complete
           ? "Fully vested."
           : beforeCliff

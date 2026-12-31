@@ -9,8 +9,8 @@ import { SectionTabs } from "@/components/chrome/section-tabs";
    segment would put a strip of Grants and Employers over one grant's own page.
    The group gives the layout to the two readings and leaves the record without.
 
-   THE LAYOUT OWNS THE STRIP AND NOTHING ELSE. The section's name is the app bar's
-   (`SectionName`), so there is no second title to draw; each tab's page owns its
+   THE LAYOUT OWNS THE STRIP AND NOTHING ELSE. The section's name is the rail's
+   current row, so there is no second title to draw; each tab's page owns its
    hero, notices, stats and sections, which is what keeps the page
    contract a per-tab claim. This file is the template a later section copies.
 --------------------------------------------------------------------------- */

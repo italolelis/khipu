@@ -46,7 +46,7 @@ export function ScenarioCurve({ grant, assumption, asOf, baseCurrency }: {
       : assumption.currency !== grant.currency
         ? `The price is in ${assumption.currency} and this grant is in ${grant.currency}, so there is nothing to draw.`
         : "No vesting schedule on file, so there is nothing to draw over time.";
-    return <p className="text-[12.5px] text-muted-foreground">{why}</p>;
+    return <p className="text-base text-muted-foreground">{why}</p>;
   }
 
   const last = points.at(-1)!;
