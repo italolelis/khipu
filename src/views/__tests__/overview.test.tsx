@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { element, heroOf, mockNavigation, pageContract, privacyContract, reading, render, text, tiles } from "./render";
+import { all, attr, element, heroOf, mockNavigation, pageContract, privacyContract, reading, render, text, tiles } from "./render";
 
 mockNavigation("/");
 
 const { Overview } = await import("@/views/Overview");
 const { ScoreChecks } = await import("@/components/overview/Health");
+const { firstSentence } = await import("@/components/overview/Cockpit");
 const { netWorth } = await import("@/lib/selectors");
 const { financeSchema } = await import("@/lib/schema");
 const { healthScore } = await import("@/lib/health-score");
@@ -166,8 +167,16 @@ const draw = (opts: {
   />,
 );
 
-/** The three terms of Left over, in the stat row of the lead card. */
-const flowTiles = (html: string) => tiles(element(html, 'data-slot="hero-card"') ?? "");
+/** The cords under the lead figure: each one's name and amount, in the order they are tied. */
+const cordsOf = (html: string) => [...(element(html, 'data-slot="cords"') ?? "").matchAll(/data-cord="([^"]+)"/g)]
+  .map((m) => {
+    const li = element(html, m[0])!;
+    return [m[1], text(all(li, "money")[0] ?? "")] as const;
+  });
+/** What a typical month took in, at the head of the trunk. */
+const moneyIn = (html: string) => /Money in\s*(\S+)/.exec(reading(element(html, 'data-slot="cords"') ?? ""))?.[1];
+/** The worked parts of one card or row, by its key. */
+const rowOf = (html: string, key: string) => element(html, `data-card="${key}"`) ?? "";
 
 test("THE PAGE CONTRACT: with figures and on a fresh install", () => {
   pageContract(draw(), "/");
@@ -176,10 +185,10 @@ test("THE PAGE CONTRACT: with figures and on a fresh install", () => {
 
 test("PRIVACY: every amount on the overview is behind <Money>, the ones inside sentences too", (t) => {
   /* THE TRACER BULLET FOR khipu-private#369, so the fixture is chosen to put an amount in every
-     shape the page has one: the net-worth line and the portfolio's movement in the
-     score card, the money-flow tiles with a line missed on each (`Gap`), a
-     finding's title carrying an amount AND a date, a card's yearly value, the
-     month in flight with a pace, the section badges, and the donut's legend. */
+     shape the page has one: net worth inside a heading, the cords with a line missed
+     on each (`Gap`), a finding's title carrying an amount AND a date and its sentence
+     carrying another, a row's yearly value, the month in flight with a pace, the
+     months' axis, and the legend of what is owned. */
   const heavy = flowAt({ income: 5_000, fixed: 3_000, variable: 1_500, invest: 200 });
   privacyContract(t, "/", () => draw({
     data: {
@@ -233,7 +242,7 @@ test("A FRESH INSTALL LEADS WITH THE SETUP COUNT, NOT A €0 NET WORTH", () => {
 const scoreOf = (html: string) => /data-slot="score-value"[^>]*>(\d+)</.exec(html)?.[1];
 
 test("LEFT OVER IS THE HERO, AND THE SCORE IS BESIDE IT IN THE SAME CARD", () => {
-  /* ADR-0039: the page opens on what was given no job. The fixture's typical
+  /* The page opens on what was given no job. The fixture's typical
      month: 6,000 in, 2,400 spent, 1,200 invested, so 2,400 left, which is 40%
      of what came in. Worked by hand. */
   const html = draw();
@@ -242,13 +251,14 @@ test("LEFT OVER IS THE HERO, AND THE SCORE IS BESIDE IT IN THE SAME CARD", () =>
   assert.equal(hero.value, "€2,400");
   const card = element(html, 'data-slot="hero-card"') ?? "";
   assert.match(reading(card), /Left over/);
-  assert.match(reading(card), /40% of income, not spent or invested/);
-  assert.match(reading(card), /a typical month, Aug 2025–Jul 2026/, "the note names the months it is a typical month of");
+  assert.match(reading(card), /40% of the €6,000 that comes in, Aug 2025–Jul 2026\. It was neither spent nor invested/,
+    "the note names what it is a share of, and the months it is a typical month of");
   /* The score is in the same card, and it is not a second headline. */
   assert.equal(scoreOf(card), String(data().health.score));
   assert.match(reading(card), new RegExp(`of ${data().health.measurable}`));
   assert.equal((html.match(/<h1\b/g) ?? []).length, 1, "one h1: Left over");
-  assert.match(reading(element(card, 'data-slot="page-hero"') ?? ""), /Financial health/);
+  assert.match(reading(element(card, 'data-slot="page-aside"') ?? ""), /Financial health/);
+  assert.doesNotMatch(reading(element(card, 'data-slot="page-hero"') ?? ""), /Financial health/);
   assert.doesNotMatch(reading(html), /Dividends ahead/, "return and dividends live on Portfolio");
 });
 
@@ -258,18 +268,20 @@ test("THE SCORE SAYS WHICH MONTHS IT IS OVER, because they are not the timeframe
      on the card said so. */
   const card = element(drawAt({ preset: "3m" }), 'data-slot="hero-card"') ?? "";
   const aside = element(card, 'data-slot="score"') ?? "";
-  assert.match(reading(aside), /Aug 2025–Jul 2026 · not the timeframe/);
+  assert.match(reading(aside), /Always over Aug 2025–Jul 2026, whatever months are picked/);
+  assert.equal(element(draw(), 'data-slot="score-window"'), null, "and says nothing when both are the same months");
 });
 
-test("NET WORTH LEFT THE SCORE FOR THE CARD THAT SHOWS WHAT YOU OWN", () => {
+test("WHAT YOU ARE WORTH IS A QUESTION OF ITS OWN, answered in its heading and drawn under it", () => {
   const html = draw();
-  assert.doesNotMatch(reading(element(html, 'data-slot="hero-card"') ?? ""), /Net worth/);
-  const owned = reading(element(html, 'data-slot="cockpit"') ?? "");
+  assert.doesNotMatch(reading(element(html, 'data-slot="hero-card"') ?? ""), /worth/);
   // 25,000 of cash plus the holding at its 72,000 MARKET value; it was 85,000 while net worth summed cost.
-  assert.match(owned, /Net worth\s*€97,000/, "net worth is the real selector's figure");
-  assert.match(owned, /What you own/);
-  assert.match(html, /data-slot="composition-legend"/, "what you own is a composition bar, with its legend");
-  assert.doesNotMatch(html, /data-slot="donut/, "and not a donut");
+  assert.match(reading(html), /You are worth €97,000/, "net worth is the real selector's figure");
+  const bars = element(html, 'data-slot="owned-bars"') ?? "";
+  assert.match(reading(bars), /What you own\s*€97,000/);
+  assert.match(reading(bars), /Cash\s*€24,000\s*Investments\s*€73,000/,
+    "the parts, by name and amount; a depot's balance is an investment");
+  assert.equal(all(bars, "parts-bar").length, 1, "nothing is owed, so there is no second bar to compare it with");
 });
 
 test("THE SCORE CARD HOLDS THE SCORE: no verdict sentence, no workings, no sync notice", () => {
@@ -286,36 +298,44 @@ test("THE SCORE CARD HOLDS THE SCORE: no verdict sentence, no workings, no sync 
   assert.doesNotMatch(reading(card), /bunq|Take a look/);
 });
 
-test("THE TOP FINDING IS A CARD: its title, the one figure that makes it worth a look, and a way in", () => {
+test("THE TOP FINDING IS A ROW: its title, why, the one figure that makes it worth a look, and a way in", () => {
   const html = draw();
-  const card = element(html, 'data-card="idle-cash"') ?? "";
-  assert.match(card, /href="\/networth"/);
-  assert.match(reading(card), /Cash earning nothing/);
-  assert.match(reading(card), /€570 a year/);
+  const row = rowOf(html, "idle-cash");
+  assert.match(row, /href="\/networth"/);
+  assert.match(reading(row), /Cash earning nothing/);
+  assert.match(reading(row), /€24,000 is sitting at 0\.01% while the benchmark is 2\.4%\./);
+  assert.match(reading(row), /€570 a year/);
 });
 
-test("THE PORTFOLIO'S YEAR IS NAMED AS THE PORTFOLIO'S, because net worth has no honest history", () => {
-  const read = reading(draw({
-    data: data({ portfolioChange: { amount: 6_400, pct: 9.6, since: "2025-08-29" } }),
-  }));
-  assert.match(read, /\+€6,400\s*portfolio, past year/);
-});
-
-test("THE TREND SAYS WHERE IT STARTS, and never compares scores measured on different checks", () => {
-  assert.match(reading(draw()), /the trend starts today/);
+test("THE SCORE'S MOVEMENT is against a day it names, and never against a score of different checks", () => {
+  const score = (html: string) => reading(element(html, 'data-slot="score"') ?? "");
+  assert.doesNotMatch(score(draw()), /since|Unchanged/, "with nothing to compare, nothing is claimed");
   const old = new Date(Date.now() - 40 * 86_400_000).toISOString().slice(0, 10);
   const h = data().health;
   const up = reading(draw({ data: data({ healthHistory: [{ day: old, score: h.score - 6, measurable: h.measurable }] }) }));
-  assert.match(up, /6 points\s*since/);
+  assert.match(up, /Up 6\s*since/);
   const unlike = reading(draw({ data: data({ healthHistory: [{ day: old, score: 10, measurable: h.measurable - 20 }] }) }));
-  assert.match(unlike, /not comparable with/, "a score out of fewer points was compared as if it were the same score");
+  assert.match(unlike, /Not comparable with/, "a score out of fewer points was compared as if it were the same score");
 });
 
-test("…AND ITS SENTENCE AND WORKINGS STAY OFF THE HOME SCREEN", () => {
-  const read = reading(draw());
-  assert.doesNotMatch(read, /€24,000 is sitting at 0\.01%/, "the finding's sentence is back on the overview");
-  assert.doesNotMatch(read, /€24,000 liquid/, "its workings are back on the overview");
-  assert.doesNotMatch(read, /across 1 finding/);
+test("…AND ONLY ITS FIRST SENTENCE: the rest and its workings stay off the home screen", () => {
+  const html = draw({
+    data: data({
+      signals: {
+        worthMoney: [signal({ detail: "Acme Inc. pays 0.01% on €24,000. Moving it takes an afternoon." })],
+        worthAttention: [], totalOnTheTable: 570, currency: "EUR",
+      },
+    }),
+  });
+  assert.match(reading(rowOf(html, "idle-cash")), /Acme Inc\. pays 0\.01% on\s*€24,000\./);
+  assert.doesNotMatch(reading(html), /takes an afternoon/, "the whole finding is back on the overview");
+  assert.doesNotMatch(reading(html), /€24,000 liquid/, "its workings are back on the overview");
+});
+
+test("THE FIRST SENTENCE ENDS WHERE A SENTENCE ENDS, not at a full stop inside an amount or a name", () => {
+  assert.equal(firstSentence("You pay €12.99 a month. It went up."), "You pay €12.99 a month.");
+  assert.equal(firstSentence("Held at Acme Inc. since May. Move it."), "Held at Acme Inc. since May.");
+  assert.equal(firstSentence("No full stop at all"), "No full stop at all");
 });
 
 test("A FINDING WITH NO MONEY ON IT PRINTS ITS PRIORITY, NEVER €0", () => {
@@ -332,7 +352,7 @@ test("A FINDING WITH NO MONEY ON IT PRINTS ITS PRIORITY, NEVER €0", () => {
       },
     }),
   });
-  const card = reading(element(html, 'data-card="unpriced"') ?? "");
+  const card = reading(rowOf(html, "unpriced"));
   assert.match(card, /Positions with no price/);
   assert.match(card, /high priority/i);
   assert.doesNotMatch(reading(html), /€0 a year/);
@@ -348,12 +368,10 @@ test("AND A REPORT WITH NOTHING IN IT SAYS SO, rather than leaving a hole where 
 
 test("THE SCORE'S WORKING OPENS FROM THE SCORE, rather than taking the page", () => {
   /* The owner's call: the nine checks were the longest section explaining the
-     smallest question. They are one click away — the score is a button, and
-     there is a named way in beside it — and they are not on the page shut. */
+     smallest question. They are one click away, and they are not on the page shut. */
   const html = draw();
   assert.equal(element(html, 'data-slot="score-checks"'), null, "the breakdown is on the page again");
-  assert.match(reading(html), /See what it's made of/);
-  assert.match(html, /aria-label="Financial health \d+ of \d+ — see what it is made of"/);
+  assert.match(html, /<button[^>]*aria-haspopup="dialog"[^>]*>What it is made of<\/button>/);
 });
 
 test("EVERY POINT OF THE SCORE IS IN ITS BREAKDOWN: nine checks, what each found, what full marks needs", () => {
@@ -373,37 +391,61 @@ test("A CHECK WITHOUT ITS DATA SAYS WHY, and the hero says how much could be mea
   assert.match(read, /no month has closed yet, so there is no month to measure/, "the lead figure says so");
 });
 
-test("THE CHARTS UNDER THE LEAD FIGURE, EACH ABOUT SOMETHING TO DO", () => {
-  const read = reading(draw());
-  assert.match(read, /Month by month/);
-  assert.match(read, /What you own/);
-  assert.match(read, /Where day-to-day money goes/);
-  assert.match(read, /Groceries/, "the ranked categories are readable without the drawing");
-  assert.match(read, /Committed to subscriptions, memberships and insurance, next twelve months/);
-  assert.doesNotMatch(read, /The score over time/, "the trend section is gone; the hero carries the movement");
+test("THREE BARS, ONE FOR EACH AREA OF THE SCORE, as long as it has earned", () => {
+  const h = data().health;
+  const areas = element(draw(), 'data-slot="score-areas"') ?? "";
+  const widths = [...areas.matchAll(/style="width:([\d.]+)%"/g)].map((m) => Number(m[1]));
+  assert.deepEqual(widths.map(Math.round), (["safety", "flow", "investing"] as const).map((id) => {
+    const a = h.areas.find((x) => x.id === id)!;
+    return Math.round((a.points / a.measurable) * 100);
+  }));
 });
 
-test("THE THREE TERMS UNDER LEFT OVER SUBTRACT: money in, less spent, less invested, is what is left", () => {
-  /* The fixture's year: 72,000 in, 21,600 fixed, 7,200 day-to-day, 14,400
-     invested — a month each of 6,000, 1,800 + 600, 1,200, and 2,400 left. */
+test("FIVE QUESTIONS, IN ORDER, each heading an answer", () => {
   const html = draw();
-  const t = tiles(html);
-  assert.deepEqual(t.map((x) => [x.label, x.value]), [
-    ["Money in", "€6,000"], ["Spent", "€2,400"], ["Invested", "€1,200"],
-  ], "the stat row is the terms, and Left over is the hero above them");
-  assert.equal(heroOf(html)?.value, "€2,400");
-  assert.equal(flowTiles(html).length, 3, "the terms sit in the lead card");
-  const read = reading(html);
-  /* EVERY TERM AFTER THE FIRST IS A SHARE OF INCOME, and with the share in the hero the three make the whole. */
-  assert.match(read, /40% of income/);
-  assert.match(read, /20% of income · target 20% met/, "the reader's own target, from the fixture");
-  assert.match(read, /a month · €72,000 in total/, "the window's total beside the month");
-  assert.doesNotMatch(read, /over \d+%|short of/, "a line kept is not mentioned");
-  assert.doesNotMatch(reading(element(html, 'data-slot="hero-card"') ?? ""), /closed months?/,
-    "the app's word for a month, not the reader's; the greeting names the window");
-  assert.match(read, /Jul 2026: income €9,000, spent €3,600, invested €2,400/,
-    "the chart's spent is the tile's spent: fixed and day-to-day, never investing");
-  assert.doesNotMatch(read, /kept as cash|in cash/, "left over is not claimed to be cash");
+  const headings = [...html.matchAll(/<h([12])\b[^>]*>([^]*?)<\/h\1>/g)].map((m) => text(m[2]!));
+  assert.deepEqual(headings, [
+    "Left over in a typical month",
+    "Financial health",
+    "Worth doing: €570 a year",
+    "August is heading close to a typical month",
+    "You are worth €97,000",
+    "No month spent more than it took in",
+    "Getting set up (3 of 7 done)",
+  ]);
+});
+
+test("WHAT IS A TAB'S OWN SUBJECT IS NOT REPEATED HERE", () => {
+  /* The income streams and the day-to-day list are on Cashflow's Trend tab, over the same
+     months; the commitments open Subscriptions and Cashflow's Committed tab. */
+  const read = reading(draw());
+  assert.doesNotMatch(read, /Where it comes from|Where day-to-day money goes|Committed to/);
+  assert.doesNotMatch(read, /The score over time/, "the trend section is gone; the score carries its movement");
+});
+
+test("THE CORDS UNDER LEFT OVER ARE THE SUBTRACTION: money in, and the four places it went", () => {
+  /* The fixture's year: 72,000 in, 21,600 fixed, 7,200 day-to-day, 14,400
+     invested — a month each of 6,000, 1,800, 600, 1,200, and 2,400 left. */
+  const html = draw();
+  assert.equal(moneyIn(html), "€6,000");
+  assert.deepEqual(cordsOf(html), [
+    ["fixed", "€1,800"], ["variable", "€600"], ["invest", "€1,200"], ["left", "€2,400"],
+  ]);
+  assert.equal(heroOf(html)?.value, "€2,400", "and the last cord is the figure above them");
+  assert.deepEqual(tiles(html), [], "the terms are drawn, not tiled as well");
+  const cords = reading(element(html, 'data-slot="cords"') ?? "");
+  /* EVERY CORD IS A SHARE OF INCOME, so the four read as one whole. */
+  assert.match(cords, /Fixed costs\s*€1,800\s*30% of income/);
+  assert.match(cords, /Day-to-day\s*€600\s*10% of income/);
+  assert.match(cords, /Invested\s*€1,200\s*20%, target 20% met/, "the reader's own target, from the fixture");
+  assert.match(cords, /Left over\s*€2,400\s*40% given no job/);
+  assert.doesNotMatch(cords, /over \d+%|short of/, "a line kept is not mentioned");
+  assert.doesNotMatch(reading(html), /kept as cash|in cash/, "left over is not claimed to be cash");
+});
+
+test("EACH MONTH OF THE CHART SAYS ITS OWN SUBTRACTION, for a reader who cannot see it", () => {
+  assert.match(reading(draw()),
+    /Jul 2026: €9,000 came in, €2,400 fixed, €1,200 day-to-day, €2,400 invested, €3,000 left over/);
 });
 
 test("A LINE MISSED SAYS SO IN WORDS, as the money a month that would close it", () => {
@@ -412,8 +454,9 @@ test("A LINE MISSED SAYS SO IN WORDS, as the money a month that would close it",
   const read = reading(draw({
     ...flowAt({ income: 6_000, fixed: 3_300, variable: 2_000, invest: 300 }),
   }));
-  assert.match(read, /88% of income · fixed €300 a month over 50% · day-to-day €200 a month over 30%/);
-  assert.match(read, /5% of income · €900 a month short of 20%/);
+  assert.match(read, /55%,\s*€300 a month over 50%/);
+  assert.match(read, /33%,\s*€200 a month over 30%/);
+  assert.match(read, /\n5%,\s*€900 a month short of 20%/);
 });
 
 test("MORE OUT THAN IN IS A NEGATIVE LEFT OVER, said as one", () => {
@@ -423,20 +466,26 @@ test("MORE OUT THAN IN IS A NEGATIVE LEFT OVER, said as one", () => {
   const left = heroOf(html)?.value ?? "";
   assert.match(left, /1,000/);
   assert.match(left, /^[−-]/, "the sign is printed");
-  assert.match(reading(html), /more went out than came in/);
+  assert.match(reading(html), /More went out than the €6,000 that comes in/);
+  /* THE CORDS ARE NOT SCALED DOWN TO FIT: what nothing came in for continues the trunk. */
+  assert.deepEqual(cordsOf(html).map(([k]) => k), ["fixed", "variable", "invest"], "there is no left over to draw");
+  assert.match(reading(element(html, 'data-slot="cords"') ?? ""), /€1,000 more than came in/);
+  assert.ok(element(html, 'data-slot="cords-short"'));
 });
 
-test("EACH TERM OPENS WHERE YOU WOULD ACT ON IT", () => {
+test("EACH CORD OPENS THE ROWS BEHIND IT, over the window", () => {
   const html = draw();
-  const terms = [...html.matchAll(/<a[^>]*data-slot="flow-term"[^>]*>/g)].map((m) => /href="([^"]+)"/.exec(m[0])?.[1]);
-  /* MONEY IN AND INVESTED OPEN THE ALL TAB OVER THE WINDOW (a direction, or a
-     Bucket and a direction, is a filter it has); SPENT HAS NO MATCHING FILTER
-     and keeps the page that explains it. LEFT OVER IS THE HERO AND HAS NO LINK. */
-  const decoded = terms.map((t) => (t ?? "").replaceAll("&amp;", "&"));
-  assert.deepEqual(decoded, [
-    "/transactions?direction=in&from=2025-08-01&to=2026-07-31", "/budget",
+  const cords = element(html, 'data-slot="cords"') ?? "";
+  const links = [...cords.matchAll(/href="([^"]+)"/g)].map((m) => m[1]!.replaceAll("&amp;", "&"));
+  /* A direction, or a Bucket and a direction, is a filter the All tab has. LEFT OVER HAS NO
+     LINK: it is a difference between sets of rows and the tab filters one set at a time. */
+  assert.deepEqual(links, [
+    "/transactions?direction=in&from=2025-08-01&to=2026-07-31",
+    "/transactions?bucket=fixed&direction=out&from=2025-08-01&to=2026-07-31",
+    "/transactions?bucket=variable&direction=out&from=2025-08-01&to=2026-07-31",
     "/transactions?bucket=invest&direction=out&from=2025-08-01&to=2026-07-31",
   ]);
+  assert.doesNotMatch(element(html, 'data-cord="left"') ?? "", /href=/);
 });
 
 test("WITH NO CLOSED MONTH LEFT OVER IS WITHHELD WITH ITS REASON, not zero and not four dashes", () => {
@@ -444,7 +493,7 @@ test("WITH NO CLOSED MONTH LEFT OVER IS WITHHELD WITH ITS REASON, not zero and n
   const hero = heroOf(html);
   assert.equal(hero?.withheld, true);
   assert.match(hero?.reason ?? "", /no month has closed/);
-  assert.deepEqual(tiles(html), [], "a withheld hero is not said twice by a withheld tile");
+  assert.equal(element(html, 'data-slot="cords"'), null, "a withheld hero is not said twice by an empty drawing");
   pageContract(html, "/ before any month has closed");
 });
 
@@ -459,9 +508,9 @@ test("A BANK THAT STOPPED FEEDING THE FIGURES IS A CARD, FIRST — a gap in the 
   });
   const cards = [...html.matchAll(/data-card="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(cards.slice(0, 2), ["gap-bunq", "idle-cash"], "a gap in the data ranks above a money finding");
-  const card = element(html, 'data-card="gap-bunq"') ?? "";
+  const card = rowOf(html, "gap-bunq");
   assert.match(reading(card), /bunq stopped syncing/);
-  assert.match(reading(card), /a gap in the data since/);
+  assert.match(reading(card), /A gap in the data since/);
   assert.match(card, /href="\/sources"/, "and where to fix it");
 });
 
@@ -476,7 +525,7 @@ test("ONBOARDING IS A SECTION ONCE THERE IS DATA, not a preface above the reader
   const read = reading(draw());
 
   assert.match(read, /Getting set up/);
-  assert.ok(read.indexOf("Net worth") < read.indexOf("Getting set up"));
+  assert.ok(read.indexOf("No month spent more") < read.indexOf("Getting set up"));
 });
 
 /* ---------------------------------------------------------------------------
@@ -554,15 +603,14 @@ test("THE TIMEFRAME OPENS ON THE SCORE'S OWN YEAR, and the trigger names its mon
 
 test("ANOTHER WINDOW MOVES THE LEAD FIGURE AND THE CARDS THAT LOOK BACK — AND NOT THE SCORE", () => {
   const html = drawAt({ preset: "3m" });
-  assert.deepEqual(flowTiles(html).map((x) => [x.label, x.value]), [
-    ["Money in", "€9,000"], ["Spent", "€3,600"], ["Invested", "€2,400"],
+  assert.equal(moneyIn(html), "€9,000");
+  assert.deepEqual(cordsOf(html), [
+    ["fixed", "€2,400"], ["variable", "€1,200"], ["invest", "€2,400"], ["left", "€3,000"],
   ]);
   assert.equal(heroOf(html)?.value, "€3,000", "Left over is over the window");
   const read = reading(html);
-  assert.match(read, /Jul 2026: income €9,000/, "the month-by-month chart reads the window");
-  assert.match(read, /Travel/, "and so does day-to-day");
-  assert.doesNotMatch(read, /Coffee/, "a category from outside the window is not ranked");
-  assert.doesNotMatch(read, /the months the score reads/, "only the default window claims the score's months");
+  assert.match(read, /May 2026: €9,000 came in/, "the month-by-month chart reads the window");
+  assert.doesNotMatch(read, /Apr 2026: /, "and no month from outside it");
   assert.equal(scoreOf(html), scoreOf(draw()), "the score is the same in every window");
   assert.match(element(html, 'data-slot="range-picker"') ?? "", /Last 3 months, May–Jul 2026/);
 });
@@ -570,16 +618,16 @@ test("ANOTHER WINDOW MOVES THE LEAD FIGURE AND THE CARDS THAT LOOK BACK — AND 
 test("A CUSTOM RANGE IS NAMED BY ITS MONTHS", () => {
   const html = drawAt({ from: "2026-05", to: "2026-06" });
   assert.match(element(html, 'data-slot="range-picker"') ?? "", /aria-label="Timeframe: May–Jun 2026"/, "named once, not twice");
-  assert.equal(flowTiles(html)[0]?.value, "€9,000");
+  assert.equal(moneyIn(html), "€9,000");
 });
 
 test("A WINDOW WITH NOTHING CLOSED IN IT SAYS WHY, in the lead figure and in the charts", () => {
   const html = drawAt({ from: "2024-01", to: "2024-06" });
-  assert.equal(flowTiles(html).length, 0);
+  assert.equal(element(html, 'data-slot="cords"'), null);
   assert.match(heroOf(html)?.reason ?? "", /nothing is recorded for Jan–Jun 2024/);
   assert.match(reading(html), /nothing is recorded for Jan–Jun 2024\./);
   pageContract(html, "/ on an empty window");
-  assert.match(reading(drawAt({ preset: "last-month" })), /One closed month: its figures are the tiles above/, "a one-month window is not a broken chart");
+  assert.match(reading(drawAt({ preset: "last-month" })), /One closed month, and it is the one drawn above/, "a one-month window is not a broken chart");
 });
 
 test("A WINDOW REACHING A MONTH NOT YET CLOSED SAYS SO, in one short line under the greeting", () => {
@@ -590,15 +638,15 @@ test("A WINDOW REACHING A MONTH NOT YET CLOSED SAYS SO, in one short line under 
   assert.doesNotMatch(reading(html), /records start/, "and nothing about account history: the owner removed it");
 });
 
-test("THE PAGE GREETS BY FIRST NAME, NEVER BY ADDRESS, AND SAYS WHICH MONTHS IT READS", () => {
+test("THE PAGE GREETS BY FIRST NAME, NEVER BY ADDRESS, and names its months once", () => {
   const greeted = draw({ data: data({ greetName: "Ana" }) });
   const greeting = element(greeted, 'data-slot="page-greeting"') ?? "";
   assert.match(reading(greeting), /Welcome back, Ana/);
-  assert.match(reading(greeting), /Here's where your money went over the last 12 months\./);
   assert.match(reading(draw()), /Welcome back/, "and without a name, still greets");
   assert.doesNotMatch(reading(draw()), /Welcome back,/, "but never with an empty name or an address");
-  assert.match(reading(drawAt({ preset: "3m" })), /went over the last 3 months\./, "the sentence follows the window");
-  assert.match(reading(drawAt({ from: "2026-05", to: "2026-06" })), /went over May–Jun 2026\./);
+  /* WHICH MONTHS is the picker's to say, beside it, and the figure's own note says it again
+     in the words of the window. A sentence between the two was the third time. */
+  assert.match(element(greeting, 'data-slot="range-picker"') ?? "", /Last 12 months, Aug 2025–Jul 2026/);
 });
 
 test("THE PICKER SITS IN THE GREETING, at the top, and never on the score card", () => {
@@ -608,7 +656,7 @@ test("THE PICKER SITS IN THE GREETING, at the top, and never on the score card",
   pageContract(html, "/ with its greeting");
 });
 
-test("THE BANNER LEADS WITH WHAT IS WORTH MOST, holds at most four cards, and counts them in its heading", () => {
+test("THE BANNER LEADS WITH WHAT IS WORTH MOST, holds at most four rows, and adds them up in its heading", () => {
   const html = draw({
     data: data({
       signals: {
@@ -621,19 +669,45 @@ test("THE BANNER LEADS WITH WHAT IS WORTH MOST, holds at most four cards, and co
   });
   const cards = [...html.matchAll(/data-card="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(cards, ["idle-cash", "fee", "deadline"], "money first by value, then what is severe");
-  assert.match(reading(html), /3 things worth your attention/);
+  assert.match(reading(html), /Worth doing: €690 a year/, "the sum of the rows under it, so it can be checked by reading down");
   assert.doesNotMatch(html, /href="\/insights"/, "a card or the heading still points at the removed page (#174)");
   // and the date in a finding's title is the reader's date, not an ISO string
   pageContract(html, "/ with a dated finding");
 });
 
-test("A SEVERE FINDING FROM EACH NEW AREA IS A CARD, with its area's icon and name", () => {
+test("THE HEADING ADDS UP THE ROWS IT SHOWS, NOT THE REPORT", () => {
+  /* Six findings are worth 100 each and four are listed. A heading that said 600 would be a
+     sum no reader could find on the page. */
+  const html = draw({
+    data: data({
+      signals: {
+        worthMoney: Array.from({ length: 6 }, (_, i) => signal({ id: `f${i}`, annualValue: 100 })),
+        worthAttention: [], totalOnTheTable: 600, currency: "EUR",
+      },
+    }),
+  });
+  const shown = [...html.matchAll(/data-card="f\d"/g)].length;
+  assert.ok(shown <= 4);
+  assert.match(reading(html), new RegExp(`Worth doing: €${shown * 100} a year`));
+});
+
+test("WITH NO MONEY ON ANY ROW THE HEADING COUNTS THEM", () => {
+  const html = draw({
+    data: data({
+      signals: {
+        worthMoney: [], totalOnTheTable: 0, currency: "EUR",
+        worthAttention: ["a", "b"].map((id) => signal({ id, annualValue: undefined, severity: "critical" })),
+      },
+    }),
+  });
+  assert.match(reading(html), /2 things worth your attention/);
+});
+
+test("A SEVERE FINDING FROM ANY AREA IS A ROW, marked with its area", () => {
   /* The ranking is untouched — these are ordinary findings — so what is proved is
-     that each area reaches the banner drawn and named (the engines, end to end,
-     are in `next-best-actions.test.tsx`). The icons
-     are read back from the markup and compared with the six existing areas', so a
-     new area borrowing one is caught. */
-  const cardOf = (domain: Signal["domain"]) => {
+     that each area reaches the list drawn (the engines, end to end, are in
+     `next-best-actions.test.tsx`). */
+  for (const domain of ["cash", "portfolio", "income", "commitments", "data", "property", "equity"] as const) {
     const html = draw({
       data: data({
         signals: {
@@ -644,26 +718,10 @@ test("A SEVERE FINDING FROM EACH NEW AREA IS A CARD, with its area's icon and na
         },
       }),
     });
-    const card = element(html, `data-card="${domain}-x"`) ?? "";
-    const svg = card.match(/<svg[^>]*role="img"[^>]*>/)?.[0] ?? "";
-    return {
-      card, icon: svg.match(/lucide-[a-z0-9-]+/)?.[0], name: svg.match(/aria-label="([^"]*)"/)?.[1],
-      area: card.match(/data-domain="([^"]*)"/)?.[1],
-    };
-  };
-  const taken = new Set(
-    (["cash", "portfolio", "income", "commitments", "data"] as const).map((d) => cardOf(d).icon),
-  );
-  assert.equal(taken.has(undefined), false, "an existing area's card lost its icon");
-
-  for (const [domain, label] of [["property", "Property"], ["equity", "Equity"]] as const) {
-    const c = cardOf(domain);
-    assert.match(c.card, new RegExp(`A ${domain} finding`), `${domain} drew no card`);
-    assert.match(c.card, /critical priority/);
-    assert.equal(c.area, domain);
-    assert.equal(c.name, label);
-    assert.ok(c.icon && !taken.has(c.icon), `${domain} reuses an existing area's icon`);
-    taken.add(c.icon);
+    const row = rowOf(html, `${domain}-x`);
+    assert.match(row, new RegExp(`A ${domain} finding`), `${domain} drew no row`);
+    assert.match(row, /critical priority/);
+    assert.equal(attr(row, "data-domain"), domain);
   }
 });
 
@@ -693,12 +751,10 @@ test("A FINDING THAT NAMES NO PAGE IS A CARD, NOT A LINK BACK TO THE OVERVIEW (#
       },
     }),
   });
-  const open = html.match(/<[a-z]+[^>]*data-card="nowhere"[^>]*>/)?.[0] ?? "";
-  assert.ok(open, "the card was not drawn");
-  assert.match(open, /^<div/, "a finding with no page was drawn as a link");
-  assert.doesNotMatch(open, /href=/);
-  const linked = draw().match(/<[a-z]+[^>]*data-card="idle-cash"[^>]*>/)?.[0] ?? "";
-  assert.match(linked, /^<a[^>]*href="\/networth"/, "and one that names a page still opens it");
+  const row = rowOf(html, "nowhere");
+  assert.ok(row, "the row was not drawn");
+  assert.doesNotMatch(row, /<a\b|href=/, "a finding with no page was drawn as a link");
+  assert.match(rowOf(draw(), "idle-cash"), /<a[^>]*href="\/networth"/, "and one that names a page still opens it");
 });
 
 
@@ -736,42 +792,6 @@ test("A COMPLETED SETUP RENDERS NO SETUP UI", () => {
 });
 
 
-test("INCOME STREAMS: every figure links to All, the unsorted income is stated, and nothing is NaN (khipu-private#420)", () => {
-  const html = draw();
-  const section = element(html, 'data-slot="income-streams"') ?? "";
-  assert.match(section, /Salary/);
-  assert.match(html, /data-slot="unsorted-income"/, "partly-uncategorised income did not say so");
-  const hrefs = [...html.matchAll(/href="(\/transactions\?[^"]*)"/g)].map((m) => m[1]!.replaceAll("&amp;", "&"));
-  assert.ok(hrefs.length >= 4, "income, a stream, the unsorted and the terms are links");
-  for (const h of hrefs) {
-    const q = new URL(h, "http://x").searchParams;
-    assert.ok(q.get("from") && q.get("to"), `${h} carries no window`);
-  }
-  assert.doesNotMatch(html, /NaN|undefined|Infinity/);
-});
-
-test("EVERY LOOK-BACK CARD READS THE ONE TIMEFRAME, and no card carries a switch or an equation of its own", () => {
-  /* The fixture's last three months took in 3,000 and the nine before 2,000, so a
-     typical month is 2,250 over twelve and 3,000 over three — worked by hand.
-     The income card reads whichever the page's picker chose. */
-  const total = (html: string) => text(element(html, 'data-slot="income-total"') ?? "");
-  assert.match(total(draw()), /€2,250/);
-  assert.match(total(drawAt({ preset: "3m" })), /€3,000/);
-  assert.match(total(drawAt({ from: "2026-07", to: "2026-07" })), /€3,000/);
-  for (const html of [draw(), drawAt({ preset: "3m" })]) {
-    assert.doesNotMatch(html, /Year to date|Monthly average|Income window/, "the income card's own switch is back");
-    assert.doesNotMatch(html, /cash-flow-chain|chain-term|chain-toggle/, "the equation row is back");
-    assert.equal((html.match(/data-slot="range-picker"/g) ?? []).length, 1, "one picker on the page");
-  }
-  assert.match(element(drawAt({ preset: "3m" }), 'data-slot="income-streams"') ?? "", /Salary/);
-});
-
-test("A WINDOW WITH NOTHING CLOSED IN IT IS NOT AN INCOME FIGURE EITHER", () => {
-  const html = drawAt({ from: "2024-01", to: "2024-06" });
-  assert.equal(element(html, 'data-slot="income-total"'), null);
-  assert.match(reading(html), /no closed month in this window yet/);
-});
-
 /* --- #161 --- */
 /* THE WRAPPED NOTICE (#161). Whether there is one is the service's decision
    (`getWrappedYears`, tested against the clock in `wrapped-release.test.ts`); what is
@@ -793,8 +813,8 @@ test("WRAPPED: a ready year is one notice under the figures, with a way in and a
   /* THE 160-WORD BUDGET: what the notice adds above the fold, bounded here because a
      view render cannot see the fold. The smoke loop measures the page itself. */
   assert.ok(text(n).split(/\s+/).filter(Boolean).length <= 10, `the notice is ${text(n)}`);
-  assert.ok(element(html, 'data-slot="cockpit"')?.includes('data-slot="wrapped-notice"'),
-    "in the cockpit's middle column, which costs a wide screen no height");
+  assert.ok(html.indexOf('data-slot="wrapped-notice"') < html.indexOf('data-slot="cockpit"'),
+    "and above the questions that are always there");
   pageContract(html, "/ with the Wrapped notice");
 });
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { randomUUID } from "node:crypto";
+import { money } from "@/lib/format";
 import { element, mockNavigation, reading, render } from "./render";
 
 mockNavigation("/");
@@ -116,7 +117,7 @@ test("NO GOAL OR RETIREMENT FINDING IS PRODUCED, though a pension and a retireme
   assert.deepEqual(all.filter((s) => /retirement|goal/i.test(`${s.id} ${s.domain}`)).map((s) => s.id), []);
 });
 
-test("A CRITICAL PROPERTY FINDING IS AN ATTENTION CARD WITH THE PROPERTY ICON, and the ranking is unchanged", () => {
+test("A CRITICAL PROPERTY FINDING IS A ROW OF THE LIST, marked as property, and the ranking is unchanged", () => {
   const html = render(<Attention data={overview} />);
   const cards = [...html.matchAll(/data-card="([^"]+)"/g)].map((m) => m[1]!);
 
@@ -132,10 +133,9 @@ test("A CRITICAL PROPERTY FINDING IS AN ATTENTION CARD WITH THE PROPERTY ICON, a
   const card = element(html, `data-card="property-${flat}-overdue"`) ?? "";
   assert.match(card, /critical priority/);
   assert.equal(card.match(/data-domain="([^"]*)"/)?.[1], "property");
-  const svg = card.match(/<svg[^>]*role="img"[^>]*>/)?.[0] ?? "";
-  assert.equal(svg.match(/aria-label="([^"]*)"/)?.[1], "Property");
-  assert.ok(svg.match(/lucide-[a-z0-9-]+/), "the card drew no icon");
-  assert.match(reading(html), /4 things worth your attention/);
+  /* One of the four has money on it, so the heading states that sum and not a count. */
+  const value = report.worthMoney[0]!.annualValue!;
+  assert.match(reading(html), new RegExp(`Worth doing: ${money(value, overview.currency).replace(/[.$]/g, "\\$&")} a year`));
 });
 
 test("GET /signals RETURNS THE NEW AREAS FOR THE SAME DATA, as upper-case enum values", async () => {

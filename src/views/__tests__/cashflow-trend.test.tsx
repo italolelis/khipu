@@ -46,7 +46,7 @@ test("THE HERO IS THE OVERVIEW'S: what a month leaves over, over the closed mont
 
   assert.equal(heroOf(html)?.value, "€1,000");
   assert.match(reading(html), /Left over/);
-  assert.match(reading(html), /20% of income, not spent or invested · a typical month, Sep–Nov 2026/);
+  assert.match(reading(html), /20% of the €5,000 that comes in, Sep–Nov 2026\. It was neither spent nor invested\./);
 });
 
 test("THE THREE TERMS ARE THE STAT ROW, and invested says whether the target was met", () => {

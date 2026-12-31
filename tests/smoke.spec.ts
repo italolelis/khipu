@@ -798,8 +798,8 @@ test.describe("overview", () => {
     /* SETTLE BEFORE DECIDING (see `settled`): `isVisible` answers for the instant it
        is asked, and at DOMContentLoaded the route is still streaming behind its
        loading shell. Asked then, an EMPTY database answered "not empty", the guard
-       let the test run, and "the tiles beside the score" failed on a page that has
-       no tiles: reliably on the phone project, whose first paint is later. Wait for
+       let the test run, and a test of the tiles this page then had failed on a page
+       with none: reliably on the phone project, whose first paint is later. Wait for
        either outcome, the empty card or the score's own label, and only then ask. */
     await settled(page, /Nothing here yet|Financial health/);
     const empty = await page.getByText("Nothing here yet").isVisible().catch(() => false);
@@ -898,8 +898,8 @@ test.describe("overview", () => {
     await months.nth(1).click();
     await page.getByRole("button", { name: "Apply" }).click();
     await expect(page).toHaveURL(/[?&]from=\d{4}-\d{2}&to=\d{4}-\d{2}/);
-    await expect(flow.locator('[data-slot="flow-term"][aria-busy="true"]')).toHaveCount(0);
-    await expect(flow.locator('[data-slot="stat"]').first()).toBeVisible();
+    await expect(flow.locator('[aria-busy="true"]')).toHaveCount(0);
+    await expect(flow.locator('[data-slot="hero-value"]')).toBeVisible();
     expect(trips, "a timeframe re-rendered the whole page instead of asking for its window").toBe(0);
     expect(windows, "each pick asks for exactly one window").toBe(2);
 
@@ -908,24 +908,6 @@ test.describe("overview", () => {
     const score = await page.locator('[data-slot="score-value"]').innerText();
     await page.reload();
     await expect(page.locator('[data-slot="score-value"]')).toHaveText(score);
-  });
-
-  test("the tiles beside the score are one height in each row, whatever their notes @responsive", async ({ page }) => {
-    /* A TILE'S NOTE MAY RUN TO ONE LINE OR TWO, and the row must not show it: the
-       first version left a one-line tile shorter than its neighbour, and the owner
-       saw it on screen before anything here did. Rows are found by their top edge,
-       so this holds two by two beside the score and in one row of four alike. */
-    const tiles = page.locator('[data-slot="hero-card"] [data-slot="flow-term"]');
-    await expect(tiles.first()).toBeVisible();
-    const boxes = await tiles.evaluateAll((els) => els.map((e) => {
-      const r = e.querySelector('[data-slot="stat"]')!.getBoundingClientRect();
-      return { top: Math.round(r.top), height: Math.round(r.height) };
-    }));
-    test.skip(boxes.length < 2, "the money flow is withheld in this data");
-    const rows = Map.groupBy(boxes, (b) => b.top);
-    for (const [top, row] of rows) {
-      expect(new Set(row.map((b) => b.height)).size, `the tiles in the row at y=${top} differ in height`).toBe(1);
-    }
   });
 
   /* The ranked signal rows (expand, value order, "Take me there") were Insights' `SignalRow`
@@ -4197,7 +4179,7 @@ test.describe("the coverage stamp", () => {
 });
 
 test.describe("the attention banner", () => {
-  test("what needs you is cards under the money flow, and the score card carries none of it @responsive", async ({ page }) => {
+  test("what needs you is a list under the money flow, and the hero carries none of it @responsive", async ({ page }) => {
     await page.goto("/");
     await page.waitForLoadState("domcontentloaded");
     /* SETTLE BEFORE DECIDING WHICH PAGE THIS IS: on an empty database the route
@@ -4207,9 +4189,8 @@ test.describe("the attention banner", () => {
     const empty = await page.getByText("Nothing here yet").isVisible().catch(() => false);
     test.skip(empty, "no transactions imported — the overview shows getting-started");
 
-    /* THE OWNER'S CALL (October 2026): the verdict sentence and the sync notice in
-       the score card were "way too verbose"; both are cards in the banner now. */
-    await expect(page.locator('[data-slot="hero-card"] [data-slot="verdict"]')).toHaveCount(0);
+    /* THE OWNER'S CALL (October 2026): the verdict sentence and the sync notice beside the
+       score were "way too verbose"; a bank that stopped syncing is a row of the list. */
     await expect(page.locator('[data-slot="hero-card"] [data-slot="callout"]')).toHaveCount(0);
 
     await settleLayout(page);
@@ -4219,9 +4200,9 @@ test.describe("the attention banner", () => {
       const top = (el: Element) => Math.round(el.getBoundingClientRect().top + window.scrollY);
       return { flowTop: flow ? top(flow) : -1, cardTops: cards.map(top), count: cards.length };
     });
-    expect(placed.count, "a banner holds at most four cards").toBeLessThanOrEqual(4);
+    expect(placed.count, "the list holds at most four rows").toBeLessThanOrEqual(4);
     for (const t of placed.cardTops) {
-      expect(t, "a card sits above the score card and money flow it follows").toBeGreaterThan(placed.flowTop);
+      expect(t, "a row sits above the money flow it follows").toBeGreaterThan(placed.flowTop);
     }
   });
 });
