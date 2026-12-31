@@ -189,6 +189,7 @@
   --font-sans: var(--face-app), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
 
+  --text-*: initial;
   --text-sm: 0.875rem;
   --text-sm--line-height: 1.25rem;
   --text-base: 1rem;
@@ -202,40 +203,6 @@
   --text-6xl: clamp(2.75rem, 15.5vw, 4rem);
   --text-6xl--line-height: 1;
   --text-6xl--letter-spacing: -0.035em;
-}
-
-/* ---------------------------------------------------------------------------
-   A BRIDGE, AND NOT PART OF THE DESIGN. The screens move to the tokens above one pull
-   request at a time, and a screen that has not moved yet still asks for a chart slot by
-   its number, the display face, or a size between the five. The eight slots answer with
-   the new colours, so nothing on a half-moved app is green for a reason nobody can name.
-   The last pull request of ADR-0048 deletes this block and clears Tailwind's own scale.
---------------------------------------------------------------------------- */
-:root {
-  --chart-1: var(--flow-invested);
-  --chart-2: var(--own-2);
-  --chart-3: var(--flow-daily);
-  --chart-4: var(--warn);
-  --chart-5: var(--flow-left);
-  --chart-6: var(--own-4);
-  --chart-7: var(--reference);
-  --chart-8: var(--neg);
-  --neg-text: var(--neg);
-}
-/* Declared again, because a variable that points at another is resolved where it is declared. */
-.dark {
-  --chart-1: var(--flow-invested);
-  --chart-2: var(--own-2);
-  --chart-3: var(--flow-daily);
-  --chart-4: var(--warn);
-  --chart-5: var(--flow-left);
-  --chart-6: var(--own-4);
-  --chart-7: var(--reference);
-  --chart-8: var(--neg);
-  --neg-text: var(--neg);
-}
-@theme {
-  --font-display: var(--face-app), ui-sans-serif, system-ui, sans-serif;
 }
 
 @theme inline {
@@ -262,10 +229,6 @@
   --color-neg: var(--neg);
   --color-warn: var(--warn);
   --color-brand: var(--brand);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);

@@ -125,19 +125,4 @@ export const SERIES_COLOR = {
   portfolio: "var(--flow-invested)",
   /** What a line is read against: a benchmark, what was paid in, a typical month. */
   reference: "var(--reference)",
-  /** The old names of `reference`, until Returns stops asking for them. */
-  benchmark: "var(--reference)",
-  invested: "var(--reference)",
-} as const;
-
-/* ---------------------------------------------------------------------------
-   A BRIDGE, AND NOT PART OF THE DESIGN. The screens move to the colours above one pull
-   request at a time, and the ones that have not moved yet still ask for a slot by its
-   number or a tint by its name. The last pull request of ADR-0048 removes this block.
---------------------------------------------------------------------------- */
-export const slot = (i: number) => `var(--chart-${(i % 8) + 1})`;
-
-export const TONE_TINT = {
-  warn: "bg-[color-mix(in_oklab,var(--warn)_9%,var(--card))]",
-  brand: "bg-[color-mix(in_oklab,var(--brand)_6%,var(--card))]",
 } as const;

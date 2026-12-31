@@ -78,6 +78,59 @@ test("…and the date guard would fire if one were", () => {
   assert.ok(!/<input[^>]*type="date"/.test("<DateInput className={x} />"));
 });
 
+/* ---------------------------------------------------------------------------
+   FIVE SIZES, ONE FACE, AND COLOURS WITH A MEANING (ADR-0048).
+
+   The theme clears Tailwind's scale, so a sixth size class prints at the size around it
+   and an unknown colour variable prints nothing: both look like a small mistake on one
+   screen, never like an error. An ARBITRARY value is worse, because it works. There were
+   twenty-four sizes from 8px to 46px and every one of them had a reason at the time.
+
+   READ OUT OF THE CODE AND NOT THE COMMENTS, which name the classes they replaced.
+--------------------------------------------------------------------------- */
+
+const code = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+
+/** A size that is not `text-sm`, `text-base`, `text-xl`, `text-2xl` or `text-6xl`. */
+const OTHER_SIZE = /\btext-(?:xs|lg|[3-57-9]xl|\[(?:length:)?[\d.]+(?:px|r?em|%|vw)\]|\[(?:clamp|calc)\()/;
+/** A face or a weight the app does not load. Three weights are vendored: 400, 500 and 600. */
+const OTHER_FACE = /\bfont-(?:serif|display|heading|thin|extralight|light|bold|extrabold|black)\b|\bfont-\[/;
+/** A colour named by its place in a list, or one of Tailwind's own. A shade over the page or on a filled button may be black or white. */
+const OTHER_COLOUR = /--(?:chart|series|cat|slot|palette)-\d|\b(?:text|bg|border|ring|fill|stroke|from|via|to|decoration|outline)-(?:chart-\d|(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-\d{2,3}|\[#)/;
+
+/* The API's reference page and the page that replaces a crashed root layout load no
+   stylesheet of ours, so neither can read a token. They are `.ts` under `src/api` and
+   an inline style, and nothing here reaches them. */
+const offending = (rule: RegExp) => sources().filter((f) => !f.includes("/__tests__/")).flatMap((f) =>
+  code(read(f)).split("\n").filter((line) => rule.test(line)).map((line) => `${f}  ${line.trim().slice(0, 100)}`));
+
+test("A SIZE IS ONE OF THE FIVE", () => {
+  assert.deepEqual(offending(OTHER_SIZE), [], "a sixth text size. Use weight, muted ink or space (docs/concepts/design.md)");
+});
+
+test("A FACE IS THE APP'S OWN, in a weight that is loaded", () => {
+  assert.deepEqual(offending(OTHER_FACE), [], "another face, or a weight the browser would have to fake");
+});
+
+test("A COLOUR IS A TOKEN WITH A MEANING, never a number in a palette", () => {
+  assert.deepEqual(offending(OTHER_COLOUR), [], "take it from lib/buckets.ts or ui/tone.ts, which say what each colour is for");
+});
+
+test("…and each of the three would fire, and lets the real classes through", () => {
+  for (const c of ["text-xs", "text-lg", "text-3xl", "text-[13px]", "text-[0.8rem]", "sm:text-[clamp(2rem,4vw,3rem)]"]) {
+    assert.match(`className="p-2 ${c} tnum"`, OTHER_SIZE, c);
+  }
+  for (const c of ["text-sm", "text-base", "text-xl", "text-2xl", "text-6xl", "text-muted-foreground", "text-[var(--pos)]"]) {
+    assert.doesNotMatch(`className="${c}"`, OTHER_SIZE, c);
+  }
+  for (const c of ["font-serif", "font-display", "font-bold", "font-[Inter]"]) assert.match(`"${c}"`, OTHER_FACE, c);
+  for (const c of ["font-mono", "font-medium", "font-semibold"]) assert.doesNotMatch(`"${c}"`, OTHER_FACE, c);
+  for (const c of ["var(--chart-1)", "bg-chart-3", "text-emerald-600", "bg-[#4448cf]"]) assert.match(`"${c}"`, OTHER_COLOUR, c);
+  for (const c of ["var(--own-1)", "bg-surface-2", "text-pos", "bg-black/50"]) assert.doesNotMatch(`"${c}"`, OTHER_COLOUR, c);
+  // A comment may name what was replaced.
+  assert.equal(code('/* was text-xs */ a // and font-serif').includes("text-xs"), false);
+});
+
 test("A LONG EXPLANATION GOES BEHIND THE ICON, and a short one does not", () => {
   /* Every hint in the app is rendered by `Field`, so the rule lives in one
      comparison. Both halves matter: hiding all of them put nine icons down one
