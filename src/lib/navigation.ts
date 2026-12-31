@@ -721,7 +721,7 @@ export const EQUITY_NAV: SubNav = {
 export const TRANSACTIONS_VIEWS: SubSection[] = [
   { key: "all", label: "All", icon: Receipt,
     blurb: "Every row, searchable and filterable: sort them, split them, write rules." },
-  { key: "review", label: "Review", icon: ListChecks,
+  { key: "review", label: "To sort", icon: ListChecks,
     blurb: "What has no Category yet, a merchant at a time: file it by hand, or file it for good with a rule." },
   /* A RULE LIVES BESIDE THE QUEUE IT EMPTIES (ADR-0038). This was Settings' second
      panel; a Rule written from Review is now one tab from the rows it filed. THE

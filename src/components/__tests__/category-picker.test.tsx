@@ -111,14 +111,16 @@ const drawer = (over: Partial<Parameters<typeof TransactionTable>[0]> = {}) =>
 
 /* --------------------------- the transactions filter --------------------- */
 
-test("THE FILTER OFFERS TWO ANSWERS BEFORE ANY CATEGORY, and they are different ones", () => {
-  /* "Any category" and "Uncategorised" are the reason the leading options are a
-     list rather than a flag: everywhere else there is exactly one. */
+test("THE FILTER OFFERS THREE ANSWERS BEFORE ANY CATEGORY, and they are different ones", () => {
+  /* They are the reason the leading options are a list rather than a flag: everywhere else
+     there is exactly one. The last two are what a row says INSTEAD of a Category, in the
+     row's own words, and were three view buttons above the table (ADR-0048). */
   const picker = selects(table()).find((s) => s.includes('aria-label="Category"'))!;
 
   assert.deepEqual(optionsOf(picker), [
     { value: "", label: "Any category" },
-    { value: "none", label: "Uncategorised" },
+    { value: "view:uncategorised", label: "Not sorted yet" },
+    { value: "view:internal", label: "Between your accounts" },
     { value: "rent", label: "Rent" },
     { value: "food", label: "Groceries" },
     { value: "plan", label: "Savings plan" },
@@ -133,7 +135,7 @@ test("the filter shows every category, income included, and in the order it was 
     .find((s) => s.includes('aria-label="Category"'))!;
 
   assert.deepEqual(
-    optionsOf(picker).slice(2).map((o) => o.label),
+    optionsOf(picker).slice(3).map((o) => o.label),
     ["Salary", "Savings plan", "Groceries", "Rent"],
   );
 });
@@ -198,14 +200,14 @@ test("THE SPLIT DIALOG'S PART PICKER STILL RESOLVES TO THE CLASSES IT SPELLED OU
      set has to be identical or a part is drawn differently from every other
      control in the dialog. */
   const before =
-    "min-w-0 flex-1 rounded-lg border border-border bg-background px-2 py-1.5 text-[12.5px]";
+    "min-w-0 flex-1 rounded-lg border border-border bg-background px-2 py-1.5 text-base";
 
   const html = render(
     <CategoryPicker
       value="" onChange={() => {}} categories={CATS}
       leading={[{ value: "", label: "Uncategorised" }]}
       label="Category for part 1"
-      className="min-w-0 flex-1 px-2 py-1.5 text-[12.5px]"
+      className="min-w-0 flex-1 px-2 py-1.5 text-base"
     />,
   );
 
@@ -245,7 +247,7 @@ test("THE MERGE DIALOG OFFERS EVERY CATEGORY BUT THE ONES BEING MERGED AWAY", ()
       value="" onChange={() => {}}
       categories={CATS.filter((c) => c.id !== "food")}
       leading={[{ value: "", label: "Leave uncategorised" }]}
-      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-[13px]"
+      className="w-full rounded-lg border border-border bg-background px-2.5 py-1.5 text-base"
     />,
   );
 
@@ -360,22 +362,23 @@ test("EVERY ONE OF THEM IS THE SAME COMPONENT, so the next change reaches all si
   assert.equal(all(subDialog(null), "category-picker").length, 1);
 });
 
-test("AND NONE OF THEM LOOKS ANY DIFFERENT — the classes are pinned, twMerge included", () => {
-  /* Written from the hand-rolled markup before the migration. The component
-     carries a base of its own, so the caller's `rounded` has to beat its
+test("EACH RESOLVES TO THE CLASSES IT ASKS FOR — pinned, twMerge included", () => {
+  /* The component carries a base of its own, so the caller's `rounded` has to beat its
      `rounded-lg` and the row picker's warning border has to beat `border-border`
      — which is a merge, not a concatenation, and worth an assertion rather than
      a reading of the class list. */
   const filter = selects(table()).find((s) => s.includes('aria-label="Category"'))!;
   assert.equal(
     classOf(filter),
+    /* The filter is touched on a phone, so it is 44px tall and two of them share a row. */
     "min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-base " +
-    "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+    "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none " +
+    "sm:max-w-[13rem] max-sm:min-w-0 max-sm:basis-[calc(50%-0.25rem)]",
   );
 
   assert.equal(
     classOf(selectOffering(newTxDialog(), "— uncategorised —")),
-    "w-full rounded-lg border border-border bg-background px-2 py-1.5 text-[12.5px]",
+    "w-full rounded-lg border border-border bg-background px-2 py-1.5 text-base",
   );
 
   assert.equal(
