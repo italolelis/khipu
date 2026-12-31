@@ -46,7 +46,7 @@ export function CashflowCommitted({
           <Hero
             label={label}
             value={<Money n={typicalMonth(months)} currency={currency} />}
-            note="the median of the months ahead; none of it has happened yet"
+            note="The median of the months ahead. None of it has happened yet."
           />
         )
         : (

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { heroOf, mockNavigation, pageContract, privacyContract, reading, render } from "./render";
+import { all, heroOf, mockNavigation, pageContract, privacyContract, reading, render } from "./render";
 
 mockNavigation("/cashflow/committed");
 
@@ -61,7 +61,7 @@ test("THE HERO IS THE TYPICAL MONTH, a median, and says none of it has happened"
   const html = draw();
 
   assert.equal(heroOf(html)?.value, "€620");
-  assert.match(reading(html), /none of it has happened yet/);
+  assert.match(reading(html), /None of it has happened yet/);
 });
 
 test("THE HERO NAMES THE SCOPES IT IS A MEDIAN OF, from the ladder's own rungs (#118)", () => {
@@ -91,9 +91,13 @@ test("THE LADDER'S RUNGS SUM TO ITS TOTAL, and the total is the twelve months th
 test("EACH FIGURE PRINTS ONCE: the typical month is the hero's, the total is the ladder's (#118)", () => {
   /* #106 moved the card here with its own lead figure, so the tab opened on €620 twice and
      carried the twelve-month total in two places. */
-  const read = reading(draw());
+  const html = draw();
+  const read = reading(html);
+  /* The months' own amounts are records under the drawing, and two of these months come to
+     the typical one. The claim is about the figures the tab STATES. */
+  const stated = read.replaceAll(reading(all(html, "ahead-columns")[0]!), "");
 
-  assert.equal(read.match(/€620/g)?.length, 1, "the typical month, once");
+  assert.equal(stated.match(/€620/g)?.length, 1, "the typical month, once");
   assert.equal(read.match(/€13,540/g)?.length, 1, "the twelve-month total, once");
 });
 
@@ -136,7 +140,7 @@ test("and the typical month is a median, so one heavy month does not become ever
 
   assert.match(read, /€620/);
   assert.doesNotMatch(read, /€4,413/);
-  assert.match(read, /Heaviest is Nov(ember)? 2026 at €12,000/);
+  assert.match(read, /Nov 2026 is the heaviest month ahead, at\s*€12,000/);
 });
 
 test("A COMMITMENT THE FORECAST COULD NOT CONVERT IS NAMED BESIDE THE TOTAL", () => {
@@ -150,7 +154,7 @@ test("A COMMITMENT THE FORECAST COULD NOT CONVERT IS NAMED BESIDE THE TOTAL", ()
     }],
   }));
 
-  assert.match(read, /One commitment is not\s*in this figure/);
+  assert.match(read, /One commitment is not\s*in these figures/);
   assert.match(read, /no rate for CHF is available/);
   assert.match(read, /Swiss policy \(CHF\s*40\)/);
 });

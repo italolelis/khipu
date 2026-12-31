@@ -70,8 +70,8 @@ export function CancelDialog({
         className="flex max-h-[92vh] w-full max-w-xl flex-col gap-3 overflow-y-auto rounded-2xl border border-border bg-popover p-5 shadow-xl"
       >
         <div>
-          <h2 className="text-[15px] font-semibold">Cancel {name}</h2>
-          <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+          <h2 className="text-base font-semibold">Cancel {name}</h2>
+          <p className="text-base text-muted-foreground">
             A notice with the dates already worked out. Nothing is sent — copy it and send it
             yourself, so you keep the record of what went out and when.
           </p>
@@ -80,7 +80,7 @@ export function CancelDialog({
         {cancelUrl && (
           <a
             href={cancelUrl} target="_blank" rel="noreferrer noopener"
-            className="flex items-center gap-1.5 self-start text-[12.5px] text-[var(--brand)] underline underline-offset-2"
+            className="flex items-center gap-1.5 self-start text-base underline decoration-border underline-offset-4 hover:decoration-foreground"
           >
             <ExternalLink className="size-3.5" /> Open their cancellation page
           </a>
@@ -98,7 +98,7 @@ export function CancelDialog({
           {pending && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
         </div>
 
-        {error && <p className="text-[12px] text-destructive">{error}</p>}
+        {error && <p className="text-sm text-destructive">{error}</p>}
 
         {/* Read before the letter, not after it has been sent. */}
         {letter && <CancelWarnings warnings={letter.warnings} />}
@@ -106,24 +106,24 @@ export function CancelDialog({
         {letter && (
           <>
             {letter.arriveBy && (
-              <div className="rounded-lg bg-surface-2 px-3.5 py-2.5 text-[12.5px]">
+              <div className="rounded-lg bg-surface-2 px-3.5 py-2.5 text-base">
                 Must reach them by <strong><Dt iso={letter.arriveBy} /></strong>
                 {letter.effectiveOn && <> · ends the contract from <strong><Dt iso={letter.effectiveOn} /></strong></>}
               </div>
             )}
 
             <div className="flex flex-col gap-1">
-              <span className="text-[11.5px] font-medium">Subject</span>
+              <span className="text-sm font-medium">Subject</span>
               <input
                 readOnly value={letter.subject}
-                className="w-full rounded-lg border border-border bg-background px-2 py-1.5 text-[12.5px]"
+                className="w-full rounded-lg border border-border bg-background px-2 py-1.5 text-base"
               />
             </div>
 
             <textarea
               readOnly value={letter.body} rows={16}
               aria-label="Cancellation notice"
-              className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-[11.5px] leading-relaxed"
+              className="w-full rounded-lg border border-border bg-background px-3 py-2 font-mono text-sm"
             />
           </>
         )}

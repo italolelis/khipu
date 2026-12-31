@@ -306,11 +306,6 @@ const NAMED_CALL_SITES: ExemptSite[] = [
     reason: "option element — cannot hold ReactNode; amount dropped under privacy",
   },
   {
-    file: "src/components/planning/CommittedAhead.tsx",
-    enclosing: "title",
-    reason: "SVG chart element title — string-only; blurred gate required; [title] covered by rendered check",
-  },
-  {
     file: "src/components/portfolio/Dividends.tsx",
     enclosing: "detail",
     // What a month of the forecast is made of, as the column's `title`: a string attribute,
