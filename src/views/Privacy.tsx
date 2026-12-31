@@ -30,10 +30,10 @@ import type { SignInProvider } from "@/lib/auth/current";
 --------------------------------------------------------------------------- */
 
 const P = ({ children }: { children: ReactNode }) => (
-  <p className="text-[13.5px] leading-relaxed">{children}</p>
+  <p className="text-base">{children}</p>
 );
 const Ul = ({ children }: { children: ReactNode }) => (
-  <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[13.5px] leading-relaxed">{children}</ul>
+  <ul className="flex list-disc flex-col gap-1.5 pl-5 text-base">{children}</ul>
 );
 
 export function Privacy({ signIn }: { signIn: SignInProvider }) {
@@ -217,9 +217,9 @@ export function Privacy({ signIn }: { signIn: SignInProvider }) {
         <Ul>
           <li>
             If you run Khipu on your own computer, stop it and delete the files{" "}
-            <code className="font-mono text-[12.5px]">khipu.db</code> and{" "}
-            <code className="font-mono text-[12.5px]">.keyfile</code> in its{" "}
-            <code className="font-mono text-[12.5px]">data</code> folder. Delete any backups you made as well.
+            <code className="font-mono text-base">khipu.db</code> and{" "}
+            <code className="font-mono text-base">.keyfile</code> in its{" "}
+            <code className="font-mono text-base">data</code> folder. Delete any backups you made as well.
           </li>
           <li>
             If it uses a database server, remove the Khipu database on that server, and any dumps

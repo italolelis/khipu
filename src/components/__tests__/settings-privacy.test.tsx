@@ -49,7 +49,7 @@ test("PRIVACY: a connection's status sentence blurs the amounts an adapter quote
   privacyContract(t, "/settings", () => render(
     <SourceCard
       id="trading212" name="Trading 212" description="Positions and cash." setupHint="Create a key."
-      fields={[]} capabilities={{}}
+      fields={[]}
       connection={{
         fingerprint: "…9f2c", status: "connected", lastTestedAt: 1_700_000_000, lastSyncedAt: 1_700_000_000,
         statusDetail: "12 positions · €31,475 · cash €980.25",

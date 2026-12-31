@@ -20,7 +20,7 @@ import { Money } from "@/components/ui/money";
 import { BUCKET_OPTIONS, bucketLabel } from "@/lib/buckets";
 
 const field =
-  "rounded-lg border border-border bg-background px-2.5 py-1.5 text-[13px] " +
+  "rounded-lg border border-border bg-background px-2.5 py-1.5 text-base " +
   "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
 
@@ -185,9 +185,9 @@ export function CategoriesTable({ initial }: { initial: CategoryRow[] }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[760px] text-[13px]">
+        <table className="w-full min-w-[760px] text-base">
           <thead>
-            <tr className="border-b border-border text-left text-[11.5px] text-muted-foreground">
+            <tr className="border-b border-border text-left text-sm text-muted-foreground">
               <th className="w-8 py-2" />
               <th className="py-2 font-medium">Category</th>
               <th className="py-2 font-medium">Parent</th>
@@ -288,7 +288,7 @@ export function CategoriesTable({ initial }: { initial: CategoryRow[] }) {
                     <span className="text-muted-foreground" data-slot="bucket"
                       title={`Follows ${parent.name}.`}>
                       {bucketLabel(c.bucket)}
-                      <abbr className="ml-0.5 cursor-help text-[var(--chart-4)] no-underline"
+                      <abbr className="ml-0.5 cursor-help text-[var(--warn)] no-underline"
                         title={`Follows ${parent.name}, because a subcategory shares its parent's bucket.`}
                       >*</abbr>
                     </span>
@@ -348,21 +348,9 @@ export function CategoriesTable({ initial }: { initial: CategoryRow[] }) {
           app answering to two different labels is the drift the design system
           exists to stop, and the browser suite already navigates by these. */}
       {pages > 1 && (
-        <div className="flex items-center gap-3 text-[11.5px] text-muted-foreground">
-          <button
-            type="button" aria-label="Previous page" disabled={at === 0}
-            onClick={() => setPage(at - 1)}
-            className="rounded border border-border px-2 py-0.5 hover:bg-accent disabled:opacity-40"
-          >
-            Previous
-          </button>
-          <button
-            type="button" aria-label="Next page" disabled={at >= pages - 1}
-            onClick={() => setPage(at + 1)}
-            className="rounded border border-border px-2 py-0.5 hover:bg-accent disabled:opacity-40"
-          >
-            Next
-          </button>
+        <div className="flex items-center gap-3 text-sm text-muted-foreground">
+          <Button variant="outline" aria-label="Previous page" disabled={at === 0} onClick={() => setPage(at - 1)}>Previous</Button>
+          <Button variant="outline" aria-label="Next page" disabled={at >= pages - 1} onClick={() => setPage(at + 1)}>Next</Button>
           {/* IN PARENTS, AND IT SAYS SO. "showing 1–10 of 31" beside a table
               drawing thirteen rows would be a figure contradicting the screen. */}
           <span className="tnum">
@@ -409,7 +397,7 @@ export function CategoriesTable({ initial }: { initial: CategoryRow[] }) {
       )}
 
       {msg && (
-        <p className={`text-[12px] ${msg.ok ? "text-[var(--pos)]" : "text-destructive"}`}>{msg.text}</p>
+        <p className={`text-sm ${msg.ok ? "text-[var(--pos)]" : "text-destructive"}`}>{msg.text}</p>
       )}
     </div>
   );
@@ -454,9 +442,9 @@ export function ConfirmMerge({
   return (
     <div data-slot="confirm-merge"
       className="flex flex-col gap-3 rounded-xl bg-surface-2 p-4">
-      <p className="text-[13px] font-medium">Move the history of {names} where?</p>
+      <p className="text-base font-medium">Move the history of {names} where?</p>
 
-      <label className="flex flex-wrap items-center gap-2 text-[12.5px]">
+      <label className="flex flex-wrap items-center gap-2 text-base">
         <span className="text-muted-foreground">Reassign to</span>
         {/* THE SIXTH PICKER, and the count of five in khipu-private#70 did not include it.
             Choosing where a merged category's history lands is choosing a
@@ -470,7 +458,7 @@ export function ConfirmMerge({
         />
       </label>
 
-      <ul className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+      <ul className="flex flex-col gap-1 text-sm text-muted-foreground">
         <li>
           <strong className="text-foreground tabular-nums">{impact.transactions.toLocaleString()}</strong>{" "}
           transactions move {impact.into ? `to ${impact.into.name}` : "to uncategorised"}.
@@ -526,13 +514,13 @@ export function ConfirmMerge({
       </ul>
 
       {impact.warnings.map((w) => (
-        <p key={w} className="flex items-start gap-1.5 text-[12px] text-[var(--chart-4)]">
+        <p key={w} className="flex items-start gap-1.5 text-sm text-[var(--warn)]">
           <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden /> {w}
         </p>
       ))}
 
       {!impact.into && impact.transactions > 0 && (
-        <p className="flex items-start gap-1.5 text-[12px] text-destructive">
+        <p className="flex items-start gap-1.5 text-sm text-destructive">
           <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden />
           Leaving {impact.transactions.toLocaleString()} transactions uncategorised removes them from
           every budget and trend. Pick a destination unless that is what you want.
@@ -578,12 +566,12 @@ function ConfirmBucketMove({
   return (
     <div className="flex flex-col gap-3 rounded-xl bg-surface-2 p-4"
       data-slot="confirm-bucket-move">
-      <p className="text-[13px] font-medium">
+      <p className="text-base font-medium">
         This moves {many ? `${move.moving.length} categories` : move.moving[0]?.name} from{" "}
         {bucketLabel(move.from)} to {bucketLabel(move.to)}.
       </p>
 
-      <ul className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+      <ul className="flex flex-col gap-1 text-sm text-muted-foreground">
         {move.moving.map((m) => (
           <li key={m.id}>
             <strong className="text-foreground">{m.name}</strong>{" "}
@@ -593,7 +581,7 @@ function ConfirmBucketMove({
         ))}
       </ul>
 
-      <p className="flex items-start gap-1.5 text-[12px] text-[var(--chart-4)]">
+      <p className="flex items-start gap-1.5 text-sm text-[var(--warn)]">
         <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden />
         Past months re-bucket, so the {bucketLabel(move.from).toLowerCase()} /{" "}
         {bucketLabel(move.to).toLowerCase()} split changes for history too — and with it the
@@ -668,7 +656,7 @@ function AddCategory({
         {BUCKET_OPTIONS.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}
       </select>
       {parent && (
-        <p className="w-full text-[11px] text-muted-foreground">
+        <p className="w-full text-sm text-muted-foreground">
           Follows {parent.name}, because a subcategory shares its parent&apos;s bucket.
         </p>
       )}

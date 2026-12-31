@@ -177,7 +177,7 @@ export type Preferences = {
    * what each one has to beat. The theme has to be right before the first paint
    * of the FIRST request — a cookie is the only thing the server can read that
    * early. The rail is read in the dashboard layout, which already loads the
-   * profile to render the app bar, so it costs nothing to read from there and
+   * profile to render the frame, so it costs nothing to read from there and
    * gains what a cookie cannot: it follows the account rather than the browser.
    *
    * See `FRAME` in `lib/navigation.ts` for the breakpoint `auto` obeys and the

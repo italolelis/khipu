@@ -24,7 +24,7 @@ export function SaidLine({ say }: { say: Said }) {
   if (!say) return null;
   return (
     <div role="status" className="flex flex-wrap items-center gap-2">
-      <p className={`text-[12px] ${say.ok ? TONE_TEXT.pos : TONE_TEXT.neg}`}>{say.text}</p>
+      <p className={`text-sm ${say.ok ? TONE_TEXT.pos : TONE_TEXT.neg}`}>{say.text}</p>
       {/* A plain anchor: signing in again is a full-page trip to the sign-in screen and back. */}
       {say.reauth && (
         <Button size="sm" variant="secondary" asChild>

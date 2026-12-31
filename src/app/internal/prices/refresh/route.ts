@@ -24,7 +24,7 @@ import { considerPriceRefresh } from "@/services/prices";
    re-rendered RSC payload of the calling page (measured at 95.9 kB and about a
    second for this dashboard); fired on every page load that doubles the cost
    of every page load. This returns a few bytes of JSON. The work is not
-   awaited: the sync reports into a job row the app bar already polls.
+   awaited: the sync reports into a job row the frame already polls.
 --------------------------------------------------------------------------- */
 
 export const dynamic = "force-dynamic";
@@ -33,7 +33,7 @@ const NO_STORE = { "cache-control": "no-store" };
 
 export async function POST() {
   /* The test suite turns the automatic pull off rather than rely on the data
-     happening to be fresh on the day it runs. Sync in the app bar still works. */
+     happening to be fresh on the day it runs. Sync on Sources still works. */
   if (process.env.KHIPU_NO_AUTO_PRICES === "1") {
     return Response.json({ started: false, why: "disabled" }, { headers: NO_STORE });
   }

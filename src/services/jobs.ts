@@ -192,7 +192,7 @@ export const getJobResult = defineOperation({
   },
 });
 
-/** What the app bar polls: one named row per source, newest first, at most eight. */
+/** What the job indicator polls: one named row per source, newest first, at most eight. */
 export type JobFeedItem = Omit<Job, "result" | "resultExpiresAt"> & JobLabel;
 
 export const getJobFeed = defineOperation({
@@ -229,7 +229,7 @@ export const dismissJob = defineOperation({
 });
 
 /**
- * Clear every finished job at once: the app bar's "clear". UI ONLY, so it is
+ * Clear every finished job at once: the job panel's "clear". UI ONLY, so it is
  * `UI_ONLY` in the parity test and not in the API spec: an agent dismisses by id. A running job
  * is never removed, because its row is the single-flight lock (`forget` with no
  * ids skips it).

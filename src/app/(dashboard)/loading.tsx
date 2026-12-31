@@ -2,7 +2,7 @@
    What a section looks like while its data is being read.
 
    THE POINT IS THAT THE NAV DOES NOT GO. This lives inside the dashboard
-   layout, so a navigation swaps only the content: the app bar stays put, the
+   layout, so a navigation swaps only the content: the rail stays put, the
    page does not flash white, and the wait happens in the shape the content will
    fill.
 

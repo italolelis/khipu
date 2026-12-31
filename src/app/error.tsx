@@ -12,7 +12,7 @@ import { Digest, Failure } from "@/components/chrome/failure";
    cannot catch `(dashboard)/layout.tsx`, because a boundary wraps its layout's
    children and not the layout — and the layout is where the three things that
    decide whether the app can render at all happen: `currentScope()`,
-   `getDbStats()` and `getProfile()`. A failure there means no rail, no app bar
+   `getDbStats()` and `getProfile()`. A failure there means no rail
    and no section to go back to, so this file renders its own centred shell
    rather than assuming any of that exists.
 
@@ -54,7 +54,7 @@ export default function AppError({
           <Button size="sm" onClick={reset}><RotateCw /> Try again</Button>
           {/* A PLAIN ANCHOR, NOT `Link`. /login is a full-page navigation
               handled by the proxy and outside the router's world — the same
-              reasoning the app bar and StatusBar already apply to /auth/logout. */}
+              reasoning the account menu already applies to /auth/logout. */}
           <Button size="sm" variant="outline" asChild><a href="/login">Sign in again</a></Button>
         </>}
       >
@@ -74,8 +74,8 @@ export default function AppError({
           </li>
           <li>
             <strong>The database could not be read</strong> at{" "}
-            <code className="text-[11.5px]">data/khipu.db</code>. If it is a fresh clone, run{" "}
-            <code className="text-[11.5px]">npm run db:push</code>.
+            <code className="text-sm">data/khipu.db</code>. If it is a fresh clone, run{" "}
+            <code className="text-sm">npm run db:push</code>.
           </li>
         </ul>
         <Digest digest={error.digest} />

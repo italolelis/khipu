@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button";
 
    SEPARATE FROM THE DASHBOARD'S because it cannot assume the shell. This one is
    reached by typing a wrong address or following a stale bookmark, which means
-   the `(dashboard)` layout never ran — there is no rail and no app bar to sit
-   inside, so it centres itself the way `app/error.tsx` does.
+   the `(dashboard)` layout never ran — there is no rail to sit
+   beside, so it centres itself the way `app/error.tsx` does.
 
    The dashboard's version is the one `notFound()` reaches from a record page,
    and it says something different: there, the route was right and the row was

@@ -46,7 +46,7 @@ export function SaveRow({ pending, msg, onSave }: {
         {pending ? "Saving…" : "Save"}
       </Button>
       {msg && (
-        <span role="status" className={`text-[12.5px] ${msg.ok ? "text-[var(--pos)]" : "text-[var(--neg)]"}`}>
+        <span role="status" className={`text-base ${msg.ok ? "text-[var(--pos)]" : "text-[var(--neg)]"}`}>
           {msg.text}
         </span>
       )}
@@ -59,7 +59,7 @@ export function Num({
 }: { label: string; value: number; onChange: (v: number) => void; step?: number; help?: string }) {
   return (
     <label className="flex flex-col gap-1.5">
-      <span className="text-[11.5px] font-medium text-muted-foreground">{label}</span>
+      <span className="text-sm font-medium text-muted-foreground">{label}</span>
       <input
         type="number" step={step} value={Number.isFinite(value) ? value : ""} className={fieldClass}
         onChange={(e) => onChange(numberFromInput(e.target.value))}
@@ -87,7 +87,7 @@ export function FieldHint({ hint, label, block }: { hint?: string; label: string
   if (!hint) return null;
   if (hint.length <= INLINE_HINT_CHARS) {
     return (
-      <span className={cn("text-[11px] leading-relaxed text-muted-foreground", block && "block")}>
+      <span className={cn("text-sm text-muted-foreground", block && "block")}>
         {hint}
       </span>
     );
