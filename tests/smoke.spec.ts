@@ -3746,7 +3746,7 @@ test.describe("cashflow", () => {
     test.skip(await page.locator('[data-slot="no-data"]').count() > 0,
       "no transactions imported — there is no real month to fall back to");
 
-    await expect(page.locator("h1")).toContainText("Net income");
+    await expect(page.locator("h1")).toContainText(/Left over in \w+ \d{4}/);
     // The figure is present, not a blank shell.
     await expect(page.locator('[data-slot="page-hero"]')).toContainText("€");
   });
