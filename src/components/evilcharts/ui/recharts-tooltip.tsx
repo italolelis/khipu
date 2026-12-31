@@ -90,7 +90,7 @@ function ChartTooltipContent({
   return (
     <div
       className={cn(
-        "border-border/50 grid min-w-32 items-start gap-1.5 border px-2.5 py-1.5 text-xs shadow-xl",
+        "border-border/50 grid min-w-32 items-start gap-1.5 border px-2.5 py-1.5 text-sm shadow-xl",
         roundnessMap[roundness],
         variantMap[variant],
         className,
@@ -157,9 +157,9 @@ function ChartTooltipContent({
                           {itemConfig?.label ?? linkLabel(String(item.name), config) ?? item.name}
                         </span>
                       </div>
-                      {/* KHIPU: an amount is set in the display face, never the mono (ADR-0039). */}
+                      {/* KHIPU: an amount is set in the page's face, never the mono (ADR-0048). */}
                       {item.value != null && (
-                        <span className="text-foreground font-display font-semibold tabular-nums">
+                        <span className="text-foreground font-semibold tabular-nums">
                           {typeof item.value === "number"
                             ? (valueFormatter ? valueFormatter(item.value) : item.value.toLocaleString())
                             : String(item.value)}
