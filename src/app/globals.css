@@ -276,8 +276,8 @@
    THE FRAME. Two rail widths and one breakpoint, and all three are measured.
 
    `FRAME` in `src/lib/navigation.ts` carries the measurement and the arithmetic:
-   the returns matrix needs 814px of content, the content column costs 106px of
-   padding around it, and an open rail costs 240 more — so 1160px is the viewport
+   the returns matrix needs 738px of content, the content column costs 80px of
+   padding around it, and an open rail costs 216 more, so 1034px is the viewport
    at which an open rail and the widest table in the app fit together exactly.
 
    WHY THESE NUMBERS ARE HERE AS WELL AS IN TYPESCRIPT. A media query cannot read
@@ -291,27 +291,25 @@
    arrives a frame later, which on a 1024px laptop is the whole rail jumping.
 --------------------------------------------------------------------------- */
 :root {
-  --rail-open: 240px;
+  --rail-open: 216px;
   --rail-icon: 56px;
 }
 
 /* The reader's own answer, and it holds at every width they can act on. */
 [data-rail="open"] { --rail: var(--rail-open); }
 [data-rail="icon"] { --rail: var(--rail-icon); }
-/* The labels are the rail: hide them and the icons are what is left. */
+/* WORDS WHEN IT IS OPEN, ICONS WHEN IT IS NOT (ADR-0048), never both: `.rail-label` is
+   everything that needs the width and `.rail-icon` is what stands in for it at 56px. */
+.rail-icon { display: none; }
 [data-rail="icon"] .rail-label { display: none; }
-
-/* ---------------------------------------------------------------------------
-   THE COLLAPSED HEAD STACKS THE MARK OVER THE TOGGLE (khipu-private#312).
-
-   56px held the toggle and nothing beside it: padding, gap and a 28px button
-   left the logo's link a width of zero, so the collapsed rail had no mark at all
-   — true of the old square too, which a comment claimed fitted and never did,
-   and found by measuring the row rather than reading it. Side by side cannot
-   fit; one above the other can.
---------------------------------------------------------------------------- */
-[data-rail="icon"] .rail-head { flex-direction: column; align-items: center; gap: 8px; padding-left: 0; }
-[data-rail="icon"] .rail-head .rail-toggle { margin-left: 0; }
+[data-rail="icon"] .rail-icon { display: grid; }
+/* At 56px everything is centred in the column rather than hung from its left edge. */
+[data-rail="icon"] nav[aria-label="Sections"] { padding-inline: 8px; }
+[data-rail="icon"] :is(.rail-head, .rail-row, .rail-search) { justify-content: center; padding-inline: 0; }
+[data-rail="icon"] .rail-foot { flex-direction: column; }
+[data-rail="icon"] .rail-foot button { justify-content: center; padding-inline: 0; }
+/* The knot has no room beside an icon, so the row itself says where the reader is. */
+[data-rail="icon"] .rail-row[aria-current="page"] { background: var(--accent); }
 
 /* Never asked. Open where there is room, and the media query below decides. */
 [data-rail="auto"] { --rail: var(--rail-open); }
@@ -326,11 +324,15 @@
    which is how this was written first — hid the toggle to stop it looking broken,
    and a default nobody can override is a rule wearing a default's clothes.
 --------------------------------------------------------------------------- */
-@media (max-width: 1159px) {
+@media (max-width: 1033px) {
   [data-rail="auto"] { --rail: var(--rail-icon); }
   [data-rail="auto"] .rail-label { display: none; }
-  [data-rail="auto"] .rail-head { flex-direction: column; align-items: center; gap: 8px; padding-left: 0; }
-  [data-rail="auto"] .rail-head .rail-toggle { margin-left: 0; }
+  [data-rail="auto"] .rail-icon { display: grid; }
+  [data-rail="auto"] nav[aria-label="Sections"] { padding-inline: 8px; }
+  [data-rail="auto"] :is(.rail-head, .rail-row, .rail-search) { justify-content: center; padding-inline: 0; }
+  [data-rail="auto"] .rail-foot { flex-direction: column; }
+  [data-rail="auto"] .rail-foot button { justify-content: center; padding-inline: 0; }
+  [data-rail="auto"] .rail-row[aria-current="page"] { background: var(--accent); }
 }
 
 /* ---------------------------------------------------------------------------
@@ -342,23 +344,25 @@
    sideways by 20px. None of that is the rail being too wide — it is that a phone
    has no horizontal width to give at all.
 
-   So below `sm` the rail was a horizontal strip under the bar, and it is now the
-   phone's BOTTOM BAR (#110, `chrome/bottom-bar.tsx`): the sidebar is `display: none`
-   here and the rules below only matter for what is left of it, the toggle's absence
-   among them. There is nothing left to collapse, which is why the toggle is absent
-   here, and the only width at which it is.
+   So below `sm` there is no rail: it is the phone's BOTTOM BAR (#110,
+   `chrome/bottom-bar.tsx`), and the frame reserves no width for a column.
 --------------------------------------------------------------------------- */
 @media (max-width: 639px) {
-  /* No column, so the frame reserves none: the strip is in the flow, under the
-     bar, above the page. */
   [data-rail] { --rail: 0px; }
-  [data-rail] .rail-label { display: revert; }
-  [data-rail] .rail-toggle { display: none; }
-  /* THE GROUP HEADINGS GO, and they need saying separately because they carry
-     `rail-label` too — the rule above turned them back on and "MONEY" appeared as a
-     chip between Overview and Cashflow, reading as a destination. A heading is a
-     heading down a column; across a strip it is a word in a row of links. */
-  [data-rail] .rail-group { display: none; }
+}
+
+/* ---------------------------------------------------------------------------
+   THE FIGURE LANDS IN THE SAME PLACE ON EVERY PAGE.
+
+   A section with readings has its tabs above the question (42px and a 24px gap), and
+   four sections have none, so moving from Budget to Cashflow moved the figure 66px
+   down the screen. The space is kept where there is nothing to put in it. Not on a
+   phone, where 66px is a tenth of the screen.
+--------------------------------------------------------------------------- */
+@media (min-width: 640px) {
+  main:has(> [data-slot="page"] > [data-slot="hero-card"]:first-child):not(:has([data-slot="section-tabs"])) {
+    padding-top: 90px;
+  }
 }
 
 /* --- THE PHONE'S BOTTOM BAR (#110). One delimited block; other tickets edit this file. ---
@@ -375,7 +379,7 @@
 }
 @media (max-width: 639px) {
   :root {
-    --bottom-bar: 3.5rem;
+    --bottom-bar: 4rem;
     --bottom-bar-clear: calc(var(--bottom-bar) + env(safe-area-inset-bottom, 0px));
   }
 }
@@ -396,7 +400,7 @@
    An inline-block supplies a real line box (an inline span misplaced the dots
    vertically); its minimum width holds even a short amount's mask. The overlay
    inherits text alignment: leading figures line up under their labels, table
-   columns stay right-aligned, and donut totals remain centred.
+   columns stay right-aligned.
 --------------------------------------------------------------------------- */
 [data-privacy] [data-slot="money"] {
   display: inline-block;

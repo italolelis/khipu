@@ -1,6 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { Upload } from "lucide-react";
+import { SyncButton } from "@/components/chrome/sync-button";
+import { Button } from "@/components/ui/button";
 import { Hero } from "@/components/ui/hero";
 import { Page } from "@/components/ui/page";
 import { Callout, Section } from "@/components/ui/section";
@@ -92,18 +95,26 @@ export function Sources({ accounts, currencies, freshness }: {
     : `${plural(accounts.length, "account")} at ${places}, ${byHand} added by hand`;
 
   const { headline } = freshness;
+  /* WHAT TO DO ABOUT IT, BESIDE HOW OLD IT IS (ADR-0048). Sync and upload were two glyphs in a
+     bar across every page; this is the page that says why a reader would press either. */
+  const act = (
+    <span className="flex flex-wrap items-center justify-end gap-2">
+      <SyncButton />
+      <Button asChild variant="outline"><Link href="/sources/import"><Upload aria-hidden />Import a file</Link></Button>
+    </span>
+  );
   const hero = headline.kind === "stale" ? (
     <Hero
       label={`Oldest data · ${headline.label}`}
       value={plural(headline.ageDays, "day")}
       note={`${freshness.stale.length} of ${freshness.sources.length} stale · ${provenance}`}
-    />
+    >{act}</Hero>
   ) : headline.kind === "current" ? (
     <Hero
       label="Sources"
       value="All current"
       note={<>latest day <Dt iso={headline.latest} /> · {provenance}</>}
-    />
+    >{act}</Hero>
   ) : (
     <Hero
       label="Sources"
@@ -111,7 +122,7 @@ export function Sources({ accounts, currencies, freshness }: {
         "Nothing here arrives by a file or a sync, so no Source has a day to date. "
         + "Import a statement or connect a bank and this will say how old it is."
       }
-    />
+    >{act}</Hero>
   );
 
   const byRoute = (origin: AccountOverview["origin"]) => accounts.filter((a) => a.origin === origin).length;

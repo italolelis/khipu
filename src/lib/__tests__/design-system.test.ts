@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createElement } from "react";
 import { Page, PageTitle } from "@/components/ui/page";
 import { FRAMELESS_ROUTES, GREETING_ROUTES, TITLE_ROUTES } from "@/lib/page-contract";
+import { placeEntries } from "@/lib/command-palette";
 import { NAMED_ROUTES, NAV_ITEMS } from "@/lib/navigation";
 import { pageContract, render } from "../../views/__tests__/render";
 
@@ -558,25 +559,21 @@ test("THE SHELL DRAWS HERO, NOTICES AND STATS IN THAT ORDER, AND HAS NO ASSIST S
 /* ---------------------------------------------------------------------------
    EVERY ROUTE A READER CAN REACH HAS A NAME IN THE CHROME.
 
-   `SectionName` in the app bar says where you are, derived from the URL by
-   longest-prefix match over a list. Nothing asserted that the list COVERED the
-   routes, so `/account` — deliberately kept out of the rail, because the whole
-   argument for moving it there was one door behind the avatar — rendered an empty
-   heading in the chrome. Silently, on the one route this effort moved, where it
-   had previously read "Settings".
+   A route is named by longest-prefix match over `NAMED_ROUTES`, which the command
+   palette lists. Nothing asserted that the list COVERED the routes, so `/account`,
+   deliberately kept out of the rail because it is behind the avatar, once had no name
+   at all: an empty heading, silently, on the one route that had just moved.
 
    TWO LISTS AND BOTH DIRECTIONS. `NAV_ITEMS` is what the rail DRAWS and
-   `NAMED_ROUTES` is what the bar can NAME, and the second is deliberately longer.
-   A route missing from the second goes blank; a route wrongly added to the first
-   grows a second door. So this asserts coverage against the filesystem rather than
+   `NAMED_ROUTES` is what the chrome can NAME, and the second is deliberately longer.
+   A route missing from the second cannot be searched for; a route wrongly added to the
+   first grows a second door. So this asserts coverage against the filesystem rather than
    against either list, which is the only source that knows what a reader can
    actually reach.
 --------------------------------------------------------------------------- */
 
-test("EVERY ROUTE HAS A NAME IN THE APP BAR, including the ones with no rail row", () => {
-  /* The bar's own resolution, reproduced: longest match wins, and `/` is the
-     exception because every path starts with it. Reproduced rather than imported
-     because it lives inside a client component that pulls in `next/navigation`. */
+test("EVERY ROUTE HAS A NAME THE COMMAND PALETTE CAN OFFER, including the ones with no rail row", () => {
+  /* Longest match wins, and `/` is the exception because every path starts with it. */
   const nameOf = (path: string) => [...NAMED_ROUTES]
     .filter((i) => i.href !== "/")
     .sort((a, b) => b.href.length - a.href.length)
@@ -584,10 +581,10 @@ test("EVERY ROUTE HAS A NAME IN THE APP BAR, including the ones with no rail row
     ?? (path === "/" ? "Overview" : undefined);
 
   const routes = routeShells()
-    /* ONLY THE ROUTES THAT HAVE AN APP BAR. The bar belongs to the `(dashboard)`
-       layout; `/privacy` (khipu-private#308) is public and lives outside it, with no bar to
-       leave blank. Derived from the file's path so a route moved out of the group
-       is excluded by where it is, not by a list somebody has to remember. */
+    /* ONLY THE ROUTES INSIDE THE FRAME. The palette belongs to the `(dashboard)`
+       layout; `/privacy` (khipu-private#308) is public and lives outside it. Derived from
+       the file's path so a route moved out of the group is excluded by where it is, not
+       by a list somebody has to remember. */
     .filter((r) => r.files[0]?.includes("/(dashboard)/"))
     .map((r) => r.route)
     /* A RECORD'S ROUTE IS NAMED BY ITS SECTION, which the prefix match already
@@ -598,28 +595,18 @@ test("EVERY ROUTE HAS A NAME IN THE APP BAR, including the ones with no rail row
   assert.ok(routes.length > 10, `only found ${routes.length} routes — the walk is broken`);
   const nameless = routes.filter((r) => !nameOf(r));
   assert.deepEqual(nameless, [],
-    "these routes render an empty heading in the app bar — add them to "
-    + `NAMED_ROUTES in lib/navigation.ts: ${nameless.join(", ")}`);
+    `these routes have no name in the chrome; add them to NAMED_ROUTES in lib/navigation.ts: ${nameless.join(", ")}`);
 });
 
-test("…and Account is nameable WITHOUT being a row in the rail", () => {
-  /* Both halves, because the fix for the blank heading is one line from
+test("…and Account and Settings are nameable WITHOUT being rows in the rail", () => {
+  /* Both halves, because the fix for a route with no name is one line from
      re-creating the duplication that moved it: docs/concepts/design.md § 4 files account
      surfaces behind one avatar, and the rail had been offering a second door to
      the same thing. */
-  assert.ok(NAMED_ROUTES.some((i) => i.href === "/account"),
-    "the app bar cannot name /account, so it renders an empty heading there");
-  assert.ok(!NAV_ITEMS.some((i) => i.href === "/account"),
-    "/account is back in the rail, which is the second door that moving it removed");
-  /* AND THE BAR READS THE LONGER LIST. A grep, because the wrong import here is
-     invisible: the heading is simply empty on one route. */
-  const bar = read("src/components/chrome/app-bar.tsx");
-  const imports = bar.match(/^import \{[^}]*\} from "@\/lib\/navigation";/m)?.[0] ?? "";
-  assert.match(imports, /NAMED_ROUTES/,
-    "app-bar.tsx does not import the list that includes /account");
-  /* ON THE IMPORT, NOT ON THE WHOLE FILE. The first version grepped the source and
-     failed on the COMMENT explaining the change — "`NAMED_ROUTES`, NOT `NAV_ITEMS`"
-     — which is a guard that forbids saying why it exists. */
-  assert.ok(!/\bNAV_ITEMS\b/.test(imports),
-    "app-bar.tsx still imports NAV_ITEMS, which does not name every route");
+  const places = placeEntries().map((e) => e.href);
+  for (const href of ["/account", "/settings"]) {
+    assert.ok(places.includes(href), `the command palette cannot find ${href}`);
+    assert.ok(!NAV_ITEMS.some((i) => i.href === href),
+      `${href} is back in the rail, which is the second door that moving it removed`);
+  }
 });

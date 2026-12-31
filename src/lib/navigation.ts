@@ -195,7 +195,7 @@ export const NAV_GROUPS: NavGroup[] = [
  * was a row in the first place — a route with no row has nowhere to list its own
  * nine panels — is answered by its tab strip (`SETTINGS_NAV`), which is drawn
  * under the page title and never needed the rail to hold it. `NAMED_ROUTES` still
- * names it, so the app bar does not go blank on `/settings`.
+ * names it, so the command palette can go there.
  */
 export const SETTINGS_SECTION: NavItem = {
   key: "settings",
@@ -226,12 +226,10 @@ export const NAV_ITEMS: NavItem[] = [
  * than an omission: docs/concepts/design.md § 4 files account surfaces behind one
  * avatar, and a rail row would put the two doors back.
  *
- * IT STILL HAS TO BE NAMEABLE, WHICH IS WHY IT IS DECLARED AT ALL. The app bar's
- * `SectionName` reads the label for "where you are" out of `NAMED_ROUTES` by longest
- * prefix, so a route absent from every list renders an empty heading in the
- * chrome — silently, on the one route this change moved out of Settings, where it
- * had previously read "Settings". Not caught by any test, because nothing asserted
- * that every route the reader can reach has a name.
+ * IT STILL HAS TO BE NAMEABLE, WHICH IS WHY IT IS DECLARED AT ALL. A route absent from
+ * every list is one the palette cannot find and nothing says so. It happened once, on
+ * the one route this change moved out of Settings: the top bar of the time named a page
+ * from this list and showed an empty heading there.
  */
 export const ACCOUNT_SECTION: NavItem = {
   key: "account",
@@ -243,13 +241,14 @@ export const ACCOUNT_SECTION: NavItem = {
 };
 
 /**
- * Every route the chrome can name, which is a longer list than the rail draws.
+ * Every route the chrome can name, which is a longer list than the rail draws. The
+ * command palette's sections are this list.
  *
  * SEPARATE FROM `NAV_ITEMS` IN BOTH DIRECTIONS. The rail must not draw Settings or
- * Account — they are behind the avatar — and the app bar must not go blank on them.
- * Two lists with one purpose each, rather than one list doing neither job properly.
+ * Account — they are behind the avatar — and the palette must still find them. Two lists
+ * with one purpose each, rather than one list doing neither job properly.
  */
-export const NAMED_ROUTES: NavItem[] = [...NAV_ITEMS, SETTINGS_SECTION, ACCOUNT_SECTION];
+export const NAMED_ROUTES: NavItem[] = [...NAV_ITEMS, ACCOUNT_SECTION, SETTINGS_SECTION];
 
 /* --- THE FRAME (#102): the avatar menu's destinations and the rail's counts. One
    delimited block, because other tickets edit this file at the same time. ---------
@@ -274,7 +273,7 @@ export type RailCountSlot = keyof RailCounts;
 
 /** The tone a rail text is set in: a count reads as a quantity, a staleness as a warning. */
 export type RailTextTone = "muted" | "warn";
-/** What the rail, the sheet and the top bar print beside a row: its words and the tone they take. */
+/** What the rail, the sheet and the phone's header print beside a row: its words and the tone they take. */
 export type RailText = { text: string; tone: RailTextTone };
 
 /**
@@ -332,7 +331,7 @@ export function railCount(
    group is not a destination; it opens a sheet listing `group.items`, so a
    section added to a group appears in the sidebar and in the sheet from the same
    edit, and there is no second list to forget. Sources is not here, and not an
-   omission: it is the top bar's status link (`sourcesStatus`), and Settings and
+   omission: it is the phone header's status link (`sourcesStatus`), and Settings and
    Account are behind the avatar (`AVATAR_MENU`).
 
    FIVE AT MOST, which is a test (`bottom-bar.test.ts`) rather than a hope: a bar
@@ -358,7 +357,7 @@ export const inItem = (item: NavItem, pathname: string) =>
   item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
 
 /**
- * What the top bar's Sources link says, from the count the frame already loaded.
+ * What the phone header's Sources link says, from the count the frame already loaded.
  *
  * NOT A SECOND FRESHNESS COMPUTATION: `counts.stale` is `staleSourceFreshness`'s
  * answer, the figure the Sources hero and the sidebar's count read, so the three
@@ -420,7 +419,8 @@ export type SubSection = {
    * component ever needs to hand one of these downward, it hands the KEY.
    */
   icon: LucideIcon;
-  /** One line, shown on the page beside the reading it names. */
+  /** One line saying what the reading answers: the tab's tooltip, and the line under a
+      Settings panel's heading. */
   blurb: string;
   /**
    * Sits behind the strip's "More" menu instead of being a tab of its own (ADR-0038).
@@ -927,18 +927,19 @@ export function subActive(nav: SubNav, raw: string | null | undefined): string {
 
    A permanent rail is width taken off the widest table, so the question "at what
    viewport must the rail give the width back?" has an answer that can be
-   measured rather than chosen. It was measured with Playwright against the real
-   database, by squeezing each candidate into a viewport too narrow for it and
-   reading what its scroll container had to hold:
+   measured rather than chosen. It was measured with Playwright, by squeezing each
+   candidate into a viewport too narrow for it and reading what its scroll container
+   had to hold:
 
-     returns matrix   min-content 814px   fifteen columns, none of them droppable
-     transactions     min-content 811px   five columns, two dropped below `sm`
+     returns matrix   min-content 738px   fifteen columns, none of them droppable
+     positions        min-content 649px   five columns, one dropped below `sm`
 
-   So the returns matrix is the widest thing in the app by three pixels, and it
-   is the one that decides. Around it the content column costs a fixed 106px —
-   56px of `main` padding at `sm` and above, and 50px of `Section` card padding —
-   which is what makes the arithmetic below add up to a breakpoint rather than to
-   a guess.
+   So the returns matrix is the widest thing in the app, and it is the one that
+   decides. It was 814 before ADR-0048, in a wider face with a wider cell. The
+   transactions table was second and now fits any width: its cells truncate. Around
+   the matrix the content column costs a fixed 80px, `main`'s padding at `lg` and
+   above (no card draws a padding of its own any more), which is what makes the
+   arithmetic below add up to a breakpoint rather than to a guess.
 
    THE NUMBERS ARE DUPLICATED IN `globals.css`, because a media query cannot read
    a TypeScript constant and cannot take a `var()`. That duplication is held by
@@ -946,11 +947,11 @@ export function subActive(nav: SubNav, raw: string | null | undefined): string {
    alternative was one source of truth that the CSS quietly disagreed with.
 --------------------------------------------------------------------------- */
 /** Min-content width of the widest table in the app — the returns matrix. */
-const WIDEST_TABLE = 814;
-/** `main`'s padding plus the card's, either side, in px. */
-const CONTENT_CHROME = 106;
+const WIDEST_TABLE = 738;
+/** `main`'s padding, either side, in px. */
+const CONTENT_CHROME = 80;
 /** The rail with labels, in px. */
-const RAIL_OPEN = 240;
+const RAIL_OPEN = 216;
 
 export const FRAME = {
   railOpen: RAIL_OPEN,
@@ -964,7 +965,7 @@ export const FRAME = {
    * DERIVED, not chosen beside the measurements. At exactly this width the matrix
    * fits beside an open rail with nothing to spare; one pixel narrower and it
    * starts losing columns to a horizontal scroll. Written as the sum rather than
-   * as 1160 so that widening the rail moves it.
+   * as 1034 so that widening the rail moves it.
    */
   breakpoint: WIDEST_TABLE + CONTENT_CHROME + RAIL_OPEN,
   /**
