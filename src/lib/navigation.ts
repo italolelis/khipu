@@ -30,7 +30,7 @@
 import {
   Activity, ArrowLeftRight, Award, Bitcoin, Briefcase, Building2, CalendarDays, ChartPie,
   Coins, Cog, FileUp, HandCoins, KeyRound, Landmark, LayoutDashboard, LineChart,
-  Plug, Receipt, Repeat, Ruler, Scale, ScrollText, SlidersHorizontal, Table2,
+  Plug, Receipt, Repeat, Ruler, Scale, ScrollText, SlidersHorizontal,
   Tags, UserRound, Wallet, ListChecks,
   type LucideIcon,
 } from "lucide-react";
@@ -469,55 +469,39 @@ export type SubNav = {
 };
 
 /**
- * Portfolio's eight readings.
+ * Portfolio's seven readings.
  *
- * SEVEN BECAUSE FIVE WAS STILL THE LONGEST ROUTE IN THE APP, measured at 1440×900
- * against the real database after the rail shipped:
+ * HOLDINGS IS ONE READING AGAIN (ADR-0048), and `?view=holdings` a link that works again. It was
+ * split into Allocation and Positions when it measured 2.8 screens at 1440×900, 1,461px of that the
+ * table. What made it long was a donut, two warning cards and fifty rows a page, not two questions:
+ * "what do I own" is the shape and the rows that make it. With a ranked list for the shape and 25
+ * rows a page the two fit one tab, and the shape is still first.
  *
- *     Realised   3.8 screens    Holdings   2.8 screens    Returns  2.8 screens
+ * WHAT STAYS APART, AND WHY:
  *
- * against the 2.5-screen budget docs/concepts/design.md sets and only the overview is tested
- * against. Two of those three were one reading answering several questions, which
- * is the same defect the route itself had before it was split into five — a split
- * fixes the level it is applied at and says nothing about the level below.
+ *   Returns and By month. The matrix is the densest thing in the app and its most detailed reading
+ *   of one index: fifteen columns, the widest table there is, and the one the frame's breakpoint
+ *   was derived from. It earns its own address more than anything else on this route.
  *
- * WHAT CAME APART, AND WHAT DELIBERATELY DID NOT:
+ *   Risk stays INSIDE Returns, against the pattern. Drawdown and volatility are properties of the
+ *   line they sit under, and a Risk reading would be three tiles describing a curve on a different
+ *   screen.
  *
- *   Holdings → Allocation + Positions. "Where is the money" and "what are the
- *   twenty-four rows" are different questions, and the second was 1,461px of the
- *   view's 2,498. The original argued allocation belonged above the table, and it
- *   was right about ORDER — a reader met their portfolio as a list of complaints
- *   about it before that fix. Order is not co-location: the allocation bar answers
- *   at a glance and the table is what you open when the glance was not enough.
- *
- *   Returns → Returns + By month. The matrix is the densest thing in the app and
- *   its most detailed reading of one index — fifteen columns, and the widest table
- *   in the app, which is the table the frame's whole breakpoint was derived from.
- *   It earns its own address more than anything else on this route.
- *
- *   Risk stays INSIDE Returns, against the pattern. Drawdown and volatility are
- *   properties of the line they sit under — "beside the shape they describe" is the
- *   reason they were put in that card — and a Risk reading would be three tiles
- *   describing a curve on a different screen.
- *
- *   AND THE KEYS CHANGED, so `?view=holdings` is a link nobody can honour any more.
- *   `subActive` lands it on the first reading rather than on a page with a hero and
- *   no body, which is the documented fallback and the right one — but it is a silent
- *   redirect, so it is recorded here rather than left for someone to discover. The
- *   two halves of the old Holdings are `allocation` and `positions`; nothing outside
- *   this repo had the old link.
- *
- *   Realised stays one reading, and it is still the longest. Its length was a page
- *   of table — fifty rows at 55px — and not several questions, so the honest fix
- *   was the page size rather than a split: `DEFAULT_PAGE_SIZE` is 25 now and the
- *   view measures 2.8 screens. Splitting a record of sales into two records of
+ *   Realised stays one reading. Its length was a page of table and not several questions, so the
+ *   fix was the page size (`DEFAULT_PAGE_SIZE`). Splitting a record of sales into two records of
  *   sales would have been inventing a question to match a measurement.
  */
 export const PORTFOLIO_VIEWS: SubSection[] = [
-  { key: "allocation", label: "Allocation", icon: ChartPie,
-    blurb: "How the money is spread — by asset class, region or broker." },
-  { key: "positions", label: "Positions", icon: Table2,
-    blurb: "Every holding, what it cost, what it is worth, and its weight in the whole." },
+  { key: "holdings", label: "Holdings", icon: ChartPie,
+    blurb: "What you own, what it cost, what it is worth, and how it is spread." },
+  { key: "returns", label: "Returns", icon: LineChart,
+    blurb: "What the investments did, time-weighted, against money paid in and a benchmark." },
+  { key: "income", label: "Income", icon: Coins,
+    blurb: "Dividends received, and what the held positions are expected to pay." },
+  { key: "months", label: "By month", overflow: true, icon: CalendarDays,
+    blurb: "Every month since inception, and what each year did — the same index the curve is drawn from, decomposed." },
+  { key: "realised", label: "Realised", overflow: true, icon: HandCoins,
+    blurb: "Sales, what each one made against the lots it consumed, and the net." },
   /* THE SESSION IN PROGRESS, and not the first reading because it polls a
      throttled feed every thirty seconds — opening Portfolio should not start that.
      Its own address because "how is it doing today" is a question a reader
@@ -525,20 +509,12 @@ export const PORTFOLIO_VIEWS: SubSection[] = [
      from closes. Securities and coins together. */
   { key: "today", label: "Today", overflow: true, icon: Activity,
     blurb: "Your securities and coins through the day, at prices that say when they traded or were read." },
-  { key: "returns", label: "Returns", icon: LineChart,
-    blurb: "What the investments did, time-weighted, against money paid in and a benchmark." },
-  { key: "months", label: "By month", overflow: true, icon: CalendarDays,
-    blurb: "Every month since inception, and what each year did — the same index the curve is drawn from, decomposed." },
-  { key: "income", label: "Income", icon: Coins,
-    blurb: "Dividends received, and what the held positions are expected to pay." },
   /* A READING, NOT A PLACE. Crypto is already inside every figure on the hero —
-     the total, the allocation bar, the concentration pair — so a sibling page
+     the total, the allocation, the top three — so a sibling page
      would need a second hero quoting a number that overlaps the first. What it
      adds is a quantity in coin units under a heading that does not say "Shares". */
   { key: "crypto", label: "Crypto", overflow: true, icon: Bitcoin,
     blurb: "Coins held, in coin units, with what they cost and what they are worth now." },
-  { key: "realised", label: "Realised", overflow: true, icon: HandCoins,
-    blurb: "Sales, what each one made against the lots it consumed, and the net." },
 ];
 
 /**
@@ -607,8 +583,8 @@ export const PORTFOLIO_NAV: SubNav = {
   /* ON THE PATH CARRIER (ADR-0030, khipu-private#410). The argument for `query` was that the
      readings were one dataset drawn eight ways, so a route per reading would pay
      the 331ms performance walk to change a `div`. They are not one dataset: each
-     reading reads only what it draws (see `getPortfolioPage`), and Allocation and
-     Positions need no analysis beyond the holdings. The only filter, `?year=` and
+     reading reads only what it draws (see `getPortfolioPage`), and Holdings
+     needs no analysis beyond the holdings. The only filter, `?year=` and
      `?page=` on Realised, belongs to that tab alone, so nothing is carried. */
   carry: [], items: PORTFOLIO_VIEWS,
 };

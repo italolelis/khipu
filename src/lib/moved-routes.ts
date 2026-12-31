@@ -115,6 +115,10 @@ export const MOVED_ROUTES: readonly MovedRoute[] = [
      and the export all land on the Overview. Collapsed, because a Tax year has no home
      to carry its path to. */
   { from: "/tax", to: "/", collapse: true },
+  /* ALLOCATION AND POSITIONS ARE ONE TAB AGAIN, Holdings (ADR-0048), at the section's bare
+     route. They were split because the pair measured 2.8 screens, 1,461px of it the table;
+     with a ranked list for the shape and a page of 25 rows it is one question. */
+  { from: "/portfolio/positions", to: "/portfolio" },
 ];
 
 /** One Next `redirects()` entry per move: permanent, query string carried by Next. */

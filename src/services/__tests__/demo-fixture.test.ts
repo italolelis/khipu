@@ -103,15 +103,17 @@ test("the portfolio holds ETFs, a stock, a coin and gold; pays dividends; and ha
 test("EACH PORTFOLIO TAB READS ONLY WHAT IT DRAWS (ADR-0030)", async () => {
   /* The tab's server time is what it computes. Asserted as absence: a field that
      is undefined was never built, which is the only way a test can see that the
-     331ms performance walk was not paid to draw Allocation. `holdingPeriod` is the
+     331ms performance walk was not paid to draw Holdings. `holdingPeriod` is the
      jurisdiction rule, present or absent by residence, so it is not counted. */
-  const reads = async (reading: PortfolioReading) => {
+  const reads = async (reading: PortfolioReading | "curve") => {
     const p = await getPortfolioPage(ctx, { reading, params: {} });
     return Object.keys(p).filter((k) => k !== "data" && k !== "holdingPeriod" && p[k as keyof typeof p] !== undefined).sort();
   };
-  for (const r of ["allocation", "positions", "today"] as const) {
+  for (const r of ["holdings", "today"] as const) {
     assert.deepEqual(await reads(r), [], `${r} computed more than the holdings`);
   }
+  /* The line under Holdings' figure is its own read, so the tab is not held up by the walk. */
+  assert.deepEqual(await reads("curve"), ["curve"]);
   assert.deepEqual(await reads("returns"), ["performance"]);
   assert.deepEqual(await reads("months"), ["performance"]);
   assert.deepEqual(await reads("income"), ["dividends"]);
