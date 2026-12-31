@@ -127,7 +127,7 @@ export function RangePanel<K extends string>(p: PanelProps<K>) {
      made, and a box styled as a field that cannot be typed into is a promise the
      control does not keep. */
   const field = (m: string | undefined, which: string): ReactNode => (
-    <output aria-label={which} className="flex-1 rounded-lg bg-surface-2 px-3 py-1.5 text-[13px] tnum">
+    <output aria-label={which} className="flex-1 rounded-lg bg-surface-2 px-3 py-1.5 text-base tnum">
       {m ? label(m) : <span className="text-muted-foreground">Pick a month</span>}
     </output>
   );
@@ -146,8 +146,8 @@ export function RangePanel<K extends string>(p: PanelProps<K>) {
                   className="flex items-start gap-2 px-3 py-1.5 text-left hover:bg-surface-2">
                   <Check className={cn("mt-0.5 size-3.5 shrink-0", on ? "text-foreground" : "invisible")} aria-hidden />
                   <span className="flex min-w-0 flex-col">
-                    <span className={cn("text-[13px]", on ? "font-semibold text-foreground" : "text-muted-foreground")}>{x.label}</span>
-                    {x.detail && <span className="text-[11px] text-muted-foreground tnum">{x.detail}</span>}
+                    <span className={cn("text-base", on ? "font-semibold text-foreground" : "text-muted-foreground")}>{x.label}</span>
+                    {x.detail && <span className="text-sm text-muted-foreground tnum">{x.detail}</span>}
                   </span>
                 </button>
               );
@@ -162,7 +162,7 @@ export function RangePanel<K extends string>(p: PanelProps<K>) {
         </div>
         <div className="flex items-center justify-between">
           {step(-1, "Previous year", ChevronLeft)}
-          <span className="text-[13.5px] font-semibold tnum">{p.year}</span>
+          <span className="text-base font-semibold tnum">{p.year}</span>
           {step(1, "Next year", ChevronRight)}
         </div>
         <div ref={grid} role="group" aria-label={`Months of ${p.year}`} onKeyDown={onKey} className="grid grid-cols-3 gap-1">
@@ -176,7 +176,7 @@ export function RangePanel<K extends string>(p: PanelProps<K>) {
                 aria-pressed={at === "start" || at === "end" ? true : undefined}
                 onClick={() => p.onMonth(m)}
                 className={cn(
-                  "rounded-lg py-2 text-[13px] tnum transition-colors",
+                  "rounded-lg py-2 text-base tnum transition-colors",
                   !can && "text-muted-foreground/40",
                   can && !at && "hover:bg-surface-2",
                   at === "inside" && "bg-[color-mix(in_oklab,var(--brand)_14%,transparent)]",
@@ -189,9 +189,9 @@ export function RangePanel<K extends string>(p: PanelProps<K>) {
         </div>
         <div className="mt-1 flex justify-end gap-2">
           <button type="button" onClick={p.onCancel}
-            className="rounded-lg border border-border px-3 py-1.5 text-[13px] hover:bg-surface-2">Cancel</button>
+            className="rounded-lg border border-border px-3 py-1.5 text-base hover:bg-surface-2">Cancel</button>
           <button type="button" disabled={!p.draft} onClick={p.onApply}
-            className="rounded-lg bg-primary px-3 py-1.5 text-[13px] font-medium text-primary-foreground disabled:opacity-40">Apply</button>
+            className="rounded-lg bg-primary px-3 py-1.5 text-base font-medium text-primary-foreground disabled:opacity-40">Apply</button>
         </div>
       </div>
     </div>
@@ -236,10 +236,10 @@ export function RangePicker<K extends string>({
     <PopoverPrimitive.Root open={open} onOpenChange={toggle}>
       <PopoverPrimitive.Trigger asChild>
         <button type="button" data-slot="range-picker" aria-label={`${name}: ${text}${detail ? `, ${detail}` : ""}`}
-          className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-[13px] shadow-xs hover:bg-surface-2">
+          className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-base shadow-xs hover:bg-surface-2">
           <CalendarDays className="size-4 text-muted-foreground" aria-hidden />
-          <span className="font-medium text-[var(--brand)]">{text}</span>
-          {detail && <span className="hidden text-[12px] text-muted-foreground tnum sm:inline">{detail}</span>}
+          <span className="font-medium">{text}</span>
+          {detail && <span className="hidden text-sm text-muted-foreground tnum sm:inline">{detail}</span>}
           <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden />
         </button>
       </PopoverPrimitive.Trigger>

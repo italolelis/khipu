@@ -102,7 +102,6 @@ export function Sources({ accounts, currencies, freshness }: {
     <Hero
       label="Sources"
       value="All current"
-      provenance
       note={<>latest day <Dt iso={headline.latest} /> · {provenance}</>}
     />
   ) : (
