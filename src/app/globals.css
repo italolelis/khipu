@@ -3,189 +3,239 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ---------------------------------------------------------------------------
-   Design tokens.
+   Design tokens (ADR-0048).
 
-   The chart palette is the validated default from the dataviz method: hues are
-   assigned in FIXED SLOT ORDER (never cycled), and both light and dark columns
-   were checked with scripts/validate_palette.js — lightness band, chroma floor,
-   adjacent-pair CVD separation, normal-vision floor and surface contrast.
-   Do not reorder or hand-pick these; re-run the validator if you change them.
+   A WHITE PAGE, INK TEXT, AND COLOUR THAT ONLY EVER MEANS SOMETHING. The page is
+   plain so a figure and its picture are the only things on it with any weight: no
+   tinted ground, no dark band, no box around a box.
+
+   FOUR JOBS, AND A COLOUR DOES ONE OF THEM:
+
+     --flow-*   where a month's money went. Fixed is grey because it was decided
+                already; the three that are a choice each get a hue.
+     --own-*    parts of what is owned, one indigo stepped from light to dark. The
+                step is an order, soonest usable to longest locked away, so the
+                colour can be read without the legend.
+     --pos / --neg / --warn   a verdict. Never a chart series, and never alone: an
+                arrow, a sign or a word always says it too.
+     --brand    Khipu speaking as itself: the mark, the current page, focus.
+
+   There is no numbered palette any more. A slot picked by position gave "the third
+   thing in this list" a colour, so the same pink was day-to-day spending on one
+   page, property on the next and somebody's salary on a third.
+
+   Checked with `dataviz/scripts/validate_palette.js` in both modes: the three hues
+   pass every pair (worst colour-blind ΔE 12.4 light, 9.0 dark, floor 8), and both
+   ramps pass as ordered steps. The fixed grey fails the chroma check, which is what
+   a grey is for. Re-run it before changing any of these.
 --------------------------------------------------------------------------- */
 :root {
-  --radius: 0.7rem;
+  --radius: 0.75rem;
 
-  /* REGISTER, LIGHT (ADR-0039). Paper, ink and one green, taken from the approved
-     mock and converted to sRGB hex. The OKLCH source of each is beside it, so a
-     later tweak starts from the perceptual value and not from the rounded hex.
-     Surfaces are warm paper over a white card; text is ink with a green cast, never
-     pure black. `--destructive`, `--pos`, `--neg` and the `--chart-*` slots are NOT
-     part of this: a gain and a loss keep their own colours (the mock's own note). */
-  --background: #faf7ef;            /* paper    oklch(97.6% .011 88)  */
-  --foreground: #0c1c16;            /* ink      oklch(21% .025 170)   */
-  --card: #fffdf9;                  /* white    oklch(99.4% .006 90)  */
-  --card-foreground: #0c1c16;
-  --popover: #fffdf9;
-  --popover-foreground: #0c1c16;
-  --primary: #0c1c16;
-  --primary-foreground: #faf7ef;
-  --secondary: #f2f1e5;             /* paper-2  oklch(95.5% .016 100) */
-  --secondary-foreground: #0c1c16;
-  --muted: #f2f1e5;
-  --muted-foreground: #54655d;      /* muted    oklch(49% .024 165)   */
-  --accent: #e8e9da;                /* hover    oklch(93% .02 110)    */
-  --accent-foreground: #0c1c16;
-  --destructive: #e34948;
-  --border: #d8d9cb;                /* rule     oklch(88% .018 110)   */
-  --input: #d8d9cb;
-  /* The focus ring is the brand, because it is the one mark that appears on
-     every control and carries no data meaning. It was a flat grey that read as
-     a disabled state. */
-  --ring: #00583a;
+  --background: #ffffff;
+  --foreground: #14151b;
+  /* A card is the page. Sections are told apart by their heading and the space above
+     it (`Page`), so the token stays only for what still asks for one by name. */
+  --card: #ffffff;
+  --card-foreground: #14151b;
+  --popover: #ffffff;
+  --popover-foreground: #14151b;
+  --primary: #14151b;
+  --primary-foreground: #ffffff;
+  --secondary: #f5f5f7;
+  --secondary-foreground: #14151b;
+  --muted: #f5f5f7;
+  --muted-foreground: #5c6070;      /* 6.25:1 on the page, 5.74:1 on the field */
+  --accent: #ececf0;
+  --accent-foreground: #14151b;
+  --destructive: #c93a1c;
+  --border: #e2e3e9;
+  --input: #e2e3e9;
+  --ring: #4448cf;
 
-  --surface-2: #f2f1e5;
+  /* THE FIELD: the rail, an input's rest state, a note set apart from the text. */
+  --surface-2: #f5f5f7;
 
-  /* categorical slots 1-8, light */
-  --chart-1: #2a78d6;
-  --chart-2: #008300;
-  --chart-3: #e87ba4;
-  --chart-4: #eda100;
-  --chart-5: #1baf7a;
-  --chart-6: #eb6834;
-  --chart-7: #4a3aa7;
-  --chart-8: #e34948;
+  --brand: #4448cf;
 
-  --pos: #008300;
-  --neg: #e34948;
-  /* THE LOSS RED AS TEXT. `--neg` is a mark colour, validated for bars and
-     lines, and as 12.5px text it is 3.9:1 on the card (3.7:1 on paper), under
-     AA. Same hue, darker: oklch(55% .183 26) against --neg's oklch(62% .191 25),
-     5.25:1 on the card, 4.98:1 on paper, 4.69:1 on surface-2. Text reads this; charts keep --neg. */
-  --neg-text: #c63432;
+  --pos: #14783f;                   /* 5.54:1 on the page, so it is legible as text */
+  --neg: #c93a1c;                   /* 5.12:1 */
+  --warn: #9a4b00;                  /* 6.21:1 */
 
-  /* ---------------------------------------------------------------------
-     REGISTER GREEN. A ninth colour, not a borrowed chart slot.
+  /* WHERE A MONTH'S MONEY WENT. Each has a knot, a darker step of itself, tied at
+     the end of a cord so a pale ribbon still has an edge on a white page. */
+  --flow-fixed: #aeb2bf;
+  /* Text on that grey, where a part is named inside its bar. */
+  --on-flow-fixed: #14151b;
+  --flow-daily: #b3247f;
+  --flow-invested: #4448cf;
+  --flow-left: #0f9cc4;
+  --knot-fixed: #8d92a3;
+  --knot-daily: #861a5f;
+  --knot-invested: #30339c;
+  --knot-left: #0a7593;
 
-     Khipu is self-hosted: the database, the credentials and the parsing all
-     stay on one machine. The accent says that rather than saying "fintech" —
-     deep, quiet, closer to ink than to a highlighter. Restraint is the point;
-     this app spends its attention on figures.
+  /* WHAT IS OWNED, soonest usable first. `--on-own-*` is the text that sits on it. */
+  --own-1: #a9adf0;
+  --own-2: #7a7fe6;
+  --own-3: #4b4fd9;
+  --own-4: #2a2c8f;
+  --on-own-1: #14151b;
+  --on-own-2: #14151b;
+  --on-own-3: #ffffff;
+  --on-own-4: #ffffff;
 
-     IT IS A GREEN, AND `--pos` IS A GREEN, which is the tension the earlier teal
-     existed to avoid: a brand mark in the gain hue could read as a positive number
-     wherever it appeared, worst of all on the focus ring. Register keeps the green
-     (the mock's decision: "green stays brand only") and the separation is
-     carried by DEPTH instead of hue: the brand is a deep forest step well below
-     every chart slot's lightness, and it is never set on a figure.
-
-     CHOSEN BY MEASUREMENT, NOT BY THE MOCK'S EXACT VALUE. The mock's brand,
-     oklch(42% .11 162), sat at OKLab ΔE 13.4 from `--pos` / `--chart-2`, under the
-     15 floor for telling two colours apart at full colour vision. Stepping to
-     oklch(40% .10 165) clears it:
-
-       light  #00583a  nearest --chart-2  ΔE 15.7
-       dark   #69d6aa  nearest --chart-5  ΔE 17.8
-
-     Both against the validator's slot list; no chart slot had to move. Stepped
-     per theme because a deep green legible on paper disappears against the
-     night surface — a lighter step, not an automatic flip.
-
-     Use it for identity, not for data. The wordmark, the focus ring, and the
-     handful of places the app speaks as itself. A brand colour that starts
-     appearing on figures is a brand colour that means something.
-  --------------------------------------------------------------------- */
-  --brand: #00583a;                 /* brand    oklch(40% .10 165)    */
+  /* A LINE THAT IS THERE TO COMPARE AGAINST: a typical month, a benchmark, what was
+     paid in. Grey, because it is the background to the line being read. */
+  --reference: #8d92a3;
 }
 
 .dark {
-  /* REGISTER, NIGHT. The mock draws no dark theme, so this is Register's own
-     hue (170, a green-black) stepped for a dark surface: the same ink the light
-     theme sets text in, now the ground, and paper as the text. Surfaces rise by
-     lightness in small steps (background < card < surface-2 < border) with the
-     chroma held at the ink's, so the theme reads as one material and not as
-     grey. Measured values in docs/concepts/design.md § Typography and colour. */
-  --background: #091611;            /* oklch(18.5% .02 170)  */
-  --foreground: #f4f2ea;            /* oklch(96% .01 90)     */
-  --card: #111f1a;                  /* oklch(22.5% .022 170) */
-  --card-foreground: #f4f2ea;
-  --popover: #111f1a;
-  --popover-foreground: #f4f2ea;
-  --primary: #f4f2ea;
-  --primary-foreground: #091611;
-  --secondary: #111f1a;
-  --secondary-foreground: #f4f2ea;
-  --muted: #111f1a;
-  --muted-foreground: #99a9a1;      /* oklch(72% .022 165)   */
-  --accent: #1d2b26;                /* oklch(27.5% .022 170) */
-  --accent-foreground: #f4f2ea;
-  --destructive: #e66767;
-  --border: #2b3934;                /* oklch(33% .02 170)    */
-  --input: #2b3934;
-  --ring: #69d6aa;
+  --background: #14151b;
+  --foreground: #f2f2f5;
+  --card: #14151b;
+  --card-foreground: #f2f2f5;
+  --popover: #1e2028;
+  --popover-foreground: #f2f2f5;
+  --primary: #f2f2f5;
+  --primary-foreground: #14151b;
+  --secondary: #1e2028;
+  --secondary-foreground: #f2f2f5;
+  --muted: #1e2028;
+  --muted-foreground: #a2a6b6;      /* 7.52:1 on the page, 6.71:1 on the field */
+  --accent: #2a2d38;
+  --accent-foreground: #f2f2f5;
+  --destructive: #ff8a70;
+  --border: #2f323d;
+  --input: #2f323d;
+  --ring: #5f64ee;
 
-  /* AN INNER BLOCK HAS TO BE VISIBLE AGAINST THE CARD IT SITS IN, and this was
-     `#242423` — the same value as `--card`. So every `bg-surface-2` block in the
-     dark theme was invisible: the committed-spend rows on Budget, the callouts
-     under every hero, the tax note on Your situation, all of them drawn as a
-     surface and rendering as flat card. It reads as muddy rather than as broken,
-     which is why it survived — and it is why the dark screenshots look like one
-     grey expanse while the light ones have structure.
+  --surface-2: #1e2028;
 
-     Stepped up rather than the card stepped down, because `--card` is measured
-     against `--background` for the lift a panel needs and that pair is right. */
-  --surface-2: #1d2b26;
+  /* 3.94:1 on the night page: enough for a mark, not for a word. Nothing sets text
+     in the brand colour in either theme. */
+  --brand: #5f64ee;
 
-  /* same eight hues, re-stepped for the dark surface — not an automatic flip */
-  --chart-1: #3987e5;
-  --chart-2: #008300;
-  --chart-3: #d55181;
-  --chart-4: #c98500;
-  --chart-5: #199e70;
-  --chart-6: #d95926;
-  --chart-7: #9085e9;
-  --chart-8: #e66767;
+  --pos: #4cc07c;
+  --neg: #ff8a70;
+  --warn: #f0a35a;
 
-  /* Lighter step: the light-mode brand disappears against this surface. */
-  --brand: #69d6aa;                 /* oklch(80% .12 165)    */
+  /* The same hues re-stepped for the dark page, not an automatic flip; the knots go
+     LIGHTER here, for the edge they go darker for on white. */
+  --flow-fixed: #565b6d;
+  --on-flow-fixed: #ffffff;
+  --flow-daily: #d03aa3;
+  --flow-invested: #5f64ee;
+  --flow-left: #19acd6;
+  --knot-fixed: #7b8196;
+  --knot-daily: #e889c9;
+  --knot-invested: #a5a8f8;
+  --knot-left: #86d6ec;
 
-  --pos: #3fa93f;
-  --neg: #e66767;
-  /* Already 5.3:1 on the night card, so the text red is the mark red here. */
-  --neg-text: var(--neg);
+  --own-1: #c7caf7;
+  --own-2: #9da2f3;
+  --own-3: #7176ea;
+  --own-4: #4a4ed0;
+  --on-own-1: #14151b;
+  --on-own-2: #14151b;
+  --on-own-3: #14151b;
+  --on-own-4: #ffffff;
+
+  --reference: #7b8196;
+}
+
+/* A FIELD INSIDE A FLOATING PANEL has to be visible against the panel. On the night
+   page the panel IS the field colour, so inside one the field, its hover and its
+   lines each move up a step. The same mistake (`--surface-2` equal to its container)
+   once made every inner block in the dark theme invisible, and it read as muddy
+   rather than as broken, which is why it lasted. */
+.dark .bg-popover {
+  --surface-2: #2a2d38;
+  --secondary: #2a2d38;
+  --muted: #2a2d38;
+  --accent: #343846;
+  --border: #3a3e4b;
+  --input: #3a3e4b;
 }
 
 /* ---------------------------------------------------------------------------
-   THE FACES, AND WHY THEY ARE FILES IN THE REPO.
+   ONE FACE, FIVE SIZES (ADR-0048).
 
-   Register sets three faces by what the content IS (ADR-0039):
+     text-6xl   64   the page's figure, one a page
+     text-2xl   28   a figure inside a section
+     text-xl    20   the question a section answers, as its heading
+     text-base  16   everything that is read: a sentence, a row, a button
+     text-sm    14   everything that is looked up: an axis, a table head, a date
 
-     --font-display  Schibsted Grotesk  FIGURES. A number this app exists to report
-                     should not share a face with the sentence qualifying it. Set
-                     with `tnum` (tabular numerals) so a column of amounts lines up.
-     --font-sans     Instrument Sans    prose, labels and headings; also the page's
-                     default, because Tailwind's preflight reads `--font-sans`.
-     --font-mono     DM Mono            DATES AND PROVENANCE: as-of lines, identifiers,
-                     patterns, key fingerprints. NEVER AN AMOUNT. Mono says "this was
-                     measured, not written", and money is not a log line.
+   THE OTHER SIZES DO NOT EXIST, and that is the enforcement. `--text-*: initial`
+   removes Tailwind's own scale, so `text-xs` and `text-lg` produce nothing, and
+   `design-system.test.ts` refuses an arbitrary `text-[13px]`. There were twenty-six
+   sizes here, most of them within a pixel of another; nobody chose that, it is what
+   one more literal at a time adds up to. The commonest was 11.5px.
 
-   VENDORED AND LOADED WITH `next/font/local`, NOT `next/font/google`. The google
-   loader fetches at BUILD time, and a build that needs the network cannot run on a
-   plane or behind a firewall, which matters more to a self-hosted app than to most.
-   The woff2 files and their SIL OFL licences live in `src/app/fonts/`, `fonts.ts`
-   loads them, and `layout.tsx` puts the three `--face-*` variables on <html>. The
-   build makes no font request and neither does the browser. This replaces the system
-   stack (`ui-serif` for the display) this block used to argue for: that was zero
-   bytes and zero requests, and it gave the figure whatever serif the reader's OS
-   happened to have, which is the opposite of a designed system.
+   They are Tailwind's own NAMES, so `tailwind-merge` still knows that two of them on
+   one element is one of them. In `rem`, so a reader who asks their browser for bigger
+   text gets it.
 
-   THE FALLBACKS ARE REAL, since `display: swap` shows them first. They are system
-   sans and mono stacks, deliberately not a serif: the old `font-serif` utility
-   resolved to Tailwind's default serif, and the three figure sites that used it now
-   use `font-display`.
+   THE PAGE FIGURE GIVES WAY ON A NARROW PHONE rather than wrapping: a balance is one
+   word, and a word that does not fit scrolls the page sideways.
+
+   VENDORED: `app/fonts.ts` loads the files and puts `--face-app` on <html>. The build
+   makes no font request and neither does the browser. The fallbacks are real, since
+   `display: swap` shows them first. Mono is the system's, for what is read character
+   by character: a key, a pattern, a token.
 --------------------------------------------------------------------------- */
 @theme {
-  --font-display: var(--face-display), ui-sans-serif, system-ui, sans-serif;
-  --font-sans: var(--face-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--face-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  --font-sans: var(--face-app), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-xl--letter-spacing: -0.01em;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 2.25rem;
+  --text-2xl--letter-spacing: -0.02em;
+  --text-6xl: clamp(2.75rem, 15.5vw, 4rem);
+  --text-6xl--line-height: 1;
+  --text-6xl--letter-spacing: -0.035em;
+}
+
+/* ---------------------------------------------------------------------------
+   A BRIDGE, AND NOT PART OF THE DESIGN. The screens move to the tokens above one pull
+   request at a time, and a screen that has not moved yet still asks for a chart slot by
+   its number, the display face, or a size between the five. The eight slots answer with
+   the new colours, so nothing on a half-moved app is green for a reason nobody can name.
+   The last pull request of ADR-0048 deletes this block and clears Tailwind's own scale.
+--------------------------------------------------------------------------- */
+:root {
+  --chart-1: var(--flow-invested);
+  --chart-2: var(--own-2);
+  --chart-3: var(--flow-daily);
+  --chart-4: var(--warn);
+  --chart-5: var(--flow-left);
+  --chart-6: var(--own-4);
+  --chart-7: var(--reference);
+  --chart-8: var(--neg);
+  --neg-text: var(--neg);
+}
+/* Declared again, because a variable that points at another is resolved where it is declared. */
+.dark {
+  --chart-1: var(--flow-invested);
+  --chart-2: var(--own-2);
+  --chart-3: var(--flow-daily);
+  --chart-4: var(--warn);
+  --chart-5: var(--flow-left);
+  --chart-6: var(--own-4);
+  --chart-7: var(--reference);
+  --chart-8: var(--neg);
+  --neg-text: var(--neg);
+}
+@theme {
+  --font-display: var(--face-app), ui-sans-serif, system-ui, sans-serif;
 }
 
 @theme inline {
@@ -210,6 +260,7 @@
   --color-surface-2: var(--surface-2);
   --color-pos: var(--pos);
   --color-neg: var(--neg);
+  --color-warn: var(--warn);
   --color-brand: var(--brand);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
@@ -246,14 +297,14 @@
    light band's fill to the night one on the element it was meant for.
 --------------------------------------------------------------------------- */
 :root {
-  --band: #0c1c16;                  /* ink     oklch(21% .025 170)   */
-  --band-tile: #1f2e28;             /* ink + 1 oklch(28.5% .022 170) */
-  --band-rule: #303e39;             /* oklch(35% .02 170)            */
+  --band: #14151b;                  /* the page's ink */
+  --band-tile: #1e2028;
+  --band-rule: #2f323d;
 }
 html.dark {
-  --band: #1d2b26;                  /* surface-2, two steps over the ground */
-  --band-tile: #223029;             /* oklch(28.5% .02 170): kept this low so a small gain or loss figure on it stays near 4.5:1 */
-  --band-rule: #3a4943;             /* oklch(38% .02 170)            */
+  --band: #1e2028;                  /* the field, one step over the ground */
+  --band-tile: #2a2d38;
+  --band-rule: #3a3e4b;
 }
 [data-slot="hero-card"] {
   background: var(--band);
