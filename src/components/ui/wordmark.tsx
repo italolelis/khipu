@@ -15,15 +15,18 @@ import { cn } from "@/lib/utils";
    whose whole visual language is grid. A band across the cord is what a knot
    looks like from the front.
 
+   THE THREE KNOTS ARE THE THREE THINGS MONEY IS FREE TO DO (ADR-0048): spent day to
+   day, invested, left over, in the colours every chart draws them in. The mark is a
+   khipu of the reader's own month. Fixed costs are not on it, being the cord.
+
    THE i's TITTLE IS A KNOT. The name is drawn, not typed: a geometric monoline
-   "khipu" whose only colour is the square over the i, the same teal as the
-   knots. It replaced a plain word with an oversized square after it; the square
+   "khipu" whose only colour is the square over the i, in the brand indigo. It replaced a plain word with an oversized square after it; the square
    survives, moved to where a letter already had a mark.
 
    DRAWN AS SVG, NOT SET IN A FONT, so it is the same shape in every browser and
    at every weight, and sized in em so it scales with whatever text it sits in.
-   Ink is `currentColor` and the knots are `--brand`, so both themes come from
-   the tokens rather than from a second asset.
+   Ink is `currentColor` and the knots are tokens, so both themes come from
+   `globals.css` rather than from a second asset.
 
    AT 16px THE MARK IS CUT TO TWO CORDS — `public/favicon.svg`. Three cords,
    three knots and a top bar are more detail than sixteen pixels hold; a single
@@ -44,11 +47,9 @@ export function CordMark({ className }: { className?: string }) {
         <rect x="14.5" y="6" width="3" height="21.5" rx="1.5" />
         <rect x="21.8" y="6" width="3" height="19" rx="1.5" />
       </g>
-      <g className="fill-brand">
-        <rect x="5.2" y="15" width="7" height="3.6" rx="1.2" />
-        <rect x="12.5" y="20.5" width="7" height="3.6" rx="1.2" />
-        <rect x="19.8" y="10.5" width="7" height="3.6" rx="1.2" />
-      </g>
+      <rect x="5.2" y="15" width="7" height="3.6" rx="1.2" fill="var(--flow-daily)" />
+      <rect x="12.5" y="20.5" width="7" height="3.6" rx="1.2" fill="var(--flow-invested)" />
+      <rect x="19.8" y="10.5" width="7" height="3.6" rx="1.2" fill="var(--flow-left)" />
     </svg>
   );
 }
