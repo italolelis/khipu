@@ -196,7 +196,15 @@ export async function syncSecurities(scope: Scope): Promise<number> {
        `COIN:BTC` and became a SECOND security for the same coin: two rows, two
        price resolutions, and a holding pointing at one of them. The colon is
        the tell, and it is only ever there because this app put it there. */
-    await upsert(normaliseSecurityId(t.id), isin, t.name, null);
+    const key = normaliseSecurityId(t.id);
+    /* A `coin:` KEY IS NAMED FROM ITS KEY AND FILED AS A COIN. A coin sold in full has no
+       holding row, so it arrives only here, and `t.name` is the trade's counterparty: for
+       a coin that is the EXCHANGE ("Binance"). With that name and no class it went to the
+       securities provider, whose name search priced it as an unrelated listing. A `coin:`
+       key is only minted by an import that read the row as a coin, so this repeats that
+       import's decision; `routing.ts` still never infers a class from an identifier. */
+    if (key.startsWith("coin:")) await upsert(key, null, key.slice("coin:".length), CRYPTO_ASSET_CLASS);
+    else await upsert(key, isin, t.name, null);
   }
 
   return n;

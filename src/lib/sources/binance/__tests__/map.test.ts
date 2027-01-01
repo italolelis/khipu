@@ -326,3 +326,22 @@ test("A COIN HOLDING HAS NO ISIN, so it is the same security as its trades", () 
   assert.equal(securityKeyFor(btc), "coin:BTC");
   assert.ok(r.transactions.some((t) => t.securityIsin === securityKeyFor(btc)));
 });
+
+/* A FILL IS A TRADE, SO THE CASHFLOW QUERIES FOLD IT. Only the third-asset fee
+   row said so; `../../__tests__/binance-trades.test.ts` shows what that did to a
+   month. How a stablecoin fill is costed is unchanged (ADR-0032). */
+test("every fill carries movement trade, including the stablecoin leg and the card buy", () => {
+  const fiat = mapBinance(input({ trades: [trade(), trade({ id: 2, isBuyer: false })] }));
+  assert.deepEqual(fiat.transactions.map((t) => t.movement), ["trade", "trade"]);
+
+  const stable = mapBinance(input({
+    trades: [trade({ id: 3, symbol: "BTCUSDT", quoteAsset: "USDT", quoteQty: "100", commissionAsset: "USDT" })],
+    fx: { [date]: usdEur },
+  }));
+  assert.deepEqual(stable.transactions.map((t) => t.movement), ["trade", "trade"]);
+
+  const card = mapBinance(input({ fiat: [{ id: "c", asset: "EUR", amount: "100", cryptoAsset: "BTC", cryptoAmount: "0.001", time, kind: "card" }] }));
+  assert.equal(card.transactions.find((t) => t.externalId === "fiat-c-trade")!.movement, "trade");
+  assert.equal(card.transactions.find((t) => t.externalId === "fiat-c")!.movement, undefined,
+    "the card funding is cash, not a trade");
+});
