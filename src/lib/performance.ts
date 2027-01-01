@@ -634,8 +634,8 @@ export const PERFORMANCE_VERSION = 2;
 /**
  * The inputs performance reads, by counter. A write to any of them makes a
  * stored result stale. `src/db/schema.ts` § precomputedResults names the writes;
- * #131 and #132 are what will advance them;
- * until then a write moves nothing and a stored result can be stale.
+ * market writes advance `market`, and #131 will
+ * advance the rest. Until then a stored result can be stale.
  */
 const PERFORMANCE_INPUTS: InputCounter[] = [
   "transactions", "holdings", "accounts", "settings", "ownSecurities", "market",

@@ -80,10 +80,10 @@ has no 50× left in it.
 ## Where this stands
 
 The store and the shadow save come first (#130): performance is saved on every
-fresh calculation and **nothing reads it back for display**. No write advances a
+fresh calculation and **nothing reads it back for display**. Market writes
+advance the shared counter (#132). No write to a reader's own data advances a
 counter yet, so **a stored row can be stale**. That is why nothing shows one.
 
-- #132 makes market writes advance the shared counter.
 - #131 makes writes to a reader's own data advance theirs. It **must also bump
   `PERFORMANCE_VERSION`**: a row saved before it names counters that no earlier
   write moved, so it would otherwise pass the check on read.

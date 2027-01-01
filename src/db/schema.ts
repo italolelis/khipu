@@ -1041,11 +1041,11 @@ export const healthScores = sqliteTable(
  *                valuation day is today. #130 saves it in shadow mode only:
  *                nothing reads it back for display yet.
  *
- *                NO WRITE ADVANCES A COUNTER YET, so a stored row can be stale
- *                and nothing may read one back for display. #132 advances
- *                `market` and #131 the reader's own, in the adapter, inside the
- *                write's transaction; #131 also bumps the calculation version,
- *                which discards every row saved before.
+ *                THE ADAPTER ADVANCES `market` inside each shared write's own
+ *                transaction. NOTHING ADVANCES THE READER COUNTERS YET, so a
+ *                stored row can be stale and nothing may read one back for
+ *                display. #131 advances them and bumps the calculation
+ *                version, which discards every row saved before.
  */
 export const precomputedResults = sqliteTable(
   "precomputed_results",
@@ -1069,9 +1069,9 @@ export const precomputedResults = sqliteTable(
 /**
  * The input counters: the version of each kind of input. ADR-0050.
  *
- * To be advanced by the storage adapter in the SAME transaction as the write
- * that changes the input (#131, #132; no write does yet), so a new write path
- * cannot forget it and a rolled-back write moves nothing. A counter with no row
+ * Advanced by the storage adapter in the SAME transaction as the write that
+ * changes the input (market writes today, a reader's own with #131), so a new
+ * write path cannot forget it and a rolled-back write moves nothing. A counter with no row
  * is 0.
  *
  * `holder` IS A USER ID, OR `market` FOR THE ONE SHARED COUNTER — prices and FX

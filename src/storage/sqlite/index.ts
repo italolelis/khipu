@@ -136,9 +136,9 @@ import { sqliteReporting } from "./reporting";
 import { gate } from "./serialise";
 /* khipu-private#146 — the import and price repositories, in their own file so that this one
    keeps a spread per store rather than eleven more blocks. See that file. */
-import { marketRepositories, sourceRepositories } from "./sources";
+import { advanceMarket, marketRepositories, sourceRepositories } from "./sources";
 import { aggregatorRepository, consentReturnsRepository } from "./aggregator";
-import { advanceCounters } from "./counters";
+import { advanceCounters, differs } from "./counters";
 import { appSessionAuthRepository, appSessionRepository } from "./app-sessions";
 /* --- wip/147-jobs --- */
 import { jobRepository } from "./jobs";
@@ -2000,13 +2000,17 @@ export function createGlobalStore(): GlobalStore {
            revised, and ignoring the conflict would freeze the first answer for
            ever. Same trap AGENTS.md records for the importer, one table along. */
         db.transaction((tx) => {
+          let changed = 0;
           for (const rate of rates) {
-            tx.insert(schema.fxRates).values(rate)
+            const set = { rate: rate.rate };
+            changed += tx.insert(schema.fxRates).values(rate)
               .onConflictDoUpdate({
                 target: [schema.fxRates.quote, schema.fxRates.date],
-                set: { rate: rate.rate },
-              }).run();
+                set,
+                setWhere: differs(schema.fxRates, set),
+              }).run().changes;
           }
+          if (changed) advanceMarket(tx);
         });
       },
 
