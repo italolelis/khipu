@@ -170,7 +170,7 @@ export function ReviewCard({ queue, compact = false }: {
             disabled={!categoryId || pending} onClick={() => settle(true)}
             title={`Files these and writes a rule for “${current.merchant}” that files any later transaction mentioning it`}
           >
-            File these and future ones
+            Categorise these and future ones
           </Button>
           <Button
             variant="outline" disabled={!categoryId || pending} onClick={() => settle(false)}
@@ -182,7 +182,7 @@ export function ReviewCard({ queue, compact = false }: {
         </div>
         {!compact && (
           <p className="max-w-[62ch] text-base text-pretty text-muted-foreground">
-            “Just these” files this group by hand and writes no rule. “These and future ones” also writes a rule
+            “Just these” categorises this group by hand and writes no rule. “These and future ones” also writes a rule
             for “{current.merchant}” that files any later transaction mentioning it.
           </p>
         )}

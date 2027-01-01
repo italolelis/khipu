@@ -38,7 +38,7 @@ export function CashflowCommitted({
 }) {
   const any = months.some((m) => m.total > 0);
   const ladder = commitmentLadder(months);
-  const label = `Committed a month: ${scopesInWords(ladder.rungs)}`;
+  const label = `Upcoming, a typical month: ${scopesInWords(ladder.rungs)}`;
   return (
     <Page
       hero={any
@@ -54,7 +54,7 @@ export function CashflowCommitted({
             label={label}
             withheld={excluded.length > 0
               ? "every commitment on record was left out for want of an exchange rate, so no figure can be given; they are named below"
-              : "no subscription, insurance or other recurring cost is recorded, so nothing is committed ahead"}
+              : "no subscription, insurance or other recurring cost is recorded, so nothing is coming up"}
           />
         )}
     >

@@ -256,7 +256,7 @@ export async function onboarding(scope: Scope): Promise<Onboarding> {
       href: "/transactions?view=uncategorised&direction=in",
       cta: "Sort deposits",
       detail: openDeposits > 0
-        ? `${openDeposits.toLocaleString()} ${openDeposits === 1 ? "deposit" : "deposits"} to sort`
+        ? `${openDeposits.toLocaleString()} ${openDeposits === 1 ? "deposit" : "deposits"} to categorise`
         : undefined,
     },
     {

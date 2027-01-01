@@ -6453,7 +6453,7 @@ paths:
         and refresh tokens stop working at once. It names no device, so it can reach no
         other. Only an App Session may call it; any other token gets `403`, whatever its
         Permissions. Listing devices and signing another one out is done in the app's
-        web page under Account. With `dry_run=true` nothing is ended.
+        web page under Profile. With `dry_run=true` nothing is ended.
       tags: [Meta]
       security:
         - bearerAuth: []
@@ -6562,7 +6562,7 @@ components:
       scheme: bearer
       description: |
         A Personal Access Token, `Authorization: Bearer khipu_pat_...`, minted in the
-        app under Account, or the access token of a native app's App Session,
+        app under Profile, or the access token of a native app's App Session,
         `khipu_app_...`. It is always the user who made it; no header or
         parameter selects another. Cookies are never accepted. Each operation lists
         the Permission it needs; `khipu.read` covers every `.read`.

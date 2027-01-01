@@ -45,22 +45,22 @@ const footer = (html: string) => {
   return tfoot === null ? "" : text(tfoot);
 };
 
-test("AN UNCATEGORISED ROW SAYS 'Not sorted yet'", () => {
+test("AN UNCATEGORISED ROW SAYS 'Not categorised yet'", () => {
   const html = body(draw());
-  assert.match(html, /Not sorted yet/);
+  assert.match(html, /Not categorised yet/);
   assert.doesNotMatch(html, /uncategorised —/);
 });
 
 test("a categorised row says its category, not the wording of a missing one", () => {
   const html = body(draw({ rows: [row({ categoryId: "food" })] }));
   assert.match(html, /Groceries/);
-  assert.doesNotMatch(html, /Not sorted yet/);
+  assert.doesNotMatch(html, /Not categorised yet/);
 });
 
 test("AN INTERNAL TRANSFER SAYS 'Between your accounts'", () => {
   const html = body(draw({ rows: [row({ isInternal: true, categoryId: null })] }));
   assert.match(html, /Between your accounts/);
-  assert.doesNotMatch(html, /Not sorted yet/, "an internal row is not waiting to be sorted");
+  assert.doesNotMatch(html, /Not categorised yet/, "an internal row is not waiting to be sorted");
 });
 
 test("the row names the account it was given, institution and all", () => {

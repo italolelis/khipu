@@ -232,8 +232,8 @@ test("A LEGACY property ?view= LANDS ON THE READING BENEATH THE RECORD", () => {
    bare route, Trend and Committed beside it. Asserted on the data, like Equity's.
 --------------------------------------------------------------------------- */
 
-test("CASHFLOW IS MONTH, TREND AND COMMITTED, and Month is the bare route", () => {
-  assert.deepEqual(CASHFLOW_NAV.items.map((i) => i.label), ["Month", "Trend", "Committed"]);
+test("CASHFLOW IS MONTH, TREND AND UPCOMING, and Month is the bare route", () => {
+  assert.deepEqual(CASHFLOW_NAV.items.map((i) => i.label), ["Month", "Trend", "Upcoming"]);
   assert.deepEqual(CASHFLOW_NAV.items.map((i) => subHref(CASHFLOW_NAV, i.key)), [
     "/cashflow", "/cashflow/trend", "/cashflow/committed",
   ]);

@@ -85,9 +85,9 @@ test("THE PHONE HEADER'S SOURCES LINK SAYS 'Data current' AT ZERO STALE, AND HOW
   const link = (stale?: number) =>
     render(<PhoneBar counts={{ review: 0, stale }} />).match(/<a [^>]*data-slot="sources-status"[^>]*>.*?<\/a>/)?.[0] ?? "";
   assert.match(link(0), /href="\/sources"[^>]*>Data current</);
-  assert.match(link(3), />3 stale</);
-  assert.match(link(3), /aria-label="Sources: 3 stale"/);
-  assert.match(link(undefined), />Sources</, "a count that was not loaded must not read as current");
+  assert.match(link(3), />3 out of date</);
+  assert.match(link(3), /aria-label="Accounts: 3 out of date"/);
+  assert.match(link(undefined), />Accounts</, "a count that was not loaded must not read as current");
 });
 
 test("THE HEADER IS THE PHONE'S: hidden from `sm` up, where the sidebar has the mark, the count and the account menu", () => {

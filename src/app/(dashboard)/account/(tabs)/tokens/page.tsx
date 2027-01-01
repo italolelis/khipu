@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 
 export default function AccountTokensPage() {
   return (
-    <Page title={<PageTitle>Account</PageTitle>}>
+    <Page title={<PageTitle>Profile</PageTitle>}>
       <TokensSection />
     </Page>
   );

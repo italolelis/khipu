@@ -73,7 +73,7 @@ export function Transactions({
   const hero = lead.kind === "queue" ? (
     lead.money.kind === "one" ? (
       <Hero
-        label="Left to sort"
+        label="Left to categorise"
         /* SPENDING IS THE ORDINARY CASE AND WEARS NO MINUS: this is an amount to file and
            not a movement. Money in says so. */
         value={<Money n={Math.abs(lead.money.amount)} currency={lead.money.currency} signed={lead.money.amount > 0} />}
@@ -88,7 +88,7 @@ export function Transactions({
          real do not add, so there is no one figure of money left to sort, and the
          band says which currencies instead of printing one of them. */
       <Hero
-        label="Left to sort"
+        label="Left to categorise"
         value={lead.count.toLocaleString()}
         note={<>
           {lead.count === 1 ? "transaction" : "transactions"} at {lead.merchants.toLocaleString()}{" "}

@@ -8,7 +8,7 @@ import {
    SOURCE STALENESS (#103, ADR-0038): a pure function of each account's latest
    day, today and a threshold, and the one thing both the Sources hero and the
    rail's count read. Asserted at its edges, because a threshold is where an
-   off-by-one lives and a count that says "1 stale" over a Source that is current
+   off-by-one lives and a count that says "1 out of date" over a Source that is current
    is the kind of wrong a reader acts on.
 
    EVERY DATE IS INVENTED and `today` is passed in: the function reads no clock.

@@ -36,7 +36,7 @@ export type { Preferences, RiskTolerance } from "@/lib/preferences";
 const DEFAULT_CURRENCY = "EUR";
 
 export type Profile = {
-  /** Read-only here — it comes from the Auth0 account. Edit it under Account, behind the avatar menu. */
+  /** Read-only here — it comes from the Auth0 account. Edit it under Profile, behind the avatar menu. */
   owner: string | null;
   currency: string;
   /** ISO 3166-1 alpha-2 country of residence, or null when the reader has not said. */

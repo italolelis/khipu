@@ -248,7 +248,7 @@ function Section({
               data-slot="rail-count"
               className={cn("ml-auto shrink-0 text-sm font-normal tabular-nums", TONE_TEXT[count.tone])}
             >
-              {count.text}
+              {count.short ?? count.text}
             </span>
           )}
         </span>

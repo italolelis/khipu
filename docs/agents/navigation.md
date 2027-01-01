@@ -176,7 +176,7 @@ bare route.
 
 ## Transactions is three tabs (khipu-private#414, ADR-0038)
 
-`/transactions` is All, `/transactions/review` is To sort (it was labelled Review until
+`/transactions` is All, `/transactions/review` is To categorise (ADR-0049; it was labelled Review until
 ADR-0048, a word for the reader's chore and not for what is in it), `/transactions/rules` is
 Categories and rules (below). The ledger's filters
 (`view`, `q`, `category`, `account`, `from`, `to`, `direction`, `kind`, `page`,
@@ -319,9 +319,9 @@ in it, and #174 removed the row itself.
 `/sources` (Accounts, the table of every account with how it arrives and its latest day),
 `/sources/import` (upload a Statement and the import history) and `/sources/connections` (what
 Settings' first tab held), in `SOURCES_VIEWS`, one `SOURCES_NAV` entry in `SUB_NAVS`, a
-`sources/(tabs)/layout.tsx` that draws the strip, and `carry: []`. The first tab is called
-Accounts and not Sources: a strip reading "Sources, Import, Connections" under a Sources
-heading is the section naming itself.
+`sources/(tabs)/layout.tsx` that draws the strip, and `carry: []`. The section is called Accounts
+on screen and its first tab All accounts (ADR-0049): a strip reading "Accounts, Import,
+Connections" under an Accounts heading is the section naming itself.
 
 - **The old addresses redirect from one table.** `/import` to `/sources/import` is a line in
   `MOVED_ROUTES`, 308 with the query kept. So is `/settings/providers` to `/settings`: **when a

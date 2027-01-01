@@ -53,7 +53,7 @@ export function CommittedLadder({
         ))}
         <li data-rung="total" className="flex items-baseline gap-3 pt-3">
           <span className="min-w-0 flex-1 text-base font-semibold">
-            {ladder.rungs.length === 1 ? "Committed in all" : "Committed in all, the rows added"}
+            {ladder.rungs.length === 1 ? "Upcoming in all" : "Upcoming in all, the rows added"}
           </span>
           <span className="shrink-0 text-base font-semibold tnum"><Money n={ladder.total} currency={currency} /></span>
         </li>

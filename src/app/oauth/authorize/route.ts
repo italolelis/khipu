@@ -57,7 +57,7 @@ const page = (status: number, html: string) => new Response(html, {
 const askPage = (request: AuthorizeRequest) => standalonePage("Sign in to the Khipu app",
   `Sign in on ${request.deviceName}?`,
   "The Khipu app on this device will be able to see and change everything in your Khipu. " +
-  "You can sign it out under Account. If you did not just open the app to sign in, close this page.",
+  "You can sign it out under Profile. If you did not just open the app to sign in, close this page.",
   { postTo: authorizePath(request), label: "Sign in" });
 
 /** Whether the form was sent from a page of this server, by the name the browser used for it. */

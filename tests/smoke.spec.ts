@@ -623,14 +623,14 @@ test.describe("routes", () => {
 
   test("Sources' tabs are routes: Accounts, Import and Connections, in the strip under the title (#116)", async ({ page }) => {
     await page.goto("/sources");
-    const tabs = page.getByRole("navigation", { name: "Sources readings" });
+    const tabs = page.getByRole("navigation", { name: "Accounts readings" });
     await expect(tabs.getByRole("link")).toHaveText(SOURCES_NAV.items.map((i) => i.label));
     await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);
     await tabs.getByRole("link", { name: "Connections", exact: true }).click();
     await page.waitForURL(/\/sources\/connections$/);
     await expect(tabs.getByRole("link", { name: "Connections", exact: true })).toHaveAttribute("aria-current", "page");
     // The rail keeps ONE row, marked, whichever tab is open: a tab is not a rail row.
-    await expect(rail(page).getByRole("link", { name: "Sources", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(rail(page).getByRole("link", { name: "Accounts", exact: true })).toHaveAttribute("aria-current", "page");
   });
 
   /* SETTINGS USED TO BE A DEAD END. The app bar's middle slot held either the
@@ -1303,14 +1303,14 @@ test.describe("navigation", () => {
     const VIEWS = [
       { label: "Holdings", key: "holdings", marker: /Select an amount under Worth/ },
       { label: "Returns", key: "returns", marker: /Time-weighted return|No return history yet/ },
-      { label: "Income", key: "income", marker: /Expected over the next 12 months|No dividends recorded/ },
+      { label: "Dividends", key: "income", marker: /Expected over the next 12 months|No dividends recorded/ },
       /* The matrix's own empty answer is a THIRD one, and it is not the curve's: a
          portfolio with trades but no finished month has a return index and nothing
          to decompose yet, which is a different sentence from having no index. */
       { label: "By month", key: "months", marker: /Monthly returns|No finished month yet|No return history yet/ },
       /* A pair of empty answers: nothing sold and nothing imported are different facts
          about a reader. */
-      { label: "Realised", key: "realised", marker: /A sale consumes lots|Nothing sold yet|No trade history imported/ },
+      { label: "Realised gains", key: "realised", marker: /A sale consumes lots|Nothing sold yet|No trade history imported/ },
       /* The heading's own sentence, which renders before any price has arrived
          and whether or not the feed answers — never a figure, which depends on
          the market being open. */
@@ -1428,7 +1428,7 @@ test.describe("navigation", () => {
     await more.focus();
     await page.keyboard.press("Enter");
     const items = page.getByRole("menuitem");
-    await expect(items).toHaveText(["By month", "Realised", "Today", "Crypto"]);
+    await expect(items).toHaveText(["By month", "Realised gains", "Today", "Crypto"]);
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Escape");
     await expect(items).toHaveCount(0);
@@ -2234,15 +2234,15 @@ test.describe("transactions tabs", () => {
   /* READ-ONLY: no group is settled here, because the only data is the reader's
      own and a settle writes. The write is proven on the throwaway store in
      `src/services/__tests__/review.test.ts`. */
-  test("All and To sort are tabs, the badge equals its hero, and 0 is a number", async ({ page }) => {
+  test("All and To categorise are tabs, the badge equals its hero, and 0 is a number", async ({ page }) => {
     await page.goto("/transactions");
     await page.waitForLoadState("domcontentloaded");
     const tabs = page.getByRole("navigation", { name: "Transactions readings" });
     await expect(tabs.getByRole("link", { name: /^All/ })).toHaveAttribute("aria-current", "page");
     const badge = (await tabs.locator('[data-slot="tab-count"]').textContent())?.trim();
-    expect(badge, "the To sort badge is a number, never blank").toMatch(/^[\d,.]+$/);
+    expect(badge, "the To categorise badge is a number, never blank").toMatch(/^[\d,.]+$/);
 
-    await tabs.getByRole("link", { name: /^To sort/ }).click();
+    await tabs.getByRole("link", { name: /^To categorise/ }).click();
     await expect(page).toHaveURL(/\/transactions\/review$/);
     await expect(page.locator('[data-slot="hero-value"]')).toHaveText(badge!);
   });
@@ -2455,7 +2455,7 @@ test.describe("equity", () => {
        covered the day it is added. */
     await page.goto("/networth");
     await page.waitForLoadState("domcontentloaded");
-    const link = rail(page).getByRole("link", { name: "Equity", exact: true });
+    const link = rail(page).getByRole("link", { name: "Employee equity", exact: true });
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute("href", "/equity");
 
@@ -2464,13 +2464,13 @@ test.describe("equity", () => {
       await page.goto(href);
       await page.waitForLoadState("domcontentloaded");
       await expect(page.locator("h1")).toHaveCount(1);
-      const tabs = page.getByRole("navigation", { name: "Equity readings" });
+      const tabs = page.getByRole("navigation", { name: "Employee equity readings" });
       await expect(tabs).toBeVisible();
       await expect(tabs.getByRole("link", { name: item.label, exact: true }))
         .toHaveAttribute("aria-current", "page");
       await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);
       // The rail has no submenu for Equity, on its own route or off it.
-      await expect(rail(page).getByRole("button", { name: /Equity's readings/ })).toHaveCount(0);
+      await expect(rail(page).getByRole("button", { name: /Employee equity's readings/ })).toHaveCount(0);
       await expect(rail(page).getByRole("link", { name: item.label, exact: true })).toHaveCount(0);
     }
   });
@@ -2478,7 +2478,7 @@ test.describe("equity", () => {
   test("the back button moves between Equity's tabs, and the bare route is the first", async ({ page }) => {
     await page.goto("/equity");
     await page.waitForLoadState("domcontentloaded");
-    const tabs = page.getByRole("navigation", { name: "Equity readings" });
+    const tabs = page.getByRole("navigation", { name: "Employee equity readings" });
     await expect(tabs.getByRole("link", { name: "Grants", exact: true }))
       .toHaveAttribute("aria-current", "page");
 
@@ -2507,7 +2507,7 @@ test.describe("equity", () => {
   test("Equity's tab strip scrolls rather than wraps @responsive", async ({ page }) => {
     await page.goto("/equity");
     await page.waitForLoadState("domcontentloaded");
-    const strip = page.getByRole("navigation", { name: "Equity readings" });
+    const strip = page.getByRole("navigation", { name: "Employee equity readings" });
     // `evaluateAll` does not wait, and the route streams behind `loading.tsx`.
     await expect(strip).toBeVisible();
     const tops = await strip.getByRole("link").evaluateAll(
@@ -2605,7 +2605,7 @@ const PAGES = [
   /* ACCOUNT'S FOURTH TAB (#172): the wrapped years, which were a group at the foot of
      Insights (removed in #174). Title-led, like its siblings. */
   "/account/wrapped",
-  /* CASHFLOW'S TWO OTHER TABS (#106, ADR-0038): Trend and Committed, each its own route and hero.
+  /* CASHFLOW'S TWO OTHER TABS (#106, ADR-0038): Trend and Upcoming, each its own route and hero.
      The bare `/cashflow` above is Month. */
   "/cashflow/trend", "/cashflow/committed",
   /* PORTFOLIO'S SIX OTHER TABS (khipu-private#410), each its own route with its own hero. The
@@ -2613,7 +2613,7 @@ const PAGES = [
      before and the contract could only approximate them. */
   "/portfolio/today", "/portfolio/returns", "/portfolio/months",
   "/portfolio/income", "/portfolio/crypto", "/portfolio/realised",
-  /* Transactions' To sort tab (khipu-private#414): the queue by merchant. */
+  /* Transactions' To categorise tab (khipu-private#414): the queue by merchant. */
   "/transactions/review",
   /* ...and its third, Categories & rules (ADR-0038), which leads with its count of
      rules. It was Settings' second panel and was walked as a title route there. */
@@ -4370,7 +4370,7 @@ test.describe("the phone's bottom bar", () => {
     const link = page.locator('[data-slot="sources-status"]');
     await expect(link).toBeVisible();
     // The words come from `sourcesStatus`, and so from the count the sidebar and the Sources hero read.
-    await expect(link).toHaveText(/^(Data current|\d+ stale|Sources)$/);
+    await expect(link).toHaveText(/^(Data current|\d+ out of date|Accounts)$/);
     await link.click();
     await page.waitForURL(/\/sources$/);
   });

@@ -117,7 +117,7 @@ export const OVERVIEW: NavItem = {
    reads, so the two cannot disagree. */
 export const SOURCES: NavItem = {
   key: "sources",
-  label: "Sources",
+  label: "Accounts",
   href: "/sources",
   status: "ready",
   icon: Landmark,
@@ -136,7 +136,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { key: "budget", href: "/budget", label: "Budget", status: "ready", icon: Wallet,
         blurb: "What you planned to spend, against what a month actually costs." },
       { key: "transactions", label: "Transactions", href: "/transactions", status: "ready", icon: Receipt,
-        blurb: "Every row, searchable — sort them, split them, write rules." },
+        blurb: "Every row, searchable — categorise them, split them, write rules." },
       /* SUBSCRIPTIONS, MEMBERSHIPS AND POLICIES — NOT EVERY RECURRING OUTFLOW.
          This was briefly renamed "Commitments" and broadened, which was the
          wrong correction to the right complaint. A list holding rent, childcare
@@ -178,7 +178,7 @@ export const NAV_GROUPS: NavGroup[] = [
          The blurb says what the section does TODAY. Vesting, a Scenario value and
          the document prefill are ahead of it; promising them in a menu the reader
          can click is the same overclaim as a figure the app cannot defend. */
-      { key: "equity", href: "/equity", label: "Equity", status: "ready", icon: Award,
+      { key: "equity", href: "/equity", label: "Employee equity", status: "ready", icon: Award,
         blurb: "Grants an employer gave you, and how many units they come to. Never part of net worth." },
       /* TAX WAS LAST IN WEALTH (#46) and left core with the Tax pack (#177, ADR-0044). */
     ],
@@ -233,7 +233,7 @@ export const NAV_ITEMS: NavItem[] = [
  */
 export const ACCOUNT_SECTION: NavItem = {
   key: "account",
-  label: "Account",
+  label: "Profile",
   href: "/account",
   status: "ready",
   icon: UserRound,
@@ -274,16 +274,23 @@ export type RailCountSlot = keyof RailCounts;
 /** The tone a rail text is set in: a count reads as a quantity, a staleness as a warning. */
 export type RailTextTone = "muted" | "warn";
 /** What the rail, the sheet and the phone's header print beside a row: its words and the tone they take. */
-export type RailText = { text: string; tone: RailTextTone };
+export type RailText = {
+  text: string;
+  tone: RailTextTone;
+  /** What the sidebar prints instead, when `text` leaves a 216px row no room for its own name. */
+  short?: string;
+};
 
 /**
  * How each slot reads. A count says how many; a staleness says it in a word, in
  * the warning tone, because "1" beside Sources would be a number with no meaning.
  * Tone names come from `components/ui/tone.ts`; the colour is chosen there.
  */
-export const RAIL_COUNT_SLOTS: Record<RailCountSlot, { tone: RailTextTone; text: (n: number) => string }> = {
+export const RAIL_COUNT_SLOTS: Record<RailCountSlot, {
+  tone: RailTextTone; text: (n: number) => string; short?: (n: number) => string;
+}> = {
   review: { tone: "muted", text: (n) => String(n) },
-  stale: { tone: "warn", text: (n) => `${n} stale` },
+  stale: { tone: "warn", text: (n) => `${n} out of date`, short: (n) => `${n} old` },
 };
 
 /**
@@ -317,8 +324,8 @@ export function railCount(
   if (!slot) return null;
   const n = counts[slot];
   if (!n || n <= 0) return null;
-  const { tone, text } = RAIL_COUNT_SLOTS[slot];
-  return { text: text(n), tone };
+  const { tone, text, short } = RAIL_COUNT_SLOTS[slot];
+  return { text: text(n), tone, ...(short ? { short: short(n) } : {}) };
 }
 /* --- end THE FRAME --- */
 
@@ -496,11 +503,11 @@ export const PORTFOLIO_VIEWS: SubSection[] = [
     blurb: "What you own, what it cost, what it is worth, and how it is spread." },
   { key: "returns", label: "Returns", icon: LineChart,
     blurb: "What the investments did, time-weighted, against money paid in and a benchmark." },
-  { key: "income", label: "Income", icon: Coins,
+  { key: "income", label: "Dividends", icon: Coins,
     blurb: "Dividends received, and what the held positions are expected to pay." },
   { key: "months", label: "By month", overflow: true, icon: CalendarDays,
     blurb: "Every month since inception, and what each year did — the same index the curve is drawn from, decomposed." },
-  { key: "realised", label: "Realised", overflow: true, icon: HandCoins,
+  { key: "realised", label: "Realised gains", overflow: true, icon: HandCoins,
     blurb: "Sales, what each one made against the lots it consumed, and the net." },
   /* THE SESSION IN PROGRESS, and not the first reading because it polls a
      throttled feed every thirty seconds — opening Portfolio should not start that.
@@ -609,7 +616,7 @@ export const SETTINGS_NAV: SubNav = {
  * to Profile rather than drawing an empty tab, and the page is the one that knows.
  */
 export const ACCOUNT_VIEWS: SubSection[] = [
-  { key: "profile", label: "Profile", icon: UserRound,
+  { key: "profile", label: "Your details", icon: UserRound,
     blurb: "Your name and email, as Khipu has them on file." },
   { key: "security", label: "Sign-in & security", icon: KeyRound,
     blurb: "How you get in: passkeys, password, Google, and the second step." },
@@ -624,7 +631,7 @@ export const ACCOUNT_VIEWS: SubSection[] = [
 ];
 
 export const ACCOUNT_NAV: SubNav = {
-  section: "account", label: "Account", path: "/account",
+  section: "account", label: "Profile", path: "/account",
   carry: [], items: ACCOUNT_VIEWS,
 };
 
@@ -700,7 +707,7 @@ export const EQUITY_VIEWS: SubSection[] = [
 ];
 
 export const EQUITY_NAV: SubNav = {
-  section: "equity", label: "Equity", path: "/equity",
+  section: "equity", label: "Employee equity", path: "/equity",
   /* THE FIRST SECTION ON THE PATH CARRIER (ADR-0030). `/equity` is Grants and
      `/equity/employers` is Employers, each its own server render computing only
      what it shows. `?employer=` filters Grants alone, so nothing is carried. */
@@ -720,9 +727,9 @@ export const EQUITY_NAV: SubNav = {
  */
 export const TRANSACTIONS_VIEWS: SubSection[] = [
   { key: "all", label: "All", icon: Receipt,
-    blurb: "Every row, searchable and filterable: sort them, split them, write rules." },
-  { key: "review", label: "To sort", icon: ListChecks,
-    blurb: "What has no Category yet, a merchant at a time: file it by hand, or file it for good with a rule." },
+    blurb: "Every row, searchable and filterable: categorise them, split them, write rules." },
+  { key: "review", label: "To categorise", icon: ListChecks,
+    blurb: "What has no Category yet, a merchant at a time: categorise it by hand, or for good with a rule." },
   /* A RULE LIVES BESIDE THE QUEUE IT EMPTIES (ADR-0038). This was Settings' second
      panel; a Rule written from Review is now one tab from the rows it filed. THE
      BLURB IS THE OLD PANEL'S, pointer and all: "what each should cost is set under
@@ -754,7 +761,7 @@ export const CASHFLOW_VIEWS: SubSection[] = [
     blurb: "One closed month: what came in, where it went, and what is left over." },
   { key: "trend", label: "Trend", icon: LineChart,
     blurb: "The closed months in a row: income against what went out, month by month." },
-  { key: "committed", label: "Committed", icon: Repeat,
+  { key: "committed", label: "Upcoming", icon: Repeat,
     blurb: "What is already spoken for in the months ahead, from the contracts you have recorded." },
 ];
 
@@ -770,15 +777,15 @@ export const CASHFLOW_NAV: SubNav = {
  * by hand, and the credentials Khipu fetches with on its own. Getting data in is one
  * section, and the three are the three ways it arrives.
  *
- * THE FIRST TAB IS CALLED ACCOUNTS, NOT SOURCES. A strip reading "Sources, Import,
- * Connections" under a heading that says Sources reads as the section naming itself;
- * the page is the table of every account with its Route and latest day.
+ * THE READER SEES "ACCOUNTS"; THE CODE, THE ROUTE AND THE API SAY SOURCES (ADR-0049). People
+ * look for their accounts, and a Source is the glossary's word for where one comes from. The
+ * first tab is All accounts, so the strip does not name its own section.
  *
  * NOTHING IS CARRIED. The accounts table's paging and filters are its own, and a
  * parameter one tab reads and another ignores is a filter that silently does nothing.
  */
 export const SOURCES_VIEWS: SubSection[] = [
-  { key: "accounts", label: "Accounts", icon: Landmark,
+  { key: "accounts", label: "All accounts", icon: Landmark,
     blurb: "Every account, how its data arrives and how fresh it is." },
   { key: "import", label: "Import", icon: FileUp,
     blurb: "Bring a statement in, and read what the last one did." },
@@ -787,7 +794,7 @@ export const SOURCES_VIEWS: SubSection[] = [
 ];
 
 export const SOURCES_NAV: SubNav = {
-  section: "sources", label: "Sources", path: "/sources",
+  section: "sources", label: "Accounts", path: "/sources",
   carry: [], items: SOURCES_VIEWS,
 };
 /* ---- Sources' readings: end ---- */

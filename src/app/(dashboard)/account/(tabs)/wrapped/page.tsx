@@ -26,7 +26,7 @@ export const dynamic = "force-dynamic";
 export default async function AccountWrappedPage() {
   const { years } = await getWrappedYears(sessionContext(await currentScope()), undefined);
   return (
-    <Page title={<PageTitle>Account</PageTitle>}>
+    <Page title={<PageTitle>Profile</PageTitle>}>
       <WrappedYearsCard years={years} />
     </Page>
   );
