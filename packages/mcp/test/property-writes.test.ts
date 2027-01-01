@@ -205,6 +205,18 @@ test("delete_property_item NAMES THE PARENT IT IS MISSING, AND DELETES NOTHING U
   } finally { await mcp.close(); }
 });
 
+test("A LOAN'S DAY COUNT REACHES THE API: SET ON A NEW LOAN, CHANGED, AND CLEARED WITH NULL", async () => {
+  const mcp = await startMcp(PERMISSIONS);
+  try {
+    const s = await seed(mcp);
+    const dayCount = (r: { result: unknown }) => (r.result as { loan: { day_count?: string } }).loan.day_count;
+    const made = await commit(mcp, "create_loan", { name: "Second", facility: 20000, annual_rate_pct: 5, method: "BULLET", day_count: "ACTUAL_360" });
+    assert.equal(dayCount(made), "ACTUAL_360");
+    assert.equal(dayCount(await commit(mcp, "update_loan", { loan_id: s.loan, day_count: "ACTUAL_365" })), "ACTUAL_365");
+    assert.equal(dayCount(await commit(mcp, "update_loan", { loan_id: s.loan, day_count: null })), undefined);
+  } finally { await mcp.close(); }
+});
+
 test("A REPAID LOAN STAYS AS HISTORY AND STOPS COUNTING AS OWED", async () => {
   const mcp = await startMcp(PERMISSIONS);
   try {
