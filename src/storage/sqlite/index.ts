@@ -57,6 +57,10 @@
 import { db } from "./client";
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { HealthScorePoint, NewHealthScore } from "@/domain/health-scores";
+import {
+  MARKET_HOLDER, parsedCounters, type CounterValues, type InputCounter, type PrecomputedKey, type PrecomputedKind,
+  type ReaderCounter, type StoredPrecomputed,
+} from "@/domain/precomputed";
 import type { AuditEntry, NewAuditEntry } from "@/domain/audit";
 import type { StoredIdempotency } from "@/domain/idempotency";
 import type { NewStagedImport, StoredStagedImport } from "@/domain/staged-imports";
@@ -134,6 +138,7 @@ import { gate } from "./serialise";
    keeps a spread per store rather than eleven more blocks. See that file. */
 import { marketRepositories, sourceRepositories } from "./sources";
 import { aggregatorRepository, consentReturnsRepository } from "./aggregator";
+import { advanceCounters } from "./counters";
 import { appSessionAuthRepository, appSessionRepository } from "./app-sessions";
 /* --- wip/147-jobs --- */
 import { jobRepository } from "./jobs";
@@ -1727,6 +1732,68 @@ export function createStore(userId: UserId): Store {
           .get() !== undefined;
       },
     },
+
+    /* ADR-0050. `../../domain/precomputed.ts` carries the contract; this is the
+       dialect. A counter with no row is 0, so nothing is seeded. */
+    precomputed: (() => {
+      const pc = schema.precomputedCounters;
+      const pr = schema.precomputedResults;
+      /* SYNCHRONOUS, so `saveIfUnchanged` can read and write inside one
+         `db.transaction` — better-sqlite3 runs it as a savepoint when the store
+         is already inside one. */
+      const countersNow = <N extends InputCounter>(names: N[]): Record<N, number> => {
+        const own = names.filter((n) => n !== "market");
+        const rows = db.select({ holder: pc.holder, name: pc.name, value: pc.value }).from(pc)
+          .where(or(
+            own.length ? and(eq(pc.holder, userId), inArray(pc.name, own)) : sql`0`,
+            names.includes("market" as N) ? and(eq(pc.holder, MARKET_HOLDER), eq(pc.name, "market")) : sql`0`,
+          )).all();
+        const out = Object.fromEntries(names.map((n) => [n, 0])) as Record<N, number>;
+        for (const r of rows) out[r.name as N] = r.value;
+        return out;
+      };
+      return {
+        async read(kind: PrecomputedKind, key: PrecomputedKey): Promise<StoredPrecomputed | null> {
+          const row = db.select({ counters: pr.counters, result: pr.result }).from(pr)
+            .where(and(
+              eq(pr.userId, userId), eq(pr.kind, kind), eq(pr.params, key.params),
+              eq(pr.valuationDay, key.day), eq(pr.version, key.version),
+            )).get();
+          if (!row) return null;
+          /* A CORRUPT ROW IS A MISS, as the port promises (`../../domain/precomputed.ts`):
+             the figure is worked out fresh and the save overwrites it. Throwing here
+             failed a page over a cache row. */
+          const counters = parsedCounters(row.counters);
+          return counters ? { counters, result: row.result } : null;
+        },
+        async counters<N extends InputCounter>(names: N[]): Promise<Record<N, number>> {
+          return countersNow(names);
+        },
+        async saveIfUnchanged(
+          kind: PrecomputedKind, key: PrecomputedKey, counters: CounterValues, result: string,
+        ): Promise<boolean> {
+          return db.transaction(() => {
+            const names = Object.keys(counters) as InputCounter[];
+            const now = countersNow(names);
+            if (names.some((n) => now[n] !== counters[n])) return false;
+            const row = {
+              valuationDay: key.day, version: key.version,
+              counters: JSON.stringify(counters), result, recordedAt: Math.floor(Date.now() / 1000),
+            };
+            db.insert(pr).values({ ...row, userId, kind, params: key.params })
+              .onConflictDoUpdate({ target: [pr.userId, pr.kind, pr.params], set: row }).run();
+            return true;
+          });
+        },
+        async advance(names: ReaderCounter[]): Promise<void> {
+          for (const name of new Set(names)) {
+            db.insert(pc).values({ holder: userId, name, value: 1 })
+              .onConflictDoUpdate({ target: [pc.holder, pc.name], set: { value: sql`${pc.value} + 1` } })
+              .run();
+          }
+        },
+      };
+    })(),
 
     audit: {
       async record(entry: NewAuditEntry): Promise<void> {

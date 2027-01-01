@@ -41,6 +41,10 @@
  */
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import type { HealthScorePoint, NewHealthScore } from "@/domain/health-scores";
+import {
+  MARKET_HOLDER, parsedCounters, type CounterValues, type InputCounter, type PrecomputedKey, type PrecomputedKind,
+  type ReaderCounter, type StoredPrecomputed,
+} from "@/domain/precomputed";
 import type { AuditEntry, NewAuditEntry } from "@/domain/audit";
 import type { StoredIdempotency } from "@/domain/idempotency";
 import type { NewStagedImport, StoredStagedImport } from "@/domain/staged-imports";
@@ -124,6 +128,7 @@ import {
   type Runner,
 } from "./sources";
 import { aggregatorRepository, consentReturnsRepository } from "./aggregator";
+import { advanceCounters, type Pending } from "./counters";
 import { appSessionAuthRepository, appSessionRepository } from "./app-sessions";
 /* --- wip/147-jobs --- */
 import { jobRepository } from "./jobs";
@@ -185,6 +190,12 @@ type Held = {
    * correct by construction.
    */
   tx: Tx;
+  /**
+   * The reader's input counters this unit advanced, applied once, in one order,
+   * as the last statement before COMMIT. A savepoint has its own, merged into
+   * its parent's only when it succeeds. `./counters.ts` says why.
+   */
+  pending: Pending;
 };
 
 /**
@@ -1508,8 +1519,14 @@ export function createStore(userId: UserId, held?: Held): Store {
          raw-SQL read side keeps the same `client`: a savepoint is the same
          backend. */
       if (held) {
-        return held.tx.transaction((savepoint) =>
-          run(createStore(userId, { client: held.client, tx: savepoint as unknown as Tx })));
+        /* ITS OWN PENDING SET, handed up only once the savepoint is released:
+           a rolled-back savepoint's writes are gone, so its counters must not
+           advance with the enclosing unit. */
+        const pending: Pending = new Set();
+        const result = await held.tx.transaction((savepoint) =>
+          run(createStore(userId, { client: held.client, tx: savepoint as unknown as Tx, pending })));
+        for (const name of pending) held.pending.add(name);
+        return result;
       }
 
       /* THE TRANSACTION IS OPENED BY DRIZZLE AND NOT BY A RAW `BEGIN`, which is
@@ -1535,7 +1552,14 @@ export function createStore(userId: UserId, held?: Held): Store {
              `PgTransaction` has. Narrowing `Tx` to omit `$client` was the
              alternative and it would loosen the UNBOUND path, which does have
              one, for the sake of the bound one. */
-          run(createStore(userId, { client, tx: tx as unknown as Tx }))));
+          (async () => {
+            const pending: Pending = new Set();
+            const result = await run(createStore(userId, { client, tx: tx as unknown as Tx, pending }));
+            /* THE LAST STATEMENT BEFORE COMMIT (`./counters.ts`). A throw above
+               skips it, and the rollback takes the writes with it. */
+            await advanceCounters(tx as unknown as Tx, userId, pending);
+            return result;
+          })()));
     },
 
     /* =======================================================================
@@ -2065,6 +2089,76 @@ export function createStore(userId: UserId, held?: Held): Store {
         });
       },
     },
+
+    /* ADR-0050. The SQLite adapter's sibling; `../../domain/precomputed.ts`
+       carries the contract. A counter with no row is 0, so nothing is seeded. */
+    precomputed: (() => {
+      const pc = schema.precomputedCounters;
+      const pr = schema.precomputedResults;
+      /* ON THE CLIENT IN HAND, so `saveIfUnchanged` compares and writes on the
+         same backend inside one transaction. `value` is `integer`, which `pg`
+         returns as a number; a `bigint` here would come back as a string and
+         every comparison below would be false. */
+      async function countersOn<N extends InputCounter>(tx: Tx, names: N[]): Promise<Record<N, number>> {
+        const own = names.filter((n) => n !== "market");
+        const rows = await tx.select({ holder: pc.holder, name: pc.name, value: pc.value }).from(pc)
+          .where(or(
+            own.length ? and(eq(pc.holder, userId), inArray(pc.name, own)) : sql`false`,
+            names.includes("market" as N) ? and(eq(pc.holder, MARKET_HOLDER), eq(pc.name, "market")) : sql`false`,
+          ));
+        const out = Object.fromEntries(names.map((n) => [n, 0])) as Record<N, number>;
+        for (const r of rows) out[r.name as N] = r.value;
+        return out;
+      }
+      return {
+        async read(kind: PrecomputedKind, key: PrecomputedKey): Promise<StoredPrecomputed | null> {
+          return onClient(async (tx) => {
+            const [row] = await tx.select({ counters: pr.counters, result: pr.result }).from(pr)
+              .where(and(
+                eq(pr.userId, userId), eq(pr.kind, kind), eq(pr.params, key.params),
+                eq(pr.valuationDay, key.day), eq(pr.version, key.version),
+              )).limit(1);
+            if (!row) return null;
+            /* A CORRUPT ROW IS A MISS, as the port promises (`../../domain/precomputed.ts`):
+               the figure is worked out fresh and the save overwrites it. Throwing here
+               failed a page over a cache row. */
+            const counters = parsedCounters(row.counters);
+            return counters ? { counters, result: row.result } : null;
+          });
+        },
+        async counters<N extends InputCounter>(names: N[]): Promise<Record<N, number>> {
+          return onClient((tx) => countersOn(tx, names));
+        },
+        async saveIfUnchanged(
+          kind: PrecomputedKind, key: PrecomputedKey, counters: CounterValues, result: string,
+        ): Promise<boolean> {
+          /* NO ROW LOCK, AND NONE IS NEEDED. Under read-committed a write that
+             advances a counter and has not committed yet is invisible here, so
+             this save can land beside it. What it stores is the counters it was
+             BUILT from, which that write has already moved past — so the row is
+             a miss on its first read. The check here keeps superseded rows out;
+             the check on read is what keeps them off a page (ADR-0050). */
+          return onClient((tx) => tx.transaction(async (inner) => {
+            const names = Object.keys(counters) as InputCounter[];
+            const now = await countersOn(inner as unknown as Tx, names);
+            if (names.some((n) => now[n] !== counters[n])) return false;
+            const row = {
+              valuationDay: key.day, version: key.version,
+              counters: JSON.stringify(counters), result, recordedAt: Math.floor(Date.now() / 1000),
+            };
+            await inner.insert(pr).values({ ...row, userId, kind, params: key.params })
+              .onConflictDoUpdate({ target: [pr.userId, pr.kind, pr.params], set: row });
+            return true;
+          }));
+        },
+        async advance(names: ReaderCounter[]): Promise<void> {
+          /* Inside a unit, recorded for COMMIT like any write's; outside one, at
+             once and in the one order. `./counters.ts`. */
+          if (held) { for (const name of names) held.pending.add(name); return; }
+          await onClient((tx) => advanceCounters(tx, userId, names));
+        },
+      };
+    })(),
 
     audit: {
       async record(entry: NewAuditEntry): Promise<void> {
