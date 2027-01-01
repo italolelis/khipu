@@ -126,6 +126,18 @@ test("and each reading says what it is for", () => {
   at("purchase");
 });
 
+test("NO READING PRINTS A COMMENT FROM ITS OWN SOURCE", () => {
+  /* JSX text is not code, so a comment written between two tags without its braces is prose
+     on the page. One stood in the note under "At cost" and shipped: it argued about a word to
+     whoever opened a property. */
+  const unpaid = property({ committedCosts: 900, overdueCosts: [] });
+  for (const v of PROPERTY_VIEWS) {
+    at(v.key);
+    for (const html of [draw(), draw({ property: unpaid })]) assert.doesNotMatch(reading(html), /\/\*|\*\//, v.key);
+  }
+  at("purchase");
+});
+
 test("THE HERO IS WHAT IT IS WORTH, AND SAYS WHICH CLAIM THAT IS", () => {
   /* "What these cost" and "what they might fetch" are different claims, and a
      screen that presents them identically is lying by omission. */

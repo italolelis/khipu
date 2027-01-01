@@ -287,10 +287,10 @@ export function PropertyDetail({
               note={<>
                 {p.acquisitionCosts > 0
                   ? <>price plus <Money n={p.acquisitionCosts} currency={p.currency} /> paid</>
-                  : "price alone — nothing paid yet"}
-                /* "unpaid", not "invoiced": `committedCosts` also carries any
-                   dateless legacy row, and calling one of those invoiced asserts
-                   something no column says. The row itself is flagged. */
+                  : "price alone, nothing paid yet"}
+                {/* "unpaid", not "invoiced": `committedCosts` also carries any
+                    dateless legacy row, and calling one of those invoiced asserts
+                    something no column says. The row itself is flagged. */}
                 {p.committedCosts > 0 && (
                   <>{" · "}<Money n={p.committedCosts} currency={p.currency} /> unpaid, so not counted</>
                 )}

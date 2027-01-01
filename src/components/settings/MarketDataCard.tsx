@@ -175,7 +175,7 @@ export function MarketDataCard() {
                   {sec.priceDays ? `${sec.priceDays.toLocaleString()}d` : "—"}
                 </span>
               ),
-              total: (rows) => `${rows.reduce((n, x) => n + x.priceDays, 0).toLocaleString()}d`,
+              // No total: ten histories added together are not a length of anything.
             },
           ]}
         />}
