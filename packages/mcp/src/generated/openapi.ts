@@ -1615,14 +1615,24 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read today's session for what you hold
-         * @description Each held security priced through the session, in the reporting currency. It
-         *     takes no symbols: it prices exactly what you hold. A position that cannot be
-         *     priced live is named in `excluded` with the condition that stops it (valued
-         *     by hand, no share count, no listing, no quote currency). Coins are counted in
-         *     `coins`, not priced here. A feed that does not answer is `502`
-         *     `upstream-unavailable`, never an empty portfolio. Needs
-         *     `khipu.portfolio.read` (or `khipu.read`).
+         * Read today's prices for what you hold
+         * @description Each held security priced through the session, and each held coin over the
+         *     same range, in the reporting currency. It takes no symbols: it prices exactly
+         *     what you hold. A position that cannot be priced live is named in `excluded`
+         *     with the condition that stops it (valued by hand, no share count, no listing,
+         *     no quote currency, no live market in your currency, the price feed did not
+         *     answer).
+         *
+         *     A coin has no session and no close. Its `DAY` is the last 24 hours, its
+         *     `previous_close` is where the range began, each point is stamped at the end
+         *     of the bar it closes, and the newest point is the live price. It is priced
+         *     only from a market quoted in your reporting currency.
+         *
+         *     Securities and coins are read from separate feeds. When one does not answer,
+         *     its positions are named in `excluded` and the others are returned. The answer
+         *     is `502` `upstream-unavailable` only when a feed did not answer and nothing
+         *     could be priced, never an empty portfolio. Needs `khipu.portfolio.read` (or
+         *     `khipu.read`).
          */
         get: operations["getLivePrices"];
         put?: never;
@@ -1963,7 +1973,8 @@ export interface paths {
          *
          *     With `from` and `to` (both, inclusive, at most 36 months) only the months
          *     inside that range are listed, each with its `figures`: exactly what
-         *     `GET /cashflow-months/{month}` answers for it. A month Khipu has no cashflow
+         *     `GET /cashflow-months/{month}` answers for it, except `daily_spent`, which
+         *     only that read carries. A month Khipu has no cashflow
          *     for is left out. Half a range, `from` after `to` or a longer one is `400`.
          *     Needs `khipu.transactions.read` (or `khipu.read`).
          */
@@ -2005,7 +2016,18 @@ export interface paths {
          *     withheld when that gross exceeds half of the month's remaining income.
          *     `budget_variance` sets each budget's limit beside
          *     what the month spent against it (a parent's budget covers its subcategories), as
-         *     the page's variance bars do. Needs `khipu.transactions.read` (or `khipu.read`).
+         *     the page's variance bars do.
+         *     `daily_spent` is the month's Spent (`spending.spent`) added up day by day,
+         *     from the 1st to today for the running month and to the month's end once it
+         *     has ended. A refund makes it go down. The last point equals
+         *     `spending.spent`, except that the running month's Spent also counts rows
+         *     dated after today, which the days do not reach. It is `WITHHELD`, with the
+         *     reason, for a month that has not started and for one typed in as monthly
+         *     totals. Its `typical_month` is the same curve for a typical month (the
+         *     median, bucket by bucket, of up to three closed months) on every day of
+         *     this month. It is Spent, fixed plus day-to-day, so it is not the Overview's
+         *     `month_so_far.typical_month`, which is day-to-day alone.
+         *     Needs `khipu.transactions.read` (or `khipu.read`).
          */
         get: operations["getCashflow"];
         put?: never;
@@ -3381,7 +3403,7 @@ export interface paths {
          *     and refresh tokens stop working at once. It names no device, so it can reach no
          *     other. Only an App Session may call it; any other token gets `403`, whatever its
          *     Permissions. Listing devices and signing another one out is done in the app's
-         *     web page under Account. With `dry_run=true` nothing is ended.
+         *     web page under Profile. With `dry_run=true` nothing is ended.
          */
         delete: operations["endOwnAppSession"];
         options?: never;
@@ -6060,6 +6082,7 @@ export interface components {
         LiveSeriesPoint: {
             /**
              * Format: date-time
+             * @description For a coin, the end of the bar this closes; the newest one is the time it was read.
              * @example 2024-03-01T09:30:00Z
              */
             at: string;
@@ -6068,17 +6091,46 @@ export interface components {
             /** @description The whole holding, in the reporting currency. */
             market_value: components["schemas"]["Money"];
         };
+        LiveTotalPoint: {
+            /**
+             * Format: date-time
+             * @example 2024-03-01T09:30:00Z
+             */
+            at: string;
+            /** @description Every priced position together, in the reporting currency. */
+            market_value: components["schemas"]["Money"];
+        };
+        LiveEffectivePoint: {
+            /**
+             * Format: date-time
+             * @example 2024-03-01T09:30:00Z
+             */
+            at: string;
+            /** @description The whole portfolio at this instant, in the reporting currency. */
+            effective_value: components["schemas"]["Money"];
+        };
         LivePosition: {
             security_id: string;
             name: string;
+            /** @description The listing's symbol, or a coin's market as `COIN/CURRENCY`. */
             symbol: string;
             /** Format: double */
             quantity: number;
             /** @description In the reporting currency; always a separate field from the values in `points`. */
             cost_basis: components["schemas"]["Money"];
-            /** @description The previous close of the whole holding, in the reporting currency. Withheld when the feed gave none. */
+            /**
+             * @description The previous close of the whole holding, in the reporting currency; for a coin, its
+             *     value where the range began. Withheld when the feed gave none.
+             */
             previous_close: components["schemas"]["MoneyFigure"];
-            /** @description The listing's regular session, when the feed stated one. */
+            /**
+             * @description The whole holding's newest value less `previous_close`, in the reporting currency.
+             *     Withheld when there is no previous close, or nothing has traded in the range yet.
+             */
+            change: components["schemas"]["MoneyFigure"];
+            /** @description `change` as a percentage of `previous_close`. Withheld when `change` is, for the same reason. */
+            change_pct: components["schemas"]["NumberFigure"];
+            /** @description The listing's regular session, when the feed stated one. A coin has none. */
             session?: {
                 /**
                  * Format: date-time
@@ -6110,13 +6162,63 @@ export interface components {
             }[];
             /**
              * Format: int32
-             * @description Coins held. Not excluded; they stream elsewhere.
+             * @description Distinct coins held, whether or not they could be priced.
              */
             coins: number;
             /** @description The total at the latest instant every priced position has a value. Withheld when none does. */
             market_value: components["schemas"]["MoneyFigure"];
             /** @description The total previous close. Withheld unless every priced position has one. */
             previous_close: components["schemas"]["MoneyFigure"];
+            /**
+             * @description `market_value` less `previous_close`, over everything that was priced. Withheld when
+             *     either is.
+             */
+            change: components["schemas"]["MoneyFigure"];
+            /** @description `change` as a percentage of `previous_close`. Withheld when `change` is, for the same reason. */
+            change_pct: components["schemas"]["NumberFigure"];
+            /**
+             * @description The total through the range, oldest first, at the instants the items' points have.
+             *     A position between trades is carried at its last price. An instant where a priced
+             *     position has no value yet is left out, so the last point is `market_value`.
+             */
+            points: components["schemas"]["LiveTotalPoint"][];
+            /**
+             * @description The whole portfolio: the positions `getAllocation`'s `effective_total` counts, so a
+             *     pension account's funds are left out. Each is at its live value where it is priced
+             *     live, else as `effective_total` counts it (stored market value, the value typed in by
+             *     hand, or its recorded value when there is no price). With nothing excluded and no
+             *     pension funds it equals `market_value`. A position whose feed did not answer is at its
+             *     stored value too, and `excluded` names it. `excluded` covers every holding, pension funds
+             *     included, so it can name a fund that `effective_value` leaves out or prices for another
+             *     account. Withheld when no position is recorded, or
+             *     when the positions priced live have no instant in common.
+             */
+            effective_value: components["schemas"]["MoneyFigure"];
+            /**
+             * @description `effective_value` on the same basis at the previous close: live positions at their
+             *     previous close, the others at their stored value. Withheld when nothing in the
+             *     portfolio is priced live, or a position priced live has no previous close. Beyond
+             *     `DAY`, also withheld when any position in the portfolio is not priced live, because
+             *     its value at the start of the range is not known.
+             */
+            effective_previous_close: components["schemas"]["MoneyFigure"];
+            /**
+             * @description `effective_value` less `effective_previous_close`. Over `DAY`, a position not priced
+             *     live adds nothing to it, including one left out because its feed did not answer, and
+             *     `excluded` names it. Withheld when either is.
+             */
+            effective_change: components["schemas"]["MoneyFigure"];
+            /**
+             * @description `effective_change` as a percentage of `effective_previous_close`. Withheld when
+             *     `effective_change` is, for the same reason.
+             */
+            effective_change_pct: components["schemas"]["NumberFigure"];
+            /**
+             * @description `effective_value` through the range, oldest first, on the same basis. Empty when
+             *     nothing in the portfolio is priced live, and beyond `DAY` when any position in it
+             *     is not.
+             */
+            effective_points: components["schemas"]["LiveEffectivePoint"][];
         };
         PropertyList: {
             items: components["schemas"]["Property"][];
@@ -6647,12 +6749,13 @@ export interface components {
             /** Format: iso-4217 */
             base_currency: string;
             net_income: components["schemas"]["MoneyFigure"];
-            /** @description What went out, by bucket. `surplus` is net income less all of it. */
+            /** @description What went out, by bucket. `total` is all three, and `surplus` is net income less it. `spent` is `fixed` plus `variable`, without `invest`. */
             spending: {
                 fixed: components["schemas"]["MoneyFigure"];
                 invest: components["schemas"]["MoneyFigure"];
                 variable: components["schemas"]["MoneyFigure"];
                 total: components["schemas"]["MoneyFigure"];
+                spent: components["schemas"]["MoneyFigure"];
                 surplus: components["schemas"]["MoneyFigure"];
             };
             savings_rate: components["schemas"]["NumberFigure"];
@@ -6685,6 +6788,36 @@ export interface components {
             }[];
             /** @description Each budget against what this month spent, the most over first. Empty when no budget is set. */
             budget_variance: components["schemas"]["BudgetVariance"][];
+            daily_spent?: components["schemas"]["DailySpent"];
+        };
+        /** @description The month's Spent added up day by day. On `GET /cashflow-months/{month}` only, not in a range's `figures`. */
+        DailySpent: {
+            status: string;
+            /** @description Why there are no days. Present when `WITHHELD`. */
+            reason?: string;
+            /** @description One per day from the 1st, without gaps, each the Spent up to and including that day. Empty when `WITHHELD`. */
+            days: {
+                /**
+                 * Format: date
+                 * @example 2026-03-14
+                 */
+                date: string;
+                spent: components["schemas"]["Money"];
+            }[];
+            /** @description A typical month's Spent up to each day of this month, including days still to come. `WITHHELD` whenever the days are. */
+            typical_month: {
+                status: string;
+                /** @description Why there is no typical month. Present when `WITHHELD`. */
+                reason?: string;
+                days: {
+                    /**
+                     * Format: int32
+                     * @description Day of the month, from 1.
+                     */
+                    day: number;
+                    spent: components["schemas"]["Money"];
+                }[];
+            };
         };
         /** @description The closed months the figures cover, or why they cover none. */
         MoneyFlowWindow: {
@@ -11396,7 +11529,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The session. */
+            /** @description The prices. */
             200: {
                 headers: {
                     [name: string]: unknown;

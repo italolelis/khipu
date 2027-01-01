@@ -32,7 +32,7 @@ export default async function SettingsProvidersPage() {
           few, which is two honest figures contradicting each other in one word. */}
       <SettingsShell
         panel="providers"
-        hint={<>{coverage.resolved}/{coverage.total} matched</>}
+        hint={<>{coverage.resolved} of {coverage.total} investments are matched to a price.</>}
       >
         <MarketDataCard />
         {/* LAST, AND THE ONLY CARD THAT NAMES THE BANK AGGREGATOR (#83). It is a setup done once, so it sits

@@ -10,6 +10,7 @@ import { propertySignals } from "@/lib/property/signal";
 import { getProfile } from "@/lib/profile";
 import { getFinanceData } from "@/db/queries";
 import { baselineFor } from "@/lib/baseline-read";
+import { dayToDayFor } from "@/lib/daily-spent-read";
 import { scoreFor, scoreHistory } from "@/lib/health-score-read";
 import type { HealthScore } from "@/lib/health-score";
 import type { YearTotals } from "@/lib/baseline";
@@ -434,7 +435,7 @@ async function buildSignals(scope: Scope): Promise<SignalReport> {
     out.push({
       id: "stale-prices",
       domain: "data",
-      title: "Prices are going stale",
+      title: "Prices are out of date",
       detail: `${staleCount} instrument${staleCount === 1 ? " has" : "s have"} no close in the last week.`,
       action: "Refresh market data in Settings.",
       href: "/settings",
@@ -636,6 +637,11 @@ export type Overview = {
   soFar?: {
     label: string; day: number; days: number;
     spentVariable: number; typicalVariable: number;
+    /**
+     * `spentVariable` to each day of the month so far, the 1st first, so the pace is
+     * drawn as it happened. Absent for a month with no dated spending.
+     */
+    byDay?: number[];
     /** A source that has stopped syncing, so this month is short of its spending. */
     incompleteBecause?: string;
   };
@@ -717,6 +723,7 @@ async function buildOverview(scope: Scope): Promise<Overview> {
     days: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)).getUTCDate(),
     spentVariable: open.lines.filter((l) => l.bucket === "variable").reduce((n, l) => n + l.amount, 0),
     typicalVariable: m.variable,
+    byDay: await dayToDayFor(scope, { period: open, base: d.meta.currency, today: now.toISOString().slice(0, 10) }),
     incompleteBecause: gaps[0]?.name,
   } : undefined;
   const bars = monthlyBars(d.periods, baseline.closedThrough);

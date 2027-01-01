@@ -44,7 +44,7 @@ export function GrantSchedule({ grant, asOf, onClose, onTypeSchedule }: {
         <span className="flex items-center gap-2">
           <Link
             href={`/equity/${opened.id}`}
-            className="text-[12.5px] text-muted-foreground hover:underline"
+            className="text-base text-muted-foreground hover:underline"
           >
             Open the grant
           </Link>
@@ -93,7 +93,7 @@ export function GrantSchedule({ grant, asOf, onClose, onTypeSchedule }: {
         header: "",
         render: (t: Tranche) => (t.vestsOn <= asOf
           ? <Badge>vested</Badge>
-          : <span className="text-muted-foreground text-[12px]">{VESTING_LABELS.condition}</span>),
+          : <span className="text-muted-foreground text-sm">{VESTING_LABELS.condition}</span>),
       },
       {
         key: "units",

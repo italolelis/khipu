@@ -22,7 +22,11 @@
    Operation, therefore lists the reader's own instruments: identical for the
    single reader this app was built for, and correct for the second.
 
-   THE LIVE FEED IS A SEAM. `liveFeed` is the two outbound calls and nothing
+   LIVE PRICES ARE TWO FEEDS IN ONE ANSWER: securities and coins, asked at the
+   same time and failing apart. One being down leaves the other's positions
+   priced and names its own as excluded.
+
+   THE LIVE FEED IS A SEAM. `liveFeed` is the three outbound calls and nothing
    else, exported so a test replaces them: no test of this repository reaches
    the network. Its caches moved here with the code that used them, unchanged in
    size and lifetime (see each).
@@ -30,17 +34,20 @@
 import type { ClassConflict } from "@/domain/market";
 import { recordDailyScore } from "@/lib/health-score-read";
 import { loadFxRates } from "@/lib/money/currency";
-import { costOf } from "@/lib/portfolio";
+import { costOf, storedValue } from "@/lib/portfolio";
+import { parseAccountKind } from "@/lib/schema";
+import { portfolioHoldings } from "@/lib/selectors";
 import { availableBenchmarks, defaultBenchmark, OVERRIDE_KEY, type Benchmark } from "@/lib/prices/benchmark";
 import { CRYPTO_PROVIDER } from "@/lib/prices/routing";
+import { coinAnswer, seedUrl, type CoinAnswer } from "@/lib/prices/kraken-live";
 import {
   holdingSecurityIds, listSecurities, readerListings, resolvedSymbols, securityKeyFor, setSymbol,
   syncPrices, syncSecurities, type SyncReport,
 } from "@/lib/prices/sync";
 import { PRICE_JOB_KIND, PRICE_JOB_PHASE } from "@/lib/prices/refresh-job";
 import {
-  buildLive, chunkSymbols, parseSpark, parseStockRange, sparkUrl, sumLive, tailLong,
-  type Live, type LiveSecurity, type SparkSeries,
+  buildLive, chunkSymbols, coinPairs, effectiveTotal, parseSpark, parseStockRange, positionChange, NO_COMMON_INSTANT, NO_PREVIOUS, sparkUrl, sumLive, tailLong, totalChange,
+  type LiveAnswer, type LiveHolding, type LiveSecurity, type RangeChange, type SparkSeries,
 } from "@/lib/prices/yahoo-live";
 import { getBaseCurrency } from "@/lib/profile";
 import { normaliseSecurityId } from "@/lib/security-id";
@@ -51,8 +58,8 @@ import {
 } from "./operation";
 import { defineJobOperation, getJob, getJobResult, JobBusy, requestPriceRefresh } from "./jobs";
 
-export { RANGE_KEYS };
-export type { Benchmark, RangeKey, SyncReport };
+export { NO_COMMON_INSTANT, NO_PREVIOUS, positionChange, RANGE_KEYS, totalChange };
+export type { Benchmark, RangeChange, RangeKey, SyncReport };
 /** An unknown range is the caller's mistake, not a Day; null says so. */
 export const parseLiveRange = parseStockRange;
 
@@ -138,7 +145,7 @@ export const setSecuritySymbol = defineOperation<{ id: string; symbol: string | 
  * flight (`PRICE_JOB_KIND`) as `requestPriceRefresh`, because two pulls against
  * a rate-limited provider only make each other slower — and a job rather than a
  * plain write, because the pull is minutes of network that must stay out of a
- * transaction. `requestPriceRefresh` summarises for the app bar; a terminal
+ * transaction. `requestPriceRefresh` summarises for the job indicator; a terminal
  * wants the unresolved names and the manual-value conflicts in full.
  */
 export const requestPriceSync = defineJobOperation<{ from?: string }>({
@@ -281,8 +288,85 @@ async function fetchSpark(symbols: string[], range: RangeKey): Promise<Record<st
   return out;
 }
 
-/** The two outbound calls, and the only thing a test replaces. */
-export const liveFeed = { quoteCurrency, fetchSpark };
+export type CoinBatch = { asOf: string; answers: Record<string, CoinAnswer> };
+
+const coinCache = new Map<string, { at: number; batch: CoinBatch }>();
+const refusedPairs = new Map<string, { at: number; reason: string }>();
+
+/**
+ * Every pair's bars over one range, read at one instant.
+ *
+ * ONE DEADLINE FOR THE BATCH, because the endpoint takes one pair a call and
+ * thirty coins must not mean thirty timeouts in a row.
+ *
+ * A REFUSED PAIR IS REMEMBERED for ten minutes and A DOWN FEED IS NOT: a
+ * remembered one-poll blip would take a coin out of the answer for ten
+ * minutes. A batch in which nothing asked was answered is not cached either, so
+ * the next poll asks again.
+ */
+async function fetchCoins(pairs: string[], range: RangeKey): Promise<CoinBatch> {
+  const key = `${range}|${[...pairs].sort().join(",")}`;
+  const hit = coinCache.get(key);
+  if (hit && Date.now() - hit.at < TTL_MS) return hit.batch;
+
+  const answers: CoinBatch["answers"] = {};
+  const ask: string[] = [];
+  for (const pair of pairs) {
+    const no = refusedPairs.get(pair);
+    if (no && Date.now() - no.at < FAILED_TTL_MS) answers[pair] = { refused: no.reason };
+    else ask.push(pair);
+  }
+
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
+  let answered = 0;
+  await pool(ask, LOOKUP_CONCURRENCY, async (pair) => {
+    let answer: CoinAnswer;
+    try {
+      const r = await fetch(seedUrl(pair, range, Date.now()), { headers: HEADERS, signal });
+      if (!r.ok) throw new Error(`ohlc ${r.status}`);
+      answer = coinAnswer(await r.json(), range, pair.split("/")[1]!);
+    } catch (e) {
+      answer = { down: e instanceof Error ? e.message : "unknown" };
+    }
+    if ("refused" in answer) refusedPairs.set(pair, { at: Date.now(), reason: answer.refused });
+    if (!("down" in answer)) answered++;
+    answers[pair] = answer;
+  });
+
+  /* AFTER THE LAST ANSWER, so no bar in the batch begins after it. */
+  const batch = { asOf: new Date(Date.now()).toISOString(), answers };
+  if (pairs.length && (!ask.length || answered)) {
+    if (coinCache.size >= MAX_ENTRIES) coinCache.delete(coinCache.keys().next().value!);
+    coinCache.set(key, { at: Date.now(), batch });
+  }
+  return batch;
+}
+
+/**
+ * How long one answer waits for the securities feed. Its calls have their own
+ * deadlines but run one after another (currencies, then each chunk of spark,
+ * then the Day tail), and the coins, already answered, were waiting behind them.
+ */
+const SECURITIES_BUDGET_MS = 15_000;
+/** The budget in use, so a test can shorten it. */
+export const liveBudget = { securitiesMs: SECURITIES_BUDGET_MS };
+
+/**
+ * `work`, or `late()` once `ms` has passed. The work is not cancelled: it
+ * finishes and fills its caches for the next poll, and `race` has already
+ * taken its rejection.
+ */
+async function within<T>(work: Promise<T>, ms: number, late: () => T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([work, new Promise<T>((done) => { timer = setTimeout(() => done(late()), ms); })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The three outbound calls, and the only thing a test replaces. */
+export const liveFeed = { quoteCurrency, fetchSpark, fetchCoins };
 
 /** `fn` over `items`, at most `n` at a time, results in order. */
 async function pool<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>): Promise<R[]> {
@@ -295,17 +379,15 @@ async function pool<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>): Prom
   return out;
 }
 
-export type LivePrices = Live & {
-  range: RangeKey;
-  reporting: string;
-  fetchedAt: string;
-  total: ReturnType<typeof sumLive>;
+export type LivePrices = LiveAnswer & {
+  /** The portfolio as `effective_total` counts it, live where priced live; null when it holds nothing. */
+  effective: ReturnType<typeof effectiveTotal> | null;
 };
 
 /**
- * Today's session for the securities this reader holds. IT TAKES NO SYMBOLS: a
- * route that fetched whatever it was asked for would be an open proxy onto a
- * throttled endpoint; this prices exactly what the scoped reader holds, and its
+ * Today's prices for the securities and coins this reader holds. IT TAKES NO
+ * SYMBOLS: a route that fetched whatever it was asked for would be an open proxy
+ * onto a throttled endpoint; this prices exactly what the scoped reader holds, and its
  * only argument is the range. A READ THE PAGE POLLS, hence a route handler on
  * the UI side (AGENTS.md § Performance, mistake 1).
  */
@@ -323,6 +405,12 @@ export const getLivePrices = defineOperation({
     const holdings = await scope.store.holdings.list();
     const routes = await readerListings(scope);
     const heldName = new Map(holdings.map((h) => [securityKeyFor(h), h.name] as const));
+    const toLive = (h: (typeof holdings)[number]): LiveHolding => ({
+      key: securityKeyFor(h), name: h.name, quantity: h.shares ?? null, cost: costOf(h),
+      manual: h.marketValueSource === "manual", assetClass: h.assetClass,
+    });
+    const liveHoldings = holdings.map(toLive);
+    const listedKeys = [...new Set(liveHoldings.map((h) => h.key))];
 
     /* Only listings the STOCK provider prices. A coin resolves too — at the
        crypto provider, under a pair symbol Yahoo has never heard of.
@@ -332,47 +420,86 @@ export const getLivePrices = defineOperation({
        filed first, so a stock ticker this reader set over a row filed as a coin
        was dropped here as a coin, and the reverse would ask this feed for a
        pair it has never heard of. */
-    const keys = [...new Set(holdings.map(securityKeyFor))].filter((key) => {
+    const keys = listedKeys.filter((key) => {
       const listing = routes.get(key);
       return listing && listing.providerId !== CRYPTO_PROVIDER;
     });
-    /* A NULL CURRENCY STAYS IN THE LIST, so the position is excluded for THAT
-       reason rather than for having no listing, which would be false. */
-    const stored = await scope.shared.prices.latestMany(keys.map((key) => routes.get(key)!.symbol));
-    const listings: LiveSecurity[] = await pool(keys, LOOKUP_CONCURRENCY, async (key) => {
-      const symbol = routes.get(key)!.symbol;
-      const currency = await liveFeed.quoteCurrency(symbol);
-      /* THE READER'S OWN NAME, off their holding: the shared row's came from
-         whichever reader filed the instrument (ADR-0041). */
-      return { key, name: heldName.get(key) ?? "", symbol, currency, stored: stored.get(symbol)?.close };
-    });
+    const stored = await scope.shared.prices.latestMany(listedKeys.flatMap((key) => routes.get(key)?.symbol ?? []));
 
-    const priced = listings.filter((l) => l.currency).map((l) => l.symbol);
-    let spark: Record<string, SparkSeries>;
-    try {
-      spark = await liveFeed.fetchSpark(priced, range);
-    } catch (e) {
-      /* SAID AS A CONDITION. The reading keeps what it last drew and names the
-         failure; a blank would read as a portfolio with no prices. */
-      throw new PriceFeedUnavailable(
-        `the price feed did not answer (${e instanceof Error ? e.message : "unknown"})`,
-      );
+    type Securities = { listings: LiveSecurity[]; spark: Record<string, SparkSeries> | null; down?: string };
+    /* EVERY SECURITY STILL NAMED when the budget runs out, as a feed that did
+       not answer rather than as having no listing. */
+    const late = (): Securities => ({
+      listings: keys.map((key) => ({ key, name: heldName.get(key) ?? "", symbol: routes.get(key)!.symbol, currency: null })),
+      spark: null,
+      down: `no answer within ${liveBudget.securitiesMs / 1000} seconds`,
+    });
+    const securitiesFeed = async (): Promise<Securities> => {
+      /* A NULL CURRENCY STAYS IN THE LIST, so the position is excluded for THAT
+         reason rather than for having no listing, which would be false. */
+      const listings: LiveSecurity[] = await pool(keys, LOOKUP_CONCURRENCY, async (key) => {
+        const symbol = routes.get(key)!.symbol;
+        const currency = await liveFeed.quoteCurrency(symbol);
+        /* THE READER'S OWN NAME, off their holding: the shared row's came from
+           whichever reader filed the instrument (ADR-0041). */
+        return { key, name: heldName.get(key) ?? "", symbol, currency, stored: stored.get(symbol)?.close };
+      });
+
+      const priced = listings.filter((l) => l.currency).map((l) => l.symbol);
+      let spark: Record<string, SparkSeries>;
+      try {
+        spark = await liveFeed.fetchSpark(priced, range);
+      } catch (e) {
+        return { listings, spark: null, down: e instanceof Error ? e.message : "unknown" };
+      }
+      /* BEFORE `buildLive`, so the per-point FX and the newest-point magnitude
+         check both see the tail. A failure leaves the long range as it was. */
+      return { listings, spark: await tailLong(range, spark, () => liveFeed.fetchSpark(priced, "day"), Date.now()) };
+    };
+
+    const [securities, coins] = await Promise.all([
+      within(securitiesFeed(), liveBudget.securitiesMs, late), liveFeed.fetchCoins(coinPairs(liveHoldings, reporting), range),
+    ]);
+
+    const closes = Object.fromEntries(listedKeys.flatMap((key) => {
+      const listing = routes.get(key);
+      const close = listing?.providerId === CRYPTO_PROVIDER ? stored.get(listing.symbol) : undefined;
+      return close ? [[key, close]] : [];
+    }));
+
+    const answers = {
+      reporting, today: new Date().toISOString().slice(0, 10), rates: await loadFxRates(scope),
+      securities: securities.listings,
+      spark: securities.spark,
+      coinFeed: { range, ...coins, closes },
+    };
+    const live = buildLive({ ...answers, holdings: liveHoldings });
+
+    /* SAID AS A CONDITION, and only when a failed feed left nothing to show.
+       The reading keeps what it last drew and names the failure; a blank would
+       read as a portfolio with no prices. */
+    const down = securities.down ?? Object.values(coins.answers).flatMap((a) => ("down" in a ? [a.down] : []))[0];
+    if (!live.holdings.length && down !== undefined) {
+      throw new PriceFeedUnavailable(`the price feed did not answer (${down})`);
     }
 
-    /* BEFORE `buildLive`, so the per-point FX and the newest-point magnitude
-       check both see the tail. A failure leaves the long range as it was. */
-    spark = await tailLong(range, spark, () => liveFeed.fetchSpark(priced, "day"), Date.now());
+    /* THE PORTFOLIO ALONE, PRICED AGAIN FROM THE SAME ANSWERS. `effective_total`
+       leaves a pension's funds out, so its live twin must, and an ISIN held in
+       both a pension and a depot is priced for the depot's shares only. Accounts
+       are classified as the read model classifies them, or the two sets differ. */
+    const accounts = await scope.store.accounts.list();
+    const portfolio = portfolioHoldings({
+      accounts: accounts.map((a) => ({ id: a.id, kind: parseAccountKind(a.kind, a.name) })),
+      holdings: holdings.map((row) => ({ accountId: row.accountId ?? undefined, row })),
+    }).map((h) => h.row);
+    const own = buildLive({ ...answers, holdings: portfolio.map(toLive) });
+    const priced = new Set(own.holdings.map((p) => p.key));
+    const rest = portfolio.filter((h) => !priced.has(securityKeyFor(h))).map(storedValue);
 
-    const live = buildLive({
-      reporting, today: new Date().toISOString().slice(0, 10), rates: await loadFxRates(scope),
-      holdings: holdings.map((h) => ({
-        key: securityKeyFor(h), name: h.name, quantity: h.shares ?? 0, cost: costOf(h),
-        manual: h.marketValueSource === "manual", assetClass: h.assetClass,
-      })),
-      securities: listings,
-      spark,
-    });
-    return { range, reporting, fetchedAt: new Date().toISOString(), ...live, total: sumLive(live.holdings) };
+    return {
+      range, reporting, fetchedAt: new Date().toISOString(), ...live, total: sumLive(live.holdings),
+      effective: portfolio.length ? effectiveTotal(own.holdings, rest, range) : null,
+    };
   },
 });
 

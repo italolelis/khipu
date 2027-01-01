@@ -12,8 +12,8 @@ import {
 import { cn } from "@/lib/utils";
 
 /* ---------------------------------------------------------------------------
-   The command palette (#112): ⌘K or Ctrl+K from anywhere, or the Search control in
-   the bar. Go to any place and tab, jump to an account's rows or to Sources, or hand
+   The command palette (#112): ⌘K or Ctrl+K from anywhere, or the Search box at the
+   head of the rail. Go to any place and tab, jump to an account's rows or to Sources, or hand
    the text to Transactions' own search.
 
    WHAT IT OFFERS IS `lib/command-palette.ts`, and this file only draws it and moves
@@ -21,14 +21,14 @@ import { cn } from "@/lib/utils";
    so the palette cannot list a place the rail has dropped.
 
    IT WAS LEFT OUT OF THE REDESIGN ON PURPOSE (ADR-0038: no search box that does
-   nothing), and the bar draws its trigger now because every row in it goes somewhere.
+   nothing), and the rail draws its trigger now because every row in it goes somewhere.
 
    THE INPUT KEEPS FOCUS THROUGHOUT. The list is a `listbox` pointed at by
    `aria-activedescendant`, the combobox pattern, so arrow keys move the highlight
    and a screen reader announces it while typing carries on. A row is pressed with
    the mouse but never focused, which is why `onMouseDown` prevents the default.
 
-   ON A PHONE THE SAME DIALOG FILLS THE TOP OF THE SCREEN, opened from the bar's
+   ON A PHONE THE SAME DIALOG FILLS THE TOP OF THE SCREEN, opened from the header's
    magnifier. The keyboard on screen is the input; nothing else changes.
 --------------------------------------------------------------------------- */
 
@@ -101,7 +101,7 @@ function PaletteDialog({ directory, onClose }: { directory: PaletteDirectory; on
       className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 pt-[12vh] max-sm:p-0"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-label="Go to or search"
-        className="flex w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-xl max-sm:max-h-[85vh] max-sm:rounded-t-none max-sm:border-x-0 max-sm:border-t-0">
+        className="flex w-full max-w-xl flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-xl max-sm:max-h-[85vh] max-sm:rounded-t-none max-sm:border-x-0 max-sm:border-t-0">
         <div className="flex items-center gap-2.5 border-b border-border px-4">
           <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           <input autoFocus value={query} onKeyDown={onKey}
@@ -110,8 +110,8 @@ function PaletteDialog({ directory, onClose }: { directory: PaletteDirectory; on
             aria-activedescendant={current ? optionId(current) : undefined}
             aria-label="Go to a page or account, or search transactions"
             placeholder="Go to a page or account, or search transactions"
-            className="h-12 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground" />
-          <kbd className="rounded border border-border px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground max-sm:hidden">
+            className="h-14 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground" />
+          <kbd className="rounded border border-border px-1.5 py-0.5 font-sans text-sm text-muted-foreground max-sm:hidden">
             Esc
           </kbd>
         </div>
@@ -138,14 +138,14 @@ function PaletteRow({ entry, heading, selected, onHover, onPick }: {
   return (
     <>
       {heading && entry.group !== "Search" && (
-        <li role="presentation" className="px-2.5 pt-2.5 pb-1 text-[11.5px] text-muted-foreground">
+        <li role="presentation" className="px-3 pt-3 pb-1 text-sm text-muted-foreground">
           {entry.group}
         </li>
       )}
       <li id={optionId(entry)} role="option" aria-selected={selected}
         onMouseMove={onHover} onMouseDown={(e) => e.preventDefault()} onClick={onPick}
         className={cn(
-          "flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-[13.5px]",
+          "flex cursor-pointer items-center gap-2 rounded-lg px-3 py-2.5 text-base",
           selected && "bg-accent text-accent-foreground",
           entry.group === "Search" && "mt-1",
         )}>
@@ -159,22 +159,28 @@ function PaletteRow({ entry, heading, selected, onHover, onPick }: {
 }
 
 /**
- * The bar's way in, for a reader who does not know the shortcut, and the only one on
- * a phone. A labelled field-shaped button on a wide screen, a magnifier on a narrow one.
+ * The way in for a reader who does not know the shortcut, and the only one on a phone:
+ * a box at the head of the rail, a magnifier in the phone's header.
  */
-export function PaletteTrigger() {
+export function PaletteTrigger({ placement }: { placement: "rail" | "bar" }) {
   const open = useContext(OpenPalette);
   /* THE SHORTCUT IS NAMED ONLY ONCE THE PLATFORM IS KNOWN. The server cannot know it,
      and guessing ⌘ would print a key a Windows reader does not have. */
   const mac = useSyncExternalStore(noSubscribe, () => /Mac|iPhone|iPad/.test(navigator.platform), () => null);
+  if (placement === "bar") {
+    return (
+      <button type="button" onClick={open} data-slot="palette-trigger" aria-label="Go to or search"
+        className="grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground">
+        <Search className="size-5" aria-hidden />
+      </button>
+    );
+  }
   return (
     <button type="button" onClick={open} data-slot="palette-trigger" aria-label="Go to or search" aria-keyshortcuts="Meta+K Control+K"
-      className="flex shrink-0 items-center gap-2 rounded-lg text-muted-foreground transition-colors hover:text-foreground sm:h-8 sm:w-52 sm:border sm:border-border sm:bg-muted/40 sm:px-2.5 max-sm:size-9 max-sm:justify-center">
-      <Search className="size-4 sm:size-3.5" aria-hidden />
-      <span className="text-[13px] max-sm:hidden">Search</span>
-      {mac !== null && (
-        <kbd className="ml-auto font-mono text-[11px] max-sm:hidden">{mac ? "⌘K" : "Ctrl K"}</kbd>
-      )}
+      className="rail-search flex min-h-10 shrink-0 items-center justify-between gap-2 rounded-lg border border-border bg-background px-3 text-base text-muted-foreground hover:text-foreground">
+      <Search className="rail-icon size-4" aria-hidden />
+      <span className="rail-label">Search</span>
+      {mac !== null && <kbd className="rail-label font-sans text-sm">{mac ? "⌘K" : "Ctrl K"}</kbd>}
     </button>
   );
 }

@@ -26,7 +26,7 @@ import { sessionContext } from "@/services/operation";
    work and 96 kB per poll, for a list that is usually empty.
 
    khipu-private#247: IT READS THROUGH THE `getJobFeed` OPERATION, the one the public `GET
-   /jobs` shares its sweep and its rows with, so the app bar and an agent cannot
+   /jobs` shares its sweep and its rows with, so the job panel and an agent cannot
    disagree about whether a sync is running. The route is still a route handler,
    and `currentScope()` is still called here: the session is this adapter's to
    resolve, and the Operation is handed what it resolved.

@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
    section around it decides whether it may be edited and what a save said.
 --------------------------------------------------------------------------- */
 
-export const field = "w-full rounded-lg border border-border bg-background px-3 py-2 text-[13px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-55";
+export const field = "w-full rounded-lg border border-border bg-background px-3 py-2 text-base focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-55";
 
 export function NameField({ initial, disabled, onSave }: {
   initial: string | null;
@@ -21,7 +21,7 @@ export function NameField({ initial, disabled, onSave }: {
   const [name, setName] = useState(initial ?? "");
   return (
     <label className="flex flex-col gap-1.5">
-      <span className="text-[11.5px] font-medium text-muted-foreground">Display name</span>
+      <span className="text-sm font-medium text-muted-foreground">Display name</span>
       <div className="flex flex-wrap gap-2">
         <input
           value={name} onChange={(e) => setName(e.target.value)} disabled={disabled}

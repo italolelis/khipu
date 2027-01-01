@@ -103,7 +103,7 @@ export function PriceDialog({ employer, currencies, onClose, onSaved }: {
               type="button"
               onClick={() => setForm(key)}
               aria-pressed={form === key}
-              className={`rounded-md px-2.5 py-1 text-[12px] ${
+              className={`rounded-md px-2.5 py-1 text-sm ${
                 form === key ? "bg-background font-medium" : "text-muted-foreground"}`}
             >
               {label}

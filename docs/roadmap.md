@@ -919,7 +919,7 @@ Small, specific, worth doing before they are forgotten.
   preference. Numbers do not: `lib/format.ts` still sets `LOCALE = "en-US"`, and
   a handful of `toLocaleString` calls hardcode their own locale.
 - ~~Privacy mode is stored but not yet honoured~~ **DONE** (khipu-private#369): blur every
-  amount until hovered, toggled by the eye in the app bar. Compact numbers are
+  amount until hovered, toggled by "Hide amounts" in the account menu. Compact numbers are
   still open: `<Money>` is now the right place to add them, but the formatter
   does not read the preference yet, so Settings no longer offers the switch. It
   is still stored and served over the API; put the switch back in
@@ -962,7 +962,11 @@ findings are not yet acted on:
   **The hard part:** the scope control is only honest if it actually filters.
   A chip that describes the scope without changing it is decoration.
 
-### 4c. The chart palette under all-pairs — noted, and NOT a bug
+### 4c. ~~The chart palette under all-pairs~~ — CLOSED by ADR-0048
+
+The eight numbered slots are gone. Three hues and a grey are drawn beside each other, always
+in the same order and always labelled, and they pass the validator in both modes. The entry
+is kept for what it says about reading the validator's answer.
 
 An earlier version of this entry claimed the categorical ramp "fails its own
 validator". That overstated it, and the correction is worth keeping.

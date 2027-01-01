@@ -57,7 +57,7 @@ export default async function AccountProfilePage({
   const signedInAgain = returnNotice(reauth, reauth === "done" ? await currentSignInProof() : null) !== null;
 
   return (
-    <Page title={<PageTitle>Account</PageTitle>}>
+    <Page title={<PageTitle>Profile</PageTitle>}>
       <AccountProfile signIn={signIn} account={account} signedInAgain={signedInAgain} devices={devices} />
     </Page>
   );

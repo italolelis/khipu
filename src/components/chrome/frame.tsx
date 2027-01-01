@@ -1,44 +1,43 @@
 "use client";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { setPrivacyMode, setRailState } from "@/app/profile/actions";
 import type { RailCounts } from "@/lib/navigation";
 import type { RailState } from "@/lib/preferences";
 import { callAction } from "@/lib/call-action";
 import { PrivacyControlContext } from "@/lib/privacy-control";
 import { useRefresh } from "@/lib/use-refresh";
+import { FrameInfoContext } from "@/lib/frame-info";
+import { ThemeContext, useTheme } from "@/lib/use-theme";
 import { BottomBar } from "@/components/chrome/bottom-bar";
 import { CommandPalette } from "@/components/chrome/command-palette";
 import type { PaletteDirectory } from "@/lib/command-palette";
+import { JobsProvider } from "@/components/chrome/job-status";
+import { PhoneBar } from "@/components/chrome/phone-bar";
 import { SectionRail } from "@/components/chrome/sidebar";
 import { PrivacyProvider } from "@/components/ui/money";
 
 /* ---------------------------------------------------------------------------
-   The shell: the bar, the navigation rail, and the page.
+   The shell: the navigation rail, the phone's header and bottom bar, and the page.
 
    SEPARATE FROM THE RAIL IT RENDERS, because they change for different reasons —
-   this file owns where the three parts sit and who remembers the rail's state,
+   this file owns where the parts sit and who remembers the rail's state,
    `sidebar.tsx` owns what a rail looks like and what pressing one does. They were
    one file first and it exported both the app's whole layout and a nav component,
    which is two reasons for one file to change.
 
-   ONE COLUMN, AND THE RAIL IS TAKEN OUT OF IT ON A WIDE SCREEN. The DOM order is
-   the reading order a phone wants — bar, then this section's readings, then the
-   page — and `sm:fixed` on the rail lifts it to the left edge on anything wider,
-   with this element's own left padding reserving the width it now occupies.
-   `--rail` is 0 when the route has no rail and 0 below `sm`, so the padding needs
-   no condition and nine routes lay out exactly as they did before this existed.
+   ONE COLUMN, AND THE RAIL IS TAKEN OUT OF IT ON A WIDE SCREEN: `fixed` lifts it to
+   the left edge, with this element's own left padding reserving the width it now
+   occupies. `--rail` is 0 below `sm`, so the padding needs no condition.
 
-   THE ALTERNATIVE WAS TWO COPIES OF THE RAIL, one per breakpoint, and it was
-   written that way first. A grid could reorder them from a single copy, but a grid
-   row is only as tall as its content — which silently breaks the app bar's
-   `sticky top-0`, because a sticky element can only travel inside its own parent's
-   box. Fixed positioning keeps one rail, one bar, and one scrolling column.
+   NO BAR ACROSS THE TOP (ADR-0048). The page starts with the page: its tabs, its
+   question, its figure. What the bar held is in the rail, on Sources, or in the
+   account menu; a phone has no rail, so it has `PhoneBar`.
 --------------------------------------------------------------------------- */
 
 const EMPTY_DIRECTORY: PaletteDirectory = { accounts: [], sources: [] };
 
 export function Frame({
-  rail, privacy = false, counts, directory = EMPTY_DIRECTORY, owner, signedIn = false, bar, children,
+  rail, privacy = false, counts, directory = EMPTY_DIRECTORY, owner, signedIn = false, syncable = false, children,
 }: {
   /**
    * The stored rail state, read from the profile on the SERVER.
@@ -50,7 +49,7 @@ export function Frame({
   rail: RailState;
   /**
    * Privacy mode as the server last stored it, like the rail (khipu-private#369). It SEEDS client
-   * state: the eye and the Settings switch change it from there (khipu-private#376).
+   * state: "Hide amounts" in the account menu changes it from there (khipu-private#376).
    *
    * A FLAG ON THE FRAME, NOT A PROP THROUGH THE TREE: `data-privacy` here is what
    * `globals.css` masks every `<Money>` marker under, so no component between this
@@ -70,18 +69,14 @@ export function Frame({
   /** Whose avatar sits at the rail's foot, and whether there is a session to end. */
   owner?: string;
   signedIn?: boolean;
-  /**
-   * The app bar, as its own slot rather than as the first child.
-   *
-   * Because the rail goes BETWEEN it and the page on a phone and BESIDE both of
-   * them on a wide screen, and one DOM order has to serve both.
-   */
-  bar: ReactNode;
+  /** Whether a sync has anything to pull, for the button on Sources. */
+  syncable?: boolean;
   children: ReactNode;
 }) {
   const [state, setState] = useState<RailState>(rail);
   const [privacyOn, setPrivacyOn] = useState(privacy);
   const refresh = useRefresh();
+  const info = useMemo(() => ({ syncable }), [syncable]);
 
   /* PRESSING THE TOGGLE SPENDS `auto`, and that is the point of the third state:
      from then on the reader's answer holds at every width, and the breakpoint
@@ -97,7 +92,7 @@ export function Frame({
      NOT AWAITED BEFORE THE MOVE, and never paired with `revalidatePath`. An
      action's reply carries the re-rendered RSC payload of the calling page, so
      revalidating would make the reader wait for the whole dashboard to recompute
-     before a 240px width settled — the 1,318ms-to-63ms measurement in AGENTS.md,
+     before a 216px width settled — the 1,318ms-to-63ms measurement in AGENTS.md,
      reached through a display toggle. */
   const toggle = () => {
     const before = state;
@@ -108,7 +103,7 @@ export function Frame({
     });
   };
 
-  /* THE EYE AND THE SETTINGS SWITCH BOTH CALL THIS (khipu-private#376). Flipped before the write,
+  /* BOTH ACCOUNT MENUS CALL THIS (khipu-private#376). Flipped before the write,
      so the mask is there as the reader clicks, and reverted if the write FAILS — a
      mask that is off while the preference says on is the one wrong answer worth
      undoing, because the reader is about to share their screen on the strength of it.
@@ -129,26 +124,29 @@ export function Frame({
 
   return (
     <CommandPalette directory={directory}>
-    <PrivacyControlContext.Provider value={{ on: privacyOn, set: setPrivacy }}>
     <PrivacyProvider value={privacyOn}>
+    <FrameInfoContext.Provider value={info}>
     <div data-rail={state} data-privacy={privacyOn ? "on" : undefined}
       className="flex min-h-screen w-full flex-col pb-[var(--bottom-bar-clear)] sm:pl-[var(--rail)]">
-      {bar}
+      <PrivacyControlContext.Provider value={{ on: privacyOn, set: setPrivacy }}>
+      <ChromeState>
+      <PhoneBar counts={counts} owner={owner} signedIn={signedIn} />
       {/* ON EVERY ROUTE, unconditionally, and the previous version's condition is why
           this is worth a comment. It rendered the rail only where the section had
           readings — two routes of eleven — so the frame appeared and vanished as the
-          reader moved, the content column jumped 240px with it, and the home page had
+          reader moved, the content column jumped sideways with it, and the home page had
           no navigation in it at all. A frame that is on two pages is not a frame. */}
       <SectionRail open={railIsOpen(state)} onToggle={toggle} counts={counts} owner={owner} signedIn={signedIn} />
+      </ChromeState>
+      </PrivacyControlContext.Provider>
       {children}
-      {/* THE PHONE'S NAVIGATION (#110), and the rail's strip is gone below `sm` to make
-          room for it. A sibling of the page rather than a child of the rail, because it
+      {/* THE PHONE'S NAVIGATION (#110). A sibling of the page rather than a child of the rail, because it
           is `fixed` to the viewport's foot and the page's padding above (`pb-[var(
           --bottom-bar-clear)]`) is what keeps the last row out from under it. */}
       <BottomBar counts={counts} />
     </div>
+    </FrameInfoContext.Provider>
     </PrivacyProvider>
-    </PrivacyControlContext.Provider>
     </CommandPalette>
   );
 }
@@ -164,3 +162,25 @@ export function Frame({
  * Nothing about the rendered WIDTH is decided here; CSS owns that.
  */
 const railIsOpen = (state: RailState) => state !== "icon";
+
+/* ---------------------------------------------------------------------------
+   What the two bars share and that MOVES BY ITSELF: the theme, which is read off the DOM
+   just after the first paint, and the running jobs, which are polled.
+
+   ROUND THE BARS, NEVER ROUND THE PAGE. A page streams in after the frame, and a context
+   that changes above it before it has hydrated makes React throw the server's copy away
+   and render the page again in the browser. Nothing says so: the page looks the same, two
+   copies of it are in the document for up to a quarter of a second, and it was one load in
+   five while these two wrapped `children` (measured; none in the release before). Asserted
+   in `react-hazards.test.ts`.
+
+   MOUNTED ONCE AND ALWAYS, because on a first visit the theme hook is what follows the
+   operating system's light or dark, before anybody has opened a menu.
+--------------------------------------------------------------------------- */
+function ChromeState({ children }: { children: ReactNode }) {
+  return (
+    <ThemeContext.Provider value={useTheme()}>
+      <JobsProvider>{children}</JobsProvider>
+    </ThemeContext.Provider>
+  );
+}

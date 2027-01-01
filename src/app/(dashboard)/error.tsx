@@ -11,8 +11,8 @@ import { Digest, Failure } from "@/components/chrome/failure";
 
    THE POINT IS THAT THE NAV DOES NOT GO — the same argument `loading.tsx` makes
    one file over, and for the same reason. This boundary sits inside the
-   dashboard layout, so a page that throws replaces only the content: the rail,
-   the app bar and every other section stay reachable. Before this file existed,
+   dashboard layout, so a page that throws replaces only the content: the rail
+   and every other section stay reachable. Before this file existed,
    a single failing query took the whole window to Next's default error screen,
    which is unstyled, outside the app, and offers no way back other than the
    browser's back button.

@@ -110,13 +110,15 @@ type WithHero = {
   /** `Stat`s. Pass them bare; the grid is supplied. At most four. */
   stats?: ReactNode;
   /**
-   * Lay the stat row BESIDE the figure on a wide screen, two by two, instead of
-   * under it. For a hero that is narrow by nature — the overview's score rings —
-   * where a row under it left the right half of the card empty, which the owner
-   * called "a waste". The figure is still the card's first child, so nothing is
-   * above it; on a phone the row falls under it as before.
+   * What is read BESIDE the figure on a wide screen, and straight after it on a
+   * narrow one: the overview's score, a month among its eleven neighbours.
+   *
+   * A SLOT OF ITS OWN, because a figure is narrow by nature and the page is not. The
+   * figure is still the card's first child, so nothing is above it.
    */
-  statsBeside?: boolean;
+  aside?: ReactNode;
+  /** `aside` is a drawing that needs two thirds of the width, not a list that needs one. */
+  asideWide?: boolean;
   /**
    * A drawing of the same figure the hero states, inside the hero card.
    *
@@ -156,7 +158,8 @@ type WithTitle = {
   title: ReactNode;
   hero?: never;
   greeting?: never;
-  statsBeside?: never;
+  aside?: never;
+  asideWide?: never;
   verdict?: never;
   notices?: never;
   stats?: never;
@@ -171,7 +174,7 @@ type PageProps = (WithHero | WithTitle) & {
 
 export function Page(props: PageProps) {
   return (
-    <div className={cn("flex flex-col gap-7", props.className)} data-slot="page">
+    <div className={cn("flex flex-col gap-10 sm:gap-16", props.className)} data-slot="page">
       {props.greeting && <div data-slot="page-greeting">{props.greeting}</div>}
       {props.title !== undefined ? (
         /* NO CARD, AND THAT IS THE WHOLE POINT OF THIS BRANCH. The heading is the
@@ -193,9 +196,10 @@ export function Page(props: PageProps) {
            structural version of "a caveat separated from its claim is not a caveat":
            there is no scroll position that shows one without the other.
 
-           DENSER THAN THE PAGE, and deliberately: `gap-3.5` inside against `gap-7`
-           between, so the parts read as one statement rather than three sections that
-           happen to be adjacent.
+           DENSER THAN THE PAGE, and deliberately: 24px inside against 64px between, so
+           the parts read as one statement rather than three sections that happen to be
+           adjacent. That space is what separates one question from the next now that no
+           section draws a box.
 
            THE CONTRACT IS UNCHANGED AND ONE LEVEL DEEPER. Nothing may render above
            the figure, which used to mean "the hero is the shell's first child" and
@@ -205,34 +209,36 @@ export function Page(props: PageProps) {
            that, which turns six tests red. */
         <div
           data-slot="hero-card"
-          data-band="ink"
           className={cn(
-            /* THE INK BAND (ADR-0039). `dark` puts the night tokens on this element
-               and everything inside it, in EITHER theme: the band is ink on paper
-               in light mode and a raised surface in dark mode, so what sits in it
-               (the figure, the tiles, a callout, a chart's slots, `--pos` and
-               `--neg`) has to be the step validated for a dark surface, and the
-               `dark:` variants inside have to flip with it. The fill, the tile
-               step and the rules are `--band*` in `globals.css` § The ink band.
-               THE BORDER IS GONE: an ink slab needs none, and a raised surface in
-               dark mode is separated from the ground by lightness. */
-            "dark flex flex-col gap-3.5 rounded-xl px-4 py-3.5 sm:gap-4 sm:px-6 sm:py-5",
-            /* BESIDE: a grid on a wide screen with the figure in the first column and
-               the row in the second; anything else spans both, under them. */
-            props.statsBeside && props.stats && "lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-center lg:gap-x-8",
+            /* ON THE PAGE'S OWN GROUND (ADR-0048). It was an ink band, the one dark mass
+               on a paper page, so that the figure would be the first thing read. At 64px
+               on plain white it is anyway, and the band had a cost: everything inside had
+               to be re-coloured for a dark surface, and a caveat set on it was the
+               loudest thing on the screen after the number. The slot keeps its name, and
+               its job: one element that holds a claim and what qualifies it. */
+            "flex flex-col gap-6",
+            /* BESIDE: a grid on a wide screen, figure first. Everything else spans it. */
+            props.aside && "lg:grid lg:items-start lg:gap-x-16 lg:[&>*]:col-span-2",
+            props.aside && (props.asideWide
+              ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]" : "lg:grid-cols-[minmax(0,1fr)_336px]"),
           )}
         >
-          <div data-slot="page-hero">{props.hero}</div>
+          <div data-slot="page-hero" className={cn("min-w-0", props.aside && "lg:col-span-1!")}>{props.hero}</div>
 
-          {props.statsBeside && props.verdict ? <div className="lg:col-span-2">{props.verdict}</div> : props.verdict}
+          {props.aside && <div data-slot="page-aside" className={cn("min-w-0 lg:col-span-1!",
+            /* A list beside the figure is a second reading of it, so on one column it waits
+               for the drawing. A drawing beside the figure IS its drawing, and does not. */
+            !props.asideWide && "max-lg:order-last")}>{props.aside}</div>}
+
+          {props.verdict}
 
           {/* NAMED SLOTS, so `pageContract` reads the order hero → notices → stats off
               the markup rather than off a class name (#180). */}
-          {props.notices && <div data-slot="page-notices" className={cn("flex flex-col gap-2.5", props.statsBeside && "lg:col-span-2 lg:row-start-2")}>{props.notices}</div>}
+          {childCount(props.notices) > 0 && <div data-slot="page-notices" className="flex flex-col gap-3">{props.notices}</div>}
 
-          {props.stats && <StatRow slot="page-stats" beside={props.statsBeside}>{props.stats}</StatRow>}
+          {props.stats && <StatRow slot="page-stats">{props.stats}</StatRow>}
 
-          {props.figure && <div data-slot="page-figure" className={cn(props.statsBeside && "lg:col-span-2")}>{props.figure}</div>}
+          {props.figure && <div data-slot="page-figure">{props.figure}</div>}
         </div>
       )}
 
@@ -242,7 +248,9 @@ export function Page(props: PageProps) {
 }
 
 /**
- * How many tiles are actually in there.
+ * How many children are actually in there: tiles for the stat row's columns, notices for
+ * whether their slot renders at all. A `notices={<>{flash && …}</>}` with nothing to say is
+ * a truthy fragment, and its empty box left the page a double gap under the figure.
  *
  * `toArray` and not `count`, because `count` counts a `{cond && <Stat/>}` that
  * rendered nothing — every conditional tile would widen the grid it is absent
@@ -256,7 +264,7 @@ export function Page(props: PageProps) {
  * across on the same screen. It was found by looking at a screenshot, not by
  * the type checker, the build, or any assertion.
  */
-function tileCount(children: ReactNode): number {
+function childCount(children: ReactNode): number {
   const top = Children.toArray(children);
   if (top.length === 1 && isValidElement(top[0]) && top[0].type === Fragment) {
     return Children.toArray((top[0].props as { children?: ReactNode }).children).length;
@@ -283,9 +291,9 @@ function tileCount(children: ReactNode): number {
  */
 export function PageTitle({ children, description }: { children: ReactNode; description?: ReactNode }) {
   return (
-    <div className="flex flex-col gap-1.5 pt-1">
-      <h1 className="text-[26px] leading-none font-semibold tracking-tight">{children}</h1>
-      {description && <p className="text-[12.5px] text-muted-foreground">{description}</p>}
+    <div className="flex flex-col gap-1">
+      <h1 className="text-2xl font-semibold">{children}</h1>
+      {description && <p className="max-w-[62ch] text-base text-pretty text-muted-foreground">{description}</p>}
     </div>
   );
 }
@@ -317,12 +325,12 @@ export function PageTitle({ children, description }: { children: ReactNode; desc
  * named for began. Each tile becomes label and note on the left, figure on the
  * right (`Stat` reads `data-phone`), which keeps every word and halves the height.
  */
-export function StatRow({ children, beside = false, slot }: {
-  children: ReactNode; beside?: boolean;
+export function StatRow({ children, slot }: {
+  children: ReactNode;
   /** `page-stats` when `Page` draws it, so the page contract can read the card's order. */
   slot?: string;
 }) {
-  const n = tileCount(children);
+  const n = childCount(children);
 
   if (process.env.NODE_ENV !== "production" && n > 4) {
     console.warn(
@@ -333,14 +341,12 @@ export function StatRow({ children, beside = false, slot }: {
 
   return (
     <div data-slot={slot} data-phone={n === 2 || n === 3 ? "list" : undefined} className={cn(
-      "group/stats grid gap-3",
-      (n === 2 || n === 3) && "max-sm:gap-2",
+      "group/stats grid gap-x-6 gap-y-4",
+      (n === 2 || n === 3) && "max-sm:gap-y-0",
       n <= 1 ? "grid-cols-1"
         : n === 2 ? "sm:grid-cols-2"
         : n === 3 ? "sm:grid-cols-2 lg:grid-cols-3"
-        /* Beside the figure, four are two by two at every width: the column is
-           half a card wide, and four across it would be four slivers. */
-        : beside ? "grid-cols-2" : "grid-cols-2 lg:grid-cols-4",
+        : "grid-cols-2 lg:grid-cols-4",
     )}>
       {children}
     </div>

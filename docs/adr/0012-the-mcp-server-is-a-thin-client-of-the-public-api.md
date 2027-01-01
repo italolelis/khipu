@@ -56,7 +56,7 @@ Khipu, and the MCP server is a Khipu component. The HTTP mode validates `Host` a
 and binds to localhost unless configured otherwise. OAuth waits until Auth0 supports RFC 8707,
 or until a shim earns its attack surface.
 
-**A curated tool surface, shaped by task.** 42 tools, not one per operation. The first
+**A curated tool surface, shaped by task.** 58 tools, not one per operation. The first
 estimate was about 25; it grew because every tool was named by a ticket (a read a person
 asked for, a write a person needed), not because operations were mirrored one to one. It is
 still curated: the API has 155 operations, and a model picks well from a short list with good

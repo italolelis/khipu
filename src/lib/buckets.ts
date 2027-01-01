@@ -31,27 +31,33 @@ export type BucketMeta = {
    * names on two pages.
    */
   flow: string;
-  /** Chart colour, as a CSS custom property reference. */
+  /**
+   * Chart colour, as a CSS custom property reference. Fixed is grey because it was
+   * decided before the month began; the two that are a choice carry a hue. Income is
+   * ink: it is the whole the others are parts of.
+   */
   color: string;
+  /** The darker step tied at the end of its cord (`charts/Cords.tsx`). */
+  knot: string;
   /** One line, for a tooltip or a help string. */
   hint: string;
 };
 
 const META: Record<Bucket, BucketMeta> = {
   fixed: {
-    value: "fixed", label: "Fixed", flow: "Fixed", color: "var(--chart-1)",
+    value: "fixed", label: "Fixed", flow: "Fixed costs", color: "var(--flow-fixed)", knot: "var(--knot-fixed)",
     hint: "Contractual, cannot stop next month — rent, insurance, a lease.",
   },
   invest: {
-    value: "invest", label: "Investment", flow: "Invested", color: "var(--chart-2)",
+    value: "invest", label: "Investment", flow: "Invested", color: "var(--flow-invested)", knot: "var(--knot-invested)",
     hint: "Builds net worth — savings plans, pension contributions, money into a broker.",
   },
   variable: {
-    value: "variable", label: "Variable", flow: "Day-to-day", color: "var(--chart-3)",
+    value: "variable", label: "Variable", flow: "Day-to-day", color: "var(--flow-daily)", knot: "var(--knot-daily)",
     hint: "Discretionary — groceries, dining, travel, shopping.",
   },
   income: {
-    value: "income", label: "Income", flow: "Income", color: "var(--pos)",
+    value: "income", label: "Income", flow: "Income", color: "var(--foreground)", knot: "var(--foreground)",
     hint: "Money coming IN — salary, dividends, rent received. Never counted as spending.",
   },
 };
@@ -64,10 +70,19 @@ export const SPEND_BUCKET_OPTIONS: BucketMeta[] =
   SPEND_BUCKETS.map((b) => META[b] as BucketMeta & { value: SpendBucket });
 
 export const bucketMeta = (b: string): BucketMeta =>
-  META[b as Bucket] ?? { value: "variable", label: b, flow: b, color: "var(--muted-foreground)", hint: "" };
+  META[b as Bucket] ?? { value: "variable", label: b, flow: b, color: "var(--muted-foreground)", knot: "var(--muted-foreground)", hint: "" };
 
 export const bucketLabel = (b: string) => bucketMeta(b).label;
 export const bucketColor = (b: string) => bucketMeta(b).color;
+
+/**
+ * What is left over is not a bucket, because nothing is filed under it: it is what
+ * came in less everything that is. It is the fourth cord all the same, so its name and
+ * colour live beside the other three.
+ */
+export const LEFT_OVER = {
+  label: "Left over", color: "var(--flow-left)", knot: "var(--knot-left)",
+} as const;
 
 /** Does this bucket represent money going out? */
 export const isSpend = (b: string): b is SpendBucket => b !== "income";

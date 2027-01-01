@@ -55,6 +55,7 @@ import { returnsWindow, type ReturnsKey, type ReturnsWindow } from "@/lib/return
 import { getProfile } from "@/lib/profile";
 import type { FinanceData } from "@/lib/schema";
 import { portfolioHoldings } from "@/lib/selectors";
+import { valueCurve, type ValueCurve } from "@/lib/value-curve";
 import { readerSecurities } from "@/lib/prices/sync";
 import { defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";
 
@@ -326,7 +327,7 @@ export const getRefusedTrades = defineOperation({
 
 /** The eight Portfolio tabs, by key. Checked against `PORTFOLIO_VIEWS` by a test. */
 export type PortfolioReading =
-  | "allocation" | "positions" | "today" | "returns" | "months" | "income" | "crypto" | "realised";
+  | "holdings" | "today" | "returns" | "months" | "income" | "crypto" | "realised";
 
 /**
  * What one Portfolio tab draws. EVERY FIELD BUT `data` IS OPTIONAL BECAUSE A TAB
@@ -344,6 +345,8 @@ export type PortfolioPageData = {
   lotsAsOf?: string;
   dividends?: DividendSummary;
   performance?: Performance | null;
+  /** The value over time beside what was paid in; null when no trade rebuilds one. */
+  curve?: ValueCurve | null;
 };
 
 /**
@@ -351,7 +354,9 @@ export type PortfolioPageData = {
  * `analysePerformance`) are memoised per request and are paid only by the tabs
  * that show them:
  *
- *     allocation, positions, today   the holdings only
+ *     holdings, today                the holdings only
+ *     curve                          the performance walk, thinned. Not a tab: it is the
+ *                                    picture under Holdings' figure, streamed in after it
  *     returns, months                the performance walk
  *     income                         dividends (sized against the portfolio total)
  *     crypto                         the lot ledgers
@@ -367,12 +372,16 @@ export const getPortfolioPage = defineOperation({
   kind: "read",
   run: async (
     ctx: Ctx,
-    input: { reading: PortfolioReading; params: Record<string, string | string[] | undefined> },
+    input: { reading: PortfolioReading | "curve"; params: Record<string, string | string[] | undefined> },
   ): Promise<PortfolioPageData> => {
     const { scope } = ctx;
     const { reading } = input;
     const data = await getFinanceData(scope);
     const page: PortfolioPageData = { data };
+
+    if (reading === "curve") {
+      page.curve = valueCurve(await analysePerformance(scope), analysePortfolio(portfolioHoldings(data)).total);
+    }
 
     if (reading === "returns" || reading === "months") {
       const bench = await defaultBenchmark(scope);

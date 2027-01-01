@@ -12,6 +12,11 @@ snapshot (ADR-0008) rode the removed trigger's call, so it moved onto
 its `since` and `reason` inputs, which only the automatic caller used: a reader's
 sync is a named range (`recent`, `ytd`, `year`, `all`), as it was.
 
+On 2026-12-29 prices gained a schedule beside the page load (#215,
+`src/services/price-schedule.ts`), because a reader on the phone or the API loads no
+page. It asks `considerPriceRefresh` the same question. Sources still sync only when the
+reader starts it.
+
 ## Context
 
 Khipu has no scheduler. `/internal/sources/refresh` fires on every page load and syncs
@@ -35,6 +40,11 @@ updates when they choose.
 
 **Market prices keep refreshing on page load.** No consent and no fetch limit apply
 to them, and nothing here was about them.
+
+**An Aggregator may hold a copy that is already a day old** (proposed 2026-12-29, with
+ADR-0046; not built). Meu Pluggy reads the bank every 24 hours on its own schedule, so
+there "Sync" fetches Pluggy's latest copy, and the screen says when Pluggy last read the
+bank. The rule is unchanged: Khipu fetches only when the reader presses.
 
 ## Considered options
 

@@ -7,20 +7,20 @@ import { Dt } from "@/components/ui/date-text";
 import { Hero } from "@/components/ui/hero";
 import { Money } from "@/components/ui/money";
 import { Page } from "@/components/ui/page";
-import { ReviewCard, useReviewQueue, type ReviewCat, type ReviewGroupView } from "@/components/transactions/ReviewCard";
+import { QueueSteps, ReviewCard, useReviewQueue, type ReviewCat, type ReviewGroupView } from "@/components/transactions/ReviewCard";
 import { TransactionTable } from "@/components/transactions/TransactionTable";
 import { transactionsLead, type LeadMoney } from "@/lib/transactions/lead";
 import type { CurrencyTotal } from "@/lib/transactions/query";
 
 /* ---------------------------------------------------------------------------
-   The Transactions ledger, the All tab (khipu-private#107, ADR-0039).
+   The Transactions ledger, the All tab (khipu-private#107, ADR-0048).
 
    IT OPENS ON THE TASK IT ASKS OF THE READER. The hero used to be the ledger's
    row count, which the page can never be wrong about and which asks for
-   nothing. While the Review queue has rows the band leads with them, as a total
+   nothing. While the Review queue has rows the page leads with them, as a total
    and a count, and the Review card works inline underneath: one merchant, a
    category, "These and future ones", "Just these" and Skip, so the reader sorts
-   without changing tab. When the queue is empty the band leads with the
+   without changing tab. When the queue is empty the page leads with the
    filtered set (its count and its net), so the page still opens on a figure.
    WHICH ONE IS DECIDED BY `transactionsLead`, a pure function over the two
    counts, so the switch is asserted at exactly zero without a database.
@@ -29,12 +29,11 @@ import type { CurrencyTotal } from "@/lib/transactions/query";
    component and settles through the same Operation, so a Rule written here is
    the Rule the Review tab would have written, by the same author.
 
-   THE BAND IS THE CURRENT `Hero`. The ink band is its own slice (#115) and
-   replaces the hero for every route at once; this view passes the same props
-   and does not shape the band itself.
+   THE QUESTION STANDS BESIDE THE FIGURE (ADR-0048), so what is left to sort and the way to sort
+   it are read together, and the ledger starts where the first screen ends.
 --------------------------------------------------------------------------- */
 
-/** A set's money as one line of the band's meta: a net, or why there is none. */
+/** A set's money as one line under the figure: a net, or why there is none. */
 function Net({ money }: { money: LeadMoney }) {
   if (money.kind === "one") return <>net <Money n={money.amount} currency={money.currency} decimals /></>;
   if (money.kind === "many") return <>{money.currencies.join(", ")}, no one net</>;
@@ -42,7 +41,7 @@ function Net({ money }: { money: LeadMoney }) {
 }
 
 export function Transactions({
-  queue: wholeQueue, span, reviewCount, groups, categories, table,
+  queue: wholeQueue, span, reviewCount, groups, categories, usual, today, table,
 }: {
   /** The whole Review queue, not the window of groups below: its rows, merchants and money per currency. */
   queue: { rows: number; merchants: number; totals: CurrencyTotal[] };
@@ -53,14 +52,18 @@ export function Transactions({
   /** The queue's biggest merchant groups; empty when the queue is. */
   groups: ReviewGroupView[];
   categories: ReviewCat[];
+  /** The Categories the reader files under most, for the card's buttons. */
+  usual?: string[];
+  /** The server's date, so the day headings and the spans offered are the same on both sides. */
+  today?: string;
   /** Everything the ledger table takes; the view adds nothing to it. */
-  table: ComponentProps<typeof TransactionTable>;
+  table: Omit<ComponentProps<typeof TransactionTable>, "today">;
 }) {
-  const queue = useReviewQueue(groups, categories);
+  const queue = useReviewQueue(groups, categories, usual);
   const { flash } = queue;
   const { counts } = table;
   /* DECIDED HERE, FROM THE SAME NUMBERS THE TABLE'S HEADER AND FOOTER PRINT
-     (`table.total` and `table.totals`), so the band and the footer cannot describe
+     (`table.total` and `table.totals`), so the hero and the footer cannot describe
      different sets. */
   const lead = transactionsLead({
     queueRows: wholeQueue.rows, queueMerchants: wholeQueue.merchants, queueTotals: wholeQueue.totals,
@@ -70,11 +73,14 @@ export function Transactions({
   const hero = lead.kind === "queue" ? (
     lead.money.kind === "one" ? (
       <Hero
-        label="Left to sort"
-        value={<Money n={lead.money.amount} currency={lead.money.currency} />}
+        label="Left to categorise"
+        /* SPENDING IS THE ORDINARY CASE AND WEARS NO MINUS: this is an amount to file and
+           not a movement. Money in says so. */
+        value={<Money n={Math.abs(lead.money.amount)} currency={lead.money.currency} signed={lead.money.amount > 0} />}
         note={<>
           {lead.count.toLocaleString()} {lead.count === 1 ? "transaction" : "transactions"} at{" "}
-          {lead.merchants.toLocaleString()} {lead.merchants === 1 ? "merchant" : "merchants"} in no budget or trend until filed
+          {lead.merchants.toLocaleString()} {lead.merchants === 1 ? "merchant" : "merchants"}.{" "}
+          {lead.count === 1 ? "It counts" : "They count"} in no budget or trend until you file {lead.count === 1 ? "it" : "them"}.
         </>}
       />
     ) : (
@@ -82,7 +88,7 @@ export function Transactions({
          real do not add, so there is no one figure of money left to sort, and the
          band says which currencies instead of printing one of them. */
       <Hero
-        label="Left to sort"
+        label="Left to categorise"
         value={lead.count.toLocaleString()}
         note={<>
           {lead.count === 1 ? "transaction" : "transactions"} at {lead.merchants.toLocaleString()}{" "}
@@ -110,25 +116,27 @@ export function Transactions({
 
   return (
     <Page
-      hero={hero}
+      hero={lead.kind === "queue"
+        ? <div className="flex flex-col gap-6">{hero}<QueueSteps queue={queue} merchants={lead.merchants} /></div>
+        : hero}
+      /* THE QUEUE'S CARD, ONLY WHILE THE QUEUE HAS ROWS: it is what the figure is about, and an
+         empty queue has no merchant to put on it. */
+      asideWide
+      aside={lead.kind === "queue" && groups.length > 0 && <ReviewCard queue={queue} compact />}
       notices={flash ? <Callout variant={flash.ok ? "info" : "warn"}>{flash.message}</Callout> : undefined}
     >
-      {/* THE QUEUE'S CARD, ONLY WHILE THE QUEUE HAS ROWS: it is what the band above
-          is about, and an empty queue has no merchant to put on it. */}
-      {lead.kind === "queue" && groups.length > 0 && <ReviewCard queue={queue} compact />}
-
       {/* ALWAYS MOUNTED, even with nothing to show.
           The empty state used to replace the whole table, which took the
           toolbar with it — so "Add transaction" did not exist on an empty
           database, which is precisely when someone wants to type one in. */}
-      <TransactionTable {...table} />
+      <TransactionTable {...table} today={today} />
 
       {/* THE LIST IS RAW ROWS, AND CASHFLOW'S INVESTING IS NOT THEIR SUM. A month's
           share trades are folded there into buys, less the proceeds of sales made
           in the 31 days before each buy, so adding the buys on this page will not
           reproduce it. Said where the rows are, below them, since this is the one
           place a reader goes to check a total. */}
-      <p className="text-[12px] text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         Rows are shown as imported. Cashflow offsets a share sale against purchases made within 31 days of it,
         so its investing differs from the buys listed here.
       </p>

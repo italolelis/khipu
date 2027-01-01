@@ -1,173 +1,154 @@
 "use client";
 import Link from "next/link";
-import type { ComponentType, ReactNode } from "react";
-import { BellRing, CheckCircle2, Unplug } from "lucide-react";
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Section } from "@/components/ui/section";
 import { Dt } from "@/components/ui/date-text";
 import { Money, WithAmounts } from "@/components/ui/money";
-import { TONE_TEXT, TONE_TINT, TONE_VAR, SEVERITY_TONE, type Tone } from "@/components/ui/tone";
-import { DOMAIN_ICON, DOMAIN_LABEL } from "./domain";
+import { TONE_TEXT, SEVERITY_TONE } from "@/components/ui/tone";
+import { Pace } from "@/components/charts/Pace";
 import { attentionOf } from "@/lib/attention";
 import { monthPace } from "@/lib/pillars";
 import type { Domain, Overview } from "@/lib/signals";
 
 /* ---------------------------------------------------------------------------
-   The overview's two instruments below the lead figure: what needs you, and the
-   month in flight.
+   The overview's two readings of now: what is worth doing, and the month in flight.
 
-   THE SCORE IS `./Health.tsx` and the lead figure with its three terms is
-   `./MoneyFlow.tsx`. What lives here is what they leave out: the findings worth
-   acting on this week, ranked as `lib/signals.ts` ranks them, and the month still
-   running, which no closed-month figure can describe. Nothing in this file
-   reaches for data — the banner reads the ranked findings and the sync gaps the
-   overview already carries, the month reads the current period.
+   THE SCORE IS `./Health.tsx` and the lead figure is `./MoneyFlow.tsx`. What lives here is
+   what they leave out: the findings worth acting on, ranked as `lib/signals.ts` ranks
+   them, and the month still running, which no closed-month figure can describe. Nothing in
+   this file reaches for data.
 --------------------------------------------------------------------------- */
 
-type Card = {
+type Row = {
   key: string;
-  icon: ComponentType<{ className?: string; role?: "img"; "aria-label"?: string }>;
-  /** The area a finding belongs to; absent on a card that is not a finding (a sync gap). */
+  /** The area a finding belongs to; absent on a row that is not a finding (a sync gap). */
   domain?: Domain;
-  tone: Tone;
   title: ReactNode;
-  /** The figure or the state that makes it worth a look: "€570 a year", "High priority", a sync gap's date. */
-  meta: ReactNode;
-  metaTone: Tone;
+  /** One line: why it is on the list. */
+  why: ReactNode;
+  /** What it is worth, or how pressing it is. */
+  worth: ReactNode;
   /**
    * The page that answers it. ABSENT ON A FINDING THAT NAMES NO PAGE: those opened
-   * `/insights` until #174 removed it, and a card linking back to the page it sits
-   * on is a link that goes nowhere, so it is drawn as a card and not a link.
+   * `/insights` until #174 removed it, and a row linking back to the page it sits
+   * on is a link that goes nowhere, so it is drawn as a row and not a link.
    */
   href?: string;
 };
 
-const CARD = "flex h-full items-start gap-3 rounded-xl bg-card px-3 py-2 ring-1 ring-border";
-
-/** A card that opens its page when it has one, and is only a card when it does not. */
-function CardFrame({ href, children, ...data }: {
-  href?: string; children: ReactNode; "data-card": string; "data-domain"?: Domain;
-}) {
-  return href
-    ? <Link href={href} {...data} className={cn(CARD, "transition-shadow hover:ring-foreground/25")}>{children}</Link>
-    : <div {...data} className={CARD}>{children}</div>;
+/**
+ * The first sentence of a finding's detail.
+ *
+ * A finding is written as two or three sentences: what is true, then why it matters and
+ * how it was worked out. The first is the one a list needs, and it is whole, where a
+ * clamp would cut the reason in half. `GET /signals` still carries all of it. A full stop
+ * inside an amount or a name ("€12.99", "Acme Inc. since") is not the end of one.
+ */
+export function firstSentence(text: string): string {
+  return /^.*?[.!?](?=\s+[A-Z0-9€$£]|\s*$)/s.exec(text)?.[0] ?? text;
 }
 
 /**
- * What needs you, as a ranked list of cards.
+ * What is worth doing, as a ranked list.
  *
- * MONEY FIRST, BY VALUE A YEAR, then whatever is severe enough to be worth a
- * look — the same two lists, in the same order, the report ranks in full — and
- * ahead of both, a bank that has stopped feeding the figures, because every
- * number on the page is short until it is fixed. Four at most: a cockpit with
- * twelve lit lamps is a cockpit nobody reads.
+ * MONEY FIRST, BY VALUE A YEAR, then whatever is severe enough to be worth a look, in the
+ * order the report ranks them in full, and ahead of both a bank that has stopped feeding
+ * the figures, because every number on the page is short until it is fixed. Four at most.
  *
- * CARDS, NOT SENTENCES — the owner's call, on seeing the score card carry the
- * top finding as a paragraph with a monospace line of its workings, and a bank's
- * broken sync as an amber block: "way too verbose and barely provides value. The
- * cards are much nicer." Each card is the finding's own title and the one figure
- * that makes it worth a look, and it opens the page that answers it. The
- * sentence and its workings stay off the home screen; they were on `/insights`
- * until #174 removed it, and `GET /signals` still carries them.
+ * THE HEADING ADDS UP THE ROWS UNDER IT and not the whole report, so the reader can check
+ * it by reading down. ROWS AND NOT CARDS (ADR-0048): it was a tinted panel holding a
+ * bordered card for each finding, with an icon in a circle on each, and the sum the
+ * reader came for was in 12px under the title.
  *
- * A BANNER ACROSS THE PAGE, after MyCFO's "3 transactions need your attention",
- * and it earns its place for the reason docs/concepts/design.md § 1 gives: every card has a
- * state that clears when you act. A gap in the DATA (a bank not syncing) is told
- * apart from a gap in the finances by what the card says, in those words.
+ * A gap in the DATA (a bank not syncing) is told apart from a gap in the finances by what
+ * the row says, in those words.
  */
 export function Attention({ data }: { data: Overview }) {
   const { signals } = data;
   const shown = attentionOf(data);
-  const gaps: Card[] = shown.gaps.map((g) => ({
-    key: `gap-${g.name}`, icon: Unplug, tone: "warn",
-    title: `${g.name} ${g.failing ? "stopped syncing" : "has not synced lately"}`,
-    meta: <>a gap in the data since <Dt iso={g.since} /></>, metaTone: "muted",
-    href: "/sources",
-  }));
-  const findings: Card[] = shown.findings.map((s) => {
-    const valued = s.annualValue !== undefined;
-    return {
-      key: s.id, icon: DOMAIN_ICON[s.domain], domain: s.domain, tone: valued ? "pos" : SEVERITY_TONE[s.severity ?? "medium"],
-      title: <WithAmounts text={s.title} />,
-      meta: valued ? <><Money n={s.annualValue!} currency={signals.currency} /> a year</> : `${s.severity ?? "medium"} priority`,
-      metaTone: valued ? "pos" : SEVERITY_TONE[s.severity ?? "medium"],
-      href: s.href,
-    };
-  });
-  const cards = [...gaps, ...findings];
-  const total = shown.total;
-  const n = cards.length;
-  const urgent = gaps.length > 0 || cards.some((c) => c.tone === "warn" || c.tone === "neg");
+  const rows: Row[] = [
+    ...shown.gaps.map((g): Row => ({
+      key: `gap-${g.name}`,
+      title: `${g.name} ${g.failing ? "stopped syncing" : "has not synced lately"}`,
+      why: <>A gap in the data since <Dt iso={g.since} />, so every figure here is short.</>,
+      worth: <span className={TONE_TEXT.warn}>Fix first</span>,
+      href: "/sources",
+    })),
+    ...shown.findings.map((s): Row => {
+      const severity = s.severity ?? "medium";
+      return {
+        key: s.id, domain: s.domain, href: s.href,
+        title: <WithAmounts text={s.title} />,
+        why: <WithAmounts text={firstSentence(s.detail)} />,
+        worth: s.annualValue !== undefined
+          ? <><span className="font-semibold text-foreground"><Money n={s.annualValue} currency={signals.currency} /></span> a year</>
+          : <span className={cn("first-letter:uppercase", TONE_TEXT[SEVERITY_TONE[severity]])}>{severity} priority</span>,
+      };
+    }),
+  ];
+  const value = shown.findings.reduce((n, s) => n + (s.annualValue ?? 0), 0);
+  const n = rows.length;
   /* "NOTHING NEEDS YOU" IS SAID ONLY WHEN THE REPORT IS EMPTY. With findings in it
-     and none worth a card, it says none is pressing: the findings exist, and the
-     heading does not deny them. (It once sat beside an "All 4 on Insights" link,
-     which #174 removed with the page.) */
-  const title = n > 0 ? `${n} ${n === 1 ? "thing" : "things"} worth your attention`
-    : total > 0 ? "Nothing pressing right now" : "Nothing needs you right now";
+     and none worth a row, it says none is pressing: the findings exist, and the
+     heading does not deny them. */
+  const title = value > 0 ? <>Worth doing: <Money n={value} currency={signals.currency} /> a year</>
+    : n > 0 ? `${n} ${n === 1 ? "thing" : "things"} worth your attention`
+      : shown.total > 0 ? "Nothing pressing right now" : "Nothing needs you right now";
 
   return (
-    <Section
-      title={title}
-      icon={n === 0 ? CheckCircle2 : BellRing}
-      iconTone={n === 0 ? "pos" : urgent ? "warn" : "default"}
-      /* TINTED ONLY WHEN SOMETHING IS ACTUALLY URGENT, brand-tinted otherwise:
-         a banner that is always loud is one a reader learns to skip. */
-      className={cn(n > 0 && TONE_TINT[urgent ? "warn" : "brand"])}>
+    <Section title={title}>
       {n > 0 && (
-        <ol data-slot="attention" className="flex flex-col gap-1.5">
-          {cards.map((x) => (
-            <li key={x.key} className="min-w-0">
-              <CardFrame href={x.href} data-card={x.key} data-domain={x.domain}>
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-full"
-                  style={{ background: `color-mix(in oklab, ${TONE_VAR[x.tone]} 15%, transparent)`, color: TONE_VAR[x.tone] }}>
-                  {/* THE AREA IS THE ICON'S ACCESSIBLE NAME, NOT VISIBLE TEXT: the card's
-                      words are already the budget, and a mark with no name tells a screen
-                      reader nothing about which area the finding is from. */}
-                  {x.domain
-                    ? <x.icon className="size-4" role="img" aria-label={DOMAIN_LABEL[x.domain]} />
-                    : <x.icon className="size-4" aria-hidden />}
+        <ol data-slot="attention" className="border-b border-border">
+          {rows.map((x) => {
+            const inner = (
+              <>
+                <span className="min-w-0">
+                  <span className="block font-semibold group-hover/row:underline">{x.title}</span>
+                  <span className="block text-pretty text-muted-foreground">{x.why}</span>
                 </span>
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="line-clamp-2 text-[13px] leading-snug font-medium">{x.title}</span>
-                  <span className={cn("text-[12px] tnum first-letter:uppercase", TONE_TEXT[x.metaTone])}>{x.meta}</span>
-                </span>
-              </CardFrame>
-            </li>
-          ))}
+                <span className="shrink-0 text-right whitespace-nowrap text-muted-foreground tnum">{x.worth}</span>
+              </>
+            );
+            const cls = "group/row flex items-start justify-between gap-6 py-3 text-base underline-offset-4";
+            return (
+              <li key={x.key} data-card={x.key} data-domain={x.domain} className="border-t border-border">
+                {x.href ? <Link href={x.href} className={cls}>{inner}</Link> : <div className={cls}>{inner}</div>}
+              </li>
+            );
+          })}
         </ol>
       )}
     </Section>
   );
 }
 
+/** The month still running, against a typical one: the heading is the reading, the chart its evidence. */
 export function MonthSoFar({ data }: { data: Overview }) {
   const f = data.soFar;
-  /* NOTHING WHILE A SOURCE IS BROKEN. The notice above the gauges already says
-     the bank has stopped syncing, and a card here saying this month is
-     therefore incomplete was the page repeating itself — at the cost of a
-     sixth of a phone screen. */
+  /* NOTHING WHILE A SOURCE IS BROKEN. The list beside this already says the bank has
+     stopped syncing, and the month is short of whatever it has not sent. */
   if (!f || f.incompleteBecause) return null;
   const c = data.currency;
   const pace = monthPace(f);
-  const paceTone: Tone = pace.verdict === "over" ? "neg" : pace.verdict === "under" ? "pos" : "default";
+  const month = f.label.split(" ")[0]!;
+  const away = pace.projected === undefined ? 0 : Math.abs(pace.projected - Math.round(f.typicalVariable));
+  const ended = f.day >= f.days;
+  const heads = ended ? "ends" : "is heading";
 
   return (
-    <Section title={`${f.label.split(" ")[0]} so far`}
-      badges={<span className="text-[12px] text-muted-foreground">day {f.day} of {f.days}</span>}>
-      <div className="flex flex-col gap-1.5">
-          <div className="text-[22px] font-semibold leading-tight tracking-tight"><Money n={f.spentVariable} currency={c} /></div>
-          <p className="text-[12px] text-muted-foreground">
-            discretionary · a typical month is <Money n={f.typicalVariable} currency={c} />
-          </p>
-          {pace.projected !== undefined ? (
-            <p className={cn("text-[12px] font-medium", TONE_TEXT[paceTone])}>
-              On course for <Money n={pace.projected} currency={c} />
-              {pace.verdict === "over" ? " — above typical" : pace.verdict === "under" ? " — below typical" : " — about typical"}
-            </p>
-          ) : (
-            <p className="text-[12px] text-muted-foreground">Too early in the month to call a pace.</p>
-          )}
-      </div>
+    <Section
+      title={pace.projected === undefined ? <>{month} so far: <Money n={f.spentVariable} currency={c} /></>
+        : pace.verdict === "on" ? `${month} ${heads} close to a typical month`
+          : <>{month} {heads} <Money n={away} currency={c} /> {pace.verdict} a typical month</>}
+      description={pace.projected === undefined
+        ? <>Day-to-day spending to day {f.day}. Too early in the month to call a pace.</>
+        : <>Day-to-day spending so far, <Money n={f.spentVariable} currency={c} /> by day {f.day}.</>}
+    >
+      {f.byDay && (
+        <Pace byDay={f.byDay} typical={f.typicalVariable} days={f.days} projected={pace.projected}
+          month={month} currency={c} />
+      )}
     </Section>
   );
 }

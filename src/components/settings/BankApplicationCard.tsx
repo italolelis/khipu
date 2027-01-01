@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition, type ReactNode } from "react";
-import { CheckCircle2, Circle, Copy, Download, Landmark, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { CheckCircle2, Circle, Copy, Download, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Callout, Section } from "@/components/ui/section";
@@ -59,8 +59,8 @@ function Step({ n, done, title, children }: { n: number; done: boolean; title: s
         {done ? <CheckCircle2 className="size-4 text-[var(--pos)]" /> : <Circle className="size-4" />}
       </span>
       <div className="min-w-0 flex-1">
-        <h3 className="text-[13px] font-semibold"><span className="mr-1.5 tnum text-muted-foreground">{n}</span>{title}</h3>
-        <div className="mt-1.5 flex flex-col gap-2 text-[12.5px] leading-relaxed text-muted-foreground">{children}</div>
+        <h3 className="text-base font-semibold"><span className="mr-1.5 tnum text-muted-foreground">{n}</span>{title}</h3>
+        <div className="mt-1.5 flex flex-col gap-2 text-base text-muted-foreground">{children}</div>
       </div>
     </li>
   );
@@ -100,7 +100,6 @@ export function BankApplicationCard({ application, redirect }: {
 
   return (
     <Section
-      icon={Landmark}
       title="Bank connections"
       badges={<Badge variant={state === "connected" ? "secondary" : "outline"}>{BADGE[state]}</Badge>}
       description={<>
@@ -156,8 +155,8 @@ export function BankApplicationCard({ application, redirect }: {
               Add this redirect URL:{" "}
               {redirect.url ? (
                 <span className="inline-flex flex-wrap items-center gap-1.5">
-                  <code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[11.5px] text-foreground break-all">{redirect.url}</code>
-                  <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-[11.5px]" onClick={copy}>
+                  <code className="rounded bg-surface-2 px-1.5 py-0.5 font-mono text-sm text-foreground break-all">{redirect.url}</code>
+                  <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-sm" onClick={copy}>
                     <Copy className="size-3" aria-hidden /> {copied ? "Copied" : "Copy"}
                   </Button>
                 </span>
@@ -196,7 +195,7 @@ export function BankApplicationCard({ application, redirect }: {
         </Step>
       </ol>
 
-      {msg && <p role="status" className={`text-[12.5px] ${msg.ok ? "text-[var(--pos)]" : "text-[var(--neg)]"}`}>{msg.text}</p>}
+      {msg && <p role="status" className={`text-base ${msg.ok ? "text-[var(--pos)]" : "text-[var(--neg)]"}`}>{msg.text}</p>}
 
       {state !== "none" && (
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
@@ -213,7 +212,7 @@ export function BankApplicationCard({ application, redirect }: {
               Remove anyway
             </Button>
           )}
-          <span className="text-[11.5px] text-muted-foreground">
+          <span className="text-sm text-muted-foreground">
             Your imported accounts and transactions are kept. Delete the application in the console too.
           </span>
         </div>

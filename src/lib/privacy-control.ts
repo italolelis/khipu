@@ -4,15 +4,14 @@ import { createContext, useContext } from "react";
 /* ---------------------------------------------------------------------------
    The one place privacy mode is switched (khipu-private#376).
 
-   TWO CONTROLS, ONE SETTING: the eye in the app bar and the switch in Settings.
-   Each used to be able to hold its own copy, which is how two controls for one
-   preference end up disagreeing until a reload. Both read and write THIS, and
-   `Frame` owns it — it already owns `data-privacy`, so the mask, the tab stop on
-   every amount and both controls move together on the same render.
+   `Frame` OWNS IT, because it already owns `data-privacy`: the mask, the tab stop on
+   every amount and the control move together on the same render. The control is
+   "Hide amounts" in the account menu (ADR-0048; it was an eye in the top bar), and
+   there are two of those menus, the rail's and the phone header's. Two copies of one
+   setting is how they end up disagreeing until a reload.
 
-   A CONTEXT RATHER THAN A PROP because the bar and the Settings page sit in
-   different subtrees of the frame, and the layout is a server component that
-   cannot hold state for either.
+   A CONTEXT RATHER THAN A PROP because the menus sit in different subtrees of the
+   frame, and the layout is a server component that cannot hold state for either.
 
    `set` is optimistic and persists: it flips at once, writes through the profile
    Operation, and refreshes the page's server data — `useRefresh()`, not

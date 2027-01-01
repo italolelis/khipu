@@ -35,7 +35,7 @@ import { SectionTabs } from "@/components/chrome/section-tabs";
 
    A TITLE AND NO HERO CARD on every tab, each named on `TITLE_ROUTES`: the routes
    change configuration and report nothing, so there is no claim for a card to bind
-   a caveat to. The section's name is the app bar's; the tab names are the strip's.
+   a caveat to. The section's name is that title; the tab names are the strip's.
 --------------------------------------------------------------------------- */
 
 export default function SettingsTabsLayout({ children }: { children: ReactNode }) {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { ShieldCheck } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { Hero } from "@/components/ui/hero";
 import { Page } from "@/components/ui/page";
@@ -70,11 +70,11 @@ function ModelRuleRow({ rule, categories, disabled, onDone }: {
   return (
     <li className="flex flex-col gap-2 py-3" data-record data-slot="model-rule" data-rule-id={rule.ruleId}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <span className="text-[13px]">
+        <span className="text-base">
           <span className="font-medium">“{rule.pattern}”</span>
           <span className="text-muted-foreground"> files under {rule.categoryName ?? "no category"}</span>
         </span>
-        <span className="text-[12px] text-muted-foreground">
+        <span className="text-sm text-muted-foreground">
           {rule.filed.length === 0 ? "nothing filed yet" : rule.filed.map((f, i) => (
             <span key={f.currency}>{i > 0 && " · "}{f.count.toLocaleString()} filed, <Money n={f.total} currency={f.currency} decimals /></span>
           ))}
@@ -85,7 +85,7 @@ function ModelRuleRow({ rule, categories, disabled, onDone }: {
           label="Move to category" value={choice} onChange={setChoice}
           categories={offered} disabled={busy}
           leading={[{ value: "", label: "Keep category" }]}
-          className="h-8 w-48 px-2 text-[12px]"
+          className="h-8 w-48 px-2 text-sm"
         />
         {choice ? (
           <Button size="sm" disabled={busy} onClick={() => run(() => reviseModelRule(rule.ruleId, choice))}>
@@ -105,7 +105,7 @@ function ModelRuleRow({ rule, categories, disabled, onDone }: {
 }
 
 export function TransactionsReview({
-  groups, groupCount, rowCount, categories, reviewCount, modelRules,
+  groups, groupCount, rowCount, categories, reviewCount, modelRules, usual,
 }: {
   groups: ReviewGroupView[];
   groupCount: number;
@@ -114,18 +114,20 @@ export function TransactionsReview({
   /** Uncategorised Transactions plus model Rules to confirm: the tab's figure. */
   reviewCount: number;
   modelRules: ModelRuleView[];
+  /** The Categories the reader files under most, for the card's buttons. */
+  usual?: string[];
 }) {
-  const queue = useReviewQueue(groups, categories);
+  const queue = useReviewQueue(groups, categories, usual);
   const { flash, setFlash, pending, upNext, jumpTo } = queue;
 
   return (
     <Page
       hero={
         <Hero
-          label="Needs review"
+          label="To categorise"
           value={reviewCount.toLocaleString()}
           note={reviewCount === 0
-            ? "Nothing to review: every transaction is filed and every rule confirmed."
+            ? "Nothing to categorise: every transaction has a category and every rule confirmed."
             : [
                 rowCount > 0 && `${rowCount.toLocaleString()} ${rowCount === 1 ? "transaction has" : "transactions have"} no Category, across ${groupCount.toLocaleString()} merchant${groupCount === 1 ? "" : "s"}`,
                 modelRules.length > 0 && `${modelRules.length.toLocaleString()} ${modelRules.length === 1 ? "rule" : "rules"} written by the model to confirm`,
@@ -136,7 +138,7 @@ export function TransactionsReview({
     >
       {modelRules.length > 0 && (
         <Section
-          title="Rules to confirm" icon={ShieldCheck}
+          title="Rules to confirm"
           description="The model wrote these and filed rows with them. Confirm, move to another category, or delete (its rows go back to the queue)."
         >
           <ul className="flex flex-col divide-y divide-border">
@@ -155,7 +157,7 @@ export function TransactionsReview({
 
       {upNext.length > 0 && (
         <Section title="Up next" description={`${Math.max(groupCount - 1, 0).toLocaleString()} more merchants after this one`}>
-          <ol className="flex flex-col divide-y divide-border text-[13px]">
+          <ol className="flex flex-col divide-y divide-border text-base">
             {upNext.map((g) => (
               <li key={reviewGroupId(g)} className="py-0.5" data-record>
                 {/* A button, not a link: choosing a group is state on this page, and it

@@ -50,13 +50,13 @@ export function TakeHomePayRow({ value, currency, onChange, inferred }: Props & 
   if (!byHand) {
     return (
       <div className="flex flex-col gap-1.5">
-        <span className="text-[11.5px] font-medium text-muted-foreground">Take-home pay a month ({currency})</span>
-        <p className="text-[13px]">
+        <span className="text-sm font-medium text-muted-foreground">Take-home pay a month ({currency})</span>
+        <p className="text-base">
           {!inferred ? "Inferred from your accounts."
             : "withheld" in inferred ? <>Not inferred yet: {inferred.withheld}.</>
             : <>About <Money n={inferred.monthly} currency={currency} /> a month, read from the last {months(inferred.months)} of income.</>}
         </p>
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Read from the last complete months of income, the same figure Budget uses. A bonus or a quiet month distorts it.
         </p>
         <div><Button type="button" size="sm" variant="outline" onClick={() => setSetting(true)}>Set it yourself</Button></div>
@@ -68,7 +68,7 @@ export function TakeHomePayRow({ value, currency, onChange, inferred }: Props & 
       <Num label={`Take-home pay a month (${currency}), set by you`}
         value={value} onChange={onChange} step={100}
         help="After tax, from your payslip. Budgets are measured against this." />
-      {reading && <p className="text-[11px] text-muted-foreground">{reading}</p>}
+      {reading && <p className="text-sm text-muted-foreground">{reading}</p>}
       <div>
         <Button type="button" size="sm" variant="outline" onClick={() => { setSetting(false); onChange(0); }}>
           Use the inferred figure

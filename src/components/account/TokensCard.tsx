@@ -1,13 +1,13 @@
 "use client";
 import { useState, useTransition } from "react";
-import { KeyRound, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dt } from "@/components/ui/date-text";
 import { useDateFormat } from "@/components/ui/date-format";
 import { inputClass } from "@/components/ui/field";
 import { Callout, Empty, ExpandableRow, Section } from "@/components/ui/section";
 import { TONE_TEXT, type Tone } from "@/components/ui/tone";
-import { Segmented } from "@/components/ui/view-switch";
+import { ViewSwitch } from "@/components/ui/view-switch";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useRefresh } from "@/lib/use-refresh";
@@ -67,8 +67,8 @@ const ACCESS = [
 /** Plain words for the resource families, which are identifiers in the service. */
 const RESOURCE_LABEL: Record<string, string> = {
   transactions: "Transactions", categories: "Categories", rules: "Rules", accounts: "Accounts",
-  portfolio: "Portfolio", property: "Property", equity: "Equity", subscriptions: "Subscriptions",
-  budgets: "Budgets", imports: "Imports", sources: "Sources",
+  portfolio: "Portfolio", property: "Property", equity: "Employee equity", subscriptions: "Subscriptions",
+  budgets: "Budgets", imports: "Imports", sources: "Connections",
   jobs: "Background jobs", ai: "AI", profile: "Profile",
 };
 const labelOf = (r: string) => RESOURCE_LABEL[r] ?? r;
@@ -177,7 +177,6 @@ export function TokensCard({ tokens, resources }: { tokens: TokenRow[]; resource
 
   return (
     <Section
-      icon={KeyRound}
       title="Access tokens"
       description="For an agent or a script. A token acts as you, within the permissions you give it."
       actions={tokens.length > 0 && !adding ? opener : undefined}
@@ -186,7 +185,7 @@ export function TokensCard({ tokens, resources }: { tokens: TokenRow[]; resource
         <Callout variant="warn" defaultOpen title="Copy this token now. It is shown once.">
           <div className="flex flex-col gap-2">
             <code
-              className="break-all rounded-md border border-border bg-background px-2.5 py-2 font-mono text-[12px] text-foreground select-all"
+              className="break-all rounded-md border border-border bg-background px-2.5 py-2 font-mono text-sm text-foreground select-all"
               data-testid="new-token-secret"
             >{secret}</code>
             <div className="flex gap-2">
@@ -205,7 +204,7 @@ export function TokensCard({ tokens, resources }: { tokens: TokenRow[]; resource
       {adding && (
         <div className="flex flex-col gap-4 rounded-xl bg-surface-2 p-3.5">
           <label className="flex max-w-sm flex-col gap-1">
-            <span className="text-[11px] text-muted-foreground">Name</span>
+            <span className="text-sm text-muted-foreground">Name</span>
             <input
               autoFocus aria-label="Token name" value={name} onChange={(e) => setName(e.target.value)}
               placeholder="Claude Desktop" maxLength={80} disabled={pending} className={inputClass}
@@ -213,9 +212,9 @@ export function TokensCard({ tokens, resources }: { tokens: TokenRow[]; resource
           </label>
 
           <div className="flex flex-col gap-1.5">
-            <span className="text-[11px] text-muted-foreground">Access</span>
-            <Segmented
-              label="Access" options={ACCESS} value={access} onChange={setAccess} disabled={pending}
+            <span className="text-sm text-muted-foreground">Access</span>
+            <ViewSwitch
+              label="Access" views={ACCESS} value={access} onChange={setAccess} disabled={pending}
             />
             {access === "choose" && (
               <div className="mt-1 flex flex-col gap-2">
@@ -231,11 +230,11 @@ export function TokensCard({ tokens, resources }: { tokens: TokenRow[]; resource
                     onClick={() => setChosen(setAll(resources, false))}
                   >Clear</Button>
                 </div>
-                <div className={cn("grid max-w-2xl items-center gap-x-3 gap-y-1 text-[12.5px]", COLS)}>
+                <div className={cn("grid max-w-2xl items-center gap-x-3 gap-y-1 text-base", COLS)}>
                   {[0, 1].map((col) => (
                     <div
                       key={col}
-                      className={cn("col-span-3 grid grid-cols-subgrid text-[11px] text-muted-foreground",
+                      className={cn("col-span-3 grid grid-cols-subgrid text-sm text-muted-foreground",
                         col === 1 && "max-md:hidden")}
                     >
                       <span>Resource</span>
@@ -271,20 +270,20 @@ export function TokensCard({ tokens, resources }: { tokens: TokenRow[]; resource
                     </div>
                   ))}
                 </div>
-                <p className="text-[11.5px] text-muted-foreground">Write does not include read.</p>
+                <p className="text-sm text-muted-foreground">Write does not include read.</p>
               </div>
             )}
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <span className="text-[11px] text-muted-foreground">Expires after</span>
-            <Segmented
-              label="Expires after" options={EXPIRIES} value={days} onChange={setDays} disabled={pending}
+            <span className="text-sm text-muted-foreground">Expires after</span>
+            <ViewSwitch
+              label="Expires after" views={EXPIRIES} value={days} onChange={setDays} disabled={pending}
             />
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {missing && <span className="mr-auto text-[12px] text-muted-foreground">{missing}</span>}
+            {missing && <span className="mr-auto text-sm text-muted-foreground">{missing}</span>}
             <Button size="sm" variant="ghost" disabled={pending} onClick={close}>Cancel</Button>
             <Button size="sm" disabled={pending || missing !== null} onClick={create}>Create token</Button>
           </div>
@@ -301,7 +300,7 @@ export function TokensCard({ tokens, resources }: { tokens: TokenRow[]; resource
           </Empty>
         )
       ) : (
-        <div className="flex flex-col gap-2">
+        <div>
           {tokens.map((t) => {
             const st = status(t);
             const live = !t.revoked && !t.expired;
@@ -312,7 +311,7 @@ export function TokensCard({ tokens, resources }: { tokens: TokenRow[]; resource
                 title={
                   <span className="flex flex-wrap items-baseline gap-2">
                     <span className={cn(!live && "text-muted-foreground")}>{t.name}</span>
-                    <span className="font-mono text-[11px] font-normal text-muted-foreground">{t.prefix}…</span>
+                    <span className="font-mono text-sm font-normal text-muted-foreground">{t.prefix}…</span>
                   </span>
                 }
                 summary={
@@ -330,19 +329,19 @@ export function TokensCard({ tokens, resources }: { tokens: TokenRow[]; resource
                 )}
               >
                 <div className="flex flex-col gap-1">
-                  <span className="text-[11px] text-muted-foreground">Permissions</span>
+                  <span className="text-sm text-muted-foreground">Permissions</span>
                   <ul className="flex flex-wrap gap-1.5">
                     {t.permissions.map((p) => (
-                      <li key={p} className="rounded-md bg-background px-1.5 py-0.5 font-mono text-[11px]">{p}</li>
+                      <li key={p} className="rounded-md bg-background px-1.5 py-0.5 font-mono text-sm">{p}</li>
                     ))}
                   </ul>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <span className="text-[11px] text-muted-foreground">Recent changes</span>
+                  <span className="text-sm text-muted-foreground">Recent changes</span>
                   {t.changes.length === 0 ? (
-                    <span className="text-[12px] text-muted-foreground">None. This token has not changed anything.</span>
+                    <span className="text-sm text-muted-foreground">None. This token has not changed anything.</span>
                   ) : (
-                    <ul className="flex flex-col gap-0.5 font-mono text-[11.5px]">
+                    <ul className="flex flex-col gap-0.5 font-mono text-sm">
                       {t.changes.map((c, i) => (
                         <li key={i}>
                           <Dt iso={c.on} /> {c.operation}{c.target ? ` ${c.target}` : ""}
@@ -351,7 +350,7 @@ export function TokensCard({ tokens, resources }: { tokens: TokenRow[]; resource
                     </ul>
                   )}
                 </div>
-                <span className="text-[11px] text-muted-foreground">Created <Dt iso={t.createdOn} /></span>
+                <span className="text-sm text-muted-foreground">Created <Dt iso={t.createdOn} /></span>
               </ExpandableRow>
             );
           })}

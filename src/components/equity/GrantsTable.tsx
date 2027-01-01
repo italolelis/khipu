@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarClock, ScrollText, Sigma } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { DataTable, type Column } from "@/components/ui/data-table";
 import { Dt } from "@/components/ui/date-text";
@@ -41,10 +40,10 @@ import type { EquityPresentation, ScenarioRow } from "@/lib/equity-present";
 export type GrantsView = "award" | "vesting" | "scenario";
 
 export const GRANT_VIEWS = [
-  { key: "award", label: "The award", icon: ScrollText },
-  { key: "vesting", label: "Vesting", icon: CalendarClock },
-  { key: "scenario", label: "Scenario", icon: Sigma },
-] as const satisfies ReadonlyArray<{ key: GrantsView; label: string; icon: unknown }>;
+  { key: "award", label: "The award" },
+  { key: "vesting", label: "Vesting" },
+  { key: "scenario", label: "Scenario" },
+] as const satisfies ReadonlyArray<{ key: GrantsView; label: string }>;
 
 /** The assumption, said in one line, for printing beside a figure. */
 const assumptionLine = (a: { sharePrice: number; currency: string; source: string }) => (
@@ -86,7 +85,7 @@ export function GrantsTable({ data, asOf, view, onView, actions }: {
             </Link>
             {over && <Badge>{stateLabel(r.grant.state).toLowerCase()}</Badge>}
           </span>
-          <span className="text-[11.5px] text-muted-foreground">
+          <span className="text-sm text-muted-foreground">
             {instrumentLabel(r.grant.kind)} · {unitCount(r.grant.units)} units
           </span>
         </span>
@@ -133,7 +132,7 @@ export function GrantsTable({ data, asOf, view, onView, actions }: {
         return (
           <span className="flex flex-col items-end">
             <span className="tnum">{v.vested == null ? "—" : unitCount(v.vested)}</span>
-            <span className="text-[11px] text-muted-foreground tnum">
+            <span className="text-sm text-muted-foreground tnum">
               {v.proportion == null ? "" : `${Math.round(v.proportion)}%`}
             </span>
           </span>
@@ -151,7 +150,7 @@ export function GrantsTable({ data, asOf, view, onView, actions }: {
           return (
             <span className="flex flex-col items-end">
               <span className="tnum text-muted-foreground">{unitCount(v.forfeited)}</span>
-              <span className="text-[11px] text-muted-foreground">forfeited on leaving</span>
+              <span className="text-sm text-muted-foreground">forfeited on leaving</span>
             </span>
           );
         }
@@ -172,7 +171,7 @@ export function GrantsTable({ data, asOf, view, onView, actions }: {
         return (
           <span className="flex flex-col">
             <Dt iso={v.next.vestsOn} />
-            <span className="text-[11.5px] text-muted-foreground tnum">
+            <span className="text-sm text-muted-foreground tnum">
               {unitCount(v.next.units)} units
               {v.cliff && v.cliff > asOf && v.next.vestsOn === v.cliff ? " · cliff" : ""}
             </span>
@@ -192,7 +191,7 @@ export function GrantsTable({ data, asOf, view, onView, actions }: {
            would describe whichever was written first. */
         return e?.assumption
           ? (
-            <span className="flex flex-col text-[11.5px] text-muted-foreground">
+            <span className="flex flex-col text-sm text-muted-foreground">
               <span>{assumptionLine(e.assumption)}</span>
               <span>as at <Dt iso={e.assumption.on} /></span>
             </span>
@@ -222,7 +221,7 @@ export function GrantsTable({ data, asOf, view, onView, actions }: {
           return (
             <span className="flex flex-col items-end">
               <span className="tnum"><Money n={0} currency={baseCurrency} /></span>
-              <span className="text-[11px] text-muted-foreground">
+              <span className="text-sm text-muted-foreground">
                 {stateLabel(r.grant.state).toLowerCase()}
                 {r.grant.stateReason ? ` — ${r.grant.stateReason}` : ""}
               </span>
@@ -234,7 +233,7 @@ export function GrantsTable({ data, asOf, view, onView, actions }: {
              A dash here would make "nobody priced it" and "it already paid out"
              the same answer. */
           return (
-            <span className="text-[11.5px] text-muted-foreground">
+            <span className="text-sm text-muted-foreground">
               {r.scenario.withheld ?? "no rate on the price's date"}
             </span>
           );

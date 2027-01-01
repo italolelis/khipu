@@ -138,7 +138,6 @@ export function PropertyDetail({
      than on a page with a hero and no body at all. The tab strip marks the
      same reading from the same pathname (`tabActive`), so they cannot disagree. */
   const view = PROPERTY_VIEWS.some((v) => v.key === readingKey) ? readingKey : PROPERTY_VIEWS[0]!.key;
-  const reading = PROPERTY_VIEWS.find((v) => v.key === view)!;
 
   return (
     <>
@@ -287,10 +286,10 @@ export function PropertyDetail({
               note={<>
                 {p.acquisitionCosts > 0
                   ? <>price plus <Money n={p.acquisitionCosts} currency={p.currency} /> paid</>
-                  : "price alone — nothing paid yet"}
-                /* "unpaid", not "invoiced": `committedCosts` also carries any
-                   dateless legacy row, and calling one of those invoiced asserts
-                   something no column says. The row itself is flagged. */
+                  : "price alone, nothing paid yet"}
+                {/* "unpaid", not "invoiced": `committedCosts` also carries any
+                    dateless legacy row, and calling one of those invoiced asserts
+                    something no column says. The row itself is flagged. */}
                 {p.committedCosts > 0 && (
                   <>{" · "}<Money n={p.committedCosts} currency={p.currency} /> unpaid, so not counted</>
                 )}
@@ -309,7 +308,7 @@ export function PropertyDetail({
                  excluded from the total. The note below says which of the two it
                  is, in both directions, and the mark stays neutral between them. */
               value={p.debt > 0 ? <Money n={p.debt} currency={p.currency} /> : "—"}
-              tone={p.debt > 0 ? "neg" : "muted"}
+              tone={p.debt > 0 ? "default" : "muted"}
               /* COUNTS ONLY WHAT THE FIGURE COVERS. It said "3 loans" beside a
                  total that included two of them, because the third is in another
                  currency and excluded — a note that contradicts the number it
@@ -336,7 +335,7 @@ export function PropertyDetail({
                 p.largestInstalmentAhead
                   ? <>
                     largest <Money n={p.largestInstalmentAhead.amount} currency={p.currency} /> due{" "}
-                    {p.largestInstalmentAhead.dueOn}
+                    <Dt iso={p.largestInstalmentAhead.dueOn} />
                     {largestIsIndexed ? " (contract figure)" : ""}
                   </>
                   : "no plan recorded"
@@ -345,13 +344,6 @@ export function PropertyDetail({
           </>
         }
       >
-        {/* WHAT THE OPEN READING IS FOR, which a one-word rail label cannot carry.
-            Same three classes `Section` gives its own description — `leading-relaxed`
-            included, because dropping it is the drift docs/concepts/design.md records. */}
-        <p data-slot="view-blurb" className="text-[12.5px] leading-relaxed text-muted-foreground">
-          {reading.blurb}
-        </p>
-
         {/* ON EVERY READING, because it qualifies the SPENDING FIGURES rather than any
             one list: the claimed transactions are what Costs, Instalments and Loans
             have each taken out of the run rate. A caveat that appears on one of the
@@ -375,7 +367,7 @@ export function PropertyDetail({
 
         {view === "purchase" && (
         <Section title="The purchase" description="What is recorded about the property itself.">
-          <dl className="grid gap-x-6 gap-y-3 text-[12.5px] sm:grid-cols-2">
+          <dl className="grid gap-x-6 gap-y-3 text-base sm:grid-cols-2">
             <Detail label="Purchase price" value={<Money n={p.purchasePrice} currency={p.currency} />} />
             <Detail label="Country" value={p.countryCode ?? "—"} />
             <Detail label="Region" value={p.region ?? "—"} />
@@ -458,7 +450,7 @@ export function PropertyDetail({
                       <Badge variant={c.state === "incurred" ? "secondary" : "outline"}>
                         {COST_STATE_LABEL[c.state]}
                       </Badge>
-                      <span className="text-[11px] text-muted-foreground">
+                      <span className="text-sm text-muted-foreground">
                         {c.paidOn ?? c.dueOn ?? ""}
                       </span>
                     </span>
@@ -501,7 +493,7 @@ export function PropertyDetail({
 
           {costToRemove && (
             <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-              <span className="text-[12.5px]">
+              <span className="text-base">
                 Remove {costToRemove.label} of <Money n={costToRemove.amount} currency={costToRemove.currency} />?
               </span>
               <Button variant="destructive" size="sm" disabled={pending}
@@ -592,7 +584,7 @@ export function PropertyDetail({
         >
           {confirming ? (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[12.5px]">Remove {p.name}?</span>
+              <span className="text-base">Remove {p.name}?</span>
               <Button variant="destructive" size="sm" onClick={destroy} disabled={pending}>
                 {pending ? "Removing…" : "Yes, remove it"}
               </Button>
@@ -601,7 +593,7 @@ export function PropertyDetail({
               </Button>
             </div>
           ) : (
-            <Button variant="outline" size="sm" onClick={() => setConfirming(true)}>
+            <Button variant="outline" size="sm" className="self-start" onClick={() => setConfirming(true)}>
               <Trash2 className="size-3.5" />
               Remove
             </Button>
@@ -611,7 +603,7 @@ export function PropertyDetail({
 
         <Link
           href="/property"
-          className="flex items-center gap-1.5 self-start text-[12.5px] text-muted-foreground hover:text-foreground"
+          className="flex items-center gap-1.5 self-start text-base text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="size-3.5" />
           All properties
@@ -653,9 +645,9 @@ export function PropertyDetail({
 function Detail({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <dt className="text-[11px] text-muted-foreground">{label}</dt>
+      <dt className="text-sm text-muted-foreground">{label}</dt>
       <dd>{value}</dd>
-      {hint && <dd className="text-[11px] leading-snug text-muted-foreground">{hint}</dd>}
+      {hint && <dd className="text-sm text-muted-foreground">{hint}</dd>}
     </div>
   );
 }

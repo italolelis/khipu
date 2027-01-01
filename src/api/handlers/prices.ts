@@ -16,12 +16,14 @@
 --------------------------------------------------------------------------- */
 import {
   getBenchmark as getBenchmarkOp, getLivePrices as getLivePricesOp, getSecurities as getSecuritiesOp,
-  parseLiveRange, PriceFeedUnavailable, setBenchmark as setBenchmarkOp,
-  setSecuritySymbol as setSecuritySymbolOp, type BenchmarkData, type LivePrices, type SecuritiesData,
+  NO_COMMON_INSTANT, NO_PREVIOUS, parseLiveRange, positionChange, PriceFeedUnavailable, setBenchmark as setBenchmarkOp,
+  setSecuritySymbol as setSecuritySymbolOp, totalChange, type BenchmarkData, type LivePrices, type RangeChange,
+  type SecuritiesData,
 } from "@/services/prices";
 import { ApiProblem } from "../problem";
-import { moneyFigure, money, withheld } from "../figure";
+import { moneyFigure, money, numberFigure, withheld } from "../figure";
 import { need, type Handler } from "../handler-types";
+import { NO_POSITIONS } from "./portfolio";
 import { writeCall, deleted } from "./writes";
 import type { components } from "../generated/openapi";
 
@@ -93,6 +95,30 @@ export const setBenchmark: Handler<"setBenchmark"> = async ({ ctx, query, header
 
 /* ------------------------------- live prices -------------------------------- */
 
+/** `change` and `change_pct`: both known, or both withheld for one reason. */
+function changeToWire(
+  c: RangeChange, currency: string, from = ["market_value", "previous_close"],
+): Pick<S["LivePosition"], "change" | "change_pct"> {
+  if ("withheld" in c) return { change: withheld(c.withheld), change_pct: withheld(c.withheld) };
+  const source = { derivedFrom: from };
+  return { change: moneyFigure(c.amount, currency, source), change_pct: numberFigure(c.pct, source) };
+}
+
+function effectiveToWire(d: LivePrices): Pick<S["LivePrices"],
+  "effective_value" | "effective_previous_close" | "effective_change" | "effective_change_pct" | "effective_points"> {
+  const e = d.effective;
+  const { change, change_pct } = changeToWire(
+    e?.change ?? NO_POSITIONS, d.reporting, ["effective_value", "effective_previous_close"],
+  );
+  return {
+    effective_value: moneyFigure(e?.value ?? NO_POSITIONS, d.reporting),
+    effective_previous_close: moneyFigure(e?.previous ?? NO_POSITIONS, d.reporting),
+    effective_change: change,
+    effective_change_pct: change_pct,
+    effective_points: (e?.points ?? []).map((x) => ({ at: x.t, effective_value: money(x.value, d.reporting) })),
+  };
+}
+
 export function livePricesToWire(d: LivePrices): S["LivePrices"] {
   const m = (v: number) => money(v, d.reporting);
   const latest = d.total.points.at(-1);
@@ -106,17 +132,22 @@ export function livePricesToWire(d: LivePrices): S["LivePrices"] {
       previous_close: p.previous
         ? moneyFigure(p.previous.value, d.reporting)
         : withheld("the feed gave no previous close for this listing"),
+      ...changeToWire(positionChange(p), d.reporting),
       ...(p.session ? { session: p.session } : {}),
       points: p.points.map((x) => ({ at: x.t, price: money(x.price, p.currency), market_value: m(x.value) })),
     })),
-    excluded: d.excluded,
+    /* The key is for the web, which matches on it; the wire names the holding. */
+    excluded: d.excluded.map(({ name, reason }) => ({ name, reason })),
     coins: d.coins,
     market_value: latest
       ? moneyFigure(latest.value, d.reporting)
-      : withheld("no instant has a price for every position that is priced live"),
+      : withheld(NO_COMMON_INSTANT),
     previous_close: d.total.previous !== undefined
       ? moneyFigure(d.total.previous, d.reporting)
-      : withheld("a total previous close needs one for every position priced live, and at least one has none"),
+      : withheld(NO_PREVIOUS),
+    ...changeToWire(totalChange(d.total), d.reporting),
+    points: d.total.points.map((x) => ({ at: x.t, market_value: m(x.value) })),
+    ...effectiveToWire(d),
   };
 }
 

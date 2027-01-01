@@ -25,13 +25,13 @@
 
    A SYNC STARTS ONLY BECAUSE THE READER ASKED (ADR-0017). The page-load trigger
    for Sources and the cadence logic behind it are gone: every caller of `requestSync` is a person pressing
-   Sync (the app bar, a Settings card, the first-sync step) or an agent calling
+   Sync (Sources' heading, a Source's card, the first-sync step) or an agent calling
    `POST /syncs` with the owner's token. Nothing in this file chooses a Source on
    the app's own behalf.
    Freshness is shown, not enforced: each Connection's `lastSyncedAt` is on its
    card, and the baseline names a Source that has gone quiet.
 
-   PRICES FOLLOW THE SOURCES, WHEN ASKED (`withPrices`, the app bar's button). An
+   PRICES FOLLOW THE SOURCES, WHEN ASKED (`withPrices`, Sources' own button). An
    import reads each position's carried value and then replaces the positions, so a
    revaluation landing between the two is overwritten by the value it replaced.
    After every pull has settled the positions are the ones just written, and those

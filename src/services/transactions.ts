@@ -29,6 +29,7 @@ import {
 } from "@/lib/transfers";
 import { rebuildInternalFlagsOf, type InternalFlagUpgrade } from "@/lib/internal-upgrade";
 import { checkPattern } from "@/lib/rules";
+import { today } from "@/lib/clock";
 import { DESCRIPTION_MAX_CHARS, MAX_SPLIT_PARTS, NOTE_MAX_CHARS } from "@/lib/input-bounds";
 import { refile } from "@/lib/refile";
 import { getSplits, setSplits, SplitError } from "@/db/allocations";
@@ -129,6 +130,8 @@ export type TransactionsContext = {
   /** Parts per split transaction; an absent key means "not split". */
   splitParts: Array<[number, number]>;
   span: { first: string | null; last: string | null };
+  /** The server's date, which the list's day headings call Today and Yesterday. */
+  today: string;
 };
 
 export const getTransactionsContext = defineOperation({
@@ -153,6 +156,7 @@ export const getTransactionsContext = defineOperation({
       })),
       splitParts: split.map((r) => [r.transactionId, r.parts]),
       span: await scope.store.reports.transactionSpan(),
+      today: today(),
     };
   },
 });

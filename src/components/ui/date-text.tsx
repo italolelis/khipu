@@ -42,9 +42,11 @@ export function DateFormatProvider({ value, children }: {
 export function Dt({ iso, fallback = "\u2014" }: { iso: string | null | undefined; fallback?: string }) {
   const format = useDateFormat();
   if (!iso) return <>{fallback}</>;
+  /* ONE WORD: a date set in ISO order broke at its hyphen, "2026-12-" on one line and the day
+     on the next. */
   /* The ISO string stays reachable in the tooltip. A reader comparing the screen
      against a bank export needs the machine spelling occasionally. */
-  return <time dateTime={iso} title={iso}>{formatDate(iso, format)}</time>;
+  return <time dateTime={iso} title={iso} className="whitespace-nowrap">{formatDate(iso, format)}</time>;
 }
 
 /**

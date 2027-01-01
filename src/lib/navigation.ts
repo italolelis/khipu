@@ -30,7 +30,7 @@
 import {
   Activity, ArrowLeftRight, Award, Bitcoin, Briefcase, Building2, CalendarDays, ChartPie,
   Coins, Cog, FileUp, HandCoins, KeyRound, Landmark, LayoutDashboard, LineChart,
-  Plug, Receipt, Repeat, Ruler, Scale, ScrollText, SlidersHorizontal, Table2,
+  Plug, Receipt, Repeat, Ruler, Scale, ScrollText, SlidersHorizontal,
   Tags, UserRound, Wallet, ListChecks,
   type LucideIcon,
 } from "lucide-react";
@@ -117,7 +117,7 @@ export const OVERVIEW: NavItem = {
    reads, so the two cannot disagree. */
 export const SOURCES: NavItem = {
   key: "sources",
-  label: "Sources",
+  label: "Accounts",
   href: "/sources",
   status: "ready",
   icon: Landmark,
@@ -136,7 +136,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { key: "budget", href: "/budget", label: "Budget", status: "ready", icon: Wallet,
         blurb: "What you planned to spend, against what a month actually costs." },
       { key: "transactions", label: "Transactions", href: "/transactions", status: "ready", icon: Receipt,
-        blurb: "Every row, searchable — sort them, split them, write rules." },
+        blurb: "Every row, searchable — categorise them, split them, write rules." },
       /* SUBSCRIPTIONS, MEMBERSHIPS AND POLICIES — NOT EVERY RECURRING OUTFLOW.
          This was briefly renamed "Commitments" and broadened, which was the
          wrong correction to the right complaint. A list holding rent, childcare
@@ -178,7 +178,7 @@ export const NAV_GROUPS: NavGroup[] = [
          The blurb says what the section does TODAY. Vesting, a Scenario value and
          the document prefill are ahead of it; promising them in a menu the reader
          can click is the same overclaim as a figure the app cannot defend. */
-      { key: "equity", href: "/equity", label: "Equity", status: "ready", icon: Award,
+      { key: "equity", href: "/equity", label: "Employee equity", status: "ready", icon: Award,
         blurb: "Grants an employer gave you, and how many units they come to. Never part of net worth." },
       /* TAX WAS LAST IN WEALTH (#46) and left core with the Tax pack (#177, ADR-0044). */
     ],
@@ -195,7 +195,7 @@ export const NAV_GROUPS: NavGroup[] = [
  * was a row in the first place — a route with no row has nowhere to list its own
  * nine panels — is answered by its tab strip (`SETTINGS_NAV`), which is drawn
  * under the page title and never needed the rail to hold it. `NAMED_ROUTES` still
- * names it, so the app bar does not go blank on `/settings`.
+ * names it, so the command palette can go there.
  */
 export const SETTINGS_SECTION: NavItem = {
   key: "settings",
@@ -226,16 +226,14 @@ export const NAV_ITEMS: NavItem[] = [
  * than an omission: docs/concepts/design.md § 4 files account surfaces behind one
  * avatar, and a rail row would put the two doors back.
  *
- * IT STILL HAS TO BE NAMEABLE, WHICH IS WHY IT IS DECLARED AT ALL. The app bar's
- * `SectionName` reads the label for "where you are" out of `NAMED_ROUTES` by longest
- * prefix, so a route absent from every list renders an empty heading in the
- * chrome — silently, on the one route this change moved out of Settings, where it
- * had previously read "Settings". Not caught by any test, because nothing asserted
- * that every route the reader can reach has a name.
+ * IT STILL HAS TO BE NAMEABLE, WHICH IS WHY IT IS DECLARED AT ALL. A route absent from
+ * every list is one the palette cannot find and nothing says so. It happened once, on
+ * the one route this change moved out of Settings: the top bar of the time named a page
+ * from this list and showed an empty heading there.
  */
 export const ACCOUNT_SECTION: NavItem = {
   key: "account",
-  label: "Account",
+  label: "Profile",
   href: "/account",
   status: "ready",
   icon: UserRound,
@@ -243,13 +241,14 @@ export const ACCOUNT_SECTION: NavItem = {
 };
 
 /**
- * Every route the chrome can name, which is a longer list than the rail draws.
+ * Every route the chrome can name, which is a longer list than the rail draws. The
+ * command palette's sections are this list.
  *
  * SEPARATE FROM `NAV_ITEMS` IN BOTH DIRECTIONS. The rail must not draw Settings or
- * Account — they are behind the avatar — and the app bar must not go blank on them.
- * Two lists with one purpose each, rather than one list doing neither job properly.
+ * Account — they are behind the avatar — and the palette must still find them. Two lists
+ * with one purpose each, rather than one list doing neither job properly.
  */
-export const NAMED_ROUTES: NavItem[] = [...NAV_ITEMS, SETTINGS_SECTION, ACCOUNT_SECTION];
+export const NAMED_ROUTES: NavItem[] = [...NAV_ITEMS, ACCOUNT_SECTION, SETTINGS_SECTION];
 
 /* --- THE FRAME (#102): the avatar menu's destinations and the rail's counts. One
    delimited block, because other tickets edit this file at the same time. ---------
@@ -274,17 +273,24 @@ export type RailCountSlot = keyof RailCounts;
 
 /** The tone a rail text is set in: a count reads as a quantity, a staleness as a warning. */
 export type RailTextTone = "muted" | "warn";
-/** What the rail, the sheet and the top bar print beside a row: its words and the tone they take. */
-export type RailText = { text: string; tone: RailTextTone };
+/** What the rail, the sheet and the phone's header print beside a row: its words and the tone they take. */
+export type RailText = {
+  text: string;
+  tone: RailTextTone;
+  /** What the sidebar prints instead, when `text` leaves a 216px row no room for its own name. */
+  short?: string;
+};
 
 /**
  * How each slot reads. A count says how many; a staleness says it in a word, in
  * the warning tone, because "1" beside Sources would be a number with no meaning.
  * Tone names come from `components/ui/tone.ts`; the colour is chosen there.
  */
-export const RAIL_COUNT_SLOTS: Record<RailCountSlot, { tone: RailTextTone; text: (n: number) => string }> = {
+export const RAIL_COUNT_SLOTS: Record<RailCountSlot, {
+  tone: RailTextTone; text: (n: number) => string; short?: (n: number) => string;
+}> = {
   review: { tone: "muted", text: (n) => String(n) },
-  stale: { tone: "warn", text: (n) => `${n} stale` },
+  stale: { tone: "warn", text: (n) => `${n} out of date`, short: (n) => `${n} old` },
 };
 
 /**
@@ -318,8 +324,8 @@ export function railCount(
   if (!slot) return null;
   const n = counts[slot];
   if (!n || n <= 0) return null;
-  const { tone, text } = RAIL_COUNT_SLOTS[slot];
-  return { text: text(n), tone };
+  const { tone, text, short } = RAIL_COUNT_SLOTS[slot];
+  return { text: text(n), tone, ...(short ? { short: short(n) } : {}) };
 }
 /* --- end THE FRAME --- */
 
@@ -332,7 +338,7 @@ export function railCount(
    group is not a destination; it opens a sheet listing `group.items`, so a
    section added to a group appears in the sidebar and in the sheet from the same
    edit, and there is no second list to forget. Sources is not here, and not an
-   omission: it is the top bar's status link (`sourcesStatus`), and Settings and
+   omission: it is the phone header's status link (`sourcesStatus`), and Settings and
    Account are behind the avatar (`AVATAR_MENU`).
 
    FIVE AT MOST, which is a test (`bottom-bar.test.ts`) rather than a hope: a bar
@@ -358,7 +364,7 @@ export const inItem = (item: NavItem, pathname: string) =>
   item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
 
 /**
- * What the top bar's Sources link says, from the count the frame already loaded.
+ * What the phone header's Sources link says, from the count the frame already loaded.
  *
  * NOT A SECOND FRESHNESS COMPUTATION: `counts.stale` is `staleSourceFreshness`'s
  * answer, the figure the Sources hero and the sidebar's count read, so the three
@@ -420,7 +426,8 @@ export type SubSection = {
    * component ever needs to hand one of these downward, it hands the KEY.
    */
   icon: LucideIcon;
-  /** One line, shown on the page beside the reading it names. */
+  /** One line saying what the reading answers: the tab's tooltip, and the line under a
+      Settings panel's heading. */
   blurb: string;
   /**
    * Sits behind the strip's "More" menu instead of being a tab of its own (ADR-0038).
@@ -469,76 +476,52 @@ export type SubNav = {
 };
 
 /**
- * Portfolio's eight readings.
+ * Portfolio's seven readings.
  *
- * SEVEN BECAUSE FIVE WAS STILL THE LONGEST ROUTE IN THE APP, measured at 1440×900
- * against the real database after the rail shipped:
+ * HOLDINGS IS ONE READING AGAIN (ADR-0048), and `?view=holdings` a link that works again. It was
+ * split into Allocation and Positions when it measured 2.8 screens at 1440×900, 1,461px of that the
+ * table. What made it long was a donut, two warning cards and fifty rows a page, not two questions:
+ * "what do I own" is the shape and the rows that make it. With a ranked list for the shape and 25
+ * rows a page the two fit one tab, and the shape is still first.
  *
- *     Realised   3.8 screens    Holdings   2.8 screens    Returns  2.8 screens
+ * WHAT STAYS APART, AND WHY:
  *
- * against the 2.5-screen budget docs/concepts/design.md sets and only the overview is tested
- * against. Two of those three were one reading answering several questions, which
- * is the same defect the route itself had before it was split into five — a split
- * fixes the level it is applied at and says nothing about the level below.
+ *   Returns and By month. The matrix is the densest thing in the app and its most detailed reading
+ *   of one index: fifteen columns, the widest table there is, and the one the frame's breakpoint
+ *   was derived from. It earns its own address more than anything else on this route.
  *
- * WHAT CAME APART, AND WHAT DELIBERATELY DID NOT:
+ *   Risk stays INSIDE Returns, against the pattern. Drawdown and volatility are properties of the
+ *   line they sit under, and a Risk reading would be three tiles describing a curve on a different
+ *   screen.
  *
- *   Holdings → Allocation + Positions. "Where is the money" and "what are the
- *   twenty-four rows" are different questions, and the second was 1,461px of the
- *   view's 2,498. The original argued allocation belonged above the table, and it
- *   was right about ORDER — a reader met their portfolio as a list of complaints
- *   about it before that fix. Order is not co-location: the allocation bar answers
- *   at a glance and the table is what you open when the glance was not enough.
- *
- *   Returns → Returns + By month. The matrix is the densest thing in the app and
- *   its most detailed reading of one index — fifteen columns, and the widest table
- *   in the app, which is the table the frame's whole breakpoint was derived from.
- *   It earns its own address more than anything else on this route.
- *
- *   Risk stays INSIDE Returns, against the pattern. Drawdown and volatility are
- *   properties of the line they sit under — "beside the shape they describe" is the
- *   reason they were put in that card — and a Risk reading would be three tiles
- *   describing a curve on a different screen.
- *
- *   AND THE KEYS CHANGED, so `?view=holdings` is a link nobody can honour any more.
- *   `subActive` lands it on the first reading rather than on a page with a hero and
- *   no body, which is the documented fallback and the right one — but it is a silent
- *   redirect, so it is recorded here rather than left for someone to discover. The
- *   two halves of the old Holdings are `allocation` and `positions`; nothing outside
- *   this repo had the old link.
- *
- *   Realised stays one reading, and it is still the longest. Its length was a page
- *   of table — fifty rows at 55px — and not several questions, so the honest fix
- *   was the page size rather than a split: `DEFAULT_PAGE_SIZE` is 25 now and the
- *   view measures 2.8 screens. Splitting a record of sales into two records of
+ *   Realised stays one reading. Its length was a page of table and not several questions, so the
+ *   fix was the page size (`DEFAULT_PAGE_SIZE`). Splitting a record of sales into two records of
  *   sales would have been inventing a question to match a measurement.
  */
 export const PORTFOLIO_VIEWS: SubSection[] = [
-  { key: "allocation", label: "Allocation", icon: ChartPie,
-    blurb: "How the money is spread — by asset class, region or broker." },
-  { key: "positions", label: "Positions", icon: Table2,
-    blurb: "Every holding, what it cost, what it is worth, and its weight in the whole." },
-  /* THE SESSION IN PROGRESS, and not the first reading because it polls a
-     throttled feed once a minute — opening Portfolio should not start that.
-     Its own address because "how is it doing today" is a question a reader
-     arrives with and nothing else here answers: every other reading is built
-     from closes. Coins are not in it; they stream on Crypto. */
-  { key: "today", label: "Today", overflow: true, icon: Activity,
-    blurb: "Your securities through today's session, at prices that say when they traded." },
+  { key: "holdings", label: "Holdings", icon: ChartPie,
+    blurb: "What you own, what it cost, what it is worth, and how it is spread." },
   { key: "returns", label: "Returns", icon: LineChart,
     blurb: "What the investments did, time-weighted, against money paid in and a benchmark." },
+  { key: "income", label: "Dividends", icon: Coins,
+    blurb: "Dividends received, and what the held positions are expected to pay." },
   { key: "months", label: "By month", overflow: true, icon: CalendarDays,
     blurb: "Every month since inception, and what each year did — the same index the curve is drawn from, decomposed." },
-  { key: "income", label: "Income", icon: Coins,
-    blurb: "Dividends received, and what the held positions are expected to pay." },
+  { key: "realised", label: "Realised gains", overflow: true, icon: HandCoins,
+    blurb: "Sales, what each one made against the lots it consumed, and the net." },
+  /* THE SESSION IN PROGRESS, and not the first reading because it polls a
+     throttled feed every thirty seconds — opening Portfolio should not start that.
+     Its own address because "how is it doing today" is a question a reader
+     arrives with and nothing else here answers: every other reading is built
+     from closes. Securities and coins together. */
+  { key: "today", label: "Today", overflow: true, icon: Activity,
+    blurb: "Your securities and coins through the day, at prices that say when they traded or were read." },
   /* A READING, NOT A PLACE. Crypto is already inside every figure on the hero —
-     the total, the allocation bar, the concentration pair — so a sibling page
+     the total, the allocation, the top three — so a sibling page
      would need a second hero quoting a number that overlaps the first. What it
      adds is a quantity in coin units under a heading that does not say "Shares". */
   { key: "crypto", label: "Crypto", overflow: true, icon: Bitcoin,
     blurb: "Coins held, in coin units, with what they cost and what they are worth now." },
-  { key: "realised", label: "Realised", overflow: true, icon: HandCoins,
-    blurb: "Sales, what each one made against the lots it consumed, and the net." },
 ];
 
 /**
@@ -607,8 +590,8 @@ export const PORTFOLIO_NAV: SubNav = {
   /* ON THE PATH CARRIER (ADR-0030, khipu-private#410). The argument for `query` was that the
      readings were one dataset drawn eight ways, so a route per reading would pay
      the 331ms performance walk to change a `div`. They are not one dataset: each
-     reading reads only what it draws (see `getPortfolioPage`), and Allocation and
-     Positions need no analysis beyond the holdings. The only filter, `?year=` and
+     reading reads only what it draws (see `getPortfolioPage`), and Holdings
+     needs no analysis beyond the holdings. The only filter, `?year=` and
      `?page=` on Realised, belongs to that tab alone, so nothing is carried. */
   carry: [], items: PORTFOLIO_VIEWS,
 };
@@ -633,7 +616,7 @@ export const SETTINGS_NAV: SubNav = {
  * to Profile rather than drawing an empty tab, and the page is the one that knows.
  */
 export const ACCOUNT_VIEWS: SubSection[] = [
-  { key: "profile", label: "Profile", icon: UserRound,
+  { key: "profile", label: "Your details", icon: UserRound,
     blurb: "Your name and email, as Khipu has them on file." },
   { key: "security", label: "Sign-in & security", icon: KeyRound,
     blurb: "How you get in: passkeys, password, Google, and the second step." },
@@ -648,7 +631,7 @@ export const ACCOUNT_VIEWS: SubSection[] = [
 ];
 
 export const ACCOUNT_NAV: SubNav = {
-  section: "account", label: "Account", path: "/account",
+  section: "account", label: "Profile", path: "/account",
   carry: [], items: ACCOUNT_VIEWS,
 };
 
@@ -724,7 +707,7 @@ export const EQUITY_VIEWS: SubSection[] = [
 ];
 
 export const EQUITY_NAV: SubNav = {
-  section: "equity", label: "Equity", path: "/equity",
+  section: "equity", label: "Employee equity", path: "/equity",
   /* THE FIRST SECTION ON THE PATH CARRIER (ADR-0030). `/equity` is Grants and
      `/equity/employers` is Employers, each its own server render computing only
      what it shows. `?employer=` filters Grants alone, so nothing is carried. */
@@ -744,9 +727,9 @@ export const EQUITY_NAV: SubNav = {
  */
 export const TRANSACTIONS_VIEWS: SubSection[] = [
   { key: "all", label: "All", icon: Receipt,
-    blurb: "Every row, searchable and filterable: sort them, split them, write rules." },
-  { key: "review", label: "Review", icon: ListChecks,
-    blurb: "What has no Category yet, a merchant at a time: file it by hand, or file it for good with a rule." },
+    blurb: "Every row, searchable and filterable: categorise them, split them, write rules." },
+  { key: "review", label: "To categorise", icon: ListChecks,
+    blurb: "What has no Category yet, a merchant at a time: categorise it by hand, or for good with a rule." },
   /* A RULE LIVES BESIDE THE QUEUE IT EMPTIES (ADR-0038). This was Settings' second
      panel; a Rule written from Review is now one tab from the rows it filed. THE
      BLURB IS THE OLD PANEL'S, pointer and all: "what each should cost is set under
@@ -778,7 +761,7 @@ export const CASHFLOW_VIEWS: SubSection[] = [
     blurb: "One closed month: what came in, where it went, and what is left over." },
   { key: "trend", label: "Trend", icon: LineChart,
     blurb: "The closed months in a row: income against what went out, month by month." },
-  { key: "committed", label: "Committed", icon: Repeat,
+  { key: "committed", label: "Upcoming", icon: Repeat,
     blurb: "What is already spoken for in the months ahead, from the contracts you have recorded." },
 ];
 
@@ -794,15 +777,15 @@ export const CASHFLOW_NAV: SubNav = {
  * by hand, and the credentials Khipu fetches with on its own. Getting data in is one
  * section, and the three are the three ways it arrives.
  *
- * THE FIRST TAB IS CALLED ACCOUNTS, NOT SOURCES. A strip reading "Sources, Import,
- * Connections" under a heading that says Sources reads as the section naming itself;
- * the page is the table of every account with its Route and latest day.
+ * THE READER SEES "ACCOUNTS"; THE CODE, THE ROUTE AND THE API SAY SOURCES (ADR-0049). People
+ * look for their accounts, and a Source is the glossary's word for where one comes from. The
+ * first tab is All accounts, so the strip does not name its own section.
  *
  * NOTHING IS CARRIED. The accounts table's paging and filters are its own, and a
  * parameter one tab reads and another ignores is a filter that silently does nothing.
  */
 export const SOURCES_VIEWS: SubSection[] = [
-  { key: "accounts", label: "Accounts", icon: Landmark,
+  { key: "accounts", label: "All accounts", icon: Landmark,
     blurb: "Every account, how its data arrives and how fresh it is." },
   { key: "import", label: "Import", icon: FileUp,
     blurb: "Bring a statement in, and read what the last one did." },
@@ -811,7 +794,7 @@ export const SOURCES_VIEWS: SubSection[] = [
 ];
 
 export const SOURCES_NAV: SubNav = {
-  section: "sources", label: "Sources", path: "/sources",
+  section: "sources", label: "Accounts", path: "/sources",
   carry: [], items: SOURCES_VIEWS,
 };
 /* ---- Sources' readings: end ---- */
@@ -927,18 +910,19 @@ export function subActive(nav: SubNav, raw: string | null | undefined): string {
 
    A permanent rail is width taken off the widest table, so the question "at what
    viewport must the rail give the width back?" has an answer that can be
-   measured rather than chosen. It was measured with Playwright against the real
-   database, by squeezing each candidate into a viewport too narrow for it and
-   reading what its scroll container had to hold:
+   measured rather than chosen. It was measured with Playwright, by squeezing each
+   candidate into a viewport too narrow for it and reading what its scroll container
+   had to hold:
 
-     returns matrix   min-content 814px   fifteen columns, none of them droppable
-     transactions     min-content 811px   five columns, two dropped below `sm`
+     returns matrix   min-content 738px   fifteen columns, none of them droppable
+     positions        min-content 649px   five columns, one dropped below `sm`
 
-   So the returns matrix is the widest thing in the app by three pixels, and it
-   is the one that decides. Around it the content column costs a fixed 106px —
-   56px of `main` padding at `sm` and above, and 50px of `Section` card padding —
-   which is what makes the arithmetic below add up to a breakpoint rather than to
-   a guess.
+   So the returns matrix is the widest thing in the app, and it is the one that
+   decides. It was 814 before ADR-0048, in a wider face with a wider cell. The
+   transactions table was second and now fits any width: its cells truncate. Around
+   the matrix the content column costs a fixed 80px, `main`'s padding at `lg` and
+   above (no card draws a padding of its own any more), which is what makes the
+   arithmetic below add up to a breakpoint rather than to a guess.
 
    THE NUMBERS ARE DUPLICATED IN `globals.css`, because a media query cannot read
    a TypeScript constant and cannot take a `var()`. That duplication is held by
@@ -946,11 +930,11 @@ export function subActive(nav: SubNav, raw: string | null | undefined): string {
    alternative was one source of truth that the CSS quietly disagreed with.
 --------------------------------------------------------------------------- */
 /** Min-content width of the widest table in the app — the returns matrix. */
-const WIDEST_TABLE = 814;
-/** `main`'s padding plus the card's, either side, in px. */
-const CONTENT_CHROME = 106;
+const WIDEST_TABLE = 738;
+/** `main`'s padding, either side, in px. */
+const CONTENT_CHROME = 80;
 /** The rail with labels, in px. */
-const RAIL_OPEN = 240;
+const RAIL_OPEN = 216;
 
 export const FRAME = {
   railOpen: RAIL_OPEN,
@@ -964,7 +948,7 @@ export const FRAME = {
    * DERIVED, not chosen beside the measurements. At exactly this width the matrix
    * fits beside an open rail with nothing to spare; one pixel narrower and it
    * starts losing columns to a horizontal scroll. Written as the sum rather than
-   * as 1160 so that widening the rail moves it.
+   * as 1034 so that widening the rail moves it.
    */
   breakpoint: WIDEST_TABLE + CONTENT_CHROME + RAIL_OPEN,
   /**

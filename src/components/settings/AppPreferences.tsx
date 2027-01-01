@@ -32,9 +32,9 @@ const TABS: Array<[string, string]> = [
    (`ui/switch.tsx`), and the status at the foot says it was written.
 
    TWO SETTINGS THAT USED TO BE HERE ARE NOT, ON PURPOSE:
-   - Privacy mode is the eye in the app bar. Two controls for one setting had to
-     share a context to stop disagreeing (khipu-private#376), and the eye is the one you reach
-     for as a screen share starts. One control, where it is used.
+   - Privacy mode is "Hide amounts" in the account menu. Two controls for one setting had
+     to share a context to stop disagreeing (khipu-private#376), and the menu is on every
+     page, which is where you are as a screen share starts. One control, where it is used.
    - Compact numbers is stored and served by the API, and no formatter reads it
      (ROADMAP § 4). A switch that claims an effect it does not have is the exact
      failure privacy mode was (khipu-private#369). It comes back when the formatter honours it.
@@ -135,7 +135,7 @@ export function AppPreferences({ preferences, currency: storedCurrency }: {
         </Rows>
       </Group>
 
-      <p role="status" aria-live="polite" className="-mt-3 min-h-5 text-[12px] text-muted-foreground">
+      <p role="status" aria-live="polite" className="-mt-3 min-h-5 text-sm text-muted-foreground">
         {status?.state === "saving" || (pending && status?.state !== "error") ? (
           <span className="inline-flex items-center gap-1.5">
             <Loader2 className="size-3 animate-spin motion-reduce:animate-none" aria-hidden /> Saving…
@@ -184,10 +184,10 @@ function Row({ title, description, more, stack = false, children }: {
       stack ? "flex-col sm:flex-row sm:items-center sm:justify-between" : "items-center justify-between")}>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-          <span id={titleId} className="text-[13px] font-medium">{title}</span>
+          <span id={titleId} className="text-base font-medium">{title}</span>
           {more && <Info label={title}>{more}</Info>}
         </div>
-        <p id={descId} className="mt-0.5 text-[12px] leading-snug text-muted-foreground">{description}</p>
+        <p id={descId} className="mt-0.5 text-sm text-muted-foreground">{description}</p>
       </div>
       <div className="shrink-0">{children(titleId, descId)}</div>
     </div>
@@ -200,7 +200,7 @@ function Select({ labelledBy, value, onChange, children }: {
   return (
     <select aria-labelledby={labelledBy} value={value} onChange={(e) => onChange(e.target.value)}
       className={cn(
-        "w-full rounded-lg border border-border bg-background px-3 py-1.5 text-[13px] sm:w-56",
+        "w-full rounded-lg border border-border bg-background px-3 py-1.5 text-base sm:w-56",
         "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
       )}>
       {children}

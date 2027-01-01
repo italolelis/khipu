@@ -16,6 +16,9 @@
    a count of nothing is zero. `target_months` and the two rates are the owner's
    settings, plain numbers by design: they are inputs, not measurements.
 
+   `daily_spent` IS ON ONE MONTH ONLY (#223): a range would pay a read for
+   thirty-six months of days nobody draws.
+
    AN UNKNOWN MONTH IS 404, where the page falls back to the latest: a person
    hand-editing a URL is better served by a real month than an empty page, an
    agent that asked for March must not be handed April under March's name.
@@ -24,6 +27,7 @@ import {
   getCashflow as getCashflowOp, getCashflowMonths as getCashflowMonthsOp,
   getCashPosition as getCashPositionOp, getSignals as getSignalsOp, unconvertedTransfers, type MonthFigures, type OwnTransfers,
 } from "@/services/cashflow";
+import type { DailySpent } from "@/lib/daily-spent";
 import type { Signal } from "@/lib/signals";
 import { ApiProblem } from "../problem";
 import { money, moneyFigure, numberFigure, type DomainFigure, type Withhold } from "../figure";
@@ -39,16 +43,33 @@ export function unconvertedToWire(t: OwnTransfers | undefined) {
     : { unconverted: 0 };
 }
 
-/** One month in full: what `GET /cashflow-months/{month}` answers, and what a range carries per month. */
+/** One sentence or two on the wire: where the month came from, then what is missing from it. */
+const coverageNote = (p: { builtFrom?: string; coverageNote?: string }) =>
+  [p.builtFrom, p.coverageNote].filter(Boolean).join(" ") || null;
+
+function dailyToWire({ series, typical }: DailySpent, currency: string) {
+  const status = <D>(s: { days: D[] } | { withheld: string }) => "withheld" in s
+    ? { status: "WITHHELD" as const, reason: s.withheld, days: [] }
+    : { status: "KNOWN" as const, days: s.days };
+  const own = status<{ date: string; spent: number }>(series);
+  const usual = status<{ day: number; spent: number }>(typical);
+  return {
+    ...own,
+    days: own.days.map((d) => ({ date: d.date, spent: money(d.spent, currency) })),
+    typical_month: { ...usual, days: usual.days.map((d) => ({ day: d.day, spent: money(d.spent, currency) })) },
+  };
+}
+
+/** One month in full: what a range carries per month, and `GET /cashflow-months/{month}` with `daily_spent` added. */
 function monthToWire({ period: p, metrics: m, variance, currency: cur }: MonthFigures) {
   return {
-    id: p.id, label: p.label, coverage: coverage(p.coverage), coverage_note: p.coverageNote ?? null,
+    id: p.id, label: p.label, coverage: coverage(p.coverage), coverage_note: coverageNote(p),
     derived: p.derived, base_currency: cur,
     net_income: moneyFigure(p.netIncome, cur),
     spending: {
       fixed: moneyFigure(m.fixed, cur), invest: moneyFigure(m.invest, cur),
       variable: moneyFigure(m.variable, cur), total: moneyFigure(m.spend, cur),
-      surplus: moneyFigure(m.surplus, cur),
+      spent: moneyFigure(m.spent, cur), surplus: moneyFigure(m.surplus, cur),
     },
     savings_rate: numberFigure(m.savingsWithheld ? { withheld: m.savingsWithheld } : m.savingsRate),
     net_sales: money(p.netSales ?? 0, cur),
@@ -76,7 +97,7 @@ export const getCashflowMonths: Handler<"getCashflowMonths"> = async ({ ctx, que
     body: {
       items: months.map((m) => ({
         id: m.id, label: m.label, coverage: coverage(m.coverage),
-        coverage_note: m.coverageNote ?? null, derived: m.derived,
+        coverage_note: coverageNote(m), derived: m.derived,
         ...(m.figures ? { figures: monthToWire(m.figures) } : {}),
       })),
     },
@@ -84,10 +105,17 @@ export const getCashflowMonths: Handler<"getCashflowMonths"> = async ({ ctx, que
 };
 
 export const getCashflow: Handler<"getCashflow"> = async ({ ctx, path }) => {
-  const c = await getCashflowOp(need(ctx), { month: path.month, lean: true });
+  const c = await getCashflowOp(need(ctx), { month: path.month, lean: true, daily: true });
   const { period: p, metrics } = c;
   if (!p || !metrics || p.id !== path.month) throw new ApiProblem("not-found", "There is no cashflow for that month.");
-  return { status: 200, body: monthToWire({ period: p, metrics, variance: c.variance, currency: c.data.meta.currency }) };
+  const currency = c.data.meta.currency;
+  return {
+    status: 200,
+    body: {
+      ...monthToWire({ period: p, metrics, variance: c.variance, currency }),
+      ...(c.daily ? { daily_spent: dailyToWire(c.daily, currency) } : {}),
+    },
+  };
 };
 
 export const signalToWire = (sig: Signal, currency: string) => ({

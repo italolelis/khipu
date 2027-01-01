@@ -498,7 +498,9 @@ test.describe("routes", () => {
     await page.goto("/settings");
     await rail(page).getByRole("link", { name: "Transactions", exact: true }).click();
     await page.waitForURL(/\/transactions$/);
-    await expect(page.getByRole("heading", { name: "Transactions" })).toBeVisible();
+    /* THE TABS, because the page's heading is its figure's name and that follows the queue:
+       "Left to sort" while there are rows in it, the count of the ledger when there are none. */
+    await expect(page.getByRole("navigation", { name: "Transactions readings" })).toBeVisible();
   });
 
   test("the add-transaction dialog opens, and guards the sign", async ({ page }) => {
@@ -516,11 +518,11 @@ test.describe("routes", () => {
     await expect(dialog.getByRole("button", { name: "Add", exact: true })).toBeDisabled();
   });
 
-  test("a token is created on /account, shown once, listed, and revoked @mutates", async ({ page }) => {
+  test("a token is created on its own tab, shown once, listed, and revoked @mutates", async ({ page }) => {
     /* ADR-0010. Runs with auth off (the preview env), which is the mode where
-       /account is reachable without a sign-in and a token can still be minted.
+       Account is reachable without a sign-in and a token can still be minted.
        The secret must be on screen right after creation and nowhere after a reload. */
-    await page.goto("/account");
+    await page.goto(subHref(ACCOUNT_NAV, "tokens"));
     await page.getByRole("button", { name: "Create a token" }).click();
     await page.getByLabel("Token name").fill("smoke token");
     await page.getByRole("button", { name: "Create token" }).click();
@@ -621,14 +623,14 @@ test.describe("routes", () => {
 
   test("Sources' tabs are routes: Accounts, Import and Connections, in the strip under the title (#116)", async ({ page }) => {
     await page.goto("/sources");
-    const tabs = page.getByRole("navigation", { name: "Sources readings" });
+    const tabs = page.getByRole("navigation", { name: "Accounts readings" });
     await expect(tabs.getByRole("link")).toHaveText(SOURCES_NAV.items.map((i) => i.label));
     await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);
     await tabs.getByRole("link", { name: "Connections", exact: true }).click();
     await page.waitForURL(/\/sources\/connections$/);
     await expect(tabs.getByRole("link", { name: "Connections", exact: true })).toHaveAttribute("aria-current", "page");
     // The rail keeps ONE row, marked, whichever tab is open: a tab is not a rail row.
-    await expect(rail(page).getByRole("link", { name: "Sources", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(rail(page).getByRole("link", { name: "Accounts", exact: true })).toHaveAttribute("aria-current", "page");
   });
 
   /* SETTINGS USED TO BE A DEAD END. The app bar's middle slot held either the
@@ -798,8 +800,8 @@ test.describe("overview", () => {
     /* SETTLE BEFORE DECIDING (see `settled`): `isVisible` answers for the instant it
        is asked, and at DOMContentLoaded the route is still streaming behind its
        loading shell. Asked then, an EMPTY database answered "not empty", the guard
-       let the test run, and "the tiles beside the score" failed on a page that has
-       no tiles: reliably on the phone project, whose first paint is later. Wait for
+       let the test run, and a test of the tiles this page then had failed on a page
+       with none: reliably on the phone project, whose first paint is later. Wait for
        either outcome, the empty card or the score's own label, and only then ask. */
     await settled(page, /Nothing here yet|Financial health/);
     const empty = await page.getByText("Nothing here yet").isVisible().catch(() => false);
@@ -898,8 +900,8 @@ test.describe("overview", () => {
     await months.nth(1).click();
     await page.getByRole("button", { name: "Apply" }).click();
     await expect(page).toHaveURL(/[?&]from=\d{4}-\d{2}&to=\d{4}-\d{2}/);
-    await expect(flow.locator('[data-slot="flow-term"][aria-busy="true"]')).toHaveCount(0);
-    await expect(flow.locator('[data-slot="stat"]').first()).toBeVisible();
+    await expect(flow.locator('[aria-busy="true"]')).toHaveCount(0);
+    await expect(flow.locator('[data-slot="hero-value"]')).toBeVisible();
     expect(trips, "a timeframe re-rendered the whole page instead of asking for its window").toBe(0);
     expect(windows, "each pick asks for exactly one window").toBe(2);
 
@@ -908,24 +910,6 @@ test.describe("overview", () => {
     const score = await page.locator('[data-slot="score-value"]').innerText();
     await page.reload();
     await expect(page.locator('[data-slot="score-value"]')).toHaveText(score);
-  });
-
-  test("the tiles beside the score are one height in each row, whatever their notes @responsive", async ({ page }) => {
-    /* A TILE'S NOTE MAY RUN TO ONE LINE OR TWO, and the row must not show it: the
-       first version left a one-line tile shorter than its neighbour, and the owner
-       saw it on screen before anything here did. Rows are found by their top edge,
-       so this holds two by two beside the score and in one row of four alike. */
-    const tiles = page.locator('[data-slot="hero-card"] [data-slot="flow-term"]');
-    await expect(tiles.first()).toBeVisible();
-    const boxes = await tiles.evaluateAll((els) => els.map((e) => {
-      const r = e.querySelector('[data-slot="stat"]')!.getBoundingClientRect();
-      return { top: Math.round(r.top), height: Math.round(r.height) };
-    }));
-    test.skip(boxes.length < 2, "the money flow is withheld in this data");
-    const rows = Map.groupBy(boxes, (b) => b.top);
-    for (const [top, row] of rows) {
-      expect(new Set(row.map((b) => b.height)).size, `the tiles in the row at y=${top} differ in height`).toBe(1);
-    }
   });
 
   /* The ranked signal rows (expand, value order, "Take me there") were Insights' `SignalRow`
@@ -993,8 +977,32 @@ test.describe("navigation", () => {
     test.skip(bare, "no trade history imported — nothing to chart");
     await expect(page.getByText("Time-weighted return")).toBeVisible();
     await expect(page.getByText("Value and money paid in")).toBeVisible();
-    await expect(page.getByText("Growth, rebased to 100")).toBeVisible();
-    expect(await page.locator("svg path[stroke-width='2']").count()).toBeGreaterThan(1);
+    /* TWO CHARTS, EACH WITH A DRAWN LINE. Counted by the charts' own line labels
+       (`data-line`), which arrive with the page, and by a path of real length: a label
+       over an empty plot would satisfy the first alone. */
+    expect(await page.locator("[data-line]").count(), "fewer than two lines are named").toBeGreaterThan(1);
+    const drawn = await page.locator("main svg path").evaluateAll(
+      (els) => els.filter((e) => (e as SVGPathElement).getTotalLength() > 100).length);
+    expect(drawn, "a chart has no line in it").toBeGreaterThan(1);
+  });
+
+  test("tiles in one row are one height, whatever their notes @responsive", async ({ page }) => {
+    /* A TILE'S NOTE MAY RUN TO ONE LINE OR TWO, and the row must not show it: a one-line
+       tile was once left shorter than its neighbour, and the owner saw it on screen before
+       anything here did. Rows are found by their top edge, so this holds for a row of four
+       and for a list on a phone alike. On Returns, whose three tiles have the notes most
+       unlike each other; the Overview, where this began, has no tiles now (ADR-0048). */
+    await page.goto("/portfolio/returns");
+    await page.waitForLoadState("domcontentloaded");
+    await settled(page, /Time-weighted return|No return history yet|No holdings yet/);
+    const boxes = await page.locator('[data-slot="stat"]').evaluateAll((els) => els.map((e) => {
+      const r = e.getBoundingClientRect();
+      return { top: Math.round(r.top), height: Math.round(r.height) };
+    }));
+    test.skip(boxes.length < 2, "no trade history imported — no row of tiles to measure");
+    for (const [top, row] of Map.groupBy(boxes, (b) => b.top)) {
+      expect(new Set(row.map((b) => b.height)).size, `the tiles in the row at y=${top} differ in height`).toBe(1);
+    }
   });
 
   test("the monthly matrix agrees with itself, and leaves blanks blank @responsive", async ({ page }) => {
@@ -1041,20 +1049,11 @@ test.describe("navigation", () => {
     const matrix = page.locator('[data-slot="card"]').filter({ hasText: "Monthly returns" });
     test.skip(!(await matrix.first().isVisible()), "no trade history imported — no months to show");
 
-    /* SCOPE, ON THE TABLE, IN WORDS — and it matters MORE now that the table has a
-       screen of its own, not less. The two scopes used to share one view: the charts
-       were moved by a chart range and this was not, so the table had to say which
-       it was. On its own screen a reader arrives with no range control in sight and could
-       reasonably assume the last one they touched still applies. It says so either
-       way, which is why this assertion stayed here while the two below it moved to
-       the Returns view where their subjects now live. */
-    await expect(matrix).toContainText("since inception");
-    /* NOT `toContainText("not")`, which was the first version of this line and
-       proved nothing — a substring match that "cannot" and "nothing" both satisfy.
-       The claim is that the table disclaims a control on ANOTHER screen, so the
-       assertion has to be the disclaimer. */
-    await expect(matrix, "the table no longer disclaims the Returns chart range")
-      .toContainText(/not.{0,20}moved by that view/s);
+    /* SCOPE, ON THE TABLE, IN WORDS. The charts on Returns follow a range and this does not,
+       and a reader arriving here could assume the last range they touched still applies. The
+       heading says which it is; it used to say which it was not, about a control on
+       another tab. */
+    await expect(matrix.getByText("Monthly returns, since inception")).toBeVisible();
 
     const rows = matrix.locator("tbody tr");
     expect(await rows.count(), "no year rows").toBeGreaterThan(0);
@@ -1169,14 +1168,11 @@ test.describe("navigation", () => {
     test.skip(!(await risk.first().isVisible()), "no trade history imported — no risk to report");
     await expect(risk).toHaveCount(2);
 
-    /* THE TWO SCOPES ON THIS SCREEN, and these assertions moved here from the matrix
-       test when the matrix moved to its own reading. The tiles beside the chart say
-       the chart range does not move them; the one figure it DOES move — the benchmark
-       badge — names the window it used. Both are statements about THIS view, and
-       asserting them from a test whose subject is a table on another screen was only
-       ever an accident of them having shared one. */
-    await expect(page.getByText(/chart range reshapes the curve/)).toBeVisible();
-    await expect(page.getByText(/(ahead of|behind).*over the whole history/)).toBeVisible();
+    /* THE TWO SCOPES ON THIS SCREEN. The risk figures have a section of their own that says
+       the range does not move them, and the one figure it DOES move, the comparison with the
+       benchmark, names the window it used, in its heading. */
+    await expect(page.getByText(/Since your first trade, whatever range the charts show/)).toBeVisible();
+    await expect(page.getByText(/^(Ahead of|Behind) .* over the whole history$/)).toBeVisible();
 
     const lines = await risk.allInnerTexts();
     let label = "";
@@ -1235,7 +1231,9 @@ test.describe("navigation", () => {
        asking why, not a silent pass. */
     const worst = page.getByText(/Worst day/).first();
     await expect(worst).toBeVisible();
-    const line = await worst.evaluate((el) => el.closest("div")!.textContent ?? "");
+    // The line is a paragraph of its own now; its nearest `div` is the whole section.
+    const line = await worst.textContent() ?? "";
+    expect(line, "the line reports both days").toMatch(/Worst day.*best day/);
     // Against the label the comparison actually used, not a list of index names
     // this test would have to be edited to keep current.
     expect(label, "no benchmark label was captured above").not.toBe("");
@@ -1267,7 +1265,7 @@ test.describe("navigation", () => {
      work — a URL that changes but is not honoured on reload would look correct
      in every screenshot.
   ------------------------------------------------------------------------- */
-  test("Portfolio is eight readings at their own routes, four tabs and four behind More, each with its own hero @responsive", async ({ page }, testInfo) => {
+  test("Portfolio is seven readings at their own routes, each with its own hero @responsive", async ({ page }, testInfo) => {
     await page.goto("/portfolio");
     await page.waitForLoadState("domcontentloaded");
 
@@ -1276,38 +1274,19 @@ test.describe("navigation", () => {
        a level up; both moved into the rail. What is under test here did not
        change — one hero, the choice in the URL — only where the reader presses.
 
-       EIGHT, WITH TODAY; SEVEN BEFORE IT, AND FIVE BEFORE THAT. Holdings became Allocation and Positions and Returns
-       became Returns and By month, because two of the five were still several
-       questions on one scroll — the defect the route itself had before it was split,
-       one level down. The count is read from `SUB_NAVS`, so this test grows with the
+       SEVEN SINCE ADR-0048: Allocation and Positions are one reading again, Holdings,
+       because with a ranked list for the shape and a page of rows for the detail they
+       are one question. The count is read from `SUB_NAVS`, so this test grows with the
        list rather than lagging it. */
-    await settled(page, /Where the money is|No holdings yet/);
-    test.skip(!(await page.locator('[data-slot="view-blurb"]').isVisible()),
+    await settled(page, /Select an amount under Worth|No holdings yet/);
+    test.skip(!(await page.getByText(/Select an amount under Worth/).first().isVisible()),
       "no holdings imported — the route is its empty state");
 
-    /* THE HERO'S TOP AND THE BLURB'S TOP, because only the pair can fail. (khipu-private#410:
-       each tab is its own render now, so what the pair catches is a tab that
-       renders a notice or a stat row the others do not.) The
-       hero is `Page`'s first child and so is nearly pinned by construction; the
-       blurb is the last thing ABOVE the view body, so its y-position is a running
-       total of the hero, the priced-coverage notice and the stat row.
-       Render any one of those per view — the exact regression this split invites —
-       and the blurb moves while the hero does not. Every view added to this route
-       re-runs that risk, which is why the check loops the list rather than naming
-       three.
-
-       IT USED TO MEASURE THE SWITCHER, which sat in the same place. The switcher
-       is in the rail now, where its y says nothing about the page, so the
-       measurement moved to the element that still occupies the boundary. */
-    const bandTops = () => page.evaluate(() => {
-      const top = (sel: string) => {
-        const el = document.querySelector(sel);
-        return el ? Math.round(el.getBoundingClientRect().top + window.scrollY) : -1;
-      };
-      return [
-        top('[data-slot="page-hero"]'),
-        top('[data-slot="view-blurb"]'),
-      ].join("/");
+    /* THE HERO'S TOP, on every tab: each is its own render (khipu-private#410), so what
+       this catches is a tab that puts something above its figure the others do not. */
+    const heroTop = () => page.evaluate(() => {
+      const el = document.querySelector('[data-slot="page-hero"]');
+      return el ? Math.round(el.getBoundingClientRect().top + window.scrollY) : -1;
     });
 
     /* Each view is identified by something only it renders, and by the answer
@@ -1322,25 +1301,24 @@ test.describe("navigation", () => {
        strings for different readers — one is what a person reads, the other is what
        a link has to survive being typed — so both are named. */
     const VIEWS = [
-      { label: "Allocation", key: "allocation", marker: /Where the money is/ },
-      { label: "Positions", key: "positions", marker: /Click a market value to edit it/ },
-      /* The heading's own sentence, which renders before any price has arrived
-         and whether or not the feed answers — never a figure, which depends on
-         the market being open. */
-      { label: "Today", key: "today", marker: /Each price names\s+the time of its trade/ },
+      { label: "Holdings", key: "holdings", marker: /Select an amount under Worth/ },
       { label: "Returns", key: "returns", marker: /Time-weighted return|No return history yet/ },
+      { label: "Dividends", key: "income", marker: /Expected over the next 12 months|No dividends recorded/ },
       /* The matrix's own empty answer is a THIRD one, and it is not the curve's: a
          portfolio with trades but no finished month has a return index and nothing
          to decompose yet, which is a different sentence from having no index. */
       { label: "By month", key: "months", marker: /Monthly returns|No finished month yet|No return history yet/ },
-      { label: "Income", key: "income", marker: /Expected over the next 12 months|No dividends recorded/ },
+      /* A pair of empty answers: nothing sold and nothing imported are different facts
+         about a reader. */
+      { label: "Realised gains", key: "realised", marker: /A sale consumes lots|Nothing sold yet|No trade history imported/ },
+      /* The heading's own sentence, which renders before any price has arrived
+         and whether or not the feed answers — never a figure, which depends on
+         the market being open. */
+      { label: "Today", key: "today", marker: /Each price names\s+the time of its trade/ },
       /* Both empty answers are markers too, and they are different answers: a
          reader holding no coins and a reader who has never imported any get the
          same empty table and need different sentences. */
       { label: "Crypto", key: "crypto", marker: /Quantities are in coin units|No coins held|No crypto imported yet/ },
-      /* Same pair of empty answers, for the same reason: nothing sold and
-         nothing imported are different facts about a reader. */
-      { label: "Realised", key: "realised", marker: /A sale consumes lots|Nothing sold yet|No trade history imported/ },
     ];
 
     /* READ FROM THE LIST, NOT WRITTEN HERE. A reading added to `SUB_NAVS` without a
@@ -1353,16 +1331,13 @@ test.describe("navigation", () => {
 
     const strip = page.getByRole("navigation", { name: "Portfolio readings" });
     await expect(strip).toBeVisible();
-    const bands: string[] = [];
-    /* FOUR TABS AND FOUR BEHIND MORE (ADR-0038), READ FROM THE TABLE. Which reading is
-       which is `SubSection.overflow`, so this loop follows the table rather than
-       naming the four. A tab is a link in the strip; an overflow reading is a menu
-       item reached through the trigger, and while one is active the trigger is the
-       current tab and names it ("More: Crypto"). */
-    const behind = new Set(listed.filter((i) => i.overflow).map((i) => i.key));
-    expect([...behind], "the four readings behind More").toEqual(["today", "months", "crypto", "realised"]);
-    expect(await strip.getByRole("link").allTextContents(), "the strip's four tabs")
-      .toEqual(["Allocation", "Positions", "Returns", "Income"]);
+    const tops: number[] = [];
+    /* ON A PHONE, FOUR OF THEM ARE BEHIND MORE (ADR-0038), READ FROM THE TABLE. Which reading
+       is which is `SubSection.overflow`, so this loop follows the table rather than naming
+       them. A tab is a link in the strip; an overflow reading is a menu item reached through
+       the trigger, and while one is active the trigger is the current tab and names it
+       ("More: Crypto"). A wide screen has room for all seven and no trigger. */
+    const behind = new Set(onPhone(page) ? listed.filter((i) => i.overflow).map((i) => i.key) : []);
     for (const v of VIEWS) {
       const more = behind.has(v.key);
       if (more) {
@@ -1371,22 +1346,20 @@ test.describe("navigation", () => {
       } else {
         await strip.getByRole("link", { name: v.label, exact: true }).click();
       }
-      await expect(page).toHaveURL(new RegExp(v.key === "allocation" ? "/portfolio$" : `/portfolio/${v.key}$`));
+      await expect(page).toHaveURL(new RegExp(v.key === "holdings" ? "/portfolio$" : `/portfolio/${v.key}$`));
       await expect(page.getByText(v.marker).first()).toBeVisible();
       await expect(more
         ? strip.getByRole("button", { name: `More: ${v.label}` })
         : strip.getByRole("link", { name: v.label, exact: true }))
         .toHaveAttribute("aria-current", "page");
-      await expect(strip.locator('[aria-current="page"]')).toHaveCount(1);
+      // ONE THE READER CAN SEE: an overflow reading is also a tab in the strip, hidden on a phone.
+      await expect(strip.locator('[aria-current="page"]:visible')).toHaveCount(1);
       // No submenu in the rail: the readings are the strip's.
       await expect(rail(page).getByRole("link", { name: v.label, exact: true })).toHaveCount(0);
 
-      // One figure, one rail, one blurb, no assist — on every view. The
-      // whole point of keeping them outside the view body is not being multiplied
-      // by the number of views.
+      // One figure, one strip, no assist — on every view.
       await expect(page.locator('[data-slot="page-hero"]')).toHaveCount(1);
       await expect(strip).toHaveCount(1);
-      await expect(page.locator('[data-slot="view-blurb"]')).toHaveCount(1);
       await expect(page.locator('[data-slot="assist"]')).toHaveCount(0);
       await expect(page.locator("h1")).toHaveCount(1);
 
@@ -1402,40 +1375,12 @@ test.describe("navigation", () => {
       expect(screens, `${v.label} is ${screens.toFixed(1)} screens long`)
         .toBeLessThan(ceilingFor(testInfo.project.name));
 
-      bands.push(await bandTops());
+      tops.push(await heroTop());
     }
 
-    /* CRYPTO IS AN EXCEPTION, AND ONLY TO THE BAND BELOW THE HERO. It leads
-       with its own figure — the coins at live prices — instead of the portfolio
-       total and its concentration pair, which describe the funds and cost a
-       screen of scroll above the one figure the reading exists for. So its blurb
-       sits higher than the others'. Its HERO does not move: same slot, same top,
-       still the only one and still the page's `h1`, all asserted in the loop
-       above. `Crypto.tsx` § THE READING'S OWN PAGE has the argument. */
-    /* TODAY IS THE SECOND, for the same reason: its figure is the live total,
-       and the portfolio's last-close total above it was two values for one
-       holding. `Today.tsx` § ITS OWN HERO. */
-    /* INCOME AND REALISED LEAD WITH THEIR OWN FIGURE TOO (khipu-private#410), and carry no
-       concentration tiles, so the band under their hero differs for the same
-       reason. */
-    const own = ["crypto", "today", "income", "realised"].map((k) => VIEWS.findIndex((v) => v.key === k));
-    const shared = bands.filter((_, i) => !own.includes(i));
-    /* TWO FAMILIES SHARE A BAND: the readings about what is held carry the
-       concentration tiles, Returns and By month do not. Each family must agree
-       with itself, and every hero must sit at the same top. */
-    const keyed = (keys: string[]) => keys.map((k) => bands[VIEWS.findIndex((v) => v.key === k)]!);
-    for (const family of [["allocation", "positions"], ["returns", "months"]]) {
-      expect(new Set(keyed(family)).size,
-        `everything above the view body must be identical on ${family.join(" and ")}; tops were ${keyed(family).join(" ")}`)
-        .toBe(1);
-    }
-    for (const i of own) {
-      expect(bands[i]!.split("/")[0], `${VIEWS[i]!.label}'s own hero must sit where every other reading's does`)
-        .toBe(shared[0]!.split("/")[0]);
-    }
-    expect(new Set(bands.map((b) => b.split("/")[0])).size, "a hero moved between tabs").toBe(1);
+    expect(new Set(tops).size, `a hero moved between tabs; tops were ${tops.join(" ")}`).toBe(1);
 
-    // Still on the last tab. A reload must land back here, not on Allocation.
+    // Still on the last tab. A reload must land back here, not on Holdings.
     await page.reload();
     await page.waitForLoadState("domcontentloaded");
     await expect(page.getByText(VIEWS.at(-1)!.marker).first()).toBeVisible();
@@ -1443,7 +1388,7 @@ test.describe("navigation", () => {
 
     // The back button steps between tabs, because each is a route.
     await page.goBack();
-    await expect(page).toHaveURL(/\/portfolio\/crypto$/);
+    await expect(page).toHaveURL(new RegExp(`/portfolio/${VIEWS.at(-2)!.key}$`));
 
     /* A LEGACY ?view= LINK LANDS ON ITS ROUTE (ADR-0030); an unknown one is no
        redirect and the bare route's first tab, rather than a page with no body. */
@@ -1454,38 +1399,40 @@ test.describe("navigation", () => {
     await expect(page.getByText(VIEWS[0]!.marker).first()).toBeVisible();
   });
 
-  test("Portfolio's strip fits on one line without scrolling, with four tabs and More, and the rail has no Portfolio submenu @responsive", async ({ page }) => {
-    /* FOUR TABS AND A MENU REPLACED EIGHT SCROLLING TABS (ADR-0038): the strip fits
-       a 412px phone, so it neither wraps nor needs `overflow-x` to reach a reading.
+  test("Portfolio's strip fits on one line without scrolling: seven tabs on a wide screen, three and More on a phone @responsive", async ({ page }) => {
+    /* THE SAME TABLE DRAWN FOR THE ROOM THERE IS (ADR-0048). Seven tabs fit a wide screen, so
+       a menu there hid four of them for nothing; on a 412px phone three and a trigger fit and
+       seven would scroll. Never both: `display: none` is on whichever is not in use.
        `evaluateAll` does not wait, hence the visibility check first. */
+    const phone = onPhone(page);
     await page.goto("/portfolio");
     await page.waitForLoadState("domcontentloaded");
     const strip = page.getByRole("navigation", { name: "Portfolio readings" });
     await expect(strip).toBeVisible();
     const more = strip.getByRole("button", { name: "More" });
-    await expect(more).toBeVisible();
+    if (phone) await expect(more).toBeVisible(); else await expect(more).toBeHidden();
     const tops = await strip.locator("a, button").evaluateAll(
-      (els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
-    expect(tops.length, "four tabs and the trigger").toBe(5);
+      (els) => els.map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0).map((b) => Math.round(b.top)));
+    expect(tops.length, "what the strip shows").toBe(phone ? 4 : PORTFOLIO_NAV.items.length);
     expect(new Set(tops).size, "the tabs wrapped onto a second line").toBe(1);
     const spill = await strip.evaluate((e) => e.scrollWidth - e.clientWidth);
     expect(spill, "the strip still needs to scroll sideways to show every tab").toBeLessThanOrEqual(1);
     const wide = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth);
     expect(wide, "the strip made the document scroll sideways").toBe(false);
+    await expect(rail(page).getByRole("button", { name: /Portfolio's readings/ })).toHaveCount(0);
+    if (!phone) return;
 
     /* THE MENU IS KEYBOARD-REACHABLE: Enter opens it, the arrow keys move through
        the four, Escape closes it and focus returns to the trigger. */
     await more.focus();
     await page.keyboard.press("Enter");
     const items = page.getByRole("menuitem");
-    await expect(items).toHaveText(["Today", "By month", "Crypto", "Realised"]);
+    await expect(items).toHaveText(["By month", "Realised gains", "Today", "Crypto"]);
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Escape");
     await expect(items).toHaveCount(0);
     await expect(more).toBeFocused();
-
-    await expect(rail(page).getByRole("button", { name: /Portfolio's readings/ })).toHaveCount(0);
   });
 
   test("Today offers Day, Week, Month and Year and draws each without NaN", async ({ page }) => {
@@ -1500,7 +1447,7 @@ test.describe("navigation", () => {
     const group = page.locator('[data-slot="view-switch"][aria-label="Chart range"]');
     await group.waitFor({ state: "visible", timeout: 10_000 }).catch(() => {});
     test.skip(!(await group.isVisible().catch(() => false)),
-      "no securities in this database — Today has no chart to range over");
+      "nothing held in this database — Today has no chart to range over");
 
     const buttons = group.getByRole("button");
     const words = (await buttons.allTextContents()).map((t) => t.trim());
@@ -1517,7 +1464,7 @@ test.describe("navigation", () => {
          read 'loading' past four seconds on a real database. */
       await expect(status).not.toHaveAttribute("data-status", "loading", { timeout: 10_000 });
       const state = await status.getAttribute("data-status");
-      test.skip(state === "empty", `no security has a price for ${key} — nothing to draw`);
+      test.skip(state === "empty", `nothing has a live price for ${key} — nothing to draw`);
       expect(state, `the ${key} answer`).not.toBe("error");
       const text = await page.locator("main").innerText();
       expect(text, `${key}: unprintable value on screen`).not.toMatch(/NaN|undefined|Infinity/);
@@ -1538,17 +1485,17 @@ test.describe("navigation", () => {
     const group = page.locator('[data-slot="view-switch"][aria-label="Chart range"]');
     await group.waitFor({ state: "visible", timeout: 10_000 }).catch(() => {});
     test.skip(!(await group.isVisible().catch(() => false)),
-      "no securities in this database — Today has no range to select");
+      "nothing held in this database — Today has no range to select");
     await group.getByRole("button", { name: "Week" }).click();
     const status = page.locator("[data-testid=today-status]");
     await expect(status).toHaveAttribute("data-range", "week");
     await expect(status).not.toHaveAttribute("data-status", "loading", { timeout: 10_000 });
     const state = await status.getAttribute("data-status");
-    test.skip(state === "empty", "no security has a price for the week — no status to read");
+    test.skip(state === "empty", "nothing has a live price for the week — no status to read");
     expect(state, "the week answer").not.toBe("error");
     expect(state).not.toBe("open");
     expect(state).not.toBe("closed");
-    expect(await status.innerText()).not.toMatch(/Market open|Markets closed/);
+    expect(await status.innerText()).not.toMatch(/Market open|[Mm]arkets closed/);
   });
 
   test("Crypto offers Day, Week, Month and Year on the shared control and answers each without NaN", async ({ page }) => {
@@ -1562,7 +1509,7 @@ test.describe("navigation", () => {
     const group = page.locator('[data-slot="view-switch"][aria-label="Chart range"]');
     await group.waitFor({ state: "visible", timeout: 10_000 }).catch(() => {});
     test.skip(!(await group.isVisible().catch(() => false)),
-      "no crypto pairs in this database — Crypto has no chart to range over");
+      "no coins in this database — Crypto has no chart to range over");
 
     const buttons = group.getByRole("button");
     expect((await buttons.allTextContents()).map((t) => t.trim())).toEqual(["Day", "Week", "Month", "Year"]);
@@ -1572,10 +1519,10 @@ test.describe("navigation", () => {
       await buttons.nth(i).click();
       const chart = page.locator(`[data-range="${key}"][data-settled]`);
       await expect(chart).toBeVisible({ timeout: 10_000 });
-      /* `data-settled` lands with `data-range`, before a range's bars arrive, so
-         the line is waited for on its own. Only when none draws is a stated
-         reason accepted. */
-      const drawn = await chart.locator(".recharts-surface").waitFor({ state: "visible", timeout: 10_000 })
+      /* `data-settled` lands once the answer for this range, or its failure, has
+         arrived; the drawing follows a render later, so it is waited for on its
+         own. Only when none draws is a stated reason accepted. */
+      const drawn = await chart.locator("[data-line]").first().waitFor({ state: "visible", timeout: 10_000 })
         .then(() => true, () => false);
       if (!drawn) {
         await expect(chart.getByText(/No line yet|waiting for/i).first(), `${key}: neither a line nor a reason`)
@@ -1585,10 +1532,9 @@ test.describe("navigation", () => {
       expect(text, `${key}: unprintable value on screen`).not.toMatch(/NaN|undefined|Infinity/);
       /* React prints an undefined tick as nothing, so the scan above cannot see
          a missing axis wording. A drawn line must label its time axis. */
-      if (await chart.locator(".recharts-surface").count() > 0) {
-        const tick = chart.locator(".recharts-xAxis-tick-labels .recharts-cartesian-axis-tick-value");
-        await expect(tick.first(), `${key}: the time axis has ticks`).toBeVisible();
-        const ticks = (await tick.allTextContents()).map((t) => t.trim());
+      if (drawn) {
+        const ticks = (await chart.locator('[data-slot="time-axis"] > span').allTextContents()).map((t) => t.trim());
+        expect(ticks.length, `${key}: the time axis has no ticks`).toBeGreaterThan(1);
         expect(ticks.filter((t) => t === ""), `${key}: blank axis ticks`).toEqual([]);
       }
     }
@@ -1597,7 +1543,7 @@ test.describe("navigation", () => {
   test("Returns offers Day, Week, Month, Year and All and answers each without NaN", async ({ page }) => {
     /* STRUCTURE, NEVER FIGURES: the history is the owner's. React prints an
        undefined label as nothing, so the NaN scan alone cannot see a missing
-       legend name; a drawn chart must therefore NAME both of its lines, and a
+       legend name; each drawn chart must therefore NAME its line, and a
        short window with too little history must say so instead. */
     test.setTimeout(45_000);
     await page.goto("/portfolio/returns");
@@ -1616,11 +1562,12 @@ test.describe("navigation", () => {
     for (const [i, name] of ["Day", "Week", "Month", "Year", "All"].entries()) {
       await buttons.nth(i).click();
       await expect(buttons.nth(i), `${name}: pressed`).toHaveAttribute("aria-pressed", "true");
-      const chart = page.locator("main .recharts-surface");
+      const chart = page.locator("main [data-line]");
       await expect(chart.or(reason).first(), `${name}: neither a chart nor a reason`).toBeVisible();
       if (await reason.count() === 0) {
-        await expect(page.getByText("Portfolio value").first(), `${name}: value legend`).toBeVisible();
-        await expect(page.getByText("Portfolio (time-weighted)").first(), `${name}: growth legend`).toBeVisible();
+        const names = (await chart.locator("dt").allTextContents()).map((t) => t.trim());
+        expect(names, `${name}: a line without its name`).toEqual(expect.arrayContaining(["Worth", "Your investments"]));
+        expect(names.filter((t) => t === ""), `${name}: a line with a blank name`).toEqual([]);
       }
       const text = await page.locator("main").innerText();
       expect(text, `${name}: unprintable value on screen`).not.toMatch(/NaN|undefined|Infinity/);
@@ -1762,8 +1709,10 @@ test.describe("navigation", () => {
     }
 
     /* --- and now the claim that the count is the record's own. --- */
-    const pager = card.getByText(/^\d+ \/ \d+$/).first();
-    const pages = Number((await pager.count()) ? (await pager.innerText()).split("/")[1]!.trim() : 1);
+    /* THE PAGER SAYS WHICH ROWS, "26 to 50 of 812", rather than which page: a page number
+       means nothing until the reader knows how many rows a page holds. */
+    const next = card.getByRole("button", { name: "Next page" });
+    const pages = (await next.count()) && (await next.isEnabled()) ? 2 : 1;
     test.skip(pages < 2, `only one page of sales in this database (${pages}) — server paging not exercised`);
 
     /* THE NET AND THE COUNT DESCRIBE THE RECORD, SO THEY DO NOT MOVE WHEN THE
@@ -1788,7 +1737,7 @@ test.describe("navigation", () => {
        `domcontentloaded` has already fired and returns immediately — so reading
        the rows straight after the click would read the page that is still on
        screen and compare it against itself. */
-    await expect(card.getByText(/^2 \/ \d+$/)).toBeVisible();
+    await expect(card.getByRole("button", { name: "Previous page" })).toBeEnabled();
 
     const secondPage = await rowsOf();
     expect(secondPage.join("|"), "the second page shows the same sales as the first")
@@ -1800,7 +1749,7 @@ test.describe("navigation", () => {
        reading of data the client already holds — so a reload has to land back on
        the page that was asked for rather than on the first one. */
     await page.reload();
-    await expect(card.getByText(/^2 \/ \d+$/)).toBeVisible();
+    await expect(card.getByRole("button", { name: "Previous page" })).toBeEnabled();
     expect((await rowsOf()).join("|")).toBe(secondPage.join("|"));
 
     /* A hand-edited page lands somewhere real. Clamped on the server, because a
@@ -1986,36 +1935,38 @@ test.describe("navigation", () => {
     ----------------------------------------------------------------------- */
     await page.goto("/portfolio");
     await page.waitForLoadState("domcontentloaded");
-    await settled(page, /Where the money is|No holdings yet/);
+    await settled(page, /Select an amount under Worth|No holdings yet/);
 
-    const card = page.locator('[data-slot="card"]').filter({ hasText: "Where the money is" });
-    test.skip(!(await card.first().isVisible()), "no holdings imported — nothing to allocate");
+    const switcher = page.getByRole("group", { name: "Show it by" });
+    test.skip(!(await switcher.isVisible()), "no holdings imported — nothing to allocate");
+    /* The section the switch belongs to, whose title is the finding ("88% is in Funds"). */
+    const card = page.locator('[data-slot="card"]').filter({ has: switcher });
     await expect(card).toHaveCount(1);
 
-    const switcher = card.getByRole("group", { name: "Allocation view" });
     const notes: string[] = [];
     const legends: string[] = [];
     for (const [tab, must] of [
-      ["Class", /Inferred from instrument names/],
-      ["Region", /Inferred from instrument names/],
-      ["Broker", /Recorded, not inferred/],
+      ["Kind", /Read from the name/],
+      ["Region", /guessed from/],
+      ["Broker", /the account each position arrived on/],
     ] as const) {
       await switcher.getByRole("button", { name: tab }).click();
       await expect(card, `the ${tab} reading does not say where its figures came from`)
         .toContainText(must);
       const text = await card.innerText();
-      notes.push(text.split("\n").find((l) => /Inferred|Recorded/.test(l)) ?? "");
+      notes.push(text.split("\n").find((l) => must.test(l)) ?? "");
       // Figures, not a titled card with an empty body.
       await expect(card).toContainText(/[€$]/);
 
       /* WHAT IS IN THE CHART, not just that something is. Wiring a tab to the
-         wrong array renders a plausible ring under a correct caveat, and an
+         wrong array renders plausible bars under a correct caveat, and an
          earlier version of this test passed with Broker showing the geography
-         breakdown. The legend is the only place the difference is visible. */
-      const parts = await card.locator('[data-slot="donut-legend"] button')
-        .allInnerTexts();
+         breakdown. The names beside the bars are the only place the difference is visible. */
+      const parts = await card.locator('[data-slot="ranked-bars"] li').allInnerTexts();
       expect(parts.length, `the ${tab} reading has no parts`).toBeGreaterThan(0);
-      legends.push(parts.map((t) => t.split("\n")[0]!.trim()).sort().join("|"));
+      const names = parts.map((t) => t.split("\n")[0]!.trim());
+      expect(names.filter((n) => n === ""), `the ${tab} reading has a bar with no name`).toEqual([]);
+      legends.push(names.sort().join("|"));
     }
 
     /* The guessed readings and the recorded one must not be described the same
@@ -2062,9 +2013,8 @@ test.describe("settings", () => {
        left to prove is that it still lists what it prices. */
     await page.goto("/settings");
     /* TWO FIGURES AND TWO WORDS, WHICH USED TO BE TWO FIGURES AND ONE. The
-       reading's hint beside the heading counts instruments MATCHED to a listing
-       — "123/125 matched · $0.80", which is how two readings' figures fit in one
-       line — and the card's badge counts the ones that also hold closes. Both
+       reading's hint counts instruments MATCHED to a listing — "123 of 125
+       investments are matched to a price" — and the card's badge counts the ones that also hold closes. Both
        said "priced" and could differ by a few.
 
        AND THE SECOND ONE IS THE LOAD-BEARING ASSERTION NOW. The card fetches
@@ -2072,7 +2022,7 @@ test.describe("settings", () => {
        alone would pass with the table never arriving — which is the half of
        issue 188's acceptance criterion that says Providers must still LIST
        securities. The badge is rendered from the fetched rows. */
-    await expect(page.getByText(/\d+\/\d+ matched/)).toBeVisible();
+    await expect(page.getByText(/\d+ of \d+ investments are matched/)).toBeVisible();
     await expect(page.getByText(/\d+\/\d+ priced/)).toBeVisible();
   });
 
@@ -2284,15 +2234,15 @@ test.describe("transactions tabs", () => {
   /* READ-ONLY: no group is settled here, because the only data is the reader's
      own and a settle writes. The write is proven on the throwaway store in
      `src/services/__tests__/review.test.ts`. */
-  test("All and Review are tabs, the badge equals the Review hero, and 0 is a number", async ({ page }) => {
+  test("All and To categorise are tabs, the badge equals its hero, and 0 is a number", async ({ page }) => {
     await page.goto("/transactions");
     await page.waitForLoadState("domcontentloaded");
     const tabs = page.getByRole("navigation", { name: "Transactions readings" });
     await expect(tabs.getByRole("link", { name: /^All/ })).toHaveAttribute("aria-current", "page");
     const badge = (await tabs.locator('[data-slot="tab-count"]').textContent())?.trim();
-    expect(badge, "the Review badge is a number, never blank").toMatch(/^[\d,.]+$/);
+    expect(badge, "the To categorise badge is a number, never blank").toMatch(/^[\d,.]+$/);
 
-    await tabs.getByRole("link", { name: /^Review/ }).click();
+    await tabs.getByRole("link", { name: /^To categorise/ }).click();
     await expect(page).toHaveURL(/\/transactions\/review$/);
     await expect(page.locator('[data-slot="hero-value"]')).toHaveText(badge!);
   });
@@ -2505,7 +2455,7 @@ test.describe("equity", () => {
        covered the day it is added. */
     await page.goto("/networth");
     await page.waitForLoadState("domcontentloaded");
-    const link = rail(page).getByRole("link", { name: "Equity", exact: true });
+    const link = rail(page).getByRole("link", { name: "Employee equity", exact: true });
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute("href", "/equity");
 
@@ -2514,13 +2464,13 @@ test.describe("equity", () => {
       await page.goto(href);
       await page.waitForLoadState("domcontentloaded");
       await expect(page.locator("h1")).toHaveCount(1);
-      const tabs = page.getByRole("navigation", { name: "Equity readings" });
+      const tabs = page.getByRole("navigation", { name: "Employee equity readings" });
       await expect(tabs).toBeVisible();
       await expect(tabs.getByRole("link", { name: item.label, exact: true }))
         .toHaveAttribute("aria-current", "page");
       await expect(tabs.locator('[aria-current="page"]')).toHaveCount(1);
       // The rail has no submenu for Equity, on its own route or off it.
-      await expect(rail(page).getByRole("button", { name: /Equity's readings/ })).toHaveCount(0);
+      await expect(rail(page).getByRole("button", { name: /Employee equity's readings/ })).toHaveCount(0);
       await expect(rail(page).getByRole("link", { name: item.label, exact: true })).toHaveCount(0);
     }
   });
@@ -2528,7 +2478,7 @@ test.describe("equity", () => {
   test("the back button moves between Equity's tabs, and the bare route is the first", async ({ page }) => {
     await page.goto("/equity");
     await page.waitForLoadState("domcontentloaded");
-    const tabs = page.getByRole("navigation", { name: "Equity readings" });
+    const tabs = page.getByRole("navigation", { name: "Employee equity readings" });
     await expect(tabs.getByRole("link", { name: "Grants", exact: true }))
       .toHaveAttribute("aria-current", "page");
 
@@ -2557,7 +2507,7 @@ test.describe("equity", () => {
   test("Equity's tab strip scrolls rather than wraps @responsive", async ({ page }) => {
     await page.goto("/equity");
     await page.waitForLoadState("domcontentloaded");
-    const strip = page.getByRole("navigation", { name: "Equity readings" });
+    const strip = page.getByRole("navigation", { name: "Employee equity readings" });
     // `evaluateAll` does not wait, and the route streams behind `loading.tsx`.
     await expect(strip).toBeVisible();
     const tops = await strip.getByRole("link").evaluateAll(
@@ -2655,15 +2605,15 @@ const PAGES = [
   /* ACCOUNT'S FOURTH TAB (#172): the wrapped years, which were a group at the foot of
      Insights (removed in #174). Title-led, like its siblings. */
   "/account/wrapped",
-  /* CASHFLOW'S TWO OTHER TABS (#106, ADR-0038): Trend and Committed, each its own route and hero.
+  /* CASHFLOW'S TWO OTHER TABS (#106, ADR-0038): Trend and Upcoming, each its own route and hero.
      The bare `/cashflow` above is Month. */
   "/cashflow/trend", "/cashflow/committed",
-  /* PORTFOLIO'S SEVEN OTHER TABS (khipu-private#410), each its own route with its own hero. The
-     bare `/portfolio` above is Allocation. They were walked as `?view=` entries
+  /* PORTFOLIO'S SIX OTHER TABS (khipu-private#410), each its own route with its own hero. The
+     bare `/portfolio` above is Holdings. They were walked as `?view=` entries
      before and the contract could only approximate them. */
-  "/portfolio/positions", "/portfolio/today", "/portfolio/returns", "/portfolio/months",
+  "/portfolio/today", "/portfolio/returns", "/portfolio/months",
   "/portfolio/income", "/portfolio/crypto", "/portfolio/realised",
-  /* Transactions' Review tab (khipu-private#414): the queue by merchant. */
+  /* Transactions' To categorise tab (khipu-private#414): the queue by merchant. */
   "/transactions/review",
   /* ...and its third, Categories & rules (ADR-0038), which leads with its count of
      rules. It was Settings' second panel and was walked as a title route there. */
@@ -3385,18 +3335,21 @@ const PRIVACY_NO_MARKERS = new Map<string, string>([
   ...ACCOUNT_NAV.items.map((item) =>
     [subHref(ACCOUNT_NAV, item.key), "account reading — identity and tokens, no financial figures"] as const,
   ),
+  ["/sources", "each account's name, and when it was last read"],
   ["/sources/import", "upload UI and history warnings — amounts only appear in preview messages, not in the loaded state"],
   ["/sources/connections", "credential states and bank consents — a count of connections, no financial figures"],
-  /* /settings without a hash renders the Providers panel (the first tab since
-     Connections left for Sources, #116) — keys and a model, no financial figures. */
-  ["/settings", "providers configuration panel — no financial figures"],
-  ...SETTINGS_NAV.items.map((item) =>
+  ["/transactions/rules", "what each Rule matches and how many rows it moves"],
+  /* NOT SITUATION, which quotes an amount in its explanation, nor Providers: see
+     `PRIVACY_EITHER`. */
+  ...SETTINGS_NAV.items.filter((item) => !["providers", "situation"].includes(item.key)).map((item) =>
     [subHref(SETTINGS_NAV, item.key), "settings configuration panel — no financial figures"] as const,
   ),
-  /* Portfolio Today needs live session prices. The offline demo has none, so the
-     view renders an empty state. Add it here rather than a special-case timeout. */
-  ["/portfolio/today", "live session prices only — no data in offline demo"],
 ]);
+
+/** Amounts here are market prices: there when the demo household was seeded online, or the
+    machine can reach the feed, and absent otherwise. So the count is not asserted either way;
+    the leak check above it is. */
+const PRIVACY_EITHER = new Set(["/portfolio/today", "/settings"]);
 
 const PRIVACY_ROUTES: string[] = [
   ...PAGES.filter((p) => p !== "/privacy"),
@@ -3455,6 +3408,17 @@ async function assertPrivatePage(page: Page, where: string): Promise<number> {
   return found.markers;
 }
 
+/**
+ * "Hide amounts" in the account menu, with the menu opened if it is not. The menu stays
+ * open when it is pressed, so a second press needs no second opening.
+ */
+async function hideAmounts(page: Page) {
+  const item = page.getByRole("menuitemcheckbox", { name: /Hide amounts/ });
+  if (!(await item.isVisible())) await page.getByRole("button", { name: /account menu/i }).click();
+  await item.waitFor({ state: "visible" });
+  return item;
+}
+
 test.describe("privacy mode", () => {
   test.beforeEach(async ({ page }) => {
     /* THE STORE IS ASKED, NOT THE ENVIRONMENT. `reuseExistingServer` can hand this
@@ -3465,15 +3429,13 @@ test.describe("privacy mode", () => {
     test.skip(!(await page.content()).includes(DEMO_EMAIL),
       `privacy mode writes a preference, so it runs only on the demo household (${DEMO_EMAIL}) — see the note above`);
 
-    /* THROUGH THE EYE, the one control a reader has for it (Settings no longer
-       carries a switch). Wait for the write, so the route under test is rendered
-       by a server that already knows. */
+    /* THROUGH THE ACCOUNT MENU, the one control a reader has for it. Wait for the write,
+       so the route under test is rendered by a server that already knows. */
     await page.goto("/");
-    const eye = page.locator('[data-slot="app-bar-actions"]').getByRole("button", { name: /Privacy mode is/ });
-    await eye.waitFor({ state: "visible" });
-    if ((await eye.getAttribute("aria-pressed")) !== "true") {
+    const amounts = await hideAmounts(page);
+    if ((await amounts.getAttribute("aria-checked")) !== "true") {
       const saved = page.waitForResponse((r) => r.request().method() === "POST");
-      await eye.click();
+      await amounts.click();
       await saved;
     }
   });
@@ -3493,6 +3455,7 @@ test.describe("privacy mode", () => {
       /* ANTI-VACUITY: a route that rendered no amounts passes all of the above
          trivially. Routes that genuinely show no figures are named; everything
          else must have at least one marker to prove the check ran on content. */
+      if (PRIVACY_EITHER.has(path)) return;
       const noMarkersReason = PRIVACY_NO_MARKERS.get(path);
       if (noMarkersReason) {
         expect(markerCount, `${path} is in PRIVACY_NO_MARKERS but has markers (remove the entry?)`).toBe(0);
@@ -3556,28 +3519,38 @@ test.describe("privacy mode", () => {
     expect(mc, `${grantPath}: no marked amounts found`).toBeGreaterThan(0);
   });
 
-  for (const path of ["/", "/cashflow", "/portfolio"]) {
-    test(`${path}: chart tooltips stay private @mutates @responsive`, async ({ page }) => {
+  /* POINTING AT A CHART PUTS NEW FIGURES ON THE PAGE, and each kind does it its own way: a
+     month column writes its parts under the drawing, a line moves its labels to the
+     crosshair's day, and the flow opens a tooltip. The sweep above reads a page at rest,
+     so it sees none of them. One route per kind; `MARK` is what is pointed at. */
+  for (const { path, mark, view } of [
+    { path: "/", mark: "[data-month]" },
+    { path: "/cashflow", mark: ".recharts-wrapper", view: "Cords" },
+    { path: "/portfolio/returns", mark: '[data-slot="plot"]' },
+  ] as { path: string; mark: string; view?: string }[]) {
+    test(`${path}: what a chart says under the pointer stays private @mutates @responsive`, async ({ page }) => {
       await page.goto(path);
-      const charts = page.locator(".recharts-wrapper");
+      await page.waitForLoadState("domcontentloaded");
+      if (view) await page.getByRole("main").getByRole("button", { name: view, exact: true }).click();
+      const charts = page.locator(`main ${mark}`);
       await expect(charts.first()).toBeVisible();
-      let shown = 0;
-      for (const chart of await charts.all()) {
+      const words = () => page.locator("main").evaluate((m) => m.textContent);
+      const rest = await words();
+      let answered = 0;
+      for (const chart of (await charts.all()).slice(-6)) {
         await chart.scrollIntoViewIfNeeded();
         const box = await chart.boundingBox();
         if (!box) continue;
-        for (const fraction of [0.15, 0.35, 0.65, 0.85]) {
+        for (const fraction of [0.15, 0.5, 0.85]) {
           await page.mouse.move(box.x + box.width * fraction, box.y + box.height * 0.5);
-          const tooltip = page.locator('.recharts-tooltip-wrapper').filter({ visible: true });
-          const opened = await tooltip.first().waitFor({ state: "visible", timeout: 250 })
-            .then(() => true).catch(() => false);
-          if (opened) {
-            shown++;
-            await assertPrivatePage(page, `${path} with a chart tooltip open`);
-          }
+          // Reads the DOM after the frame the move caused, not the frame before it.
+          await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+          if ((await words()) === rest) continue;
+          answered++;
+          await assertPrivatePage(page, `${path} with the pointer on a chart`);
         }
       }
-      expect(shown, `${path}: no tooltip was exercised`).toBeGreaterThan(0);
+      expect(answered, `${path}: pointing at the chart changed nothing, so nothing was checked`).toBeGreaterThan(0);
     });
   }
 
@@ -3619,7 +3592,7 @@ test.describe("privacy mode", () => {
 });
 
 /* ---------------------------------------------------------------------------
-   THE EYE IN THE APP BAR, the one control for privacy mode (khipu-private#376).
+   HIDE AMOUNTS, in the account menu: the one control for privacy mode (khipu-private#376).
 
    The view test (`privacy-toggle.test.tsx`) says what the first paint of each state
    is. This says what only a browser can: that a click masks at once WITHOUT a
@@ -3640,39 +3613,36 @@ test.describe("privacy toggle", () => {
      preference in the one store — one turning the mode off under the other's assertion. */
   test.describe.configure({ mode: "serial" });
 
-  const eye = (page: Page) => page.locator('[data-slot="app-bar-actions"]').getByRole("button", { name: /Privacy mode is/ });
-
   test.beforeEach(async ({ page }, testInfo) => {
     test.skip(testInfo.project.name === "mobile", "desktop only: see the note above");
     await page.goto("/account");
     await page.waitForLoadState("domcontentloaded");
     test.skip(!(await page.content()).includes(DEMO_EMAIL),
-      `the eye writes a preference, so it runs only on the demo household (${DEMO_EMAIL}) — see the note above`);
+      `the switch writes a preference, so it runs only on the demo household (${DEMO_EMAIL}) — see the note above`);
   });
 
-  /** Click the eye and wait until the write has reached the server, so a reload asks the truth. */
+  /** Press it and wait until the write has reached the server, so a reload asks the truth. */
   const press = async (page: Page) => {
     const saved = page.waitForResponse((r) => r.request().method() === "POST");
-    await eye(page).click();
+    await (await hideAmounts(page)).click();
     await saved;
   };
 
   test("one click masks at once, saves, and survives a reload @mutates", async ({ page }) => {
     await page.goto("/");
     await page.waitForLoadState("domcontentloaded");
-    await expect(eye(page)).toBeVisible();
-    const start = (await eye(page).getAttribute("aria-pressed")) === "true";
+    const start = (await (await hideAmounts(page)).getAttribute("aria-checked")) === "true";
     try {
       if (start) await press(page);                      // begin from OFF
-      await expect(eye(page)).toHaveAttribute("aria-pressed", "false");
+      await expect(await hideAmounts(page)).toHaveAttribute("aria-checked", "false");
       await expect(page.locator("[data-privacy]")).toHaveCount(0);
 
       /* A WINDOW PROPERTY DOES NOT SURVIVE A DOCUMENT LOAD, so it is the test that the
          page was not reloaded — "one click, no reload, place kept". */
       await page.evaluate(() => { (window as unknown as { __kept: number }).__kept = 1; });
       await press(page);
-      await expect(eye(page)).toHaveAttribute("aria-pressed", "true");
-      await expect(eye(page)).toHaveAccessibleName("Privacy mode is on");
+      await expect(await hideAmounts(page)).toHaveAttribute("aria-checked", "true");
+      await expect(await hideAmounts(page)).toHaveAccessibleName(/Hide amounts/);
       await expect(page.locator("[data-privacy]")).toHaveCount(1);
       const mask = await page.locator('[data-privacy] [data-slot="money"]').first()
         .evaluate((m) => ({ color: getComputedStyle(m).color,
@@ -3683,18 +3653,18 @@ test.describe("privacy toggle", () => {
         "the page reloaded").toBe(1);
 
       await page.reload();
-      await expect(eye(page)).toHaveAttribute("aria-pressed", "true");
+      await expect(await hideAmounts(page)).toHaveAttribute("aria-checked", "true");
       await expect(page.locator("[data-privacy]")).toHaveCount(1);
 
       // And back off, as quick, with the amounts readable again.
       await press(page);
-      await expect(eye(page)).toHaveAttribute("aria-pressed", "false");
+      await expect(await hideAmounts(page)).toHaveAttribute("aria-checked", "false");
       await expect(page.locator("[data-privacy]")).toHaveCount(0);
       await page.reload();
-      await expect(eye(page)).toHaveAttribute("aria-pressed", "false");
+      await expect(await hideAmounts(page)).toHaveAttribute("aria-checked", "false");
     } finally {
       await page.goto("/");
-      if ((await eye(page).getAttribute("aria-pressed")) === "true" !== start) await press(page);
+      if ((await (await hideAmounts(page)).getAttribute("aria-checked")) === "true" !== start) await press(page);
     }
   });
 });
@@ -3786,7 +3756,7 @@ test.describe("cashflow", () => {
     test.skip(await page.locator('[data-slot="no-data"]').count() > 0,
       "no transactions imported — there is no real month to fall back to");
 
-    await expect(page.locator("h1")).toContainText("Net income");
+    await expect(page.locator("h1")).toContainText(/Left over in \w+ \d{4}/);
     // The figure is present, not a blank shell.
     await expect(page.locator('[data-slot="page-hero"]')).toContainText("€");
   });
@@ -3827,8 +3797,7 @@ test.describe("the section rail", () => {
       /* SETTINGS IS BEHIND THE AVATAR AT THE RAIL'S FOOT (#102), not a row: the rail
          lists places that show money. The avatar is in the rail, on every route. */
       await expect(box.getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
-      // Page-wide, not `box`: a phone's rail is a strip with no foot, so its avatar is in the bar.
-      await expect(page.getByRole("button", { name: /account menu/i })).toBeVisible();
+      await expect(box.getByRole("button", { name: /account menu/i })).toBeVisible();
       // Only the section is marked: no reading, so nothing else to mark.
       const marked = await box.locator('[aria-current="page"]').count();
       expect(marked, `${path} marks ${marked} rows`).toBe(1);
@@ -3843,8 +3812,8 @@ test.describe("the section rail", () => {
        well as every bare one, so a section that regrows a chevron or a nested
        reading list fails on its own route. Two things are asserted, because a
        submenu is either a disclosure control or a second row marked current:
-       the only `aria-expanded` buttons in the rail are the collapse toggle and the avatar menu, and at
-       most one row is marked. */
+       the only `aria-expanded` buttons in the rail are the collapse toggle, the avatar menu and the
+       sync readout, and at most one row is marked. */
     await page.goto(path);
     await page.waitForLoadState("domcontentloaded");
     const box = rail(page);
@@ -3853,13 +3822,15 @@ test.describe("the section rail", () => {
        and opens Account and Settings, the two doors that are not places showing money. It is
        told apart by what it IS (a `menu` popup named "... account menu"), not by being the
        only other button, so a section row that grows a disclosure still fails here. */
-    const toggles = await box.locator("button[aria-expanded]").evaluateAll(
+    /* AND NEITHER IS THE SYNC READOUT above it, which is there only while a job has something
+       to say. Told apart the same way: it opens a `dialog`. */
+    const toggles = (await box.locator("button[aria-expanded]").evaluateAll(
       (els) => els.map((e) => ({ label: e.getAttribute("aria-label") ?? "", popup: e.getAttribute("aria-haspopup") })),
-    );
+    )).filter((t) => t.popup !== "dialog");
     const isAvatarMenu = (t: { label: string; popup: string | null }) =>
       t.popup === "menu" && /account menu$/i.test(t.label);
     expect(toggles.filter((t) => !/sidebar/i.test(t.label) && !isAvatarMenu(t)).map((t) => t.label),
-      `${path}: the rail has a disclosure control other than the collapse toggle and the avatar menu`).toEqual([]);
+      `${path}: the rail has a disclosure control other than the collapse toggle, the avatar menu and the sync readout`).toEqual([]);
     expect(await box.locator(".rail-sub").count(), `${path}: the rail has a submenu`).toBe(0);
     const marked = await box.locator('[aria-current="page"]').count();
     expect(marked, `${path}: the rail marks ${marked} rows`).toBeLessThanOrEqual(1);
@@ -3885,7 +3856,8 @@ test.describe("the section rail", () => {
 
   /** The widest table's scroll container, and whether it is clipping. */
   const widestTable = (page: Page) => page.evaluate(() => {
-    const boxes = [...document.querySelectorAll('[data-slot="card"] .overflow-x-auto')]
+    const boxes = [...document.querySelectorAll('[data-slot="card"] .overflow-x-auto, [data-slot="card"] table')]
+      .map((e) => (e.matches("table") ? e.parentElement! : e))
       .filter((b) => b.querySelector("table"))
       .map((b) => ({ scroll: b.scrollWidth, client: b.clientWidth }));
     return boxes.sort((a, b) => b.scroll - a.scroll)[0] ?? null;
@@ -4003,62 +3975,49 @@ test.describe("the section rail", () => {
     }
   });
 
-  test("nothing was added to the trailing cluster", async ({ page }) => {
+  test("nothing was added to the foot of the rail, and there is no bar over the page", async ({ page }) => {
     /* docs/concepts/design.md §4: one avatar, and "the moment a second thing lands there it
        becomes a growth surface." Plum's has rotted into three items and an upgrade
        pill, and the competitor whose sidebar prompted this carries a signup
        call-to-action, a badged notification count and a billing tier.
 
-       BY NAME, NOT BY COUNT, and the first version of this was a count — which was
-       useless twice over: two of these render conditionally, so any cap loose enough
-       to pass had room in it for a fourth control nobody asked for. A whitelist has
-       no such slack. The rail's toggle is the one control this change introduced and
-       the bar is where it would have been easiest to put it, so it is named
-       explicitly on both sides. */
+       THE BAR ITSELF GREW INTO ONE: search, a job readout, import, sync, privacy, theme and the
+       avatar, on every page. It is gone from a wide screen (ADR-0048): getting data in is on
+       Sources, and the two switches are in the account menu. So the claim is about the
+       rail's foot now, and about nothing having come back above the page.
+
+       BY NAME, NOT BY COUNT, and the first version of this was a count, which had room in
+       it for a control nobody asked for. A whitelist has no such slack. */
     await page.goto("/portfolio");
     await page.waitForLoadState("domcontentloaded");
+    await expect(rail(page)).toBeVisible();
 
-    const actions = page.locator('[data-slot="app-bar-actions"]');
-    await expect(actions).toHaveCount(1);
+    const main = page.getByRole("main");
+    const above = await page.evaluate(() => {
+      const m = document.querySelector("main")!.getBoundingClientRect();
+      return [...document.querySelectorAll("header, [role=banner]")]
+        .filter((e) => !e.closest("main") && e.getBoundingClientRect().height > 0)
+        .filter((e) => e.getBoundingClientRect().left >= m.left - 1).length;
+    });
+    await expect(main).toBeVisible();
+    expect(above, "a bar is back above the page on a wide screen").toBe(0);
 
-    /* Named by their accessible name, or by their text where they have no label —
-       `JobStatus` is a readout whose label IS its text ("Synced", "Syncing…", a
-       failure count), which is why one of these is not an `aria-label` pattern. */
+    /* Everything in the rail that is not a place: named by its accessible name, or by its
+       text where it has no label. `JobStatus` is a readout whose label IS its text. */
     const ALLOWED = [
-      /account menu/i,                       // the avatar
-      /Toggle theme/i,
-      /Privacy mode is (on|off)/i,           // the eye (khipu-private#376), beside the theme toggle
-      /Sync connected sources and prices/i,  // the sync control
-      /Import a statement/i,                 // its file-based twin — see below
+      /account menu/i,                         // the avatar
+      /the sidebar/i,                          // the rail's own toggle
+      /^Go to or search/i,                     // the command palette
       /^Sync(ed|ing)?\b|failed|interrupted/i,  // JobStatus, when it has something to say
     ];
-    /* LINKS AS WELL AS BUTTONS, and the loophole was real rather than theoretical:
-       this read `getByRole("button")` only, so an `<a>` could have landed in the
-       cluster and passed forever — which is exactly what the Import affordance is.
-
-       IT IS THE ONE CONTROL HERE THAT POINTS SOMEWHERE, against this bar's own rule
-       that anything which points goes in the rail. The argument for the exception is
-       in `app-bar.tsx` beside it: "fetch what is connected" and "bring in what I
-       exported myself" are the same intent, five of seven Sources are the second
-       kind, and that half sat three levels inside Settings while the first was one
-       click from anywhere. The whitelist is what keeps this an exception rather than
-       a precedent — docs/concepts/design.md §4: "the moment a second thing lands there it becomes
-       a growth surface." */
-    const names = await actions.getByRole("button").or(actions.getByRole("link")).evaluateAll(
-      (els) => els.map((e) => e.getAttribute("aria-label") ?? e.textContent?.trim() ?? ""),
-    );
-    const unexpected = names.filter((n) => !ALLOWED.some((re) => re.test(n)));
-    expect(unexpected,
-      "something new is in the trailing cluster — see docs/concepts/design.md §4 before adding one")
-      .toEqual([]);
-
-    // And the rail's toggle is in the rail, which is the whole of the claim.
-    await expect(actions.getByRole("button", { name: /the sidebar/ })).toHaveCount(0);
-    await expect(rail(page)
-      .getByRole("button", { name: /the sidebar/ })).toHaveCount(1);
+    const names = await rail(page).getByRole("button").evaluateAll(
+      (els) => els.map((e) => e.getAttribute("aria-label") ?? e.textContent?.trim() ?? ""));
+    expect(names.length, "the rail lost its controls").toBeGreaterThanOrEqual(3);
+    expect(names.filter((n) => !ALLOWED.some((re) => re.test(n))),
+      "something new is in the rail beside the places — see docs/concepts/design.md §4 before adding one").toEqual([]);
   });
 
-  test("the rail has the same hierarchy in both themes, and the current row is raised on the card in each", async ({ page }) => {
+  test("the rail has the same hierarchy in both themes, and the current row is marked in Khipu's own colour in each", async ({ page }) => {
     /* Dark is separately stepped rather than an automatic inversion, so "it works in
        light" says nothing about it. What must MATCH is the structure — the same
        width, the same one marked reading, the same accent doing the marking. What
@@ -4075,14 +4034,14 @@ test.describe("the section rail", () => {
       return page.evaluate(() => {
         const nav = document.querySelector('nav[aria-label="Sections"]')!;
         const marked = nav.querySelectorAll('[aria-current="page"]');
-        const raised = marked[0] as HTMLElement | undefined;
+        const knot = marked[0]?.querySelector('[data-slot="rail-knot"]');
         /* The token resolved through a probe, so the comparison is rgb against rgb.
-           Reading `--card` gives "#fffdf9"; `backgroundColor` gives "rgb(255, 253,
-           249)". They describe one colour and never compare equal as strings. */
+           Reading `--brand` gives "#4448cf"; `backgroundColor` gives "rgb(68, 72,
+           207)". They describe one colour and never compare equal as strings. */
         const probe = document.createElement("span");
-        probe.style.color = "var(--card)";
+        probe.style.color = "var(--brand)";
         document.body.append(probe);
-        const card = getComputedStyle(probe).color;
+        const brand = getComputedStyle(probe).color;
         probe.remove();
         return {
           dark: document.documentElement.classList.contains("dark"),
@@ -4091,9 +4050,11 @@ test.describe("the section rail", () => {
             links: nav.querySelectorAll("a").length,
             marked: marked.length,
           },
-          raised: raised ? getComputedStyle(raised).backgroundColor : null,
+          mark: knot ? getComputedStyle(knot).backgroundColor : null,
+          weight: marked[0] ? getComputedStyle(marked[0]).fontWeight : null,
           sidebar: getComputedStyle(nav).backgroundColor,
-          card,
+          page: getComputedStyle(document.body).backgroundColor,
+          brand,
         };
       });
     };
@@ -4129,13 +4090,15 @@ test.describe("the section rail", () => {
        there is no marked reading under it. */
     expect(light.structure.marked).toBe(1);
 
-    // The mark IS the card surface, in each theme's own step of it, and the sidebar
-    // sits on a different step, which is what makes the row raised rather than flat.
-    expect(light.raised).toBe(light.card);
-    expect(dark.raised).toBe(dark.card);
-    expect(dark.raised).not.toBe(light.raised);
-    expect(light.sidebar).not.toBe(light.card);
-    expect(dark.sidebar).not.toBe(dark.card);
+    // The mark IS Khipu's own colour, in each theme's own step of it, never the only signal
+    // (the name is heavier too), and the sidebar sits on a different step from the page.
+    expect(light.mark).toBe(light.brand);
+    expect(dark.mark).toBe(dark.brand);
+    expect(dark.mark).not.toBe(light.mark);
+    expect(light.weight).toBe("600");
+    expect(dark.weight).toBe("600");
+    expect(light.sidebar).not.toBe(light.page);
+    expect(dark.sidebar).not.toBe(dark.page);
   });
 });
 
@@ -4226,7 +4189,7 @@ test.describe("the coverage stamp", () => {
 });
 
 test.describe("the attention banner", () => {
-  test("what needs you is cards under the money flow, and the score card carries none of it @responsive", async ({ page }) => {
+  test("what needs you is a list under the money flow, and the hero carries none of it @responsive", async ({ page }) => {
     await page.goto("/");
     await page.waitForLoadState("domcontentloaded");
     /* SETTLE BEFORE DECIDING WHICH PAGE THIS IS: on an empty database the route
@@ -4236,9 +4199,8 @@ test.describe("the attention banner", () => {
     const empty = await page.getByText("Nothing here yet").isVisible().catch(() => false);
     test.skip(empty, "no transactions imported — the overview shows getting-started");
 
-    /* THE OWNER'S CALL (October 2026): the verdict sentence and the sync notice in
-       the score card were "way too verbose"; both are cards in the banner now. */
-    await expect(page.locator('[data-slot="hero-card"] [data-slot="verdict"]')).toHaveCount(0);
+    /* THE OWNER'S CALL (October 2026): the verdict sentence and the sync notice beside the
+       score were "way too verbose"; a bank that stopped syncing is a row of the list. */
     await expect(page.locator('[data-slot="hero-card"] [data-slot="callout"]')).toHaveCount(0);
 
     await settleLayout(page);
@@ -4248,9 +4210,9 @@ test.describe("the attention banner", () => {
       const top = (el: Element) => Math.round(el.getBoundingClientRect().top + window.scrollY);
       return { flowTop: flow ? top(flow) : -1, cardTops: cards.map(top), count: cards.length };
     });
-    expect(placed.count, "a banner holds at most four cards").toBeLessThanOrEqual(4);
+    expect(placed.count, "the list holds at most four rows").toBeLessThanOrEqual(4);
     for (const t of placed.cardTops) {
-      expect(t, "a card sits above the score card and money flow it follows").toBeGreaterThan(placed.flowTop);
+      expect(t, "a row sits above the money flow it follows").toBeGreaterThan(placed.flowTop);
     }
   });
 });
@@ -4368,7 +4330,7 @@ test.describe("the phone's bottom bar", () => {
     } else {
       await expect(rail(page)).toBeVisible();
       await expect(destinations(page)).toHaveCount(0);
-      /* THE TOP BAR'S SOURCES LINK IS PHONE-ONLY BY `sm:hidden`: it is in the DOM and is
+      /* THE PHONE HEADER IS PHONE-ONLY BY `sm:hidden`: it is in the DOM and is
          `display: none`, which takes it out of view and the accessibility tree. A wide screen
          has Sources as a row in the rail, so the claim is that it is hidden, not absent. */
       await expect(page.locator('[data-slot="sources-status"]')).toBeHidden();
@@ -4402,13 +4364,13 @@ test.describe("the phone's bottom bar", () => {
       .toHaveAttribute("aria-current", "page");
   });
 
-  test("SOURCES IS ONE TAP, IN THE TOP BAR, AND SAYS WHETHER THE DATA IS CURRENT @responsive", async ({ page }) => {
+  test("SOURCES IS ONE TAP, IN THE HEADER, AND SAYS WHETHER THE DATA IS CURRENT @responsive", async ({ page }) => {
     test.skip(!onPhone(page), "the sidebar's row carries this on a wide screen");
     await page.goto("/transactions");
     const link = page.locator('[data-slot="sources-status"]');
     await expect(link).toBeVisible();
     // The words come from `sourcesStatus`, and so from the count the sidebar and the Sources hero read.
-    await expect(link).toHaveText(/^(Data current|\d+ stale|Sources)$/);
+    await expect(link).toHaveText(/^(Data current|\d+ out of date|Accounts)$/);
     await link.click();
     await page.waitForURL(/\/sources$/);
   });
@@ -4532,10 +4494,11 @@ test.describe("the command palette", () => {
     await expect(palette(page)).toHaveCount(0);
   });
 
-  test("THE BAR'S CONTROL OPENS IT ON EVERY WIDTH, AND THE SEARCH ROW LANDS ON THE ALL TAB'S FILTER @responsive", async ({ page }) => {
+  test("A CONTROL OPENS IT ON EVERY WIDTH, AND THE SEARCH ROW LANDS ON THE ALL TAB'S FILTER @responsive", async ({ page }) => {
     await page.goto("/cashflow");
     await page.waitForLoadState("domcontentloaded");
-    await page.locator('[data-slot="palette-trigger"]').click();
+    // One in the rail and one in the phone's header; `display: none` hides the other.
+    await page.locator('[data-slot="palette-trigger"]:visible').click();
     await page.getByRole("combobox", { name: /Go to a page/ }).fill("zzqx");
     const rows = page.getByRole("option");
     await expect(rows).toHaveCount(1);

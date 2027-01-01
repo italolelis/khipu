@@ -1,15 +1,15 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Layers } from "lucide-react";
 import { Empty, ExpandableRow } from "@/components/ui/section";
 import { coinUnits, elapsedLabel, pct } from "@/lib/format";
 import { Money } from "@/components/ui/money";
 import { Hero } from "@/components/ui/hero";
 import { Page } from "@/components/ui/page";
-import { PORTFOLIO_NAV } from "@/lib/navigation";
-import { coinRows, coinTotals } from "@/lib/coin-view";
-import { useLiveFeed } from "./use-live-feed";
+import { basisNote, coinRows, coinTotals, feedState, listNames, readAt } from "@/lib/coin-view";
+import { useLivePrices } from "./use-live-prices";
 import { Dt } from "@/components/ui/date-text";
+import { coinOf } from "@/lib/prices/kraken-live";
 import { DISPOSAL_ORDER, type LotHolding } from "@/lib/lots";
 import {
   CRYPTO_LABEL, inferAssetClass, type PortfolioSummary, type Position,
@@ -126,8 +126,8 @@ export function Crypto({
    is against what was paid. The hero is still the page's one figure, in the
    same slot, as the same `h1`; only which figure changed.
 
-   THE FEED IS OWNED HERE, because the hero and the table both read it. One
-   socket for the reading, handed down.
+   THE DAY'S POLL IS OWNED HERE, because the hero and the table both read it:
+   one poll for the reading, handed down.
 --------------------------------------------------------------------------- */
 function CryptoReading({ coins, weight, currency, lots, asOf }: {
   coins: Position[];
@@ -136,22 +136,19 @@ function CryptoReading({ coins, weight, currency, lots, asOf }: {
   lots: Record<string, LotHolding[]>;
   asOf: string;
 }) {
-  const view = PORTFOLIO_NAV.items.find((v) => v.key === "crypto");
-  /* Largest holding first: the order the seeds go in. By the synced value,
-     because it is the one known before the feed has said anything. */
-  const pairKey = useMemo(
-    () => coinRows(coins, {}, currency).flatMap((r) => (r.pair ? [r.pair] : [])).join(","),
-    [coins, currency],
-  );
-  const feed = useLiveFeed(pairKey);
-  const rows = coinRows(coins, feed.state, currency);
+  /* NOTHING IS ASKED FOR WITH NO COIN TO PRICE — an exchange-traded product
+     with "Bitcoin" in its name has a synced value and no coin price. */
+  const hasCoins = coins.some((c) => coinOf(c.securityId));
+  const { answer: day, error } = useLivePrices(hasCoins ? "day" : null);
+  const rows = coinRows(coins, day);
   const t = coinTotals(rows);
+  const state = feedState(rows, day, error);
+  const status = hasCoins && <StatusMark state={state} at={readAt(rows)} />;
 
   /* WHICH PRICE THE FIGURE USED, said in the note. Until the first live price
      lands this is the last sync's figure, and then it is not a live one. */
-  const basis = !t.value ? "" : t.value.basis === "live"
-    ? `live, in ${currency}, where the portfolio total uses the last price sync`
-    : t.value.basis === "mixed" ? "partly at the last price sync" : "at the last price sync";
+  const basis = !t.value ? "" : basisNote(rows, "at the last price sync")
+    ?? `${error ? "at the last price seen" : "live"}, in ${currency}, where the portfolio total uses the last price sync`;
 
   return (
     <Page
@@ -166,19 +163,17 @@ function CryptoReading({ coins, weight, currency, lots, asOf }: {
             note={<>
               <Money n={t.cost} currency={currency} /> paid · {rows.length} {rows.length === 1 ? "coin" : "coins"} ·{" "}
               {pct(weight)} of the portfolio · {basis}
+              {t.gainExcludes.length > 0 && <> · gain leaves out {listNames(t.gainExcludes)}, with no cost recorded</>}
             </>}
           >
-            {pairKey && <StatusMark status={feed.status} />}
+            {status}
           </Hero>
         )
         /* A total over coins one of which has no price at all is part of a
            total. Said, in the slot the figure would occupy. */
-        : <Hero label="Coins" withheld={t.withheld!}>{pairKey && <StatusMark status={feed.status} />}</Hero>}
+        : <Hero label="Coins" withheld={t.withheld!}>{status}</Hero>}
     >
-      <p data-slot="view-blurb" className="text-[12.5px] leading-relaxed text-muted-foreground">
-        {view?.blurb}
-      </p>
-      <LiveCoins rows={rows} feed={feed} pairKey={pairKey} currency={currency}>
+      <LiveCoins rows={rows} day={day} error={error} currency={currency}>
         <Lots
           coins={coins} lots={lots} currency={currency}
           asOf={asOf}
@@ -227,13 +222,13 @@ function Lots({ coins, lots, currency, asOf }: {
 
   return (
     <div className="mt-4 flex flex-col gap-2">
-      <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+      <p className="text-base text-muted-foreground">
         Each purchase is kept as its own lot. A sale consumes them{" "}
         <span className="font-medium text-foreground">{DISPOSAL_ORDER}</span>, so these are
         what remains.
       </p>
 
-      {withLots.map((c) => {
+      <div>{withLots.map((c) => {
         const mine = lots[c.securityId!]!;
         const cost = mine.reduce((s, l) => s + l.quantity * l.unitCost, 0);
         return (
@@ -245,13 +240,13 @@ function Lots({ coins, lots, currency, asOf }: {
             title={c.name}
             testId={`coin-lots-${c.name}`}
             summary={`${mine.length} ${mine.length === 1 ? "lot" : "lots"} still held`}
-            trailing={<span className="text-[13px] font-semibold tnum"><Money n={cost} currency={currency} /></span>}
+            trailing={<span className="text-base font-semibold tnum"><Money n={cost} currency={currency} /></span>}
           >
             <div className="flex flex-col gap-1.5">
               {mine.map((l, i) => (
                 <div
                   key={`${l.date}-${i}`}
-                  className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[11.5px]"
+                  className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm"
                 >
                   <span className="font-medium text-foreground"><Dt iso={l.date} /></span>
                   <span className="tnum">{coinUnits(l.quantity)}</span>
@@ -266,7 +261,7 @@ function Lots({ coins, lots, currency, asOf }: {
             </div>
           </ExpandableRow>
         );
-      })}
+      })}</div>
 
     </div>
   );

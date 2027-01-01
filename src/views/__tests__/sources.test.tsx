@@ -97,9 +97,8 @@ test("THE HERO SAYS \"All current\" WITH THE LATEST DAY WHEN NOTHING IS STALE, a
   /* The latest day is the provenance line under the figure, through `Dt`, not a raw
      ISO string, so it follows the reader's chosen date format. */
   assert.match(html, /<time dateTime="2026-06-29"/);
-  /* A PURE PROVENANCE LINE (a day, a count of where it came from) is the one kind of
-     hero note that keeps the mono; a sentence or an amount never does (ADR-0039). */
-  assert.match(html.match(/<[a-z]+[^>]*data-slot="hero-meta"[^>]*>/)?.[0] ?? "", /font-mono/);
+  /* The mono is for an identifier a reader copies, and a day is not one (ADR-0048). */
+  assert.doesNotMatch(html.match(/<[a-z]+[^>]*data-slot="hero-meta"[^>]*>/)?.[0] ?? "", /font-mono/);
   assert.doesNotMatch(text(html), /\d+ days?\b/, "an age is shown where nothing is stale");
 });
 

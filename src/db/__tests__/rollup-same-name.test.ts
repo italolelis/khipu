@@ -200,5 +200,5 @@ test("and a line the rollup synthesises is still found by its name", async () =>
 
   assert.ok(none, "the synthesised line survived the re-key");
   assert.equal(none.amount, 33);
-  assert.match(month.note ?? "", /uncategorised/i, "and the note that reads it still fires");
+  assert.match(month.note ?? "", /€33 is not sorted yet/, "and the note that reads it still fires");
 });

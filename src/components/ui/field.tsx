@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 
 /** The control itself. Compose it — `${inputClass} text-right tnum` for money. */
 export const inputClass =
-  "w-full rounded-lg border border-border bg-background px-2.5 py-2 text-[13px] " +
+  "w-full min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-base " +
   "focus:border-[var(--brand)] focus:outline-none disabled:opacity-55";
 
 /* ---------------------------------------------------------------------------
@@ -61,7 +61,7 @@ export const inputClass =
  * How long a hint may be before it goes behind the icon.
  *
  * THE UPPER QUARTILE OF THE HINTS THIS APP ACTUALLY HAS, and roughly one line at
- * `text-[11px]` in a half-width dialog column. Re-measure rather than nudge it:
+ * `text-sm` in a half-width dialog column. Re-measure rather than nudge it:
  *
  *     grep -rho 'hint="[^"]*"' src | sed 's/hint="//;s/"$//' | awk '{print length}' | sort -n
  */
@@ -112,7 +112,7 @@ export function Field({ label, hint, optional, children, className }: {
         {/* PADDED RIGHT only where an icon is coming, so a short-hint field does
             not carry a gutter for something that is not there. */}
         <span
-          className={cn("text-[11.5px] font-medium text-muted-foreground", !inline && hint && "pr-5")}
+          className={cn("text-base font-medium", !inline && hint && "pr-5")}
         >
           {label}
           {optional && (
@@ -120,13 +120,13 @@ export function Field({ label, hint, optional, children, className }: {
                says nothing on its own; the word is the word. Quieter than the
                label, because it is a qualification of it rather than part of the
                name of the field. */
-            <span className="ml-1.5 font-normal opacity-70">optional</span>
+            <span className="ml-1.5 font-normal text-muted-foreground">optional</span>
           )}
         </span>
         {children}
       </label>
       {hint && (inline
-        ? <span className="text-[11px] leading-snug text-muted-foreground">{hint}</span>
+        ? <span className="text-sm text-muted-foreground">{hint}</span>
         : <Info label={label.toLowerCase()} className="absolute right-0 top-0">{hint}</Info>
       )}
     </div>

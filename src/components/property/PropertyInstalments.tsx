@@ -109,7 +109,7 @@ export function PropertyInstalments({ propertyId, currency, instalments, onFlash
           </Empty>
         ) : (
           <>
-            <p className="text-[12px] text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               <Money n={ahead} currency={currency} /> still to come at contract values
               {overdue > 0 && (
                 <>

@@ -60,11 +60,11 @@ export function FlagThresholdsCard({ profile, defaultOpen = false, adjusting: ad
       summary={changed.length === 0 ? ALL_DEFAULT : changed.map(describe).join(" · ")}
     >
       {changed.length === 0 ? (
-        <p className="text-[13px] text-foreground">{ALL_DEFAULT}</p>
+        <p className="text-base text-foreground">{ALL_DEFAULT}</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {changed.map((c) => (
-            <li key={c.key} className="flex items-center justify-between gap-3 text-[13px]">
+            <li key={c.key} className="flex items-center justify-between gap-3 text-base">
               <span>{describe(c)}</span>
               <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => reset(c)}>
                 Reset to default
@@ -94,7 +94,7 @@ export function FlagThresholdsCard({ profile, defaultOpen = false, adjusting: ad
         }))} />
       </> : msg && (
         // A reset's outcome, when the fields (and their SaveRow) are not drawn.
-        <span role="status" className={`text-[12.5px] ${msg.ok ? "text-[var(--pos)]" : "text-[var(--neg)]"}`}>
+        <span role="status" className={`text-base ${msg.ok ? "text-[var(--pos)]" : "text-[var(--neg)]"}`}>
           {msg.text}
         </span>
       )}

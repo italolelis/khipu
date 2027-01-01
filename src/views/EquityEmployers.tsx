@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Building2, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Hero } from "@/components/ui/hero";
@@ -15,7 +15,6 @@ import { PriceDialog } from "@/components/equity/PriceDialog";
 import { RowActions } from "@/components/equity/RowActions";
 import { removeEmployer } from "@/app/equity/actions";
 import { useRefresh } from "@/lib/use-refresh";
-import { EQUITY_VIEWS } from "@/lib/navigation";
 import type { EmployerRow } from "@/lib/equity-records";
 import type { CurrencyOption } from "@/lib/money/currency";
 
@@ -69,12 +68,8 @@ export function EquityEmployers({ employers, currencies }: {
         }
         notices={flash ? <Callout variant={flash.ok ? "info" : "warn"}>{flash.message}</Callout> : undefined}
       >
-        <p data-slot="view-blurb" className="text-[12.5px] leading-relaxed text-muted-foreground">
-          {EQUITY_VIEWS.find((i) => i.key === "employers")!.blurb}
-        </p>
         <Section
           title="Employers"
-          icon={Building2}
           description="Who granted it. Several grants sit under one employer, and each one is recorded once."
         >
           {employers.length === 0 ? (
@@ -96,7 +91,7 @@ export function EquityEmployers({ employers, currencies }: {
                     <span className="flex flex-col">
                       <span className="font-medium">{e.name}</span>
                       {e.note && (
-                        <span className="text-[11.5px] text-muted-foreground">{e.note}</span>
+                        <span className="text-sm text-muted-foreground">{e.note}</span>
                       )}
                     </span>
                   ),
@@ -136,12 +131,12 @@ export function EquityEmployers({ employers, currencies }: {
                           <span className="tnum">
                             <Money n={e.assumption.sharePrice} currency={e.assumption.currency} decimals />
                           </span>
-                          <span className="text-[11px] text-muted-foreground">
+                          <span className="text-sm text-muted-foreground">
                             <Dt iso={e.assumption.on} />
                           </span>
                         </span>
                       ) : (
-                        <span className="text-[12px] text-muted-foreground">put one on file</span>
+                        <span className="text-sm text-muted-foreground">put one on file</span>
                       )}
                     </button>
                   ),
@@ -204,7 +199,7 @@ export function EquityEmployers({ employers, currencies }: {
             setRemoving(null);
           }}
         >
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-base text-muted-foreground">
             Net worth is unchanged either way — nothing in this section is part of it.
           </p>
         </Dialog>

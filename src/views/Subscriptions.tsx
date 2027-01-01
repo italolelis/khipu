@@ -15,6 +15,7 @@ import { CommitmentDetail } from "@/components/subscriptions/CommitmentDetail";
 import { DetectedProposals } from "@/components/subscriptions/DetectedProposals";
 import { Logo } from "@/components/ui/logo";
 import { brandDomain } from "@/lib/subscriptions/brands";
+import { ViewSwitch } from "@/components/ui/view-switch";
 import { SubscriptionDialog } from "@/components/subscriptions/SubscriptionDialog";
 import {
   confirmTerms, endSubscription, rematch, removeSubscription, reviveSubscription, saveKind,
@@ -66,7 +67,7 @@ const INSIGHT_ICON: Record<string, typeof AlertTriangle> = {
 };
 
 const TONE_COLOR: Record<string, string> = {
-  neg: "var(--neg)", warn: "var(--chart-4)", default: "var(--muted-foreground)",
+  neg: "var(--neg)", warn: "var(--warn)", default: "var(--muted-foreground)",
 };
 
 /** The currency most of a group is in, so a subtotal is never a mixed sum. */
@@ -283,8 +284,8 @@ export function Subscriptions({
           {/* A deadline chip only when there IS one. An empty tile saying "no
               deadline inside 30 days" spends prime space to report nothing. */}
           {urgent.length > 0 && (
-            <span className="flex items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-2 text-[12.5px]">
-              <CalendarClock className="size-3.5 text-[var(--chart-4)]" aria-hidden />
+            <span className="flex items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-2 text-base">
+              <CalendarClock className="size-3.5 text-[var(--warn)]" aria-hidden />
               <strong className="font-semibold">{urgent.length}</strong>
               {urgent.length === 1 ? "decision" : "decisions"} inside 30 days
             </span>
@@ -315,7 +316,7 @@ export function Subscriptions({
           badges={<Badge variant="outline">{actionable.length}</Badge>}
           description="Deadlines first, because those expire. Everything else is ranked by what it is worth a year."
         >
-          {actionable.map((insight, i) => {
+          <div>{actionable.map((insight, i) => {
             const Icon = INSIGHT_ICON[insight.kind] ?? AlertTriangle;
             const target = insight.subscriptionId
               ? rows.find((s) => s.id === insight.subscriptionId)
@@ -338,13 +339,13 @@ export function Subscriptions({
                 }
                 trailing={
                   insight.impact > 0 && (
-                    <span className="tnum text-[12.5px] font-medium">
+                    <span className="tnum text-base font-medium">
                       <Money n={insight.impact} currency={insight.currency} />
                     </span>
                   )
                 }
               >
-                <p className="text-[12.5px] leading-relaxed text-muted-foreground"><WithAmounts text={insight.detail} /></p>
+                <p className="text-base text-muted-foreground"><WithAmounts text={insight.detail} /></p>
                 {target && (
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="secondary" onClick={() => setEditing(target)}>
@@ -357,7 +358,7 @@ export function Subscriptions({
                 )}
               </ExpandableRow>
             );
-          })}
+          })}</div>
         </Section>
       )}
 
@@ -367,20 +368,8 @@ export function Subscriptions({
         badges={<Badge variant="outline">{live.length} live</Badge>}
         actions={
           <>
-            <div className="mr-1 flex items-center rounded-lg bg-surface-2 p-0.5" role="group" aria-label="Show costs per">
-              {(["year", "month"] as const).map((b) => (
-                <button
-                  key={b} type="button" onClick={() => setBasis(b)}
-                  aria-pressed={basis === b}
-                  className={cn(
-                    "rounded-md px-2 py-1 text-[11.5px] font-medium transition-colors",
-                    basis === b ? "bg-background text-foreground shadow-sm" : "text-muted-foreground",
-                  )}
-                >
-                  {b === "year" ? "a year" : "a month"}
-                </button>
-              ))}
-            </div>
+            <ViewSwitch label="Show costs per" value={basis} onChange={setBasis}
+              views={[{ key: "year", label: "A year" }, { key: "month", label: "A month" }]} />
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(rematch)}>
               <RefreshCw className="size-3.5" /> Re-check charges
             </Button>
@@ -421,7 +410,7 @@ export function Subscriptions({
                 <li key={s.id} className="border-b border-border/50 last:border-0">
                   {group && (
                     <div className={cn(
-                      "flex items-baseline gap-2 pb-1.5 text-[11px] font-medium text-muted-foreground",
+                      "flex items-baseline gap-2 pb-1.5 text-sm font-medium text-muted-foreground",
                       index > 0 && "mt-4 border-t border-border pt-4",
                     )}>
                       <span>{GROUP_TITLE[group.kind] ?? group.kind}</span>
@@ -439,7 +428,7 @@ export function Subscriptions({
                     <Logo name={s.name} domain={s.domain ?? brandDomain(s.name)} />
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span className="flex flex-wrap items-baseline gap-x-2">
-                        <span className={cn("truncate text-[13px] font-medium",
+                        <span className={cn("truncate text-base font-medium",
                           s.status === "ended" && "text-muted-foreground line-through")}>
                           {s.name}
                         </span>
@@ -453,7 +442,7 @@ export function Subscriptions({
                           </Badge>
                         )}
                       </span>
-                      <span className="truncate text-[11.5px] text-muted-foreground">
+                      <span className="truncate text-sm text-muted-foreground">
                         {s.effectiveAmount !== null
                           ? <><Money n={s.effectiveAmount} currency={s.currency} decimals /> {spec.label.toLowerCase()}</>
                           : "no amount recorded"}
@@ -496,10 +485,10 @@ export function Subscriptions({
                       </span>
                     </span>
                     <span className="shrink-0 text-right">
-                      <span className="block tnum text-[13px] font-semibold">
+                      <span className="block tnum text-base font-semibold">
                         <Money n={rate(s)} currency={s.currency} />
                       </span>
-                      <span className="block text-[11.5px] font-medium text-muted-foreground">{per}</span>
+                      <span className="block text-sm font-medium text-muted-foreground">{per}</span>
                     </span>
                   </button>
 
@@ -529,7 +518,7 @@ export function Subscriptions({
 
                       {s.noticeDays === 0 && s.status !== "ended" && (
                         <div className="flex flex-col gap-2 rounded-lg bg-surface-2 px-3.5 py-3">
-                          <p className="text-[12px] leading-relaxed text-muted-foreground">
+                          <p className="text-sm text-muted-foreground">
                             No notice period recorded, so no deadline can be shown — a gap in what
                             the app knows, not a promise that there is no deadline. It is on the
                             contract, and it is usually published.
@@ -545,7 +534,7 @@ export function Subscriptions({
                           decision, and a human decision made sixteen times needs
                           to cost one click rather than a dialog. */}
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[11.5px] text-muted-foreground">This is a</span>
+                        <span className="text-sm text-muted-foreground">This is a</span>
                         {(["subscription", "membership", "insurance", "other"] as const).map((k) => (
                           <Button
                             key={k} size="sm" disabled={busy}
@@ -610,21 +599,21 @@ export function Subscriptions({
               /> a year, not in the total above
             </Badge>
           }
-          description="Rent, utilities, childcare and the like. They recur and there is no decision to make about them, so they are kept out of the way. Cashflow's Committed tab adds them to the rest."
+          description="Rent, utilities, childcare and the like. They recur and there is no decision to make about them, so they are kept out of the way. Cashflow's Upcoming tab adds them to the rest."
         >
           <ul className="flex flex-col">
             {otherCosts.map((s) => (
               <li key={s.id} className="flex items-center gap-3 border-b border-border/50 py-2.5 last:border-0">
                 <Logo name={s.name} domain={s.domain ?? brandDomain(s.name)} size={22} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12.5px]">{s.name}</span>
-                  <span className="block text-[11px] text-muted-foreground">
+                  <span className="block truncate text-base">{s.name}</span>
+                  <span className="block text-sm text-muted-foreground">
                     {s.effectiveAmount !== null
                       ? <><Money n={s.effectiveAmount} currency={s.currency} decimals /> {CYCLES[s.cycle].label.toLowerCase()}</>
                       : "no amount recorded"}
                   </span>
                 </span>
-                <span className="shrink-0 tnum text-[12.5px]"><Money n={s.perYear} currency={s.currency} /></span>
+                <span className="shrink-0 tnum text-base"><Money n={s.perYear} currency={s.currency} /></span>
                 <Button size="sm" variant="ghost" onClick={() => setEditing(s)}>
                   <Pencil className="size-3.5" />
                 </Button>
@@ -641,8 +630,8 @@ export function Subscriptions({
         <div key={gap.kind} className="flex items-start gap-2.5 rounded-xl bg-surface-2 px-4 py-3">
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
           <div className="min-w-0 flex-1">
-            <p className="text-[12.5px] font-medium">{gap.title}</p>
-            <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted-foreground">{gap.detail}</p>
+            <p className="text-base font-medium">{gap.title}</p>
+            <p className="mt-0.5 text-sm text-muted-foreground">{gap.detail}</p>
           </div>
         </div>
       ))}
@@ -675,7 +664,7 @@ export function Subscriptions({
         >
           <ul className="flex flex-col gap-1.5">
             {ignored.map((s) => (
-              <li key={s.id} className="flex items-center gap-2.5 text-[12.5px]">
+              <li key={s.id} className="flex items-center gap-2.5 text-base">
                 <Logo name={s.name} domain={s.domain ?? brandDomain(s.name)} size={20} />
                 <span className="min-w-0 flex-1 truncate">{s.name}</span>
                 <Button

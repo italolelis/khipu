@@ -29,6 +29,7 @@ and audit trail apply. Why it is built that way: `docs/adr/0012-the-mcp-server-i
 | `list_rules` | Categorisation rules in application order. | `khipu.rules.read` |
 | `get_rule_drift` | How many transactions the rules would re-file now. | `khipu.rules.read` |
 | `list_properties` | Properties with their loans; figures known or withheld. | `khipu.property.read` |
+| `get_property` | One property's costs, instalments and valuations, with the ids the writes take. | `khipu.property.read` |
 | `get_equity_summary` | Employer equity: scenario, realised and owed, kept apart. Optional `employer_id`. | `khipu.equity.read` |
 | `get_job` | A background job's state, phase, message and result link, by id. | `khipu.jobs.read` |
 | `get_wrapped` | One wrapped year (`year`), frozen as it was computed the day it was wrapped; withheld figures carry their reason. A year before the Wrapped cutoff, or not wrapped yet, is an error saying which. | `khipu.wrapped.read` |
@@ -39,6 +40,14 @@ and audit trail apply. Why it is built that way: `docs/adr/0012-the-mcp-server-i
 | `merge_categories` | Merge Categories into another, or delete them; the preview reports the whole impact. | `khipu.categories.write` |
 | `update_rule` / `delete_rule` / `reapply_rules` | Change or delete a rule, or re-run all rules; each previews how much history it re-files. | `khipu.rules.write` |
 | `set_budget` / `clear_budget` | Set or remove a Category's monthly budget. | `khipu.budgets.write` |
+| `create_property` / `update_property` / `delete_property` | Record, change or delete a property. A sold one is updated, not deleted. | `khipu.property.write` |
+| `add_property_cost` / `update_property_cost` | Record or change one cost of a property, paid or not. | `khipu.property.write` |
+| `add_instalments` / `update_instalment` / `set_instalment_payment` | What is owed to the seller: one or a run, changed, marked paid or unpaid. | `khipu.property.write` |
+| `add_valuation` / `choose_valuation` | Record an estimate; choose the one the property is carried at. | `khipu.property.write` |
+| `create_loan` / `update_loan` / `close_loan` / `add_loan_event` | A loan's terms, its end, its payouts and overpayments. | `khipu.property.write` |
+| `delete_property_item` | Delete one cost, instalment, valuation, loan or loan event (`kind`, `id`). | `khipu.property.write` |
+| `add_transaction` / `delete_transaction` | Enter a Transaction by hand, or delete one entered by hand. A bank's own is refused. | `khipu.transactions.write` |
+| `delete_subscription` | Delete a tracked subscription; its charges stay. | `khipu.subscriptions.write` |
 | `start_sync` | Start syncing one Source (`source_id`) or all (`all`); returns the job ids. A Source already syncing is an error naming its job. | `khipu.sources.write` |
 | `refresh_prices` | Start a market price refresh; returns the job. | `khipu.portfolio.write` |
 | `wait_for_job` | Wait at most `max_seconds` (default 20, cap 60) for a job; says FINISHED with the result link, or STILL_RUNNING. | `khipu.jobs.read` |

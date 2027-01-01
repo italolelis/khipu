@@ -1,4 +1,4 @@
-import { isPriced, positionsByAccount, type AccountPositions } from "./portfolio";
+import { isPriced, positionsByAccount, storedValue, type AccountPositions } from "./portfolio";
 import { descendantIds, leavesFor, type Nestable } from "./category-tree";
 import { ownTransfersWithheld, type OwnTransfers } from "./own-transfers";
 import { DEFAULT_PREFERENCES, type Preferences } from "./preferences";
@@ -55,6 +55,8 @@ export type BucketTotals = {
   invest: number;
   variable: number;
   spend: number;
+  /** Fixed plus Day-to-day, the Overview's Spent. Not `spend`, which includes Invested. */
+  spent: number;
   surplus: number;
 };
 
@@ -62,7 +64,7 @@ export function bucketTotals(period: Period): BucketTotals {
   const t = { fixed: 0, invest: 0, variable: 0 };
   for (const l of period.lines) t[l.bucket] += l.amount;
   const spend = t.fixed + t.invest + t.variable;
-  return { ...t, spend, surplus: period.netIncome - spend };
+  return { ...t, spend, spent: t.fixed + t.variable, surplus: period.netIncome - spend };
 }
 
 /* ---------------------------------------------------------------------------
@@ -754,10 +756,9 @@ export function netWorth(d: FinanceData, today = new Date().toISOString().slice(
     : investedHoldings.reduce((s, h) => s + (h.marketValue ?? 0), 0) + brokerCash;
   /* PER POSITION: market value where priced, else THAT position's cost. A position without a price is
      At cost (what was paid), and every fallback is named in `costFallbackPositions`, so the mix is never silent. */
-  const effective = (h: FinanceData["holdings"][number]) => (isPriced(h) ? h.marketValue! : h.value);
-  const investmentsValue = investedHoldings.reduce((s, h) => s + effective(h), 0) + brokerCash;
+  const investmentsValue = investedHoldings.reduce((s, h) => s + storedValue(h), 0) + brokerCash;
   const fundedPensions = d.holdings.filter(heldInPension)
-    .reduce((s, h) => s + effective(h), 0) + pensionSum.total;
+    .reduce((s, h) => s + storedValue(h), 0) + pensionSum.total;
   /* OVER EVERY HOLDING IN THE TOTAL, pension funds included, because `assets` is
      built from all of them. Provider stamps only for staleness and the oldest
      date: a hand-entered valuation is never restamped, so counting it would

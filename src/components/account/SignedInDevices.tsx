@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
-import { Smartphone } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { Dt } from "@/components/ui/date-text";
 import { Section } from "@/components/ui/section";
@@ -36,23 +36,23 @@ export function SignedInDevices({ devices }: { devices: SignedInDevice[] }) {
   });
 
   return (
-    <Section icon={Smartphone} title="Signed-in devices"
+    <Section title="Signed-in devices"
       description="Where you are signed in with the Khipu app. Web browsers are not listed.">
       <div className="flex flex-col gap-2">
         {devices.length === 0 ? (
-          <p className="text-[12.5px] text-muted-foreground">No device is signed in with the Khipu app.</p>
+          <p className="text-base text-muted-foreground">No device is signed in with the Khipu app.</p>
         ) : (
           <ul className="flex flex-col gap-1.5">
             {devices.map((d) => (
               <li key={d.id} data-record
                 className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2">
                 <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="truncate text-[12.5px] font-medium">{d.deviceName}</span>
-                  <span className="text-[11.5px] text-muted-foreground">
+                  <span className="truncate text-base font-medium">{d.deviceName}</span>
+                  <span className="text-sm text-muted-foreground">
                     Signed in <Dt iso={day(d.signedInAt)} /> · last used <Dt iso={day(d.lastUsedAt)} />
                   </span>
                 </span>
-                <Button size="sm" variant="ghost" className="h-7 shrink-0 text-[12px]" disabled={pending}
+                <Button size="sm" variant="ghost" className="h-7 shrink-0 text-sm" disabled={pending}
                   aria-label={`Sign out ${d.deviceName}`} onClick={() => signOut(d.id)}>
                   Sign out
                 </Button>

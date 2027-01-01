@@ -58,13 +58,13 @@ export function Group({
 
   const heading = (
     <>
-      {Icon && <Icon className={cn("size-3.5 shrink-0", TONE_TEXT[iconTone])} aria-hidden />}
-      <span className="text-[12.5px] font-medium text-muted-foreground">
+      {Icon && <Icon className={cn("size-4 shrink-0", TONE_TEXT[iconTone])} aria-hidden />}
+      <span className="text-base font-semibold">
         {label}
       </span>
       {collapsible && (
         <ChevronDown
-          className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform",
+          className={cn("size-4 shrink-0 text-muted-foreground transition-transform",
             open && "rotate-180")}
           aria-hidden
         />
@@ -73,8 +73,8 @@ export function Group({
   );
 
   return (
-    <section data-slot="group" className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+    <section data-slot="group" className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         {/* The disclosure wraps the LABEL ONLY. `action` is a Button, and a
             button inside a button is invalid HTML that React reports as a
             hydration failure at runtime rather than a type error at build —
@@ -97,7 +97,7 @@ export function Group({
       </div>
 
       {summary && !shown && (
-        <p className="text-[13px] leading-relaxed text-foreground">{summary}</p>
+        <p className="text-base text-foreground">{summary}</p>
       )}
 
       {shown && <div className="flex flex-col gap-2">{children}</div>}

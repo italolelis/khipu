@@ -40,13 +40,15 @@ import { allPeriods, monthIndex, periodFor, type MonthRef } from "@/db/rollup";
 import { baselineFor } from "@/lib/baseline-read";
 import type { YearTotals } from "@/lib/baseline";
 import { paceOf, pickMonth, type Pace } from "@/lib/cashflow-month";
+import type { DailySpent } from "@/lib/daily-spent";
+import { dailySpentFor } from "@/lib/daily-spent-read";
 import { today as clockToday } from "@/lib/clock";
 import { listCategories } from "@/lib/categories";
 import { moneyFlowWindow } from "@/lib/money-flow-read";
 import { monthRange } from "@/lib/month-range";
-import type { FlowMonth } from "@/lib/overview-charts";
+import { monthsAround, type FlowMonth } from "@/lib/overview-charts";
 import { unconvertedTransfers, type OwnTransfers } from "@/lib/own-transfers";
-import { DEFAULT_CHOICE, type Resolved } from "@/lib/overview-period";
+import { DEFAULT_CHOICE, type MoneyFlowWindow, type Resolved } from "@/lib/overview-period";
 import { DEFAULT_PREFERENCES, type Preferences } from "@/lib/preferences";
 import { EXPECTATION_SOURCES, expectations, outlookByMonth } from "@/lib/planning";
 import type { ExpectedMonth } from "@/lib/planning/outlook";
@@ -71,6 +73,10 @@ export type CashflowTrend = {
   year: YearTotals;
   /** Income and the three buckets, month by month, oldest first. */
   flow: FlowMonth[];
+  /** The largest day-to-day Categories over the same months. */
+  dayToDay: MoneyFlowWindow["view"]["dayToDay"];
+  /** Where the money came from, over the same months. */
+  income: MoneyFlowWindow["income"];
   /** The reader's savings target, a percentage of income: what Invested is judged against. */
   investTarget: number;
 };
@@ -105,6 +111,13 @@ export type CashflowData = {
   committedSources: string[];
   /** The month still running, as one line. Month reading only, and absent when none is running. */
   pace?: Pace;
+  /** The month's Spent day by day (#223), when `daily` asked for it and `month` names it. */
+  daily?: DailySpent;
+  /**
+   * Twelve months with the one being read among them, oldest first: the chart the month is
+   * picked from. Month reading only, and not on a lean one.
+   */
+  around?: FlowMonth[];
   /** The last Closed month (`baseline()`), which the month picker marks the months after. Month reading only. */
   closedThrough?: string;
   /** Trend reading only. */
@@ -124,6 +137,8 @@ export const getCashflow = defineOperation({
     /** Skip the forward outlook, the Category tree and the pace, which only the page draws. */
     lean?: boolean;
     reading?: CashflowReading;
+    /** Also the month's Spent day by day, which no page draws, so no page pays for its read. */
+    daily?: boolean;
   }): Promise<CashflowData> => {
     const reading = input.reading ?? "month";
     /* Validated, not trusted: `pickMonth` falls back to the last closed month, so
@@ -143,7 +158,7 @@ export const getCashflow = defineOperation({
       return {
         data, ...none,
         trend: {
-          resolved: w.resolved, year: w.view.year, flow: w.view.flow,
+          resolved: w.resolved, year: w.view.year, flow: w.view.flow, dayToDay: w.view.dayToDay, income: w.income,
           investTarget: prefs.targetSavingsRate ?? DEFAULT_PREFERENCES.targetSavingsRate,
         },
       };
@@ -184,12 +199,18 @@ export const getCashflow = defineOperation({
        caps its whole area, so variance rolls Subcategories up through it. */
     const tree = await listCategories(ctx.scope);
     const figures = period ? figuresOf(period, data, tree) : undefined;
+    /* Only for the month that was asked for: a clamped one is refused by the caller. */
+    const daily = input.daily && period && period.id === asked
+      ? await dailySpentFor(ctx.scope, { period, baselineIds: b.months, base: data.meta.currency, today })
+      : undefined;
     return {
       data, months, period, metrics: figures?.metrics,
       variance: figures?.variance ?? [],
       categories: input.lean ? [] : tree,
       committed: [], committedExcluded: [], committedSources: [],
       ...(pace ? { pace } : {}),
+      ...(daily ? { daily } : {}),
+      ...(!input.lean && period ? { around: monthsAround(await allPeriods(ctx.scope), period.id, b.closedThrough) } : {}),
       ...(b.closedThrough ? { closedThrough: b.closedThrough } : {}),
     };
   },
@@ -218,7 +239,7 @@ export const getCashflowMonths = defineOperation({
       .filter((p) => p.id >= range.from && p.id <= range.to)
       .map((p) => ({
         id: p.id, label: p.label, shortLabel: p.shortLabel,
-        coverage: p.coverage, coverageNote: p.coverageNote, derived: p.derived,
+        coverage: p.coverage, builtFrom: p.builtFrom, coverageNote: p.coverageNote, derived: p.derived,
         figures: figuresOf(p, data, tree),
       }));
   },

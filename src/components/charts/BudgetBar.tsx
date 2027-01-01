@@ -1,10 +1,5 @@
-"use client";
 import { Money } from "@/components/ui/money";
-import { ReferenceLine } from "recharts";
-import type { ChartConfig } from "@/components/evilcharts/ui/recharts-chart";
-import { EvilBarChart } from "@/components/evilcharts/charts/recharts-bar-chart";
-
-const { Bar, XAxis, YAxis } = EvilBarChart;
+import { cn } from "@/lib/utils";
 
 /* ---------------------------------------------------------------------------
    Spend against a budget, where going over is the interesting part.
@@ -25,14 +20,13 @@ const { Bar, XAxis, YAxis } = EvilBarChart;
    hard edge and the multiple is printed instead. A truncated bar that says
    "7.8×" is honest; a full bar that says nothing is not.
 
-   Thin, because the design system says thin and because thirteen 19px slabs is a
-   wall of colour. The row is now about 44px rather than 73, which is four more
-   categories on a screen.
+   INK UNTIL IT GOES OVER (ADR-0048). A row inside its budget was green, so a good month
+   was a wall of green in which the one red row had to compete. Only the part past the
+   budget is red now, and it is the only colour on the list.
 --------------------------------------------------------------------------- */
 
 /** The track's right edge, as a multiple of the budget. */
 const OVERFLOW = 1.5;
-/** Where the budget sits along the track. */
 
 export function BudgetBar({
   label, budget, actual, currency, note,
@@ -47,52 +41,33 @@ export function BudgetBar({
   const ratio = budget > 0 ? actual / budget : 0;
   const over = actual - budget;
   const clipped = ratio > OVERFLOW;
+  const at = (r: number) => `${(Math.min(Math.max(r, 0), OVERFLOW) / OVERFLOW) * 100}%`;
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-baseline gap-x-2 text-[12.5px]">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 text-base">
         <span className="min-w-0 flex-1 truncate">{label}</span>
-        <span className="tnum font-medium"><Money n={actual} currency={currency} /></span>
-        <span className="w-[5.5rem] text-right tnum text-[11.5px]"
-          style={{ color: over > 0 ? "var(--neg)" : "var(--pos)" }}>
-          {over > 0 ? "+" : "−"}<Money n={Math.abs(over)} currency={currency} />
+        <span className="tnum">
+          <span className="font-semibold"><Money n={actual} currency={currency} /></span>
+          <span className="text-muted-foreground"> of <Money n={budget} currency={currency} /></span>
         </span>
       </div>
-
-      <div className="flex items-center gap-2">
-        {/* The track runs to OVERFLOW × budget; the fill is clipped at its end
-            and the multiple printed beside it. The budget is a reference line
-            the bar can visibly run past. */}
-        <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-2">
-          <EvilBarChart
-            data={[{ row: label, spent: budget > 0 ? Math.min(actual, budget * OVERFLOW) : 0 }]}
-            config={{
-              spent: { label, colors: { light: [over > 0 ? "var(--neg)" : "var(--pos)"], dark: [over > 0 ? "var(--neg)" : "var(--pos)"] } },
-            } satisfies ChartConfig}
-            layout="horizontal"
-            barRadius={clipped ? 0 : 4}
-            className="aspect-auto h-full w-full"
-            chartProps={{ margin: { top: 0, right: 0, bottom: 0, left: 0 } }}
-            barCategoryGap={0}
-          >
-            <XAxis type="number" hide domain={[0, Math.max(budget * OVERFLOW, 1)]} allowDataOverflow />
-            <YAxis type="category" dataKey="row" hide />
-            <Bar dataKey="spent" />
-            <ReferenceLine x={budget} stroke="var(--foreground)" strokeOpacity={0.5} />
-          </EvilBarChart>
+      <div className="flex items-center gap-3">
+        <div aria-hidden className="relative h-2 flex-1 overflow-hidden rounded-[4px] bg-surface-2">
+          <span className="absolute inset-y-0 left-0 bg-foreground" style={{ width: at(Math.min(ratio, 1)) }} />
+          {over > 0 && budget > 0 && (
+            <span className="absolute inset-y-0 bg-[var(--neg)]"
+              style={{ left: at(1), right: clipped ? 0 : `calc(100% - ${at(ratio)})` }} />
+          )}
+          <span className="absolute inset-y-0 w-0.5 bg-background" style={{ left: at(1) }} />
         </div>
-
-        <span className="w-[7.5rem] shrink-0 text-right text-[11px] tnum text-muted-foreground">
-          {/* The multiple only where the bar cannot say it. Below the overflow
-              the length already carries it, and a number on every row would be
-              noise on the ones that are fine. */}
-          {clipped
-            ? <>{ratio.toFixed(1)}× of <Money n={budget} currency={currency} /></>
-            : <>of <Money n={budget} currency={currency} /></>}
+        <span className={cn("w-32 shrink-0 text-right text-sm tnum", over > 0 ? "text-[var(--neg)]" : "text-muted-foreground")}>
+          <Money n={Math.abs(over)} currency={currency} /> {over > 0 ? "over" : "left"}
+          {/* The multiple only where the bar cannot say it. */}
+          {clipped && `, ${ratio.toFixed(1)}×`}
         </span>
       </div>
-
-      {note && <p className="text-[11px] leading-snug text-muted-foreground">{note}</p>}
+      {note && <p className="text-sm text-muted-foreground">{note}</p>}
     </div>
   );
 }

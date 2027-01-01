@@ -12,7 +12,7 @@ import { shareCardsFor } from "@/wrapped/share";
    /account/wrapped/{year}: a year's story, or the screen before it is wrapped.
 
    FULL SCREEN, OUTSIDE THE FRAME. The route sits beside `(dashboard)` rather than
-   in it, so there is no sidebar or app bar, and it is on `FRAMELESS_ROUTES` with
+   in it, so there is no sidebar, and it is on `FRAMELESS_ROUTES` with
    its reason (`lib/page-contract.ts`). It leads with no `Page` hero: a story is
    its own figure, one card at a time.
 

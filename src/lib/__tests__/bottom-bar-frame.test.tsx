@@ -3,10 +3,10 @@ import { mock, test } from "node:test";
 import { mockNavigation, render } from "@/views/__tests__/render";
 
 /* ---------------------------------------------------------------------------
-   THE PHONE'S BOTTOM BAR AND THE TOP BAR'S SOURCES LINK, RENDERED FROM PROPS (#110).
+   THE PHONE'S BOTTOM BAR AND ITS HEADER'S SOURCES LINK, RENDERED FROM PROPS (#110).
 
    Markup claims: what the bar names, what a sheet lists and marks, what the keyboard
-   is promised (a disclosure, never a dialog), and that the top bar's link reads the
+   is promised (a disclosure, never a dialog), and that the header's link reads the
    frame's own count. Where the pixels land at 412px, that the bar does not cover the
    last row, and that a sheet opens on a tap are `smoke.spec.ts` § the bottom bar.
 --------------------------------------------------------------------------- */
@@ -23,7 +23,7 @@ mock.module("@/app/jobs/actions", stub({ dismissJobs: async () => ({}) }));
 mockNavigation("/transactions");
 
 const { BottomBar, BarGroup } = await import("@/components/chrome/bottom-bar");
-const { AppBar } = await import("@/components/chrome/app-bar");
+const { PhoneBar } = await import("@/components/chrome/phone-bar");
 const { NAV_GROUPS } = await import("@/lib/navigation");
 
 const money = NAV_GROUPS.find((g) => g.key === "money")!;
@@ -81,15 +81,15 @@ test("A SHEET IS A DISCLOSURE, NOT A MODAL: it names the button that opens it an
   assert.ok(!html.includes('role="dialog"'));
 });
 
-test("THE TOP BAR'S SOURCES LINK SAYS 'Data current' AT ZERO STALE, AND HOW MANY OTHERWISE", () => {
+test("THE PHONE HEADER'S SOURCES LINK SAYS 'Data current' AT ZERO STALE, AND HOW MANY OTHERWISE", () => {
   const link = (stale?: number) =>
-    render(<AppBar counts={{ review: 0, stale }} />).match(/<a [^>]*data-slot="sources-status"[^>]*>.*?<\/a>/)?.[0] ?? "";
+    render(<PhoneBar counts={{ review: 0, stale }} />).match(/<a [^>]*data-slot="sources-status"[^>]*>.*?<\/a>/)?.[0] ?? "";
   assert.match(link(0), /href="\/sources"[^>]*>Data current</);
-  assert.match(link(3), />3 stale</);
-  assert.match(link(3), /aria-label="Sources: 3 stale"/);
-  assert.match(link(undefined), />Sources</, "a count that was not loaded must not read as current");
+  assert.match(link(3), />3 out of date</);
+  assert.match(link(3), /aria-label="Accounts: 3 out of date"/);
+  assert.match(link(undefined), />Accounts</, "a count that was not loaded must not read as current");
 });
 
-test("THE LINK IS THE PHONE'S: hidden from `sm` up, where the sidebar's row has the count", () => {
-  assert.match(render(<AppBar counts={{ review: 0, stale: 1 }} />), /data-slot="sources-status"[^>]*sm:hidden|sm:hidden[^>]*data-slot="sources-status"/);
+test("THE HEADER IS THE PHONE'S: hidden from `sm` up, where the sidebar has the mark, the count and the account menu", () => {
+  assert.match(render(<PhoneBar counts={{ review: 0, stale: 1 }} />), /<header data-slot="phone-bar" class="[^"]*\bsm:hidden\b/);
 });

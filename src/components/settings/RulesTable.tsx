@@ -62,7 +62,7 @@ type Draft = {
 const INTERNAL = "\u0000internal";
 
 const field =
-  "rounded-lg border border-border bg-background px-2.5 py-1.5 text-[13px] " +
+  "rounded-lg border border-border bg-background px-2.5 py-1.5 text-base " +
   "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
 const blank = (): Draft =>
@@ -160,21 +160,20 @@ export function RulesTable({
           is AGENTS.md § A FIGURE THAT IS NOT THERE applied to a notice rather
           than to a tile: the reason names the condition. */}
       {driftFailed && (
-        <p className="mb-3 text-[12.5px] text-muted-foreground" data-slot="rule-drift-failed">
+        <p className="mb-3 text-base text-muted-foreground" data-slot="rule-drift-failed">
           Khipu could not check whether your history matches these rules. Reload to try again.
         </p>
       )}
 
       {drift !== null && drift > 0 && (
-        <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border
-          border-[var(--chart-4)]/40 bg-surface-2 p-3" data-slot="rule-drift">
-          <AlertTriangle className="size-4 shrink-0 text-[var(--chart-4)]" aria-hidden />
-          <p className="flex-1 text-[12.5px]">
-            <strong className="tabular-nums">{drift.toLocaleString()}</strong> transactions are
-            filed differently from what these rules say. That happens when rules change and
-            history is never re-run over.
+        <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg bg-surface-2 px-4 py-3" data-slot="rule-drift">
+          <AlertTriangle className="size-4 shrink-0 text-[var(--warn)]" aria-hidden />
+          <p className="min-w-[16rem] flex-1 text-base text-pretty">
+            <strong className="tnum">{drift.toLocaleString()}</strong>{" "}
+            {drift === 1 ? "transaction is" : "transactions are"} filed differently from what these
+            rules say, because a rule changed and was never run over your history.
           </p>
-          <Button size="sm" variant="secondary" disabled={pending}
+          <Button size="sm" variant="outline" disabled={pending}
             onClick={() => start(async () => done(await applyRulesToHistory()))}>
             {pending
               ? <><Loader2 className="size-3.5 animate-spin" /> Working…</>
@@ -200,7 +199,7 @@ export function RulesTable({
       )}
 
       {msg && (
-        <p className={`mb-2 text-[12px] ${msg.ok ? "text-[var(--pos)]" : "text-destructive"}`}>
+        <p className={`mb-2 text-sm ${msg.ok ? "text-[var(--pos)]" : "text-destructive"}`}>
           {msg.text}
         </p>
       )}
@@ -368,7 +367,7 @@ function PatternCell({
             }}
           />
           {error && (
-            <span className="flex items-start gap-1.5 text-[11.5px] text-destructive"
+            <span className="flex items-start gap-1.5 text-sm text-destructive"
               data-slot="pattern-error">
               <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden /> {error}
             </span>
@@ -403,11 +402,11 @@ function NewRule({
   return (
     <div className="mb-3 flex flex-col gap-3 rounded-xl bg-surface-2 p-4"
       data-slot="new-rule">
-      <p className="text-[13px] font-medium">New rule</p>
+      <p className="text-base font-medium">New rule</p>
 
       <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
         <label className="flex flex-col gap-1">
-          <span className="text-[11.5px] text-muted-foreground">
+          <span className="text-sm text-muted-foreground">
             Pattern — a substring, or <code>/regex/i</code> between slashes
           </span>
           <input
@@ -420,7 +419,7 @@ function NewRule({
             }}
           />
           {error && (
-            <span className="flex items-start gap-1.5 text-[11.5px] text-destructive"
+            <span className="flex items-start gap-1.5 text-sm text-destructive"
               data-slot="pattern-error">
               <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden /> {error}
             </span>
@@ -428,7 +427,7 @@ function NewRule({
         </label>
 
         <label className="flex flex-col gap-1">
-          <span className="text-[11.5px] text-muted-foreground">Priority — lowest wins</span>
+          <span className="text-sm text-muted-foreground">Priority — lowest wins</span>
           <input
             type="number" value={d.priority} disabled={pending} className={field}
             aria-label="Priority" onChange={(e) => set("priority", e.target.value)}
@@ -437,7 +436,7 @@ function NewRule({
       </div>
 
       <label className="flex flex-col gap-1">
-        <span className="text-[11.5px] text-muted-foreground">Files matches under</span>
+        <span className="text-sm text-muted-foreground">Files matches under</span>
         <CategoryPicker
           value={d.marksInternal ? INTERNAL : d.categoryId} disabled={pending}
           onChange={(v) => {
@@ -476,11 +475,11 @@ function ConfirmRuleDelete({
   return (
     <div className="mb-3 flex flex-col gap-3 rounded-xl bg-surface-2 p-4"
       data-slot="confirm-rule-delete">
-      <p className="text-[13px] font-medium">
+      <p className="text-base font-medium">
         Delete <code className="font-mono">{impact.pattern}</code>?
       </p>
 
-      <ul className="flex flex-col gap-1 text-[12px] text-muted-foreground">
+      <ul className="flex flex-col gap-1 text-sm text-muted-foreground">
         <li>
           <strong className="text-foreground tabular-nums">
             {impact.transactions.toLocaleString()}

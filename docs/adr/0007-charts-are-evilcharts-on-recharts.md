@@ -2,7 +2,8 @@
 
 Date: 2026-10-03
 
-Status: Accepted. Supersedes the rule in `AGENTS.md` that charts were
+Status: Accepted, narrowed by [ADR-0048](0048-one-question-one-figure-one-picture.md): the Sankey is
+the one chart still drawn by the library; the rest are drawn from pure models. Supersedes the rule in `AGENTS.md` that charts were
 hand-written SVG with no chart library.
 
 ## Context

@@ -1,5 +1,5 @@
 "use client";
-import type { ComponentType, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { TrendingDown, TrendingUp } from "lucide-react";
 import { pct } from "@/lib/format";
 import { Money } from "./money";
@@ -14,12 +14,13 @@ import { cn } from "@/lib/utils";
    diverged on padding and on how a note was styled. Anything with a label, a
    value and a caption is this.
 
-   AN ICON IS OPT-IN, AND IT TAKES THE TILE'S ACCENT. Where tiles name things a
-   reader should tell apart at a glance — the overview's money in, spent,
-   invested and left over — a glyph in a circle tinted with the tile's chart
-   colour is quicker to find than a label, and it ties the tile to its series in
-   the chart below the way the accent chip does. With an icon the chip is not
-   drawn: one colour cue per tile, not two.
+   A RULE ABOVE IT, NOT A BOX AROUND IT (ADR-0048). Four filled tiles in a row were
+   four buttons that did nothing; a line across the top of each still says where one
+   ends and the next begins, and the figures line up on the page's own left edge.
+
+   NO ICON. There was a glyph in a tinted circle, for the overview's four money
+   tiles, and the label beside it already said which was which. The chip stays: a
+   square of the chart's own colour is what ties a figure to the mark that draws it.
 --------------------------------------------------------------------------- */
 
 export type Delta = {
@@ -48,11 +49,6 @@ type Common = {
   tone?: Tone;
   /** Small colour chip beside the label, to tie a figure to a chart series. */
   accent?: string;
-  /**
-   * A glyph in a circle tinted with `accent`, to the left of the tile's text.
-   * Replaces the chip. Decorative: the label still names the tile.
-   */
-  icon?: ComponentType<{ className?: string }>;
   /** Beside the label, right-aligned: a status the figure is judged at. */
   badge?: ReactNode;
   children?: ReactNode;
@@ -100,7 +96,7 @@ type StatProps<W extends Reason = Reason> = Common & (
 );
 
 export function Stat<W extends Reason = Reason>({
-  label, value, note, tone = "default", accent, icon: Icon, badge, delta, children, withheld,
+  label, value, note, tone = "default", accent, badge, delta, children, withheld,
 }: StatProps<W>) {
   /* PRESENCE, NOT TRUTHINESS, and the difference is the whole guarantee. Written
      as `withheld ? …` first, which made `withheld=""` — a string, so the type is
@@ -109,85 +105,6 @@ export function Stat<W extends Reason = Reason>({
      reason is still a bug, but now it is a LOUD one: the tile is marked, the mark
      is drawn, and the page-contract sweep fails it for saying nothing about why. */
   const absent = withheld !== undefined;
-
-  /* THE TILE'S TEXT, wrapped in a column only when an icon sits beside it, so a
-     tile without one keeps exactly the shape every existing sweep reads. */
-  const content = (
-    <>
-      {/* NAMED, NOT COUNTED. A sweep that has to find the label and the figure
-          reads `children[0]` and `children[1]` without these — and this session
-          has already had one assertion silently read a column of chevrons because
-          a new cell shifted every position by one. Position is not an identity. */}
-      {/* The badge sits BESIDE the label's slot, not in it: a reader of the
-          label — a test, a screen reader's name for the tile — should get the
-          tile's name, not its name with a status glued on. */}
-      <div className="flex items-center gap-2">
-      <div className="min-w-0 flex-1">
-      <div
-        data-slot="stat-label"
-        className="flex items-center gap-1.5 text-[12px] font-medium text-muted-foreground"
-      >
-        {accent && !Icon && <span className="size-2 shrink-0 rounded-[2px]" style={{ background: accent }} aria-hidden />}
-        {Icon && <span className="shrink-0 sm:hidden" style={{ color: accent }} aria-hidden><Icon className="size-3.5" /></span>}
-        {/* THE LABEL STAYS. A reader has to be able to see what the app is trying
-            to tell them and cannot yet — a tile that drops its own name is
-            indistinguishable from one that was never there. */}
-        {/* WRAPPED, NEVER TRUNCATED. Two tiles to a row on a phone cut "Instalments
-            outstanding" to "INSTALMENTS OUTST…" — a label with its end missing is
-            the half-there tile the comment above refuses. */}
-        {/* NO LINE-HEIGHT OF ITS OWN: `leading-snug` here made every tile a
-            pixel shorter, and on /equity that pulled a sixteen-word sentence
-            across the fold line — the word budget measured the change. */}
-        <span className="min-w-0 break-words">{label}</span>
-      </div>
-      </div>
-      {badge && <span data-slot="stat-badge" className="shrink-0">{badge}</span>}
-      </div>
-
-      <div
-        data-slot="stat-value"
-        className={cn(
-        "mt-1.5 text-[22px] leading-tight font-semibold tracking-tight tnum",
-        /* In a phone's list (see `StatRow`) the figure moves to the right of its
-           label and note, across both lines, and steps down to 18px. */
-        !Icon && "max-sm:group-data-[phone=list]/stats:col-start-2 max-sm:group-data-[phone=list]/stats:row-span-2 "
-          + "max-sm:group-data-[phone=list]/stats:row-start-1 max-sm:group-data-[phone=list]/stats:mt-0 "
-          + "max-sm:group-data-[phone=list]/stats:self-center max-sm:group-data-[phone=list]/stats:text-right "
-          + "max-sm:group-data-[phone=list]/stats:text-[18px]",
-        /* MUTED WHEN WITHHELD, whatever tone the caller asked for. A withheld
-           figure is not good news or bad news; colouring it green or red would be
-           a claim about a number that does not exist. */
-        absent ? TONE_TEXT.muted : TONE_TEXT[tone],
-      )}>
-        {absent ? WITHHELD : value}
-      </div>
-
-      {absent ? (
-        /* The reason gets its own name too, so a test can assert a SENTENCE is
-           present rather than inferring one from how long the tile's text is —
-           a heuristic any `children` would satisfy without a reason existing. */
-        <div data-slot="stat-reason" className="mt-1 text-[11px] leading-snug text-muted-foreground">
-          {withheld}
-        </div>
-      ) : delta ? (
-        <div className={cn(
-          "mt-1 flex flex-wrap items-center gap-1 text-[11.5px] font-medium tnum",
-          TONE_TEXT[delta.amount >= 0 ? "pos" : "neg"],
-        )}>
-          {delta.amount >= 0 ? <TrendingUp className="size-3" /> : <TrendingDown className="size-3" />}
-          <Money n={delta.amount} currency={delta.currency} signed />
-          {delta.pct !== undefined && (
-            <span className="text-muted-foreground">({pct(delta.pct)})</span>
-          )}
-          {delta.note && <span className="text-muted-foreground">{delta.note}</span>}
-        </div>
-      ) : note ? (
-        <div className="mt-1 text-[11px] leading-snug text-muted-foreground">{note}</div>
-      ) : null}
-
-      {children}
-    </>
-  );
 
   return (
     /* `data-slot`, like `page-hero`, `page-stats` and `callout`. A test that wants
@@ -200,31 +117,76 @@ export function Stat<W extends Reason = Reason>({
          gone quiet and check that it says why. A test cannot tell a withheld
          figure from a rendered en dash by looking at the text. */
       data-withheld={absent ? "" : undefined}
-      /* WITH AN ICON, A SMALL ONE SITS IN THE LABEL ROW ON A PHONE and a full badge
-         beside the text from `sm` up: two tiles to a row on a phone leave about
-         ninety pixels beside a badge, which is less than a five-figure amount needs, and a
-         badge stacked above the text made every row of tiles 40px taller. */
-      className={cn("rounded-xl bg-surface-2 px-4 py-3.5", Icon && "sm:flex sm:items-start sm:gap-3",
-        /* A LINE, NOT A SLAB, IN A PHONE'S LIST. Label and note on the left, the
-           figure on the right: about 56px a tile where the stacked tile took 110.
-           Not with an icon, whose text already sits in a column of its own. */
-        !Icon && "max-sm:group-data-[phone=list]/stats:grid max-sm:group-data-[phone=list]/stats:grid-cols-[minmax(0,1fr)_auto] "
-          + "max-sm:group-data-[phone=list]/stats:gap-x-3 max-sm:group-data-[phone=list]/stats:py-2.5")}
+      /* A LINE, NOT A BLOCK, IN A PHONE'S LIST. Label and note on the left, the
+         figure on the right: about 64px a tile where the stacked one took 110. */
+      className={cn("min-w-0 border-t border-border pt-3",
+        "max-sm:group-data-[phone=list]/stats:grid max-sm:group-data-[phone=list]/stats:grid-cols-[minmax(0,1fr)_auto] "
+          + "max-sm:group-data-[phone=list]/stats:gap-x-4 max-sm:group-data-[phone=list]/stats:py-3")}
     >
-      {Icon && (
-        <span
-          data-slot="stat-icon"
-          aria-hidden
-          className="mt-0.5 hidden size-9 shrink-0 items-center justify-center rounded-full sm:flex"
-          style={{
-            background: `color-mix(in oklab, ${accent ?? "var(--muted-foreground)"} 16%, transparent)`,
-            color: accent ?? "var(--muted-foreground)",
-          }}
-        >
-          <Icon className="size-4" />
-        </span>
-      )}
-      {Icon ? <div className="min-w-0 flex-1">{content}</div> : content}
+      {/* NAMED, NOT COUNTED. A sweep that has to find the label and the figure
+          reads `children[0]` and `children[1]` without these — and this session
+          has already had one assertion silently read a column of chevrons because
+          a new cell shifted every position by one. Position is not an identity. */}
+      {/* The badge sits BESIDE the label's slot, not in it: a reader of the
+          label — a test, a screen reader's name for the tile — should get the
+          tile's name, not its name with a status glued on. */}
+      <div className="flex items-center gap-2">
+        <div data-slot="stat-label" className="flex min-w-0 flex-1 items-center gap-2 text-base">
+          {accent && <span className="size-3 shrink-0 rounded-sm" style={{ background: accent }} aria-hidden />}
+          {/* THE LABEL STAYS. A reader has to be able to see what the app is trying
+              to tell them and cannot yet — a tile that drops its own name is
+              indistinguishable from one that was never there. */}
+          {/* WRAPPED, NEVER TRUNCATED. Two tiles to a row on a phone cut "Instalments
+              outstanding" to "INSTALMENTS OUTST…" — a label with its end missing is
+              the half-there tile the comment above refuses. */}
+          <span className="min-w-0 break-words">{label}</span>
+        </div>
+        {badge && <span data-slot="stat-badge" className="shrink-0">{badge}</span>}
+      </div>
+
+      <div
+        data-slot="stat-value"
+        className={cn(
+          "mt-1 text-2xl font-semibold tnum",
+          /* In a phone's list (see `StatRow`) the figure moves to the right of its
+             label and note, across both lines, and steps down to 20px. */
+          "max-sm:group-data-[phone=list]/stats:col-start-2 max-sm:group-data-[phone=list]/stats:row-span-2 "
+            + "max-sm:group-data-[phone=list]/stats:row-start-1 max-sm:group-data-[phone=list]/stats:mt-0 "
+            + "max-sm:group-data-[phone=list]/stats:self-start max-sm:group-data-[phone=list]/stats:text-right "
+            + "max-sm:group-data-[phone=list]/stats:text-xl",
+          /* MUTED WHEN WITHHELD, whatever tone the caller asked for. A withheld
+             figure is not good news or bad news; colouring it green or red would be
+             a claim about a number that does not exist. */
+          absent ? TONE_TEXT.muted : TONE_TEXT[tone],
+        )}
+      >
+        {absent ? WITHHELD : value}
+      </div>
+
+      {absent ? (
+        /* The reason gets its own name too, so a test can assert a SENTENCE is
+           present rather than inferring one from how long the tile's text is —
+           a heuristic any `children` would satisfy without a reason existing. */
+        <div data-slot="stat-reason" className="mt-1 text-sm text-pretty text-muted-foreground">
+          {withheld}
+        </div>
+      ) : delta ? (
+        <div className={cn(
+          "mt-1 flex flex-wrap items-center gap-1 text-sm font-medium tnum",
+          TONE_TEXT[delta.amount >= 0 ? "pos" : "neg"],
+        )}>
+          {delta.amount >= 0 ? <TrendingUp className="size-3.5" /> : <TrendingDown className="size-3.5" />}
+          <Money n={delta.amount} currency={delta.currency} signed />
+          {delta.pct !== undefined && (
+            <span className="font-normal text-muted-foreground">({pct(delta.pct)})</span>
+          )}
+          {delta.note && <span className="font-normal text-muted-foreground">{delta.note}</span>}
+        </div>
+      ) : note ? (
+        <div className="mt-1 text-sm text-pretty text-muted-foreground">{note}</div>
+      ) : null}
+
+      {children}
     </div>
   );
 }

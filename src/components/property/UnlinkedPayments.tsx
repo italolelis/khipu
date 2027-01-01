@@ -63,7 +63,7 @@ export function UnlinkedPayments({ rows, onFlash }: {
       </>}
     >
       <div className="flex flex-col gap-3">
-        <p className="text-[11.5px] leading-relaxed">
+        <p className="text-sm">
           A linked payment is claimed by the plan instead of counted as spending. Without the
           link the same money appears twice: once here and once in the month it left the
           account.
@@ -72,15 +72,15 @@ export function UnlinkedPayments({ rows, onFlash }: {
         {offers.map((r) => (
           <div key={r.id} className="rounded-lg bg-surface-2 px-3.5 py-3">
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-              <span className="text-[12px] font-medium text-foreground">
+              <span className="text-sm font-medium text-foreground">
                 {r.kind} due <Dt iso={r.dueOn} />
               </span>
-              <span className="text-[11.5px] text-muted-foreground tnum">
+              <span className="text-sm text-muted-foreground tnum">
                 recorded <Money n={r.paidAmount} currency={r.currency} decimals />
               </span>
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="text-[11.5px] tnum">
+              <span className="text-sm tnum">
                 <Money n={Math.abs(r.match!.amount)} currency={r.currency} decimals /> on{" "}
                 <Dt iso={r.match!.date} />
               </span>
@@ -88,7 +88,7 @@ export function UnlinkedPayments({ rows, onFlash }: {
                   The reader is being asked to confirm a link that moves money
                   between two totals; the gap is how they check it. */}
               {(r.match!.amountApart > 0 || r.match!.daysApart > 0) && (
-                <span className="text-[10.5px] text-muted-foreground">
+                <span className="text-sm text-muted-foreground">
                   {r.match!.amountApart > 0
                     && <><Money n={r.match!.amountApart} currency={r.currency} decimals /> apart</>}
                   {r.match!.amountApart > 0 && r.match!.daysApart > 0 && ", "}
@@ -110,7 +110,7 @@ export function UnlinkedPayments({ rows, onFlash }: {
             well is a conflict, and this app surfaces a conflict rather than
             picking from it — the reader links it from the plan below. */}
         {ambiguous.length > 0 && (
-          <p className="text-[11.5px] leading-relaxed">
+          <p className="text-sm">
             {ambiguous.length} {ambiguous.length === 1 ? "instalment matches" : "instalments match"}
             {" "}more than one charge equally well, so none is offered — picking between them
             would move money out of a month on a guess. Link those from the plan below.
@@ -118,7 +118,7 @@ export function UnlinkedPayments({ rows, onFlash }: {
         )}
 
         {none.length > 0 && (
-          <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             {none.length} {none.length === 1 ? "has" : "have"} no candidate in the imported
             statements at all. Either the statement covering it was never imported, or it was
             paid from an account that is not connected — and whichever it is, the same gap

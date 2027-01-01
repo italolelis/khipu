@@ -37,16 +37,16 @@ export function Modal({ label, title, description, wide = false, onClose, childr
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal aria-label={label}
         className={cn(
-          "flex max-h-[90vh] w-full flex-col gap-5 overflow-y-auto rounded-2xl border border-border bg-popover p-6 shadow-xl",
+          "flex max-h-[90vh] w-full flex-col gap-5 overflow-y-auto rounded-xl border border-border bg-popover p-6 shadow-xl",
           wide ? "max-w-4xl" : "max-w-lg",
         )}>
         <div className="flex items-start gap-3">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <h2 className="text-[15px] font-semibold">{title}</h2>
-            {description && <p className="text-[12px] text-muted-foreground">{description}</p>}
+            <h2 className="text-xl font-semibold">{title}</h2>
+            {description && <p className="text-base text-pretty text-muted-foreground">{description}</p>}
           </div>
           <button type="button" onClick={onClose} aria-label="Close"
-            className="rounded-md p-1 text-muted-foreground hover:bg-surface-2 hover:text-foreground">
+            className="-mt-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground">
             <X className="size-4" />
           </button>
         </div>

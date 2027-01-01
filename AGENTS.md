@@ -290,9 +290,9 @@ src/
     */actions.ts  "use server" — the only place mutations happen
   components/
     ui/           primitives and shared shapes, incl. data-table.tsx
-    chrome/       frame, sidebar, app-bar, job-status — the frame, not the page
-    charts/       the app's charts, on EvilCharts over Recharts; these own the rules
-    evilcharts/   EvilCharts, vendored (MIT). Edits are listed in its README.md
+    chrome/       frame, sidebar, phone bar, job-status — the frame, not the page
+    charts/       the app's charts: a pure `*-model.ts` and the markup it draws
+    evilcharts/   EvilCharts, vendored (MIT), for the Sankey alone. Edits are in its README.md
     <feature>/    feature-scoped components
   views/          one per dashboard tab, presentational
   domain/         THE PORTS. Plain TypeScript interfaces and row types. It
@@ -594,7 +594,8 @@ Every one of those was locally reasonable, so no type, lint rule or per-page
 test could see it.
 
 What that costs, measured: the biggest figure on a page ranged 16–46px and
-landed anywhere from y=81 to y=314. It is now 46px at y=109±4 on every page.
+landed anywhere from y=81 to y=314. It is now 64px at y=126 on every page with a
+plain heading, and at most 166 (the Overview, under its greeting).
 
 The short version:
 
@@ -816,29 +817,35 @@ Rules that keep it coherent:
 - **Feature components compose primitives.** `components/<feature>/` may not
   reimplement a card or a tile.
 
-### Charts are EvilCharts on Recharts, drawn in the browser
+### Charts are drawn from pure models, in the server's markup
 
-**`components/charts/` is the only place a chart is built**, and each file there
-wraps an EvilCharts component (`components/evilcharts/`, vendored) rather than
-calling Recharts from a view. The wrapper is where the rules live, because the
-library will happily break every one of them:
+**`components/charts/` is the only place a chart is built** (ADR-0048). The geometry is a pure
+`*-model.ts`; the component turns it into HTML and SVG. So a chart arrives with the page, its
+labels are text, and a test calls the model instead of measuring a drawing.
 
-- **One axis.** Recharts accepts a second `<YAxis>`; no wrapper passes one. The
-  non-negotiable is unchanged.
-- **Colour arrives as a palette slot** through `ChartConfig` — `var(--chart-*)` or
-  a `tone.ts` variable, the same in both themes because the variable already
-  carries its dark value. Never a hex in a config.
+- **One axis.** The non-negotiable is unchanged.
+- **A colour belongs to a thing, never to a position.** Money that moved takes its colour from
+  `lib/buckets.ts`; money that is owned, a comparison and a status take theirs from
+  `ui/tone.ts`. There is no numbered palette and never a hex in a component. Green and red are
+  a gain and a loss, and nothing else.
+- **What has not happened is outlined, never solid**: `ahead()` in `AheadColumns.tsx`.
 - **The domain is ours.** `niceDomain` sets the range and the round ticks; a value
   line does not anchor at zero and a spend bar does.
-- **A chart's figures exist without the drawing.** Recharts lays out client-side,
-  so the server's markup holds no geometry and no labels. A chart that a reader or
-  a test needs to read carries an `sr-only` list of what it shows — the Sankey's
-  nodes, the ranked rows — and tests assert on that list or on the pure model
-  (`charts/sankey-model.ts`), never on SVG coordinates.
-- **Motion is EvilCharts'**, and it honours `prefers-reduced-motion` itself.
+- **The labels carry the figures** through `Money`, and the drawing is `aria-hidden`. Tests
+  assert on the labels or on the model, never on SVG coordinates.
+- **The Sankey is the one chart on the library** (EvilCharts, vendored, over Recharts), because
+  laying out a graph is what a library is for. It lays out client-side, so it carries an
+  `sr-only` list of its nodes (`charts/sankey-model.ts`).
 
-Decided in `docs/adr/0007-charts-are-evilcharts-on-recharts.md`, which replaced
-the hand-drawn SVG and records what that cost.
+Decided in `docs/adr/0048-one-question-one-figure-one-picture.md`, which narrowed ADR-0007.
+
+### Type and space
+
+One face (Hanken Grotesk) and five sizes: `text-sm` 14, `text-base` 16, `text-xl` 20,
+`text-2xl` 28, `text-6xl` 64. No other size class exists, and `design-system.test.ts` refuses an
+arbitrary one. `font-mono` is for an identifier a reader copies, never an amount or a date. A
+page is one white surface: questions are told apart by space, not by boxes.
+Read `docs/concepts/design.md` § Typography and colour before styling anything.
 
 ### Code
 
@@ -854,7 +861,9 @@ the hand-drawn SVG and records what that cost.
   action it would double the cost of every page load to ask a question that is
   usually answered "no". It takes no arguments, decides server-side whether
   anything is due (and also writes the day's health snapshot, ADR-0008, which
-  rode the removed Source trigger's call), and is the only one. **A Source sync is never a background
+  rode the removed Source trigger's call), and is the only one a page makes. The
+  Server asks the same question on a timer (`services/price-schedule.ts`), for a reader
+  who never opens the web, and rides the same decision. **A Source sync is never a background
   trigger** (ADR-0017): it starts when the reader presses Sync, because an
   Aggregator's rules about fetching while the reader is away would otherwise decide
   how the rest of the app behaves. A second trigger is a sign it wants to ride this

@@ -30,27 +30,10 @@ import { cn } from "@/lib/utils";
    component in `ui/` that imports a domain module is not a primitive. Subscriptions
    passes `domain ?? brandDomain(name)` and gets exactly what it had.
 
-   The letter mark's colour is taken from the chart palette by hashing the name,
-   so it is stable — the same service is the same colour on every visit and after
-   any reorder — and drawn from steps that have already passed the palette
-   validator rather than from a hue invented here.
+   THE LETTER MARK IS GREY (ADR-0048). It was coloured by hashing the name into the
+   chart palette, so a gym was the colour of day-to-day spending and a landlord the
+   colour of a gain, beside amounts where those colours meant something.
 --------------------------------------------------------------------------- */
-
-/** Validated categorical steps. Never a generated hue. */
-const SLOTS = 8;
-
-/**
- * A stable slot from a name.
- *
- * djb2, because the requirement is only that it is deterministic and spreads
- * short strings; `charCodeAt(0) % 8` was the first version and put every
- * merchant beginning with S on the same colour.
- */
-function slotFor(name: string): number {
-  let h = 5381;
-  for (let i = 0; i < name.length; i++) h = ((h << 5) + h + name.charCodeAt(i)) | 0;
-  return (Math.abs(h) % SLOTS) + 1;
-}
 
 /** The first real letter, so "1Password" and "·shop" do not show punctuation. */
 function initial(name: string): string {
@@ -72,22 +55,17 @@ export function Logo({
   const [failed, setFailed] = useState(false);
   const host = domain?.trim() || null;
   const showImage = Boolean(host) && !failed;
-  const color = `var(--chart-${slotFor(name)})`;
 
   return (
     <span
       aria-hidden
       className={cn(
-        "grid shrink-0 place-items-center overflow-hidden rounded-[7px] ring-1 ring-border ring-inset",
-        showImage ? "bg-surface-2" : "",
+        "grid shrink-0 place-items-center overflow-hidden rounded-md bg-surface-2 ring-1 ring-border ring-inset",
         className,
       )}
       style={{
         width: size,
         height: size,
-        // The tint is the letter mark's whole appearance, so it is only applied
-        // when there is no image to sit behind.
-        background: showImage ? undefined : `color-mix(in oklab, ${color} 18%, var(--surface-2))`,
       }}
     >
       {showImage ? (
@@ -97,12 +75,16 @@ export function Logo({
           width={size} height={size}
           loading="lazy"
           onError={() => setFailed(true)}
+          /* A 404 can arrive before React has attached `onError` to the server's markup, and
+             the event is then lost: the row kept the browser's torn-picture mark. An image
+             that is complete and has no width has already failed. */
+          ref={(img) => { if (img?.complete && img.naturalWidth === 0) setFailed(true); }}
           className="size-full object-contain p-[3px]"
         />
       ) : (
         <span
-          className="font-semibold"
-          style={{ color, fontSize: Math.round(size * 0.44), lineHeight: 1 }}
+          className="font-semibold text-muted-foreground"
+          style={{ fontSize: Math.round(size * 0.44), lineHeight: 1 }}
         >
           {initial(name)}
         </span>

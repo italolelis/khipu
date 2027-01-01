@@ -27,7 +27,7 @@ export const dynamic = "force-dynamic";
 export default function PrivacyPage() {
   return (
     <main className="mx-auto flex w-full max-w-[680px] flex-col gap-7 px-5 py-10 pb-24 sm:px-7">
-      <Link href="/" aria-label="Khipu, back to the app" className="w-fit text-[22px]">
+      <Link href="/" aria-label="Khipu, back to the app" className="w-fit text-xl">
         <Wordmark />
       </Link>
       <Privacy signIn={signInProvider()} />

@@ -31,7 +31,7 @@ Which kind of Expectation a charge is: subscriptions, memberships and insurance 
 reader could cancel), other recurring costs (rent, utilities, childcare), or property
 (instalments, loan repayments, costs invoiced and unpaid). Declared by the source that emits
 the charge. "Committed" is never a bare word on a screen: a figure says which scopes it holds,
-and Cashflow's Committed tab adds them up from the same charges, so its rows sum to its total.
+and Cashflow's Upcoming tab adds them up from the same charges, so its rows sum to its total.
 _Avoid_: Category (that is the reader's filing), kind (a subscription's own `kind` is finer)
 
 **Balance**:
@@ -342,7 +342,7 @@ other (Kraken, Binance). A holding
 period is deferred rather than rejected — it needs Lots, which now exist for
 every asset class, so what is left is deciding what to show.
 
-### Employer equity
+### Employee equity
 
 The words for equity received for working somewhere, which is a different asset
 from anything else the app holds: no market, no quote, and a value that is a
@@ -635,6 +635,7 @@ _Avoid_: Filter — that narrows what is shown and changes nothing.
 What is waiting for the reader's judgement about filing: Transactions that no
 Rule and no hand has categorised, and the model's unconfirmed Rules, both grouped
 by merchant so one answer settles many rows. Empty is a count of zero, not a dash.
+On screen it is "To categorise" (ADR-0049).
 _Avoid_: Inbox, to-do, pending. Pending is a bank's word for a Transaction that
 has not settled, which is a different fact.
 
@@ -679,6 +680,12 @@ toward saving and is already subtracted here, so a month can save a fifth of its
 income and leave nothing over.
 _Avoid_: Surplus, unallocated surplus, savings.
 
+**Spent**:
+A month's fixed and day-to-day spending, refunds netted, investing left out. It
+is what the month's living costs actually came to; Living costs names the same
+two buckets as a measure of what a month takes.
+_Avoid_: Expenses, outgoings, total spend (that includes investing).
+
 **Living costs**:
 Fixed costs and day-to-day spending: what it costs to live for a month, without
 investing. What an emergency fund is measured in, and what the runway is divided
@@ -703,11 +710,15 @@ knows how to read one Source, and `sources.ts` names both. The distinction earns
 its place because a single Source can arrive by more than one Route — bunq has an
 API and a separate crypto Statement — and "how many sources do I have" has to
 mean institutions rather than code paths.
+The page that lists them is called Accounts on screen, because that is what a reader
+looks for (ADR-0049).
 _Avoid_: Provider — reserved for a price feed, which is a different port.
 
 **Route**:
 One way a Source's data reaches Khipu: the Source's own API, a Statement the
-reader uploads, or an Aggregator. An account belongs to its Source and never to a
+reader uploads, or an Aggregator. A securities depository's file is a Route too:
+it lists what the reader holds at each broker, so its rows belong to those brokers
+and the depository is not a Source. An account belongs to its Source and never to a
 Route, so moving an account to another Route does not make it a second account.
 
 EACH ROUTE OWNS THE DAYS IT DELIVERED. Two Routes never both supply the same day
@@ -747,23 +758,29 @@ regulator's names for the role — right in research, opaque on screen.
 
 **Consent**:
 The reader's permission, given at their own bank, for an Aggregator to read
-named accounts until a date. It ends on that date whatever Khipu does, can be
-withdrawn at the bank without Khipu being told, and only the reader can renew
-it — so a Connection resting on one is unattended only until then.
+named accounts, usually until a date. It ends on that date whatever Khipu does,
+can be withdrawn at the bank without Khipu being told, and only the reader can
+renew it — so a Connection resting on one is unattended only until then. Where
+the Aggregator states no date, Khipu says so and does not assume one.
+
+It begins in one of two ways: Khipu sends the reader to their bank, or the reader
+gives it on the Aggregator's own site and ATTACHES it to Khipu afterwards.
 _Avoid_: Authorisation, which is the bank's step that grants a Consent and reads
 like signing in to Khipu. Session, the Aggregator's own record of it, which
 changes identity every time the Consent is renewed. Link.
 
 **Application**:
 The reader's own registration with their Aggregator, which every read of a bank
-is signed under: an id the Aggregator issued and a private key Khipu made on the
-server and never shows. One per reader, so a leaked key exposes only its owner.
+is made under: an id the Aggregator issued and a secret, which is either a private
+key Khipu made on the server and never shows, or one the Aggregator issued and the
+reader pasted. One per reader and Aggregator, so a leaked secret exposes only its
+owner.
 It is a Connection's credential and not a Source or a bank, and the reader meets
-the Aggregator's name only where they set it up. The key ages, and Khipu suggests
-replacing it after a year; replacing it needs the reader to upload the new public
+the Aggregator's name only where they set it up. A key Khipu made ages, and Khipu
+suggests replacing it after a year; replacing it needs the reader to upload the new public
 half before any bank reads again.
-_Avoid_: App, Account (a bank account is a different thing), API key — the
-Aggregator's credential is a key pair and only the public half is ever shared.
+_Avoid_: App, Account (a bank account is a different thing), API key — it names
+the secret alone, and where that is a key pair only the public half is shared.
 
 **Statement**:
 A file the reader exported from a Source themselves. The reader's artefact, not

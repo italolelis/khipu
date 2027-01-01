@@ -92,7 +92,7 @@ function monthRows(p: Period): Map<string, { kind: StreamKind; label: string; ca
   let seen = 0;
   for (const s of p.streams ?? []) {
     seen += s.amount;
-    if (s.categoryId === null) add(NONE, "unsorted", "Unsorted", null, s.amount);
+    if (s.categoryId === null) add(NONE, "unsorted", "Not categorised yet", null, s.amount);
     else if (s.bucket === "income") add(s.categoryId, "stream", s.category ?? "Unnamed", s.categoryId, s.amount);
     else add(`credit:${s.categoryId}`, "spending-category", `Filed under ${s.category ?? "a spending category"}`, s.categoryId, s.amount);
   }
