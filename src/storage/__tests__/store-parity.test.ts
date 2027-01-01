@@ -2118,6 +2118,31 @@ test("A BATCH LEAVES EXACTLY WHAT ONE UPSERT PER ROW WOULD, counts and order inc
   }
 });
 
+test("CONCURRENT BATCHES FOR ONE ACCOUNT WAIT UNTIL THE FIRST UNIT COMMITS", async () => {
+  const account = await owner.store.accounts.create({ name: "B batch concurrent" });
+  const row = (externalId: string) => ({ accountId: account.id, externalId, date: "2026-04-01", amount: -1, description: "x" });
+  let release!: () => void;
+  let ready!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const started = new Promise<void>((resolve) => { ready = resolve; });
+  const first = owner.store.transaction(async (tx) => {
+    await tx.transactions.upsertMany([row("first")]);
+    ready();
+    await held;
+  });
+  await started;
+  const second = owner.store.transactions.upsertMany([row("second")]);
+  try {
+    const result = await Promise.race([second.then(() => "finished"), new Promise<string>((resolve) => setTimeout(() => resolve("waiting"), 300))]);
+    assert.equal(result, "waiting", "the second batch passed the first before it committed");
+  } finally {
+    release();
+    await first;
+    await second;
+  }
+  assert.equal((await owner.store.transactions.list({ accountId: account.id })).length, 2);
+});
+
 test("A BATCH CORRECTS THE CURRENCY AND CLEARS THE FOREIGN AMOUNT IT IS TOLD TO", async () => {
   /* STATED OUTRIGHT, not compared with `upsert`: the two share one conflict clause, so a
      column dropped from it leaves both equally stale and the comparison above still passes. */

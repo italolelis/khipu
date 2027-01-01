@@ -34,7 +34,7 @@ import { normaliseSecurityId } from "@/lib/security-id";
  * is exactly the shape of workaround the ADR says must not be transliterated:
  * Postgres answers the same question in the statement that does the work, with
  * `xmax = 0` in the `RETURNING` clause. So the port promises the ANSWER —
- * `Upserted.inserted` — and each adapter reaches it its own way. The importer
+ * the inserted count — and each adapter reaches it its own way. The importer
  * now reports "12 new, 340 already present" from what the write itself said,
  * rather than from a snapshot that could already be stale by the time the write
  * landed.
@@ -821,7 +821,7 @@ async function persist(
          `(account_id, external_id)` pair the user owned, because SQLite reports
          a change for an upsert whether it inserted or updated. Postgres answers
          it in the statement that did the work — `xmax = 0` in the `RETURNING`
-         clause — so the port promises `inserted` and each adapter reaches it
+         clause — so `upsertMany` reports counts and each adapter reaches them
          its own way. `src/domain/transactions.ts` § Upserted argues why
          returning a driver's `changes` count instead would return a number that
          means something different per adapter while looking identical.

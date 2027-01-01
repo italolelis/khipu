@@ -418,14 +418,16 @@ export function createStore(userId: UserId, held?: Held): Store {
     }
   }
 
-  async function requireOwnedAccount(tx: Tx, ...accountIds: string[]): Promise<void> {
+  async function requireOwnedAccounts(tx: Tx, accountIds: string[], lock = false): Promise<void> {
     const owned = new Set<string>();
-    // In slices: one bound parameter per id, and the protocol counts them in 16 bits.
+    // Lock accounts in a shared order for the full transaction, including across slices.
+    accountIds = [...accountIds].sort();
     for (let at = 0; at < accountIds.length; at += UPSERT_BATCH) {
-      const rows = await tx.select({ id: schema.accounts.id }).from(schema.accounts).where(and(
+      const query = tx.select({ id: schema.accounts.id }).from(schema.accounts).where(and(
         inArray(schema.accounts.id, accountIds.slice(at, at + UPSERT_BATCH)),
         eq(schema.accounts.userId, userId),
-      ));
+      )).orderBy(asc(schema.accounts.id));
+      const rows = await (lock ? query.for("update") : query);
       for (const row of rows) owned.add(row.id);
     }
     for (const accountId of accountIds) {
@@ -436,6 +438,8 @@ export function createStore(userId: UserId, held?: Held): Store {
       );
     }
   }
+
+  const requireOwnedAccount = (tx: Tx, accountId: string) => requireOwnedAccounts(tx, [accountId]);
 
   /* ---------------------------------------------------------------------
      khipu-private#144: the property and loan aggregates. Six tables, one predicate each.
@@ -721,7 +725,7 @@ export function createStore(userId: UserId, held?: Held): Store {
 
         return onClient((outer) => outer.transaction(async (inner) => {
           const tx = inner as unknown as Tx;
-          await requireOwnedAccount(tx, ...new Set(incoming.map((r) => r.accountId)));
+          await requireOwnedAccounts(tx, [...new Set(incoming.map((r) => r.accountId))], true);
 
           let inserted = 0;
           for (const pass of passes) {

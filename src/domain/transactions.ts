@@ -193,7 +193,7 @@ export interface TransactionWrites {
    * Record one, failing if `(accountId, externalId)` is already taken.
    *
    * For the paths that MEAN a new row — a manual entry, a split's sibling —
-   * where a silent update would be a bug. Everything importing uses `upsert`.
+   * where a silent update would be a bug. Imports use `upsert` or `upsertMany`.
    */
   create(transaction: NewTransaction): Promise<Transaction>;
 

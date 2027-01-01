@@ -552,6 +552,7 @@ export function createStore(userId: UserId): Store {
       },
 
       async upsertMany(incoming: readonly NewTransaction[]): Promise<{ inserted: number; updated: number }> {
+        if (!incoming.length) return { inserted: 0, updated: 0 };
         /* A LOOP, AND NOT A SMALLER VERSION OF THE POSTGRES BATCH. What that one
            saves is the round trip, and there is none here: the driver is in this
            process. So this side stays the plain statement of what the port
