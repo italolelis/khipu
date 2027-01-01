@@ -156,10 +156,10 @@ export function Realised({ r, currency, hasTrades }: {
          others, which is the drift the split was tested against. */
       actions={
         <div className="text-right" data-testid="realised-net">
-          <div className="text-[11.5px] font-medium text-muted-foreground">
+          <div className="text-sm font-medium text-muted-foreground">
             Net realised
           </div>
-          <div className={`text-[19px] leading-tight font-semibold tnum ${
+          <div className={`text-xl  font-semibold tnum ${
             r.net >= 0 ? TONE_TEXT.pos : TONE_TEXT.neg}`}
           >
             <Money n={r.net} currency={currency} signed />
@@ -197,9 +197,9 @@ export function Realised({ r, currency, hasTrades }: {
           the opposite of the disposals it summarises. The selected year is marked
           so the reading and the control agree about where the reader is. */}
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-[12.5px]" data-testid="realised-years">
+        <table className="w-full border-collapse text-base" data-testid="realised-years">
           <thead>
-            <tr className="text-[11.5px] font-medium text-muted-foreground">
+            <tr className="text-sm font-medium text-muted-foreground">
               <th className="border-b border-border px-2 py-2 text-left">Year</th>
               <th className="border-b border-border px-2 py-2 text-right">Sales</th>
               <th className="hidden border-b border-border px-2 py-2 text-right sm:table-cell">Proceeds</th>
@@ -230,7 +230,7 @@ export function Realised({ r, currency, hasTrades }: {
                       matched sales are each correct, so the honest move is to say
                       what is missing rather than to refuse the year. */}
                   {y.refused > 0 && (
-                    <span className={cn("ml-2 text-[11px] font-medium", TONE_TEXT.warn)}>
+                    <span className={cn("ml-2 text-sm font-medium", TONE_TEXT.warn)}>
                       {y.refused} unmatched
                     </span>
                   )}
@@ -259,7 +259,7 @@ export function Realised({ r, currency, hasTrades }: {
           the third instance in this app of a control that disappears exactly when
           it is needed. */}
       {r.total === 0 ? (
-        <p className="rounded-xl border border-dashed border-border px-6 py-10 text-center text-[13px] text-muted-foreground">
+        <p className="rounded-xl border border-dashed border-border px-6 py-10 text-center text-base text-muted-foreground">
           {/* "NOTHING WAS SOLD IN 2019" IS FALSE WHEN A 2019 SALE WAS REFUSED, and
               the two sentences used to appear together: this one, and a list of
               that year's sales underneath it. A gap in the data is not a gap in
@@ -306,14 +306,14 @@ export function Realised({ r, currency, hasTrades }: {
           label: (d) => `Show the lots consumed by the ${d.name} sale on ${formatDate(d.date, df)}`,
           render: (d) => (
             <div className="flex flex-col gap-1.5">
-              <p className="text-[11.5px] text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 {d.consumed.length === 1 ? "One lot" : `${d.consumed.length} lots`} consumed,{" "}
                 {DISPOSAL_ORDER}, for <Money n={d.cost} currency={currency} decimals /> of cost.
               </p>
               {d.consumed.map((c, i) => (
                 <div
                   key={`${c.date}-${i}`}
-                  className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[11.5px]"
+                  className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm"
                 >
                   <span className="font-medium text-foreground">
                     bought <Dt iso={c.date} />
@@ -403,7 +403,7 @@ export function Realised({ r, currency, hasTrades }: {
           is the asymmetry the coverage work exists to fix. */}
       {r.refused.total > 0 && (
         <div className="mt-4 flex flex-col gap-1.5" data-testid="realised-refusals">
-          <p className={cn("text-[12.5px] font-medium", TONE_TEXT.warn)}>
+          <p className={cn("text-base font-medium", TONE_TEXT.warn)}>
             {r.refused.total} {r.refused.total === 1 ? "trade" : "trades"} the lots could not
             account for
             {/* A WINDOW THAT SAYS IT IS ONE. The count is every refusal in the
@@ -417,7 +417,7 @@ export function Realised({ r, currency, hasTrades }: {
           {r.refused.shown.map((f, i) => (
             <div
               key={`${f.securityId}-${f.date}-${i}`}
-              className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[11.5px]"
+              className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm"
             >
               <span className="font-medium text-foreground"><Dt iso={f.date} /></span>
               <span className="font-medium">{f.name}</span>
@@ -443,7 +443,7 @@ export function Realised({ r, currency, hasTrades }: {
           unrealised one sums two different tenses, and reading a run of realised
           gains as a return answers a question it cannot — what holding instead
           would have done is the time-weighted figure's business. */}
-      <p className="mt-3 text-[12.5px] leading-relaxed text-muted-foreground">
+      <p className="mt-3 text-base text-muted-foreground">
         A realised gain never moves again, so it is not added to the unrealised gain in
         the figure above — that one moves with tomorrow&apos;s price. A run of realised
         gains is not a return either: it says what was made on what was sold and nothing

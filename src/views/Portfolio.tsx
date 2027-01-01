@@ -21,8 +21,8 @@ import { Allocation, Findings } from "@/components/portfolio/Allocation";
 import { Positions } from "@/components/portfolio/Positions";
 import { Today } from "@/components/portfolio/Today";
 import { MonthlyReturns } from "@/components/portfolio/MonthlyReturns";
-import { Dividends } from "@/components/portfolio/Dividends";
-import { Performance } from "@/components/portfolio/Performance";
+import { Dividends, dividendStats } from "@/components/portfolio/Dividends";
+import { Performance, performanceNotice, performanceStats } from "@/components/portfolio/Performance";
 import { Crypto } from "@/components/portfolio/Crypto";
 import { Realised } from "@/components/portfolio/Realised";
 import type { Performance as Perf } from "@/lib/performance";
@@ -318,7 +318,7 @@ export function Portfolio({
          Net worth puts the same kind of number at y=222. The claim is what the
          reader needs on arrival; the reasoning is a paragraph they read once.
          So the claim stays and the paragraph folds. */
-      notices={!own && (a.pricedCoverage < 99.5 || a.gainExcludes.length > 0) && (<>
+      notices={!own && (<>
         {a.pricedCoverage < 99.5 && (
           <Callout
             variant="warn"
@@ -346,11 +346,14 @@ export function Portfolio({
             gain, so they are left out of the gain figure.
           </Callout>
         )}
+        {view === "returns" && performance && performanceNotice(performance)}
       </>)}
       /* THE CONCENTRATION PAIR BELONGS TO THE TWO READINGS ABOUT WHAT IS HELD. On
          Returns or Income it is a figure about a different question under a hero
          that is not about it (khipu-private#410). */
-      stats={(view === "allocation" || view === "positions") && (<>
+      stats={view === "returns" ? performance && performanceStats(performance, currency)
+        : view === "income" ? dividends && dividendStats(dividends, currency)
+        : (view === "allocation" || view === "positions") && (<>
         <Stat
           label="Largest position" value={pct(a.concentration.top1)}
           tone={a.concentration.top1 > CONCENTRATION_WARN ? "warn" : "default"}

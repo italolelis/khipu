@@ -1,9 +1,5 @@
 "use client";
 import { memo, useMemo } from "react";
-import type { ChartConfig } from "@/components/evilcharts/ui/recharts-chart";
-import { EvilAreaChart } from "@/components/evilcharts/charts/recharts-area-chart";
-
-const { Area, XAxis, YAxis } = EvilAreaChart;
 
 /* ---------------------------------------------------------------------------
    A line with no axes, no grid and no tooltip — the shape of a series in a
@@ -33,33 +29,22 @@ function SparklineImpl<T>({ points, value, color, width = 112, height = 28 }: {
   width?: number;
   height?: number;
 }) {
-  const model = useMemo(() => {
+  const path = useMemo(() => {
     if (points.length < 2) return null;
     const vs = points.map(value);
     let lo = Math.min(...vs), hi = Math.max(...vs);
     if (lo === hi) { lo -= 1; hi += 1; }
-    const config = { v: { label: "", colors: { light: [color], dark: [color] } } } satisfies ChartConfig;
-    return { rows: vs.map((v, i) => ({ i, v })), domain: [lo, hi] as [number, number], config };
-  }, [points, value, color]);
-
-  if (!model) return <span aria-hidden className="inline-block" style={{ width, height }} />;
+    /* Two pixels of air, so the stroke is whole where the line touches its own extremes. */
+    const x = (i: number) => ((i / (vs.length - 1)) * width).toFixed(1);
+    const y = (v: number) => (2 + ((hi - v) / (hi - lo)) * (height - 4)).toFixed(1);
+    return `M${vs.map((v, i) => `${x(i)} ${y(v)}`).join("L")}`;
+  }, [points, value, width, height]);
 
   return (
-    <span aria-hidden className="inline-block align-middle" style={{ width, height }}>
-      <EvilAreaChart
-        data={model.rows}
-        config={model.config}
-        className="aspect-auto h-full w-full"
-        chartProps={{ margin: { top: 2, right: 0, bottom: 2, left: 0 } }}
-        animationType="none"
-      >
-        <XAxis dataKey="i" hide />
-        <YAxis domain={model.domain} hide />
-        {/* `solid` stated, because EvilCharts' default stroke is DASHED and a
-            dashed sparkline reads as a projection rather than a record. */}
-        <Area dataKey="v" variant="gradient" strokeVariant="solid" strokeWidth={1.5} />
-      </EvilAreaChart>
-    </span>
+    <svg aria-hidden width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="inline-block align-middle"
+      fill="none" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round">
+      {path && <path d={path} style={{ stroke: color }} />}
+    </svg>
   );
 }
 
