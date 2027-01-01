@@ -53,7 +53,7 @@ your machine, and your financial data stays in your own database.
 - Net worth across bank accounts, brokers, crypto, property and loans
 - Portfolio allocation, dividends, and returns worked out from your actual trades
 - Foreign currencies converted at the rate on the day, not today's
-- Employee equity, pensions, goals and a retirement projection
+- Employee equity and pensions
 
 **Everything else**
 
@@ -140,12 +140,12 @@ to:
   <tr>
     <td width="50%" valign="top"><picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/cashflow-dark.png">
-      <img alt="Cashflow: one month, and where every euro went" src="docs/assets/screenshots/cashflow-light.png">
-    </picture><br><sub><b>Cashflow</b>: one month, and where every euro went</sub></td>
+      <img alt="Cashflow: what the month left over, and where the rest went" src="docs/assets/screenshots/cashflow-light.png">
+    </picture><br><sub><b>Cashflow</b>: what the month left over, and where the rest went</sub></td>
     <td width="50%" valign="top"><picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/portfolio-dark.png">
-      <img alt="Portfolio: allocation, priced to the day" src="docs/assets/screenshots/portfolio-light.png">
-    </picture><br><sub><b>Portfolio</b>: allocation, priced to the day</sub></td>
+      <img alt="Portfolio: what it is worth beside what you paid in" src="docs/assets/screenshots/portfolio-light.png">
+    </picture><br><sub><b>Portfolio</b>: what it is worth beside what you paid in</sub></td>
   </tr>
   <tr>
     <td width="50%" valign="top"><picture>
@@ -162,6 +162,10 @@ to:
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/palette-dark.png">
       <img alt="The command palette: any page, account or search, from the keyboard" src="docs/assets/screenshots/palette-light.png">
     </picture><br><sub><b>The command palette</b>: any page, account or search, from the keyboard</sub></td>
+    <td width="50%" valign="top"><picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/networth-dark.png">
+      <img alt="Net worth: what you own, what you owe, and how soon you could use it" src="docs/assets/screenshots/networth-light.png">
+    </picture><br><sub><b>Net worth</b>: what you own, what you owe, and how soon you could use it</sub></td>
   </tr>
 </table>
 
