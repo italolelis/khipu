@@ -39,7 +39,6 @@ import {
   type TooltipVariant,
 } from "@/components/evilcharts/ui/recharts-tooltip";
 import { ChartLegend, ChartLegendContent, type ChartLegendVariant } from "@/components/evilcharts/ui/recharts-legend";
-import { Brush, EvilBrush, useEvilBrush, type BrushProps, type EvilBrushRange } from "@/components/evilcharts/ui/recharts-brush";
 import { ChartDot, type DotVariant } from "@/components/evilcharts/ui/recharts-dot";
 import { motion, useReducedMotion } from "motion/react";
 
@@ -133,7 +132,6 @@ type EvilComposedChartBaseProps<
   onSelectionChange?: (selectedDataKey: string | null) => void; // fires when the selected series changes
   isLoading?: boolean; // shows the animated loading skeleton
   loadingBars?: number; // number of bars in the loading skeleton
-  xDataKey?: keyof TData & string; // x-axis key — only needed for the <Brush /> footer
 };
 
 type EvilComposedChartProps<
@@ -143,7 +141,7 @@ type EvilComposedChartProps<
 
 /**
  * Root of the composible composed chart. Owns the data, the shared context, the
- * loading skeleton, and the optional zoom brush. Everything visual — axes, grid,
+ * and the loading skeleton. Everything visual — axes, grid,
  * tooltip, legend, and the bars and lines themselves — is composed as children,
  * so a consumer renders exactly the parts they need.
  */
@@ -164,7 +162,6 @@ export function EvilComposedChart<
   onSelectionChange,
   isLoading = false,
   loadingBars,
-  xDataKey,
 }: EvilComposedChartProps<TData, TConfig>) {
   const chartId = useId().replace(/:/g, ""); // colon-free id keeps CSS/SVG selectors valid
   // Anchors the intro to a fixed moment so it plays exactly once — re-renders
@@ -173,29 +170,6 @@ export function EvilComposedChart<
   const [selectedDataKey, setSelectedDataKey] = useState<string | null>(defaultSelectedDataKey);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const { loadingData, onShimmerExit } = useLoadingData(isLoading, loadingBars);
-  const { visibleData, brushProps } = useEvilBrush({ data });
-
-  // Brush is a <Brush /> child now (not props): pull it out of the children so
-  // it never reaches the Recharts tree, and drive the footer from its props.
-  const brush = useMemo(() => {
-    // Pull the <Brush> element out of the children (config-only, never rendered
-    // into the Recharts tree); toArray also assigns stable keys to the rest.
-    const parts = Children.toArray(children);
-    const brushEl = parts.find((child) => isValidElement(child) && child.type === Brush);
-    const bp = (isValidElement(brushEl) ? brushEl.props : {}) as BrushProps;
-    return {
-      slot: {
-        present: isValidElement(brushEl),
-        height: bp.height,
-        formatLabel: bp.formatLabel,
-        onChange: bp.onChange,
-      },
-      chartChildren: parts.filter((child) => !(isValidElement(child) && child.type === Brush)),
-    };
-  }, [children]);
-  const showBrush = brush.slot.present;
-
-  const displayData = showBrush && !isLoading ? visibleData : data;
 
   // Updates selection state and notifies the parent
   const selectDataKey = useCallback(
@@ -212,7 +186,7 @@ export function EvilComposedChart<
       curveType,
       animationType,
       introStartedAt,
-      dataLength: displayData.length,
+      dataLength: data.length,
       isLoading,
       hoveredIndex,
       selectedDataKey,
@@ -223,7 +197,7 @@ export function EvilComposedChart<
       curveType,
       animationType,
       introStartedAt,
-      displayData.length,
+      data.length,
       isLoading,
       hoveredIndex,
       selectedDataKey,
@@ -236,39 +210,18 @@ export function EvilComposedChart<
       <ChartContainer
         className={className}
         config={config}
-        footer={
-          showBrush &&
-          !isLoading && (
-            <EvilBrush
-              data={data}
-              chartConfig={config}
-              xDataKey={xDataKey}
-              variant="area"
-              curveType={curveType}
-              height={brush.slot.height}
-              formatLabel={brush.slot.formatLabel}
-              skipStyle
-              className="mt-1"
-              {...brushProps}
-              onChange={(range) => {
-                brushProps.onChange(range);
-                brush.slot.onChange?.(range);
-              }}
-            />
-          )
-        }
       >
         <LoadingIndicator isLoading={isLoading} />
         <RechartsComposedChart
           id={chartId}
           accessibilityLayer
-          data={isLoading ? loadingData : displayData}
+          data={isLoading ? loadingData : data}
           barGap={barGap}
           barCategoryGap={barCategoryGap}
           onMouseLeave={() => setHoveredIndex(null)}
           {...chartProps}
         >
-          {brush.chartChildren}
+          {children}
           {isLoading && (
             <LoadingBar
               chartId={chartId}
@@ -1503,4 +1456,3 @@ EvilComposedChart.YAxis = YAxis;
 EvilComposedChart.Grid = Grid;
 EvilComposedChart.Tooltip = Tooltip;
 EvilComposedChart.Legend = Legend;
-EvilComposedChart.Brush = Brush;
