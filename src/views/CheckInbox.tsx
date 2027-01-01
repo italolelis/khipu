@@ -42,11 +42,11 @@ export function CheckInbox({ email, confirm = { by: "inbox" } }: { email: string
         >
           Check your inbox to finish
         </PageTitle>
-        <p className="text-[13.5px] leading-relaxed">
+        <p className="text-base">
           Open it and press the link inside. That is how we know the address is yours.
           Your Khipu is made once you have, and nothing is saved before then.
         </p>
-        <p className="text-[13.5px] leading-relaxed text-muted-foreground">
+        <p className="text-base text-muted-foreground">
           Done? Sign in again. Wrong address, or want another way in? Sign out and choose
           again.
         </p>
@@ -71,12 +71,12 @@ function ConfirmAtProvider({ email, url }: { email: string | null; url: string }
         >
           Confirm your email to finish
         </PageTitle>
-        <p className="text-[13.5px] leading-relaxed">
+        <p className="text-base">
           Confirm it with your{" "}
           <a href={url} className="underline underline-offset-2">sign-in provider</a>. Your Khipu is
           made once you have, and nothing is saved before then.
         </p>
-        <p className="text-[13.5px] leading-relaxed text-muted-foreground">
+        <p className="text-base text-muted-foreground">
           Done? Sign out and sign in again, so Khipu hears that it is confirmed.
         </p>
         <a href="/auth/logout" className={cn(buttonVariants({ variant: "default" }), "w-full")}>
