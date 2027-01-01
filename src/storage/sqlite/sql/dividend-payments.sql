@@ -1,5 +1,5 @@
--- Every dividend, one row per payer-day-currency, NET OF THE TAX WITHHELD ON IT,
--- oldest first. SQLite.
+-- Every dividend, one row per payer-day-currency, Security and leg, NET OF THE TAX
+-- WITHHELD ON IT, oldest first. SQLite.
 --
 -- THE DIVIDEND-TYPED PREDICATE LIVES HERE, and `./performance-income.sql`,
 -- `./monthly-income.sql`, `./income-months.sql` and `./monthly-payers.sql` repeat
@@ -21,12 +21,16 @@
 -- internal). `movement is null` is what keeps a sale of such a fund out even if its
 -- description is ever changed to start with the word.
 --
--- CASH BASIS, NET PER PAYER-DAY. A broker that reverses a payment books the credit,
--- the reversal and a second credit — at different amounts, over two days, when it
--- restates in bulk — and counting only the positive rows read twenty on ten. The
--- rows are SUMMED SIGNED per (day, currency, payer), so a reversal cancels what it
--- reverses and a withholding-tax row lands on the payment it was taken from. A tax
--- row can be POSITIVE too (a refund), which is why `amount > 0` is gone.
+-- CASH BASIS AND SIGNED. Credits and reversals come out as separate rows, so that
+-- `computeDividends` can take each reversal off a payment before it reads rhythm;
+-- it adds a payer-day's rows back together for every cash figure. A LEG is the sign
+-- of a dividend row and the OPPOSITE sign of a tax row: tax withheld nets into the
+-- credit, tax returned into the reversal. A tax row can therefore stand alone and
+-- POSITIVE (a refund), which is why `amount > 0` is gone.
+--
+-- `paid_on` is the Security paid on, and a row is grouped by it so a reversal cannot
+-- take another Security's payment. A tax row without one takes the one its dividend
+-- carries that day.
 --
 -- THE TAX NETTING IS DEGIRO-ONLY IN PRACTICE: Degiro books "Dividend tax withheld —
 -- <name>" as its own ledger line, while Trading 212 reports the amount already net.
@@ -56,6 +60,7 @@ with family as (
     coalesce(t.counterparty, t.description)    as payer,
     t.description                              as description,
     t.amount                                   as raw_amount,
+    t.paid_on                                  as paid_on,
     case when lower(t.description) like 'dividend tax%' then 1 else 0 end as is_tax
   from transactions t
   where t.user_id = @userId
@@ -69,6 +74,15 @@ with family as (
       )
       or (lower(t.description) like 'dividend tax%' and t.movement is null)
     )
+),
+legs as (
+  select
+    on_date, currency, payer, description, raw_amount, is_tax,
+    coalesce(paid_on, case when is_tax = 1 then
+      max(case when is_tax = 0 then paid_on end) over (partition by on_date, currency, payer)
+    end)                                       as security,
+    case when (raw_amount > 0) = (is_tax = 0) then 1 else -1 end as leg
+  from family
 )
 select
   on_date                       as "date",
@@ -78,7 +92,8 @@ select
      by its tax line; the tax line's only when it stands alone (a refund). */
   coalesce(min(case when is_tax = 0 then description end), min(description))
                                 as "description",
-  currency                      as "currency"
-from family
-group by on_date, currency, payer
-order by on_date, payer, currency
+  currency                      as "currency",
+  security                      as "paidOn"
+from legs
+group by on_date, currency, payer, security, leg
+order by on_date, payer, currency, coalesce(security, ''), leg

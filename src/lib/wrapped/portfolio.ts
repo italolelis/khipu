@@ -48,8 +48,8 @@
    DIVIDENDS BY DAY, NOT BY MONTH. `analyseDividends().months` buckets by
    calendar month, and the window ends on the 22nd; summing December's bucket
    would count payments after the cutoff. Its payers' `days` are dated, so the
-   window is cut exactly. The count is payment days with a positive net, the same
-   count the Dividends page gives a payer; the total is signed, so a reversal
+   window is cut exactly. The count is payment days with a positive net (cash; the
+   Dividends page counts the payments no reversal took back); the total is signed, so a reversal
    cancels what it reverses.
 --------------------------------------------------------------------------- */
 import { spelledDate } from "@/lib/format";

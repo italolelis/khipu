@@ -70,3 +70,26 @@ Rejected alternatives:
   or `Ausschüttung` drops out of dividends and income, and nothing fails. The
   target is also the same: the adapter declares the row a dividend, and the
   queries read that fact. One follow-up covers both.
+
+## Amendment (#31): a reversal on a later day
+
+Rhythm and the forecast read only the days whose net is positive, so a credit
+reversed on a later day still stood as a payment. They now read what is left of the
+credits once reversals come off. Cash is unchanged: every total, month and list keeps
+each booking on its own day. This replaces the fourth bullet of the Decision.
+
+- A reversal comes off the latest credit of exactly its size booked on or before its
+  day, otherwise off the latest credits in turn. A credit reduced to nothing is gone.
+  A partly reduced one keeps its date and rate. What exceeds the known credits is
+  left to cash.
+- A credit booked after a reversal is simply a payment, on its own day and at that
+  day's rate. Khipu does not guess that it books the reversed one again.
+- Matching uses the booked currency and the broker's own payer label, and never pairs
+  two different Securities (`paid_on`).
+- When no credit has the reversal's size and an earlier day's credit is reduced, the
+  payer's confidence is low.
+
+Two limits:
+
+- A year reversed and booked again in one lump becomes one payment.
+- With no `paid_on`, two Securities given the same label cannot be told apart.

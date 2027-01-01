@@ -1,3 +1,4 @@
+import type { DividendPaymentRow } from "@/domain/reporting";
 import { memo } from "@/lib/cache";
 import { loadFxRates } from "@/lib/money/currency";
 import { toBase } from "@/lib/prices/sync";
@@ -22,7 +23,7 @@ export type Cadence = "monthly" | "quarterly" | "semiannual" | "annual" | "irreg
 
 export type Payer = {
   name: string;
-  /** Days with a positive net: what rhythm, median and the forecast read. */
+  /** What is left of the credits once reversals come off, per day: what rhythm, median and the forecast read. */
   payments: Payment[];
   /**
    * Every payer-day, SIGNED, reversals included. The payment list reads this, so
@@ -37,6 +38,7 @@ export type Payer = {
   cadence: Cadence;
   /** Median gap between payments, in days. */
   medianGapDays: number;
+  /** The last payment's day; with every payment reversed, the last booked day. */
   lastPaid: string;
   /** Payments far above the median — usually a settled backlog, not run-rate. */
   outliers: Payment[];
@@ -83,6 +85,10 @@ export type DividendSummary = {
 export const REVERSED_MONTH_NOTE = "reversals exceeded payments this month";
 
 const DAY = 86_400_000;
+/** What summing floats leaves of nothing (0.1 + 0.2 - 0.3), for the matcher only: a
+    cash row is never dropped for being small. */
+const FLOAT_RESIDUE = 1e-5;
+
 const median = (xs: number[]) => {
   if (!xs.length) return 0;
   const s = [...xs].sort((a, b) => a - b);
@@ -102,6 +108,75 @@ function classifyCadence(gapDays: number, count: number): Cadence {
 const CADENCE_DAYS: Record<Cadence, number> = {
   monthly: 30, quarterly: 91, semiannual: 182, annual: 365, irregular: 0,
 };
+
+/** The broker's own label, with share classes still in it. */
+const label = (r: DividendPaymentRow) => r.payer || r.description;
+
+function payerName(r: DividendPaymentRow): string {
+  // Strip the transaction-type prefix so "DIVIDEND Realty Income" groups with
+  // any other spelling of the same payer.
+  return label(r)
+    .replace(/^dividend\s*/i, "")
+    .replace(/\s*—.*$/, "")
+    // Brokers disagree on share-class notation for the same company — Trade
+    // Republic writes "Meta Platforms (A)", Trading 212 just "Meta Platforms"
+    // — which splits one payer in two and halves its apparent cadence.
+    // Distribution policy markers like (Dist) or (Acc) are NOT stripped:
+    // those distinguish genuinely different instruments.
+    .replace(/\s*\((?:Class\s+)?[A-C]\)$/i, "")
+    .trim() || "Dividend";
+}
+
+/**
+ * The credits left once reversals come off them, for rhythm, median and the forecast.
+ * Cash does not come through here.
+ *
+ * A reversal comes off the latest credit of exactly its size booked on or before its
+ * day, and failing that off the latest credits in turn. What is left of a credit keeps
+ * its date. A later credit is simply a payment of its own: nothing here guesses that
+ * it books a reversed one again.
+ *
+ * Matched in the currency booked, before any rate is applied, within one broker label
+ * and never across two known Securities (`paidOn`). The label is taken before share
+ * classes are stripped, so one class cannot cancel the other's payment.
+ *
+ * `guessed` names the payers where no credit of the reversal's size was found and an
+ * earlier day's credit was reduced instead.
+ */
+function standing(rows: DividendPaymentRow[]) {
+  const groups = new Map<string, DividendPaymentRow[]>();
+  for (const r of rows) {
+    const key = JSON.stringify([label(r), r.currency]);
+    const group = groups.get(key);
+    if (group) group.push(r); else groups.set(key, [r]);
+  }
+
+  const credits: DividendPaymentRow[] = [];
+  const guessed = new Set<string>();
+  for (const group of groups.values()) {
+    // A day's credits before its reversals, so a reversal can take one booked that day.
+    group.sort((a, b) => a.date.localeCompare(b.date) || Number(a.amount < 0) - Number(b.amount < 0));
+    const earlier: DividendPaymentRow[] = [];
+    for (const r of group) {
+      if (r.amount > 0) { earlier.push({ ...r }); continue; }
+      let owed = -r.amount;
+      if (owed === 0) continue;
+      const open = earlier.filter((c) => c.amount > 0 && (!c.paidOn || !r.paidOn || c.paidOn === r.paidOn)).reverse();
+      const exact = open.find((c) => Math.abs(c.amount - owed) <= FLOAT_RESIDUE);
+      for (const from of exact ? [exact] : open) {
+        const taken = Math.min(from.amount, owed);
+        from.amount -= taken;
+        if (from.amount <= FLOAT_RESIDUE) from.amount = 0;
+        owed -= taken;
+        if (!exact && from.date !== r.date) guessed.add(payerName(r));
+        if (owed <= FLOAT_RESIDUE) break;
+      }
+      // Anything still owed reversed a credit Khipu never saw. Cash carries it.
+    }
+    credits.push(...earlier.filter((c) => c.amount > 0));
+  }
+  return { credits, guessed };
+}
 
 export function analyseDividends(scope: Scope, portfolioValue?: number): Promise<DividendSummary> {
   // Rounded: the value only scales the yield figure, and keying on a raw float
@@ -125,61 +200,70 @@ async function computeDividends(scope: Scope, portfolioValue?: number): Promise<
     return [...held].some((h) => h.includes(p) || p.includes(h));
   };
 
-  // Dividends only, NET PER PAYER-DAY AND CURRENCY and SIGNED (see
-  // `Reporting.dividendPayments` and `./sql/dividend-payments.sql`). Withholding
+  // Dividends only and SIGNED, one row per payer-day, currency, Security and leg
+  // (see `Reporting.dividendPayments` and `./sql/dividend-payments.sql`). Withholding
   // tax is netted in only where the broker books it as its own line (Degiro);
   // Trading 212 reports the figure already net, so there is nothing to subtract.
   // Interest is not a dividend and is not here.
   const stored = await scope.store.reports.dividendPayments();
 
+  // CASH COUNTS PAYER-DAYS: the legs and Securities of one day are put back together.
+  const payerDays = new Map<string, DividendPaymentRow>();
+  for (const r of stored) {
+    const key = JSON.stringify([r.date, r.currency, r.payer]);
+    const day = payerDays.get(key);
+    if (!day) { payerDays.set(key, { ...r }); continue; }
+    day.amount += r.amount;
+    // A tax line's wording does not name a payer that has no counterparty.
+    if (/^dividend tax/i.test(day.description)) day.description = r.description;
+  }
+
   /* CONVERTED AT EACH PAYMENT'S OWN DATE, like the return in `performance.ts`. A
      payment-day with no rate is left out and counted, never added at 1:1 — which
      is what summing raw amounts did to a dollar dividend. */
   const rates = await loadFxRates(scope);
-  const rows: Array<{ date: string; amount: number; payer: string; description: string }> = [];
+  const rows: Array<Payment> = [];
   let unconverted = 0;
   const unconvertedOn: string[] = [];
-  for (const r of stored) {
+  for (const r of payerDays.values()) {
     const amount = toBase(r.amount, r.currency, r.date, rates);
     if (amount === null) { unconverted++; unconvertedOn.push(r.date); continue; }
-    rows.push({ date: r.date, amount, payer: r.payer, description: r.description });
+    rows.push({ date: r.date, amount, payer: payerName(r) });
   }
 
   const byPayer = new Map<string, Payment[]>();
   for (const r of rows) {
-    // Strip the transaction-type prefix so "DIVIDEND Realty Income" groups with
-    // any other spelling of the same payer.
-    const name = (r.payer || r.description)
-      .replace(/^dividend\s*/i, "")
-      .replace(/\s*—.*$/, "")
-      // Brokers disagree on share-class notation for the same company — Trade
-      // Republic writes "Meta Platforms (A)", Trading 212 just "Meta Platforms"
-      // — which splits one payer in two and halves its apparent cadence.
-      // Distribution policy markers like (Dist) or (Acc) are NOT stripped:
-      // those distinguish genuinely different instruments.
-      .replace(/\s*\((?:Class\s+)?[A-C]\)$/i, "")
-      .trim() || "Dividend";
-    if (!byPayer.has(name)) byPayer.set(name, []);
-    byPayer.get(name)!.push({ date: r.date, amount: r.amount, payer: name });
+    if (!byPayer.has(r.payer)) byPayer.set(r.payer, []);
+    byPayer.get(r.payer)!.push(r);
+  }
+
+  // Matched before the rate filter: a credit with no rate still takes its reversal.
+  const { credits, guessed } = standing(stored);
+  const survivors = new Map<string, Payment[]>();
+  for (const c of credits) {
+    const amount = toBase(c.amount, c.currency, c.date, rates);
+    if (amount === null) continue; // its payer-day is counted in `unconverted` above
+    const name = payerName(c);
+    if (!survivors.has(name)) survivors.set(name, []);
+    survivors.get(name)!.push({ date: c.date, amount, payer: name });
   }
 
   const today = Date.now();
   const payers: Payer[] = [...byPayer.entries()].map(([name, raw]) => {
-    raw.sort((a, b) => a.date.localeCompare(b.date));
-
     // Brokers pay per lot, so one distribution can arrive as several rows on the
     // same date. Collapse by date before measuring rhythm — otherwise the median
     // gap is zero and every payer looks "monthly" regardless of its real cadence.
-    const perDate = new Map<string, number>();
-    for (const p of raw) perDate.set(p.date, (perDate.get(p.date) ?? 0) + p.amount);
-    const days: Payment[] = [...perDate.entries()]
-      .map(([date, amount]) => ({ date, amount, payer: name }))
-      .sort((a, b) => a.date.localeCompare(b.date));
-    // RHYTHM, MEDIAN AND FORECAST COME FROM THE POSITIVE NET DAYS ONLY. A day that
-    // netted to zero or below is a reversal (or a restatement's first leg), not a
-    // payment: as a "payment" it would pull the median to zero and the cadence to
-    // nonsense. It still counts in `total`, which is cash.
-    const payments: Payment[] = days.filter((p) => p.amount > 0);
+    const perDate = (list: Payment[]): Payment[] => {
+      const sums = new Map<string, number>();
+      for (const p of list) sums.set(p.date, (sums.get(p.date) ?? 0) + p.amount);
+      return [...sums].map(([date, amount]) => ({ date, amount, payer: name }))
+        .sort((a, b) => a.date.localeCompare(b.date));
+    };
+    const days = perDate(raw);
+    // RHYTHM, MEDIAN AND FORECAST COME FROM WHAT IS STILL STANDING. A reversal is
+    // not a payment: as one it would pull the median to zero and the cadence to
+    // nonsense. It still counts in `days` and `total`, which are cash.
+    const payments = perDate(survivors.get(name) ?? []);
 
     const gaps: number[] = [];
     for (let i = 1; i < payments.length; i++) {
@@ -196,8 +280,8 @@ async function computeDividends(scope: Scope, portfolioValue?: number): Promise<
     // is exactly the behaviour you want from a forecast.
     const recent = payments.slice(-5).map((p) => p.amount);
     const recentAverage = median(recent);
-    // A payer whose every day netted to nothing has no payment to date; its last
-    // booked day stands in so the row can still say when it was last seen.
+    // A payer with every payment reversed has none to date; its last booked day
+    // stands in so the row can still say when it was last seen.
     const lastPaid = (payments.at(-1) ?? days.at(-1)!).date;
 
     // Flag the anomaly rather than hiding it — a payment far above the median
@@ -217,9 +301,11 @@ async function computeDividends(scope: Scope, portfolioValue?: number): Promise<
     const open = stillHeld(name);
     if (!open) nextExpected = undefined;   // closed position — nothing to expect
 
-    // Two payments is a guess, four is a pattern. Say which.
+    // Two payments is a guess, four is a pattern. Say which. A reversal that had
+    // to be placed by order alone leaves the amounts themselves uncertain.
     const confidence: Payer["confidence"] =
-      payments.length >= 4 && cadence !== "irregular" ? "high"
+      guessed.has(name) ? "low"
+      : payments.length >= 4 && cadence !== "irregular" ? "high"
       : payments.length >= 2 && cadence !== "irregular" ? "medium" : "low";
 
     return {

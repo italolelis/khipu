@@ -584,3 +584,20 @@ test("A HOLDING WITH NO ID OR SECURITY KEY IS REFUSED, NEVER SENT AS 0 OR AN EMP
     assert.throws(() => holdingsToWire(d), /refusing to invent/);
   }
 });
+
+test("A PAYER WHOSE EVERY PAYMENT WAS REVERSED STILL SENDS `last_paid`, which clients require", async () => {
+  const { scope, accountId } = await user();
+  for (const [date, amount] of [["2025-01-15", 10], ["2025-01-16", -10]] as const) {
+    await scope.store.transactions.create({
+      accountId, date, amount, currency: "EUR", description: "Dividend ACME Reversed",
+      counterparty: "ACME Reversed", externalId: `div-rev-${date}`,
+    });
+  }
+  const { headers } = await bearer(scope, READ);
+
+  const r = await callApi("GET", "/api/dividends", { headers });
+  assert.equal(r.status, 200);
+  const [payer] = (r.body as { payers: Array<{ payment_count: number; last_paid: string }> }).payers;
+  assert.equal(payer!.payment_count, 0);
+  assert.equal(payer!.last_paid, "2025-01-16");
+});
