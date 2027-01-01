@@ -49,8 +49,6 @@ type Common = {
   tone?: Tone;
   /** Small colour chip beside the label, to tie a figure to a chart series. */
   accent?: string;
-  /** Not drawn any more (ADR-0048). Still accepted until the last two callers move. */
-  icon?: unknown;
   /** Beside the label, right-aligned: a status the figure is judged at. */
   badge?: ReactNode;
   children?: ReactNode;

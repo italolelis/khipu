@@ -284,19 +284,6 @@ type ExemptSite = {
 
 const NAMED_CALL_SITES: ExemptSite[] = [
   {
-    file: "src/views/Cashflow.tsx",
-    enclosing: "meta",
-    // The `meta` field in RankedBars' and Sankey's row config is an HTML tooltip
-    // string rendered by the chart on hover. It is not a DOM text node Khipu owns.
-    // A follow-up (#30) will address chart tooltips; it is out of scope for khipu-private#369.
-    reason: "chart HTML tooltip — out of scope, see #30",
-  },
-  {
-    file: "src/views/NetWorth.tsx",
-    enclosing: "meta",
-    reason: "chart HTML tooltip — out of scope, see #30",
-  },
-  {
     file: "src/components/equity/CurveBars.tsx",
     enclosing: "title",
     // `title` is an SVG attribute on a chart `<rect>`. It is a string; it cannot

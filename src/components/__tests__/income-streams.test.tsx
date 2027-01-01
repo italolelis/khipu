@@ -6,14 +6,13 @@ import type { Period } from "@/lib/schema";
 
 mockNavigation("/");
 
-const { IncomeStreams } = await import("@/components/overview/IncomeStreams");
+const { IncomeStreams } = await import("@/components/cashflow/IncomeStreams");
 
 /* ---------------------------------------------------------------------------
    THE INCOME SECTION'S LINKS TELL THE TRUTH ABOUT WHAT THEY OPEN (khipu-private#420). A
    typical month links to the whole span it is taken over, so the rows that
-   open total the span and not the figure: the link says so. Each month of the
-   chart is a link to that month's credits, and a stream list that adds up to
-   more than the income says so instead of drawing a negative row.
+   open total the span and not the figure: the link says so. A stream list that adds up to more than the
+   income says so instead of drawing a negative row.
 --------------------------------------------------------------------------- */
 
 const month = (id: string, netIncome: number, streams: Period["streams"]): Period => ({
@@ -43,13 +42,6 @@ test("THE CARD HAS NO SWITCH AND NO EQUATION OF ITS OWN: it reads the page's tim
   assert.doesNotMatch(html, /type="checkbox"|role="radiogroup"|role="tablist"/);
 });
 
-test("EACH MONTH OF THE CHART IS A LINK TO THAT MONTH'S CREDITS", () => {
-  const html = render(<IncomeStreams view={both} currency="EUR" />);
-  assert.match(html, /href="\/transactions\?direction=in&amp;from=2026-01-01&amp;to=2026-01-31"/);
-  assert.match(html, /href="\/transactions\?direction=in&amp;from=2026-02-01&amp;to=2026-02-28"/);
-  void text;
-});
-
 /* A STREAM'S SHARE IS PRINTED AS A PERCENTAGE OF THE INCOME, NOT OF ONE PER CENT.
    `income-flow.ts` keeps `share` as a fraction — its own test asserts the shares
    sum to 1 — and `pct` takes a percentage, so passing it through unscaled printed
@@ -61,8 +53,8 @@ test("EACH STREAM'S SHARE IS ITS PERCENTAGE OF THE INCOME", () => {
     [month("2026-01", 1000, [{ ...SAL, amount: 800 }, { categoryId: "s-rent", category: "Rental income", bucket: "income", amount: 200 }])],
     ["2026-01"], ["2026-01"]);
   const rows = text(render(<IncomeStreams view={split} currency="EUR" />));
-  assert.match(rows, /Salary\s*80%/);
-  assert.match(rows, /Rental income\s*20%/);
+  assert.match(rows, /Salary\s*€800\s*80%/);
+  assert.match(rows, /Rental income\s*€200\s*20%/);
 });
 
 test("STREAMS THAT ADD UP TO MORE THAN THE INCOME ARE SAID, NOT DRAWN NEGATIVE", () => {

@@ -20,7 +20,7 @@ export function YourSituation({ profile, countries, inferredTakeHome }: {
 }) {
   return (
     <Page title={<PageTitle>Settings</PageTitle>}>
-      <SettingsShell panel="situation" hint={profile.residence ?? undefined}>
+      <SettingsShell panel="situation">
         <ProfileForm profile={profile} countries={countries}
           inferredTakeHome={inferredTakeHome} />
       </SettingsShell>

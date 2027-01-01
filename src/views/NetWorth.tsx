@@ -11,7 +11,7 @@ import { RankedBars } from "@/components/charts/RankedBars";
 import { Donut } from "@/components/charts/Donut";
 import type { FinanceData } from "@/lib/schema";
 import type { Preferences } from "@/lib/preferences";
-import { money, pct } from "@/lib/format";
+import { pct } from "@/lib/format";
 import { Money } from "@/components/ui/money";
 import { pensionConflicts } from "@/lib/pensions/conflicts";
 import { ReportedPensions } from "@/components/net-worth/ReportedPensions";
@@ -386,8 +386,7 @@ export function NetWorth({ data, equity, baselineLiving }: {
               label: `${a.name}${a.institution ? ` · ${a.institution}` : ""}`,
               amount: a.balance,
               color: "var(--chart-4)",
-              // The chart's own label — drawn by the chart, outside privacy mode (khipu-private#369).
-              meta: `${a.name} — ${money(a.balance, currency)} at ${pct(a.interestRate ?? 0)}`,
+              meta: `at ${pct(a.interestRate ?? 0)}`,
             }))}
           />
         </Section>

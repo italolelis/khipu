@@ -46,9 +46,9 @@ import { today as clockToday } from "@/lib/clock";
 import { listCategories } from "@/lib/categories";
 import { moneyFlowWindow } from "@/lib/money-flow-read";
 import { monthRange } from "@/lib/month-range";
-import type { FlowMonth } from "@/lib/overview-charts";
+import { monthsAround, type FlowMonth } from "@/lib/overview-charts";
 import { unconvertedTransfers, type OwnTransfers } from "@/lib/own-transfers";
-import { DEFAULT_CHOICE, type Resolved } from "@/lib/overview-period";
+import { DEFAULT_CHOICE, type MoneyFlowWindow, type Resolved } from "@/lib/overview-period";
 import { DEFAULT_PREFERENCES, type Preferences } from "@/lib/preferences";
 import { EXPECTATION_SOURCES, expectations, outlookByMonth } from "@/lib/planning";
 import type { ExpectedMonth } from "@/lib/planning/outlook";
@@ -73,6 +73,10 @@ export type CashflowTrend = {
   year: YearTotals;
   /** Income and the three buckets, month by month, oldest first. */
   flow: FlowMonth[];
+  /** The largest day-to-day Categories over the same months. */
+  dayToDay: MoneyFlowWindow["view"]["dayToDay"];
+  /** Where the money came from, over the same months. */
+  income: MoneyFlowWindow["income"];
   /** The reader's savings target, a percentage of income: what Invested is judged against. */
   investTarget: number;
 };
@@ -109,6 +113,11 @@ export type CashflowData = {
   pace?: Pace;
   /** The month's Spent day by day (#223), when `daily` asked for it and `month` names it. */
   daily?: DailySpent;
+  /**
+   * Twelve months with the one being read among them, oldest first: the chart the month is
+   * picked from. Month reading only, and not on a lean one.
+   */
+  around?: FlowMonth[];
   /** The last Closed month (`baseline()`), which the month picker marks the months after. Month reading only. */
   closedThrough?: string;
   /** Trend reading only. */
@@ -149,7 +158,7 @@ export const getCashflow = defineOperation({
       return {
         data, ...none,
         trend: {
-          resolved: w.resolved, year: w.view.year, flow: w.view.flow,
+          resolved: w.resolved, year: w.view.year, flow: w.view.flow, dayToDay: w.view.dayToDay, income: w.income,
           investTarget: prefs.targetSavingsRate ?? DEFAULT_PREFERENCES.targetSavingsRate,
         },
       };
@@ -201,6 +210,7 @@ export const getCashflow = defineOperation({
       committed: [], committedExcluded: [], committedSources: [],
       ...(pace ? { pace } : {}),
       ...(daily ? { daily } : {}),
+      ...(!input.lean && period ? { around: monthsAround(await allPeriods(ctx.scope), period.id, b.closedThrough) } : {}),
       ...(b.closedThrough ? { closedThrough: b.closedThrough } : {}),
     };
   },
