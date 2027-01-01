@@ -1,5 +1,5 @@
 import type { NewHolding } from "@/domain/store";
-import type { InternalReason } from "@/domain/transactions";
+import type { InternalReason, NewTransaction } from "@/domain/transactions";
 import { invalidate } from "@/lib/cache";
 import { transact, type Scope } from "@/lib/scope";
 import { applyRules, ruleGuard } from "@/lib/rules";
@@ -34,7 +34,7 @@ import { normaliseSecurityId } from "@/lib/security-id";
  * is exactly the shape of workaround the ADR says must not be transliterated:
  * Postgres answers the same question in the statement that does the work, with
  * `xmax = 0` in the `RETURNING` clause. So the port promises the ANSWER —
- * `Upserted.inserted` — and each adapter reaches it its own way. The importer
+ * the inserted count — and each adapter reaches it its own way. The importer
  * now reports "12 new, 340 already present" from what the write itself said,
  * rather than from a snapshot that could already be stale by the time the write
  * landed.
@@ -785,6 +785,7 @@ async function persist(
       if (mayDeliver(spansOf(b.accountId), route, b.date)) await tx.store.balances.record(b);
     }
 
+    const rows: NewTransaction[] = [];
     for (const t of result.transactions) {
       const accountId = rowAccount(t);
       /* ANOTHER ROUTE'S DAY: left out, counted and named, never compared. */
@@ -820,7 +821,7 @@ async function persist(
          `(account_id, external_id)` pair the user owned, because SQLite reports
          a change for an upsert whether it inserted or updated. Postgres answers
          it in the statement that did the work — `xmax = 0` in the `RETURNING`
-         clause — so the port promises `inserted` and each adapter reaches it
+         clause — so `upsertMany` reports counts and each adapter reaches them
          its own way. `src/domain/transactions.ts` § Upserted argues why
          returning a driver's `changes` count instead would return a number that
          means something different per adapter while looking identical.
@@ -832,7 +833,7 @@ async function persist(
          re-import never touches them either way; passing `undefined` says
          honestly that a bank statement has no opinion about them rather than
          that it asserts they are empty. */
-      const upserted = await tx.store.transactions.upsert({
+      rows.push({
         accountId, date: t.date, amount: t.amount, currency: t.currency,
         description: t.description, counterparty: t.counterparty ?? null,
         externalId: t.externalId, categoryId, isInternal, internalReason,
@@ -865,9 +866,13 @@ async function persist(
         // #84: which Route delivered it. Insert only; the conflict clause skips it.
         route,
       });
-      if (upserted.inserted) summary.inserted++;
-      else summary.existing++;
     }
+    /* ONE CALL FOR THE WHOLE STATEMENT (#137): a call per row was two round trips
+       per row, and a full history is tens of thousands of them. The port promises
+       the result is the row-by-row one, repeated keys included. */
+    const written = await tx.store.transactions.upsertMany(rows);
+    summary.inserted = written.inserted;
+    summary.existing = written.updated;
 
     /* WHOSE SNAPSHOT IS IT, THOUGH. Holdings are replaced per source rather
        than appended to, which is right when the source REPORTS its positions —

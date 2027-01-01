@@ -193,7 +193,7 @@ export interface TransactionWrites {
    * Record one, failing if `(accountId, externalId)` is already taken.
    *
    * For the paths that MEAN a new row — a manual entry, a split's sibling —
-   * where a silent update would be a bug. Everything importing uses `upsert`.
+   * where a silent update would be a bug. Imports use `upsert` or `upsertMany`.
    */
   create(transaction: NewTransaction): Promise<Transaction>;
 
@@ -209,6 +209,22 @@ export interface TransactionWrites {
    * update list below is a list and not a spread.
    */
   upsert(transaction: NewTransaction): Promise<Upserted>;
+
+  /**
+   * `upsert`, for a whole statement: the same rows and the same count of new ones
+   * as calling it once per row in this order. #137.
+   *
+   * THAT EQUIVALENCE IS THE CONTRACT, down to a key repeated within the list (the
+   * first writes the row, the rest refresh it), a field one row leaves out and
+   * its neighbour states, and the order new rows are numbered in — `id` breaks
+   * the tie within a day on every list. It exists because a round trip per row is
+   * what made a long statement slow.
+   *
+   * ALL OR NOTHING, and an account this scope does not own refuses the whole
+   * list before anything is written. It answers COUNTS, not rows: a caller that
+   * needs the row back wants `upsert`.
+   */
+  upsertMany(transactions: readonly NewTransaction[]): Promise<{ inserted: number; updated: number }>;
 
   /**
    * One transaction this scope owns, or `undefined`.
