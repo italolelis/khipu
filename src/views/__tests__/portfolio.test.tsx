@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";
-import { atReading, heroOf, mockNavigation, pageContract, privacyContract, reading, render, tiles } from "./render";
+import { atReading, heroOf, mockNavigation, pageContract, privacyContract, reading, render } from "./render";
 
 mockNavigation("/portfolio");
 
@@ -77,7 +77,7 @@ const draw = (opts: {
      Service, which `demo-fixture.test.ts` does. `hasTrades` mirrors the old
      `performance !== null` so the Realised empty states keep their fixtures. */
   <Portfolio
-    reading={opts.reading ?? "allocation"}
+    reading={opts.reading ?? "holdings"}
     data={opts.data ?? data()}
     dividends={dividends()}
     performance={opts.performance ?? null}
@@ -99,25 +99,19 @@ test("THE PAGE CONTRACT, ON EVERY READING AND ON NONE", () => {
   pageContract(draw({ data: data({ holdings: [] }) }), "/portfolio, nothing imported");
 });
 
-test("and each reading says what it is for, rather than relying on a nine-character label", () => {
-  for (const v of PORTFOLIO_VIEWS) {
-    if (v.key === "today" || v.key === "crypto") continue; // each says it under its own heading
-    assert.match(reading(draw({ reading: v.key as PortfolioReading })),
-      new RegExp(v.blurb.slice(0, 40).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
-      `/portfolio/${v.key} dropped its blurb`);
-  }
-});
-
-test("THE TABS THAT ARE NOT ABOUT WHAT IS HELD DO NOT CARRY ITS CONCENTRATION TILES", () => {
-  /* Largest position and top-3 concentration answer Allocation and Positions.
-     Under Returns or Income they are a figure about a different question (khipu-private#410). */
-  for (const key of ["allocation", "positions"] as const) {
-    assert.deepEqual(tiles(draw({ reading: key })).map((t) => t.label),
-      ["Largest position", "Top 3 concentration"], `/portfolio/${key}`);
-  }
+test("HOLDINGS IS THE SHAPE AND THEN THE ROWS, and no other tab carries either", () => {
+  /* The two were tabs of their own (ADR-0048 merged them): the shape first, so a reader meets
+     what they own before a table of it. Under Returns or Income the concentration is a figure
+     about a different question (khipu-private#410). */
+  const three = data({ holdings: [holding(), ...["B Fund", "C Fund", "D Fund"].map((name, i) =>
+    holding({ name, isin: `IE00B4L5Y98${i}`, securityId: `IE00B4L5Y98${i}`, marketValue: 10_000 - i }))] });
+  const read = reading(draw({ data: three }));
+  const at = (re: RegExp) => { const i = read.search(re); assert.ok(i >= 0, `${re} is not on Holdings`); return i; };
+  assert.ok(at(/% is in Equity ETF|% is in /) < at(/Your top three positions are \d+% of it/));
+  assert.ok(at(/Your top three positions are/) < at(/\nPositions\n/));
+  assert.match(read, /1 more/, "the rest is counted, not dropped");
   for (const key of ["returns", "months", "income", "realised"] as const) {
-    const labels = tiles(draw({ reading: key })).map((t) => t.label);
-    assert.ok(!labels.includes("Largest position"), `/portfolio/${key} still shows the concentration tiles`);
+    assert.doesNotMatch(reading(draw({ reading: key, data: three })), /Your top three positions/, `/portfolio/${key} still shows the concentration`);
   }
 });
 
@@ -150,8 +144,8 @@ test("THE GAIN IS SHOWN WHERE EVERY POSITION IS PRICED", () => {
 
   assert.equal(hero.value, "€72,000");
   assert.equal(hero.withheld, false);
-  assert.match(reading(html), /\+€12,000/);
-  assert.match(reading(html), /unrealised, against cost/);
+  assert.match(reading(html), /€12,000/);
+  assert.match(reading(html), /more than you paid in/);
 });
 
 test("A PARTLY-PRICED PORTFOLIO WITHHOLDS THE GAIN AND SAYS WHAT IS MISSING", () => {
@@ -169,10 +163,10 @@ test("A PARTLY-PRICED PORTFOLIO WITHHOLDS THE GAIN AND SAYS WHAT IS MISSING", ()
   const read = reading(html);
 
   assert.match(read, /gain needs every position priced/);
-  assert.match(read, /Portfolio \(partly priced\)/, "the label says so too, not only the caveat");
+  assert.match(read, /Portfolio value, partly priced/, "the label says so too, not only the caveat");
   assert.match(read, /1 of 2 positions have no market value/);
   assert.match(read, /those\s*figures are cost basis, and performance is not shown/);
-  assert.doesNotMatch(read, /unrealised, against cost/);
+  assert.doesNotMatch(read, /more than you paid in/);
 });
 
 test("and with no cost recorded it says that instead, because the whole value would read as gain", () => {
@@ -199,9 +193,9 @@ test("A POSITION WITH NO KNOWN COST IS LEFT OUT OF THE GAIN, AND NAMED WHERE THE
   });
   const read = reading(html);
 
-  assert.match(read, /\+€12,000/, "the unknown-cost position's value was counted as gain");
+  assert.match(read, /€12,000/, "the unknown-cost position's value was counted as gain");
   assert.match(read, /gain excludes Gamma Holdings — cost not derivable from the\s*imported history/);
-  assert.match(read, /cost = net cash invested; includes gains already realised on partial sells/);
+  assert.match(read, /after taking off what you\s*sold, so a profit already taken is in the gain/);
 });
 
 test("THE PRICED-TO DATE IS THE OLDEST STAMP, because a sum is only as current as its stalest term", () => {
@@ -214,7 +208,7 @@ test("THE PRICED-TO DATE IS THE OLDEST STAMP, because a sum is only as current a
     }),
   }));
 
-  assert.match(read, /priced to/);
+  assert.match(read, /are priced, to/);
   assert.match(read, /2026-06-01|01\.06\.2026|Jun/, "the older of the two dates");
   assert.doesNotMatch(read, /2026-08-28|28\.08\.2026/);
 });
@@ -237,13 +231,6 @@ test("and a hand-entered value cannot make the feed look stale, because no refre
   }));
 
   assert.doesNotMatch(read, /2024-01-01|01\.01\.2024/);
-});
-
-test("the two tiles are concentration, and the largest position is named", () => {
-  const labels = tiles(draw()).map((t) => t.label);
-
-  assert.deepEqual(labels, ["Largest position", "Top 3 concentration"]);
-  assert.match(reading(draw()), /Vanguard FTSE All-World/);
 });
 
 test("NO CURVE IS AN ANSWER, AND IT IS GIVEN AS ONE — on both readings drawn from the index", () => {
@@ -320,25 +307,23 @@ test("WITH NOTHING IMPORTED IT ASKS FOR THE TRADE HISTORY, not just today's posi
   assert.match(read, /import as\s*far back as the broker will export/);
 });
 
-test("WHAT IS WRONG WITH THE SHAPE IS ONE LINE HERE, not the detail", () => {
-  /* The Allocation reading carried a folded "Worth a look" box that opened to a
-     full screen — every duplicate, every overlap, its member funds and a note
-     on each. This reading keeps the COUNT, because a reader looking at the
-     shape should know something about it is flagged. It linked to `/insights`
-     until #174 removed that page. */
+test("WHAT THE COUNT OF POSITIONS HIDES IS ONE SENTENCE UNDER THE BAR, not the detail", () => {
+  /* The Allocation reading carried a folded "Worth a look" box that opened to a full screen:
+     every duplicate, every overlap, its member funds and a note on each. A reader looking at
+     the shape should know something about it is flagged, in a sentence that names it. */
   const html = draw({
     data: data({
       accounts: [
         { id: "a1", name: "Depot", institution: "Trade Republic", kind: "brokerage", balance: 0, baseBalance: 0 },
         { id: "a2", name: "Invest", institution: "Trading 212", kind: "brokerage", balance: 0, baseBalance: 0 },
       ],
-      holdings: [holding({ accountId: "a1" }), holding({ accountId: "a2", shares: 100, value: 10_000, costBasis: 10_000, marketValue: 12_000 })],
+      holdings: [holding({ accountId: "a1" }), holding({ accountId: "a2", shares: 100, value: 10_000, costBasis: 10_000, marketValue: 12_000 }),
+        ...["B Fund", "C Fund"].map((name, i) => holding({ name, isin: `IE00B4L5Y98${i}`, securityId: `IE00B4L5Y98${i}`, marketValue: 100 }))],
     }),
   });
   const read = reading(html);
 
-  assert.match(read, /1 held at two brokers/, "the reading no longer says anything is flagged");
-  assert.doesNotMatch(html, /href="\/insights"/, "the count still points at the removed page");
+  assert.match(read, /Vanguard FTSE All-World is held at two brokers, and is one position/);
   assert.doesNotMatch(read, /Same instrument, two brokers/,
     "the full duplicate list is back on the shape reading");
 });

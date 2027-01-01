@@ -138,7 +138,7 @@ export function SectionTabs({
     <nav
       data-slot="section-tabs"
       aria-label={`${nav.label} readings`}
-      className="no-scrollbar flex gap-4 overflow-x-auto sm:gap-6"
+      className="no-scrollbar flex gap-5 overflow-x-auto sm:gap-6"
     >
       {primary.map((item) => tab(item))}
       {/* IN THE STRIP WHERE THERE IS ROOM, behind More where there is not. `display: none`

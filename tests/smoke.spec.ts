@@ -1263,7 +1263,7 @@ test.describe("navigation", () => {
      work — a URL that changes but is not honoured on reload would look correct
      in every screenshot.
   ------------------------------------------------------------------------- */
-  test("Portfolio is eight readings at their own routes, four tabs and four behind More, each with its own hero @responsive", async ({ page }, testInfo) => {
+  test("Portfolio is seven readings at their own routes, each with its own hero @responsive", async ({ page }, testInfo) => {
     await page.goto("/portfolio");
     await page.waitForLoadState("domcontentloaded");
 
@@ -1272,38 +1272,19 @@ test.describe("navigation", () => {
        a level up; both moved into the rail. What is under test here did not
        change — one hero, the choice in the URL — only where the reader presses.
 
-       EIGHT, WITH TODAY; SEVEN BEFORE IT, AND FIVE BEFORE THAT. Holdings became Allocation and Positions and Returns
-       became Returns and By month, because two of the five were still several
-       questions on one scroll — the defect the route itself had before it was split,
-       one level down. The count is read from `SUB_NAVS`, so this test grows with the
+       SEVEN SINCE ADR-0048: Allocation and Positions are one reading again, Holdings,
+       because with a ranked list for the shape and a page of rows for the detail they
+       are one question. The count is read from `SUB_NAVS`, so this test grows with the
        list rather than lagging it. */
-    await settled(page, /Where the money is|No holdings yet/);
-    test.skip(!(await page.locator('[data-slot="view-blurb"]').isVisible()),
+    await settled(page, /Select an amount under Worth|No holdings yet/);
+    test.skip(!(await page.getByText(/Select an amount under Worth/).first().isVisible()),
       "no holdings imported — the route is its empty state");
 
-    /* THE HERO'S TOP AND THE BLURB'S TOP, because only the pair can fail. (khipu-private#410:
-       each tab is its own render now, so what the pair catches is a tab that
-       renders a notice or a stat row the others do not.) The
-       hero is `Page`'s first child and so is nearly pinned by construction; the
-       blurb is the last thing ABOVE the view body, so its y-position is a running
-       total of the hero, the priced-coverage notice and the stat row.
-       Render any one of those per view — the exact regression this split invites —
-       and the blurb moves while the hero does not. Every view added to this route
-       re-runs that risk, which is why the check loops the list rather than naming
-       three.
-
-       IT USED TO MEASURE THE SWITCHER, which sat in the same place. The switcher
-       is in the rail now, where its y says nothing about the page, so the
-       measurement moved to the element that still occupies the boundary. */
-    const bandTops = () => page.evaluate(() => {
-      const top = (sel: string) => {
-        const el = document.querySelector(sel);
-        return el ? Math.round(el.getBoundingClientRect().top + window.scrollY) : -1;
-      };
-      return [
-        top('[data-slot="page-hero"]'),
-        top('[data-slot="view-blurb"]'),
-      ].join("/");
+    /* THE HERO'S TOP, on every tab: each is its own render (khipu-private#410), so what
+       this catches is a tab that puts something above its figure the others do not. */
+    const heroTop = () => page.evaluate(() => {
+      const el = document.querySelector('[data-slot="page-hero"]');
+      return el ? Math.round(el.getBoundingClientRect().top + window.scrollY) : -1;
     });
 
     /* Each view is identified by something only it renders, and by the answer
@@ -1318,25 +1299,24 @@ test.describe("navigation", () => {
        strings for different readers — one is what a person reads, the other is what
        a link has to survive being typed — so both are named. */
     const VIEWS = [
-      { label: "Allocation", key: "allocation", marker: /Where the money is/ },
-      { label: "Positions", key: "positions", marker: /Click a market value to edit it/ },
-      /* The heading's own sentence, which renders before any price has arrived
-         and whether or not the feed answers — never a figure, which depends on
-         the market being open. */
-      { label: "Today", key: "today", marker: /Each price names\s+the time of its trade/ },
+      { label: "Holdings", key: "holdings", marker: /Select an amount under Worth/ },
       { label: "Returns", key: "returns", marker: /Time-weighted return|No return history yet/ },
+      { label: "Income", key: "income", marker: /Expected over the next 12 months|No dividends recorded/ },
       /* The matrix's own empty answer is a THIRD one, and it is not the curve's: a
          portfolio with trades but no finished month has a return index and nothing
          to decompose yet, which is a different sentence from having no index. */
       { label: "By month", key: "months", marker: /Monthly returns|No finished month yet|No return history yet/ },
-      { label: "Income", key: "income", marker: /Expected over the next 12 months|No dividends recorded/ },
+      /* A pair of empty answers: nothing sold and nothing imported are different facts
+         about a reader. */
+      { label: "Realised", key: "realised", marker: /A sale consumes lots|Nothing sold yet|No trade history imported/ },
+      /* The heading's own sentence, which renders before any price has arrived
+         and whether or not the feed answers — never a figure, which depends on
+         the market being open. */
+      { label: "Today", key: "today", marker: /Each price names\s+the time of its trade/ },
       /* Both empty answers are markers too, and they are different answers: a
          reader holding no coins and a reader who has never imported any get the
          same empty table and need different sentences. */
       { label: "Crypto", key: "crypto", marker: /Quantities are in coin units|No coins held|No crypto imported yet/ },
-      /* Same pair of empty answers, for the same reason: nothing sold and
-         nothing imported are different facts about a reader. */
-      { label: "Realised", key: "realised", marker: /A sale consumes lots|Nothing sold yet|No trade history imported/ },
     ];
 
     /* READ FROM THE LIST, NOT WRITTEN HERE. A reading added to `SUB_NAVS` without a
@@ -1349,12 +1329,12 @@ test.describe("navigation", () => {
 
     const strip = page.getByRole("navigation", { name: "Portfolio readings" });
     await expect(strip).toBeVisible();
-    const bands: string[] = [];
+    const tops: number[] = [];
     /* ON A PHONE, FOUR OF THEM ARE BEHIND MORE (ADR-0038), READ FROM THE TABLE. Which reading
        is which is `SubSection.overflow`, so this loop follows the table rather than naming
        them. A tab is a link in the strip; an overflow reading is a menu item reached through
        the trigger, and while one is active the trigger is the current tab and names it
-       ("More: Crypto"). A wide screen has room for all eight and no trigger. */
+       ("More: Crypto"). A wide screen has room for all seven and no trigger. */
     const behind = new Set(onPhone(page) ? listed.filter((i) => i.overflow).map((i) => i.key) : []);
     for (const v of VIEWS) {
       const more = behind.has(v.key);
@@ -1364,7 +1344,7 @@ test.describe("navigation", () => {
       } else {
         await strip.getByRole("link", { name: v.label, exact: true }).click();
       }
-      await expect(page).toHaveURL(new RegExp(v.key === "allocation" ? "/portfolio$" : `/portfolio/${v.key}$`));
+      await expect(page).toHaveURL(new RegExp(v.key === "holdings" ? "/portfolio$" : `/portfolio/${v.key}$`));
       await expect(page.getByText(v.marker).first()).toBeVisible();
       await expect(more
         ? strip.getByRole("button", { name: `More: ${v.label}` })
@@ -1393,12 +1373,12 @@ test.describe("navigation", () => {
       expect(screens, `${v.label} is ${screens.toFixed(1)} screens long`)
         .toBeLessThan(ceilingFor(testInfo.project.name));
 
-      bands.push(await bandTops());
+      tops.push(await heroTop());
     }
 
-    expect(new Set(bands.map((b) => b.split("/")[0])).size, "a hero moved between tabs").toBe(1);
+    expect(new Set(tops).size, `a hero moved between tabs; tops were ${tops.join(" ")}`).toBe(1);
 
-    // Still on the last tab. A reload must land back here, not on Allocation.
+    // Still on the last tab. A reload must land back here, not on Holdings.
     await page.reload();
     await page.waitForLoadState("domcontentloaded");
     await expect(page.getByText(VIEWS.at(-1)!.marker).first()).toBeVisible();
@@ -1406,7 +1386,7 @@ test.describe("navigation", () => {
 
     // The back button steps between tabs, because each is a route.
     await page.goBack();
-    await expect(page).toHaveURL(/\/portfolio\/crypto$/);
+    await expect(page).toHaveURL(new RegExp(`/portfolio/${VIEWS.at(-2)!.key}$`));
 
     /* A LEGACY ?view= LINK LANDS ON ITS ROUTE (ADR-0030); an unknown one is no
        redirect and the bare route's first tab, rather than a page with no body. */
@@ -1417,10 +1397,10 @@ test.describe("navigation", () => {
     await expect(page.getByText(VIEWS[0]!.marker).first()).toBeVisible();
   });
 
-  test("Portfolio's strip fits on one line without scrolling: eight tabs on a wide screen, four and More on a phone @responsive", async ({ page }) => {
-    /* THE SAME TABLE DRAWN FOR THE ROOM THERE IS (ADR-0048). Eight tabs fit a wide screen, so
-       a menu there hid four of them for nothing; on a 412px phone four and a trigger fit and
-       eight would scroll. Never both: `display: none` is on whichever is not in use.
+  test("Portfolio's strip fits on one line without scrolling: seven tabs on a wide screen, three and More on a phone @responsive", async ({ page }) => {
+    /* THE SAME TABLE DRAWN FOR THE ROOM THERE IS (ADR-0048). Seven tabs fit a wide screen, so
+       a menu there hid four of them for nothing; on a 412px phone three and a trigger fit and
+       seven would scroll. Never both: `display: none` is on whichever is not in use.
        `evaluateAll` does not wait, hence the visibility check first. */
     const phone = onPhone(page);
     await page.goto("/portfolio");
@@ -1431,7 +1411,7 @@ test.describe("navigation", () => {
     if (phone) await expect(more).toBeVisible(); else await expect(more).toBeHidden();
     const tops = await strip.locator("a, button").evaluateAll(
       (els) => els.map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0).map((b) => Math.round(b.top)));
-    expect(tops.length, "what the strip shows").toBe(phone ? 5 : PORTFOLIO_NAV.items.length);
+    expect(tops.length, "what the strip shows").toBe(phone ? 4 : PORTFOLIO_NAV.items.length);
     expect(new Set(tops).size, "the tabs wrapped onto a second line").toBe(1);
     const spill = await strip.evaluate((e) => e.scrollWidth - e.clientWidth);
     expect(spill, "the strip still needs to scroll sideways to show every tab").toBeLessThanOrEqual(1);
@@ -1446,7 +1426,7 @@ test.describe("navigation", () => {
     await more.focus();
     await page.keyboard.press("Enter");
     const items = page.getByRole("menuitem");
-    await expect(items).toHaveText(["Today", "By month", "Crypto", "Realised"]);
+    await expect(items).toHaveText(["By month", "Realised", "Today", "Crypto"]);
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Escape");
     await expect(items).toHaveCount(0);
@@ -1953,36 +1933,38 @@ test.describe("navigation", () => {
     ----------------------------------------------------------------------- */
     await page.goto("/portfolio");
     await page.waitForLoadState("domcontentloaded");
-    await settled(page, /Where the money is|No holdings yet/);
+    await settled(page, /Select an amount under Worth|No holdings yet/);
 
-    const card = page.locator('[data-slot="card"]').filter({ hasText: "Where the money is" });
-    test.skip(!(await card.first().isVisible()), "no holdings imported — nothing to allocate");
+    const switcher = page.getByRole("group", { name: "Show it by" });
+    test.skip(!(await switcher.isVisible()), "no holdings imported — nothing to allocate");
+    /* The section the switch belongs to, whose title is the finding ("88% is in Funds"). */
+    const card = page.locator('[data-slot="card"]').filter({ has: switcher });
     await expect(card).toHaveCount(1);
 
-    const switcher = card.getByRole("group", { name: "Allocation view" });
     const notes: string[] = [];
     const legends: string[] = [];
     for (const [tab, must] of [
-      ["Class", /Inferred from instrument names/],
-      ["Region", /Inferred from instrument names/],
-      ["Broker", /Recorded, not inferred/],
+      ["Kind", /Read from the name/],
+      ["Region", /guessed from/],
+      ["Broker", /the account each position arrived on/],
     ] as const) {
       await switcher.getByRole("button", { name: tab }).click();
       await expect(card, `the ${tab} reading does not say where its figures came from`)
         .toContainText(must);
       const text = await card.innerText();
-      notes.push(text.split("\n").find((l) => /Inferred|Recorded/.test(l)) ?? "");
+      notes.push(text.split("\n").find((l) => must.test(l)) ?? "");
       // Figures, not a titled card with an empty body.
       await expect(card).toContainText(/[€$]/);
 
       /* WHAT IS IN THE CHART, not just that something is. Wiring a tab to the
-         wrong array renders a plausible ring under a correct caveat, and an
+         wrong array renders plausible bars under a correct caveat, and an
          earlier version of this test passed with Broker showing the geography
-         breakdown. The legend is the only place the difference is visible. */
-      const parts = await card.locator('[data-slot="donut-legend"] button')
-        .allInnerTexts();
+         breakdown. The names beside the bars are the only place the difference is visible. */
+      const parts = await card.locator('[data-slot="ranked-bars"] li').allInnerTexts();
       expect(parts.length, `the ${tab} reading has no parts`).toBeGreaterThan(0);
-      legends.push(parts.map((t) => t.split("\n")[0]!.trim()).sort().join("|"));
+      const names = parts.map((t) => t.split("\n")[0]!.trim());
+      expect(names.filter((n) => n === ""), `the ${tab} reading has a bar with no name`).toEqual([]);
+      legends.push(names.sort().join("|"));
     }
 
     /* The guessed readings and the recorded one must not be described the same
@@ -2625,10 +2607,10 @@ const PAGES = [
   /* CASHFLOW'S TWO OTHER TABS (#106, ADR-0038): Trend and Committed, each its own route and hero.
      The bare `/cashflow` above is Month. */
   "/cashflow/trend", "/cashflow/committed",
-  /* PORTFOLIO'S SEVEN OTHER TABS (khipu-private#410), each its own route with its own hero. The
-     bare `/portfolio` above is Allocation. They were walked as `?view=` entries
+  /* PORTFOLIO'S SIX OTHER TABS (khipu-private#410), each its own route with its own hero. The
+     bare `/portfolio` above is Holdings. They were walked as `?view=` entries
      before and the contract could only approximate them. */
-  "/portfolio/positions", "/portfolio/today", "/portfolio/returns", "/portfolio/months",
+  "/portfolio/today", "/portfolio/returns", "/portfolio/months",
   "/portfolio/income", "/portfolio/crypto", "/portfolio/realised",
   /* Transactions' Review tab (khipu-private#414): the queue by merchant. */
   "/transactions/review",
