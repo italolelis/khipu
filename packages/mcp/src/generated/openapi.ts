@@ -8467,6 +8467,11 @@ export interface components {
              */
             annual_rate_pct: number;
             method: string;
+            /**
+             * @description How the contract counts a period's interest days. Absent when the owner has not
+             *     declared it; the forecast then assumes `THIRTY_360`.
+             */
+            day_count?: string;
             /** Format: int32 */
             term_months?: number;
             /**
@@ -8482,6 +8487,11 @@ export interface components {
              */
             fixed_until?: string;
             balance_at_fixed_end?: components["schemas"]["MoneyFigure"];
+            /**
+             * @description The next instalment, forecast from the terms. Its interest is counted by
+             *     `day_count`, or on an assumed `THIRTY_360` when that is absent, so the lender's
+             *     own figure may differ.
+             */
             next_payment?: {
                 /**
                  * Format: date
@@ -8537,6 +8547,11 @@ export interface components {
             /** Format: decimal */
             annual_rate_pct: number;
             method: string;
+            /**
+             * @description How the contract counts a period's interest days. Leave it out when unknown;
+             *     the forecast then assumes `THIRTY_360`.
+             */
+            day_count?: string;
             /** Format: int32 */
             term_months?: number;
             /**
@@ -8578,6 +8593,8 @@ export interface components {
             /** Format: decimal */
             annual_rate_pct?: number;
             method?: string;
+            /** @description How the contract counts a period's interest days; `null` for not declared. */
+            day_count?: string | null;
             /** Format: int32 */
             term_months?: number | null;
             /**
@@ -8664,7 +8681,8 @@ export interface components {
         /**
          * @description A derived plan, or the reason there is none, never both and never neither.
          *     `KNOWN` carries `yearly` and the totals; `WITHHELD` carries `reason` and
-         *     `reason_code`.
+         *     `reason_code`. The totals' `derived_from` names the day count they use and how the
+         *     first period was charged.
          */
         LoanSchedule: {
             status: string;

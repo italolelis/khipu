@@ -32,7 +32,7 @@ const instalment = (
   state: dueOn < ASOF ? "overdue" : "due", ...over,
 });
 const loan = (over: Partial<LoanSignalInput> = {}): LoanSignalInput => ({
-  id: 7, name: "Mortgage", currency: "EUR", fixedUntil: null, balanceAtFixedEnd: undefined, ...over,
+  id: 7, name: "Mortgage", currency: "EUR", fixedUntil: null, balanceAtFixedEnd: undefined, dayCount: null, ...over,
 });
 const signals = (ps: PropertySignalInput[], otherLoans: LoanSignalInput[] = []) =>
   propertySignals(ps, ASOF, otherLoans);

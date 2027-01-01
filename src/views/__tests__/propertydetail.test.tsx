@@ -44,7 +44,7 @@ const loan = (over: Partial<PropertyInBase["loans"][number]> = {}): PropertyInBa
      recorded, no commitment rate, so the facility counts as handed over on the
      first payment date. An undrawn facility carries null here instead. */
   assumedDrawnOn: "2024-11-01",
-  annualRate: 3.4, method: "annuity", fixedUntil: "2033-05-01",
+  annualRate: 3.4, method: "annuity", dayCount: null, fixedUntil: "2033-05-01",
   termMonths: 300, firstPaymentOn: "2024-11-01", interestOnlyMonths: 0,
   monthlyFees: null, commitmentRate: null, commitmentFreeUntil: null,
   overpayAllowancePct: 5, reference: null, note: null, events: [],
@@ -280,8 +280,19 @@ test("A FIXED RATE ENDING INSIDE A YEAR NAMES THE BALANCE THAT HAS TO BE REFINAN
   }));
 
   assert.match(read, /KfW is fixed only until/);
-  assert.match(read, /€281,400 still to refinance at that date/);
+  assert.match(read, /€281,400 still to refinance at that date \(30\/360 assumed\)/);
   assert.match(read, /That is the figure to plan against, not the end of the term/);
+});
+
+test("a refinance balance on a DECLARED day count is not called assumed", () => {
+  const soon = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10);
+  const read = reading(draw({
+    property: property({
+      loans: [loan({ fixedUntil: soon, balanceAtFixedEnd: 281_400, dayCount: "actual-360" })],
+      debt: 290_000,
+    }),
+  }));
+  assert.match(read, /€281,400 still to refinance at that date\./);
 });
 
 test("NO HOLDING PERIOD IS DRAWN: it came from the jurisdiction packs, which left with #177", () => {

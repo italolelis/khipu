@@ -6,7 +6,7 @@ import {
   listProperties, loanPayments, loanSchedule, updateLoan,
   type LoanScheduleView,
 } from "@/lib/property";
-import { refinancingSoon } from "@/lib/property/labels";
+import { forecastBasis, refinancingSoon } from "@/lib/property/labels";
 
 /* ---------------------------------------------------------------------------
    Borrowed money, and the balance that is never stored.
@@ -46,6 +46,7 @@ const only = async (id: number) =>
 function derived(view: LoanScheduleView) {
   assert.equal(view.withheld, undefined, `expected a plan, withheld as "${view.withheld}"`);
   return {
+    currency: view.currency!, dayCount: view.dayCount!, firstPeriod: view.firstPeriod!,
     yearly: view.yearly!, months: view.months!,
     totalInterest: view.totalInterest!, totalCostOfCredit: view.totalCostOfCredit!,
   };
@@ -340,6 +341,9 @@ test("what cannot be a loan is refused, in words", async () => {
   await assert.rejects(
     () => addLoan(scope, { propertyId: id, ...ANNUITY, termMonths: 0 }), /term/i,
   );
+  await assert.rejects(
+    () => addLoan(scope, { propertyId: id, ...ANNUITY, dayCount: "30/360" as never }), /day-count/i,
+  );
 });
 
 test("editing a loan through the FORM'S OWN PAYLOAD keeps its schedule", async () => {
@@ -353,7 +357,7 @@ test("editing a loan through the FORM'S OWN PAYLOAD keeps its schedule", async (
      The old test only ever patched `annualRate` on its own, which is the one
      shape that could not fail. This sends what the form sends. */
   const id = await property("Round trip");
-  const loan = await addLoan(scope, { propertyId: id, ...ANNUITY, fixedUntil: "2030-03-01" });
+  const loan = await addLoan(scope, { propertyId: id, ...ANNUITY, dayCount: "actual-365", fixedUntil: "2030-03-01" });
   const before = (await only(id)).loans[0]!;
 
   const view = (await only(id)).loans[0]!;
@@ -365,6 +369,7 @@ test("editing a loan through the FORM'S OWN PAYLOAD keeps its schedule", async (
     currency: view.currency,
     annualRate: 4.5,
     method: view.method,
+    dayCount: view.dayCount,
     termMonths: view.termMonths,
     firstPaymentOn: view.firstPaymentOn,
     fixedUntil: view.fixedUntil,
@@ -377,6 +382,7 @@ test("editing a loan through the FORM'S OWN PAYLOAD keeps its schedule", async (
   const after = (await only(id)).loans[0]!;
   assert.equal(after.annualRate, 4.5, "the change landed");
   assert.equal(after.termMonths, 360, "and the term survived");
+  assert.equal(after.dayCount, "actual-365", "and so did the declared convention");
   assert.equal(after.firstPaymentOn, "2020-03-01");
   assert.ok(after.outstanding < before.facility, "so the balance is still derived, not the facility");
   assert.ok(
@@ -426,6 +432,31 @@ test("a loan may exist without a property, and does not appear on one", async ()
   assert.ok(
     derived(await loanSchedule(scope, car)).yearly.length > 0, "but it still has a schedule",
   );
+});
+
+test("a schedule carries what it was worked out on, and says it", async () => {
+  /* FROM THE SAME READ AS THE FIGURES. The screen used to label them from its own copy
+     of the loan, so an edit could put one convention's name over another's totals. */
+  const plan = async (dates: string[], dayCount: "actual-360" | null) => {
+    const id = await addLoan(scope, {
+      propertyId: null, name: "Basis", principal: 100_000, currency: "EUR", annualRate: 3, method: "annuity",
+      termMonths: 120, firstPaymentOn: "2026-03-28", dayCount,
+    });
+    for (const date of dates) await addLoanEvent(scope, { loanId: id, kind: "disbursement", date, amount: 50_000 });
+    return derived(await loanSchedule(scope, id));
+  };
+
+  const plain = await plan([], null);
+  assert.deepEqual([plain.currency, plain.dayCount, plain.firstPeriod], ["EUR", null, { basis: "assumed-full" }]);
+  assert.match(forecastBasis(plain).join("; "), /30\/360, which is assumed.*charged in full.*no payout date/);
+
+  const dated = await plan(["2026-02-28", "2026-03-10"], "actual-360");
+  assert.equal(dated.firstPeriod, null, "opening day: the days since it are the period");
+  assert.deepEqual(forecastBasis(dated), ["interest counted act/360, as the loan declares"]);
+
+  const early = await plan(["2025-12-01"], null);
+  assert.deepEqual(early.firstPeriod, { basis: "capped", from: "2026-02-28" });
+  assert.match(forecastBasis(early).join("; "), /before 2026-02-28 is not included/);
 });
 
 test("the refinancing notice covers a year ahead and says nothing beyond it", () => {

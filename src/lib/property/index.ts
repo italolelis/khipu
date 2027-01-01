@@ -17,7 +17,9 @@ import { memo } from "@/lib/cache";
 import { daysBetween } from "@/lib/subscriptions/cadence";
 import { getBaseCurrency } from "@/lib/profile";
 import { isKnownCurrency } from "@/lib/money/currency";
-import { balanceAt, drawdowns, schedule, type LoanTerms, type Method } from "./schedule";
+import {
+  balanceAt, drawdowns, firstPeriod, schedule, type DayCount, type FirstPeriod, type LoanTerms, type Method,
+} from "./schedule";
 import { addMonths } from "@/lib/holding-period";
 import { COST_KINDS, costKind, purposeOf, type CostPurpose } from "./kinds";
 import { detectInstalmentSeries, type InstalmentProposal } from "./series";
@@ -84,6 +86,8 @@ export type LoanView = {
   outstanding: number;
   annualRate: number;
   method: Method;
+  /** The convention the contract declares. Null where none was: 30/360 is then ASSUMED. */
+  dayCount: DayCount | null;
   fixedUntil: string | null;
   /**
    * THE TERMS THE FORM EDITS, and they are here because leaving them out caused
@@ -425,6 +429,7 @@ function toTerms(loan: Loan, events: LoanEvent[]): LoanTerms {
        invented repayment plan in somebody's forecast. */
     firstPaymentOn: loan.firstPaymentOn ?? today(),
     method: (loan.method as Method) ?? "annuity",
+    dayCount: (loan.dayCount as DayCount | null) ?? undefined,
     interestOnlyMonths: loan.interestOnlyMonths,
     disbursements: disbursements.length ? disbursements : undefined,
     commitmentRate: loan.commitmentRate ?? undefined,
@@ -490,6 +495,7 @@ function viewLoan(loan: Loan, events: LoanEvent[]): LoanView {
     outstanding: round(outstanding),
     annualRate: loan.annualRate,
     method: (loan.method as Method) ?? "annuity",
+    dayCount: loan.dayCount as DayCount | null,
     fixedUntil: loan.fixedUntil,
     termMonths: loan.termMonths,
     firstPaymentOn: loan.firstPaymentOn,
@@ -1411,6 +1417,7 @@ export async function deleteInstalment(scope: Scope, id: number): Promise<void> 
 --------------------------------------------------------------------------- */
 
 const METHODS: readonly Method[] = ["annuity", "constant-principal", "bullet"];
+const DAY_COUNTS: readonly DayCount[] = ["thirty-360", "actual-360", "actual-365"];
 const EVENT_KINDS = ["disbursement", "overpayment"] as const;
 
 export type LoanInput = {
@@ -1424,6 +1431,8 @@ export type LoanInput = {
   currency?: string;
   annualRate: number;
   method: Method;
+  /** From the contract. Null or absent is "not declared", and 30/360 is assumed. */
+  dayCount?: DayCount | null;
   termMonths?: number | null;
   firstPaymentOn?: string | null;
   interestOnlyMonths?: number;
@@ -1448,7 +1457,7 @@ export type LoanInput = {
  */
 const LOAN_FIELDS = [
   "propertyId", "name", "lender", "reference", "principal", "currency", "annualRate",
-  "method", "termMonths", "firstPaymentOn", "interestOnlyMonths", "fixedUntil",
+  "method", "dayCount", "termMonths", "firstPaymentOn", "interestOnlyMonths", "fixedUntil",
   "commitmentRate", "commitmentFreeUntil", "monthlyFees", "overpayAllowancePct",
   "indexCode", "indexLagMonths", "note",
 ] as const satisfies ReadonlyArray<keyof LoanInput>;
@@ -1477,6 +1486,9 @@ function checkLoan(input: Partial<LoanInput>, partial: boolean) {
     if (!input.method || !METHODS.includes(input.method)) {
       throw new Error(`"${input.method ?? ""}" is not a repayment method. Pick annuity, constant-principal or bullet.`);
     }
+  }
+  if (input.dayCount != null && !DAY_COUNTS.includes(input.dayCount)) {
+    throw new Error(`"${input.dayCount}" is not a day-count convention. Pick thirty-360, actual-360 or actual-365, or leave it empty.`);
   }
   if (input.termMonths != null) {
     if (!Number.isInteger(input.termMonths) || input.termMonths <= 0) {
@@ -1525,6 +1537,7 @@ export async function addLoan(scope: Scope, input: LoanInput): Promise<number> {
     currency: input.currency ?? property?.currency ?? "EUR",
     annualRate: input.annualRate,
     method: input.method,
+    dayCount: input.dayCount ?? null,
     termMonths: input.termMonths ?? null,
     firstPaymentOn: input.firstPaymentOn ?? null,
     interestOnlyMonths: input.interestOnlyMonths ?? 0,
@@ -1557,8 +1570,8 @@ export async function updateLoan(
   for (const k of LOAN_FIELDS) {
     if (patch[k] === undefined) continue;
     /* `Object.assign` RATHER THAN `set[k] = …`, WHICH IS A TYPE-SYSTEM COST AND
-       NOT A BEHAVIOUR ONE. `LOAN_FIELDS` is a union of nineteen keys and TS
-       cannot prove one write satisfies all nineteen value types at once. The
+       NOT A BEHAVIOUR ONE. `LOAN_FIELDS` is a union of twenty keys and TS
+       cannot prove one write satisfies all twenty value types at once. The
        LIST is the point — `addLoan` and this both walk it, and a second
        hand-typed list in the update path is the exact shape of the bug that let
        the edit form erase a loan's term. */
@@ -1660,6 +1673,12 @@ export type LoanYear = {
  */
 export type LoanScheduleView =
   | {
+      /* WHAT THE FIGURES WERE WORKED OUT ON, from the same read as the figures. Taken
+         from a separately fetched loan, an edit between the two puts one convention's
+         name over another's totals. */
+      currency: string;
+      dayCount: DayCount | null;
+      firstPeriod: FirstPeriod;
       yearly: LoanYear[];
       /** Only the year that was asked for. Empty otherwise — see the header. */
       months: ReturnType<typeof schedule>;
@@ -1675,6 +1694,9 @@ export type LoanScheduleView =
        * so there is no instalment to quote.
        */
       withheld: "no-terms" | "nothing-drawn";
+      currency?: never;
+      dayCount?: never;
+      firstPeriod?: never;
       yearly?: never;
       months?: never;
       totalInterest?: never;
@@ -1732,6 +1754,9 @@ export async function loanSchedule(
   }
 
   return {
+    currency: loan.currency,
+    dayCount: loan.dayCount as DayCount | null,
+    firstPeriod: firstPeriod(terms),
     yearly: [...byYear.values()],
     months: year == null ? [] : rows.filter((r) => r.date.startsWith(String(year))),
     totalInterest: round(rows.reduce((n, r) => n + r.interest, 0)),

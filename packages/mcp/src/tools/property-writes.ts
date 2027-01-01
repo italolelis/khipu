@@ -89,6 +89,7 @@ const loan = {
 const loanOptional = {
   property_id: PropertyId.describe("The property it was taken out for. Leave out for a loan against none, e.g. a car loan."),
   lender: z.string(), reference: z.string(),
+  day_count: z.string().describe("THIRTY_360, ACTUAL_360 or ACTUAL_365: how the contract counts a period's interest days. Leave it out when unknown (on a change, null for not declared); the forecast then assumes THIRTY_360."),
   term_months: z.number().int(), first_payment_on: day("the first repayment."),
   fixed_until: day("the end of the fixed-rate period."),
   commitment_rate_pct: z.number().describe("Interest on what is not drawn yet, in percent."),

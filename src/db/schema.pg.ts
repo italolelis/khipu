@@ -768,6 +768,7 @@ export const loans = pgTable("loans", {
   method: text("method").notNull().default("annuity"),
   termMonths: integer("term_months"),
   firstPaymentOn: text("first_payment_on"),
+  dayCount: text("day_count"),
   interestOnlyMonths: integer("interest_only_months").notNull().default(0),
   fixedUntil: text("fixed_until"),
   commitmentRate: doublePrecision("commitment_rate"),

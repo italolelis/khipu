@@ -26,7 +26,7 @@ import { Money } from "@/components/ui/money";
 import { useRefresh } from "@/lib/use-refresh";
 import { removeCost, removeProperty } from "@/app/property/actions";
 import {
-  COST_STATE_LABEL, PURPOSE_SHORT, STATUS_LABEL, basisNote, refinancingSoon,
+  COST_STATE_LABEL, DAY_COUNT_ASSUMED, PURPOSE_SHORT, STATUS_LABEL, basisNote, refinancingSoon,
 } from "@/lib/property/labels";
 import { DataTable } from "@/components/ui/data-table";
 import type { CostOptions, PropertyFormOptions } from "@/lib/property/options";
@@ -183,7 +183,7 @@ export function PropertyDetail({
               <Callout key={l.id} variant="warn">
                 {l.name} is fixed only until <Dt iso={l.fixedUntil} />
                 {l.balanceAtFixedEnd != null
-                  ? <>, with <Money n={l.balanceAtFixedEnd} currency={l.currency} /> still to refinance at that date</>
+                  ? <>, with <Money n={l.balanceAtFixedEnd} currency={l.currency} /> still to refinance at that date{l.dayCount ? "" : ` (${DAY_COUNT_ASSUMED})`}</>
                   : ""}
                 . That is the figure to plan against, not the end of the term.
               </Callout>

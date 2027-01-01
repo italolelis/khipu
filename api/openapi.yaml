@@ -14405,6 +14405,12 @@ components:
         method:
           type: string
           x-extensible-enum: [ANNUITY, CONSTANT_PRINCIPAL, BULLET]
+        day_count:
+          type: string
+          x-extensible-enum: [THIRTY_360, ACTUAL_360, ACTUAL_365]
+          description: |
+            How the contract counts a period's interest days. Absent when the owner has not
+            declared it; the forecast then assumes `THIRTY_360`.
         term_months:
           type: integer
           format: int32
@@ -14423,6 +14429,10 @@ components:
           $ref: "#/components/schemas/MoneyFigure"
         next_payment:
           type: object
+          description: |
+            The next instalment, forecast from the terms. Its interest is counted by
+            `day_count`, or on an assumed `THIRTY_360` when that is absent, so the lender's
+            own figure may differ.
           required: [date, amount]
           properties:
             date:
@@ -14504,6 +14514,12 @@ components:
         method:
           type: string
           x-extensible-enum: [ANNUITY, CONSTANT_PRINCIPAL, BULLET]
+        day_count:
+          type: string
+          x-extensible-enum: [THIRTY_360, ACTUAL_360, ACTUAL_365]
+          description: |
+            How the contract counts a period's interest days. Leave it out when unknown;
+            the forecast then assumes `THIRTY_360`.
         term_months:
           type: integer
           format: int32
@@ -14566,6 +14582,11 @@ components:
         method:
           type: string
           x-extensible-enum: [ANNUITY, CONSTANT_PRINCIPAL, BULLET]
+        day_count:
+          type: [string, "null"]
+          x-extensible-enum: [THIRTY_360, ACTUAL_360, ACTUAL_365]
+          description: |
+            How the contract counts a period's interest days; `null` for not declared.
         term_months:
           type: [integer, "null"]
           format: int32
@@ -14691,7 +14712,8 @@ components:
       description: |
         A derived plan, or the reason there is none, never both and never neither.
         `KNOWN` carries `yearly` and the totals; `WITHHELD` carries `reason` and
-        `reason_code`.
+        `reason_code`. The totals' `derived_from` names the day count they use and how the
+        first period was charged.
       type: object
       required: [status]
       properties:

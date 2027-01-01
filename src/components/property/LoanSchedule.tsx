@@ -6,7 +6,9 @@ import { DataTable } from "@/components/ui/data-table";
 import { ExpandableRow } from "@/components/ui/section";
 import { Money } from "@/components/ui/money";
 import type { LoanScheduleView } from "@/lib/property";
+import { forecastBasis } from "@/lib/property/labels";
 import { fetchLoanSchedule } from "@/app/property/loan-actions";
+import { toggled, withYear, type SchedulePanel } from "./loan-schedule-model";
 import { Dt } from "@/components/ui/date-text";
 
 /* ---------------------------------------------------------------------------
@@ -56,11 +58,21 @@ const NO_PLAN: Record<NonNullable<LoanScheduleView["withheld"]>, string> = {
     + " re-quotes at completion.",
 };
 
-export function LoanSchedule({ loanId, currency }: { loanId: number; currency: string }) {
-  const [view, setView] = useState<LoanScheduleView | null>(null);
+/** A basis as a sentence. The list is written to be read in the API's `derived_from` too. */
+const sentence = (s: string) => `${s[0]!.toUpperCase()}${s.slice(1)}.`;
+
+/**
+ * MOUNT IT WITH A KEY THAT CHANGES WITH THE LOAN'S TERMS AND EVENTS. It fetches once, when it
+ * mounts, and the buttons that edit the loan sit in the same open row: without the key a
+ * saved change left the old totals and months on screen.
+ *
+ * AN EDIT MADE IN ANOTHER TAB CHANGES NO KEY HERE, so a year can arrive on newer terms
+ * than the schedule it opens under. `withYear` keeps the panel on one plan. The currency is
+ * the plan's own for the same reason, and not the loan row's.
+ */
+export function LoanSchedule({ loanId }: { loanId: number }) {
+  const [panel, setPanel] = useState<SchedulePanel | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<Set<number>>(new Set());
-  const [months, setMonths] = useState<Record<number, LoanScheduleView["months"]>>({});
   const [loading, setLoading] = useState<Set<number>>(new Set());
 
   /* REQUEST IDENTITY, because the first version had none: open 2021 and then
@@ -74,34 +86,30 @@ export function LoanSchedule({ loanId, currency }: { loanId: number; currency: s
     void fetchLoanSchedule(loanId).then((r) => {
       if (token !== latest.current) return;
       if ("error" in r) setError(r.error);
-      else setView(r);
+      else setPanel({ view: r, months: {}, open: new Set() });
     });
   }, [loanId]);
 
   async function toggle(year: number) {
-    setOpen((prev) => {
-      const next = new Set(prev);
-      if (next.has(year)) next.delete(year);
-      else next.add(year);
-      return next;
-    });
+    setPanel((prev) => prev && toggled(prev, year));
     // Already fetched, or being closed — nothing to load.
-    if (months[year] || open.has(year)) return;
+    if (!panel || panel.months[year] || panel.open.has(year)) return;
 
     setLoading((prev) => new Set(prev).add(year));
     const r = await fetchLoanSchedule(loanId, year);
     setLoading((prev) => { const n = new Set(prev); n.delete(year); return n; });
-    if (!("error" in r)) setMonths((prev) => ({ ...prev, [year]: r.months }));
+    if (!("error" in r)) setPanel((prev) => prev && withYear(prev, year, r));
   }
 
   if (error) return <p className="text-base text-destructive">{error}</p>;
-  if (!view) {
+  if (!panel) {
     return (
       <p className="flex items-center gap-1.5 text-base text-muted-foreground">
         <Loader2 className="size-3.5 animate-spin" /> Working out the schedule…
       </p>
     );
   }
+  const { view, months, open } = panel;
   if (view.withheld) {
     /* SAYING SO BEATS AN EMPTY TABLE, and beats a guessed plan by a great deal
        more. THE REASON ARRIVES WITH THE VIEW rather than being inferred here:
@@ -112,6 +120,7 @@ export function LoanSchedule({ loanId, currency }: { loanId: number; currency: s
        a case that cannot happen. */
     return <p className="text-base text-muted-foreground">{NO_PLAN[view.withheld]}</p>;
   }
+  const { currency } = view;
 
   return (
     <div className="flex flex-col gap-2">
@@ -121,6 +130,7 @@ export function LoanSchedule({ loanId, currency }: { loanId: number; currency: s
           <> · <Money n={view.totalCostOfCredit} currency={currency} /> including fees and commitment charges</>
         )}
       </p>
+      <p className="text-sm text-muted-foreground">{forecastBasis(view).map(sentence).join(" ")}</p>
 
       <div>{view.yearly.map((y) => (
         <ExpandableRow

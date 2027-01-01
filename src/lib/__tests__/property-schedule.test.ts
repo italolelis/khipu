@@ -110,10 +110,13 @@ test("a staged build accrues interest only on what has been drawn", () => {
     ],
   };
   const rows = schedule(staged);
-  // Month one is charged on 40k, not on the 100k facility.
-  assert.ok(Math.abs(rows[0]!.interest - 200) < 1, `first interest ${rows[0]!.interest}, expected ~200`);
-  // After the second tranche it is charged on the full 100k.
-  assert.ok(Math.abs(rows[6]!.interest - 500) < 1, `interest after draw ${rows[6]!.interest}`);
+  /* Month one is charged on 40k, not on the 100k facility, and for the 29 days
+     after the payout: 40,000 × 6% × 29/360. */
+  assert.equal(rows[0]!.interest, 193.33);
+  assert.equal(rows[1]!.interest, 200, "a full month of the first tranche");
+  // The month the second tranche lands: 200 on the 40k, 60,000 × 6% × 29/360 on the rest.
+  assert.equal(rows[6]!.interest, 490);
+  assert.equal(rows[7]!.interest, 500, "and the full 100k from the month after");
   assert.equal(rows.at(-1)!.closing, 0);
 });
 
@@ -132,6 +135,9 @@ test("undrawn money still costs something once the free period ends", () => {
   assert.equal(rows[0]!.commitmentFee, 0, "nothing is charged inside the free period");
   // 60,000 undrawn at 3%/yr = 150/month.
   assert.ok(Math.abs(rows[6]!.commitmentFee - 150) < 1, `fee ${rows[6]!.commitmentFee}`);
+  /* THE MONTH OF THE DRAW CHARGES ONE OR THE OTHER FOR EVERY DAY. The tranche costs
+     interest for 29 days, so it was undrawn for the thirtieth: 60,000 × 3% × 1/360. */
+  assert.equal(rows[11]!.commitmentFee, 5);
   assert.ok(
     totalCostOfCredit(terms) > totalInterest(terms),
     "the commitment fee should show up in the cost of credit",
@@ -274,4 +280,160 @@ test("two loans on one property are two schedules, and the worst year is neither
   // The interest-only head start leaves more outstanding than a plain annuity.
   const plain = { ...promo, interestOnlyMonths: 0 };
   assert.ok(balanceAt(promo, promoFixedEnds) > balanceAt(plain, promoFixedEnds));
+});
+
+/* ---------------------------------------------------------------------------
+   DAYS (#42). One interest-only 100,000 at 1.87%, so a year's interest is 1,870
+   and every figure below is 1,870 × days / basis, worked by hand.
+--------------------------------------------------------------------------- */
+
+const tranche: LoanTerms = {
+  principal: 100_000, annualRate: 1.87, termMonths: 24, interestOnlyMonths: 12,
+  firstPaymentOn: "2026-04-30", method: "annuity",
+  disbursements: [{ date: "2026-04-04", amount: 100_000 }],
+};
+const interestOf = (terms: LoanTerms, n: number) => schedule(terms).slice(0, n).map((r) => r.interest);
+
+test("the month a disbursement lands is charged for the days it was outstanding", () => {
+  // 4 April to 30 April is 26 of 30 days: 1,870 × 26/360. Then 1,870 / 12.
+  assert.deepEqual(interestOf(tranche, 3), [135.06, 155.83, 155.83]);
+
+  // Paid out ON a due date, it has been outstanding for none of that period.
+  const onTheDay = { ...tranche, disbursements: [{ date: "2026-04-30", amount: 100_000 }] };
+  assert.deepEqual(interestOf(onTheDay, 2), [0, 155.83]);
+
+  /* Paid out before the first period opened, it is charged for one period and no
+     more: the schedule has no row for the months before its first payment. */
+  const early = { ...tranche, disbursements: [{ date: "2026-01-10", amount: 100_000 }] };
+  assert.deepEqual(interestOf(early, 2), [155.83, 155.83]);
+});
+
+test("an ASSUMED drawdown is charged a full first month, not none", () => {
+  /* With nothing recorded the engine dates the drawdown on the first payment.
+     That date is a stand-in, not a payout: counting days from it would make the
+     first month of every ordinary mortgage free. */
+  assert.deepEqual(interestOf({ ...tranche, disbursements: undefined }, 2), [155.83, 155.83]);
+});
+
+test("a 30/360 month is thirty days, February and the 31st included", () => {
+  const monthEnd: LoanTerms = {
+    ...tranche, firstPaymentOn: "2026-01-31",
+    disbursements: [{ date: "2026-01-31", amount: 60_000 }, { date: "2026-02-18", amount: 40_000 }],
+  };
+  /* February: 60,000 for the whole month is 93.50; 40,000 from the 18th to a
+     month end that counts as the 30th is 12 days, 748 × 12/360 = 24.93. */
+  assert.deepEqual(interestOf(monthEnd, 3), [0, 118.43, 155.83]);
+});
+
+test("a loan can declare the convention its lender uses", () => {
+  // Periods end 30 Apr (26 days drawn), 30 May (30 days), 30 Jun (31 days).
+  assert.deepEqual(interestOf({ ...tranche, dayCount: "thirty-360" }, 3), [135.06, 155.83, 155.83]);
+  assert.deepEqual(interestOf({ ...tranche, dayCount: "actual-360" }, 3), [135.06, 155.83, 161.03]);
+  assert.deepEqual(interestOf({ ...tranche, dayCount: "actual-365" }, 3), [133.21, 153.7, 158.82]);
+});
+
+test("counting actual days does not leave a balloon in the last instalment", () => {
+  /* Act/360 charges about 365 days a year against a 360-day basis. An annuity
+     quoted at a twelfth of the nominal rate falls short every month, and the
+     final instalment silently collects thirty years of the difference. */
+  for (const dayCount of ["actual-360", "actual-365"] as const) {
+    const rows = schedule({
+      principal: 330_000, annualRate: 3.9, termMonths: 360,
+      firstPaymentOn: "2026-01-31", method: "annuity", dayCount,
+    });
+    const last = rows.at(-1)!;
+    assert.equal(last.closing, 0);
+    assert.ok(Math.abs(last.payment / rows[0]!.payment - 1) < 0.1,
+      `${dayCount}: last ${last.payment}, usual ${rows[0]!.payment}`);
+  }
+});
+
+test("a draw's undrawn days cost commitment only after the free period, and only within the facility", () => {
+  const facility: LoanTerms = {
+    principal: 100_000, annualRate: 4, termMonths: 24, interestOnlyMonths: 12,
+    firstPaymentOn: "2026-01-30", method: "annuity", commitmentRate: 3,
+    disbursements: [{ date: "2025-12-30", amount: 40_000 }, { date: "2026-03-20", amount: 60_000 }],
+  };
+  const march = (over: Partial<LoanTerms>) => schedule({ ...facility, ...over })[2]!.commitmentFee;
+  // Undrawn from 28 February (the 30th) to 20 March: 60,000 × 3% × 20/360.
+  assert.equal(march({}), 100);
+  assert.equal(march({ commitmentFreeUntil: "2026-03-20" }), 0, "every undrawn day was free");
+  assert.equal(march({ commitmentFreeUntil: "2026-03-10" }), 50, "ten of the twenty were");
+  // 80,000 drawn, then 40,000 on the 15th: only 20,000 of it was ever undrawn facility.
+  assert.equal(march({
+    disbursements: [{ date: "2025-12-30", amount: 80_000 }, { date: "2026-03-15", amount: 40_000 }],
+  }), 25);
+});
+
+test("a short first period costs less interest and changes nothing after it", () => {
+  /* The saving is interest not charged, not extra principal: handing it to the
+     balance would close a 360-month loan in 359. */
+  const terms: LoanTerms = {
+    principal: 330_000, annualRate: 3.9, termMonths: 360, firstPaymentOn: "2026-01-31", method: "annuity",
+  };
+  const full = schedule(terms);
+  const short = schedule({ ...terms, disbursements: [{ date: "2026-01-16", amount: 330_000 }] });
+  assert.equal(short.length, 360);
+  // 14 of 30 days of 1,072.50.
+  assert.equal(short[0]!.interest, 500.5);
+  assert.deepEqual(short.slice(1), full.slice(1));
+});
+
+test("a payout on the day the first period opens is charged the whole period", () => {
+  /* The end-of-February rule read 28 February as the 30th here too, so a payout on
+     the opening day itself lost two days, and one made a day EARLIER cost more. */
+  const first = (drawnOn: string, firstPaymentOn: string) => schedule({
+    principal: 120_000, annualRate: 3, termMonths: 24, interestOnlyMonths: 12,
+    firstPaymentOn, method: "annuity", disbursements: [{ date: drawnOn, amount: 120_000 }],
+  })[0]!.interest;
+  // 120,000 × 3% × 30/360.
+  assert.equal(first("2026-02-28", "2026-03-28"), 300);
+  assert.equal(first("2028-02-29", "2028-03-29"), 300, "leap year");
+  assert.equal(first("2026-02-28", "2026-03-31"), 300, "due at month end");
+  // The day after it opens: 27 of 30.
+  assert.equal(first("2026-03-01", "2026-03-28"), 270);
+});
+
+test("a period due on the last day of February ends on the 30th, whatever day the loan is due on", () => {
+  // 120,000 × 3% / 360 is 10 a day, so each figure is its days times ten.
+  const interest = (firstPaymentOn: string, ...drawnOn: string[]) => schedule({
+    principal: 120_000 * drawnOn.length, annualRate: 3, termMonths: 24, interestOnlyMonths: 12,
+    firstPaymentOn, method: "annuity", disbursements: drawnOn.map((date) => ({ date, amount: 120_000 })),
+  }).map((r) => r.interest);
+  assert.equal(interest("2026-02-28", "2026-02-27")[0], 30, "the 27th to the 30th");
+  assert.equal(interest("2026-02-28", "2026-02-28")[0], 0, "paid out on the due date");
+  assert.equal(interest("2026-01-29", "2026-02-27")[1], 30, "due on the 29th, in a month without one");
+  assert.equal(interest("2028-02-29", "2028-02-28")[0], 20, "leap year");
+  assert.equal(interest("2028-02-28", "2028-02-27")[0], 10, "the 28th is not the last day of a leap February");
+  // The rule is February's and not the loan's: in March the same loan is due on the 28th.
+  assert.equal(interest("2026-02-28", "2026-01-28", "2026-03-18")[1], 400, "300, and ten days of the second");
+});
+
+test("an indexed draw is charged for its days and no others", () => {
+  const first = (drawnOn: string) => schedule({
+    principal: 120_000, annualRate: 3, termMonths: 24, interestOnlyMonths: 12,
+    firstPaymentOn: "2026-04-15", method: "annuity", indexFactor: () => 1.01,
+    disbursements: [{ date: drawnOn, amount: 120_000 }],
+  })[0]!.interest;
+  assert.equal(first("2026-04-15"), 0, "paid out on the due date: no days, so no interest on its correction");
+  // 121,200 × 3% × 15/360, and × 30/360.
+  assert.equal(first("2026-03-30"), 151.5);
+  assert.equal(first("2026-03-15"), 303);
+});
+
+test("money still undrawn pays commitment only for the days after the free period", () => {
+  const may = (over: Partial<LoanTerms>) => schedule({
+    principal: 120_000, annualRate: 3, termMonths: 24, interestOnlyMonths: 12,
+    firstPaymentOn: "2026-04-30", method: "annuity", commitmentRate: 3, ...over,
+  })[1]!.commitmentFee;
+  // 120,000 × 3% × 30/360, then the ten days after the 20th.
+  assert.equal(may({}), 300);
+  assert.equal(may({ commitmentFreeUntil: "2026-05-20" }), 100);
+  assert.equal(may({ commitmentFreeUntil: "2026-05-30" }), 0, "free to the due date");
+  assert.equal(may({ commitmentFreeUntil: "2026-08-15" }), 0, "and beyond it");
+  assert.equal(may({ commitmentFreeUntil: "2026-08-15", dayCount: "actual-365" }), 0);
+  // Half drawn on the 25th: 60,000 for all ten chargeable days, 60,000 for five of them.
+  assert.equal(may({
+    commitmentFreeUntil: "2026-05-20", disbursements: [{ date: "2026-05-25", amount: 60_000 }],
+  }), 75);
 });

@@ -12,7 +12,7 @@
 --------------------------------------------------------------------------- */
 
 import type { CostPurpose } from "./kinds";
-import type { Method } from "./schedule";
+import { ASSUMED_DAY_COUNT, type DayCount, type FirstPeriod, type Method } from "./schedule";
 import type { InstalmentKind, InstalmentState } from ".";
 import type { PropertyStatus } from ".";
 
@@ -94,6 +94,44 @@ export const METHOD_CHOICES: Array<{ value: Method; label: string }> = [
   { value: "constant-principal", label: "Constant principal — payment falls (SAC)" },
   { value: "bullet", label: "Bullet — interest only, capital at the end (endfälliges)" },
 ];
+
+/** The day-count conventions, by the names a contract prints. */
+export const DAY_COUNT_LABEL: Record<DayCount, string> = {
+  "thirty-360": "30/360",
+  "actual-360": "act/360",
+  "actual-365": "act/365",
+};
+
+export const DAY_COUNT_CHOICES: Array<{ value: DayCount; label: string }> = [
+  { value: "thirty-360", label: "30/360 — every month is 30 days (deutsche Zinsmethode)" },
+  { value: "actual-360", label: "act/360 — calendar days over 360 (Eurozinsmethode)" },
+  { value: "actual-365", label: "act/365 — calendar days over 365" },
+];
+
+/** Short enough to sit beside one figure. From the engine's own default, never retyped. */
+export const DAY_COUNT_ASSUMED = `${DAY_COUNT_LABEL[ASSUMED_DAY_COUNT]} assumed`;
+
+/** How a forecast's interest was counted. AN ASSUMPTION IS NAMED AS ONE: every figure rests on it. */
+export const dayCountBasis = (dayCount: DayCount | null): string => dayCount
+  ? `interest counted ${DAY_COUNT_LABEL[dayCount]}, as the loan declares`
+  : `interest counted ${DAY_COUNT_LABEL[ASSUMED_DAY_COUNT]}, which is assumed because the loan declares no`
+    + " day count, so the lender's own figures may differ";
+
+/**
+ * Everything a schedule's totals rest on that the reader did not enter.
+ *
+ * ONE LIST FOR THE SCREEN AND THE API, so neither can disclose less than the other.
+ */
+export function forecastBasis(plan: { dayCount: DayCount | null; firstPeriod: FirstPeriod }): string[] {
+  const out = [dayCountBasis(plan.dayCount)];
+  if (plan.firstPeriod?.basis === "assumed-full") {
+    out.push("the first period is charged in full, because no payout date is recorded");
+  } else if (plan.firstPeriod?.basis === "capped") {
+    out.push(`interest before ${plan.firstPeriod.from} is not included: the first payout is more than one`
+      + " period before the first payment, and whether the lender billed that time separately is not known");
+  }
+  return out;
+}
 
 /**
  * Which loans are close enough to fixed-rate expiry to be worth a notice.
