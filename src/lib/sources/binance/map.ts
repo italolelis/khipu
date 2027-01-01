@@ -38,9 +38,21 @@ export type BinanceMapInput = {
 };
 
 /** The currencies Binance holds as cash, not coins. The adapter reads this same set, so a
- *  currency added here is never filed as cash by one and priced as a coin by the other. */
-export const FIAT: ReadonlySet<string> = new Set(["EUR", "USD", "GBP", "CHF", "AUD", "CAD", "JPY"]);
+ *  currency added here is never filed as cash by one and priced as a coin by the other.
+ *
+ *  A CURRENCY MISSING HERE BECOMES A COIN: its balance is minted as `coin:<code>` and then
+ *  priced like one. The list is currencies Binance offers as fiat AND the ECB publishes a
+ *  rate for, so a balance in one converts. RON is left out on purpose: it is also Ronin's
+ *  ticker, and a coin must not become cash. */
+export const FIAT: ReadonlySet<string> = new Set([
+  "EUR", "USD", "GBP", "CHF", "AUD", "CAD", "JPY",
+  "BRL", "MXN", "TRY", "PLN", "SEK", "NOK", "DKK", "CZK", "HUF", "ZAR", "NZD", "SGD", "HKD", "KRW", "INR", "CNY",
+]);
 const STABLE = new Set(["USDT", "USDC"]);
+/* A FILL IS A TRADE, AND THE ROW SAYS SO. The income and spending reads fold a trade by
+   `movement`; a fill without it read as income when it sold and as spending when it
+   bought. Amount and price are untouched (ADR-0032). */
+const TRADE = "trade" as const;
 const n = (v?: string) => { const x = Number(v ?? 0); return Number.isFinite(x) ? x : 0; };
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const account = (c: string) => `binance-${c}`;
@@ -95,7 +107,7 @@ export function mapBinance(input: BinanceMapInput): FetchResult {
       /* A third-asset commission is a real disposal; quote fees belong in that leg. */
       add({ externalId: `${id}-fee`, accountExternalId: account(input.reportingCurrency), date, amount: 0, currency: input.reportingCurrency,
         description: `FEE ${feeAsset} on ${base}/${quote}`, counterparty: "Binance", counterpartyIban: null,
-        securityIsin: `coin:${feeAsset}`, quantity: -fee, movement: "trade" }, time);
+        securityIsin: `coin:${feeAsset}`, quantity: -fee, movement: TRADE }, time);
     }
     if (!(qty > 0) || !(gross > 0)) {
       warnings.push(`${id}: skipped ${base}/${quote} trade with a non-positive recorded quantity or quote amount.`);
@@ -131,7 +143,7 @@ export function mapBinance(input: BinanceMapInput): FetchResult {
     const price = gross * conversionRate / qty;
     add({ externalId: id, accountExternalId: tradeAccount, date, amount: signedMoney, currency,
       description: `${buyer ? "BUY" : "SELL"} ${base} via ${quote}`, counterparty: "Binance", counterpartyIban: null,
-      securityIsin: `coin:${base}`, quantity: baseQty, pricePerShare: price }, time);
+      securityIsin: `coin:${base}`, quantity: baseQty, pricePerShare: price, movement: TRADE }, time);
 
     if (stableQuote) {
       /* Binance has fiat brokerage accounts and coin holdings, not a made-up
@@ -142,7 +154,7 @@ export function mapBinance(input: BinanceMapInput): FetchResult {
       const stableQuantity = buyer ? -stableGross : stableGross;
       add({ externalId: `${id}-stable`, accountExternalId: tradeAccount, date, amount: -signedMoney, currency,
         description: `${buyer ? "SELL" : "BUY"} ${quote} via ${base}`, counterparty: "Binance", counterpartyIban: null,
-        securityIsin: `coin:${quote}`, quantity: stableQuantity, pricePerShare: ratePrice(value, stableGross) }, time);
+        securityIsin: `coin:${quote}`, quantity: stableQuantity, pricePerShare: ratePrice(value, stableGross), movement: TRADE }, time);
     }
 
   };
@@ -186,7 +198,7 @@ export function mapBinance(input: BinanceMapInput): FetchResult {
       if (f.cryptoAsset && cryptoQty > 0 && amount > 0) {
         add({ externalId: `fiat-${f.id}-trade`, accountExternalId: account(f.asset), date, amount: -amount, currency: f.asset,
           description: `BUY ${f.cryptoAsset} with Binance card`, counterparty: "Binance", counterpartyIban: null,
-          securityIsin: `coin:${f.cryptoAsset}`, quantity: cryptoQty, pricePerShare: amount / cryptoQty }, f.time);
+          securityIsin: `coin:${f.cryptoAsset}`, quantity: cryptoQty, pricePerShare: amount / cryptoQty, movement: TRADE }, f.time);
       } else warnings.push(`${f.id}: card purchase has no crypto asset and quantity; only its fiat funding was imported.`);
     } else {
       const signed = f.kind === "withdrawal" ? -amount : amount;
