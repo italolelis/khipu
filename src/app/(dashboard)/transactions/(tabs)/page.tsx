@@ -29,7 +29,7 @@ export default async function TransactionsPage(
   const rows = page.rows;
   const counts = page.counts;
 
-  /* WHAT THE BAND LEADS WITH IS DECIDED BY THE QUEUE'S ROW COUNT (khipu-private#107),
+  /* WHAT THE PAGE LEADS WITH IS DECIDED BY THE QUEUE'S ROW COUNT (khipu-private#107),
      which `counts.uncategorised` already answers for free. Only a queue with rows
      pays for its groups and its total: the groups to work the card, and the
      queue's money from the SAME grouped sum the footer uses (`listTransactions`
@@ -63,6 +63,8 @@ export default async function TransactionsPage(
       span={context.span}
       reviewCount={review.reviewCount}
       groups={review.groups}
+      usual={review.usual}
+      today={context.today}
       categories={cats}
       table={{
         rows: rows.map((r) => ({

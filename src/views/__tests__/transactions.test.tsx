@@ -49,7 +49,7 @@ const draw = (over: { queue?: boolean; money?: "one" | "many"; reviewCount?: num
   );
 };
 
-test("WHILE THE QUEUE HAS ROWS THE BAND LEADS WITH IT: its total, its count, its merchants", () => {
+test("WHILE THE QUEUE HAS ROWS THE PAGE LEADS WITH IT: its total, its count, its merchants", () => {
   const html = draw();
   pageContract(html, "/transactions, queue");
   const hero = heroOf(html);
@@ -62,13 +62,16 @@ test("WHILE THE QUEUE HAS ROWS THE BAND LEADS WITH IT: its total, its count, its
 test("THE REVIEW CARD WORKS INLINE: one merchant, a picker, both buttons and Skip", () => {
   const html = draw();
   assert.match(html, /data-slot="review-merchant"[^>]*>Schuhmacherei Beispiel/);
-  assert.match(text(html), /These and future ones/);
+  assert.match(text(html), /File these and future ones/);
   assert.match(text(html), /Just these 8/);
   assert.match(text(html), /Skip/);
-  assert.match(text(html), /Next: Kiezkiosk Musterecke, 7 rows/);
+  /* How far through the queue, and not who is next: the next merchant is a question the
+     reader has not been asked yet. */
+  assert.match(text(html), /Merchant 1 of 5/);
+  assert.doesNotMatch(text(html), /Kiezkiosk Musterecke/);
 });
 
-test("AT EXACTLY ZERO THE BAND LEADS WITH THE FILTERED SET: its count and its net", () => {
+test("AT EXACTLY ZERO THE PAGE LEADS WITH THE FILTERED SET: its count and its net", () => {
   const html = draw({ queue: false });
   pageContract(html, "/transactions, empty queue");
   assert.equal(heroOf(html)?.value, "906");
@@ -92,7 +95,7 @@ test("A QUEUE IN TWO CURRENCIES LEADS WITH THE COUNT AND REFUSES ONE TOTAL", () 
   assert.match(text(html), /BRL, EUR, no one net/);
 });
 
-test("the footer names the set it totals, under the band", () => {
+test("the footer names the set it totals, under the figure", () => {
   assert.match(text(draw()), /Net of all 906 matches/);
 });
 

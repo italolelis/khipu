@@ -102,8 +102,8 @@ export function SplitDialog({
         className="flex w-full max-w-lg flex-col gap-3 rounded-2xl border border-border bg-popover p-5 shadow-xl"
       >
         <div>
-          <h2 className="text-[15px] font-semibold">Split this payment</h2>
-          <p className="text-[12.5px] text-muted-foreground">
+          <h2 className="text-base font-semibold">Split this payment</h2>
+          <p className="text-base text-muted-foreground">
             {/* The bank's own text: amounts it contains are still amounts and must blur too. */}
             <WithAmounts text={row.description} verbatim /> · <Money n={row.amount} currency={cur} decimals />. The parts must add up to it —
             the amount itself is never changed, so your balance still reconciles.
@@ -111,7 +111,7 @@ export function SplitDialog({
         </div>
 
         {!loaded ? (
-          <p className="py-6 text-center text-[12.5px] text-muted-foreground">Loading…</p>
+          <p className="py-6 text-center text-base text-muted-foreground">Loading…</p>
         ) : (
           <>
             <div className="flex flex-col gap-2">
@@ -123,13 +123,13 @@ export function SplitDialog({
                     onChange={(v) => set(p.key, { categoryId: v })}
                     categories={categories}
                     leading={[{ value: "", label: "Uncategorised" }]}
-                    className="min-w-0 flex-1 px-2 py-1.5 text-[12.5px]"
+                    className="min-w-0 flex-1 px-2 py-1.5 text-base"
                   />
                   <input
                     type="number" min={0} step="0.01" value={p.amount} disabled={pending}
                     placeholder="0.00" aria-label={`Amount for part ${i + 1}`}
                     onChange={(e) => set(p.key, { amount: e.target.value })}
-                    className="w-28 rounded-lg border border-border bg-background px-2 py-1.5 text-right text-[12.5px] tnum"
+                    className="w-28 rounded-lg border border-border bg-background px-2 py-1.5 text-right text-base tnum"
                   />
                   <Button
                     size="icon" variant="ghost" disabled={pending || parts.length <= 2}
@@ -148,8 +148,8 @@ export function SplitDialog({
                 <Plus className="size-3.5" /> Add a part
               </Button>
 
-              <div className="flex items-center gap-2 text-[12.5px]">
-                <span className={cn("tnum", remaining === 0 ? "text-muted-foreground" : "text-[var(--chart-4)]")}>
+              <div className="flex items-center gap-2 text-base">
+                <span className={cn("tnum", remaining === 0 ? "text-muted-foreground" : "text-[var(--warn)]")}>
                   {remaining === 0
                     ? "adds up"
                     : <><Money n={Math.abs(remaining) / 100} currency={cur} decimals /> {remaining > 0 ? "left" : "over"}</>}
@@ -170,7 +170,7 @@ export function SplitDialog({
               </div>
             </div>
 
-            {error && <p className="text-[12px] text-destructive">{error}</p>}
+            {error && <p className="text-sm text-destructive">{error}</p>}
 
             <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
               <Button variant="ghost" size="sm" onClick={onClose} disabled={pending}>Cancel</Button>

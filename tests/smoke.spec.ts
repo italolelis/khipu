@@ -498,7 +498,9 @@ test.describe("routes", () => {
     await page.goto("/settings");
     await rail(page).getByRole("link", { name: "Transactions", exact: true }).click();
     await page.waitForURL(/\/transactions$/);
-    await expect(page.getByRole("heading", { name: "Transactions" })).toBeVisible();
+    /* THE TABS, because the page's heading is its figure's name and that follows the queue:
+       "Left to sort" while there are rows in it, the count of the ledger when there are none. */
+    await expect(page.getByRole("navigation", { name: "Transactions readings" })).toBeVisible();
   });
 
   test("the add-transaction dialog opens, and guards the sign", async ({ page }) => {
@@ -2233,15 +2235,15 @@ test.describe("transactions tabs", () => {
   /* READ-ONLY: no group is settled here, because the only data is the reader's
      own and a settle writes. The write is proven on the throwaway store in
      `src/services/__tests__/review.test.ts`. */
-  test("All and Review are tabs, the badge equals the Review hero, and 0 is a number", async ({ page }) => {
+  test("All and To sort are tabs, the badge equals its hero, and 0 is a number", async ({ page }) => {
     await page.goto("/transactions");
     await page.waitForLoadState("domcontentloaded");
     const tabs = page.getByRole("navigation", { name: "Transactions readings" });
     await expect(tabs.getByRole("link", { name: /^All/ })).toHaveAttribute("aria-current", "page");
     const badge = (await tabs.locator('[data-slot="tab-count"]').textContent())?.trim();
-    expect(badge, "the Review badge is a number, never blank").toMatch(/^[\d,.]+$/);
+    expect(badge, "the To sort badge is a number, never blank").toMatch(/^[\d,.]+$/);
 
-    await tabs.getByRole("link", { name: /^Review/ }).click();
+    await tabs.getByRole("link", { name: /^To sort/ }).click();
     await expect(page).toHaveURL(/\/transactions\/review$/);
     await expect(page.locator('[data-slot="hero-value"]')).toHaveText(badge!);
   });
@@ -2612,7 +2614,7 @@ const PAGES = [
      before and the contract could only approximate them. */
   "/portfolio/today", "/portfolio/returns", "/portfolio/months",
   "/portfolio/income", "/portfolio/crypto", "/portfolio/realised",
-  /* Transactions' Review tab (khipu-private#414): the queue by merchant. */
+  /* Transactions' To sort tab (khipu-private#414): the queue by merchant. */
   "/transactions/review",
   /* ...and its third, Categories & rules (ADR-0038), which leads with its count of
      rules. It was Settings' second panel and was walked as a title route there. */

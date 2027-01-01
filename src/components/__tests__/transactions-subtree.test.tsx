@@ -118,8 +118,8 @@ test("the sentence agrees with the number of subcategories", () => {
   })) ?? "";
   const two = note(draw()) ?? "";
 
-  assert.match(one, /1 subcategory —/);
-  assert.match(two, /2 subcategories —/);
+  assert.match(one, /1 subcategory –/);
+  assert.match(two, /2 subcategories –/);
 });
 
 test("the sentence is about the count and the total, not just about the rows", () => {
