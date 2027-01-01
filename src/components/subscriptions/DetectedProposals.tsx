@@ -39,7 +39,7 @@ import { Dt } from "@/components/ui/date-text";
 const CONFIDENCE: Record<string, { label: string; tone: string }> = {
   high: { label: "clear pattern", tone: "text-[var(--pos)]" },
   medium: { label: "likely", tone: "text-muted-foreground" },
-  low: { label: "thin evidence", tone: "text-[var(--chart-4)]" },
+  low: { label: "thin evidence", tone: "text-[var(--warn)]" },
 };
 
 export function DetectedProposals({ onDone }: { onDone: (message: string) => void }) {
@@ -86,8 +86,7 @@ export function DetectedProposals({ onDone }: { onDone: (message: string) => voi
   return (
     <div className="flex flex-col gap-3 rounded-xl bg-surface-2 px-4 py-3.5">
       <div className="flex flex-wrap items-center gap-2.5">
-        <Radar className="size-4 shrink-0 text-[var(--brand)]" aria-hidden />
-        <span className="text-[13px] font-semibold">Find them in my history</span>
+        <span className="text-base font-semibold">Find them in my history</span>
         {result && <Badge variant="outline">{result.active.length} found</Badge>}
         <Button size="sm" variant="outline" className="ml-auto" disabled={pending} onClick={scan}>
           {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Radar className="size-3.5" />}
@@ -95,7 +94,7 @@ export function DetectedProposals({ onDone }: { onDone: (message: string) => voi
         </Button>
       </div>
 
-      <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         Looks for the same payee charging a similar amount on a regular calendar cycle. Transfers
         between your own accounts and anything that buys an investment are left out — a monthly
         savings plan is the most regular thing in any history and it is not a subscription.
@@ -103,7 +102,7 @@ export function DetectedProposals({ onDone }: { onDone: (message: string) => voi
       </p>
 
       {message && (
-        <p className={cn("text-[12.5px]", message.ok ? "text-[var(--pos)]" : "text-[var(--neg)]")}>
+        <p className={cn("text-base", message.ok ? "text-[var(--pos)]" : "text-[var(--neg)]")}>
           <WithAmounts text={message.text} />
         </p>
       )}
@@ -119,7 +118,7 @@ export function DetectedProposals({ onDone }: { onDone: (message: string) => voi
       {shown.length > 0 && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-2.5">
-            <label className="flex cursor-pointer items-center gap-2 text-[11.5px] text-muted-foreground">
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
               <input
                 type="checkbox" className="size-3.5 accent-[var(--brand)]"
                 checked={picked === shown.length && picked > 0}
@@ -127,7 +126,7 @@ export function DetectedProposals({ onDone }: { onDone: (message: string) => voi
               />
               Select all shown
             </label>
-            <span className="text-[11.5px] text-muted-foreground">
+            <span className="text-sm text-muted-foreground">
               {picked} of {shown.length} ticked
             </span>
           </div>
@@ -151,7 +150,7 @@ export function DetectedProposals({ onDone }: { onDone: (message: string) => voi
                     <Logo name={c.name} domain={c.domain ?? brandDomain(c.name)} size={24} className="mt-0.5" />
 
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="flex flex-wrap items-baseline gap-x-2 text-[12.5px]">
+                      <span className="flex flex-wrap items-baseline gap-x-2 text-base">
                         <span className="truncate font-medium">{c.name}</span>
                         <span className="tnum"><Money n={c.amount} currency={c.currency} decimals /></span>
                         <span className="text-muted-foreground">{spec.label.toLowerCase()}</span>
@@ -163,7 +162,7 @@ export function DetectedProposals({ onDone }: { onDone: (message: string) => voi
 
                       {/* THE EVIDENCE. A claim about someone's money should
                           arrive with what it rests on. */}
-                      <span className="flex flex-wrap items-baseline gap-x-2 text-[11.5px] leading-snug text-muted-foreground">
+                      <span className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
                         <span className={conf.tone}>{conf.label}</span>
                         <span>·</span>
                         <span>
@@ -173,7 +172,7 @@ export function DetectedProposals({ onDone }: { onDone: (message: string) => voi
                         {c.priceHistory.length > 1 && (
                           <>
                             <span>·</span>
-                            <span className="text-[var(--chart-4)]">
+                            <span className="text-[var(--warn)]">
                               was <Money n={c.priceHistory.at(-2)!.amount} currency={c.currency} decimals />
                             </span>
                           </>
@@ -199,7 +198,7 @@ export function DetectedProposals({ onDone }: { onDone: (message: string) => voi
             <button
               type="button"
               onClick={() => setShowEnded((v) => !v)}
-              className="self-start text-[11.5px] text-muted-foreground underline underline-offset-2"
+              className="self-start text-sm text-muted-foreground underline underline-offset-2"
             >
               {showEnded ? "Hide" : "Show"} {result.ended.length} that appear to have stopped
             </button>
@@ -212,7 +211,7 @@ export function DetectedProposals({ onDone }: { onDone: (message: string) => voi
             <Button size="sm" variant="ghost" disabled={pending || !picked} onClick={() => act("dismiss")}>
               <X className="size-3.5" /> Not a subscription
             </Button>
-            <span className="text-[11.5px] text-muted-foreground">
+            <span className="text-sm text-muted-foreground">
               Dismissing is remembered, so it will not be suggested again.
             </span>
           </div>

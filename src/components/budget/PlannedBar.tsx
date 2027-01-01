@@ -30,7 +30,7 @@ export function PlannedBar({
 }) {
   if (income == null || income <= 0) {
     return (
-      <p className="text-[12.5px] text-muted-foreground">
+      <p className="text-base text-muted-foreground">
         Planned against typical monthly income: withheld, no take-home pay on file.
       </p>
     );
@@ -38,7 +38,7 @@ export function PlannedBar({
   const over = planned - income;
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="text-[12.5px]">
+      <p className="text-base">
         Planned <span className="tnum font-medium"><Money n={planned} currency={currency} /></span> of{" "}
         <span className="tnum"><Money n={income} currency={currency} /></span>{" "}
         {source === "profile" ? "take-home pay" : "typical monthly income, inferred from your accounts"}

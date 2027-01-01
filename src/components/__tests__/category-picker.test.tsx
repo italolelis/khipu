@@ -383,7 +383,7 @@ test("EACH RESOLVES TO THE CLASSES IT ASKS FOR — pinned, twMerge included", ()
 
   assert.equal(
     classOf(subPicker(null)),
-    "w-full rounded-lg border border-border bg-background px-2.5 py-2 text-[13px] " +
+    "w-full rounded-lg border border-border bg-background px-2.5 py-2 text-base " +
     "focus:border-[var(--brand)] focus:outline-none",
   );
 });
