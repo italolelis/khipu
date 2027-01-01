@@ -446,7 +446,7 @@ export function sourceRepositories(userId: UserId, onClient: Runner) {
 ========================================================================== */
 
 /**
- * Move the shared `market` counter on by one, on `tx`. ADR-0043, #132.
+ * Move the shared `market` counter on by one, on `tx`. ADR-0050, #132.
  *
  * ON THE TRANSACTION THE WRITE IS IN, never through a second `onClient`: that
  * is another checkout, outside the write's transaction, so a rolled-back write

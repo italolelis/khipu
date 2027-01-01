@@ -454,7 +454,7 @@ export function sourceRepositories(userId: UserId) {
 ========================================================================== */
 
 /**
- * Move the shared `market` counter on by one, on `tx`. ADR-0043, #132.
+ * Move the shared `market` counter on by one, on `tx`. ADR-0050, #132.
  *
  * EVERY CHANGE TO A SHARED INPUT CALLS THIS, inside its own
  * transaction and once per call, never per row: a batch of three hundred
