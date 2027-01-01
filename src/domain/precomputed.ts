@@ -6,9 +6,10 @@
    only ever current while the inputs it was built from are unchanged — and
    reading the inputs to find that out is the cost being avoided, so the inputs
    carry a VERSION instead: one counter per kind of input, to be advanced by the
-   storage adapter in the same database transaction as the write. NO WRITE
-   ADVANCES ONE YET (#131, #132), so a stored result can be stale and nothing
-   may show one until both land (ADR-0050 § Where this stands).
+   storage adapter in the same database transaction as the write. Market writes
+   advance `market`; NO WRITE TO A READER'S OWN DATA ADVANCES ITS COUNTER YET
+   (#131), so a stored result can be stale and nothing may show one until that
+   lands (ADR-0050 § Where this stands).
 
    ONE COUNTER PER KIND OF INPUT, NOT ONE PER READER, so a renamed Category does
    not discard portfolio performance. Each kind of result names the counters it
@@ -32,7 +33,7 @@
  */
 export type ReaderCounter = "transactions" | "holdings" | "accounts" | "settings" | "ownSecurities";
 
-/** Every input counter. `market` is shared by all readers; #132 will advance it. */
+/** Every input counter. `market` is shared by all readers; market writes advance it. */
 export type InputCounter = ReaderCounter | "market";
 
 /**
