@@ -43,11 +43,11 @@ export function Stub({
       }
     >
       <Section title={`What ${title} will do`} description={blurb}>
-        <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+        <p className="text-base text-muted-foreground">
           Reads from{" "}
           {consumes.map((c, i) => (
             <span key={c}>
-              <code className="rounded bg-surface-2 px-1.5 py-0.5 text-[11.5px]">{c}</code>
+              <code className="rounded bg-surface-2 px-1.5 py-0.5 text-sm">{c}</code>
               {i < consumes.length - 1 ? ", " : ""}
             </span>
           ))}

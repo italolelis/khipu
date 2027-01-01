@@ -248,8 +248,7 @@ test("THE COVERAGE NOTE WARNS ONLY ABOUT A MONTH THAT IS NOT CLOSED", () => {
      list of where the figures came from, flagged as a fault because `coverage` is
      "partial" for every imported month. */
   const note = period({ coverage: "partial", coverageNote: "bunq (live)" });
-  /* Only a warning wears the rule (`Callout`), so the rule is what a render can see. */
-  const warns = (html: string) => all(html, "callout").some((c) => /bunq \(live\)/.test(c) && /border-l-2/.test(c));
+  const warns = (html: string) => all(html, "callout").some((c) => /bunq \(live\)/.test(c) && attr(c, "data-variant") === "warn");
   assert.equal(warns(draw({ period: note, closedThrough: "2026-07" })), false);
   assert.equal(warns(draw({ period: note, closedThrough: "2026-06" })), true);
 });

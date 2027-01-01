@@ -56,7 +56,7 @@ export function NoData({
             already navigates by. */}
         <div
           data-slot="no-data"
-          className="flex flex-col gap-2.5 text-[12.5px] leading-relaxed text-muted-foreground"
+          className="flex flex-col gap-2.5 text-base text-muted-foreground"
         >
           {children}
         </div>

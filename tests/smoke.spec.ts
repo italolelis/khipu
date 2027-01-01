@@ -994,7 +994,8 @@ test.describe("navigation", () => {
     await expect(page.getByText("Time-weighted return")).toBeVisible();
     await expect(page.getByText("Value and money paid in")).toBeVisible();
     await expect(page.getByText("Growth, rebased to 100")).toBeVisible();
-    expect(await page.locator("svg path[stroke-width='2']").count()).toBeGreaterThan(1);
+    // The library draws after the page has loaded, so this waits for the second line.
+    await expect(page.locator("svg path[stroke-width='2']").nth(1)).toBeAttached();
   });
 
   test("the monthly matrix agrees with itself, and leaves blanks blank @responsive", async ({ page }) => {
@@ -1762,8 +1763,10 @@ test.describe("navigation", () => {
     }
 
     /* --- and now the claim that the count is the record's own. --- */
-    const pager = card.getByText(/^\d+ \/ \d+$/).first();
-    const pages = Number((await pager.count()) ? (await pager.innerText()).split("/")[1]!.trim() : 1);
+    /* THE PAGER SAYS WHICH ROWS, "26 to 50 of 812", rather than which page: a page number
+       means nothing until the reader knows how many rows a page holds. */
+    const next = card.getByRole("button", { name: "Next page" });
+    const pages = (await next.count()) && (await next.isEnabled()) ? 2 : 1;
     test.skip(pages < 2, `only one page of sales in this database (${pages}) — server paging not exercised`);
 
     /* THE NET AND THE COUNT DESCRIBE THE RECORD, SO THEY DO NOT MOVE WHEN THE
@@ -1788,7 +1791,7 @@ test.describe("navigation", () => {
        `domcontentloaded` has already fired and returns immediately — so reading
        the rows straight after the click would read the page that is still on
        screen and compare it against itself. */
-    await expect(card.getByText(/^2 \/ \d+$/)).toBeVisible();
+    await expect(card.getByRole("button", { name: "Previous page" })).toBeEnabled();
 
     const secondPage = await rowsOf();
     expect(secondPage.join("|"), "the second page shows the same sales as the first")
@@ -1800,7 +1803,7 @@ test.describe("navigation", () => {
        reading of data the client already holds — so a reload has to land back on
        the page that was asked for rather than on the first one. */
     await page.reload();
-    await expect(card.getByText(/^2 \/ \d+$/)).toBeVisible();
+    await expect(card.getByRole("button", { name: "Previous page" })).toBeEnabled();
     expect((await rowsOf()).join("|")).toBe(secondPage.join("|"));
 
     /* A hand-edited page lands somewhere real. Clamped on the server, because a
@@ -3885,7 +3888,8 @@ test.describe("the section rail", () => {
 
   /** The widest table's scroll container, and whether it is clipping. */
   const widestTable = (page: Page) => page.evaluate(() => {
-    const boxes = [...document.querySelectorAll('[data-slot="card"] .overflow-x-auto')]
+    const boxes = [...document.querySelectorAll('[data-slot="card"] .overflow-x-auto, [data-slot="card"] table')]
+      .map((e) => (e.matches("table") ? e.parentElement! : e))
       .filter((b) => b.querySelector("table"))
       .map((b) => ({ scroll: b.scrollWidth, client: b.clientWidth }));
     return boxes.sort((a, b) => b.scroll - a.scroll)[0] ?? null;

@@ -210,7 +210,7 @@ export function TransactionTable({
             />
 
             <select
-              aria-label="Account" value={query.account ?? ""} className={filterControl}
+              aria-label="Account" value={query.account ?? ""} className={cn(filterControl, "max-w-full")}
               onChange={(e) => setParam({ account: e.target.value || undefined })}
             >
               <option value="">Any account</option>

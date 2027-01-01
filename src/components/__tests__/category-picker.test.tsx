@@ -369,7 +369,7 @@ test("AND NONE OF THEM LOOKS ANY DIFFERENT — the classes are pinned, twMerge i
   const filter = selects(table()).find((s) => s.includes('aria-label="Category"'))!;
   assert.equal(
     classOf(filter),
-    "rounded-lg border border-border bg-background px-2.5 py-1.5 text-[12.5px] " +
+    "min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-base " +
     "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
   );
 
