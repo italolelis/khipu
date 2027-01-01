@@ -182,7 +182,7 @@ export function JobStatus({ placement }: { placement: "rail" | "bar" }) {
         <span className={rail ? "rail-label min-w-0 truncate" : "sr-only"}>
           {running.length
             ? `${running[0]!.phase ?? "Working…"}${running.length > 1 ? ` +${running.length - 1}` : ""}`
-            : failed ? "Sync finished with problems" : "Synced"}
+            : failed ? "Sync finished with problems" : "Last sync finished"}
         </span>
       </button>
 

@@ -72,7 +72,7 @@ function Body({ w, currency }: { w: IncomeWindow; currency: string }) {
       {w.unsorted > 0.005 && (
         <p data-slot="unsorted-income" className={cn("text-base text-pretty", TONE_TEXT.warn)}>
           <Link href={links.unsorted} title={linkTitle(w)} className="underline underline-offset-4">
-            <Money n={w.unsorted} currency={currency} /> of this income is still unsorted
+            <Money n={w.unsorted} currency={currency} /> of this income is not categorised yet
           </Link>
           {" "}and is not in any stream.
         </p>

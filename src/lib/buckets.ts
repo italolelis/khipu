@@ -45,7 +45,7 @@ export type BucketMeta = {
 
 const META: Record<Bucket, BucketMeta> = {
   fixed: {
-    value: "fixed", label: "Fixed", flow: "Fixed", color: "var(--flow-fixed)", knot: "var(--knot-fixed)",
+    value: "fixed", label: "Fixed", flow: "Fixed costs", color: "var(--flow-fixed)", knot: "var(--knot-fixed)",
     hint: "Contractual, cannot stop next month — rent, insurance, a lease.",
   },
   invest: {

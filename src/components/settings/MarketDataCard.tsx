@@ -80,7 +80,7 @@ export function MarketDataCard() {
           Daily closes from Yahoo Finance — no key needed. Instruments are matched to a listing
           via openFIGI, preferring the <strong>euro line on Xetra</strong> so no currency
           conversion is dragged into your returns. FX, where it is needed, comes from the ECB.
-          Closes refresh on their own each trading day; <strong>Sync</strong> on Sources
+          Closes refresh on their own each trading day; <strong>Sync</strong> on Accounts
           fetches them now.
         </p>
       </CardHeader>

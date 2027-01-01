@@ -41,7 +41,7 @@ export default async function AccountSecurityPage({
   const notice = link === "done" ? LINK_DONE : link === "refused" ? LINK_REFUSED_QUIET : null;
 
   return (
-    <Page title={<PageTitle>Account</PageTitle>}>
+    <Page title={<PageTitle>Profile</PageTitle>}>
       <AccountSecurity
         signIn={signIn} account={account} methods={methods} notice={notice}
         status={securityStatus(methods, account)}

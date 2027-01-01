@@ -31,7 +31,7 @@ Which kind of Expectation a charge is: subscriptions, memberships and insurance 
 reader could cancel), other recurring costs (rent, utilities, childcare), or property
 (instalments, loan repayments, costs invoiced and unpaid). Declared by the source that emits
 the charge. "Committed" is never a bare word on a screen: a figure says which scopes it holds,
-and Cashflow's Committed tab adds them up from the same charges, so its rows sum to its total.
+and Cashflow's Upcoming tab adds them up from the same charges, so its rows sum to its total.
 _Avoid_: Category (that is the reader's filing), kind (a subscription's own `kind` is finer)
 
 **Balance**:
@@ -342,7 +342,7 @@ other (Kraken, Binance). A holding
 period is deferred rather than rejected — it needs Lots, which now exist for
 every asset class, so what is left is deciding what to show.
 
-### Employer equity
+### Employee equity
 
 The words for equity received for working somewhere, which is a different asset
 from anything else the app holds: no market, no quote, and a value that is a
@@ -629,6 +629,7 @@ _Avoid_: Filter — that narrows what is shown and changes nothing.
 What is waiting for the reader's judgement about filing: Transactions that no
 Rule and no hand has categorised, and the model's unconfirmed Rules, both grouped
 by merchant so one answer settles many rows. Empty is a count of zero, not a dash.
+On screen it is "To categorise" (ADR-0049).
 _Avoid_: Inbox, to-do, pending. Pending is a bank's word for a Transaction that
 has not settled, which is a different fact.
 
@@ -703,6 +704,8 @@ knows how to read one Source, and `sources.ts` names both. The distinction earns
 its place because a single Source can arrive by more than one Route — bunq has an
 API and a separate crypto Statement — and "how many sources do I have" has to
 mean institutions rather than code paths.
+The page that lists them is called Accounts on screen, because that is what a reader
+looks for (ADR-0049).
 _Avoid_: Provider — reserved for a price feed, which is a different port.
 
 **Route**:

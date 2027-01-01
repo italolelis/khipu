@@ -435,7 +435,7 @@ async function buildSignals(scope: Scope): Promise<SignalReport> {
     out.push({
       id: "stale-prices",
       domain: "data",
-      title: "Prices are going stale",
+      title: "Prices are out of date",
       detail: `${staleCount} instrument${staleCount === 1 ? " has" : "s have"} no close in the last week.`,
       action: "Refresh market data in Settings.",
       href: "/settings",

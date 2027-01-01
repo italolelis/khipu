@@ -119,7 +119,7 @@ test("THE FILTER OFFERS THREE ANSWERS BEFORE ANY CATEGORY, and they are differen
 
   assert.deepEqual(optionsOf(picker), [
     { value: "", label: "Any category" },
-    { value: "view:uncategorised", label: "Not sorted yet" },
+    { value: "view:uncategorised", label: "Not categorised yet" },
     { value: "view:internal", label: "Between your accounts" },
     { value: "rent", label: "Rent" },
     { value: "food", label: "Groceries" },

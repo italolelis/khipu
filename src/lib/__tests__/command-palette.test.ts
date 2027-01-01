@@ -61,9 +61,9 @@ test("EACH WORD MUST START A WORD, so a fragment from the middle of one finds no
   assert.deepEqual(rows.map((e) => e.group), ["Search"], "only the search entry answers a mid-word fragment");
 });
 
-test("PLACES RANK ABOVE ACCOUNTS ABOVE SOURCES, and the search entry is always last", () => {
+test("PLACES RANK ABOVE ACCOUNTS ABOVE INSTITUTIONS, and the search entry is always last", () => {
   const rows = paletteResults(ALL, "trade");
-  assert.deepEqual(rows.map((e) => e.group), ["Accounts", "Sources", "Search"]);
+  assert.deepEqual(rows.map((e) => e.group), ["Accounts", "Institutions", "Search"]);
   const wise = paletteResults(ALL, "wise");
   assert.deepEqual(wise.map((e) => e.href), [
     "/transactions?account=a1", "/sources", "/transactions?q=wise",

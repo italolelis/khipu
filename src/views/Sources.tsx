@@ -63,11 +63,11 @@ export function Sources({ accounts, currencies, freshness }: {
        one most likely to want it — so replacing the table outright with an empty
        state is how that affordance would have vanished along with the rows. */
     return (
-      <NoData label="Sources" unit="accounts">
+      <NoData label="Accounts" unit="accounts">
         <p>
-          A Source is an institution Khipu gets data from: a bank, a broker, an exchange.
-          Most arrive on their own. Connect one, or import a statement, and the accounts
-          it names appear here with how each arrives and when it last had a day of data.
+          Your accounts come from your banks, brokers and exchanges. Connect one, or import a
+          statement, and the accounts it names appear here with how each arrives and when it
+          last had a day of data.
         </p>
         {/* THE UPLOAD FIRST, BECAUSE MOST ACCOUNTS ARRIVE THAT WAY. Five of the
             seven institutions this app knows are file-based, so a reader with no
@@ -107,19 +107,19 @@ export function Sources({ accounts, currencies, freshness }: {
     <Hero
       label={`Oldest data · ${headline.label}`}
       value={plural(headline.ageDays, "day")}
-      note={`${freshness.stale.length} of ${freshness.sources.length} stale · ${provenance}`}
+      note={`${freshness.stale.length} of ${freshness.sources.length} out of date · ${provenance}`}
     >{act}</Hero>
   ) : headline.kind === "current" ? (
     <Hero
-      label="Sources"
+      label="Accounts"
       value="All current"
       note={<>latest day <Dt iso={headline.latest} /> · {provenance}</>}
     >{act}</Hero>
   ) : (
     <Hero
-      label="Sources"
+      label="Accounts"
       withheld={
-        "Nothing here arrives by a file or a sync, so no Source has a day to date. "
+        "Nothing here arrives by a file or a sync, so no account has a day to date. "
         + "Import a statement or connect a bank and this will say how old it is."
       }
     >{act}</Hero>
@@ -142,7 +142,7 @@ export function Sources({ accounts, currencies, freshness }: {
             do to bring each kind up to date. */}
         <Stat label="By sync" value={String(byRoute("api"))} note="update when you press Sync" />
         <Stat label="By file" value={String(byRoute("csv"))} note="only change when you upload one" />
-        <Stat label="By hand" value={String(byRoute("manual"))} note="yours alone, never stale" />
+        <Stat label="By hand" value={String(byRoute("manual"))} note="yours alone, never out of date" />
       </>}
     >
       <Section

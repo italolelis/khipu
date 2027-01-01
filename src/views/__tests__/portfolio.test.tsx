@@ -130,11 +130,11 @@ test("REALISED NAMES THE YEAR ITS FIGURE IS FOR, because the totals are the sele
   atReading("year=2024");
   const html = draw({ reading: "realised" });
   atReading("");
-  assert.match(reading(html), /Realised, net, 2024/);
+  assert.match(reading(html), /Realised gains, net, 2024/);
   atReading("year=twenty");
   const loose = reading(draw({ reading: "realised" }));
   atReading("");
-  assert.doesNotMatch(loose, /Realised, net, /, "a malformed year was labelled as one");
+  assert.doesNotMatch(loose, /Realised gains, net, /, "a malformed year was labelled as one");
 });
 
 test("THE GAIN IS SHOWN WHERE EVERY POSITION IS PRICED", () => {

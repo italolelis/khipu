@@ -325,7 +325,7 @@ export function NetWorth({ data, equity, baselineLiving }: {
               {equity.owed !== null && (
                 <><Money n={equity.owed} currency={currency} /> is agreed and not yet paid, so it is in neither figure.{" "}</>
               )}
-              <Link href="/equity" className={LINK}>Open Equity</Link>
+              <Link href="/equity" className={LINK}>Open Employee equity</Link>
             </p>
           </div>
         )}

@@ -114,7 +114,7 @@ export function Realised({ r, currency, hasTrades }: {
 
   return (
     <Section
-      title="Realised"
+      title="Realised gains"
       description={
         <>
           {r.total.toLocaleString()} {r.total === 1 ? "sale" : "sales"}

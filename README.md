@@ -90,8 +90,8 @@ mkdir -m 700 secrets && openssl rand -hex 24 > secrets/db_password && chmod 644 
 docker compose up -d
 ```
 
-Khipu is now running at <http://localhost:3000>. Open **Sources → Import** and drop
-in a statement from your bank, or connect an account under **Sources →
+Khipu is now running at <http://localhost:3000>. Open **Accounts → Import** and drop
+in a statement from your bank, or connect an account under **Accounts →
 Connections**. The
 [first import guide](docs/getting-started/first-import.md) walks through it.
 
@@ -150,12 +150,12 @@ to:
   <tr>
     <td width="50%" valign="top"><picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/transactions-dark.png">
-      <img alt="Transactions: what is left to sort, one merchant at a time" src="docs/assets/screenshots/transactions-light.png">
-    </picture><br><sub><b>Transactions</b>: what is left to sort, one merchant at a time</sub></td>
+      <img alt="Transactions: what is left to categorise, one merchant at a time" src="docs/assets/screenshots/transactions-light.png">
+    </picture><br><sub><b>Transactions</b>: what is left to categorise, one merchant at a time</sub></td>
     <td width="50%" valign="top"><picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/sources-dark.png">
-      <img alt="Sources: every account, how it arrives and how fresh it is" src="docs/assets/screenshots/sources-light.png">
-    </picture><br><sub><b>Sources</b>: every account, how it arrives and how fresh it is</sub></td>
+      <img alt="Accounts: every account, how it arrives and how fresh it is" src="docs/assets/screenshots/sources-light.png">
+    </picture><br><sub><b>Accounts</b>: every account, how it arrives and how fresh it is</sub></td>
   </tr>
   <tr>
     <td width="50%" valign="top"><picture>

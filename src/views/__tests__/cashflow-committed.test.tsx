@@ -67,13 +67,13 @@ test("THE HERO IS THE TYPICAL MONTH, a median, and says none of it has happened"
 test("THE HERO NAMES THE SCOPES IT IS A MEDIAN OF, from the ladder's own rungs (#118)", () => {
   /* "Already committed a month" covered three kinds of money and said none of them. */
   assert.match(reading(draw()),
-    /Committed a month: subscriptions, memberships and insurance; other recurring costs; property/);
+    /Upcoming, a typical month: subscriptions, memberships and insurance; other recurring costs; property/);
 
   /* A reader with no property records nothing in that scope, and the label must not claim it. */
   const noProperty = draw({ months: expectedByMonth([
     charge("subscriptions", "2026-09-03", 120, "s1"), charge("other-recurring", "2026-10-01", 200, "r1"),
   ], ["2026-08", "2026-09", "2026-10"]) });
-  assert.match(reading(noProperty), /Committed a month: subscriptions, memberships and insurance; other recurring costs/);
+  assert.match(reading(noProperty), /Upcoming, a typical month: subscriptions, memberships and insurance; other recurring costs/);
   assert.doesNotMatch(reading(noProperty), /property/i);
 });
 
@@ -84,7 +84,7 @@ test("THE LADDER'S RUNGS SUM TO ITS TOTAL, and the total is the twelve months th
   assert.match(read, /Subscriptions, memberships and insurance[^€]*€460/);
   assert.match(read, /Other recurring costs[^€]*€800/);
   assert.match(read, /Property[^€]*€12,280/);
-  assert.match(read, /Committed in all, the rows added\s*€13,540/);
+  assert.match(read, /Upcoming in all, the rows added\s*€13,540/);
   assert.equal(460 + 800 + 12_280, 13_540);
 });
 

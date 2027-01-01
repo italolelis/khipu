@@ -67,8 +67,8 @@ const ACCESS = [
 /** Plain words for the resource families, which are identifiers in the service. */
 const RESOURCE_LABEL: Record<string, string> = {
   transactions: "Transactions", categories: "Categories", rules: "Rules", accounts: "Accounts",
-  portfolio: "Portfolio", property: "Property", equity: "Equity", subscriptions: "Subscriptions",
-  budgets: "Budgets", imports: "Imports", sources: "Sources",
+  portfolio: "Portfolio", property: "Property", equity: "Employee equity", subscriptions: "Subscriptions",
+  budgets: "Budgets", imports: "Imports", sources: "Connections",
   jobs: "Background jobs", ai: "AI", profile: "Profile",
 };
 const labelOf = (r: string) => RESOURCE_LABEL[r] ?? r;

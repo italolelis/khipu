@@ -3403,7 +3403,7 @@ export interface paths {
          *     and refresh tokens stop working at once. It names no device, so it can reach no
          *     other. Only an App Session may call it; any other token gets `403`, whatever its
          *     Permissions. Listing devices and signing another one out is done in the app's
-         *     web page under Account. With `dry_run=true` nothing is ended.
+         *     web page under Profile. With `dry_run=true` nothing is ended.
          */
         delete: operations["endOwnAppSession"];
         options?: never;

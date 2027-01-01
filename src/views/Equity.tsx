@@ -179,7 +179,7 @@ export function Equity({ data, currencies }: {
                priced; the section still leads with a euro figure now that one can
                be, and the word "Scenario" is what stops it reading like the other
                ten pages. */
-            label={data.total === null ? "Equity" : "Scenario value"}
+            label={data.total === null ? "Employee equity" : "Scenario value"}
             /* WITHHELD WITH A REASON, NEVER A ZERO. €0 would tell a reader their
                equity is worthless when what happened is that nobody has said what
                the company is worth — and `Hero`'s type refuses a withheld figure

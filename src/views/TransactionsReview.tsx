@@ -124,10 +124,10 @@ export function TransactionsReview({
     <Page
       hero={
         <Hero
-          label="To sort"
+          label="To categorise"
           value={reviewCount.toLocaleString()}
           note={reviewCount === 0
-            ? "Nothing to sort: every transaction is filed and every rule confirmed."
+            ? "Nothing to categorise: every transaction has a category and every rule confirmed."
             : [
                 rowCount > 0 && `${rowCount.toLocaleString()} ${rowCount === 1 ? "transaction has" : "transactions have"} no Category, across ${groupCount.toLocaleString()} merchant${groupCount === 1 ? "" : "s"}`,
                 modelRules.length > 0 && `${modelRules.length.toLocaleString()} ${modelRules.length === 1 ? "rule" : "rules"} written by the model to confirm`,

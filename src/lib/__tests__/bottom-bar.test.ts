@@ -62,7 +62,7 @@ test("EVERY GROUP HAS ITS OWN MARK: a button with no icon is a word on its own i
 
 test("THE SOURCES LINK SAYS 'Data current' AT ZERO STALE, AND HOW MANY OTHERWISE", () => {
   assert.deepEqual(sourcesStatus({ review: 3, stale: 0 }), { text: "Data current", tone: "muted" });
-  assert.deepEqual(sourcesStatus({ review: 0, stale: 2 }), { text: "2 stale", tone: "warn" });
+  assert.deepEqual(sourcesStatus({ review: 0, stale: 2 }), { text: "2 out of date", tone: "warn", short: "2 old" });
 });
 
 test("IT SAYS THE SAME WORDS AS THE SIDEBAR'S COUNT, from the same slot", () => {
@@ -71,6 +71,6 @@ test("IT SAYS THE SAME WORDS AS THE SIDEBAR'S COUNT, from the same slot", () => 
 
 test("A COUNT THE FRAME DID NOT LOAD IS NEVER 'CURRENT'", () => {
   const s = sourcesStatus({ review: 0 });
-  assert.equal(s.text, "Sources");
+  assert.equal(s.text, "Accounts");
   assert.notEqual(s.text, "Data current");
 });

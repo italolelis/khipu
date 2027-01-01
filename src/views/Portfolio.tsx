@@ -216,7 +216,7 @@ export function Portfolio({
              so the label says which, read from the same `?year=` the Service
              parsed. A year's net under an unqualified label is the defect
              `lots.ts` § the totals' scope exists to prevent. */
-          label={year ? `Realised, net, ${year}` : "Realised, net"}
+          label={year ? `Realised gains, net, ${year}` : "Realised gains, net"}
           value={<Money n={realised.net} currency={currency} signed />}
           note={realised.refused.total > 0
             ? `${realised.refused.total} ${realised.refused.total === 1 ? "trade" : "trades"} the lots could not match ${realised.refused.total === 1 ? "is" : "are"} not in this net`

@@ -53,7 +53,7 @@ export type Acct = {
 const VIEW = "view:";
 const LEADING = [
   { value: "", label: "Any category" },
-  { value: `${VIEW}uncategorised`, label: "Not sorted yet" },
+  { value: `${VIEW}uncategorised`, label: "Not categorised yet" },
   { value: `${VIEW}internal`, label: "Between your accounts" },
 ];
 
@@ -308,7 +308,7 @@ export function TransactionTable({
           onPage: (p) => setParam({ page: p ? String(p) : undefined }),
           onPageSize: (n) => setParam({ size: String(n), page: undefined }),
         }}
-        empty={view === "uncategorised" ? "Everything is filed under a category." : "Nothing to show."}
+        empty={view === "uncategorised" ? "Everything has a category." : "Nothing to show."}
         /* BY DAY, because a ledger is read as "what happened on Thursday" and the same date was
            printed on five rows running. The rows arrive newest first from the server. */
         group={{
@@ -479,7 +479,7 @@ export function TransactionTable({
 function Filed({ row: r, category: c }: { row: Row; category?: Cat }) {
   if (r.splitInto) return <span className="truncate">Split into {r.splitInto} parts</span>;
   if (r.isInternal) return <span className="truncate text-muted-foreground">Between your accounts</span>;
-  if (!c) return <span className="truncate">Not sorted yet</span>;
+  if (!c) return <span className="truncate">Not categorised yet</span>;
   return (
     <>
       {/* INCOME IS OUTLINED: it is money in, and the three filled squares are where money went. */}

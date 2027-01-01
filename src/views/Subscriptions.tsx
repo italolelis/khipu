@@ -599,7 +599,7 @@ export function Subscriptions({
               /> a year, not in the total above
             </Badge>
           }
-          description="Rent, utilities, childcare and the like. They recur and there is no decision to make about them, so they are kept out of the way. Cashflow's Committed tab adds them to the rest."
+          description="Rent, utilities, childcare and the like. They recur and there is no decision to make about them, so they are kept out of the way. Cashflow's Upcoming tab adds them to the rest."
         >
           <ul className="flex flex-col">
             {otherCosts.map((s) => (

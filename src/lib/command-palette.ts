@@ -34,7 +34,7 @@ export type PaletteDirectory = {
   sources: { key: string; label: string }[];
 };
 
-export type PaletteGroup = "Go to" | "Accounts" | "Sources" | "Search";
+export type PaletteGroup = "Go to" | "Accounts" | "Institutions" | "Search";
 
 export type PaletteEntry = {
   /** Unique within one list; the component keys rows and `aria-activedescendant` on it. */
@@ -46,7 +46,7 @@ export type PaletteEntry = {
   href: string;
 };
 
-const GROUP_ORDER: PaletteGroup[] = ["Go to", "Accounts", "Sources", "Search"];
+const GROUP_ORDER: PaletteGroup[] = ["Go to", "Accounts", "Institutions", "Search"];
 
 /** No more than this many rows per group, so a long account list cannot push the places off screen. */
 export const PER_GROUP = 8;
@@ -76,7 +76,7 @@ export function directoryEntries(directory: PaletteDirectory): PaletteEntry[] {
       href: `/transactions?${new URLSearchParams({ account: a.id })}`,
     })),
     ...directory.sources.map((s): PaletteEntry => ({
-      id: `source:${s.key}`, group: "Sources", label: s.label, href: "/sources",
+      id: `source:${s.key}`, group: "Institutions", label: s.label, href: "/sources",
     })),
   ];
 }
