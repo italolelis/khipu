@@ -13,13 +13,13 @@ import { describeFigure, Money, MoneyFigure, NumberFigure } from "../figures.js"
 import { dropNulls } from "../compact.js";
 import { defineTool, success } from "../tool.js";
 
-const Valuation = z.object({
+export const Valuation = z.object({
   id: z.number(), value: Money, low: Money.optional(), high: Money.optional(), as_of: z.string(), method: z.string(),
   method_label: z.string(), admissible: z.boolean(), chosen: z.boolean(), source: z.string().optional(), url: z.string().optional(),
   confidence: z.string().optional(), basis: z.string().optional(),
 });
 
-const Loan = z.object({
+export const Loan = z.object({
   id: z.number(),
   property_id: z.number().optional(),
   name: z.string(),
@@ -49,7 +49,7 @@ const Loan = z.object({
   })),
 });
 
-const Property = z.object({
+export const Property = z.object({
   id: z.number(),
   name: z.string(),
   address: z.string().optional(),
