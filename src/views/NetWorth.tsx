@@ -1,17 +1,22 @@
 "use client";
-import { Fragment, useMemo } from "react";
+import { Fragment, useMemo, type ReactNode } from "react";
 import Link from "next/link";
 import { NoData } from "@/views/NoData";
-import { AlertTriangle, CheckCircle2 } from "lucide-react";
-import { Stat } from "@/components/ui/stat";
 import { Hero } from "@/components/ui/hero";
 import { Page } from "@/components/ui/page";
 import { Callout, Section } from "@/components/ui/section";
 import { RankedBars } from "@/components/charts/RankedBars";
-import { Donut } from "@/components/charts/Donut";
+import { OwnedBars } from "@/components/charts/OwnedBars";
+import { MonthBlocks } from "@/components/charts/MonthBlocks";
+import { PartsBar, Swatch } from "@/components/charts/PartsBar";
+import { OTHER_COLOR, OWNED_COLOR, TONE_TEXT } from "@/components/ui/tone";
 import type { FinanceData } from "@/lib/schema";
 import type { Preferences } from "@/lib/preferences";
-import { pct } from "@/lib/format";
+import { formatDate, pct } from "@/lib/format";
+import { Dt } from "@/components/ui/date-text";
+import { useDateFormat } from "@/components/ui/date-format";
+import { propertyShare, usableRows } from "@/lib/net-worth-parts";
+import { cn } from "@/lib/utils";
 import { Money } from "@/components/ui/money";
 import { pensionConflicts } from "@/lib/pensions/conflicts";
 import { ReportedPensions } from "@/components/net-worth/ReportedPensions";
@@ -33,8 +38,28 @@ function NamedBalances({ accounts }: { accounts: { name: string; balance: number
   ))}</>;
 }
 
+/* The two hand-written tables here, set like `DataTable`: neither sorts or pages, and both
+   have rows that component cannot draw (a group's heading, a swatch). */
+const TH = "border-b border-border py-2 font-medium";
+const TD = "border-b border-border py-2.5 align-top";
+const LINK = "underline decoration-border underline-offset-4 hover:decoration-foreground";
+
 /** At most this many names inline; the rest are counted. */
 const NAMED_LIMIT = 3;
+
+/**
+ * An amount and what qualifies it, on ONE line where there is room. The note under the figure
+ * made every brokerage two lines tall and the list a screen longer. The amount is first in the
+ * markup, so it is read first, and stands on the column's edge.
+ */
+function Noted({ children, note }: { children: ReactNode; note?: ReactNode }) {
+  return (
+    <span className="flex flex-col items-end gap-x-4 sm:flex-row-reverse sm:items-baseline">
+      <span>{children}</span>
+      {note && <span className="text-sm font-normal text-pretty text-muted-foreground">{note}</span>}
+    </span>
+  );
+}
 function NamedList({ names }: { names: string[] }) {
   const shown = names.slice(0, NAMED_LIMIT).join(", ");
   return <>{shown}{names.length > NAMED_LIMIT && ` and ${names.length - NAMED_LIMIT} more`}</>;
@@ -65,6 +90,7 @@ export function NetWorth({ data, equity, baselineLiving }: {
   baselineLiving?: number;
 }) {
   const currency = data?.meta.currency ?? "EUR";
+  const df = useDateFormat();
 
   const nw = useMemo(() => (data ? netWorth(data) : null), [data]);
   /* FROM THE SERVER'S BASELINE, NOT THE NEWEST PERIOD. This picked the newest
@@ -110,15 +136,19 @@ export function NetWorth({ data, equity, baselineLiving }: {
     );
   }
 
-  const composition = [
-    { label: "Liquid cash", amount: nw.liquid, color: "var(--chart-1)" },
-    { label: "Investments", amount: nw.investmentsValue, color: "var(--chart-2)" },
-    { label: "Property", amount: nw.property, color: "var(--chart-3)" },
-    { label: "Pensions", amount: nw.pensions, color: "var(--chart-4)" },
-  ].filter((r) => r.amount > 0);
-
+  const usable = usableRows(data, nw);
+  const mine = propertyShare(data);
   const planTwice = pensionConflicts(data);
-  const runwayPct = runway.months === undefined ? 0 : Math.min((runway.months / runway.target) * 100, 100);
+  /* THE RUNWAY'S FIGURE IS OF WHAT IS KNOWN, and the notice under the total says the same of
+     the total: a liquid account with no balance is not in `liquid`, so it is named beside
+     that figure too, whether or not there is a month to divide it by. */
+  const notCounted = runway.unvalued.length > 0 && (
+    <p className="text-base text-muted-foreground">
+      {runway.unvalued.length === 1 ? "One cash account is" : `${runway.unvalued.length} cash accounts are`}
+      {" "}not counted here, because no balance is known for{" "}
+      {runway.unvalued.length === 1 ? "it" : "them"}: <NamedList names={runway.unvalued.map((a) => a.name)} />.
+    </p>
+  );
 
   return (
     <Page
@@ -130,9 +160,13 @@ export function NetWorth({ data, equity, baselineLiving }: {
           label="Net worth"
           value={<Money n={nw.net} currency={currency} />}
           note={<>
-            <Money n={nw.assets} currency={currency} /> of assets, less <Money n={nw.liabilities} currency={currency} /> owed
+            You own <Money n={nw.assets} currency={currency} />
+            {nw.liabilities > 0 && <> and owe <Money n={nw.liabilities} currency={currency} /></>}.
             {/* THE OLDEST PRICE, because the total is a sum and a sum is only as current as its stalest term. */}
-            {nw.oldestPriceDate && <>, investments priced as of {nw.oldestPriceDate}</>}
+            {nw.oldestPriceDate && <> Investments are priced as of <Dt iso={nw.oldestPriceDate} />.</>}
+            {/* NO TREND, AND THE REASON IS HERE because it is the first thing a reader looks for
+                under this figure. A balance is known on the days a source gave one. */}
+            {" "}There is no line over time, because balances are only known for the days a source gave one.
           </>}
         />
       }
@@ -161,7 +195,7 @@ export function NetWorth({ data, equity, baselineLiving }: {
         {nw.stalePositions.length > 0 && (
           <Callout variant="warn">
             Priced more than {STALE_PRICE_DAYS} days ago:{" "}
-            <NamedList names={nw.stalePositions.map((p) => `${p.name} (${p.asOf})`)} />.
+            <NamedList names={nw.stalePositions.map((p) => `${p.name} (${formatDate(p.asOf, df)})`)} />.
           </Callout>
         )}
         {/* THE SAME PLAN, REPORTED AND FUNDED, IS COUNTED TWICE HERE: this total adds
@@ -225,217 +259,193 @@ export function NetWorth({ data, equity, baselineLiving }: {
           </Callout>
         )}
       </>}
-      /* FOUR, AND GROSS ASSETS IS THE ONE THAT WENT. Five tiles drew as
-         three-then-two, which reads as two grids that failed to line up. It was
-         also the least useful of the five: the hero's own note already says
-         "€X of assets, less €Y owed", so the tile repeated a number from four
-         lines above it. See the page contract in docs/concepts/design.md. */
-      stats={<>
-        <Stat label="Liabilities" value={<Money n={nw.liabilities} currency={currency} />} tone="neg" />
-        <Stat
-          label="Leverage" value={pct(nw.leverageRatio)}
-          tone={nw.leverageRatio > 60 ? "warn" : "default"}
-          note="debt ÷ gross assets"
-        />
-        <Stat label="Liquid cash" value={<Money n={nw.liquid} currency={currency} />} accent="var(--chart-1)" />
-        {runway.months === undefined
-          ? <Stat label="Emergency runway"
-              withheld="no closed month of living costs to measure it against yet" />
-          : <Stat
-              label="Emergency runway" value={`${runway.months.toFixed(1)} mo`}
-              tone={runway.ok ? "pos" : "warn"}
-              note={`target ${runway.target} mo of living costs`
-                + (runway.unvalued.length ? ` · ${runway.unvalued.length} account${runway.unvalued.length === 1 ? "" : "s"} not counted` : "")}
-            />}
-      </>}
+      /* THE TWO BARS ARE THE TILES THAT WERE HERE. Liabilities and leverage were two figures
+         about one length ("Owed" beside "Yours"), and liquid cash and the runway each have a
+         place below where they are drawn. */
+      figure={
+        <OwnedBars tall legend={false} currency={currency} owned={{
+          cash: nw.liquid, investments: nw.investmentsValue, property: nw.property, pension: nw.pensions, owed: nw.liabilities,
+        }} />
+      }
     >
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Section
-          title="What the assets are"
-          description={<>Gross, before <Money n={nw.liabilities} currency={currency} /> of debt.</>}
-        >
-          {/* A DONUT HERE, A BAR ON THE OVERVIEW. The same four parts are the
-              overview's first chart, where comparing them is the point and a
-              length is the honest mark; here they are the shape of the total
-              this page is about, with every figure in the legend beside it.
-              docs/concepts/design.md § 6 records where each belongs. */}
-          <Donut
-            slices={composition.map((r) => ({ label: r.label, value: r.amount, color: r.color }))}
-            currency={currency} centre="gross assets"
-          />
+      <Section title="How soon you could use it" description="The darker the colour, the longer you would wait.">
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-base">
+            <thead>
+              <tr className="text-left text-sm text-muted-foreground">
+                <th className={cn(TH, "pr-4")}>When</th>
+                <th className={cn(TH, "px-4 max-sm:hidden")}>What</th>
+                <th className={cn(TH, "px-4 max-sm:hidden")}>Made of</th>
+                <th className={cn(TH, "px-4 text-right")}>Share</th>
+                <th className={cn(TH, "pl-4 text-right")}>Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {usable.map((r) => (
+                <tr key={r.key} data-part={r.key}>
+                  <td className={cn(TD, "pr-4 font-semibold")}>
+                    <span className="flex items-center gap-2"><Swatch color={OWNED_COLOR[r.key].fill} />{r.when}</span>
+                    <span className="block pl-5 font-normal text-muted-foreground sm:hidden">{r.what}</span>
+                  </td>
+                  <td className={cn(TD, "px-4 max-sm:hidden")}>{r.what}</td>
+                  <td className={cn(TD, "px-4 text-muted-foreground max-sm:hidden")}>{r.madeOf}</td>
+                  <td className={cn(TD, "px-4 text-right text-muted-foreground tnum")}>{pct(r.share, 0)}</td>
+                  <td className={cn(TD, "pl-4 text-right font-semibold tnum")}><Money n={r.amount} currency={currency} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
 
-          {equity.grants > 0 && (
-            /* ---------------------------------------------------------------
-                OUTSIDE THE BARS, AND THE LAYOUT IS THE ARGUMENT.
+        {equity.grants > 0 && (
+          /* OUTSIDE THE TABLE, AND THE LAYOUT IS THE ARGUMENT. A row in it would be a part of
+             the total: same weight, same scale, one of the things the number above is made of.
+             This sits after it with no colour and no share, the shape of a footnote because that
+             is what it is.
 
-                A row inside `RankedBars` would be a category of the total — same
-                weight, same scale, one of the things the number above is made
-                of. This sits after them, above a rule, with no bar and no
-                colour: it is the same shape as a footnote because that is what
-                it is.
-
-                THE REASON IS NOT OPTIONAL. "Not counted" without "because a
-                price nobody can verify, and staying employed" reads as an
-                oversight somebody will one day helpfully fix.
-            --------------------------------------------------------------- */
-            <div className="flex flex-col gap-1.5 border-t border-dashed border-border pt-3">
-              <div className="flex items-baseline justify-between gap-4 text-[12.5px]">
-                <span className="text-muted-foreground">
-                  Employer equity
-                  <span className="ml-1.5 opacity-70">not counted above</span>
-                </span>
-                <span className="tnum text-muted-foreground">
-                  {equity.scenario === null
-                    ? equity.withheld ?? "no price on file"
-                    : <Money n={equity.scenario} currency={currency} />}
-                </span>
-              </div>
-              <p className="text-[11.5px] leading-relaxed text-muted-foreground">
-                {equity.grants} grant{equity.grants === 1 ? "" : "s"} on file. Left out on
-                purpose: the figure rests on a share price you supplied for a company with
-                no market, and most of it is conditional on staying employed.{" "}
-                {equity.realised !== null && (
-                  <>
-                    What it has actually paid — <Money n={equity.realised} currency={currency} /> — IS in
-                    the total already, as cash in your accounts.{" "}
-                  </>
-                )}
-                {equity.owed !== null && (
-                  <>
-                    <Money n={equity.owed} currency={currency} /> is agreed and not yet paid, so it is not
-                    in either figure.{" "}
-                  </>
-                )}
-                <Link href="/equity" className="underline hover:text-foreground">
-                  Open Equity
-                </Link>
-              </p>
-            </div>
-          )}
-        </Section>
-
-        <Section
-          title="Emergency fund"
-          description={<>Liquid cash measured against <Money n={committed} currency={currency} />/mo of living costs, in a typical recent month.</>}
-        >
-          <div className="relative h-6 overflow-hidden rounded-md bg-surface-2">
-            <div
-              className="h-6 rounded-r-md transition-[width]"
-              style={{ width: `${runwayPct}%`, background: runway.ok ? "var(--pos)" : "var(--chart-4)" }}
-            />
-          </div>
-          <div className="flex items-start gap-2 text-[12.5px] leading-relaxed text-muted-foreground">
-            {runway.ok ? (
-              <CheckCircle2 className="mt-px size-4 shrink-0 text-[var(--pos)]" aria-hidden />
-            ) : (
-              <AlertTriangle className="mt-px size-4 shrink-0 text-[var(--chart-4)]" aria-hidden />
-            )}
-            {runway.months === undefined ? (
-              <span>
-                <Money n={runway.liquid} currency={currency} /> liquid, and no closed month of living costs
-                to measure it against yet.
+             THE REASON IS NOT OPTIONAL. "Not counted" without "because a price nobody can
+             verify, and staying employed" reads as an oversight somebody will one day helpfully
+             fix. */
+          <div className="flex flex-col gap-1">
+            <p className="flex items-baseline justify-between gap-4 text-base">
+              <span>Employer equity <span className="text-muted-foreground">not counted above</span></span>
+              <span className="text-right text-muted-foreground tnum">
+                {equity.scenario === null
+                  ? equity.withheld ?? "no price on file"
+                  : <Money n={equity.scenario} currency={currency} />}
               </span>
-            ) : (
-            <span>
-              <Money n={runway.liquid} currency={currency} /> liquid covers{" "}
-              <strong className="text-foreground">{runway.months.toFixed(1)} months</strong>.{" "}
-              {runway.ok
-                ? `Above the ${runway.target}-month target.`
-                : <>
-                    Below the {runway.target}-month target — a gap of{" "}
-                    <Money n={Math.max(runway.target * committed - runway.liquid, 0)} currency={currency} />.
-                  </>}
-            </span>
-            )}
-          </div>
-          {/* THE RUNWAY'S FIGURE IS OF WHAT IS KNOWN, and the net-worth notice above says the same of the total:
-              a liquid account with no balance is not in `liquid`, so it is named here too. */}
-          {runway.unvalued.length > 0 && (
-            <p className="text-[12px] leading-relaxed text-muted-foreground">
-              {runway.unvalued.length === 1 ? "One liquid account is" : `${runway.unvalued.length} liquid accounts are`}
-              {" "}not counted in the runway, because no balance is known for{" "}
-              {runway.unvalued.length === 1 ? "it" : "them"}: <NamedList names={runway.unvalued.map((a) => a.name)} />.
             </p>
-          )}
-        </Section>
+            <p className="max-w-[72ch] text-base text-pretty text-muted-foreground">
+              {equity.grants} grant{equity.grants === 1 ? "" : "s"} on file. Left out because the figure
+              rests on a share price you supplied for a company with no market, and most of it is
+              conditional on staying employed.{" "}
+              {equity.realised !== null && (
+                <>What it has paid so far, <Money n={equity.realised} currency={currency} />, is in the total already, as cash.{" "}</>
+              )}
+              {equity.owed !== null && (
+                <><Money n={equity.owed} currency={currency} /> is agreed and not yet paid, so it is in neither figure.{" "}</>
+              )}
+              <Link href="/equity" className={LINK}>Open Equity</Link>
+            </p>
+          </div>
+        )}
+      </Section>
+
+      <div className="grid gap-x-16 gap-y-10 lg:grid-cols-2">
+        {runway.months === undefined ? (
+          <Section title="How long your cash would last">
+            <p data-slot="runway-withheld" className="text-base text-muted-foreground">
+              <Money n={runway.liquid} currency={currency} /> in cash, and no closed month of living costs
+              to measure it against yet.
+            </p>
+            {notCounted}
+          </Section>
+        ) : (
+          <Section
+            title={`Cash covers ${runway.months.toFixed(1)} months`}
+            description={<>At <Money n={committed} currency={currency} /> a month, your typical living costs.</>}
+          >
+            <MonthBlocks covered={runway.months} target={runway.target} />
+            <p className="flex justify-between gap-4 text-base text-muted-foreground">
+              <span>{runway.target} {runway.target === 1 ? "month" : "months"}, your target</span>
+              {runway.ok
+                ? <span><Money n={runway.liquid} currency={currency} /> in cash</span>
+                : <span className={TONE_TEXT.warn}>
+                    <Money n={Math.max(runway.target * committed - runway.liquid, 0)} currency={currency} /> short of it
+                  </span>}
+            </p>
+            {notCounted}
+          </Section>
+        )}
+
+        {mine && (
+          <Section
+            title={mine.yours <= 0
+              ? `The loan is larger than ${mine.name ? `what ${mine.name} is recorded at` : "what your property is recorded at"}`
+              : `${pct(mine.pct, 0)} of ${mine.name ?? "your property"} is yours`}
+            description={<>
+              <Money n={Math.max(mine.yours, 0)} currency={currency} /> of the <Money n={mine.value} currency={currency} />{" "}
+              {mine.atCost ? "it cost" : "it is recorded at"}. The rest is borrowed.
+            </>}
+          >
+            <PartsBar parts={[
+              { key: "yours", label: "Yours", value: Math.max(mine.yours, 0), color: "var(--foreground)", on: "var(--background)" },
+              { key: "owed", label: "Owed", value: mine.owed, color: OTHER_COLOR, on: "var(--on-flow-fixed)" },
+            ]} />
+            <p className="flex justify-between gap-4 text-base text-muted-foreground">
+              <span>Yours</span><span>Owed, <Money n={mine.owed} currency={currency} /></span>
+            </p>
+          </Section>
+        )}
       </div>
 
       {(idle.total > 0 || idle.unrated.length > 0) && (
         <Section
-          title="Idle cash"
-          description={<>Liquid accounts yielding under {pct(1, 0)}, against a {pct(idle.benchmarkRate)} benchmark.</>}
+          title={idle.total > 0
+            ? <><Money n={idle.total} currency={currency} /> in cash earns almost nothing</>
+            : "What your cash earns is not known"}
+          description={idle.total > 0
+            ? <>At {pct(idle.benchmarkRate)} it would earn about <Money n={idle.forgone} currency={currency} /> more a year.</>
+            : undefined}
         >
-          {idle.total > 0 && (
-            <div className="text-[13px] leading-relaxed text-muted-foreground">
-              <strong className="text-foreground"><Money n={idle.total} currency={currency} /></strong> is earning
-              close to nothing, giving up roughly{" "}
-              <strong className="text-[var(--neg)]"><Money n={idle.forgone} currency={currency} />/year</strong>.
-            </div>
-          )}
-          {/* A rate nobody entered is not a rate of zero: these accounts add nothing
-              to the figure above, and the reader is told why and what would change it. */}
-          {idle.unrated.length > 0 && (
-            <div className="text-[13px] leading-relaxed text-muted-foreground">
-              Rate not set for {idle.unrated.map((a) => a.name).join(", ")} (
-              <Money n={idle.unratedTotal} currency={currency} />) — not counted until you enter one.
-            </div>
-          )}
           <RankedBars
             currency={currency}
             rows={idle.accounts.map((a) => ({
-              label: `${a.name}${a.institution ? ` · ${a.institution}` : ""}`,
-              amount: a.balance,
-              color: "var(--chart-4)",
-              meta: `at ${pct(a.interestRate ?? 0)}`,
+              label: `${a.name}${a.institution ? ` · ${a.institutionLabel ?? a.institution}` : ""}`,
+              amount: a.balance, color: OWNED_COLOR.cash.fill, meta: `at ${pct(a.interestRate ?? 0, 2)}`,
             }))}
           />
+          {/* A rate nobody entered is not a rate of zero: these accounts add nothing
+              to the figure above, and the reader is told why and what would change it. */}
+          {idle.unrated.length > 0 && (
+            <p className="max-w-[72ch] text-base text-pretty text-muted-foreground">
+              Rate not set for {idle.unrated.map((a) => a.name).join(", ")} (
+              <Money n={idle.unratedTotal} currency={currency} />), so not counted until you enter one.
+            </p>
+          )}
         </Section>
       )}
 
-      <Section
-        title="Accounts"
-      >
+      <Section title="Accounts">
         {/* `overflow-x-auto`: the cash cell carries a positions line, and a table wider than a
             phone widens the page, which moves the fixed bottom bar (#113 review). */}
         <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-[12.5px]">
+        <table className="w-full border-collapse text-base">
           <thead>
-            <tr className="text-[11.5px] font-medium text-muted-foreground">
-              <th className="border-b border-border px-2.5 py-2 text-left">Account</th>
-              <th className="border-b border-border px-2.5 py-2 text-left">Institution</th>
-              <th className="border-b border-border px-2.5 py-2 text-right">Rate</th>
-              <th className="border-b border-border px-2.5 py-2 text-right">Balance</th>
+            <tr className="text-left text-sm text-muted-foreground">
+              <th className={cn(TH, "pr-4")}>Account</th>
+              <th className={cn(TH, "px-4 max-sm:hidden")}>Institution</th>
+              <th className={cn(TH, "px-4 text-right max-sm:hidden")}>Rate</th>
+              <th className={cn(TH, "pl-4 text-right")}>Balance</th>
             </tr>
           </thead>
           <tbody>
             {groups.map((g) => (
               <Fragment key={g.kind}>
-                <tr className="bg-surface-2 font-bold">
-                  <td className="border-b border-border px-2.5 py-2">{ACCOUNT_KIND_LABEL[g.kind]}</td>
-                  <td className="border-b border-border px-2.5 py-2" />
-                  <td className="border-b border-border px-2.5 py-2" />
+                <tr className="font-semibold">
+                  <td className={cn(TD, "pt-6 pr-4")}>{ACCOUNT_KIND_LABEL[g.kind]}</td>
+                  <td className={cn(TD, "max-sm:hidden")} />
+                  <td className={cn(TD, "max-sm:hidden")} />
                   {/* WHAT NET WORTH COUNTS FOR THE GROUP, in the reporting currency: cash plus the positions
                       its accounts hold. A group with nothing to total withholds, with the reason, rather
                       than printing the zero the cash column alone used to give a brokerage. */}
-                  <td className="border-b border-border px-2.5 py-2 text-right tnum">
+                  <td className={cn(TD, "pt-6 pl-4 text-right tnum")}>
                     {"withheld" in g.total
-                      ? <>—<span className="mt-0.5 block text-[10.5px] font-normal leading-snug text-muted-foreground">{g.total.withheld}</span></>
-                      : <>
+                      ? <Noted note={g.total.withheld}>–</Noted>
+                      : (
+                        <Noted note={g.cashUnknown > 0
+                          && `${g.cashUnknown === 1 ? "one account's cash" : `${g.cashUnknown} accounts' cash`} not known, so not in it`}>
                           <Money n={g.total.value} currency={currency} />
-                          {g.cashUnknown > 0 && (
-                            <span className="mt-0.5 block text-[10.5px] font-normal leading-snug text-muted-foreground">
-                              {g.cashUnknown === 1 ? "one account's cash" : `${g.cashUnknown} accounts' cash`} not known, so not in it
-                            </span>
-                          )}
-                        </>}
+                        </Noted>
+                      )}
                   </td>
                 </tr>
                 {g.items.map(({ account: a, positions, cashKnown }) => (
                   <tr key={a.id}>
-                    <td className="border-b border-border py-2 pr-2.5 pl-6">{a.name}</td>
-                    <td className="border-b border-border px-2.5 py-2 text-muted-foreground">{a.institution ?? "—"}</td>
-                    <td className="border-b border-border px-2.5 py-2 text-right tnum text-muted-foreground">
-                      {a.interestRate != null ? pct(a.interestRate, 2) : "—"}
+                    <td className={cn(TD, "pr-4")}>{a.name}</td>
+                    <td className={cn(TD, "px-4 text-muted-foreground max-sm:hidden")}>{a.institutionLabel ?? a.institution ?? "–"}</td>
+                    <td className={cn(TD, "px-4 text-right tnum text-muted-foreground max-sm:hidden")}>
+                      {a.interestRate != null ? pct(a.interestRate, 2) : "–"}
                     </td>
                     {/* A DASH, NOT A €0: the read model carries a zero for an account
                         nobody has a balance for. A dash with its reason only in a tooltip is the thing
@@ -446,18 +456,19 @@ export function NetWorth({ data, equity, baselineLiving }: {
                         words: `value` is cost basis and `marketValue` is market value, so the line says
                         which basis the positions are on rather than calling a mix "market value". A
                         brokerage with no known cash but positions shows the dash for the cash and the
-                        positions' value under it; the group row above totals both. */}
-                    <td className="border-b border-border px-2.5 py-2 text-right tnum" title={a.balanceWithheld}>
-                      {!cashKnown
-                        ? <>—<span className="mt-0.5 block text-[10.5px] font-normal leading-snug text-muted-foreground">{a.balanceWithheld}</span></>
-                        : <Money n={a.balance} currency={a.currency ?? currency} />}
-                      {positions && (
-                        <span className="mt-0.5 block text-[10.5px] font-normal leading-snug text-muted-foreground">
+                        positions' value beside it; the group row above totals both. */}
+                    <td className={cn(TD, "pl-4 text-right tnum")} title={a.balanceWithheld}>
+                      <Noted note={(!cashKnown || positions) && <>
+                        {positions && <>
                           + <Money n={positions.value} currency={currency} /> in {positions.count}{" "}
                           {positions.count === 1 ? "position" : "positions"}
                           {positions.atCost === 0 ? ", at market" : positions.atCost === positions.count ? ", at cost" : `, ${positions.atCost} at cost`}
-                        </span>
-                      )}
+                        </>}
+                        {!cashKnown && positions && ". "}
+                        {!cashKnown && a.balanceWithheld}
+                      </>}>
+                        {cashKnown ? <Money n={a.balance} currency={a.currency ?? currency} /> : "–"}
+                      </Noted>
                     </td>
                   </tr>
                 ))}
