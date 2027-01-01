@@ -37,7 +37,6 @@ export const STORAGE_TOOLS: Readonly<Record<string, string>> = {
   "scripts/migrate-categories-fk.ts": "Hand-written schema migration of a live SQLite file: gives categories.parent_id its foreign key and the sibling-scoped unique indexes.",
   "scripts/migrate-data.ts": "Copies the existing SQLite history into Postgres, once, and verifies it: reads and writes both engines directly by design.",
   "scripts/migrate-employer-website.ts": "Hand-written schema migration of a live SQLite file (one ALTER on employers), because db:push recreates tables and lost rows.",
-  "scripts/migrate-financing-news.ts": "Hand-written schema migration of a live SQLite file (employers columns and a table), because db:push recreates tables and lost rows.",
   "scripts/migrate-leaver.ts": "Hand-written schema migration of a live SQLite file (employers columns), because db:push recreates tables and lost rows.",
   "scripts/migrate-multitenancy.ts": "Rebuilds a single-tenant SQLite database as a multi-tenant one; it is what creates the user ids an Operation's Actor needs.",
   "scripts/migrate-payout-gross.ts": "Hand-written schema migration of a live SQLite file (payout columns), because db:push recreates tables and lost rows.",
@@ -67,8 +66,6 @@ export const STORAGE_TOOLS: Readonly<Record<string, string>> = {
 };
 
 export const DIAGNOSTICS: Readonly<Record<string, string>> = {
-  "scripts/valuation-check.ts":
-    "Runs on a copy. Calls the valuation task and its validator directly: the Operation around them records spend and stores the result, and this check exists to see the raw reply. Reads only.",
   "scripts/crypto-price-check.ts":
     "Runs on a copy. Prices and measures through Operations (`syncPricesNow`, `getPerformance`) as SYSTEM; keeps two raw SELECTs on the copy and the filename assertion, which need the SQLite client.",
 };

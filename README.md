@@ -53,7 +53,7 @@ your machine, and your financial data stays in your own database.
 - Net worth across bank accounts, brokers, crypto, property and loans
 - Portfolio allocation, dividends, and returns worked out from your actual trades
 - Foreign currencies converted at the rate on the day, not today's
-- Employee equity, pensions, goals and a retirement projection
+- Employee equity and pensions
 
 **Everything else**
 
@@ -74,8 +74,8 @@ because you make decisions on what it tells you. So:
 - "We haven't imported that account" and "you spent nothing" look different on
   screen.
 - All the maths is plain code, so the same data gives the same totals every
-  time. AI can suggest a categorisation rule or a savings goal for you to
-  approve, but it never calculates a figure.
+  time. Khipu never sends your data to an AI model. If you want a model's help,
+  point your own agent at Khipu's API with a token you create.
 
 The longer version is in [what the numbers mean](docs/concepts/what-the-numbers-mean.md).
 
@@ -90,8 +90,8 @@ mkdir -m 700 secrets && openssl rand -hex 24 > secrets/db_password && chmod 644 
 docker compose up -d
 ```
 
-Khipu is now running at <http://localhost:3000>. Open **Sources → Import** and drop
-in a statement from your bank, or connect an account under **Sources →
+Khipu is now running at <http://localhost:3000>. Open **Accounts → Import** and drop
+in a statement from your bank, or connect an account under **Accounts →
 Connections**. The
 [first import guide](docs/getting-started/first-import.md) walks through it.
 
@@ -133,8 +133,6 @@ to:
   server and never leaves it
 - Yahoo Finance, openFIGI and the European Central Bank, for prices and exchange
   rates (only instrument and currency codes are sent)
-- an AI model through OpenRouter, only if you turn the AI features on, and you
-  can read the exact text it would send before you send it
 
 ## More screenshots
 
@@ -142,32 +140,32 @@ to:
   <tr>
     <td width="50%" valign="top"><picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/cashflow-dark.png">
-      <img alt="Cashflow: one month, and where every euro went" src="docs/assets/screenshots/cashflow-light.png">
-    </picture><br><sub><b>Cashflow</b>: one month, and where every euro went</sub></td>
+      <img alt="Cashflow: what the month left over, and where the rest went" src="docs/assets/screenshots/cashflow-light.png">
+    </picture><br><sub><b>Cashflow</b>: what the month left over, and where the rest went</sub></td>
     <td width="50%" valign="top"><picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/portfolio-dark.png">
-      <img alt="Portfolio: allocation, priced to the day" src="docs/assets/screenshots/portfolio-light.png">
-    </picture><br><sub><b>Portfolio</b>: allocation, priced to the day</sub></td>
+      <img alt="Portfolio: what it is worth beside what you paid in" src="docs/assets/screenshots/portfolio-light.png">
+    </picture><br><sub><b>Portfolio</b>: what it is worth beside what you paid in</sub></td>
   </tr>
   <tr>
     <td width="50%" valign="top"><picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/transactions-dark.png">
-      <img alt="Transactions: what is left to sort, one merchant at a time" src="docs/assets/screenshots/transactions-light.png">
-    </picture><br><sub><b>Transactions</b>: what is left to sort, one merchant at a time</sub></td>
-    <td width="50%" valign="top"><picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/insights-dark.png">
-      <img alt="Insights: what is worth acting on, ranked by what it costs you" src="docs/assets/screenshots/insights-light.png">
-    </picture><br><sub><b>Insights</b>: what is worth acting on, ranked by what it costs you</sub></td>
-  </tr>
-  <tr>
+      <img alt="Transactions: what is left to categorise, one merchant at a time" src="docs/assets/screenshots/transactions-light.png">
+    </picture><br><sub><b>Transactions</b>: what is left to categorise, one merchant at a time</sub></td>
     <td width="50%" valign="top"><picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/sources-dark.png">
-      <img alt="Sources: every account, how it arrives and how fresh it is" src="docs/assets/screenshots/sources-light.png">
-    </picture><br><sub><b>Sources</b>: every account, how it arrives and how fresh it is</sub></td>
+      <img alt="Accounts: every account, how it arrives and how fresh it is" src="docs/assets/screenshots/sources-light.png">
+    </picture><br><sub><b>Accounts</b>: every account, how it arrives and how fresh it is</sub></td>
+  </tr>
+  <tr>
     <td width="50%" valign="top"><picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/palette-dark.png">
       <img alt="The command palette: any page, account or search, from the keyboard" src="docs/assets/screenshots/palette-light.png">
     </picture><br><sub><b>The command palette</b>: any page, account or search, from the keyboard</sub></td>
+    <td width="50%" valign="top"><picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/networth-dark.png">
+      <img alt="Net worth: what you own, what you owe, and how soon you could use it" src="docs/assets/screenshots/networth-light.png">
+    </picture><br><sub><b>Net worth</b>: what you own, what you owe, and how soon you could use it</sub></td>
   </tr>
 </table>
 

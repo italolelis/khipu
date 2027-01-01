@@ -8,7 +8,7 @@ import { analysePerformance, reconcilePositions } from "@/lib/performance";
 import { analyseDividends } from "@/lib/dividends";
 import { getProfile, saveProfile } from "@/lib/profile";
 import {
-  createEmployer, createGrant, listEmployers, listGrants, recordNewsCheck,
+  createEmployer, createGrant, listEmployers, listGrants,
 } from "@/lib/equity-records";
 import { summariseGrants } from "@/lib/equity";
 import { ingest } from "@/lib/sources/importer";
@@ -131,11 +131,8 @@ async function seed(userId: string, opts: {
   ]);
 
   await scope.store.budgets.set(categoryId, opts.spend);
-  /* FUNDED FROM THIS USER'S OWN ACCOUNT, so the isolation claim covers the link
-     and not only the Goal. Progress is read through `goal_funding`, which is a
-     second table a leak could cross. */
-  const goal = await scope.store.goals.create({ name: "Buffer", target: 1000 });
-  await scope.store.goals.setFunding(goal.id, [accountId]);
+  /* A Reported pension, which net worth counts: one more table a leak could cross. */
+  await scope.store.pensions.upsert({ id: crypto.randomUUID(), name: "Policy", currentValue: opts.balance });
 }
 
 await makeUser(ALICE, "alice@example.invalid", "Alice");
@@ -165,7 +162,8 @@ test("getFinanceData returns only the caller's rows", async () => {
   assert.equal(d.budgets[0]!.monthly, 3);
   assert.equal(d.oneOffs.length, 1);
   assert.equal(d.oneOffs[0]!.amount, 11);
-  assert.equal(d.goals.length, 1);
+  assert.equal(d.pensions.length, 1);
+  assert.equal(d.pensions[0]!.currentValue, 7);
 });
 
 test("getDbStats counts only the caller's rows", async () => {
@@ -327,26 +325,6 @@ test("equity is per user, and one reader's grants are invisible to another", asy
     employerId: aliceEmployer, kind: "vsop", units: 1,
     grantedOn: "2024-03-01", currency: "EUR",
   })), /No such employer/);
-
-  /* FINANCING NEWS TOO, AND THIS IS WHY THE GATE IS A TEST. `financing_events`
-     is a third table of one person's employment history, and its rows are joined
-     into the employer list by a separate query — the exact shape that gets a
-     `user_id` predicate everywhere except the one place added last.
-
-     A LEAK HERE NAMES A COMPANY, which is worse than a number: it tells one
-     reader which employer another reader is watching for funding rounds. */
-  (await recordNewsCheck(alice, aliceEmployer, [{
-    event: "Series C", on: "2026-03-12", url: "https://example.invalid/alice",
-    source: "Acme announced a Series C.", valuation: null, valuationCurrency: null,
-  }], "2026-06-01"));
-
-  const after = (await listEmployers(bob));
-  assert.deepEqual(after[0]!.news.events, [], "Alice's article is on Bob's employer");
-  assert.equal(after[0]!.news.checkedAt, null, "and her check is dated on his row");
-
-  // And the write refuses another user's employer rather than writing to it.
-  await assert.rejects(async () => (await recordNewsCheck(bob, aliceEmployer, [], "2026-06-01")),
-    /No such employer/);
 });
 
 test("a delete scoped to one user leaves the other intact", async () => {
@@ -639,40 +617,9 @@ test("one user's model Rules never appear in another's Needs review, and cannot 
   assert.equal((await alice.store.rules.find(saved.rule.id))!.confirmed, false);
 });
 
-test("one reader's Work expenses are invisible to another, and a Transaction that is not yours cannot carry one (#58)", async () => {
-  const { markWorkExpense, undoWorkExpense, listWorkExpenses } = await import("@/services/work-expenses");
-  const { listTransactions } = await import("@/services/transactions");
-  const { sessionContext } = await import("@/services/operation");
-  const a = sessionContext(alice);
-  const b = sessionContext(bob);
-  const alicesPurchase = (await listTransactions(a, { filter: { direction: "out" }, limit: 1 })).rows[0]!;
-  /* A purchase can only be marked in a year that has a pack, so Alice's year is recorded as a German one. */
-  const { setTaxResidence } = await import("@/services/tax");
-  await setTaxResidence(a, { year: Number(alicesPurchase.date.slice(0, 4)), country: "DE", changedResidence: false });
-  await markWorkExpense(a, { transactionId: alicesPurchase.id, itemKind: "computer-hardware", workShare: 0.5 });
-
-  /* Bob cannot list it, see its marker, undo it, or mark Alice's payment himself. */
-  assert.equal((await listWorkExpenses(b, { year: 2024 })).total, 0, "Alice's Work expense is in Bob's year");
-  assert.ok((await listTransactions(b, { filter: {} })).rows.every((r) => r.workExpenseYear === null));
-  await assert.rejects(undoWorkExpense(b, { transactionId: alicesPurchase.id }), /not a Work expense/);
-  await assert.rejects(
-    markWorkExpense(b, { transactionId: alicesPurchase.id, itemKind: "furniture", workShare: 1 }), /No such transaction/,
-  );
-  /* THE STORE REFUSES TOO, not only the Service: `transaction_id` is a key into a table every reader shares. */
-  await assert.rejects(
-    bob.store.workExpenses.save({
-      transactionId: alicesPurchase.id, year: 2024, state: "confirmed", itemKind: "x", formLine: null, workShare: 1,
-      usefulLifeYears: null, author: "READER", basis: null, runId: null, setAt: "2024-04-01T00:00:00.000Z",
-    }),
-    /not yours/,
-  );
-  assert.equal((await listWorkExpenses(a, { year: 2024 })).total, 1, "Alice's own is untouched");
-  await undoWorkExpense(a, { transactionId: alicesPurchase.id });
-});
-
 test("one reader's Aggregator application, Consents and consent states are invisible to another (#79)", async () => {
-  /* ALICE has the whole arrangement; BOB has nothing. Every read is then run as Bob. The same shape
-     as the Work expense case above, through `scope.store` because the Operations that use these
+  /* ALICE has the whole arrangement; BOB has nothing. Every read is then run as Bob. Through
+     `scope.store` because the Operations that use these
      arrive in #80 to #82. `aggregator-store.test.ts` covers the dialect; this is the gate. */
   const NOW = 1_800_000_000;
   const aliceState = `alice-state-${ALICE}-${Date.now()}`;

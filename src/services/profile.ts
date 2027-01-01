@@ -30,11 +30,11 @@
 import {
   getProfile as readProfile, saveProfile, type Profile, type ProfilePatch,
 } from "@/lib/profile";
-import { AUTO_RULE_CONFIDENCES, type RailState } from "@/lib/preferences";
+import type { RailState } from "@/lib/preferences";
 import { OCCUPATION_MAX } from "@/lib/profile-cards";
 import { COMMON_CURRENCIES } from "@/lib/money/common-currencies";
 import { currencyName } from "@/lib/money/currency";
-import { GENERIC, JURISDICTIONS } from "@/lib/tax/registry";
+import { countryOptions, isCountry, NO_COUNTRY } from "@/lib/countries";
 import { defineOperation, OperationRefused, type Ctx } from "./operation";
 
 export type { Profile, ProfilePatch };
@@ -65,25 +65,16 @@ function check(patch: ProfilePatch): void {
   if (patch.occupation != null && patch.occupation.trim().length > OCCUPATION_MAX) {
     throw new OperationRefused(`An occupation is at most ${OCCUPATION_MAX} characters.`);
   }
-  if (patch.marginalRateSource !== undefined && !["derived", "manual"].includes(patch.marginalRateSource)) {
-    throw new OperationRefused("marginalRateSource is derived or manual.");
-  }
-  if (patch.marginalRateSource === "manual") {
-    const r = patch.marginalRate;
-    if (r != null && (!Number.isFinite(r) || r < 0 || r > 100)) {
-      throw new OperationRefused("Marginal rate must be between 0 and 100.");
-    }
-  }
   for (const [key, value] of Object.entries(patch.preferences ?? {})) {
     if (typeof value === "number" && !Number.isFinite(value)) {
       throw new OperationRefused(`${key} must be a finite number.`);
     }
   }
   const p = patch.preferences;
-  /* THE RETIREMENT PLAN IS REFUSED HERE, NOT LEFT TO THE PROJECTION: `projectPot` refuses a
-     bad date or rate at read time, but by then it is stored, shown back as the reader's
-     plan, and read by the horizon too. The ranges are the ones the projection and the
-     shortfall already refuse. The date is checked as a real day ("2026-02-30" has the
+  /* THE RETIREMENT PLAN IS REFUSED HERE, ON THE WAY IN: a bad date or rate, once stored,
+     is shown back as the reader's plan and read by the horizon too. The projection that
+     first refused these left core with Goals (#173); the fields and their ranges stayed,
+     because a later feature will read them. The date is checked as a real day ("2026-02-30" has the
      shape and is not one); empty means none. */
   if (p?.retirementDate !== undefined && p.retirementDate !== "") {
     const d = p.retirementDate;
@@ -107,9 +98,6 @@ function check(patch: ProfilePatch): void {
   }
   if (p?.sidebar !== undefined && !RAIL.includes(p.sidebar)) {
     throw new OperationRefused(`sidebar is one of ${RAIL.join(", ")}.`);
-  }
-  if (p?.autoRuleConfidence !== undefined && !AUTO_RULE_CONFIDENCES.includes(p.autoRuleConfidence)) {
-    throw new OperationRefused(`autoRuleConfidence is one of ${AUTO_RULE_CONFIDENCES.join(", ")}.`);
   }
   if (p?.dateFormat !== undefined && !DATES.includes(p.dateFormat)) {
     throw new OperationRefused(`dateFormat is one of ${DATES.join(", ")}.`);
@@ -165,7 +153,7 @@ export const setRailState = defineOperation({
 export type FirstRun = {
   needed: boolean;
   currencies: ReadonlyArray<{ code: string; name: string }>;
-  /** What the tax packs declare, plus the honest "Somewhere else". `XX` is the fallback. */
+  /** Every country, then the honest "Somewhere else" (`NO_COUNTRY`), which stores no residence. */
   countries: ReadonlyArray<{ code: string; name: string }>;
 };
 
@@ -179,14 +167,11 @@ export const getFirstRun = defineOperation({
   run: async (ctx: Ctx, _input: void): Promise<FirstRun> => ({
     needed: (await ctx.scope.store.meta.read()) === undefined,
     currencies: COMMON_CURRENCIES.map((code) => ({ code, name: currencyName(code) })),
-    countries: [
-      ...JURISDICTIONS.map((j) => ({ code: j.code, name: j.name })),
-      { code: GENERIC.code, name: SOMEWHERE_ELSE },
-    ],
+    countries: [...countryOptions(), { code: NO_COUNTRY, name: SOMEWHERE_ELSE }],
   }),
 });
 
-/** Save the two answers. Somewhere else (`XX`) stores no residence, so Khipu says nothing about tax. */
+/** Save the two answers. Somewhere else (`XX`) stores no residence. */
 export const completeFirstRun = defineOperation({
   name: "completeFirstRun",
   permission: "khipu.profile.write",
@@ -197,11 +182,11 @@ export const completeFirstRun = defineOperation({
     if (!COMMON_CURRENCIES.includes(input.currency)) {
       throw new OperationRefused("Pick a currency from the list.");
     }
-    const known = input.country === GENERIC.code || JURISDICTIONS.some((j) => j.code === input.country);
+    const known = input.country === NO_COUNTRY || isCountry(input.country);
     if (!known) throw new OperationRefused("Pick a country from the list, or Somewhere else.");
     const profile = await saveProfile(ctx.scope, {
       currency: input.currency,
-      residence: input.country === GENERIC.code ? null : input.country,
+      residence: input.country === NO_COUNTRY ? null : input.country,
     });
     return { profile };
   },

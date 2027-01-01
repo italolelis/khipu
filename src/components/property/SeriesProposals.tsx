@@ -70,20 +70,20 @@ export function SeriesProposals({
             className="flex flex-wrap items-start gap-x-3 gap-y-2 border-b border-border pb-3 last:border-0 last:pb-0"
           >
             <div className="min-w-0 flex-1">
-              <p className="text-[13px] font-medium">{p.name}</p>
-              <p className="mt-0.5 text-[11.5px] text-muted-foreground">
+              <p className="text-base font-medium">{p.name}</p>
+              <p className="mt-0.5 text-sm text-muted-foreground">
                 {p.charges.length} payments, <Dt iso={p.first} /> to <Dt iso={p.last} /> · latest{" "}
                 <Money n={p.latestAmount} currency={p.currency} /> · next about <Dt iso={p.nextDue} />
               </p>
 
-              <p className="mt-1 text-[11.5px] text-muted-foreground">
+              <p className="mt-1 text-sm text-muted-foreground">
                 {p.indexed
                   ? `Rising about ${p.impliedRatePct}% ${p.every} — measured from these payments, so check it against the contract.`
                   : "The amount has not moved, so this is a fixed plan rather than an indexed one."}
               </p>
 
               {p.excluded.length > 0 && (
-                <p className="mt-1 text-[11.5px] text-[var(--warn)]">
+                <p className="mt-1 text-sm text-[var(--warn)]">
                   {p.excluded.length === 1 ? "One payment is" : `${p.excluded.length} payments are`}{" "}
                   far off this level and left out —{" "}
                   {p.excluded.map((c, i) => (
@@ -100,7 +100,7 @@ export function SeriesProposals({
                     type="button"
                     onClick={() => setKinds((prev) => ({ ...prev, [p.key]: k }))}
                     aria-pressed={kind === k}
-                    className={`cursor-pointer rounded-md border px-2 py-1 text-[11.5px] ${
+                    className={`cursor-pointer rounded-md border px-2 py-1 text-sm ${
                       kind === k
                         ? "border-[var(--brand)] text-foreground"
                         : "border-border text-muted-foreground"

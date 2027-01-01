@@ -43,11 +43,10 @@ import { slugOf as slug } from "@/lib/category-tree";
 import { financeSchema } from "@/lib/schema";
 import { importReading, type ImportReading } from "@/lib/imports";
 import { invalidate } from "@/lib/cache";
-import { sortAfterSync } from "./ai";
-import { refreshAdviceAfterSync } from "@/lib/ai/advice";
+import { recordHealthScore } from "@/lib/health-score-read";
 import { ingest, planImport, type ImportPlan } from "@/lib/sources/importer";
 import { ADAPTERS, detectAdapter, getAdapter } from "@/lib/sources/registry";
-import { isFileAdapter, type SourceAdapter } from "@/lib/sources/types";
+import { isFileAdapter, type FileSourceAdapter, type StatementFormat } from "@/lib/sources/types";
 import { bunqCryptoAdapter, parseBunqCryptoTrades } from "@/lib/sources/adapters/bunq-crypto";
 import { importCryptoTrades } from "@/lib/sources/crypto/import";
 import { encodeWarnings, gradeWarnings } from "@/lib/sources/warnings";
@@ -68,6 +67,7 @@ const nowSeconds = () => Math.floor(Date.now() / 1000);
 
 export type FileSourceChoice = {
   id: string; name: string; kind: string; setupHint: string;
+  formats: readonly StatementFormat[];
   template?: { href: string; fileName: string; label: string };
 };
 
@@ -106,8 +106,25 @@ export const getImportPage = defineOperation({
     // Plain data crosses to the view: an adapter carries functions, which cannot.
     sources: ADAPTERS.filter(isFileAdapter).map((a) => ({
       id: a.id, name: a.name, kind: a.kind, setupHint: a.setupHint ?? "", template: a.template,
+      formats: a.formats,
     })),
   }),
+});
+
+/** A Source whose Statements can be uploaded, as an app's import screen needs it (#196). */
+export type StatementInstitution = {
+  id: string; name: string; country: string | null; formats: readonly StatementFormat[];
+};
+
+/** The adapter registry read back: what can be uploaded, before anything fails. */
+export const listStatementInstitutions = defineOperation({
+  name: "listStatementInstitutions",
+  permission: "khipu.imports.read",
+  kind: "read",
+  run: async (_ctx: Ctx, _input: void): Promise<StatementInstitution[]> =>
+    ADAPTERS.filter(isFileAdapter).map((a) => ({
+      id: a.id, name: a.name, country: a.country, formats: a.formats,
+    })),
 });
 
 /** Delete this user's expired Staged Imports. Outside any transaction on purpose; see the header. */
@@ -145,8 +162,8 @@ export const getStagedImport = defineOperation({
 /* ------------------------------- reading a file --------------------------- */
 
 type Parsed = {
-  adapter: SourceAdapter & Required<Pick<SourceAdapter, "parse">>;
-  result: Awaited<ReturnType<NonNullable<SourceAdapter["parse"]>>>;
+  adapter: FileSourceAdapter;
+  result: Awaited<ReturnType<FileSourceAdapter["parse"]>>;
 };
 
 const asBuffer = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.byteLength);
@@ -332,8 +349,7 @@ export async function commitStagedImport(
   try {
     const out = await applyStagedImport(ctx, input, options);
     if (!options.dryRun) {
-      await refreshAdviceAfterSync(ctx.scope);
-      sortAfterSync(ctx);
+      await recordHealthScore(ctx.scope, "sync");
     }
     return out;
   } finally {
@@ -408,7 +424,8 @@ function cryptoMessage(r: NonNullable<ImportPlan["crypto"]>): string {
 
    `npm run seed` reads the aggregate JSON that predates the database and
    upserts it: meta, accounts and their balances, the category order, periods
-   and their lines, one-offs, budgets, holdings, goals and pensions. It was a
+   and their lines, one-offs, budgets, holdings and pensions (a file's goals
+   are ignored since Goals left core, #173). It was a
    script writing through `scope.store` directly; it is an Operation now so a
    script is no different from any other driving adapter — it names an Actor
    (SYSTEM) and leaves an audit row.
@@ -417,8 +434,8 @@ function cryptoMessage(r: NonNullable<ImportPlan["crypto"]>): string {
    create-or-find, so running it twice is a no-op rather than a duplication.
 
    ONE UNIT OF WORK NOW, WHERE THE SCRIPT HAD TWO. The script resolved the
-   Categories before opening its transaction and wrote holdings, goals and
-   pensions after it, and its comment calls that split a recorded gap rather
+   Categories before opening its transaction and wrote holdings and pensions
+   after it, and its comment calls that split a recorded gap rather
    than a design. The wrapper's transaction covers all of it: a seed that fails
    half way leaves nothing behind, which is strictly the property a seed wants.
    Nothing here relies on a Category surviving a failed seed.
@@ -462,7 +479,7 @@ export const seedFromDashboardFile = defineOperation<{ raw: unknown; fileName: s
     // `owner` lives on the identity (users.name); `ensure` writes only a supplied field.
     if (d.meta.owner) await scope.store.users.ensure({ name: d.meta.owner });
     await scope.store.meta.save({
-      currency: d.meta.currency, marginalRate: d.meta.marginalRate,
+      currency: d.meta.currency,
       updatedAt: d.meta.updatedAt,
     });
 
@@ -567,7 +584,6 @@ export const seedFromDashboardFile = defineOperation<{ raw: unknown; fileName: s
        `debt` figure and a stored `principal`, and inventing a contract date, a
        cost breakdown and a lender per row from a snapshot would fabricate a
        purchase. They are entered, or proposed from transactions. */
-    for (const g of d.goals) { await scope.store.goals.upsert(g); bump("goals"); }
     for (const p of d.pensions) { await scope.store.pensions.upsert(p); bump("pensions"); }
 
     /* THE IMPORT RECORD, LAST, ONCE EVERY COUNT IS FINAL. */

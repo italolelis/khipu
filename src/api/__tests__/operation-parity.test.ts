@@ -3,17 +3,21 @@ import { test } from "node:test";
 import { globSync, readFileSync } from "node:fs";
 import ts from "typescript";
 import { loadSpec, METHODS } from "@/api/spec";
+import { APP_SESSION_OPERATIONS } from "@/services/operation";
 
 /* ---------------------------------------------------------------------------
    THE OPERATIONS NO TOKEN CAN CALL, AND WHY (ADR-0010 § "Operations no token can
    call"). The ADR says they "are left out of the spec, and the parity test names
    each one with its reason". This is that test.
 
-   IT READS BOTH WAYS. A Service Operation declared `sessionOnly` must be on the
-   list below with a reason, so a new one cannot slip in unexplained; an entry
-   here must still be a real `sessionOnly` Operation, so a reason cannot outlive
-   what it explains; and none of them may be an `operationId` in the spec, so the
-   one place a token would learn the route exists never names it.
+   THE EXCEPTION IS APP_SESSION (ADR-0045): the few an App Session, and no other
+   bearer, may call. Those are in the spec, marked with the `appSession` scheme.
+
+   IT READS BOTH WAYS. A Service Operation declared `sessionOnly` must be on one of
+   the two lists below with a reason, so a new one cannot slip in unexplained; an
+   entry here must still be a real `sessionOnly` Operation, so a reason cannot outlive
+   what it explains; and no route may reach a WITHHELD one, so the one place a token
+   would learn the route exists never names it.
 
    WHAT IT DOES NOT CLAIM: that every other Operation is in the spec. Page-only
    reads (the Import screen's data, the app bar's job feed) are Operations that an
@@ -28,12 +32,16 @@ const WITHHELD: Record<string, string> = {
   listTokenChanges: "What a token changed: shown to the signed-in owner when deciding to revoke it.",
   revokeAllTokens:
     "Revoking every token at once: run by the account-security changes (ADR-0040), and a stolen token must not be able to lock its owner's other tokens out.",
-  saveConnection:
-    "Storing a Connection's credentials: a bank password handed to an agent passes through a model's context, and a stolen token must not be able to replace the key a sync runs on.",
-  connectOpenRouter:
-    "Storing the OpenRouter key: the AI provider's credential, which an agent must not be able to replace or read back through a model's context.",
-  saveOpenRouterKey:
-    "Storing a verified OpenRouter key: the write half of `connectOpenRouter`, refused to every token for the same reason, so a stolen one cannot replace the key a model call runs on.",
+  authorizeAppSession:
+    "Letting a native app in (ADR-0045): it mints a credential that holds every Permission for 90 days, so a stolen token must not be able to turn itself into one.",
+  createAppSession:
+    "Exchanging a sign-in code for an App Session: the token endpoint runs it as SYSTEM on the proof it was sent, and a bearer has no code of its own to exchange.",
+  endReusedAppSession:
+    "Ending an App Session whose token was presented twice: Khipu's own reaction to a copied credential, run by the token endpoint, and a stolen token must not be able to sign its owner's devices out.",
+  listAppSessions:
+    "Listing signed-in devices: the inventory a thief would use to choose which device to sign out, shown to the owner on the web.",
+  endAppSession:
+    "Signing another device out: a stolen phone or token must not be able to lock its owner out. An App Session ends only itself, with `endOwnAppSession`.",
   generateBankApplicationKey:
     "Making the bank-connections key: the private half is stored sealed and is the master credential every bank read is signed with, and a stolen token must not be able to be the one that decides which key that is.",
   rotateBankApplicationKey:
@@ -42,8 +50,6 @@ const WITHHELD: Record<string, string> = {
     "Removing the bank-connections application: it destroys the sealed key and ends every bank session at the vendor, a lock-out stronger than rotating the key, so a stolen token must not be able to do it.",
   storeBankApplicationKey:
     "Storing a freshly sealed bank-connections key: the write half of generate and rotate, refused to every token for the same reason, so it cannot be called with a key the caller chose.",
-  connectSource:
-    "Connecting a Source: tests and stores credentials, so it is `saveConnection`'s caller and is refused before the bank is contacted, or a token could probe credentials against it.",
   accountOverview:
     "Reading the account: it lists the enrolled second factors and identities, the inventory a thief would use to choose what to attack, and it needs the session's own Auth0 subject, which a token does not have.",
   changeName:
@@ -72,13 +78,32 @@ const WITHHELD: Record<string, string> = {
     "Recording an account change Auth0 has accepted: it is the local half of the five account Operations above and is refused to a token for the same reason, so it cannot be used to forge the audit trail of one.",
 };
 
+/* THE ONES AN APP SESSION MAY CALL TOO, each with why a PAT may not and an app may. The
+   keys must equal `APP_SESSION_OPERATIONS`, so adding to that list means writing the
+   reason here. */
+const APP_SESSION: Record<string, string> = {
+  connectSource:
+    "Connecting a Source: a bank password handed to an agent passes through a model's context, while the reader types it into the app themselves. Any other token is refused before the bank is contacted, or it could probe credentials against it.",
+  saveConnection:
+    "Storing a Connection's credentials: the write half of `connectSource`, which calls it as the same Actor. A stolen PAT must not be able to replace the key a sync runs on.",
+  startBankConsent:
+    "Asking the reader's bank for permission: its answer is an address the reader must open and approve at the bank themselves. An agent could only hand it over, and a stolen PAT could send its owner a genuine bank page they never asked for. The app opens it in the reader's hand.",
+  completeBankConsent:
+    "Finishing a permission: it stores the Consent every later read of that bank rests on, with the code the bank gave the reader. That code comes back to the browser or the app the reader approved from, and never to an agent.",
+};
+/* Listed only because a listed Operation calls them; they have no route of their own. */
+const NO_ROUTE = ["saveConnection"];
+
 /* ADR-0010 NAMES THREE GROUPS no token may call, and `sessionOnly` is for those and
-   nothing else. Every WITHHELD entry is filed under one, and the test below refuses
+   nothing else. Every entry of either list is filed under one, and the test below refuses
    an entry with none: "a screen's composition" is not a reason a token cannot read
    it, only a reason nobody built the route, and that belongs on UI_ONLY. */
 const GROUPS: Record<string, "token management" | "Auth0 account security" | "credential storage"> = {
   createToken: "token management", listTokens: "token management", revokeToken: "token management",
   listTokenChanges: "token management", revokeAllTokens: "token management",
+  authorizeAppSession: "token management", createAppSession: "token management",
+  endReusedAppSession: "token management",
+  listAppSessions: "token management", endAppSession: "token management",
   signOutEverywhere: "Auth0 account security",
   accountOverview: "Auth0 account security", changeName: "Auth0 account security",
   changeEmail: "Auth0 account security", requestPasswordReset: "Auth0 account security",
@@ -87,15 +112,17 @@ const GROUPS: Record<string, "token management" | "Auth0 account security" | "cr
   signInMethods: "Auth0 account security", removeSignInMethod: "Auth0 account security",
   recordPasskeyAdded: "Auth0 account security", startGoogleLink: "Auth0 account security",
   completeGoogleLink: "Auth0 account security",
-  saveConnection: "credential storage", connectOpenRouter: "credential storage", connectSource: "credential storage",
-  saveOpenRouterKey: "credential storage",
+  saveConnection: "credential storage", connectSource: "credential storage",
+  startBankConsent: "credential storage", completeBankConsent: "credential storage",
   generateBankApplicationKey: "credential storage", rotateBankApplicationKey: "credential storage",
   removeBankApplication: "credential storage",
   storeBankApplicationKey: "credential storage",
 };
 
-test("EVERY WITHHELD ENTRY NAMES ONE OF ADR-0010'S THREE GROUPS", () => {
-  assert.deepEqual(Object.keys(GROUPS).sort(), Object.keys(WITHHELD).sort());
+const SESSION_ONLY = { ...WITHHELD, ...APP_SESSION };
+
+test("EVERY SESSION-ONLY ENTRY NAMES ONE OF ADR-0010'S THREE GROUPS", () => {
+  assert.deepEqual(Object.keys(GROUPS).sort(), Object.keys(SESSION_ONLY).sort());
 });
 
 type Declared = { operationName?: unknown; sessionOnly?: unknown };
@@ -119,20 +146,64 @@ test("EVERY sessionOnly OPERATION IS NAMED WITH ITS REASON, AND EVERY REASON NAM
   const ops = await declared();
   assert.ok(ops.has("listJobs") && ops.has("requestSync"), "the check did not see the Services it exists to audit");
   const sessionOnly = [...ops].filter(([, only]) => only).map(([name]) => name).sort();
-  assert.deepEqual(sessionOnly, Object.keys(WITHHELD).sort());
-  for (const [name, why] of Object.entries(WITHHELD)) assert.ok(why.length > 30, `${name} has no real reason`);
+  assert.deepEqual(sessionOnly, Object.keys(SESSION_ONLY).sort());
+  for (const [name, why] of Object.entries(SESSION_ONLY)) assert.ok(why.length > 30, `${name} has no real reason`);
 });
 
-test("NO sessionOnly OPERATION IS IN THE SPEC", async () => {
-  const ids = new Set<string>();
-  for (const item of Object.values(loadSpec().paths)) {
-    for (const m of METHODS) { const id = item[m]?.operationId; if (id) ids.add(id); }
+test("THE SERVICE'S LIST FOR APP SESSIONS IS THE ONE WITH REASONS HERE", () => {
+  assert.deepEqual([...APP_SESSION_OPERATIONS].sort(), Object.keys(APP_SESSION).sort());
+  for (const name of Object.keys(APP_SESSION)) assert.equal(name in WITHHELD, false, `${name} is on both lists`);
+});
+
+/**
+ * How the spec's routes break the rule for Session-only Operations; [] when they do not.
+ * BY WHAT THE HANDLER CALLS, not by `operationId` alone: a handler named for its
+ * resource can call a Session-only Operation of another name.
+ */
+export function sessionOnlyProblems(
+  routes: { id: string; security: unknown; operations: string[] }[], ops: OpInfo,
+): string[] {
+  const problems: string[] = [];
+  for (const r of routes) {
+    const only = r.operations.map((e) => ops.get(e)).filter((o) => o?.sessionOnly).map((o) => o!.name);
+    if (r.id in SESSION_ONLY && !only.includes(r.id)) only.push(r.id);
+    for (const name of only) {
+      if (!(name in APP_SESSION)) problems.push(`${r.id} is in the spec and reaches ${name}, which no token may call`);
+    }
+    const marked = JSON.stringify(r.security) === JSON.stringify([{ appSession: [] }]);
+    if (marked !== only.length > 0) {
+      problems.push(marked ? `${r.id} is marked appSession and reaches nothing Session-only`
+        : `${r.id} reaches ${only.join(", ")} and is not marked appSession alone`);
+    }
   }
+  return problems;
+}
+
+function specRoutes() {
+  const calls = new Map(globSync("src/api/handlers/*.ts")
+    .flatMap((f) => callsOf(f, readFileSync(f, "utf8"), false)).map((h) => [h.action, h.operations]));
+  return Object.values(loadSpec().paths).flatMap((item) => METHODS.flatMap((m) => {
+    const op = item[m];
+    return op ? [{ id: op.operationId, security: op.security, operations: calls.get(op.operationId) ?? [] }] : [];
+  }));
+}
+
+test("THE ONLY sessionOnly OPERATIONS IN THE SPEC ARE THE LISTED ONES, MARKED FOR AN APP SESSION ALONE", async () => {
+  const routes = specRoutes();
+  const ids = new Set(routes.map((r) => r.id));
   assert.ok(ids.size > 20 && ids.has("createSync"), "the spec read looks empty");
-  for (const name of Object.keys(WITHHELD)) assert.equal(ids.has(name), false, `${name} is in the spec`);
-  for (const [name, only] of await declared()) {
-    if (ids.has(name)) assert.equal(only, false, `${name} is in the spec and is sessionOnly`);
-  }
+  const ops = await operationsByExport();
+  assert.deepEqual(sessionOnlyProblems(routes, ops), []);
+  assert.deepEqual(Object.keys(APP_SESSION).filter((name) => !ids.has(name)), NO_ROUTE);
+
+  /* And it can fail, each way round. */
+  const app = [{ appSession: [] }], bearer = [{ bearerAuth: ["khipu.sources.write"] }];
+  const route = (id: string, security: unknown, operations = [id]) => sessionOnlyProblems([{ id, security, operations }], ops).join();
+  assert.match(route("listTokens", app), /no token may call/);
+  assert.match(route("createThing", app, ["createToken"]), /reaches createToken, which no token may call/);
+  assert.match(route("connectSource", bearer), /not marked appSession alone/);
+  assert.match(route("connectSource", [...bearer, ...app]), /not marked appSession alone/);
+  assert.match(route("listConnections", app), /reaches nothing Session-only/);
 });
 
 /* ---------------------------------------------------------------------------
@@ -155,28 +226,18 @@ test("NO sessionOnly OPERATION IS IN THE SPEC", async () => {
 --------------------------------------------------------------------------- */
 
 const UI_ONLY: Record<string, string> = {
-  getOverview: "The overview screen's composition of every gauge, chart and the health score. What an agent needs from it is served: the ranked signals by `GET /signals`, runway and idle cash by `GET /cash-position`, and the rest by the feature reads, each with its own Permission.",
-  getMoneyFlow: "The overview's money flow over a timeframe the screen's picker chose, with the picker's calendar: a composition for one control. An agent reads the same months from `GET /cashflow-months` and each month from `GET /cashflow-months/{month}`.",
   getFrame: "The dashboard chrome's counts behind the Sync button, the profile and the command palette's account names: layout data with no figure an agent cannot read from the feature reads (`GET /profile`, `GET /jobs`).",
-  getOnboarding: "Where a new reader is in setup, as the checklist screen draws it: every step is a fact an agent reads from the feature resources.",
-  getInsights: "The insights screen's composition of the signals, the cached advice and whether a model is connected: the API serves the parts, `GET /signals` and `GET /advice`.",
   getSettings: "One Settings panel's composition of connections, AI configuration or profile: each part has its own resource and Permission, and a token must not read the credential list through a screen's composition.",
   getRulesPage: "The Categories and rules tab's composition of the categories, the rules in the order they apply and the transaction count: an agent reads each from its own resource (`GET /categories`, `GET /rules`) with its own Permission.",
-  resolveHeldProposals: "Approve or dismiss the patterns a sort held back, as Needs review lists them. An agent already has the proposals in the sorting's reply and writes a chosen one with `acceptRuleProposals`; the held list is the screen's memory of that reply.",
   dismissFinishedJobs: "The app bar's clear-all, a UI convenience; an agent dismisses a job by id with `dismissJob`.",
   setSubscriptionKind: "A named patch of `updateSubscription` (kind only), kept as its own Operation so the audit row says what the screen's control did; an API caller sends the patch.",
   endSubscription: "A named patch of `updateSubscription` (an end date), kept separate so the audit row reads as a cancellation; an API caller sends the patch.",
   reviveSubscription: "A named patch of `updateSubscription` (clear the end date), kept separate so the audit row reads as a revival; an API caller sends the patch.",
   listRuleCategories: "The rule editor's dropdown: the same categories `getCategories` returns, in the shape one control wants, with a different Permission (rules.read).",
-  saveResearchedValuation: "Records a model's estimate as method `model` after the screen showed it to the owner. The API's valuation research ends in the owner's own `saveValuation`; a token must not be able to write a model-method figure.",
-  getGoalSuggestionsPanel: "The Goals screen Assist: the stored suggestions, whether a model key exists and the sentence for why a press would be refused. The API serves the parts: GET /goal-suggestions, and a refusal on POST /goal-suggestions.",
-  acceptGoalSuggestion: "The one click that creates a Goal from a suggestion, built from the candidate as Khipu computes it now. An API caller is the owner and creates the Goal it wants with `POST /goals`, reading the candidates from `GET /goal-suggestions`; this Operation exists so the screen cannot create a figure that has gone stale.",
   completeFirstRun: "The two questions a new person answers before any page: currency and country. An API caller is the owner and sets both with `PATCH /profile`; this Operation exists so the first-run screen can refuse a country no tax pack declares.",
-  getTransactionFiling: "The transaction drawer's one-row composition: how a row is filed and why, and how many of its merchant's rows share its Category. An agent reads the row from `GET /transactions`, the Rules from `GET /rules`, and previews a change with `POST /transactions/{id}/categorisations?dry_run=true`.",
   setRailState: "Remembers whether the sidebar rail is collapsed: a browser-session preference with no figure behind it and nothing an agent can use.",
   switchBankToConnection: "Moves bunq from its API to the bank connection: irreversible, made after reading five conditions on the screen, and followed by revoking a key in another application. The Operation refuses unless every condition holds, so an agent could add nothing but the click, which is the reader's.",
   confirmBankKeyRevoked: "Ends the reminder to revoke the retired API key in the bunq app. Only the reader knows whether they did, in an application an agent cannot see.",
-  startBankConsent: "Starts a permission at the reader's bank: its answer is a URL the reader must open in their own browser, sign in at the bank and return through the callback under their session. An agent could only hand the URL to the owner, who starts it from Settings; the banks and their state are served by `GET /banks` and `GET /bank-connections`.",
   /* --- #160 --- */
   getWrappedShare: "The PNG behind Wrapped's share sheet, for the reader's own device share sheet, clipboard or download: an agent has no share sheet, and every value the image can carry (the rates, the return, the country count, the top Category, the animal) is in `GET /wrapped/{year}` already.",
   /* --- end #160 --- */
@@ -339,7 +400,7 @@ export function parityProblems(
     }
     for (const e of called) {
       const { name, sessionOnly } = ops.get(e)!;
-      const accounted = inSpec.has(e) || (sessionOnly && name in WITHHELD) || name in uiOnly;
+      const accounted = inSpec.has(e) || (sessionOnly && name in SESSION_ONLY) || name in uiOnly;
       if (!accounted) problems.push(`${a.file}: ${a.action} calls ${name}, which is not in the spec, sessionOnly, or UI_ONLY`);
     }
   }
@@ -374,7 +435,7 @@ test("EVERY UI_ONLY ENTRY IS A REAL, UNREACHABLE OPERATION AN ACTION CALLS, WITH
     assert.ok(ops.has(name), `${name} is not an Operation any more`);
     assert.ok(used.has(name), `${name} is called by no action or page any more`);
     assert.equal(reach.has(name), false, `${name} is reachable from the spec now; drop it from UI_ONLY`);
-    assert.equal(name in WITHHELD, false, `${name} is on both lists`);
+    assert.equal(name in SESSION_ONLY, false, `${name} is on both lists`);
   }
 });
 

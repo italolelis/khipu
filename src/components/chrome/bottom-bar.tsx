@@ -14,12 +14,12 @@ import { cn } from "@/lib/utils";
 
    Below `sm` the sidebar is gone (`max-sm:hidden` on it) and this takes its place:
 
-     [ Overview ]  [ Money ^ ]  [ Wealth ^ ]  [ Plan ^ ]  [ Insights ]
+     [ Overview ]  [ Money ^ ]  [ Wealth ^ ]
 
-   Overview and Insights are destinations and go straight there. A group is not a
-   destination: it opens a sheet listing its sections, so every section is two taps
+   Overview is a destination and goes straight there. (Insights closed the bar as a
+   second destination until #174 removed it.) A group is not a destination: it opens a sheet listing its sections, so every section is two taps
    away (the group, then the section) and Sources, Import, Settings and Account are
-   one tap and two taps from the top bar. Nothing is three deep.
+   one tap and two taps from the header. Nothing is three deep.
 
    BUILT FROM `BOTTOM_BAR`, WHICH IS BUILT FROM `NAV_GROUPS`, the table the sidebar
    draws. A section added to a group shows up in the sidebar and in its sheet from
@@ -101,7 +101,7 @@ export function BottomBar({ counts = { review: 0 } }: { counts?: RailCounts }) {
       <nav
         aria-label="Destinations"
         className={cn(
-          "fixed inset-x-0 bottom-0 z-[47] border-t border-border bg-surface-2",
+          "fixed inset-x-0 bottom-0 z-[47] border-t border-border bg-background",
           "h-[var(--bottom-bar-clear)] pb-[env(safe-area-inset-bottom,0px)]",
         )}
       >
@@ -129,18 +129,22 @@ export function BottomBar({ counts = { review: 0 } }: { counts?: RailCounts }) {
 const key = (e: BarEntry) => (e.kind === "link" ? e.item.key : e.group.key);
 
 /** What every cell of the bar looks like: an icon over a word, a 44px-or-taller target. */
-const CELL = "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[11px] leading-none transition-colors";
-const cellTone = (current: boolean) => current ? "font-medium text-foreground" : "text-muted-foreground hover:text-foreground";
+const CELL = "flex min-w-0 flex-1 flex-col items-center justify-center gap-2 px-1 text-sm";
+const cellTone = (current: boolean) => current ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground";
+
+/** The rail's knot, tied above the word here because a phone reads its bar left to right. */
+const Knot = ({ on }: { on: boolean }) => (
+  <span aria-hidden className={cn("h-2 w-6 shrink-0 rounded-[3px]", on && "bg-brand")} />
+);
 
 function BarLink({ item, current }: { item: NavItem; current: boolean }) {
-  const Icon = item.icon;
   return (
     <Link
       href={item.href} prefetch={false}
       aria-current={current ? "page" : undefined}
       className={cn(CELL, cellTone(current))}
     >
-      <Icon className="size-[18px]" aria-hidden />
+      <Knot on={current} />
       <span className="truncate">{item.label}</span>
     </Link>
   );
@@ -165,7 +169,6 @@ export function BarGroup({
   /* THE GROUP IS "CURRENT" WHEN ANY OF ITS SECTIONS IS, shown by tone, and not by
      `aria-current`: that attribute names the page, and the page is a row in the sheet. */
   const inside = group.items.some((i) => inItem(i, pathname));
-  const Icon = group.icon;
 
   return (
     <>
@@ -173,9 +176,9 @@ export function BarGroup({
         type="button" data-group={group.key}
         onClick={onToggle}
         aria-expanded={open} aria-controls={sheetId}
-        className={cn(CELL, cellTone(inside || open), open && "bg-card")}
+        className={cn(CELL, cellTone(inside || open), open && "bg-surface-2")}
       >
-        <Icon className="size-[18px]" aria-hidden />
+        <Knot on={inside} />
         <span className="flex items-center gap-0.5 truncate">
           {group.label}
           <ChevronUp aria-hidden className={cn("size-3 transition-transform motion-reduce:transition-none", open && "rotate-180")} />
@@ -187,10 +190,10 @@ export function BarGroup({
           data-slot="bottom-bar-sheet"
           className={cn(
             "fixed inset-x-0 bottom-[var(--bottom-bar-clear)] z-[46] max-h-[70vh] overflow-y-auto",
-            "rounded-t-2xl border border-b-0 border-border bg-popover p-2 shadow-lg",
+            "rounded-t-xl border border-b-0 border-border bg-popover p-2 shadow-lg",
           )}
         >
-          <p className="px-3 pb-1 pt-1.5 text-[12px] font-medium text-muted-foreground">{group.label}</p>
+          <p className="px-3 pb-1 pt-1.5 text-sm text-muted-foreground">{group.label}</p>
           <ul className="m-0 flex list-none flex-col p-0">
             {group.items.map((item) => (
               <li key={item.key}><SheetRow item={item} counts={counts} pathname={pathname} onFollow={onFollow} /></li>
@@ -205,7 +208,6 @@ export function BarGroup({
 function SheetRow({
   item, counts, pathname, onFollow,
 }: { item: NavItem; counts: RailCounts; pathname: string; onFollow: () => void }) {
-  const Icon = item.icon;
   const current = inItem(item, pathname);
   const count = railCount(item.key, counts);
   return (
@@ -220,22 +222,20 @@ function SheetRow({
       title={count ? `${item.label}, ${count.text}` : item.label}
       className={cn(
         /* 44px, the smallest target a thumb is reliable on. */
-        "flex min-h-11 items-center gap-3 rounded-lg border px-3 text-[14px] transition-colors",
-        current
-          ? "border-border bg-card font-medium text-foreground"
-          : "border-transparent text-foreground/85 hover:bg-accent/60",
+        "flex min-h-12 items-center gap-2 rounded-lg px-3 text-base hover:bg-accent",
+        current && "font-semibold",
       )}
     >
-      <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+      <span aria-hidden className={cn("-ml-1 h-2 w-3 shrink-0 rounded-[3px]", current && "bg-brand")} />
       <span className="truncate">{item.label}</span>
       {item.status === "soon" && (
-        <span className="shrink-0 rounded-full border border-border px-1.5 py-px text-[10px] font-normal text-muted-foreground">
+        <span className="ml-auto shrink-0 text-sm font-normal text-muted-foreground">
           Soon
         </span>
       )}
       {count && (
         <span data-slot="rail-count"
-          className={cn("ml-auto shrink-0 font-mono text-[12px] tabular-nums", TONE_TEXT[count.tone])}>
+          className={cn("ml-auto shrink-0 text-sm font-normal tabular-nums", TONE_TEXT[count.tone])}>
           {count.text}
         </span>
       )}

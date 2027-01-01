@@ -6,18 +6,14 @@ import type { EmployerInput, GrantInput } from "@/services/equity";
 import {
   addLiquidation, addTranche, createEmployer, createGrant, deleteEmployer, deleteGrant,
   formAmount, removeLiquidation as removeLiquidationOp, removeTranche as removeTrancheOp,
-  requestNewsCheck, setEmployerPrice,
-  setNewsWatch as setNewsWatchOp, updateEmployer, updateGrant,
-  type NewsCheckResult,
+  setEmployerPrice, updateEmployer, updateGrant,
 } from "@/services/equity";
-import { awaitJobResult } from "@/services/ai";
-import { JobBusy } from "@/services/jobs";
 import { OperationNotFound, OperationRefused, sessionContext } from "@/services/operation";
 
 /* ---------------------------------------------------------------------------
    THESE ARE ADAPTERS NOW (khipu-private#256): each resolves the session, calls the Operation
    in `src/services/equity.ts` and shapes the answer for the dialog. What a grant
-   accepts, what a payout says about itself and what the model may be sent all
+   accepts and what a payout says about itself both
    live there — read its header before adding anything here.
 
    EVERY REFUSAL FROM THE SERVICE BECOMES A SENTENCE THE READER SEES. The records
@@ -29,17 +25,15 @@ import { OperationNotFound, OperationRefused, sessionContext } from "@/services/
    payload to invalidate and the call can only force a re-render that ships inside
    the action's own response. The view pairs its writes with `useRefresh()`.
 
-   THE MODEL CALLS ARE JOBS AND THESE WAIT FOR THEM IN THE SERVER, so the
-   dialogs keep their one-click behaviour while an agent over HTTP gets a `202`.
-   THE PLAN DOCUMENT'S TEXT IS NEVER STORED. Reading it is a plain Operation that
-   answers with the text, and the term extraction's stored result carries only
-   where each cited sentence sits, not the sentence.
+   EVERY ACTION HERE IS A PLAIN WRITE. The plan-document reading and the term
+   extraction that once ran as model jobs behind these dialogs left with every
+   other model call (#179, ADR-0043); `services/equity.ts` § NO PLAN DOCUMENTS.
 --------------------------------------------------------------------------- */
 
 type Result = { ok: true; message: string; id?: number } | { ok: false; message: string };
 
 const fail = (e: unknown): { ok: false; message: string } => {
-  if (e instanceof OperationRefused || e instanceof OperationNotFound || e instanceof JobBusy) {
+  if (e instanceof OperationRefused || e instanceof OperationNotFound) {
     return { ok: false, message: e.message };
   }
   /* A BUG IS NOT A SENTENCE FOR THE FORM. Only what the Service said on purpose
@@ -138,40 +132,6 @@ export async function removeLiquidation(id: number): Promise<Result> {
   try {
     const out = await removeLiquidationOp(sessionContext(scope), { id });
     return { ok: true, message: out.message };
-  } catch (e) {
-    return fail(e);
-  }
-}
-
-/* ---------------------------------------------------------------------------
-   FINANCING NEWS. The only action in this app that causes a second hop, gated on
-   the EMPLOYER'S own switch, and turning it off clears what was found in the
-   same call — a reader who withdraws consent and still sees articles about their
-   employer has been told the switch does something it does not.
---------------------------------------------------------------------------- */
-
-/** What a check produced, for the badge and nothing else. The events come back through `useRefresh()`. */
-export type NewsCheck =
-  | { ok: true; model: string; checkedAt: string }
-  | { ok: false; message: string };
-
-export async function setNewsWatch(id: number, on: boolean): Promise<Result> {
-  const scope = await currentScope();
-  try {
-    const out = await setNewsWatchOp(sessionContext(scope), { id, on });
-    return { ok: true, message: out.message, id };
-  } catch (e) {
-    return fail(e);
-  }
-}
-
-export async function checkNews(id: number): Promise<NewsCheck> {
-  const scope = await currentScope();
-  const ctx = sessionContext(scope);
-  try {
-    const job = await requestNewsCheck(ctx, { id });
-    const r = await awaitJobResult<NewsCheckResult>(ctx, job);
-    return { ok: true, model: r.model, checkedAt: r.checkedAt };
   } catch (e) {
     return fail(e);
   }

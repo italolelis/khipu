@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Banknote, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Hero } from "@/components/ui/hero";
@@ -17,7 +17,6 @@ import { removeGrant } from "@/app/equity/actions";
 import { unitCount } from "@/lib/format";
 import { Money } from "@/components/ui/money";
 import { useRefresh } from "@/lib/use-refresh";
-import { EQUITY_VIEWS } from "@/lib/navigation";
 import { GrantsTable, type GrantsView } from "@/components/equity/GrantsTable";
 import { RowActions } from "@/components/equity/RowActions";
 import { GrantSchedule } from "@/components/equity/GrantSchedule";
@@ -180,7 +179,7 @@ export function Equity({ data, currencies }: {
                priced; the section still leads with a euro figure now that one can
                be, and the word "Scenario" is what stops it reading like the other
                ten pages. */
-            label={data.total === null ? "Equity" : "Scenario value"}
+            label={data.total === null ? "Employee equity" : "Scenario value"}
             /* WITHHELD WITH A REASON, NEVER A ZERO. €0 would tell a reader their
                equity is worthless when what happened is that nobody has said what
                the company is worth — and `Hero`'s type refuses a withheld figure
@@ -335,14 +334,6 @@ export function Equity({ data, currencies }: {
             seven. The reading swaps the body and the tiles; the figure the page
             exists to state does not move, because a reader switching readings
             should not have to re-find it. */}
-        {/* THE READING'S OWN BLURB, from `SUB_NAVS` rather than typed here. It was
-            missing on the first pass, which made those blurbs dead data: the rail
-            carried them and no screen said them. Portfolio and the property detail
-            both render this, with the same `data-slot`, and a page that quietly
-            differed would be the drift the shared nav list exists to prevent. */}
-        <p data-slot="view-blurb" className="text-[12.5px] leading-relaxed text-muted-foreground">
-          {EQUITY_VIEWS.find((i) => i.key === "grants")!.blurb}
-        </p>
         {grants.length === 0 ? (
           /* ONE "NOTHING HERE" BLOCK, NOT THREE. On a first visit there is
              exactly one thing to do, and with no employer there is nothing to
@@ -468,11 +459,10 @@ export function Equity({ data, currencies }: {
              what it is. */
           <Section
             title="What employer equity has actually paid"
-            icon={Banknote}
             description="Money that arrived, not a scenario. Converted at the rate on the day each payout landed."
           >
             {/* A `Stat`, NOT HAND-ROLLED MARKUP. The first version drew the figure
-                with its own `font-serif text-[32px]` and a literal em dash, which
+                with its own `font-serif text-2xl` and a literal em dash, which
                 put the section's one fully defensible number outside the primitive
                 that carries the withheld state — and outside `figure-audit`, whose
                 whole job is finding a dash where a figure goes. */}
@@ -495,7 +485,8 @@ export function Equity({ data, currencies }: {
               <Stat
                 label="Traced to a deposit"
                 value={`${data.realised.traced} of ${data.realised.count}`}
-                note="the rest rests on your word rather than an import"
+                note={data.realised.traced < data.realised.count
+                  ? "the rest rests on your word rather than an import" : undefined}
               />
             </div>
             {data.realised.unconvertible.length > 0 && (
@@ -593,7 +584,7 @@ export function Equity({ data, currencies }: {
             setRemovingGrant(null);
           }}
         >
-          <p className="text-[13px] text-muted-foreground">
+          <p className="text-base text-muted-foreground">
             A grant that came to nothing is still part of your history. From khipu-private#51 you will be
             able to mark one cancelled instead of removing it.
           </p>

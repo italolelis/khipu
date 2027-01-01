@@ -102,19 +102,21 @@ export async function outlookByMonth(
  * the figure beside "subscriptions" on those pages and the "subscriptions" rung on Cashflow were
  * two computations that happened to agree for a reader with one currency. Now one function
  * answers, converted at the same rates, and what could not be converted is counted beside it:
- * `leftOut` is the number of commitments in THIS scope that are in no month, so the page can say
- * its figure is short rather than leave the reader to find out on Cashflow.
+ * `leftOut` names each commitment in THIS scope that is in no month, once each, so the page can
+ * say its figure is short rather than leave the reader to find out on Cashflow.
  */
 export async function committedOfScope(
   scope: Scope, which: CommitmentScope, months = HORIZON_MONTHS, from = today(),
-): Promise<{ months: ScopedMonth[]; leftOut: number }> {
+): Promise<{ months: ScopedMonth[]; leftOut: ExcludedCharge[] }> {
   const [outlook, { excluded }] = await Promise.all([
     outlookByMonth(scope, months, from), expectations(scope, months, from),
   ]);
-  const things = new Set(
-    excluded.filter((e) => e.scope === which).map((e) => `${e.sourceId}|${e.ref}`),
-  );
-  return { months: monthsOfScope(outlook, which), leftOut: things.size };
+  const things = new Map<string, ExcludedCharge>();
+  for (const e of excluded) {
+    const key = `${e.sourceId}|${e.ref}`;
+    if (e.scope === which && !things.has(key)) things.set(key, e);
+  }
+  return { months: monthsOfScope(outlook, which), leftOut: [...things.values()] };
 }
 
 /**

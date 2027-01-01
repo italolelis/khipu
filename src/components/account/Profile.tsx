@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
-import { AlertTriangle, CheckCircle2, UserRound } from "lucide-react";
+import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dt } from "@/components/ui/date-text";
@@ -45,7 +45,7 @@ export function Profile({
     start(async () => setSay(said(await fn())));
 
   return (
-    <Section icon={UserRound} title="Profile">
+    <Section title="Profile">
       {!account.authEnabled && (
         <Callout>This Khipu has no sign-in set up, so there is nothing to change here.</Callout>
       )}
@@ -60,7 +60,7 @@ export function Profile({
       <NameField initial={account.name} disabled={disabled} onSave={(name) => run(() => changeName(name))} />
 
       <label className="flex flex-col gap-1.5">
-        <span className="flex items-center gap-2 text-[11.5px] font-medium text-muted-foreground">
+        <span className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
           Email
           {account.emailVerified === true && (
             <Badge variant="secondary"><CheckCircle2 className="mr-1 size-3" />confirmed</Badge>
@@ -83,7 +83,7 @@ export function Profile({
         {/* Only where there IS sign-in: without it there are no codes and no links,
             and the notice above already says there is nothing to change. */}
         {account.authEnabled && (
-          <span className="text-[11.5px] text-muted-foreground">
+          <span className="text-sm text-muted-foreground">
             Where your sign-in codes and reset links go. A new address takes over only after you
             click the link we send to it.
           </span>
@@ -91,7 +91,7 @@ export function Profile({
       </label>
 
       {account.lastLogin && (
-        <p className="text-[11.5px] text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Last signed in <Dt iso={account.lastLogin.slice(0, 10)} />
         </p>
       )}

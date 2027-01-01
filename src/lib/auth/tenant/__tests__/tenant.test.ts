@@ -74,12 +74,12 @@ const kinds = (s: TenantState) => planTenant(s, desired).map((c) => c.kind);
 
 /* ------------------------------ the tokens ------------------------------- */
 
-test("the theme is built from the app's own tokens: Register green and its dark step", () => {
+test("the theme is built from the app's own tokens: Khipu's indigo and its dark step", () => {
   const t = readThemeTokens(css);
-  assert.equal(t.brand, "#00583a");
-  assert.equal(t.brandDark, "#69d6aa");
+  assert.equal(t.brand, "#4448cf");
+  assert.equal(t.brandDark, "#5f64ee");
   const colors = desired.theme.colors as Record<string, string>;
-  assert.equal(colors.base_focus_color, "#00583a");
+  assert.equal(colors.base_focus_color, "#4448cf");
   assert.equal(colors.widget_background, t.card);
 });
 
@@ -131,8 +131,10 @@ test("against the recorded tenant, the plan is exactly what is missing, in a saf
   });
   const theme = plan.find((c) => c.kind === "theme");
   assert.ok(theme?.kind === "theme" && theme.fields.includes("colors.base_focus_color"));
-  // The recorded theme already carried the layout, so only what differs is listed.
-  assert.ok(theme?.kind === "theme" && !theme.fields.includes("borders.widget_corner_radius"));
+  // The recorded theme already carried the layout, so only what differs is listed. The
+  // corner radius does differ: it is the app's own token, which ADR-0048 changed.
+  assert.ok(theme?.kind === "theme" && theme.fields.includes("borders.widget_corner_radius"));
+  assert.ok(theme?.kind === "theme" && !theme.fields.includes("borders.show_widget_shadow"));
 });
 
 test("a dry run prints one readable line per change", async () => {

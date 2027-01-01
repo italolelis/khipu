@@ -45,6 +45,13 @@ test("a token cannot create a subscription whose link is vouched for by its own 
   );
 });
 
+test("the native app cannot set the link either: ADR-0045 keeps it web-only", async () => {
+  const { scope } = await fresh();
+  const app: Ctx = { scope, actor: { kind: "APP_SESSION", id: "phone" } };
+  await assert.rejects(createSubscription(app, { input: { ...GYM, cancelUrl: "https://gym.example/x" } }), PermissionDenied);
+  await createSubscription(app, { input: GYM });
+});
+
 test("a token cannot set the website and the link together, nor one after the other", async () => {
   const { session, token } = await fresh();
   const made = await createSubscription(session, { input: GYM });

@@ -35,16 +35,16 @@ test("NO APP ROUTE HANDLER REMAINS UNDER /api: only the public API's own four", 
   ]);
 });
 
-/* ELEVEN SINCE THE OVERVIEW'S TIMEFRAME (October 2026), TEN SINCE ADR-0017: `overview/flow` returns
+/* NINE SINCE #179 REMOVED `ai/snapshot`. ELEVEN SINCE THE OVERVIEW'S TIMEFRAME (October 2026), TEN SINCE ADR-0017: `overview/flow` returns
    one window of the money flow when the picker chooses it — a route handler and
    not an action, because an action's reply carries the re-rendered overview. */
-test("THE TEN INTERNAL HANDLERS LIVE UNDER /internal", () => {
+test("THE NINE INTERNAL HANDLERS LIVE UNDER /internal", () => {
   const found = walk(join(APP, "internal"))
     .filter((f) => /route\.ts$/.test(f))
     .map((f) => f.slice(join(APP, "internal").length + 1))
     .sort();
   assert.deepEqual(found, [
-    "ai/snapshot/route.ts", "db/route.ts", "jobs/[id]/route.ts", "jobs/route.ts", "logo/[domain]/route.ts",
+    "db/route.ts", "jobs/[id]/route.ts", "jobs/route.ts", "logo/[domain]/route.ts",
     "overview/flow/route.ts", "prices/live/route.ts", "prices/refresh/route.ts", "rules/drift/route.ts",
     "securities/route.ts",
   ]);

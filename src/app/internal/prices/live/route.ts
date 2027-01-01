@@ -3,13 +3,13 @@ import { sessionContext } from "@/services/operation";
 import { getLivePrices, parseLiveRange, PriceFeedUnavailable, RANGE_KEYS } from "@/services/prices";
 
 /* ---------------------------------------------------------------------------
-   Today's session for the securities this reader holds. Read-only.
+   Today's prices for the securities and coins this reader holds. Read-only.
 
-   THROUGH THE SERVER, UNLIKE THE COINS, because Yahoo answers no cross-origin
-   request — measured: no `access-control-allow-origin` on its chart or spark
-   endpoints — so a browser cannot ask it directly the way it asks the crypto
-   feed. The cost of that is this route; what it buys is that the reader's
-   holdings never leave the server, only symbol lists do.
+   THROUGH THE SERVER, because Yahoo answers no cross-origin request —
+   measured: no `access-control-allow-origin` on its chart or spark endpoints —
+   and because one answer then carries securities and coins alike, to a browser
+   or to any other caller. The reader's holdings never leave the server, only
+   symbol and pair lists do.
 
    A ROUTE HANDLER, NEVER A SERVER ACTION, because the Today reading POLLS it.
    AGENTS.md § Performance, mistake 1: an action's reply carries the re-rendered

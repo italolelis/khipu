@@ -10,8 +10,9 @@
    spec says `security: []` on it. A missing `security` key means "authenticate",
    because a spec edit that forgets the key must fail closed.
 
-   TWO CREDENTIALS, ONE FUNCTION (khipu-private#259): `khipu_pat_…` is looked up as before; a
-   JWT is verified by `auth0-token.ts` and its `sub` must already be a user.
+   THREE CREDENTIALS, ONE FUNCTION (khipu-private#259): `khipu_pat_…` is looked up as before; a
+   JWT is verified by `auth0-token.ts` and its `sub` must already be a user; and
+   `khipu_app_…` is a native app's App Session (ADR-0045), decided by its Service.
 
    NO COOKIES, EVER. ADR-0010: the UI does not call the API, so a session cookie
    on `/api` would buy only a forgery problem. This file never reads the `Cookie`
@@ -35,7 +36,9 @@
    before any lookup, which reveals only that the shape was wrong.
 --------------------------------------------------------------------------- */
 import { isEnded } from "@/lib/auth/access";
+import { resolveAuthConfig } from "@/lib/auth/config";
 import { globalScope, scopeFor } from "@/lib/scope";
+import { APP_ACCESS_PREFIX, findAppSession, type SignInMode } from "@/services/app-sessions";
 import type { Ctx, Permission } from "@/services/operation";
 import { hashToken, TOKEN_PREFIX } from "@/services/tokens";
 import { ApiProblem } from "./problem";
@@ -57,7 +60,9 @@ const unauthenticated = () =>
 /* The scheme is case-insensitive (RFC 9110); the secret is the prefix plus 43
    base64url characters (32 bytes), which `createToken` produces. Anything else
    cannot be a token this app minted, so it is refused before touching the store. */
-const HEADER = new RegExp(`^bearer +(${TOKEN_PREFIX}[A-Za-z0-9_-]{43})$`, "i");
+const bearerOf = (prefix: string) => new RegExp(`^bearer +(${prefix}[A-Za-z0-9_-]{43})$`, "i");
+const PAT = bearerOf(TOKEN_PREFIX);
+const APP = bearerOf(APP_ACCESS_PREFIX);
 
 /**
  * HOW OFTEN `lastUsedAt` IS WRITTEN, PER TOKEN: once a minute.
@@ -74,14 +79,15 @@ const HEADER = new RegExp(`^bearer +(${TOKEN_PREFIX}[A-Za-z0-9_-]{43})$`, "i");
 export const TOUCH_INTERVAL_SECONDS = 60;
 const touched = new Map<string, number>();
 
-async function touch(id: string, now: number): Promise<void> {
+/** `id` is a PAT's or an App Session's, both random UUIDs, so one map serves both. */
+async function touch(
+  id: string, now: number, stamp: (id: string, at: number) => Promise<void>,
+): Promise<void> {
   const last = touched.get(id);
   if (last !== undefined && now - last < TOUCH_INTERVAL_SECONDS) return;
   touched.set(id, now);
   try {
-    /* scope-audit: reaches the client directly because stamping a token's use is keyed on
-       the token id the lookup below found, and there is no user until it has. */
-    await globalScope().shared.tokenAuth.touch(id, now);
+    await stamp(id, now);
   } catch (e) {
     /* A failed stamp must not fail a request that was authenticated. */
     touched.delete(id);
@@ -95,11 +101,13 @@ const ANY_BEARER = /^bearer +(\S+)$/i;
 export type AuthenticateOptions = {
   /** The Auth0 verifier, or null when Auth0 tokens are off. Read per request. */
   auth0?: () => Auth0Verifier | null;
+  /** The sign-in mode an App Session must have been made in. Read per request. */
+  mode?: () => SignInMode;
 };
 
 /**
- * ONE FUNCTION, TWO CREDENTIALS, CHOSEN BY THE TOKEN'S OWN PREFIX. `khipu_pat_`
- * is a PAT and is held to the PAT shape exactly as before: a malformed one is
+ * ONE FUNCTION, THREE CREDENTIALS, CHOSEN BY THE TOKEN'S OWN PREFIX. `khipu_pat_`
+ * is a PAT and `khipu_app_` an App Session, each held to its shape: a malformed one is
  * refused, never retried as a JWT. Anything else is tried as an Auth0 access
  * token only if it has a JWT's three segments. The subject must already be a
  * user: an API call never creates one (that is what signing in is for), so this
@@ -107,15 +115,20 @@ export type AuthenticateOptions = {
  */
 export function createAuthenticate(options: AuthenticateOptions = {}): Authenticate {
   const auth0 = options.auth0 ?? (() => auth0Config());
+  const mode = options.mode ?? (() => resolveAuthConfig().mode);
 
   return async (request) => {
     const header = request.headers.get("authorization") ?? "";
 
-    const pat = HEADER.exec(header);
+    const pat = PAT.exec(header);
     if (pat) return authenticatePat(pat[1]);
+    const app = APP.exec(header);
+    if (app) return authenticateApp(app[1], mode());
 
     const bearer = ANY_BEARER.exec(header)?.[1];
-    if (!bearer || bearer.startsWith(TOKEN_PREFIX) || !looksLikeJwt(bearer)) throw unauthenticated();
+    if (!bearer || bearer.startsWith(TOKEN_PREFIX) || bearer.startsWith(APP_ACCESS_PREFIX) || !looksLikeJwt(bearer)) {
+      throw unauthenticated();
+    }
 
     const verifier = auth0();
     if (!verifier) throw unauthenticated();
@@ -152,10 +165,25 @@ async function authenticatePat(secret: string): Promise<Ctx> {
   if (credential.revokedAt !== null) throw unauthenticated();
   if (credential.expiresAt <= now) throw unauthenticated();
 
-  await touch(credential.id, now);
+  /* scope-audit: reaches the client directly because stamping a token's use is keyed on
+     the token id the lookup above found, not on anything the request said. */
+  await touch(credential.id, now, (id, at) => globalScope().shared.tokenAuth.touch(id, at));
 
   return {
     scope: scopeFor(credential.userId),
     actor: { kind: "PAT", id: credential.id, permissions: credential.permissions as Permission[] },
   };
+}
+
+/**
+ * An App Session's access token (ADR-0045). Whether it is good is the Service's answer,
+ * the same one the token endpoint gives; ended, lapsed and unknown are one 401 here.
+ */
+async function authenticateApp(secret: string, mode: SignInMode): Promise<Ctx> {
+  const found = await findAppSession(secret, mode);
+  if (!found) throw unauthenticated();
+  /* scope-audit: reaches the client directly because stamping a use is keyed on the App
+     Session's id, which the lookup above found, not on anything the request said. */
+  await touch(found.id, Math.floor(Date.now() / 1000), (id, at) => globalScope().shared.appSessionAuth.touch(id, at));
+  return { scope: found.scope, actor: { kind: "APP_SESSION", id: found.id, expiresAt: found.expiresAt } };
 }

@@ -86,7 +86,7 @@ export function TrancheDialog({ grant, onClose, onSaved }: {
       {grant.stated.length > 0 && (
         <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
           {grant.stated.map((t, i) => (
-            <li key={`${t.vestsOn}-${i}`} className="flex items-center justify-between gap-3 px-3 py-2 text-[13px]">
+            <li key={`${t.vestsOn}-${i}`} className="flex items-center justify-between gap-3 px-3 py-2 text-base">
               <Dt iso={t.vestsOn} />
               <span className="ml-auto tnum">{unitCount(t.units)} units</span>
               <button

@@ -39,13 +39,11 @@ import type {
 /* --- khipu-private#145 --- */
 import type {
   NewEmployer,
-  NewFinancingEvent,
   NewGrant,
   NewLiquidation,
   NewRule,
   NewTranche,
   StoredEmployer,
-  StoredFinancingEvent,
   StoredGrant,
   StoredLiquidation,
   StoredRule,
@@ -311,21 +309,6 @@ type _NewTrancheIntoSqlite =
 type _NewTrancheIntoPostgres =
   Satisfies<Partial<InferInsertModel<typeof postgres.tranches>>, NewTranche>;
 
-type _FinancingEventFromSqlite =
-  Satisfies<StoredFinancingEvent, InferSelectModel<typeof sqlite.financingEvents>>;
-type _FinancingEventFromPostgres =
-  Satisfies<StoredFinancingEvent, InferSelectModel<typeof postgres.financingEvents>>;
-type _SqliteFinancingEventFromPort =
-  Satisfies<InferSelectModel<typeof sqlite.financingEvents>, StoredFinancingEvent>;
-type _PostgresFinancingEventFromPort =
-  Satisfies<InferSelectModel<typeof postgres.financingEvents>, StoredFinancingEvent>;
-
-type _NewFinancingEventIntoSqlite =
-  Satisfies<Partial<InferInsertModel<typeof sqlite.financingEvents>>, NewFinancingEvent>;
-type _NewFinancingEventIntoPostgres =
-  Satisfies<Partial<InferInsertModel<typeof postgres.financingEvents>>, NewFinancingEvent>;
-
-
 type _NewRuleIntoSqlite = Satisfies<Partial<InferInsertModel<typeof sqlite.rules>>, NewRule>;
 type _NewRuleIntoPostgres = Satisfies<Partial<InferInsertModel<typeof postgres.rules>>, NewRule>;
 
@@ -491,7 +474,6 @@ test("every row type is asserted in BOTH directions, on BOTH dialects", () => {
     { row: "Grant", table: "grants", type: "StoredGrant" },
     { row: "Liquidation", table: "liquidations", type: "StoredLiquidation" },
     { row: "Tranche", table: "tranches", type: "StoredTranche" },
-    { row: "FinancingEvent", table: "financingEvents", type: "StoredFinancingEvent" },
     { row: "Rule", table: "rules", type: "StoredRule" },
     /* -- khipu-private#144 ------------------------------------------------------------- */
     { row: "Property", table: "properties" },

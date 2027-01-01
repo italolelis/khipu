@@ -1,7 +1,7 @@
 "use client";
 import type { ReactNode } from "react";
 import { Button } from "./button";
-import { cn } from "./../../lib/utils";
+import { choiceClass } from "./view-switch";
 
 /* ---------------------------------------------------------------------------
    The controls above a table, in one shape.
@@ -39,18 +39,13 @@ export function FilterBar({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-3">
       {(tabs?.length || actions) && (
         <div className="flex flex-wrap items-center gap-2">
           {tabs?.map((t) => (
             <button
               key={t.key} onClick={() => onTab?.(t.key)} aria-pressed={active === t.key}
-              className={cn(
-                "rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors",
-                active === t.key
-                  ? "border-foreground bg-foreground text-background"
-                  : "border-border text-muted-foreground hover:border-muted-foreground hover:text-foreground",
-              )}
+              className={choiceClass(active === t.key)}
             >
               {t.label}
               {/* A SPACE, WRITTEN OUT, BETWEEN THE LABEL AND THE COUNT.
@@ -64,7 +59,7 @@ export function FilterBar({
               {t.count !== undefined && (
                 <>
                   {" "}
-                  <span className="font-medium opacity-60 tnum">
+                  <span className="font-normal opacity-70 tnum">
                     {t.count.toLocaleString()}
                   </span>
                 </>
@@ -79,7 +74,7 @@ export function FilterBar({
         <div className="flex flex-wrap items-center gap-2">
           {children}
           {summary && (
-            <span className="ml-auto text-[11.5px] tnum text-muted-foreground">{summary}</span>
+            <span className="ml-auto text-sm tnum text-muted-foreground">{summary}</span>
           )}
         </div>
       )}
@@ -89,7 +84,7 @@ export function FilterBar({
 
 /** The look every filter control in the bar shares, so they line up. */
 export const filterControl =
-  "rounded-lg border border-border bg-background px-2.5 py-1.5 text-[12.5px] "
+  "min-h-11 rounded-lg border border-border bg-background px-3 py-2 text-base "
   + "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
 /** A "clear everything" button, shown only when something is set. */

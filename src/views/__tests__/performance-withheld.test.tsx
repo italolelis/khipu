@@ -5,7 +5,7 @@ import { mockNavigation, render, text } from "./render";
 
 mockNavigation("/portfolio");
 
-const { Performance } = await import("@/components/portfolio/Performance");
+const { Performance, performanceStats } = await import("@/components/portfolio/Performance");
 import type { Performance as Perf } from "@/lib/performance";
 
 /* ---------------------------------------------------------------------------
@@ -40,15 +40,16 @@ const perf = (over: Partial<Perf> = {}): Perf => ({
   ...over,
 } as unknown as Perf);
 
-const draw = (p: Perf) => render(createElement(Performance, { p, currency: "EUR" }));
+/** The reading as the page puts it together: its tiles, then its charts. */
+const draw = (p: Perf) => render(createElement("div", null, performanceStats(p, "EUR"), createElement(Performance, { p, currency: "EUR" })));
 
 test("a withheld trade draws no invested line, growth chart or benchmark badge, and says why", () => {
   const read = text(draw(perf({ tradesWithheld: REASON })));
   assert.match(read, /a USD trade on 2024-03-01 has no stored rate/);
-  assert.doesNotMatch(read, /Money paid in/);
-  assert.doesNotMatch(read, /Growth, rebased to 100/);
-  assert.doesNotMatch(read, /Portfolio \(time-weighted\)/);
-  assert.doesNotMatch(read, /ahead of|behind/);
+  assert.doesNotMatch(read, /Value and money paid in|Paid in/);
+  assert.doesNotMatch(read, /start at 100|starting at 100/);
+  assert.doesNotMatch(read, /Your investments/);
+  assert.doesNotMatch(read, /ahead of|behind/i);
   assert.doesNotMatch(read, /World index/);
   assert.doesNotMatch(read, /NaN/);
   /* The value is right on its own, so the value line stays. */
@@ -57,8 +58,9 @@ test("a withheld trade draws no invested line, growth chart or benchmark badge, 
 
 test("without the reason, the same data draws the invested series and the growth chart", () => {
   const read = text(draw(perf()));
-  assert.match(read, /Money paid in/);
-  assert.match(read, /Growth, rebased to 100/);
-  assert.match(read, /ahead of World index by/);
+  assert.match(read, /Value and money paid in/);
+  assert.match(read, /Paid in/, "the line names itself");
+  assert.match(read, /Ahead of World index by 15\.0% over/, "20 against 5, over the days both cover");
+  assert.match(read, /Both start at 100/);
   assert.doesNotMatch(read, /no stored rate/);
 });

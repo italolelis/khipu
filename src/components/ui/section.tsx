@@ -9,13 +9,17 @@ import { cn } from "@/lib/utils";
    Card, callout, expandable row, empty state.
 
    Each of these existed three or four times before it lived here, with the
-   spacing and type scale drifting a little each time. A card header with an
-   icon, a title, a description and a button on the right is the single most
-   repeated shape in the app; it is now one component.
+   spacing and type scale drifting a little each time. A heading with a
+   description under it and a button on the right is the single most repeated
+   shape in the app; it is now one component.
 --------------------------------------------------------------------------- */
 
 /**
- * A card with the standard header: icon, title, badges, actions, description.
+ * A section with the standard header: title, badges, actions, description.
+ *
+ * THE TITLE IS THE FINDING WHERE THERE IS ONE: "Cash covers 11.7 months", not
+ * "Emergency fund". A reader who only reads the headings should come away with the
+ * page's answers, and a heading that names a topic leaves them to find it.
  *
  * `collapsible` makes the header a disclosure control. Collapsed-by-default is
  * how every dense app in the research handles a secondary list — Finanzfluss
@@ -97,32 +101,36 @@ export function Section({
   return (
     <Card className={className}>
       <CardHeader>
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           {collapsible ? (
             <button
               type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
-              className="flex min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-2.5 text-left"
+              className="flex min-h-11 min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-2 text-left"
             >
               {titleRow}
             </button>
-          ) : titleRow}
-          {/* `flex-wrap justify-end`: three buttons and a switch are wider than a phone, and a
+          ) : <div className="flex min-w-0 flex-wrap items-center gap-2">{titleRow}</div>}
+          {/* RIGHT OF THE TITLE, OR UNDER ITS START. `justify-between` puts them at the far edge while
+              the two share a line, and at the left once a phone has wrapped them onto their own,
+              where a row pushed right hung between the title and its description.
+
+              `flex-wrap`: three buttons and a switch are wider than a phone, and a
               row that cannot wrap widens the PAGE, which on a phone widens the layout
               viewport, so the fixed bottom bar slides while it is read and a tap on it misses
               (Subscriptions, #113 review). */}
-          {actions && <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{actions}</div>}
+          {actions && <div className="flex flex-wrap items-center gap-2 sm:justify-end">{actions}</div>}
         </div>
         {/* The description is prose about the section, so it goes when the
             section is shut. The summary is the section's own claim, so it
             appears exactly then. */}
         {description && shown && (
-          <p className="text-[12.5px] leading-relaxed text-muted-foreground">{description}</p>
+          <p className="max-w-[62ch] text-base text-pretty text-muted-foreground">{description}</p>
         )}
         {summary && !shown && (
-          <p className="text-[13px] leading-relaxed text-foreground">{summary}</p>
+          <p className="max-w-[62ch] text-base text-pretty">{summary}</p>
         )}
       </CardHeader>
-      {shown && children != null && <CardContent className="flex flex-col gap-3">{children}</CardContent>}
+      {shown && children != null && <CardContent className="flex flex-col gap-4">{children}</CardContent>}
     </Card>
   );
 }
@@ -161,11 +169,8 @@ export function Callout({
   const [open, setOpen] = useState(defaultOpen);
   const tone: Tone = variant === "danger" ? "neg" : variant === "warn" ? "warn" : variant === "pos" ? "pos" : "muted";
   const Icon = variant === "info" ? Info : variant === "pos" ? CheckCircle2 : AlertTriangle;
-  /* Only a warning wears the rule; see below. */
-  const ruled = variant === "warn" || variant === "danger";
-
   /* ---------------------------------------------------------------------
-     A TINTED BLOCK WITH A RULE DOWN ONE EDGE, not a boxed warning.
+     A QUIET TINTED BLOCK, not a boxed warning.
 
      THREE OF THESE STACKED IS WHAT BUDGET'S HERO ACTUALLY LOOKED LIKE, each a
      full `rounded-xl border-current/40` outline in amber, and the headline figure the
@@ -174,44 +179,33 @@ export function Callout({
      failure `warnings.ts` grades severity to avoid, reappearing as a visual
      problem rather than a copy one.
 
-     A 2px RULE ON THE LEADING EDGE CARRIES THE TONE, and it earns its place
-     where a full outline did not: the eye reads a left rule as "this block is
-     of a kind" and an outline as "this block is separate from the page". These
-     are caveats about the figure directly above them — they belong to it, and
-     an outline says the opposite.
-
-     `info` GETS NO RULE AT ALL, because it qualifies rather than warns, and a
-     neutral note wearing the same shape as a danger is how both stop meaning
-     anything. `pos` follows it for the same reason: good news in a warning's
-     shape reads as a warning. The icon still carries the tone in every variant: docs/concepts/design.md is
-     explicit that a coloured border alone is not an accessible signal, and that
-     applies just as much to a rule as to a box.
+     THE ICON CARRIES THE TONE, in every variant, and nothing else does. A 2px rule down
+     the leading edge used to repeat it on a warning; it was the one coloured edge left on
+     the page once the cards lost theirs, and it said nothing the icon did not.
   --------------------------------------------------------------------- */
   return (
     <div
-      data-slot="callout"
+      data-slot="callout" data-variant={variant}
       className={cn(
-        "flex items-start gap-2.5 rounded-lg bg-surface-2 px-3.5 py-3",
-        ruled && "border-l-2 border-current",
-        ruled && TONE_TEXT[tone],
+        "flex items-start gap-3 rounded-lg bg-surface-2 px-4 py-3",
         className,
       )}
     >
-      <Icon className={cn("mt-0.5 size-4 shrink-0", TONE_TEXT[tone])} aria-hidden />
-      <div className="min-w-0 flex-1 text-[12.5px] leading-relaxed text-foreground">
+      <Icon className={cn("mt-1 size-4 shrink-0", TONE_TEXT[tone])} aria-hidden />
+      <div className={cn("min-w-0 flex-1 text-base text-pretty", !title && "max-w-[72ch]")}>
         {title ? (
           <>
             <button
               type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
-              className="flex w-full cursor-pointer items-start gap-1.5 text-left font-medium"
+              className="flex w-full cursor-pointer items-start gap-2 text-left font-semibold"
             >
               <span className="min-w-0 flex-1">{title}</span>
               <ChevronDown
-                className={cn("mt-0.5 size-3.5 shrink-0 transition-transform", open && "rotate-180")}
+                className={cn("mt-1 size-4 shrink-0 transition-transform", open && "rotate-180")}
                 aria-hidden
               />
             </button>
-            {open && <div className="mt-2 text-muted-foreground">{children}</div>}
+            {open && <div className="mt-1 max-w-[72ch] text-muted-foreground">{children}</div>}
           </>
         ) : children}
       </div>
@@ -250,28 +244,32 @@ export function ExpandableRow({
   testId?: string;
 }) {
   return (
-    <div className="rounded-lg bg-surface-2 px-3.5 py-3" data-testid={testId}>
+    <div className="border-t border-border py-3" data-testid={testId}>
       <div className="flex items-start gap-2.5">
       <button
         type="button" onClick={onToggle} aria-expanded={open}
         className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
       >
         {Icon && (
-          <Icon className="mt-0.5 size-4 shrink-0" style={{ color: iconColor ?? TONE_VAR.muted }} />
+          <Icon className="mt-1 size-4 shrink-0" style={{ color: iconColor ?? TONE_VAR.muted }} />
         )}
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-baseline gap-2">
-            <span className="text-[13px] font-semibold">{title}</span>
-            {badges}
-            {trailing && <span className="ml-auto">{trailing}</span>}
+          {/* The figure outside the wrapping group, so a long title on a phone breaks beside
+              it instead of pushing it onto a line of its own. */}
+          <div className="flex items-baseline gap-3">
+            <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1">
+              <span className="text-base font-semibold">{title}</span>
+              {badges}
+            </div>
+            {trailing && <span className="shrink-0">{trailing}</span>}
           </div>
           {summary && (
-            <p className="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">{summary}</p>
+            <p className="text-base text-muted-foreground">{summary}</p>
           )}
         </div>
         <ChevronDown
           className={cn(
-            "mt-0.5 size-3.5 shrink-0 text-muted-foreground transition-transform",
+            "mt-1 size-4 shrink-0 text-muted-foreground transition-transform",
             open && "rotate-180",
           )}
           aria-hidden
@@ -281,7 +279,7 @@ export function ExpandableRow({
       </div>
 
       {open && (
-        <div className="mt-2.5 flex flex-col gap-2 border-t border-border pt-2.5">
+        <div className="mt-3 flex flex-col gap-2">
           {children}
         </div>
       )}
@@ -292,7 +290,7 @@ export function ExpandableRow({
 /** The nothing-here state. Lived in the Cashflow view and was imported from it. */
 export function Empty({ children }: { children: ReactNode }) {
   return (
-    <div className="rounded-xl border border-dashed border-border px-6 py-12 text-center text-[13px] leading-relaxed text-muted-foreground">
+    <div className="rounded-lg bg-surface-2 px-6 py-10 text-center text-base text-pretty text-muted-foreground">
       {children}
     </div>
   );

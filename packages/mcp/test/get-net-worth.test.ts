@@ -94,7 +94,7 @@ test("A TOKEN WITHOUT THE PERMISSION IS AN ERROR RESULT NAMING THE PROBLEM AND T
   /* The tool is declared to need nothing here, so it is listed to a token that cannot run
      it: this is the API's refusal reaching the model, the gate behind the filtered list. */
   const unfiltered = { ...getNetWorth, permissions: [] };
-  const mcp = await startMcp({ permissions: ["khipu.goals.read"], tools: [unfiltered] });
+  const mcp = await startMcp({ permissions: ["khipu.subscriptions.read"], tools: [unfiltered] });
   try {
     const r = await mcp.callTool("get_net_worth");
     assert.equal(r.isError, true);

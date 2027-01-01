@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { randomUUID } from "node:crypto";
 import { scopeFor } from "@/lib/scope";
 import {
-  covers, defineOperation, IDEMPOTENCY_TTL_SECONDS, IdempotencyKeyReused, OperationRefused,
+  countsAsSession, covers, defineOperation, IDEMPOTENCY_TTL_SECONDS, IdempotencyKeyReused, isWebOrSystem, OperationRefused,
   PermissionDenied, sessionContext, systemContext, type Actor, type Ctx, type RunOptions, type RunReport,
 } from "@/services/operation";
 
@@ -122,6 +122,26 @@ test("A sessionOnly OPERATION REFUSES ANYTHING BUT A SESSION OR THE APP ITSELF",
   await assert.rejects(sessionOnlyOp({ scope, actor: forged("PAT") }, undefined), PermissionDenied);
   assert.equal(await sessionOnlyOp(sessionContext(scope), undefined), "ran");
   assert.equal(await sessionOnlyOp(systemContext(scope), undefined), "ran");
+});
+
+test("AN APP SESSION COUNTS AS A SESSION FOR THE LISTED OPERATIONS AND NO OTHER", async () => {
+  const scope = await freshScope();
+  const app: Actor = { kind: "APP_SESSION", id: "phone" };
+  await assert.rejects(sessionOnlyOp({ scope, actor: app }, undefined), PermissionDenied);
+  const listed = defineOperation({
+    name: "saveConnection", permission: "khipu.sources.write", kind: "write", sessionOnly: true, run: async () => "ran",
+  });
+  assert.equal(await listed({ scope, actor: app }, undefined), "ran");
+  /* The same list, asked by the guards written by hand. */
+  assert.equal(countsAsSession(app, "connectSource"), true);
+  assert.equal(countsAsSession(app, "createToken"), false);
+  for (const kind of ["PAT", "AUTH0_TOKEN", "MYSTERY"]) {
+    await assert.rejects(listed({ scope, actor: forged(kind) }, undefined), PermissionDenied);
+    assert.equal(countsAsSession(forged(kind), "connectSource"), false, kind);
+  }
+  /* What stays web-only (ADR-0045): the app is refused, as every token is. */
+  assert.deepEqual([{ kind: "SESSION" }, { kind: "SYSTEM" }, app, forged("PAT"), forged("AUTH0_TOKEN"), forged("MYSTERY")]
+    .map((a) => isWebOrSystem(a as Actor)), [true, true, false, false, false, false]);
 });
 
 /* ------------------------------- idempotency ------------------------------ */

@@ -68,24 +68,12 @@ export type StoredEmployer = {
   /** `YYYY-MM-DD`, or null while still there. Vesting stops on this date. */
   leftOn: string | null;
   website: string | null;
-  /** Financing-news checks, off unless asked for. The default is in the column. */
-  watchNews: boolean;
-  /** `YYYY-MM-DD` of the last check, or null for "nobody looked". */
-  newsCheckedAt: string | null;
   note: string | null;
   /** Seconds since the epoch, as an integer. Not milliseconds. */
   createdAt: number;
 };
 
-/**
- * What a caller supplies to record one.
- *
- * `watchNews` IS OPTIONAL AND `createEmployer` DELIBERATELY DOES NOT PASS IT.
- * A company is recorded before anybody has read what a search would cost, so
- * the only honest starting state is off — and leaving the column to its own
- * default is what makes that true by construction rather than by a line here
- * agreeing with the schema.
- */
+/** What a caller supplies to record one. */
 export type NewEmployer = {
   name: string;
   where?: string | null;
@@ -97,8 +85,6 @@ export type NewEmployer = {
   priceSource?: string | null;
   leftOn?: string | null;
   website?: string | null;
-  watchNews?: boolean;
-  newsCheckedAt?: string | null;
   note?: string | null;
 };
 
@@ -295,73 +281,4 @@ export interface TrancheWrites {
   list(grantId?: number): Promise<StoredTranche[]>;
 
   remove(id: number): Promise<void>;
-}
-
-/* ----------------------------- financing news ----------------------------- */
-
-/** One article a financing-news check reported. */
-export type StoredFinancingEvent = {
-  id: number;
-  userId: string;
-  employerId: number;
-  /** What happened, briefly: "Series C". Reported words, not a template. */
-  event: string;
-  /** `YYYY-MM-DD` — when it was announced, not when this app heard about it. */
-  on: string;
-  /** The article. An event nobody can open is a rumour with a date. */
-  url: string;
-  /** The sentence stating it, verbatim. */
-  source: string;
-  valuation: number | null;
-  valuationCurrency: string | null;
-  /** When this app found it. The gap between this and `on` is worth seeing. */
-  foundAt: string;
-  createdAt: number;
-};
-
-export type NewFinancingEvent = {
-  employerId: number;
-  event: string;
-  on: string;
-  url: string;
-  source: string;
-  valuation?: number | null;
-  valuationCurrency?: string | null;
-  foundAt: string;
-};
-
-/**
- * The write side for financing news.
- *
- * THREE METHODS AND NOT ONE `recordCheck`, WHICH IS THE OPPOSITE CALL FROM
- * `./splits.ts` § replace. That one is a single method precisely because its
- * three statements are meaningless apart: land the delete and lose the insert
- * and a transaction drops out of every category total. Here the three statements
- * — clear this employer's events, insert what the check found, stamp the
- * employer — span two aggregates, and the stamp belongs to `EmployerWrites`
- * because that is the table it writes. `Store.transaction()` is what makes them
- * one unit, and composing them there keeps the dedupe in
- * `src/lib/equity-records.ts` where the sentence about a model returning the
- * same article twice is written.
- */
-export interface FinancingEventWrites {
-  /**
-   * Every event this scope holds, most recent announcement first.
-   *
-   * ONE READ FOR EVERY EMPLOYER, grouped by the caller. `listEmployers` draws a
-   * screen whose whole job is to list companies, so a query per company is the
-   * N+1 that grows with a reader's career.
-   */
-  list(): Promise<StoredFinancingEvent[]>;
-
-  create(event: NewFinancingEvent): Promise<StoredFinancingEvent>;
-
-  /**
-   * Forget everything found for one employer.
-   *
-   * Resolves whether or not there was anything, for the reason `remove` does
-   * everywhere here: a delete is the one operation whose absent-row case is
-   * genuinely not an error.
-   */
-  removeFor(employerId: number): Promise<void>;
 }

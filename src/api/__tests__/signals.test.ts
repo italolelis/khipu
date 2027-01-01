@@ -109,7 +109,7 @@ test("A FINDING FROM EACH NEW AREA LEAVES THE API WITH ITS UPPER-CASE DOMAIN", (
      claimed here is that the wire form can carry them. `domain` is an extensible
      enum, so an existing client reads a new value as one it has not met rather
      than breaking. */
-  for (const [domain, wire] of [["property", "PROPERTY"], ["retirement", "RETIREMENT"], ["equity", "EQUITY"]] as const) {
+  for (const [domain, wire] of [["property", "PROPERTY"], ["equity", "EQUITY"]] as const) {
     const finding: Signal = {
       id: `${domain}-x`, domain, title: `A ${domain} finding`, detail: "Invented for the test.",
       href: `/${domain}`, severity: "high", basedOn: ["an invented figure"],

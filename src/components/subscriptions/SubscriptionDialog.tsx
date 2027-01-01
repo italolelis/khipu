@@ -1,6 +1,6 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import { ChevronDown, Loader2, Sparkles } from "lucide-react";
+import { ChevronDown, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CategoryPicker } from "@/components/category-picker";
 import { CurrencyPicker } from "@/components/currency-picker";
@@ -68,7 +68,7 @@ const NOTICE_PRESETS = [
 ];
 
 const input =
-  "w-full rounded-lg border border-border bg-background px-2.5 py-2 text-[13px] " +
+  "w-full rounded-lg border border-border bg-background px-2.5 py-2 text-base " +
   "focus:border-[var(--brand)] focus:outline-none";
 
 function Field({ label, hint, children, className }: {
@@ -76,9 +76,9 @@ function Field({ label, hint, children, className }: {
 }) {
   return (
     <label className={cn("flex min-w-0 flex-col gap-1.5", className)}>
-      <span className="text-[11.5px] font-medium text-muted-foreground">{label}</span>
+      <span className="text-sm font-medium text-muted-foreground">{label}</span>
       {children}
-      {hint && <span className="text-[11px] leading-snug text-muted-foreground">{hint}</span>}
+      {hint && <span className="text-sm text-muted-foreground">{hint}</span>}
     </label>
   );
 }
@@ -207,13 +207,13 @@ export function SubscriptionDialog({
         <div className="flex items-center gap-3">
           <Logo name={form.name || "?"} domain={form.domain || brandDomain(form.name)} size={32} />
           <div className="min-w-0">
-            <h2 className="text-[15px] font-semibold">
+            <h2 className="text-base font-semibold">
               {existing ? existing.name : "Add a commitment"}
             </h2>
-            <p className="text-[12px] text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               {existing?.observed
                 ? `${existing.observed.charges} charges attached — the amount and dates come from those.`
-                : "Six things. The contract terms can be looked up for you afterwards."}
+                : "Six things are enough. The contract terms can wait."}
             </p>
           </div>
         </div>
@@ -281,7 +281,7 @@ export function SubscriptionDialog({
           {/* The one figure worth showing back. An annual cost derived from a
               monthly price is what changes someone's mind about keeping it. */}
           {amount > 0 && (
-            <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+            <p className="text-base text-muted-foreground">
               <span className="font-medium text-foreground tnum"><Money n={perYear} currency={form.currency} /></span>{" "}
               a year
               {nextCharge && <> · next charge <Dt iso={nextCharge} /></>}
@@ -303,8 +303,8 @@ export function SubscriptionDialog({
             <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform",
               more && "rotate-180")} aria-hidden />
             <span className="min-w-0 flex-1">
-              <span className="block text-[12.5px] font-medium">Contract terms and extras</span>
-              <span className="block text-[11.5px] text-muted-foreground">
+              <span className="block text-base font-medium">Contract terms and extras</span>
+              <span className="block text-sm text-muted-foreground">
                 Notice period, minimum term, trial dates, yearly price
               </span>
             </span>
@@ -312,14 +312,9 @@ export function SubscriptionDialog({
 
           {more && (
             <div className="flex flex-col gap-4 border-t border-border px-4 py-4">
-              <p className="flex items-start gap-2 text-[11.5px] leading-relaxed text-muted-foreground">
-                <Sparkles className="mt-0.5 size-3.5 shrink-0 text-[var(--chart-7)]" aria-hidden />
-                <span>
-                  You usually do not need these. Save first, then press{" "}
-                  <strong className="font-medium text-foreground">Look up terms</strong> on the row and
-                  the assistant reads them off the provider&rsquo;s published contract for you to
-                  check. Fill them in here when it cannot — a local gym, a private arrangement.
-                </span>
+              <p className="text-base text-pretty text-muted-foreground">
+                You usually do not need these. Copy them from the contract and Khipu can tell you
+                before a notice period closes.
               </p>
 
               <Field label="Notice period">
@@ -338,7 +333,7 @@ export function SubscriptionDialog({
                     value={form.noticeDays} disabled={pending} aria-label="Notice period in days"
                     onChange={(e) => set("noticeDays", e.target.value)}
                   />
-                  <span className="text-[11.5px] text-muted-foreground">days</span>
+                  <span className="text-sm text-muted-foreground">days</span>
                 </div>
               </Field>
 
@@ -356,7 +351,7 @@ export function SubscriptionDialog({
                 </Field>
               </div>
 
-              <label className="flex items-start gap-2 text-[12.5px]">
+              <label className="flex items-start gap-2 text-base">
                 <input
                   type="checkbox" className="mt-0.5 size-3.5 accent-[var(--brand)]"
                   checked={form.cancelAtTermOnly} disabled={pending}
@@ -364,7 +359,7 @@ export function SubscriptionDialog({
                 />
                 <span>
                   Can only be cancelled at the end of the term
-                  <span className="block text-[11px] text-muted-foreground">
+                  <span className="block text-sm text-muted-foreground">
                     Not at the next billing date. Moves the deadline, usually earlier.
                   </span>
                 </span>
@@ -454,7 +449,7 @@ export function SubscriptionDialog({
           )}
         </div>
 
-        {error && <p className="text-[12.5px] text-destructive">{error}</p>}
+        {error && <p className="text-base text-destructive">{error}</p>}
 
         <div className="flex justify-end gap-2 border-t border-border pt-4">
           <Button variant="ghost" size="sm" onClick={onClose} disabled={pending}>Cancel</Button>

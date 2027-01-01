@@ -1,14 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { globalScope, scopeFor } from "@/lib/scope";
+import { scopeFor } from "@/lib/scope";
 import { proposals as subscriptionProposals } from "@/lib/subscriptions";
 import {
-  acceptCostProposal, acceptInstalmentSeries, costProposals, createProperty,
-  instalmentProposals,
+  acceptInstalmentSeries, addCost, createProperty, instalmentProposals,
 } from "@/lib/property";
 
 /* ---------------------------------------------------------------------------
-   The three proposal assertions that reach into modules khipu-private#144 does not own.
+   The proposal assertions that reach into modules khipu-private#144 does not own.
+
+   THERE WERE THREE; ONE LEFT WITH #177. It asserted that a securities purchase
+   is never proposed as a statutory cost, and statutory cost detection read the
+   jurisdiction packs.
 
    THEY WERE SPLIT OUT SO THAT `./property-proposals.test.ts` COULD RUN ON
    POSTGRES WHILE THESE THREE WAITED ON TWO MODULES THIS TICKET DOES NOT OWN.
@@ -58,8 +61,6 @@ function property(name: string, countryCode = "DE") {
   });
 }
 
-const keysFor = async (id: number) => (await costProposals(scope, id)).map((p) => p.key);
-
 test("a claimed charge stops being a subscription candidate too", async () => {
   /* One claim, two consequences. Asserted through the subscription detector
      rather than the view, because that is the screen the reader would see it on. */
@@ -68,29 +69,13 @@ test("a claimed charge stops being a subscription candidate too", async () => {
   const ids: number[] = [];
   for (const d of dates) ids.push(await tx(-119, d, "NOTAR ABO GMBH"));
 
-  for (const t of ids) await acceptCostProposal(scope, id, `tx:${t}`, "notary");
+  for (const [i, t] of ids.entries()) {
+    await addCost(scope, { propertyId: id, kind: "notary", amount: 119, paidOn: dates[i]!, transactionId: t });
+  }
 
   const { active, ended } = await subscriptionProposals(scope);
   const named = [...active, ...ended].filter((c) => /NOTAR ABO/i.test(c.name));
   assert.deepEqual(named, [], "a property took these, so they are not a subscription");
-});
-
-test("a securities purchase is never proposed, however it is worded", async () => {
-  /* WRITTEN BECAUSE A MUTATION SURVIVED. Removing `security_id IS NULL` from the
-     scan changed no test, so the filter was undefended. A fund purchase bought
-     an asset already counted in the portfolio; counting it again as a property
-     cost would put the same money on the balance sheet twice. */
-  await globalScope().shared.securities.upsert({
-    id: "sym:NOTARFUND", isin: null, name: "Notar Immobilien ETF", assetClass: null,
-  });
-  const id = await property("Securities");
-  const t = (await scope.store.transactions.create({
-    accountId: account, date: "2026-02-15", amount: -7_000, currency: "EUR",
-    description: "KAUF NOTAR IMMOBILIEN ETF", counterparty: "NOTAR FONDS",
-    externalId: `prpn-sec-${seq++}`, securityId: "sym:NOTARFUND",
-  })).id;
-
-  assert.ok(!(await keysFor(id)).includes(`tx:${t}`), "it is a holding, not a cost");
 });
 
 test("an accepted series stops being a subscription candidate", async () => {

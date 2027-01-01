@@ -16,8 +16,9 @@ import type { HealthScorePoint } from "@/domain/health-scores";
    portfolio), memoised on the request, so the figure on screen can never be
    older than its inputs. `recordHealthScore` stores the same figure as today's
    snapshot, and is called by the events that change those inputs — an
-   import, a sync, advice, and the daily trigger — which is what the trend is
-   drawn from. ADR-0008 is the rule; `lib/health-score.ts` is the formula.
+   import, a sync and the daily trigger — which is what the trend is drawn
+   from. (Advice wrote one too, until #174 removed it; old rows may still say
+   `advice` as their trigger.) ADR-0008 is the rule; `lib/health-score.ts` is the formula.
 
    A PENSION IS EVIDENCED, NOT ASSUMED. A pension account or a reported
    pension counts as held; investing filed under a category whose name says
@@ -72,7 +73,7 @@ export function scoreFor(scope: Scope): Promise<HealthScore> {
  * Store today's score as its snapshot. Never throws: the snapshot is a
  * convenience for the trend, and the import or sync that called it is the job.
  */
-export async function recordHealthScore(scope: Scope, trigger: "sync" | "import" | "advice" | "daily") {
+export async function recordHealthScore(scope: Scope, trigger: "sync" | "import" | "daily") {
   try {
     const s = await scoreFor(scope);
     await scope.store.healthScores.record({

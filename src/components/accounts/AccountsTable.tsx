@@ -142,14 +142,39 @@ export function AccountsTable({
    * So a row reads as text and grows an edge when you reach for it. The
    * affordance costs a hover; the legibility is permanent. */
   const quiet = "w-full rounded-md border border-transparent bg-transparent px-1.5 py-1 " +
-    "text-[12.5px] hover:border-border focus:border-border focus:bg-background " +
+    "text-base hover:border-border focus:border-border focus:bg-background " +
     "focus:outline-none disabled:opacity-60";
-  const field = "rounded-lg border border-border bg-background px-2 py-1 text-[12.5px]";
+  const field = "rounded-lg border border-border bg-background px-2 py-1 text-base";
+
+  /* THE SAME TWO CONTROLS IN TWO PLACES: a column each on a wide screen, and one line under
+     the name on a phone, where seven columns ran off the edge and hid the newest day. */
+  const kindOf = (a: AccountOverview) => (
+    <select
+      defaultValue={a.kind} disabled={pending} aria-label={`Kind of ${a.name}`}
+      /* A MINIMUM WIDTH, because a select shrinks to fit the column before the name input
+         does, and at a narrow width "Credit card" was clipped to "C". */
+      className={cn(quiet, "min-w-[6.5rem] cursor-pointer appearance-none text-muted-foreground")}
+      onChange={(e) => save(a.id, { kind: e.target.value })}
+    >
+      {KINDS.map((k) => <option key={k} value={k}>{ACCOUNT_KIND_LABEL[k]}</option>)}
+    </select>
+  );
+  const currencyOf = (a: AccountOverview) => (
+    <select
+      defaultValue={a.currency} disabled={pending} aria-label={`Currency of ${a.name}`}
+      className={cn(quiet, "min-w-[4rem] cursor-pointer appearance-none text-muted-foreground")}
+      onChange={(e) => save(a.id, { currency: e.target.value })}
+    >
+      {currencies.map((c) => (
+        <option key={c.code} value={c.code}>{c.code}{c.convertible ? "" : " (no rate)"}</option>
+      ))}
+    </select>
+  );
 
   return (
     <div className="flex flex-col gap-3">
       {msg && (
-        <p className={cn("text-[12px]", msg.ok ? "text-[var(--pos)]" : "text-destructive")}>
+        <p className={cn("text-sm", msg.ok ? "text-[var(--pos)]" : "text-destructive")}>
           {msg.text}
         </p>
       )}
@@ -160,16 +185,16 @@ export function AccountsTable({
           so the way to make one by hand does not disappear with the rows. */}
       {accounts.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-[12.5px]">
+          <table className="w-full border-collapse text-base">
             <thead>
-              <tr className="text-left text-[11.5px] font-medium text-muted-foreground">
+              <tr className="text-left text-sm font-medium text-muted-foreground">
                 <th className="pb-1 font-medium">Account</th>
                 {/* Padded like the cells under them, so the headings stop
                     running into each other as "KIND CURRENCY TRANSACTIONS". */}
-                <th className="pb-1 pr-2 font-medium">Kind</th>
-                <th className="pb-1 pr-2 font-medium">Currency</th>
-                <th className="pb-1 pr-2 font-medium">Route</th>
-                <th className="pb-1 pr-3 text-right font-medium">Transactions</th>
+                <th className="pb-1 pr-2 font-medium max-sm:hidden">Kind</th>
+                <th className="pb-1 pr-2 font-medium max-sm:hidden">Currency</th>
+                <th className="pb-1 pr-2 font-medium max-sm:hidden">Route</th>
+                <th className="pb-1 pr-3 text-right font-medium max-sm:hidden">Transactions</th>
                 <th className="pb-1 pr-3 text-right font-medium">Latest day</th>
                 <th className="pb-1" />
               </tr>
@@ -178,33 +203,34 @@ export function AccountsTable({
               {grouped.map(([institution, list]) => (
                 <Fragment key={institution}>
                   <tr>
-                    <td colSpan={7} className="pt-5 pb-1.5">
+                    <td colSpan={7} className="pt-6 pb-1.5">
                       <div className="flex flex-wrap items-baseline gap-x-2 border-b border-border pb-1.5">
-                        <span className="text-[12.5px] font-medium">{institution}</span>
+                        <span className="text-base font-medium">{institution}</span>
                         {/* THE SOURCE'S OWN FRESHNESS, stated once, where the Source is
                             named: its newest day across all its accounts, and a
                             warning when that is older than the threshold. It is the
                             same `sourceFreshness` the hero and the rail read. A
                             Source added by hand is not one, so it says neither. */}
                         {ages.get(institution) && (
-                          <span className="text-[11px] text-muted-foreground">
+                          <span className="text-sm text-muted-foreground">
                             newest day <Dt iso={ages.get(institution)!.latest} />
                           </span>
                         )}
                         {ages.get(institution)?.stale && (
-                          <span className={cn("text-[11px] font-medium", TONE_TEXT.warn)}>
+                          <span className={cn("text-sm font-medium", TONE_TEXT.warn)}>
                             stale, {plural(ages.get(institution)!.ageDays, "day")} old
                           </span>
                         )}
                         {undated.has(institution) && (
-                          <span className="text-[11px] text-muted-foreground">nothing imported yet</span>
+                          <span className="text-sm text-muted-foreground">nothing imported yet</span>
                         )}
                       </div>
                     </td>
                   </tr>
                   {list.map((a) => (
-                    <tr key={a.id} className="group border-b border-border/40 align-middle">
-                      <td className="py-0.5">
+                    <tr key={a.id} className="group border-b border-border align-middle">
+                      {/* Pulled out by the control's own padding, so a name starts under its heading. */}
+                      <td className="py-0.5 pr-2 [&>*]:-ml-1.5">
                         <input
                           defaultValue={a.name} disabled={pending}
                           aria-label={`Name of ${a.name}`} className={cn(quiet, "min-w-[10rem]")}
@@ -216,43 +242,23 @@ export function AccountsTable({
                           // The bank's own identifier, for mapping one of eight
                           // sub-accounts to a statement. Recessive: it is looked
                           // up occasionally and read never.
-                          <div className="truncate px-1.5 pb-0.5 font-mono text-[11.5px] font-medium text-muted-foreground/60">
+                          <div className="truncate px-1.5 pb-0.5 font-mono text-sm text-muted-foreground max-sm:max-w-[12rem]">
                             {a.externalId}
                           </div>
                         )}
+                        <div className="flex sm:hidden">{kindOf(a)}{currencyOf(a)}</div>
                       </td>
-                      <td className="py-0.5 pr-2">
-                        <select
-                          defaultValue={a.kind} disabled={pending}
-                          aria-label={`Kind of ${a.name}`}
-                          /* A MINIMUM WIDTH, because a select shrinks to fit the
-                             column before the name input does, and at a narrow
-                             width "Credit card" was clipped to "C". */
-                          className={cn(quiet, "min-w-[6.5rem] cursor-pointer appearance-none text-muted-foreground")}
-                          onChange={(e) => save(a.id, { kind: e.target.value })}
-                        >
-                          {KINDS.map((k) => <option key={k} value={k}>{ACCOUNT_KIND_LABEL[k]}</option>)}
-                        </select>
+                      <td className="py-0.5 pr-2 max-sm:hidden">
+                        {kindOf(a)}
                       </td>
-                      <td className="py-0.5 pr-2">
-                        <select
-                          defaultValue={a.currency} disabled={pending}
-                          aria-label={`Currency of ${a.name}`}
-                          className={cn(quiet, "min-w-[4rem] cursor-pointer appearance-none text-muted-foreground")}
-                          onChange={(e) => save(a.id, { currency: e.target.value })}
-                        >
-                          {currencies.map((c) => (
-                            <option key={c.code} value={c.code}>
-                              {c.code}{c.convertible ? "" : " (no rate)"}
-                            </option>
-                          ))}
-                        </select>
+                      <td className="py-0.5 pr-2 max-sm:hidden">
+                        {currencyOf(a)}
                       </td>
-                      <td className="py-0.5 pr-2 whitespace-nowrap text-muted-foreground">
+                      <td className="py-0.5 pr-2 whitespace-nowrap text-muted-foreground max-sm:hidden">
                         <span title={ROUTE[a.origin]?.hint}>{ROUTE[a.origin]?.label}</span>
                       </td>
-                      <td className="py-0.5 pr-3 text-right tnum text-muted-foreground">
-                        {a.transactions ? a.transactions.toLocaleString() : "—"}
+                      <td className="py-0.5 pr-3 text-right tnum text-muted-foreground max-sm:hidden">
+                        {a.transactions ? a.transactions.toLocaleString() : "–"}
                       </td>
                       {/* THE ACCOUNT'S OWN NEWEST DAY, so a quiet account can be told from a
                           stale Source: a file-imported account looks exactly as current
@@ -266,7 +272,7 @@ export function AccountsTable({
                         <Button
                           variant="ghost" size="icon" disabled={pending}
                           aria-label={`Delete ${a.name}`} onClick={() => askDelete(a)}
-                          className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                          className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 max-sm:opacity-100"
                         >
                           <Trash2 className="size-3.5" />
                         </Button>
@@ -303,7 +309,7 @@ export function AccountsTable({
           onCancel={() => { setConfirm(null); setDeleteError(null); }}
           onSubmit={doDelete}
         >
-          <p className="text-[12.5px]">
+          <p className="text-base">
             {confirm.transactions > 0
               ? <>This also deletes <strong>{confirm.transactions.toLocaleString()} transactions</strong>,
                   and every balance and holding on the account. Nothing here can bring them back.</>
@@ -321,21 +327,21 @@ export function AccountsTable({
       {adding ? (
         <div className="flex flex-wrap items-end gap-2 rounded-xl bg-surface-2 p-3">
           <label className="flex flex-col gap-1">
-            <span className="text-[11px] text-muted-foreground">Name</span>
+            <span className="text-sm text-muted-foreground">Name</span>
             <input
               autoFocus value={draft.name} disabled={pending} placeholder="Wallet"
               className={field} onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-[11px] text-muted-foreground">Kind</span>
+            <span className="text-sm text-muted-foreground">Kind</span>
             <select value={draft.kind} disabled={pending} className={field}
               onChange={(e) => setDraft({ ...draft, kind: e.target.value })}>
               {KINDS.map((k) => <option key={k} value={k}>{ACCOUNT_KIND_LABEL[k]}</option>)}
             </select>
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-[11px] text-muted-foreground">Currency</span>
+            <span className="text-sm text-muted-foreground">Currency</span>
             <select
               value={draft.currency} disabled={pending} className={field}
               onChange={(e) => setDraft({ ...draft, currency: e.target.value })}

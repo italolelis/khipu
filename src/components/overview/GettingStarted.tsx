@@ -108,8 +108,8 @@ export function GettingStarted({
             was to promote this line. Wrong level: `Hero` renders the page's `h1`
             from its label, so promoting this one would put two on the screen and
             break the same contract the hero was added to satisfy. */}
-        <h2 className="text-[22px] font-semibold tracking-tight">Nothing here yet</h2>
-        <p className="max-w-xl text-[13px] leading-relaxed text-muted-foreground">
+        <h2 className="text-xl font-semibold tracking-tight">Nothing here yet</h2>
+        <p className="max-w-xl text-base text-muted-foreground">
           Khipu works out your net worth, where the money goes and what to do about it — all
           from your own transactions, held on this machine. It needs those transactions first.
         </p>
@@ -150,7 +150,7 @@ export function GettingStarted({
             <span
               aria-hidden
               className={cn(
-                "relative z-10 mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-background text-[11px] font-medium",
+                "relative z-10 mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-background text-sm font-medium",
                 step.done
                   ? "bg-[var(--pos)]/15 text-[var(--pos)]"
                   : "border border-border text-muted-foreground",
@@ -160,9 +160,9 @@ export function GettingStarted({
             </span>
             <div className="flex min-w-0 flex-col gap-0.5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[13.5px] font-medium">{step.title}</span>
+                <span className="text-base font-medium">{step.title}</span>
                 {step.id === "budget" && (
-                  <span className="text-[11px] text-muted-foreground">optional</span>
+                  <span className="text-sm text-muted-foreground">optional</span>
                 )}
               </div>
               {/* THE REASON IS VISIBLE ON THE STEP YOU CAN ACT ON, AND ONE PRESS
@@ -186,7 +186,7 @@ export function GettingStarted({
                   not anybody presses anything — see its header. The checklist
                   becomes what it is for: five things to do and one of them next. */}
               {step.id === next?.id ? (
-                <p className="max-w-xl text-[12.5px] leading-relaxed text-muted-foreground">
+                <p className="max-w-xl text-base text-muted-foreground">
                   {step.why}
                 </p>
               ) : (
@@ -204,7 +204,7 @@ export function GettingStarted({
                       end of the page is a message about something that
                       happened somewhere else. */}
                   {step.action === "sync" && result && (
-                    <span className="text-[12px] text-muted-foreground">{result}</span>
+                    <span className="text-sm text-muted-foreground">{result}</span>
                   )}
                 </div>
               )}
@@ -220,7 +220,7 @@ function Row({
   step, onNavigate,
 }: { step: Onboarding["steps"][number]; onNavigate?: (tab: string) => void }) {
   return (
-    <li className="flex flex-wrap items-center gap-2.5 text-[12.5px]">
+    <li className="flex flex-wrap items-center gap-2.5 text-base">
       <span
         aria-hidden
         className={cn(
@@ -232,7 +232,7 @@ function Row({
       </span>
       <span className={cn(step.done && "text-muted-foreground")}>{step.title}</span>
       {step.detail && (
-        <span className="text-[11.5px] text-muted-foreground">— {step.detail}</span>
+        <span className="text-sm text-muted-foreground">— {step.detail}</span>
       )}
       {!step.done && <StepAction step={step} onNavigate={onNavigate} small />}
     </li>

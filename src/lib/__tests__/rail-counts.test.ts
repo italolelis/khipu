@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  AVATAR_MENU, INSIGHTS, NAV_ITEMS, RAIL_COUNT_ROWS, SETTINGS_SECTION, ACCOUNT_SECTION,
+  AVATAR_MENU, NAV_ITEMS, RAIL_COUNT_ROWS, SETTINGS_SECTION, ACCOUNT_SECTION,
   navItem, railCount,
 } from "@/lib/navigation";
 
@@ -10,8 +10,8 @@ import {
 
    A count in the rail is a promise that something is waiting, so the claims are
    about WHICH rows may carry one and WHEN: Transactions while its Review queue has
-   rows and never at zero, and Insights never. The last is a refusal with a
-   history — `docs/concepts/design.md` § Patterns to refuse names the persistent
+   rows and never at zero, and a row without a slot never. The last is a refusal
+   with a history (it was written for Insights, which #174 removed) — `docs/concepts/design.md` § Patterns to refuse names the persistent
    badge that means nothing — and a refusal that no test holds is a refusal the
    next contributor argues away. Read from the table `sidebar.tsx` draws, so a row
    cannot be given a count by a hand-written `<span>` that this never sees.
@@ -23,9 +23,7 @@ test("TRANSACTIONS SHOWS THE REVIEW QUEUE'S COUNT WHILE IT HAS ROWS, AND NOTHING
     "a zero is a badge that means nothing: the row must go quiet");
 });
 
-test("INSIGHTS NEVER CARRIES A COUNT, whatever it is handed", () => {
-  assert.ok(!(INSIGHTS.key in RAIL_COUNT_ROWS), "Insights has been given a count slot");
-  assert.equal(railCount(INSIGHTS.key, { review: 17, stale: 3 }), null);
+test("A ROW WITH NO SLOT NEVER CARRIES A COUNT, whatever it is handed", () => {
   assert.equal(railCount("overview", { review: 17, stale: 3 }), null,
     "a row with no slot must not borrow another row's number");
 });
@@ -41,7 +39,7 @@ test("SOURCES CARRIES THE SECOND COUNT: stale Sources, in amber, with their own 
      too (#103). It formats, it is a warning rather than a count, and at zero it is
      silent like the first. */
   assert.equal(RAIL_COUNT_ROWS.sources, "stale");
-  assert.deepEqual(railCount("sources", { review: 0, stale: 1 }), { text: "1 stale", tone: "warn" });
+  assert.deepEqual(railCount("sources", { review: 0, stale: 1 }), { text: "1 out of date", tone: "warn", short: "1 old" });
   assert.equal(railCount("sources", { review: 0, stale: 0 }), null);
   assert.equal(railCount("sources", { review: 5 }), null,
     "a frame that did not load the slot must not read as a count of none or of some");

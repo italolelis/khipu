@@ -137,7 +137,7 @@ export function WhatIfPrice({ current, currency: grantCurrency, onChange }: {
         </Field>
       </div>
 
-      {error && <p className="text-[12.5px] text-destructive">{error}</p>}
+      {error && <p className="text-base text-destructive">{error}</p>}
 
       <div className="flex flex-wrap items-center gap-3">
         <Button size="sm" onClick={apply}>See it at this price</Button>
@@ -146,7 +146,7 @@ export function WhatIfPrice({ current, currency: grantCurrency, onChange }: {
             <Button size="sm" variant="ghost" onClick={reset}>
               Back to the price on file
             </Button>
-            <span className="text-[12px] text-muted-foreground">
+            <span className="text-sm text-muted-foreground">
               Showing your what-if: <Money n={applied.sharePrice} currency={currency} decimals /> a share.
             </span>
           </>

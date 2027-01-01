@@ -5,7 +5,7 @@ import { getAdapter } from "@/lib/sources/registry";
 import { isApiAdapter } from "@/lib/sources/types";
 import { getCredentials, markSynced, sessionSink, setStatus } from "@/lib/sources/credentials";
 import { ingest } from "@/lib/sources/importer";
-import { refreshAdviceAfterSync } from "@/lib/ai/advice";
+import { recordHealthScore } from "@/lib/health-score-read";
 
 /**
  * Pull one source and say how it went. THE WORK OF A SYNC JOB, and nothing else:
@@ -64,8 +64,8 @@ export async function pullSource(
       + (warnings.length ? ` · ${warnings.length} thing${warnings.length === 1 ? "" : "s"} to check` : "");
     await setStatus(scope, sourceId, "connected", detail);
 
-    await beat({ phase: "Rethinking the plan…", done: sum.inserted });
-    await refreshAdviceAfterSync(scope);
+    await beat({ phase: "Updating the health score…", done: sum.inserted });
+    await recordHealthScore(scope, "sync");
 
     /* SHORT, BECAUSE IT REPEATS. The row already names the source, and the
        first warning used to be printed in full on every run — Trading 212's

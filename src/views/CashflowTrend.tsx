@@ -1,24 +1,25 @@
 "use client";
-import { PiggyBank, ShoppingBag, Wallet } from "lucide-react";
-import { MonthlyFlow, INCOME_COLOR } from "@/components/charts/MonthlyFlow";
+
+import { DayToDay } from "@/components/cashflow/DayToDay";
+import { IncomeStreams } from "@/components/cashflow/IncomeStreams";
+import { MonthColumns } from "@/components/charts/MonthColumns";
 import { leftOverHero } from "@/components/overview/MoneyFlow";
 import { Money, WithAmounts } from "@/components/ui/money";
 import { Page } from "@/components/ui/page";
-import { Callout, Section } from "@/components/ui/section";
+import { Callout } from "@/components/ui/section";
 import { Stat } from "@/components/ui/stat";
 import { bucketColor } from "@/lib/buckets";
 import { pct } from "@/lib/format";
 import { netSalesNote } from "@/lib/net-sales";
 import { ownTransfersNote } from "@/lib/own-transfers";
-import { asPrinted, moneyFlow, type MoneyFlow } from "@/lib/pillars";
+import { asPrinted, windowFlow } from "@/lib/pillars";
 import type { CashflowTrend as Trend } from "@/services/cashflow";
 
 /* ---------------------------------------------------------------------------
    CASHFLOW'S TREND TAB (ADR-0038, #106): the closed months in a row.
 
-   A CLIENT FILE ONLY BECAUSE IT READS `INCOME_COLOR` out of the chart module, which is one: a
-   constant imported from a "use client" module into a server one is a reference to it, not the
-   value.
+   A CLIENT FILE BECAUSE IT HANDS THE CHART A FUNCTION, which month a column opens, and a
+   function cannot cross from a server component.
 
    ITS FIGURE IS THE WINDOW'S TYPICAL MONTH, and not the newest month's. The Month tab
    answers "what happened in November"; this one answers "what is a month here, and which
@@ -36,24 +37,21 @@ import type { CashflowTrend as Trend } from "@/services/cashflow";
 --------------------------------------------------------------------------- */
 
 export function CashflowTrend({ currency, trend }: { currency: string; trend: Trend }) {
-  const { resolved, year, flow, investTarget } = trend;
-  /* A WINDOW WITH NO CLOSED MONTH SAYS ITS OWN REASON ("no month has closed yet"), which is more
-     use than the flow's generic one; otherwise the flow is judged by `moneyFlow`. */
+  const { resolved, year, flow, dayToDay, income, investTarget } = trend;
   const span = "withheld" in resolved ? resolved : { year };
-  const f: MoneyFlow = "withheld" in resolved
-    ? { kind: "withheld", reason: resolved.withheld }
-    : moneyFlow(year, investTarget);
+  const f = windowFlow(resolved, year, investTarget);
   /* THE HERO IS THE OVERVIEW'S (`leftOverHero`), NOT A SECOND ONE. This tab rebuilt it inline,
      with its own label and a note that spelled out the three terms the stat row says anyway, so
      the two pages could have printed different words for one figure (#113 review). */
   const hero = leftOverHero(span, investTarget, currency, { over: "span" in resolved ? resolved.span : undefined });
-  const months = (
-    <Section title="Month by month" description="Income against what went out, closed months only.">
-      <MonthlyFlow months={flow} currency={currency} />
-    </Section>
-  );
+  /* THE MONTHS ARE THE FIGURE'S OWN PICTURE, and each opens its month: this tab says which
+     way a month here is moving, and the Month tab is where one of them is read. ONE MONTH IS NOT A
+     TREND: its figures are the tiles, and one column across the page says nothing they do not. */
+  const months = flow.length > 1
+    ? <MonthColumns months={flow} currency={currency} height={280} hrefOf={(m) => `/cashflow?month=${m}`} />
+    : undefined;
   if (f.kind === "withheld") {
-    return <Page hero={hero}>{months}</Page>;
+    return <Page hero={hero} figure={months} />;
   }
   const shown = asPrinted(f);
 
@@ -77,12 +75,12 @@ export function CashflowTrend({ currency, trend }: { currency: string; trend: Tr
       )}
       stats={(
         <>
-          <Stat label="Money in" icon={Wallet} accent={INCOME_COLOR}
+          <Stat label="Money in" accent="var(--foreground)"
             value={<Money n={shown.income} currency={currency} />} note="a month" />
-          <Stat label="Spent" icon={ShoppingBag} accent={bucketColor("variable")}
+          <Stat label="Spent" accent={bucketColor("variable")}
             value={<Money n={shown.spent} currency={currency} />}
             note={<><span className="tnum">{pct(shown.spentShare, 0)}</span> of income</>} />
-          <Stat label="Invested" icon={PiggyBank} accent={bucketColor("invest")}
+          <Stat label="Invested" accent={bucketColor("invest")}
             {...(f.invested.withheld
               ? { withheld: f.invested.withheld }
               : {
@@ -94,8 +92,14 @@ export function CashflowTrend({ currency, trend }: { currency: string; trend: Tr
               })} />
         </>
       )}
+      figure={months}
     >
-      {months}
+      {/* THE TWO LISTS BEHIND THE FIGURE, over its own months: what came in, by stream, and what
+          the day-to-day part went on. */}
+      <div className="grid items-start gap-x-16 gap-y-10 sm:gap-y-16 lg:grid-cols-2">
+        <IncomeStreams view={income} currency={currency} />
+        <DayToDay view={{ year, flow, dayToDay }} currency={currency} />
+      </div>
     </Page>
   );
 }

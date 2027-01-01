@@ -13,7 +13,7 @@ import { useRefresh } from "@/lib/use-refresh";
 --------------------------------------------------------------------------- */
 
 export const fieldClass =
-  "w-full rounded-lg border border-border bg-background px-3 py-2 text-[13px] " +
+  "w-full rounded-lg border border-border bg-background px-3 py-2 text-base " +
   "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
 export function useCardSave() {

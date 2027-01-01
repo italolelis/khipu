@@ -2,8 +2,10 @@
 
 import { Dt } from "@/components/ui/date-text";
 import { useDateFormat } from "@/components/ui/date-format";
-import { TONE_VAR } from "@/components/ui/tone";
+import { ahead } from "@/components/charts/AheadColumns";
+import { SERIES_COLOR } from "@/components/ui/tone";
 import { formatDate, money, unitCount } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { usePrivacy } from "@/components/ui/privacy";
 import type { CurvePoint } from "@/lib/equity";
 
@@ -47,23 +49,22 @@ export function CurveBars({ points, currency, children }: {
         {points.map((p) => (
           <span
             key={p.on}
-            className="group relative flex-1 rounded-t-sm"
+            className={cn("flex-1 rounded-t-sm", !p.landed && "border border-b-0")}
             style={{
               height: `${Math.max(2, (p.value / peak) * 100)}%`,
-              background: p.landed ? TONE_VAR.pos : "var(--surface-2)",
-              border: p.landed ? "none" : "1px solid var(--border)",
+              ...(p.landed ? { background: SERIES_COLOR.portfolio } : ahead(SERIES_COLOR.portfolio)),
             }}
             title={`${formatDate(p.on, dateFormat)} · ${unitCount(p.units)} units${blurred ? "" : ` · ${money(p.value, currency)}`}`}
           />
         ))}
       </div>
 
-      <div className="flex items-baseline justify-between text-[11px] text-muted-foreground">
+      <div className="flex items-baseline justify-between text-sm text-muted-foreground">
         <Dt iso={points[0]!.on} />
         <Dt iso={last.on} />
       </div>
 
-      <figcaption className="text-[12px] text-muted-foreground">{children}</figcaption>
+      <figcaption className="text-sm text-muted-foreground">{children}</figcaption>
     </figure>
   );
 }

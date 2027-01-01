@@ -25,8 +25,10 @@
 import {
   getAllocation as getAllocationOp, getDividendPayments as getDividendPaymentsOp,
   getDividends as getDividendsOp, getHoldings as getHoldingsOp, getLots as getLotsOp,
-  getPerformance as getPerformanceOp, InvalidCursor, setManualMarketValue,
+  getPerformance as getPerformanceOp, getPerformancePoints as getPerformancePointsOp,
+  getRealisedGains as getRealisedGainsOp, getRefusedTrades as getRefusedTradesOp, InvalidCursor, setManualMarketValue,
   type DividendsData, type HoldingsData, type ManualValueResult, type PerformanceData,
+  type PerformancePointsData, type RealisedGainsData,
 } from "@/services/portfolio";
 import { ApiProblem } from "../problem";
 import { moneyFigure, money, numberFigure, withheld, type Withhold } from "../figure";
@@ -49,7 +51,7 @@ function opt<T extends Record<string, unknown>>(o: T): Partial<{ [K in keyof T]:
 
 const pctText = (n: number) => `${n.toFixed(0)}%`;
 
-const NO_POSITIONS: Withhold = {
+export const NO_POSITIONS: Withhold = {
   withheld: "no positions are recorded yet, so there is nothing to total",
 };
 
@@ -271,6 +273,67 @@ export function performanceToWire(d: PerformanceData): S["Performance"] {
 export const getPerformance: Handler<"getPerformance"> = async ({ ctx }) =>
   ({ status: 200, body: performanceToWire(await getPerformanceOp(need(ctx), undefined)) });
 
+/* --------------------------- the daily series ------------------------------ */
+
+const PERIODS = ["day", "week", "month", "year", "all"] as const;
+
+/**
+ * THE CHART'S SERIES, DAY BY DAY (#198). Withholds what the chart does not draw:
+ * with a trade that could not be converted, the money-paid-in line and the growth
+ * index (and the benchmark beside it, which the domain already dropped) go, and
+ * the value line stays, since it rests on quantities.
+ *
+ * A DAY WITH AN UNPRICED POSITION STATES NO PORTFOLIO VALUE. The chart draws the
+ * sum of what was priced, so that sum is served too, under a name that says it is
+ * not the portfolio's, with the day's `unpriced` of `held`.
+ */
+export function performancePointsToWire(d: PerformancePointsData): S["PerformancePoints"] {
+  const { currency, performance: p, window } = d;
+  const head = { base_currency: currency, period: upper(d.period) };
+  if (!p || !window) return { ...head, points: [], points_withheld: NO_TRADES.withheld, warnings: [] };
+
+  const fromTrades = { derivedFrom: FROM_TRADES };
+  const broken: Withhold | undefined = p.tradesWithheld ? { withheld: p.tradesWithheld } : undefined;
+  return {
+    ...head,
+    points: window.points.map((x, i) => ({
+      date: x.date,
+      value: moneyFigure(
+        x.unpriced
+          ? { withheld: `${x.unpriced} of ${x.held} held positions had no price on ${x.date}, `
+            + "so a value that leaves them out would understate the portfolio" }
+          : x.value,
+        currency, fromTrades,
+      ),
+      ...(x.unpriced ? { unpriced: x.unpriced, held: x.held, priced_value: money(x.value, currency) } : {}),
+      invested: moneyFigure(broken ?? x.invested, currency, { derivedFrom: ["trade history"] }),
+      index: numberFigure(broken ?? window.growth[i]!.value, fromTrades),
+    })),
+    ...(window.tooLittle
+      ? { points_withheld: `not enough days of history yet to draw ${window.scope}; ask for a longer period` }
+      : {}),
+    warnings: p.warnings,
+    ...(p.benchmark && window.benchmark
+      ? { benchmark: {
+        symbol: p.benchmark.symbol, label: p.benchmark.label,
+        points: window.benchmark.map((b) => ({ date: b.date, index: b.value })),
+      } }
+      : {}),
+  };
+}
+
+export const getPerformancePoints: Handler<"getPerformancePoints"> = async ({ ctx, query }) => {
+  const wanted = query.period ?? "ALL";
+  const period = PERIODS.find((k) => upper(k) === wanted);
+  if (!period) {
+    const message = `must be one of ${PERIODS.map(upper).join(", ")}.`;
+    throw new ApiProblem("invalid-request", `query.period ${message}`, {
+      errors: [{ location: "query.period", message }],
+    });
+  }
+  return { status: 200, body: performancePointsToWire(await getPerformancePointsOp(need(ctx), { period })) };
+};
+
 /* -------------------------------- dividends --------------------------------- */
 
 const NO_DIVIDENDS: Withhold = {
@@ -366,12 +429,89 @@ export const getLots: Handler<"getLots"> = async ({ request, ctx, query }) => {
           unit_cost: money(l.unitCost, out.currency),
           cost_basis: money(l.quantity * l.unitCost, out.currency),
           held_days: l.heldDays,
-          ...opt({ holding_period_passed: l.passed, passes_on: l.passesOn }),
         })),
         ...nextLink(request, out.next),
         count: out.total,
         refused_trades: out.refusals,
-        ...opt({ holding_period_years: out.holdingPeriod?.years }),
+      },
+    };
+  } catch (e) {
+    if (e instanceof InvalidCursor) throw invalid("query.cursor", e.message);
+    throw e;
+  }
+};
+
+/* ------------------------------ realised gains ------------------------------ */
+
+const MATCHED = "trades matched first-in, first-out";
+
+/**
+ * The three totals of a selection, or of one year of it.
+ *
+ * NOTHING SOLD IS A ZERO; NOTHING COSTED IS NOT. A selection with no sale and a
+ * refused trade has no matched money to add up, and `0` there would read as a
+ * year that broke even. A TRANSFER OUT IS NOT A SALE: `/refused-trades` lists it, but it
+ * leaves no sale unaccounted for, so it withholds nothing here. With no trade history at
+ * all the gap is in the data.
+ */
+function realisedTotals(
+  t: { proceeds: number; cost: number; net: number }, sales: number, unaccounted: number,
+  currency: string, hasTrades: boolean,
+): Pick<S["RealisedPeriod"], "proceeds" | "cost_basis" | "gain"> {
+  const why: Withhold | undefined = !hasTrades
+    ? { withheld: "no trade history is imported, so there are no sales to account for" }
+    : sales === 0 && unaccounted > 0
+      ? { withheld: `no sale here could be accounted for: ${unaccounted} ${unaccounted === 1 ? "trade is" : "trades are"} listed by GET /refused-trades, each with its reason` }
+      : undefined;
+  const derivedFrom = [MATCHED, ...(unaccounted > 0
+    ? [`excludes ${unaccounted} ${unaccounted === 1 ? "trade" : "trades"} the ledgers could not account for`]
+    : [])];
+  const figure = (v: number) => moneyFigure(why ?? v, currency, { derivedFrom });
+  return { proceeds: figure(t.proceeds), cost_basis: figure(t.cost), gain: figure(t.net) };
+}
+
+export function realisedGainsToWire(d: RealisedGainsData, year: number | undefined): Omit<S["RealisedGainList"], "next"> {
+  const m = (v: number) => money(v, d.currency);
+  return {
+    base_currency: d.currency,
+    ...opt({ year }),
+    items: d.rows.map((r) => ({
+      security_id: r.securityId, name: r.name, sold_on: r.date, quantity: r.quantity,
+      proceeds: m(r.proceeds), cost_basis: m(r.cost), gain: m(r.gain),
+    })),
+    count: d.total,
+    totals: realisedTotals(d.totals, d.total, d.refused - d.transferred, d.currency, d.hasTrades),
+    periods: d.years.map((y) => ({
+      year: y.year, sales: y.sales, refused_trades: y.refused, transferred_out: y.transferred,
+      ...realisedTotals(y, y.sales, y.refused - y.transferred, d.currency, d.hasTrades),
+    })),
+    refused_trades: d.refused,
+    transferred_out: d.transferred,
+  };
+}
+
+export const getRealisedGains: Handler<"getRealisedGains"> = async ({ request, ctx, query }) => {
+  try {
+    const out = await getRealisedGainsOp(need(ctx), { limit: query.limit, cursor: query.cursor, year: query.year });
+    return { status: 200, body: { ...realisedGainsToWire(out, query.year), ...nextLink(request, out.next) } };
+  } catch (e) {
+    if (e instanceof InvalidCursor) throw invalid("query.cursor", e.message);
+    throw e;
+  }
+};
+
+export const getRefusedTrades: Handler<"getRefusedTrades"> = async ({ request, ctx, query }) => {
+  try {
+    const out = await getRefusedTradesOp(need(ctx), { limit: query.limit, cursor: query.cursor, year: query.year });
+    return {
+      status: 200,
+      body: {
+        items: out.rows.map((r) => ({
+          security_id: r.securityId, name: r.name, on: r.date, quantity: r.quantity,
+          kind: upper(r.kind), reason: r.reason, gain: withheld(r.reason),
+        })),
+        ...nextLink(request, out.next),
+        count: out.total,
       },
     };
   } catch (e) {

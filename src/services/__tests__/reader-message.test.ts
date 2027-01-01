@@ -26,10 +26,10 @@ mock.module("next/cache", asExports({ revalidatePath: () => {} }));
 
 const boom = async () => { throw failWith; };
 mock.module("@/services/budgets", asExports({
-  acceptBudgets: boom, clearBudget: boom, getBudgets: boom, requestBudgetPlan: boom, setBudget: boom, suggestBudgets: boom,
+  acceptBudgets: boom, clearBudget: boom, getBudgets: boom, setBudget: boom, suggestBudgets: boom,
 }));
 mock.module("@/services/property", asExports({
-  createProperty: boom, updateProperty: boom, addCost: boom, updateCost: boom, requestValuationResearch: boom,
+  createProperty: boom, updateProperty: boom, addCost: boom, updateCost: boom,
   createLoan: boom, updateLoan: boom, getLoanSchedule: boom,
 }));
 mock.module("@/services/imports", asExports({ stageImport: boom, commitStagedImport: boom }));
@@ -71,7 +71,6 @@ test("BUDGET ACTIONS: AN UNEXPECTED ERROR IS GENERIC, A REFUSAL IS KEPT", async 
     await budgetActions.saveBudget("c", 10),
     await budgetActions.saveBudget("c", null),
     await budgetActions.acceptBudgets([{ categoryId: "c", monthly: 1 }]),
-    await budgetActions.aiProposeBudgets(),
   ]) {
     assert.equal(r.ok, false);
     assert.equal((r as { message: string }).message, UNEXPECTED_MESSAGE);
@@ -87,7 +86,6 @@ test("PROPERTY ACTIONS: AN UNEXPECTED ERROR IS GENERIC, A REFUSAL IS KEPT", asyn
     await propertyActions.saveProperty(null, {} as never),
     await propertyActions.saveProperty(1, {} as never),
     await propertyActions.saveCost(null, {} as never),
-    await propertyActions.researchPropertyValue(1, false),
     await loanActions.saveLoan(null, {} as never),
     await loanActions.saveLoan(1, {} as never),
     await loanActions.fetchLoanSchedule(1),

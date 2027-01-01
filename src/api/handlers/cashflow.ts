@@ -16,14 +16,18 @@
    a count of nothing is zero. `target_months` and the two rates are the owner's
    settings, plain numbers by design: they are inputs, not measurements.
 
+   `daily_spent` IS ON ONE MONTH ONLY (#223): a range would pay a read for
+   thirty-six months of days nobody draws.
+
    AN UNKNOWN MONTH IS 404, where the page falls back to the latest: a person
    hand-editing a URL is better served by a real month than an empty page, an
    agent that asked for March must not be handed April under March's name.
 --------------------------------------------------------------------------- */
 import {
   getCashflow as getCashflowOp, getCashflowMonths as getCashflowMonthsOp,
-  getCashPosition as getCashPositionOp, getSignals as getSignalsOp,
+  getCashPosition as getCashPositionOp, getSignals as getSignalsOp, unconvertedTransfers, type MonthFigures, type OwnTransfers,
 } from "@/services/cashflow";
+import type { DailySpent } from "@/lib/daily-spent";
 import type { Signal } from "@/lib/signals";
 import { ApiProblem } from "../problem";
 import { money, moneyFigure, numberFigure, type DomainFigure, type Withhold } from "../figure";
@@ -31,55 +35,92 @@ import { need, type Handler } from "../handler-types";
 
 const coverage = (c: string) => (c === "partial" ? "PARTIAL" : "FULL") as "FULL" | "PARTIAL";
 
-export const getCashflowMonths: Handler<"getCashflowMonths"> = async ({ ctx }) => {
-  const months = await getCashflowMonthsOp(need(ctx), undefined);
+/** How many own-name legs are in neither sum, and why: a sum that is short has to say so. */
+export function unconvertedToWire(t: OwnTransfers | undefined) {
+  const why = t && unconvertedTransfers(t);
+  return why
+    ? { unconverted: t.unconverted!, unconverted_reason: `${why}, so ${t.unconverted === 1 ? "it is" : "they are"} not in these amounts` }
+    : { unconverted: 0 };
+}
+
+/** One sentence or two on the wire: where the month came from, then what is missing from it. */
+const coverageNote = (p: { builtFrom?: string; coverageNote?: string }) =>
+  [p.builtFrom, p.coverageNote].filter(Boolean).join(" ") || null;
+
+function dailyToWire({ series, typical }: DailySpent, currency: string) {
+  const status = <D>(s: { days: D[] } | { withheld: string }) => "withheld" in s
+    ? { status: "WITHHELD" as const, reason: s.withheld, days: [] }
+    : { status: "KNOWN" as const, days: s.days };
+  const own = status<{ date: string; spent: number }>(series);
+  const usual = status<{ day: number; spent: number }>(typical);
+  return {
+    ...own,
+    days: own.days.map((d) => ({ date: d.date, spent: money(d.spent, currency) })),
+    typical_month: { ...usual, days: usual.days.map((d) => ({ day: d.day, spent: money(d.spent, currency) })) },
+  };
+}
+
+/** One month in full: what a range carries per month, and `GET /cashflow-months/{month}` with `daily_spent` added. */
+function monthToWire({ period: p, metrics: m, variance, currency: cur }: MonthFigures) {
+  return {
+    id: p.id, label: p.label, coverage: coverage(p.coverage), coverage_note: coverageNote(p),
+    derived: p.derived, base_currency: cur,
+    net_income: moneyFigure(p.netIncome, cur),
+    spending: {
+      fixed: moneyFigure(m.fixed, cur), invest: moneyFigure(m.invest, cur),
+      variable: moneyFigure(m.variable, cur), total: moneyFigure(m.spend, cur),
+      spent: moneyFigure(m.spent, cur), surplus: moneyFigure(m.surplus, cur),
+    },
+    savings_rate: numberFigure(m.savingsWithheld ? { withheld: m.savingsWithheld } : m.savingsRate),
+    net_sales: money(p.netSales ?? 0, cur),
+    own_transfers: {
+      in: money(p.ownTransfers?.in ?? 0, cur), out: money(p.ownTransfers?.out ?? 0, cur),
+      ...unconvertedToWire(p.ownTransfers),
+    },
+    income_sources: (p.income ?? []).map((i) => ({ source: i.source, amount: money(i.amount, cur) })),
+    budget_variance: variance.map((v) => ({
+      category_id: v.categoryId, name: v.category, limit: money(v.monthly, cur),
+      actual: money(v.actual, cur), difference: money(v.delta, cur), over: v.over,
+    })),
+    lines: p.lines.map((l) => ({
+      category_id: l.categoryId ?? null, category: l.category,
+      bucket: l.bucket.toUpperCase() as "FIXED" | "INVEST" | "VARIABLE",
+      amount: money(l.amount, cur), reconstructed: l.reconstructed === true,
+    })),
+  };
+}
+
+export const getCashflowMonths: Handler<"getCashflowMonths"> = async ({ ctx, query }) => {
+  const months = await getCashflowMonthsOp(need(ctx), { from: query.from, to: query.to });
   return {
     status: 200,
     body: {
       items: months.map((m) => ({
         id: m.id, label: m.label, coverage: coverage(m.coverage),
-        coverage_note: m.coverageNote ?? null, derived: m.derived,
+        coverage_note: coverageNote(m), derived: m.derived,
+        ...(m.figures ? { figures: monthToWire(m.figures) } : {}),
       })),
     },
   };
 };
 
 export const getCashflow: Handler<"getCashflow"> = async ({ ctx, path }) => {
-  const c = await getCashflowOp(need(ctx), { month: path.month, lean: true });
-  const { period: p, metrics: m } = c;
-  if (!p || !m || p.id !== path.month) throw new ApiProblem("not-found", "There is no cashflow for that month.");
-  const cur = c.data.meta.currency;
+  const c = await getCashflowOp(need(ctx), { month: path.month, lean: true, daily: true });
+  const { period: p, metrics } = c;
+  if (!p || !metrics || p.id !== path.month) throw new ApiProblem("not-found", "There is no cashflow for that month.");
+  const currency = c.data.meta.currency;
   return {
     status: 200,
     body: {
-      id: p.id, label: p.label, coverage: coverage(p.coverage), coverage_note: p.coverageNote ?? null,
-      derived: p.derived, base_currency: cur,
-      net_income: moneyFigure(p.netIncome, cur),
-      spending: {
-        fixed: moneyFigure(m.fixed, cur), invest: moneyFigure(m.invest, cur),
-        variable: moneyFigure(m.variable, cur), total: moneyFigure(m.spend, cur),
-        surplus: moneyFigure(m.surplus, cur),
-      },
-      savings_rate: numberFigure(m.savingsWithheld ? { withheld: m.savingsWithheld } : m.savingsRate),
-      net_sales: money(p.netSales ?? 0, cur),
-      own_transfers: { in: money(p.ownTransfers?.in ?? 0, cur), out: money(p.ownTransfers?.out ?? 0, cur) },
-      income_sources: (p.income ?? []).map((i) => ({ source: i.source, amount: money(i.amount, cur) })),
-      budget_variance: c.variance.map((v) => ({
-        category_id: v.categoryId, name: v.category, limit: money(v.monthly, cur),
-        actual: money(v.actual, cur), difference: money(v.delta, cur), over: v.over,
-      })),
-      lines: p.lines.map((l) => ({
-        category_id: l.categoryId ?? null, category: l.category,
-        bucket: l.bucket.toUpperCase() as "FIXED" | "INVEST" | "VARIABLE",
-        amount: money(l.amount, cur), reconstructed: l.reconstructed === true,
-      })),
+      ...monthToWire({ period: p, metrics, variance: c.variance, currency }),
+      ...(c.daily ? { daily_spent: dailyToWire(c.daily, currency) } : {}),
     },
   };
 };
 
 export const signalToWire = (sig: Signal, currency: string) => ({
   id: sig.id,
-  domain: sig.domain.toUpperCase() as "CASH" | "PORTFOLIO" | "TAX" | "INCOME" | "COMMITMENTS" | "DATA" | "PROPERTY" | "RETIREMENT" | "EQUITY",
+  domain: sig.domain.toUpperCase() as "CASH" | "PORTFOLIO" | "INCOME" | "COMMITMENTS" | "DATA" | "PROPERTY" | "EQUITY",
   title: sig.title,
   detail: sig.detail,
   ...(sig.action !== undefined ? { action: sig.action } : {}),

@@ -943,26 +943,33 @@ test("THE EGG: NOTHING KEPT, SO THERE IS NO SHARE OF IT TO INVEST", async () => 
   assert.deepEqual(p.missing, ["INVESTED_SHARE"]);
 });
 
-test("THE POPULATION LINE: GERMANY'S DATED, SOURCED SAVING RATE IS FROZEN INTO THE SNAPSHOT; NO PACK, OR XX, CARRIES NONE", async () => {
+/* THE POPULATION LINE AFTER THE TAX PACK (#177). A new wrap computes no benchmark, whatever the
+   residence: the pack that supplied it left core. A year wrapped before that keeps what it froze,
+   which is a row as the old Wrap wrote it, read back unchanged. */
+test("THE POPULATION LINE: A NEW WRAP STORES NONE, EVEN FOR A RESIDENCE THAT ONCE HAD ONE; A FROZEN YEAR READS BACK WHAT IT STORED", async () => {
   const de = await owner();
   await de.scope.store.meta.save({ residence: "DE" });
   await fourMonths(de.scope, 3000, 1500, [1000, 1100, 1000, 1100]);
   const w = await wrap(de.headers) as WithPersonality;
-  const b = w.benchmarks.household_saving_rate!;
+  assert.deepEqual(w.benchmarks, {}, "no pack, no figure");
+
+  /* A year wrapped before #177: the same facts, frozen with Germany's figure beside them, as
+     another reader's row. Same year, because only an open year is served at all. */
+  const fresh = (await de.scope.store.wrapped.snapshot(2026))!;
+  const frozen = {
+    householdSavingRate: {
+      country: "DE", countryName: "Germany", value: 10.1, period: "2025", source: "Destatis",
+      url: "https://www.destatis.de/example", published: "2026-08-25", measures: "saving over disposable income",
+    },
+  };
+  const before = await owner();
+  assert.equal(await before.scope.store.wrapped.insert({ ...fresh, benchmarks: frozen }), true);
+  const r = await callApi("GET", "/api/wrapped/2026", { headers: before.headers });
+  assert.equal(r.status, 200);
+  const b = (r.body as WithPersonality).benchmarks.household_saving_rate!;
   assert.equal(b.country, "DE");
   assert.equal(b.value, 10.1);
-  assert.equal(b.period, "2025");
   assert.equal(b.source, "Destatis");
-  assert.match(String(b.url), /^https:\/\/www\.destatis\.de\//);
-  assert.match(String(b.published), /^\d{4}-\d{2}-\d{2}$/);
-
-  for (const residence of [null, "BR"]) {
-    const o = await owner();
-    if (residence) await o.scope.store.meta.save({ residence });
-    await fourMonths(o.scope, 3000, 1500, [1000]);
-    const x = await wrap(o.headers) as WithPersonality;
-    assert.deepEqual(x.benchmarks, {}, `${residence}: no pack figure, no line`);
-  }
 });
 /* --- end #158 --- */
 
@@ -1215,11 +1222,10 @@ test("THE PLACE WITH THE MOST SPEND IS WITHHELD WHEN A PAYMENT WITH NO RATE AT A
   assert.equal((mp.most_spent as { name: string }).name, "Cafe Kante");
 });
 
-test("TRAVEL'S HOME IS THE YEAR'S RESIDENCE, THE SAME COUNTRY THE POPULATION LINE IS FROM", async () => {
+test("TRAVEL'S HOME IS THE PROFILE'S RESIDENCE", async () => {
   const o = await owner();
-  /* The profile says where the reader lives now; the year's own record says Spain. */
-  await o.scope.store.meta.save({ residence: "DE" });
-  await o.scope.store.tax.setResidence({ year: 2026, country: "ES", changedResidence: true });
+  /* No per-year residence any more (#177): where the reader says they live is home. */
+  await o.scope.store.meta.save({ residence: "ES" });
   const bunq = await travelSource(o.scope, "bunq", "api");
   await bunq("2026-02-01", -5, { country: "ES" });
   const w = await wrap(o.headers);

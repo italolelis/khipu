@@ -1,11 +1,10 @@
 "use server";
 
 import { currentScope } from "@/lib/auth/current";
-import { JobBusy } from "@/services/jobs";
 import { readerMessage, sessionContext } from "@/services/operation";
 import * as svc from "@/services/property";
 import type {
-  CheckedValuation, CostInput, InstalmentKind, PropertyInput, ValuationInput,
+  CostInput, InstalmentKind, PropertyInput, ValuationInput,
 } from "@/services/property";
 
 /* ---------------------------------------------------------------------------
@@ -68,22 +67,12 @@ export async function saveCost(id: number | null, input: CostInput): Promise<Res
 }
 
 /* ---------------------------------------------------------------------------
-   Accepting and dismissing a proposal.
+   Accepting an instalment series, and dismissing or restoring a proposal.
 
    THE KEY AND THE KIND ARRIVE FROM A FORM, so neither is trusted: the Operation
-   re-derives the proposal and refuses a kind it did not offer.
+   re-derives the proposal and refuses a kind it did not offer. (Statutory cost
+   proposals left with the jurisdiction packs, #177.)
 --------------------------------------------------------------------------- */
-
-export async function acceptProposal(
-  propertyId: number, key: string, kind: string,
-): Promise<Result> {
-  try {
-    const out = await svc.acceptCostProposal(sessionContext(await currentScope()), { propertyId, key, kind });
-    return { ok: true, message: out.message, id: out.id };
-  } catch (e) {
-    return fail(e);
-  }
-}
 
 export async function acceptSeries(
   propertyId: number, key: string, kind: InstalmentKind,
@@ -151,56 +140,6 @@ export async function removeValuation(id: number): Promise<Result> {
 export async function removeProperty(id: number): Promise<Result> {
   try {
     return { ok: true, message: (await svc.deleteProperty(sessionContext(await currentScope()), { id })).message };
-  } catch (e) {
-    return fail(e);
-  }
-}
-
-/* ---------------------------------------------------------------------------
-   Asking what a property is worth.
-
-   A JOB NOW (khipu-private#254, ADR-0009): the model call is slow and outside the process, so
-   this starts it and answers with the job's id. The screen polls
-   `/internal/jobs/<id>`, which carries the result once it exists.
-
-   NO THIRD WRITE PATH. Researching saves nothing; `saveResearchedValuation` goes
-   through `recordValuation` like every other estimate, which forces
-   `useForNetWorth` false — so a researched figure cannot become an asset value
-   by arriving through a new door.
-
-   THE ADDRESS IS A SEPARATE DECISION FROM THE QUESTION. It is sent only when
-   `sendAddress` is true, and the promise on the button says so before it is
-   pressed.
---------------------------------------------------------------------------- */
-
-export type ValuationResearchStart =
-  | { ok: true; jobId: string }
-  | { ok: false; message: string };
-
-export async function researchPropertyValue(
-  propertyId: number, sendAddress: boolean,
-): Promise<ValuationResearchStart> {
-  try {
-    const job = await svc.requestValuationResearch(sessionContext(await currentScope()), { propertyId, sendAddress });
-    return { ok: true, jobId: job.id };
-  } catch (e) {
-    if (e instanceof JobBusy) return { ok: false, message: "A lookup for this property is already running." };
-    return { ok: false, message: readerMessage(e, "The lookup failed.") };
-  }
-}
-
-/**
- * Record a researched estimate — through the ordinary path, as `method: "model"`.
- *
- * The method is NOT taken from the client. A researched figure is a model
- * estimate whatever a form says, and `model` is inadmissible by construction.
- */
-export async function saveResearchedValuation(
-  propertyId: number, found: CheckedValuation,
-): Promise<Result> {
-  try {
-    const out = await svc.saveResearchedValuation(sessionContext(await currentScope()), { propertyId, found });
-    return { ok: true, message: out.message, id: out.id };
   } catch (e) {
     return fail(e);
   }

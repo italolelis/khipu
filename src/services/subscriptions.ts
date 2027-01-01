@@ -22,14 +22,10 @@
    the detector and picks by `key`; a key that is no longer proposed is refused
    (the history moved on, or somebody already confirmed it) instead of trusted.
 
-   LOOKING UP TERMS IS A JOB. A model call with web search takes tens of seconds,
-   so it follows the template in `jobs.ts`: refuse what cannot run BEFORE a job is
-   claimed (no OpenRouter key, nothing to look up), claim, answer, and report the
-   proposals as the job's result. It only PROPOSES: nothing is stored until
-   `applyTerms`, which re-checks what it is given (`validateTerms`) rather than
-   trusting that it came from the lookup, because over HTTP it need not have.
-   The permission is `khipu.subscriptions.write` plus the companion
-   `khipu.ai.write`, as for every call that spends the owner's money.
+   RESEARCHED TERMS ARRIVE FROM OUTSIDE. Khipu no longer asks a model for a
+   provider's terms (#170, removed in #179); an agent the reader points at the API
+   may, and sends them to `applyTerms`, which re-checks what it is given
+   (`validateTerms`) and marks it unconfirmed until the reader confirms it.
 
    THE CANCELLATION LETTER IS A READ. It is a template over the stored terms; no
    model is involved and nothing is written, so it needs only `.read`.
@@ -41,8 +37,7 @@
 --------------------------------------------------------------------------- */
 import { listCategories } from "@/lib/categories";
 import { getProfile } from "@/lib/profile";
-import { committedOfScope } from "@/lib/planning";
-import type { ScopedMonth } from "@/lib/planning/ladder";
+import { commitmentForecast, type CommitmentForecast } from "@/lib/subscriptions/forecast";
 import {
   acceptProposal as acceptProposalOf, attachCharge, createSubscription as createRow,
   deleteSubscription as deleteRow, ignoreProposal as ignoreProposalOf, listSubscriptions as listRows,
@@ -53,19 +48,15 @@ import { CYCLES, type Cycle } from "@/lib/subscriptions/cadence";
 import { MAX_NOTICE_DAYS, MAX_TERM_MONTHS } from "@/lib/subscriptions/deadlines";
 import { fetchLogo, isFetchableHost, type CachedLogo } from "@/lib/subscriptions/logo";
 import { cancellationLetter, type Letter } from "@/lib/subscriptions/letter";
-import { getAiConfig, recordCall } from "@/lib/ai/config";
-import { researchTerms } from "@/lib/ai/tasks";
-import { termsWorthOffering, urlOnProviderDomain, validateTerms, type CheckedTerms } from "@/lib/ai/validate";
+import { termsWorthOffering, urlOnProviderDomain, validateTerms, type CheckedTerms } from "@/lib/subscriptions/terms";
 import { URL_MAX_CHARS } from "@/lib/input-bounds";
 import {
   clampLimit, decodeCursor, encodeCursor, fingerprint, windowOf,
 } from "@/lib/pagination/cursor";
 import type { UnattachedCharge } from "@/domain/reporting";
 import { InvalidCursor } from "@/lib/pagination/cursor";
-import { apiKeyOf, guarded } from "./ai";
-import { defineJobOperation } from "./jobs";
 import {
-  defineOperation, OperationNotFound, OperationRefused, PermissionDenied, isFirstParty, type Ctx,
+  defineOperation, OperationNotFound, OperationRefused, PermissionDenied, isWebOrSystem, type Ctx,
   type Permission,
 } from "./operation";
 
@@ -189,7 +180,7 @@ async function checked(
   if (input.cancelUrl && input.cancelUrl !== existing?.cancelUrl) {
     /* `PermissionDenied`, as every refusal by WHO is asking is (403): a 422 would tell
        the client the link was wrong, and no link a token sends would be right. */
-    if (!isFirstParty(ctx.actor)) {
+    if (!isWebOrSystem(ctx.actor)) {
       throw new PermissionDenied(
         "A cancellation link can only be set from the Subscriptions page: it is shown as the provider's own, and a token is not trusted to say which website that is.",
       );
@@ -221,39 +212,37 @@ async function checked(
 export type SubscriptionsPage = {
   subscriptions: Subscription[];
   insights: Awaited<ReturnType<typeof review>>;
-  /** The next twelve months of subscriptions, memberships and insurance, in `currency`. */
-  timeline: ScopedMonth[];
-  /** Commitments in that scope with no exchange rate, so in no month of `timeline`. */
-  timelineLeftOut: number;
-  /** The reporting currency `timeline` is converted into. */
-  currency: string;
   categories: Awaited<ReturnType<typeof listCategories>>;
   accounts: Array<{ id: string; name: string; institution: string | null }>;
 };
 
-/** Everything the Subscriptions screen shows, in one read. */
+/** The Subscriptions screen's list, its findings and what its dialog picks from. */
 export const getSubscriptionsPage = defineOperation({
   name: "getSubscriptionsPage",
   permission: "khipu.subscriptions.read",
   kind: "read",
   run: async (ctx: Ctx, _input: void): Promise<SubscriptionsPage> => {
     const { scope } = ctx;
-    /* THE SAME LIST THE COMMITTED LADDER ADDS UP (#118), narrowed to the scope this page names, and
-       converted into the reporting currency. It was a separate forecast in each subscription's
-       own currency, summed at par. */
-    const ahead = await committedOfScope(scope, "subscriptions");
     return {
       subscriptions: await listRows(scope),
       insights: await review(scope),
-      timeline: ahead.months,
-      timelineLeftOut: ahead.leftOut,
-      currency: (await getProfile(scope)).currency,
       categories: await listCategories(scope),
       accounts: (await scope.store.accounts.list()).map((a) => ({
         id: a.id, name: a.name, institution: a.institution ?? null,
       })),
     };
   },
+});
+
+/**
+ * What the reader is committed to over the next twelve months. The Subscriptions
+ * page's timeline and `GET /commitment-forecast` are this read (#200).
+ */
+export const getCommitmentForecast = defineOperation({
+  name: "getCommitmentForecast",
+  permission: "khipu.subscriptions.read",
+  kind: "read",
+  run: async (ctx: Ctx, _input: void): Promise<CommitmentForecast> => commitmentForecast(ctx.scope),
 });
 
 /** Every subscription, most expensive per year first. Bounded by what a person signs up to. */
@@ -661,9 +650,8 @@ export type TermsApplied = {
 /**
  * Apply a researched set, marked as researched rather than confirmed.
  *
- * RE-CHECKED HERE. The screen only ever offers terms that already passed
- * `validateTerms`, but this Operation is also an API call and a client can send
- * anything; the check that matters for security (a cancellation link that is not
+ * RE-CHECKED HERE, because whoever researched them (an agent, over the API) can
+ * send anything; the check that matters for security (a cancellation link that is not
  * on the provider's own domain is a phishing surface) must not depend on who the
  * caller is. Running it twice is harmless: it drops only what is still wrong.
  */
@@ -680,7 +668,7 @@ export const applyTerms = defineOperation<{ id: number; terms: TermsInput }, Ter
     /* A LINK IS THE OWNER'S TO SET (see `checked`): `input.terms` is whatever the caller
        sent, and `sub.domain` is a field a token can write, so for a token the website
        the link was just checked against proves nothing. The rest of the terms stand. */
-    if (terms.cancelUrl && !isFirstParty(ctx.actor)) {
+    if (terms.cancelUrl && !isWebOrSystem(ctx.actor)) {
       terms.dropped.push("a cancellation link can only be set from the Subscriptions page");
       terms.cancelUrl = null;
     }
@@ -721,76 +709,6 @@ export const confirmTerms = defineOperation({
     };
   },
 });
-
-/* ------------------------------ looking them up ---------------------------- */
-
-export const TERMS_JOB_KIND = "subscription-terms";
-
-export type FoundTerms = CheckedTerms & { subscriptionId: number; name: string };
-export type TermsLookupResult = { found: FoundTerms[]; model: string; costUsd: number; note: string };
-
-async function lookupSubjects(scope: Ctx["scope"], ids: number[]) {
-  const wanted = new Set(ids);
-  return (await listRows(scope)).filter((x) => wanted.has(x.id));
-}
-
-async function lookupWork(scope: Ctx["scope"], ids: number[]) {
-  const apiKey = await apiKeyOf(scope);
-  const config = await getAiConfig(scope);
-  const subs = await lookupSubjects(scope, ids);
-  if (!subs.length) throw new OperationRefused("Nothing to look up.");
-  const profile = await getProfile(scope);
-  const r = await researchTerms({
-    apiKey,
-    models: config.categoriseModels,
-    providers: subs.map((x) => ({
-      name: x.name, kind: x.kind, domain: x.domain,
-      // The country decides the terms. Without it the model is guessing which
-      // jurisdiction's contract it is describing.
-      country: profile.residence,
-    })),
-  });
-  await recordCall(scope, "subscription-terms", r, subs.length);
-
-  const found = r.terms.flatMap((t) => {
-    const sub = subs.find((x) => x.name.toLowerCase() === t.provider.toLowerCase());
-    if (!sub) return [];
-    const terms = validateTerms({ ...t, dropped: [] }, sub.domain);
-    if (!termsWorthOffering(terms)) return [];
-    return [{ ...terms, subscriptionId: sub.id, name: sub.name }];
-  });
-  const result: TermsLookupResult = {
-    found, model: r.model, costUsd: r.costUsd,
-    note: found.length
-      ? "Nothing has been saved. Terms differ by country and tariff, so check anything you rely on against the contract."
-      : "Nothing usable came back. That is the right answer when the terms are not published, or not published for your country.",
-  };
-  return {
-    message: `${found.length} set${found.length === 1 ? "" : "s"} of terms proposed.`,
-    result,
-  };
-}
-
-/**
- * Ask the assistant for providers' cancellation terms, as a job.
- * PROPOSES ONLY: nothing is written until `applyTerms`. See `researchTerms` for
- * why this is a model's job at all, and `validateTerms` for the one check that
- * is about security rather than quality.
- */
-export const lookUpTerms = guarded(
-  defineJobOperation<{ ids: number[] }>({
-    name: "lookUpTerms",
-    permission: "khipu.subscriptions.write",
-    jobKind: TERMS_JOB_KIND,
-    phase: "Looking up cancellation terms…",
-    work: (scope, _beat, input) => lookupWork(scope, input.ids),
-  }),
-  ["khipu.ai.write"],
-  async (ctx, input) => {
-    await apiKeyOf(ctx.scope);
-    if (!(await lookupSubjects(ctx.scope, input.ids)).length) throw new OperationRefused("Nothing to look up.");
-  },
-);
 
 /* ----------------------------------- logos -------------------------------- */
 

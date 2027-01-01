@@ -55,8 +55,8 @@ test("A ROW SHOWS ITS CENTS: 4.27 reads $4.27, not $4", () => {
 test("a row under one unit is not shown as zero", () => {
   const shown = body(draw([row({ id: 2, amount: -0.38 })]));
 
-  assert.match(shown, /-\$0\.38/);
-  assert.doesNotMatch(shown, /-\$0(?![.\d])/, "a fee of 38 cents read as -$0");
+  assert.match(shown, /−\$0\.38/);
+  assert.doesNotMatch(shown, /[−-]\$0(?![.\d])/, "a fee of 38 cents read as −$0");
 });
 
 test("the footer total is to the cent too", () => {

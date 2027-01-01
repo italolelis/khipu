@@ -32,9 +32,9 @@
    `{ ok:false, message }`, the API will return Problem JSON). Anything that is
    not an `OperationRefused` is a bug and propagates.
 
-   THE ACTOR IS A UNION THAT IS MEANT TO GROW. Today `SESSION` and `SYSTEM`;
-   `PAT` and `AUTH0_TOKEN` (ADR-0010) slot in by adding a member and one `case`
-   in `permissionsOf`, which ends in a `never` check so the compiler lists the
+   THE ACTOR IS A UNION THAT IS MEANT TO GROW. `SESSION` and `SYSTEM` came first;
+   `PAT` and `AUTH0_TOKEN` (ADR-0010) and `APP_SESSION` (ADR-0045) each slotted in by
+   adding a member and one `case` in `permissionsOf`, which ends in a `never` check so the compiler lists the
    place that must learn about it. At runtime a kind nobody taught this file
    about holds NO Permission — failing open on an Actor this file has never
    heard of is the one failure here that nobody would see.
@@ -42,7 +42,8 @@
    `sessionOnly` ADMITS `SESSION` AND `SYSTEM`, and no token. ADR-0010 withholds
    those Operations from tokens so a stolen one cannot mint more or lock the
    owner out; `SYSTEM` is the app's own scripts and jobs, not a credential
-   anybody holds.
+   anybody holds. An App Session is admitted to the few in `APP_SESSION_OPERATIONS`
+   and refused the rest (ADR-0045).
 
    IDEMPOTENCY LIVES HERE, NOT IN THE HTTP LAYER (khipu-private#241), so every adapter that
    passes a key gets it. For a write with a key, inside the write's transaction:
@@ -83,11 +84,15 @@ import { transact, type Scope } from "@/lib/scope";
 /** The resource families of ADR-0010 § Permissions. Each has a `.read` and a `.write`. */
 export const PERMISSION_RESOURCES = [
   "transactions", "categories", "rules", "accounts", "portfolio", "property",
-  "equity", "subscriptions", "goals", "budgets", "imports", "sources", "jobs",
-  "ai", "profile",
-  /* #46: the Tax pack. Its own family, because a token that may read the
-     portfolio is not thereby one that may read what the reader files. */
-  "tax",
+  /* `goals` WAS HERE and was retired with Goals (#173): a stored token that still
+     names `khipu.goals.*` stays valid, and the retired Permission grants nothing. */
+  "equity", "subscriptions", "budgets", "imports", "sources", "jobs",
+  /* `ai` WAS HERE and was retired when Khipu stopped calling a model (#180): a
+     stored token that still names `khipu.ai.*` stays valid, and the retired
+     Permission grants nothing. */
+  "profile",
+  /* `tax` WAS HERE and was retired with the Tax pack (#177), as `goals` was:
+     a stored token that still names `khipu.tax.*` stays valid and grants nothing. */
   /* #152: Wrapped. Its own family, because the year's story is a summary of
      everything else, and a token that may read one feature is not thereby one that
      may read the year. */
@@ -126,22 +131,63 @@ export type Auth0TokenActor = {
   /** The token's `exp`, Unix seconds. Optional only so a test can forge an Actor without one. */
   expiresAt?: number;
 };
-export type Actor = SessionActor | SystemActor | PatActor | Auth0TokenActor;
+/**
+ * A native app's App Session (ADR-0045): the reader, on one device, so it holds every
+ * Permission. `id` is which device. IT IS NOT A SESSION, except for the Operations in
+ * `APP_SESSION_OPERATIONS`: a phone is lost more often than a laptop.
+ */
+export type AppSessionActor = {
+  kind: "APP_SESSION"; id: string;
+  /** When the access token it called with runs out, Unix seconds. */
+  expiresAt?: number;
+};
+export type Actor = SessionActor | SystemActor | PatActor | Auth0TokenActor | AppSessionActor;
 
 /** What a context carries into every Operation. */
 export type Ctx = { scope: Scope; actor: Actor };
 
 /**
- * The owner at the keyboard (SESSION) or Khipu's own code (SYSTEM): the two Actors no
- * token stands behind. What only they may do (ADR-0010's `sessionOnly`, a credential
- * stored, a cancellation link set) is refused to everyone else with `PermissionDenied`.
- *
- * ONE PREDICATE, because the two-kind comparison was written out at nine call sites,
- * and a third first-party kind, or a typo in one copy, would change who may do what at
- * some of them and not the others.
+ * The `sessionOnly` Operations an App Session may also call (ADR-0045 § What it may do).
+ * The reader types a bank's credentials into the app and no model sees them, which was
+ * the reason to withhold these. ADDING ONE IS A REVIEWED CHANGE: a phone is lost more
+ * often than a laptop. `operation-parity.test.ts` holds each one's reason, and refuses
+ * a name here that has none or is not `sessionOnly`.
  */
-export function isFirstParty(actor: Actor): boolean {
-  return actor.kind === "SESSION" || actor.kind === "SYSTEM";
+export const APP_SESSION_OPERATIONS: ReadonlySet<string> = new Set([
+  "connectSource", "saveConnection", "startBankConsent", "completeBankConsent",
+]);
+
+/**
+ * The owner at the keyboard (SESSION) or Khipu's own code (SYSTEM): the two Actors no
+ * token stands behind. NOT EXPORTED: a guard written on it alone would refuse an App
+ * Session what the list above allows, so a guard goes through `countsAsSession`, or
+ * through `isWebOrSystem` where ADR-0045 keeps the act off the app too.
+ */
+const isFirstParty = (actor: Actor): boolean => actor.kind === "SESSION" || actor.kind === "SYSTEM";
+
+/**
+ * Whether this Actor may do what only a signed-in session may (ADR-0010's `sessionOnly`,
+ * a credential stored, a cancellation link set), asked about one named Operation.
+ *
+ * ONE PREDICATE, because the comparison was once written out at nine call sites, and a
+ * change in one copy would change who may do what at some of them and not the others.
+ */
+export function countsAsSession(actor: Actor, operation: string): boolean {
+  return isFirstParty(actor) || (actor.kind === "APP_SESSION" && APP_SESSION_OPERATIONS.has(operation));
+}
+
+/**
+ * Whether this is the reader in the web app, or Khipu's own code: for what ADR-0045 keeps
+ * web-only, where an App Session is refused as a token is. It takes no name, so nothing
+ * added to `APP_SESSION_OPERATIONS` can open what it guards.
+ */
+export const isWebOrSystem = (actor: Actor): boolean => isFirstParty(actor);
+
+/** The `sessionOnly` check. Also called directly by an Operation that must refuse before it calls out. */
+export function assertSession(actor: Actor, operation: string): void {
+  if (countsAsSession(actor, operation)) return;
+  const where = APP_SESSION_OPERATIONS.has(operation) ? "a signed-in session or the Khipu app" : "a signed-in session";
+  throw new PermissionDenied(`${operation} can only be done from ${where}.`);
 }
 
 export const sessionContext = (scope: Scope): Ctx => ({ scope, actor: { kind: "SESSION" } });
@@ -152,6 +198,7 @@ function permissionsOf(actor: Actor): "ALL" | readonly Permission[] {
   switch (actor.kind) {
     case "SESSION":
     case "SYSTEM":
+    case "APP_SESSION":
       return "ALL";
     case "PAT":
     case "AUTH0_TOKEN":
@@ -273,6 +320,12 @@ export type OperationSpec<I, O> = {
    * to be empty is a write that did not happen, and the log must not say it did.
    */
   changed?: (output: O) => boolean;
+  /**
+   * The part of the input that says WHAT WAS ASKED, for the Idempotency-Key
+   * comparison. Defaults to all of it. Leave out what rides along with a request
+   * and differs on an honest retry, such as the caller's address.
+   */
+  fingerprint?: (input: I) => unknown;
   run: (ctx: Ctx, input: I) => Promise<O>;
 };
 
@@ -311,9 +364,7 @@ export function defineOperation<I, O>(spec: OperationSpec<I, O>): Operation<I, O
 
   const call = async (ctx: Ctx, input: I, options: RunOptions = {}): Promise<O> => {
     /* 1. THE ACTOR. Before anything else, so a refused caller costs nothing. */
-    if (spec.sessionOnly && !isFirstParty(ctx.actor)) {
-      throw new PermissionDenied(`${spec.name} can only be done from a signed-in session.`);
-    }
+    if (spec.sessionOnly) assertSession(ctx.actor, spec.name);
     const held = permissionsOf(ctx.actor);
     if (held !== "ALL" && !covers(held, spec.permission)) {
       throw new PermissionDenied(`${spec.name} needs ${spec.permission}.`, spec.permission);
@@ -333,7 +384,7 @@ export function defineOperation<I, O>(spec: OperationSpec<I, O>): Operation<I, O
     try {
       return await transact(ctx.scope, async (tx) => {
         const nowSeconds = Math.floor(Date.now() / 1000);
-        const fingerprint = key === undefined ? "" : fingerprintOf(input);
+        const fingerprint = key === undefined ? "" : fingerprintOf(spec.fingerprint ? spec.fingerprint(input) : input);
 
         if (key !== undefined) {
           const stored = await tx.store.idempotency.find(spec.name, key);
@@ -356,8 +407,8 @@ export function defineOperation<I, O>(spec: OperationSpec<I, O>): Operation<I, O
         if (!spec.changed || spec.changed(out)) {
           await tx.store.audit.record({
             actor: ctx.actor.kind,
-            /* WHICH token, so revoking one comes with a list of what it did. */
-            actorId: ctx.actor.kind === "PAT" ? ctx.actor.id
+            /* WHICH token or device, so revoking one comes with a list of what it did. */
+            actorId: ctx.actor.kind === "PAT" || ctx.actor.kind === "APP_SESSION" ? ctx.actor.id
               : ctx.actor.kind === "AUTH0_TOKEN" ? ctx.actor.clientId : null,
             operation: spec.name,
             target: spec.target?.(input, out) ?? null,

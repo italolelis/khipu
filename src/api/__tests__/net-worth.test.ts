@@ -95,7 +95,7 @@ test("A TOKEN WITHOUT THE PERMISSION IS REFUSED, AND NOBODY READS ANOTHER USER'S
   });
   await alice.store.balances.record({ accountId: a.id, date: "2026-01-02", balance: 999 });
 
-  assert.equal((await callApi("GET", "/api/net-worth", { headers: await bearer(alice, ["khipu.goals.read"]) })).status, 403);
+  assert.equal((await callApi("GET", "/api/net-worth", { headers: await bearer(alice, ["khipu.subscriptions.read"]) })).status, 403);
   assert.equal((await callApi("GET", "/api/net-worth")).status, 401);
   const r = await callApi("GET", "/api/net-worth", { headers: await bearer(bob, ["khipu.accounts.read"]) });
   assert.equal((r.body as { net: Fig }).net.status, "WITHHELD");

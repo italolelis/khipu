@@ -110,4 +110,7 @@ says the provider did not let them in and offers sign-out, and logs the provider
 reason. Khipu clears its own session first, then uses a discovered end-session
 endpoint if present, otherwise that override, otherwise its sign-in page.
 OIDC does not enable provider access tokens on `/api` or MCP: use Personal
-Access Tokens, as before.
+Access Tokens, as before. The native app needs nothing here either: it signs in
+through this same client and holds its own App Session
+([ADR-0045](../adr/0045-a-native-app-holds-an-app-session.md)). It does need the
+provider to send `auth_time`, as minting a token does.

@@ -53,7 +53,6 @@ const employer = (over: Partial<EmployerRow> = {}): EmployerRow => ({
     currency: "EUR", on: "2026-03-31", source: "round",
   },
   assumption: assumption(),
-  news: { watching: false, checkedAt: null, events: [] },
   ...over,
 });
 
@@ -74,7 +73,7 @@ const draw = (opts: { grant?: Grant; employer?: EmployerRow; priceAgeDays?: numb
     <GrantDetail
       data={{
         row: row(g, e.assumption), employer: e, baseCurrency: "EUR", asOf: ASOF,
-        employers: [e], candidates: [], aiConnected: false,
+        employers: [e], candidates: [],
         priceAgeDays: opts.priceAgeDays ?? 365,
       }}
       currencies={[]}
@@ -219,33 +218,7 @@ test("and the count it is figured over is what is still held, not the grant's to
   assert.doesNotMatch(read, /4,000 units still held/);
 });
 
-test("A PRICE THAT PREDATES A FUNDING ROUND SAYS WHICH ROUND AND HOW OLD IT IS", () => {
-  /* "May be stale" with no date is interesting rather than actionable — and the
-     notice belongs directly under the figure it qualifies, not beside the card
-     that found the round. */
-  const read = reading(draw({
-    employer: employer({
-      news: {
-        watching: true, checkedAt: "2026-08-20",
-        events: [{
-          id: 1, employerId: 1, on: "2026-06-15", event: "a Series C",
-          url: "https://example.com/acme-series-c",
-          /* THE SENTENCE THE CLAIM CAME FROM, verbatim and required — an event
-             nobody can open is a rumour with a date. */
-          source: "Acme has closed a €40m Series C led by Example Ventures.",
-          valuation: null, valuationCurrency: null, foundAt: "2026-08-20",
-        }],
-      },
-    }),
-  }));
-
-  assert.match(read, /Acme GmbH announced a Series C/);
-  assert.match(read, /the price this page is figured\s*from is from/);
-  assert.match(read, /so it cannot account\s*for it/);
-  assert.match(read, /Nothing here has been changed/);
-});
-
-test("and an old price with no news says only what it can — that nothing refreshes it", () => {
+test("AN OLD PRICE SAYS ONLY WHAT IT CAN — THAT NOTHING REFRESHES IT", () => {
   const read = reading(draw({
     employer: employer({ assumption: assumption({ on: "2024-01-15" }) }),
     priceAgeDays: 365,

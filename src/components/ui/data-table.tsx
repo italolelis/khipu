@@ -1,6 +1,7 @@
 "use client";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Search } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /* ---------------------------------------------------------------------------
@@ -30,6 +31,8 @@ export type Column<T> = {
   /** Hidden below `sm`, for columns that are context rather than substance. */
   secondary?: boolean;
   width?: string;
+  /** On the body cell: what truncates, and what differs on a phone. */
+  className?: string;
 };
 
 type Props<T> = {
@@ -80,6 +83,17 @@ type Props<T> = {
     label: (row: T) => string;
     render: (row: T) => ReactNode;
   };
+  /**
+   * Rows gathered under a heading of their own, in the order they arrive: a ledger by day.
+   *
+   * THE HEADING ROW IS THE TABLE'S STRUCTURE, so the column headings are kept for a screen
+   * reader and not drawn. `render` is handed the group's rows ON THIS PAGE and whether the
+   * group runs past either edge of it, because a sum over part of a day looks like the day's.
+   */
+  group?: {
+    key: (row: T) => string;
+    render: (rows: T[], edge: { before: boolean; after: boolean }) => ReactNode;
+  };
 };
 
 import { PAGE_SIZES } from "@/lib/page-size";
@@ -87,7 +101,7 @@ import { PAGE_SIZES } from "@/lib/page-size";
 export function DataTable<T>({
   rows, columns, rowKey, pageSize = 25, initialSort,
   searchPlaceholder = "Filter…", empty = "Nothing to show.", toolbar, onRowClick,
-  server, expand,
+  server, expand, group,
 }: Props<T>) {
   const [query, setQuery] = useState("");
   const [size, setSize] = useState(pageSize);
@@ -136,6 +150,13 @@ export function DataTable<T>({
   const current = server ? server.page : Math.min(page, pages - 1);
   const view = server ? rows : sorted.slice(current * size, current * size + size);
   const matched = server ? server.total : sorted.length;
+  const perPage = server ? server.pageSize : size;
+  const groups = useMemo(() => {
+    const by = new Map<string, T[]>();
+    if (group) for (const r of view) by.set(group.key(r), [...(by.get(group.key(r)) ?? []), r]);
+    return by;
+  }, [group, view]);
+  const groupKeys = [...groups.keys()];
   const goto = (p: number) => (server ? server.onPage(p) : setPage(p));
   const hasFooter = columns.some((c) => c.total);
 
@@ -150,35 +171,35 @@ export function DataTable<T>({
   };
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4">
       {((searchable.length > 0 && !server) || toolbar) && (
         <div className="flex flex-wrap items-center gap-2.5">
           {searchable.length > 0 && !server && (
             <div className="relative min-w-[12rem] flex-1 sm:max-w-xs">
-              <Search className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <input
                 value={query}
                 onChange={(e) => { setQuery(e.target.value); setPage(0); }}
                 placeholder={searchPlaceholder}
-                className="w-full rounded-lg border border-border bg-background py-1.5 pr-3 pl-8 text-[12.5px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                className="w-full rounded-lg border border-border bg-background min-h-11 py-2 pr-3 pl-10 text-base focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               />
             </div>
           )}
           {toolbar}
-          <span className="ml-auto text-[11.5px] text-muted-foreground tnum">
+          <span className="ml-auto text-sm text-muted-foreground tnum">
             {sorted.length === rows.length
-              ? `${rows.length.toLocaleString()} rows`
+              ? `${rows.length.toLocaleString()} ${rows.length === 1 ? "row" : "rows"}`
               : `${sorted.length.toLocaleString()} of ${rows.length.toLocaleString()}`}
           </span>
         </div>
       )}
 
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-[12.5px]">
-          <thead>
-            <tr className="text-[11.5px] font-medium text-muted-foreground">
+        <table className="w-full border-collapse text-base">
+          <thead className={cn(group && "sr-only")}>
+            <tr className="text-sm text-muted-foreground">
               {expand && (
-                <th className="sticky top-0 z-10 w-8 border-b border-border bg-background px-2 py-2">
+                <th className="sticky top-0 z-10 w-8 border-b border-border bg-background py-2 pr-2">
                   {/* Named for a screen reader and blank for everyone else: a
                       column of chevrons has no heading worth printing, and an
                       empty `th` is a cell with no accessible name at all. */}
@@ -190,7 +211,7 @@ export function DataTable<T>({
                   key={c.key}
                   style={{ width: c.width }}
                   className={cn(
-                    "sticky top-0 z-10 border-b border-border bg-background px-2 py-2",
+                    "sticky top-0 z-10 border-b border-border bg-background px-2 py-2 font-medium first:pl-0 last:pr-0",
                     c.align === "right" ? "text-right" : "text-left",
                     c.secondary && "hidden sm:table-cell",
                   )}
@@ -230,19 +251,30 @@ export function DataTable<T>({
               const toggle = () => setOpenRow(open ? null : { page: current, key });
               return (
               <Fragment key={key}>
+              {group && groups.get(group.key(row))![0] === row && (
+                <tr data-slot="row-group">
+                  <th scope="rowgroup" colSpan={columns.length + (expand ? 1 : 0)}
+                    className={cn("border-b border-[var(--reference)] pb-2 text-left font-normal", i > 0 && "pt-8")}>
+                    {group.render(groups.get(group.key(row))!, {
+                      before: current > 0 && groupKeys[0] === group.key(row),
+                      after: current < pages - 1 && groupKeys.at(-1) === group.key(row),
+                    })}
+                  </th>
+                </tr>
+              )}
               <tr
                 onClick={onRowClick ? () => onRowClick(row) : (expand ? toggle : undefined)}
                 className={cn((onRowClick || expand) && "cursor-pointer hover:bg-surface-2")}
               >
                 {expand && (
-                  <td className="border-b border-border px-2 py-2">
+                  <td className="border-b border-border py-3 pr-2">
                     <button
                       onClick={(e) => { e.stopPropagation(); toggle(); }}
                       aria-expanded={open}
                       aria-label={expand.label(row)}
                       className="text-muted-foreground hover:text-foreground"
                     >
-                      <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+                      <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
                     </button>
                   </td>
                 )}
@@ -258,10 +290,15 @@ export function DataTable<T>({
                        identity; `data-slot` exists on the primitives for the same
                        reason. */
                     data-col={c.key}
+                    /* The headings hold the widths, and a grouped table's are not laid out. */
+                    style={group ? { width: c.width } : undefined}
                     className={cn(
-                      "border-b border-border px-2 py-2",
+                      "border-b border-border px-2 py-3 first:pl-0 last:pr-0",
                       c.align === "right" ? "text-right tnum" : "",
                       c.secondary && "hidden sm:table-cell",
+                      /* A two-line cell on a phone, and the amount belongs to its first line. */
+                      group && "align-baseline",
+                      c.className,
                     )}
                   >
                     {c.render(row)}
@@ -272,7 +309,7 @@ export function DataTable<T>({
                 <tr>
                   <td
                     colSpan={columns.length + 1}
-                    className="border-b border-border bg-surface-2 px-3.5 py-3"
+                    className="border-b border-border bg-surface-2 px-4 py-4"
                   >
                     {expand.render(row)}
                   </td>
@@ -292,7 +329,7 @@ export function DataTable<T>({
                     pairing has since arrived: import history totals its new-row
                     column and opens each run's warnings. Without this cell the
                     total would have printed under "When". */}
-                {expand && <td className="pt-2.5" />}
+                {expand && <td className="pt-3" />}
                 {columns.map((c) => (
                   <td
                     key={c.key}
@@ -306,7 +343,7 @@ export function DataTable<T>({
                        mix-up makes look correct. */
                     data-col={c.key}
                     className={cn(
-                      "px-2 pt-2.5",
+                      "px-2 pt-3 first:pl-0 last:pr-0",
                       c.align === "right" ? "text-right tnum" : "",
                       c.secondary && "hidden sm:table-cell",
                     )}
@@ -323,45 +360,31 @@ export function DataTable<T>({
       </div>
 
       {(server ? server.pageCount > 1 : sorted.length > size) && (
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => goto(Math.max(0, current - 1))}
-              disabled={current === 0}
-              className="rounded-md border border-border p-1 disabled:opacity-40"
-              aria-label="Previous page"
-            >
-              <ChevronLeft className="size-3.5" />
-            </button>
-            <span className="px-1.5 text-[11.5px] tnum text-muted-foreground">
-              {current + 1} / {pages}
-            </span>
-            <button
-              onClick={() => goto(Math.min(pages - 1, current + 1))}
-              disabled={current >= pages - 1}
-              className="rounded-md border border-border p-1 disabled:opacity-40"
-              aria-label="Next page"
-            >
-              <ChevronRight className="size-3.5" />
-            </button>
-          </div>
-          <label className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+        /* WHERE THE READER IS, THEN HOW TO MOVE. It was "2 / 37" between two arrows and the
+           same thing again in rows at the far end. */
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3 text-base text-muted-foreground">
+          <span className="tnum" data-slot="page-span">
+            Showing {(current * perPage + 1).toLocaleString()} to {Math.min((current + 1) * perPage, matched).toLocaleString()} of {matched.toLocaleString()}
+          </span>
+          <label className="ml-auto flex items-center gap-2">
             Rows
             <select
-              value={server ? server.pageSize : size}
+              value={perPage}
               onChange={(e) => {
                 const next = Number(e.target.value);
                 if (server) server.onPageSize?.(next); else { setSize(next); setPage(0); }
               }}
-              className="rounded-md border border-border bg-background px-1.5 py-0.5 text-[11.5px]"
+              className="min-h-11 rounded-lg border border-border bg-background px-2 py-1 text-base text-foreground"
             >
               {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
             </select>
           </label>
-          <span className="text-[11.5px] text-muted-foreground tnum">
-            showing {current * (server ? server.pageSize : size) + 1}–
-            {Math.min((current + 1) * (server ? server.pageSize : size), matched)}
-          </span>
+          <div className="flex gap-2">
+            <Button variant="outline" aria-label="Previous page" disabled={current === 0}
+              onClick={() => goto(Math.max(0, current - 1))}>Previous</Button>
+            <Button variant="outline" aria-label="Next page" disabled={current >= pages - 1}
+              onClick={() => goto(Math.min(pages - 1, current + 1))}>Next</Button>
+          </div>
         </div>
       )}
     </div>

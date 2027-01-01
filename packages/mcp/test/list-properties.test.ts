@@ -60,7 +60,7 @@ test("NO PROPERTIES IS AN EMPTY LIST, SAID SO", async () => {
 });
 
 test("A TOKEN WITHOUT THE PERMISSION GETS AN ERROR NAMING IT", async () => {
-  const mcp = await startMcp({ permissions: ["khipu.goals.read"], tools: unfilteredTools() });
+  const mcp = await startMcp({ permissions: ["khipu.subscriptions.read"], tools: unfilteredTools() });
   try {
     const r = await mcp.callTool("list_properties");
     assert.equal(r.isError, true);

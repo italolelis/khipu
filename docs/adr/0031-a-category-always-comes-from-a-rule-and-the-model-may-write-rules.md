@@ -2,7 +2,9 @@
 
 Date: 2026-11-15
 
-Status: Accepted. Settled in the same grilling session as ADR-0030. Replaces the
+Status: Superseded by [ADR-0043](0043-khipu-calls-no-model-and-the-mcp-server-is-the-ai-interface.md): Khipu calls no model, so no model writes a Rule.
+A Category still comes from a Rule or the reader's hand. Previously: Accepted.
+Settled in the same grilling session as ADR-0030. Replaces the
 non-negotiable "The model proposes; it never assigns" in `AGENTS.md`, and with it
 the reading of that rule in ADR-0011. "The model is never asked for a Bucket"
 stands unchanged. Not yet implemented.

@@ -43,19 +43,19 @@ export function CommittedLadder({
             className="flex items-baseline gap-3 border-b border-border/50 py-2.5"
           >
             <span className="min-w-0 flex-1">
-              <span className="block text-[13px] font-medium">{COMMITMENT_SCOPES[r.scope].rung}</span>
-              <span className="block text-[11.5px] text-muted-foreground">
+              <span className="block text-base font-medium">{COMMITMENT_SCOPES[r.scope].rung}</span>
+              <span className="block text-sm text-muted-foreground">
                 {COMMITMENT_SCOPES[r.scope].detail} · {r.things} {r.things === 1 ? "commitment" : "commitments"}
               </span>
             </span>
-            <span className="shrink-0 text-[13px] tnum"><Money n={r.total} currency={currency} /></span>
+            <span className="shrink-0 text-base tnum"><Money n={r.total} currency={currency} /></span>
           </li>
         ))}
         <li data-rung="total" className="flex items-baseline gap-3 pt-3">
-          <span className="min-w-0 flex-1 text-[13px] font-semibold">
-            {ladder.rungs.length === 1 ? "Committed in all" : "Committed in all, the rows added"}
+          <span className="min-w-0 flex-1 text-base font-semibold">
+            {ladder.rungs.length === 1 ? "Upcoming in all" : "Upcoming in all, the rows added"}
           </span>
-          <span className="shrink-0 text-[15px] font-semibold tnum"><Money n={ladder.total} currency={currency} /></span>
+          <span className="shrink-0 text-base font-semibold tnum"><Money n={ladder.total} currency={currency} /></span>
         </li>
       </ol>
     </Section>

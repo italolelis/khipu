@@ -54,12 +54,6 @@ const WITHHELD = "–";
 
 type HeroCommon = {
   label: string;
-  /**
-   * The `note` is a pure provenance line: a day, a source's name, an as-of stamp. Only
-   * then is it set in the mono (ADR-0039: mono for dates and provenance, never prose,
-   * never an amount). Absent, which is nearly every note, it is a sentence in the sans.
-   */
-  provenance?: boolean;
   /** Anything that belongs beside the figure — a scope control, a period picker. */
   children?: ReactNode;
 };
@@ -111,7 +105,7 @@ type HeroProps<W extends string = string> = HeroCommon & (
 );
 
 export function Hero<W extends string = string>({
-  label, value, delta, note, children, withheld, deltaWithheld, provenance,
+  label, value, delta, note, children, withheld, deltaWithheld,
 }: HeroProps<W>) {
   const up = (delta?.amount ?? 0) >= 0;
   const good = delta?.goodWhenDown ? !up : up;
@@ -121,7 +115,13 @@ export function Hero<W extends string = string>({
   const absent = withheld !== undefined;
 
   return (
-    <section className="flex flex-col gap-1.5 pt-1" data-withheld={absent ? "" : undefined}>
+    /* THE ACTION FOLLOWS THE STATEMENT ON A PHONE AND SITS BESIDE THE LABEL ABOVE IT ON A
+       DESKTOP. In one row at 412px a button or a chip took half the width, so the label broke
+       over three lines and pushed the figure down the page. */
+    <section
+      className={cn("grid gap-y-2", children && "sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-4")}
+      data-withheld={absent ? "" : undefined}
+    >
       {/* Label above the number, so the number terminates the reading.
 
           AND IT IS THE PAGE'S `h1`. It was a `<p>`, and the actual heading was
@@ -131,30 +131,20 @@ export function Hero<W extends string = string>({
           what surfaced it: three tests failed looking for a heading that had
           never really been on the page it named. The hero label is what the page
           is about, which is the definition of its heading. */}
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-[13px] font-medium text-muted-foreground">
-          {label}
-        </h1>
-        {children}
-      </div>
+      <h1 className="self-center text-xl font-medium">{label}</h1>
 
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        {/* THE ONE FIGURE ON THE PAGE ALLOWED TO WIN, and now the only thing set in
-            the display face. 46px was already the rule — docs/concepts/design.md measured every
-            page's biggest figure at 16 to 46px and landing anywhere from y=81 to
-            y=314 before the page contract fixed both — and the serif is what stops
-            it being merely the largest instance of the body text.
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 sm:col-span-full">
+        {/* THE ONE FIGURE ON THE PAGE ALLOWED TO WIN: 64px, where the next largest thing
+            on the page is 28. docs/concepts/design.md measured every page's biggest figure
+            at 16 to 46px and landing anywhere from y=81 to y=314 before the page contract
+            fixed both.
 
-            PROPORTIONAL DIGITS, NOT `tnum`. Register gave this figure `tnum` ("one rule:
-            every figure is tabular") and Schibsted Grotesk's tabular set gives the comma
-            and the point a digit's advance, so at 46px every thousands separator printed
-            as a hole: "€3 , 608". Found by looking at the screens, on every page. A lone
-            figure has no column to align to, which is what the rule was for. The Stat
-            tile keeps `tnum` (22px, and beside tiles that are read as a row). */}
+            NO `tnum`. A lone figure has no column to align to, which is what the class is
+            for; the Stat tiles below are read across a row and keep it. */}
         <span
           data-slot="hero-value"
           className={cn(
-            "font-display text-[46px] leading-none font-semibold tracking-tight",
+            "text-6xl font-semibold",
             absent && "text-muted-foreground",
           )}
         >
@@ -166,7 +156,7 @@ export function Hero<W extends string = string>({
             partly-priced total against a full cost base is simply wrong — and the
             reasoning lived in a callout above, which a reader can collapse. */}
         {deltaWithheld && (
-          <span className="flex items-baseline gap-1.5 text-[14px] text-muted-foreground">
+          <span className="flex items-baseline gap-1.5 text-base text-muted-foreground">
             <span className="tnum">{WITHHELD}</span>
             <span data-slot="hero-delta-reason">{deltaWithheld}</span>
           </span>
@@ -178,11 +168,11 @@ export function Hero<W extends string = string>({
              other — two different ways of naming a colour in one ternary, and the
              second is not even the loss colour the rest of the app uses. */
           <span className={cn(
-            "flex items-baseline gap-1.5 text-[14px]",
+            "flex items-baseline gap-1.5 text-base",
             good ? TONE_TEXT.pos : TONE_TEXT.neg,
           )}>
             <Arrow className="size-3.5 self-center" aria-hidden />
-            <span className="tnum font-medium">
+            <span className="tnum font-semibold">
               {up ? "+" : ""}<Money n={delta.amount} currency={delta.currency} />
             </span>
             {delta.pct !== undefined && <span className="tnum">({pct(delta.pct)})</span>}
@@ -191,23 +181,17 @@ export function Hero<W extends string = string>({
         )}
       </div>
 
-      {/* THE NOTE IS SANS, AND MONO IS THE EXCEPTION THE CALLER NAMES (`provenance`).
-          It was mono for every note, on the argument that it was a row of machine-reported
-          facts. Looking at the screens showed whole sentences ("20% of income, not spent
-          or invested") and amounts set as log output, which ADR-0039 rules out: mono says
-          "this was measured, not written", and most notes ARE written. A note that is only
-          a day or a source's name is the voice the mono is for. */}
+      {/* 52 CHARACTERS A LINE. The note is a sentence, and at 16px across a 1128px page
+          an unbounded one ran past a hundred and ten, which is a line the eye loses. */}
       {absent
-        ? <p data-slot="hero-reason" className="text-[12.5px] text-muted-foreground">{withheld}</p>
+        ? <p data-slot="hero-reason" className="max-w-[52ch] pt-1 sm:col-span-full text-base text-pretty text-muted-foreground">{withheld}</p>
         : note ? (
-          <p data-slot="hero-meta"
-            className={cn(
-              "text-muted-foreground",
-              provenance ? "font-mono text-[11.5px] tracking-tight" : "text-[12.5px]",
-            )}>
-            {note}
-          </p>
+          <p data-slot="hero-meta" className="max-w-[52ch] pt-1 sm:col-span-full text-base text-pretty text-muted-foreground">{note}</p>
         ) : null}
+
+      {children && (
+        <div data-slot="hero-action" className="flex items-center gap-2 pt-2 sm:col-start-2 sm:row-start-1 sm:pt-0">{children}</div>
+      )}
     </section>
   );
 }

@@ -7,7 +7,7 @@ import { expectPanel, getSettings } from "@/services/settings";
 
 export const dynamic = "force-dynamic";
 
-/* Settings → Preferences. NO CARD: the rows carry their own groups (Display, AI),
+/* Settings → Preferences. NO CARD: the rows carry their own group (Display),
    and a "Display" card around them repeated the first group's name over a box in
    a box. */
 export default async function SettingsPreferencesPage() {

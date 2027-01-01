@@ -12,7 +12,7 @@ const { CancelWarnings } = await import("@/components/subscriptions/CancelDialog
 const { cancellationLetter } = await import("@/lib/subscriptions/letter");
 import type { Subscription } from "@/lib/subscriptions";
 import type { Insight } from "@/lib/subscriptions/insights";
-import type { TimelineMonth } from "@/components/charts/CommitmentTimeline";
+import type { CommitmentForecast } from "@/lib/subscriptions/forecast";
 
 /* ---------------------------------------------------------------------------
    Everything the reader has signed up to, and one total per currency.
@@ -58,17 +58,21 @@ const insight = (over: Partial<Insight> = {}): Insight => ({
   ...over,
 });
 
-const timeline = (): TimelineMonth[] => [
-  { month: "2026-09", total: 18, charges: [{ name: "Netflix", date: "2026-09-04", amount: 18 }] },
-];
+const forecast = (over: Partial<CommitmentForecast> = {}): CommitmentForecast => ({
+  currency: "EUR", total: 18,
+  months: [{ month: "2026-09", total: 18, charges: [{ subscriptionId: 1, name: "Netflix", date: "2026-09-04", amount: 18 }] }],
+  subscriptions: [{ subscriptionId: 1, name: "Netflix", total: 18 }],
+  pins: [], leftOut: [],
+  ...over,
+});
 
 const draw = (
   subscriptions: Subscription[] = [sub()],
   insights: Insight[] = [],
-  months: TimelineMonth[] = timeline(),
+  ahead: CommitmentForecast = forecast(),
 ) => render(
   <Subscriptions
-    subscriptions={subscriptions} insights={insights} timeline={months}
+    subscriptions={subscriptions} insights={insights} forecast={ahead}
     categories={[{ id: "c1", name: "Subscriptions", bucket: "fixed" }]}
     accounts={[{ id: "a1", name: "Main", institution: "N26" }]}
     currencyOptions={[]}
@@ -175,7 +179,8 @@ test("THE HERO'S NOTE COUNTS WHAT THE FIGURE ADDS UP, and the other currency is 
 test("THE TIMELINE NAMES ITS SCOPE, and says when a commitment with no rate is not in it (#118)", () => {
   const read = reading(render(
     <Subscriptions
-      subscriptions={[sub()]} insights={[]} timeline={timeline()} timelineLeftOut={2} timelineCurrency="EUR"
+      subscriptions={[sub()]} insights={[]}
+      forecast={forecast({ leftOut: [2, 3].map((id) => ({ subscriptionId: id, name: "B", currency: "CHF", reason: "no rate for CHF is available" })) })}
       categories={[{ id: "c1", name: "Subscriptions", bucket: "fixed" }]}
       accounts={[{ id: "a1", name: "Main", institution: "N26" }]}
       currencyOptions={[]}
@@ -233,7 +238,7 @@ test("a deadline nineteen months out is not news yet, because the renewal date s
 
 test("A GAP IN THE DATA IS NOT AN ACTION, so it is a footnote and not the headline", () => {
   /* "2 commitments with no notice period recorded" is worth saying — it is the
-     prompt to look the terms up — but on a quiet week it was the only thing in
+     prompt to find the terms — but on a quiet week it was the only thing in
      "Worth acting on", so a 193px card sat above the list to hold one grey
      line. */
   const withGapOnly = reading(draw([sub()], [insight({
@@ -245,7 +250,6 @@ test("A GAP IN THE DATA IS NOT AN ACTION, so it is a footnote and not the headli
 
   assert.doesNotMatch(withGapOnly, /Worth acting on/);
   assert.match(withGapOnly, /2 commitments have no notice period recorded/);
-  assert.match(withGapOnly, /Look up all 2/);
 });
 
 test("and a real finding does open Worth acting on, with the days left on it", () => {
@@ -326,7 +330,7 @@ test("DATE FORMAT: a notice-due row's title is written the reader's way", () => 
   const html = dotted(
     <Subscriptions
       subscriptions={[sub()]} insights={[insight({ title: "Netflix: decide by 2026-10-29" })]}
-      timeline={[]} categories={[]} accounts={[]} currencyOptions={[]}
+      forecast={forecast({ total: 0, months: [], subscriptions: [] })} categories={[]} accounts={[]} currencyOptions={[]}
     />,
   );
 

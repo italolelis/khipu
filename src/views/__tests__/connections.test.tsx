@@ -33,7 +33,7 @@ const HTTPS = { url: "https://khipu.example.invalid/banks/callback", https: true
 const bunq = {
   id: "bunq", name: "bunq", description: "Accounts and payments.", setupHint: "Create an API key in the app.",
   capabilities: { accounts: true, transactions: true, balances: "reports", holdings: false, incremental: true } as const, backfill: undefined,
-  credentialFields: [{ key: "apiKey", label: "API key", type: "secret" as const, required: true }],
+  fields: [{ key: "apiKey", label: "API key", type: "secret" as const, required: true }],
 };
 
 const bankRow = (over: Partial<BankConnectionView> = {}): BankConnectionView => ({

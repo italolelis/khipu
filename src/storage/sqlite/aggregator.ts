@@ -20,6 +20,7 @@ import { AGGREGATOR_ROUTE } from "@/domain/connections";
 import * as schema from "@/db/schema";
 import {
   APPLICATION_ROUTE, APPLICATION_SOURCE_ID, CONSENT_STATE_TTL_SECONDS, type AggregatorStore, type ApplicationSummary,
+  type ConsentReturns,
   type ApplicationWrites, type ConsentStatus, type NewConsent, type SpentConsentState, type StoredApplication,
   type StoredConsent, type RouteComparison,
 } from "@/domain/aggregator";
@@ -162,14 +163,14 @@ export function aggregatorRepository(userId: UserId): AggregatorStore {
       )).run();
     },
 
-    async issueConsentState(stateHash: string, sourceId: string, now: number): Promise<{ expiresAt: number }> {
+    async issueConsentState(stateHash: string, sourceId: string, now: number, startedByApp = false): Promise<{ expiresAt: number }> {
       const expiresAt = now + CONSENT_STATE_TTL_SECONDS;
       db.transaction((tx) => {
         /* This reader's abandoned attempts; a state at its expiry second is expired (`consume` agrees). */
         tx.delete(schema.consentStates).where(and(
           eq(schema.consentStates.userId, userId), lte(schema.consentStates.expiresAt, now),
         )).run();
-        tx.insert(schema.consentStates).values({ stateHash, userId, sourceId, expiresAt }).run();
+        tx.insert(schema.consentStates).values({ stateHash, userId, sourceId, expiresAt, startedByApp }).run();
       });
       return { expiresAt };
     },
@@ -213,6 +214,16 @@ export function aggregatorRepository(userId: UserId): AggregatorStore {
       )).orderBy(asc(schema.routeComparisons.comparedOn), asc(schema.routeComparisons.accountId), asc(schema.routeComparisons.day))
         .all().map(({ accountId, day, comparedOn, apiRows, apiSum, aggregatorRows, aggregatorSum, apiBalance, aggregatorBalance, apiInternal, aggregatorInternal }) =>
           ({ accountId, day, comparedOn, apiRows, apiSum, aggregatorRows, aggregatorSum, apiBalance, aggregatorBalance, apiInternal, aggregatorInternal }));
+    },
+  };
+}
+
+/** Found by hash, before any user is known: one column, never whose it is. */
+export function consentReturnsRepository(): ConsentReturns {
+  return {
+    async startedByApp(stateHash) {
+      return db.select({ startedByApp: schema.consentStates.startedByApp }).from(schema.consentStates)
+        .where(eq(schema.consentStates.stateHash, stateHash)).get()?.startedByApp ?? false;
     },
   };
 }

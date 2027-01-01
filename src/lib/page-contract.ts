@@ -71,6 +71,9 @@ export const TITLE_ROUTES = [
      configuration, and the tab leads with the count of them. */
   "/settings/situation", "/settings/preferences",
   "/account/security", "/account/tokens",
+  /* Account's fourth tab (#172): a list of wrapped years, which reports nothing about
+     money itself; each year's figures are on its own story's cards. */
+  "/account/wrapped",
 ] as const;
 
 export type TitleRoute = (typeof TITLE_ROUTES)[number];
@@ -119,20 +122,19 @@ export function leadsWithGreeting(href: string): boolean {
  * contract is about how a dashboard screen opens; these are not dashboard screens,
  * and each fills the window with something that is not a page of the app.
  *
- * `/tax/[year]/print` (#51) is a sheet of paper: the frame's rail and bar would
- * have to be hidden from every printed page, and a hero card is not how a tax
- * office reads a form.
+ * `/tax/[year]/print` (#51), a printed sheet, was the first entry; it left with the
+ * Tax pack (#177).
  *
- * `/insights/wrapped/[year]` (#152) is a story, one full-screen card at a time,
- * each card its own figure. Its URL stays under `/insights`, the one surface for
- * observation (ADR-0006), but the route sits beside `(dashboard)` so no frame is
- * drawn around it.
+ * `/account/wrapped/[year]` (#152) is a story, one full-screen card at a time,
+ * each card its own figure. It was `/insights/wrapped/[year]` until Insights left
+ * core and Wrapped became Account's fourth tab (#172); the route sits beside
+ * `(dashboard)` so no frame is drawn around it.
  *
  * A LIST FOR THE REASON `TITLE_ROUTES` IS ONE. A route outside the frame that
  * renders no `Page` looks, in the source, exactly like a screen that forgot its
  * shell. `design-system.test.ts` asserts the routes outside `(dashboard)` that
- * render no `Page` EQUAL this list, in both directions. Both are dynamic, so the
- * smoke suite's route walk, which visits static routes, never reaches them; their
- * render tests are `TaxPrint`'s and `Wrapped`'s view tests.
+ * render no `Page` EQUAL this list, in both directions. It is dynamic, so the
+ * smoke suite's route walk, which visits static routes, never reaches it; its
+ * render test is `Wrapped`'s view test.
  */
-export const FRAMELESS_ROUTES = ["/tax/[year]/print", "/insights/wrapped/[year]"] as const;
+export const FRAMELESS_ROUTES = ["/account/wrapped/[year]"] as const;

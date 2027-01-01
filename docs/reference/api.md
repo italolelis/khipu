@@ -14,9 +14,13 @@ validation are the same ones.
 - **Authentication:** bearer tokens only. A **Personal Access Token** is minted in
   the app (Account, Tokens) with exactly the Permissions you choose; send it as
   `Authorization: Bearer khipu_pat_...`. With Auth0 configured, the API also accepts
-  Auth0 access tokens for its audience. A token is always its owner: an agent
+  Auth0 access tokens for its audience. The native app signs in at
+  `/oauth/authorize` and `/oauth/token`, outside this spec, and sends its App
+  Session's own tokens
+  ([ADR-0045](../adr/0045-a-native-app-holds-an-app-session.md)). A token is always its owner: an agent
   holding yours acts as you ([ADR-0011](../adr/0011-an-agent-holding-your-token-acts-as-you.md)),
-  so grant as little as will do.
+  so grant as little as will do. Storing a bank's credentials and giving a bank permission
+  (`POST /bank-consents`) take an App Session and no other token.
 - **Writes:** every write takes `dry_run=true`, which runs it and rolls it back
   so the answer is exactly what the real call would give, and an `Idempotency-Key`
   header, which makes a retry safe.

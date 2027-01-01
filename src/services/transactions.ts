@@ -29,6 +29,7 @@ import {
 } from "@/lib/transfers";
 import { rebuildInternalFlagsOf, type InternalFlagUpgrade } from "@/lib/internal-upgrade";
 import { checkPattern } from "@/lib/rules";
+import { today } from "@/lib/clock";
 import { DESCRIPTION_MAX_CHARS, MAX_SPLIT_PARTS, NOTE_MAX_CHARS } from "@/lib/input-bounds";
 import { refile } from "@/lib/refile";
 import { getSplits, setSplits, SplitError } from "@/db/allocations";
@@ -36,18 +37,15 @@ import {
   clampLimit, decodeCursor, encodeCursor, fingerprint, InvalidCursor,
 } from "@/lib/pagination/cursor";
 import { parseAccountKind } from "@/lib/schema";
-import { hasCredentials } from "@/lib/sources/credentials";
 import { institutionLabel } from "@/lib/sources/registry";
 import { accountLabel } from "@/lib/transactions/account-label";
 import {
   parseFilter, queryTransactions, type CurrencyTotal, type TransactionFilter, type TransactionRow,
 } from "@/lib/transactions/query";
 import type { Transaction, TransactionAfter } from "@/domain/store";
+import type { InternalReason } from "@/domain/transactions";
 import { plural } from "@/lib/format";
 import { round2 } from "@/lib/utils";
-import { taxYearOf } from "@/lib/tax/pack";
-import { today } from "@/lib/clock";
-import { workPackFor } from "./work-expenses";
 import { assertMay, defineOperation, OperationNotFound, OperationRefused, type Ctx } from "./operation";
 
 export { InvalidCursor };
@@ -132,36 +130,15 @@ export type TransactionsContext = {
   /** Parts per split transaction; an absent key means "not split". */
   splitParts: Array<[number, number]>;
   span: { first: string | null; last: string | null };
-  aiConnected: boolean;
-  /**
-   * The item kinds each ASKED-FOR Tax year's pack declares, for the drawer's Work expense picker (#62), keyed by year.
-   * A purchase is judged by the pack of ITS OWN year, so the open year's pack cannot stand for it: a reader who moved
-   * country has an open year with no pack and German years behind it, and reading only the open year offered no kind
-   * for any of those purchases. A year with no pack that declares any (no residence, a country with no work expenses)
-   * has an EMPTY list: the drawer then offers no way to mark one, rather than a free-text box that would accept a
-   * kind the pack cannot compute.
-   */
-  workItemKinds: Record<number, Array<{ key: string; label: string; hint: string }>>;
+  /** The server's date, which the list's day headings call Today and Yesterday. */
+  today: string;
 };
-
-/** One Tax year's work item kinds, or none when its pack declares none. */
-async function workKindsOf(scope: Ctx["scope"], year: number): Promise<TransactionsContext["workItemKinds"][number]> {
-  try {
-    const { kinds } = await workPackFor(scope, year);
-    return kinds.map((k) => ({ key: k.key, label: k.label, hint: k.hint }));
-  } catch (e) {
-    if (e instanceof OperationRefused || e instanceof OperationNotFound) return [];
-    throw e;
-  }
-}
 
 export const getTransactionsContext = defineOperation({
   name: "getTransactionsContext",
   permission: "khipu.transactions.read",
   kind: "read",
-  /** `years`: the Tax years of the purchases on screen, whose packs the Work expense picker needs. */
-  run: async (ctx: Ctx, input: { years?: number[] } | undefined): Promise<TransactionsContext> => {
-    const years = [...new Set(input?.years ?? [])].filter((y) => Number.isInteger(y));
+  run: async (ctx: Ctx): Promise<TransactionsContext> => {
     const { scope } = ctx;
     const cats = [...await listCategories(scope)].sort((a, b) => a.name.localeCompare(b.name));
     const accountRows = await scope.store.accounts.list();
@@ -179,8 +156,7 @@ export const getTransactionsContext = defineOperation({
       })),
       splitParts: split.map((r) => [r.transactionId, r.parts]),
       span: await scope.store.reports.transactionSpan(),
-      aiConnected: await hasCredentials(scope, "openrouter"),
-      workItemKinds: Object.fromEntries(await Promise.all(years.map(async (y) => [y, await workKindsOf(scope, y)] as const))),
+      today: today(),
     };
   },
 });
@@ -207,22 +183,19 @@ export const getTransactionsContext = defineOperation({
    revoking a token asks, "what did it do".
 =========================================================================== */
 
-/** The row as the list shows it: the stored fields and the Work expense marker, which is read, never assumed absent. */
-const toRow = (t: Transaction, workExpenseYear: number | null): TransactionRow => ({
+/** The row as the list shows it. */
+const toRow = (t: Transaction): TransactionRow => ({
   id: t.id, date: t.date, amount: t.amount, currency: t.currency, description: t.description,
   counterparty: t.counterparty, categoryId: t.categoryId, accountId: t.accountId,
   isInternal: t.isInternal, manualCategory: t.manualCategory, isManual: t.isManual,
   note: t.note, subscriptionId: t.subscriptionId, country: t.country,
-  originalAmount: t.originalAmount, originalCurrency: t.originalCurrency, workExpenseYear,
+  originalAmount: t.originalAmount, originalCurrency: t.originalCurrency,
 });
-
-const markerOf = async (ctx: Ctx, id: number): Promise<number | null> =>
-  (await ctx.scope.store.workExpenses.confirmedAmong([id]))[0]?.year ?? null;
 
 async function rowOf(ctx: Ctx, id: number): Promise<TransactionRow> {
   const t = await ctx.scope.store.transactions.find(id);
   if (!t) throw new Error(`Transaction ${id} vanished inside its own transaction.`);
-  return toRow(t, await markerOf(ctx, id));
+  return toRow(t);
 }
 
 export type TransactionPatch = { categoryId?: string | null; isInternal?: boolean };
@@ -242,7 +215,7 @@ export const updateTransaction = defineOperation<
     const row = await scope.store.transactions.find(id);
     if (!row) throw new OperationNotFound("No such transaction.");
     if (patch.categoryId === undefined && patch.isInternal === undefined) {
-      return { changed: false, message: "", transaction: toRow(row, await markerOf(ctx, id)) };
+      return { changed: false, message: "", transaction: toRow(row) };
     }
     if (patch.categoryId && !(await scope.store.categories.find(patch.categoryId))) {
       throw new OperationRefused("No such category.");
@@ -274,11 +247,12 @@ export const getTransactionSplits = defineOperation({
   kind: "read",
   run: async (ctx: Ctx, input: { id: number }): Promise<SplitPart[]> => {
     if (!(await ctx.scope.store.transactions.find(input.id))) throw new OperationNotFound("No such transaction.");
-    return (await getSplits(ctx.scope, input.id)).map((x) => ({
-      categoryId: x.categoryId, amount: x.amount, note: x.note,
-    }));
+    return partsOf(ctx, input.id);
   },
 });
+
+const partsOf = async (ctx: Ctx, id: number): Promise<SplitPart[]> =>
+  (await getSplits(ctx.scope, id)).map((x) => ({ categoryId: x.categoryId, amount: x.amount, note: x.note }));
 
 /**
  * Replace the parts, or clear them with an empty list. `setSplits` refuses a set
@@ -479,7 +453,7 @@ export const createRuleFromTransaction = defineOperation<
 
 /* ===========================================================================
    THE TRANSACTION DRAWER (khipu-private#419). A row's details open in a drawer, which says how
-   the row is filed and WHY (`getTransactionFiling`), and offers three ways to
+   the row is filed and WHY (`getTransaction`), and offers three ways to
    change the Category (`applyTransactionCategory`):
 
      one       just this row, by hand (what `updateTransaction` already did)
@@ -510,7 +484,6 @@ export const CATEGORY_APPLY_TO: readonly CategoryApplyTo[] = ["one", "merchant",
 
 /** Who filed a row: the reader's hand, a Rule (whose author the drawer names), or nobody. */
 export type TransactionFiling = {
-  id: number;
   /** The merchant as the drawer and the bulk choices read it: counterparty, else description. */
   merchant: string;
   /**
@@ -522,6 +495,15 @@ export type TransactionFiling = {
   rule: { id: number; pattern: string; author: string; confirmed: boolean } | null;
   /** Rows of this merchant filed under the same Category as this one, this one included. */
   merchantMatches: number;
+  /** The Bucket of the row's own Category; null without one, which includes a split row. */
+  bucket: string | null;
+  /**
+   * Set when the row is flagged internal or paired with a leg in another account.
+   * The two are separate: a pair into a broker stays countable (`InternalReason`).
+   */
+  transfer: { reason: InternalReason | null; peerAccountId: string | null } | null;
+  /** Empty when the row is not split. */
+  splits: SplitPart[];
 };
 
 /**
@@ -535,22 +517,30 @@ export type TransactionFiling = {
 const merchantOf = (t: Pick<Transaction, "counterparty" | "description">) =>
   (t.counterparty?.trim() || t.description.trim());
 
-export const getTransactionFiling = defineOperation({
-  name: "getTransactionFiling",
+/** One row as the list shows it, with how it is filed: the drawer's read and `GET /transactions/{id}`. */
+export const getTransaction = defineOperation({
+  name: "getTransaction",
   permission: "khipu.transactions.read",
   kind: "read",
-  run: async (ctx: Ctx, input: { id: number }): Promise<TransactionFiling> => {
+  run: async (ctx: Ctx, input: { id: number }): Promise<{ transaction: TransactionRow; filing: TransactionFiling }> => {
     const { scope } = ctx;
     const t = await scope.store.transactions.find(input.id);
     if (!t) throw new OperationNotFound("No such transaction.");
-    const merchant = merchantOf(t);
     const rule = !t.manualCategory && t.ruleId ? await scope.store.rules.find(t.ruleId) : undefined;
     const filedBy: TransactionFiling["filedBy"] = t.isInternal ? "internal"
       : t.manualCategory ? "hand" : rule ? "rule" : t.categoryId ? "unknown" : "unfiled";
+    const category = t.categoryId ? await scope.store.categories.find(t.categoryId) : undefined;
     return {
-      id: t.id, merchant, filedBy,
-      rule: rule ? { id: rule.id, pattern: rule.pattern, author: rule.author, confirmed: rule.confirmed } : null,
-      merchantMatches: (await scope.store.reports.merchantTransactionIds(t.id)).length,
+      transaction: toRow(t),
+      filing: {
+        merchant: merchantOf(t), filedBy,
+        rule: rule ? { id: rule.id, pattern: rule.pattern, author: rule.author, confirmed: rule.confirmed } : null,
+        merchantMatches: (await scope.store.reports.merchantTransactionIds(t.id)).length,
+        bucket: category?.bucket ?? null,
+        transfer: t.isInternal || t.transferPeerAccountId
+          ? { reason: t.internalReason, peerAccountId: t.transferPeerAccountId } : null,
+        splits: await partsOf(ctx, t.id),
+      },
     };
   },
 });

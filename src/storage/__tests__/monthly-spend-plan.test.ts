@@ -44,7 +44,7 @@ import { sqlIn } from "@/storage/sql";
 
 /** The fence each query declares, and the file that must declare it. */
 const FENCED = [
-  { query: "monthly-spend", cte: "allocation_rows", params: 3 },
+  { query: "monthly-spend", cte: "allocation_rows", params: 4 },
   { query: "category-spend", cte: "allocation_rows", params: 3 },
   /* Not a join-order fence but the same property: a per-category subquery
      re-derived every claim once per category (khipu-private#190). The aggregate is the fix
@@ -72,11 +72,14 @@ for (const { query, cte, params } of FENCED) {
     /* A REAL USER ID IS NOT NEEDED: the plan has the same shape whoever asks,
        and `EXPLAIN` without `ANALYZE` never runs the query. A syntactically
        valid parameter is all this has to supply — the third, where a query takes one, is the broker
-       list (an empty array is a valid one). */
+       list (an empty array is a valid one), and the fourth the last day read, which
+       `monthly-spend` gained with Wrapped (#162). The count is the query's, not
+       a guess: `pg` refuses a bind with too few, and this test sat red under
+       `test:pg` from #162 until #181 ran it. */
     const plan = await withPostgresClient(async (client) => {
       const { rows } = await client.query(
         `EXPLAIN (FORMAT JSON) ${sql}`,
-        ["00000000-0000-0000-0000-000000000000", "EUR", []].slice(0, params),
+        ["00000000-0000-0000-0000-000000000000", "EUR", [], "9999-12-31"].slice(0, params),
       );
       /* Postgres returns the JSON under a column literally called `QUERY PLAN`,
          space and all. Named here rather than reached for positionally. */

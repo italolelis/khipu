@@ -38,20 +38,15 @@ function preferencesToWire(p: Preferences): WirePreferences {
     target_retirement_income: p.targetRetirementIncome, withdrawal_rate: p.withdrawalRate,
     date_format: word(p.dateFormat),
     compact_numbers: p.compactNumbers, privacy_mode: p.privacyMode, default_tab: p.defaultTab,
-    sidebar: word(p.sidebar), ai_enabled: p.aiEnabled,
-    auto_rule_confidence: word(p.autoRuleConfidence ?? "high"),
+    sidebar: word(p.sidebar),
     fetch_logos: p.fetchLogos,
   };
 }
 
 export function profileToWire(p: Profile): WireProfile {
-  const answers: WireProfile["tax_answers"] = {};
-  for (const [k, v] of Object.entries(p.taxAnswers)) if (v !== undefined) answers[k] = v;
   return {
     owner: p.owner, currency: p.currency, residence: p.residence,
-    tax_answers: answers, tax_notes: p.taxNotes, occupation: p.occupation, preferences: preferencesToWire(p.preferences),
-    marginal_rate: p.marginalRate, marginal_rate_source: word(p.marginalRateSource),
-    estimate: p.estimate,
+    tax_notes: p.taxNotes, occupation: p.occupation, preferences: preferencesToWire(p.preferences),
   };
 }
 
@@ -84,8 +79,6 @@ function preferencesFromWire(w: WirePrefsPatch): Partial<Preferences> {
   set("privacyMode", w.privacy_mode);
   set("defaultTab", w.default_tab);
   set("sidebar", w.sidebar === undefined ? undefined : unword(w.sidebar));
-  set("aiEnabled", w.ai_enabled);
-  set("autoRuleConfidence", w.auto_rule_confidence === undefined ? undefined : unword(w.auto_rule_confidence));
   set("fetchLogos", w.fetch_logos);
   return out as Partial<Preferences>;
 }
@@ -94,14 +87,9 @@ function patchFromWire(b: WirePatch): ProfilePatch {
   const out: ProfilePatch = {};
   if (b.currency !== undefined) out.currency = b.currency;
   if (b.residence !== undefined) out.residence = b.residence;
-  if (b.tax_answers !== undefined) out.taxAnswers = b.tax_answers;
   if (b.tax_notes !== undefined) out.taxNotes = b.tax_notes;
   if (b.occupation !== undefined) out.occupation = b.occupation;
   if (b.preferences !== undefined) out.preferences = preferencesFromWire(b.preferences);
-  if (b.marginal_rate !== undefined) out.marginalRate = b.marginal_rate;
-  if (b.marginal_rate_source !== undefined) {
-    out.marginalRateSource = unword(b.marginal_rate_source) as "derived" | "manual";
-  }
   return out;
 }
 

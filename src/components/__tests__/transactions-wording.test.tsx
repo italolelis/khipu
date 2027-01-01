@@ -8,7 +8,7 @@ mockNavigation("/transactions");
 const { TransactionTable } = await import("@/components/transactions/TransactionTable");
 
 /* ---------------------------------------------------------------------------
-   How a row of the ledger reads (khipu-private#107, ADR-0039).
+   How a row of the ledger reads (khipu-private#107, ADR-0048).
 
    A MISSING CATEGORY IS A TASK, NOT A FAULT. The cell used to read
    "— uncategorised —", which says the data is broken; the page's lead now
@@ -38,31 +38,33 @@ const draw = (over: Partial<Parameters<typeof TransactionTable>[0]> = {}) => ren
   />,
 );
 
+/** The rows alone: the Category filter above them offers the same words as answers. */
+const body = (html: string) => text(element(html, "<tbody") ?? "");
 const footer = (html: string) => {
   const tfoot = element(html, "<tfoot");
   return tfoot === null ? "" : text(tfoot);
 };
 
-test("AN UNCATEGORISED ROW SAYS 'Not sorted yet'", () => {
-  const html = text(draw());
-  assert.match(html, /Not sorted yet/);
+test("AN UNCATEGORISED ROW SAYS 'Not categorised yet'", () => {
+  const html = body(draw());
+  assert.match(html, /Not categorised yet/);
   assert.doesNotMatch(html, /uncategorised —/);
 });
 
 test("a categorised row says its category, not the wording of a missing one", () => {
-  const html = text(draw({ rows: [row({ categoryId: "food" })] }));
+  const html = body(draw({ rows: [row({ categoryId: "food" })] }));
   assert.match(html, /Groceries/);
-  assert.doesNotMatch(html, /Not sorted yet/);
+  assert.doesNotMatch(html, /Not categorised yet/);
 });
 
 test("AN INTERNAL TRANSFER SAYS 'Between your accounts'", () => {
-  const html = text(draw({ rows: [row({ isInternal: true, categoryId: null })] }));
+  const html = body(draw({ rows: [row({ isInternal: true, categoryId: null })] }));
   assert.match(html, /Between your accounts/);
-  assert.doesNotMatch(html, /Not sorted yet/, "an internal row is not waiting to be sorted");
+  assert.doesNotMatch(html, /Not categorised yet/, "an internal row is not waiting to be sorted");
 });
 
 test("the row names the account it was given, institution and all", () => {
-  assert.match(text(draw()), /Wise EUR/);
+  assert.match(body(draw()), /Wise EUR/);
 });
 
 test("THE FOOTER NAMES THE SET IT TOTALS: 'Net of all 906 matches'", () => {

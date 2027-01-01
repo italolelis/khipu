@@ -4,8 +4,6 @@ import { test } from "node:test";
 import { globalScope, scopeFor } from "@/lib/scope";
 import { listSecurities, readerHolds, readerSecurities, syncSecurities } from "@/lib/prices/sync";
 import { providerIdFor } from "@/lib/prices/routing";
-import { investmentFacts } from "@/lib/tax/investment-facts";
-import { getJurisdiction } from "@/lib/tax/registry";
 import { ingest } from "@/lib/sources/importer";
 import { getSecurities } from "@/services/prices";
 import { sessionContext } from "@/services/operation";
@@ -129,25 +127,6 @@ test("PASSING THE READER'S SIDE DOWN SKIPS ITS THREE READS", async () => {
   assert.equal(reads, 0, "the reader's side was read again");
   await readerSecurities(counted);
   assert.equal(reads, 3, `without it, the three reads happen (saw ${reads})`);
-});
-
-test("ANOTHER READER WHO FILED THE ISIN FIRST, AS A COIN, DOES NOT MOVE THIS READER'S FUND ONTO THE CRYPTO LEDGER", async () => {
-  /* THE ORDER IS THE POINT. First-known-wins on the shared row stops a LATER
-     import; it cannot stop one that came first. So the tax read must take the
-     reader's own class, and decide `coin` from nothing shared. */
-  const isin = isinFor(3);
-  const b = await reader({ isin, name: "Bitcoin, allegedly", assetClass: "crypto" });
-  await syncSecurities(b);
-  const a = await reader({ isin, name: "Equity ETF", assetClass: "etf" });
-  await syncSecurities(a);
-
-  const de = getJurisdiction("DE");
-  const facts = await investmentFacts(a, { code: de.code, currency: de.currency, forms: de.forms! });
-  const mine = facts.securities.get(isin);
-  assert.ok(mine, "A's fund is among A's tax facts");
-  assert.equal(mine.coin, false, "another reader's class put A's fund on the crypto ledger");
-  assert.equal(mine.assetClass, "etf");
-  assert.equal(mine.name, "Equity ETF");
 });
 
 test("A POSITION REBUILT FROM TRADES IS NOT NAMED OR CLASSED BY ANOTHER READER'S IMPORT", async () => {

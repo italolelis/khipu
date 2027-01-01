@@ -903,8 +903,8 @@ function monthlySpend(
    adding them again is the double count `totalBudgeted` used to do. What makes
    that a reading rather than a silent choice is `flag`: the sentence names the
    parent's figure, the children's total and every child that went into it, so
-   a reader can see which of their own numbers to change. Same shape as
-   `lib/ai/validate.ts`, and for the same reason — a report the reader acts on
+   a reader can see which of their own numbers to change. Same shape as the
+   model validators had (`lib/ai/validate.ts`, removed in #174), and for the same reason — a report the reader acts on
    beats a repair they never hear about.
 --------------------------------------------------------------------------- */
 

@@ -10,7 +10,7 @@ import { SectionTabs } from "@/components/chrome/section-tabs";
    list at `/property` is outside this segment and has no strip.
 
    THE LAYOUT OWNS THE STRIP AND NOTHING ELSE; each reading's page owns its hero,
-   notices, stats, assist and sections, so the page contract stays a per-tab claim.
+   notices, stats and sections, so the page contract stays a per-tab claim.
 --------------------------------------------------------------------------- */
 
 export default function PropertyTabsLayout({ children }: { children: ReactNode }) {

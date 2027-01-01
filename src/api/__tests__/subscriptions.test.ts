@@ -1,43 +1,26 @@
 import assert from "node:assert/strict";
-import { mock, test } from "node:test";
+import { test } from "node:test";
 import { randomUUID } from "node:crypto";
 
 /* ---------------------------------------------------------------------------
    SUBSCRIPTIONS OVER HTTP (khipu-private#253), through `callApi`, so every response is also
-   checked against the spec. NO NETWORK, NO REAL MODEL: the client module is
-   replaced before the harness imports the route that reaches it, and
-   `modelCalls` says what would have been sent.
+   checked against the spec. No network: nothing here reaches outside.
 
    Two people: the token under test belongs to the SMALL user, and the other user
    holds the data the small one must never see on any operation.
 --------------------------------------------------------------------------- */
 process.env.KHIPU_KEY = "ef".repeat(32);
 
-let modelCalls = 0;
-let reply: { terms: Array<Record<string, unknown>> } = { terms: [] };
-const real = await import("@/lib/ai/client");
-mock.module("@/lib/ai/client", {
-  namedExports: {
-    ...real,
-    chatJson: async (o: { schema: { name: string } }) => {
-      modelCalls++;
-      assert.equal(o.schema.name, "cancellation_terms");
-      return { model: "stub/model", promptTokens: 1, completionTokens: 1, costUsd: 0.004, generationId: null, data: reply };
-    },
-  },
-} as Parameters<typeof mock.module>[1]);
-
 const { callApi } = await import("./harness");
 const { assertNoHoles, holesIn } = await import("./figure-guard");
 const { scopeFor } = await import("@/lib/scope");
 const { createToken } = await import("@/services/tokens");
 const { sessionContext } = await import("@/services/operation");
-const { saveCredentials } = await import("@/lib/sources/credentials");
 type Scope = ReturnType<typeof scopeFor>;
 type Permission = Parameters<typeof createToken>[1]["permissions"][number];
 
 const ALL: Permission[] = [
-  "khipu.subscriptions.read", "khipu.subscriptions.write", "khipu.ai.write", "khipu.jobs.read",
+  "khipu.subscriptions.read", "khipu.subscriptions.write",
 ];
 
 async function person(permissions: Permission[] = ALL) {
@@ -342,7 +325,6 @@ test("THE CANCELLATION LETTER IS A READ: BOTH LANGUAGES, NO MODEL, NOTHING AUDIT
   const { scope, headers } = await person(["khipu.subscriptions.read", "khipu.subscriptions.write"]);
   const made = (await callApi("POST", "/api/subscriptions", { headers, json: { name: "Gym", amount: 30, notice_days: 30 } })).body as Wire;
   const before = (await changes(scope)).length;
-  const calls = modelCalls;
   const en = await callApi("GET", `/api/subscriptions/${made.id}/cancellation-letter`, { headers });
   const de = await callApi("GET", `/api/subscriptions/${made.id}/cancellation-letter?language=DE`, { headers });
   assert.equal(en.status, 200);
@@ -350,81 +332,6 @@ test("THE CANCELLATION LETTER IS A READ: BOTH LANGUAGES, NO MODEL, NOTHING AUDIT
   assert.notEqual((en.body as { subject: string }).subject, (de.body as { subject: string }).subject);
   assert.equal((await callApi("GET", `/api/subscriptions/${made.id}/cancellation-letter?language=FR`, { headers })).status, 400);
   assert.equal((await changes(scope)).length, before);
-  assert.equal(modelCalls, calls);
-});
-
-/* ------------------------------- the job -------------------------------- */
-
-type JobWire = { id: string; status: string; kind: string; result_href: string | null; dry_run?: boolean };
-
-async function settled(headers: Record<string, string>, id: string): Promise<JobWire> {
-  for (let i = 0; i < 400; i++) {
-    const r = await callApi("GET", `/api/jobs/${id}`, { headers });
-    if ((r.body as JobWire).status !== "running") return r.body as JobWire;
-    await new Promise((res) => setTimeout(res, 10));
-  }
-  throw new Error("the job never finished");
-}
-
-test("LOOKING UP TERMS IS A JOB: 202 AT /jobs, THE RESULT HOLDS THE CHECKED PROPOSALS, NOTHING IS STORED", async () => {
-  const { scope, headers } = await person();
-  await saveCredentials(scope, "openrouter", { apiKey: "sk-test" });
-  const made = (await callApi("POST", "/api/subscriptions", { headers, json: { name: "Gym", kind: "MEMBERSHIP", domain: "gym.example" } })).body as Wire;
-  reply = { terms: [
-    { provider: "gym", noticeDays: 30, minTermMonths: 12, cancelAtTermOnly: false, cancelUrl: "https://evil.example/x", confidence: "high", basis: "their terms page" },
-    { provider: "stranger", noticeDays: 5, minTermMonths: null, cancelAtTermOnly: null, cancelUrl: null, confidence: "low", basis: "not asked about" },
-  ] };
-
-  const r = await callApi("POST", "/api/subscription-term-lookups", { headers, json: { subscription_ids: [made.id] } });
-  assert.equal(r.status, 202);
-  const job = r.body as JobWire;
-  assert.equal(job.kind, "subscription-terms");
-  assert.equal(r.headers.get("location"), `/api/jobs/${job.id}`);
-  assert.equal((await settled(headers, job.id)).status, "done");
-
-  const result = await callApi("GET", `/api/jobs/${job.id}/result`, { headers });
-  assert.equal(result.status, 200);
-  const found = (result.body as { found: Array<Record<string, unknown>>; cost_usd: number }).found;
-  assert.equal(found.length, 1, "a provider that was not asked about is dropped");
-  assert.deepEqual([found[0]!.subscription_id, found[0]!.notice_days, found[0]!.cancel_url], [made.id, 30, null]);
-  assert.equal((found[0]!.dropped as string[]).length, 1);
-  assert.equal((result.body as { cost_usd: number }).cost_usd, 0.004);
-  assert.equal((await scope.store.subscriptions.list())[0]!.noticeDays, 0, "the lookup stored nothing");
-});
-
-test("A LOOKUP THAT CANNOT RUN IS 422 WITH NO JOB; A DRY RUN CALLS NO MODEL; ai.write IS A COMPANION; A SECOND IS 409", async () => {
-  const noKey = await person();
-  const mine = (await callApi("POST", "/api/subscriptions", { headers: noKey.headers, json: { name: "Gym" } })).body as Wire;
-  const before = modelCalls;
-  const refused = await callApi("POST", "/api/subscription-term-lookups", { headers: noKey.headers, json: { subscription_ids: [mine.id] } });
-  assert.equal(refused.status, 422);
-  assert.match((refused.body as { detail: string }).detail, /not connected/);
-  assert.deepEqual(await noKey.scope.store.jobs.listRecent(5), []);
-
-  const { scope, headers } = await person();
-  await saveCredentials(scope, "openrouter", { apiKey: "sk-test" });
-  const made = (await callApi("POST", "/api/subscriptions", { headers, json: { name: "Gym" } })).body as Wire;
-  const nobody = await callApi("POST", "/api/subscription-term-lookups", { headers, json: { subscription_ids: [999999999] } });
-  assert.equal(nobody.status, 422);
-  assert.match((nobody.body as { detail: string }).detail, /Nothing to look up/);
-
-  const dry = await callApi("POST", "/api/subscription-term-lookups?dry_run=true", { headers, json: { subscription_ids: [made.id] } });
-  assert.equal(dry.status, 202);
-  assert.equal((dry.body as JobWire).dry_run, true);
-  assert.deepEqual(await scope.store.jobs.listRecent(5), []);
-  assert.equal(modelCalls, before, "a refused or dry request never reached the model");
-
-  const writeOnly = await person(["khipu.subscriptions.write"]);
-  const m2 = (await callApi("POST", "/api/subscriptions", { headers: writeOnly.headers, json: { name: "Gym" } })).body as Wire;
-  const denied = await callApi("POST", "/api/subscription-term-lookups", { headers: writeOnly.headers, json: { subscription_ids: [m2.id] } });
-  assert.equal(denied.status, 403, "subscriptions.write alone cannot spend the owner's money");
-
-  reply = { terms: [] };
-  const first = await callApi("POST", "/api/subscription-term-lookups", { headers, json: { subscription_ids: [made.id] } });
-  assert.equal(first.status, 202);
-  const again = await callApi("POST", "/api/subscription-term-lookups", { headers, json: { subscription_ids: [made.id] } });
-  assert.ok([202, 409].includes(again.status));
-  await settled(headers, (first.body as JobWire).id);
 });
 
 /* ----------------------------- permissions ------------------------------- */
@@ -459,8 +366,6 @@ test("READS NEED subscriptions.read, WRITES NEED subscriptions.write; khipu.read
 test("TWO USERS: THE SMALL USER'S TOKEN NEVER SEES THE OTHER'S DATA ON ANY NEW OPERATION", async () => {
   const big = await person();
   const small = await person();
-  await saveCredentials(big.scope, "openrouter", { apiKey: "sk-test" });
-  await saveCredentials(small.scope, "openrouter", { apiKey: "sk-test" });
   const { ids } = await seedSeries(big.scope);
   const [p] = ((await callApi("GET", "/api/subscription-proposals", { headers: big.headers })).body as { active: Array<{ key: string }> }).active;
   await callApi("POST", "/api/subscription-proposal-confirmations", { headers: big.headers, json: { keys: [p!.key] } });
@@ -496,11 +401,8 @@ test("TWO USERS: THE SMALL USER'S TOKEN NEVER SEES THE OTHER'S DATA ON ANY NEW O
   assert.equal((await callApi("PUT", `/api/subscriptions/${mine.id}/charges/${ids[0]}`, { headers: small.headers })).status, 404);
   assert.equal((await big.scope.store.transactions.find(ids[0]!))!.subscriptionId, theirs.id);
 
-  // Their key confirms nothing for me, and their id is not looked up for me.
+  // Their key confirms nothing for me.
   assert.equal((await callApi("POST", "/api/subscription-proposal-confirmations", { headers: small.headers, json: { keys: [p!.key] } })).status, 422);
-  const calls = modelCalls;
-  assert.equal((await callApi("POST", "/api/subscription-term-lookups", { headers: small.headers, json: { subscription_ids: [theirs.id] } })).status, 422);
-  assert.equal(modelCalls, calls);
   assert.equal((await big.scope.store.subscriptions.list()).length, 1);
   assert.equal(theirs.name, (await big.scope.store.subscriptions.list())[0]!.name);
 });

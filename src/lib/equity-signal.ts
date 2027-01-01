@@ -2,8 +2,9 @@ import {
   hasEnded, instrumentLabel, priceSourceLabel, scenarioOf, vestingOf,
   type Assumption, type Grant,
 } from "@/lib/equity";
-import { unitCount } from "@/lib/format";
-import { addMonths, daysUntil } from "@/lib/holding-period";
+import { PRICE_AGES_AT_DAYS, stalenessOf } from "@/lib/equity-staleness";
+import { elapsedLabel, unitCount } from "@/lib/format";
+import { daysUntil } from "@/lib/holding-period";
 import type { Signal } from "@/lib/signals";
 
 /* ---------------------------------------------------------------------------
@@ -18,8 +19,12 @@ import type { Signal } from "@/lib/signals";
    count of Units, which are facts of the contract rather than of a share price.
 
    READ, NOT RECOMPUTED. The cliff date and the Units vesting at it come from
-   `vestingOf`, and whether a Scenario rests on a price comes from `scenarioOf`,
-   so a finding cannot disagree with the Grant's own page about either.
+   `vestingOf`, whether a Scenario rests on a price comes from `scenarioOf`, and
+   whether that price is stale comes from `stalenessOf` against the reader's
+   `equityPriceAgeDays`, so a finding cannot disagree with the Grant's own page
+   about any of them. The age test was once a hard-coded twelve months here while
+   the Grant page honoured the preference: a reader who shortened it saw the page
+   warn and the overview stay quiet about the same price.
 
    SILENCE IS THE DEFAULT. Nothing for a Grant that is over, that has no cliff or
    no schedule, whose reader has left before the cliff, or whose Scenario is
@@ -35,11 +40,6 @@ import type { Signal } from "@/lib/signals";
 /** How far ahead a cliff is worth a finding. A quarter: long enough to plan around
  *  a notice period, short enough that it is not on the page for most of a year. */
 export const CLIFF_HORIZON_DAYS = 90;
-
-/** How old a Share price may be before it is called stale. Rounds are priced
- *  years apart in practice, but a price a year old predates at least one set of
- *  accounts and is the point at which "current" stops being a fair word. */
-export const STALE_PRICE_MONTHS = 12;
 
 /** The part of an employer this reads: which price is on file for its Grants. */
 export type EmployerPrice = { id: number; assumption: Assumption | null };
@@ -80,27 +80,31 @@ function cliffSignal(g: Grant, asOf: string): Signal | null {
   };
 }
 
-function stalePriceSignal(g: Grant, assumption: Assumption | null, asOf: string): Signal | null {
+function stalePriceSignal(
+  g: Grant, assumption: Assumption | null, asOf: string, priceAgeDays: number,
+): Signal | null {
   if (hasEnded(g.state) || !assumption || assumption.provisional) return null;
   /* ONLY A SCENARIO THAT ACTUALLY RESTS ON THE PRICE. A price in another currency,
      or a Grant with no schedule, withholds the figure — nothing is being built on
      the date, so its age is not what the reader needs to hear about. */
   if (scenarioOf(g, assumption, asOf).value === null) return null;
-  if (addMonths(assumption.on, STALE_PRICE_MONTHS) >= asOf) return null;
+  if (!stalenessOf(assumption, asOf, priceAgeDays)?.stale) return null;
 
   const source = priceSourceLabel(assumption.source).toLowerCase();
+  const age = elapsedLabel(assumption.on, asOf);
+  const limit = `${priceAgeDays} ${priceAgeDays === 1 ? "day" : "days"}`;
   return {
     id: `equity-stale-price-${g.id}`,
     domain: "equity",
-    title: `${g.employer} share price is over a year old`,
+    title: `${g.employer} share price is ${age} old`,
     detail:
       `The scenario for the ${named(g)} grant of ${g.grantedOn} rests on a ${source} dated ` +
-      `${assumption.on}, more than ${STALE_PRICE_MONTHS} months ago. Nothing refreshes it, so the ` +
+      `${assumption.on}, older than the ${limit} you trust a price for. Nothing refreshes it, so the ` +
       `scenario describes that day rather than this one.`,
     action: "Record a newer share price on the employer, or leave it if nothing has changed.",
     href: `/equity/${g.id}`,
     severity: "low",
-    basedOn: [`${source} dated ${assumption.on}`, `older than ${STALE_PRICE_MONTHS} months`],
+    basedOn: [`${source} dated ${assumption.on}`, `older than ${limit}`],
   };
 }
 
@@ -109,6 +113,8 @@ function stalePriceSignal(g: Grant, assumption: Assumption | null, asOf: string)
  *
  * `asOf` IS AN ARGUMENT, as in `lib/equity.ts`: a horizon is a boundary, and a
  * function reading its own clock cannot be tested the day either side of it.
+ * `priceAgeDays` is the reader's `equityPriceAgeDays`; the fallback is
+ * `equity-staleness.ts`'s, so a test can call this without a profile.
  *
  * SORTED BY GRANT NUMBER, NOT BY THE ORDER THE GRANTS WERE LISTED IN. The report's
  * sort is stable over its input, so an input order that followed the database
@@ -117,13 +123,14 @@ function stalePriceSignal(g: Grant, assumption: Assumption | null, asOf: string)
  */
 export function equitySignals(
   grants: readonly Grant[], employers: readonly EmployerPrice[], asOf: string,
+  priceAgeDays: number = PRICE_AGES_AT_DAYS,
 ): Signal[] {
   const priceOf = new Map(employers.map((e) => [e.id, e.assumption]));
   const out: Signal[] = [];
   for (const g of [...grants].sort((a, b) => a.id - b.id)) {
     const cliff = cliffSignal(g, asOf);
     if (cliff) out.push(cliff);
-    const stale = stalePriceSignal(g, priceOf.get(g.employerId) ?? null, asOf);
+    const stale = stalePriceSignal(g, priceOf.get(g.employerId) ?? null, asOf, priceAgeDays);
     if (stale) out.push(stale);
   }
   return out;

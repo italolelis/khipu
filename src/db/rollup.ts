@@ -3,12 +3,13 @@ import type { MonthlyIncomeStream } from "@/domain/reporting";
 import type { Scope } from "@/lib/scope";
 import { memo } from "@/lib/cache";
 import { getBaseCurrency } from "@/lib/profile";
+import { institutionLabel } from "@/lib/sources/registry";
 import { findByName } from "@/lib/category-tree";
 import { isKnownCurrency, normaliseCurrency, PIVOT } from "@/lib/money/currency";
 import { money } from "@/lib/format";
 import { round2 } from "@/lib/utils";
 import { INVESTMENT_INSTITUTION_LIST } from "@/lib/transfers";
-import { netTradesByMonth, type TradeDay } from "@/lib/net-sales";
+import { NET_SALES_LINE, netTradesByMonth, type TradeDay } from "@/lib/net-sales";
 
 /* ---------------------------------------------------------------------------
    One period per month, composed from every source.
@@ -110,15 +111,18 @@ const monthLabel = (m: string) => {
    it. What changes is what crosses the wire.
 --------------------------------------------------------------------------- */
 
+/** "A, B, and C", for the Sources a month was built from. */
+const LIST = new Intl.ListFormat("en-GB", { type: "conjunction" });
+
 /** A month, with no lines: enough to label a picker, 77 bytes instead of 1.8 kB. */
 export type MonthRef = Pick<Period,
-  "id" | "label" | "shortLabel" | "coverage" | "coverageNote" | "derived">;
+  "id" | "label" | "shortLabel" | "coverage" | "builtFrom" | "coverageNote" | "derived">;
 
 /** Every month that exists, for the picker. */
 export async function monthIndex(scope: Scope): Promise<MonthRef[]> {
   return (await allPeriods(scope)).map((p) => ({
     id: p.id, label: p.label, shortLabel: p.shortLabel,
-    coverage: p.coverage, coverageNote: p.coverageNote, derived: p.derived,
+    coverage: p.coverage, builtFrom: p.builtFrom, coverageNote: p.coverageNote, derived: p.derived,
   }));
 }
 
@@ -147,7 +151,8 @@ export async function recentPeriods(scope: Scope, n = 12): Promise<Period[]> {
 }
 
 /**
- * The single rollup everything above is a view of. Memoised per request.
+ * Every month in full, newest first: the single rollup everything above is a view of.
+ * Memoised per request, under a key only this file spells.
  *
  * THE PROMISE IS WHAT IS CACHED, NOT THE ARRAY, and that is the right way round
  * rather than an accident of `memo` being synchronous. Three callers on one page
@@ -157,7 +162,7 @@ export async function recentPeriods(scope: Scope, n = 12): Promise<Period[]> {
  * Caching the resolved array would need an await inside `memo` and would let two
  * callers race past the `has` check before either had stored anything.
  */
-function allPeriods(scope: Scope): Promise<Period[]> {
+export function allPeriods(scope: Scope): Promise<Period[]> {
   return memo(`periods:${scope.userId}`, () => mergedPeriods(scope));
 }
 
@@ -364,7 +369,7 @@ export async function mergedPeriods(
      scanning every spend row for every month. */
   const tradeDays: TradeDay[] = [];
   for (const r of txSpend) {
-    if (r.category !== "Investments, net of sales" || coverage(r.month).covered.has(r.institution)) continue;
+    if (r.category !== NET_SALES_LINE || coverage(r.month).covered.has(r.institution)) continue;
     tradeDays.push({ day: r.day ?? `${r.month}-01`, net: r.amount ?? 0 });
   }
   const tradeFigures = netTradesByMonth(tradeDays);
@@ -482,13 +487,13 @@ export async function mergedPeriods(
     const additive = [...txSources].filter((src) => !covered.has(src));
     const trade = tradeFigures.get(month) ?? { amount: 0, netSales: 0 };
     const netSales = trade.netSales;
-    if (trade.amount > 0.005) add("Investments, net of sales", "invest", trade.amount);
+    if (trade.amount > 0.005) add(NET_SALES_LINE, "invest", trade.amount);
     for (const r of txSpend) {
       /* A GROUP KEPT ONLY TO BE COUNTED IS NOT A LINE. Its amount is NULL — every
          row in it was unconvertible — and adding it would put a category on the
          chart with no figure in it, or worse, NaN through the arithmetic below.
          The coverage note is where it is accounted for. */
-      if (r.amount == null || r.category === "Investments, net of sales") continue;
+      if (r.amount == null || r.category === NET_SALES_LINE) continue;
       if (r.month !== month || !additive.includes(r.institution)) continue;
       if (r.amount > 0) add(r.category, r.bucket, r.amount, r.categoryId);
     }
@@ -573,9 +578,13 @@ export async function mergedPeriods(
     const isCurrent = month === nowMonth;
 
     const notesFirst: string[] = [];
-    const parts: string[] = [];
-    if (agg) parts.push(`${[...covered].join(" + ") || "manual"} (reconstructed)`);
-    if (additive.length) parts.push(`${additive.join(" + ")} (live)`);
+    /* WHERE THE MONTH CAME FROM, IN WORDS AND APART FROM WHAT IS WRONG WITH IT. This was
+       "amex + bunq + wise (live)" at the front of the coverage note: Source keys and a word
+       about plumbing, in the callout a page keeps for a month that is short. */
+    const named = (ids: Iterable<string>) => LIST.format([...ids].map((id) => institutionLabel(id)));
+    const from: string[] = [];
+    if (agg) from.push(covered.size ? `a summary entered by hand for ${named(covered)}` : "a summary entered by hand");
+    if (additive.length) from.push(`transactions from ${named(additive)}`);
 
     if (superseded) {
       notesFirst.push(
@@ -626,17 +635,15 @@ export async function mergedPeriods(
       label: monthLabel(month),
       shortLabel: monthLabel(month).split(" ")[0]!.slice(0, 3),
       coverage: ((agg || superseded) && !isCurrent ? "full" : "partial") as "full" | "partial",
-      coverageNote: [...notesFirst, ...notes].length || parts.length
-        ? `${parts.join(" · ")}${[...notesFirst, ...notes].length ? (parts.length ? " — " : "") + [...notesFirst, ...notes].join(" ") : ""}`
-        : undefined,
+      builtFrom: from.length ? `Built from ${from.join(", and ")}.` : undefined,
+      coverageNote: [...notesFirst, ...notes].join(" ") || undefined,
       /* PLAIN TEXT, NOT HTML. The note is rendered through WithAmounts in
          Cashflow.tsx, so amounts it contains are blurred in privacy mode.
          The €-symbol was hardcoded before (khipu-private#369 B3); it now uses the base
          currency so a non-euro household sees their own symbol. */
       note: agg?.note ?? (uncategorised
-        ? `${money(Math.round(uncategorised.amount), base)} is still uncategorised. ` +
-          `Open Transactions, filter to uncategorised and add a rule — ` +
-          `these totals update as soon as you do.`
+        ? `${money(Math.round(uncategorised.amount), base)} is not sorted yet. ` +
+          `File it under Transactions, in To sort, and these totals update.`
         : undefined),
       netIncome: Math.round(netIncome * 100) / 100,
       income: income.length ? income : undefined,

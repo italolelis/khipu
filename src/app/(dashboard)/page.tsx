@@ -17,10 +17,9 @@ export default async function OverviewPage(
   /* ONE READ NOW, NOT TWO. This used to await `computeOverview` and
      `getCachedAdvice` together, because the second recomputes the overview to
      decide whether its cached figures have gone stale and both had to ride one
-     memoised promise. The advice moved to `/insights`, so this page no longer
-     asks for it — and the page that does pairs it with `computeSignals` the
-     same way. `lib/cache.ts` still memoises the promise; there is simply one
-     caller here. */
+     memoised promise. The advice moved to `/insights` and then left Khipu
+     (#174), so this page no longer asks for it. `lib/cache.ts` still memoises
+     the promise; there is simply one caller here. */
   const query = await searchParams;
   /* THE WINDOW THE PAGE OPENS ON, read beside the overview from the same request
      (its baseline and rollup are memoised, so this is a slice, not a second read).

@@ -113,7 +113,6 @@ const acme: EmployerRow = {
     currency: "EUR", on: "2026-03-31", source: "round",
   },
   assumption,
-  news: { watching: false, checkedAt: null, events: [] },
 };
 
 const scenario = scenarioOf(grant, assumption, ASOF);
@@ -203,7 +202,7 @@ test("a hand-edited ?view= lands on a reading rather than on a page with no body
   atReading("");
 
   pageContract(html, "/equity?view=vesting");
-  assert.match(text(html), /Every grant on file/);
+  assert.match(text(html), /One row per award/);
 });
 
 test("A FRESH SECTION SAYS SOMETHING, rather than a heading over nothing", () => {

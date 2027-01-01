@@ -14,7 +14,6 @@ export default async function BudgetPage() {
       stats={b.stats}
       pressure={b.pressure}
       prefill={b.prefill}
-      aiConnected={b.aiConnected}
     />
   );
 }

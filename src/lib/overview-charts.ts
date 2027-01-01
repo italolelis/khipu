@@ -71,3 +71,22 @@ export function topDayToDay(months: OverviewMonth[], ids: string[], n: number) {
   return [...by].map(([label, amount]) => ({ label, amount }))
     .filter((x) => x.amount > 0).sort((a, b) => b.amount - a.amount).slice(0, n);
 }
+
+/** How many months Cashflow draws beside the one it is reading. */
+const AROUND = 12;
+
+/**
+ * Twelve months with `month` among them, oldest first.
+ *
+ * THE LAST TWELVE CLOSED ONES WHEN IT IS ONE OF THEM, so stepping from October to November
+ * moves the mark and not the chart. An older month, or one still running, ends the run
+ * itself. A month worked out from others (`derived`) is not a record of one, so it is
+ * never a column.
+ */
+export function monthsAround(periods: Period[], month: string, closedThrough: string | undefined): FlowMonth[] {
+  const dated = periods.filter((p) => !p.derived && /^\d{4}-\d{2}$/.test(p.id)).sort((a, b) => a.id.localeCompare(b.id));
+  const upTo = (id: string) => dated.filter((p) => p.id <= id).slice(-AROUND);
+  const closed = closedThrough ? upTo(closedThrough) : [];
+  const run = closed.some((p) => p.id === month) ? closed : upTo(month);
+  return yearFlow(run.map(monthOf), run.map((p) => p.id));
+}

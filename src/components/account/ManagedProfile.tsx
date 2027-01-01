@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
-import { AlertTriangle, CheckCircle2, UserRound } from "lucide-react";
+import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import { changeName } from "@/app/account/actions";
 import { Badge } from "@/components/ui/badge";
 import { Callout, Section } from "@/components/ui/section";
@@ -46,7 +46,7 @@ export function ManagedProfile({ account, providerUrl, provider, notice = null }
   const [say, setSay] = useState<Said>(notice ? { ok: true, text: notice } : null);
 
   return (
-    <Section icon={UserRound} title="Profile">
+    <Section title="Profile">
       <Callout>
         <a href={providerUrl} className="underline underline-offset-2">Managed by your sign-in provider</a>.
         Change your email, password or passkeys there.
@@ -58,13 +58,13 @@ export function ManagedProfile({ account, providerUrl, provider, notice = null }
       />
 
       <div className="flex flex-col gap-1.5">
-        <span className="flex items-center gap-2 text-[11.5px] font-medium text-muted-foreground">
+        <span className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
           Email
           {provider.emailVerified
             ? <Badge variant="secondary"><CheckCircle2 className="mr-1 size-3" />confirmed</Badge>
             : <Badge variant="outline"><AlertTriangle className="mr-1 size-3" />not confirmed</Badge>}
         </span>
-        <p className="text-[13px]">{provider.email || "Not set"}</p>
+        <p className="text-base">{provider.email || "Not set"}</p>
       </div>
 
       <SaidLine say={say} />

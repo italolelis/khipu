@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mock, test } from "node:test";
+import { test } from "node:test";
 import { randomUUID } from "node:crypto";
 
 /* ---------------------------------------------------------------------------
@@ -14,46 +14,8 @@ import { randomUUID } from "node:crypto";
      - EVERY FIGURE IS KNOWN OR WITHHELD, the whole body walked for a hole;
      - A MANUAL VALUATION THAT A COMPUTED ONE DISAGREES WITH REACHES THE WIRE AS
        A CONFLICT, and the property is still carried at the manual one;
-     - researching a value is a job: 202 with `Location`, a result, and nothing
-       saved by researching;
-     - one user never sees, changes or researches another's property.
-
-   The two things that would reach out are replaced: the model call and the
-   credential store (whose encryption key lives in `data/`, which a test must
-   not touch). The mocks are installed BEFORE the harness is imported, because
-   the harness imports the route, which imports the Operation.
+     - one user never sees, changes or reaches another's property.
 --------------------------------------------------------------------------- */
-
-let keyConnected = false;
-let researchCalls = 0;
-let researchReply: { value: number | null; basis: string } = { value: 300000, basis: "Published comparable sales in the district" };
-
-const realCredentials = await import("@/lib/sources/credentials");
-mock.module("@/lib/sources/credentials", {
-  namedExports: {
-    ...realCredentials,
-    getCredentials: async () => (keyConnected ? { apiKey: "test-key" } : undefined),
-    hasCredentials: async () => keyConnected,
-  },
-} as Parameters<typeof mock.module>[1]);
-
-const realTasks = await import("@/lib/ai/tasks");
-mock.module("@/lib/ai/tasks", {
-  namedExports: {
-    ...realTasks,
-    researchValuation: async () => {
-      researchCalls++;
-      return {
-        model: "test/model", promptTokens: 1, completionTokens: 1, costUsd: 0.001,
-        rateDropped: [] as string[],
-        proposal: {
-          value: researchReply.value, low: null, high: null, asOf: "2026-02-01",
-          confidence: "medium" as const, basis: researchReply.basis, url: null, dropped: [] as string[],
-        },
-      };
-    },
-  },
-} as Parameters<typeof mock.module>[1]);
 
 const { callApi } = await import("./harness");
 const { assertNoHoles } = await import("./figure-guard");
@@ -248,17 +210,18 @@ test("A COST UNDER THE WRONG PROPERTY IS 404, AND PATCH AND DELETE WORK UNDER TH
 
 /* --------------------------------- proposals ------------------------------- */
 
-test("PROPOSALS: AN UNKNOWN KEY CANNOT BE ACCEPTED, A DISMISSAL IS IDEMPOTENT AND CAN BE TAKEN BACK", async () => {
+test("PROPOSALS: A COST PROPOSAL CANNOT BE ACCEPTED ANY MORE, A DISMISSAL IS IDEMPOTENT AND CAN BE TAKEN BACK", async () => {
   const { headers, id } = await withProperty();
   const read = await callApi("GET", `/api/properties/${id}/cost-proposals`, { headers });
   assert.equal(read.status, 200);
-  assert.deepEqual(read.body, { proposals: [], dismissed: [], series: [] });
+  assert.deepEqual(read.body, { dismissed: [], series: [] });
 
+  /* Statutory cost detection left with the jurisdiction packs (#177), and its
+     acceptance with it: the route is gone, not refusing. */
   const accept = await callApi("POST", `/api/properties/${id}/cost-proposals/${encodeURIComponent("tx:999999")}/acceptances`, {
     headers, json: { kind: "notary" },
   });
-  assert.equal(accept.status, 422);
-  assert.match((accept.body as { detail: string }).detail, /no longer being proposed/);
+  assert.equal(accept.status, 404);
   const series = await callApi("POST", `/api/properties/${id}/instalment-series-proposals/${encodeURIComponent("series:x|y|1")}/acceptances`, {
     headers, json: { kind: "INSTALMENT" },
   });
@@ -361,62 +324,6 @@ async function settled(headers: Record<string, string>, id: string): Promise<Job
   throw new Error("the job never finished");
 }
 
-test("RESEARCH IS A JOB: 202 WITH LOCATION, A RESULT, AND NOTHING SAVED BY ASKING", async () => {
-  keyConnected = true;
-  researchReply = { value: 310000, basis: "Published comparable sales in the district" };
-  const { scope, tokenId, headers, id } = await withProperty();
-  const before = researchCalls;
-
-  const started = await callApi("POST", `/api/properties/${id}/valuation-researches`, { headers, json: {} });
-  assert.equal(started.status, 202);
-  const job = started.body as Job;
-  assert.equal(started.headers.get("location"), `/api/jobs/${job.id}`);
-
-  const done = await settled(headers, job.id);
-  assert.equal(done.status, "done");
-  assert.equal(researchCalls, before + 1);
-  const result = await callApi("GET", done.result_href!, { headers });
-  assert.equal(result.status, 200);
-  const r = result.body as { property_id: number; found: { value: number; confidence: string; dropped: string[] }; model: string };
-  assert.equal(r.property_id, id);
-  assert.equal(r.found.value, 310000);
-  assert.equal(r.model, "test/model");
-
-  assert.deepEqual(((await callApi("GET", `/api/properties/${id}/valuations`, { headers })).body as { items: unknown[] }).items, [],
-    "researching saves nothing");
-  const rows = (await changes(scope)).filter((x) => x.operation === "requestValuationResearch");
-  assert.deepEqual(rows.map((x) => [x.actorId, x.target]), [[tokenId, `job:${job.id}`]]);
-});
-
-test("RESEARCH WITHOUT A CONNECTED KEY FAILS THE JOB WITH THE SENTENCE, AND A DRY RUN STARTS NOTHING", async () => {
-  keyConnected = false;
-  const { scope, headers, id } = await withProperty();
-  const calls = researchCalls;
-
-  const dry = await callApi("POST", `/api/properties/${id}/valuation-researches?dry_run=true`, { headers, json: {} });
-  assert.equal(dry.status, 202);
-  assert.equal((dry.body as Job).dry_run, true);
-  assert.deepEqual(await scope.store.jobs.listRecent(10), []);
-
-  const started = await callApi("POST", `/api/properties/${id}/valuation-researches`, { headers, json: { send_address: true } });
-  const done = await settled(headers, (started.body as Job).id);
-  assert.equal(done.status, "failed");
-  assert.match(done.message ?? "", /No OpenRouter key is connected/);
-  assert.equal(researchCalls, calls, "no model was called");
-});
-
-test("A RESEARCH THAT FOUND NOTHING USABLE SAYS SO AND IS STILL A RESULT", async () => {
-  keyConnected = true;
-  researchReply = { value: null, basis: "" };
-  const { headers, id } = await withProperty();
-  const started = await callApi("POST", `/api/properties/${id}/valuation-researches`, { headers, json: {} });
-  const done = await settled(headers, (started.body as Job).id);
-  assert.equal(done.status, "done");
-  const r = (await callApi("GET", done.result_href!, { headers })).body as { found?: unknown; note: string };
-  assert.ok(!("found" in r));
-  assert.match(r.note, /Nothing usable came back/);
-});
-
 /* --------------------------- permissions and isolation --------------------- */
 
 test("PERMISSIONS: READ-ONLY CANNOT WRITE, WRITE-ONLY CANNOT READ, AND A REFUSED WRITE LOGS NOTHING", async () => {
@@ -428,11 +335,10 @@ test("PERMISSIONS: READ-ONLY CANNOT WRITE, WRITE-ONLY CANNOT READ, AND A REFUSED
   const wo = await owner(["khipu.property.write"]);
   assert.equal((await callApi("GET", "/api/properties", { headers: wo.headers })).status, 403);
   const rw = await owner(["khipu.property.read"]);
-  assert.equal((await callApi("POST", "/api/properties/1/valuation-researches", { headers: rw.headers, json: {} })).status, 403);
   assert.equal((await callApi("GET", "/api/properties", { headers: (await owner(["khipu.accounts.read"])).headers })).status, 403);
 });
 
-test("TWO-USER ISOLATION: A TOKEN NEVER SEES, CHANGES OR RESEARCHES ANOTHER USER'S PROPERTY", async () => {
+test("TWO-USER ISOLATION: A TOKEN NEVER SEES OR CHANGES ANOTHER USER'S PROPERTY", async () => {
   const alice = await withProperty();
   const aCost = await callApi("POST", `/api/properties/${alice.id}/costs`, {
     headers: alice.headers, json: { kind: "notary", amount: 3000, paid_on: "2025-07-01" },
@@ -450,7 +356,7 @@ test("TWO-USER ISOLATION: A TOKEN NEVER SEES, CHANGES OR RESEARCHES ANOTHER USER
     ["DELETE", `${base}/costs/${costId}`], ["GET", `${base}/valuations`],
     ["POST", `${base}/valuations`, { value: 1, method: "OWNER" }], ["DELETE", `${base}/valuations/${valId}`],
     ["PUT", `${base}/chosen-valuation`, { valuation_id: valId }], ["GET", `${base}/cost-proposals`],
-    ["PUT", `${base}/cost-proposals/tx%3A1/dismissal`], ["POST", `${base}/valuation-researches`, {}],
+    ["PUT", `${base}/cost-proposals/tx%3A1/dismissal`],
   ];
   for (const [method, path, json] of attempts) {
     const r = await callApi(method, path, { headers: h, ...(json === undefined ? {} : { json }) });

@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { coinRows, coinTotals, holdingLine, noLineReason, rangeBars, type CoinPosition } from "../coin-view";
-import { emptySeries, readLine, type LiveCoin } from "../prices/kraken-live";
+import {
+  basisNote, coinLine, coinRows, coinTotals, feedState, holdingLine, noLineReason, readChange, readAt, type CoinPosition,
+} from "../coin-view";
+import type { LiveAnswer, LivePosition } from "../prices/yahoo-live";
+import type { RangeKey } from "../time-range";
 
 /* ---------------------------------------------------------------------------
-   One row per coin: what is held, what it cost, what it is worth now — and
-   which price "now" means.
+   One row per coin: what is held, what it cost, what it is worth now — read
+   off the Server's live answer, and which price "now" means.
 
    The withholding is the part worth testing, because each way it goes wrong is
    a believable figure: a total that is part market value and part cost, a gain
@@ -15,12 +18,20 @@ import { emptySeries, readLine, type LiveCoin } from "../prices/kraken-live";
 const pos = (over: Partial<CoinPosition> & { securityId: string | null; name: string }): CoinPosition =>
   ({ shares: 1, value: 100, costBasis: null, marketValue: 120, priced: true, ...over });
 
-const live = (pair: string, open: number, close: number): Record<string, LiveCoin> => ({
-  [pair]: {
-    coin: pair.split("/")[0]!, pair,
-    series: { ...emptySeries(), "day": [{ t: "2026-10-03T10:00:00.000Z", open, close, through: "2026-10-03T10:07:00.000Z" }] },
-    seeded: { "day": true },
-  },
+const at = (hhmm: string) => `2026-10-03T${hhmm}:00.000Z`;
+
+/** A coin as the Server prices it: each point is [time, price], `previous` the range's first open. */
+const item = (key: string, quantity: number, points: Array<[string, number]>, previous?: number): LivePosition => ({
+  coin: true, key, name: key.slice(5), symbol: `${key.slice(5)}/EUR`, currency: "EUR", quantity, cost: 0,
+  points: points.map(([t, price]) => ({ t: at(t), price, value: quantity * price })),
+  previous: previous === undefined ? undefined : { price: previous, value: quantity * previous },
+});
+
+const answer = (
+  holdings: LivePosition[], excluded: LiveAnswer["excluded"] = [], range: RangeKey = "day",
+): LiveAnswer => ({
+  range, reporting: "EUR", fetchedAt: at("12:00"), holdings, excluded, coins: holdings.length,
+  total: { points: [] },
 });
 
 test("one coin at two custody accounts is ONE row with the whole quantity and cost", () => {
@@ -28,32 +39,38 @@ test("one coin at two custody accounts is ONE row with the whole quantity and co
   const rows = coinRows([
     pos({ securityId: "coin:BTC", name: "BTC", shares: 0.5, value: 1000, marketValue: 1100 }),
     pos({ securityId: "coin:BTC", name: "BTC", shares: 0.25, value: 800, marketValue: 550 }),
-  ], {}, "EUR");
+  ], null);
   assert.equal(rows.length, 1);
-  assert.equal(rows[0]!.quantity, 0.75);
-  assert.equal(rows[0]!.cost, 1800);
-  assert.equal(rows[0]!.avgCost, 2400);
+  assert.deepEqual([rows[0]!.quantity, rows[0]!.cost, rows[0]!.avgCost], [0.75, 1800, 2400]);
 });
 
-test("a live price values the holding live, and the gain is against what was paid", () => {
-  const [r] = coinRows([pos({ securityId: "coin:BTC", name: "BTC", shares: 2, value: 100 })], live("BTC/EUR", 60, 70), "EUR");
+test("a live price values the holding live, with the day's change from where the day began", () => {
+  const [r] = coinRows([pos({ securityId: "coin:BTC", name: "BTC", shares: 2, value: 100 })],
+    answer([item("coin:BTC", 2, [["11:00", 65], ["11:07", 70]], 56)]));
   assert.deepEqual(r!.value, { amount: 140, basis: "live" });
-  assert.equal(r!.gain?.amount, 40);
-  assert.equal(r!.gain?.basis, "live");
-  assert.equal(r!.live?.last, 70);
-  assert.ok(r!.live?.day, "a seeded day carries its line and change");
+  assert.deepEqual([r!.gain?.amount, r!.gain?.basis], [40, "live"]);
+  assert.deepEqual([r!.live?.last, r!.live?.at, r!.live?.change], [70, at("11:07"), 25]);
+  assert.equal(r!.live?.points.length, 2);
+  assert.equal(r!.excluded, undefined);
 });
 
-test("without a live price the SYNCED value is used, and says so", () => {
-  const [r] = coinRows([pos({ securityId: "coin:BTC", name: "BTC", marketValue: 120 })], {}, "EUR");
+test("an answer for another range is not the day's: nothing is read from it", () => {
+  const [r] = coinRows([pos({ securityId: "coin:BTC", name: "BTC" })],
+    answer([item("coin:BTC", 1, [["11:00", 70]], 60)], [], "week"));
+  assert.equal(r!.live, null);
+  assert.equal(r!.value?.basis, "synced");
+});
+
+test("a coin the Server left out shows its SYNCED value, marked, and carries the Server's reason", () => {
+  const [r] = coinRows([pos({ securityId: "coin:BTC", name: "BTC", marketValue: 120 })],
+    answer([], [{ key: "coin:BTC", name: "BTC", reason: "no live market in EUR" }]));
   assert.deepEqual(r!.value, { amount: 120, basis: "synced" });
   assert.equal(r!.gain?.basis, "synced");
+  assert.equal(r!.excluded, "no live market in EUR");
 });
 
 test("an unpriced position has NO value — never its cost passed off as one", () => {
-  /* `effective` falls back to cost for an unpriced holding, which is right for
-     the portfolio's weight and wrong for a column headed "worth now". */
-  const [r] = coinRows([pos({ securityId: "coin:XYZ", name: "XYZ", priced: false, marketValue: null })], {}, "EUR");
+  const [r] = coinRows([pos({ securityId: "coin:XYZ", name: "XYZ", priced: false, marketValue: null })], null);
   assert.equal(r!.value, undefined);
   assert.equal(r!.gain, undefined);
 });
@@ -62,19 +79,21 @@ test("a group with one unpriced position has no synced value, rather than half o
   const [r] = coinRows([
     pos({ securityId: "coin:BTC", name: "BTC", marketValue: 120 }),
     pos({ securityId: "coin:BTC", name: "BTC", priced: false, marketValue: null }),
-  ], {}, "EUR");
+  ], null);
   assert.equal(r!.value, undefined);
 });
 
 test("no gain against a cost base of nothing", () => {
-  const [r] = coinRows([pos({ securityId: "coin:BTC", name: "BTC", value: 0 })], live("BTC/EUR", 1, 1), "EUR");
+  const [r] = coinRows([pos({ securityId: "coin:BTC", name: "BTC", value: 0 })],
+    answer([item("coin:BTC", 1, [["11:00", 1]], 1)]));
   assert.ok(r!.value);
   assert.equal(r!.gain, undefined);
 });
 
-test("an ETP with Bitcoin in its name has no live pair, and keeps its synced value", () => {
-  const [r] = coinRows([pos({ securityId: "DE000A27Z304", name: "Bitcoin ETP" })], live("BTC/EUR", 1, 2), "EUR");
-  assert.equal(r!.pair, null);
+test("an ETP with Bitcoin in its name is no coin: its own security price is not read", () => {
+  const etp = { ...item("coin:BTC", 1, [["11:00", 2]], 1), coin: undefined, key: "DE000A27Z304" };
+  const [r] = coinRows([pos({ securityId: "DE000A27Z304", name: "Bitcoin ETP" })], answer([etp]));
+  assert.equal(r!.ticker, null);
   assert.equal(r!.value?.basis, "synced");
 });
 
@@ -83,16 +102,15 @@ test("rows are largest first; a row with no value goes last", () => {
     pos({ securityId: "coin:SOL", name: "SOL", marketValue: 50 }),
     pos({ securityId: "coin:XYZ", name: "XYZ", priced: false, marketValue: null }),
     pos({ securityId: "coin:BTC", name: "BTC", marketValue: 900 }),
-  ], {}, "EUR");
+  ], null);
   assert.deepEqual(rows.map((r) => r.name), ["BTC", "SOL", "XYZ"]);
 });
 
 test("the total is WITHHELD while any coin has no price, and names how many", () => {
-  const rows = coinRows([
+  const t = coinTotals(coinRows([
     pos({ securityId: "coin:BTC", name: "BTC" }),
     pos({ securityId: "coin:XYZ", name: "XYZ", priced: false, marketValue: null }),
-  ], {}, "EUR");
-  const t = coinTotals(rows);
+  ], null));
   assert.equal(t.value, undefined);
   assert.equal(t.gain, undefined);
   assert.equal(t.withheld, "1 coin has no price yet");
@@ -100,323 +118,120 @@ test("the total is WITHHELD while any coin has no price, and names how many", ()
 });
 
 test("a total that is partly live says MIXED, not live", () => {
-  const rows = coinRows([
-    pos({ securityId: "coin:BTC", name: "BTC", shares: 1, value: 50 }),
+  const t = coinTotals(coinRows([
+    pos({ securityId: "coin:BTC", name: "BTC", value: 50 }),
     pos({ securityId: "coin:SOL", name: "SOL", marketValue: 30, value: 20 }),
-  ], live("BTC/EUR", 60, 70), "EUR");
-  const t = coinTotals(rows);
+  ], answer([item("coin:BTC", 1, [["11:00", 70]], 60)])));
   assert.deepEqual(t.value, { amount: 100, basis: "mixed" });
   assert.equal(t.gain?.amount, 30);
 });
 
 /* ---------------------------------------------------------------------------
-   The whole holding as one line: every coin's quantity at its price, summed,
-   at each moment. Each point has to be a figure the app could defend on its
-   own — so a coin with no live price is left out AND named, and its cost
-   leaves the comparison with it.
+   The lines: the whole holding summed, or one coin's price.
 --------------------------------------------------------------------------- */
 
-const series24 = (pair: string, bars: Array<[string, number, number]>): Record<string, LiveCoin> => ({
-  [pair]: {
-    coin: pair.split("/")[0]!, pair,
-    series: { ...emptySeries(), "day": bars.map(([hhmm, open, close]) =>
-      ({ t: `2026-10-03T${hhmm}:00.000Z`, open, close, through: `2026-10-03T${hhmm}:00.000Z` })) },
-    seeded: { "day": true },
-  },
+const two = () => answer([
+  item("coin:BTC", 2, [["10:15", 110], ["10:30", 120]], 100),
+  item("coin:ETH", 10, [["10:30", 12]], 10),
+]);
+const held = () => coinRows([
+  pos({ securityId: "coin:BTC", name: "BTC", shares: 2, value: 150 }),
+  pos({ securityId: "coin:ETH", name: "ETH", shares: 10, value: 50 }),
+  pos({ securityId: "coin:XYZ", name: "XYZ", value: 40 }),
+], null);
+
+test("the holding's line sums the coins on it, from the first instant all have a price", () => {
+  const whole = holdingLine(held(), { ...two(), excluded: [{ key: "coin:XYZ", name: "XYZ", reason: "no live market in EUR" }] }, "day");
+  assert.deepEqual(whole.points, [{ t: at("10:30"), value: 360 }]);
+  assert.equal(whole.previous, 300, "where each coin's range began");
+  assert.equal(whole.cost, 200, "the cost of the coins on the line, not of XYZ");
+  assert.deepEqual(whole.excluded, [{ name: "XYZ", reason: "no live market in EUR" }]);
 });
 
-test("the holding's line is each coin's quantity at its price, summed per bar", () => {
-  const state = {
-    ...series24("BTC/EUR", [["10:00", 100, 110], ["10:15", 110, 120]]),
-    ...series24("ETH/EUR", [["10:00", 10, 11], ["10:15", 11, 12]]),
-  };
-  const rows = coinRows([
-    pos({ securityId: "coin:BTC", name: "BTC", shares: 2, value: 150 }),
-    pos({ securityId: "coin:ETH", name: "ETH", shares: 10, value: 50 }),
-  ], state, "EUR");
-  const h = holdingLine(rows, state, "day");
-  assert.deepEqual(h.bars.map((b) => [b.open, b.close]), [[300, 330], [330, 360]]);
-  assert.equal(h.cost, 200);
-  assert.deepEqual(h.excluded, []);
+test("one coin's line is its PRICE, against its average cost", () => {
+  const btc = held().find((r) => r.name === "BTC")!;
+  const line = coinLine(btc, two(), "day");
+  assert.deepEqual(line.points, [{ t: at("10:15"), value: 110 }, { t: at("10:30"), value: 120 }]);
+  assert.equal(line.previous, 100);
+  assert.equal(line.cost, 75);
 });
 
-test("a coin with no trade in a bar carries its last price forward, and the line starts when all are priced", () => {
-  /* An illiquid coin can go a quarter-hour without a trade, and the feed has
-     no bar for it then. Its price did not become zero — it stayed where it was.
-     Before its FIRST bar there is no price at all, so the line cannot start. */
-  const state = {
-    ...series24("BTC/EUR", [["10:00", 100, 100], ["10:15", 100, 110], ["10:30", 110, 120]]),
-    ...series24("ETH/EUR", [["10:15", 10, 10]]),
-  };
-  const rows = coinRows([
-    pos({ securityId: "coin:BTC", name: "BTC", shares: 1 }),
-    pos({ securityId: "coin:ETH", name: "ETH", shares: 1 }),
-  ], state, "EUR");
-  const h = holdingLine(rows, state, "day");
-  assert.deepEqual(h.bars.map((b) => [b.t.slice(11, 16), b.close]), [["10:15", 120], ["10:30", 130]]);
-  assert.equal(h.bars[1]!.open, 120, "ETH's open in a bar it did not trade is its carried price");
+test("the change is measured from where the range began, and withheld without that", () => {
+  const points = [{ t: at("10:15"), value: 99 }, { t: at("10:30"), value: 110 }];
+  assert.deepEqual(readChange(points, 100), { last: 110, at: at("10:30"), change: 10.000000000000009 });
+  assert.equal(readChange(points, undefined)!.change, undefined);
+  assert.equal(readChange([], 100), null);
 });
 
-test("a coin with no live price is left out of the line AND its cost leaves the comparison", () => {
-  /* Comparing three coins' live value against four coins' cost reads as a
-     loss the size of the fourth coin. */
-  const state = series24("BTC/EUR", [["10:00", 100, 110]]);
-  const rows = coinRows([
-    pos({ securityId: "coin:BTC", name: "BTC", shares: 1, value: 90 }),
-    pos({ securityId: "DE000A27Z304", name: "Bitcoin ETP", value: 500 }),
-    pos({ securityId: "coin:XYZ", name: "XYZ", value: 40 }),
-  ], { ...state, ...{ "XYZ/EUR": { coin: "XYZ", pair: "XYZ/EUR", series: emptySeries(), refused: "no live market in this currency" } } }, "EUR");
-  const h = holdingLine(rows, state, "day");
-  assert.deepEqual(h.bars.map((b) => b.close), [110]);
-  assert.equal(h.cost, 90);
-  assert.deepEqual(h.excluded.sort(), ["Bitcoin ETP", "XYZ"]);
+test("an answer for another range draws nothing, and the reason is that this one is awaited", () => {
+  const whole = holdingLine(held(), two(), "week");
+  assert.deepEqual(whole.points, []);
+  assert.equal(noLineReason("week", whole, two(), null), "waiting for the week");
+  assert.equal(noLineReason("week", whole, two(), "x"), "the price feed is unavailable");
 });
 
-test("a coin still WAITING for its first price holds the line back rather than being dropped from it", () => {
-  /* Dropping it would draw a line that jumps when it arrives — a fall or a
-     rise that no market made. Until every live coin has spoken, there is no line. */
-  const state = {
-    ...series24("BTC/EUR", [["10:00", 100, 110]]),
-    "ETH/EUR": { coin: "ETH", pair: "ETH/EUR", series: emptySeries() },
-  };
+test("with no coin priced the reason is the Server's, with the coins named", () => {
+  const none = answer([], ["BTC", "ETH", "XYZ"].map((n) => ({ key: `coin:${n}`, name: n, reason: "the price feed did not answer" })));
+  assert.equal(noLineReason("day", holdingLine(held(), none, "day"), none, null),
+    "BTC, ETH and XYZ: the price feed did not answer");
+  const mixed = answer([], [{ key: "coin:BTC", name: "BTC", reason: "no quantity recorded" }]);
+  assert.equal(noLineReason("day", holdingLine(held(), mixed, "day"), mixed, null), "BTC, ETH and XYZ have no live price");
+  assert.equal(noLineReason("day", holdingLine(held(), two(), "day"), two(), null), undefined, "a line is drawn");
+});
+
+test("the latest price's time is the newest read among the rows", () => {
+  assert.equal(readAt(coinRows([pos({ securityId: "coin:BTC", name: "BTC" })], two())), at("10:30"));
+  assert.equal(readAt(coinRows([pos({ securityId: "coin:BTC", name: "BTC" })], null)), undefined);
+});
+
+test("a coin valued by hand says so, not that it is the last sync's", () => {
   const rows = coinRows([
-    pos({ securityId: "coin:BTC", name: "BTC" }),
+    pos({ securityId: "coin:BTC", name: "BTC", marketValueSource: "manual" }),
+    pos({ securityId: "coin:SOL", name: "SOL", marketValueSource: "provider" }),
+  ], null);
+  assert.deepEqual(rows.map((r) => r.value!.basis).sort(), ["manual", "synced"]);
+  assert.equal(coinTotals(rows).value!.basis, "mixed");
+  assert.equal(basisNote(rows.filter((r) => r.name === "BTC")), "valued by hand");
+  assert.equal(basisNote(rows.filter((r) => r.name === "SOL")), "at last sync");
+  assert.equal(basisNote(rows), "partly at last sync, partly valued by hand");
+});
+
+test("live beside by-hand is partly by hand, and two accounts of one coin can be part each", () => {
+  const live = answer([item("coin:ETH", 1, [["11:00", 70]], 60)]);
+  const rows = coinRows([
+    pos({ securityId: "coin:BTC", name: "BTC", marketValueSource: "manual" }),
     pos({ securityId: "coin:ETH", name: "ETH" }),
-  ], state, "EUR");
-  const h = holdingLine(rows, state, "day");
-  assert.deepEqual(h.bars, []);
-  assert.deepEqual(h.waiting, ["ETH"]);
-});
-
-test("a coin whose seed came back EMPTY has no trades in the range, and is left out rather than waited for", () => {
-  /* An illiquid coin can go a long while without a trade. Waiting for it would
-     hold the line back for ever; it is named as excluded instead. */
-  const state = {
-    ...series24("BTC/EUR", [["10:00", 100, 110]]),
-    "XYZ/EUR": { coin: "XYZ", pair: "XYZ/EUR", series: emptySeries(), seeded: { "day": true as const } },
-  };
-  const rows = coinRows([
+  ], live);
+  assert.equal(basisNote(rows), "partly valued by hand");
+  assert.equal(basisNote(rows.filter((r) => r.name === "ETH")), undefined);
+  const [split] = coinRows([
+    pos({ securityId: "coin:BTC", name: "BTC", marketValueSource: "manual" }),
     pos({ securityId: "coin:BTC", name: "BTC" }),
-    pos({ securityId: "coin:XYZ", name: "XYZ" }),
-  ], state, "EUR");
-  const h = holdingLine(rows, state, "day");
-  assert.deepEqual(h.bars.map((b) => b.close), [110]);
-  assert.deepEqual(h.excluded, ["XYZ"]);
-  assert.deepEqual(h.waiting, []);
+  ], null);
+  assert.equal(split!.value!.basis, "mixed");
+  assert.equal(basisNote([split!]), "partly at last sync, partly valued by hand");
 });
 
-test("a coin whose DAY has not been seeded has a price but no day change or line", () => {
-  /* Minutes folded off the socket since the page opened are real prices, and
-     a real price is shown. They are not a day, and a column headed with the
-     day's label over them would name a span the figure was not measured over. */
-  const state = { "BTC/EUR": { coin: "BTC", pair: "BTC/EUR", series: { ...emptySeries(),
-    "day": [{ t: "2026-10-03T10:00:00.000Z", open: 100, close: 101, through: "2026-10-03T10:03:00.000Z" }] } } };
-  const [r] = coinRows([pos({ securityId: "coin:BTC", name: "BTC" })], state, "EUR");
-  assert.equal(r!.live?.last, 101);
-  assert.equal(r!.live?.day, undefined);
-  assert.equal(r!.value?.basis, "live");
-});
-
-test("a coin is in the summed line only once its range has been answered", () => {
-  /* Socket-only bars start the line at the minute the page opened, under a
-     range label that says a week. */
-  const state = { "BTC/EUR": { coin: "BTC", pair: "BTC/EUR", series: { ...emptySeries(),
-    "day": [{ t: "2026-10-03T10:00:00.000Z", open: 100, close: 101, through: "2026-10-03T10:03:00.000Z" }] } } };
-  const rows = coinRows([pos({ securityId: "coin:BTC", name: "BTC" })], state, "EUR");
-  assert.deepEqual(holdingLine(rows, state, "day").waiting, ["BTC"]);
-});
-
-/* ---------------------------------------------------------------------------
-   The same line over every shared range. Month and Year are seeded from 4-hour
-   and daily bars, and a Year seed is the one most likely to fail, so a coin
-   whose seed gave up must be named rather than collapse the line to the
-   minutes since the page opened.
---------------------------------------------------------------------------- */
-
-const SPANS = [
-  { range: "day", step: 15 * 60_000, count: 96 },
-  { range: "week", step: 3_600_000, count: 168 },
-  { range: "month", step: 4 * 3_600_000, count: 180 },
-  { range: "year", step: 86_400_000, count: 365 },
-] as const;
-type Span = (typeof SPANS)[number];
-
-const END = Date.UTC(2026, 9, 3, 0, 0);
-const grid = (s: Span, count = s.count) =>
-  Array.from({ length: count }, (_, i) => END - (count - 1 - i) * s.step);
-const barAt = (ms: number, close: number) =>
-  ({ t: new Date(ms).toISOString(), open: close - 1, close, through: new Date(ms).toISOString() });
-
-const feedOf = (
-  pair: string, s: Span, bars: ReturnType<typeof barAt>[], over: Partial<LiveCoin> = {},
-): Record<string, LiveCoin> => ({
-  [pair]: { coin: pair.split("/")[0]!, pair, series: { ...emptySeries(), [s.range]: bars }, seeded: { [s.range]: true }, ...over },
-});
-
-for (const s of SPANS) {
-  test(`${s.range}: a coin whose seed gave up is named, and the line keeps the other coin's whole span`, () => {
-    /* Its only bar is the one the socket folded today. Read as the range it
-       would pull the line's start to the minute the page opened. */
-    const full = grid(s).map((ms) => barAt(ms, 100));
-    const state = {
-      ...feedOf("AAA/EUR", s, full),
-      ...feedOf("BBB/EUR", s, [barAt(END + s.step, 50)], { gaveUp: { [s.range]: true } }),
-    };
-    const rows = coinRows([
-      pos({ securityId: "coin:AAA", name: "AAA", value: 100 }),
-      pos({ securityId: "coin:BBB", name: "BBB", value: 40 }),
-    ], state, "EUR");
-    const h = holdingLine(rows, state, s.range);
-    assert.deepEqual(h.excluded, ["BBB"]);
-    assert.deepEqual(h.waiting, []);
-    assert.equal(h.bars[0]!.t, full[0]!.t);
-    assert.equal(h.bars.length, s.count);
-    assert.equal(h.cost, 100, "the gave-up coin's cost leaves the comparison");
-  });
-
-  test(`${s.range}: the line, what was paid and a carried price hold over the span`, () => {
-    const dates = grid(s);
-    const gap = Math.floor(s.count / 2);
-    const state = {
-      ...feedOf("AAA/EUR", s, dates.map((ms, i) => barAt(ms, 100 + i))),
-      ...feedOf("CCC/EUR", s, dates.filter((_, i) => i !== gap).map((ms) => barAt(ms, 10))),
-    };
-    const rows = coinRows([
-      pos({ securityId: "coin:AAA", name: "AAA", shares: 1, value: 90 }),
-      pos({ securityId: "coin:CCC", name: "CCC", shares: 2, value: 15 }),
-    ], state, "EUR");
-    const h = holdingLine(rows, state, s.range);
-    assert.equal(h.bars.length, s.count);
-    assert.equal(h.cost, 105);
-    assert.equal(h.bars[gap]!.close, 100 + gap + 2 * 10, "CCC did not trade at the gap and carries its last price");
-    assert.deepEqual(h.excluded, []);
-  });
-}
-
-test("year: a coin listed under a year ago reports its real first bar as 'since'", () => {
-  const year = SPANS[3];
-  const dates = grid(year);
-  const listed = dates.slice(325);
-  const state = {
-    ...feedOf("AAA/EUR", year, dates.map((ms) => barAt(ms, 100))),
-    ...feedOf("NEW/EUR", year, listed.map((ms) => barAt(ms, 5))),
-  };
+test("a coin with no recorded cost is left out of the gain, named, and still in the value", () => {
+  const live = answer([item("coin:BTC", 1, [["11:00", 70]], 60), item("coin:ETH", 1, [["11:00", 500]], 400)]);
   const rows = coinRows([
-    pos({ securityId: "coin:AAA", name: "AAA", value: 100 }),
-    pos({ securityId: "coin:NEW", name: "NEW", value: 5 }),
-  ], state, "EUR");
-  const h = holdingLine(rows, state, "year");
-  assert.equal(h.bars.length, 40, "the line starts where every included coin has a price");
-  assert.equal(readLine(h.bars)!.since, new Date(listed[0]!).toISOString());
-  assert.equal(h.cost, 105);
-  assert.deepEqual(h.excluded, []);
+    pos({ securityId: "coin:BTC", name: "BTC", value: 50 }),
+    pos({ securityId: "coin:ETH", name: "ETH", value: 10 }),
+    pos({ securityId: "coin:ETH", name: "ETH", value: 0 }),
+  ], live);
+  const eth = rows.find((r) => r.name === "ETH")!;
+  assert.deepEqual([eth.costUnknown, eth.gain, eth.avgCost], [true, undefined, undefined]);
+  const t = coinTotals(rows);
+  assert.equal(t.value!.amount, 1070);
+  assert.equal(t.cost, 50);
+  assert.deepEqual([t.gain?.amount, t.gain?.pct, t.gainExcludes], [20, (70 / 50 - 1) * 100, ["ETH"]]);
+  assert.equal(holdingLine(rows, live, "day").cost, 0, "no marker: the line holds a coin of unknown cost");
+  assert.equal(coinLine(eth, live, "day").cost, 0);
 });
 
-test("month: an unanswered coin waits even when the socket has folded bars into it", () => {
-  const month = SPANS[2];
-  const state = {
-    ...feedOf("AAA/EUR", month, grid(month).map((ms) => barAt(ms, 100))),
-    ...feedOf("BBB/EUR", month, [barAt(END, 50)], { seeded: undefined }),
-  };
-  const rows = coinRows([
-    pos({ securityId: "coin:AAA", name: "AAA" }),
-    pos({ securityId: "coin:BBB", name: "BBB" }),
-  ], state, "EUR");
-  const h = holdingLine(rows, state, "month");
-  assert.deepEqual(h.waiting, ["BBB"]);
-  assert.deepEqual(h.bars, []);
-});
-
-test("year: an answered coin with no bars is excluded and named, not waited for", () => {
-  const year = SPANS[3];
-  const state = {
-    ...feedOf("AAA/EUR", year, grid(year).map((ms) => barAt(ms, 100))),
-    ...feedOf("BBB/EUR", year, []),
-  };
-  const rows = coinRows([
-    pos({ securityId: "coin:AAA", name: "AAA" }),
-    pos({ securityId: "coin:BBB", name: "BBB" }),
-  ], state, "EUR");
-  const h = holdingLine(rows, state, "year");
-  assert.deepEqual(h.excluded, ["BBB"]);
-  assert.deepEqual(h.waiting, []);
-  assert.equal(h.bars.length, 365);
-});
-
-test("year: every coin gave up, so the reason names them instead of waiting", () => {
-  const year = SPANS[3];
-  const folded = [barAt(END, 50)];
-  const state = {
-    ...feedOf("AAA/EUR", year, folded, { gaveUp: { year: true } }),
-    ...feedOf("BBB/EUR", year, folded, { gaveUp: { year: true } }),
-  };
-  const rows = coinRows([
-    pos({ securityId: "coin:AAA", name: "AAA" }),
-    pos({ securityId: "coin:BBB", name: "BBB" }),
-  ], state, "EUR");
-  const whole = holdingLine(rows, state, "year");
-  assert.deepEqual(whole.bars, []);
-  assert.deepEqual(whole.unloaded, ["AAA", "BBB"]);
-  const why = noLineReason("year", { whole });
-  assert.match(why!, /AAA and BBB/);
-  assert.match(why!, /the year/);
-  assert.ok(!/waiting/i.test(why!));
-});
-
-test("year: every answered coin had no bars, so the reason names them", () => {
-  const year = SPANS[3];
-  const state = { ...feedOf("AAA/EUR", year, []), ...feedOf("BBB/EUR", year, []) };
-  const rows = coinRows([
-    pos({ securityId: "coin:AAA", name: "AAA" }),
-    pos({ securityId: "coin:BBB", name: "BBB" }),
-  ], state, "EUR");
-  assert.match(noLineReason("year", { whole: holdingLine(rows, state, "year") })!, /AAA and BBB/);
-});
-
-test("year: a drawn line, a waiting coin, or no coin at all leaves the reason to the feed's status", () => {
-  const year = SPANS[3];
-  const rowsOf = (state: Record<string, LiveCoin>) => coinRows([
-    pos({ securityId: "coin:AAA", name: "AAA" }),
-    pos({ securityId: "coin:BBB", name: "BBB" }),
-  ], state, "EUR");
-  const drawn = {
-    ...feedOf("AAA/EUR", year, grid(year).map((ms) => barAt(ms, 100))),
-    ...feedOf("BBB/EUR", year, [], { gaveUp: { year: true } }),
-  };
-  assert.equal(noLineReason("year", { whole: holdingLine(rowsOf(drawn), drawn, "year") }), undefined, "a line is drawn");
-
-  const waiting = {
-    ...feedOf("AAA/EUR", year, [], { gaveUp: { year: true } }),
-    ...feedOf("BBB/EUR", year, [], { seeded: undefined }),
-  };
-  assert.equal(noLineReason("year", { whole: holdingLine(rowsOf(waiting), waiting, "year") }), undefined, "a waiting coin comes first");
-
-  const none = {};
-  assert.equal(noLineReason("year", { whole: holdingLine(rowsOf(none), none, "year") }), undefined, "no feed yet is the status's to say");
-});
-
-test("single coin: a range that gave up says so and how to retry; others stay with the status", () => {
-  const month = SPANS[2];
-  const gave = feedOf("AAA/EUR", month, [barAt(END, 50)], { gaveUp: { month: true } })["AAA/EUR"]!;
-  const why = noLineReason("month", { whole: null, coin: { name: "AAA", live: gave } });
-  assert.match(why!, /AAA's Month range could not be loaded/);
-  assert.match(why!, /again/);
-  assert.equal(noLineReason("week", { whole: null, coin: { name: "AAA", live: gave } }), undefined, "only the range that gave up");
-  assert.equal(noLineReason("month", { whole: null, coin: { name: "AAA" } }), undefined);
-});
-
-test("a gave-up range has no bars to draw, whatever the socket folded into it", () => {
-  const month = SPANS[2];
-  const folded = [barAt(END, 50)];
-  const gave = feedOf("AAA/EUR", month, folded, { gaveUp: { month: true } })["AAA/EUR"]!;
-  const fine = feedOf("AAA/EUR", month, folded)["AAA/EUR"]!;
-  assert.deepEqual(rangeBars(gave, "month"), []);
-  assert.deepEqual(rangeBars(fine, "month"), folded);
-  assert.deepEqual(rangeBars(undefined, "month"), []);
-});
-
-test("coinRows: a day seed that gave up draws no sparkline or change", () => {
-  const state = feedOf("AAA/EUR", SPANS[0], [barAt(END, 50)], { gaveUp: { day: true } });
-  const [row] = coinRows([pos({ securityId: "coin:AAA", name: "AAA" })], state, "EUR");
-  assert.equal(row!.live?.day, undefined);
+test("a failed poll is an error even with an earlier answer held", () => {
+  const held = answer([item("coin:BTC", 1, [["11:00", 70]], 60)]);
+  const rows = coinRows([pos({ securityId: "coin:BTC", name: "BTC" })], held);
+  assert.equal(feedState(rows, held, "no"), "error");
+  assert.equal(feedState(rows, held, null), "checked");
 });

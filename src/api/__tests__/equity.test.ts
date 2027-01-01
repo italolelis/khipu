@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
-import { mock, test } from "node:test";
+import { test } from "node:test";
 import { randomUUID } from "node:crypto";
 
 /* ---------------------------------------------------------------------------
    EMPLOYER EQUITY OVER HTTP (khipu-private#256), through `callApi`, so every response is also
-   checked against the spec. NO NETWORK AND NO MODEL: the client module is replaced
-   before the harness imports the route that reaches it, and `modelCalls` says what
-   would have been sent. Every name and figure here is invented.
+   checked against the spec. Every name and figure here is invented.
 
    THE GRANT IS DATED YEARS AGO and fully vested, so its figures do not move with
    the day the suite runs: 4,800 units at a price of 10 over a strike of 2 is
@@ -14,36 +12,15 @@ import { randomUUID } from "node:crypto";
 --------------------------------------------------------------------------- */
 process.env.KHIPU_KEY = "cd".repeat(32);
 
-let modelCalls = 0;
-const real = await import("@/lib/ai/client");
-mock.module("@/lib/ai/client", {
-  namedExports: {
-    ...real,
-    chatJson: async (o: { schema: { name: string } }) => {
-      modelCalls++;
-      const base = { model: "stub/model", promptTokens: 1, completionTokens: 1, costUsd: 0.001, generationId: null };
-      switch (o.schema.name) {
-        case "financing_news":
-          return { ...base, data: { events: [{
-            event: "Series Z", on: "2025-01-02", url: "https://example.invalid/series-z",
-            source: "Acme Widgets raised a Series Z.", valuation: null, valuationCurrency: null,
-          }] } };
-        default: throw new Error(`unexpected schema ${o.schema.name}`);
-      }
-    },
-  },
-} as Parameters<typeof mock.module>[1]);
-
 const { callApi } = await import("./harness");
 const { assertNoHoles } = await import("./figure-guard");
 const { scopeFor } = await import("@/lib/scope");
 const { createToken } = await import("@/services/tokens");
 const { sessionContext } = await import("@/services/operation");
-const { saveCredentials } = await import("@/lib/sources/credentials");
 
 type Permission = Parameters<typeof createToken>[1]["permissions"][number];
 
-const ALL: Permission[] = ["khipu.equity.read", "khipu.equity.write", "khipu.ai.write", "khipu.jobs.read", "khipu.jobs.write"];
+const ALL: Permission[] = ["khipu.equity.read", "khipu.equity.write"];
 const MERGE = "application/merge-patch+json";
 
 async function owner(permissions: Permission[] = ALL) {
@@ -57,7 +34,6 @@ const changes = async (scope: ReturnType<typeof scopeFor>) =>
   (await scope.store.audit.list(100)).filter((r) => r.actor === "PAT");
 
 type Id = { id: number };
-type Wire = { id: string; status: string; result_href: string | null; dry_run?: boolean };
 
 const GRANT = {
   kind: "VSOP", units: 4800, granted_on: "2000-01-01", currency: "EUR", strike: 2,
@@ -77,24 +53,14 @@ async function withGrant(headers: Record<string, string>, name?: string) {
   return { employer, grant: (g.body as Id).id };
 }
 
-async function settled(headers: Record<string, string>, id: string): Promise<Wire> {
-  for (let i = 0; i < 400; i++) {
-    const r = await callApi("GET", `/api/jobs/${id}`, { headers });
-    if ((r.body as Wire).status !== "running") return r.body as Wire;
-    await new Promise((res) => setTimeout(res, 10));
-  }
-  throw new Error("the job never finished");
-}
-
 test("EMPLOYER: 201 WITH LOCATION, A DUPLICATE IS 422, THE PRICE IS A FIGURE THAT IS WITHHELD UNTIL ONE IS ON FILE", async () => {
   const { scope, tokenId, headers } = await owner();
   const r = await callApi("POST", "/api/employers", { headers, json: { name: "Acme Widgets", website: "acme.example" } });
   assert.equal(r.status, 201);
-  const body = r.body as Id & { share_price: { status: string; reason?: string }; news: { watching: boolean } };
+  const body = r.body as Id & { share_price: { status: string; reason?: string } };
   assert.equal(r.headers.get("location"), `/api/employers/${body.id}`);
   assert.equal(body.share_price.status, "WITHHELD");
   assert.match(body.share_price.reason!, /no dated share price/);
-  assert.equal(body.news.watching, false, "news checks start off");
   assert.deepEqual((await changes(scope)).map((x) => [x.actorId, x.operation, x.target]),
     [[tokenId, "createEmployer", `employer:${body.id}`]]);
 
@@ -251,7 +217,6 @@ test("EVERY WRITE TAKES dry_run: THE SAME ANSWER PLUS THE MARKER, NOTHING STORED
   const calls: Array<[string, string, unknown]> = [
     ["POST", "/api/employers", { name: "Dry Co" }],
     ["PUT", `/api/employers/${employer}/price`, { share_price: 3, currency: "EUR", on: "2025-01-01", source: "ROUND" }],
-    ["PUT", `/api/employers/${employer}/news-watch`, { watching: true }],
     ["POST", "/api/equity-grants", { ...GRANT, employer_id: employer }],
     ["POST", `/api/equity-grants/${grant}/liquidations`, { units: 1, amount: 1, currency: "EUR", received_on: "2025-01-01" }],
   ];
@@ -270,8 +235,8 @@ test("EVERY WRITE TAKES dry_run: THE SAME ANSWER PLUS THE MARKER, NOTHING STORED
 
   assert.equal(await grants(), 1);
   assert.equal((await changes(scope)).length, logged, "a dry run writes no audit row");
-  const e = (await callApi("GET", `/api/employers/${employer}`, { headers })).body as { news: { watching: boolean }; note?: string };
-  assert.equal(e.news.watching, false);
+  const e = (await callApi("GET", `/api/employers/${employer}`, { headers })).body as { note?: string };
+  assert.equal(e.note, undefined);
   assert.equal(((await callApi("GET", `/api/equity-grants/${grant}`, { headers })).body as { note?: string }).note, undefined);
 });
 
@@ -311,8 +276,6 @@ test("TWO USERS: THE OTHER ONE'S EMPLOYERS, GRANTS, TRANCHES AND PAYOUTS ARE 404
     ["DELETE", `/api/employers/${employer}`],
     ["PUT", `/api/employers/${employer}/price`, { share_price: 1, currency: "EUR", on: "2025-01-01", source: "ROUND" }],
     ["DELETE", `/api/employers/${employer}/price`],
-    ["PUT", `/api/employers/${employer}/news-watch`, { watching: true }],
-    ["POST", `/api/employers/${employer}/news-checks`],
     ["GET", `/api/equity-summary?employer_id=${employer}`],
     ["GET", `/api/equity-grants/${grant}`],
     ["PATCH", `/api/equity-grants/${grant}`, { note: "stolen" }, MERGE],
@@ -336,45 +299,4 @@ test("TWO USERS: THE OTHER ONE'S EMPLOYERS, GRANTS, TRANCHES AND PAYOUTS ARE 404
   assert.deepEqual([mine.note, mine.liquidations.length], [undefined, 1]);
   assert.equal(((await callApi("GET", `/api/employers/${employer}`, { headers: alice.headers })).body as { name: string }).name, "Acme Widgets");
   assert.deepEqual((await changes(bob.scope)).map((r) => r.operation), []);
-});
-
-/* ---------------------------------- the jobs ---------------------------------- */
-
-test("NEWS CHECK: THE COMPANY'S OWN SWITCH GATES IT, IT IS A JOB, AND WHAT IT FOUND IS ON THE EMPLOYER", async () => {
-  const { scope, headers } = await owner();
-  const employer = await withEmployer(headers, "Acme Widgets");
-  await saveCredentials(scope, "openrouter", { apiKey: "sk-test" });
-  const before = modelCalls;
-
-  const off = await callApi("POST", `/api/employers/${employer}/news-checks`, { headers });
-  assert.equal(off.status, 422);
-  assert.match((off.body as { detail: string }).detail, /Financing checks are off for Acme Widgets/);
-  assert.deepEqual(await scope.store.jobs.listRecent(5), []);
-
-  const on = await callApi("PUT", `/api/employers/${employer}/news-watch`, { headers, json: { watching: true } });
-  assert.equal((on.body as { news: { watching: boolean } }).news.watching, true);
-
-  const dry = await callApi("POST", `/api/employers/${employer}/news-checks?dry_run=true`, { headers });
-  assert.equal(dry.status, 202);
-  assert.equal(modelCalls, before);
-
-  const started = await callApi("POST", `/api/employers/${employer}/news-checks`, { headers });
-  assert.equal(started.status, 202);
-  const job = started.body as Wire;
-  assert.equal(started.headers.get("location"), `/api/jobs/${job.id}`);
-  const done = await settled(headers, job.id);
-  assert.equal(done.status, "done");
-  assert.equal(((await callApi("GET", done.result_href!, { headers })).body as { findings: number }).findings, 1);
-
-  const e = (await callApi("GET", `/api/employers/${employer}`, { headers })).body as {
-    news: { checked_at?: string; events: Array<{ event: string; announced_on: string }> };
-  };
-  assert.deepEqual(e.news.events.map((v) => [v.event, v.announced_on]), [["Series Z", "2025-01-02"]]);
-  assert.ok(e.news.checked_at);
-
-  const off2 = await callApi("PUT", `/api/employers/${employer}/news-watch`, { headers, json: { watching: false } });
-  assert.deepEqual((off2.body as { news: { events: unknown[] } }).news.events, [], "turning it off forgets what was found");
-
-  const stranger = await owner();
-  assert.equal((await callApi("GET", `/api/jobs/${job.id}`, { headers: stranger.headers })).status, 404);
 });

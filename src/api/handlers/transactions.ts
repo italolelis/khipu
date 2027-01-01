@@ -42,7 +42,6 @@ export function toWire(t: TransactionRow): WireTransaction {
     is_manual: t.isManual,
     note: t.note,
     subscription_id: t.subscriptionId,
-    work_expense_year: t.workExpenseYear,
     country: t.country,
     original_amount: t.originalAmount,
     original_currency: t.originalCurrency,
@@ -94,6 +93,32 @@ export const listTransactions: Handler<"listTransactions"> = async ({ request, c
   };
 };
 
+/* --------------------------------- one row (#195) --------------------------- */
+
+const upper = <T extends string>(v: T) => v.toUpperCase() as Uppercase<T>;
+
+export const getTransaction: Handler<"getTransaction"> = async ({ ctx, path }) => {
+  const { transaction, filing } = await getTransactionOp(need(ctx), { id: path.id });
+  return {
+    status: 200,
+    body: {
+      ...toWire(transaction),
+      filing: {
+        merchant: filing.merchant,
+        filed_by: upper(filing.filedBy),
+        rule: filing.rule ? { ...filing.rule, author: filing.rule.author === "model" ? "MODEL" : "READER" } : null,
+        merchant_matches: filing.merchantMatches,
+        bucket: filing.bucket === null ? null : filing.bucket.toUpperCase(),
+        transfer: filing.transfer ? {
+          reason: filing.transfer.reason === null ? null : upper(filing.transfer.reason),
+          peer_account_id: filing.transfer.peerAccountId,
+        } : null,
+        splits: filing.splits.map(toWireSplit),
+      },
+    },
+  };
+};
+
 /* ---------------------------------------------------------------------------
    THE WRITES (khipu-private#244). Each calls the Operation the transactions screen calls and
    reports what came back; `writes.ts` says how dry runs and replays are marked.
@@ -105,6 +130,7 @@ export const listTransactions: Handler<"listTransactions"> = async ({ request, c
 import {
   applyTransactionCategory, type CategoryApplyTo,
   createManualTransaction, createRuleFromTransaction, deleteManualTransaction as deleteManualTransactionOp,
+  getTransaction as getTransactionOp,
   getTransactionSplits as getTransactionSplitsOp, replaceTransactionSplits as replaceTransactionSplitsOp,
   updateTransaction as updateTransactionOp, type SplitPart,
 } from "@/services/transactions";

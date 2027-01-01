@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertCircle, CheckCircle2, Loader2, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { dismissJobs } from "@/app/jobs/actions";
@@ -29,14 +29,25 @@ import { JOBS_CHANGED, JOBS_FINISHED, JOBS_POLLED, type JobsPolled } from "@/lib
    A FINISHED JOB STAYS UNTIL IT IS READ. The whole point is that the work
    outlives the page: a result that vanished on completion would leave someone
    who closed their laptop mid-sync exactly as uninformed as before.
+
+   ONE POLLER, TWO PLACES TO SEE IT (ADR-0048). There is no bar across the page to
+   hold it now, so it is at the foot of the rail on a wide screen and in the header on
+   a phone, and CSS shows one of them. The polling is a provider in the frame rather
+   than an effect in the view, because two mounted views would be two pollers, and
+   doubling this request is a bug this file has already had once.
 --------------------------------------------------------------------------- */
 
 const ACTIVE_MS = 1500;
 const IDLE_MS = 15_000;
 
-export function JobStatus() {
+type JobsState = { jobs: Job[]; poll: () => Promise<Job[] | null> };
+
+const JobsContext = createContext<JobsState>({ jobs: [], poll: async () => null });
+
+/** Polls once for the whole frame. Mounted by `Frame`, round its two bars and never round the
+    page: see `ChromeState` there. */
+export function JobsProvider({ children }: { children: ReactNode }) {
   const [jobs, setJobs] = useState<Job[]>([]);
-  const [open, setOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /* A ROUTE HANDLER, NOT THE SERVER ACTION IT USED TO CALL.
@@ -136,6 +147,14 @@ export function JobStatus() {
     };
   }, [poll]);
 
+  return <JobsContext.Provider value={{ jobs, poll }}>{children}</JobsContext.Provider>;
+}
+
+/** What is running, or how the last run ended. Nothing at all when there is neither. */
+export function JobStatus({ placement }: { placement: "rail" | "bar" }) {
+  const { jobs, poll } = useContext(JobsContext);
+  const [open, setOpen] = useState(false);
+  const rail = placement === "rail";
   const running = jobs.filter((j) => j.status === "running");
   const finished = jobs.filter((j) => j.status !== "running");
   // Nothing running and nothing unread — say nothing at all.
@@ -144,40 +163,28 @@ export function JobStatus() {
   const failed = finished.some((j) => j.status === "failed" || j.status === "interrupted");
 
   return (
-    <div className="relative">
-      <Button
-        variant="ghost" size="sm" onClick={() => setOpen((o) => !o)}
+    <div className={cn("relative", rail && "w-full")}>
+      <button
+        type="button" onClick={() => setOpen((o) => !o)}
         aria-expanded={open} aria-haspopup="dialog"
-        className={cn("gap-1.5 px-2 text-[12px] font-normal", failed && "text-[var(--chart-4)]")}
-      >
-        {running.length ? (
-          <>
-            <Loader2 className="size-3.5 animate-spin" />
-            {/* The phase, not a percentage. A pull against someone else's API
-                has no honest denominator, and a bar that sits at 90% is worse
-                than a sentence that says what is happening. */}
-            {/* TEXT ONLY WHERE THERE IS ROOM. At 14rem this grew the right
-                cluster until it overlapped the section menu on a phone, and
-                the nav buttons stopped being clickable — the spinner alone
-                says "something is happening", and the detail is one tap away
-                in the panel. */}
-            <span className="hidden max-w-[14rem] truncate md:inline">
-              {running[0]!.phase ?? "Working…"}
-              {running.length > 1 && ` +${running.length - 1}`}
-            </span>
-          </>
-        ) : failed ? (
-          <>
-            <AlertCircle className="size-3.5" />
-            <span className="hidden md:inline">Sync finished with problems</span>
-          </>
-        ) : (
-          <>
-            <CheckCircle2 className="size-3.5 text-[var(--pos)]" />
-            <span className="hidden md:inline">Synced</span>
-          </>
+        className={cn(
+          "flex min-h-9 items-center gap-2 rounded-lg text-left text-sm hover:bg-accent",
+          rail ? "w-full px-3" : "min-h-11 px-2",
+          failed ? "text-[var(--warn)]" : "text-muted-foreground",
         )}
-      </Button>
+      >
+        {running.length ? <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden />
+          : failed ? <AlertCircle className="size-4 shrink-0" aria-hidden />
+          : <CheckCircle2 className="size-4 shrink-0 text-[var(--pos)]" aria-hidden />}
+        {/* THE WORDS ARE FOR THE RAIL. A phone's header has the wordmark, the Sources
+            status and an avatar in 390px, so there the glyph stands alone and the
+            sentence is the button's name. */}
+        <span className={rail ? "rail-label min-w-0 truncate" : "sr-only"}>
+          {running.length
+            ? `${running[0]!.phase ?? "Working…"}${running.length > 1 ? ` +${running.length - 1}` : ""}`
+            : failed ? "Sync finished with problems" : "Last sync finished"}
+        </span>
+      </button>
 
       {open && (
         <>
@@ -187,7 +194,12 @@ export function JobStatus() {
           />
           <div
             role="dialog" aria-label="Sync activity"
-            className="absolute right-0 z-50 mt-1.5 w-[min(22rem,calc(100vw-1rem))] rounded-xl border border-border bg-popover p-1.5 shadow-lg"
+            className={cn(
+              "z-50 w-[min(22rem,calc(100vw-1rem))] rounded-xl border border-border bg-popover p-2 shadow-lg",
+              /* FIXED IN THE RAIL, which scrolls: an absolute panel wider than its own
+                 scroll container is clipped by it. */
+              rail ? "fixed bottom-20 left-3" : "absolute right-0 mt-1.5",
+            )}
           >
             <ul className="flex flex-col">
               {jobs.map((j) => <Row key={j.id} job={j} />)}
@@ -195,7 +207,7 @@ export function JobStatus() {
             {finished.length > 0 && (
               <div className="flex justify-end border-t border-border pt-1.5">
                 <Button
-                  size="sm" variant="ghost" className="text-[11.5px]"
+                  size="xs" variant="ghost"
                   onClick={() => { void dismissJobs().then(poll); }}
                 >
                   <X className="size-3" /> Clear finished
@@ -212,22 +224,22 @@ export function JobStatus() {
 function Row({ job }: { job: LabelledJob }) {
   const icon = job.status === "running" ? <Loader2 className="size-3.5 animate-spin" />
     : job.status === "done" ? <CheckCircle2 className="size-3.5 text-[var(--pos)]" />
-    : <AlertCircle className="size-3.5 text-[var(--chart-4)]" />;
+    : <AlertCircle className="size-3.5 text-[var(--warn)]" />;
 
   return (
     <li className="flex gap-2.5 rounded-lg px-2 py-1.5">
       <span className="mt-0.5 shrink-0 text-muted-foreground">{icon}</span>
       <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="flex items-center gap-1.5 text-[12.5px]">
+        <span className="flex items-center gap-1.5 text-base">
           <RefreshCw className="size-3 text-muted-foreground" aria-hidden />
           {job.label ?? job.target ?? job.kind}
         </span>
         {/* WHERE THE FIGURES CAME FROM, for the one job whose name cannot say
             it. "prices" alone left the reader asking prices of what. */}
         {job.about && (
-          <span className="text-[11px] leading-snug text-muted-foreground/70">{job.about}</span>
+          <span className="text-sm text-muted-foreground">{job.about}</span>
         )}
-        <span className="text-[11.5px] leading-snug text-muted-foreground">
+        <span className="text-sm text-muted-foreground">
           {job.phase ?? job.message ?? "…"}
         </span>
       </span>

@@ -139,7 +139,7 @@ export function NumberInput({ value, onValueChange, integer = false, signed = fa
     <span className="relative inline-block">
       <span
         data-slot="input-prefix" aria-hidden
-        className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-[12.5px] text-muted-foreground"
+        className="pointer-events-none absolute inset-y-0 left-2.5 flex items-center text-base text-muted-foreground"
       >
         {prefix}
       </span>

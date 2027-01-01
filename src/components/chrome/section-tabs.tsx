@@ -15,7 +15,7 @@ import {
    A section's readings as a strip of tabs under the page, each one a route
    (ADR-0030). Rendered by the section's LAYOUT, so the strip persists while the
    tab page under it changes, and each tab page owns its own hero, notices,
-   stats, assist and sections.
+   stats and sections.
 
    LINKS, NOT CLIENT-STATE TABS. A tab is a navigation: the back button moves
    between tabs, a tab is a URL somebody can send, and the server renders only
@@ -27,12 +27,10 @@ import {
    function cannot cross from the server layout into this client component; the
    key can, and the list is read back out of `SUB_NAVS` here, never copied.
 
-   SITS TIGHT, AND THE PAGE CONTRACT IS WHY. `main` stacks its children with a 28px
-   gap, so a strip above the hero cost 43px and the figure landed at y=168 against a
-   160 ceiling. The ceiling is the contract (every tab's figure lands where every
-   other page's does), so the strip gives the height back instead: `py-1.5` and a
-   `-mb-3` that closes most of the gap under it. Measured, not guessed: see the
-   smoke loop's hero-y assertion.
+   THE FIRST LINE OF THE PAGE, 42px tall, and the page contract is why it is no taller:
+   the strip is above the figure, so its height is the figure's. A page with no readings
+   keeps the same space empty (`globals.css` § the figure lands in the same place), so
+   moving between sections does not move the number.
 
    SCROLLS, NEVER WRAPS. Two lines of tabs on a 412px phone would push the figure
    a whole row down on every tab of every section; `overflow-x-auto` with
@@ -55,9 +53,8 @@ import {
    where the reader is, which is the failure the scroll-into-view below exists to
    prevent.
 
-   TIGHTER BELOW `sm` WHEN THERE IS A MENU: no icons and a narrower pad, because the
-   point of the menu is that the strip fits a 412px phone without scrolling, and
-   four icon-bearing tabs plus the trigger measured wider than that.
+   WORDS AND NO ICONS (ADR-0048). Four icon-bearing tabs and the trigger were wider than a
+   412px phone, and nobody told Holdings from Income by a glyph.
 
    THE HASH HALF OF THE LEGACY REDIRECT LIVES HERE, because a fragment never
    reaches the server: `legacyTabTarget` answers for `?view=` on the server (the
@@ -109,47 +106,44 @@ export function SectionTabs({
 
   const { primary, overflow } = splitTabs(nav, hide);
   const behind = overflow.find((item) => item.key === active);
-  /* ONLY A STRIP WITH A MENU GOES COMPACT; every other section keeps its icons. */
-  const compact = overflow.length > 0;
 
   const tabClass = (current: boolean) => cn(
-    "-mb-px flex shrink-0 items-center gap-2 border-b-2 py-1.5 text-[13px] transition-colors",
-    compact ? "px-2 sm:px-3" : "px-3",
+    "flex shrink-0 items-center gap-1.5 border-b-2 py-2 text-base",
     current
-      ? "border-brand font-medium text-foreground"
+      ? "border-brand font-semibold"
       : "border-transparent text-muted-foreground hover:text-foreground",
   );
   /* A count on the tab, for a section whose layout knows one (Review's queue). 0
      prints as 0: "nothing to review" is an answer, not an absence. */
   const count = (item: SubSection) => counts?.[item.key] !== undefined && (
-    <span data-slot="tab-count" className="rounded-full bg-muted px-1.5 text-[11px] tabular-nums text-muted-foreground">
+    <span data-slot="tab-count" className="text-sm font-normal tabular-nums text-muted-foreground">
       {counts[item.key]!.toLocaleString()}
     </span>
   );
-  const iconClass = cn("size-3.5 shrink-0", compact && "hidden sm:block");
+  const tab = (item: SubSection, className?: string) => (
+    <Link
+      key={item.key}
+      href={subHref(nav, item.key, params, on)}
+      prefetch={false}
+      aria-current={item.key === active ? "page" : undefined}
+      title={item.blurb}
+      className={cn(tabClass(item.key === active), className)}
+    >
+      {item.label}
+      {count(item)}
+    </Link>
+  );
 
   return (
     <nav
       data-slot="section-tabs"
       aria-label={`${nav.label} readings`}
-      className="no-scrollbar -mx-1 -mb-3 flex gap-1 overflow-x-auto border-b border-border px-1"
+      className="no-scrollbar flex gap-5 overflow-x-auto sm:gap-6"
     >
-      {primary.map((item) => {
-        const Icon = item.icon;
-        return (
-          <Link
-            key={item.key}
-            href={subHref(nav, item.key, params, on)}
-            prefetch={false}
-            aria-current={item.key === active ? "page" : undefined}
-            className={tabClass(item.key === active)}
-          >
-            <Icon className={iconClass} aria-hidden />
-            {item.label}
-            {count(item)}
-          </Link>
-        );
-      })}
+      {primary.map((item) => tab(item))}
+      {/* IN THE STRIP WHERE THERE IS ROOM, behind More where there is not. `display: none`
+          on whichever is not in use, so a reader meets each tab once. */}
+      {overflow.map((item) => tab(item, "max-lg:hidden"))}
       {overflow.length > 0 && (
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild>
@@ -158,20 +152,19 @@ export function SectionTabs({
               data-slot="section-tabs-more"
               aria-label={behind ? `More: ${behind.label}` : "More"}
               aria-current={behind ? "page" : undefined}
-              className={cn(tabClass(!!behind), "cursor-pointer")}
+              className={cn(tabClass(!!behind), "cursor-pointer lg:hidden")}
             >
               {behind ? behind.label : "More"}
-              <ChevronDown className="size-3.5 shrink-0" aria-hidden />
+              <ChevronDown className="size-4 shrink-0" aria-hidden />
             </button>
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
             <DropdownMenu.Content
               data-slot="section-tabs-menu"
               align="end" sideOffset={6} collisionPadding={12}
-              className="z-50 min-w-40 rounded-xl border border-border bg-card p-1 shadow-lg"
+              className="z-50 min-w-40 rounded-xl border border-border bg-popover p-1 shadow-lg"
             >
               {overflow.map((item) => {
-                const Icon = item.icon;
                 const current = item.key === active;
                 return (
                   <DropdownMenu.Item key={item.key} asChild>
@@ -179,12 +172,12 @@ export function SectionTabs({
                       href={subHref(nav, item.key, params, on)}
                       prefetch={false}
                       aria-current={current ? "page" : undefined}
+                      title={item.blurb}
                       className={cn(
-                        "flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] outline-none data-[highlighted]:bg-surface-2",
-                        current ? "font-medium text-foreground" : "text-muted-foreground data-[highlighted]:text-foreground",
+                        "flex min-h-11 items-center gap-2 rounded-lg px-3 text-base outline-none data-[highlighted]:bg-accent",
+                        current && "font-semibold",
                       )}
                     >
-                      <Icon className="size-3.5 shrink-0" aria-hidden />
                       {item.label}
                       {count(item)}
                     </Link>

@@ -7,7 +7,6 @@ import { Drawer } from "@/components/ui/drawer";
 import { Dt } from "@/components/ui/date-text";
 import { Money, WithAmounts } from "@/components/ui/money";
 import { CategoryPicker } from "@/components/category-picker";
-import { WorkExpenseControl } from "@/components/transactions/WorkExpenseControl";
 import { applyCategory, filingFor, markInternal, previewCategory } from "@/app/transactions/actions";
 import { bucketLabel, isSpend } from "@/lib/buckets";
 import type { TotalsDelta, TransactionFiling, CategoryApplyTo } from "@/services/transactions";
@@ -58,7 +57,7 @@ export function FilingReason({ filing }: { filing: TransactionFiling }) {
   return (
     <>
       Filed by {rule.author === "model" ? "the model's Rule" : "your Rule"}{" "}
-      <code className="rounded bg-surface-2 px-1 py-0.5 font-mono text-[11.5px]">{rule.pattern}</code>
+      <code className="rounded bg-surface-2 px-1 py-0.5 font-mono text-sm">{rule.pattern}</code>
       {rule.author === "model" && !rule.confirmed && " (not yet confirmed by you)"}.
     </>
   );
@@ -87,11 +86,9 @@ type Answer =
   | { ok: false; message: string };
 
 export function TransactionDrawer({
-  row, categories, onClose, onSaved, onSplit, workItemKinds = {},
+  row, categories, onClose, onSaved, onSplit,
 }: {
   row: Row;
-  /** The pack's closed list of Work expense item kinds by Tax year; a year with none offers no way to mark one (#62). */
-  workItemKinds?: Record<number, Array<{ key: string; label: string; hint: string }>>;
   /** Every Category; the drawer offers only those that fit the row's sign. */
   categories: Cat[];
   onClose: () => void;
@@ -100,8 +97,6 @@ export function TransactionDrawer({
   onSplit: (row: Row) => void;
 }) {
   const current = row.categoryId ?? "";
-  /* THE PURCHASE'S OWN YEAR'S PACK, as the Operation judges it, not the open year's. */
-  const kindsHere = workItemKinds[Number(row.date.slice(0, 4))] ?? [];
   /* A credit can only be income or a refund, an outgoing only spending: a salary
      filed under Groceries is the mistake hardest to see afterwards. */
   const fitting = useMemo(
@@ -145,30 +140,30 @@ export function TransactionDrawer({
   const choosing = row.splitInto ? null : (
     <>
       <label className="flex flex-col gap-1.5">
-        <span className="text-[11.5px] font-medium text-muted-foreground">Category</span>
+        <span className="text-sm font-medium text-muted-foreground">Category</span>
         <CategoryPicker
           value={categoryId} disabled={pending}
           onChange={(v) => { setCategoryId(v); if (v === current) setApplyTo("one"); }}
           categories={fitting}
           leading={[{ value: "", label: "— uncategorised —" }]}
           stray={row.categoryId ? { value: row.categoryId, label: `${categories.find((c) => c.id === row.categoryId)?.name ?? "current"} (unusual for this sign)` } : null}
-          className="rounded-lg border border-border bg-background px-3 py-2 text-[13px]"
+          className="rounded-lg border border-border bg-background px-3 py-2 text-base"
         />
       </label>
 
       <fieldset className="flex flex-col gap-2" disabled={pending}>
-        <legend className="mb-1 text-[11.5px] font-medium text-muted-foreground">Apply to</legend>
+        <legend className="mb-1 text-sm font-medium text-muted-foreground">Apply to</legend>
         {OPTIONS.map((o) => {
           const off = o.key === "merchant" && !merchantAvailable;
           return (
-            <label key={o.key} className={`flex items-start gap-2 text-[13px] ${off ? "opacity-50" : ""}`}>
+            <label key={o.key} className={`flex items-start gap-2 text-base ${off ? "opacity-50" : ""}`}>
               <input
                 type="radio" name="apply-to" className="mt-1" checked={applyTo === o.key} disabled={off}
                 onChange={() => setApplyTo(o.key)}
               />
               <span>
                 {o.label(filing ? merchantRows : null)}
-                <span className="block text-[11.5px] text-muted-foreground">
+                <span className="block text-sm text-muted-foreground">
                   {off ? "No other row of this merchant is filed the same way." : o.hint}
                 </span>
               </span>
@@ -177,11 +172,11 @@ export function TransactionDrawer({
         })}
       </fieldset>
 
-      <div className="rounded-lg bg-surface-2 px-3.5 py-3 text-[12.5px]" aria-live="polite" data-slot="preview">
-        <div className="mb-1.5 text-[11.5px] font-medium text-muted-foreground">What this does to totals</div>
+      <div className="rounded-lg bg-surface-2 px-3.5 py-3 text-base" aria-live="polite" data-slot="preview">
+        <div className="mb-1.5 text-sm font-medium text-muted-foreground">What this does to totals</div>
         {!changed && <p className="text-muted-foreground">Choose a Category to preview the change.</p>}
         {changed && !answer && <p className="text-muted-foreground">Working it out&hellip;</p>}
-        {answer && !answer.ok && <p className="text-[var(--chart-4)]">{answer.message}</p>}
+        {answer && !answer.ok && <p className="text-[var(--warn)]">{answer.message}</p>}
         {answer?.ok && <DeltaList delta={answer.delta} />}
       </div>
 
@@ -207,7 +202,7 @@ export function TransactionDrawer({
       title={<WithAmounts text={row.counterparty ?? row.description} verbatim />}
       description={<><Dt iso={row.date} /> &middot; {row.account}</>}
     >
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px]">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-base">
         <dt className="text-muted-foreground">Amount</dt>
         <dd className="tnum font-semibold"><Money n={row.amount} currency={row.currency} decimals /></dd>
         <dt className="text-muted-foreground">Description</dt>
@@ -215,8 +210,8 @@ export function TransactionDrawer({
       </dl>
 
       <section className="flex flex-col gap-1.5" aria-label="How it is filed">
-        <h3 className="text-[11.5px] font-medium text-muted-foreground">How it is filed</h3>
-        <p className="text-[13px]" data-slot="filing">
+        <h3 className="text-sm font-medium text-muted-foreground">How it is filed</h3>
+        <p className="text-base" data-slot="filing">
           {filing ? <FilingReason filing={filing} /> : <span className="text-muted-foreground">Reading&hellip;</span>}
           {row.manual && !filing && <Badge variant="secondary" className="ml-1.5 font-normal">manual</Badge>}
         </p>
@@ -224,15 +219,7 @@ export function TransactionDrawer({
 
       {choosing}
 
-      {/* Only a purchase can be a Work expense; the Operation refuses money in, so the control is not offered for it. */}
-      {row.amount < 0 && (kindsHere.length > 0 || row.workExpenseYear != null) && (
-        <WorkExpenseControl
-          transactionId={row.id} year={row.workExpenseYear} kinds={kindsHere}
-          onSaved={(message) => { onSaved(message); onClose(); }} onError={setError}
-        />
-      )}
-
-      {error && <p role="alert" className="text-[12.5px] text-[var(--neg)]">{error}</p>}
+      {error && <p role="alert" className="text-base text-[var(--neg)]">{error}</p>}
 
       <div className="mt-auto flex flex-wrap gap-2 border-t border-border pt-4">
         <Button size="sm" variant="secondary" disabled={pending}

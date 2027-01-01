@@ -13,12 +13,10 @@ import { Callout, Empty, Section } from "@/components/ui/section";
 import { Stat } from "@/components/ui/stat";
 import { PropertyDialog } from "@/components/property/PropertyDialog";
 import { CostProposals } from "@/components/property/CostProposals";
-import type { CostProposal } from "@/lib/property/detect";
 import type { ValuationConflict } from "@/lib/property/conflicts";
-import type { DismissedProposal, HoldingReading, UnlinkedInstalment } from "@/lib/property";
+import type { DismissedProposal, UnlinkedInstalment } from "@/lib/property";
 import type { InstalmentProposal } from "@/lib/property/series";
 import { SeriesProposals } from "@/components/property/SeriesProposals";
-import { ValuationAssist } from "@/components/property/ValuationAssist";
 import { CostDialog } from "@/components/property/CostDialog";
 import { PropertyLoans } from "@/components/property/PropertyLoans";
 import { PropertyInstalments } from "@/components/property/PropertyInstalments";
@@ -59,8 +57,8 @@ import { PROPERTY_VIEWS } from "@/lib/navigation";
 --------------------------------------------------------------------------- */
 
 export function PropertyDetail({
-  property, reading: readingKey, options, costOptions, proposals, dismissedProposals, seriesProposals,
-  aiConnected, holding, unlinked, currencies, conflicts = [], taxRow = null,
+  property, reading: readingKey, options, costOptions, dismissedProposals, seriesProposals,
+  unlinked, currencies, conflicts = [],
 }: {
   property: PropertyInBase;
   /** Which reading this route is, from the segment beneath the record (ADR-0030). */
@@ -69,26 +67,8 @@ export function PropertyDetail({
   /** What the property and loan dialogs' currency pickers offer. From `getCurrencyOptions`. */
   currencies: CurrencyOption[];
   costOptions: CostOptions;
-  proposals: CostProposal[];
   dismissedProposals: DismissedProposal[];
   seriesProposals: InstalmentProposal[];
-  aiConnected: boolean;
-  /**
-   * The holding period of the READER'S RESIDENCE applied to this property: a date,
-   * or the reason there is none, plus the treaty notice on a property abroad.
-   *
-   * THE RESIDENCE DECLARES IT, NOT THE PROPERTY'S COUNTRY (spec #43, ADR-0036).
-   * Neither half set draws nothing; a withheld reason draws the reason, so a
-   * missing date is told apart from a rule that does not exist.
-   */
-  holding: HoldingReading;
-  /* --- #48 --- */
-  /**
-   * The one row linking to this property's lines in the Tax section. A link and
-   * nothing else: no tax figure appears on this page (spec #43).
-   */
-  taxRow?: { href: string; form: string; year: number } | null;
-  /* --- end #48 --- */
   /**
    * Paid instalments with no bank payment linked, each with its candidate.
    *
@@ -155,10 +135,9 @@ export function PropertyDetail({
 
   /* THE READING IS THE ROUTE'S, handed down by the page that read the segment, and
      validated rather than trusted: an unknown key lands on the first reading rather
-     than on a page with a hero, an assist and no body at all. The tab strip marks the
+     than on a page with a hero and no body at all. The tab strip marks the
      same reading from the same pathname (`tabActive`), so they cannot disagree. */
   const view = PROPERTY_VIEWS.some((v) => v.key === readingKey) ? readingKey : PROPERTY_VIEWS[0]!.key;
-  const reading = PROPERTY_VIEWS.find((v) => v.key === view)!;
 
   return (
     <>
@@ -307,10 +286,10 @@ export function PropertyDetail({
               note={<>
                 {p.acquisitionCosts > 0
                   ? <>price plus <Money n={p.acquisitionCosts} currency={p.currency} /> paid</>
-                  : "price alone — nothing paid yet"}
-                /* "unpaid", not "invoiced": `committedCosts` also carries any
-                   dateless legacy row, and calling one of those invoiced asserts
-                   something no column says. The row itself is flagged. */
+                  : "price alone, nothing paid yet"}
+                {/* "unpaid", not "invoiced": `committedCosts` also carries any
+                    dateless legacy row, and calling one of those invoiced asserts
+                    something no column says. The row itself is flagged. */}
                 {p.committedCosts > 0 && (
                   <>{" · "}<Money n={p.committedCosts} currency={p.currency} /> unpaid, so not counted</>
                 )}
@@ -329,7 +308,7 @@ export function PropertyDetail({
                  excluded from the total. The note below says which of the two it
                  is, in both directions, and the mark stays neutral between them. */
               value={p.debt > 0 ? <Money n={p.debt} currency={p.currency} /> : "—"}
-              tone={p.debt > 0 ? "neg" : "muted"}
+              tone={p.debt > 0 ? "default" : "muted"}
               /* COUNTS ONLY WHAT THE FIGURE COVERS. It said "3 loans" beside a
                  total that included two of them, because the third is in another
                  currency and excluded — a note that contradicts the number it
@@ -356,7 +335,7 @@ export function PropertyDetail({
                 p.largestInstalmentAhead
                   ? <>
                     largest <Money n={p.largestInstalmentAhead.amount} currency={p.currency} /> due{" "}
-                    {p.largestInstalmentAhead.dueOn}
+                    <Dt iso={p.largestInstalmentAhead.dueOn} />
                     {largestIsIndexed ? " (contract figure)" : ""}
                   </>
                   : "no plan recorded"
@@ -364,23 +343,7 @@ export function PropertyDetail({
             />
           </>
         }
-        assist={
-          <ValuationAssist
-            propertyId={p.id}
-            currency={p.currency}
-            areaSqm={p.areaSqm}
-            connected={aiConnected}
-            onDone={(m) => { setFlash(m); refresh(); }}
-          />
-        }
       >
-        {/* WHAT THE OPEN READING IS FOR, which a one-word rail label cannot carry.
-            Same three classes `Section` gives its own description — `leading-relaxed`
-            included, because dropping it is the drift docs/concepts/design.md records. */}
-        <p data-slot="view-blurb" className="text-[12.5px] leading-relaxed text-muted-foreground">
-          {reading.blurb}
-        </p>
-
         {/* ON EVERY READING, because it qualifies the SPENDING FIGURES rather than any
             one list: the claimed transactions are what Costs, Instalments and Loans
             have each taken out of the run rate. A caveat that appears on one of the
@@ -404,7 +367,7 @@ export function PropertyDetail({
 
         {view === "purchase" && (
         <Section title="The purchase" description="What is recorded about the property itself.">
-          <dl className="grid gap-x-6 gap-y-3 text-[12.5px] sm:grid-cols-2">
+          <dl className="grid gap-x-6 gap-y-3 text-base sm:grid-cols-2">
             <Detail label="Purchase price" value={<Money n={p.purchasePrice} currency={p.currency} />} />
             <Detail label="Country" value={p.countryCode ?? "—"} />
             <Detail label="Region" value={p.region ?? "—"} />
@@ -487,7 +450,7 @@ export function PropertyDetail({
                       <Badge variant={c.state === "incurred" ? "secondary" : "outline"}>
                         {COST_STATE_LABEL[c.state]}
                       </Badge>
-                      <span className="text-[11px] text-muted-foreground">
+                      <span className="text-sm text-muted-foreground">
                         {c.paidOn ?? c.dueOn ?? ""}
                       </span>
                     </span>
@@ -530,7 +493,7 @@ export function PropertyDetail({
 
           {costToRemove && (
             <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-              <span className="text-[12.5px]">
+              <span className="text-base">
                 Remove {costToRemove.label} of <Money n={costToRemove.amount} currency={costToRemove.currency} />?
               </span>
               <Button variant="destructive" size="sm" disabled={pending}
@@ -546,7 +509,7 @@ export function PropertyDetail({
         )}
 
         {/* AFTER the recorded costs, never before them — and on the same reading as
-            them, for the same reason. What the reader HAS is the fact; what the pack
+            them, for the same reason. What the reader HAS is the fact; what the app
             thinks it recognised is a suggestion, and a suggestion on a screen with no
             facts beside it reads as though the app were more confident than the
             reader. */}
@@ -562,7 +525,6 @@ export function PropertyDetail({
         <CostProposals
           propertyId={p.id}
           currency={p.currency}
-          proposals={proposals}
           dismissed={dismissedProposals}
           onDone={(m) => { setFlash(m); refresh(); }}
         />
@@ -606,64 +568,10 @@ export function PropertyDetail({
         />
         )}
 
-        {/* COMPUTED SINCE THE PROPERTY SPEC SHIPPED AND NEVER RENDERED, which is
-            the whole of khipu-private#17: `holdingMilestone` was written, tested, and called
-            by nothing outside its own tests. A figure the app derives and never
-            shows is worse than one it does not derive — the work is done and the
-            reader still cannot see the most consequential date on the purchase.
-
-            A DATE AND A COUNTDOWN, AND NOTHING ELSE. Not a recommendation to
-            sell, not a figure net of anything. Same rule as the coin lots, which
-            is not a coincidence: both read the statute through
-            `lib/holding-period`, so the two screens cannot disagree about it. */}
-        {view === "purchase" && (holding.milestone || holding.withheld) && (
-          <Section
-            title={holding.milestone?.localName ?? "Holding period"}
-            description={holding.milestone?.label ?? "Follows your tax residence"}
-          >
-            {holding.milestone ? (
-              <>
-                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <span className="text-[15px] font-semibold tnum">
-                    <Dt iso={holding.milestone.on} />
-                  </span>
-                  <span className="text-[12.5px] text-muted-foreground">
-                    {holding.milestone.reached
-                      ? `reached ${countdown(-holding.milestone.daysAway)} ago`
-                      : `in ${countdown(holding.milestone.daysAway)}`}
-                  </span>
-                </div>
-                <p className="mt-2 text-[11.5px] leading-relaxed text-muted-foreground">
-                  {holding.milestone.note} This app states the date; it computes no tax figure,
-                  and none of this is advice.
-                </p>
-              </>
-            ) : (
-              <p className="text-[12.5px] text-muted-foreground">
-                <span className="tnum">&mdash;</span> No date: {holding.withheld}.
-              </p>
-            )}
-            {/* A PROPERTY ABROAD IS TWO COUNTRIES' BUSINESS and Khipu models one
-                of them. Said beside the date it qualifies, not on a page of its own. */}
-            {holding.treatyNotice && (
-              <Callout className="mt-3">{holding.treatyNotice}</Callout>
-            )}
-          </Section>
-        )}
-
-        {/* --- #48 --- ONE ROW, A LINK AND NO FIGURE. The tax lines of this property
-            live in the Tax section; a number here would be a second place for it
-            to drift, and spec #43 allows this page exactly this door. */}
-        {view === "purchase" && taxRow && (
-          <Link
-            href={taxRow.href} data-slot="tax-row"
-            className="flex items-center justify-between rounded-md border px-4 py-3 text-[12.5px] hover:bg-muted/50"
-          >
-            <span>{taxRow.form} lines for this property, {taxRow.year}</span>
-            <span className="text-muted-foreground">Open in Tax</span>
-          </Link>
-        )}
-        {/* --- end #48 --- */}
+        {/* NO HOLDING PERIOD AND NO DOOR TO TAX LINES (#177, ADR-0044). The date a
+            residence's holding period was reached, the treaty notice on a property abroad
+            and the link to the Tax section's letting lines all came from the Tax pack,
+            and Property says nothing about tax without it. */}
 
         {/* ON THE PURCHASE READING, because it removes the RECORD rather than any of
             the four lists — and filing the one destructive control on this route under
@@ -676,7 +584,7 @@ export function PropertyDetail({
         >
           {confirming ? (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[12.5px]">Remove {p.name}?</span>
+              <span className="text-base">Remove {p.name}?</span>
               <Button variant="destructive" size="sm" onClick={destroy} disabled={pending}>
                 {pending ? "Removing…" : "Yes, remove it"}
               </Button>
@@ -685,7 +593,7 @@ export function PropertyDetail({
               </Button>
             </div>
           ) : (
-            <Button variant="outline" size="sm" onClick={() => setConfirming(true)}>
+            <Button variant="outline" size="sm" className="self-start" onClick={() => setConfirming(true)}>
               <Trash2 className="size-3.5" />
               Remove
             </Button>
@@ -695,7 +603,7 @@ export function PropertyDetail({
 
         <Link
           href="/property"
-          className="flex items-center gap-1.5 self-start text-[12.5px] text-muted-foreground hover:text-foreground"
+          className="flex items-center gap-1.5 self-start text-base text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="size-3.5" />
           All properties
@@ -737,9 +645,9 @@ export function PropertyDetail({
 function Detail({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <dt className="text-[11px] text-muted-foreground">{label}</dt>
+      <dt className="text-sm text-muted-foreground">{label}</dt>
       <dd>{value}</dd>
-      {hint && <dd className="text-[11px] leading-snug text-muted-foreground">{hint}</dd>}
+      {hint && <dd className="text-sm text-muted-foreground">{hint}</dd>}
     </div>
   );
 }
@@ -771,22 +679,4 @@ function Detail({ label, value, hint }: { label: string; value: ReactNode; hint?
  */
 function COST_KIND_LABEL(kind: string): string {
   return kind.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
-}
-
-/**
- * A number of days, in the units a reader thinks in.
- *
- * Ten years of a countdown is 3,653 days, which nobody can read. Days stay days
- * under a month, because "0 months" says less than "12 days" — the same rule
- * `elapsedLabel` follows, and deliberately not shared with it: that one takes
- * two dates and counts calendar months between them, which is the right answer
- * for an age and unavailable here, where all that survives the server is a
- * count. Two functions with one honest input each beats one that lies about half.
- */
-function countdown(days: number): string {
-  if (days < 31) return `${days} ${days === 1 ? "day" : "days"}`;
-  const months = Math.round(days / 30.44);
-  if (months < 12) return `${months} ${months === 1 ? "month" : "months"}`;
-  const years = Math.floor(months / 12), rest = months % 12;
-  return rest ? `${years}y ${rest}m` : `${years} ${years === 1 ? "year" : "years"}`;
 }

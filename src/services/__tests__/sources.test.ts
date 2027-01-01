@@ -93,9 +93,11 @@ test("LISTING NAMES EACH CONNECTION'S STATE AND NEVER CARRIES A SECRET", async (
   assert.ok(!JSON.stringify(list).toLowerCase().includes("secret\":"));
 });
 
-test("A CONNECTION THAT IS NOT AN API SOURCE (THE AI KEY) IS NOT LISTED", async () => {
+test("A CONNECTION THAT IS NOT AN API SOURCE IS NOT LISTED", async () => {
+  /* It was the OpenRouter key until #180 deleted it; the filter stays for any stored
+     row whose id no adapter registers. */
   const scope = await user();
-  await saveCredentials(scope, "openrouter", { apiKey: "sk-or-1" });
+  await saveCredentials(scope, "not-a-source", { apiKey: "sk-or-1" });
   assert.deepEqual(await listConnections(sessionContext(scope), undefined), []);
 });
 
@@ -282,7 +284,7 @@ test("CONNECTING TESTS FIRST, STORES ONLY A GOOD CREDENTIAL, AND NEVER LEAKS IT"
   assert.equal(await scope.store.connections.find(bad.adapter.id), undefined, "a credential known to be bad is not kept");
 
   const ok = await connectSource(ctx, { sourceId: good.adapter.id, credentials: { apiKey: "secret-key-1234" } });
-  assert.deepEqual(ok, { sourceId: good.adapter.id, detail: "Stub account" });
+  assert.deepEqual([ok.sourceId, ok.detail, ok.connection.state], [good.adapter.id, "Stub account", "connected"]);
   const row = await scope.store.connections.find(good.adapter.id);
   assert.equal(row?.status, "connected");
   assert.ok(row?.secret && !row.secret.includes("secret-key-1234"), "stored sealed");

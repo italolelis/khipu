@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { createElement } from "react";
 import { Page, PageTitle } from "@/components/ui/page";
 import { FRAMELESS_ROUTES, GREETING_ROUTES, TITLE_ROUTES } from "@/lib/page-contract";
+import { placeEntries } from "@/lib/command-palette";
 import { NAMED_ROUTES, NAV_ITEMS } from "@/lib/navigation";
 import { pageContract, render } from "../../views/__tests__/render";
 
@@ -77,31 +78,57 @@ test("…and the date guard would fire if one were", () => {
   assert.ok(!/<input[^>]*type="date"/.test("<DateInput className={x} />"));
 });
 
-/* A class string that sets a figure large AND tabular. `tnum` gives Schibsted
-   Grotesk's comma a digit's advance, which is invisible in a column of 13px rows and
-   prints "€3 , 608" at 28px and up. A lone figure has no column to line up with. */
-const LARGE_TABULAR = /"[^"]*(?:\btnum\b[^"]*text-(?:\[(?:2[4-9]|[3-9]\d)px\]|[2-9]xl)|text-(?:\[(?:2[4-9]|[3-9]\d)px\]|[2-9]xl)[^"]*\btnum\b)[^"]*"/;
+/* ---------------------------------------------------------------------------
+   FIVE SIZES, ONE FACE, AND COLOURS WITH A MEANING (ADR-0048).
 
-test("A LONE LARGE FIGURE IS PROPORTIONAL, NOT `tnum`", () => {
-  /* The Hero dropped `tnum` for this (c9d8c0d) and six other figures at 26-40px kept
-     it: net worth and income on Overview, two tax figures, the Grant pair. Stat tiles
-     stay tabular at 22px, where they are read across a row. design.md § Type. */
-  const offenders = sources()
-    .flatMap((f) => read(f).split("\n")
-      .map((line, i) => ({ f, i, line }))
-      .filter(({ line }) => LARGE_TABULAR.test(line))
-      .map(({ f, i, line }) => `${f}:${i + 1}  ${line.trim().slice(0, 90)}`));
+   The theme clears Tailwind's scale, so a sixth size class prints at the size around it
+   and an unknown colour variable prints nothing: both look like a small mistake on one
+   screen, never like an error. An ARBITRARY value is worse, because it works. There were
+   twenty-four sizes from 8px to 46px and every one of them had a reason at the time.
 
-  assert.deepEqual(offenders, [],
-    "a large figure is tabular again:\n  " + offenders.join("\n  "));
+   READ OUT OF THE CODE AND NOT THE COMMENTS, which name the classes they replaced.
+--------------------------------------------------------------------------- */
+
+const code = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+
+/** A size that is not `text-sm`, `text-base`, `text-xl`, `text-2xl` or `text-6xl`. */
+const OTHER_SIZE = /\btext-(?:xs|lg|[3-57-9]xl|\[(?:length:)?[\d.]+(?:px|r?em|%|vw)\]|\[(?:clamp|calc)\()/;
+/** A face or a weight the app does not load. Three weights are vendored: 400, 500 and 600. */
+const OTHER_FACE = /\bfont-(?:serif|display|heading|thin|extralight|light|bold|extrabold|black)\b|\bfont-\[/;
+/** A colour named by its place in a list, or one of Tailwind's own. A shade over the page or on a filled button may be black or white. */
+const OTHER_COLOUR = /--(?:chart|series|cat|slot|palette)-\d|\b(?:text|bg|border|ring|fill|stroke|from|via|to|decoration|outline)-(?:chart-\d|(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone)-\d{2,3}|\[#)/;
+
+/* The API's reference page and the page that replaces a crashed root layout load no
+   stylesheet of ours, so neither can read a token. They are `.ts` under `src/api` and
+   an inline style, and nothing here reaches them. */
+const offending = (rule: RegExp) => sources().filter((f) => !f.includes("/__tests__/")).flatMap((f) =>
+  code(read(f)).split("\n").filter((line) => rule.test(line)).map((line) => `${f}  ${line.trim().slice(0, 100)}`));
+
+test("A SIZE IS ONE OF THE FIVE", () => {
+  assert.deepEqual(offending(OTHER_SIZE), [], "a sixth text size. Use weight, muted ink or space (docs/concepts/design.md)");
 });
 
-test("…and the figure guard would fire if one were", () => {
-  assert.match('className="tnum font-display text-[40px] leading-none"', LARGE_TABULAR);
-  assert.match('className="text-[28px] font-semibold tnum"', LARGE_TABULAR);
-  assert.match('className="text-3xl tnum"', LARGE_TABULAR);
-  assert.ok(!LARGE_TABULAR.test('className="mt-1.5 text-[22px] leading-tight tnum"'));
-  assert.ok(!LARGE_TABULAR.test('className="font-display text-[46px] leading-none"'));
+test("A FACE IS THE APP'S OWN, in a weight that is loaded", () => {
+  assert.deepEqual(offending(OTHER_FACE), [], "another face, or a weight the browser would have to fake");
+});
+
+test("A COLOUR IS A TOKEN WITH A MEANING, never a number in a palette", () => {
+  assert.deepEqual(offending(OTHER_COLOUR), [], "take it from lib/buckets.ts or ui/tone.ts, which say what each colour is for");
+});
+
+test("…and each of the three would fire, and lets the real classes through", () => {
+  for (const c of ["text-xs", "text-lg", "text-3xl", "text-[13px]", "text-[0.8rem]", "sm:text-[clamp(2rem,4vw,3rem)]"]) {
+    assert.match(`className="p-2 ${c} tnum"`, OTHER_SIZE, c);
+  }
+  for (const c of ["text-sm", "text-base", "text-xl", "text-2xl", "text-6xl", "text-muted-foreground", "text-[var(--pos)]"]) {
+    assert.doesNotMatch(`className="${c}"`, OTHER_SIZE, c);
+  }
+  for (const c of ["font-serif", "font-display", "font-bold", "font-[Inter]"]) assert.match(`"${c}"`, OTHER_FACE, c);
+  for (const c of ["font-mono", "font-medium", "font-semibold"]) assert.doesNotMatch(`"${c}"`, OTHER_FACE, c);
+  for (const c of ["var(--chart-1)", "bg-chart-3", "text-emerald-600", "bg-[#4448cf]"]) assert.match(`"${c}"`, OTHER_COLOUR, c);
+  for (const c of ["var(--own-1)", "bg-surface-2", "text-pos", "bg-black/50"]) assert.doesNotMatch(`"${c}"`, OTHER_COLOUR, c);
+  // A comment may name what was replaced.
+  assert.equal(code('/* was text-xs */ a // and font-serif').includes("text-xs"), false);
 });
 
 test("A LONG EXPLANATION GOES BEHIND THE ICON, and a short one does not", () => {
@@ -545,30 +572,61 @@ test("…and the contract would fire on either shape rendered wrong", () => {
     + "</div></div>",
     /renders something above its figure, inside the card/,
   );
+  /* #180: the order is hero → notices → stats → sections, and no page has an Assist. */
+  refuses(
+    '<div data-slot="page"><div data-slot="hero-card">'
+    + '<div data-slot="page-hero"><h1>Net worth</h1></div>'
+    + '<div data-slot="page-stats">tiles</div><div data-slot="page-notices">a caveat</div>'
+    + "</div></div>",
+    /the card's parts are out of order/,
+  );
+  refuses(
+    '<div data-slot="page"><div data-slot="hero-card">'
+    + '<div data-slot="page-hero"><h1>Net worth</h1></div></div>'
+    + '<div data-slot="assist">Ask the model</div></div>',
+    /renders an Assist region/,
+  );
+  /* And the four-tile cap, which read a class the row never had until #180 named the slot. */
+  refuses(
+    '<div data-slot="page"><div data-slot="hero-card">'
+    + '<div data-slot="page-hero"><h1>Net worth</h1></div>'
+    + `<div data-slot="page-stats">${"<div>tile</div>".repeat(5)}</div>`
+    + "</div></div>",
+    /has a stat row of 5/,
+  );
+});
+
+test("THE SHELL DRAWS HERO, NOTICES AND STATS IN THAT ORDER, AND HAS NO ASSIST SLOT (#180)", () => {
+  const html = render(createElement(Page, {
+    hero: createElement("h1", null, "Net worth"),
+    notices: createElement("p", null, "a caveat"),
+    stats: createElement("div", null, "a tile"),
+  }));
+  pageContract(html, "every slot");
+  const at = (slot: string) => html.indexOf(`data-slot="${slot}"`);
+  assert.ok(at("page-hero") >= 0 && at("page-hero") < at("page-notices") && at("page-notices") < at("page-stats"),
+    "the shell no longer names its notices and stats, or draws them out of order");
+  assert.equal(existsSync(join(process.cwd(), "src/components/ui/assist.tsx")), false, "the Assist component is back");
 });
 
 /* ---------------------------------------------------------------------------
    EVERY ROUTE A READER CAN REACH HAS A NAME IN THE CHROME.
 
-   `SectionName` in the app bar says where you are, derived from the URL by
-   longest-prefix match over a list. Nothing asserted that the list COVERED the
-   routes, so `/account` — deliberately kept out of the rail, because the whole
-   argument for moving it there was one door behind the avatar — rendered an empty
-   heading in the chrome. Silently, on the one route this effort moved, where it
-   had previously read "Settings".
+   A route is named by longest-prefix match over `NAMED_ROUTES`, which the command
+   palette lists. Nothing asserted that the list COVERED the routes, so `/account`,
+   deliberately kept out of the rail because it is behind the avatar, once had no name
+   at all: an empty heading, silently, on the one route that had just moved.
 
    TWO LISTS AND BOTH DIRECTIONS. `NAV_ITEMS` is what the rail DRAWS and
-   `NAMED_ROUTES` is what the bar can NAME, and the second is deliberately longer.
-   A route missing from the second goes blank; a route wrongly added to the first
-   grows a second door. So this asserts coverage against the filesystem rather than
+   `NAMED_ROUTES` is what the chrome can NAME, and the second is deliberately longer.
+   A route missing from the second cannot be searched for; a route wrongly added to the
+   first grows a second door. So this asserts coverage against the filesystem rather than
    against either list, which is the only source that knows what a reader can
    actually reach.
 --------------------------------------------------------------------------- */
 
-test("EVERY ROUTE HAS A NAME IN THE APP BAR, including the ones with no rail row", () => {
-  /* The bar's own resolution, reproduced: longest match wins, and `/` is the
-     exception because every path starts with it. Reproduced rather than imported
-     because it lives inside a client component that pulls in `next/navigation`. */
+test("EVERY ROUTE HAS A NAME THE COMMAND PALETTE CAN OFFER, including the ones with no rail row", () => {
+  /* Longest match wins, and `/` is the exception because every path starts with it. */
   const nameOf = (path: string) => [...NAMED_ROUTES]
     .filter((i) => i.href !== "/")
     .sort((a, b) => b.href.length - a.href.length)
@@ -576,10 +634,10 @@ test("EVERY ROUTE HAS A NAME IN THE APP BAR, including the ones with no rail row
     ?? (path === "/" ? "Overview" : undefined);
 
   const routes = routeShells()
-    /* ONLY THE ROUTES THAT HAVE AN APP BAR. The bar belongs to the `(dashboard)`
-       layout; `/privacy` (khipu-private#308) is public and lives outside it, with no bar to
-       leave blank. Derived from the file's path so a route moved out of the group
-       is excluded by where it is, not by a list somebody has to remember. */
+    /* ONLY THE ROUTES INSIDE THE FRAME. The palette belongs to the `(dashboard)`
+       layout; `/privacy` (khipu-private#308) is public and lives outside it. Derived from
+       the file's path so a route moved out of the group is excluded by where it is, not
+       by a list somebody has to remember. */
     .filter((r) => r.files[0]?.includes("/(dashboard)/"))
     .map((r) => r.route)
     /* A RECORD'S ROUTE IS NAMED BY ITS SECTION, which the prefix match already
@@ -590,28 +648,18 @@ test("EVERY ROUTE HAS A NAME IN THE APP BAR, including the ones with no rail row
   assert.ok(routes.length > 10, `only found ${routes.length} routes — the walk is broken`);
   const nameless = routes.filter((r) => !nameOf(r));
   assert.deepEqual(nameless, [],
-    "these routes render an empty heading in the app bar — add them to "
-    + `NAMED_ROUTES in lib/navigation.ts: ${nameless.join(", ")}`);
+    `these routes have no name in the chrome; add them to NAMED_ROUTES in lib/navigation.ts: ${nameless.join(", ")}`);
 });
 
-test("…and Account is nameable WITHOUT being a row in the rail", () => {
-  /* Both halves, because the fix for the blank heading is one line from
+test("…and Account and Settings are nameable WITHOUT being rows in the rail", () => {
+  /* Both halves, because the fix for a route with no name is one line from
      re-creating the duplication that moved it: docs/concepts/design.md § 4 files account
      surfaces behind one avatar, and the rail had been offering a second door to
      the same thing. */
-  assert.ok(NAMED_ROUTES.some((i) => i.href === "/account"),
-    "the app bar cannot name /account, so it renders an empty heading there");
-  assert.ok(!NAV_ITEMS.some((i) => i.href === "/account"),
-    "/account is back in the rail, which is the second door that moving it removed");
-  /* AND THE BAR READS THE LONGER LIST. A grep, because the wrong import here is
-     invisible: the heading is simply empty on one route. */
-  const bar = read("src/components/chrome/app-bar.tsx");
-  const imports = bar.match(/^import \{[^}]*\} from "@\/lib\/navigation";/m)?.[0] ?? "";
-  assert.match(imports, /NAMED_ROUTES/,
-    "app-bar.tsx does not import the list that includes /account");
-  /* ON THE IMPORT, NOT ON THE WHOLE FILE. The first version grepped the source and
-     failed on the COMMENT explaining the change — "`NAMED_ROUTES`, NOT `NAV_ITEMS`"
-     — which is a guard that forbids saying why it exists. */
-  assert.ok(!/\bNAV_ITEMS\b/.test(imports),
-    "app-bar.tsx still imports NAV_ITEMS, which does not name every route");
+  const places = placeEntries().map((e) => e.href);
+  for (const href of ["/account", "/settings"]) {
+    assert.ok(places.includes(href), `the command palette cannot find ${href}`);
+    assert.ok(!NAV_ITEMS.some((i) => i.href === href),
+      `${href} is back in the rail, which is the second door that moving it removed`);
+  }
 });

@@ -20,6 +20,18 @@ export const isPriced = (h: { marketValue?: number; marketValueSource?: string }
   h.marketValue !== undefined && (h.marketValueSource === "manual" || h.marketValue > 0);
 
 /**
+ * What a position counts as in a total: its market value where priced, else
+ * `value`. NOT `costOf`. One function for `effective_total`, the account figures
+ * and the live read, so their totals cannot drift. Takes the store's `null`s.
+ */
+export const storedValue = (
+  h: { value: number; marketValue?: number | null; marketValueSource?: string | null },
+): number =>
+  isPriced({ marketValue: h.marketValue ?? undefined, marketValueSource: h.marketValueSource ?? undefined })
+    ? h.marketValue!
+    : h.value;
+
+/**
  * WHAT AN ACCOUNT HOLDS BESIDES ITS CASH, in the one rule net worth counts positions by.
  *
  * `value` IS COST BASIS AND `marketValue` IS MARKET VALUE, and a position is valued at market where it is
@@ -48,7 +60,7 @@ export function positionsByAccount(
     const priced = isPriced({ marketValue: h.marketValue ?? undefined, marketValueSource: h.marketValueSource ?? undefined });
     const p = out.get(h.accountId) ?? { count: 0, value: 0, atCost: 0 };
     p.count++;
-    p.value += priced ? h.marketValue! : h.value;
+    p.value += storedValue(h);
     if (!priced) p.atCost++;
     out.set(h.accountId, p);
   }
@@ -337,7 +349,7 @@ export function analysePortfolio(
     const marketValue = (h as Holding & { marketValue?: number }).marketValue ?? undefined;
     const cost = h.costBasis ?? h.value;
     const priced = isPriced(h);
-    const effective = priced ? marketValue! : h.value;
+    const effective = storedValue(h);
     return {
       ...h, marketValue, effective, priced,
       gain: priced && cost ? marketValue! - cost : undefined,

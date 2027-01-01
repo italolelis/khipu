@@ -91,11 +91,11 @@ export function Dialog({
         role="dialog"
         aria-modal
         aria-label={label}
-        className="flex max-h-[90vh] w-full max-w-lg flex-col gap-5 overflow-y-auto rounded-2xl border border-border bg-popover p-6 shadow-xl"
+        className="flex max-h-[90vh] w-full max-w-lg flex-col gap-6 overflow-y-auto rounded-xl border border-border bg-popover p-6 shadow-xl"
       >
         <div className="flex flex-col gap-1">
-          <h2 className="text-[15px] font-semibold">{title}</h2>
-          {description && <p className="text-[12px] text-muted-foreground">{description}</p>}
+          <h2 className="text-xl font-semibold">{title}</h2>
+          {description && <p className="text-base text-pretty text-muted-foreground">{description}</p>}
         </div>
 
         {steps && (
@@ -109,13 +109,13 @@ export function Dialog({
                 <span
                   key={t}
                   className={cn(
-                    "h-0.5 flex-1 rounded-full",
+                    "h-1 flex-1 rounded-full",
                     i <= steps.current ? "bg-[var(--brand)]" : "bg-border",
                   )}
                 />
               ))}
             </div>
-            <p className="text-[11.5px] text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               Step {steps.current + 1} of {steps.titles.length} ·{" "}
               <span className="text-foreground">{steps.titles[steps.current]}</span>
             </p>
@@ -124,9 +124,9 @@ export function Dialog({
 
         {children}
 
-        {error && <p className="text-[12.5px] text-destructive">{error}</p>}
+        {error && <p className="text-base text-destructive">{error}</p>}
 
-        <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
+        <div className="flex items-center justify-end gap-2 pt-2">
           {/* BACK IS WHERE CANCEL WAS, on every step but the first. A reader four
               questions in wants the previous question far more often than they
               want to throw the lot away, and putting both in the same corner

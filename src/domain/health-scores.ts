@@ -2,12 +2,12 @@
    The financial health score's daily snapshots.
 
    ONE ROW PER (user, day), written by the events that change the score's
-   inputs — an import, a sync, advice, the daily trigger — and read back as a
+   inputs — an import, a sync, the daily trigger — and read back as a
    series for the trend. A later write on the same day replaces the earlier
    one, so a day of syncs is one point. ADR-0008 is why a computed result is
    stored at all; `src/lib/health-score.ts` is what it is a snapshot of.
 
-   `breakdown` IS RETURNED UNPARSED, as `./ai.ts` returns advice: its shape is
+   `breakdown` IS RETURNED UNPARSED, as `./meta.ts` returns preferences: its shape is
    `lib/health-score.ts`'s, and a corrupt row is that module's to treat as
    missing rather than storage's to throw over.
 --------------------------------------------------------------------------- */

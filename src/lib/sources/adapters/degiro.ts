@@ -835,6 +835,8 @@ export const degiroAdapter: SourceAdapter = {
   id: "degiro",
   name: "Degiro",
   kind: "csv",
+  country: "NL",
+  formats: ["csv"],
   category: "broker",
   /* The labels Degiro books as internal, AND a corporate action's own-cash line
      (`OWN_ACCOUNT_CORPORATE`), which `parse` emits internal with the raw text after

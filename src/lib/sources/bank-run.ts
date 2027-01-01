@@ -5,7 +5,7 @@ import type { Scope } from "@/lib/scope";
 import type { JobBeat, JobOutcome } from "@/lib/jobs";
 import { ingest, normaliseIban } from "@/lib/sources/importer";
 import { readerOwnIbans } from "@/lib/sources/own-ibans";
-import { refreshAdviceAfterSync } from "@/lib/ai/advice";
+import { recordHealthScore } from "@/lib/health-score-read";
 import { aggregatorFor } from "@/lib/aggregators/registry";
 import { AggregatorError, type PsuHeaders } from "@/lib/aggregators/types";
 import { feedReport } from "@/lib/aggregators/feed-report";
@@ -106,8 +106,8 @@ export async function pullBank(
       feed: JSON.stringify(feedReport(result, at, missingNames)),
     }, AGGREGATOR_ROUTE);
 
-    await beat({ phase: "Rethinking the plan…", done: sum.inserted });
-    await refreshAdviceAfterSync(scope);
+    await beat({ phase: "Updating the health score…", done: sum.inserted });
+    await recordHealthScore(scope, "sync");
     return { message: syncSummary(sum.inserted, warnings.length + missingNames.length) };
   } catch (e) {
     await recordFailure(scope, sourceId, e, consent?.validUntil);

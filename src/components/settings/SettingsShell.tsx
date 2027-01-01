@@ -26,14 +26,13 @@ export function SettingsShell({ panel, hint, children }: {
   const reading = SETTINGS_PANELS.find((p) => p.key === panel)!;
   return (
     <div className="min-w-0">
-      <div className="mb-4">
-        <div className="flex flex-wrap items-baseline gap-x-2.5">
-          <h2 className="text-[17px] font-semibold tracking-tight">{reading.label}</h2>
-          {hint && <span className="text-[11.5px] text-muted-foreground tnum">{hint}</span>}
-        </div>
-        <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted-foreground">{reading.blurb}</p>
-      </div>
-      <div className="flex flex-col gap-5">{children}</div>
+      {/* THE HEADING IS THERE FOR A SCREEN READER ONLY. The chosen tab, one line above, is the
+          same word, and a small "Providers" over a larger "Market data" read as a caption. */}
+      <h2 className="sr-only">{reading.label}</h2>
+      <p className="mb-10 max-w-[62ch] text-base text-pretty text-muted-foreground">
+        {reading.blurb}{hint && <> <span className="tnum">{hint}</span></>}
+      </p>
+      <div className="flex flex-col gap-10 sm:gap-16">{children}</div>
     </div>
   );
 }

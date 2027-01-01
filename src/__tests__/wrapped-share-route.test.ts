@@ -7,7 +7,7 @@ import { BEAVER, wrapped } from "@/views/__tests__/wrapped-fixture";
 /* ---------------------------------------------------------------------------
    THE SHARE IMAGE, AS THE STORY'S SHEET FETCHES IT (#160, proposal § 11).
 
-   `/insights/wrapped/{year}/share` draws a PNG of a wrapped year, in the two
+   `/account/wrapped/{year}/share` draws a PNG of a wrapped year, in the two
    sizes the sheet offers, from the reader's own frozen snapshot. A year that is
    not wrapped, not open, or not a year at all is a 404, and so is another reader's
    year: the scope decides whose snapshot is read, so another reader's wrapped year
@@ -25,7 +25,7 @@ let scope: Scope;
 mock.module("@/lib/auth/current", asExports({ currentScope: async () => scope }));
 mock.module("@/lib/clock", asExports({ today: () => "2026-12-23", nowSeconds: () => Math.floor(Date.now() / 1000) }));
 
-const { GET } = await import("@/app/insights/wrapped/[year]/share/route");
+const { GET } = await import("@/app/account/wrapped/[year]/share/route");
 const { getWrappedShare } = await import("@/services/wrapped");
 const { sessionContext } = await import("@/services/operation");
 
@@ -46,7 +46,7 @@ async function wrappedReader(): Promise<Scope> {
 }
 
 const visit = (year: string, query = "") =>
-  GET(new Request(`http://khipu.test/insights/wrapped/${year}/share${query}`), { params: Promise.resolve({ year }) });
+  GET(new Request(`http://khipu.test/account/wrapped/${year}/share${query}`), { params: Promise.resolve({ year }) });
 
 /** A PNG's width and height, from its IHDR chunk. */
 async function pngSize(res: Response): Promise<[number, number]> {
@@ -57,7 +57,7 @@ async function pngSize(res: Response): Promise<[number, number]> {
 
 test("THE ROUTE LIVES BESIDE THE STORY IT SHARES", async () => {
   const { existsSync } = await import("node:fs");
-  assert.ok(existsSync("src/app/insights/wrapped/[year]/share/route.ts"));
+  assert.ok(existsSync("src/app/account/wrapped/[year]/share/route.ts"));
 });
 
 test("A WRAPPED YEAR DRAWS AT 1080×1920 FOR A STORY AND 1080×1080 FOR A POST, PRIVATE AND UNCACHED", async () => {

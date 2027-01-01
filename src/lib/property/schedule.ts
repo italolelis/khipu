@@ -36,8 +36,9 @@
                          correction is applied to the balance BEFORE
                          amortisation, so the balance can rise while you pay.
 
-   NOTHING HERE KNOWS WHAT COUNTRY IT IS IN. No rates, no tax, no eligibility.
-   Those live in jurisdiction packs; this is arithmetic.
+   NOTHING HERE KNOWS WHAT COUNTRY IT IS IN. No rates, no tax, no eligibility:
+   this is arithmetic. (Those lived in jurisdiction packs, which left with Tax,
+   ADR-0044; nothing in core supplies them now.)
 
    Every figure is derived. A schedule is never stored — it is a pure function
    of terms that are, and a stored balance is one that is wrong by next month.

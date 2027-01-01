@@ -1,15 +1,17 @@
 "use client";
 
 import { useMemo, useState, useTransition } from "react";
-import { ListChecks } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { Section } from "@/components/ui/section";
-import { Dt } from "@/components/ui/date-text";
 import { Money } from "@/components/ui/money";
 import { CategoryPicker } from "@/components/category-picker";
+import { Swatch } from "@/components/charts/PartsBar";
 import { settleGroup } from "@/app/transactions/actions";
-import { isSpend } from "@/lib/buckets";
+import { bucketColor, isSpend } from "@/lib/buckets";
+import { monthLabel } from "@/lib/format";
 import { useRefresh } from "@/lib/use-refresh";
+import { cn } from "@/lib/utils";
 
 /* ---------------------------------------------------------------------------
    The Review queue's working card: one merchant, a category, and the two ways to
@@ -48,7 +50,11 @@ export type ReviewFlash = { ok: boolean; message: string };
 
 export const reviewGroupId = (g: ReviewGroupView) => `${g.merchantKey}\u0000${g.currency}`;
 
-export function useReviewQueue(groups: ReviewGroupView[], categories: ReviewCat[]) {
+export function useReviewQueue(
+  groups: ReviewGroupView[], categories: ReviewCat[],
+  /** Category ids, the ones the reader files under most first (`getNeedsReview`'s `usual`). */
+  usual: string[] = [],
+) {
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
   /** The group the reader jumped to from "Up next"; null means the server's order. */
   const [focus, setFocus] = useState<string | null>(null);
@@ -64,6 +70,11 @@ export function useReviewQueue(groups: ReviewGroupView[], categories: ReviewCat[
     () => current ? categories.filter((c) => (current.total < 0) === isSpend(c.bucket)) : [],
     [categories, current],
   );
+
+  const chips = useMemo(() => {
+    const byId = new Map(offered.map((c) => [c.id, c]));
+    return usual.flatMap((id) => byId.get(id) ?? []).slice(0, CHIPS);
+  }, [offered, usual]);
 
   const settle = (future: boolean) => {
     if (!current || !categoryId) return;
@@ -83,13 +94,26 @@ export function useReviewQueue(groups: ReviewGroupView[], categories: ReviewCat[
   const showSkipped = () => setSkipped(new Set());
 
   return {
-    current, upNext, offered, categoryId, setCategoryId, flash, setFlash, pending,
+    groups, current, upNext, offered, chips, categoryId, setCategoryId, flash, setFlash, pending,
     settle, skip, jumpTo, showSkipped,
   };
 }
 
 export type ReviewQueue = ReturnType<typeof useReviewQueue>;
 
+/** At most this many Categories as buttons; the list under them has every one. */
+const CHIPS = 4;
+
+/**
+ * One merchant and the question it asks.
+ *
+ * ON THE FIELD COLOUR, THE ONE PANEL IN THE APP THAT IS (ADR-0048): it is the only place a page
+ * asks the reader for something, and the tint is what says "here" without a border or a heading
+ * that explains itself.
+ *
+ * THE CATEGORIES YOU USE MOST ARE BUTTONS, so the usual answer is one press and the list is for
+ * the rest. A button wears its Bucket's square, the mark the ledger's rows wear.
+ */
 export function ReviewCard({ queue, compact = false }: {
   queue: ReviewQueue;
   /**
@@ -99,58 +123,99 @@ export function ReviewCard({ queue, compact = false }: {
    */
   compact?: boolean;
 }) {
-  const { current, offered, categoryId, setCategoryId, pending, settle, skip, showSkipped, upNext } = queue;
+  const { current, offered, chips, categoryId, setCategoryId, pending, settle, skip, showSkipped } = queue;
+  if (!current) {
+    return (
+      <Section className={PANEL} title="Skipped for now"
+        description="You skipped every group on this page. Skipping only hides it until you reload.">
+        <Button variant="outline" className="self-start" onClick={showSkipped}>Show them again</Button>
+      </Section>
+    );
+  }
+  const months = [...new Set([current.first, current.last].map((d) => monthLabel(d)))];
+  const others = !chips.some((c) => c.id === categoryId);
   return (
     <Section
-      title={current ? <span data-slot="review-merchant">{current.merchant}</span> : "Skipped for now"}
-      icon={ListChecks}
-      description={current
-        ? <>
-            {current.count.toLocaleString()} transaction{current.count === 1 ? "" : "s"} ·{" "}
-            <Dt iso={current.first} />{current.first === current.last ? "" : <> to <Dt iso={current.last} /></>} ·{" "}
-            <Money n={current.total} currency={current.currency} decimals />
-          </>
-        : "You skipped every group on this page. Skipping only hides it until you reload."}
-      actions={current ? <Button size="sm" variant="secondary" onClick={skip} disabled={pending}>Skip</Button> : undefined}
+      className={PANEL}
+      title={<>What is <span data-slot="review-merchant">{current.merchant}</span>?</>}
+      description={<>
+        {current.count.toLocaleString()} payment{current.count === 1 ? "" : "s"}, {months.join(" to ")}
+      </>}
+      actions={<span className="text-xl font-semibold tnum"><Money n={Math.abs(current.total)} currency={current.currency} decimals signed={current.total > 0} /></span>}
     >
-      {current ? (
-        <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-6">
+        <div role="group" aria-label="Category" className="flex flex-wrap items-center gap-2">
+          {chips.map((c) => (
+            <button key={c.id} type="button" disabled={pending} aria-pressed={categoryId === c.id}
+              onClick={() => setCategoryId(categoryId === c.id ? "" : c.id)}
+              className={cn(
+                /* The ring is inside the box, so choosing one does not move the others. */
+                "flex min-h-11 items-center gap-2 rounded-lg border bg-background px-4 py-2 text-base font-medium disabled:opacity-55",
+                "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                categoryId === c.id ? "border-foreground font-semibold inset-ring inset-ring-foreground" : "border-border hover:bg-accent",
+              )}>
+              <Swatch color={bucketColor(c.bucket)} />{c.name}
+            </button>
+          ))}
           <CategoryPicker
-            label="Category" value={categoryId} onChange={setCategoryId}
+            label="All categories" value={others ? categoryId : ""} onChange={setCategoryId}
             categories={offered} disabled={pending}
-            leading={[{ value: "", label: "Choose a category" }]}
-            className="h-9 w-full max-w-xs px-3 text-[13px]"
+            leading={[{ value: "", label: chips.length ? "All categories" : "Choose a category" }]}
+            className={cn("min-h-11 max-w-full rounded-lg border bg-background px-3 text-base font-medium",
+              others && categoryId ? "border-foreground inset-ring inset-ring-foreground" : "border-border")}
           />
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm" disabled={!categoryId || pending} onClick={() => settle(true)}
-              title={`Files these and writes a rule for “${current.merchant}” that files any later transaction mentioning it`}
-            >
-              These and future ones
-            </Button>
-            <Button
-              size="sm" variant="secondary" disabled={!categoryId || pending} onClick={() => settle(false)}
-              title="Files this group by hand and writes no rule"
-            >
-              Just these {current.count.toLocaleString()}
-            </Button>
-          </div>
-          {compact ? (
-            upNext[0] && (
-              <p data-slot="review-next" className="font-mono text-[11.5px] tracking-tight text-muted-foreground">
-                Next: {upNext[0].merchant}, {upNext[0].count.toLocaleString()} {upNext[0].count === 1 ? "row" : "rows"}
-              </p>
-            )
-          ) : (
-            <p className="text-[12px] text-muted-foreground">
-              "Just these" files this group by hand and writes no rule. "These and future ones" also writes a rule
-              for “{current.merchant}” that files any later transaction mentioning it.
-            </p>
-          )}
         </div>
-      ) : (
-        <Button size="sm" variant="secondary" onClick={showSkipped}>Show them again</Button>
-      )}
+        <div className="flex flex-wrap gap-2 max-sm:flex-col">
+          <Button
+            disabled={!categoryId || pending} onClick={() => settle(true)}
+            title={`Files these and writes a rule for “${current.merchant}” that files any later transaction mentioning it`}
+          >
+            Categorise these and future ones
+          </Button>
+          <Button
+            variant="outline" disabled={!categoryId || pending} onClick={() => settle(false)}
+            title="Files this group by hand and writes no rule"
+          >
+            {current.count === 1 ? "Just this one" : `Just these ${current.count.toLocaleString()}`}
+          </Button>
+          <Button variant="outline" onClick={skip} disabled={pending}>Skip</Button>
+        </div>
+        {!compact && (
+          <p className="max-w-[62ch] text-base text-pretty text-muted-foreground">
+            “Just these” categorises this group by hand and writes no rule. “These and future ones” also writes a rule
+            for “{current.merchant}” that files any later transaction mentioning it.
+          </p>
+        )}
+      </div>
     </Section>
+  );
+}
+
+const PANEL = "rounded-xl bg-surface-2 p-4 sm:p-6";
+
+/** Past this many merchants a bar each is a comb and not a count. */
+const MAX_STEPS = 12;
+
+/** How far through the queue the reader is: a bar for each merchant, as long as its share of the rows. */
+export function QueueSteps({ queue, merchants }: {
+  queue: ReviewQueue;
+  /** Merchants in the whole queue; the groups on hand are a window of it. */
+  merchants: number;
+}) {
+  const { current, groups } = queue;
+  if (!current || merchants < 2) return null;
+  const at = groups.indexOf(current);
+  return (
+    <div className="flex max-w-[336px] flex-col gap-2" data-slot="queue-steps">
+      {merchants <= MAX_STEPS && groups.length === merchants && (
+        <div aria-hidden className="flex gap-1">
+          {groups.map((g, i) => (
+            <span key={reviewGroupId(g)} className={cn("h-2 rounded-sm", i === at ? "bg-brand" : "bg-border")}
+              style={{ flex: `${g.count} 1 0` }} />
+          ))}
+        </div>
+      )}
+      <span className="text-sm text-muted-foreground tnum">Merchant {at + 1} of {merchants.toLocaleString()}</span>
+    </div>
   );
 }

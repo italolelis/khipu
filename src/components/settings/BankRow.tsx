@@ -117,11 +117,11 @@ export function BankRow({ row, canConnect, fallbackCountry }: {
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[14px] font-semibold">{row.bankName}</span>
+            <span className="text-base font-semibold">{row.bankName}</span>
             <Badge variant={connected ? "secondary" : "outline"}>{BANK_STATE_LABEL[state]}</Badge>
           </div>
 
-          <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-0.5 text-[11.5px] text-muted-foreground">
+          <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-0.5 text-sm text-muted-foreground">
             {row.renewBy !== null && (
               <div><dt className="inline">{expired ? "Ended " : "Renew by "}</dt><dd className="inline"><Dt iso={isoDay(row.renewBy)} /></dd></div>
             )}
@@ -130,12 +130,12 @@ export function BankRow({ row, canConnect, fallbackCountry }: {
           </dl>
 
           {row.stateDetail && (
-            <p className={`mt-1 text-[11.5px] ${errored ? "text-[var(--neg)]" : "text-muted-foreground"}`}>
+            <p className={`mt-1 text-sm ${errored ? "text-[var(--neg)]" : "text-muted-foreground"}`}>
               <WithDates text={row.stateDetail} />
             </p>
           )}
           {renewable && !canConnect && (
-            <p className="mt-1 text-[11.5px] text-muted-foreground">
+            <p className="mt-1 text-sm text-muted-foreground">
               Renewing needs your bank application working and this address on https; see Bank connections.
             </p>
           )}
@@ -182,10 +182,10 @@ export function BankRow({ row, canConnect, fallbackCountry }: {
           only colour: a passed verdict starts "Passed". */}
       {row.comparison && (
         <details open className="border-t border-border px-4 py-2.5">
-          <summary className="cursor-pointer text-[12px] font-medium">
+          <summary className="cursor-pointer text-sm font-medium">
             Compared with {row.bankName}&apos;s own API <span className="font-normal text-muted-foreground">· <WithDates text={row.comparison.summary} /></span>
           </summary>
-          <ul className="mt-1.5 flex flex-col gap-1 text-[12px] leading-relaxed text-muted-foreground">
+          <ul className="mt-1.5 flex flex-col gap-1 text-sm text-muted-foreground">
             {comparisonLines(row.comparison).map((l) => (
               <li key={l.key} className={l.tone === "gap" ? TONE_TEXT.warn : undefined}><WithDates text={l.text} /></li>
             ))}
@@ -195,10 +195,10 @@ export function BankRow({ row, canConnect, fallbackCountry }: {
 
       {sw?.phase === "trial" && (
         <details open className="border-t border-border px-4 py-2.5">
-          <summary className="cursor-pointer text-[12px] font-medium">
+          <summary className="cursor-pointer text-sm font-medium">
             Switch {row.bankName} to this connection <span className="font-normal text-muted-foreground">· {sw.canSwitch ? "all conditions hold" : `${sw.conditions.filter((c) => !c.met).length} of ${sw.conditions.length} not yet met`}</span>
           </summary>
-          <ul className="mt-1.5 flex flex-col gap-1 text-[12px] leading-relaxed text-muted-foreground">
+          <ul className="mt-1.5 flex flex-col gap-1 text-sm text-muted-foreground">
             {sw.conditions.map((c) => (
               <li key={c.key} className={c.met ? undefined : TONE_TEXT.warn}>
                 {c.met ? "Met" : "Not yet"}: {c.label}. <WithDates text={c.detail} />
@@ -232,14 +232,14 @@ export function BankRow({ row, canConnect, fallbackCountry }: {
       )}
 
       <details className="border-t border-border px-4 py-2.5">
-        <summary className="cursor-pointer text-[12px] font-medium">What your bank sends</summary>
-        <ul className="mt-1.5 flex flex-col gap-1 text-[12px] leading-relaxed text-muted-foreground">
+        <summary className="cursor-pointer text-sm font-medium">What your bank sends</summary>
+        <ul className="mt-1.5 flex flex-col gap-1 text-sm text-muted-foreground">
           {lines.map((l) => <li key={l.key}><WithDates text={l.text} /></li>)}
         </ul>
       </details>
 
       {msg && (
-        <p role="status" className={`border-t border-border px-4 py-2.5 text-[12.5px] ${msg.ok ? "text-[var(--pos)]" : "text-[var(--neg)]"}`}>
+        <p role="status" className={`border-t border-border px-4 py-2.5 text-base ${msg.ok ? "text-[var(--pos)]" : "text-[var(--neg)]"}`}>
           {msg.text}
         </p>
       )}
