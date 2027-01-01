@@ -1355,15 +1355,12 @@ test.describe("navigation", () => {
     const strip = page.getByRole("navigation", { name: "Portfolio readings" });
     await expect(strip).toBeVisible();
     const bands: string[] = [];
-    /* FOUR TABS AND FOUR BEHIND MORE (ADR-0038), READ FROM THE TABLE. Which reading is
-       which is `SubSection.overflow`, so this loop follows the table rather than
-       naming the four. A tab is a link in the strip; an overflow reading is a menu
-       item reached through the trigger, and while one is active the trigger is the
-       current tab and names it ("More: Crypto"). */
-    const behind = new Set(listed.filter((i) => i.overflow).map((i) => i.key));
-    expect([...behind], "the four readings behind More").toEqual(["today", "months", "crypto", "realised"]);
-    expect(await strip.getByRole("link").allTextContents(), "the strip's four tabs")
-      .toEqual(["Allocation", "Positions", "Returns", "Income"]);
+    /* ON A PHONE, FOUR OF THEM ARE BEHIND MORE (ADR-0038), READ FROM THE TABLE. Which reading
+       is which is `SubSection.overflow`, so this loop follows the table rather than naming
+       them. A tab is a link in the strip; an overflow reading is a menu item reached through
+       the trigger, and while one is active the trigger is the current tab and names it
+       ("More: Crypto"). A wide screen has room for all eight and no trigger. */
+    const behind = new Set(onPhone(page) ? listed.filter((i) => i.overflow).map((i) => i.key) : []);
     for (const v of VIEWS) {
       const more = behind.has(v.key);
       if (more) {
@@ -1378,16 +1375,14 @@ test.describe("navigation", () => {
         ? strip.getByRole("button", { name: `More: ${v.label}` })
         : strip.getByRole("link", { name: v.label, exact: true }))
         .toHaveAttribute("aria-current", "page");
-      await expect(strip.locator('[aria-current="page"]')).toHaveCount(1);
+      // ONE THE READER CAN SEE: an overflow reading is also a tab in the strip, hidden on a phone.
+      await expect(strip.locator('[aria-current="page"]:visible')).toHaveCount(1);
       // No submenu in the rail: the readings are the strip's.
       await expect(rail(page).getByRole("link", { name: v.label, exact: true })).toHaveCount(0);
 
-      // One figure, one rail, one blurb, no assist — on every view. The
-      // whole point of keeping them outside the view body is not being multiplied
-      // by the number of views.
+      // One figure, one strip, no assist — on every view.
       await expect(page.locator('[data-slot="page-hero"]')).toHaveCount(1);
       await expect(strip).toHaveCount(1);
-      await expect(page.locator('[data-slot="view-blurb"]')).toHaveCount(1);
       await expect(page.locator('[data-slot="assist"]')).toHaveCount(0);
       await expect(page.locator("h1")).toHaveCount(1);
 
@@ -1406,34 +1401,6 @@ test.describe("navigation", () => {
       bands.push(await bandTops());
     }
 
-    /* CRYPTO IS AN EXCEPTION, AND ONLY TO THE BAND BELOW THE HERO. It leads
-       with its own figure — the coins at live prices — instead of the portfolio
-       total and its concentration pair, which describe the funds and cost a
-       screen of scroll above the one figure the reading exists for. So its blurb
-       sits higher than the others'. Its HERO does not move: same slot, same top,
-       still the only one and still the page's `h1`, all asserted in the loop
-       above. `Crypto.tsx` § THE READING'S OWN PAGE has the argument. */
-    /* TODAY IS THE SECOND, for the same reason: its figure is the live total,
-       and the portfolio's last-close total above it was two values for one
-       holding. `Today.tsx` § ITS OWN HERO. */
-    /* INCOME AND REALISED LEAD WITH THEIR OWN FIGURE TOO (khipu-private#410), and carry no
-       concentration tiles, so the band under their hero differs for the same
-       reason. */
-    const own = ["crypto", "today", "income", "realised"].map((k) => VIEWS.findIndex((v) => v.key === k));
-    const shared = bands.filter((_, i) => !own.includes(i));
-    /* TWO FAMILIES SHARE A BAND: the readings about what is held carry the
-       concentration tiles, Returns and By month do not. Each family must agree
-       with itself, and every hero must sit at the same top. */
-    const keyed = (keys: string[]) => keys.map((k) => bands[VIEWS.findIndex((v) => v.key === k)]!);
-    for (const family of [["allocation", "positions"], ["returns", "months"]]) {
-      expect(new Set(keyed(family)).size,
-        `everything above the view body must be identical on ${family.join(" and ")}; tops were ${keyed(family).join(" ")}`)
-        .toBe(1);
-    }
-    for (const i of own) {
-      expect(bands[i]!.split("/")[0], `${VIEWS[i]!.label}'s own hero must sit where every other reading's does`)
-        .toBe(shared[0]!.split("/")[0]);
-    }
     expect(new Set(bands.map((b) => b.split("/")[0])).size, "a hero moved between tabs").toBe(1);
 
     // Still on the last tab. A reload must land back here, not on Allocation.
@@ -1455,25 +1422,29 @@ test.describe("navigation", () => {
     await expect(page.getByText(VIEWS[0]!.marker).first()).toBeVisible();
   });
 
-  test("Portfolio's strip fits on one line without scrolling, with four tabs and More, and the rail has no Portfolio submenu @responsive", async ({ page }) => {
-    /* FOUR TABS AND A MENU REPLACED EIGHT SCROLLING TABS (ADR-0038): the strip fits
-       a 412px phone, so it neither wraps nor needs `overflow-x` to reach a reading.
+  test("Portfolio's strip fits on one line without scrolling: eight tabs on a wide screen, four and More on a phone @responsive", async ({ page }) => {
+    /* THE SAME TABLE DRAWN FOR THE ROOM THERE IS (ADR-0048). Eight tabs fit a wide screen, so
+       a menu there hid four of them for nothing; on a 412px phone four and a trigger fit and
+       eight would scroll. Never both: `display: none` is on whichever is not in use.
        `evaluateAll` does not wait, hence the visibility check first. */
+    const phone = onPhone(page);
     await page.goto("/portfolio");
     await page.waitForLoadState("domcontentloaded");
     const strip = page.getByRole("navigation", { name: "Portfolio readings" });
     await expect(strip).toBeVisible();
     const more = strip.getByRole("button", { name: "More" });
-    await expect(more).toBeVisible();
+    if (phone) await expect(more).toBeVisible(); else await expect(more).toBeHidden();
     const tops = await strip.locator("a, button").evaluateAll(
-      (els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
-    expect(tops.length, "four tabs and the trigger").toBe(5);
+      (els) => els.map((e) => e.getBoundingClientRect()).filter((b) => b.width > 0).map((b) => Math.round(b.top)));
+    expect(tops.length, "what the strip shows").toBe(phone ? 5 : PORTFOLIO_NAV.items.length);
     expect(new Set(tops).size, "the tabs wrapped onto a second line").toBe(1);
     const spill = await strip.evaluate((e) => e.scrollWidth - e.clientWidth);
     expect(spill, "the strip still needs to scroll sideways to show every tab").toBeLessThanOrEqual(1);
     const wide = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth);
     expect(wide, "the strip made the document scroll sideways").toBe(false);
+    await expect(rail(page).getByRole("button", { name: /Portfolio's readings/ })).toHaveCount(0);
+    if (!phone) return;
 
     /* THE MENU IS KEYBOARD-REACHABLE: Enter opens it, the arrow keys move through
        the four, Escape closes it and focus returns to the trigger. */
@@ -1485,8 +1456,6 @@ test.describe("navigation", () => {
     await page.keyboard.press("Escape");
     await expect(items).toHaveCount(0);
     await expect(more).toBeFocused();
-
-    await expect(rail(page).getByRole("button", { name: /Portfolio's readings/ })).toHaveCount(0);
   });
 
   test("Today offers Day, Week, Month and Year and draws each without NaN", async ({ page }) => {
@@ -3458,6 +3427,17 @@ async function assertPrivatePage(page: Page, where: string): Promise<number> {
   return found.markers;
 }
 
+/**
+ * "Hide amounts" in the account menu, with the menu opened if it is not. The menu stays
+ * open when it is pressed, so a second press needs no second opening.
+ */
+async function hideAmounts(page: Page) {
+  const item = page.getByRole("menuitemcheckbox", { name: /Hide amounts/ });
+  if (!(await item.isVisible())) await page.getByRole("button", { name: /account menu/i }).click();
+  await item.waitFor({ state: "visible" });
+  return item;
+}
+
 test.describe("privacy mode", () => {
   test.beforeEach(async ({ page }) => {
     /* THE STORE IS ASKED, NOT THE ENVIRONMENT. `reuseExistingServer` can hand this
@@ -3468,15 +3448,13 @@ test.describe("privacy mode", () => {
     test.skip(!(await page.content()).includes(DEMO_EMAIL),
       `privacy mode writes a preference, so it runs only on the demo household (${DEMO_EMAIL}) — see the note above`);
 
-    /* THROUGH THE EYE, the one control a reader has for it (Settings no longer
-       carries a switch). Wait for the write, so the route under test is rendered
-       by a server that already knows. */
+    /* THROUGH THE ACCOUNT MENU, the one control a reader has for it. Wait for the write,
+       so the route under test is rendered by a server that already knows. */
     await page.goto("/");
-    const eye = page.locator('[data-slot="app-bar-actions"]').getByRole("button", { name: /Privacy mode is/ });
-    await eye.waitFor({ state: "visible" });
-    if ((await eye.getAttribute("aria-pressed")) !== "true") {
+    const amounts = await hideAmounts(page);
+    if ((await amounts.getAttribute("aria-checked")) !== "true") {
       const saved = page.waitForResponse((r) => r.request().method() === "POST");
-      await eye.click();
+      await amounts.click();
       await saved;
     }
   });
@@ -3622,7 +3600,7 @@ test.describe("privacy mode", () => {
 });
 
 /* ---------------------------------------------------------------------------
-   THE EYE IN THE APP BAR, the one control for privacy mode (khipu-private#376).
+   HIDE AMOUNTS, in the account menu: the one control for privacy mode (khipu-private#376).
 
    The view test (`privacy-toggle.test.tsx`) says what the first paint of each state
    is. This says what only a browser can: that a click masks at once WITHOUT a
@@ -3643,39 +3621,36 @@ test.describe("privacy toggle", () => {
      preference in the one store — one turning the mode off under the other's assertion. */
   test.describe.configure({ mode: "serial" });
 
-  const eye = (page: Page) => page.locator('[data-slot="app-bar-actions"]').getByRole("button", { name: /Privacy mode is/ });
-
   test.beforeEach(async ({ page }, testInfo) => {
     test.skip(testInfo.project.name === "mobile", "desktop only: see the note above");
     await page.goto("/account");
     await page.waitForLoadState("domcontentloaded");
     test.skip(!(await page.content()).includes(DEMO_EMAIL),
-      `the eye writes a preference, so it runs only on the demo household (${DEMO_EMAIL}) — see the note above`);
+      `the switch writes a preference, so it runs only on the demo household (${DEMO_EMAIL}) — see the note above`);
   });
 
-  /** Click the eye and wait until the write has reached the server, so a reload asks the truth. */
+  /** Press it and wait until the write has reached the server, so a reload asks the truth. */
   const press = async (page: Page) => {
     const saved = page.waitForResponse((r) => r.request().method() === "POST");
-    await eye(page).click();
+    await (await hideAmounts(page)).click();
     await saved;
   };
 
   test("one click masks at once, saves, and survives a reload @mutates", async ({ page }) => {
     await page.goto("/");
     await page.waitForLoadState("domcontentloaded");
-    await expect(eye(page)).toBeVisible();
-    const start = (await eye(page).getAttribute("aria-pressed")) === "true";
+    const start = (await (await hideAmounts(page)).getAttribute("aria-checked")) === "true";
     try {
       if (start) await press(page);                      // begin from OFF
-      await expect(eye(page)).toHaveAttribute("aria-pressed", "false");
+      await expect(await hideAmounts(page)).toHaveAttribute("aria-checked", "false");
       await expect(page.locator("[data-privacy]")).toHaveCount(0);
 
       /* A WINDOW PROPERTY DOES NOT SURVIVE A DOCUMENT LOAD, so it is the test that the
          page was not reloaded — "one click, no reload, place kept". */
       await page.evaluate(() => { (window as unknown as { __kept: number }).__kept = 1; });
       await press(page);
-      await expect(eye(page)).toHaveAttribute("aria-pressed", "true");
-      await expect(eye(page)).toHaveAccessibleName("Privacy mode is on");
+      await expect(await hideAmounts(page)).toHaveAttribute("aria-checked", "true");
+      await expect(await hideAmounts(page)).toHaveAccessibleName(/Hide amounts/);
       await expect(page.locator("[data-privacy]")).toHaveCount(1);
       const mask = await page.locator('[data-privacy] [data-slot="money"]').first()
         .evaluate((m) => ({ color: getComputedStyle(m).color,
@@ -3686,18 +3661,18 @@ test.describe("privacy toggle", () => {
         "the page reloaded").toBe(1);
 
       await page.reload();
-      await expect(eye(page)).toHaveAttribute("aria-pressed", "true");
+      await expect(await hideAmounts(page)).toHaveAttribute("aria-checked", "true");
       await expect(page.locator("[data-privacy]")).toHaveCount(1);
 
       // And back off, as quick, with the amounts readable again.
       await press(page);
-      await expect(eye(page)).toHaveAttribute("aria-pressed", "false");
+      await expect(await hideAmounts(page)).toHaveAttribute("aria-checked", "false");
       await expect(page.locator("[data-privacy]")).toHaveCount(0);
       await page.reload();
-      await expect(eye(page)).toHaveAttribute("aria-pressed", "false");
+      await expect(await hideAmounts(page)).toHaveAttribute("aria-checked", "false");
     } finally {
       await page.goto("/");
-      if ((await eye(page).getAttribute("aria-pressed")) === "true" !== start) await press(page);
+      if ((await (await hideAmounts(page)).getAttribute("aria-checked")) === "true" !== start) await press(page);
     }
   });
 });
@@ -3830,8 +3805,7 @@ test.describe("the section rail", () => {
       /* SETTINGS IS BEHIND THE AVATAR AT THE RAIL'S FOOT (#102), not a row: the rail
          lists places that show money. The avatar is in the rail, on every route. */
       await expect(box.getByRole("link", { name: "Settings", exact: true })).toHaveCount(0);
-      // Page-wide, not `box`: a phone's rail is a strip with no foot, so its avatar is in the bar.
-      await expect(page.getByRole("button", { name: /account menu/i })).toBeVisible();
+      await expect(box.getByRole("button", { name: /account menu/i })).toBeVisible();
       // Only the section is marked: no reading, so nothing else to mark.
       const marked = await box.locator('[aria-current="page"]').count();
       expect(marked, `${path} marks ${marked} rows`).toBe(1);
@@ -3846,8 +3820,8 @@ test.describe("the section rail", () => {
        well as every bare one, so a section that regrows a chevron or a nested
        reading list fails on its own route. Two things are asserted, because a
        submenu is either a disclosure control or a second row marked current:
-       the only `aria-expanded` buttons in the rail are the collapse toggle and the avatar menu, and at
-       most one row is marked. */
+       the only `aria-expanded` buttons in the rail are the collapse toggle, the avatar menu and the
+       sync readout, and at most one row is marked. */
     await page.goto(path);
     await page.waitForLoadState("domcontentloaded");
     const box = rail(page);
@@ -3856,13 +3830,15 @@ test.describe("the section rail", () => {
        and opens Account and Settings, the two doors that are not places showing money. It is
        told apart by what it IS (a `menu` popup named "... account menu"), not by being the
        only other button, so a section row that grows a disclosure still fails here. */
-    const toggles = await box.locator("button[aria-expanded]").evaluateAll(
+    /* AND NEITHER IS THE SYNC READOUT above it, which is there only while a job has something
+       to say. Told apart the same way: it opens a `dialog`. */
+    const toggles = (await box.locator("button[aria-expanded]").evaluateAll(
       (els) => els.map((e) => ({ label: e.getAttribute("aria-label") ?? "", popup: e.getAttribute("aria-haspopup") })),
-    );
+    )).filter((t) => t.popup !== "dialog");
     const isAvatarMenu = (t: { label: string; popup: string | null }) =>
       t.popup === "menu" && /account menu$/i.test(t.label);
     expect(toggles.filter((t) => !/sidebar/i.test(t.label) && !isAvatarMenu(t)).map((t) => t.label),
-      `${path}: the rail has a disclosure control other than the collapse toggle and the avatar menu`).toEqual([]);
+      `${path}: the rail has a disclosure control other than the collapse toggle, the avatar menu and the sync readout`).toEqual([]);
     expect(await box.locator(".rail-sub").count(), `${path}: the rail has a submenu`).toBe(0);
     const marked = await box.locator('[aria-current="page"]').count();
     expect(marked, `${path}: the rail marks ${marked} rows`).toBeLessThanOrEqual(1);
@@ -4007,62 +3983,49 @@ test.describe("the section rail", () => {
     }
   });
 
-  test("nothing was added to the trailing cluster", async ({ page }) => {
+  test("nothing was added to the foot of the rail, and there is no bar over the page", async ({ page }) => {
     /* docs/concepts/design.md §4: one avatar, and "the moment a second thing lands there it
        becomes a growth surface." Plum's has rotted into three items and an upgrade
        pill, and the competitor whose sidebar prompted this carries a signup
        call-to-action, a badged notification count and a billing tier.
 
-       BY NAME, NOT BY COUNT, and the first version of this was a count — which was
-       useless twice over: two of these render conditionally, so any cap loose enough
-       to pass had room in it for a fourth control nobody asked for. A whitelist has
-       no such slack. The rail's toggle is the one control this change introduced and
-       the bar is where it would have been easiest to put it, so it is named
-       explicitly on both sides. */
+       THE BAR ITSELF GREW INTO ONE: search, a job readout, import, sync, privacy, theme and the
+       avatar, on every page. It is gone from a wide screen (ADR-0048): getting data in is on
+       Sources, and the two switches are in the account menu. So the claim is about the
+       rail's foot now, and about nothing having come back above the page.
+
+       BY NAME, NOT BY COUNT, and the first version of this was a count, which had room in
+       it for a control nobody asked for. A whitelist has no such slack. */
     await page.goto("/portfolio");
     await page.waitForLoadState("domcontentloaded");
+    await expect(rail(page)).toBeVisible();
 
-    const actions = page.locator('[data-slot="app-bar-actions"]');
-    await expect(actions).toHaveCount(1);
+    const main = page.getByRole("main");
+    const above = await page.evaluate(() => {
+      const m = document.querySelector("main")!.getBoundingClientRect();
+      return [...document.querySelectorAll("header, [role=banner]")]
+        .filter((e) => !e.closest("main") && e.getBoundingClientRect().height > 0)
+        .filter((e) => e.getBoundingClientRect().left >= m.left - 1).length;
+    });
+    await expect(main).toBeVisible();
+    expect(above, "a bar is back above the page on a wide screen").toBe(0);
 
-    /* Named by their accessible name, or by their text where they have no label —
-       `JobStatus` is a readout whose label IS its text ("Synced", "Syncing…", a
-       failure count), which is why one of these is not an `aria-label` pattern. */
+    /* Everything in the rail that is not a place: named by its accessible name, or by its
+       text where it has no label. `JobStatus` is a readout whose label IS its text. */
     const ALLOWED = [
-      /account menu/i,                       // the avatar
-      /Toggle theme/i,
-      /Privacy mode is (on|off)/i,           // the eye (khipu-private#376), beside the theme toggle
-      /Sync connected sources and prices/i,  // the sync control
-      /Import a statement/i,                 // its file-based twin — see below
+      /account menu/i,                         // the avatar
+      /the sidebar/i,                          // the rail's own toggle
+      /^Go to or search/i,                     // the command palette
       /^Sync(ed|ing)?\b|failed|interrupted/i,  // JobStatus, when it has something to say
     ];
-    /* LINKS AS WELL AS BUTTONS, and the loophole was real rather than theoretical:
-       this read `getByRole("button")` only, so an `<a>` could have landed in the
-       cluster and passed forever — which is exactly what the Import affordance is.
-
-       IT IS THE ONE CONTROL HERE THAT POINTS SOMEWHERE, against this bar's own rule
-       that anything which points goes in the rail. The argument for the exception is
-       in `app-bar.tsx` beside it: "fetch what is connected" and "bring in what I
-       exported myself" are the same intent, five of seven Sources are the second
-       kind, and that half sat three levels inside Settings while the first was one
-       click from anywhere. The whitelist is what keeps this an exception rather than
-       a precedent — docs/concepts/design.md §4: "the moment a second thing lands there it becomes
-       a growth surface." */
-    const names = await actions.getByRole("button").or(actions.getByRole("link")).evaluateAll(
-      (els) => els.map((e) => e.getAttribute("aria-label") ?? e.textContent?.trim() ?? ""),
-    );
-    const unexpected = names.filter((n) => !ALLOWED.some((re) => re.test(n)));
-    expect(unexpected,
-      "something new is in the trailing cluster — see docs/concepts/design.md §4 before adding one")
-      .toEqual([]);
-
-    // And the rail's toggle is in the rail, which is the whole of the claim.
-    await expect(actions.getByRole("button", { name: /the sidebar/ })).toHaveCount(0);
-    await expect(rail(page)
-      .getByRole("button", { name: /the sidebar/ })).toHaveCount(1);
+    const names = await rail(page).getByRole("button").evaluateAll(
+      (els) => els.map((e) => e.getAttribute("aria-label") ?? e.textContent?.trim() ?? ""));
+    expect(names.length, "the rail lost its controls").toBeGreaterThanOrEqual(3);
+    expect(names.filter((n) => !ALLOWED.some((re) => re.test(n))),
+      "something new is in the rail beside the places — see docs/concepts/design.md §4 before adding one").toEqual([]);
   });
 
-  test("the rail has the same hierarchy in both themes, and the current row is raised on the card in each", async ({ page }) => {
+  test("the rail has the same hierarchy in both themes, and the current row is marked in Khipu's own colour in each", async ({ page }) => {
     /* Dark is separately stepped rather than an automatic inversion, so "it works in
        light" says nothing about it. What must MATCH is the structure — the same
        width, the same one marked reading, the same accent doing the marking. What
@@ -4079,14 +4042,14 @@ test.describe("the section rail", () => {
       return page.evaluate(() => {
         const nav = document.querySelector('nav[aria-label="Sections"]')!;
         const marked = nav.querySelectorAll('[aria-current="page"]');
-        const raised = marked[0] as HTMLElement | undefined;
+        const knot = marked[0]?.querySelector('[data-slot="rail-knot"]');
         /* The token resolved through a probe, so the comparison is rgb against rgb.
-           Reading `--card` gives "#fffdf9"; `backgroundColor` gives "rgb(255, 253,
-           249)". They describe one colour and never compare equal as strings. */
+           Reading `--brand` gives "#4448cf"; `backgroundColor` gives "rgb(68, 72,
+           207)". They describe one colour and never compare equal as strings. */
         const probe = document.createElement("span");
-        probe.style.color = "var(--card)";
+        probe.style.color = "var(--brand)";
         document.body.append(probe);
-        const card = getComputedStyle(probe).color;
+        const brand = getComputedStyle(probe).color;
         probe.remove();
         return {
           dark: document.documentElement.classList.contains("dark"),
@@ -4095,9 +4058,11 @@ test.describe("the section rail", () => {
             links: nav.querySelectorAll("a").length,
             marked: marked.length,
           },
-          raised: raised ? getComputedStyle(raised).backgroundColor : null,
+          mark: knot ? getComputedStyle(knot).backgroundColor : null,
+          weight: marked[0] ? getComputedStyle(marked[0]).fontWeight : null,
           sidebar: getComputedStyle(nav).backgroundColor,
-          card,
+          page: getComputedStyle(document.body).backgroundColor,
+          brand,
         };
       });
     };
@@ -4133,13 +4098,15 @@ test.describe("the section rail", () => {
        there is no marked reading under it. */
     expect(light.structure.marked).toBe(1);
 
-    // The mark IS the card surface, in each theme's own step of it, and the sidebar
-    // sits on a different step, which is what makes the row raised rather than flat.
-    expect(light.raised).toBe(light.card);
-    expect(dark.raised).toBe(dark.card);
-    expect(dark.raised).not.toBe(light.raised);
-    expect(light.sidebar).not.toBe(light.card);
-    expect(dark.sidebar).not.toBe(dark.card);
+    // The mark IS Khipu's own colour, in each theme's own step of it, never the only signal
+    // (the name is heavier too), and the sidebar sits on a different step from the page.
+    expect(light.mark).toBe(light.brand);
+    expect(dark.mark).toBe(dark.brand);
+    expect(dark.mark).not.toBe(light.mark);
+    expect(light.weight).toBe("600");
+    expect(dark.weight).toBe("600");
+    expect(light.sidebar).not.toBe(light.page);
+    expect(dark.sidebar).not.toBe(dark.page);
   });
 });
 
@@ -4372,7 +4339,7 @@ test.describe("the phone's bottom bar", () => {
     } else {
       await expect(rail(page)).toBeVisible();
       await expect(destinations(page)).toHaveCount(0);
-      /* THE TOP BAR'S SOURCES LINK IS PHONE-ONLY BY `sm:hidden`: it is in the DOM and is
+      /* THE PHONE HEADER IS PHONE-ONLY BY `sm:hidden`: it is in the DOM and is
          `display: none`, which takes it out of view and the accessibility tree. A wide screen
          has Sources as a row in the rail, so the claim is that it is hidden, not absent. */
       await expect(page.locator('[data-slot="sources-status"]')).toBeHidden();
@@ -4406,7 +4373,7 @@ test.describe("the phone's bottom bar", () => {
       .toHaveAttribute("aria-current", "page");
   });
 
-  test("SOURCES IS ONE TAP, IN THE TOP BAR, AND SAYS WHETHER THE DATA IS CURRENT @responsive", async ({ page }) => {
+  test("SOURCES IS ONE TAP, IN THE HEADER, AND SAYS WHETHER THE DATA IS CURRENT @responsive", async ({ page }) => {
     test.skip(!onPhone(page), "the sidebar's row carries this on a wide screen");
     await page.goto("/transactions");
     const link = page.locator('[data-slot="sources-status"]');
@@ -4536,10 +4503,11 @@ test.describe("the command palette", () => {
     await expect(palette(page)).toHaveCount(0);
   });
 
-  test("THE BAR'S CONTROL OPENS IT ON EVERY WIDTH, AND THE SEARCH ROW LANDS ON THE ALL TAB'S FILTER @responsive", async ({ page }) => {
+  test("A CONTROL OPENS IT ON EVERY WIDTH, AND THE SEARCH ROW LANDS ON THE ALL TAB'S FILTER @responsive", async ({ page }) => {
     await page.goto("/cashflow");
     await page.waitForLoadState("domcontentloaded");
-    await page.locator('[data-slot="palette-trigger"]').click();
+    // One in the rail and one in the phone's header; `display: none` hides the other.
+    await page.locator('[data-slot="palette-trigger"]:visible').click();
     await page.getByRole("combobox", { name: /Go to a page/ }).fill("zzqx");
     const rows = page.getByRole("option");
     await expect(rows).toHaveCount(1);

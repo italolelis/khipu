@@ -53,9 +53,8 @@ test("AN UNTOUCHED PROFILE IS `auto`, which is what makes the breakpoint a defau
 });
 
 test("THE BREAKPOINT IS DERIVED FROM THE MEASUREMENT, not chosen beside it", () => {
-  /* `widestTable` and `contentChrome` were measured with Playwright against the
-     real database — the returns matrix needs 814px of content, and `main`'s
-     padding plus the card's costs 106px around it. The breakpoint is the width at
+  /* `widestTable` and `contentChrome` were measured with Playwright: the returns matrix
+     needs 738px of content, and `main`'s padding costs 80px around it. The breakpoint is the width at
      which those fit beside an open rail EXACTLY. Anyone widening the rail without
      re-deriving this fails here rather than shipping a table that silently starts
      scrolling on a 1280px laptop. */
@@ -78,8 +77,8 @@ test("AND THE STYLESHEET CARRIES THE SAME THREE NUMBERS, because CSS cannot read
   assert.match(css, new RegExp(`--rail-icon:\\s*${FRAME.railIcon}px`),
     "globals.css disagrees with FRAME.railIcon");
   /* `max-width` is one pixel under, because the breakpoint is the first width at
-     which the open rail FITS — at 1160 the matrix has exactly nothing to spare,
-     and it is 1159 that must collapse. */
+     which the open rail FITS — at 1034 the matrix has exactly nothing to spare,
+     and it is 1033 that must collapse. */
   assert.match(css, new RegExp(`@media\\s*\\(max-width:\\s*${FRAME.breakpoint - 1}px\\)`),
     `globals.css does not collapse the rail below ${FRAME.breakpoint}px`);
   /* And the phone breakpoint, which was the one number in here that no test held

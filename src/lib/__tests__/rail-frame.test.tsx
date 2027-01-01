@@ -10,7 +10,7 @@ const { SectionRail } = await import("@/components/chrome/sidebar");
    THE FRAME'S SIDEBAR, RENDERED FROM PROPS (#102).
 
    Markup claims, so the unit render rather than the browser: the count is there
-   or it is not, the current page is the raised row, and the foot is an avatar
+   or it is not, the current page is the marked row, and the foot is an avatar
    rather than a Settings row. Where the pixels land stays in Playwright.
 --------------------------------------------------------------------------- */
 
@@ -37,11 +37,16 @@ test("NO OTHER ROW CARRIES A COUNT", () => {
   assert.equal(html.match(/data-slot="rail-count"/g)?.length, 1);
 });
 
-test("THE CURRENT PAGE IS THE RAISED ROW, and it is the only one", () => {
+test("THE CURRENT PAGE IS THE MARKED ROW, and it is the only one", () => {
   const html = rail();
   assert.match(row(html, "/transactions"), /aria-current="page"/);
   assert.equal(html.match(/aria-current="page"/g)?.length, 1);
-  assert.match(row(html, "/transactions"), /\bbg-card\b/, "the current row is not raised on the card surface");
+  /* THREE SIGNALS AND NOT COLOUR ALONE: the attribute for a screen reader, the weight, and
+     Khipu's own knot beside the name (ADR-0048). The knot keeps its place on every row so
+     that no name moves, and is drawn on one. */
+  assert.match(row(html, "/transactions"), /font-semibold/, "the current row is not set in the heavier weight");
+  assert.match(row(html, "/transactions"), /data-slot="rail-knot" class="[^"]*\bbg-brand\b/, "the current row has no mark");
+  assert.equal(html.match(/data-slot="rail-knot" class="[^"]*\bbg-brand\b/g)?.length, 1);
 });
 
 test("SETTINGS AND ACCOUNT ARE NOT ROWS; THE AVATAR AT THE FOOT IS THE WAY TO THEM", () => {

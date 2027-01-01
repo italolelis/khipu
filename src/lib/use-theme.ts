@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 
 const KEY = "khipu-theme";
 
@@ -42,3 +42,17 @@ export function useTheme() {
 
   return { theme, ready, toggle: () => setTheme((t) => (t === "dark" ? "light" : "dark")) };
 }
+
+export type ThemeControl = { theme: "light" | "dark"; toggle: () => void };
+
+/**
+ * One theme for the frame, read by whichever account menu is on screen (ADR-0048).
+ *
+ * `useTheme` holds the choice in state, and there are two menus: the rail's and the
+ * phone header's. Each calling the hook would be two copies of one setting, so a tablet
+ * turned on its side could show a menu that disagreed with the page. `Frame` calls it
+ * once, round the two bars and never round the page: see `ChromeState` there.
+ */
+export const ThemeContext = createContext<ThemeControl>({ theme: "light", toggle: () => {} });
+
+export const useThemeControl = () => useContext(ThemeContext);

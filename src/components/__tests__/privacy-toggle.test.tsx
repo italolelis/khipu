@@ -1,20 +1,19 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
-import { attr, element, mockNavigation, render } from "@/views/__tests__/render";
+import { mockNavigation, render } from "@/views/__tests__/render";
 
 /* ---------------------------------------------------------------------------
-   The eye in the app bar: the one control for privacy mode (khipu-private#376).
+   "Hide amounts" in the account menu: the one control for privacy mode (khipu-private#376,
+   ADR-0048, which moved it from an eye in the top bar).
 
-   WHAT MARKUP CAN SAY, AND WHAT IT CANNOT. This renders the first paint: the
-   button's name and `aria-pressed` for each state, and where it sits. That a
-   click flips the blur, persists, and survives a reload is a claim about a
-   browser, and `smoke.spec.ts` § "privacy toggle" makes it on the demo household.
+   WHAT MARKUP CAN SAY, AND WHAT IT CANNOT. This renders the menu's rows from the state
+   the frame shares: the name, `aria-checked` and the word beside it. That a click flips
+   the blur, persists, and survives a reload is a claim about a browser, and
+   `smoke.spec.ts` § "privacy toggle" makes it on the demo household.
 
-   THERE USED TO BE A SECOND CONTROL, a checkbox in Settings → Preferences, and
-   it had to share the frame's state to stop the two disagreeing after a click on
-   the bar. It is gone: the eye is the control you reach for as a screen share
-   starts, and one control cannot disagree with itself. The last test keeps it
-   gone.
+   THERE USED TO BE A SECOND CONTROL, a checkbox in Settings → Preferences, and it had to
+   share the frame's state to stop the two disagreeing. It is gone: one control cannot
+   disagree with itself. The last test keeps it gone.
 --------------------------------------------------------------------------- */
 
 const EXPORTS_KEY = Number(process.versions.node.split(".")[0]) >= 23 ? "exports" : "namedExports";
@@ -30,61 +29,40 @@ mock.module("@/app/profile/actions", stub({
 mock.module("@/app/sources/actions", stub({ startSyncAll: async () => ({ message: "" }) }));
 mock.module("@/app/jobs/actions", stub({ dismissJobs: async () => ({}) }));
 mockNavigation("/");
-const { Frame } = await import("@/components/chrome/frame");
-const { AppBar } = await import("@/components/chrome/app-bar");
+const { AccountMenuItems } = await import("@/components/chrome/account-menu");
 const { AppPreferences } = await import("@/components/settings/AppPreferences");
 const { DEFAULT_PREFERENCES } = await import("@/lib/preferences");
+const { PrivacyControlContext } = await import("@/lib/privacy-control");
+const { ThemeContext } = await import("@/lib/use-theme");
 
-const draw = (privacy: boolean) => render(
-  <Frame rail="auto" privacy={privacy} bar={<AppBar signedIn owner="Demo Owner" />}>
-    <main />
-  </Frame>,
+const draw = (on: boolean, theme: "light" | "dark" = "light") => render(
+  <ThemeContext.Provider value={{ theme, toggle: () => {} }}>
+    <PrivacyControlContext.Provider value={{ on, set: () => {} }}>
+      <AccountMenuItems owner="Demo Owner" signedIn />
+    </PrivacyControlContext.Provider>
+  </ThemeContext.Provider>,
 );
-const eye = (html: string) => element(html, 'aria-label="Privacy mode');
-const buttonLabels = (html: string) =>
-  [...html.matchAll(/<button[^>]*aria-label="([^"]*)"/g)].map((m) => m[1]!);
+const rows = (html: string) =>
+  [...html.matchAll(/<button[^>]*role="menuitemcheckbox"[^>]*aria-checked="(true|false)"[^>]*>(.*?)<\/button>/g)]
+    .map((m) => ({ checked: m[1] === "true", words: m[2]!.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() }));
 
-test("PRIVACY OFF: the eye says off, and is not pressed", () => {
-  const b = eye(draw(false));
-  assert.ok(b, "no privacy button in the app bar");
-  assert.equal(attr(b, "aria-label"), "Privacy mode is off");
-  assert.equal(attr(b, "aria-pressed"), "false");
+test("PRIVACY OFF: the row says off, and is not checked", () => {
+  assert.deepEqual(rows(draw(false))[0], { checked: false, words: "Hide amounts Off" });
 });
 
-test("PRIVACY ON: the eye says on, and is pressed", () => {
-  const b = eye(draw(true));
-  assert.ok(b, "no privacy button in the app bar");
-  assert.equal(attr(b, "aria-label"), "Privacy mode is on");
-  assert.equal(attr(b, "aria-pressed"), "true");
+test("PRIVACY ON: the row says on, and is checked", () => {
+  assert.deepEqual(rows(draw(true))[0], { checked: true, words: "Hide amounts On" });
 });
 
-test("THE ICON SHOWS THE STATE, NOT ONLY THE NAME", () => {
-  const icon = (html: string) => /lucide-(eye-off|eye)\b/.exec(eye(html) ?? "")?.[1];
-  assert.equal(icon(draw(false)), "eye");
-  assert.equal(icon(draw(true)), "eye-off");
+test("THE THEME IS THE ROW BESIDE IT, and each reads its own state", () => {
+  assert.deepEqual(rows(draw(false, "dark")).map((r) => r.words), ["Hide amounts Off", "Dark theme On"]);
+  assert.deepEqual(rows(draw(true, "light")).map((r) => r.words), ["Hide amounts On", "Dark theme Off"]);
 });
 
-test("THE EYE SITS BESIDE THE THEME TOGGLE, inside the trailing cluster", () => {
-  const html = draw(false);
-  const cluster = element(html, 'data-slot="app-bar-actions"') ?? "";
-  const labels = buttonLabels(cluster);
-  const eyeAt = labels.indexOf("Privacy mode is off");
-  const themeAt = labels.indexOf("Toggle theme");
-  assert.ok(eyeAt >= 0 && themeAt >= 0, `cluster has ${labels.join(" | ")}`);
-  assert.equal(Math.abs(eyeAt - themeAt), 1, "the eye is not next to the theme toggle");
-});
-
-test("SETTINGS → PREFERENCES OFFERS NO PRIVACY SWITCH: the eye is the one control", () => {
+test("SETTINGS → PREFERENCES OFFERS NO PRIVACY SWITCH: the menu is the one control", () => {
   const prefs = render(<AppPreferences currency="EUR" preferences={{ ...DEFAULT_PREFERENCES, privacyMode: true }} />);
   /* It read `role="switch"` as proof the page rendered; the AI switch was the last one
      and went with #180, so the proof is the page's own first row. */
   assert.match(prefs, /Opening tab/, "the preferences page did not render");
-  assert.doesNotMatch(prefs, /Privacy mode/i, "the preferences page still offers privacy mode");
-  const framed = render(
-    <Frame rail="auto" privacy bar={<AppBar />}>
-      <AppPreferences currency="EUR" preferences={DEFAULT_PREFERENCES} />
-    </Frame>,
-  );
-  assert.equal((framed.match(/Privacy mode is (on|off)/g) ?? []).length / 2, 1,
-    "not exactly one privacy control on the page"); // the eye carries it twice: aria-label and title
+  assert.doesNotMatch(prefs, /Privacy mode|Hide amounts/i, "the preferences page still offers privacy mode");
 });

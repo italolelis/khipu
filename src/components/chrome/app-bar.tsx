@@ -135,7 +135,7 @@ export function AppBar({
         {/* THE PALETTE'S DOOR (#112), OUTSIDE `app-bar-actions` like the status above:
             it opens a way to go somewhere, which the whitelisted cluster refuses to
             hold. ⌘K reaches the same dialog from anywhere. */}
-        <PaletteTrigger />
+        <PaletteTrigger placement="bar" />
 
         {/* NO SECTION MENU. Every section is a row in the rail to the left, and
             keeping a menu here as well would be two navigations in two shapes — the
@@ -157,7 +157,7 @@ export function AppBar({
         <div data-slot="app-bar-actions" className="flex shrink-0 items-center gap-0.5">
           {/* What the app is doing, when it is doing it somewhere you cannot
               see. Renders nothing when there is nothing to say. */}
-          <JobStatus />
+          <JobStatus placement="bar" />
           {/* No Transactions link here any more — it lives under Money in the
               section menu, with a line saying what it is for. It was added to
               this bar when the page had no permanent door at all; now that the

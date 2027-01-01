@@ -24,7 +24,7 @@ export function StatusBar({ stats }: { stats: DbStats }) {
 
   const refresh = () => start(async () => {
     /* A JOB, NOT A WAIT: this answers when the pulls are claimed, and the job
-       feed in the app bar reports how they end. It used to block for all of them. */
+       feed in the rail reports how they end. It used to block for all of them. */
     const r = await startSyncAll();
     setMsg(r.message);
     setTimeout(() => setMsg(null), 9000);
@@ -40,7 +40,7 @@ export function StatusBar({ stats }: { stats: DbStats }) {
   return (
     <div className="flex flex-wrap items-center gap-2.5 rounded-xl bg-surface-2 px-3.5 py-2.5">
       <Database className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-      <div className="min-w-0 flex-1 text-[12.5px] text-muted-foreground">
+      <div className="min-w-0 flex-1 text-base text-muted-foreground">
         <span className="font-medium text-foreground">{stats.periods}</span> periods ·{" "}
         <span className="font-medium text-foreground">{stats.accounts}</span> accounts ·{" "}
         <span className="font-medium text-foreground">{stats.transactions.toLocaleString()}</span>{" "}
@@ -84,7 +84,7 @@ export function StatusBar({ stats }: { stats: DbStats }) {
       )}
 
       {msg && (
-        <p className="w-full pt-1 text-[11.5px] text-muted-foreground">{msg}</p>
+        <p className="w-full pt-1 text-sm text-muted-foreground">{msg}</p>
       )}
     </div>
   );
