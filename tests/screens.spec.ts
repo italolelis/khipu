@@ -22,16 +22,17 @@ const SHOTS = "tests/__screens__";
    the wrong page is worse than no review tool. */
 const SURFACES: Array<{ name: string; path: string }> = [
   { name: "overview", path: "/" },
-  { name: "accounts", path: "/accounts" },
+  { name: "sources", path: "/sources" },
   { name: "cashflow", path: "/cashflow" },
   { name: "cashflow-trend", path: "/cashflow/trend" },
   { name: "cashflow-committed", path: "/cashflow/committed" },
   { name: "networth", path: "/networth" },
   { name: "portfolio", path: "/portfolio" },
-  /* A VIEW BEHIND A QUERY PARAMETER IS A SURFACE. `/portfolio` captures
-     Holdings and nothing else, so three of the four readings on this route have
-     never been in the folder — which is the staleness the note above describes,
-     arriving a second way. Crypto is the one with a layout of its own. */
+  /* A TAB IS A SURFACE. `/portfolio` captures Holdings and nothing else, so the readings
+     with a layout of their own are named: the two charts, the matrix, the payers, the coins. */
+  { name: "portfolio-returns", path: "/portfolio/returns" },
+  { name: "portfolio-months", path: "/portfolio/months" },
+  { name: "portfolio-income", path: "/portfolio/income" },
   { name: "portfolio-crypto", path: "/portfolio/crypto" },
   { name: "budget", path: "/budget" },
   { name: "subscriptions", path: "/subscriptions" },
@@ -39,7 +40,7 @@ const SURFACES: Array<{ name: string; path: string }> = [
   { name: "property", path: "/property" },
   /* The one surface in the app whose hero is a COUNT rather than money, which is
      exactly the kind of thing this folder exists to let somebody judge: whether
-     "12,400 units" at 46px reads as a quantity beside ten pages of euros, or
+     "12,400 units" at 64px reads as a quantity beside ten pages of euros, or
      whether it reads as a price with the symbol missing. */
   { name: "equity", path: "/equity" },
   /* The reading that has to say "if you stay" in words rather than in a total. */
@@ -74,7 +75,7 @@ for (const theme of ["light", "dark"] as const) {
 
         await page.goto(s.path);
         await page.waitForLoadState("domcontentloaded");
-        // Charts size themselves from measured width on first paint; capturing
+        // The Sankey sizes itself from measured width on first paint; capturing
         // before that settles gives a squashed, misleading picture.
         await page.waitForTimeout(400);
 

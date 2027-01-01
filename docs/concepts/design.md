@@ -48,7 +48,8 @@ only reading over the ceiling; that is one 15-row table plus two proposal panels
 it is the next thing to look at rather than something this pass fixed.
 
 Two different causes, and they take different fixes. **A reading answering several
-questions is split** — Holdings became Allocation and Positions, Returns became
+questions is split** — Holdings became Allocation and Positions (one again since
+ADR-0048, at 2.1 screens), Returns became
 Returns and By month, the same treatment the route itself got when it became five
 readings. **A long table is its page size**, and nothing else: Realised and
 Transactions are one question each, so the default page went from fifty rows to
@@ -188,15 +189,17 @@ too narrow for it and reading what its scroll container had to hold:
 | Returns matrix | **814px** | 15, none droppable — twelve months plus the two totals that check them |
 | Transactions | 811px | 5, two of which drop below `sm` |
 
-So the returns matrix is the widest thing in the app, by three pixels, and it is
-the one that decides. The content column costs a fixed **106px** around it — 56px
-of `main` padding at `sm` and above, 50px of `Section` card padding — and an open
-rail costs **240px**. Which gives the breakpoint:
+So the returns matrix is the widest thing in the app and it is the one that decides.
+**Measured again after ADR-0048** (December 2026, the demo household), because the face and
+the cell padding both changed: the matrix holds at **738px** and the widest table after it
+at 649px. The content column now costs a fixed **80px** around a table, the padding of
+`main`, since a section draws no card; and an open rail costs **216px**. Which gives the
+breakpoint:
 
-    814 + 106 + 240 = 1160px
+    738 + 80 + 216 = 1034px
 
-At exactly 1160 an open rail and an intact matrix fit with nothing to spare, and
-below it the rail collapses to 56px of icons.
+At exactly 1034 an open rail and an intact matrix fit with nothing to spare, and
+below it the rail collapses to 56px. It was 814 + 106 + 240 = 1160 before.
 
 **A default, and only a default.** The first version forced the collapse and then
 had to hide the toggle so it did not look broken — which is a rule wearing a
@@ -215,21 +218,21 @@ the one width where the toggle is genuinely absent.
 **The strip has since become a bottom bar** (#110, ADR-0038). Eleven sections
 scrolling sideways meant most of them were off screen, and the strip cost ~44px
 above every figure. Below `sm` the sidebar is gone and the thumb's edge holds
-five cells: Overview, one button per group, Insights. A group opens a **sheet**
-listing its sections, so every section is two taps away (the group, the section);
-Sources is a status link in the top bar ("Data current", or "N stale", from the
-same `counts.stale` the sidebar and the Sources hero read), and Settings and
-Account stay behind the avatar. The bar is built from `NAV_GROUPS` (`BOTTOM_BAR`),
-never a second list. A sheet is a disclosure rather than `Drawer`'s modal: Escape
-closes it and returns focus, Tab leaves it, nothing is trapped. The frame pads its
-foot by `--bottom-bar-clear` (the bar plus the safe-area inset) so the last row of a
-table is never beneath it. A section's own readings stay the tab strip under its title.
+Overview and one button per group. A group opens a **sheet** listing its sections, so
+every section is two taps away (the group, the section). A slim bar at the top holds the
+logo, the state of the data (a check when synced, "N stale", from the same `counts.stale`
+the sidebar and the Sources hero read), search and the account. The bottom bar is built
+from `NAV_GROUPS` (`BOTTOM_BAR`), never a second list. A sheet is a disclosure rather than
+`Drawer`'s modal: Escape closes it and returns focus, Tab leaves it, nothing is trapped.
+The frame pads its foot by `--bottom-bar-clear` (the bar plus the safe-area inset) so the
+last row of a table is never beneath it. A section's own readings stay the tab strip under
+its title.
 
 `FRAME` in `src/lib/navigation.ts` holds the numbers and derives the breakpoint
 from them; `frame.test.ts` holds the stylesheet to them — including that the media
 query names `auto` and nothing else — because a media query can read neither a
 constant nor a `var()`. Two tests in `smoke.spec.ts` re-measure rather than trust:
-one asserts an untouched rail still fits the matrix exactly at 1160, the other sets
+one asserts an untouched rail still fits the matrix exactly at 1034, the other sets
 the rail both ways at one viewport to prove that **collapsing is what returns the
 width**, rather than that the width happens to be there.
 
@@ -304,29 +307,22 @@ its two ranked lists in the residual 19%.
 **Plum's home is roughly 1.5 screens and is the best-organised of the seven
 examined.** Two-to-three screens is a ceiling. It is not something to aim for.
 
-### 3b. The wordmark tops the navigation; where you are tops the content
+### 3b. The wordmark tops the navigation, and nothing tops the content
 
-Applied August 2026, and it was the pair the wrong way round for a week. The rail's
-head carried the current section's name and the bar above the content column carried
-`Khipu•`. **The product is the fixed thing and belongs at the top of the fixed
-column; where you are changes as the reader moves and belongs over the content that
-moved with it.** Every comparable does it this way.
+The product is the fixed thing and belongs at the top of the fixed column. Until ADR-0048 a
+bar ran over the content too, naming the section and holding five glyphs: search, upload,
+sync, privacy and theme. The section's name was already marked in the rail and said by the
+tabs, and the glyphs were actions about other pages. Each went where its question is:
 
-It is not a page title returning to the chrome, and the distinction is structural
-rather than a promise: the bar derives the section from the URL itself. There is no
-prop, so no page can put anything there — which is exactly why the `title` and
-`center` props were deleted rather than left unused when page headings moved into the
-content column.
+| Was in the bar | Is now |
+|---|---|
+| Section name | the marked row in the rail, and the page's own `h1` |
+| Search | the top of the rail; on a phone, the slim bar |
+| Sync, upload | Sources, beside the age they change |
+| Privacy, theme | the account menu, as "Hide amounts" and "Dark theme" |
+| Background jobs | the foot of the rail |
 
-**And a submenu opens without going there first.** getquin puts a disclosure chevron
-on any row that has children, drops the list open in place, and lets the reader click
-the thing they came for. Before that, reaching Portfolio's Realised from the overview
-was two navigations — one to discover the readings existed, one to choose. The
-current section's submenu starts open; the chevron flips any of them either way.
-
-A reading of a RECORD is the exception: `/property/12` has readings and `/property` is
-a list, so Property's chevron appears only once a reader is on a property. A submenu
-that needs an argument the rail does not have is a submenu that would guess.
+**So a page starts with the page**, about 60px higher than it did.
 
 ### 3c. The logo: knots before the name
 
@@ -341,9 +337,11 @@ change with it.
 - **Knots are bands across the cord.** Square knots centred on the cords read as mixer
   sliders; round beads went soft against a grid-based interface. Both were tried.
 - **The i's dot is a knot.** The name is drawn as SVG strokes, not set in a font, and
-  its only colour is the square over the i.
-- **Colour is two tokens:** ink is `currentColor`, the knots are `--brand`. No hex in
-  the component; the theme decides.
+  its only colour is the indigo square over the i.
+- **The three knots are the three things money is free to do** (ADR-0048): cochineal for
+  day-to-day, indigo for invested, lake blue for left over, from the `--flow-*` tokens the
+  charts use. Ink is `currentColor` and the i's dot is `--brand`. No hex in the component;
+  the theme decides.
 - **At 16px the mark is cut to two cords** (`public/favicon.svg`). The full mark is too
   much detail for sixteen pixels; one knot on one cord read as a plus sign.
 - **The collapsed rail keeps the mark and drops the name**, through the component's
@@ -370,8 +368,9 @@ lands there it becomes a growth surface.
 **Where it sits now (#102, ADR-0038).** The avatar is at the foot of the sidebar,
 with the owner's name beside it, and opens Account, Settings and Sign out
 (`AVATAR_MENU` in `lib/navigation.ts`). Neither Account nor Settings is a sidebar
-row: the rail lists places that show money. On a phone the rail is a strip with no
-foot, so the app bar keeps one avatar there, and `display: none` on the other
+row: the rail lists places that show money. The same menu holds "Hide amounts" and "Dark
+theme", which are how the app is drawn and belong to no page (ADR-0048). On a phone there
+is no rail, so the slim bar keeps one avatar there, and `display: none` on the other
 means a screen only ever has one account menu.
 
 ### 5. Truncate and delegate, rather than collapse
@@ -413,17 +412,10 @@ information-communication tasks"* and should be *"avoided most of the time"*.
 **Applied here:** "Where the money is" was a single horizontal stacked bar with
 a legend, not a donut, for as long as the overview led with net worth.
 
-**And where a donut is allowed — decided October 2026, after the app had one look
-for every part of a whole.** The overview's bar, Net worth's ranked bars and
-Portfolio's allocation bar were the same mark three times. A donut now draws the
-second and third, under three conditions `charts/Donut.tsx` enforces rather than
-trusts: the question is the *shape* of a total rather than which part is bigger;
-the legend beside it carries every exact figure, so nothing has to be read off
-an angle; and past six parts the smallest fold into a named "Other". It is never
-a page's hero figure. The overview kept its bar until October 2026, when the
-health score became its headline and the composition left with the net-worth
-hero it explained (ADR-0008's change; `views/Overview.tsx` says why). The bar
-remains the right mark wherever comparing the parts is the point.
+**And there is no donut.** For three months one drew the second and third part-of-a-whole on
+Net worth and Portfolio, under conditions a wrapper enforced. It went in ADR-0048: with the
+exact figure in the legend beside every slice, the ring itself said nothing the ranked bars
+did not say better.
 
 ### 7. Apple's Wallet field model, as a forcing function
 
@@ -456,8 +448,9 @@ Other rules worth keeping:
 - **Continuity:** *"a chart should retain its shape and any numbers apparent
   in an earlier view should be preserved."* A detail view shows more of what
   was already seen, never something different.
-- **Solid line = actual, dashed = projected, vertical rule at Today.** From
-  Quicken. Needs no legend.
+- **Solid = happened, outlined with a tint = has not.** Quicken's dashed line, carried to
+  bars. A payment due and a dividend expected are never drawn as solid as one that landed
+  (`ahead`, `charts/AheadColumns.tsx`).
 - Nicholas Felton's description ladder: label → self-contained → **interpreted**.
   *"Sales for the past 30 days are up 12%, totaling 1,234 pancakes"* beats
   *"Sales in the Past 30 Days"*. Use interpreted for the hero chart.
@@ -494,7 +487,10 @@ only BETWEEN pages, which is why nothing caught it: no type, no lint rule and
 no per-page test can see it. A reader moving from Cashflow to Portfolio had to
 re-find the number each time.
 
-After: **46px on every page, at y=109±4**, with the two exceptions noted below.
+After: one size on every page, at one height, with the two exceptions noted below. It was
+46px at y=109±4 when this was written. Since ADR-0048 it is **64px** (44 to 64 on a phone,
+by width) at **y=126** on a page with a plain heading and up to 142 where a button shares
+the heading's line; the Overview's greeting puts it at 166.
 
 ### The order
 
@@ -548,43 +544,34 @@ would let it.
    same paragraph set at a different line height depending on which file it was
    written in.
 
-### The hero is one card, in a display face, over a quiet note
+### The hero is one statement, over a quiet note
 
-Applied August 2026. Three changes, and the first is the only structural one.
-
-**One card for the claim and everything that qualifies it.** The figure, its caveats
+**One element for the claim and everything that qualifies it.** The figure, its caveats
 and its supporting tiles were three siblings with page-sized gaps between them,
-which meant the qualification could be scrolled away from the thing it qualifies —
-on a phone, Portfolio's *"1 of 24 positions have no market value"* and the figure
-it disclaims did not share a screen. The card is the structural version of rule 2
-above: there is no scroll position that shows one without the other. Denser inside
-than the page is outside, so the parts read as one statement.
+which meant the qualification could be scrolled away from the thing it qualifies: on
+a phone, Portfolio's *"1 of 24 positions have no market value"* and the figure
+it disclaims did not share a screen. They are 24px apart inside the element and 64px from
+whatever follows, so the parts read as one statement. It is still called `hero-card` in the
+markup; it was a card, then an ink band, and since ADR-0048 it draws nothing round itself.
 
-The contract is unchanged and one level deeper. "Nothing may render above the
-figure" used to mean *the hero is the shell's first child*; it now means *the hero
-card is the shell's first child and the hero is its*. Both are asserted, because the
-second alone would let a notice slide above the number inside the card — moving it
-there turns six tests red.
+The contract is one level deep. "Nothing may render above the figure" means the hero
+card is the shell's first child and the hero is its. Both are asserted, because the second
+alone would let a notice slide above the number inside the card.
 
-**A display face for the figure, the sans for the line under it.** The number this app
-exists to report should not be set in the same face as the sentence qualifying it. The
-note under it is the body face, because it is the app explaining itself in a sentence,
-and it carries amounts, which are never mono (ADR-0039). The one exception is a note
-that is only provenance, a day or a source's name ("latest day 6 Jun · 5 accounts at 2
-institutions"): the caller says `provenance` and it is set in the mono. The first
-version of this section had every note in mono, and the screens showed sentences and
-amounts set as log output.
+**The note under the figure is a sentence, at 16px and at most 52 characters a line.** It
+says what the figure is made of or how it was reached. It carries amounts and dates, set in
+the same face as everything else.
 
-**A system stack, not a webfont.** `next/font/google` fetches at build time and
-self-hosts, which is fine at runtime and wrong here: a self-hosted app whose build
-needs the network is one somebody cannot build on a plane. `ui-serif` resolves to
-New York on Apple platforms and a real serif elsewhere, at zero bytes and zero
-requests.
+**An action goes beside the label on a wide screen and after the note on a phone.** In one
+row at 412px a button took half the width, the label broke over three lines and the figure
+moved down the page.
 
-**And the colour rule is now enforced rather than written down.**
-`react-hazards.test.ts` greps every component and view for a hex or `rgb()` literal.
-It was added because writing the rule down and then looking found `hero.tsx` naming
-a colour two different ways in one ternary — and a literal is invisible in the light
+**A picture may stand beside the figure** (`aside`), where the two are one answer: the health
+bars on the Overview, the months on Cashflow, the merchant being sorted on Transactions.
+On a phone it follows the figure.
+
+**The colour rule is enforced rather than written down.** `react-hazards.test.ts` greps every
+component and view for a hex or `rgb()` literal, because a literal is invisible in the light
 theme and merely subtle in the dark one, which is separately stepped.
 
 ### Silence means "not checked" nowhere
@@ -912,28 +899,28 @@ the end, because three of its rules were learned by getting them wrong.
 
 **What the top is, in order.**
 
-1. **A greeting and the timeframe.** "Welcome back, Ana", first name only, never the
-   email the profile falls back to and never a time of day. Under it, *Here's where
-   your money went over the last 12 months*, which names what the picker moves. The
-   picker is on the greeting's line, top-aligned with the name, and nowhere else. It is
-   the one route allowed anything above its figure: `GREETING_ROUTES` in
-   `lib/page-contract.ts`, checked by the source guard, the render contract and the
-   browser loop.
-2. **The lead card.** Left over is the card's `Hero`: the page's one `h1` and its first
-   `hero-value`. Its note says what it is a share of and of which months: "40% of income,
-   not spent or invested · a typical month, Aug 2025–Jul 2026". Beside it, in the same
-   card, the financial health score, as an `h2` and its own `score-value`, so the page
-   has one headline and the score is a second reading beside it rather than a rival.
-   Under both, the stat row is the three terms Left over is made of: **Money in, Spent,
-   Invested**. A reader checks the subtraction by reading across. Each term is a way in:
-   money in and invested open the All tab already filtered to the window, spent opens
-   Budget. Left over has no link, because it is a difference of sets of rows and the tab
-   filters one set at a time.
-3. **What needs you, the month in flight, what you own**, one row of three. When a
-   bank has stopped syncing the month card is absent and the row is two, so no hole sits
-   in its middle.
-4. **Month by month, where your money comes from, where day-to-day money goes**, and the
-   committed year ahead.
+1. **A greeting and the timeframe**, on one quiet line: "Welcome back, Ana", first name only,
+   never the email the profile falls back to and never a time of day. The picker is on the
+   same line and nowhere else. It is the one route allowed anything above its figure:
+   `GREETING_ROUTES` in `lib/page-contract.ts`, checked by the source guard, the render
+   contract and the browser loop.
+2. **How much is left?** Left over is the page's one `h1` and its first `hero-value`. Its note
+   says what it is a share of and of which months. Beside it is the financial health score,
+   as an `h2`, its number, and its three areas as bars. Under both, the subtraction is
+   **drawn**: a trunk as tall as what came in, and four cords tied to it, one each for Fixed,
+   Day-to-day, Invested and Left over (`charts/Cords.tsx`). It is the product's own name, and
+   the reader checks the sum by reading down the labels. A cord opens the rows behind it.
+   Left over has no link, because it is a difference of sets of rows and the tab filters one
+   set at a time. A window that spent more than came in draws the shortfall as an outline
+   under the trunk and says by how much.
+3. **What is worth doing, and how is this month going?** Two halves of a row. When a bank has
+   stopped syncing the second is absent and the first takes the width.
+4. **What am I worth?** The two bars Net worth leads with.
+5. **Has it been like this?** Month by month, split by where it went.
+
+**Where income comes from and where day-to-day money goes left for Cashflow's Trend tab**
+(ADR-0048). They are readings of the same window, and on the Overview they were the sixth and
+seventh question on a page whose limit is five.
 
 **Left over is one function** (`leftOver`, `lib/selectors.ts`), computed in TypeScript
 and never by a model. It takes a window's totals and the months they span, and answers
@@ -947,29 +934,27 @@ share of nothing is not zero. It is not the savings rate: investing counts towar
 and is already subtracted here, so a month can save a fifth of its income and leave
 nothing over.
 
-**"Where every euro went" has two readings in one card** (Cashflow, Month tab; #117).
-The split bar leads: one bar over Fixed, Invested, Day-to-day and Left over, and four
-columns of figures under it, so the amounts are read without tracing a ribbon. The
-Sankey is the second reading, behind the card's own switch (a switch that redraws the
-same data stays in its card). It is two levels by default, income to groups; the reader
-opens one group at a time, and the group shows its six largest categories and Other,
-whose amount is the sum of what it absorbed. The cap is a parameter of the pure model
-(`buildSankey`'s `expanded` and `cap`, `components/charts/sankey-model.ts`), so the
-drawing renders what the model returns and the screen-reader list names the same
-nodes. A month that spent more than it earned keeps its negative Left over in the
-column and draws no segment for it.
+**"Where November went" has three readings of one month** (Cashflow, Month tab; #117). Bars
+lead: the four groups with their amounts, and each one's categories ranked on a single scale,
+so rent and coffee can be compared. The Sankey ("Cords") and the table are the other two,
+behind the section's own switch (a switch that redraws the same data stays in its section).
+The Sankey is two levels by default, income to groups; the reader opens one group at a time,
+and the group shows its six largest categories and Other, whose amount is the sum of what it
+absorbed. The cap is a parameter of the pure model (`buildSankey`'s `expanded` and `cap`,
+`components/charts/sankey-model.ts`), so the drawing renders what the model returns and the
+screen-reader list names the same nodes. A month that spent more than it earned keeps its
+negative Left over and draws no segment for it.
 
 **One timeframe, and every card that looks back reads it.** The page has one picker
 (`ui/range-picker.tsx`): presets in groups beside a grid of months, a custom range applied
-with a button. It moves the lead figure and its terms, where the money comes from, the
-month by month chart and where day-to-day money went. It does not move what looks at now
-or ahead: the score, what needs you, the month in flight, what you own, and the committed
-year. A number that changed with a dropdown would be several scores wearing one name.
+with a button. It moves the lead figure, its cords and the month by month chart. It does not
+move what looks at now or ahead: the score, what is worth doing, the month in flight and what
+you own. A number that changed with a dropdown would be several scores wearing one name.
 The income card used to carry its own switch (year to date, last month, a monthly
 average) and an equation row restating the card in a third shape, so a reader could not
 say which period a figure covered; both are removed, not hidden, and the card shows a
 typical month of the page's window. The window is in the URL (`?period=` or
-`?from=&to=`), and no look-back card writes a parameter of its own.
+`?from=&to=`), and no look-back section writes a parameter of its own.
 
 **Months, not days, and a grid of months, not a calendar.** Every figure here is built
 from Closed months, so the presets are calendar months, quarters and years and the
@@ -1002,7 +987,7 @@ bar. The card does not follow the timeframe.
 **Taken from MyCFO, and refused.** MyCFO's dashboard (a product on a waitlist; its own
 home is net worth, runway and savings rate, and alerts that arrive unasked) was the
 reference for the top in October 2026. Its cash-flow snapshot, subtracting its way to
-"cash left to allocate", is what the lead card now is; its attention banner is the
+"cash left to allocate", is what the lead figure now is; its attention banner is the
 ranked list; its timeframe is the picker. Refused, each for a rule this file already
 keeps:
 
@@ -1029,159 +1014,107 @@ is the three-month median the gauges use (`lib/baseline.ts`). They are labelled
 differently on purpose; they are not meant to agree.
 
 **Words above the fold.** The word budget binds here as on every route (160 above the
-fold, `WORD_BUDGET` in `tests/smoke.spec.ts`), and the phone line is 4.0 screens. The
-lead card replaced a score-led card of four tiles by a Left over hero, a score aside
-and three tiles, and moved net worth out of the score into the card that shows what is
-owned. The measurement belongs to the integration branch's browser run, on a copy of a
-real database, and is recorded beside the ceiling in `tests/smoke.spec.ts`.
+fold, `WORD_BUDGET` in `tests/smoke.spec.ts`), and the phone line is 4.0 screens. On the demo
+household the page is 2.44 screens at 1440×900 and 3.48 on a Pixel 7.
 
 ---
 
 ## Typography and colour
 
-> **Register (ADR-0039) is built:** the palette, the three faces, sentence-case labels and
-> the ink band. This section describes what is in the code; the decision and the options
-> it weighed are in the ADR.
+> ADR-0048 is the decision. This section describes what is in the code: the tokens are in
+> `src/app/globals.css`, and `src/lib/__tests__/design-system.test.ts` refuses a size, a face
+> or a palette name that is not one of these.
 
-### The faces, by what the content is
+### One face, five sizes
 
-| Face | Used for | Where it is set |
+**Hanken Grotesk** sets everything: prose, headings, amounts, dates. 400, 500 and 600, from
+three vendored files with their SIL OFL licence (`src/app/fonts/`, loaded with
+`next/font/local`, so neither the build nor the browser makes a font request). The system
+monospace is for a string a reader copies or compares, an ISIN or a token's prefix, never for
+an amount or a date.
+
+| Class | Size / line | For |
 |---|---|---|
-| **Schibsted Grotesk** (`font-display`) | **Figures**: the hero, stat tiles, table amounts, chart values | 400 and 600; `tnum` in a column or a row of tiles, never on the lone hero figure (§ Figures) |
-| **Instrument Sans** (`font-sans`, the page default) | prose, labels, headings, controls | 400, 500, 600 |
-| **DM Mono** (`font-mono`) | **dates and provenance**: as-of lines, identifiers, patterns, key fingerprints. A hero note only when the caller says `provenance` and the note is nothing but a day or a source's name | 400 |
+| `text-sm` | 14 / 20 | table heads, axis ticks, a second line that can be skipped |
+| `text-base` | 16 / 24 | everything a reader reads |
+| `text-xl` | 20 / 28 | the question a section answers |
+| `text-2xl` | 28 / 36 | a figure that supports the first one |
+| `text-6xl` | 64, and 44 to 64 by width on a phone | the page's one figure |
 
-The line is about content, not size, and one rule is absolute: **no amount is set in
-the mono.** Mono says "this was measured, not written"; money is not a log line. Digits
-line up through tabular numerals on the display face instead. The EvilCharts tooltip
-and Sankey labels printed amounts in mono upstream, and are edited to the display face
-(listed in `src/components/evilcharts/README.md`).
+**The other sizes do not exist.** `--text-*: initial` clears Tailwind's scale, so `text-xs` and
+`text-lg` produce nothing. There were twenty-four sizes from 8px to 46px, and a reader cannot
+use the difference between 11.5 and 12. If two things need telling apart, use weight, or ink
+against muted ink, or space.
 
-The files are vendored in `src/app/fonts/` with their SIL OFL licences, and
-`src/app/fonts.ts` loads them with `next/font/local`, so the build and the browser make
-no font request. Only the weights the source uses are shipped. `font-bold` is used three
-times and resolves to the 600 face; it was not worth a file. `globals.css` § The faces
-carries the full argument, including why this replaced the old system serif.
+- **A column or a row of tiles is tabular** (`.tnum`), so its digits line up. In Hanken Grotesk
+  they do so either way: every digit is one width and the comma keeps its own. The class is for
+  the system face a reader sees until the file arrives, and it says which figures are compared.
+- **Labels are sentence case, untracked.** Tracked capitals above every figure were the most
+  common tell of a machine-made screen. An ISIN or a currency code is capitals because it is
+  written that way.
+- **A line of prose is at most 62 characters**, and 52 under the hero.
 
-### Figures
+### Space
 
-- **Hero number:** ~46px semibold in the display face, **proportional**, neutral ink.
-  It was tabular for a while (#101, "one rule: every figure is tabular"), and Schibsted
-  Grotesk's tabular set gives the comma and the point a digit's advance: at 46px every
-  thousands separator printed as a hole, "€3 , 608", on every page. A lone figure has no
-  column to align to, which is what tabular figures are for. So the rule is by where the
-  figure sits, not "every figure": **in a column or a row of tiles, tabular** (`.tnum`);
-  **alone at display size, proportional**. Stat tiles (22px, read as a row) stay tabular
-  and do not show the gap. The same holds for every lone figure at 24px and up (net
-  worth and income on Overview, a tax figure, a Grant's pair), and
-  `design-system.test.ts` refuses a class string that sets one large and tabular.
-- **Its label:** sentence case above the number, in the label face, so the number
-  terminates the reading. See *Labels* below.
-- **Everything in a column:** tabular figures (`.tnum`). Also anything that ticks in
-  place, and chart axis labels.
-- **Never Ultralight or Thin.** *"avoid Ultralight, Thin, and Light, which can be
-  difficult to see."* A hero in Ultralight reads as elegant in a mockup and fails in
-  sunlight. The lightest weight loaded is 400.
+A gap says how related two things are, so there are few of them: **4** inside a heading and its
+line, **8** between things that are one thing, **16** from a heading to what it is about, **24**
+to a drawing, and **64** (40 on a phone) between one question and the next. Controls are 44px
+high, 40 where several sit in a row, with a 12px radius and a one-pixel line.
 
-### Labels are sentence case, untracked, in every shared primitive
+### No boxes
 
-A label is the label face (`font-sans`) at medium weight, a step smaller than the text
-it labels, set as written: `Net worth`, not `NET WORTH`, and no letter-spacing. Tracked
-capitals above every figure were the most common tell of a machine-made screen, and in
-the Insights severities they were the loudest text in the list.
-
-| Where | Size | Set in |
-|---|---|---|
-| Hero label (the page's `h1`) | 13px | `ui/hero.tsx` |
-| Stat label | 12px | `ui/stat.tsx` |
-| Group heading | 12.5px | `ui/group.tsx` |
-| Table head | 11.5px | `ui/data-table.tsx` |
-| Insights severity and horizon | 11.5px, first letter capitalised | `SignalRow`, `Advice` |
-| Sidebar group heading | 12px | `chrome/sidebar.tsx` |
-
-- **The rule is on the primitive, not the call site.** A new label asks `Stat`, `Hero`,
-  `Group` or `DataTable` for the look. A hand-rolled `<tr>` head or `<h3>` label copies
-  the classes in the table above, and never `uppercase` or `tracking-*`.
-- **A value that is data stays as it is.** A severity arrives lowercase (`critical`) and
-  is shown with its first letter capitalised by `first-letter:uppercase`; an ISIN or a
-  currency code is capitals because it is written that way, not because a label is.
-- `src/views/__tests__/band.test.tsx` asserts that a page built from the shared
-  primitives renders no `uppercase` or `tracking-wide`.
-
-### The ink band
-
-Every route with a figure opens on the band: the `Page` template's hero card
-(`data-slot="hero-card"`, now also `data-band="ink"`), with the figure in paper white and
-the stat row, verdict, notices and figure inside it. It is not a per-view component:
-`Page` draws it, so no route can open a different way, and the slot order and every
-page-contract guard are unchanged.
-
-- **Light:** ink (`--band`, `#0c1c16`) with the tiles one step up (`--band-tile`). The one
-  dark mass on a paper page.
-- **Dark: raised, never inverted.** `--band` is `--surface-2`, two steps above the ground
-  (ground, card, then the band), and the tiles one step above that. A paper-white slab
-  on a night page would be the loudest thing on the screen.
-- **The mechanism is the `dark` class on the band.** It puts the night tokens on the
-  element in both themes, so `Hero`, `Stat`, `Callout`, `Money`, the tone classes and the
-  chart slots inside follow with no knowledge of the band, and Tailwind's `dark:` variants
-  flip with them. `globals.css` § The ink band points `--surface-2`, `--secondary`,
-  `--border` and `--input` at the band's own steps, so tiles and dividers stay visible
-  against a fill that is not the card. The `--band*` tokens are on `:root` and `html.dark`,
-  not `.dark`, so the light band is not re-resolved to the night fill.
-- **A title route draws no band.** `TITLE_ROUTES` (`/settings`, `/account` and the rest)
-  lead with `PageTitle` and nothing around it.
-- **The band does not change the `h1`.** The hero label is still the page's one `h1`, and
-  the hero is still the card's first child.
-- **The figure stays 46px at 600.** The approved mock sets it larger and bolder; the page
-  contract measures it at 46px on every route, and Schibsted ships 400 and 600 only, so a
-  heavier cut would be a new file for a number the contract already fixes.
-- **Contrast inside the band, measured:** text 15.7:1 on ink and 13.1:1 on the dark band;
-  muted text 7.2:1 on ink, 5.8:1 on a light-mode tile and 5.6:1 on a dark-mode tile.
-  `--pos` and `--neg` take their night steps there: 5.8:1 and 5.4:1 on ink, 4.6:1 and
-  4.3:1 on a dark-mode tile. The `neg` figure is just under 4.5:1 on that tile at small
-  sizes (a stat's delta line); its amounts are 22px or more, where 3:1 is the bar. The
-  tile is deliberately only a step above the band for this reason.
+A page is one surface. A section has no fill and no border; it is separated by space. A stat has
+a line above it. `--surface-2` is for what is not the page: the rail, a notice, an empty state,
+the merchant being sorted. If something seems to need a card, it usually needs a heading.
 
 ### The palette
 
-Paper, ink and one green, from the approved mock; the tokens keep their names, so no
-component changed. Values are in `src/app/globals.css`, each with its OKLCH source.
+| Token | Light | Dark | For |
+|---|---|---|---|
+| `--background` | `#ffffff` | `#14151b` | the page |
+| `--surface-2` | `#f5f5f7` | `#1e2028` | the rail, notices |
+| `--foreground` | `#14151b` | `#f2f2f5` | text, and money that is simply there |
+| `--muted-foreground` | `#5d606d` | `#a2a6b6` | text that can be skipped |
+| `--brand` | `#4448cf` | `#5f64ee` | where you are; focus. A mark, never text |
+| `--flow-fixed` | `#aeb2bf` | `#565b6d` | fixed costs |
+| `--flow-daily` | `#b3247f` | `#d03aa3` | day-to-day |
+| `--flow-invested` | `#4448cf` | `#5f64ee` | invested, and the portfolio |
+| `--flow-left` | `#0f9cc4` | `#19acd6` | left over |
+| `--own-1` to `--own-4` | `#a9adf0` to `#2a2c8f` | `#c7caf7` to `#4a4ed0` | what you own, by how long it takes to reach |
+| `--reference` | `#8d92a3` | `#7b8196` | what a line is compared with |
+| `--pos` `--neg` `--warn` | | | a gain, a loss, something to look at |
 
-| Token | Light | Night |
-|---|---|---|
-| `--background` | paper `#faf7ef` | `#091611` |
-| `--card` / `--popover` | `#fffdf9` | `#111f1a` |
-| `--surface-2` / `--secondary` / `--muted` | `#f2f1e5` | `#1d2b26` / `#111f1a` / `#111f1a` |
-| `--foreground` / `--primary` | ink `#0c1c16` | `#f4f2ea` |
-| `--muted-foreground` | `#54655d` | `#99a9a1` |
-| `--border` / `--input` | `#d8d9cb` | `#2b3934` |
-| `--brand` / `--ring` | `#00583a` | `#69d6aa` |
-
-The night palette is not drawn in the mock. It is Register's own hue (170, a green-black)
-stepped for a dark surface: ink becomes the ground, paper becomes the text, and surfaces
-rise by lightness with the chroma held, so the theme reads as one material and not as grey.
-
-- **The chart slots, `--pos`, `--neg` and `--destructive` are not Register's.** A gain
-  and a loss keep their own colours; the mock's own note says green stays brand only.
-- **The brand is a green, and `--pos` is a green,** so they are separated by depth, not
-  hue, and the brand is never set on a figure. The mock's value sat at ΔE 13.4 from
-  `--pos`, under the 15 floor, so the light brand is stepped to `oklch(40% .10 165)`
-  (ΔE 15.7); the night brand is ΔE 17.8 from its nearest slot.
-- **Validated with the palette script, both modes,** against the card surface (what a
-  chart is drawn on). The eight slots pass lightness, chroma, CVD and the normal-vision
-  floor. The light-mode contrast WARN on three slots (`#e87ba4`, `#eda100`, `#1baf7a`)
-  predates Register and is why those charts carry visible labels or a table view. The
-  brand is an identity colour, not a series, so the script's lightness band and chroma
-  floor do not apply to it; its separation is the ΔE above.
-- **Text contrast, measured:** ink on paper 16.4:1, muted text on paper 5.8:1 and on the
-  card 6.1:1; night 16.5:1 and 7.5:1 on the ground, 6.0:1 on `--surface-2`.
-- **Colour is for direction and status, never for magnitude.** The Apple Card balance is
-  neutral ink; the delta chips in Stocks are coloured. `tone.ts` is the only place that
-  maps a semantic tone to a colour.
+- **A colour belongs to a thing, not to a position.** Fixed costs are the same grey on every
+  page. There is no numbered palette, so a new chart has to say what its colour means: it takes
+  one from `lib/buckets.ts` (money that moved) or `ui/tone.ts` (money that is owned, a
+  comparison, a status).
+- **Fixed is grey because it was decided before the month began.** The two that are a choice,
+  and what is left, carry the hue.
+- **Status is not decoration.** Green is a gain and nothing else. A budget inside its limit is
+  ink; a vested unit is indigo; what is owed on a house is ink, because it is not a loss.
+- **Text is never the colour of its series.** A square beside it carries the identity.
+- **The three hues pass the validator in both modes**: worst pair 13.2 for a protanope in light
+  and 12.2 in dark, against a target of 8. The ownership ramp passes as one hue in even steps.
+  The fixed grey is below the validator's chroma floor on purpose, and below 3:1 against the
+  page, so its cord, bar and column always carry a name and an amount.
 - **Contrast:** 4.5:1 to 17pt, 3:1 above 18pt or bold. For custom colours in dark mode
   Apple asks for **7:1** on small text.
 - **Locale trap:** green-up/red-down inverts in China. Not a problem today, worth knowing
   before adding a locale.
+
+### Charts
+
+`components/charts/` is the only place one is built, from a pure `*-model.ts` that returns
+geometry. The component turns that into HTML and SVG in the server's markup, so a chart is there
+with the page, prints, and can be read by a test and a screen reader. Its rules:
+
+- **One axis, at most four grid lines, round ticks** (`niceDomain`, `lib/chart-scale.ts`).
+- **The labels carry the figures.** The drawing is `aria-hidden` and the numbers are text beside
+  it, through `Money`, so privacy mode blurs them.
+- **The legend is the readout.** Pointing at a day or a month changes the figures in the legend,
+  not in a box that follows the cursor and covers what it describes.
+- **The end of a line is labelled with its name and its value**, on a wide screen.
+- The Sankey is the exception, on EvilCharts, with an `sr-only` list of what it shows.
 
 ---
 
