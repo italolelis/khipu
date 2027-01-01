@@ -234,7 +234,7 @@ export function SignIn({ mode, returnTo: asked = "/", links, initial, client = p
       >
         {step === "offer" ? (
           <div className="flex flex-col gap-3" data-step="offer">
-            <p className="text-[13px] leading-relaxed">
+            <p className="text-base">
               Next time you can skip the email. Save a passkey on this device and sign in with
               your fingerprint, your face or your screen lock.
             </p>
@@ -243,13 +243,13 @@ export function SignIn({ mode, returnTo: asked = "/", links, initial, client = p
               {busy ? "Waiting for your device…" : "Add a passkey on this device"}
             </Button>
             <button type="button" disabled={busy} onClick={() => window.location.assign(target)}
-              className="text-[12.5px] underline underline-offset-2">
+              className="text-base underline underline-offset-2">
               Not now
             </button>
           </div>
         ) : (
           <>
-            {notice && <p role="status" className="text-[12.5px] text-muted-foreground">{notice}</p>}
+            {notice && <p role="status" className="text-base text-muted-foreground">{notice}</p>}
             {step === "email" ? (
               <form onSubmit={sendCode} className="flex flex-col gap-3" noValidate>
                 <Field label="Email">
@@ -267,7 +267,7 @@ export function SignIn({ mode, returnTo: asked = "/", links, initial, client = p
               </form>
             ) : (
               <form onSubmit={checkCode} className="flex flex-col gap-3" noValidate>
-                <p className="text-[13px] leading-relaxed">
+                <p className="text-base">
                   {resent ? "We sent a new code to " : "We sent a six-digit code to "}
                   <strong className="font-medium">{email}</strong>.
                   {" "}Type it here, or paste it.
@@ -277,14 +277,14 @@ export function SignIn({ mode, returnTo: asked = "/", links, initial, client = p
                     type="text" name="code" autoComplete="one-time-code" inputMode="numeric"
                     pattern="[0-9]*" required autoFocus aria-label="Six-digit code"
                     value={code} onChange={(e) => setCode(cleanCode(e.target.value))}
-                    placeholder="123456" className={cn(inputClass, "tnum text-center text-[18px] tracking-[0.3em]")}
+                    placeholder="123456" className={cn(inputClass, "tnum text-center text-xl tracking-[0.3em]")}
                   />
                 </Field>
                 {problem && <Problem problem={problem} />}
                 <Button type="submit" disabled={busy || code.length !== CODE_LENGTH}>
                   {busy ? "Checking…" : words.submitCode}
                 </Button>
-                <div className="flex flex-wrap justify-between gap-2 text-[12.5px]">
+                <div className="flex flex-wrap justify-between gap-2 text-base">
                   <button type="button" onClick={() => void sendCode()} disabled={busy}
                     className="underline underline-offset-2">
                     Send a new code
@@ -305,7 +305,7 @@ export function SignIn({ mode, returnTo: asked = "/", links, initial, client = p
             )}
             {step === "email" && passkeyProblem && <PasskeyProblemNote problem={passkeyProblem} />}
 
-            <div className="flex items-center gap-3 text-[11.5px] text-muted-foreground" role="separator">
+            <div className="flex items-center gap-3 text-sm text-muted-foreground" role="separator">
               <span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" />
             </div>
 
@@ -317,7 +317,7 @@ export function SignIn({ mode, returnTo: asked = "/", links, initial, client = p
             </div>
 
             {mode === "signup" && (
-              <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+              <p className="text-base text-muted-foreground">
                 Your money details stay in the database this Khipu runs on, and whoever runs it can
                 read them.{" "}
                 <Link href="/privacy" className="underline underline-offset-2">Read how it works</Link>.

@@ -55,7 +55,7 @@ export function AboutYouCard({ profile, countries, defaultOpen = false, inferred
       <span className="block">
         {residenceLine(profile.residence, countries)}
       </span>
-      <span className="block text-[12.5px] text-muted-foreground">
+      <span className="block text-base text-muted-foreground">
         {profile.occupation ? <>{profile.occupation}{" · "}</> : null}
         {p.dependants} {p.dependants === 1 ? "dependant" : "dependants"}
         {" · "}<TakeHomePaySummary value={p.netMonthlyIncome} currency={profile.currency} inferred={inferredTakeHome} />
@@ -72,7 +72,7 @@ export function AboutYouCard({ profile, countries, defaultOpen = false, inferred
     >
       <div className="grid gap-3.5 sm:grid-cols-2">
         <label className="flex flex-col gap-1.5">
-          <span className="text-[11.5px] font-medium text-muted-foreground">Country of residence</span>
+          <span className="text-sm font-medium text-muted-foreground">Country of residence</span>
           <select value={residence} onChange={(e) => setResidence(e.target.value)} className={fieldClass}>
             {countries.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
           </select>
@@ -80,20 +80,20 @@ export function AboutYouCard({ profile, countries, defaultOpen = false, inferred
         {/* OCCUPATION BESIDE RESIDENCE (ADR-0037): both are facts about the person. Free
             text, capped by the Operation. */}
         <label className="flex flex-col gap-1.5">
-          <span className="text-[11.5px] font-medium text-muted-foreground">Occupation (optional)</span>
+          <span className="text-sm font-medium text-muted-foreground">Occupation (optional)</span>
           <input
             type="text" className={fieldClass} value={occupation} maxLength={OCCUPATION_MAX}
             onChange={(e) => setOccupation(e.target.value)}
             placeholder="Software engineer, nurse, teacher…"
           />
-          <span className="text-[11px] text-muted-foreground">
+          <span className="text-sm text-muted-foreground">
             What you do for a living. Leave it blank to say nothing.
           </span>
         </label>
       </div>
 
       <label className="flex flex-col gap-1.5">
-        <span className="text-[11.5px] font-medium text-muted-foreground">
+        <span className="text-sm font-medium text-muted-foreground">
           Anything else the analysis should know (optional)
         </span>
         <textarea
@@ -109,7 +109,7 @@ export function AboutYouCard({ profile, countries, defaultOpen = false, inferred
         <TakeHomePayRow value={netMonthlyIncome} currency={profile.currency} onChange={setNetMonthlyIncome}
           inferred={inferredTakeHome} />
         <label className="flex flex-col gap-1.5">
-          <span className="text-[11.5px] font-medium text-muted-foreground">Risk tolerance</span>
+          <span className="text-sm font-medium text-muted-foreground">Risk tolerance</span>
           <select
             className={fieldClass} value={riskTolerance}
             onChange={(e) => setRiskTolerance(e.target.value as Preferences["riskTolerance"])}
@@ -120,23 +120,23 @@ export function AboutYouCard({ profile, countries, defaultOpen = false, inferred
           </select>
         </label>
         <label className="flex flex-col gap-1.5">
-          <span className="text-[11.5px] font-medium text-muted-foreground">Investment horizon (years)</span>
+          <span className="text-sm font-medium text-muted-foreground">Investment horizon (years)</span>
           <input
             type="number" step={1} className={fieldClass} disabled={derived}
             value={derived ? horizon.years : horizonYears}
             onChange={(e) => setHorizonYears(Number(e.target.value))}
           />
-          <span className="text-[11px] text-muted-foreground">
+          <span className="text-sm text-muted-foreground">
             {derived ? "To your retirement date. Clear the date to type a horizon." : "As typed."}
           </span>
         </label>
         <label className="flex flex-col gap-1.5">
-          <span className="text-[11.5px] font-medium text-muted-foreground">Retirement date</span>
+          <span className="text-sm font-medium text-muted-foreground">Retirement date</span>
           <DateInput
             className={fieldClass} value={retirementDate}
             onChange={(e) => setRetirementDate(e.target.value)}
           />
-          <span className="text-[11px] text-muted-foreground">
+          <span className="text-sm text-muted-foreground">
             Optional. When one is saved, your horizon runs to it.
           </span>
         </label>

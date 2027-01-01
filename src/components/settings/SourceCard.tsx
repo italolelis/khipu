@@ -20,7 +20,7 @@ export type ConnectionView = {
 } | null;
 
 const field =
-  "w-full rounded-lg border border-border bg-background px-3 py-2 text-[13px] " +
+  "w-full rounded-lg border border-border bg-background px-3 py-2 text-base " +
   "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
 const ago = (t: number | null) =>
@@ -42,11 +42,10 @@ const RANGES: Array<{ value: SyncRange; label: string }> = [
 ];
 
 export function SourceCard({
-  id, name, description, setupHint, fields, connection, capabilities, backfill,
+  id, name, description, setupHint, fields, connection, backfill,
 }: {
   id: string; name: string; description: string; setupHint: string;
   fields: CredentialField[]; connection: ConnectionView;
-  capabilities: Record<string, boolean>;
   backfill?: BackfillCost;
 }) {
   const [open, setOpen] = useState(false);
@@ -91,18 +90,15 @@ export function SourceCard({
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[14px] font-semibold">{name}</span>
+            <span className="text-base font-semibold">{name}</span>
             <Badge variant={connected ? "secondary" : "outline"}>
               {connected ? "connected" : errored ? "error" : expired ? "expired" : "not connected"}
             </Badge>
-            {Object.entries(capabilities).filter(([, v]) => v).map(([k]) => (
-              <Badge key={k} variant="outline" className="font-normal">{k}</Badge>
-            ))}
           </div>
-          <p className="mt-1 text-[12.5px] leading-relaxed text-muted-foreground">{description}</p>
+          <p className="mt-1 text-base text-muted-foreground">{description}</p>
 
           {connection && (
-            <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-0.5 text-[11.5px] text-muted-foreground">
+            <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-0.5 text-sm text-muted-foreground">
               {connection.fingerprint && (
                 <div><dt className="inline">Key </dt><dd className="inline font-mono">{connection.fingerprint}</dd></div>
               )}
@@ -111,13 +107,13 @@ export function SourceCard({
             </dl>
           )}
           {connected && range !== "recent" && backfill?.speed === "slow" && (
-            <p className="mt-1 flex items-start gap-1.5 text-[11.5px] text-muted-foreground">
+            <p className="mt-1 flex items-start gap-1.5 text-sm text-muted-foreground">
               <Clock className="mt-0.5 size-3 shrink-0" aria-hidden />
               {backfill.note ?? "A full pull from this source takes several minutes."}
             </p>
           )}
           {connection?.statusDetail && (
-            <p className={`mt-1 text-[11.5px] ${errored ? "text-[var(--neg)]" : "text-muted-foreground"}`}>
+            <p className={`mt-1 text-sm ${errored ? "text-[var(--neg)]" : "text-muted-foreground"}`}>
               <WithAmounts text={connection.statusDetail} />
             </p>
           )}
@@ -129,7 +125,7 @@ export function SourceCard({
               <select
                 value={range} disabled={pending} aria-label={`How far back to sync ${name}`}
                 onChange={(e) => setRange(e.target.value as SyncRange)}
-                className="rounded-lg border border-border bg-background px-2 py-1 text-[12px] disabled:opacity-55"
+                className="rounded-lg border border-border bg-background px-2 py-1 text-sm disabled:opacity-55"
               >
                 {RANGES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
               </select>
@@ -156,10 +152,10 @@ export function SourceCard({
           className="flex flex-col gap-3 border-t border-border px-4 py-3.5"
           action={(fd) => run(() => connectSource(id, fd))}
         >
-          <p className="text-[12px] leading-relaxed text-muted-foreground">{setupHint}</p>
+          <p className="text-sm text-muted-foreground">{setupHint}</p>
           {fields.map((f) => (
             <label key={f.key} className="flex flex-col gap-1.5">
-              <span className="text-[11.5px] font-medium text-muted-foreground">
+              <span className="text-sm font-medium text-muted-foreground">
                 {f.label}{!f.required && " (optional)"}
               </span>
               {f.options ? (
@@ -173,14 +169,14 @@ export function SourceCard({
                   autoComplete="off" spellCheck={false}
                 />
               )}
-              {f.help && <span className="text-[11px] text-muted-foreground/80">{f.help}</span>}
+              {f.help && <span className="text-sm text-muted-foreground/80">{f.help}</span>}
             </label>
           ))}
           <div className="flex items-center gap-3">
             <Button type="submit" size="sm" disabled={pending}>
               {pending ? <><Loader2 className="size-3.5 animate-spin" /> Verifying…</> : "Connect & verify"}
             </Button>
-            <span className="text-[11.5px] text-muted-foreground">
+            <span className="text-sm text-muted-foreground">
               Verified before saving — a key that fails is never stored.
             </span>
           </div>
@@ -188,7 +184,7 @@ export function SourceCard({
       )}
 
       {result && (
-        <p className={`border-t border-border px-4 py-2.5 text-[12.5px] ${result.ok ? "text-[var(--pos)]" : "text-[var(--neg)]"}`}>
+        <p className={`border-t border-border px-4 py-2.5 text-base ${result.ok ? "text-[var(--pos)]" : "text-[var(--neg)]"}`}>
           <WithAmounts text={result.message} />
         </p>
       )}

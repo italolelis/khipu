@@ -518,11 +518,11 @@ test.describe("routes", () => {
     await expect(dialog.getByRole("button", { name: "Add", exact: true })).toBeDisabled();
   });
 
-  test("a token is created on /account, shown once, listed, and revoked @mutates", async ({ page }) => {
+  test("a token is created on its own tab, shown once, listed, and revoked @mutates", async ({ page }) => {
     /* ADR-0010. Runs with auth off (the preview env), which is the mode where
-       /account is reachable without a sign-in and a token can still be minted.
+       Account is reachable without a sign-in and a token can still be minted.
        The secret must be on screen right after creation and nowhere after a reload. */
-    await page.goto("/account");
+    await page.goto(subHref(ACCOUNT_NAV, "tokens"));
     await page.getByRole("button", { name: "Create a token" }).click();
     await page.getByLabel("Token name").fill("smoke token");
     await page.getByRole("button", { name: "Create token" }).click();
@@ -2013,9 +2013,8 @@ test.describe("settings", () => {
        left to prove is that it still lists what it prices. */
     await page.goto("/settings");
     /* TWO FIGURES AND TWO WORDS, WHICH USED TO BE TWO FIGURES AND ONE. The
-       reading's hint beside the heading counts instruments MATCHED to a listing
-       — "123/125 matched · $0.80", which is how two readings' figures fit in one
-       line — and the card's badge counts the ones that also hold closes. Both
+       reading's hint counts instruments MATCHED to a listing — "123 of 125
+       investments are matched to a price" — and the card's badge counts the ones that also hold closes. Both
        said "priced" and could differ by a few.
 
        AND THE SECOND ONE IS THE LOAD-BEARING ASSERTION NOW. The card fetches
@@ -2023,7 +2022,7 @@ test.describe("settings", () => {
        alone would pass with the table never arriving — which is the half of
        issue 188's acceptance criterion that says Providers must still LIST
        securities. The badge is rendered from the fetched rows. */
-    await expect(page.getByText(/\d+\/\d+ matched/)).toBeVisible();
+    await expect(page.getByText(/\d+ of \d+ investments are matched/)).toBeVisible();
     await expect(page.getByText(/\d+\/\d+ priced/)).toBeVisible();
   });
 
@@ -3336,18 +3335,21 @@ const PRIVACY_NO_MARKERS = new Map<string, string>([
   ...ACCOUNT_NAV.items.map((item) =>
     [subHref(ACCOUNT_NAV, item.key), "account reading — identity and tokens, no financial figures"] as const,
   ),
+  ["/sources", "each account's name, and when it was last read"],
   ["/sources/import", "upload UI and history warnings — amounts only appear in preview messages, not in the loaded state"],
   ["/sources/connections", "credential states and bank consents — a count of connections, no financial figures"],
-  /* /settings without a hash renders the Providers panel (the first tab since
-     Connections left for Sources, #116) — keys and a model, no financial figures. */
-  ["/settings", "providers configuration panel — no financial figures"],
-  ...SETTINGS_NAV.items.map((item) =>
+  ["/transactions/rules", "what each Rule matches and how many rows it moves"],
+  /* NOT SITUATION, which quotes an amount in its explanation, nor Providers: see
+     `PRIVACY_EITHER`. */
+  ...SETTINGS_NAV.items.filter((item) => !["providers", "situation"].includes(item.key)).map((item) =>
     [subHref(SETTINGS_NAV, item.key), "settings configuration panel — no financial figures"] as const,
   ),
-  /* Portfolio Today needs live session prices. The offline demo has none, so the
-     view renders an empty state. Add it here rather than a special-case timeout. */
-  ["/portfolio/today", "live session prices only — no data in offline demo"],
 ]);
+
+/** Amounts here are market prices: there when the demo household was seeded online, or the
+    machine can reach the feed, and absent otherwise. So the count is not asserted either way;
+    the leak check above it is. */
+const PRIVACY_EITHER = new Set(["/portfolio/today", "/settings"]);
 
 const PRIVACY_ROUTES: string[] = [
   ...PAGES.filter((p) => p !== "/privacy"),
@@ -3453,6 +3455,7 @@ test.describe("privacy mode", () => {
       /* ANTI-VACUITY: a route that rendered no amounts passes all of the above
          trivially. Routes that genuinely show no figures are named; everything
          else must have at least one marker to prove the check ran on content. */
+      if (PRIVACY_EITHER.has(path)) return;
       const noMarkersReason = PRIVACY_NO_MARKERS.get(path);
       if (noMarkersReason) {
         expect(markerCount, `${path} is in PRIVACY_NO_MARKERS but has markers (remove the entry?)`).toBe(0);

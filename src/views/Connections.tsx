@@ -85,7 +85,6 @@ export function Connections({ reading, result }: {
           <SourceCard
             key={a.id} id={a.id} name={a.name} description={a.description}
             setupHint={a.setupHint} fields={a.fields}
-            capabilities={a.capabilities as unknown as Record<string, boolean>}
             backfill={a.backfill}
             connection={conns.get(a.id) ?? null}
           />
@@ -102,7 +101,7 @@ export function Connections({ reading, result }: {
       {/* ONE LINE WHERE THERE WERE THREE PARAGRAPHS AND A CATALOGUE. A LINK, NOT A
           MENTION: five of seven Sources arrive as a Statement, so for most readers
           this line is the answer rather than a footnote to it. */}
-      <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+      <p className="text-base text-muted-foreground">
         Most banks have no API. If yours is not above, export a statement and{" "}
         <Link href="/sources/import" className="underline">bring it in under Import</Link>.
       </p>

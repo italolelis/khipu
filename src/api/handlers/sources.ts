@@ -1,6 +1,6 @@
 /* ---------------------------------------------------------------------------
    SOURCES AND SYNCS OVER HTTP (khipu-private#248). Every handler calls the Operation the
-   Settings screen and the app bar call (`src/services/sources.ts`) and only maps
+   Settings screen and the Sources page call (`src/services/sources.ts`) and only maps
    the wire shape: snake_case, `state` and `range` as UPPER_SNAKE_CASE enums (the
    Zalando ruleset's spelling), times as ISO strings.
 

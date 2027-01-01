@@ -114,7 +114,7 @@ export function refreshDecision(input: {
      needed.
 
      One rule for every path, therefore. A first run that fails is retried in
-     four hours, or immediately by Sync in the app bar, which is a person
+     four hours, or immediately by Sync on Sources, which is a person
      asking and is not rate-limited by this. */
   if (input.lastAttempt) {
     const since = Date.parse(input.now) - Date.parse(input.lastAttempt);

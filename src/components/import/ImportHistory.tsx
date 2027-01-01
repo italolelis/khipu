@@ -56,7 +56,7 @@ export function ImportHistory({ runs }: { runs: ImportRow[] }) {
            says nothing a reader could act on; this names the act that fills it and
            what it will then be good for, which is the whole reason the record
            moved next to the upload that produces it. */
-        <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+        <p className="text-base text-muted-foreground">
           No statement has been imported yet. Import one above and this becomes the record
           of what it added, and of anything it warned about.
         </p>
@@ -82,7 +82,7 @@ export function ImportHistory({ runs }: { runs: ImportRow[] }) {
               ? `Warnings from the ${r.source} import of ${when(r.ranAt)}`
               : `The ${r.source} import of ${when(r.ranAt)} raised no warnings`,
             render: (r) => r.warnings.length === 0 ? (
-              <p className="text-[11.5px] text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 This import raised no warnings.
               </p>
             ) : (
@@ -90,7 +90,7 @@ export function ImportHistory({ runs }: { runs: ImportRow[] }) {
                 {r.warnings.map((w) => (
                   <li
                     key={w.text}
-                    className={`text-[11.5px] leading-relaxed ${
+                    className={`text-sm  ${
                       w.grade === "check" ? TONE_TEXT.warn : "text-muted-foreground"}`}
                   >
                     <WithAmounts text={w.text} />
@@ -118,7 +118,7 @@ export function ImportHistory({ runs }: { runs: ImportRow[] }) {
                       keys; `importReading` attaches the name from the registry,
                       the same arrangement as the sync feed. */}
                   <div className="font-medium">{r.sourceLabel ?? r.source}</div>
-                  {r.fileName && <div className="text-[10.5px] text-muted-foreground">{r.fileName}</div>}
+                  {r.fileName && <div className="text-sm text-muted-foreground">{r.fileName}</div>}
                 </div>
               ),
             },
@@ -138,7 +138,7 @@ export function ImportHistory({ runs }: { runs: ImportRow[] }) {
                 const checks = r.warnings.filter((w) => w.grade === "check");
                 if (checks.length === 0) {
                   return (
-                    <span className="text-[11px] text-muted-foreground">
+                    <span className="text-sm text-muted-foreground">
                       {r.warnings.length === 0 ? "None" : `${r.warnings.length} routine`}
                     </span>
                   );
@@ -146,7 +146,7 @@ export function ImportHistory({ runs }: { runs: ImportRow[] }) {
                 return (
                   <div className="flex flex-col gap-1">
                     {checks.map((w) => (
-                      <span key={w.text} className={`text-[11px] leading-relaxed ${TONE_TEXT.warn}`}>
+                      <span key={w.text} className={`text-sm  ${TONE_TEXT.warn}`}>
                         <WithAmounts text={w.text} />
                       </span>
                     ))}
@@ -166,7 +166,7 @@ export function ImportHistory({ runs }: { runs: ImportRow[] }) {
             },
             {
               key: "note", header: "", secondary: true,
-              render: (r) => <span className="text-[11px] text-muted-foreground">{r.note && <WithAmounts text={r.note} />}</span>,
+              render: (r) => <span className="text-sm text-muted-foreground">{r.note && <WithAmounts text={r.note} />}</span>,
             },
           ]}
         />

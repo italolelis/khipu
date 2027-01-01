@@ -136,7 +136,7 @@ export async function saveCurrencyAction(
  * Operation the Settings form writes, so there is one write path and no new Operation.
  *
  * Its own action rather than `saveProfileAction` for `setRailState`'s reason: it sends only
- * its own member, so the eye in the app bar cannot carry anything else. The frame has
+ * its own member, so "Hide amounts" in the account menu cannot carry anything else. The frame has
  * already flipped on the client and pairs this with `useRefresh()` (AGENTS.md § Performance, rule 3). A one-key preferences patch
  * merges over what is stored, so it cannot clobber the other switches.
  */

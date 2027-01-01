@@ -145,7 +145,7 @@ export const setSecuritySymbol = defineOperation<{ id: string; symbol: string | 
  * flight (`PRICE_JOB_KIND`) as `requestPriceRefresh`, because two pulls against
  * a rate-limited provider only make each other slower — and a job rather than a
  * plain write, because the pull is minutes of network that must stay out of a
- * transaction. `requestPriceRefresh` summarises for the app bar; a terminal
+ * transaction. `requestPriceRefresh` summarises for the job indicator; a terminal
  * wants the unresolved names and the manual-value conflicts in full.
  */
 export const requestPriceSync = defineJobOperation<{ from?: string }>({
