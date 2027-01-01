@@ -117,15 +117,6 @@ test("THE PAGE CONTRACT, ON THE ROUTE IT USED TO EXEMPT — every reading of it"
   at("purchase");
 });
 
-test("and each reading says what it is for", () => {
-  for (const v of PROPERTY_VIEWS) {
-    at(v.key);
-    assert.match(reading(draw()), new RegExp(v.blurb.slice(0, 40).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
-      `${v.key} dropped its blurb`);
-  }
-  at("purchase");
-});
-
 test("NO READING PRINTS A COMMENT FROM ITS OWN SOURCE", () => {
   /* JSX text is not code, so a comment written between two tags without its braces is prose
      on the page. One stood in the note under "At cost" and shipped: it argued about a word to

@@ -118,7 +118,6 @@ export function Property({ data, options, currencies }: {
               <Stat
                 label="Outstanding"
                 value={<Money n={debt} currency={baseCurrency} />}
-                tone="neg"
                 note="what is owed now, not what was borrowed"
               />
               <Stat

@@ -184,7 +184,7 @@ export function PropertyDialog({ existing, options, currencies, onClose, onSaved
           type="button"
           aria-expanded={more}
           onClick={() => setMore((v) => !v)}
-          className="flex items-center gap-1.5 self-start text-[12.5px] font-medium text-muted-foreground hover:text-foreground"
+          className="flex items-center gap-1.5 self-start text-base font-medium text-muted-foreground hover:text-foreground"
         >
           <ChevronDown className={`size-3.5 transition-transform ${more ? "rotate-180" : ""}`} />
           {more ? "Fewer details" : "More details"}
