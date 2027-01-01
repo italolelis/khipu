@@ -97,6 +97,14 @@ cost the ADR records, too: a flag set by hand before the audit log existed
 (migration 000004) cannot be told from netting and is cleared, so that row
 reappears as income or spending until it is flagged again.
 
+### A release is not how main gets deployed
+
+Every push to main that passes all checks publishes `main-<run number>-<commit>` for the
+three images (`main-build` in `ci.yml`), and the owner's own deployment follows those tags.
+So cut a release when there is something to tell other operators, not to ship a change.
+**A merge to main reaches real data within minutes**: a migration there cannot wait for a
+release to be rehearsed.
+
 ### Cutting one
 
 ```bash
