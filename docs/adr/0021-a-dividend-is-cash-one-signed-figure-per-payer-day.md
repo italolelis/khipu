@@ -71,25 +71,25 @@ Rejected alternatives:
   target is also the same: the adapter declares the row a dividend, and the
   queries read that fact. One follow-up covers both.
 
-## Amendment (#31): a reversal on a later day, and a re-booking after it
+## Amendment (#31): a reversal on a later day
 
 Rhythm and the forecast read only the days whose net is positive, so a credit
-reversed on a later day still stood as a payment, and its re-booking as a second one.
-They now read the payments left after both are applied. The cash totals are unchanged
-and keep every row on its own day.
+reversed on a later day still stood as a payment. They now read what is left of the
+credits once reversals come off. Cash is unchanged: every total, month and list keeps
+each booking on its own day. This replaces the fourth bullet of the Decision.
 
-The ledger names neither the payment a reversal reverses nor the reversal a credit
-re-books, so both are inferred:
+- A reversal comes off the latest credit of exactly its size booked on or before its
+  day, otherwise off the latest credits in turn. A credit reduced to nothing is gone.
+  A partly reduced one keeps its date and rate. What exceeds the known credits is
+  left to cash.
+- A credit booked after a reversal is simply a payment, on its own day and at that
+  day's rate. Khipu does not guess that it books the reversed one again.
+- Matching uses the booked currency and the broker's own payer label, and never pairs
+  two different Securities (`paid_on`).
+- When no credit has the reversal's size and an earlier day's credit is reduced, the
+  payer's confidence is low.
 
-- A reversal comes out of the latest credit of exactly its size in the same currency,
-  and failing that out of the latest credits.
-- A credit re-books a reversal only when the reversal took back whole payments, the
-  credit follows within five days, and it is within half of what was taken back. It
-  goes back on the original dates, in proportion and in whole cents. Any other credit is a payment of its
-  own, on its own day.
-- Several reversals within those days are pooled, unless the credit is exactly the
-  size of one of them. The first credit that qualifies closes what it re-books, so a
-  re-booking split over two days reads as a smaller re-booking and a payment. Share
-  classes of one payer are netted together. Cash totals are unaffected by all three.
-- An amount put back is converted at the original payment's rate, so in the reader's
-  currency the payments need not add up to the cash total.
+Two limits:
+
+- A year reversed and booked again in one lump becomes one payment.
+- With no `paid_on`, two Securities given the same label cannot be told apart.

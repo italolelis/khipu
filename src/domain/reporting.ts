@@ -553,15 +553,14 @@ export type PerformanceIncome = {
 };
 
 /**
- * One dividend, NET PER PAYER-DAY AND CURRENCY, as `src/lib/dividends.ts` groups it by
- * payer.
+ * Dividends, one row per payer-day, currency, Security and leg, as
+ * `src/lib/dividends.ts` reads them.
  *
- * SIGNED, AND NET OF THE TAX WITHHELD ON IT. A row is the sum of a payer's dividend
- * rows and their "Dividend tax withheld" rows for one day, so a reversal cancels
- * what it reverses and a bulk restatement (credit, reversal, re-credit at other
- * amounts over two days) lands at what was actually paid. It can therefore be zero
- * or NEGATIVE; `computeDividends` takes rhythm from the credits no reversal has taken
- * back and keeps the sign in the totals. `./sql/dividend-payments.sql` holds the predicate.
+ * SIGNED, AND NET OF THE TAX WITHHELD ON IT. A credit and a reversal booked the same
+ * day are two rows, so each reversal can be taken off a payment; cash figures add a
+ * payer-day's rows back together. Tax withheld nets into the credit, tax returned
+ * into the reversal. `paidOn` is the Security paid on, null when not stated.
+ * `./sql/dividend-payments.sql` holds the predicate.
  *
  * CURRENCY IS HERE, unlike the first version of this row: `computeDividends` now
  * converts each row at its own date with `toBase`, as `performance.ts` does for the
@@ -574,6 +573,7 @@ export type DividendPaymentRow = {
   payer: string;
   description: string;
   currency: string;
+  paidOn: string | null;
 };
 
 /**
