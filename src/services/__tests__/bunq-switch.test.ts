@@ -126,7 +126,10 @@ async function rowsOf_(scope: Scope) {
 /** What a month of matching syncs would have stored: ten comparison days around a month-end, internal figures included. */
 async function seedPassingTrial(scope: Scope, internal: { api: number; aggregator: number } = { api: 1, aggregator: 1 }) {
   const account = (await accountsOf(scope))[0]!;
-  const monthEnd = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 0);
+  /* The last month-end at least nine days back. The trial's own sync compares the last four days (`rowsOf(4)`), and its
+     newer reading supersedes a seeded one of the same day, so a nearer month-end loses lines from the 1st to the 8th. */
+  const anchor = new Date(Date.now() - 8 * DAY);
+  const monthEnd = Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth(), 0);
   const days = [-9, -7, -5, -3, -1, 0, 1, 2, 3, 4].map((k) => new Date(monthEnd + k * DAY).toISOString().slice(0, 10));
   await scope.store.aggregator.recordComparisons(SOURCE, days.map((d) => ({
     accountId: account.id, day: d, comparedOn: d, apiRows: 1, apiSum: -5, aggregatorRows: 1, aggregatorSum: -5,
