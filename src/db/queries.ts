@@ -10,6 +10,7 @@ import { derivedBalances } from "@/lib/balances";
 import { aggregatorBanks } from "@/lib/aggregators/banks";
 import { noBalanceReason } from "@/lib/aggregators/feed-report";
 import { listOtherLoans, listProperties } from "@/lib/property";
+import { institutionLabel } from "@/lib/sources/registry";
 
 /** What an account with no feed report says about its missing balance. */
 
@@ -174,6 +175,7 @@ async function buildFinanceData(scope: Scope, periodCount: number): Promise<Fina
     accounts: accounts.map((a) => ({
       id: a.id, name: a.name,
       institution: a.institution ?? undefined,
+      institutionLabel: a.institution ? banks.get(a.institution)?.label ?? institutionLabel(a.institution) : undefined,
       // Parsed, not asserted: the cast that used to be here is what let the
       // port and the enum disagree about `credit` for as long as they did.
       kind: parseAccountKind(a.kind, a.name),

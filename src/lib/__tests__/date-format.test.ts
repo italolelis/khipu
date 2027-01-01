@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { scopeFor } from "@/lib/scope";
 import { getProfile, saveProfile } from "@/lib/profile";
-import { formatDate } from "@/lib/format";
+import { dayHeading, formatDate } from "@/lib/format";
 import { DATE_FORMATS, DEFAULT_PREFERENCES } from "@/lib/preferences";
 
 /* ---------------------------------------------------------------------------
@@ -86,4 +86,16 @@ test("spelledDate writes the month out, from the string, so no zone can move the
   assert.equal(spelledDate("2026-08-25"), "25 August 2026");
   assert.equal(spelledDate("2026-12-31"), "31 December 2026");
   assert.equal(spelledDate("not a date"), "not a date");
+});
+
+/* ------------------------------ a day as a heading ------------------------------ */
+
+test("A DAY'S HEADING IS SPELLED OUT, with the year only when it is not this one", () => {
+  assert.equal(dayHeading("2026-12-10", "2026"), "Thursday 10 December");
+  assert.equal(dayHeading("2025-12-10", "2026"), "Wednesday 10 December 2025");
+  assert.equal(dayHeading("2024-02-29", "2024"), "Thursday 29 February");
+});
+
+test("and a value that is not a day is shown as it came, never as Invalid Date", () => {
+  assert.equal(dayHeading("not a date", "2026"), "not a date");
 });

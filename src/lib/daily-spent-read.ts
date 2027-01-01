@@ -6,7 +6,7 @@
    the latest, not one read per month. A withheld month reads nothing.
 --------------------------------------------------------------------------- */
 import { allPeriods } from "@/db/rollup";
-import { dailySpent, seriesWithheld, type DailySpent } from "@/lib/daily-spent";
+import { dailySpent, dayToDayByDay, seriesWithheld, type DailySpent } from "@/lib/daily-spent";
 import { loadFxRates } from "@/lib/money/currency";
 import type { Period } from "@/lib/schema";
 import type { Scope } from "@/lib/scope";
@@ -27,4 +27,16 @@ export async function dailySpentFor(
     loadFxRates(scope),
   ]);
   return dailySpent({ period, baselineMonths, rows, base, rates, today });
+}
+
+/** One month's Day-to-day to each day: the Overview's pace. One read, and none when it is withheld. */
+export async function dayToDayFor(
+  scope: Scope, { period, base, today }: { period: Period; base: string; today: string },
+): Promise<number[] | undefined> {
+  if (seriesWithheld(period, today)) return undefined;
+  const [rows, rates] = await Promise.all([
+    scope.store.reports.windowSpend(INVESTMENT_INSTITUTION_LIST, `${period.id}-01`, `${period.id}-31`),
+    loadFxRates(scope),
+  ]);
+  return dayToDayByDay({ period, rows, base, rates, today });
 }

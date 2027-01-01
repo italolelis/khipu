@@ -43,6 +43,10 @@ export function unconvertedToWire(t: OwnTransfers | undefined) {
     : { unconverted: 0 };
 }
 
+/** One sentence or two on the wire: where the month came from, then what is missing from it. */
+const coverageNote = (p: { builtFrom?: string; coverageNote?: string }) =>
+  [p.builtFrom, p.coverageNote].filter(Boolean).join(" ") || null;
+
 function dailyToWire({ series, typical }: DailySpent, currency: string) {
   const status = <D>(s: { days: D[] } | { withheld: string }) => "withheld" in s
     ? { status: "WITHHELD" as const, reason: s.withheld, days: [] }
@@ -59,7 +63,7 @@ function dailyToWire({ series, typical }: DailySpent, currency: string) {
 /** One month in full: what a range carries per month, and `GET /cashflow-months/{month}` with `daily_spent` added. */
 function monthToWire({ period: p, metrics: m, variance, currency: cur }: MonthFigures) {
   return {
-    id: p.id, label: p.label, coverage: coverage(p.coverage), coverage_note: p.coverageNote ?? null,
+    id: p.id, label: p.label, coverage: coverage(p.coverage), coverage_note: coverageNote(p),
     derived: p.derived, base_currency: cur,
     net_income: moneyFigure(p.netIncome, cur),
     spending: {
@@ -93,7 +97,7 @@ export const getCashflowMonths: Handler<"getCashflowMonths"> = async ({ ctx, que
     body: {
       items: months.map((m) => ({
         id: m.id, label: m.label, coverage: coverage(m.coverage),
-        coverage_note: m.coverageNote ?? null, derived: m.derived,
+        coverage_note: coverageNote(m), derived: m.derived,
         ...(m.figures ? { figures: monthToWire(m.figures) } : {}),
       })),
     },

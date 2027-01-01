@@ -229,7 +229,7 @@ export const getCashflowMonths = defineOperation({
       .filter((p) => p.id >= range.from && p.id <= range.to)
       .map((p) => ({
         id: p.id, label: p.label, shortLabel: p.shortLabel,
-        coverage: p.coverage, coverageNote: p.coverageNote, derived: p.derived,
+        coverage: p.coverage, builtFrom: p.builtFrom, coverageNote: p.coverageNote, derived: p.derived,
         figures: figuresOf(p, data, tree),
       }));
   },
