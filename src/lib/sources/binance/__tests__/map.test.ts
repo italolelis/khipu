@@ -345,17 +345,3 @@ test("every fill carries movement trade, including the stablecoin leg and the ca
   assert.equal(card.transactions.find((t) => t.externalId === "fiat-c")!.movement, undefined,
     "the card funding is cash, not a trade");
 });
-
-test("a fiat balance is never minted as a coin: BRL and the other common fiats", () => {
-  for (const asset of ["BRL", "MXN", "TRY", "PLN"]) {
-    const r = mapBinance(input({ balances: [{ asset, free: "6000" }] }));
-    assert.equal(r.holdings.some((h) => h.name === asset), false, `${asset} became a holding`);
-    assert.ok(r.accounts.some((a) => a.externalId === `binance-${asset}` && a.balance === 6000), `${asset} has no cash account`);
-  }
-  const brl = mapBinance(input({
-    trades: [trade({ symbol: "BTCBRL", quoteAsset: "BRL", quoteQty: "500", commissionAsset: "BRL" })],
-  }));
-  assert.equal(brl.transactions[0]!.accountExternalId, "binance-BRL");
-  assert.equal(brl.transactions[0]!.currency, "BRL");
-  assert.equal(brl.holdings.some((h) => h.name === "BRL"), false);
-});

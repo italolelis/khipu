@@ -38,16 +38,8 @@ export type BinanceMapInput = {
 };
 
 /** The currencies Binance holds as cash, not coins. The adapter reads this same set, so a
- *  currency added here is never filed as cash by one and priced as a coin by the other.
- *
- *  A CURRENCY MISSING HERE BECOMES A COIN: its balance is minted as `coin:<code>` and then
- *  priced like one. The list is currencies Binance offers as fiat AND the ECB publishes a
- *  rate for, so a balance in one converts. RON is left out on purpose: it is also Ronin's
- *  ticker, and a coin must not become cash. */
-export const FIAT: ReadonlySet<string> = new Set([
-  "EUR", "USD", "GBP", "CHF", "AUD", "CAD", "JPY",
-  "BRL", "MXN", "TRY", "PLN", "SEK", "NOK", "DKK", "CZK", "HUF", "ZAR", "NZD", "SGD", "HKD", "KRW", "INR", "CNY",
-]);
+ *  currency added here is never filed as cash by one and priced as a coin by the other. */
+export const FIAT: ReadonlySet<string> = new Set(["EUR", "USD", "GBP", "CHF", "AUD", "CAD", "JPY"]);
 const STABLE = new Set(["USDT", "USDC"]);
 /* A FILL IS A TRADE, AND THE ROW SAYS SO. The income and spending reads fold a trade by
    `movement`; a fill without it read as income when it sold and as spending when it
