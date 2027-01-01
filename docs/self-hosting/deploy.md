@@ -26,6 +26,7 @@ tagged identically:
 
 ```
 ghcr.io/italolelis/khipu:main       # every push to main
+ghcr.io/italolelis/khipu:main-513-4c24486   # one main build, once every check passed
 ghcr.io/italolelis/khipu:v1.2.3     # a release tag, plus :1.2.3, :1.2 and :1
 ```
 
@@ -36,6 +37,11 @@ server. Pulling needs no credentials while the packages are public.
 **The app and migrations images must carry the same tag.** The schema belongs to
 the application that expects it. If they drift, `/ready` answers 503 naming both
 schema versions, which is loud rather than silent.
+
+**To follow main**, track the numbered tags, not `:main`. `main-<number>-<commit>` never
+moves, a higher number is a newer build, and all three images carry it. The app's is
+published last, so once it exists the other two do. Main can carry a migration no release
+has shipped, so back the database up before each update.
 
 To build it yourself instead: `docker build -t khipu .`
 
