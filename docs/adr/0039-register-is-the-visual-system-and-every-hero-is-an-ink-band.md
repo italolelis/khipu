@@ -2,7 +2,9 @@
 
 Date: 2026-12-10
 
-Status: Accepted. Settled in a grilling session after three directions were mocked
+Status: Superseded by [ADR-0048](0048-one-question-one-figure-one-picture.md): white ground, one
+face, colours that belong to things. Previously: Accepted. Settled in a grilling session
+after three directions were mocked
 on the demo household's Overview, Cashflow and Transactions. Revises
 `docs/concepts/design.md` § Typography and colour (the serif hero, the small-caps
 label) and the comment in `src/app/globals.css` that keeps the display face a
