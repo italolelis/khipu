@@ -38,6 +38,12 @@ import { getWrapped, wrapYear } from "./wrapped.js";
 // --- #145 subscription writes ---
 import { createSubscription, updateSubscription, endSubscription } from "./subscription-writes.js";
 // --- end #145 ---
+import { getProperty } from "./property-records.js";
+import {
+  createProperty, updateProperty, deleteProperty, addPropertyCost, updatePropertyCost, addInstalments, updateInstalment,
+  setInstalmentPayment, addValuation, chooseValuation, createLoan, updateLoan, closeLoan, addLoanEvent, deletePropertyItem,
+} from "./property-writes.js";
+import { addTransaction, deleteTransaction, deleteSubscription } from "./record-writes.js";
 
 export const TOOLS: ToolDefinition[] = [
   getNetWorth,
@@ -64,4 +70,10 @@ export const TOOLS: ToolDefinition[] = [
   // --- #145 subscription writes ---
   createSubscription, updateSubscription, endSubscription,
   // --- end #145 ---
+  // the property rows and their writes
+  getProperty, createProperty, updateProperty, deleteProperty, addPropertyCost, updatePropertyCost,
+  addInstalments, updateInstalment, setInstalmentPayment, addValuation, chooseValuation,
+  createLoan, updateLoan, closeLoan, addLoanEvent, deletePropertyItem,
+  // the hand-kept rows
+  addTransaction, deleteTransaction, deleteSubscription,
 ];
